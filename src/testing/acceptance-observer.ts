@@ -1,9 +1,12 @@
 import type { ProductRendererObserver } from '../app/product-renderers';
 import type { DiagramCommittedOutput, MarkdownDiagramServiceController } from '../renderers/diagrams/service';
+import { createAcceptanceDiagramFaults } from './acceptance-diagram-faults';
 
-/** Only dynamically imported by the compile-time acceptance branch. No file,
- * IPC, DOM mutation, active content or network capability is exposed. */
+/** Only dynamically imported by the compile-time acceptance branch. The probe
+ * exposes read-only evidence; fixed internal faults have no public control API.
+ * No file, IPC, DOM mutation, active content or network capability is exposed. */
 export function createAcceptanceObserver(): ProductRendererObserver {
+  const faults = createAcceptanceDiagramFaults();
   const outputs = new Map<string, DiagramCommittedOutput>();
   const runs = new Map<string, {documentId:string; generation:number; controller:MarkdownDiagramServiceController}>();
   const key = (documentId:string, generation:number) => `${documentId}:${generation}`;
@@ -14,9 +17,11 @@ export function createAcceptanceObserver(): ProductRendererObserver {
     for (const [id, output] of outputs) if (key(output.documentId,output.generation) === runKey) {
       retainedBytes -= output.svg.length * 2; outputs.delete(id);
     }
+    if (!runs.size) faults.clear();
   };
   const observer:ProductRendererObserver = {
     diagramOptions: {
+      renderDot: faults.renderDot,
       onOutput(output) {
         const runKey=key(output.documentId,output.generation);
         if (!runs.has(runKey)) return;
@@ -51,7 +56,7 @@ export function createAcceptanceObserver(): ProductRendererObserver {
         const latest=candidates.sort((a,b)=>b.generation-a.generation)[0];
         return latest ? {...latest} : null;
       },
-      snapshot(){return {retainedBytes,outputs:outputs.size,omitted,maxActive,
+      snapshot(){return {retainedBytes,outputs:outputs.size,omitted,maxActive,diagramFaults:faults.snapshot(),
         runs:[...runs.values()].map(run=>({documentId:run.documentId,generation:run.generation,...run.controller.snapshot()}))};},
     })});
   return observer;

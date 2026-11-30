@@ -1,4 +1,4 @@
 {
   "extends": "../../tsconfig.json",
-  "include": ["../../src/renderers/diagrams/**/*.ts", "../../src/vendor/types.d.ts", "./**/*.ts"]
+  "include": ["../../src/renderers/diagrams/**/*.ts", "../../src/vendor/types.d.ts", "../../src/build-flags.d.ts", "./**/*.ts"]
 }

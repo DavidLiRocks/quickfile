@@ -54,6 +54,26 @@ diagrams.dispose();
 
 本次观测接口交付已执行全局 TypeScript、图表范围 TypeScript、38/38 逻辑测试及 52/52 headless Chromium/WebKit 产品回归（各 26 项，38.4 秒，零跳过/零 flaky）。其中新增 6 项验证精确 cleaned SVG 与真实 Blob 一致、已解码/已连接图片、readonly/frozen 字段、缓存命中、回调抛错隔离、旧代次/attempt 不发布、ready 回调内取消不发布、文档预算拒绝，以及调用方随 scope 清空快照和服务资源归零。原有 46 项未传 onOutput，继续覆盖普通路径和三项 review 修复。未执行 GUI、native/CUA 或共享构建/dist，未修改 CSP/原生权限。
 
+## AC-46 最小可执行验收补充
+
+仅测试构建的 `src/testing/acceptance-observer.ts` 引入 `acceptance-diagram-faults.ts`；`ProductRendererObserver.diagramOptions` 只把已有 service `renderDot` seam 加入 Pick，默认产品引擎和预算没有改动。该模块只经 main 的 `__FAST_FILE_ACCEPTANCE__` 动态 import 树进入验收构建，且创建时检查该 flag。固定完整 DOT 源码 marker（允许围栏尾换行）才选择注入，其他源文一律调用原 `renderDot`。没有新增可写 probe、eval、IPC 或权限。
+
+- `MD-GRAPH-LIMITS`：真实超过 32 KiB 的定义（采用有界短行）、真实超过 1000 行的定义、真实 DOT parser 201 项/子图展开 420 边；每个失败块后跟随健康 DOT 与普通正文。SVG 两例明确标记 **controlled fault injection**：解析合法 2 项/1 边的固定 marker 后，向生产输出策略提交超过 2 MiB / 10,000 节点的固定 SVG；这证明产品块的输出策略和降级，不证明 Graphviz 自然生成了这些超限图。
+- `MD-DOT-TIMEOUT`：第一次精确匹配 marker 时创建静态本地 `acceptance-dot-stall.worker.ts`。Worker 发 READY、实际 parseDot 通过后，通过独立 MessagePort 回执 COMPUTE_STARTED，然后真实无限循环；原 `renderDotWithWorker(worker, source, signal, 3000)` 计时并调用平台 `Worker.terminate()`。同一块重试时调用真实 `renderDot`，有实际图像解码和 cleaned SVG；后续健康 DOT 仍可读。未改生产 worker，未用定时 reject 冒充终止。
+- 只读 `window.__FAST_FILE_ACCEPTANCE_PROBE__.snapshot().diagramFaults` 含 `activeInjectedWorkers`、`stallConsumed` 与至多 16 条记录。记录 `kind/evidence`、真实输入/模型数、`createdAt/readyAt/postAt/computeStartedAt/terminatedAt/completedAt`、`terminateCalls/outcome`；时间均为主页面同一 performance 时钟，computeStartedAt 是收到 Worker 回执的时刻。terminate 记录在真实 API 返回后写入，不声称拿到了浏览器线程退出确认。无活动 run 时清理历史；SVG 副本仍由原 4 MiB/64 条观测预算管理。
+
+独立样本生成器不改原有 acceptance generator 或原 manifest：
+
+```sh
+node tests/diagrams/limits-fixtures.mjs /absolute/existing-generated/manifest.json
+```
+
+命令返回新补充 manifest 路径，原有 files/mixed 保留，并新增上述两份文件与 hash。root 将该路径设为 `FAST_FILE_ACCEPTANCE_MANIFEST` 后，注册 `limits:[27,28]` phase、安排验收构建并执行 `FAST_FILE_ACCEPTANCE_PHASE=limits node tests/acceptance/run-native.mjs`。新 spec 为 `tests/acceptance/limits.native.spec.mjs`，N27/N28 分别保存 `diagram-limits-N27-<runId>.json` / N28 附件；现有 driver 提供 exe/run/environment witness。phase 注册及 release 脚本由 root 维护，本交付没有修改其他 acceptance 文件。
+
+root 的正式 release 必须清 `FAST_FILE_ACCEPTANCE_BUILD`，并核对图中没有 `src/testing/` 模块，所有发布 JS（包括 worker 资产）没有 `FAST_FILE_AC46_`、`AC46_ACCEPTANCE_BUILD_REQUIRED`、`__FAST_FILE_ACCEPTANCE_PROBE__`；该独立交付没有运行共享 build 或把 headless 结果宣称为 release DCE/WKWebView 证据。
+
+headless 已执行 `npx playwright test -c tests/diagrams/limits-playwright.config.ts`：6/6 通过（Chromium/WebKit 各 3 项，13.7 秒），使用真实 AppController、产品 lazy factory、M2/M3 与同一 acceptance observer，只有文件 IO 是 fixture facade。覆盖限制后真实健康 DOT、实际 READY/POST/COMPUTE_STARTED/terminate 约 3 秒、同块真实 DOT 重试、实际忙任务期间切文档取消、相似非精确 marker 全走正常 DOT及资源归零。图表逻辑现为 41/41，输入样本有单独真实 parser 测试；全局 TS 与改动文件 lint 通过。补充 manifest 的字节/hash 及原文件不变已校验。native phase 尚未执行，由 root 运行后独立 review。
+
 ## 行为与容量
 
 - 语言首词大小写不敏感，支持 mermaid、dot/graphviz、flow、sequence/sequence-diagram。flowchart 只按第一个有效语句的真实 Mermaid header 或 flowchart.js 声明识别；忽略前导空白/BOM/注释，不搜后文或字符串中的 `=>`。歧义、未标记和普通代码不猜测引擎。PlantUML/puml/D2/nomnoml 保留本地源码和明确说明。

@@ -54,8 +54,8 @@ try {
   }
   const offline = JSON.parse(await readFile('dist/offline-assets.json','utf8'));
   for (const asset of offline.assets.filter(asset => /\.m?js$/.test(asset.path))) {
-    if ((await readFile(path.join('dist',asset.path),'utf8')).includes('__FAST_FILE_ACCEPTANCE_PROBE__')) {
-      throw new Error('Acceptance observer global found in production frontend.');
+    if (/__FAST_FILE_ACCEPTANCE_PROBE__|FAST_FILE_AC46_|AC46_ACCEPTANCE_BUILD_REQUIRED|acceptance-dot-stall/.test(await readFile(path.join('dist',asset.path),'utf8'))) {
+      throw new Error('Acceptance observer/fault injection found in production frontend.');
     }
   }
   const before = await fingerprint();

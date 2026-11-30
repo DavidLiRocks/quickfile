@@ -294,14 +294,41 @@ fn native_test_focus(window: tauri::WebviewWindow) -> Result<(), String> {
     window.set_focus().map_err(|_| "WINDOW_FAILED".to_string())
 }
 
+async fn viewport_size(
+    window: &tauri::WebviewWindow,
+    deadline: std::time::Instant,
+) -> Result<window_geometry::Size, ReaderError> {
+    // A WKWebView frame can include the titlebar inset even though its CSS
+    // viewport does not. Read the same dimensions that the session persists.
+    let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+    window
+        .eval_with_callback("[window.innerWidth, window.innerHeight]", move |result| {
+            let _ = sender.try_send(serde_json::from_str::<[f64; 2]>(&result));
+        })
+        .map_err(|_| failure("WINDOW_FAILED".into(), "restore-window"))?;
+    // Never block the WebView or an async executor thread. All reads in this
+    // restoration share a deadline, including a callback that never arrives.
+    let size = tauri::async_runtime::spawn_blocking(move || {
+        window_geometry::receive_before(receiver, deadline)
+    })
+    .await
+    .ok()
+    .and_then(Result::ok)
+    .and_then(Result::ok)
+    .ok_or_else(|| failure("WINDOW_FAILED".into(), "restore-window"))?;
+    Ok(window_geometry::Size::new(size[0], size[1]))
+}
+
 #[tauri::command]
-fn restore_window_size(
+async fn restore_window_size(
     window: tauri::WebviewWindow,
     width: f64,
     height: f64,
 ) -> Result<(), ReaderError> {
     use window_geometry::{restore_size, GeometryError, Size};
     let window_failure = || failure("WINDOW_FAILED".into(), "restore-window");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    let viewport = viewport_size(&window, deadline).await?;
     let inner = window.inner_size().map_err(|_| window_failure())?;
     let outer = window.outer_size().map_err(|_| window_failure())?;
     let scale_factor = window.scale_factor().map_err(|_| window_failure())?;
@@ -313,8 +340,9 @@ fn restore_window_size(
         )
     });
     // Tauri 2.11's macOS Visible/Overlay styles enable FullSizeContentView.
-    // Its setter uses NSWindow.setContentSize, but inner_size measures WKWebView.
-    // Convert using measured chrome, never a fixed titlebar-height constant.
+    // Its setter uses NSWindow.setContentSize. WKWebView's frame/inner_size
+    // still includes an inset absent from CSS, so frame subtraction alone is
+    // insufficient. Convert from the actual CSS viewport, without a constant.
     #[cfg(target_os = "macos")]
     let setter_includes_chrome = window
         .app_handle()
@@ -333,6 +361,7 @@ fn restore_window_size(
     let setter_includes_chrome = false;
     let plan = restore_size(
         Size::new(width, height),
+        viewport,
         Size::new(inner.width as f64, inner.height as f64),
         Size::new(outer.width as f64, outer.height as f64),
         scale_factor,
@@ -343,6 +372,10 @@ fn restore_window_size(
         GeometryError::InvalidSavedSize => failure("SESSION_CORRUPT".into(), "restore-window"),
         _ => window_failure(),
     })?;
+    #[cfg(feature = "native-test")]
+    eprintln!(
+        "[window-restore] saved={width}x{height} css={viewport:?} native-inner={inner:?} outer={outer:?} scale={scale_factor} work-area={work_area:?} fullsize={setter_includes_chrome} plan={plan:?}"
+    );
     window
         .set_min_size(Some(tauri::LogicalSize::new(
             plan.minimum_setter.width,
@@ -354,7 +387,19 @@ fn restore_window_size(
             plan.setter.width,
             plan.setter.height,
         ))
-        .map_err(|_| window_failure())
+        .map_err(|_| window_failure())?;
+    // set_size only queues the Cocoa change. Each callback runs on the WebView
+    // thread after layout; acknowledge restoration only after its CSS viewport
+    // matches the plan, rather than persisting a transitional frame size.
+    for _ in 0..8 {
+        let applied = viewport_size(&window, deadline).await?;
+        if applied == plan.viewport {
+            #[cfg(feature = "native-test")]
+            eprintln!("[window-restore-applied] css={applied:?}");
+            return Ok(());
+        }
+    }
+    Err(window_failure())
 }
 
 #[tauri::command]

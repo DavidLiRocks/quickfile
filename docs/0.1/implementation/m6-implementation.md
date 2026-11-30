@@ -202,3 +202,40 @@ dd6b72bbfc0ed73f7ab4f3bfce7d021477f8ef5aa0b132839507f15e9ee6a58c  src-tauri/src/
 38145b7cfc5c8a6682695192a040f87807cf5b5748c501ae5a8ddec4e71c89cc  src/app/controller.ts
 a3bd351a03c647c337ad37c5234198939a3da67ae79296b6c2042d83897143f0  tests/domain/controller-window.test.ts
 ```
+
+### v4 非最小窗反馈 / CSS 实测修正（2026-11-30 18:42）
+
+root 最新真实 v4 的 1180×576 → 1180×560 证明上一节修复不足，不能关闭。上一节纯模型把 native `inner_size` 当作 CSS viewport，未覆盖 WKWebView frame 本身也包含标题栏 inset 的情况；因此 outer−native inner 可能为零。root 实际只读证据 `window-geometry-f2d88d32-5fec-40ec-8d6e-302eafc6a629.json`（在 `/private/tmp/fast-file-acceptance-v4-20261130/evidence/`）记录 driver 窗口高 560、CSS innerHeight 528、DPR 2。最小会话值 560 还可能由 schema 下限钳制，不能据此宣称原生实际内容区 560。
+
+本次只改 `src-tauri/src/main.rs`、`window_geometry.rs` 及本报告：现有 `restore_window_size` 改为 async，通过 Tauri 官方 `eval_with_callback` 在主 WebView 执行固定只读表达式 `[window.innerWidth, window.innerHeight]`，测量与会话实际保存相同的 CSS viewport。几何计划改用 outer−CSS（full-size setter）或 native inner−CSS（普通 inner setter），分别转换恢复请求与最小尺寸；工作区仍限制 outer frame。该读取不涉及用户文档 frame、用户脚本或文件路径，不新增生产测试入口，也不修改现有命令参数或 capability。非整数物理缩放允许至多 1 逻辑像素的 native/CSS getter 舍入差异；目标 viewport 的确认仍严格相等。
+
+`set_size` 是排队调用，原生命令随后再次读取 CSS，最多 8 次异步主 WebView 回调，只有目标尺寸严格匹配才返回成功；未匹配返回 `WINDOW_FAILED`。没有使用睡眠或固定时间窗口推定成功。`native-test` feature 专有 stderr 增加 `[window-restore]` 的 saved/CSS/native inner/outer/scale/work-area/fullsize/plan 和成功后的 `[window-restore-applied]`，便于 root fresh build 定位；生产不输出该测试日志。
+
+本轮实际命令与结果：独立 `rustc --test -D warnings` + 二进制 **9/9**；`npm run test:unit -- tests/domain` **77/77**；typecheck、lint、cargo fmt check、git diff check 均退出 0。连续三次模型现在从 root 的 560 native frame / 528 CSS 状态开始，并让 native inner=outer，分别恢复 560、576、704、800；576 应请求 608 native、观测 576 CSS，最小 setter 应为 592、观测 560 CSS。其余工作区、不同 scale/inset 与非 full-size setter 回归保持通过。
+
+未启动 GUI、driver、浏览器或共享 build，尚未编译完整 app；交 root 重建后进行严格的 576（或明确 704）基线 create + 三次正常退出/重启，并同时检查实际 CSS 与磁盘 layout，不能再只看 schema 钳制后的数值。不要让最小窗掩盖非最小窗问题。若重建后失败，先保留上述两类 native-test stderr 与 CSS/driver rect 原始观测。
+
+最新源 hash（覆盖上一节对应两项）：
+
+```text
+2f97fb539cbab0b72156d7ae013916461cf5f8ba8401b13ac8edb5db538d4f95  src-tauri/src/main.rs
+1266d404be3be312638ae1cc1b0a02ae637b3f42300e3f2bb9091793743a4e07  src-tauri/src/window_geometry.rs
+```
+
+### F05 / 几何回调有限等待与最终冻结（2026-11-30 18:52）
+
+独立 review 指出 `receiver.recv().await` 单次等待无界，8 次次数限制无法覆盖回调从未返回的情况。最小修复仅替换该等待：每次 restore 建立同一个 2 秒绝对截止时间，首次 CSS 读取和后续最多 8 次确认均使用它；`receive_before` 计算剩余时间并调用标准库 `recv_timeout`。等待放在 Tauri blocking worker，避免阻塞 WebView/async executor 线程。超时、接收端断开、回调解析失败或 worker 失败均沿用 `WINDOW_FAILED`；接收端退出后，迟到回调的非阻塞投递安全失败，不再影响后续恢复。没有新增依赖、权限或测试生产接口，几何方案保持不变。
+
+新增必要 Rust 逻辑回归：正常回调返回尺寸；保留 sender 但不返回触发真实有限等待，随后迟到回调因 receiver 已关闭被丢弃；后续读取不能重新开启已耗尽的截止时间。新增 Controller 回归验证 `WINDOW_FAILED` 后仍激活恢复会话中的活动正文，不进入整个会话恢复失败分支。首次 TS 回归因测试 mock 只提供 reload、缺少初次加载使用的 activate 而失败；完善 mock 后通过，未为此修改产品行为。
+
+实际验证：独立 `rustc --test -D warnings` 与执行 **12/12**；`npm run test:unit -- tests/domain` **78/78**；typecheck、lint、cargo fmt check、git diff check 通过。未执行 GUI、native driver 或共享构建，F05 更新后的完整 app 编译交 root final build。
+
+root 同期提供 F04 v5 实测：非最小内容窗 **1180×768**，create 后连续三次正常退出/restore，严格 layout 完全相等，后续 PDF/HTML 位置断言通过。证据为 `test-results/acceptance/native-{create,restore-1,restore-2,restore-3}-v5.log` 及 `/private/tmp/fast-file-acceptance-v5-20261130/evidence`；这是协调执行的实际证据，不计作本 chat 自行测试。该 v5 构建尚不包含本节 F05 超时补丁。
+
+M6 现再次冻结，等待独立 F05 复查与 root 最终构建反馈。当前源码 SHA-256：
+
+```text
+24397fb085677b9d24e1bce0d41eab2a30786245e7fa1956fdd0d92b6b0644dc  src-tauri/src/main.rs
+098520b4cc2b08bd21e48f5d9f82d6a0ecbed7a6e7052f397a2979b13f17ad69  src-tauri/src/window_geometry.rs
+16f8ed7e5f86bd4e31cf0a9618f4bc873e636249c0318ee2172b782728aef560  tests/domain/controller-window.test.ts
+```

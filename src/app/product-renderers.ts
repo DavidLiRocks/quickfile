@@ -8,7 +8,7 @@ import { CommandRouter } from './command-router';
 import type { MarkdownDiagramServiceOptions, MarkdownDiagramServiceController } from '../renderers/diagrams/service';
 
 export interface ProductRendererObserver {
-  diagramOptions?: Pick<MarkdownDiagramServiceOptions, 'onEvent' | 'onOutput'>;
+  diagramOptions?: Pick<MarkdownDiagramServiceOptions, 'onEvent' | 'onOutput' | 'renderDot'>;
   diagramRun?(controller: MarkdownDiagramServiceController, context: RenderContext): () => void;
 }
 
