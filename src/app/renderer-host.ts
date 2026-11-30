@@ -1,0 +1,257 @@
+import { copyViewState, type DocumentEntry, type DocumentId, type ViewState } from '../domain/document';
+import { normalizeError, readerError, ReaderFailure, type ReaderError } from '../domain/errors';
+import { assertDocumentSize } from '../domain/limits';
+import type { OutlineItem, OutlineTarget } from '../domain/outline';
+import type {
+  AuthorizedRead, DocumentSource, RendererAdapter, RendererEvent, RendererFactory, RendererSurface,
+} from '../renderers/contracts';
+
+type Stamp = Readonly<{ documentId: DocumentId; generation: number }>;
+export type HostEvent = Stamp & (
+  | Readonly<{ type: 'ready'; outline: readonly OutlineItem[] }>
+  | Readonly<{ type: 'failed'; error: ReaderError; retainedBody: boolean }>
+  | Readonly<{ type: 'captured'; viewState: ViewState }>
+  | Readonly<{ type: 'renderer'; event: RendererEvent }>
+);
+
+interface RenderRun {
+  readonly entry: DocumentEntry;
+  readonly generation: number;
+  readonly abort: AbortController;
+  readonly restoreState: ViewState;
+  viewRevision: number;
+  readonly notices: RendererEvent[];
+  adapter?: RendererAdapter;
+  read?: AuthorizedRead;
+  container?: HTMLElement;
+  disposal?: Promise<void>;
+}
+
+export function domRendererSurface(root: HTMLElement): RendererSurface {
+  return {
+    stage() {
+      const container = root.ownerDocument.createElement('div');
+      container.inert = true;
+      container.style.cssText = 'position:absolute;inset:0;visibility:hidden;pointer-events:none';
+      root.append(container);
+      return container;
+    },
+    commit(container) {
+      container.inert = false;
+      container.style.cssText = '';
+      root.replaceChildren(container);
+    },
+    remove(container) { container.remove(); },
+  };
+}
+
+export class RendererHost {
+  private generation = -1;
+  private activeDocumentId: DocumentId | null = null;
+  private pending: RenderRun | null = null;
+  private committed: RenderRun | null = null;
+  private disposed = false;
+  private disposal?: Promise<void>;
+  private readonly cleanups = new Set<Promise<void>>();
+
+  constructor(private readonly options: Readonly<{
+    source: DocumentSource;
+    factory: RendererFactory;
+    surface: RendererSurface;
+    onEvent: (event: HostEvent) => void;
+    onDiagnostic?: (error: ReaderError) => void;
+  }>) {}
+
+  activate(entry: DocumentEntry, generation: number): Promise<void> {
+    this.advance(generation, entry.id);
+    this.cancelPending();
+    this.releaseCommitted();
+    return this.start(entry, generation, entry.viewState);
+  }
+
+  reload(entry: DocumentEntry, generation: number): Promise<void> {
+    const retained = this.committed?.entry.id === entry.id ? this.committed : null;
+    const viewState = retained ? this.captureRun(retained) ?? entry.viewState : entry.viewState;
+    this.advance(generation, entry.id);
+    this.cancelPending();
+    if (!retained) this.releaseCommitted();
+    return this.start(entry, generation, viewState);
+  }
+
+  clear(generation: number): void {
+    this.advance(generation, null);
+    this.cancelPending();
+    this.releaseCommitted();
+  }
+
+  capture(): ViewState | null {
+    return this.committed ? this.captureRun(this.committed) : null;
+  }
+
+  async navigate(target: OutlineTarget): Promise<void> {
+    const run = this.committed;
+    if (!run?.adapter || target.kind !== run.entry.kind) return;
+    try { await run.adapter.navigate(target); }
+    catch (cause) {
+      if (this.committed === run && !this.disposed) this.diagnose(cause, run);
+    }
+  }
+
+  dispose(): Promise<void> {
+    if (this.disposal) return this.disposal;
+    this.disposed = true;
+    this.activeDocumentId = null;
+    this.cancelPending();
+    this.releaseCommitted();
+    // Never wait for uncooperative prepare/open promises. Their continuations release late results.
+    this.disposal = Promise.all([...this.cleanups]).then(() => undefined);
+    return this.disposal;
+  }
+
+  private advance(generation: number, id: DocumentId | null): void {
+    if (this.disposed) throw new Error('RendererHost disposed');
+    if (!Number.isSafeInteger(generation) || generation < 0 || generation <= this.generation) {
+      throw new RangeError('Renderer generation must increase');
+    }
+    this.generation = generation;
+    this.activeDocumentId = id;
+  }
+
+  private async start(entry: DocumentEntry, generation: number, viewState: ViewState): Promise<void> {
+    const run: RenderRun = { entry, generation, abort: new AbortController(), restoreState: copyViewState(viewState),
+      viewRevision: 0, notices: [] };
+    this.pending = run;
+    try {
+      if (entry.fileRef === null) throw new ReaderFailure(readerError('FILE_NOT_FOUND', this.operationId(run), { retryable: true }));
+      const read = await this.options.source.open(entry, { generation, signal: run.abort.signal });
+      if (!this.current(run)) {
+        await this.cleanupRead(read, run);
+        return;
+      }
+      run.read = read;
+      if (read.document.documentId !== entry.id || read.document.kind !== entry.kind) {
+        throw new ReaderFailure(readerError('READ_CONTRACT', this.operationId(run)));
+      }
+      assertDocumentSize(entry.kind, read.document.sizeBytes, this.operationId(run));
+      run.adapter = this.options.factory(entry.kind);
+      await run.adapter.prepare(read.document, {
+        documentId: entry.id, generation, signal: run.abort.signal, resources: read.resources,
+        publish: event => this.publish(run, event),
+      });
+      if (!this.current(run)) return;
+      run.container = this.options.surface.stage();
+      await run.adapter.mount(run.container);
+      if (!this.current(run)) return;
+      // Reading can continue while a reload is preparing. Restore the latest position,
+      // including user changes received during an asynchronous iframe restoration.
+      let retained: RenderRun | null;
+      let viewRevision: number;
+      do {
+        retained = this.committed?.entry.id === entry.id ? this.committed : null;
+        viewRevision = retained?.viewRevision ?? 0;
+        await run.adapter.restore(retained ? this.captureRun(retained) ?? run.restoreState : run.restoreState);
+        if (!this.current(run)) return;
+      } while (retained && retained === this.committed && retained.viewRevision !== viewRevision);
+      const outline = run.adapter.getOutline();
+      const old = this.committed;
+      this.options.surface.commit(run.container);
+      this.committed = run;
+      this.pending = null;
+      if (old) this.disposeRun(old);
+      this.emit({ type: 'ready', documentId: entry.id, generation, outline });
+      for (const event of run.notices.splice(0)) this.publish(run, event);
+    } catch (cause) {
+      if (this.current(run)) {
+        this.pending = null;
+        const error = normalizeError(cause, this.operationId(run));
+        this.emit({ type: 'failed', documentId: entry.id, generation,
+          error, retainedBody: this.committed?.entry.id === entry.id });
+      }
+    } finally {
+      if (this.committed !== run) this.disposeRun(run);
+    }
+  }
+
+  private current(run: RenderRun): boolean {
+    return !this.disposed && !run.abort.signal.aborted && this.pending === run
+      && this.generation === run.generation && this.activeDocumentId === run.entry.id;
+  }
+
+  private publish(run: RenderRun, event: RendererEvent): void {
+    if (this.disposed || run.abort.signal.aborted || this.activeDocumentId !== run.entry.id) return;
+    if (this.committed !== run) {
+      // Outline is read after restore, and provisional positions must not replace the
+      // requested anchor. Preserve preparation diagnostics only for a successful commit.
+      if (this.current(run) && (event.type === 'diagnostic' || event.type === 'empty' || event.type === 'current-heading')) {
+        if (event.type === 'current-heading') {
+          const previous = run.notices.findIndex(notice => notice.type === 'current-heading');
+          if (previous >= 0) run.notices.splice(previous, 1);
+        }
+        run.notices.push(event);
+      }
+      return;
+    }
+    if (event.type === 'view') run.viewRevision += 1;
+    // During reload the retained body is still the current interactive reader. Stamp its
+    // events with the current operation; discarded candidates can never enter this branch.
+    this.emit({ type: 'renderer', documentId: run.entry.id, generation: this.generation, event });
+  }
+
+  private captureRun(run: RenderRun): ViewState | null {
+    try {
+      const state = run.adapter!.capture();
+      if (state.kind !== run.entry.kind) throw new Error('View kind mismatch');
+      return copyViewState(state);
+    } catch (cause) { this.diagnose(cause, run); return null; }
+  }
+
+  private releaseCommitted(): void {
+    const run = this.committed;
+    if (!run) return;
+    const viewState = this.captureRun(run);
+    // Capture is stamped with the body's generation for the controller to associate with
+    // the old entry; it is not an async VIEW_CHANGED action for the newly active entry.
+    if (viewState) this.emit({ type: 'captured', documentId: run.entry.id, generation: run.generation, viewState });
+    this.committed = null;
+    this.disposeRun(run);
+  }
+
+  private cancelPending(): void {
+    const run = this.pending;
+    this.pending = null;
+    if (run && run !== this.committed) this.disposeRun(run);
+  }
+
+  private disposeRun(run: RenderRun): Promise<void> {
+    if (run.disposal) return run.disposal;
+    run.abort.abort();
+    if (run.container) {
+      try { this.options.surface.remove(run.container); }
+      catch (cause) { this.diagnose(cause, run); }
+    }
+    // Install the promise before cleanup runs so reentrant disposal remains idempotent.
+    run.disposal = Promise.resolve().then(async () => {
+      try { await run.adapter?.dispose(); }
+      catch (cause) { this.diagnose(cause, run); }
+      if (run.read) await this.cleanupRead(run.read, run);
+    });
+    this.cleanups.add(run.disposal);
+    void run.disposal.finally(() => { this.cleanups.delete(run.disposal!); });
+    return run.disposal;
+  }
+
+  private async cleanupRead(read: AuthorizedRead, run: RenderRun): Promise<void> {
+    try { await read.dispose(); }
+    catch (cause) { this.diagnose(cause, run); }
+  }
+
+  private operationId(run: RenderRun): string { return `render:${run.generation}`; }
+  private diagnose(cause: unknown, run: RenderRun): void {
+    try { this.options.onDiagnostic?.(normalizeError(cause, this.operationId(run))); }
+    catch { /* Diagnostics must not prevent subsequent cleanup. */ }
+  }
+  private emit(event: HostEvent): void {
+    try { this.options.onEvent(event); }
+    catch { /* A UI subscriber cannot take ownership of renderer cleanup. */ }
+  }
+}

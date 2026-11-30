@@ -1,0 +1,41 @@
+import { createDocumentState, type DocumentState } from '../app/document-store';
+import { immutableIds, type DocumentEntry } from '../domain/document';
+import { readerError, type ReaderError } from '../domain/errors';
+import { parseSessionSnapshot, type SessionContent, type SessionSnapshot } from './schema';
+
+export function sessionContent(state: DocumentState): SessionContent {
+  return Object.freeze({
+    schemaVersion: 1, activeDocumentId: state.activeDocumentId, layout: state.layout,
+    documents: Object.freeze(state.documents.map(entry => Object.freeze({
+      id: entry.id, fileRef: entry.fileRef, kind: entry.kind, pinnedAt: entry.pinnedAt, pinOrder: entry.pinOrder,
+      lastActivatedAt: entry.lastActivatedAt, lastActivatedOrder: entry.lastActivatedOrder,
+      ...(entry.fingerprint ? { fingerprint: entry.fingerprint } : {}), viewState: entry.viewState,
+    }))),
+  });
+}
+
+/** Native restores private paths and reissues references; the TS session layer never resolves paths. */
+export interface RestoredReference {
+  readonly id: string;
+  readonly fileRef: string | null;
+  readonly displayName: string;
+  readonly displayPath: string;
+  readonly error?: ReaderError;
+}
+
+export function restoreDocumentState(snapshot: SessionSnapshot, references: readonly RestoredReference[]): DocumentState {
+  const validated = parseSessionSnapshot(snapshot);
+  const byId = new Map(references.map(reference => [reference.id, reference]));
+  if (byId.size !== references.length) throw new TypeError('Duplicate restored reference');
+  const entries: DocumentEntry[] = validated.documents.map(doc => {
+    const reference = byId.get(doc.id);
+    const fileRef = reference?.fileRef ?? null;
+    const error = reference?.error ?? (fileRef === null
+      ? readerError('FILE_NOT_FOUND', 'session-restore', { retryable: true }) : null);
+    return { ...doc, fileRef, displayName: reference?.displayName ?? doc.id,
+      displayPath: reference?.displayPath ?? '', status: error ? 'error' : 'idle',
+      lastError: error, reloadError: null, collapsedOutlineIds: immutableIds() };
+  });
+  // The controller issues RELOAD for the active ID only, without changing restored MRU.
+  return createDocumentState(entries, validated.activeDocumentId, validated.layout);
+}

@@ -1,0 +1,278 @@
+import { describe, expect, it, vi } from 'vitest';
+import { RendererHost, type HostEvent } from '../../src/app/renderer-host';
+import { defaultViewState, type DocumentEntry } from '../../src/domain/document';
+import type { ReaderError } from '../../src/domain/errors';
+import { readerError } from '../../src/domain/errors';
+import type { AuthorizedRead, RenderContext, RendererAdapter, RendererSurface } from '../../src/renderers/contracts';
+import { deferred, register, ticks } from './helpers';
+
+function read(entry: DocumentEntry): AuthorizedRead {
+  return {
+    document: { documentId: entry.id, kind: entry.kind, readToken: 'lease-' + entry.id, sizeBytes: 10,
+      modifiedMs: 0, resourceRootLabel: 'sample', readRange: vi.fn(async () => new ArrayBuffer(0)) },
+    resources: { own: vi.fn(), dispose: vi.fn(async () => {}) },
+    dispose: vi.fn(async () => {}),
+  };
+}
+
+function adapter() {
+  let context: RenderContext | undefined;
+  const value = {
+    prepare: vi.fn(async (_input, ctx: RenderContext) => { context = ctx; }),
+    mount: vi.fn(async () => {}),
+    restore: vi.fn(async () => {}),
+    capture: vi.fn(() => ({ ...defaultViewState('markdown'), sourceLine: 41 })),
+    getOutline: vi.fn(() => [{ id: 'heading', label: 'Heading', level: 1,
+      target: { kind: 'markdown' as const, blockId: 'b', sourceLine: 0 }, children: [] }]),
+    navigate: vi.fn(async () => {}),
+    dispose: vi.fn(async () => {}),
+    get context() { return context; },
+  } satisfies RendererAdapter & { readonly context?: RenderContext };
+  return value;
+}
+
+function harness(adapters = [adapter(), adapter(), adapter()]) {
+  const entries = register(['A', 'B', 'C']).documents;
+  const events: HostEvent[] = [];
+  const diagnostics: ReaderError[] = [];
+  const reads: AuthorizedRead[] = [];
+  let visible: HTMLElement | null = null;
+  let ordinal = 0;
+  const surface: RendererSurface = {
+    stage: vi.fn(() => ({ ordinal: ++ordinal }) as unknown as HTMLElement),
+    commit: vi.fn(container => { visible = container; }),
+    remove: vi.fn(container => { if (visible === container) visible = null; }),
+  };
+  const open = vi.fn(async (entry: DocumentEntry) => {
+    const authorized = read(entry); reads.push(authorized); return authorized;
+  });
+  const factory = vi.fn(() => adapters.shift()!);
+  const host = new RendererHost({ source: { open }, factory, surface,
+    onEvent: event => events.push(event), onDiagnostic: error => diagnostics.push(error) });
+  return { host, entries, events, diagnostics, reads, surface, open, factory, get visible() { return visible; } };
+}
+
+describe('RendererHost generations and ownership', () => {
+  it('rejects out-of-order lease successes and failures without creating stale adapters', async () => {
+    const h = harness();
+    const first = deferred<AuthorizedRead>();
+    const second = deferred<AuthorizedRead>();
+    h.open.mockImplementationOnce(() => first.promise).mockImplementationOnce(() => second.promise);
+    const a = h.host.activate(h.entries[0], 1);
+    const b = h.host.activate(h.entries[1], 2);
+    await h.host.activate(h.entries[2], 3);
+    const lateRead = read(h.entries[0]);
+    first.resolve(lateRead);
+    second.reject(new Error('private file path should never appear'));
+    await Promise.all([a, b]);
+    expect(h.factory).toHaveBeenCalledTimes(1);
+    expect(h.events.filter(event => event.type === 'ready').map(event => event.documentId)).toEqual(['C']);
+    expect(h.events.filter(event => event.type === 'failed')).toEqual([]);
+    expect(lateRead.dispose).toHaveBeenCalledTimes(1);
+    await h.host.dispose();
+  });
+
+  it('cancels A→B→C during prepare and ignores both late success and late error', async () => {
+    const aa = adapter(), bb = adapter(), cc = adapter();
+    const prepareA = deferred<void>(), prepareB = deferred<void>();
+    aa.prepare.mockImplementation(async (_input, ctx) => { Object.defineProperty(aa, 'context', { value: ctx }); await prepareA.promise; });
+    bb.prepare.mockImplementation(async (_input, ctx) => { Object.defineProperty(bb, 'context', { value: ctx }); await prepareB.promise; });
+    const h = harness([aa, bb, cc]);
+    const a = h.host.activate(h.entries[0], 1); await ticks();
+    const b = h.host.activate(h.entries[1], 2); await ticks();
+    await h.host.activate(h.entries[2], 3);
+    expect(aa.context!.signal.aborted).toBe(true);
+    expect(bb.context!.signal.aborted).toBe(true);
+    aa.context!.publish({ type: 'view', viewState: defaultViewState('markdown') });
+    prepareA.resolve(); prepareB.reject(new Error('late parse'));
+    await Promise.all([a, b]); await ticks();
+    expect(aa.mount).not.toHaveBeenCalled();
+    expect(bb.mount).not.toHaveBeenCalled();
+    expect(aa.dispose).toHaveBeenCalledTimes(1);
+    expect(bb.dispose).toHaveBeenCalledTimes(1);
+    expect(h.events.filter(event => event.type === 'ready').map(event => event.documentId)).toEqual(['C']);
+    expect(h.events.some(event => event.type === 'failed' || event.type === 'renderer')).toBe(false);
+    await h.host.dispose();
+  });
+
+  it.each(['mount', 'restore'] as const)('does not commit when switched during %s', async phase => {
+    const aa = adapter(), bb = adapter();
+    const gate = deferred<void>();
+    aa[phase].mockImplementation(async () => { await gate.promise; });
+    const h = harness([aa, bb]);
+    const a = h.host.activate(h.entries[0], 1); await ticks();
+    expect(aa[phase]).toHaveBeenCalledOnce();
+    await h.host.activate(h.entries[1], 2);
+    gate.resolve(); await a;
+    expect(h.surface.commit).toHaveBeenCalledTimes(1);
+    expect(h.events.filter(event => event.type === 'ready').map(event => event.documentId)).toEqual(['B']);
+    await h.host.dispose();
+  });
+
+  it('retains old body on reload error, restores latest captured position, then replaces on retry', async () => {
+    const aa = adapter(), broken = adapter(), good = adapter();
+    const gate = deferred<void>();
+    broken.prepare.mockImplementation(async () => { await gate.promise; });
+    const h = harness([aa, broken, good]);
+    await h.host.activate(h.entries[0], 1);
+    const oldBody = h.visible;
+    const reload = h.host.reload(h.entries[0], 2); await ticks();
+    expect(h.visible).toBe(oldBody);
+    expect(aa.dispose).not.toHaveBeenCalled();
+    gate.reject(new Error('reload failed')); await reload; await ticks();
+    expect(h.visible).toBe(oldBody);
+    expect(h.events.at(-1)).toMatchObject({ type: 'failed', generation: 2, retainedBody: true });
+    expect(broken.dispose).toHaveBeenCalledOnce();
+    await h.host.reload(h.entries[0], 3); await ticks();
+    expect(good.restore).toHaveBeenCalledWith(expect.objectContaining({ sourceLine: 41 }));
+    expect(h.visible).not.toBe(oldBody);
+    expect(aa.dispose).toHaveBeenCalledOnce();
+    expect(h.events.at(-1)).toMatchObject({ type: 'ready', generation: 3 });
+    await h.host.dispose();
+  });
+
+  it('keeps reading position changes made while reload restore is in flight', async () => {
+    const old = adapter(), replacement = adapter();
+    const restore = deferred<void>();
+    replacement.restore.mockImplementationOnce(async () => { await restore.promise; });
+    const h = harness([old, replacement]);
+    await h.host.activate(h.entries[0], 1);
+    const reload = h.host.reload(h.entries[0], 2); await ticks();
+    expect(replacement.restore).toHaveBeenCalledTimes(1);
+    old.capture.mockReturnValue({ ...defaultViewState('markdown'), sourceLine: 80 });
+    old.context!.publish({ type: 'view', viewState: old.capture() });
+    expect(h.events.at(-1)).toMatchObject({ type: 'renderer', generation: 2, event: { viewState: { sourceLine: 80 } } });
+    restore.resolve(); await reload;
+    expect(replacement.restore).toHaveBeenCalledTimes(2);
+    expect(replacement.restore.mock.calls[1]).toMatchObject([{ sourceLine: 80 }]);
+    await h.host.dispose();
+  });
+
+  it('discards an earlier reload failure after a later reload has committed', async () => {
+    const old = adapter(), late = adapter(), newest = adapter();
+    const gate = deferred<void>();
+    late.prepare.mockImplementation(async () => { await gate.promise; });
+    const h = harness([old, late, newest]);
+    await h.host.activate(h.entries[0], 1);
+    const earlier = h.host.reload(h.entries[0], 2); await ticks();
+    await h.host.reload(h.entries[0], 3);
+    const latestBody = h.visible;
+    gate.reject(new Error('old reload failed')); await earlier;
+    old.context!.publish({ type: 'diagnostic', error: readerError('OLD', 'late') });
+    expect(h.visible).toBe(latestBody);
+    expect(h.events.filter(event => event.type === 'ready').map(event => event.generation)).toEqual([1, 3]);
+    expect(h.events.some(event => event.type === 'failed' || event.type === 'renderer')).toBe(false);
+    await ticks();
+    expect(old.dispose).toHaveBeenCalledTimes(1);
+    expect(late.dispose).toHaveBeenCalledTimes(1);
+    await h.host.dispose();
+  });
+
+  it('does not reinstate a reload after switching to another document', async () => {
+    const old = adapter(), late = adapter(), other = adapter();
+    const gate = deferred<void>();
+    late.prepare.mockImplementation(async () => { await gate.promise; });
+    const h = harness([old, late, other]);
+    await h.host.activate(h.entries[0], 1);
+    const reload = h.host.reload(h.entries[0], 2); await ticks();
+    await h.host.activate(h.entries[1], 3);
+    gate.resolve(); await reload;
+    expect(h.events.filter(event => event.type === 'ready').map(event => event.documentId)).toEqual(['A', 'B']);
+    expect(late.mount).not.toHaveBeenCalled();
+    expect(old.context!.signal.aborted).toBe(true);
+    await h.host.dispose();
+  });
+
+  it('buffers preparation diagnostics until commit and drops discarded candidate notices', async () => {
+    const first = adapter(), second = adapter();
+    const gate = deferred<void>();
+    first.prepare.mockImplementation(async (_input, context) => {
+      context.publish({ type: 'diagnostic', error: readerError('STALE_RESOURCE', 'first') });
+      await gate.promise;
+    });
+    second.prepare.mockImplementation(async (_input, context) => {
+      context.publish({ type: 'diagnostic', error: readerError('RESOURCE_MISSING', 'second') });
+    });
+    const h = harness([first, second]);
+    const a = h.host.activate(h.entries[0], 1); await ticks();
+    expect(h.events).toHaveLength(0);
+    await h.host.activate(h.entries[1], 2);
+    gate.resolve(); await a;
+    expect(h.events).toMatchObject([
+      { type: 'ready', documentId: 'B', generation: 2 },
+      { type: 'renderer', documentId: 'B', generation: 2, event: { error: { code: 'RESOURCE_MISSING' } } },
+    ]);
+    await h.host.dispose();
+  });
+
+  it('keeps one committed body through overlapping reloads and ignores the older reload failure', async () => {
+    const aa = adapter(), first = adapter(), second = adapter();
+    const gate = deferred<void>();
+    first.prepare.mockImplementation(async () => { await gate.promise; });
+    const h = harness([aa, first, second]);
+    await h.host.activate(h.entries[0], 1);
+    const old = h.host.reload(h.entries[0], 2); await ticks();
+    await h.host.reload(h.entries[0], 3);
+    gate.reject(new Error('old reload error')); await old;
+    expect(h.events.filter(event => event.type === 'failed')).toEqual([]);
+    expect(h.events.filter(event => event.type === 'ready').map(event => event.generation)).toEqual([1, 3]);
+    await h.host.dispose();
+  });
+
+  it('clears during reload, captures previous state and cannot resurrect after close', async () => {
+    const aa = adapter(), candidate = adapter();
+    const gate = deferred<void>();
+    candidate.restore.mockImplementation(async () => { await gate.promise; });
+    const h = harness([aa, candidate]);
+    await h.host.activate(h.entries[0], 1);
+    const reload = h.host.reload(h.entries[0], 2); await ticks();
+    h.host.clear(3);
+    expect(h.visible).toBeNull();
+    gate.resolve(); await reload; await ticks();
+    expect(h.events.filter(event => event.type === 'captured')).toEqual([
+      expect.objectContaining({ documentId: 'A', viewState: expect.objectContaining({ sourceLine: 41 }) }),
+    ]);
+    expect(h.events.filter(event => event.type === 'ready')).toHaveLength(1);
+    expect(aa.dispose).toHaveBeenCalledOnce();
+    expect(candidate.dispose).toHaveBeenCalledOnce();
+    await h.host.dispose();
+  });
+
+  it('disposes idempotently before open settles, then releases a late lease', async () => {
+    const h = harness();
+    const gate = deferred<AuthorizedRead>();
+    h.open.mockImplementationOnce(() => gate.promise);
+    const activation = h.host.activate(h.entries[0], 1);
+    const disposal = h.host.dispose();
+    expect(h.host.dispose()).toBe(disposal);
+    await disposal;
+    const late = read(h.entries[0]);
+    gate.resolve(late); await activation;
+    expect(late.dispose).toHaveBeenCalledOnce();
+    expect(h.factory).not.toHaveBeenCalled();
+    expect(h.events).toEqual([]);
+  });
+
+  it('continues releasing the lease when adapter cleanup throws and keeps exception text private', async () => {
+    const aa = adapter();
+    aa.dispose.mockRejectedValue(new Error('/secret/path/contents'));
+    const h = harness([aa]);
+    await h.host.activate(h.entries[0], 1);
+    await h.host.dispose();
+    expect(h.reads[0].dispose).toHaveBeenCalledOnce();
+    expect(h.diagnostics).toHaveLength(1);
+    expect(JSON.stringify(h.diagnostics)).not.toContain('/secret');
+  });
+
+  it('rejects nonincreasing generations and mismatched leases, and does not open missing references', async () => {
+    const h = harness();
+    await h.host.activate({ ...h.entries[0], fileRef: null }, 1);
+    expect(h.open).not.toHaveBeenCalled();
+    expect(() => h.host.clear(1)).toThrow(RangeError);
+    h.open.mockResolvedValueOnce(read(h.entries[1]));
+    await h.host.activate(h.entries[0], 2);
+    expect(h.factory).not.toHaveBeenCalled();
+    expect(h.events.at(-1)).toMatchObject({ type: 'failed', error: { code: 'READ_CONTRACT' } });
+    await h.host.dispose();
+  });
+});
