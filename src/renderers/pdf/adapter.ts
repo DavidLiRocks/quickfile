@@ -1,0 +1,515 @@
+import { AnnotationMode, AnnotationType, getDocument, PDFWorker, TextLayer,
+  type PDFDocumentLoadingTask, type PDFDocumentProxy, type PDFPageProxy, type PageViewport, type RenderTask } from 'pdfjs-dist';
+import { defaultViewState, type ViewState } from '../../domain/document';
+import { ReaderFailure, readerError, type ReaderError } from '../../domain/errors';
+import { assertDocumentSize, LIMITS } from '../../domain/limits';
+import type { OutlineItem, OutlineTarget } from '../../domain/outline';
+import type { AuthorizedDocument, RenderContext, RendererAdapter } from '../contracts';
+import { authorizedRangeSource } from './authorized-source';
+import { NativeRangeTransport, type RangeSource } from './range-transport';
+import { buildPdfOutline, currentBookmark, destinationHorizontalCoordinate, destinationPoint, DestinationResolver, safeExternalUrl, type BookmarkPosition } from './outline';
+import { canvasSize, clamp, normalizeZoom, PageIndex, PageScheduler, validPageInput, type PdfZoom } from './page-scheduler';
+import './pdf.css';
+import { createPassivePdfWorker } from './worker-policy';
+import { abortable, settleWithin } from './task-lifetime';
+
+type PdfState = Extract<ViewState, { kind: 'pdf' }>;
+export interface PdfExternalLinkIntent {
+  readonly documentId: string;
+  readonly generation: number;
+  readonly readToken: string;
+  readonly url: string;
+  /** The trusted DOM activation is supplied for CommandRouter's one-shot gesture registration. */
+  readonly event: MouseEvent | KeyboardEvent;
+}
+export interface PdfAdapterOptions {
+  /** Application-owned callback: register/validate URL and gesture, then route to native. */
+  readonly onExternalLinkIntent?: (intent: PdfExternalLinkIntent, signal: AbortSignal) => void | Promise<void>;
+  readonly onCurrentOutline?: (id: string | null, stamp: Readonly<{ documentId: string; generation: number }>) => void;
+}
+interface PageLayers {
+  readonly node: HTMLElement;
+  readonly canvas: HTMLCanvasElement;
+  readonly text: HTMLDivElement;
+  readonly links: HTMLDivElement;
+  readonly listeners: AbortController;
+  page?: PDFPageProxy;
+  task?: RenderTask;
+  textTask?: TextLayer;
+  nodeCount: number;
+}
+const abortError = () => new DOMException('PDF adapter disposed', 'AbortError');
+
+/** Product PDF reader. Native lease ownership stays entirely with RendererHost. */
+export class PdfAdapter implements RendererAdapter {
+  private readonly lifetime = new AbortController();
+  private context?: RenderContext;
+  private input?: AuthorizedDocument;
+  private source?: RangeSource;
+  private transport?: NativeRangeTransport;
+  private loading?: PDFDocumentLoadingTask;
+  private worker?: ReturnType<typeof createPassivePdfWorker>;
+  private pdfWorker?: PDFWorker;
+  private pdf?: PDFDocumentProxy;
+  private resolver?: DestinationResolver;
+  private index?: PageIndex;
+  private scheduler?: PageScheduler;
+  private root?: HTMLElement;
+  private scroller?: HTMLElement;
+  private pages?: HTMLElement;
+  private pageInput?: HTMLInputElement;
+  private previous?: HTMLButtonElement;
+  private next?: HTMLButtonElement;
+  private zoomSelect?: HTMLSelectElement;
+  private status?: HTMLElement;
+  private placeholders: HTMLElement[] = [];
+  private layers = new Map<number, PageLayers>();
+  private viewports = new Map<number, PageViewport>();
+  private outline: readonly OutlineItem[] = [];
+  private bookmarkPositions: BookmarkPosition[] = [];
+  private currentOutline: string | null = null;
+  private state: PdfState = defaultViewState('pdf');
+  private cleanup: Array<() => void> = [];
+  private frame = 0;
+  private measureTimer?: ReturnType<typeof setTimeout>;
+  private deadline?: ReturnType<typeof setTimeout>;
+  private measureNext = 2;
+  private layoutWidth = 0;
+  private layoutHeight = 0;
+  private disposed = false;
+  private disposal?: Promise<void>;
+  private prepared = false;
+  private intentRevision = 0;
+  private published = '';
+  private failure?: unknown;
+  private seenDiagnostics = new Set<string>();
+  private layerNodes = 0;
+  constructor(private readonly options: PdfAdapterOptions = {}) {}
+
+  async prepare(input: AuthorizedDocument, context: RenderContext): Promise<void> {
+    if (this.context || this.disposed) throw abortError();
+    this.input = input; this.context = context;
+    const cancel = () => { void this.dispose(); };
+    context.signal.addEventListener('abort', cancel, { once: true });
+    this.cleanup.push(() => context.signal.removeEventListener('abort', cancel));
+    this.startDeadline();
+    try {
+      this.check();
+      if (input.kind !== 'pdf' || input.documentId !== context.documentId) throw new ReaderFailure(readerError('READ_CONTRACT', this.operationId()));
+      assertDocumentSize('pdf', input.sizeBytes, this.operationId());
+      if (!input.sizeBytes) throw new ReaderFailure(readerError('FORMAT_INVALID', this.operationId(), { retryable: true }));
+      this.source = authorizedRangeSource(input, this.lifetime.signal);
+      const initial = new Uint8Array(await abortable(this.source.read(0, Math.min(262144, input.sizeBytes), this.lifetime.signal), this.lifetime.signal));
+      this.check();
+      this.transport = new NativeRangeTransport(this.source, initial);
+      this.worker = createPassivePdfWorker();
+      this.pdfWorker = PDFWorker.create({ port: this.worker.worker, verbosity: 0 });
+      // This is an application resource path, never a URL or base from the PDF.
+      const resources = new URL(`${import.meta.env.BASE_URL}pdf/`, window.location.href).href;
+      const task = this.loading = getDocument({ range: this.transport, worker: this.pdfWorker, rangeChunkSize: 262144,
+        disableAutoFetch: true, disableStream: true, cMapUrl: `${resources}cmaps/`, cMapPacked: true,
+        standardFontDataUrl: `${resources}standard_fonts/`, wasmUrl: `${resources}wasm/`,
+        useSystemFonts: false, useWorkerFetch: true, enableXfa: false, disableWorkerRendering: true,
+        stopAtErrors: true, verbosity: 0 });
+      const failed = new Promise<never>((_, reject) => {
+        task.onPassword = () => {
+          const error = new ReaderFailure(readerError('PDF_ENCRYPTED', this.operationId(), { retryable: true }));
+          this.failure = error; reject(error); void task.destroy().catch(() => undefined);
+        };
+        this.transport!.onFailure(error => {
+          this.failure = error; reject(error);
+          if (this.prepared && this.alive()) this.diagnostic('PDF_READ_FAILED', 'PDF 读取失败，可重新加载或重新选择文件。');
+          void task.destroy().catch(() => undefined);
+        });
+      });
+      this.pdf = await abortable(Promise.race([task.promise, failed]), this.lifetime.signal); this.check();
+      if (this.pdf.numPages > LIMITS.pdfPages) throw new ReaderFailure(readerError('PAGE_LIMIT', this.operationId(), {
+        retryable: true, detail: { limit: LIMITS.pdfPages, actual: this.pdf.numPages },
+      }));
+      const first = await abortable(this.pdf.getPage(1), this.lifetime.signal); this.check();
+      const viewport = first.getViewport({ scale: 1 });
+      this.viewports.set(1, viewport); this.index = new PageIndex(this.pdf.numPages, viewport); first.cleanup();
+      this.resolver = new DestinationResolver(this.pdf, this.lifetime.signal);
+      try {
+        this.outline = await abortable(buildPdfOutline(await abortable(this.pdf.getOutline(), this.lifetime.signal), this.resolver, this.lifetime.signal), this.lifetime.signal);
+      } catch (error) {
+        this.check(); this.diagnostic('PDF_OUTLINE_FAILED', '此 PDF 的书签无法读取，正文仍可阅读。'); this.outline = [];
+      }
+      this.check(); this.rebuildBookmarks(); this.prepared = true; this.stopDeadline();
+    } catch (cause) {
+      const error = this.toFailure(this.failure ?? cause);
+      await this.dispose(); throw error;
+    }
+  }
+
+  async mount(container: HTMLElement): Promise<void> {
+    this.check(); if (!this.prepared || this.root) throw new Error('PDF mount lifecycle');
+    this.startDeadline();
+    const doc = container.ownerDocument;
+    const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] => {
+      const node = doc.createElement(tag); node.className = className; return node;
+    };
+    const root = this.root = make('section', 'ff-pdf'); root.setAttribute('aria-label', 'PDF 阅读器');
+    const controls = make('div', 'ff-pdf-controls'); controls.setAttribute('role', 'toolbar'); controls.setAttribute('aria-label', 'PDF 页码与缩放');
+    const button = (text: string, name: string) => { const node = make('button', ''); node.type = 'button'; node.textContent = text; node.setAttribute('aria-label', name); return node; };
+    this.previous = button('上一页', 'PDF 上一页'); this.next = button('下一页', 'PDF 下一页');
+    const label = make('label', 'ff-pdf-page-label'); label.append('页码 ');
+    const pageInput = this.pageInput = make('input', 'ff-pdf-page-input'); pageInput.type = 'text'; pageInput.inputMode = 'numeric';
+    pageInput.setAttribute('aria-label', 'PDF 页码'); pageInput.setAttribute('autocomplete', 'off');
+    label.append(pageInput, ` / ${this.pdf!.numPages}`);
+    const zoom = this.zoomSelect = make('select', ''); zoom.setAttribute('aria-label', 'PDF 缩放');
+    for (const [value, text] of [['fit-width', '适合宽度'], ['0.5', '50%'], ['0.75', '75%'], ['1', '100%'], ['1.25', '125%'], ['1.5', '150%'], ['2', '200%']]) {
+      const option = doc.createElement('option'); option.value = value; option.textContent = text; zoom.append(option);
+    }
+    const zoomOut = button('−', 'PDF 缩小'); const zoomIn = button('+', 'PDF 放大');
+    controls.append(this.previous, label, this.next, zoomOut, zoom, zoomIn);
+    const status = this.status = make('div', 'ff-pdf-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); status.hidden = true;
+    const scroller = this.scroller = make('div', 'ff-pdf-scroll'); scroller.tabIndex = 0; scroller.setAttribute('role', 'region'); scroller.setAttribute('aria-label', 'PDF 连续页面');
+    const pages = this.pages = make('div', 'ff-pdf-pages'); scroller.append(pages);
+    for (let page = 1; page <= this.pdf!.numPages; page++) {
+      const placeholder = make('section', 'ff-pdf-page'); placeholder.dataset.page = String(page); placeholder.setAttribute('aria-label', `第 ${page} 页`);
+      pages.append(placeholder); this.placeholders.push(placeholder);
+    }
+    root.append(controls, status, scroller); container.append(root);
+    this.scheduler = new PageScheduler((page, signal) => this.renderPage(page, signal), page => this.releasePage(page));
+    this.listen(scroller, 'scroll', () => this.schedule(), { passive: true });
+    for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) this.listen(scroller, type, event => { if (!event.defaultPrevented) this.intentRevision++; }, { passive: true });
+    this.listen(this.previous, 'click', () => this.runAction(() => this.goToPage(this.readState().page - 1)));
+    this.listen(this.next, 'click', () => this.runAction(() => this.goToPage(this.readState().page + 1)));
+    let pageDirty = false;
+    this.listen(pageInput, 'input', () => { pageDirty = true; });
+    const submitPage = () => {
+      if (!pageDirty) return;
+      pageDirty = false;
+      const page = validPageInput(pageInput.value, this.pdf!.numPages);
+      if (page === null) { pageInput.value = String(this.state.page); this.notice(`请输入 1–${this.pdf!.numPages} 的整数页码。`); return; }
+      this.runAction(() => this.goToPage(page));
+    };
+    this.listen(pageInput, 'keydown', event => { if ((event as KeyboardEvent).key === 'Enter') { event.preventDefault(); submitPage(); } });
+    this.listen(pageInput, 'blur', submitPage);
+    this.listen(zoom, 'change', () => this.runAction(() => this.setZoom(zoom.value === 'fit-width' ? { mode: 'fit-width' } : { mode: 'fixed', value: Number(zoom.value) })));
+    const step = (amount: number) => this.setZoom({ mode: 'fixed', value: (this.state.zoom.mode === 'fixed' ? this.state.zoom.value : this.index!.scale(this.state.page) / (96 / 72)) + amount });
+    this.listen(zoomOut, 'click', () => this.runAction(() => step(-0.25))); this.listen(zoomIn, 'click', () => this.runAction(() => step(0.25)));
+    const observer = new ResizeObserver(() => {
+      if (!this.alive()) return;
+      const width = scroller.clientWidth, height = scroller.clientHeight;
+      if (width && (width !== this.layoutWidth || height !== this.layoutHeight)) this.relayout(this.readState(), width !== this.layoutWidth);
+      this.schedule();
+    });
+    observer.observe(scroller); this.cleanup.push(() => observer.disconnect());
+    this.listen(window, 'resize', () => { this.relayout(this.readState(), true); this.schedule(); });
+    this.relayout(this.state, false); this.updateWindow(); this.updateState(false);
+    // A staging surface can be hidden/inert. Explicit scheduling still prepares its first screen.
+    try { await this.waitForPage(this.state.page); this.check(); }
+    catch (cause) { throw this.toFailure(this.failure ?? cause); }
+    finally { this.stopDeadline(); }
+    this.context!.publish({ type: 'outline', outline: this.outline }); this.startMeasuring();
+  }
+
+  async restore(state: ViewState): Promise<void> {
+    this.check(); if (state.kind !== 'pdf') return;
+    const revision = ++this.intentRevision;
+    const next: PdfState = { kind: 'pdf', page: Math.round(clamp(state.page, 1, this.pdf!.numPages)), pageRatio: clamp(state.pageRatio, 0, 1), zoom: normalizeZoom(state.zoom) };
+    const changed = JSON.stringify(next.zoom) !== JSON.stringify(this.state.zoom);
+    this.state = next;
+    if (!this.scroller) return;
+    this.relayout(next, changed); await this.ensureMeasured(next.page); this.check(); if (revision !== this.intentRevision) return;
+    this.writePosition(next); this.updateWindow(next.page); this.updateState(false);
+    await this.waitForPage(next.page); this.check();
+  }
+  capture(): PdfState {
+    if (this.alive() && this.scroller) this.updateState(false);
+    return { ...this.state, zoom: { ...this.state.zoom } };
+  }
+  getOutline(): readonly OutlineItem[] { return this.outline; }
+  getCurrentOutlineId(): string | null { return this.currentOutline; }
+  getOutlineDisabledReason(id: string): string | null {
+    const stack = [...this.outline];
+    while (stack.length) { const item = stack.pop()!; if (item.id === id) return item.target ? null : '书签没有有效的文档内目标'; stack.push(...item.children); }
+    return null;
+  }
+  async navigate(target: OutlineTarget): Promise<void> {
+    this.check(); if (target.kind !== 'pdf' || !this.scroller || !Number.isInteger(target.page) || target.page < 1 || target.page > this.pdf!.numPages
+      || ![target.x, target.y].every(value => value === null || (typeof value === 'number' && Number.isFinite(value)))) return;
+    const revision = ++this.intentRevision;
+    await this.ensureMeasured(target.page); this.check(); if (revision !== this.intentRevision) return;
+    const viewport = this.viewports.get(target.page)!;
+    const point = destinationPoint(target, viewport);
+    const horizontal = destinationHorizontalCoordinate(target, viewport);
+    this.writePosition({ page: target.page, pageRatio: point.ratio });
+    if (horizontal !== null) this.scroller.scrollLeft = Math.max(0, this.left(target.page) + horizontal * this.index!.scale(target.page) - 16);
+    this.updateWindow(target.page); this.updateState(true);
+    await this.waitForPage(target.page); this.check();
+  }
+  async goToPage(page: number): Promise<void> { return this.navigate({ kind: 'pdf', page, x: null, y: null }); }
+  async setZoom(zoom: PdfZoom): Promise<void> {
+    this.check(); if (!this.scroller) { this.state = { ...this.state, zoom: normalizeZoom(zoom) }; return; }
+    this.intentRevision++; const anchor = this.readState();
+    // Preserve the page coordinate at the viewport center while page CSS sizes
+    // change. The browser clamps naturally when the page fits the viewport.
+    const horizontal = (this.scroller.scrollLeft + this.scroller.clientWidth / 2 - this.left(anchor.page)) / this.index!.scale(anchor.page);
+    this.state = { ...anchor, zoom: normalizeZoom(zoom) };
+    this.relayout(this.state, true);
+    this.scroller.scrollLeft = Math.max(0, this.left(anchor.page) + horizontal * this.index!.scale(anchor.page) - this.scroller.clientWidth / 2);
+    this.updateWindow(); this.updateState(true);
+    await this.waitForPage(this.state.page); this.check();
+  }
+
+  dispose(): Promise<void> {
+    if (this.disposal) return this.disposal;
+    this.disposed = true; this.lifetime.abort();
+    this.stopDeadline();
+    if (this.frame) cancelAnimationFrame(this.frame); this.frame = 0;
+    if (this.measureTimer !== undefined) clearTimeout(this.measureTimer); this.measureTimer = undefined;
+    for (const cleanup of this.cleanup.splice(0)) cleanup();
+    const scheduler = this.scheduler?.dispose();
+    for (const page of [...this.layers.keys()]) this.releasePage(page);
+    this.root?.remove(); this.placeholders = []; this.viewports.clear();
+    // Destroy unblocks pending getPage/text/annotation RPCs before waiting for the serial render.
+    this.disposal = (async () => {
+      await settleWithin(Promise.allSettled([this.loading?.destroy(), this.transport?.dispose(), this.source?.close()]), 500);
+      this.pdfWorker?.destroy(); this.worker?.dispose(); this.pdfWorker = undefined; this.worker = undefined;
+      await scheduler;
+      TextLayer.cleanup();
+      this.pdf = undefined; this.loading = undefined; this.transport = undefined; this.source = undefined;
+      this.scheduler = undefined; this.root = undefined; this.scroller = undefined; this.pages = undefined;
+      this.pageInput = undefined; this.previous = undefined; this.next = undefined; this.zoomSelect = undefined; this.status = undefined;
+      this.resolver = undefined; this.outline = []; this.bookmarkPositions = []; this.index = undefined; this.input = undefined; this.context = undefined;
+    })();
+    return this.disposal;
+  }
+
+  private operationId(): string { return `pdf:${this.context?.generation ?? 0}`; }
+  private startDeadline(): void {
+    this.stopDeadline();
+    this.deadline = setTimeout(() => {
+      this.failure = new ReaderFailure(readerError('PDF_TIMEOUT', this.operationId(), { retryable: true }));
+      void this.dispose();
+    }, 30_000);
+  }
+  private stopDeadline(): void { if (this.deadline !== undefined) clearTimeout(this.deadline); this.deadline = undefined; }
+  private alive(): boolean { return !this.disposed && !this.lifetime.signal.aborted && !!this.context && !this.context.signal.aborted; }
+  private check(): void { if (!this.alive()) throw abortError(); }
+  private toFailure(cause: unknown): Error {
+    if (cause instanceof ReaderFailure) return cause;
+    if (!this.alive() || (cause instanceof Error && cause.name === 'AbortError')) return abortError();
+    const name = cause instanceof Error ? cause.name : '';
+    const code = name === 'PasswordException' ? 'PDF_ENCRYPTED' : ['InvalidPDFException', 'ResponseException', 'FormatError'].includes(name) ? 'FORMAT_INVALID' : 'PDF_LOAD_FAILED';
+    return new ReaderFailure(readerError(code, this.operationId(), { retryable: true }));
+  }
+  private listen(target: EventTarget, type: string, listener: EventListener, options: AddEventListenerOptions = {}): void {
+    target.addEventListener(type, listener, { ...options, signal: this.lifetime.signal });
+  }
+  private runAction(action: () => Promise<void>): void {
+    if (this.alive()) void action().catch(error => {
+      if (this.alive() && !(error instanceof Error && error.name === 'AbortError')) this.diagnostic('PDF_NAVIGATION_FAILED', '无法定位到该页，可重新加载后重试。');
+    });
+  }
+  private notice(message: string): void { if (this.status) { this.status.textContent = message; this.status.hidden = false; } }
+  private diagnostic(code: string, message: string): void {
+    if (!this.alive() || this.seenDiagnostics.has(code)) return;
+    this.seenDiagnostics.add(code); this.notice(message);
+    const error: ReaderError = readerError(code, this.operationId(), { scope: 'resource', retryable: true });
+    this.context!.publish({ type: 'diagnostic', error });
+  }
+  private readState(): PdfState { return this.index && this.scroller ? { kind: 'pdf', ...this.index.anchor(this.scroller.scrollTop), zoom: this.state.zoom } : this.state; }
+  private writePosition(anchor: { page: number; pageRatio: number }): void {
+    this.scroller!.scrollTop = Math.ceil(this.index!.position(anchor));
+  }
+  private relayout(anchor: PdfState, invalidate: boolean): void {
+    if (!this.scroller || !this.index) return;
+    this.layoutWidth = this.scroller.clientWidth;
+    this.layoutHeight = this.scroller.clientHeight;
+    this.index.layout(Math.max(1, this.layoutWidth - 32), this.state.zoom);
+    if (invalidate) this.scheduler?.invalidate();
+    this.positionPages(); this.writePosition(anchor);
+  }
+  private left(page: number): number { return 16 + (Math.max(this.layoutWidth - 32, this.index!.maxWidth) - this.index!.width(page)) / 2; }
+  private positionPages(): void {
+    if (!this.pages) return;
+    // A short last page can still be placed at the viewport top by page navigation.
+    const tail = Math.max(0, this.scroller!.clientHeight - this.index!.height(this.index!.count) - 16);
+    this.pages.style.height = `${this.index!.totalHeight + tail}px`; this.pages.style.width = `${Math.max(this.layoutWidth, this.index!.maxWidth + 32)}px`;
+    for (let page = 1; page <= this.index!.count; page++) {
+      const node = this.placeholders[page - 1];
+      node.style.top = `${this.index!.top(page)}px`; node.style.left = `${this.left(page)}px`;
+      node.style.width = `${this.index!.width(page)}px`; node.style.height = `${this.index!.height(page)}px`;
+    }
+  }
+  private updateWindow(target?: number): void {
+    if (this.scroller && this.scheduler) this.scheduler.update(this.index!.window(this.scroller.scrollTop, this.scroller.clientHeight), target);
+  }
+  private async waitForPage(page: number): Promise<void> {
+    while (true) {
+      this.check();
+      try { await this.scheduler!.waitFor(page); return; }
+      catch (error) {
+        this.check();
+        if (!(error instanceof Error && error.name === 'AbortError')) throw error;
+        // Resize or a newer restore can cancel a render while keeping the target
+        // in the viewport. Retry only inside the current retention window.
+        this.updateWindow();
+        if (!this.scheduler!.retainedPages.includes(page)) return;
+      }
+    }
+  }
+  private updateState(publish: boolean): void {
+    if (!this.alive() || !this.index || !this.scroller) return;
+    this.state = this.readState();
+    if (this.pageInput && this.pageInput !== this.pageInput.ownerDocument.activeElement) this.pageInput.value = String(this.state.page);
+    this.previous!.disabled = this.state.page <= 1; this.next!.disabled = this.state.page >= this.pdf!.numPages;
+    const value = this.state.zoom.mode === 'fit-width' ? 'fit-width' : String(this.state.zoom.value);
+    if (this.zoomSelect && ![...this.zoomSelect.options].some(option => option.value === value)) {
+      const option = this.zoomSelect.ownerDocument.createElement('option'); option.value = value; option.textContent = `${Math.round(this.state.zoom.mode === 'fixed' ? this.state.zoom.value * 100 : 100)}%`; option.dataset.custom = 'true';
+      for (const old of this.zoomSelect.querySelectorAll('[data-custom]')) old.remove(); this.zoomSelect.append(option);
+    }
+    if (this.zoomSelect) this.zoomSelect.value = value;
+    const current = currentBookmark(this.bookmarkPositions, this.state.page, this.state.pageRatio);
+    if (current !== this.currentOutline) { this.currentOutline = current; this.options.onCurrentOutline?.(current, { documentId: this.input!.documentId, generation: this.context!.generation }); }
+    const serialized = JSON.stringify(this.state);
+    if (publish && serialized !== this.published) { this.published = serialized; this.context!.publish({ type: 'view', viewState: { ...this.state, zoom: { ...this.state.zoom } } }); }
+  }
+  private schedule(): void {
+    if (this.frame || !this.alive()) return;
+    this.frame = requestAnimationFrame(() => { this.frame = 0; if (this.alive()) { this.updateWindow(); this.updateState(true); } });
+  }
+  private async ensureMeasured(pageNumber: number): Promise<void> {
+    if (this.viewports.has(pageNumber)) return;
+    const page = await abortable(this.pdf!.getPage(pageNumber), this.lifetime.signal); this.check(); this.recordSize(pageNumber, page);
+    if (!this.layers.has(pageNumber)) page.cleanup();
+  }
+  private recordSize(pageNumber: number, page: PDFPageProxy): void {
+    const viewport = page.getViewport({ scale: 1 }); this.viewports.set(pageNumber, viewport);
+    const anchor = this.readState();
+    if (this.index!.measure(pageNumber, viewport) && this.scroller) { this.positionPages(); this.writePosition(anchor); this.schedule(); }
+    this.rebuildBookmarks();
+  }
+  private startMeasuring(): void {
+    if (!this.alive() || this.measureNext > this.index!.count || this.measureTimer !== undefined) return;
+    this.measureTimer = setTimeout(() => {
+      this.measureTimer = undefined;
+      if (!this.alive()) return;
+      const page = this.measureNext++;
+      void this.ensureMeasured(page).catch(() => { if (this.alive()) this.diagnostic('PDF_PAGE_SIZE_FAILED', '部分页面尺寸无法预读，将在阅读时重试。'); })
+        .finally(() => { if (this.alive()) this.startMeasuring(); });
+    }, 16);
+  }
+  private rebuildBookmarks(): void {
+    const positions: BookmarkPosition[] = []; const stack = [...this.outline].reverse(); let order = 0;
+    while (stack.length) {
+      const item = stack.pop()!; const target = item.target;
+      if (target?.kind === 'pdf') {
+        const viewport = this.viewports.get(target.page);
+        // Page-top targets are known without measuring; coordinate targets wait for real geometry.
+        if (viewport || (target.x === null && target.y === null)) positions.push({ id: item.id, page: target.page, ratio: viewport ? destinationPoint(target, viewport).ratio : 0, order });
+      }
+      order++; for (let i = item.children.length - 1; i >= 0; i--) stack.push(item.children[i]);
+    }
+    this.bookmarkPositions = positions;
+  }
+  private async renderPage(pageNumber: number, signal: AbortSignal): Promise<void> {
+    let layers: PageLayers | undefined;
+    let proxy: PDFPageProxy | undefined;
+    const check = () => { this.check(); signal.throwIfAborted(); };
+    try {
+      check(); const page = proxy = await abortable(this.pdf!.getPage(pageNumber), signal); check(); this.recordSize(pageNumber, page);
+      const viewport = page.getViewport({ scale: this.index!.scale(pageNumber) });
+      const node = this.placeholders[pageNumber - 1]; const doc = node.ownerDocument;
+      const canvas = doc.createElement('canvas'); canvas.className = 'ff-pdf-canvas'; canvas.setAttribute('aria-hidden', 'true');
+      const text = doc.createElement('div'); text.className = 'ff-pdf-text';
+      const links = doc.createElement('div'); links.className = 'ff-pdf-links';
+      layers = { node, canvas, text, links, page, listeners: new AbortController(), nodeCount: 3 }; this.layers.set(pageNumber, layers); this.layerNodes += 3;
+      const release = () => this.releasePage(pageNumber);
+      signal.addEventListener('abort', release, { once: true });
+      layers.listeners.signal.addEventListener('abort', () => signal.removeEventListener('abort', release), { once: true });
+      const size = canvasSize(viewport.width, viewport.height, window.devicePixelRatio || 1);
+      canvas.width = size.width; canvas.height = size.height; canvas.style.width = `${viewport.width}px`; canvas.style.height = `${viewport.height}px`;
+      node.style.setProperty('--total-scale-factor', String(viewport.scale * page.userUnit));
+      node.append(canvas, text, links); node.dataset.state = 'rendering';
+      const context = canvas.getContext('2d', { alpha: false }); if (!context) throw new Error('PDF_CANVAS_UNAVAILABLE');
+      layers.task = page.render({ canvas, canvasContext: context, viewport, annotationMode: AnnotationMode.ENABLE,
+        transform: [size.width / viewport.width, 0, 0, size.height / viewport.height, 0, 0], background: '#ffffff' });
+      await layers.task.promise; check(); layers.task = undefined;
+      // Bound the input before PDF.js allocates one DOM span per text item.
+      try {
+        const content = await abortable(page.getTextContent(), signal); check();
+        if (content.items.length <= 10_000 && this.reserveNodes(layers, content.items.length * 3)) {
+          layers.textTask = new TextLayer({ textContentSource: content, container: text, viewport });
+          await layers.textTask.render(); check();
+          // PDF.js 6 emits CSS round() sizes. Explicit pixels also support the deployed WKWebView.
+          const unrotated = page.getViewport({ scale: viewport.scale, rotation: 0 });
+          text.style.width = `${unrotated.width}px`; text.style.height = `${unrotated.height}px`;
+        } else { this.pageNotice(layers, '本页文字过多，已保留页面图像并停用文字选择。'); this.diagnostic('PDF_TEXT_LIMIT', '部分页面的文字层超过容量限制，页面图像仍可阅读。'); }
+      } catch {
+        check(); layers.textTask?.cancel(); text.replaceChildren();
+        this.pageNotice(layers, '本页文字层无法读取，页面图像仍可阅读。'); this.diagnostic('PDF_TEXT_FAILED', '部分页面的文字层无法读取，页面图像仍可阅读。');
+      }
+      try {
+        const annotations = await abortable(page.getAnnotations({ intent: 'display' }), signal); check();
+        if (annotations.length <= 10_000) {
+          for (const annotation of annotations) {
+            if (annotation.annotationType !== AnnotationType.LINK || !Array.isArray(annotation.rect) || annotation.rect.length !== 4
+              || !annotation.rect.every((n: unknown) => typeof n === 'number' && Number.isFinite(n))) continue;
+            // Only GoTo and validated http(s) URI links have UI. No Launch/JS/GoToR/actions.
+            const url = annotation.dest ? null : safeExternalUrl(annotation.url);
+            const target = annotation.dest ? await abortable(this.resolver!.resolve(annotation.dest), signal) : null; check();
+            if (!target && !url) continue;
+            if (!this.reserveNodes(layers, 1)) { this.diagnostic('PDF_LINK_LIMIT', '链接层超过容量限制，部分链接已停用。'); break; }
+            const rect = [...viewport.convertToViewportPoint(annotation.rect[0], annotation.rect[1]), ...viewport.convertToViewportPoint(annotation.rect[2], annotation.rect[3])];
+            const link = doc.createElement('a'); link.className = 'ff-pdf-link'; link.tabIndex = 0; link.setAttribute('role', 'link');
+            link.setAttribute('aria-label', target ? `跳转到第 ${target.page} 页` : `外部链接：${url}`); link.title = target ? `第 ${target.page} 页` : url!;
+            link.style.left = `${Math.max(0, Math.min(rect[0], rect[2]))}px`; link.style.top = `${Math.max(0, Math.min(rect[1], rect[3]))}px`;
+            link.style.width = `${Math.min(viewport.width, Math.abs(rect[2] - rect[0]))}px`; link.style.height = `${Math.min(viewport.height, Math.abs(rect[3] - rect[1]))}px`;
+            // No href: neither the browser nor a synthetic click can navigate the app itself.
+            link.addEventListener('click', event => {
+              event.preventDefault(); if (!this.alive() || signal.aborted) return;
+              if (target) this.runAction(() => this.navigate(target));
+              else if (url) this.activateExternal(url, event, signal);
+            }, { signal: layers.listeners.signal });
+            link.addEventListener('keydown', event => {
+              if (event.key !== 'Enter' && event.key !== ' ') return;
+              event.preventDefault();
+              if (target) this.runAction(() => this.navigate(target));
+              // Native keyboard activation needs the original trusted gesture, not .click().
+              else if (url) this.activateExternal(url, event, signal);
+            }, { signal: layers.listeners.signal });
+            links.append(link);
+          }
+        } else this.diagnostic('PDF_LINK_LIMIT', '部分页面的链接过多，链接层已停用。');
+      } catch { check(); this.diagnostic('PDF_LINKS_FAILED', '部分页面的链接无法读取，正文仍可阅读。'); }
+      check(); node.dataset.state = 'ready';
+    } catch (error) {
+      if (layers && this.layers.get(pageNumber) === layers && !signal.aborted && this.alive()) {
+        this.pageNotice(layers, `第 ${pageNumber} 页无法完整读取，可重新加载。`); this.diagnostic('PDF_PAGE_FAILED', '部分页面无法完整读取，可重新加载或重新选择文件。');
+      }
+      throw error;
+    } finally {
+      if (proxy && (!layers || this.layers.get(pageNumber) !== layers)) proxy.cleanup();
+    }
+  }
+  private pageNotice(layers: PageLayers, message: string): void {
+    const note = layers.node.ownerDocument.createElement('div'); note.className = 'ff-pdf-page-notice'; note.textContent = message; layers.node.append(note);
+  }
+  private activateExternal(url: string, event: MouseEvent | KeyboardEvent, signal: AbortSignal): void {
+    if (!event.isTrusted || !this.alive() || signal.aborted) return;
+    if (!this.options.onExternalLinkIntent) { this.notice('外部链接需要应用提供链接路由服务。'); return; }
+    void Promise.resolve().then(() => {
+      this.check(); signal.throwIfAborted();
+      return this.options.onExternalLinkIntent!({ documentId: this.input!.documentId, generation: this.context!.generation,
+        readToken: this.input!.readToken, url, event }, this.lifetime.signal);
+    }).catch(() => { if (this.alive() && !signal.aborted) this.diagnostic('PDF_LINK_FAILED', '外部链接未能打开。'); });
+  }
+  private releasePage(pageNumber: number): void {
+    const layers = this.layers.get(pageNumber); if (!layers) return;
+    this.layers.delete(pageNumber); this.layerNodes -= layers.nodeCount; layers.listeners.abort(); layers.task?.cancel(); layers.textTask?.cancel();
+    layers.canvas.width = layers.canvas.height = 0; layers.node.replaceChildren(); delete layers.node.dataset.state;
+    // renderPage's finally retries cleanup after a cancelled render task settles.
+    layers.page?.cleanup(); layers.page = undefined; layers.task = undefined; layers.textTask = undefined;
+  }
+  private reserveNodes(layers: PageLayers, count: number): boolean {
+    if (this.layerNodes + count + this.placeholders.length + 64 > LIMITS.renderedNodes) return false;
+    this.layerNodes += count; layers.nodeCount += count; return true;
+  }
+}
+
+export function createPdfAdapter(options: PdfAdapterOptions = {}): PdfAdapter { return new PdfAdapter(options); }
