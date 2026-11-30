@@ -5,10 +5,16 @@ import { markdownResourceService } from '../resources/markdown-service';
 import type { ResourceSource } from './native-document-source';
 import { RendererRegistry } from './renderer-registry';
 import { CommandRouter } from './command-router';
+import type { MarkdownDiagramServiceOptions, MarkdownDiagramServiceController } from '../renderers/diagrams/service';
+
+export interface ProductRendererObserver {
+  diagramOptions?: Pick<MarkdownDiagramServiceOptions, 'onEvent' | 'onOutput'>;
+  diagramRun?(controller: MarkdownDiagramServiceController, context: RenderContext): () => void;
+}
 
 /** Product and integration fixtures use the same lazy factories and native facades. */
 export function registerProductRenderers(registry: RendererRegistry, client: NativeClient, source: ResourceSource,
-  commands: CommandRouter, interactive: (context: RenderContext) => boolean): void {
+  commands: CommandRouter, interactive: (context: RenderContext) => boolean, observer?: ProductRendererObserver): void {
   const diagnose = (context: RenderContext, cause: unknown, reference: string) => {
     const error = normalizeError(cause, 'resource-load');
     if (error.code === 'CANCELLED' || context.signal.aborted) return;
@@ -24,8 +30,10 @@ export function registerProductRenderers(registry: RendererRegistry, client: Nat
     context.signal.throwIfAborted();
     // A controller belongs to one adapter run. A reload candidate must never
     // invalidate the diagrams in the still-readable committed body.
-    const diagrams = createMarkdownDiagramService({ theme: 'system' });
+    const diagrams = createMarkdownDiagramService({ theme: 'system', ...observer?.diagramOptions });
     context.resources.own(() => diagrams.dispose());
+    const releaseObserver = observer?.diagramRun?.(diagrams, context);
+    if (releaseObserver) context.resources.own(releaseObserver);
     // The router's controller transaction already accepts local results. Format
     // facades must not perform a second adoption outside that transaction.
     const resources = markdownResourceService({ ...client, ...commands.links(client, context, () => interactive(context)) }, source, () => {});

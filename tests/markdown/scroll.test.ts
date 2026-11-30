@@ -3,6 +3,8 @@ import { BlockMap } from '../../src/renderers/markdown/block-map';
 import { ScrollCoordinator } from '../../src/renderers/markdown/scroll';
 import { LayoutAnchor } from '../../src/renderers/markdown/layout-anchor';
 import type { MeasuredBlock } from '../../src/renderers/markdown/model';
+import { defaultViewState } from '../../src/domain/document';
+import { parseViewState } from '../../src/session/schema';
 const block = (id: string, start: number, end: number, top: number, height: number): MeasuredBlock => ({ id, kind: 'paragraph', source: { startLine: start, endLineExclusive: end },
   start: { nodeId: id, edge: 'top' }, end: { nodeId: id, edge: 'bottom' }, previewTop: top, previewHeight: height, measurementRevision: 1 });
 
@@ -24,7 +26,7 @@ it('handles empty maps and stable block anchors with source fallback after conte
   const next = new BlockMap([block('x', 2, 4, 1040, 100)], 20, 200, 1240);
   expect(next.resolve(old.anchor(90))).toBe(1090);
   expect(next.resolve({ id: 'gone', ratio: 0, fallbackRatio: 0.8 }, 60)).toBe(1090);
-  expect(old.anchor(160).id).toBeNull();
+  expect(old.anchor(160).id).toBe('ff-md-gap:x:');
 });
 it('is monotone and round trips ordinary unequal blocks and gaps in both directions', () => {
   const m = new BlockMap([block('a', 1, 4, 10, 110), block('b', 8, 10, 200, 350), block('c', 12, 18, 600, 140)], 20, 400, 800);
@@ -60,4 +62,29 @@ it('retains independent source and gap anchors, then adopts the latest new user 
   expect(anchor.resolve(next)).toEqual({ sourceY: 177, previewY: 170 });
   anchor.remember(next, 100, 270);
   expect(anchor.resolve(next)).toEqual({ sourceY: 100, previewY: 270 });
+});
+
+it('persists a gap by neighboring block edges when a distant pending image changes total height', () => {
+  const ready = new BlockMap([block('a', 0, 1, 0, 100), block('b', 2, 3, 120, 100), block('image', 10, 11, 500, 1600)], 20, 300, 2200);
+  const pending = new BlockMap([block('a', 0, 1, 0, 100), block('b', 2, 3, 120, 100), block('image', 10, 11, 500, 24)], 20, 300, 624);
+  // A is independently at source line 1, while preview is between a and b.
+  // Source fallback cannot stand in for this independent preview position.
+  const persisted = parseViewState(JSON.parse(JSON.stringify({ ...defaultViewState('markdown'), preview: ready.anchor(110), syncEnabled: false })), 'markdown');
+  if (persisted.kind !== 'markdown') throw new Error('wrong view kind');
+  const saved = persisted.preview;
+  expect(pending.resolve(saved, 20)).toBe(110);
+  expect(ready.resolve(pending.anchor(pending.resolve(saved)))).toBe(110);
+});
+
+it('tracks a gap when preceding content reflows, and falls back if its neighboring block disappears', () => {
+  const old = new BlockMap([block('a', 2, 3, 40, 100), block('b', 4, 5, 160, 100)], 20, 200, 300);
+  const next = new BlockMap([block('a', 2, 3, 1040, 100), block('b', 4, 5, 1160, 100)], 20, 200, 1300);
+  const gap = old.anchor(150);
+  expect(next.resolve(gap, 20)).toBe(1150);
+  expect(next.resolve(old.anchor(20))).toBe(520); // leading sentinel to first block
+  expect(next.resolve(old.anchor(280))).toBe(1280); // last block to trailing sentinel
+  const removed = new BlockMap([block('a', 2, 3, 40, 100)], 20, 200, 300);
+  expect(removed.resolve(gap, 100)).toBe(removed.sourceToPreview(100));
+  expect(removed.resolve(gap)).toBe(gap.fallbackRatio * removed.previewHeight);
+  expect(removed.resolve({ id: 'ff-md-gap:missing:also:malformed', ratio: 1, fallbackRatio: .5 })).toBe(150);
 });

@@ -106,3 +106,35 @@ M2-F02：新增 `LayoutAnchor` 保存与上次有效几何对应的逻辑阅读�
 新增逻辑回归先确认旧 parser 对合法 SVG 返回空资源列表；修复后覆盖内联/引用式 Markdown 图片、base64/百分号编码 SVG，以及 AVIF/BMP/ICO 候选。javascript、vbscript、HTML data MIME 仍不能产生链接或图片 token。新增浏览器用例使用真正的 `![...](data:image/svg+xml,...)` 语法，验证合法及含主动内容的 SVG 候选均进入受控服务；fixture 服务先限制解码长度和尺寸，再重建被动 SVG 后创建 Blob，原始作者标记不挂载。检查显示尺寸、Blob 清理结果、无内联 SVG/脚本/data src、无脚本执行和零远程请求；原生完整 SVG 清理仍由资源集成负责。
 
 本次最终执行：`npx vitest run tests/markdown` 为 29/29 通过；完整 Markdown Chromium/WebKit 集成为 36/36 通过（22.0 秒）；全局 `npm run typecheck` 和与独立 review 相同的 Markdown 范围 typecheck 均退出 0。旧的 27/34 记录保留为上一轮执行证据，本段为 F01 剩余子例修复后的最新结果。等待独立复查确认关闭。
+
+## 实际验收 N03 修复：独立预览位置在块间空白丢失局部锚点
+
+基线为已提交 `524b0e1`。2026-11-30 的真实产品 WKWebView 验收 `tests/acceptance/md.native.spec.mjs:37–51` 报告：同步关闭，A 的 source=900 / preview=1300；切换 B（source=1800）再回 A 后 source=900 / preview=1182。读取了实际 `native-md.log`、MD-A 样本、失败 JSON 及截图：
+
+```text
+test-results/acceptance/native-md.log
+/private/tmp/fast-file-acceptance-20261130/evidence/md-N03_AC-04_AC-06_independent_real_Markdown_positions_survive_switching_with_source_read-only.json
+/private/tmp/fast-file-acceptance-20261130/evidence/md-N03_AC-04_AC-06_independent_real_Markdown_positions_survive_switching_with_source_read-only.png
+```
+
+鉴于协调方发现验收 GUI 有外部操作，本次没有依赖该单次原生结果直接改实现，也没有操作验收 app。先在独立 Chromium/WebKit、独立端口 1432、固定 952×736 阅读容器中，用真实 `RendererHost` + `domRendererSurface` + 默认 Markdown Worker 复现 A→B→A。样本采用与验收 MD-A 相同的中文/emoji、重复标题、长代码和远处 1600px 图片结构；每次新适配器的图片服务受控延迟，第一次 A 已解码，返回 A 时尚未解码。**修改实现前两次重复均得到 Chromium 122px、WebKit 118px 偏移**，与原生偏差吻合。失败 trace 保留于 `/tmp/fast-file-m2-host-before-repeat`；这是稳定的组件/Host 复现，不依赖验收 GUI 状态。
+
+根因在 `BlockMap.anchor()`：视口顶部位于段落之间的 12px margin 空白时，旧逻辑返回 `id=null`，只保留全文比例。切回时下方图片尚未解码，总预览高度暂时变小，于是 `restore` 用旧比例乘以较短全文高度，将 1300px 恢复到约 1180px。之后图片加载时保持的已是错误位置。顶部前方段落几何没有变化，不能解释为合法重排，更不能通过放宽 32px 验收阈值处理。Host 的捕获、切换和 staging/commit 行为正常，本次不修改 Host。
+
+实现只修改 `src/renderers/markdown/block-map.ts`：将空白区表示为两个稳定块边界间的虚拟区间，使用现有 `RatioAnchor.id` 记录 `ff-md-gap:<前块ID>:<后块ID>`，ratio 表示该局部空白区内比例。头尾空白使用已有虚拟哨兵；恢复先解析邻块边界，只有邻块失效时才回退到附近源行/全文比例。普通块锚点格式保持原样，不更改 RendererAdapter、ViewState、Host/Store、原生会话 schema、资源或图表服务契约。现有 session 验证允许该内部 ID 字符串，单测通过真实 `parseViewState` 的 JSON 往返确认。历史 id=null 快照保留原比例回退，无法从其已丢失的信息反推独立预览局部位置；新 capture 会保存完整虚拟 gap 锚点。
+
+新增 `tests/markdown/host-fixture.html` / `host-fixture.ts` 及布局回归：实际关闭同步，A 两栏设为 900/1300，B 源文设为 1800，再切回 A；分别覆盖最后意图来自预览、以及与 N03 相同的源文点击/只读 x 按键。回归在图片待解码与解码完成后都检查两栏。**独立 oracle**直接读取视口顶部前后两个段落的文本与 DOM 边界，先证明顶部确实处于空白区，再检查同一后续段落在视口中的偏移；不调用 BlockMap 计算期望值，不用 capture 自证。预览 scrollTop 和段落偏移均要求 ≤2 CSS px，源文仍精确为 900；没有修改 acceptance 测试或断言。
+
+新增两项纯逻辑测试覆盖：独立双栏状态的实际 session JSON/schema 往返、远处图片引起的全文高度变化、邻块前方重排、头尾哨兵、邻块丢失与非法虚拟 ID 回退。此前 M2-F02 的高块收缩、立即接管，以及 F01 的 Markdown SVG 等回归本轮全部复跑。
+
+| 最终执行 | 实际结果 |
+| --- | --- |
+| `npm run typecheck` | 退出码 0。 |
+| `npx eslint src/renderers/markdown/block-map.ts tests/markdown/host-fixture.ts tests/markdown/layout.spec.ts tests/markdown/scroll.test.ts` | 退出码 0。 |
+| `npx vitest run tests/markdown` | 3 文件，31/31 通过，204ms。 |
+| `npx vitest run` | 27 文件，209/209 通过，1.03s。 |
+| 修复后目标 Host 回归 `--grep 'real Host switches' --repeat-each=2` | 最初预览驱动版本 Chromium/WebKit 合计 4/4 通过，6.8s。 |
+| `npx playwright test -c tests/markdown/playwright.config.ts --output=/tmp/fast-file-m2-position-full` | 最终包含预览/源文两种最近输入，Chromium/WebKit 各 20，40/40 通过，27.6s。 |
+| `git diff --check` | 退出码 0。 |
+
+修改范围只有上述 Markdown 块模型、模块内测试/fixture 与本文。没有启动 native、占用 root 的 4457、改 Host/acceptance/全局配置或阈值、重建验收 app、提交或 push。交付后冻结本轮 M2 文件，待原 reviewer 独立复查及 root 重建后再跑真实产品 N03；当前固定验收 app 仍是修复前 snapshot，不能把本轮 Playwright 结果写成原生验收已通过。

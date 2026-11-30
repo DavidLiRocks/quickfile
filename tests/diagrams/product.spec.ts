@@ -293,6 +293,60 @@ test('duplicates reuse clean SVG by theme and release every Blob on disposal', a
   expect(result.created).toBe(result.revoked); expect(result.cacheBytes).toBe(0); expect(result.images).toBe(0);
 });
 
+test('output observer sees exact immutable cleaned commits and cache hits, without affecting reading when it throws', async ({ page }) => {
+  await page.goto('/tests/diagrams/fixture.html?fake&observe'); await page.waitForFunction(() => window.diagramFixture?.ready);
+  await page.evaluate(values => window.diagramFixture.direct([...values, ...values]), definitions('flowchart LR\n Observe-->B'));
+  await calls(page, 1);
+  await page.evaluate(() => window.diagramFixture.resolve(0, { raw: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="160"><script>bad()</script><rect width="20" height="20"/><text x="20" y="40">Observed label</text></svg>' }));
+  await expect(page.locator('[data-diagram-state="ready"]')).toHaveCount(2);
+  const observation = await page.evaluate(() => window.diagramFixture.observation());
+  expect(observation.count).toBe(2);
+  expect(observation.records.map(record => record.output.cacheHit)).toEqual([false, true]);
+  for (const [index, record] of observation.records.entries()) {
+    expect(record.immutable).toBe(true); expect(record.committed).toBe(true);
+    expect(record.output).toMatchObject({ phase: 'committed', blockId: `direct-${index}`, documentId: 'fixture-1', generation: 1, attempt: 0,
+      engine: 'mermaid', theme: 'light', width: 400, height: 160, decodedWidth: 400, decodedHeight: 160, diagramType: 'flowchart' });
+    expect(record.output.svg).toBe(await svg(page, index)); expect(record.output.svg).not.toContain('<script');
+    expect(record.output.svgNodes).toBeLessThan(10);
+  }
+  await page.evaluate(() => { window.diagramFixture.observerOptions({ throwOutput: true }); window.diagramFixture.theme('dark'); });
+  await calls(page, 2); await page.evaluate(() => window.diagramFixture.resolve(1));
+  await expect(page.locator('[data-diagram-state="ready"][data-theme="dark"]')).toHaveCount(2);
+  expect((await page.evaluate(() => window.diagramFixture.observation())).count).toBe(4);
+  await page.evaluate(() => window.diagramFixture.dispose());
+  expect((await page.evaluate(() => window.diagramFixture.observation())).records).toEqual([]);
+  const result = await stats(page); expect(result).toMatchObject({ images: 0, decodedNodes: 0, cacheBytes: 0, blocks: 0 });
+  expect(result.created).toBe(result.revoked);
+});
+
+test('output observer ignores cancelled generations, attempts and callbacks invalidated at commit notification', async ({ page }) => {
+  await page.goto('/tests/diagrams/fixture.html?fake&observe'); await page.waitForFunction(() => window.diagramFixture?.ready);
+  await page.evaluate(values => window.diagramFixture.direct(values), definitions('flowchart LR\n Old-->B')); await calls(page, 1);
+  await page.evaluate(values => window.diagramFixture.direct(values), definitions('flowchart LR\n Current-->B'));
+  await page.evaluate(() => window.diagramFixture.resolve(0, { label: 'Late old generation' })); await calls(page, 2);
+  const block = page.locator('.ff-diagram');
+  await block.getByRole('button', { name: /查看源码/ }).click(); await block.getByRole('button', { name: /返回图表/ }).click();
+  await page.evaluate(() => window.diagramFixture.resolve(1, { label: 'Late old attempt' })); await calls(page, 3);
+  expect((await page.evaluate(() => window.diagramFixture.observation())).count).toBe(0);
+  await page.evaluate(() => window.diagramFixture.resolve(2, { label: 'Current commit' }));
+  await expect(block).toHaveAttribute('data-diagram-state', 'ready');
+  const observed = await page.evaluate(() => window.diagramFixture.observation()); expect(observed.count).toBe(1);
+  expect(observed.records[0]!.output).toMatchObject({ generation: 2, attempt: 2 }); expect(observed.records[0]!.output.svg).toContain('Current commit');
+  await page.evaluate(values => window.diagramFixture.direct(values), definitions('flowchart LR\n CancelAtReady-->B')); await calls(page, 4);
+  await page.evaluate(() => { window.diagramFixture.observerOptions({ cancelOnReady: true }); window.diagramFixture.resolve(3); });
+  await expect.poll(async () => (await stats(page)).blocks).toBe(0);
+  expect(await page.evaluate(() => window.diagramFixture.observation())).toEqual({ count: 1, records: [] });
+});
+
+test('output observer never receives SVG rejected by the document budget', async ({ page }) => {
+  await page.goto('/tests/diagrams/fixture.html?fake&observe'); await page.waitForFunction(() => window.diagramFixture?.ready);
+  await page.evaluate(values => window.diagramFixture.direct(values, 100), definitions('flowchart LR\n Budget-->B')); await calls(page, 1);
+  await page.evaluate(() => window.diagramFixture.resolve(0, { raw: `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="80">${'<path d="M0 0L2 2"/>'.repeat(120)}</svg>` }));
+  await expect(page.locator('.ff-diagram')).toHaveAttribute('data-diagram-state', 'error');
+  expect(await page.evaluate(() => window.diagramFixture.observation())).toEqual({ count: 0, records: [] });
+  expect((await stats(page)).created).toBe(0);
+});
+
 test('synchronous attach leaves Markdown mount responsive, and old generations cannot populate a new document', async ({ page }) => {
   await open(page, true);
   await page.evaluate(() => window.diagramFixture.mount('# Old\n\n```mermaid\nflowchart LR\nOld-->A\n```'));

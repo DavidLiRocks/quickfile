@@ -1,12 +1,14 @@
 import { createMarkdownAdapter, type MarkdownDiagramHandle } from '../../src/renderers/markdown';
 import { defaultViewState } from '../../src/domain/document';
-import { createMarkdownDiagramService, type DiagramServiceEvent } from '../../src/renderers/diagrams';
+import { createMarkdownDiagramService, type DiagramServiceEvent, type DiagramCommittedOutput } from '../../src/renderers/diagrams';
 import type { DiagramInput, DiagramOutput } from '../../src/renderers/diagrams/contracts';
 import { domRendererSurface } from '../../src/app/renderer-host';
 
 const fake = location.search.includes('fake');
 const reader = document.querySelector<HTMLElement>('#reader')!;
 const events: DiagramServiceEvent[] = [];
+const observed: { output: DiagramCommittedOutput; immutable: boolean; committed: boolean }[] = [];
+let observedCount = 0, throwOutput = false, cancelOnReady = false;
 const calls: { input: DiagramInput; resolve: (output: DiagramOutput) => void; reject: (error: Error) => void; settled: boolean }[] = [];
 let active = 0, peak = 0, frameDisposals = 0, generation = 0, mountMs = 0, attachAsync = false;
 let created = 0, revoked = 0;
@@ -15,7 +17,16 @@ const createURL = URL.createObjectURL.bind(URL), revokeURL = URL.revokeObjectURL
 URL.createObjectURL = blob => { const url = createURL(blob); if (blob instanceof Blob && blob.type === 'image/svg+xml') { imageUrls.add(url); created++; } return url; };
 URL.revokeObjectURL = url => { if (imageUrls.delete(url)) revoked++; revokeURL(url); };
 const service = createMarkdownDiagramService({
-  onEvent: event => events.push({ ...event }),
+  onEvent: event => { events.push({ ...event }); if (cancelOnReady && event.state === 'ready') abort.abort(); },
+  ...(location.search.includes('observe') ? { onOutput(output: DiagramCommittedOutput) {
+    observedCount++;
+    const image = reader.querySelector<HTMLImageElement>(`[data-diagram-state="ready"] img`);
+    // Test capture is bounded and cleared by the fixture's document lifecycle.
+    observed.push({ output, immutable: Object.isFrozen(output) && !Reflect.set(output, 'svg', 'mutated'),
+      committed: !!image?.isConnected && image.naturalWidth > 0 && image.naturalHeight > 0 });
+    if (observed.length > 4) observed.shift();
+    if (throwOutput) throw Error('Observer failed');
+  } } : {}),
   ...(fake ? {
     createFrameEngine: () => ({
       render(input: DiagramInput) {
@@ -42,7 +53,8 @@ async function reset() {
   commitStage = undefined;
   abort.abort(); handles.forEach(handle => { void handle.dispose(); }); handles = [];
   await adapter?.dispose(); adapter = undefined; reader.replaceChildren();
-  abort = new AbortController(); generation++; reservations = new Map(); maxNodes = 50_000;
+  abort = new AbortController(); abort.signal.addEventListener('abort', () => { observed.length = 0; }, { once: true });
+  generation++; reservations = new Map(); maxNodes = 50_000;
 }
 async function mount(source: string, staged = false) {
   await reset(); const bytes = new TextEncoder().encode(source);
@@ -90,6 +102,8 @@ window.diagramFixture = {
   prioritize: index => handles[index]?.prioritize?.(),
   abort: () => abort.abort(),
   theme: theme => service.setTheme(theme),
+  observation: () => ({ count: observedCount, records: [...observed] }),
+  observerOptions(options) { throwOutput = options.throwOutput ?? false; cancelOnReady = options.cancelOnReady ?? false; },
   async dispose() { await reset(); service.dispose(); },
   staleAttach(oldGeneration) {
     const slot = document.createElement('div'); slot.id = 'stale'; reader.append(slot);
@@ -111,6 +125,8 @@ declare global {
       resolve(index: number, options?: { label?: string; width?: number; height?: number; raw?: string }): void;
       reject(index: number, message?: string): void; prioritize(index: number): void; abort(): void; dispose(): Promise<void>;
       theme(theme: 'light' | 'dark' | 'system'): void;
+      observation(): { count: number; records: { output: DiagramCommittedOutput; immutable: boolean; committed: boolean }[] };
+      observerOptions(options: { throwOutput?: boolean; cancelOnReady?: boolean }): void;
       staleAttach(oldGeneration: number): MarkdownDiagramHandle;
       stats(): ReturnType<typeof service.snapshot> & { fakeCalls: { source: string; engine: string; settled: boolean }[]; active: number; peak: number;
         generation: number; created: number; revoked: number; frameDisposals: number; mountMs: number; attachAsync: boolean; reservations: number[]; events: DiagramServiceEvent[] };

@@ -9,6 +9,7 @@ const root = process.cwd();
 const hash = value => createHash('sha256').update(value).digest('hex');
 const env = { ...process.env, PATH: `${path.join(homedir(), '.cargo', 'bin')}${path.delimiter}${process.env.PATH}` };
 delete env.FAST_FILE_PREFLIGHT;
+delete env.FAST_FILE_ACCEPTANCE_BUILD;
 const pkg = JSON.parse(await readFile('package.json', 'utf8'));
 const config = JSON.parse(await readFile('src-tauri/tauri.conf.json', 'utf8'));
 if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('The 0.1 release target is macOS arm64.');
@@ -47,6 +48,16 @@ async function run(command, args) {
 }
 try {
   await run('npm', ['run', 'build']);
+  const frontendGraph = JSON.parse(await readFile('dist/.vite/manifest.json', 'utf8'));
+  if (Object.entries(frontendGraph).some(([key, value]) => /testing\/|acceptance-observer|preflight/.test(`${key} ${value.src ?? ''}`))) {
+    throw new Error('Acceptance/preflight modules must not enter a production release.');
+  }
+  const offline = JSON.parse(await readFile('dist/offline-assets.json','utf8'));
+  for (const asset of offline.assets.filter(asset => /\.m?js$/.test(asset.path))) {
+    if ((await readFile(path.join('dist',asset.path),'utf8')).includes('__FAST_FILE_ACCEPTANCE_PROBE__')) {
+      throw new Error('Acceptance observer global found in production frontend.');
+    }
+  }
   const before = await fingerprint();
   await run('npm', ['run', 'tauri', '--', 'build', '--target', 'aarch64-apple-darwin', '--ci',
     '--config', JSON.stringify({build:{beforeBuildCommand:'npm run assets:verify'}})]);

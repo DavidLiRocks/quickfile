@@ -2,6 +2,7 @@ import type { RatioAnchor } from '../../domain/document';
 import { clamp, type MeasuredBlock } from './model';
 
 interface Point { source: number; preview: number }
+const GAP_PREFIX = 'ff-md-gap:';
 
 /** A monotone piecewise map, including blank/filtered gaps and document sentinels. */
 export class BlockMap {
@@ -34,21 +35,43 @@ export class BlockMap {
     return a[to] + (b[to] - a[to]) * clamp((y - a[from]) / (b[from] - a[from] || 1), 0, 1);
   }
   anchor(y: number): RatioAnchor {
-    const b = this.findPreview(y);
-    return { id: b?.id ?? null, ratio: b ? clamp((y - b.previewTop) / b.previewHeight, 0, 1) : 0,
-      fallbackRatio: clamp(y / (this.previewHeight || 1), 0, 1) };
+    y = clamp(y, 0, this.previewHeight);
+    const index = this.findPreviewIndex(y), b = this.blocks[index];
+    const fallbackRatio = clamp(y / (this.previewHeight || 1), 0, 1);
+    if (b && y <= b.previewTop + b.previewHeight) {
+      return { id: b.id, ratio: clamp((y - b.previewTop) / b.previewHeight, 0, 1), fallbackRatio };
+    }
+    const next = this.blocks[index + 1];
+    const start = b ? b.previewTop + b.previewHeight : 0, end = next?.previewTop ?? this.previewHeight;
+    // Persist gaps as virtual intervals between stable block edges. A whole-page
+    // fallback loses this independent pane position when a distant image has not
+    // decoded on the next mount. The existing RatioAnchor schema needs no change.
+    if ((b || next) && end > start) return {
+      id: `${GAP_PREFIX}${b?.id ?? ''}:${next?.id ?? ''}`,
+      ratio: clamp((y - start) / (end - start), 0, 1), fallbackRatio,
+    };
+    return { id: null, ratio: 0, fallbackRatio };
   }
   resolve(anchor: RatioAnchor, nearbySourceY?: number): number {
     const b = this.blocks.find(b => b.id === anchor.id);
     if (b) return b.previewTop + clamp(anchor.ratio, 0, 1) * b.previewHeight;
+    if (anchor.id?.startsWith(GAP_PREFIX)) {
+      const edges = anchor.id.slice(GAP_PREFIX.length).split(':');
+      if (edges.length === 2) {
+        const before = edges[0] ? this.blocks.find(b => b.id === edges[0]) : undefined;
+        const after = edges[1] ? this.blocks.find(b => b.id === edges[1]) : undefined;
+        const start = before ? before.previewTop + before.previewHeight : 0, end = after?.previewTop ?? this.previewHeight;
+        if ((before || after) && (!edges[0] || before) && (!edges[1] || after) && end >= start) {
+          return start + clamp(anchor.ratio, 0, 1) * (end - start);
+        }
+      }
+    }
     if (nearbySourceY !== undefined) return this.sourceToPreview(nearbySourceY);
     return clamp(anchor.fallbackRatio, 0, 1) * this.previewHeight;
   }
-  private findPreview(y: number): MeasuredBlock | undefined {
+  private findPreviewIndex(y: number): number {
     let lo = 0; let hi = this.blocks.length;
     while (lo < hi) { const mid = (lo + hi) >>> 1; if (this.blocks[mid]!.previewTop <= y) lo = mid + 1; else hi = mid; }
-    const b = this.blocks[lo - 1];
-    // A gap has no block-local anchor: use its mapped source position on reflow.
-    return b && y <= b.previewTop + b.previewHeight ? b : undefined;
+    return lo - 1;
   }
 }

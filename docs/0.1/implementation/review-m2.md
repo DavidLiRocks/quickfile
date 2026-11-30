@@ -228,3 +228,66 @@ eb75ddeaf4bc2d42befbec6effbfa9f6f8f62a167501daa12640aabab8886fc0  tests/markdown
 7a53a120dd2426a008fee8908db84478ae9c6ce449e1da19e2c654d30ae09c9e  tests/markdown/layout.spec.ts
 3ea9c97e003647c5d0ed5749928665d95d4ef26338c8fbe4ba7084978dfa5626  tests/markdown/parser.test.ts
 ```
+## 独立复查 R3 · M2-N03 · 2026-11-30 15:32–15:37（Asia/Shanghai）
+
+**M2-N03 本轮模块修复复查通过，未发现新增可行动问题；M2-F01/F02 维持关闭。真实 WKWebView 的产品 N03 验收尚未由本 reviewer 复跑。** 本次仅追加报告，未改实现、依赖、配置、工程测试、Host/schema/验收阈值，未启动 GUI/native driver、未重建共享 dist 或操作用户正在使用的阅读器。
+
+### 原故障与独立 DOM oracle
+
+审查 `block-map.ts:37–52,58–70`：原来预览顶部处于块间空白时只有全文 fallbackRatio；现保存相邻稳定块边界构成的 `ff-md-gap:<before>:<after>` 区间，首尾空白用空边界。解析要求原有的非空邻块仍存在；否则按附近源行或旧全文比例回退。parser 生成的块 ID 不包含冒号，不与该虚拟格式冲突。普通块、空 map 和历史 id=null 的处理保留。此改动没有改变同步驱动权、公开状态结构或 session schema。
+
+复用真实 Host fixture 的原顺序：A 图片已加载 → 关闭同步 → source=900/preview=1300 → B/source=1800 → 返回 A（远处 1600px 图片尚未加载）→ 再加载图片。既有新增用例分别以预览、源文为最近输入；源文还检查只读 x 键不修改内容。其位置断言读取视口前后的真实段落边界，不用 BlockMap/capture 的计算结果作为预期值。
+
+为确认此 DOM oracle 确实能抓住原问题，另在临时独立 headless 套件中把浏览器请求的 BlockMap 模块替换为 **当前 Git HEAD 的未修复原文件**，其他 Host/adapter/fixture 保持现状；只在临时目录转译与路由，不覆盖工程文件。相同原顺序得到：
+
+| 旧版负对照 | source | preview 变化 | 相同后续段落的 DOM 偏移变化 |
+| --- | --- | --- | --- |
+| Chromium | 保持 900 | 1300 → 1178 | +122 px |
+| WebKit | 保持 900 | 1300 → 1182 | +118 px |
+
+因此该核查没有用实现函数自证正确，也没有靠放宽阈值规避原 N03。
+
+### 会话、首尾 gap、删除回退与独立双栏
+
+临时套件直接使用现有公开 fixture 和真实 session/store 方法；期望值来自段落/标题 DOM 边界或受控首尾空白的 DOM 几何，未调用 BlockMap.resolve/sourceToPreview 计算期望值。
+
+- **完整 session 往返**：真实 Host capture → DocumentStore 的 VIEW_CHANGED → sessionContent → JSON → parseSessionJson → restoreDocumentState（新 fileRef/owner）→ 全新页面/Host/Worker → restore。分别保留 source/preview 两种 driver；同步关闭。图片待加载与加载完成后，两个浏览器均为 **source=900、preview=1300**，同一后续段落在视口中的偏移均为 **5.8125px**，与保存前相同。再次离开到 B、保存并返回 A，位置仍保持。这里验证 JSON/schema/前端恢复链路，不冒充真实磁盘退出重启。
+- **leading gap**：受控首空白从 1000px 变为 1600px，保存的中点位置在两浏览器均从 500px 正确恢复到 800px；源文独立保持 900px。
+- **trailing gap**：根据最后一块底部和全文实际 DOM 高度保存尾空白中点，随后增大尾空白；恢复位置相对新 DOM 中点误差为 Chromium **0.180px**、WebKit **1.118px**，均 ≤2px；源文保持 900px。
+- **邻块删除 fallback**：分别删除保存 gap 的前块、后块，重新测量并 restore；源文保存为 `## Parent` 的实际行 4（80px），预览按附近源行回退到该标题。两个浏览器、两个删除方向的标题 DOM 顶部偏差均为 **0.1875px**，源文仍为 80px。没有拿 `resolve` 的输出与自身比较。
+- 既有 scroll 逻辑用例进一步覆盖远处图片高度变化、前置内容重排、首尾哨兵、邻块缺失时的全文比例回退、格式错误虚拟 ID；此次实际运行通过。现有两栏接管/同步开关、F02 收缩与新输入接管、F01 SVG 路由回归也全部复跑通过。
+
+### 实际执行证据
+
+| 命令 / 核查 | 实际结果 |
+| --- | --- |
+| `./node_modules/.bin/vitest run tests/markdown` | **3 文件、31/31 通过**，15:33:58，261ms。 |
+| `./node_modules/.bin/playwright test -c tests/markdown/playwright.config.ts --output=/private/tmp/fast-file-review-m2-n03-existing` | **40/40 通过**，27.2s；Chromium/WebKit 各20，含两种最近驱动栏的原 Host N03 顺序。 |
+| `./node_modules/.bin/playwright test -c /private/tmp/fast-file-review-m2-n03.config.mjs` | **14/14 断言通过**，15.1s：2 个确认旧故障的负对照 + 12 个验证修复版行为的 session/首尾/删除 DOM 用例。负对照不计为产品通过。独立 Vite 端口1439，headless，无原生窗口。 |
+| `npm run typecheck` | 退出码0，无诊断。 |
+| `./node_modules/.bin/eslint src/renderers/markdown/block-map.ts tests/markdown/host-fixture.ts tests/markdown/layout.spec.ts tests/markdown/scroll.test.ts` | 退出码0，无诊断。 |
+
+本轮未重跑全仓209项，交付方的209项只作为其报告，不转记为本 reviewer 实际执行。原生 session 校验仅只读确认 `valid_id/validate_anchor` 接受此内部字符串格式；没有运行原生退出、磁盘保存/恢复或 WKWebView。产品原 N03 需要在修复版原生构建及独占窗口下复跑；此次 headless 结果不能直接关闭那一验收步骤。
+
+### R3 可复现版本（SHA-256）
+
+开始与完成时以下 Markdown/Host/session 关键文件 hash 一致；纯逻辑与浏览器均针对这些内容。旧版负对照单独记录，未覆盖工作区文件。
+
+```text
+234dd34af5f3cf80f539e612556f263ad0c1fda11911897b7f7bd0e8b634b3e5  src/renderers/markdown/block-map.ts
+44a3ab101dbbaf2da0ebe217ee42506e204491cad09f5fb21f4fb7d3c09da167  src/renderers/markdown/adapter.ts
+0ef2c3ef135d7782d1f46eca88f1cf9d3b5599bc62c185a5bc4d7b5d42cdb561  src/renderers/markdown/layout-anchor.ts
+5b1ff071f5838f2f6c0d46c8bca4752b105293ae2d01591ea8ac8c1a2ee93274  tests/markdown/host-fixture.html
+b010e32982a2c18641c8662761db8fecf950a2f64ab3a244d280a5559db510d3  tests/markdown/host-fixture.ts
+d190e9e5b708163610594d6942532edc25fdd26be464cec7428b574ed03cbdef  tests/markdown/layout.spec.ts
+9239794abf27e9ca402e1ce2142708466a75da1c83b6893ab9af7684bc30df1c  tests/markdown/scroll.test.ts
+df1904d21c7b015bd6cbde7c7751d50a48ac05d030e982cc6d29d8a9637d9a2c  tests/markdown/playwright.config.ts
+e9cbb562142bc2164f88c0ec5f48e157b06ed858e5e2d65fb961c8e7078933fc  src/app/renderer-host.ts
+d9e938e200cad56b2779f104c73ba18e040aaefea89b232e48777d1b702fffe1  src/session/schema.ts
+b13dcf5a8b4367caffc125294e19d0712ff1caf902181d60908a66824997c0ed  src/session/snapshot.ts
+19659f321f0d9c4f111830d96f5b8fd0f386dda3aeab73605acdb9308fdf7995  docs/0.1/implementation/04-markdown-and-scroll.md
+56265d1cb32053f6f4438d0831a4328f890c14c0acd02a460466c6d2faf67b86  /private/tmp/fast-file-review-m2-n03-before.ts
+3781b17cba785076f3c0116f385502c99183c3701dcb7b5449c486e126f2b977  /private/tmp/fast-file-review-m2-n03.config.mjs
+2a9678109ff6b836bd5d7807764d627b1ca56308bcc73c66eb039b2e4cda768c  /private/tmp/fast-file-review-m2-n03.spec.mjs
+```
+

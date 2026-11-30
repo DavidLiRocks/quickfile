@@ -252,3 +252,56 @@ test('new input immediately after shrink takes over without restoring an obsolet
   const state = await page.evaluate(() => window.markdownFixture.capture()); expect(state.kind === 'markdown' && state.driver).toBe('preview');
   const stable = await tops(page); await settle(page); expect(await tops(page)).toEqual(stable);
 });
+
+for (const latestPane of ['preview', 'source'] as const) {
+test(`real Host switches retain independent preview gaps before images load, latest input ${latestPane}`, async ({ page }) => {
+  await page.goto('/tests/markdown/host-fixture.html');
+  await page.waitForFunction(() => window.markdownHostFixture?.ready);
+  await page.evaluate(() => window.markdownHostFixture.activate('A'));
+  await page.evaluate(() => window.markdownHostFixture.releaseImage());
+  await expect.poll(() => page.locator('.ff-md-preview img').evaluate(n => (n as HTMLImageElement).naturalHeight)).toBe(1600);
+  await page.evaluate(() => window.markdownHostFixture.settled());
+  await page.evaluate(() => window.markdownHostFixture.sync(false));
+  await page.evaluate(() => window.markdownHostFixture.scroll('source', 900));
+  await page.evaluate(() => window.markdownHostFixture.scroll('preview', 1300));
+  // An independent DOM oracle records the two actual paragraph edges surrounding
+  // the viewport top, rather than trusting capture's own map/ratio calculations.
+  const before = await page.locator('.ff-md-preview').evaluate(node => {
+    const top = node.getBoundingClientRect().top;
+    const paragraphs = Array.from(node.querySelectorAll('p'));
+    const next = paragraphs.find(p => p.getBoundingClientRect().top >= top)!;
+    const previous = paragraphs[paragraphs.indexOf(next) - 1]!;
+    return { preview: node.scrollTop, next: next.textContent, nextOffset: next.getBoundingClientRect().top - top,
+      previousOffset: previous.getBoundingClientRect().bottom - top, previous: previous.textContent };
+  });
+  expect(before.previousOffset).toBeLessThan(0); expect(before.nextOffset).toBeGreaterThan(0);
+  if (latestPane === 'source') {
+    const original = await page.locator('.ff-md-source pre').textContent();
+    await page.locator('.ff-md-source').click(); await page.keyboard.press('x');
+    expect(await page.locator('.ff-md-source pre').textContent()).toBe(original);
+    await page.evaluate(() => window.markdownHostFixture.settled());
+  }
+  const saved = await page.evaluate(() => window.markdownHostFixture.capture());
+  await page.evaluate(() => window.markdownHostFixture.activate('B'));
+  await page.evaluate(() => window.markdownHostFixture.scroll('source', 1800));
+  await page.evaluate(() => window.markdownHostFixture.activate('A'));
+  for (const imageLoaded of [false, true]) {
+    if (imageLoaded) {
+      await page.evaluate(() => window.markdownHostFixture.releaseImage());
+      await expect.poll(() => page.locator('.ff-md-preview img').evaluate(n => (n as HTMLImageElement).naturalHeight)).toBe(1600);
+      await page.evaluate(() => window.markdownHostFixture.settled());
+    }
+    const after = await page.locator('.ff-md-preview').evaluate((node, text) => {
+      const next = Array.from(node.querySelectorAll('p')).find(p => p.textContent === text)!;
+      return { preview: node.scrollTop, nextOffset: next.getBoundingClientRect().top - node.getBoundingClientRect().top };
+    }, before.next);
+    expect(Math.abs(after.preview - before.preview)).toBeLessThanOrEqual(2);
+    expect(Math.abs(after.nextOffset - before.nextOffset)).toBeLessThanOrEqual(2);
+    expect(await page.locator('.ff-md-source').evaluate(n => n.scrollTop)).toBe(900);
+    const restored = await page.evaluate(() => window.markdownHostFixture.capture());
+    expect(restored?.kind === 'markdown' && restored.syncEnabled).toBe(false);
+    expect(restored?.kind === 'markdown' && restored.driver).toBe(saved?.kind === 'markdown' && saved.driver);
+  }
+  await page.evaluate(() => window.markdownHostFixture.dispose());
+});
+}

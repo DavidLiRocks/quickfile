@@ -1,6 +1,6 @@
 import type { DiagramPlaceholder } from '../markdown/model';
 import type { MarkdownDiagramHandle, MarkdownDiagramService } from '../markdown/services';
-import type { DiagramInput, DiagramOutput } from './contracts';
+import type { DiagramInput, DiagramOutput, EngineId } from './contracts';
 import { validateInput } from './contracts';
 import { DiagramCache, diagramCacheKey, type DiagramTheme } from './cache';
 import { FrameEngine, renderDot } from './frame-engine';
@@ -17,6 +17,26 @@ export interface DiagramServiceEvent {
   documentId: string; generation: number; blockId: string; attempt: number; state: DiagramState;
   engine: DiagramRoute['engine']; cacheHit?: boolean; parseMs?: number; layoutMs?: number; svgNodes?: number;
 }
+/** Snapshot of the exact cleaned SVG whose budgeted image has decoded and been
+ * committed to this block. No DOM, URL, source capability or mutable model escapes.
+ */
+export interface DiagramCommittedOutput {
+  readonly phase: 'committed';
+  readonly documentId: string;
+  readonly generation: number;
+  readonly blockId: string;
+  readonly attempt: number;
+  readonly engine: EngineId;
+  readonly theme: DiagramTheme;
+  readonly svg: string;
+  readonly width: number;
+  readonly height: number;
+  readonly decodedWidth: number;
+  readonly decodedHeight: number;
+  readonly svgNodes: number;
+  readonly diagramType: string;
+  readonly cacheHit: boolean;
+}
 export interface MarkdownDiagramServiceOptions {
   theme?: DiagramTheme | 'system';
   /** Lower budgets are useful on constrained hosts. Values above 16 MiB are clamped. */
@@ -25,6 +45,12 @@ export interface MarkdownDiagramServiceOptions {
   createFrameEngine?: (container: HTMLElement) => Frame;
   renderDot?: (source: string, signal: AbortSignal) => Promise<DiagramOutput>;
   onEvent?: (event: Readonly<DiagramServiceEvent>) => void;
+  /** Optional synchronous read-only observation, after decode/commit and final
+   * budget acceptance. Covers cache hits; never called for stale/cancelled work.
+   * The service stores no observation history. Callers own and clear any copies
+   * using their document lifecycle; callback exceptions cannot break reading.
+   */
+  onOutput?: (output: DiagramCommittedOutput) => void;
 }
 export interface MarkdownDiagramServiceController extends MarkdownDiagramService {
   attach(placeholder: DiagramPlaceholder, element: HTMLElement, context: AttachContext): MarkdownDiagramHandle;
@@ -254,6 +280,17 @@ class MarkdownDiagrams implements MarkdownDiagramServiceController {
       block.viewer.setImage(image);
       const warning = value.warnings.length ? `；${value.warnings.join('；').slice(0, 500)}` : '';
       this.state(block, 'ready', `图表已就绪${warning}`, { cacheHit, svgNodes: value.nodes, parseMs: output?.parseMs, layoutMs: output?.layoutMs });
+      // Host callbacks during state/layout notification may synchronously dispose,
+      // cancel or switch generation. Recheck after those callbacks, at commit.
+      if (this.options.onOutput && current() && this.isCommitted(block, lease)) {
+        try {
+          this.options.onOutput(Object.freeze({ phase: 'committed', documentId: block.context.documentId,
+            generation: block.context.generation, blockId: block.placeholder.id, attempt,
+            engine, theme, svg: value.svg, width: value.width, height: value.height,
+            decodedWidth: image.naturalWidth, decodedHeight: image.naturalHeight,
+            svgNodes: value.nodes, diagramType: value.diagramType, cacheHit }));
+        } catch { /* read-only observation must not change the render outcome */ }
+      }
       this.sweepResources();
     } catch (error) {
       if (!current()) return;
@@ -280,6 +317,9 @@ class MarkdownDiagrams implements MarkdownDiagramServiceController {
     } finally { signal.removeEventListener('abort', abort); }
   }
   private disposeFrame(): void { this.frame?.dispose(); this.frame = undefined; this.measurement?.remove(); this.measurement = undefined; }
+  private isCommitted(block: Block, lease: Lease): boolean {
+    return block.state === 'ready' && block.lease === lease && lease.image.isConnected;
+  }
   private release(block: Block): void {
     const lease = block.lease; block.lease = undefined;
     if (lease) {
