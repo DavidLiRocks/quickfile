@@ -1,0 +1,112 @@
+import { createMarkdownAdapter } from '../../src/renderers/markdown';
+import { defaultViewState, type ViewState } from '../../src/domain/document';
+import type { RendererEvent } from '../../src/renderers/contracts';
+import type { MarkdownImageLease } from '../../src/renderers/markdown/services';
+
+const paragraph = (i: number) => `Paragraph ${i}. 中文与 English text. ${'A longer sentence makes the real preview wrap across several lines. '.repeat(4)}`;
+const normalSource = [
+  '# Start', '', '[Second repeat](#repeat-1)', '',
+  ...Array.from({ length: 8 }, (_, i) => [paragraph(i), '']).flat(),
+  '## Repeat', '', ...Array.from({ length: 4 }, (_, i) => [paragraph(i + 10), '']).flat(),
+  '![Tall local image](./large.svg)', '',
+  '## After image', '', ...Array.from({ length: 10 }, (_, i) => [paragraph(i + 20), '']).flat(),
+  '## Repeat', '',
+  '| name | result |', '| --- | --- |', '| 中文 | ~~old~~ new |', '',
+  '- [x] ready', '- [ ] next', '',
+  '- Nested list', '', '  ```mermaid', '  flowchart LR', '    A --> B', '  ```', '', '  after diagram', '',
+  '```typescript', ...Array.from({ length: 20 }, (_, i) => `const long_${i} = "${'x'.repeat(180)}";`), '```', '',
+  'a'.repeat(2400), '',
+  ...Array.from({ length: 30 }, (_, i) => [paragraph(i + 40), '']).flat(),
+  '# End', '', ...Array.from({ length: 5 }, (_, i) => [paragraph(i + 80), '']).flat(),
+].join('\n');
+const canvas = document.createElement('canvas'); canvas.width = 1; canvas.height = 1;
+const embeddedPNG = canvas.toDataURL('image/png');
+const minimalSVG = '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3"/>';
+const activeSVG = '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3" onload="window.__markdownPwned=true"><script>window.__markdownPwned=true</script><image href="https://evil.test/svg"/></svg>';
+const svgSource = `# Markdown SVG\n\n![embedded SVG](data:image/svg+xml;base64,${btoa(minimalSVG)})\n\n![encoded SVG](data:image/svg+xml,${encodeURIComponent(minimalSVG)})\n\n![sanitized SVG](data:image/svg+xml;base64,${btoa(activeSVG)})\n\n![script](javascript:alert(1))\n\n![invalid MIME](data:text/html;base64,ZXZpbA==)\n\n![remote](https://evil.test/remote.png)`;
+const source = location.search.includes('markdown-svg') ? svgSource : location.search.includes('embedded') ? `# Embedded\n\n![embedded](${embeddedPNG})\n\n<img alt="svg candidate" src="data:image/svg+xml,%3Csvg%3E%3C/svg%3E">\n\n<img alt="invalid mime" src="data:text/html,evil"><img alt="remote" src="https://evil.test/no.png">` : location.search.includes('security') ? `# Safe\n\n![remote](https://evil.test/markdown.png)\n\n<div id="forged" style="background:url(https://evil.test/css)"><img src="https://evil.test/raw.png" onerror="window.__markdownPwned=true"><iframe src="https://evil.test/frame"></iframe><script>window.__markdownPwned=true</script><svg onload="window.__markdownPwned=true"><image href="https://evil.test/svg"/></svg><h1>HTML heading</h1></div>\n\n[external](https://evil.test/link)` : normalSource;
+const data = new TextEncoder().encode(source);
+const abort = new AbortController();
+const events: RendererEvent[] = [];
+let reads = 0; let leases = 0; let releases = 0; let imageRequests = 0;
+const imageReferences: string[] = [];
+let releaseImages: (() => void) | undefined;
+const imagesReady = new Promise<void>(resolve => { releaseImages = resolve; });
+const reader = document.querySelector<HTMLElement>('#reader')!;
+const adapter = createMarkdownAdapter({
+  resources: {
+    async image(_document, reference, signal): Promise<MarkdownImageLease> {
+      imageRequests++; imageReferences.push(reference);
+      if (reference.startsWith('data:')) {
+        if (location.search.includes('markdown-svg') && /^data:image\/svg\+xml(?:;base64)?,/.test(reference)) {
+          const comma = reference.indexOf(',');
+          const decoded = reference.slice(0, comma).endsWith(';base64') ? atob(reference.slice(comma + 1)) : decodeURIComponent(reference.slice(comma + 1));
+          if (decoded.length > 4096) throw new Error('fixture SVG decode limit');
+          const dimensions = /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="(\d{1,2})" height="(\d{1,2})"/.exec(decoded);
+          if (!dimensions) throw new Error('fixture SVG validation rejected');
+          // A constrained fixture service: validate dimensions, then reconstruct a
+          // passive SVG. Author markup is never parsed or mounted, even to clean it.
+          const cleanSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="${dimensions[1]}" height="${dimensions[2]}"/>`;
+          const url = URL.createObjectURL(new Blob([cleanSVG], { type: 'image/svg+xml' })); leases++;
+          return { url, decodedNodes: 1, dispose() { releases++; URL.revokeObjectURL(url); } };
+        }
+        // A deliberately narrow trusted validator for this fixture. Candidates are
+        // never assigned to src; only the validated PNG bytes become a Blob lease.
+        if (!reference.startsWith('data:image/png;base64,')) throw new Error('fixture validation rejected image');
+        const payload = Uint8Array.from(atob(reference.split(',')[1]!), c => c.charCodeAt(0));
+        const url = URL.createObjectURL(new Blob([payload], { type: 'image/png' })); leases++;
+        return { url, decodedNodes: 1, dispose() { releases++; URL.revokeObjectURL(url); } };
+      }
+      await imagesReady;
+      const blob = new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="360" height="1600"><rect width="360" height="1600" fill="#8ac"/><text x="20" y="80">Tall local fixture</text></svg>'], { type: 'image/svg+xml' });
+      const url = URL.createObjectURL(blob); leases++;
+      // Deliberately return even after abort to verify the adapter releases late leases.
+      void signal;
+      return { url, decodedNodes: 3, dispose() { releases++; URL.revokeObjectURL(url); } };
+    },
+    async link() { return { commandId: 'fixture-command', dispose() {} }; },
+    activate() {},
+  },
+});
+const input = {
+  documentId: 'md-fixture', kind: 'markdown' as const, readToken: 'authorized-fixture', sizeBytes: data.length, modifiedMs: 1, resourceRootLabel: 'Fixture',
+  async readRange(offset: number, length: number, signal: AbortSignal) {
+    if (signal.aborted) throw new DOMException('', 'AbortError'); reads++; return data.slice(offset, offset + length).buffer;
+  },
+};
+const scope = { own() {}, async dispose() {} };
+await adapter.prepare(input, { documentId: input.documentId, generation: 1, signal: abort.signal, resources: scope, publish: event => events.push(event) });
+await adapter.mount(reader);
+await adapter.restore(defaultViewState('markdown'));
+const headings = () => {
+  const result: { id: string; label: string; line: number }[] = [];
+  const walk = (items: ReturnType<typeof adapter.getOutline>) => { for (const item of items) { if (item.target?.kind === 'markdown') result.push({ id: item.id, label: item.label, line: item.target.sourceLine }); walk(item.children); } };
+  walk(adapter.getOutline()); return result;
+};
+const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+window.markdownFixture = {
+  ready: true,
+  capture: () => adapter.capture(),
+  restore: (state: ViewState) => adapter.restore(state),
+  headings,
+  async navigate(index: number) { const h = headings()[index]!; await adapter.navigate({ kind: 'markdown', blockId: h.id, sourceLine: h.line }); },
+  sync: enabled => adapter.setSyncEnabled(enabled),
+  releaseImages: () => releaseImages?.(),
+  dispose: () => adapter.dispose(),
+  abort: () => abort.abort(),
+  stats: () => ({ reads, leases, releases, imageRequests, imageReferences, views: events.filter(e => e.type === 'view').length }),
+  async settled() { for (let i = 0; i < 6; i++) await frame(); },
+};
+
+declare global {
+  interface Window {
+    markdownFixture: {
+      ready: boolean; capture(): ViewState; restore(state: ViewState): Promise<void>;
+      headings(): { id: string; label: string; line: number }[];
+      navigate(index: number): Promise<void>; sync(enabled: boolean): void;
+      releaseImages(): void; dispose(): Promise<void>; abort(): void;
+      stats(): { reads: number; leases: number; releases: number; imageRequests: number; imageReferences: string[]; views: number };
+      settled(): Promise<void>;
+    };
+  }
+}

@@ -1,0 +1,254 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const settle = (page: Page) => page.evaluate(() => window.markdownFixture.settled());
+const scroll = async (page: Page, pane: 'source' | 'preview', top: number) => {
+  await page.locator(`.ff-md-${pane}`).evaluate((node, y) => {
+    node.dispatchEvent(new WheelEvent('wheel', { deltaY: 1, bubbles: true })); node.scrollTop = y;
+  }, top); await settle(page);
+};
+const tops = (page: Page) => page.evaluate(() => ({ source: document.querySelector('.ff-md-source')!.scrollTop, preview: document.querySelector('.ff-md-preview')!.scrollTop }));
+const headingOffset = (page: Page, index: number) => page.evaluate(i => {
+  const h = window.markdownFixture.headings()[i]!;
+  return document.getElementById(h.id)!.getBoundingClientRect().top - document.querySelector('.ff-md-preview')!.getBoundingClientRect().top;
+}, index);
+test.beforeEach(async ({ page }) => {
+  await page.goto('/tests/markdown/fixture.html');
+  await page.waitForFunction(() => window.markdownFixture?.ready); await settle(page);
+});
+
+test('real worker renders syntax, virtual line numbers, distinct repeats, horizontal source and accessible split', async ({ page }) => {
+  expect(await page.locator('.ff-md-source pre').getAttribute('contenteditable')).toBeNull();
+  expect(await page.locator('.ff-md-source pre').evaluate(n => getComputedStyle(n).whiteSpace)).toBe('pre');
+  expect(await page.locator('.ff-md-source').evaluate(n => n.scrollWidth > n.clientWidth)).toBe(true);
+  expect(await page.locator('.ff-md-gutter span').count()).toBeLessThan(60);
+  expect(await page.locator('.ff-md-preview-content table').count()).toBe(1);
+  expect(await page.locator('.ff-md-preview-content input[disabled]').count()).toBe(2);
+  expect(await page.locator('.ff-md-diagram').count()).toBe(1);
+  expect(await page.evaluate(() => new Set(window.markdownFixture.headings().map(h => h.id)).size)).toBe(5);
+  expect((await page.evaluate(() => window.markdownFixture.stats())).reads).toBeGreaterThan(0);
+  await page.getByRole('separator').focus(); await page.keyboard.press('ArrowRight'); await settle(page);
+  const state = await page.evaluate(() => window.markdownFixture.capture());
+  expect(state.kind === 'markdown' && state.splitRatio).toBeCloseTo(0.52, 2);
+  await page.setViewportSize({ width: 800, height: 560 }); await settle(page);
+  expect(await page.locator('.ff-md-source').evaluate(n => n.clientWidth)).toBeGreaterThanOrEqual(250);
+  expect(await page.locator('.ff-md-preview').evaluate(n => n.clientWidth)).toBeGreaterThanOrEqual(250);
+});
+
+test('both panes align actual heading blocks and input immediately takes over without a feedback loop', async ({ page }) => {
+  const line = await page.evaluate(() => window.markdownFixture.headings()[2]!.line);
+  await scroll(page, 'source', line * 20);
+  expect(Math.abs(await headingOffset(page, 2))).toBeLessThanOrEqual(2);
+  const y = await page.evaluate(() => {
+    const id = window.markdownFixture.headings()[3]!.id;
+    return document.getElementById(id)!.getBoundingClientRect().top - document.querySelector('.ff-md-preview-content')!.getBoundingClientRect().top;
+  });
+  await scroll(page, 'preview', y);
+  const h = await page.evaluate(() => window.markdownFixture.headings()[3]!);
+  expect(Math.abs((await tops(page)).source - h.line * 20)).toBeLessThanOrEqual(2);
+  const before = await tops(page); const views = (await page.evaluate(() => window.markdownFixture.stats())).views;
+  await settle(page); expect(await tops(page)).toEqual(before);
+  expect((await page.evaluate(() => window.markdownFixture.stats())).views).toBeLessThanOrEqual(views + 1);
+  // Real wheel input, immediately after a JS follow write, still takes ownership.
+  await page.locator('.ff-md-source').hover(); await page.mouse.wheel(0, 140); await settle(page);
+  const state = await page.evaluate(() => window.markdownFixture.capture());
+  expect(state.kind === 'markdown' && state.driver).toBe('source'); expect((await tops(page)).source).toBeGreaterThan(before.source);
+});
+
+test('disabled panes move independently, latest input drives re-enable, and outline/fragment navigation moves both', async ({ page }) => {
+  await page.evaluate(() => window.markdownFixture.sync(false));
+  await scroll(page, 'source', 260); await scroll(page, 'preview', 1400);
+  expect(await tops(page)).toEqual({ source: 260, preview: 1400 });
+  await page.evaluate(() => window.markdownFixture.sync(true)); await settle(page);
+  expect((await tops(page)).preview).toBe(1400); expect((await tops(page)).source).not.toBe(260);
+  await page.evaluate(() => window.markdownFixture.sync(false));
+  await page.evaluate(() => window.markdownFixture.navigate(3)); await settle(page);
+  expect(Math.abs(await headingOffset(page, 3))).toBeLessThanOrEqual(2);
+  const h = await page.evaluate(() => window.markdownFixture.headings()[3]!);
+  expect(Math.abs((await tops(page)).source - h.line * 20)).toBeLessThanOrEqual(1);
+  expect((await page.evaluate(() => window.markdownFixture.capture())).kind).toBe('markdown');
+  await page.evaluate(() => window.markdownFixture.navigate(0));
+  await page.getByRole('link', { name: 'Second repeat' }).click(); await settle(page);
+  expect(Math.abs(await headingOffset(page, 3))).toBeLessThanOrEqual(2);
+  const state = await page.evaluate(() => window.markdownFixture.capture()); expect(state.kind === 'markdown' && state.syncEnabled).toBe(false);
+});
+
+test('late tall image and divider/window reflow preserve the preview driver anchor', async ({ page }) => {
+  await page.evaluate(() => window.markdownFixture.navigate(2));
+  await page.locator('.ff-md-preview').dispatchEvent('pointerdown'); await settle(page);
+  const before = await headingOffset(page, 2);
+  const old = await tops(page);
+  await page.evaluate(() => window.markdownFixture.releaseImages());
+  await expect.poll(() => page.locator('.ff-md-preview img').evaluate(n => (n as HTMLImageElement).naturalHeight)).toBe(1600);
+  await settle(page);
+  expect(Math.abs((await headingOffset(page, 2)) - before)).toBeLessThanOrEqual(2);
+  expect((await tops(page)).preview).toBeGreaterThan(old.preview + 1000);
+  await page.setViewportSize({ width: 1000, height: 700 }); await settle(page);
+  expect(Math.abs((await headingOffset(page, 2)) - before)).toBeLessThanOrEqual(2);
+  const divider = await page.getByRole('separator').boundingBox();
+  await page.mouse.move(divider!.x + 4, divider!.y + 50); await page.mouse.down(); await page.mouse.move(divider!.x - 100, divider!.y + 50, { steps: 4 }); await page.mouse.up(); await settle(page);
+  expect(Math.abs((await headingOffset(page, 2)) - before)).toBeLessThanOrEqual(2);
+});
+
+test('capture/restore supports repeated Host restoration, independent positions and horizontal offsets', async ({ page }) => {
+  await page.evaluate(() => window.markdownFixture.sync(false));
+  await scroll(page, 'source', 350); await scroll(page, 'preview', 1700);
+  await page.locator('.ff-md-source').evaluate(n => { n.scrollLeft = 300; }); await settle(page);
+  const state = await page.evaluate(() => window.markdownFixture.capture());
+  const before = await tops(page);
+  await page.evaluate(() => window.markdownFixture.navigate(3));
+  await page.evaluate(saved => window.markdownFixture.restore(saved), state); await settle(page);
+  expect(await tops(page)).toEqual(before);
+  expect(await page.locator('.ff-md-source').evaluate(n => n.scrollLeft)).toBe(300);
+  await page.evaluate(saved => window.markdownFixture.restore(saved), state); await settle(page);
+  expect(await tops(page)).toEqual(before);
+});
+
+test('mixed real code/table/tall-image block geometry maps both ways within 32 CSS px', async ({ page }) => {
+  await page.evaluate(() => window.markdownFixture.releaseImages());
+  await expect.poll(() => page.locator('.ff-md-preview img').evaluate(n => (n as HTMLImageElement).naturalHeight)).toBe(1600); await settle(page);
+  const samples = await page.evaluate(() => {
+    const source = document.querySelector('.ff-md-source pre')!.textContent!.split('\n');
+    const contentTop = document.querySelector('.ff-md-preview-content')!.getBoundingClientRect().top;
+    const image = document.querySelector('.ff-md-preview img')!.closest('p')!;
+    const code = Array.from(document.querySelectorAll('.ff-md-preview pre')).find(n => n.textContent!.includes('const long_0'))!;
+    const table = document.querySelector('.ff-md-preview table')!;
+    const data = [
+      { node: image, start: source.findIndex(s => s.startsWith('![Tall')), lines: 1 },
+      { node: code, start: source.indexOf('```typescript'), lines: 22 },
+      { node: table, start: source.indexOf('| name | result |'), lines: 3 },
+    ];
+    return data.map(({ node, start, lines }) => ({ source: (start + lines / 2) * 20, preview: node.getBoundingClientRect().top - contentTop + node.getBoundingClientRect().height / 2 }));
+  });
+  for (const sample of samples) {
+    await scroll(page, 'source', sample.source);
+    expect(Math.abs((await tops(page)).preview - sample.preview)).toBeLessThanOrEqual(32);
+    await scroll(page, 'preview', sample.preview);
+    expect(Math.abs((await tops(page)).source - sample.source)).toBeLessThanOrEqual(32);
+  }
+});
+
+test('disabled synchronization preserves each pane across delayed image layout', async ({ page }) => {
+  await page.evaluate(() => window.markdownFixture.sync(false));
+  await page.evaluate(() => window.markdownFixture.navigate(2));
+  await scroll(page, 'source', 350);
+  await page.locator('.ff-md-preview').dispatchEvent('pointerdown'); await settle(page);
+  const before = await headingOffset(page, 2);
+  await page.evaluate(() => window.markdownFixture.releaseImages());
+  await expect.poll(() => page.locator('.ff-md-preview img').evaluate(n => (n as HTMLImageElement).naturalHeight)).toBe(1600); await settle(page);
+  expect((await tops(page)).source).toBe(350);
+  expect(Math.abs((await headingOffset(page, 2)) - before)).toBeLessThanOrEqual(2);
+});
+
+test('dispose is idempotent and releases resources returned after cancellation', async ({ page }) => {
+  await page.evaluate(async () => { await window.markdownFixture.dispose(); await window.markdownFixture.dispose(); window.markdownFixture.releaseImages(); });
+  await expect.poll(async () => (await page.evaluate(() => window.markdownFixture.stats())).releases).toBe(1);
+  expect(await page.locator('.ff-md').count()).toBe(0);
+});
+
+test('malicious HTML/Markdown never requests raw URLs or executes author script', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', request => { if (request.url().includes('evil.test')) requests.push(request.url()); });
+  await page.goto('/tests/markdown/fixture.html?security');
+  await page.waitForFunction(() => window.markdownFixture?.ready); await settle(page);
+  expect(requests).toEqual([]);
+  expect(await page.evaluate(() => (window as Window & { __markdownPwned?: boolean }).__markdownPwned)).toBeUndefined();
+  expect(await page.locator('.ff-md-preview script,.ff-md-preview iframe,.ff-md-preview svg,.ff-md-preview [src],.ff-md-preview [href],.ff-md-preview [style]').count()).toBe(0);
+  expect(await page.evaluate(() => window.markdownFixture.headings().map(h => h.label))).toEqual(['Safe']);
+});
+
+test('embedded PNG reaches the trusted validator and only its Blob lease enters the DOM', async ({ page }) => {
+  const remote: string[] = [];
+  page.on('request', request => { if (request.url().includes('evil.test')) remote.push(request.url()); });
+  await page.goto('/tests/markdown/fixture.html?embedded');
+  await page.waitForFunction(() => window.markdownFixture?.ready); await settle(page);
+  const stats = await page.evaluate(() => window.markdownFixture.stats());
+  expect(stats.imageReferences).toHaveLength(2);
+  expect(stats.imageReferences[0]).toMatch(/^data:image\/png;base64,/);
+  expect(stats.imageReferences[1]).toMatch(/^data:image\/svg\+xml,/);
+  expect(await page.getByAltText('embedded').evaluate(n => ({ src: (n as HTMLImageElement).src.startsWith('blob:'), width: (n as HTMLImageElement).naturalWidth }))).toEqual({ src: true, width: 1 });
+  expect(await page.locator('img[src]').count()).toBe(1);
+  expect(remote).toEqual([]);
+});
+
+test('Markdown SVG data syntax reaches trusted cleaning and only sanitized Blob images mount', async ({ page }) => {
+  const remote: string[] = [];
+  page.on('request', request => { if (request.url().includes('evil.test')) remote.push(request.url()); });
+  await page.goto('/tests/markdown/fixture.html?markdown-svg');
+  await page.waitForFunction(() => window.markdownFixture?.ready); await settle(page);
+  const stats = await page.evaluate(() => window.markdownFixture.stats());
+  expect(stats.imageReferences).toHaveLength(3);
+  expect(stats.imageReferences[0]).toMatch(/^data:image\/svg\+xml;base64,/);
+  expect(stats.imageReferences[1]).toMatch(/^data:image\/svg\+xml,/);
+  for (const alt of ['embedded SVG', 'encoded SVG', 'sanitized SVG']) {
+    const image = page.getByAltText(alt);
+    expect(await image.evaluate(n => ({ blob: (n as HTMLImageElement).src.startsWith('blob:'), width: (n as HTMLImageElement).naturalWidth, height: (n as HTMLImageElement).naturalHeight }))).toEqual({ blob: true, width: 2, height: 3 });
+    const cleaned = await image.evaluate(async n => (await fetch((n as HTMLImageElement).src)).text());
+    expect(cleaned).toBe('<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3"/>');
+  }
+  expect(await page.locator('.ff-md-preview svg,.ff-md-preview script,.ff-md-preview [src^="data:"],.ff-md-preview [href]').count()).toBe(0);
+  expect(remote).toEqual([]);
+  expect(await page.evaluate(() => (window as Window & { __markdownPwned?: boolean }).__markdownPwned)).toBeUndefined();
+});
+
+for (const syncEnabled of [true, false]) {
+  for (const kind of ['diagram', 'image'] as const) {
+    test(`natural ${kind} shrink preserves the pre-clamp preview anchor with sync ${syncEnabled ? 'on' : 'off'}`, async ({ page }) => {
+      if (kind === 'image') {
+        await page.evaluate(() => window.markdownFixture.releaseImages());
+        await expect.poll(() => page.locator('.ff-md-preview img').evaluate(n => (n as HTMLImageElement).naturalHeight)).toBe(1600);
+      }
+      await page.locator(kind === 'diagram' ? '.ff-md-diagram' : '.ff-md-preview img').evaluate(n => { n.style.height = '12000px'; n.style.minHeight = '0'; });
+      await settle(page);
+      await page.evaluate(enabled => window.markdownFixture.sync(enabled), syncEnabled);
+      await page.evaluate(() => window.markdownFixture.navigate(4));
+      await page.locator('.ff-md-preview').dispatchEvent('pointerdown'); await settle(page);
+      const before = { offset: await headingOffset(page, 4), state: await page.evaluate(() => window.markdownFixture.capture()), tops: await tops(page) };
+      // No layout notification or M3 before-change hook. Only natural observation.
+      await page.locator(kind === 'diagram' ? '.ff-md-diagram' : '.ff-md-preview img').evaluate(n => { n.style.height = '120px'; });
+      await settle(page);
+      expect(Math.abs((await headingOffset(page, 4)) - before.offset)).toBeLessThanOrEqual(2);
+      const state = await page.evaluate(() => window.markdownFixture.capture());
+      expect(state.kind === 'markdown' && state.preview.id).toBe(before.state.kind === 'markdown' && before.state.preview.id);
+      expect((await tops(page)).source).toBe(before.tops.source);
+      expect((await tops(page)).preview).toBeLessThan(before.tops.preview - 10_000);
+    });
+  }
+  test(`natural image load shrink retains the preview anchor with sync ${syncEnabled ? 'on' : 'off'}`, async ({ page }) => {
+    await page.evaluate(() => window.markdownFixture.releaseImages());
+    await expect.poll(() => page.locator('.ff-md-preview img').evaluate(n => (n as HTMLImageElement).naturalHeight)).toBe(1600);
+    const replaceImage = async (height: number) => {
+      await page.locator('.ff-md-preview img').evaluate((element, h) => {
+        const image = element as HTMLImageElement;
+        const previous = image.dataset.fixtureBlob;
+        const url = URL.createObjectURL(new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="360" height="${h}"><rect width="360" height="${h}" fill="#8ac"/></svg>`], { type: 'image/svg+xml' }));
+        image.src = url; image.dataset.fixtureBlob = url;
+        if (previous) URL.revokeObjectURL(previous);
+      }, height);
+      await expect.poll(() => page.locator('.ff-md-preview img').evaluate(n => (n as HTMLImageElement).naturalHeight)).toBe(height); await settle(page);
+    };
+    await replaceImage(12_000);
+    await page.evaluate(enabled => window.markdownFixture.sync(enabled), syncEnabled);
+    await page.evaluate(() => window.markdownFixture.navigate(4));
+    await page.locator('.ff-md-preview').dispatchEvent('pointerdown'); await settle(page);
+    const before = await headingOffset(page, 4); const sourceBefore = (await tops(page)).source;
+    await replaceImage(120);
+    expect(Math.abs((await headingOffset(page, 4)) - before)).toBeLessThanOrEqual(2);
+    expect((await tops(page)).source).toBe(sourceBefore);
+  });
+}
+
+test('new input immediately after shrink takes over without restoring an obsolete anchor', async ({ page }) => {
+  await page.locator('.ff-md-diagram').evaluate(n => { n.style.height = '12000px'; }); await settle(page);
+  await page.evaluate(() => window.markdownFixture.navigate(4));
+  await page.locator('.ff-md-preview').dispatchEvent('pointerdown'); await settle(page);
+  await page.evaluate(() => {
+    document.querySelector<HTMLElement>('.ff-md-diagram')!.style.height = '120px';
+    const preview = document.querySelector<HTMLElement>('.ff-md-preview')!;
+    preview.dispatchEvent(new WheelEvent('wheel', { deltaY: -200, bubbles: true }));
+    preview.scrollTop = 1000;
+  });
+  await settle(page);
+  expect((await tops(page)).preview).toBe(1000);
+  const state = await page.evaluate(() => window.markdownFixture.capture()); expect(state.kind === 'markdown' && state.driver).toBe('preview');
+  const stable = await tops(page); await settle(page); expect(await tops(page)).toEqual(stable);
+});
