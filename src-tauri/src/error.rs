@@ -1,0 +1,34 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReaderError {
+    pub code: String,
+    pub scope: String,
+    pub message_key: String,
+    pub retryable: bool,
+    pub operation_id: String,
+}
+
+impl ReaderError {
+    pub fn new(code: &str, scope: &str, operation: &str) -> Self {
+        Self {
+            code: code.into(),
+            scope: scope.into(),
+            message_key: format!("error.{}", code.to_ascii_lowercase()),
+            retryable: matches!(
+                code,
+                "FILE_NOT_FOUND" | "FILE_FORBIDDEN" | "FILE_CHANGED" | "SESSION_WRITE_FAILED"
+            ),
+            operation_id: operation.into(),
+        }
+    }
+}
+
+pub fn io_code(error: &std::io::Error, missing: &'static str) -> String {
+    match error.kind() {
+        std::io::ErrorKind::NotFound => missing.into(),
+        std::io::ErrorKind::PermissionDenied => "FILE_FORBIDDEN".into(),
+        _ => "FILE_FORBIDDEN".into(),
+    }
+}

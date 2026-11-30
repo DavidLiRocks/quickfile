@@ -4,6 +4,7 @@
 
 - `documentId`：长期本地身份，不是文件名，也不是可读取的路径。
 - `fileRef`：原生登记的本次会话引用，重启后重新签发；仅主应用可使用。
+- `registrationId`：一次原生登记的运行时所有权 ID；同一文档重新登记后轮换。旧关闭或取消任务只能释放其持有的登记，不能删除较新登记；不写入会话文件。
 - `readToken`：一次读取快照，绑定文件指纹与加载代次；重载后旧 token 不能继续读取。
 - `generation`：主应用单调递增的活动阅读器版本，禁止用墙上时间替代。
 - `sessionRevision`：会话状态提交版本，和渲染 generation 分开计数。
@@ -76,6 +77,7 @@ type ViewState =
 interface DocumentEntry {
   id: DocumentId;
   fileRef: FileRef | null;     // 恢复时可能缺失或不可读
+  registrationId?: string;    // 从原生登记/恢复结果取得，不持久化
   displayName: string;
   displayPath: string;
   kind: DocumentKind;

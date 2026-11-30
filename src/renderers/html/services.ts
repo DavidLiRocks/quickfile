@@ -1,0 +1,69 @@
+import type { AuthorizedDocument } from '../contracts';
+import type { NativeClient } from '../../native/client';
+import type { RegisteredDocument } from '../../domain/document';
+import { LIMITS } from '../../domain/limits';
+import type { HtmlParseService, HtmlResourceBytes, HtmlResourceDiagnostic } from './model';
+
+/** Trusted main-application service. Enforce realpath/root and native byte/type budgets.
+ * No implementation or capability is passed into the opaque frame. */
+export interface HtmlResourceService {
+  /** Returns an owned ArrayBuffer; the parser transfers it into its worker. */
+  read(document: AuthorizedDocument, reference: string, baseResourceId: string | null, signal: AbortSignal): Promise<HtmlResourceBytes>;
+}
+export interface HtmlLinkLease { readonly commandId: string; dispose(): void | Promise<void> }
+export interface HtmlLinkIntentService {
+  register(document: AuthorizedDocument, reference: string, signal: AbortSignal): Promise<HtmlLinkLease>;
+  activate(commandId: string, signal: AbortSignal): void | Promise<void>;
+}
+export interface HtmlAdapterOptions {
+  resources?: HtmlResourceService;
+  links?: HtmlLinkIntentService;
+  createParser?: (load: import('./model').ResourceLoader) => HtmlParseService;
+  /** Main-application-only concrete resource diagnostics; data bodies are redacted. */
+  onResourceDiagnostic?: (diagnostic: HtmlResourceDiagnostic) => void;
+  onCurrentHeading?: (id: string | null) => void;
+  bridgeTimeoutMs?: number;
+}
+/** Adapts the actual landed client names; uses bounded binary resource ranges only.
+ * The read lease and its resource tokens remain owned by DocumentSource/Host. */
+export function createNativeHtmlResourceService(client: Pick<NativeClient, 'resolveResource' | 'readResource'>): HtmlResourceService {
+  return { async read(document, reference, baseResourceId, signal) {
+    signal.throwIfAborted();
+    const descriptor = await client.resolveResource(document.readToken, reference, baseResourceId);
+    signal.throwIfAborted();
+    if (!Number.isSafeInteger(descriptor.sizeBytes) || descriptor.sizeBytes < 0 || descriptor.sizeBytes > LIMITS.resourceBytes) throw new Error('RESOURCE_BUDGET');
+    const bytes = new Uint8Array(descriptor.sizeBytes);
+    for (let offset = 0; offset < bytes.length; offset += LIMITS.readRangeBytes) {
+      const length = Math.min(LIMITS.readRangeBytes, bytes.length - offset);
+      const part = await client.readResource(descriptor.resourceToken, offset, length, signal);
+      signal.throwIfAborted();
+      if (part.byteLength !== length) throw new Error('FILE_CHANGED');
+      bytes.set(new Uint8Array(part), offset);
+    }
+    return { resourceId: descriptor.resourceId, mime: descriptor.mime, role: descriptor.role, sizeBytes: bytes.length, bytes: bytes.buffer };
+  } };
+}
+/** Main application chooses how a registered local document enters its store. */
+export function createNativeHtmlLinkIntentService(client: Pick<NativeClient, 'registerLink' | 'issueLinkGesture' | 'resolveDocumentLink' | 'openExternalLink'>,
+  openDocument: (document: RegisteredDocument) => void): HtmlLinkIntentService {
+  const commands = new Map<string, { readToken: string; linkId: string; kind: 'local' | 'external' }>();
+  return {
+    async register(document, reference, signal) {
+      signal.throwIfAborted();
+      const registered = await client.registerLink(document.readToken, reference);
+      signal.throwIfAborted();
+      const commandId = crypto.randomUUID(); commands.set(commandId, { readToken: document.readToken, ...registered });
+      return { commandId, dispose: () => { commands.delete(commandId); } };
+    },
+    async activate(commandId, signal) {
+      signal.throwIfAborted(); const command = commands.get(commandId);
+      if (!command) throw new Error('TOKEN_EXPIRED');
+      const gestureId = await client.issueLinkGesture(command.readToken, command.linkId);
+      signal.throwIfAborted();
+      if (command.kind === 'local') {
+        const document = await client.resolveDocumentLink(command.readToken, command.linkId, gestureId);
+        signal.throwIfAborted(); openDocument(document);
+      } else await client.openExternalLink(command.readToken, command.linkId, gestureId);
+    },
+  };
+}

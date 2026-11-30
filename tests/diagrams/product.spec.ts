@@ -1,0 +1,429 @@
+import { expect, test, type Page } from '@playwright/test';
+import matrix from '../fixtures/diagrams/matrix.json' with { type: 'json' };
+
+const open = async (page: Page, fake = false) => {
+  await page.goto(`/tests/diagrams/fixture.html${fake ? '?fake' : ''}`);
+  await page.waitForFunction(() => window.diagramFixture?.ready);
+};
+const settle = (page: Page) => page.evaluate(() => window.diagramFixture.settle());
+const stats = (page: Page) => page.evaluate(() => window.diagramFixture.stats());
+const calls = async (page: Page, count: number) => { await expect.poll(async () => (await stats(page)).fakeCalls.length).toBe(count); };
+const reveal = async (page: Page, index: number) => {
+  const preview = page.locator('.ff-md-preview');
+  if (await preview.count()) await preview.dispatchEvent('pointerdown');
+  await page.locator('.ff-diagram').nth(index).evaluate(node => node.scrollIntoView({ block: 'center' })); await settle(page);
+};
+const svg = (page: Page, index: number) => page.locator('.ff-diagram').nth(index).locator('img').evaluate(async node => (await fetch((node as HTMLImageElement).src)).text());
+const definitions = (source: string, language = 'mermaid') => [{ language, source }];
+
+test('all 24 locked semantic samples render through product slots and Blob images offline', async ({ page }, info) => {
+  const external: string[] = [];
+  page.on('request', request => { if (/^https?:/.test(request.url()) && !request.url().startsWith('http://127.0.0.1:1433/')) external.push(request.url()); });
+  await open(page);
+  const source = matrix.map(sample => `# ${sample.id}\n\n\`\`\`${sample.engine}\n${sample.source}\n\`\`\`\n`).join('\n');
+  await page.evaluate(text => window.diagramFixture.mount(text), source);
+  for (const [index, sample] of matrix.entries()) {
+    await reveal(page, index);
+    const block = page.locator('.ff-diagram').nth(index);
+    await expect(block, sample.id).toHaveAttribute('data-diagram-state', 'ready');
+    const clean = await svg(page, index);
+    const text = await page.evaluate(raw => [...new DOMParser().parseFromString(raw, 'image/svg+xml').querySelectorAll('text')].map(node => node.textContent).join(' ').replace(/\s/g, ''), clean);
+    for (const label of sample.labels) expect(text, `${sample.id}: ${label}`).toContain(label.replace(/\s/g, ''));
+    expect(clean).not.toMatch(/<(?:script|foreignObject|image|animate)\b/i);
+    expect(await block.locator('img').getAttribute('src')).toMatch(/^blob:/);
+    expect(await block.locator('img').evaluate(n => (n as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  }
+  expect(external).toEqual([]);
+  expect((await page.evaluate(() => window.diagramFixture.headings())).length).toBe(24);
+  expect((await stats(page)).events.filter(e => e.state === 'ready')).toHaveLength(24);
+  await info.attach('product-matrix-timings', { body: JSON.stringify((await stats(page)).events.filter(e => e.state === 'ready'), null, 2), contentType: 'application/json' });
+  await page.evaluate(() => window.diagramFixture.dispose());
+  expect((await stats(page)).created).toBe((await stats(page)).revoked);
+  await expect(page.locator('.ff-diagram-measurement,dialog')).toHaveCount(0);
+});
+
+test('case/first-word aliases route real DOT, flowchart and sequence grammars', async ({ page }) => {
+  await open(page);
+  const samples = [
+    { language: 'GRAPHVIZ linenums', source: 'digraph {subgraph cluster_app {label="App"; A; B;} A->B}', text: 'App' },
+    { language: 'FLOWCHART extra', source: '%% comment\nflowchart LR\nA[Mermaid]-->B[Done]', text: 'Mermaid' },
+    { language: 'flowchart', source: 'st=>start: Legacy\nc=>condition: Ready?\ne=>end: Done\nst->c\nc(yes)->e\nc(no)->st', text: 'Legacy' },
+    { language: 'Sequence-Diagram simple', source: 'Title: Legacy sequence\nA->B: Request\nB-->A: Reply\nNote right of B: Done', text: 'Legacy sequence' },
+  ];
+  await page.evaluate(values => window.diagramFixture.direct(values), samples);
+  for (const [index, sample] of samples.entries()) {
+    await reveal(page, index); await expect(page.locator('.ff-diagram').nth(index)).toHaveAttribute('data-diagram-state', 'ready');
+    expect(await svg(page, index)).toContain(sample.text);
+  }
+  expect((await stats(page)).events.filter(e => e.state === 'ready').map(e => e.engine)).toEqual(['dot', 'mermaid', 'flow', 'sequence']);
+});
+
+test('ambiguous, deferred, unknown, invalid and normal code remain independent local blocks', async ({ page }) => {
+  await open(page);
+  const source = [
+    '# Body', 'ordinary body remains readable',
+    '```javascript\nconst ordinary = "flowchart LR";\n```',
+    '```\nflowchart LR\nA-->B\n```',
+    ...['plantuml', 'puml', 'd2', 'nomnoml'].map(language => `\`\`\`${language}\nflowchart LR\nA-->B\n\`\`\``),
+    '```flowchart\nconst value = "a=>start: Guess"\n```',
+    '```mermaid\nxychart-beta\n x-axis [a,b]\n bar [1,2]\n```',
+    '```mermaid\nflowchart LR\n A[\n```',
+    '```flow\na=>start: Healthy\nb=>end: Done\na->b\n```',
+  ].join('\n\n');
+  await page.evaluate(text => window.diagramFixture.mount(text), source);
+  await expect(page.locator('.ff-diagram')).toHaveCount(8);
+  for (let i = 0; i < 8; i++) {
+    await reveal(page, i);
+    await expect(page.locator('.ff-diagram').nth(i)).toHaveAttribute('data-diagram-state', i === 7 ? 'ready' : i === 6 ? 'error' : 'unsupported');
+    if (i !== 7) await expect(page.locator('.ff-diagram').nth(i).locator('.ff-diagram-source')).toBeVisible();
+  }
+  await expect(page.locator('.ff-md-preview-content')).toContainText('ordinary body remains readable');
+  expect(await page.locator('.ff-md-preview-content pre').filter({ hasText: 'ordinary =' }).count()).toBe(1);
+  expect(await page.evaluate(() => window.diagramFixture.headings().map(h => h.label))).toEqual(['Body']);
+});
+
+test('real engines reject links, callbacks, resource loads and security configuration before layout', async ({ page }) => {
+  await open(page); const external: string[] = [];
+  page.on('request', request => { if (request.url().includes('evil.invalid')) external.push(request.url()); });
+  const bad = [
+    { language: 'mermaid', source: 'flowchart LR\n A-->B\n click A "https://evil.invalid/click"' },
+    { language: 'mermaid', source: 'flowchart LR\n A@{ img: "https://evil.invalid/image", label: "Image" }' },
+    { language: 'mermaid', source: '%%{init: {"securityLevel":"loose"}}%%\nflowchart LR\n A-->B' },
+    { language: 'mermaid', source: '---\nconfig:\n securityLevel: loose\n---\nflowchart LR\n A-->B' },
+    { language: 'dot', source: 'digraph {a [image="https://evil.invalid/dot"]}' },
+    { language: 'flow', source: 'a=>operation: Go:>https://evil.invalid/go' },
+  ];
+  await page.evaluate(values => window.diagramFixture.direct(values), bad);
+  for (let i = 0; i < bad.length; i++) {
+    await reveal(page, i); await expect(page.locator('.ff-diagram').nth(i)).toHaveAttribute('data-diagram-state', 'error');
+    await expect(page.locator('.ff-diagram').nth(i)).toContainText('不允许');
+  }
+  expect(external).toEqual([]); await expect(page.locator('.ff-diagram svg,.ff-diagram a')).toHaveCount(0);
+});
+
+test('input and real parser model limits fail per block and do not block a healthy diagram', async ({ page }) => {
+  await open(page);
+  const samples = [
+    { language: 'mermaid', source: `flowchart LR\n${' '.repeat(32768)}` },
+    { language: 'flow', source: 'a=>start: Start\n'.repeat(1001) },
+    { language: 'mermaid', source: `flowchart LR\n${Array.from({ length: 201 }, (_, i) => `n${i}[Node]`).join('\n')}` },
+    { language: 'flow', source: Array.from({ length: 201 }, (_, i) => `a${i}=>operation: Node`).join('\n') },
+    { language: 'sequence', source: Array.from({ length: 201 }, (_, i) => `participant A${i}`).join('\n') },
+    { language: 'dot', source: `digraph {${Array.from({ length: 201 }, (_, i) => `a${i}`).join(';')}}` },
+    { language: 'dot', source: `digraph { {${Array.from({ length: 21 }, (_, i) => `a${i}`).join(';')}} -> {${Array.from({ length: 20 }, (_, i) => `b${i}`).join(';')}} }` },
+    { language: 'sequence', source: 'A->B: Still readable' },
+  ];
+  await page.evaluate(values => window.diagramFixture.direct(values), samples);
+  for (let i = 0; i < samples.length; i++) {
+    await reveal(page, i); await expect(page.locator('.ff-diagram').nth(i)).toHaveAttribute('data-diagram-state', i === 7 ? 'ready' : 'error');
+  }
+  expect(await svg(page, 7)).toContain('Still readable');
+});
+
+test('accessible viewer fits, zooms 50–200%, scrolls, shows source and returns Escape focus without moving the document', async ({ page }) => {
+  await open(page, true); await page.evaluate(values => window.diagramFixture.direct(values), definitions('flowchart LR\n A-->B'));
+  await calls(page, 1); await page.evaluate(() => window.diagramFixture.resolve(0, { width: 1600, height: 1200 }));
+  const block = page.locator('.ff-diagram'); await expect(block).toHaveAttribute('data-diagram-state', 'ready');
+  const expand = block.getByRole('button', { name: /放大查看/ }); await expand.focus(); await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: /放大查看/ }); await expect(dialog).toBeVisible();
+  const range = dialog.getByRole('slider', { name: '图表缩放百分比' }); await expect(range).toHaveAttribute('min', '50'); await expect(range).toHaveAttribute('max', '200');
+  await range.fill('200'); await range.dispatchEvent('input');
+  expect(await dialog.locator('.ff-diagram-modal-viewport').evaluate(n => n.scrollWidth > n.clientWidth && n.scrollHeight > n.clientHeight)).toBe(true);
+  await range.fill('50'); await range.dispatchEvent('input'); await expect(dialog.locator('output')).toHaveText('50%');
+  await dialog.getByRole('button', { name: /适合窗口/ }).click();
+  await expect(dialog.getByRole('button', { name: /适合窗口/ })).toHaveAttribute('aria-pressed', 'true');
+  expect((await modalGeometry(page)).fits).toBe(true);
+  await dialog.getByRole('button', { name: /查看源码/ }).click(); await expect(dialog.locator('pre')).toContainText('A-->B');
+  await dialog.getByRole('button', { name: /返回图表/ }).click();
+  await dialog.locator('.ff-diagram-modal-viewport').focus(); await page.keyboard.press('Tab'); await expect(range).toBeFocused();
+  await page.keyboard.press('Shift+Tab'); await expect(dialog.locator('.ff-diagram-modal-viewport')).toBeFocused();
+  const top = await page.locator('.direct-scroll').evaluate(n => n.scrollTop); await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0); await expect(expand).toBeFocused();
+  expect(await page.locator('.direct-scroll').evaluate(n => n.scrollTop)).toBe(top);
+  expect((await stats(page)).images).toBe(1);
+});
+
+test('review: committing the real hidden staging surface renders an already intersecting diagram without scrolling', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => window.diagramFixture.mount('# Staged\n\n```mermaid\nflowchart LR\n A[Staged]-->B[Visible]\n```', true));
+  await settle(page);
+  const block = page.locator('.ff-diagram'); await expect(block).toHaveAttribute('data-diagram-state', 'pending');
+  const before = await block.evaluate(element => {
+    (window as any).stagedDiagram = element; const rect = element.getBoundingClientRect();
+    return { top: rect.top, left: rect.left, width: rect.width, height: rect.height, visibility: getComputedStyle(element).visibility };
+  });
+  expect(before.visibility).toBe('hidden'); expect((await stats(page)).events.filter(e => e.state === 'rendering')).toHaveLength(0);
+  await page.evaluate(() => window.diagramFixture.commitStage());
+  const after = await block.evaluate(element => {
+    const rect = element.getBoundingClientRect(); return { sameNode: element === (window as any).stagedDiagram, top: rect.top, left: rect.left, width: rect.width, height: rect.height };
+  });
+  expect(after).toEqual({ sameNode: true, top: before.top, left: before.left, width: before.width, height: before.height });
+  await expect(block).toHaveAttribute('data-diagram-state', 'ready', { timeout: 3000 });
+  expect(await svg(page, 0)).toContain('Staged');
+});
+
+test('review: ancestor class visibility changes wake a pending diagram with unchanged geometry', async ({ page }) => {
+  await open(page); await page.addStyleTag({ content: '#reader.review-hidden { visibility:hidden }' });
+  await page.locator('#reader').evaluate(element => element.classList.add('review-hidden'));
+  await page.evaluate(values => window.diagramFixture.direct(values), definitions('digraph { a[label="Class visibility"]; a->b }', 'dot'));
+  await settle(page); const block = page.locator('.ff-diagram');
+  await expect(block).toHaveAttribute('data-diagram-state', 'pending');
+  await page.locator('#reader').evaluate(element => element.classList.remove('review-hidden'));
+  await expect(block).toHaveAttribute('data-diagram-state', 'ready', { timeout: 3000 });
+  expect(await svg(page, 0)).toContain('Class visibility');
+});
+
+const modalGeometry = (page: Page) => page.locator('.ff-diagram-modal-viewport').evaluate(viewport => {
+  const image = viewport.querySelector('img')!; const rect = image.getBoundingClientRect(); const bounds = viewport.getBoundingClientRect();
+  const style = getComputedStyle(viewport);
+  const left = bounds.left + viewport.clientLeft + parseFloat(style.paddingLeft);
+  const top = bounds.top + viewport.clientTop + parseFloat(style.paddingTop);
+  const right = bounds.left + viewport.clientLeft + viewport.clientWidth - parseFloat(style.paddingRight);
+  const bottom = bounds.top + viewport.clientTop + viewport.clientHeight - parseFloat(style.paddingBottom);
+  return { image: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height },
+    available: { left, top, right, bottom }, viewport: { width: viewport.clientWidth, height: viewport.clientHeight, scrollWidth: viewport.scrollWidth, scrollHeight: viewport.scrollHeight },
+    fits: rect.left >= left - 1 && rect.top >= top - 1 && rect.right <= right + 1 && rect.bottom <= bottom + 1 && viewport.scrollWidth <= viewport.clientWidth + 1 && viewport.scrollHeight <= viewport.clientHeight + 1 };
+});
+
+test('review: fit at 800×560 contains the actual large image in both available axes and refits after resize', async ({ page }, info) => {
+  await open(page); await page.setViewportSize({ width: 800, height: 560 });
+  await page.evaluate(values => window.diagramFixture.direct(values), definitions('digraph { a [label="适合窗口", shape=box, fixedsize=true, width=20, height=15]; }', 'dot'));
+  const block = page.locator('.ff-diagram'); await expect(block).toHaveAttribute('data-diagram-state', 'ready');
+  await block.getByRole('button', { name: /放大查看/ }).click();
+  const dialog = page.getByRole('dialog'); const range = dialog.getByRole('slider');
+  await range.fill('200'); await range.dispatchEvent('input');
+  expect((await modalGeometry(page)).fits).toBe(false);
+  await dialog.getByRole('button', { name: /适合窗口/ }).click();
+  await expect.poll(async () => (await modalGeometry(page)).fits, { timeout: 3000 }).toBe(true);
+  const minimum = await modalGeometry(page); expect(minimum.image.width).toBeGreaterThan(100);
+  await page.setViewportSize({ width: 680, height: 480 });
+  await expect.poll(async () => (await modalGeometry(page)).fits, { timeout: 3000 }).toBe(true);
+  await info.attach('review-fit-geometry', { body: JSON.stringify({ minimum, smaller: await modalGeometry(page) }, null, 2), contentType: 'application/json' });
+});
+
+test('review: real theme replacement closes the modal and retains focus on the connected trigger', async ({ page }, info) => {
+  await open(page); await page.evaluate(values => window.diagramFixture.direct(values), definitions('flowchart LR\n A[Theme]-->B[Focus]'));
+  const block = page.locator('.ff-diagram'); await expect(block).toHaveAttribute('data-diagram-state', 'ready');
+  for (const theme of ['dark', 'light'] as const) {
+    const expand = block.getByRole('button', { name: /放大查看/ }); await expand.focus(); await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expand.evaluate(button => { (window as any).themeTrigger = button; });
+    await page.evaluate(value => window.diagramFixture.theme(value), theme);
+    await expect(page.getByRole('dialog')).toHaveCount(0); await expect(block).toHaveAttribute('data-diagram-state', 'ready');
+    await expect(expand).toBeFocused({ timeout: 3000 });
+    expect(await expand.evaluate(button => button.isConnected && button === (window as any).themeTrigger)).toBe(true);
+  }
+  await info.attach('review-theme-focus', { body: JSON.stringify(await page.evaluate(() => ({ active: document.activeElement?.tagName, label: document.activeElement?.getAttribute('aria-label') }))), contentType: 'application/json' });
+});
+
+test('review: theme focus returns immediately while the replacement is pending and survives a block error', async ({ page }) => {
+  await open(page, true); await page.evaluate(values => window.diagramFixture.direct(values), definitions('flowchart LR\n A[Theme]-->B[Pending]'));
+  await calls(page, 1); await page.evaluate(() => window.diagramFixture.resolve(0));
+  const block = page.locator('.ff-diagram'); await expect(block).toHaveAttribute('data-diagram-state', 'ready');
+  const expand = block.getByRole('button', { name: /放大查看/ }); await expand.focus(); await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.evaluate(() => window.diagramFixture.theme('dark')); await calls(page, 2);
+  await expect(page.getByRole('dialog')).toHaveCount(0); await expect(expand).toBeFocused({ timeout: 3000 });
+  await page.evaluate(() => window.diagramFixture.reject(1)); await expect(block).toHaveAttribute('data-diagram-state', 'error');
+  await expect(expand).toBeFocused(); await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0); await expect(expand).toBeFocused();
+});
+
+test('more than 20 mixed blocks stay lazy and later scroll targets render with offscreen leases reclaimed', async ({ page }) => {
+  await open(page);
+  const samples = Array.from({ length: 64 }, (_, i) => {
+    const language = ['mermaid', 'dot', 'flow', 'sequence'][i % 4];
+    const source = [ `flowchart LR\n A[Diagram ${i}]-->B[Done]`, `digraph {a[label="Diagram ${i}"];a->b}`, `a=>start: Diagram ${i}\nb=>end: Done\na->b`, `A->B: Diagram ${i}` ][i % 4];
+    return { language, source };
+  });
+  await page.evaluate(values => window.diagramFixture.direct(values), samples);
+  await expect(page.locator('.ff-diagram').first()).toHaveAttribute('data-diagram-state', 'ready');
+  await page.evaluate(() => window.diagramFixture.prioritize(0));
+  expect((await stats(page)).blocks).toBe(64); expect((await stats(page)).pending).toBeLessThanOrEqual(20);
+  expect((await stats(page)).events.filter(e => e.state === 'rendering').length).toBeLessThan(20);
+  await reveal(page, 63); await expect(page.locator('.ff-diagram').nth(63)).toHaveAttribute('data-diagram-state', 'ready');
+  expect(await svg(page, 63)).toContain('Diagram 63');
+  await expect.poll(async () => (await stats(page)).images).toBeLessThanOrEqual(8);
+  await expect(page.locator('.ff-diagram').first().locator('img')).toHaveCount(0);
+  const before = await stats(page); expect(before.revoked).toBeGreaterThan(0);
+  expect(before.events.filter(event => event.blockId === 'direct-0' && event.state === 'rendering')).toHaveLength(1);
+  await page.evaluate(() => window.diagramFixture.abort());
+  await expect.poll(async () => (await stats(page)).blocks).toBe(0); expect((await stats(page)).created).toBe((await stats(page)).revoked);
+  await expect(page.locator('.ff-diagram-measurement')).toHaveCount(0);
+});
+
+test('ten mixed Chinese/emoji diagrams stay readable at narrow width, support keyboard source and follow system theme', async ({ page }, info) => {
+  await open(page); await page.setViewportSize({ width: 680, height: 520 }); await page.emulateMedia({ colorScheme: 'dark' });
+  const samples = [
+    { language: 'mermaid', source: 'flowchart LR\n A[中文读取 📄 这是一段用于验证窄窗口适宽显示的长标签]-->B[本地预览]' },
+    { language: 'dot', source: 'digraph { a [label="中文文件 📄"]; a->b[label="本地读取"]; }' },
+    { language: 'flow', source: 'a=>start: 中文开始\nb=>condition: 可以读取？\nc=>end: 完成\na->b\nb(yes)->c\nb(no)->a' },
+    { language: 'sequence', source: 'Title: 文档读取\n读者->加载器: 请求 📄\nNote right of 加载器: 保持离线' },
+  ];
+  const source = '# Reader\n\n' + Array.from({ length: 10 }, (_, i) => samples[i % 4]).map(s => `\`\`\`${s.language}\n${s.source}\n\`\`\``).join('\n\n');
+  await page.evaluate(text => window.diagramFixture.mount(text), source);
+  for (let i = 0; i < 10; i++) {
+    await reveal(page, i); const block = page.locator('.ff-diagram').nth(i);
+    await expect(block).toHaveAttribute('data-diagram-state', 'ready'); await expect(block).toHaveAttribute('data-theme', 'dark');
+    expect(await svg(page, i)).toMatch(/中文|文档/);
+    const geometry = await block.locator('.ff-diagram-surface').evaluate(surface => ({ width: surface.clientWidth, image: surface.querySelector('img')!.getBoundingClientRect().width, background: getComputedStyle(surface).backgroundColor }));
+    expect(geometry.image).toBeLessThanOrEqual(geometry.width + 1); expect(geometry.background).toBe('rgb(255, 255, 255)');
+    await block.getByRole('button', { name: /查看源码/ }).focus(); await page.keyboard.press('Space');
+    await expect(block.locator('pre')).toBeVisible(); await block.getByRole('button', { name: /返回图表/ }).focus(); await page.keyboard.press('Enter');
+    await expect(block).toHaveAttribute('data-diagram-state', 'ready');
+  }
+  expect(await page.evaluate(() => window.diagramFixture.headings().map(h => h.label))).toEqual(['Reader']);
+  const block = page.locator('.ff-diagram').last();
+  await info.attach('narrow-dark-chinese', { body: await block.screenshot(), contentType: 'image/png' });
+  await page.emulateMedia({ colorScheme: 'light' }); await expect(block).toHaveAttribute('data-theme', 'light');
+  await expect(block).toHaveAttribute('data-diagram-state', 'ready');
+});
+
+test('duplicates reuse clean SVG by theme and release every Blob on disposal', async ({ page }) => {
+  await open(page, true); await page.evaluate(values => window.diagramFixture.direct([...values, ...values]), definitions('flowchart LR\n A-->B'));
+  await calls(page, 1); await page.evaluate(() => window.diagramFixture.resolve(0));
+  await expect(page.locator('[data-diagram-state="ready"]')).toHaveCount(2); expect((await stats(page)).fakeCalls).toHaveLength(1);
+  expect((await stats(page)).events.filter(e => e.state === 'ready' && e.cacheHit)).toHaveLength(1);
+  await page.evaluate(() => window.diagramFixture.theme('dark')); await calls(page, 2); await page.evaluate(() => window.diagramFixture.resolve(1));
+  await expect(page.locator('[data-diagram-state="ready"][data-theme="dark"]')).toHaveCount(2);
+  await page.evaluate(() => window.diagramFixture.theme('light')); await expect(page.locator('[data-diagram-state="ready"][data-theme="light"]')).toHaveCount(2);
+  expect((await stats(page)).fakeCalls).toHaveLength(2); expect((await stats(page)).peak).toBe(1);
+  expect((await stats(page)).cacheEntries).toBe(2); expect((await stats(page)).estimatedPixels).toBeGreaterThan(0);
+  await page.evaluate(() => window.diagramFixture.dispose()); const result = await stats(page);
+  expect(result.created).toBe(result.revoked); expect(result.cacheBytes).toBe(0); expect(result.images).toBe(0);
+});
+
+test('synchronous attach leaves Markdown mount responsive, and old generations cannot populate a new document', async ({ page }) => {
+  await open(page, true);
+  await page.evaluate(() => window.diagramFixture.mount('# Old\n\n```mermaid\nflowchart LR\nOld-->A\n```'));
+  await calls(page, 1); const before = await stats(page);
+  expect(before.attachAsync).toBe(false); expect(before.mountMs).toBeLessThan(1000); await expect(page.locator('.ff-md-preview h1')).toHaveText('Old');
+  await page.evaluate(() => window.diagramFixture.mount('# New\n\n```mermaid\nflowchart LR\nNew-->B\n```'));
+  await page.evaluate(old => { window.diagramFixture.staleAttach(old); }, before.generation);
+  expect((await stats(page)).blocks).toBe(1); expect((await stats(page)).fakeCalls).toHaveLength(1);
+  await page.evaluate(() => window.diagramFixture.resolve(0, { label: 'LATE OLD' })); await calls(page, 2);
+  await page.evaluate(() => window.diagramFixture.resolve(1, { label: 'CURRENT NEW' }));
+  await expect(page.locator('.ff-diagram')).toHaveAttribute('data-diagram-state', 'ready');
+  expect(await svg(page, 0)).toContain('CURRENT NEW'); expect(await svg(page, 0)).not.toContain('LATE OLD');
+  expect((await stats(page)).events.some(e => e.state === 'ready' && e.generation === before.generation)).toBe(false);
+  await expect(page.locator('#stale')).toBeEmpty(); expect((await stats(page)).peak).toBe(1);
+});
+
+test('source cancellation and retries stamp attempts, discarding both late successes and late errors', async ({ page }) => {
+  await open(page, true); await page.evaluate(values => window.diagramFixture.direct(values), definitions('flowchart LR\n A-->B'));
+  await calls(page, 1); const block = page.locator('.ff-diagram');
+  await block.getByRole('button', { name: /查看源码/ }).click(); await block.getByRole('button', { name: /返回图表/ }).click();
+  await page.evaluate(() => window.diagramFixture.resolve(0, { label: 'STALE ATTEMPT' })); await calls(page, 2);
+  await page.evaluate(() => window.diagramFixture.reject(1, 'DOT_HARD_TIMEOUT'));
+  await expect(block).toHaveAttribute('data-diagram-state', 'error'); await expect(block).toContainText('3 秒');
+  await block.getByRole('button', { name: /重试图表/ }).click(); await calls(page, 3);
+  await block.getByRole('button', { name: /查看源码/ }).click(); await block.getByRole('button', { name: /返回图表/ }).click();
+  await page.evaluate(() => window.diagramFixture.reject(2, 'LATE ERROR')); await calls(page, 4);
+  await page.evaluate(() => window.diagramFixture.resolve(3, { label: 'FINAL ATTEMPT' }));
+  await expect(block).toHaveAttribute('data-diagram-state', 'ready'); expect(await svg(page, 0)).toContain('FINAL ATTEMPT');
+  expect(await svg(page, 0)).not.toContain('STALE ATTEMPT'); await expect(block).not.toContainText('LATE ERROR'); expect((await stats(page)).peak).toBe(1);
+});
+
+test('presentation cleans untrusted SVG again and charges actual decoded nodes before creating a Blob', async ({ page }) => {
+  await open(page, true); const external: string[] = [];
+  page.on('request', request => { if (request.url().includes('evil.invalid')) external.push(request.url()); });
+  await page.evaluate(values => window.diagramFixture.direct(values), definitions('flowchart LR\n A-->B'));
+  await calls(page, 1);
+  await page.evaluate(() => window.diagramFixture.resolve(0, { raw: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><style>@import url(https://evil.invalid/css);text{fill:green}</style><script>window.bad=true</script><foreignObject>bad</foreignObject><image href="https://evil.invalid/img"/><a href="https://evil.invalid/go"><text x="5" y="30" onload="bad()">Readable</text></a><rect width="4" height="4"/></svg>' }));
+  await expect(page.locator('.ff-diagram')).toHaveAttribute('data-diagram-state', 'ready');
+  const clean = await svg(page, 0); expect(clean).toContain('Readable'); expect(clean).not.toMatch(/evil.invalid|foreignObject|<script|onload|<image|<a\b/);
+  expect((await stats(page)).decodedNodes).toBeLessThan(10); expect(Math.max(...(await stats(page)).reservations)).toBeLessThan(100);
+  expect(external).toEqual([]); await expect(page.locator('.ff-diagram svg')).toHaveCount(0);
+  const created = (await stats(page)).created;
+  await page.evaluate(values => window.diagramFixture.direct(values, 100), definitions('flowchart LR\n Budget-->B'));
+  await calls(page, 2); await page.evaluate(() => window.diagramFixture.resolve(1, { raw: `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="80">${'<path d="M0 0L2 2"/>'.repeat(120)}</svg>` }));
+  await expect(page.locator('.ff-diagram')).toHaveAttribute('data-diagram-state', 'error');
+  await expect(page.locator('.ff-diagram')).toContainText('文档的解码节点预算'); expect((await stats(page)).created).toBe(created);
+});
+
+test('SVG byte/node overflow stays local, and explicit navigation promotes an offscreen task', async ({ page }) => {
+  await open(page, true);
+  const samples = Array.from({ length: 30 }, (_, i) => ({ language: 'mermaid', source: `flowchart LR\n A[${i}]-->B` }));
+  await page.evaluate(values => window.diagramFixture.direct(values), samples); await calls(page, 1);
+  await page.evaluate(() => window.diagramFixture.prioritize(29));
+  await page.evaluate(() => window.diagramFixture.resolve(0, { raw: `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">${' '.repeat(2 * 1024 * 1024)}</svg>` }));
+  await calls(page, 2); expect((await stats(page)).fakeCalls[1]!.source).toContain('[29]');
+  await page.evaluate(() => window.diagramFixture.resolve(1, { raw: `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">${'<path/>'.repeat(10001)}</svg>` }));
+  await expect(page.locator('.ff-diagram').nth(29)).toHaveAttribute('data-diagram-state', 'error');
+  await expect(page.locator('.ff-diagram').first()).toHaveAttribute('data-diagram-state', 'error');
+  expect((await stats(page)).created).toBe(0); expect((await stats(page)).peak).toBe(1);
+});
+
+test('scrolling away during image decode cancels its lease without a false error or late attachment', async ({ page }) => {
+  await page.addInitScript(() => {
+    const nativeDecode = HTMLImageElement.prototype.decode; let delayed = false;
+    HTMLImageElement.prototype.decode = function () {
+      if (!delayed && this.src.startsWith('blob:')) {
+        delayed = true; (window as any).decodeStarted = true;
+        return new Promise<void>((resolve, reject) => { (window as any).releaseDecode = () => nativeDecode.call(this).then(resolve, reject); });
+      }
+      return nativeDecode.call(this);
+    };
+  });
+  await open(page, true);
+  await page.evaluate(values => window.diagramFixture.direct(values), Array.from({ length: 30 }, (_, i) => ({ language: 'mermaid', source: `flowchart LR\n A[${i}]-->B` })));
+  await calls(page, 1); await page.evaluate(() => window.diagramFixture.resolve(0));
+  await page.waitForFunction(() => (window as any).decodeStarted);
+  await page.evaluate(() => window.diagramFixture.prioritize(29)); await reveal(page, 29); await calls(page, 2);
+  expect((await stats(page)).fakeCalls[1]!.source).toContain('[29]');
+  await page.evaluate(() => { (window as any).releaseDecode(); window.diagramFixture.resolve(1); });
+  await expect(page.locator('.ff-diagram').nth(29)).toHaveAttribute('data-diagram-state', 'ready');
+  await expect(page.locator('.ff-diagram').first()).toHaveAttribute('data-diagram-state', 'pending');
+  expect((await stats(page)).events.some(e => e.blockId === 'direct-0' && e.state === 'error')).toBe(false);
+  expect((await stats(page)).revoked).toBeGreaterThan(0); expect((await stats(page)).peak).toBe(1);
+});
+
+test('background cancellation pauses layouts and resumes a fresh attempt without accepting the old result', async ({ page }) => {
+  await open(page, true); await page.evaluate(values => window.diagramFixture.direct(values), definitions('flowchart LR\n Background-->B'));
+  await calls(page, 1);
+  await page.evaluate(() => {
+    (window as any).fixtureHidden = true;
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (window as any).fixtureHidden ? 'hidden' : 'visible' });
+    document.dispatchEvent(new Event('visibilitychange')); window.diagramFixture.resolve(0, { label: 'OLD BACKGROUND' });
+  });
+  await settle(page); expect((await stats(page)).fakeCalls).toHaveLength(1); expect((await stats(page)).images).toBe(0);
+  await page.evaluate(() => { (window as any).fixtureHidden = false; document.dispatchEvent(new Event('visibilitychange')); });
+  await calls(page, 2); await page.evaluate(() => window.diagramFixture.resolve(1, { label: 'FOREGROUND' }));
+  await expect(page.locator('.ff-diagram')).toHaveAttribute('data-diagram-state', 'ready'); expect(await svg(page, 0)).toContain('FOREGROUND');
+  expect(await svg(page, 0)).not.toContain('OLD BACKGROUND');
+});
+
+test('a document with no room for controls keeps a minimal source fallback across theme changes', async ({ page }) => {
+  await open(page, true); await page.evaluate(values => window.diagramFixture.direct(values, 1), definitions('flowchart LR\n NoRoom-->B'));
+  await expect(page.locator('.slot')).toContainText('文档节点数量超出限制');
+  await page.evaluate(() => window.diagramFixture.theme('dark')); await settle(page);
+  expect((await stats(page)).fakeCalls).toHaveLength(0); expect((await stats(page)).images).toBe(0);
+  await expect(page.locator('.slot')).toContainText('NoRoom-->B'); expect((await stats(page)).reservations).toEqual([0]);
+});
+
+for (const replacement of ['source', 'error'] as const) test(`M2 remeasures a tall diagram shrinking to short ${replacement} without leaving the current chapter`, async ({ page }) => {
+  await open(page, true);
+  const paragraphs = Array.from({ length: 18 }, (_, i) => `Paragraph ${i}. ${'Reading content 中文. '.repeat(8)}`).join('\n\n');
+  const source = `# Top\n\n\`\`\`mermaid\nflowchart LR\n A-->B\n\`\`\`\n\n# Current chapter\n\n${paragraphs}`;
+  await page.evaluate(text => window.diagramFixture.mount(text), source); await calls(page, 1);
+  await page.evaluate(() => window.diagramFixture.resolve(0, { width: 450, height: 2400 }));
+  await expect(page.locator('.ff-diagram')).toHaveAttribute('data-diagram-state', 'ready');
+  await page.evaluate(() => window.diagramFixture.navigate(1));
+  await page.locator('.ff-md-preview').dispatchEvent('pointerdown'); await settle(page);
+  const offset = () => page.evaluate(() => {
+    const heading = document.querySelectorAll('.ff-md-preview h1')[1]!;
+    return heading.getBoundingClientRect().top - document.querySelector('.ff-md-preview')!.getBoundingClientRect().top;
+  });
+  const before = await offset();
+  if (replacement === 'source') {
+    await page.locator('.ff-diagram').getByRole('button', { name: /查看源码/ }).evaluate(button => (button as HTMLButtonElement).click());
+  } else {
+    await page.evaluate(() => { window.diagramFixture.theme('dark'); window.diagramFixture.prioritize(0); });
+    await calls(page, 2); await page.evaluate(() => window.diagramFixture.reject(1, 'Syntax error'));
+    await expect(page.locator('.ff-diagram')).toHaveAttribute('data-diagram-state', 'error');
+  }
+  await settle(page); expect(Math.abs(await offset() - before)).toBeLessThanOrEqual(2);
+  expect(await page.locator('.ff-diagram').evaluate(n => n.getBoundingClientRect().height)).toBeLessThan(500);
+  expect(await page.evaluate(() => window.diagramFixture.headings().map(h => h.label))).toEqual(['Top', 'Current chapter']);
+  await page.setViewportSize({ width: 900, height: 640 }); await settle(page); expect(Math.abs(await offset() - before)).toBeLessThanOrEqual(2);
+});

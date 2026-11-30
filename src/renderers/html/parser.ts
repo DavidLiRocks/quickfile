@@ -1,0 +1,132 @@
+import { parse, serializeOuter, defaultTreeAdapter as tree, html as htmlNames, type DefaultTreeAdapterTypes as P } from 'parse5';
+import type { OutlineItem } from '../../domain/outline';
+import { LIMITS } from '../../domain/limits';
+import { htmlFailure, linkReference, type HtmlDocument, type HtmlLink, type ResourceLoader } from './model';
+import { HtmlResources } from './resources';
+import { rewriteCss, sanitizeMediaCondition } from './css';
+
+type MutableOutline = { id: string; label: string; level: number; target: { kind: 'html'; anchorId: string }; children: MutableOutline[] };
+const allowedTags = new Set(('html head body title style a abbr address article aside b bdi bdo blockquote br caption center cite code col colgroup dd del details dfn div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header hgroup hr i img input ins kbd label legend li main mark nav ol optgroup option p pre q rp rt ruby s samp section select small span strong sub summary sup table tbody td textarea tfoot th thead time tr u ul var wbr button fieldset form').split(' '));
+const dropTags = new Set(['script', 'noscript', 'iframe', 'frame', 'frameset', 'object', 'embed', 'template', 'base', 'meta', 'audio', 'video', 'source', 'track', 'canvas']);
+const safeAttrs = new Set(('id class title lang dir hidden role aria-label aria-labelledby aria-describedby aria-hidden width height alt colspan rowspan scope headers start reversed value type checked selected multiple size rows cols wrap open datetime cite align valign border cellpadding cellspacing color bgcolor face name').split(' '));
+const blockTags = new Set(('p div section article main li pre blockquote table figure dd dt header footer').split(' '));
+function attr(element: P.Element, name: string): string { return element.attrs.find(a => a.name === name)?.value ?? ''; }
+function put(element: P.Element, name: string, value: string): void { element.attrs.push({ name, value }); }
+function text(element: P.Element): string {
+  const output: string[] = []; const pending: P.ChildNode[] = [...element.childNodes].reverse();
+  while (pending.length) { const node = pending.pop()!; if (node.nodeName === '#text') output.push((node as P.TextNode).value);
+    else if ('childNodes' in node && !dropTags.has(node.nodeName)) pending.push(...node.childNodes.slice().reverse()); }
+  return output.join('').replace(/\s+/g, ' ').trim().slice(0, 512);
+}
+function hash(value: string): string { let n = 2166136261; for (let i = 0; i < value.length; i++) n = Math.imul(n ^ value.charCodeAt(i), 16777619); return (n >>> 0).toString(36); }
+function remove(parent: P.ParentNode, node: P.ChildNode): void { parent.childNodes.splice(parent.childNodes.indexOf(node), 1); }
+
+/** Entire function runs in a terminable worker. No user HTML is attached to a live DOM. */
+export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, signal: AbortSignal): Promise<HtmlDocument> {
+  signal.throwIfAborted();
+  if (bytes.byteLength > LIMITS.textBytes) htmlFailure('FILE_TOO_LARGE');
+  let source: string;
+  try { source = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return htmlFailure('INVALID_UTF8'); }
+  let lines = 1;
+  for (let i = 0; i < source.length; i++) if (source[i] === '\n' || source[i] === '\r' && source[i + 1] !== '\n') {
+    if (++lines > LIMITS.textLines) htmlFailure('LINE_LIMIT');
+  }
+  const document = parse(source);
+  let nodeCount = 16; // Reserve the application CSP/default-style/bridge and empty-notice nodes.
+  const count: Array<{ node: P.Node; depth: number }> = [{ node: document, depth: 0 }];
+  while (count.length) {
+    const { node, depth } = count.pop()!;
+    if (++nodeCount > LIMITS.renderedNodes) htmlFailure('NODE_LIMIT');
+    if (depth > 256) htmlFailure('HTML_DEPTH');
+    if ('childNodes' in node) for (const child of node.childNodes) count.push({ node: child, depth: depth + 1 });
+    if ('tagName' in node && node.tagName === 'template') count.push({ node: (node as P.Template).content, depth: depth + 1 });
+  }
+  const resources = new HtmlResources(load, signal, nodeCount);
+  const outlines: MutableOutline[] = [], outlineStack: MutableOutline[] = [];
+  const anchors: string[] = [], originals = new Map<string, string>(), occurrences = new Map<string, number>();
+  const links: HtmlLink[] = [], fragments: Array<{ id: string; fragment: string }> = [];
+  let blockIndex = 0;
+  const html = document.childNodes.find((n): n is P.Element => 'tagName' in n && n.tagName === 'html')!;
+  const work: Array<{ node: P.ChildNode; parent: P.ParentNode; body: boolean }> = [{ node: html, parent: document, body: false }];
+  while (work.length) {
+    signal.throwIfAborted();
+    const { node, parent, body } = work.pop()!;
+    if (!('tagName' in node)) { if (node.nodeName !== '#text') remove(parent, node); continue; }
+    const tag = node.tagName; const inBody = body || tag === 'body';
+    if (dropTags.has(tag)) { remove(parent, node); continue; }
+    if (tag === 'svg') {
+      const url = await resources.passive(`data:image/svg+xml,${encodeURIComponent(serializeOuter(node))}`, null, 'image');
+      const image = tree.createElement('img', htmlNames.NS.HTML, url ? [{ name: 'src', value: url }, { name: 'alt', value: 'SVG 图片' }] : [{ name: 'alt', value: '图片未加载' }]);
+      image.parentNode = parent; parent.childNodes[parent.childNodes.indexOf(node)] = image; continue;
+    }
+    if (tag === 'link') {
+      const reference = attr(node, 'href').trim();
+      if (attr(node, 'rel').toLowerCase().split(/\s+/).includes('stylesheet') && reference) {
+        try {
+          const resource = await resources.get(reference, null);
+          if (resource.role !== 'style' || resource.mime !== 'text/css') htmlFailure('RESOURCE_TYPE');
+          const css = await rewriteCss(new TextDecoder('utf-8', { fatal: true }).decode(resource.bytes), resources, resource.resourceId, 0, new Set([resource.resourceId]), false, reference);
+          resources.addNodes(1);
+          const media = sanitizeMediaCondition(attr(node, 'media'), resources, reference);
+          const style = tree.createElement('style', htmlNames.NS.HTML, media ? [{ name: 'media', value: media }] : []); tree.insertText(style, css);
+          style.parentNode = parent; parent.childNodes[parent.childNodes.indexOf(node)] = style;
+        } catch (cause) { resources.diagnose(cause, reference); remove(parent, node); }
+      } else remove(parent, node);
+      continue;
+    }
+    if (!allowedTags.has(tag) || node.namespaceURI !== 'http://www.w3.org/1999/xhtml') { remove(parent, node); continue; }
+    const originalId = attr(node, 'id'), originalName = tag === 'a' ? attr(node, 'name') : '';
+    const href = tag === 'a' ? attr(node, 'href').trim() : '';
+    const imageReference = tag === 'img' ? attr(node, 'src').trim() : '';
+    const inlineStyle = attr(node, 'style');
+    const media = tag === 'style' ? sanitizeMediaCondition(attr(node, 'media'), resources) : null;
+    node.attrs = node.attrs.filter(a => !a.namespace && !a.prefix && safeAttrs.has(a.name) && a.value.length <= 8192);
+    if (inlineStyle) { const style = await rewriteCss(inlineStyle, resources, null, 0, new Set(), true); if (style) put(node, 'style', style); }
+    if (tag === 'style') {
+      if (media) put(node, 'media', media);
+      const style = await rewriteCss(textStyle(node), resources); node.childNodes = []; tree.insertText(node, style); continue;
+    }
+    if (tag === 'form') node.tagName = node.nodeName = 'div';
+    if (['input', 'select', 'button', 'textarea', 'fieldset', 'option', 'optgroup'].includes(tag)) { put(node, 'disabled', ''); put(node, 'tabindex', '-1'); }
+    if (tag === 'img') {
+      const url = imageReference ? await resources.passive(imageReference, null, 'image') : '';
+      if (url) put(node, 'src', url); else { put(node, 'data-ff-missing-image', ''); if (!attr(node, 'alt')) put(node, 'alt', '图片未加载'); }
+    }
+    const heading = inBody && /^h[1-6]$/.test(tag);
+    let anchorId: string | undefined;
+    if (inBody && (heading || originalId || originalName || blockTags.has(tag))) {
+      const label = heading ? text(node) : '';
+      const basis = originalId || originalName || (heading ? label : '');
+      const key = basis ? `ff-a-${hash(basis)}` : `ff-b-${++blockIndex}`;
+      const occurrence = (occurrences.get(key) ?? 0) + 1; occurrences.set(key, occurrence);
+      anchorId = `${key}-${occurrence}`; anchors.push(anchorId); put(node, 'data-ff-anchor', anchorId);
+      if (originalId && !originals.has(originalId)) originals.set(originalId, anchorId);
+      if (originalName && !originals.has(originalName)) originals.set(originalName, anchorId);
+      if (heading) {
+        put(node, 'data-ff-heading', ''); const level = Number(tag[1]);
+        const item: MutableOutline = { id: anchorId, label: label || '未命名标题', level, target: { kind: 'html', anchorId }, children: [] };
+        while (outlineStack.length && outlineStack.at(-1)!.level >= level) outlineStack.pop();
+        (outlineStack.at(-1)?.children ?? outlines).push(item); outlineStack.push(item);
+      }
+    }
+    if (tag === 'a' && href) {
+      const id = `ff-l-${links.length + fragments.length + 1}`; let registered = false;
+      if (href.startsWith('#')) {
+        let fragment = ''; try { fragment = decodeURIComponent(href.slice(1)); } catch { /* Missing target below. */ }
+        fragments.push({ id, fragment }); registered = true;
+      } else if (linkReference(href)) { links.push({ id, reference: href }); registered = true; }
+      else { resources.report('LINK_FORBIDDEN', href); }
+      if (registered) {
+        put(node, 'data-ff-link', id); put(node, 'href', '#');
+      }
+    }
+    for (let i = node.childNodes.length - 1; i >= 0; i--) work.push({ node: node.childNodes[i], parent: node, body: inBody });
+  }
+  for (const { id, fragment } of fragments) {
+    const target = fragment ? originals.get(fragment) : anchors[0];
+    links.push({ id, ...(target ? { anchorId: target } : { missing: true }) });
+  }
+  return { html: serializeOuter(html), outline: outlines as readonly OutlineItem[], links, anchors,
+    diagnostics: [...resources.diagnostics], resourceDiagnostics: [...resources.resourceDiagnostics.values()], nodes: resources.nodes, resourceBytes: resources.bytes };
+}
+function textStyle(element: P.Element): string { return element.childNodes.filter((n): n is P.TextNode => n.nodeName === '#text').map(n => n.value).join(''); }

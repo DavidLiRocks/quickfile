@@ -1,0 +1,366 @@
+# M6 独立集成审查：只读准备
+
+2026-11-30（Asia/Shanghai）。**当前确认两项 P2：M6-F01、M6-F02，均待 M6 修复。** 这是 M6 尚在开发时的源码与纯逻辑准备审查；没有启动 GUI、浏览器、native driver 或系统打开操作，不能据此宣布集成通过。
+
+本次仅维护本报告，不修改实现、依赖、配置、工程测试或其他报告。M2-F01/F02、RN-01/RN-02、M4-F01 已关闭；M3 三项及 M5 父 CSP/media 问题已有独立 owner，本报告不重复登记。
+
+## M6-F01 · P2 · 本地链接绕过操作队列，较早排队的切换会覆盖较新的打开结果
+
+- **精确位置**：`src/main.ts:11–12` 将链接打开结果直接送入 `acceptBatch`；`src/app/controller.ts:192–196` 同步激活登记结果，而 `151–156` 的 activate 要等待 `241–243` 的已有 operations。两条用户操作路径不共享顺序。
+- **对应需求 / AC**：F-06 的活动文档切换、product §4.4 本地链接按打开流程处理；AC-02、AC-05、AC-19。后发生且已成功登记的本地链接打开，不应被此前尚未执行的切换反向覆盖。
+- **最小前提**：当前 A，另外打开 B/C；关闭后台 B 的会话 flush 暂未完成。A 仍是可交互正文，链接服务的 Host liveness 检查可以合法通过。
+- **最小调用顺序**：`close('B')` 进入 flush 等待 → 用户先调用 `activate('C')`（排在该等待之后）→ 用户再从仍可读的 A 打开本地 D，原生登记成功后的产品回调直接调用 `acceptBatch(D)` → 此时活动项已为 D → 较早的 flush 完成，队列中的 C 才执行。
+- **预期**：最终活动项为 D；C 的切换意图早于已经接纳的 D 打开，不得随后覆盖它。B 被关闭，D 条目保留。
+- **实际**：纯 Controller 调用得到 `afterNewerLink = D`，flush 结束后 `final = C`，剩余条目 `[C,A,D]`。没有新的用户操作却从 D 切到 C。
+
+**纯逻辑 oracle**（调用真实 Controller/DocumentStore 方法；UI、Host、native 和 flush 为替身，不操作 DOM/GUI）：
+
+```ts
+// 已初始化实例；store = register(['C', 'B', 'A'])，当前 A。
+// coordinator.flush 第一次返回 gate.promise，后续立即成功；
+// Host capture 返回 null，activate/clear 等仅记录，不加载格式模块。
+const closingB = app.close('B');
+await ticks(); // 关闭 B 已改变 store，正在等待第一次 flush。
+const earlierSwitch = app.activate('C');
+app.acceptBatch({
+  successes: [{ inputIndex: 0, document: registration('D') }], failures: [],
+}); // 复用 main.ts 的真实本地链接接纳方式。
+expect(app.getSnapshot().activeDocumentId).toBe('D');
+gate.resolve();
+await Promise.all([closingB, earlierSwitch]);
+expect(app.getSnapshot().activeDocumentId).toBe('D'); // 当前实际为 C。
+```
+
+已直接转译当前源码执行相同调用，输出：
+
+```json
+{"afterNewerLink":"D","final":"C","expectedFinal":"D","documents":["C","A","D"]}
+```
+
+**修复后 oracle**：上述最终 D 断言通过；B 的关闭和待写快照不丢失。让本地链接的 store 提交与已排队操作采用一致的顺序，或用意图版本阻止更早的排队切换覆盖更新的接纳结果。不能仅延长时间窗口或移除链接 liveness 检查。
+
+## M6-F02 · P2 · 过期本地链接的登记结果被丢弃，但新增原生条目没有回收
+
+- **精确位置**：`src/app/command-router.ts:39–40`，native resolve 成功后直接执行 check；check 失败会丢失 result，既不交给 store，也没有回收结果的路径。
+- **原生语义依据**：`src-tauri/src/links.rs:101–124` 取得来源目录并构造目标后调用 finish_registration，成功返回已登记的 RegisteredDto，不是一次无副作用查询。`src-tauri/src/broker.rs:39–44` 的 RegisteredDocument 持有 parent Dir；`src-tauri/src/registry.rs:288–293` 的 release 才移除登记/lease。这里没有运行或推测实际 FD 数量，持有关系来自源码。
+- **对应需求 / AC**：设计 01 §6 要求旧任务迟到的资源自行释放，文件登记引用必须有所有者和回收时机；AC-05、AC-32、AC-36 的取消与释放部分。
+- **最小调用顺序**：A 的链接已授权并进入 `links.resolveDocumentLink` → 用户切走/关闭 A，context.signal 被取消 → 在途 native 操作完成本次新 D 的登记并返回 → facade 的后置 check 抛 AbortError。
+- **预期**：D 不抢占新活动文档；若 D 是本次新增、尚未被任何 store 条目接纳的登记，必须回收。已有目标 D 的登记不能被误释放。
+- **实际**：旧结果确实没有交给 store，但从 facade 到两种调用方（Markdown/HTML service）都拿不到该 result，也没有 release 调用；本次新增 D 留在原生 registry，直到另有清理或应用退出。反复取消不同本地目标会遗留登记及其目录句柄所有权。
+
+**纯逻辑 oracle**（真实 CommandRouter；假 native resolve 模拟已完成登记的副作用）：
+
+```ts
+const nativeRegistered = new Set<string>();
+const releaseCalls: string[] = [];
+const client = {
+  resolveDocumentLink: () => gate.promise,
+  async releaseDocument(id: string) {
+    releaseCalls.push(id); nativeRegistered.delete(id);
+  },
+};
+const links = router.links(client, context, () => !abort.signal.aborted);
+const pending = links.resolveDocumentLink('read-A', 'link-D', 'gesture');
+abort.abort();
+nativeRegistered.add('D'); // 在途 native 登记成功，晚到完成。
+gate.resolve(registration('D'));
+await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+expect(nativeRegistered.has('D')).toBe(false); // 当前仍为 true。
+```
+
+已直接转译真实 facade 执行，观察为：
+
+```json
+{"delivered":false,"remainingNativeRegistrations":["D"],"releaseCalls":[]}
+```
+
+**修复后 oracle**：旧任务仍不触发 UI 打开；本次新增、无人接纳的 D 被释放，且只释放一次。必须区分“本次新增登记”与“已打开目标的已有登记”，后者在取消时保持可用；不要不加区分地释放任何返回 ID。可通过明确登记结果所有权/接纳事务实现，本报告不改接口或代实现。
+
+## 当前证据与后续边界
+
+- 两项复现均为实际源码的纯逻辑调用，依赖使用替身；它们验证的是当前调用顺序和副作用所有权，不冒充真实 browser/native 运行。
+- 已运行现有 domain 独立配置：`./node_modules/.bin/vitest run --config tests/domain/vitest.config.ts`，当前 **7 文件、67/67 通过**（14:35:20，828 ms）。这些测试未覆盖上面两个交错，不能据其通过关闭本报告问题。
+- 当前 `npm run typecheck` 退出码 0，无诊断。未运行任何浏览器、GUI、WDIO/native driver、Rust 构建/测试、系统浏览器或退出应用命令。
+- 另用真实模块的纯逻辑调用核查了保留正文失败重载后的链接可用性、新正文替换后旧链接/迟到 gesture 拒绝、取消 lazy loader 后迟到 adapter 释放一次；均通过，限于该替身环境。
+- M6 交付后仍需独立真实浏览器集成复查；原生菜单/快捷键回声、焦点、窗口关闭与菜单退出 flush、真实 session 重启及资源释放均未在本轮标为通过。
+
+## 可复现版本
+
+两项纯逻辑复现实际加载的关键源码 SHA-256：
+
+```text
+c5aa3dba714e444902f030b9631dd8a8eae37aceb05880a7ce38ad502b127766  src/app/controller.ts
+10c3b1f784e28068f7b1579d25d48baa6a8d470e1c2e0e3689a938cbd910184a  src/app/document-store.ts
+2d6b3551484e836bd9ccb22737b3b55a2672ba4d190f7f4ae13aa4132cb31e88  src/app/command-router.ts
+4540a0e753b8a4eb098d52e4b54c946b634f9afdf5376bffd6ccba35e6833577  src/main.ts
+bc875dca4b80e4af4091cf23d69fe2530230bdccc3b72c0bd39f1d6ab10e1421  src-tauri/src/links.rs
+d95f5ebc0145402ccf0573a61a2ff24ade1bafbcb04a66c4f50bcd3b4aeaf083  src-tauri/src/broker.rs
+e120a277a1055bcb020cad1b6ec5df0df5fa74d8e0704b66614da0f1036612d0  src-tauri/src/registry.rs
+```
+
+M6 正在并行开发，首次读取的 controller/document-store/host 已发生改动；本报告发现只针对上面明确记录并已执行复现的版本。审查过程中观察到恢复错误保留、reselect 保存失败后的释放已被 M6 修改；对最新版本的纯 Controller 调用分别核查通过，没有将旧版本问题登记为新发现。
+
+## 准备范围补记（14:37–14:39）
+
+已只读梳理 `controller`、`renderer-registry`、`product-renderers`、`command-router`、Host、NativeClient、Markdown/HTML 链接服务、SessionCoordinator，以及原生菜单/CloseGate/退出事件接线。没有运行 integration-shell 的 Playwright/WDIO 配置，也没有把其源码中存在的测试当作已执行证据。
+
+除前述三个组合检查和 lazy loader 检查外，又用真实 Controller 的 requestClose/flush 方法、假的 Host/native/UI/写入通道核查：
+
+1. flush 未完成时不调用 finishClose；同 requestId 重复 close 请求不重复退出；flush 完成后 finishClose(true) 一次，Host dispose 一次。
+2. flush 拒绝时给出恢复动作，不调用 finishClose(true)；选择取消退出后 finishClose(false)、清除 closing 标记、保留当前阅读器且不 dispose Host。
+
+两个纯逻辑组合均通过，**不包含真实原生窗口、菜单事件或磁盘写入**。该调用结束时 controller 已处于新的并行开发版本 `85dd7384…`，不能将这些局部断言扩展为该新版本的完整复查结论。
+
+静态接线中，原生 request_close 复用 pending requestId；finish_close 验证 requestId 后才更新允许退出标记；窗口 CloseRequested 与应用 ExitRequested 都进入该请求链。菜单 open/close/pin 与前端快捷键进入 CommandRouter。以下仍须 M6 交付后的真实集成验证：
+
+- 同一物理快捷键的原生/DOM 回声次序和延迟，以及 250 ms 跨来源合并在真实事件中的表现；当前 domain 用例只证明其给定输入序列，不能证明实际 Cmd+W 仅关闭一次。
+- 菜单退出、关闭按钮、退出保存超时/失败/取消、重复退出和重启恢复；包括在途本地链接与退出的交错。
+- 已知 M3/M5 修复后的正文提交、图表可见调度、HTML 真实父 CSP、焦点和资源释放。已知问题不在本报告重复登记。
+
+本报告落盘后，M6 已继续修改相关核心文件，观察到下列新版本；**尚未针对它们关闭 M6-F01/F02**，两个 ID 的关闭需保留上述 oracle 的独立复查记录。
+
+```text
+85dd7384d0022b57ecfa7cf018c56454bd5fb990564044c21f97f77bbf84833c  src/app/controller.ts
+71fceb50310554cacddcb3ebe18de5654fc165bc3a89d2187d50bed4891af1ee  src/app/command-router.ts
+575adb263a59191625f7d5870d2b7b44c14abce71d476a6c882d32d4cdba1906  src/app/product-renderers.ts
+5a2de42431187878bc6739177c6fb306647f14254f1f11a9351349f60948956a  src-tauri/src/main.rs
+```
+
+本轮既有测试版本：
+
+```text
+c28c7339202453051daceaf508a442f8ac8b85f94ecc3b81f70cd908471242ee  tests/domain/command-router.test.ts
+871e1ba610b963e92af8fd3eda6448a5407df6b12382552250e45c2caf95191c  tests/domain/renderer-host.test.ts
+8899eefdbfd78897648ffcaa24a46d1858d027dbb89cfda4edc7e7fdae4d87f0  tests/domain/native-source.test.ts
+db52bf2edbdf50799eab65c91ca1c98d99cc902b328eadbeca410ad222c3362f  tests/domain/session.test.ts
+4e2d88de7cde492c749ed23f0c93692aadfddaba1349d117eab0b1633bdc4a4e  tests/domain/vitest.config.ts
+```
+
+## 独立复查 R1 · 2026-11-30 14:42–14:45（Asia/Shanghai）
+
+**当前状态：M6-F01 已关闭；M6-F02 部分修复、仍打开（P2）；新增 M6-F03（P2）。** 本轮仍未启动原生 app/GUI/native driver，不使用 4466。仅追加报告；真实 native 位置/退出/重启由 M6 继续执行。
+
+### M6-F01：关闭
+
+`activate` 在调用时记住 navigationIntent，出队时检查是否仍为最新；链接 begin 与 `acceptBatch` 推进意图版本。因此在原始顺序 `close(B) 等 flush → activate(C) 排队 → acceptBatch(D) → flush 完成` 下，旧 C 切换被丢弃，**最终活动项保持 D**，剩余 `[C,A,D]`。
+
+独立用真实 Controller/DocumentStore 方法、假的 Host/UI/flush 重跑原 oracle，最终 D 断言通过；新增 `tests/domain/controller-order.test.ts` 的同一场景也实际通过。关闭此项不表示其他在途登记或释放路径已正确，见下两项。
+
+### M6-F02：原迟到泄漏子例修复，但检查后接纳仍会误释放
+
+修复有效的部分：router 为 native resolve 的迟到结果登记 discard，保护已有或清理前已被 store 接纳的目标，并用单次 disposal 避免重复释放。独立通过了三组真实 Controller + CommandRouter 调用：
+
+| 场景 | 实际结果 |
+| --- | --- |
+| 取消来源后，迟到结果是无人接纳的新 D | 不交给 UI；release(D) 一次；scope 再 dispose 不重复 release。 |
+| 迟到结果 D 从开始就已有 store 条目 | release 零次，D 保留。 |
+| D 在 cleanup 出队检查前被 acceptBatch 接纳 | release 零次，D 保留。 |
+
+**剩余问题精确位置：`src/app/controller.ts:62–64`**。在 store 中没有 D 时，检查后立即发出异步 `releaseDocument(D)`；该 IPC 尚未完成期间，`acceptBatch(D)` 仍可同步接纳同一 ID。释放调用没有 ownership token，原生按 identity 删除，无法区分此时已经接纳的 D。
+
+最小调用顺序（真实 Controller 构造与 `configureLinks` 回调，native/UI/Source 为替身）：
+
+1. 当前 A。旧 A 的本地链接 resolve 已在途，随后该链接 scope 取消；native 完成 D 登记，返回迟到结果。
+2. router discard 出队，在此时的 store 查不到 D，调用 `releaseDocument(D)`；用 deferred 模拟该 IPC 已发出但尚未执行完成。
+3. 另一个合法登记结果 `acceptBatch(D)` 在此期间到达；此时 D 已在 store，并可开始读取。
+4. 旧 release 完成，按 ID 删除 D；再调用 reload。
+
+独立执行输出：
+
+```json
+{"case":"F02 adoption after guard while release is pending","storeHasD":true,"registeredD":false,"released":["D"],"reloadFailures":["D"]}
+```
+
+**预期 / 修复 oracle**：第 4 步 D 的 store 与 native 登记仍一致，D 可 beginRead/重载；旧 scope 的 release 不得删除新接纳的所有权。现有修复的“释放前查一次 store”和“等待当前 pendingLinks 后延后一轮 timer”仅保护检查前的接纳，不能覆盖上述检查后的间隙。对应 AC-05、AC-19、AC-32/36；仍归 F02 的取消后登记所有权问题，不另建重复 ID。
+
+### M6-F03 · P2 · 旧 close 在 flush 后无条件按 ID 释放，删除此间已重新打开的同一文档
+
+- **精确位置**：`src/app/controller.ts:180–181`，close 等待 coordinator.flush 后，finally 无条件 `releaseDocument(documentId)`；`200–205` 的 acceptBatch 不等待该 close 完成。原生删除语义仍为 `registry.rs:288–293`，没有 ownership token。
+- **对应需求 / AC**：F-06 关闭/重新打开、F-08；AC-03、AC-04、AC-19、AC-22，及 AC-32 的释放所有权。后台关闭不能随后删除一个已被重新接纳的文档。
+- **实际最小顺序**：当前 A、后台 B → `close('B')` 从 store 移除 B，flush 暂未完成 → 用户在仍可交互的 A 中重新打开本地 B，native finish_registration 复用既有 ID/fileRef，产品回调执行 `acceptBatch(B)` → B 已成为活动项并可开始读取 → 旧 close 的 flush 完成，finally release(B) 删除 B 的原生登记/leases。
+- **预期**：重开的 B 保持登记，后续 beginRead/重载成功。旧关闭只能回收它自己的旧所有权，不能使新条目失效。
+- **实际**：真实 Controller 与 SessionCoordinator 调用、假的 native registry/Source 得到：活动项 B、store 中有 B，但 native registry 没有 B；随后 reload 的读取 oracle 失败。
+
+```json
+{"case":"close B then reopen B before flush settles","active":"B","storeHasB":true,"registeredB":false,"released":["B"],"reloadFailures":["B"]}
+```
+
+最小修复 oracle：
+
+```ts
+const closing = app.close('B');
+await saveStarted; // B 已从 store 移除，首次 save/flush 仍 pending。
+// 本次合法 native 登记复用了 B，返回给产品回调。
+app.acceptBatch({ successes: [{ inputIndex: 0, document: registration('B') }], failures: [] });
+await ticks();
+saveGate.resolve();
+await closing;
+expect(app.getSnapshot().activeDocumentId).toBe('B');
+expect(nativeRegistered.has('B')).toBe(true); // 当前 false。
+await app.reload();
+expect(beginReadFailures).not.toContain('B'); // 当前包含 B。
+```
+
+此例没有取消本地链接，也不依赖 F02 的 discard：它是 close 自身的独立释放路径。修复应保证所有按 ID 释放路径与新的接纳所有权一致，不能只修 local-link discard；还应覆盖新 B 在 release 已发出时接纳的间隙，避免退回 F02 的单次 store 检查竞态。
+
+### R1 执行与边界
+
+- 现有 domain 配置：**8 文件、70/70 通过**（14:42:05，827 ms）；`npm run typecheck` 退出码 0。新增测试覆盖 F01 和 F02 的原泄漏/预先接纳子例，没有覆盖本次两条失败交错。
+- `./node_modules/.bin/playwright test -c tests/integration-shell/playwright.config.ts`：Chromium/WebKit 各 9 项，**18/18 通过，12.7 s**；包含真实格式 adapter、父 CSP、位置/图表/焦点及假的 native/session 服务。未启动 4466 或任何 native driver，不能把该结果记为真实原生集成通过。
+- 本轮纯逻辑执行使用真实 AppController 构造及 configureLinks、真实 CommandRouter/DocumentStore/SessionCoordinator；DOM/Shell/renderer/native source 为替身。native registry 以 Set 模拟已读到的原生按 ID 删除语义，Source 的读取 oracle 要求登记存在；没有实际操作系统文件、FD 或 native app。F03 确认了协调提出的候选，不是仅凭源码猜测。
+- 源码正在并行变化，浏览器套件结果是本轮实际运行证据；问题与关闭依据以纯逻辑执行中记录的以下精确源码为准。后续冻结版本仍需最终集成复查，不能把本轮 18 项套用为所有新编辑的全绿结论。
+
+### R1 实际复现版本
+
+```text
+5551a97cfbc3aeb76593d72132622600d5bcdab79a9ed39476e55db3b719c9e3  src/app/controller.ts
+bd27245ae32e4c2b90301387e9667aea7636eee51a2361c3bca4c68d1ee0abc4  src/app/command-router.ts
+10c3b1f784e28068f7b1579d25d48baa6a8d470e1c2e0e3689a938cbd910184a  src/app/document-store.ts
+fed13ffb96b412045f0f802ba07a21f41a2949c944b40932a2a4e36e190240d0  src/native/client.ts
+e120a277a1055bcb020cad1b6ec5df0df5fa74d8e0704b66614da0f1036612d0  src-tauri/src/registry.rs
+```
+
+本轮开始时 controller 为 `85dd7384…`、command-router 为 `e15979d4…`；执行纯逻辑复现时已经读取上表新版本，并在执行后重复核对一致。新变化没有消除本次两个释放交错。
+
+## 独立复查 R2 · 2026-11-30 14:54–15:03（Asia/Shanghai）
+
+**当前状态：M6-F01 维持关闭；M6-F02 关闭；M6-F03 部分修复、仍打开（P2，missing 恢复项分支）。** 本轮未启动 GUI、浏览器或 native driver；没有使用 4466。以下是实际源码的纯逻辑结果，不是 WKWebView/原生资源实测。
+
+### F01 不回归；F02 关闭
+
+Controller 现在在同一 operations 队列内执行 native resolve 与最终接纳/丢弃，产品 Markdown/HTML 工厂的回调已改为不再二次 accept。既有条目的迟到结果由 `controller.ts:228` 用 `REGISTER_BATCH(..., activate:false)` 接纳最新 registrationId。因此补充候选“B 从 R1 轮换到 R2，但 discard 只跳过 release，关闭仍带 R1 而泄漏”在本次执行版本**不成立**。
+
+独立用真实 AppController/CommandRouter/DocumentStore/restoreDocumentState 方法、假的 Shell/Host/native registry/flush 执行：
+
+| Oracle | 实际结果 |
+| --- | --- |
+| 原 F01：close(B) 等 flush → 旧 activate(C) → 新 acceptBatch(D) | 最终 D，D 登记仍可读。 |
+| 实际链接入口：close(B) 等 flush → 旧 activate(C) → beginLinkIntent/gesture/resolve(D) | D 的 native resolve 等待 close；旧 C 意图失效，最终 D。 |
+| F02：新 D 的 resolve 在途后取消 | AbortError；只 release(D,R2) 一次，D 无残留。 |
+| F02：已有 D/R1，取消的迟到 resolve 返回 D/R2 | 活动项仍为 A；此时不 release，store owner 更新为 R2；随后 close(D) 传 R2 并清理成功。 |
+| F02：旧 discard release 尚在等待，此时从仍可交互正文发起新链接 D | 新 resolve 尚未执行；旧释放完成后才登记/接纳新 D，后续 close 清理成功。 |
+| F02：旧 discard release 已发出，native drop 在此间将 D 轮换为新 owner | drop 的接纳排在队列后；旧 owner 的释放被 CAS 忽略，新 D 可读；新 D 再 close 能清理。 |
+
+上述最后两项分别保留 R1 的“接纳前/释放等待中再接纳”时序，验证的是实际串行入口与带 owner 释放；没有用同步绕过新队列的 accept 冒充产品路径。对应 F02 的原泄漏与 TOCTOU 子例均已修复，故关闭 F02。
+
+### F03：有效登记的原交错已修复，missing 条目仍可误删新登记
+
+已通过的部分：正常 session 恢复的 B 从新 DTO 得到 R1；close(B) 等 flush 或 release 时，native drop 重新登记 B/R2，旧 release(B,R1) 不删除 R2，接纳后可读，随后 close(B,R2) 能清理。原本地链接重开 B 的 resolve 也确实等待 close 完整结束后才运行。重选同 ID 会更新 owner 且不释放该目标；重选到已有另一 ID 会接纳新目标 owner，释放旧源 owner，最后关闭目标能清理。运行时 registrationId 不写入 `sessionContent`，再次恢复时取新 references 中的 owner。
+
+**剩余问题的精确位置**：
+
+- `src-tauri/src/session.rs:427–431` 为 missing/恢复失败项保留路径，但返回的 registration_id 是 None；`src/session/snapshot.ts:36` 因此恢复成没有 registrationId 的条目。
+- `src/app/controller.ts:171,180` 的 close 和 `:202` 的 reselect 仍将这个空 owner 传给 releaseDocument。
+- `src-tauri/src/registry.rs:318–328` 只在 owner 为 Some 时执行匹配检查；None 会无条件删除该 ID 的 documents/missing/leases。
+
+**最小实际入口顺序**（当前 A、恢复失败的后台 B；B 文件随后重新可用）：
+
+1. 调用 `close('B')`。B 从 store 移除，旧 close 等待会话 flush；捕获到的 registrationId 为 undefined。
+2. 用户拖入同一路径 B。原生 `main.rs:475–477` 先 register_batch，B 得到 R2，再发送 drop token。Controller 的真实 initialize/onDrop 回调将 claim/commit 排到旧 close 之后；本例没有从外部强行同步 accept。
+3. 旧 flush 完成，finally 发出 `releaseDocument('B', undefined)`。原生 None 分支删除已登记的 B/R2。
+4. 队列继续 claim/commit B/R2：store 现在确实有新 B 和 R2，但 native 已没有 B；reload 的读取 oracle 失败。原生 `broker.rs:101` 在此状态返回 DOCUMENT_NOT_REGISTERED。
+
+独立执行实际 `initialize` 注册的 onDrop 回调（Host/原生 registry/flush 为替身），观察为：
+
+```json
+{"case":"missing close then native drop","active":"B","storeOwner":"R2-B","nativeOwner":null,"release":{"id":"B","owner":null},"lastRead":{"id":"B","allowed":false}}
+```
+
+**另一条独立释放路径同样失败**：当前 missing A，`reselect()` 将 A 合并到已有 B，等待 flush；此间 native drop 重新登记原路径 A/R2 并排队接纳。旧 reselect 的 finally 仍用 source.registrationId=undefined 释放 A，删除新 R2，最终重新接纳的 A 无法读取。
+
+```json
+{"case":"missing reselect then native drop source","active":"A","storeOwner":"R2-A","nativeOwner":null,"release":{"id":"A","owner":null},"lastRead":{"id":"A","allowed":false}}
+```
+
+也复放了新登记发生在旧 release 已发出、尚未完成期间的 missing close 子例，结果相同。无并发新登记时，missing close/reselect 的 reservation 能正常清理；不能通过完全跳过 missing 的回收掩盖本问题。
+
+**预期 / 修复后 oracle**：两条实际入口最终接纳的新 B/A 保留其新登记，立即读取与 reload 均成功；旧 missing reservation 只能释放自身所有权，且无重开时最终能清理。不能只在 TS release 前查询一次 store，也不能依赖延迟窗口。此剩余分支仍属于 F03 的旧 close/reselect 误释放新登记，维持 **P2**，不重复新增 ID；对应 AC-03/04/22/23/24，以及设计 02 的登记所有权规则。没有把假 registry 的读取结果记为真实原生 beginRead 实测。
+
+### R2 执行证据与未验证项
+
+- 现有 domain 独立配置实际 **8 文件、73/73 通过**（15:02:06，1.07 s）；`npm run typecheck` 退出码 0，无诊断。原报告的 72 是交付方当时的数量，本轮只记录实际执行的 73。
+- 临时纯逻辑脚本 `/private/tmp/fast-file-review-m6-r2.mjs` 用 Node/TypeScript 直接加载源码，执行上述 18 组时序；其中 13 组满足产品 oracle，5 组确认 missing 分支的错误状态（含通过真实 initialize/onDrop 回调分别复核 close/reselect 的 2 组）。脚本中的“confirmedResidual”断言是确认故障存在，**不能计作产品用例通过**。未在工程中新增测试或改实现。
+- native 仅只读核对登记、恢复、drop 和 release 语义；没有运行 Rust 构建/测试、实际文件打开、退出或原生 driver。此轮没有重新跑 integration-shell，R1 的 18 项结果不能套用为新版本的浏览器通过记录。
+- Host“不重插已连接 candidate”的实际 WKWebView 回归仍未独立验证。后续须按 PDF/Markdown/HTML 的“恢复 → 离开 → 保存 → 重回”检查真实 viewport、capture 和持久化结果，不能仅凭页码输入框曾显示 7 宣布修复。菜单/快捷键回声、真实退出/重启也仍待交付后的独立集成审查。
+
+### R2 实际复现版本（SHA-256）
+
+以下 Controller/Store/Router/snapshot/domain hash 是临时脚本实际加载时记录的内容 hash，执行后再次核对一致；native 为相同时段只读核对版本。
+
+```text
+bd34c98b260af91c9c9cd648a625d5cb4d532f1ce764c5f946fa9e869df66c01  src/app/controller.ts
+66c8b90e7f7574f0039db5d526e64e624720f7962db240dcc75e2fdd9fa62a27  src/app/command-router.ts
+a182ce34a023680f43b99415dd7e06544ddd61ea7120ea248434fb66de97979a  src/app/product-renderers.ts
+733bc4402d5a1069cc4071b6c3708c94dca8b69088e19cfa5eb79c57eb4a9b41  src/app/document-store.ts
+217ff77f4d49ea5626677f84531c39ac21b4db63b104906cbd1c8c83c9c36320  src/domain/document.ts
+b13dcf5a8b4367caffc125294e19d0712ff1caf902181d60908a66824997c0ed  src/session/snapshot.ts
+ceb171a5521ef0283bc075d0bfea4819536ffe5b320132b6c52bcb07d53676d0  src/native/client.ts
+f40ffaa950f1f2cb7fa4bc2d339acf84794e41a3b5c369887d36dd1764639595  src-tauri/src/registry.rs
+17f87d958b529e8b47608a927046a536d09f2053df6e42096af0b6198fb6697e  src-tauri/src/session.rs
+4ceb1f7afecbddac61d25f0b87ae016e62a02deb9deb7358431f142bfc0740b8  src-tauri/src/main.rs
+b32da95216c637dd54a72ad8dbd3e2f9168857874baa6bb90020a06f114fd99c  src-tauri/src/broker.rs
+44cabcad850ace931817bab92e02aa0766e691a4f6edbda67e78d469d654efe9  tests/domain/controller-order.test.ts
+25d38f2784f01691623d93e2e0836fc4047da462dac8b680bbf377962b2b91bc  tests/domain/command-router.test.ts
+4e2d88de7cde492c749ed23f0c93692aadfddaba1349d117eab0b1633bdc4a4e  tests/domain/vitest.config.ts
+ba2121394ed357324829cd922d295f2e10ba28b3a7820ba96c0f73bcca074cd5  /private/tmp/fast-file-review-m6-r2.mjs
+```
+
+审查开始时 controller 是 `c0b3e4bd…`，加载复现时已为上表 `bd34c98b…`；最终结论只对应实际加载并复核的版本。F03 的 missing 残余已落盘，等待 M6 修复后保留上述两条入口及 release 等待时序再次复查。
+
+## 独立复查 R3 · 2026-11-30 15:07–15:10（Asia/Shanghai）
+
+**M6-F03 关闭；M6-F01/F02 维持关闭。** R2 的 missing close/reselect 两条实际入口、flush/release 等待交错均已满足原产品 oracle；本轮没有新增可行动发现。此结论只关闭上述三个具体问题，不代表产品完整验收通过。
+
+### 最终修复与原 oracle
+
+本轮开始时读到 `'missing'` 所有权哨兵方案；M6 随后将终版收敛为：`registry.rs:344–346` 在锁内把 **None owner 仅解释为 missing 占位清理**，删除 missing 记录后立即返回，不接触 documents/leases。有 UUID 时才比较当前 registration_id，并按匹配结果回收正文登记。按 ID 无条件清理的 `release` 留在 `#[cfg(test)]` 方法中，生产 IPC 仍调用 release_owned。Controller close/reselect 继续传 DTO 的 registrationId；恢复失败项的 undefined 因而安全映射到 None。以下结论对应终版 None 语义，而非最初哨兵版本。
+
+保留 R2 的输入与操作顺序，用临时脚本直接调用真实 Controller.initialize 注册的 onDrop 回调；native registry/Host/Shell/flush 为替身，release 替身与上述终版语义一致。没有同步绕过队列接纳目标。
+
+| 实际入口与交错 | flush 完成/旧 release 完成后的结果 | 最终回收 |
+| --- | --- | --- |
+| missing B 的 close 等 flush，native drop 登记 B/R2 并排队 | store B/R2 与 native B/R2 一致；reload 的读取 oracle 成功。 | 再 close(B) 携 R2，登记与对应 lease 清理。 |
+| missing B 的 close 已发 release、尚在等待，此时 native drop B/R2 | 新 B 与已存在的新 lease 保留；排队接纳后可读。 | 新 B 显式 close 后清理。 |
+| missing A reselect 合并到已有 B，flush 等待期间 native drop 原路径 A/R2 | 旧源清理不删除新 A；最终 A/R2 可读。 | 再 close(A,R2) 清理。 |
+| missing A reselect 的源 release 已在等待，此时 native drop A/R2 | 新登记与 lease 保留；最终接纳、reload 成功。 | 新 A 显式 close 后清理。 |
+
+两条入口的代表输出（每条均独立执行 flush/release 两种延迟；这里只展示旧占位清理完成、最终显式关闭之前的状态）：
+
+```json
+{"operation":"close","active":"B","storeOwner":"R2-B","nativeOwner":"R2-B","oldReleaseOwner":null,"lastRead":{"id":"B","allowed":true},"newReadPreserved":true,"eventuallyCleaned":true}
+{"operation":"reselect","active":"A","storeOwner":"R2-A","nativeOwner":"R2-A","oldReleaseOwner":null,"lastRead":{"id":"A","allowed":true},"newReadPreserved":true,"eventuallyCleaned":true}
+```
+
+另重跑 R2 的正常恢复 B/R1 → 重开 B/R2、实际本地链接重开、同 ID/合并到已有 ID 的 reselect，以及无重开时 missing reservation 的清理；均通过。registrationId 仍不进入持久化内容，恢复使用新原生 DTO 中的运行时 owner。临时纯逻辑调用中，旧 missing 清理后已存在的新 lease 保留；Rust 终版同样在清理 missing 后提前 return，没有执行 lease 删除分支。
+
+### F01/F02 不回归与执行证据
+
+- 重跑 F01 的原 acceptBatch 顺序与真实 beginLinkIntent/gesture/resolve 顺序，最终均为最新 D；更早排队的 C 未覆盖 D。
+- 重跑 F02 的迟到新目标单次释放、已有 D/R1 的迟到 R2 不激活但更新 owner、随后 close(D,R2) 最终清理，以及 discard release 等待期间的新链接/native drop；均通过。
+- 临时 `/private/tmp/fast-file-review-m6-r3.mjs` 共 **20 组纯逻辑时序满足产品 oracle**；保留 R2 临时文件不变，终版脚本按当前 Rust None 语义重跑。审查中间曾遇到实现从哨兵改为 None、替身尚未同步的版本交错；该中间运行不用于产品缺陷或关闭结论。
+- `./node_modules/.bin/vitest run --config tests/domain/vitest.config.ts`：**8 文件、74/74 通过**（最终运行 15:09:21，1.11 s）。`npm run typecheck` 退出码 0，无诊断。
+- `/Users/newmac/.cargo/bin/cargo +stable test --manifest-path src-tauri/Cargo.toml --locked --offline broker::registry::tests::`：最终运行 **3/3 通过，13 项过滤**；包括 missing 占位清理后新登记仍能真实 broker.begin、旧 UUID 释放不删除新登记、登记/drop claim。只运行已有 Rust 单元测试，没有启动原生窗口或 driver；不将过滤项记为通过。
+
+### R3 版本与边界
+
+本轮源码只读，仅追加本报告；没有修改实现、依赖、配置或工程测试。以下 SHA-256 对应终版实际加载的 TS 与最终 Rust 测试时只读核对的源码。开始时的 Controller `50d52fc1…` / registry `85c6aef2…` 是中间哨兵方案，已由下表 None 语义版本替代。
+
+```text
+b27b344cbcd596dc34b8c2da418658cd7e26448d8782fd38e9240d7f77849357  src/app/controller.ts
+66c8b90e7f7574f0039db5d526e64e624720f7962db240dcc75e2fdd9fa62a27  src/app/command-router.ts
+a182ce34a023680f43b99415dd7e06544ddd61ea7120ea248434fb66de97979a  src/app/product-renderers.ts
+733bc4402d5a1069cc4071b6c3708c94dca8b69088e19cfa5eb79c57eb4a9b41  src/app/document-store.ts
+217ff77f4d49ea5626677f84531c39ac21b4db63b104906cbd1c8c83c9c36320  src/domain/document.ts
+b13dcf5a8b4367caffc125294e19d0712ff1caf902181d60908a66824997c0ed  src/session/snapshot.ts
+0de61fad23051f2cc3a7dfdbca04fd5d5f45d8b9507d60c12428a55c1e40d5b0  src/native/client.ts
+02715919fd7604b492235d73a6761da50bd1dd61ab4ed838c04077122e94efa5  src-tauri/src/registry.rs
+17f87d958b529e8b47608a927046a536d09f2053df6e42096af0b6198fb6697e  src-tauri/src/session.rs
+1e6a5b9d14c9c3bd77154efb7c502ddd280d75e5d02b6bb7e372fa21750ca808  src-tauri/src/main.rs
+b32da95216c637dd54a72ad8dbd3e2f9168857874baa6bb90020a06f114fd99c  src-tauri/src/broker.rs
+94b3cc30d432264cd1cbbed171504d5a4d2215e7da15457f9db10597bcf1a9e9  tests/domain/controller-order.test.ts
+25d38f2784f01691623d93e2e0836fc4047da462dac8b680bbf377962b2b91bc  tests/domain/command-router.test.ts
+4e2d88de7cde492c749ed23f0c93692aadfddaba1349d117eab0b1633bdc4a4e  tests/domain/vitest.config.ts
+cc5ecbe84283655e3830e3476d07ae59f48bdf1f5f84c9c33022b5c2c489a2cb  /private/tmp/fast-file-review-m6-r3.mjs
+```
+
+本轮没有 GUI/CUA/浏览器/native driver 操作，没有占用 4466。协调方告知的 PDF 页 7/150%、picker、可信本地链接、Cmd+W/Cmd+Q 结果属于协调方实测，不转记为本 reviewer 已独立执行。Host candidate 连通性与三格式“恢复 → 离开 → 保存 → 重回”的完整 WKWebView 独立回归、原生 Paste 菜单修复仍不在本轮通过范围。

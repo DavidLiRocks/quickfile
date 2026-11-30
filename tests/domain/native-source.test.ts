@@ -48,6 +48,55 @@ describe('native client and authorized source lifecycle', () => {
 });
 
 describe('passive image decoding and resource ownership', () => {
+  function pendingScope() {
+    const first = deferred<ArrayBuffer>();
+    let reads = 0;
+    const invoke = vi.fn(async (command: string) => {
+      if (command === 'resolve_resource') return { resourceId: 'shared', resourceToken: 'token', mime: 'image/png', role: 'image', sizeBytes: png.length };
+      if (command === 'read_resource_bytes') { reads += 1; return reads === 1 ? first.promise : png.slice().buffer; }
+      throw new Error('Unexpected command');
+    });
+    const scope = new NativeResourceScope(createNativeClient(invoke as Invoke), 'read', new AbortController().signal, vi.fn());
+    return { scope, first, invoke };
+  }
+
+  it('cancels only the pending key, retries it, and ignores the earlier late bytes', async () => {
+    const { scope, first, invoke } = pendingScope();
+    const abort = new AbortController();
+    const cancelled = scope.resolve('shared.png', null, abort.signal); await ticks();
+    abort.abort();
+    await expect(cancelled).rejects.toMatchObject({ name: 'AbortError' });
+    const retry = await scope.resolve('shared.png');
+    expect(retry.url).toMatch(/^blob:/);
+    first.resolve(png.slice().buffer); await ticks();
+    expect((await scope.resolve('shared.png')).url).toBe(retry.url);
+    expect(invoke.mock.calls.filter(([command]) => command === 'read_resource_bytes')).toHaveLength(2);
+    await scope.dispose();
+  });
+
+  it('does not let one concurrent consumer cancel the other or poison a successful cache', async () => {
+    const { scope, first, invoke } = pendingScope();
+    const abort = new AbortController();
+    const cancelled = scope.resolve('shared.png', null, abort.signal);
+    const retained = scope.resolve('./shared.png'); await ticks();
+    abort.abort();
+    await expect(cancelled).rejects.toMatchObject({ name: 'AbortError' });
+    first.resolve(png.slice().buffer);
+    const result = await retained;
+    expect((await scope.resolve('shared.png')).url).toBe(result.url);
+    expect(invoke.mock.calls.filter(([command]) => command === 'read_resource_bytes')).toHaveLength(1);
+    await scope.dispose();
+  });
+
+  it('evicts failed reads so retrying the same resource can succeed', async () => {
+    const { scope, first, invoke } = pendingScope();
+    const failed = scope.resolve('shared.png'); await ticks();
+    first.reject(new Error('FILE_CHANGED'));
+    await expect(failed).rejects.toThrow();
+    expect((await scope.resolve('shared.png')).url).toMatch(/^blob:/);
+    expect(invoke.mock.calls.filter(([command]) => command === 'read_resource_bytes')).toHaveLength(2);
+    await scope.dispose();
+  });
   it('accepts sniffed base64 raster and percent-encoded UTF-8 SVG, rejecting active MIME and false declarations', () => {
     expect(parseDataImage(dataPng).bytes).toEqual(png);
     const svg = '<svg xmlns="http://www.w3.org/2000/svg"><text>中文</text></svg>';

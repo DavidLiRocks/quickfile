@@ -1,0 +1,65 @@
+import type { NativeClient } from '../native/client';
+import { readerError, ReaderFailure } from '../domain/errors';
+import type { RenderContext } from '../renderers/contracts';
+import type { RegisteredDocument } from '../domain/document';
+
+export type AppCommand = 'open' | 'close' | 'pin';
+export interface CommandIntent { command: AppCommand; operationId: string }
+type Origin = 'keyboard' | 'native' | 'ui';
+
+/** Both native menus and DOM shortcuts enter here. Only a cross-origin echo is
+ * coalesced; distinct repeated commands from the same origin remain usable. */
+export class CommandRouter {
+  private readonly seen = new Set<string>();
+  private previous?: { command: AppCommand; origin: Origin; at: number };
+  private linkEpoch = 0;
+  private linkLifecycle?: { begin(): void; resolve(operation: () => Promise<RegisteredDocument>, current: () => boolean): Promise<RegisteredDocument> };
+  constructor(private readonly actions: Record<AppCommand, () => void>, private readonly now = () => performance.now()) {}
+
+  dispatch(intent: CommandIntent, origin: Origin): void {
+    if (this.seen.has(intent.operationId)) return;
+    this.seen.add(intent.operationId);
+    if (this.seen.size > 256) this.seen.delete(this.seen.values().next().value!);
+    const at = this.now(), previous = this.previous;
+    if (previous?.command === intent.command && previous.origin !== origin && origin !== 'ui'
+      && previous.origin !== 'ui' && at - previous.at < 250) return;
+    this.previous = { command: intent.command, origin, at };
+    this.actions[intent.command]();
+  }
+
+  configureLinks(lifecycle: NonNullable<CommandRouter['linkLifecycle']>): void { this.linkLifecycle = lifecycle; }
+  beginLinkIntent(): void { this.linkEpoch++; this.linkLifecycle?.begin(); }
+  invalidateLinks(): void { this.linkEpoch++; }
+
+  /** Link facades keep the existing linkId/gesture API, with a single liveness
+   * check for the actual interactive body (including a retained reload body). */
+  links(client: NativeClient, context: RenderContext, interactive: () => boolean) {
+    const gestures = new Map<string, number>();
+    const check = () => {
+      context.signal.throwIfAborted();
+      if (!interactive()) throw new ReaderFailure(readerError('CANCELLED', 'link-command'));
+    };
+    return {
+      registerLink: client.registerLink,
+      issueLinkGesture: async (readToken: string, linkId: string) => {
+        const epoch = this.linkEpoch;
+        check(); const result = await client.issueLinkGesture(readToken, linkId); check();
+        if (epoch !== this.linkEpoch) throw new DOMException('Superseded link', 'AbortError');
+        gestures.set(result, epoch); return result;
+      },
+      resolveDocumentLink: async (readToken: string, linkId: string, gestureId: string) => {
+        const epoch = gestures.get(gestureId); gestures.delete(gestureId);
+        check();
+        if (epoch !== this.linkEpoch) throw new DOMException('Superseded link', 'AbortError');
+        if (!this.linkLifecycle) throw new Error('LINK_TRANSACTION_REQUIRED');
+        return this.linkLifecycle.resolve(() => client.resolveDocumentLink(readToken, linkId, gestureId),
+          () => !context.signal.aborted && interactive() && epoch === this.linkEpoch);
+      },
+      openExternalLink: async (readToken: string, linkId: string, gestureId: string) => {
+        const epoch = gestures.get(gestureId); gestures.delete(gestureId);
+        check(); if (epoch !== this.linkEpoch) throw new DOMException('Superseded link', 'AbortError');
+        await client.openExternalLink(readToken, linkId, gestureId); check();
+      },
+    };
+  }
+}

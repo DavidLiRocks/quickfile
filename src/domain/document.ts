@@ -32,11 +32,13 @@ export interface RegisteredDocument {
   readonly displayPath: string;
   readonly kind: DocumentKind;
   readonly fingerprint?: Fingerprint;
+  /** Runtime registration ownership; never persisted in the session. */
+  readonly registrationId?: string;
 }
 
 export interface RegistrationBatch {
   readonly successes: readonly Readonly<{ inputIndex: number; document: RegisteredDocument }>[];
-  readonly failures: readonly Readonly<{ inputIndex: number; error: ReaderError }>[];
+  readonly failures: readonly Readonly<{ inputIndex: number; displayName?: string; error: ReaderError }>[];
 }
 
 export interface DocumentEntry {
@@ -46,6 +48,7 @@ export interface DocumentEntry {
   readonly displayPath: string;
   readonly kind: DocumentKind;
   readonly fingerprint?: Fingerprint;
+  readonly registrationId?: string;
   readonly pinnedAt: number | null;
   readonly pinOrder: number | null;
   readonly lastActivatedAt: number;

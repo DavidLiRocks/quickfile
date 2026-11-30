@@ -77,7 +77,9 @@ flowchart TB
 
 ## 5. CSS 和资源的渐进处理
 
-CSS 的基址是其原文件目录；内联样式以根 HTML 为基址。由资源 Resolver 返回 Blob URL 后，CSS AST 序列化生成新的样式 Blob。循环 import、超深层、缺失依赖只丢弃该依赖并汇总说明。
+CSS 的基址是其原文件目录；内联样式以根 HTML 为基址。资源经原生 Resolver 授权读取后，CSS AST 重写为内联样式，已验证的图片和字体转为受限 data URL。循环 import、超深层、缺失依赖只丢弃该依赖并汇总说明。`style` / `link` 的媒体条件必须保留并经过结构化校验，不能将打印样式变为无条件屏幕样式。
+
+这是 M0 真实 WKWebView 预检后的兼容性决策：原先的 Blob CSS/图片/字体方案在 opaque frame 中未通过，内联 CSS 和被动 data 资源通过。保留 sandbox；同时核算读取去重预算与序列化展开预算，不能因重复嵌入绕过累计上限。实际资源和复查证据见 `m0-preflight.md`、`m5-implementation.md`、`review-m5.md`。
 
 首屏可先呈现结构及已就绪样式，晚到的图片/字体重测时保存章节锚点；原生累计资源预算对同一资源去重。恢复阶段不会等待不在当前视口的所有图片。大文档 AST 完成后分批序列化，不能把节点超限检查推迟到整页 DOM 已挂载之后。
 
@@ -87,20 +89,20 @@ CSS 的基址是其原文件目录；内联样式以根 HTML 为基址。由资�
 
 HTML iframe 只使用 `sandbox="allow-scripts"`，不含 `allow-same-origin`、forms、popups、downloads、top-navigation。这里的 script 权限只供应用桥接；用户脚本在构建前删除，CSP 仅允许每次随机 nonce 的桥接。
 
-拟用 iframe 策略：
+已落地的 iframe 策略：
 
 ```text
 default-src 'none';
 script-src 'nonce-<per-frame-random>';
-style-src 'unsafe-inline' blob:;
-img-src blob: data:;
-font-src blob:;
+style-src 'unsafe-inline';
+img-src data:;
+font-src data:;
 connect-src 'none';
 frame-src 'none'; object-src 'none';
 form-action 'none'; base-uri 'none';
 ```
 
-上述只针对 HTML iframe；主应用需保留 IPC，不能复制此策略给外壳。Blob 字体/图片在 opaque frame 的行为、继承 CSP 及应用资源注入在 M0 真实 WKWebView 验证；如果同源 Blob 不能满足字体加载，需采用限额 data 内联等等价方案并记录内存成本，不能去掉 sandbox 或开放网络来绕过。
+上述只针对 HTML iframe；主应用需保留 IPC，不能复制此策略给外壳。桥接使用随包的 `/runtime/html-product-bridge.js` classic IIFE 外部脚本，并附每 frame 随机 nonce；token/generation 通过应用生成的脚本属性传入。`srcdoc` 继承父 CSP，子 nonce 无法授权被父 `script-src 'self'` 拒绝的内联脚本，因此不能再将桥接函数字符串注入为内联代码。父 CSP、opaque sandbox 和作者脚本移除规则保持生效；M5-F01 的双浏览器与 M6 的真实 WKWebView 回归分别记录。
 
 ```mermaid
 sequenceDiagram

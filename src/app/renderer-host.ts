@@ -37,9 +37,12 @@ export function domRendererSurface(root: HTMLElement): RendererSurface {
       return container;
     },
     commit(container) {
+      // The candidate is already attached for layout. Re-inserting it through
+      // replaceChildren resets nested WKWebView scroll areas and iframe contexts.
+      // Keep its identity/attachment and remove only the superseded surfaces.
       container.inert = false;
       container.style.cssText = '';
-      root.replaceChildren(container);
+      for (const child of [...root.childNodes]) if (child !== container) child.remove();
     },
     remove(container) { container.remove(); },
   };
@@ -88,6 +91,11 @@ export class RendererHost {
     return this.committed ? this.captureRun(this.committed) : null;
   }
 
+  isInteractive(documentId: string, generation: number): boolean {
+    return !this.disposed && this.committed?.entry.id === documentId
+      && this.committed.generation === generation && !this.committed.abort.signal.aborted;
+  }
+
   async navigate(target: OutlineTarget): Promise<void> {
     const run = this.committed;
     if (!run?.adapter || target.kind !== run.entry.kind) return;
@@ -122,7 +130,7 @@ export class RendererHost {
       viewRevision: 0, notices: [] };
     this.pending = run;
     try {
-      if (entry.fileRef === null) throw new ReaderFailure(readerError('FILE_NOT_FOUND', this.operationId(run), { retryable: true }));
+      if (entry.fileRef === null) throw new ReaderFailure(entry.lastError ?? readerError('FILE_NOT_FOUND', this.operationId(run), { retryable: true }));
       const read = await this.options.source.open(entry, { generation, signal: run.abort.signal });
       if (!this.current(run)) {
         await this.cleanupRead(read, run);

@@ -1,7 +1,7 @@
 # Fast File 0.1 实施设计
 
 - 日期：2026-11-30。
-- 状态：待实施的技术设计与任务计划；仓库当前只有规格文档，本文不代表已有工程或已验证的运行结果。
+- 状态：已按用户指令启动实施；本页是设计基线，实际阶段状态、chat 与问题闭环见 [实施追踪](./execution.md)，不能将设计条目视为已验证结果。
 - 依据：[0.1 Spec](../../specs/0.1/README.md)、[图表支持矩阵](../../specs/0.1/diagram-support.md)、[49 条验收标准](../../specs/0.1/acceptance.md)。
 - 目标环境：macOS 13+、Apple Silicon、单窗口、Tauri 2、离线只读。PlantUML、D2、nomnoml 继续按 spec 暂缓。
 
@@ -51,7 +51,22 @@
 | F-09 错误与可用性 | 01–07、09 | 所有模块及 Q |
 | F-10 图表 | 04、06、09 | G、M、Q |
 
-任务清单中的所有任务初始均为待实施。时间是人日估算，不是日历承诺；本次只交付文档，不初始化工程、不安装项目依赖、不构建应用。
+任务清单编写时所有任务均为待实施。时间是人日估算，不是日历承诺；当前已进入分 chat 实施和独立 review/修复阶段，后续以实施追踪和实际验证记录为准。
+
+## 实施与复查记录
+
+| 范围 | 实施证据 | 独立复查 |
+| --- | --- | --- |
+| 离线预检 | [M0](./m0-preflight.md) | [原生资源](./review-native.md) |
+| 状态与原生外壳 | [M1](./m1-implementation.md) | [M1](./review-m1.md) |
+| Markdown | [M2](./m2-implementation.md) | [M2](./review-m2.md) |
+| 图表 | [M3](./m3-implementation.md) | [M3](./review-m3.md) |
+| PDF | [M4](./m4-implementation.md) | [M4](./review-m4.md) |
+| HTML | [M5](./m5-implementation.md) | [M5](./review-m5.md) |
+| 跨格式集成 | [M6](./m6-implementation.md) | [M6](./review-m6.md) |
+| 验收与测量 | [M7 准备及进展](./m7-validation-plan.md) | 最终产品证据尚在执行 |
+
+报告中的浏览器、真实 WKWebView、test-feature 与正式发布构建属于不同证据层；不将局部通过视为全部 49 项验收通过。
 
 ## 官方实现依据
 

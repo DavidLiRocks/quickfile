@@ -1,0 +1,105 @@
+import { validHtmlEnvelope, type HtmlFrameEnvelope } from './product-protocol';
+export interface BridgeConfig { token: string; generation: number }
+/** Only the bundled application runner calls this inside the opaque frame. */
+export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEnvelope): void {
+  const post = (type: HtmlFrameEnvelope['type'], payload: Record<string, unknown>, requestId?: string) =>
+    parent.postMessage({ version: 1, sessionToken: config.token, generation: config.generation, type, payload, ...(requestId ? { requestId } : {}) }, '*');
+  const clamp = (n: number) => Math.max(0, Math.min(1, n));
+  const anchors = [...document.querySelectorAll<HTMLElement>('[data-ff-anchor]')];
+  const byId = new Map(anchors.map(element => [element.dataset.ffAnchor!, element]));
+  const visible = (element: HTMLElement) => {
+    const style = getComputedStyle(element);
+    if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || ![...element.getClientRects()].some(rect => rect.width > 0 && rect.height > 0)) return false;
+    for (let ancestor: HTMLElement | null = element; ancestor; ancestor = ancestor.parentElement) {
+      const ancestorStyle = ancestor === element ? style : getComputedStyle(ancestor);
+      if (ancestorStyle.opacity === '0' || ancestorStyle.contentVisibility === 'hidden') return false;
+    }
+    return true;
+  };
+  let pointCache: Array<{ element: HTMLElement; top: number }> | undefined;
+  const points = () => pointCache ??= anchors.filter(visible).map(element => ({ element, top: Math.max(0, element.getBoundingClientRect().top + scrollY) }))
+    .sort((a, b) => a.top - b.top);
+  const maxScroll = () => Math.max(0, document.documentElement.scrollHeight - innerHeight);
+  let restoring: { anchorId: string | null; ratio: number; fallbackRatio: number } | undefined;
+  let started = false, scrollTimer: ReturnType<typeof setTimeout> | undefined, lastLink = -Infinity;
+  let lastLinkId: string | null = null;
+  let commandSince = 0, commandCount = 0;
+  function report(requestId?: string): void {
+    if (!started) return;
+    const list = points(); let current: typeof list[number] | undefined, index = -1; let headingId: string | null = null;
+    for (let i = 0; i < list.length; i++) if (list[i].top <= scrollY + 1) {
+      current = list[i]; index = i;
+      if (current.element.hasAttribute('data-ff-heading')) headingId = current.element.dataset.ffAnchor!;
+    }
+    const end = index >= 0 ? list.slice(index + 1).find(point => point.top > current!.top)?.top ?? document.documentElement.scrollHeight : 1;
+    post('POSITION', { anchorId: current?.element.dataset.ffAnchor ?? null,
+      ratio: current ? clamp((scrollY - current.top) / Math.max(1, end - current.top)) : 0,
+      fallbackRatio: maxScroll() ? clamp(scrollY / maxScroll()) : 0, headingId }, requestId);
+  }
+  function apply(anchor: { anchorId: string | null; ratio: number; fallbackRatio: number }): void {
+    const element = anchor.anchorId ? byId.get(anchor.anchorId) : undefined;
+    let y = anchor.fallbackRatio * maxScroll();
+    if (element && visible(element)) {
+      const list = points(), index = list.findIndex(point => point.element === element), top = list[index].top;
+      const end = list.slice(index + 1).find(point => point.top > top)?.top ?? document.documentElement.scrollHeight;
+      y = top + anchor.ratio * Math.max(1, end - top);
+    } else if (anchor.anchorId) post('DIAGNOSTIC', { code: 'ANCHOR_MISSING' });
+    scrollTo({ top: Math.min(maxScroll(), Math.max(0, y)), behavior: 'instant' });
+  }
+  const receive = (event: MessageEvent) => {
+    if (event.source !== parent || !validate(event.data, 'parent') || event.data.sessionToken !== config.token || event.data.generation !== config.generation) return;
+    const now = performance.now(); if (now - commandSince > 1000) { commandSince = now; commandCount = 0; }
+    if (++commandCount > 60 || !started) return;
+    const data = event.data;
+    if (data.type === 'NAVIGATE') {
+      restoring = data.payload as unknown as typeof restoring;
+      apply(restoring!);
+    }
+    report(data.requestId);
+  };
+  addEventListener('message', receive);
+  const interrupt = () => { restoring = undefined; };
+  for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(type, interrupt, { passive: true });
+  addEventListener('scroll', () => {
+    if (scrollTimer !== undefined) return;
+    scrollTimer = setTimeout(() => { scrollTimer = undefined; report(); }, 50);
+  }, { passive: true });
+  document.addEventListener('submit', event => event.preventDefault(), true);
+  const click = (event: MouseEvent) => {
+    const element = event.target instanceof Element ? event.target.closest('a') : null;
+    if (!element) return;
+    event.preventDefault();
+    if (event.type !== 'click' || !event.isTrusted || event.button !== 0 || !element.hasAttribute('data-ff-link')) return;
+    const now = performance.now(); if (now - lastLink < 250 && lastLinkId === element.getAttribute('data-ff-link')) return; lastLink = now; lastLinkId = element.getAttribute('data-ff-link');
+    post('LINK', { linkId: element.getAttribute('data-ff-link') });
+  };
+  document.addEventListener('click', click, true); document.addEventListener('auxclick', click, true);
+  const reflow = () => { pointCache = undefined; if (!started) return; if (restoring) apply(restoring); report(); };
+  const observer = new ResizeObserver(reflow); observer.observe(document.body);
+  addEventListener('pagehide', () => { started = false; observer.disconnect(); removeEventListener('message', receive); if (scrollTimer !== undefined) clearTimeout(scrollTimer); }, { once: true });
+  addEventListener('resize', reflow);
+  for (const image of document.images) {
+    image.addEventListener('load', reflow, { once: true });
+    image.addEventListener('error', () => { post('DIAGNOSTIC', { code: 'RESOURCE_DECODE_FAILED' }); reflow(); }, { once: true });
+  }
+  void document.fonts.ready.then(reflow);
+  // No animation-frame or visibility dependency: Host staging is hidden but laid out.
+  started = true;
+  const textWalker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let hasText = false;
+  while (textWalker.nextNode()) {
+    const node = textWalker.currentNode, element = node.parentElement;
+    if (element && !element.closest('style,script,title') && node.textContent?.trim() && visible(element)) { hasText = true; break; }
+  }
+  const empty = !hasText && ![...document.images].some(image => image.hasAttribute('src') && visible(image));
+  if (empty) {
+    for (const element of [document.documentElement, document.body]) {
+      element.hidden = false; element.style.setProperty('display', 'block', 'important'); element.style.setProperty('visibility', 'visible', 'important'); element.style.setProperty('opacity', '1', 'important');
+    }
+    const message = document.createElement('p'); message.textContent = '没有可见的静态正文，文档可能依赖 JavaScript 生成内容。';
+    message.setAttribute('role', 'status');
+    message.style.cssText = 'display:block!important;visibility:visible!important;color:#222!important;background:#fff!important;padding:24px!important;font:16px sans-serif!important';
+    document.body.append(message);
+  }
+  post('READY', { empty }); report();
+}

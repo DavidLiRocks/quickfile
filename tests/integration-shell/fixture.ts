@@ -1,0 +1,53 @@
+import '../../src/style.css';
+import {AppController} from '../../src/app/controller';
+import {RendererRegistry} from '../../src/app/renderer-registry';
+import {nativeDocumentSource} from '../../src/app/native-document-source';
+import {registerProductRenderers} from '../../src/app/product-renderers';
+import type {NativeClient,ReadLease} from '../../src/native/client';
+import {defaultLayout,type RegisteredDocument} from '../../src/domain/document';
+import {readerError,ReaderFailure} from '../../src/domain/errors';
+import type {SessionSnapshot} from '../../src/session/schema';
+import {pdfSample} from '../pdf/samples';
+import type {CommandIntent} from '../../src/app/command-router';
+const text=Array.from({length:80},(_,i)=>`## Section ${i}\n\nReading paragraph ${i}.\n`).join('\n');
+const docs:RegisteredDocument[]=[
+ {id:'md',fileRef:'ref-md',kind:'markdown',displayName:'readme.md',displayPath:'/fixtures/a/readme.md'},
+ {id:'html',fileRef:'ref-html',kind:'html',displayName:'static.html',displayPath:'/fixtures/static.html'},
+ {id:'pdf',fileRef:'ref-pdf',kind:'pdf',displayName:'book.pdf',displayPath:'/fixtures/book.pdf'},
+ {id:'other',fileRef:'ref-other',kind:'markdown',displayName:'readme.md',displayPath:'/fixtures/b/readme.md'}];
+const bodies=new Map<string,Uint8Array>([
+ ['md',new TextEncoder().encode('# Root\n\n### Child\n\n#### Grandchild\n\n[Next](static.html)\n\n[Outside](../outside.md)\n\n![missing](missing.png)\n\n![remote](https://invalid.example/image.png)\n\n```mermaid\nflowchart LR\nA[中文] --> B[Done]\n```\n\n'+text)],
+ ['other',new TextEncoder().encode('# Other\n\n'+text)],
+ ['html',new TextEncoder().encode('<!doctype html><html><body><h1>HTML Root</h1><a href="next.md">Next document</a>'+Array.from({length:50},(_,i)=>`<h2 id="h${i}">HTML Section ${i}</h2><p style="height:100px">Paragraph ${i}</p>`).join('')+'</body></html>')],
+ ['pdf',new Uint8Array(pdfSample({pages:8,outline:true}))]]);
+const leases=new Map<string,ReadLease>();const ended:string[]=[];const failed=new Set<string>();
+let saved:SessionSnapshot={schemaVersion:1,revision:0,documents:[],activeDocumentId:null,layout:defaultLayout()};
+let app!:AppController,commandHandler:(intent:CommandIntent)=>void=()=>{};let pickerCalls=0,gestures=0,saveFailure=false;const linkTargets=new Map<string,string>();const finished:Array<{id:string;exit:boolean}>=[];
+const client={
+ async beginRead(documentId:string,generation:number){if(failed.has(documentId))throw new ReaderFailure(readerError('FILE_NOT_FOUND','test'));
+ const doc=docs.find(d=>d.id===documentId)!;const lease={documentId,generation,kind:doc.kind,readToken:crypto.randomUUID(),sizeBytes:bodies.get(documentId)!.byteLength,modifiedMs:0,resourceRootLabel:'fixtures'};leases.set(lease.readToken,lease);return lease;},
+ async readRange(token:string,offset:number,length:number){const lease=leases.get(token)!;return bodies.get(lease.documentId)!.slice(offset,offset+length).buffer;},
+ async endRead(token:string){leases.delete(token);ended.push(token);},
+ async pickDocuments(){pickerCalls++;return {successes:[],failures:[]};},
+ async claimDrop(){return {successes:[],failures:[]};},async reselectDocument(){return docs[3];},async releaseDocument(){},
+ async restoreSession(){return {snapshot:saved,references:saved.documents.map(d=>({...docs.find(doc=>doc.id===d.id)!,fileRef:d.fileRef}))};},
+ async saveSession(snapshot:SessionSnapshot){if(saveFailure)throw new Error('disk');saved=structuredClone(snapshot);return {committedRevision:snapshot.revision};},
+ async resolveResource(){throw new ReaderFailure(readerError('RESOURCE_MISSING','resource'));}, async readResource(){return new ArrayBuffer(0);},
+ async finishClose(id:string,exit:boolean){finished.push({id,exit});},async setWindowSize(){},async registerLink(_readToken:string,reference:string){const linkId=crypto.randomUUID();linkTargets.set(linkId,reference);return {linkId,kind:'local' as const};},
+ async issueLinkGesture(){gestures++;return 'gesture';},async resolveDocumentLink(_readToken:string,linkId:string){if(linkTargets.get(linkId)?.startsWith('../'))throw new ReaderFailure(readerError('LINK_REJECTED','local-link'));return docs[1];},async openExternalLink(){},
+ async onDrop(){return ()=>{};},async onClose(){return ()=>{};},async onCommand(handler:typeof commandHandler){commandHandler=handler;return ()=>{};},
+} as unknown as NativeClient;
+const source=nativeDocumentSource(client,error=>app.shell.showError(error));
+function create(){const registry=new RendererRegistry();app=new AppController(document.querySelector('#app')!,client,registry,source);registerProductRenderers(registry,client,source,app.commands,context=>app.isInteractive(context.documentId,context.generation));return app;}
+create();
+await app.initialize();
+const testing={
+ app:()=>app,open:(ids:string[])=>app.acceptBatch({successes:ids.map((id,inputIndex)=>({inputIndex,document:docs.find(d=>d.id===id)!})),failures:[]}),
+ finished:()=>finished,snapshot:()=>app.getSnapshot(),saved:()=>saved,leases:()=>leases.size,ended:()=>ended.length,
+ fail:(id:string,on:boolean)=>on?failed.add(id):failed.delete(id),saveFailure:(on:boolean)=>{saveFailure=on;},
+ command:(command:CommandIntent['command'],operationId:string=crypto.randomUUID())=>commandHandler({command,operationId}),counts:()=>({pickerCalls,gestures}),
+ async restart(){await app.flush();await app.dispose();create();await app.initialize();},
+ update:(id:string,text:string)=>bodies.set(id,new TextEncoder().encode(text)),
+};
+Object.assign(window,{shellTest:testing});
+declare global{interface Window{shellTest:typeof testing}}

@@ -1,0 +1,80 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import type { RegisteredDocument, RegistrationBatch } from '../domain/document';
+import { readerError, ReaderFailure, type ReaderError } from '../domain/errors';
+import type { ResourceDescriptor } from '../resources/contracts';
+import type { SessionSnapshot } from '../session/schema';
+import type { RestoredReference } from '../session/snapshot';
+import type { CommandIntent } from '../app/command-router';
+export interface ReadLease {
+  readToken: string; documentId: string; generation: number;
+  kind: 'pdf' | 'markdown' | 'html'; sizeBytes: number; modifiedMs: number; resourceRootLabel: string;
+}
+export interface Sample { documentId: string; label: string }
+export interface RestoreResult {
+  readonly snapshot: SessionSnapshot;
+  readonly references: readonly RestoredReference[];
+  readonly warning?: ReaderError;
+}
+export type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
+
+function nativeFailure(cause: unknown, operationId: string): ReaderFailure {
+  if (cause instanceof ReaderFailure) return cause;
+  if (typeof cause === 'string' && /^[A-Z][A-Z_]+$/.test(cause)) {
+    return new ReaderFailure(readerError(cause, operationId, { retryable: true }));
+  }
+  if (cause && typeof cause === 'object' && 'code' in cause && 'scope' in cause) {
+    const error = cause as ReaderError;
+    if (typeof error.code === 'string' && typeof error.operationId === 'string'
+      && ['document', 'resource', 'diagram', 'session'].includes(error.scope)) {
+      return new ReaderFailure(readerError(error.code, error.operationId, { scope: error.scope, retryable: !!error.retryable }));
+    }
+  }
+  return new ReaderFailure(readerError('NATIVE_FAILED', operationId, { retryable: true }));
+}
+
+export function createNativeClient(call: Invoke = invoke) {
+  async function command<T>(name: string, args?: Record<string, unknown>): Promise<T> {
+    try { return await call<T>(name, args); } catch (cause) { throw nativeFailure(cause, name); }
+  }
+  async function binary(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<ArrayBuffer> {
+    signal?.throwIfAborted();
+    const bytes = await command<ArrayBuffer>(name, args);
+    signal?.throwIfAborted();
+    if (!(bytes instanceof ArrayBuffer)) throw new Error('IPC_BINARY_REQUIRED');
+    return bytes;
+  }
+  return {
+  samples: () => command<Sample[]>('preflight_samples'),
+  beginRead: (documentId: string, generation: number) => command<ReadLease>('begin_document_read', { documentId, generation }),
+  async readRange(readToken: string, offset: number, length: number, signal?: AbortSignal): Promise<ArrayBuffer> {
+    return binary('read_document_bytes', { readToken, offset, length }, signal);
+  },
+  endRead: (readToken: string) => command<void>('end_document_read', { readToken }),
+  pickDocuments: () => command<RegistrationBatch>('pick_documents'),
+  claimDrop: (batchToken: string) => command<RegistrationBatch>('claim_drop_batch', { batchToken }),
+  reselectDocument: (documentId: string) => command<RegisteredDocument | null>('reselect_document', { documentId }),
+  /** Missing ownership clears a missing placeholder only; live registrations require their UUID. */
+  releaseDocument: (documentId: string, registrationId?: string) => command<void>('release_document', { documentId, registrationId }),
+  restoreSession: () => command<RestoreResult>('restore_session'),
+  saveSession: (snapshot: SessionSnapshot) => command<{ committedRevision: number }>('save_session', { revision: snapshot.revision, snapshot }),
+  resolveResource: (readToken: string, relativeUrl: string, baseResourceId: string | null = null) =>
+    command<ResourceDescriptor>('resolve_resource', { readToken, relativeUrl, baseResourceId }),
+  readResource: (resourceToken: string, offset: number, length: number, signal?: AbortSignal) =>
+    binary('read_resource_bytes', { resourceToken, offset, length }, signal),
+  finishClose: (requestId: string, exit: boolean) => command<void>('finish_close', { requestId, exit }),
+  setWindowSize: (width: number, height: number) => command<void>('restore_window_size', { width, height }),
+  registerLink: (readToken: string, reference: string) => command<{ linkId: string; kind: 'local' | 'external' }>('register_link', { readToken, reference }),
+  issueLinkGesture: (readToken: string, linkId: string) => command<string>('issue_link_gesture', { readToken, linkId }),
+  resolveDocumentLink: (readToken: string, linkId: string, gestureId: string) =>
+    command<RegisteredDocument>('resolve_document_link', { readToken, linkId, gestureId }),
+  openExternalLink: (readToken: string, linkId: string, gestureId: string) =>
+    command<void>('open_external_link', { readToken, linkId, gestureId }),
+  onDrop: (handler: (token: string) => void) => listen<string>('fast-file:drop-batch', event => handler(event.payload)),
+  onClose: (handler: (requestId: string) => void) => listen<string>('fast-file:close-requested', event => handler(event.payload)),
+  onCommand: (handler: (intent: CommandIntent) => void) => listen<CommandIntent>('fast-file:command', event => handler(event.payload)),
+  };
+}
+export type NativeClient = ReturnType<typeof createNativeClient>;
+export const nativeClient = createNativeClient();
+export function isNative(): boolean { return '__TAURI_INTERNALS__' in window; }

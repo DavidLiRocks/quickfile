@@ -1,0 +1,172 @@
+import DOMPurify from 'dompurify';
+import type { RendererAdapter, AuthorizedDocument, RenderContext } from '../contracts';
+import { defaultViewState } from '../../domain/document';
+import { normalizeError, ReaderFailure, readerError } from '../../domain/errors';
+import { assertDocumentSize, LIMITS } from '../../domain/limits';
+import type { OutlineItem, OutlineTarget } from '../../domain/outline';
+import { abortHtml, type HtmlDocument, type HtmlParseService } from './model';
+import type { HtmlAdapterOptions, HtmlLinkLease } from './services';
+import { createHtmlWorkerParser } from './worker-client';
+import { acceptHtmlMessage, HtmlMessageRateLimit, normalizeHtmlAnchor, type HtmlFrameEnvelope } from './product-protocol';
+
+function abortable<T>(task: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) { task.catch(() => {}); reject(abortHtml()); return; }
+    const abort = () => reject(abortHtml()); signal.addEventListener('abort', abort, { once: true });
+    task.then(value => { signal.removeEventListener('abort', abort); signal.aborted ? reject(abortHtml()) : resolve(value); },
+      cause => { signal.removeEventListener('abort', abort); reject(cause); });
+  });
+}
+export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAdapter {
+  const controller = new AbortController(); const signal = controller.signal;
+  let disposed = false, context: RenderContext | undefined, parsed: HtmlDocument | undefined, parser: HtmlParseService | undefined;
+  let frame: HTMLIFrameElement | undefined, onMessage: ((event: MessageEvent) => void) | undefined;
+  let detachAbort: (() => void) | undefined, prepared = false, mounted = false, replaying = false;
+  let state = defaultViewState('html'), currentHeading: string | null = null;
+  let disposal: Promise<void> | undefined, cancelMount: ((cause: unknown) => void) | undefined;
+  const token = crypto.randomUUID(), nonce = crypto.randomUUID(), rate = new HtmlMessageRateLimit();
+  const commands = new Map<string, HtmlLinkLease>(); const linkTasks = new Set<Promise<unknown>>();
+  const pending = new Map<string, { resolve(): void; reject(cause: unknown): void; timer: ReturnType<typeof setTimeout> }>();
+  let requestId = 0;
+  function check(): void { if (disposed) throw abortHtml(); signal.throwIfAborted(); }
+  function diagnose(code: string, reference: string | null = null, resource = false): void {
+    if (disposed || signal.aborted || !context) return;
+    context.publish({ type: 'diagnostic', error: readerError(code, 'html-reader', { scope: resource || code.startsWith('RESOURCE') || code.startsWith('CSS') ? 'resource' : 'document', retryable: code.includes('TIMEOUT'), ...(reference ? { detail: { resourceLabel: /^data:/i.test(reference) ? '嵌入资源' : reference.slice(0, 1024) } } : {}) }) });
+  }
+  function release(lease: HtmlLinkLease): Promise<void> { return Promise.resolve().then(() => lease.dispose()).catch(() => {}); }
+  function send(type: 'NAVIGATE' | 'MEASURE', payload: Record<string, unknown>): Promise<void> {
+    check();
+    if (!mounted || !frame?.contentWindow || !context) return Promise.reject(new Error('HTML_NOT_MOUNTED'));
+    const id = `ff-r-${++requestId}`;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { pending.delete(id); reject(new ReaderFailure(readerError('HTML_BRIDGE_TIMEOUT', 'html-position', { retryable: true }))); }, options.bridgeTimeoutMs ?? 8000);
+      pending.set(id, { resolve, reject, timer });
+      frame!.contentWindow!.postMessage({ version: 1, sessionToken: token, generation: context!.generation, requestId: id, type, payload }, '*');
+    });
+  }
+  function acceptPosition(data: HtmlFrameEnvelope): void {
+    const p = data.payload;
+    if (p.anchorId !== null && !parsed!.anchors.includes(p.anchorId as string)) return;
+    if (p.headingId !== null && !parsed!.anchors.includes(p.headingId as string)) return;
+    if (data.requestId && !pending.has(data.requestId)) return;
+    state = Object.freeze({ kind: 'html', anchor: normalizeHtmlAnchor({ id: p.anchorId as string | null, ratio: p.ratio as number, fallbackRatio: p.fallbackRatio as number }) });
+    if (p.headingId !== currentHeading) { currentHeading = p.headingId as string | null; options.onCurrentHeading?.(currentHeading); }
+    context!.publish({ type: 'view', viewState: state });
+    if (data.requestId) { const job = pending.get(data.requestId)!; pending.delete(data.requestId); clearTimeout(job.timer); job.resolve(); }
+  }
+  async function activate(id: string): Promise<void> {
+    const link = parsed!.links.find(candidate => candidate.id === id); if (!link) return;
+    if (link.anchorId) { await send('NAVIGATE', { anchorId: link.anchorId, ratio: 0, fallbackRatio: 0 }); return; }
+    if (link.missing) { diagnose('ANCHOR_MISSING'); return; }
+    const command = commands.get(id);
+    if (command && options.links) await options.links.activate(command.commandId, signal);
+    else diagnose('LINK_UNAVAILABLE');
+  }
+  function buildDocument(): string {
+    // The original HTML has already been parsed, stripped and URL-rewritten in a worker.
+    // This second independent pass sees only inert structure and validated passive data.
+    const safe = DOMPurify.sanitize(parsed!.html, {
+      WHOLE_DOCUMENT: true, ADD_TAGS: ['style'], ADD_ATTR: ['disabled', 'tabindex'],
+      FORBID_TAGS: ['script', 'base', 'meta', 'iframe', 'frame', 'object', 'embed', 'form', 'svg', 'math'],
+      FORBID_ATTR: ['srcset', 'action', 'formaction', 'target', 'download', 'ping', 'nonce', 'srcdoc'],
+      ALLOW_DATA_ATTR: true,
+    });
+    const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'`;
+    const policy = `<meta http-equiv="Content-Security-Policy" content="${csp}"><meta charset="utf-8"><style>html{scroll-behavior:auto}body{margin:24px;background:white;color:#222}img{max-width:100%}[data-ff-missing-image]{min-width:32px;min-height:24px}</style>`;
+    const runner = new URL('/runtime/html-product-bridge.js', location.href).href;
+    const script = `<script nonce="${nonce}" src="${runner}" data-ff-token="${token}" data-ff-generation="${context!.generation}"></script>`;
+    return '<!doctype html>' + safe.replace(/<head[^>]*>/i, match => match + policy).replace(/<\/body>/i, script + '</body>');
+  }
+  const adapter: RendererAdapter = {
+    async prepare(input: AuthorizedDocument, run: RenderContext) {
+      check(); if (context) throw new Error('HTML_ALREADY_PREPARED'); context = run;
+      const onAbort = () => { void adapter.dispose(); }; run.signal.addEventListener('abort', onAbort, { once: true });
+      detachAbort = () => run.signal.removeEventListener('abort', onAbort);
+      if (run.signal.aborted) { await adapter.dispose(); throw abortHtml(); }
+      if (input.kind !== 'html' || input.documentId !== run.documentId) throw new ReaderFailure(readerError('FORMAT_INVALID', 'html-prepare'));
+      assertDocumentSize('html', input.sizeBytes, 'html-prepare');
+      try {
+        const bytes = new Uint8Array(input.sizeBytes);
+        for (let offset = 0; offset < bytes.length; offset += LIMITS.readRangeBytes) {
+          check(); const length = Math.min(LIMITS.readRangeBytes, bytes.length - offset);
+          const part = await abortable(input.readRange(offset, length, signal), signal); check();
+          if (part.byteLength !== length) throw new ReaderFailure(readerError('FILE_CHANGED', 'html-read'));
+          bytes.set(new Uint8Array(part), offset);
+        }
+        parser = (options.createParser ?? createHtmlWorkerParser)(async (reference, base, readSignal) => {
+          check(); if (!options.resources) throw new Error('RESOURCE_UNAVAILABLE');
+          const result = await options.resources.read(input, reference, base, readSignal); check(); return result;
+        });
+        parsed = await abortable(parser.parse(bytes.buffer, signal), signal); check(); parser.dispose(); parser = undefined;
+        // Registration never opens a link. Frames receive only ff-l-* IDs.
+        if (options.links) for (const link of parsed.links) if (link.reference) {
+          const task = options.links.register(input, link.reference, signal).then(async lease => {
+            if (disposed || signal.aborted) await release(lease); else commands.set(link.id, lease);
+          }).catch(cause => { if (!signal.aborted) diagnose(normalizeError(cause, 'html-link').code, link.reference); });
+          linkTasks.add(task); void task.finally(() => linkTasks.delete(task));
+          await abortable(task, signal); check();
+        }
+        const details = parsed.resourceDiagnostics ?? [];
+        for (const diagnostic of details) {
+          options.onResourceDiagnostic?.(diagnostic);
+          diagnose(diagnostic.code, diagnostic.reference, true);
+        }
+        for (const code of parsed.diagnostics) if (!details.some(diagnostic => diagnostic.code === code)) diagnose(code);
+        prepared = true; run.publish({ type: 'outline', outline: parsed.outline });
+      } catch (cause) { await adapter.dispose(); throw cause; }
+    },
+    async mount(container) {
+      check(); if (!prepared || frame) throw new Error('HTML_NOT_PREPARED');
+      const srcdoc = buildDocument(); check();
+      const current = document.createElement('iframe'); frame = current;
+      current.title = 'HTML 静态文档'; current.className = 'html-reader'; current.sandbox.add('allow-scripts');
+      current.referrerPolicy = 'no-referrer'; current.style.cssText = 'display:block;border:0;width:100%;height:100%;min-height:120px;background:white';
+      current.srcdoc = srcdoc;
+      try {
+        await new Promise<void>((resolve, reject) => {
+          let settled = false;
+          const finish = (cause?: unknown) => { if (settled) return; settled = true; clearTimeout(timer); cancelMount = undefined; cause ? reject(cause) : resolve(); };
+          cancelMount = cause => finish(cause);
+          const timer = setTimeout(() => finish(new ReaderFailure(readerError('HTML_BRIDGE_TIMEOUT', 'html-mount', { retryable: true }))), options.bridgeTimeoutMs ?? 8000);
+          onMessage = event => {
+            if (disposed || signal.aborted || !acceptHtmlMessage(event, current.contentWindow, token, context!.generation) || !rate.accept(event.data.type)) return;
+            const data = event.data;
+            if (data.type === 'READY' && !mounted) { mounted = true; if (data.payload.empty) { diagnose('HTML_EMPTY'); context!.publish({ type: 'empty' }); } finish(); }
+            else if (data.type === 'READY' && mounted && !replaying) {
+              // Reparenting a staged surface can recreate its browsing context. Replay the cached position.
+              const anchor = state.anchor; replaying = true;
+              void send('NAVIGATE', { anchorId: anchor.id, ratio: anchor.ratio, fallbackRatio: anchor.fallbackRatio })
+                .catch(cause => { if (!signal.aborted) diagnose(normalizeError(cause, 'html-replay').code); }).finally(() => { replaying = false; });
+            }
+            else if (data.type === 'POSITION' && mounted && (!replaying || data.requestId)) acceptPosition(data);
+            else if (data.type === 'DIAGNOSTIC') diagnose(data.payload.code as string);
+            else if (data.type === 'LINK' && mounted) void activate(data.payload.linkId as string).catch(cause => { if (!signal.aborted) diagnose(normalizeError(cause, 'html-link').code); });
+          };
+          addEventListener('message', onMessage); container.append(current);
+        });
+        check();
+      } catch (cause) { await adapter.dispose(); throw cause; }
+    },
+    async restore(saved) {
+      check(); if (saved.kind !== 'html') throw new Error('HTML_VIEW_KIND');
+      const anchor = normalizeHtmlAnchor(saved.anchor);
+      await send('NAVIGATE', { anchorId: anchor.id, ratio: anchor.ratio, fallbackRatio: anchor.fallbackRatio });
+    },
+    capture() { return Object.freeze({ kind: 'html', anchor: Object.freeze({ ...state.anchor }) }); },
+    getOutline(): readonly OutlineItem[] { return parsed?.outline ?? []; },
+    async navigate(target: OutlineTarget) {
+      check(); if (target.kind !== 'html' || !parsed?.anchors.includes(target.anchorId)) { diagnose('ANCHOR_MISSING'); return; }
+      await send('NAVIGATE', { anchorId: target.anchorId, ratio: 0, fallbackRatio: state.anchor.fallbackRatio });
+    },
+    dispose() {
+      if (disposal) return disposal;
+      disposed = true; controller.abort(); detachAbort?.(); parser?.dispose(); parser = undefined;
+      cancelMount?.(abortHtml()); if (onMessage) removeEventListener('message', onMessage); onMessage = undefined;
+      for (const job of pending.values()) { clearTimeout(job.timer); job.reject(abortHtml()); } pending.clear();
+      frame?.remove(); frame = undefined; mounted = false; parsed = undefined;
+      const leases = [...commands.values()]; commands.clear();
+      disposal = Promise.all(leases.map(release)).then(() => {}); return disposal;
+    },
+  };
+  return adapter;
+}

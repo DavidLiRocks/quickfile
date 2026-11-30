@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest';
+import { parseHtmlBytes } from '../../src/renderers/html/parser';
+import { sanitizeSvg, decodePassiveData, validateFont, HtmlResources } from '../../src/renderers/html/resources';
+import { rewriteCss } from '../../src/renderers/html/css';
+import type { HtmlResourceBytes, ResourceLoader } from '../../src/renderers/html/model';
+const bytes = (text: string) => new TextEncoder().encode(text).buffer;
+const signal = () => new AbortController().signal;
+const noLoad: ResourceLoader = async () => { throw new Error('RESOURCE_MISSING'); };
+const parse = (text: string, load = noLoad) => parseHtmlBytes(bytes(text), load, signal());
+const resource = (id: string, text: string): HtmlResourceBytes => ({ resourceId: id, mime: 'text/css', role: 'style', bytes: bytes(text), sizeBytes: bytes(text).byteLength });
+
+describe('non-executing HTML policy', () => {
+  it('strips active elements, navigation, arbitrary data attributes and URL loading surfaces', async () => {
+    const result = await parse(`<head><base href="https://bad.invalid"><meta http-equiv="refresh" content="0;url=https://bad.invalid"><meta http-equiv="Content-Security-Policy" content="default-src *"></head>
+      <body onload="evil()"><script>evil()</script><iframe src="https://bad.invalid"></iframe><object data="a"></object><embed src="a"><form action="a"><button formaction="b">OK</button></form>
+      <div data-ff-anchor="spoof" nonce="known" background="https://bad.invalid" style="color:red;background:url(https://bad.invalid/a)">正文</div>
+      <img srcset="a 1x,b 2x" src="https://bad.invalid/image" onerror="evil()"><a href="javascript:evil()" ping="https://bad.invalid">link</a>`);
+    expect(result.html).not.toMatch(/<script|onload|onerror|<meta|<base|<iframe|<object|<embed|action=|formaction|srcset|background=|ping=|nonce=|spoof|javascript:|https:/);
+    expect(result.html).toContain('disabled'); expect(result.html).toContain('color:red'); expect(result.html).toContain('正文');
+    expect(result.diagnostics).toContain('RESOURCE_REMOTE');
+  });
+  it('keeps author IDs, builds skipped-level trees and maps duplicate fragments to the first unique internal anchor', async () => {
+    const result = await parse('<h1 id="same">A</h1><h3 id="same">A</h3><h2>B</h2><h6>C</h6><a href="#same">go</a><a href="#absent">missing</a>');
+    expect(result.outline).toHaveLength(1); expect(result.outline[0].children.map(i => i.level)).toEqual([3, 2]);
+    expect(result.outline[0].children[1].children[0].level).toBe(6);
+    expect(new Set(result.anchors).size).toBe(result.anchors.length);
+    expect(result.html.match(/id="same"/g)).toHaveLength(2);
+    expect(result.links.find(l => l.id === 'ff-l-1')?.anchorId).toBe(result.outline[0].id);
+    expect(result.links.find(l => l.id === 'ff-l-2')?.missing).toBe(true);
+  });
+  it('keeps no-heading block anchors and does not render Mermaid code', async () => {
+    const result = await parse('<p>普通正文</p><pre class="mermaid">graph TD; A-->B</pre>');
+    expect(result.outline).toEqual([]); expect(result.anchors.length).toBe(2); expect(result.html).toContain('graph TD; A--&gt;B');
+  });
+  it('rejects invalid UTF8, line/node/depth/file limits before presentation', async () => {
+    await expect(parseHtmlBytes(new Uint8Array([0xff]).buffer, noLoad, signal())).rejects.toThrow('INVALID_UTF8');
+    await expect(parse('\n'.repeat(50_000))).rejects.toThrow('LINE_LIMIT');
+    await expect(parse('<br>'.repeat(50_000))).rejects.toThrow('NODE_LIMIT');
+    await expect(parse('<div>'.repeat(260))).rejects.toThrow('HTML_DEPTH');
+    await expect(parseHtmlBytes(new ArrayBuffer(5 * 1024 * 1024 + 1), noLoad, signal())).rejects.toThrow('FILE_TOO_LARGE');
+  });
+  it('retains literal closing-style text safely after serialization', async () => {
+    const result = await parse('<style>p::before{content:"\\3c /style>"}</style><p>text</p>');
+    expect(result.html).not.toContain('content:"</style>');
+  });
+});
+
+describe('structured CSS dependency graph', () => {
+  it('resolves every relative dependency against its actual stylesheet resourceId and removes cycles', async () => {
+    const seen: Array<[string, string | null]> = [];
+    const result = await parse('<link rel="stylesheet" href="styles/root.css"><p>body</p>', async (ref, base) => {
+      seen.push([ref, base]);
+      if (ref === 'styles/root.css') return resource('root', '@import "sub/child.css" screen; p{color:red}');
+      if (ref === 'sub/child.css' && base === 'root') return resource('child', '@import "../root.css";p{background:url(../../picture.png)}');
+      if (ref === '../root.css' && base === 'child') return resource('root', '@import "sub/child.css" screen; p{color:red}');
+      throw new Error('RESOURCE_MISSING');
+    });
+    expect(seen).toContainEqual(['../../picture.png', 'child']);
+    expect(result.diagnostics).toContain('CSS_IMPORT_CYCLE');
+    expect(result.html).toContain('@media screen'); expect(result.html).toContain('color:red'); expect(result.html).not.toContain('@import');
+  });
+  it('caps imports at depth 8 and rejects unknown syntax and string-based image functions', async () => {
+    let loads = 0;
+    const result = await parse('<style>@import "a.css";p{background:image-set("https://bad.invalid/a" 1x);color:blue} @namespace svg url(https://bad.invalid/n);</style>', async () => {
+      loads++; return resource(`r${loads}`, '@import "next.css";');
+    });
+    expect(loads).toBe(8); expect(result.diagnostics).toContain('CSS_IMPORT_DEPTH');
+    expect(result.html).not.toContain('https:'); expect(result.html).toContain('color:blue');
+  });
+  it('rewrites escaped URL syntax and never calls the service for remote/data-invalid candidates', async () => {
+    let called = 0; const r = new HtmlResources(async () => { called++; throw new Error('RESOURCE_MISSING'); }, signal(), 1);
+    const result = await rewriteCss('p{background:u\\72l("https://bad.invalid/x");color:green}', r);
+    expect(result).not.toContain('https:'); expect(called).toBe(0);
+    expect([...r.resourceDiagnostics.values()]).toContainEqual(expect.objectContaining({ code: 'RESOURCE_REMOTE', reference: 'https://bad.invalid/x' }));
+  });
+});
+
+describe('passive byte and decoded-node policy', () => {
+  it('requires matching image/font MIME and signatures, not only a data prefix', () => {
+    expect(() => decodePassiveData('data:image/png;base64,PHNjcmlwdD4=')).toThrow();
+    expect(() => decodePassiveData('data:font/ttf;base64,PHNjcmlwdD4=')).not.toThrow(); // Header is checked separately before use.
+    expect(() => validateFont('font/ttf', new Uint8Array([60, 115, 99, 114, 105, 112, 116, 62]))).toThrow('RESOURCE_TYPE');
+    expect(() => decodePassiveData('data:text/html;base64,PHNjcmlwdD4=')).toThrow('RESOURCE_TYPE');
+  });
+  it('sanitizes SVG before decoding and accounts removed input nodes and repeated instances', async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>x</script><foreignObject>x</foreignObject><image href="https://bad.invalid"/><use href="#loop"/><rect onload="x" style="fill:url(https://bad.invalid)" width="20" height="20"/></svg>';
+    const safe = sanitizeSvg(new Uint8Array(bytes(svg))); const text = new TextDecoder().decode(safe.bytes);
+    expect(text).toContain('<rect'); expect(text).not.toMatch(/script|foreignObject|<image|<use|https:|onload|style=/);
+    const r = new HtmlResources(noLoad, signal(), 49_999);
+    expect(await r.passive(`data:image/svg+xml,${encodeURIComponent(svg)}`, null)).toBe('');
+    expect(r.diagnostics.has('RESOURCE_BUDGET')).toBe(true);
+  });
+  it('applies 20MiB per item and 100MiB unique document budgets', async () => {
+    const size = 20 * 1024 * 1024; let sequence = 0;
+    const r = new HtmlResources(async ref => { sequence++; return { resourceId: ref, mime: 'text/css', role: 'style', bytes: new ArrayBuffer(size), sizeBytes: size }; }, signal(), 0);
+    for (let i = 0; i < 5; i++) await r.get(`${i}.css`, null);
+    await r.get('0.css', null); expect(sequence).toBe(5);
+    await expect(r.get('six.css', null)).rejects.toThrow('RESOURCE_BUDGET');
+  });
+});
+
+describe('fallback expansion boundaries', () => {
+  it('bounds repeated data srcdoc expansion and recursive CSS work separately from unique native bytes', async () => {
+    const r = new HtmlResources(noLoad, signal(), 0);
+    r.reserveInline(Math.ceil(100 * 1024 * 1024 * 4 / 3));
+    expect(() => r.reserveInline(8192)).toThrow('RESOURCE_INLINE_BUDGET');
+    r.reserveCss(100 * 1024 * 1024);
+    expect(() => r.reserveCss(1)).toThrow('CSS_EXPANSION_BUDGET');
+  });
+  it('counts hostile SVG subtrees even when the subtree will be removed', () => {
+    const source = `<svg xmlns="http://www.w3.org/2000/svg"><foreignObject>${'<span>x</span>'.repeat(25_000)}</foreignObject></svg>`;
+    expect(() => sanitizeSvg(new TextEncoder().encode(source))).toThrow('RESOURCE_BUDGET');
+  });
+  it('shares canonical bytes across resource aliases without double counting unique budgets', async () => {
+    const r = new HtmlResources(async () => resource('canonical', 'p{color:red}'), signal(), 0);
+    const first = await r.get('a.css', null), alias = await r.get('sub/../a.css', null);
+    expect(alias).toBe(first); expect(r.bytes).toBe(first.sizeBytes);
+  });
+});
+
+describe('review regressions: media and concrete resource diagnostics', () => {
+  it('preserves validated media on both inline and rewritten external stylesheets', async () => {
+    for (const media of ['print', 'screen', 'screen and (min-width:600px)']) {
+      const inline = await parse(`<style media="${media}">p{display:none}</style><p>body</p>`);
+      const external = await parse(`<link rel="stylesheet" href="print.css" media="${media}"><p>body</p>`, async () => resource('print', 'p{display:none}'));
+      for (const parsed of [inline, external]) expect(parsed.html).toContain(`<style media="${media}">p{display:none}</style>`);
+    }
+  });
+  it('keeps an invalid media condition disabled instead of applying its stylesheet unconditionally', async () => {
+    const result = await parse('<style media="print; body{display:none}">p{display:none}</style><p>body</p>');
+    expect(result.html).toContain('<style media="not all">');
+    expect(result.resourceDiagnostics).toContainEqual(expect.objectContaining({ code: 'CSS_MEDIA_INVALID', reason: expect.stringContaining('已禁用') }));
+  });
+  it('retains each filtered remote reference with an explicit reason instead of collapsing identical codes', async () => {
+    const result = await parse('<style>@import "https://filtered.invalid/theme.css";p{background:url(https://filtered.invalid/background.png)}</style><img src="https://filtered.invalid/a.png"><img src="https://filtered.invalid/b.png">');
+    for (const name of ['theme.css', 'background.png', 'a.png', 'b.png']) expect(result.resourceDiagnostics).toContainEqual({
+      code: 'RESOURCE_REMOTE', reference: `https://filtered.invalid/${name}`, baseResourceId: null, reason: '远程资源不会自动联网加载',
+    });
+  });
+  it('retains CSS-relative failures with their origin resource ID and redacts inline data bodies', async () => {
+    const result = await parse('<link rel="stylesheet" href="styles/font.css"><img src="data:image/png;base64,PHNjcmlwdD4=">', async ref => {
+      if (ref === 'styles/font.css') return resource('origin-css-id', '@font-face{font-family:fixture;src:url(../missing.woff2)}');
+      throw new Error('RESOURCE_MISSING');
+    });
+    expect(result.resourceDiagnostics).toContainEqual({ code: 'RESOURCE_MISSING', reference: '../missing.woff2', baseResourceId: 'origin-css-id', reason: '找不到本地资源' });
+    expect(result.resourceDiagnostics).toContainEqual(expect.objectContaining({ reference: '嵌入资源' }));
+    expect(JSON.stringify(result.resourceDiagnostics)).not.toContain('PHNjcmlwdD4=');
+  });
+});

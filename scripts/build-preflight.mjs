@@ -1,0 +1,8 @@
+import { spawn } from 'node:child_process';
+
+const child = spawn('npm', ['run', 'build'], {
+  stdio: 'inherit',
+  env: { ...process.env, FAST_FILE_PREFLIGHT: '1' },
+});
+child.on('error', error => { console.error(error); process.exitCode = 1; });
+child.on('exit', code => { process.exitCode = code ?? 1; });

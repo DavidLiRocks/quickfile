@@ -1,0 +1,9 @@
+{
+  "productName": "Fast File M1 Test",
+  "identifier": "dev.fast-file.m1-test",
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{ "label": "main", "title": "Fast File M1 Test", "url": "index.html", "width": 1180, "height": 800, "minWidth": 800, "minHeight": 560 }],
+    "security": { "capabilities": ["main", { "identifier": "m1-native-test", "webviews": ["main"], "permissions": ["wdio-webdriver:default", "allow-native-test-register", "allow-native-test-request-close"] }] }
+  }
+}

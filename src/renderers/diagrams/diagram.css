@@ -1,0 +1,24 @@
+.ff-diagram { box-sizing:border-box; min-width:0; min-height:180px; padding:8px; border:1px solid #8885; border-radius:6px; color:var(--reader-fg,#24292f); background:var(--reader-bg,#fff); overflow:hidden; }
+.ff-diagram [hidden],.ff-diagram-modal [hidden] { display:none!important; }
+.ff-diagram-toolbar,.ff-diagram-modal-controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.ff-diagram-label { flex:1 1 120px; font-size:12px; }
+.ff-diagram button,.ff-diagram-modal button { font:inherit; font-size:12px; padding:4px 8px; border:1px solid #8888; border-radius:4px; color:inherit; background:transparent; cursor:pointer; }
+.ff-diagram button:disabled,.ff-diagram button[aria-disabled="true"] { opacity:.5; cursor:default; }
+.ff-diagram-status { font-size:12px; padding:4px 0; overflow-wrap:anywhere; }
+.ff-diagram-surface { min-height:120px; overflow:auto; background:#fff; color:#202020; border-radius:3px; text-align:center; }
+.ff-diagram .ff-diagram-image { display:block; width:auto; max-width:100%; height:auto; margin:0 auto; }
+.ff-diagram pre.ff-diagram-source,.ff-diagram-modal pre.ff-diagram-source { text-align:left; padding:12px; margin:0; max-height:420px; overflow:auto; white-space:pre; overflow-wrap:normal; font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace; background:#8881; color:inherit; }
+.ff-diagram[data-diagram-state="ready"] { min-height:0; }
+.ff-diagram[data-theme="dark"],.ff-diagram-modal[data-theme="dark"] { color:var(--reader-fg,#d8dee7); background:var(--reader-bg,#171b21); }
+.ff-diagram :focus-visible,.ff-diagram-modal :focus-visible { outline:2px solid #477bca; outline-offset:2px; }
+.ff-diagram-modal { box-sizing:border-box; width:calc(100vw - 32px); height:calc(100vh - 32px); max-width:none; max-height:none; padding:12px; border:1px solid #8888; border-radius:8px; color:#24292f; background:#fff; overscroll-behavior:contain; }
+.ff-diagram-modal[open] { display:flex; flex-direction:column; gap:12px; }
+.ff-diagram-modal::backdrop { background:#0009; }
+.ff-diagram-modal-controls { flex:none; }
+.ff-diagram-modal-controls label { display:flex; align-items:center; gap:8px; }
+.ff-diagram-modal-controls output { min-width:4ch; }
+.ff-diagram-modal-viewport { min-height:0; min-width:0; flex:1; overflow:auto; background:#fff; color:#202020; padding:16px; }
+.ff-diagram-modal-viewport .ff-diagram-image { display:block; max-width:none; margin:0 auto; }
+.ff-diagram-modal pre.ff-diagram-source { max-height:none; min-height:100%; }
+.ff-diagram-measurement { position:fixed; left:-12000px; top:0; width:1800px; height:1200px; visibility:hidden; pointer-events:none; }
+.ff-diagram-measurement .measurement-frame { width:1800px; height:1200px; border:0; }

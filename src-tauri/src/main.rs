@@ -1,0 +1,552 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod broker;
+mod error;
+mod session;
+use broker::{Broker, ReadLeaseDto};
+use error::ReaderError;
+use serde::Serialize;
+use session::{RestoreResult, SessionSnapshot, SessionStore};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex,
+};
+use tauri::{Emitter, Manager};
+
+#[cfg(feature = "native-test")]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Sample {
+    document_id: String,
+    label: String,
+}
+
+#[cfg(feature = "native-test")]
+#[tauri::command]
+async fn preflight_samples(app: tauri::AppHandle) -> Result<Vec<Sample>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = app
+            .path()
+            .resource_dir()
+            .map_err(|_| "RESOURCE_MISSING")?
+            .join("samples");
+        ["binary.md", "range.pdf", "cjk.pdf"]
+            .iter()
+            .map(|name| {
+                Ok(Sample {
+                    document_id: app.state::<Broker>().register(&root.join(name))?,
+                    label: name.to_string(),
+                })
+            })
+            .collect()
+    })
+    .await
+    .map_err(|_| "INTERNAL".to_string())?
+}
+#[tauri::command]
+async fn begin_document_read(
+    app: tauri::AppHandle,
+    document_id: String,
+    generation: u64,
+) -> Result<ReadLeaseDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Broker>().begin(&document_id, generation)
+    })
+    .await
+    .map_err(|_| "INTERNAL".to_string())?
+}
+#[tauri::command]
+async fn read_document_bytes(
+    app: tauri::AppHandle,
+    read_token: String,
+    offset: u64,
+    length: u64,
+) -> Result<tauri::ipc::Response, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Broker>()
+            .read(&read_token, offset, length)
+            .map(tauri::ipc::Response::new)
+    })
+    .await
+    .map_err(|_| "INTERNAL".to_string())?
+}
+#[tauri::command]
+fn end_document_read(broker: tauri::State<Broker>, read_token: String) {
+    broker.end(&read_token);
+}
+
+fn failure(code: String, operation: &str) -> ReaderError {
+    ReaderError::new(
+        &code,
+        if operation.contains("session") {
+            "session"
+        } else {
+            "document"
+        },
+        operation,
+    )
+}
+
+#[tauri::command]
+async fn pick_documents(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<broker::RegistrationBatch, ReaderError> {
+    let picked = rfd::AsyncFileDialog::new()
+        .set_title("打开文档")
+        .add_filter("文档", &["pdf", "md", "markdown", "html", "htm"])
+        .set_parent(&window)
+        .pick_files()
+        .await
+        .unwrap_or_default();
+    let paths: Vec<_> = picked.iter().map(|file| file.path().to_owned()).collect();
+    tauri::async_runtime::spawn_blocking(move || app.state::<Broker>().register_batch(&paths))
+        .await
+        .map_err(|_| failure("INTERNAL".into(), "pick-documents"))
+}
+
+#[tauri::command]
+fn claim_drop_batch(
+    broker: tauri::State<Broker>,
+    batch_token: String,
+) -> Result<broker::RegistrationBatch, ReaderError> {
+    broker
+        .claim_drop(&batch_token)
+        .map_err(|code| failure(code, "claim-drop"))
+}
+
+#[tauri::command]
+async fn reselect_document(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    document_id: String,
+) -> Result<Option<broker::RegisteredDto>, ReaderError> {
+    if !app.state::<Broker>().contains(&document_id) {
+        return Err(failure("DOCUMENT_NOT_REGISTERED".into(), "reselect"));
+    }
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .set_title("重新选择文档")
+        .add_filter("文档", &["pdf", "md", "markdown", "html", "htm"])
+        .set_parent(&window)
+        .pick_file()
+        .await
+    else {
+        return Ok(None);
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Broker>().register_document(file.path())
+    })
+    .await
+    .map_err(|_| failure("INTERNAL".into(), "reselect"))?
+    .map(Some)
+    .map_err(|code| failure(code, "reselect"))
+}
+
+#[tauri::command]
+fn release_document(
+    broker: tauri::State<Broker>,
+    document_id: String,
+    registration_id: Option<String>,
+) {
+    broker.release_owned(&document_id, registration_id.as_deref());
+}
+
+#[tauri::command]
+async fn resolve_resource(
+    app: tauri::AppHandle,
+    read_token: String,
+    base_resource_id: Option<String>,
+    relative_url: String,
+) -> Result<broker::ResourceDescriptor, ReaderError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Broker>().resolve_resource(
+            &read_token,
+            base_resource_id.as_deref(),
+            &relative_url,
+        )
+    })
+    .await
+    .map_err(|_| failure("INTERNAL".into(), "resolve-resource"))?
+    .map_err(|code| ReaderError::new(&code, "resource", "resolve-resource"))
+}
+
+#[tauri::command]
+async fn read_resource_bytes(
+    app: tauri::AppHandle,
+    resource_token: String,
+    offset: u64,
+    length: u64,
+) -> Result<tauri::ipc::Response, ReaderError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Broker>()
+            .read_resource(&resource_token, offset, length)
+            .map(tauri::ipc::Response::new)
+    })
+    .await
+    .map_err(|_| failure("INTERNAL".into(), "read-resource"))?
+    .map_err(|code| ReaderError::new(&code, "resource", "read-resource"))
+}
+
+#[tauri::command]
+async fn restore_session(app: tauri::AppHandle) -> Result<RestoreResult, ReaderError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<SessionStore>().restore(&app.state::<Broker>())
+    })
+    .await
+    .map_err(|_| failure("INTERNAL".into(), "restore-session"))?
+    .map_err(|code| failure(code, "restore-session"))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SaveReply {
+    committed_revision: u64,
+}
+
+#[tauri::command]
+async fn save_session(
+    app: tauri::AppHandle,
+    revision: u64,
+    snapshot: SessionSnapshot,
+) -> Result<SaveReply, ReaderError> {
+    if revision != snapshot.revision {
+        return Err(failure("SESSION_REVISION".into(), "save-session"));
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<SessionStore>()
+            .save(&app.state::<Broker>(), snapshot)
+    })
+    .await
+    .map_err(|_| failure("INTERNAL".into(), "save-session"))?
+    .map(|committed_revision| SaveReply { committed_revision })
+    .map_err(|code| failure(code, "save-session"))
+}
+
+#[derive(Default)]
+struct CloseGate {
+    allowed: AtomicBool,
+    pending: Mutex<Option<String>>,
+}
+
+fn is_preflight(app: &tauri::AppHandle) -> bool {
+    app.get_webview_window("main")
+        .and_then(|window| window.url().ok())
+        .is_some_and(|url| url.path().ends_with("/preflight.html"))
+}
+fn request_close(app: &tauri::AppHandle) {
+    let state = app.state::<CloseGate>();
+    if let Ok(mut pending) = state.pending.lock() {
+        let id = pending.get_or_insert_with(|| uuid::Uuid::new_v4().to_string());
+        let _ = app.emit_to("main", "fast-file:close-requested", id.clone());
+    };
+}
+
+#[tauri::command]
+fn finish_close(app: tauri::AppHandle, request_id: String, exit: bool) -> Result<(), ReaderError> {
+    let state = app.state::<CloseGate>();
+    let mut pending = state
+        .pending
+        .lock()
+        .map_err(|_| failure("INTERNAL".into(), "finish-close"))?;
+    if pending.as_deref() != Some(&request_id) {
+        return Err(failure("TOKEN_EXPIRED".into(), "finish-close"));
+    }
+    *pending = None;
+    if exit {
+        state.allowed.store(true, Ordering::SeqCst);
+        drop(pending);
+        app.exit(0);
+    }
+    Ok(())
+}
+
+#[cfg(feature = "native-test")]
+#[tauri::command]
+async fn native_test_register(
+    app: tauri::AppHandle,
+    paths: Vec<std::path::PathBuf>,
+) -> Result<broker::RegistrationBatch, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let broker = app.state::<Broker>();
+        let batch = broker.register_batch(&paths);
+        let token = broker.queue_drop(batch.clone())?;
+        app.emit_to("main", "fast-file:drop-batch", token)
+            .map_err(|_| "INTERNAL")?;
+        Ok(batch)
+    })
+    .await
+    .map_err(|_| "INTERNAL".to_string())?
+}
+
+#[cfg(feature = "native-test")]
+#[tauri::command]
+fn native_test_request_close(app: tauri::AppHandle) {
+    request_close(&app);
+}
+
+#[cfg(feature = "native-test")]
+#[tauri::command]
+fn native_test_focus(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.show().map_err(|_| "WINDOW_FAILED".to_string())?;
+    window
+        .unminimize()
+        .map_err(|_| "WINDOW_FAILED".to_string())?;
+    window.set_focus().map_err(|_| "WINDOW_FAILED".to_string())
+}
+
+#[tauri::command]
+fn restore_window_size(
+    window: tauri::WebviewWindow,
+    width: f64,
+    height: f64,
+) -> Result<(), ReaderError> {
+    if !width.is_finite() || !height.is_finite() {
+        return Err(failure("SESSION_CORRUPT".into(), "restore-window"));
+    }
+    let monitor = window
+        .current_monitor()
+        .map_err(|_| failure("WINDOW_FAILED".into(), "restore-window"))?;
+    let (maximum_width, maximum_height) = monitor
+        .map(|monitor| {
+            (
+                monitor.work_area().size.width as f64 / monitor.scale_factor(),
+                monitor.work_area().size.height as f64 / monitor.scale_factor(),
+            )
+        })
+        .unwrap_or((width.max(800.0), height.max(560.0)));
+    window
+        .set_size(tauri::LogicalSize::new(
+            width.max(800.0).min(maximum_width),
+            height.max(560.0).min(maximum_height),
+        ))
+        .map_err(|_| failure("WINDOW_FAILED".into(), "restore-window"))
+}
+
+#[tauri::command]
+fn register_link(
+    broker: tauri::State<Broker>,
+    read_token: String,
+    reference: String,
+) -> Result<broker::LinkDescriptor, ReaderError> {
+    broker
+        .register_link(&read_token, &reference)
+        .map_err(|code| failure(code, "register-link"))
+}
+#[tauri::command]
+fn issue_link_gesture(
+    broker: tauri::State<Broker>,
+    read_token: String,
+    link_id: String,
+) -> Result<String, ReaderError> {
+    broker
+        .link_gesture(&read_token, &link_id)
+        .map_err(|code| failure(code, "link-gesture"))
+}
+#[tauri::command]
+async fn resolve_document_link(
+    app: tauri::AppHandle,
+    read_token: String,
+    link_id: String,
+    gesture_id: String,
+) -> Result<broker::RegisteredDto, ReaderError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Broker>()
+            .resolve_document_link(&read_token, &link_id, &gesture_id)
+    })
+    .await
+    .map_err(|_| failure("INTERNAL".into(), "document-link"))?
+    .map_err(|code| failure(code, "document-link"))
+}
+#[tauri::command]
+async fn open_external_link(
+    app: tauri::AppHandle,
+    read_token: String,
+    link_id: String,
+    gesture_id: String,
+) -> Result<(), ReaderError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let url = app
+            .state::<Broker>()
+            .external_link(&read_token, &link_id, &gesture_id)?;
+        #[cfg(target_os = "macos")]
+        {
+            let status = std::process::Command::new("/usr/bin/open")
+                .arg(url)
+                .status()
+                .map_err(|_| "EXTERNAL_OPEN_FAILED")?;
+            if status.success() {
+                Ok(())
+            } else {
+                Err("EXTERNAL_OPEN_FAILED".into())
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = url;
+            Err("EXTERNAL_UNSUPPORTED".into())
+        }
+    })
+    .await
+    .map_err(|_| failure("INTERNAL".into(), "external-link"))?
+    .map_err(|code| failure(code, "external-link"))
+}
+
+fn main() {
+    let builder = tauri::Builder::default()
+        .manage(CloseGate::default())
+        .setup(|app| {
+            let root = app.path().app_data_dir()?;
+            let salt = session::identity_salt(&root).map_err(std::io::Error::other)?;
+            app.manage(Broker::with_salt(salt));
+            app.manage(SessionStore::new(root));
+            use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+            let open = MenuItem::with_id(app, "open", "打开文件…", true, Some("CmdOrCtrl+O"))?;
+            let close = MenuItem::with_id(app, "close", "关闭文档", true, Some("CmdOrCtrl+W"))?;
+            let pin = MenuItem::with_id(
+                app,
+                "pin",
+                "固定 / 取消固定",
+                true,
+                Some("CmdOrCtrl+Shift+P"),
+            )?;
+            let application = Submenu::with_items(
+                app,
+                "Fast File",
+                true,
+                &[
+                    &PredefinedMenuItem::about(app, None, None)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::hide(app, None)?,
+                    &PredefinedMenuItem::hide_others(app, None)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::quit(app, None)?,
+                ],
+            )?;
+            let file = Submenu::with_items(app, "文件", true, &[&open, &close, &pin])?;
+            let edit = Submenu::with_items(
+                app,
+                "编辑",
+                true,
+                &[
+                    &PredefinedMenuItem::undo(app, None)?,
+                    &PredefinedMenuItem::redo(app, None)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::cut(app, None)?,
+                    &PredefinedMenuItem::copy(app, None)?,
+                    &PredefinedMenuItem::paste(app, None)?,
+                    &PredefinedMenuItem::select_all(app, None)?,
+                ],
+            )?;
+            let window = Submenu::with_items(
+                app,
+                "窗口",
+                true,
+                &[
+                    &PredefinedMenuItem::minimize(app, None)?,
+                    &PredefinedMenuItem::maximize(app, None)?,
+                    &PredefinedMenuItem::fullscreen(app, None)?,
+                ],
+            )?;
+            app.set_menu(Menu::with_items(
+                app,
+                &[&application, &file, &edit, &window],
+            )?)?;
+            Ok(())
+        })
+        .on_menu_event(|app, event| {
+            let command = event.id().as_ref();
+            if matches!(command, "open" | "close" | "pin") {
+                #[derive(Clone, Serialize)]
+                #[serde(rename_all = "camelCase")]
+                struct CommandIntent<'a> {
+                    command: &'a str,
+                    operation_id: String,
+                }
+                let _ = app.emit_to(
+                    "main",
+                    "fast-file:command",
+                    CommandIntent {
+                        command,
+                        operation_id: uuid::Uuid::new_v4().to_string(),
+                    },
+                );
+            }
+        })
+        .on_window_event(|window, event| match event {
+            tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+                let app = window.app_handle().clone();
+                let paths = paths.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    let broker = app.state::<Broker>();
+                    let batch = broker.register_batch(&paths);
+                    if let Ok(token) = broker.queue_drop(batch) {
+                        let _ = app.emit_to("main", "fast-file:drop-batch", token);
+                    }
+                });
+            }
+            tauri::WindowEvent::CloseRequested { api, .. }
+                if !is_preflight(window.app_handle())
+                    && !window.state::<CloseGate>().allowed.load(Ordering::SeqCst) =>
+            {
+                api.prevent_close();
+                request_close(window.app_handle());
+            }
+            _ => {}
+        });
+    #[cfg(feature = "native-test")]
+    let builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
+    #[cfg(feature = "native-test")]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        preflight_samples,
+        begin_document_read,
+        read_document_bytes,
+        end_document_read,
+        pick_documents,
+        claim_drop_batch,
+        reselect_document,
+        release_document,
+        resolve_resource,
+        read_resource_bytes,
+        restore_session,
+        save_session,
+        finish_close,
+        restore_window_size,
+        register_link,
+        issue_link_gesture,
+        resolve_document_link,
+        open_external_link,
+        native_test_register,
+        native_test_request_close,
+        native_test_focus
+    ]);
+    #[cfg(not(feature = "native-test"))]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        begin_document_read,
+        read_document_bytes,
+        end_document_read,
+        pick_documents,
+        claim_drop_batch,
+        reselect_document,
+        release_document,
+        resolve_resource,
+        read_resource_bytes,
+        restore_session,
+        save_session,
+        finish_close,
+        restore_window_size,
+        register_link,
+        issue_link_gesture,
+        resolve_document_link,
+        open_external_link
+    ]);
+    builder
+        .build(tauri::generate_context!())
+        .expect("Fast File application")
+        .run(|app, event| {
+            if let tauri::RunEvent::ExitRequested { api, .. } = event {
+                if !app.state::<CloseGate>().allowed.load(Ordering::SeqCst) && !is_preflight(app) {
+                    api.prevent_exit();
+                    request_close(app);
+                }
+            }
+        });
+}

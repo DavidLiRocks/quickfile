@@ -23,7 +23,7 @@ export interface DocumentState {
 
 type LoadStamp = Readonly<{ documentId: DocumentId; generation: number }>;
 export type DocumentAction =
-  | Readonly<{ type: 'REGISTER_BATCH'; batch: RegistrationBatch; at: number }>
+  | Readonly<{ type: 'REGISTER_BATCH'; batch: RegistrationBatch; at: number; activate?: boolean }>
   | Readonly<{ type: 'ACTIVATE'; documentId: DocumentId; at: number }>
   | Readonly<{ type: 'TOGGLE_PIN'; documentId: DocumentId; at: number }>
   | Readonly<{ type: 'CLOSE'; documentId: DocumentId; at: number }>
@@ -81,7 +81,7 @@ function activate(state: DocumentState, id: DocumentId, at: number): DocumentSta
   const order = nextOrder(state.activationOrder);
   const documents = state.documents.map(entry => {
     if (entry.id === id) return freezeEntry({ ...entry, lastActivatedAt: at, lastActivatedOrder: order,
-      status: 'loading', lastError: null, reloadError: null });
+      status: 'loading', lastError: entry.fileRef === null ? entry.lastError : null, reloadError: null });
     return entry.status === 'loading' || entry.status === 'ready'
       ? freezeEntry({ ...entry, status: 'idle', reloadError: null }) : entry;
   });
@@ -121,7 +121,8 @@ export function reduceDocumentState(state: DocumentState, action: DocumentAction
             fingerprint: item.document.fingerprint });
         }
       }
-      return activate(replace(state, { activationOrder }, documents), lastId, action.at);
+      const registered = replace(state, { activationOrder }, documents);
+      return action.activate === false ? registered : activate(registered, lastId, action.at);
     }
     case 'ACTIVATE': return activate(state, action.documentId, action.at);
     case 'TOGGLE_PIN': {
@@ -148,7 +149,7 @@ export function reduceDocumentState(state: DocumentState, action: DocumentAction
       const generation = nextOrder(state.generation);
       const mode = entry.status === 'ready' ? 'reload' : 'initial';
       const updated = updateEntry(state, entry.id, item => ({ ...item, status: mode === 'reload' ? 'ready' : 'loading',
-        lastError: null, reloadError: null }));
+        lastError: item.fileRef === null ? item.lastError : null, reloadError: null }));
       return replace(updated, { generation, pending: Object.freeze({ documentId: entry.id, generation, mode }) });
     }
     case 'LOAD_READY':

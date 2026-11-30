@@ -1,0 +1,3 @@
+`bug_jpx.pdf`: PDF.js upstream regression fixture, downloaded 2026-11-30 from https://raw.githubusercontent.com/mozilla/pdf.js/master/test/pdfs/bug_jpx.pdf (Mozilla PDF.js Apache-2.0 repository). The offline manifest records its hash. This 5,451-byte file forces JPX decoding; tests require a successful local `openjpeg.wasm` response and nonblank output. No external links or private documents are used.
+
+`range.pdf` and `cjk.pdf` are generated deterministically by `scripts/generate-fixtures.mjs`; they contain only application-owned test content. The generator does not write to native sources or native resource directories.

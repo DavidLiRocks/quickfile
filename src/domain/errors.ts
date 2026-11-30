@@ -4,7 +4,7 @@ export interface ReaderError {
   readonly messageKey: string;
   readonly retryable: boolean;
   readonly operationId: string;
-  readonly detail?: Readonly<{ limit?: number; actual?: number; resourceLabel?: string }>;
+  readonly detail?: Readonly<{ limit?: number; actual?: number; resourceLabel?: string; resourceReason?: string; resourceBase?: string }>;
 }
 
 export class ReaderFailure extends Error {

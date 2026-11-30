@@ -21,6 +21,7 @@ export interface RestoredReference {
   readonly displayName: string;
   readonly displayPath: string;
   readonly error?: ReaderError;
+  readonly registrationId?: string;
 }
 
 export function restoreDocumentState(snapshot: SessionSnapshot, references: readonly RestoredReference[]): DocumentState {
@@ -32,7 +33,7 @@ export function restoreDocumentState(snapshot: SessionSnapshot, references: read
     const fileRef = reference?.fileRef ?? null;
     const error = reference?.error ?? (fileRef === null
       ? readerError('FILE_NOT_FOUND', 'session-restore', { retryable: true }) : null);
-    return { ...doc, fileRef, displayName: reference?.displayName ?? doc.id,
+    return { ...doc, fileRef, registrationId: reference?.registrationId, displayName: reference?.displayName ?? doc.id,
       displayPath: reference?.displayPath ?? '', status: error ? 'error' : 'idle',
       lastError: error, reloadError: null, collapsedOutlineIds: immutableIds() };
   });

@@ -8,7 +8,7 @@ Rust 原生端只负责：文件入口、规范化身份、受限读取、会话
 
 ## 2. 命令契约
 
-命令采用 snake_case；TS 门面采用 camelCase，所有参数在 Rust 再次验证。下表是拟实现接口，不是对现有 Tauri 插件 API 的假定。
+命令采用 snake_case；TS 门面采用 camelCase，所有参数在 Rust 再次验证。下表随实施同步；实际类型与 handler 见 `src/native/client.ts`、`src-tauri/src/main.rs`，这些是应用命令，不是通用文件系统插件 API。
 
 | Rust 命令 | 请求 | 响应 | 约束 |
 | --- | --- | --- | --- |
@@ -19,14 +19,20 @@ Rust 原生端只负责：文件入口、规范化身份、受限读取、会话
 | `read_document_bytes` | `readToken, offset, length` | 二进制 | 使用 `tauri::ipc::Response`，单次最多 1 MiB |
 | `resolve_resource` | `readToken, baseResourceId, relativeUrl` | `ResourceDescriptor` | 只解析本文件根内的被动资源 |
 | `read_resource_bytes` | `resourceToken, offset, length` | 二进制 | 根边界、类型、单项和累计限额再次检查 |
-| `resolve_document_link` | `readToken, linkId` | `RegistrationResult` | linkId 已登记，目标格式受支持且在根内 |
+| `register_link` | `readToken, reference` | `linkId, kind` | 解析时只登记，不执行打开 |
+| `issue_link_gesture` | `readToken, linkId` | `gestureId` | 仅可信用户操作申请，短期且单次使用 |
+| `resolve_document_link` | `readToken, linkId, gestureId` | `RegisteredDocument` | linkId 已登记，目标格式受支持且在根内 |
 | `end_document_read` | `readToken` | 无 | 关闭句柄、资源 token；幂等 |
-| `release_document` | `documentId` | 无 | 条目关闭后清理长期引用；幂等 |
+| `release_document` | `documentId, registrationId` | 无 | 按本次登记所有权比较后释放；旧任务不能删除新登记，缺失恢复条目另行清理 |
 | `restore_session` | 无 | 前端会话 DTO | 原生读取私有文件、登记持久路径，返回引用和逐项错误 |
 | `save_session` | `revision, snapshot` | `committedRevision` | 只允许保存已登记/恢复的文件，不接受新增裸路径 |
 | `open_external_link` | `readToken, linkId, gestureId` | 无 | 仅已登记 http/https，明确点击，拒绝任意协议 |
+| `restore_window_size` | `width, height` | 无 | 有限数值，按最小窗口和当前显示器工作区钳制 |
+| `finish_close` | `requestId, exit` | 无 | 会话 flush 后响应原生退出请求；可取消退出 |
 
 `RegistrationBatch` 按输入顺序返回 `{ successes, failures }`，每项含输入序号；文件级成功仅表示可登记，不表示正文已解析。前端统一激活最后成功项，错误不会阻断其他文件。
+
+登记结果还携带不持久化的 `registrationId`。本地链接在 Controller 的同一操作队列中完成原生解析、最终接纳或失效回收，格式模块不能在事务外再次接纳。关闭、重选和取消结果的释放须保留所有权边界；相关竞态以 `review-m6.md` 的独立复查为关闭依据。
 
 ```ts
 interface ReadLeaseDto {
@@ -110,7 +116,7 @@ flowchart TD
 
 允许图片 MIME 的初始集合为 PNG/JPEG/WebP/GIF/SVG，字体为 WOFF/WOFF2/TTF/OTF，CSS 必须按 UTF-8 解码。SVG 沿用被动图片规则；外部脚本、音视频、PDF 附件和任意可执行格式不由资源 API 返回。扩展名不能独立决定 MIME；用内容特征与显式类型策略交叉检查。
 
-CSS 通过 `css-tree` 等结构化解析器遍历 `url()` 与 `@import`，深度最多 8，维护访问栈去环；禁止通过正则替换 URL。CSS 依赖先重写成 Blob URL，再提交引用它的样式；断链或不支持规则按文档级诊断降级，不让单个样式阻止正文。
+CSS 通过 `css-tree` 等结构化解析器遍历 `url()` 与 `@import`，深度最多 8，维护访问栈去环；禁止通过正则替换 URL。HTML 在受限读取后使用已验证的 data 图片/字体和内联 CSS，以适配 opaque WKWebView，见 [05](./05-pdf-and-html.md)；Markdown 的被动图片可使用引用计数 Blob。断链或不支持规则按文档级诊断降级，不让单个样式阻止正文。
 
 资源迟到时检查 read lease/generation；不再属于活动文档的字节不创建 Blob。卸载后 Blob 引用计数归零，字体、样式、图片 URL 一并撤销。
 

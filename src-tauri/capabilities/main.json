@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Only the main local app can read internally registered documents.",
+  "webviews": ["main"],
+  "permissions": ["allow-begin-document-read", "allow-read-document-bytes", "allow-end-document-read",
+    "allow-pick-documents", "allow-claim-drop-batch", "allow-reselect-document", "allow-release-document",
+    "allow-resolve-resource", "allow-read-resource-bytes", "allow-restore-session", "allow-save-session", "allow-finish-close",
+    "allow-restore-window-size", "allow-register-link", "allow-issue-link-gesture", "allow-resolve-document-link", "allow-open-external-link",
+    "core:event:allow-listen", "core:event:allow-unlisten"]
+}
