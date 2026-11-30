@@ -3,6 +3,8 @@ import { LIMITS } from '../../src/domain/limits';
 import { decodeMarkdown, parseMarkdownBytes } from '../../src/renderers/markdown/parser';
 import { passiveHTML } from '../../src/renderers/markdown/safe-html';
 import { isImageResourceCandidate, isRelativeImageReference } from '../../src/renderers/markdown/services';
+import { assertPassiveHTMLLayout, MARKDOWN_LAYOUT_LIMITS } from '../../src/renderers/markdown/layout-budget';
+import MarkdownIt from 'markdown-it';
 
 const bytes = (s: string) => new TextEncoder().encode(s).buffer;
 const parse = (s: string) => parseMarkdownBytes(bytes(s));
@@ -24,6 +26,57 @@ describe('UTF-8 and capacity', () => {
   it('handles empty/no-heading documents and preflights excessive render nodes', () => {
     expect(parse('').lineStarts).toEqual([0]); expect(parse('ordinary text').outline).toEqual([]);
     expect(() => parse('# title\n'.repeat(20_000))).toThrow('TOO_MANY_NODES');
+  });
+});
+
+describe('pre-DOM text layout complexity', () => {
+  it('keeps the byte/line limits while distinguishing a pathological inline run', () => {
+    const exact = '# Byte limit\n' + 'x'.repeat(LIMITS.textBytes - '# Byte limit\n'.length);
+    expect(decodeMarkdown(bytes(exact)).text.length).toBe(LIMITS.textBytes);
+    expect(() => parse(exact)).toThrow('MARKDOWN_LAYOUT_LIMIT');
+    expect(parse(Array.from({ length: 50_000 }, (_, i) => i === 0 ? '# Line limit' : i === 49_999 ? 'End line limit' : '').join('\n')).lineStarts).toHaveLength(50_000);
+  });
+  it('allows exact inline and unbroken budgets and rejects the first excess unit', () => {
+    expect(parse('x'.repeat(MARKDOWN_LAYOUT_LIMITS.unbrokenInlineUnits)).blocks).toHaveLength(1);
+    expect(() => parse('x'.repeat(MARKDOWN_LAYOUT_LIMITS.unbrokenInlineUnits + 1))).toThrow('MARKDOWN_LAYOUT_LIMIT');
+    const allowed = 'word '.repeat(MARKDOWN_LAYOUT_LIMITS.inlineUnits / 4).slice(0, MARKDOWN_LAYOUT_LIMITS.inlineUnits);
+    expect(parse(allowed).blocks).toHaveLength(1);
+    expect(() => parse(allowed + 'a')).toThrow('MARKDOWN_LAYOUT_LIMIT');
+  });
+  it('counts one visible formatting context without counting data destinations or rejecting no-wrap code lines', () => {
+    expect(() => parse(('a'.repeat(4096) + '**' + 'b'.repeat(4097) + '**'))).toThrow('MARKDOWN_LAYOUT_LIMIT');
+    const code = 'x'.repeat(131_072);
+    expect(parse('```text\n' + code + '\n```').chunks.join('')).toContain(code);
+    expect(parse('    ' + code).chunks.join('')).toContain(code);
+    expect(parse('<pre>' + code + '</pre>').chunks.join('')).toContain(code);
+    expect(() => parse('<div><em>' + 'x'.repeat(8193) + '</em></div>')).toThrow('MARKDOWN_LAYOUT_LIMIT');
+    expect(parse('No heading\n\n' + 'long-source-line-'.repeat(1500)).text.length).toBeGreaterThan(25_000);
+    expect(parse('![short](data:image/png;base64,' + 'A'.repeat(70_000) + ')').resources).toHaveLength(1);
+  });
+  it('counts serialized passive HTML entities as visible text without changing sanitized output', () => {
+    const html = parse('<div>' + '&'.repeat(2000) + '</div>').chunks.join('');
+    expect(html).toContain('<div>' + '&amp;'.repeat(2000) + '</div>');
+    expect(parse('<div>' + '"'.repeat(1400) + '</div>').chunks.join('')).toContain('&quot;'.repeat(1400));
+    expect(parse('<div>' + ('<em>' + '&'.repeat(200) + '</em>').repeat(10) + '</div>').blocks).toHaveLength(1);
+    for (const entity of ['&amp;', '&#38;', '&#x26;']) {
+      expect(parse('<div>' + entity.repeat(8192) + '</div>').blocks).toHaveLength(1);
+      expect(() => parse('<div>' + entity.repeat(8193) + '</div>')).toThrow('MARKDOWN_LAYOUT_LIMIT');
+    }
+  });
+  it('uses decoded entity breaks and visible UTF-16 thresholds, with one decode pass only', () => {
+    const decode = new MarkdownIt().utils.unescapeAll;
+    for (const entity of ['&#32;', '&#x20;', '&Tab;', '&#45;', '&sol;', '&#x200b;']) {
+      expect(() => assertPassiveHTMLLayout('<div>' + ('x'.repeat(8192) + entity).repeat(2) + '</div>', decode)).not.toThrow();
+      expect(parse('<div>' + ('x'.repeat(8192) + entity).repeat(2) + '</div>').blocks).toHaveLength(1);
+    }
+    expect(() => assertPassiveHTMLLayout('<div>' + '&#38;&#32;'.repeat(32768) + '</div>', decode)).not.toThrow();
+    expect(() => assertPassiveHTMLLayout('<div>' + '&#38;&#32;'.repeat(32768) + '&#38;</div>', decode)).toThrow('MARKDOWN_LAYOUT_LIMIT');
+    // Encoded literal entity text is not recursively decoded into a whitespace
+    // break. A retained backslash is also visible and must not be unescaped.
+    expect(() => assertPassiveHTMLLayout('<div>' + 'x'.repeat(8192) + '&amp;#32;y</div>', decode)).toThrow('MARKDOWN_LAYOUT_LIMIT');
+    expect(() => assertPassiveHTMLLayout('<div>' + '\\&amp;'.repeat(4097) + '</div>', decode)).toThrow('MARKDOWN_LAYOUT_LIMIT');
+    expect(() => assertPassiveHTMLLayout('<div>' + '&#x1F4D6;'.repeat(4096) + '</div>', decode)).not.toThrow();
+    expect(() => assertPassiveHTMLLayout('<div>' + '&#x1F4D6;'.repeat(4097) + '</div>', decode)).toThrow('MARKDOWN_LAYOUT_LIMIT');
   });
 });
 

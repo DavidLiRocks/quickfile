@@ -169,3 +169,36 @@ M6 产品源现在冻结，仅在验收反馈后修改。当前静态状态：�
 现有可运行测试 bundle 为 `src-tauri/target/debug/bundle/macos/Fast File M6 Test.app`；不要把后续会被其他配置覆盖的 `src-tauri/target/debug/fast-file` 视为该专用 bundle 的固定版本。最终关键源码 hash 使用上一节 b27b344c / 02715919 / 1e6a5b9d / 94b3cc30 版本。
 
 按照协调指令，不再重复整轮 native create/restore。已有三格式+四引擎产品 WKWebView create 3/3、restore 1/1 证据仍保留其构建边界。新 Paste 菜单和 PDF CmdC → Paste 的 OS 结果由 root 在正式 release 上 CUA 复验；本 chat 不提前计通过。M7 的完整 49 项、RSS/P95、安装/分发与签名状态不属于本记录的通过结论。
+
+## 验收反馈：窗口恢复累计缩小（2026-11-30）
+
+按 root 提供的真实 v2 验收证据重新开放此项修复。`test-results/acceptance/native-session-restore-v2.log` 的严格 layout 比较为保存高度 704、恢复高度 672；原始 expected 在 `/private/tmp/fast-file-acceptance-v2-20261130/evidence/session-expected.json`。未修改验收断言、spec 或会话 schema。
+
+核对安装的官方 API 源码后，不能把 `Tauri::set_size` 概括成外框 API：它在 tauri-runtime-wry 2.11.4 转到 Tao 0.35.3 的 `set_inner_size`，macOS 最终调用 `NSWindow.setContentSize`。关键差异是本产品默认 Visible 标题栏在 runtime-wry `title_bar_style` 中启用 `FullSizeContentView`，而同一 runtime 的 `inner_size` 测量 WKWebView frame。工作区来自 `NSScreen.visibleFrame()`。源码位置：runtime-wry `src/lib.rs:1201`、`:3526`、`:5410`、`src/monitor/macos.rs:8`；Tao `src/platform_impl/macos/window.rs:755` 与 `util/async.rs:87`。
+
+修复保持会话 `windowWidth/windowHeight` 为 CSS/WebView 内容区逻辑尺寸。`restore_window_size` 测量实际 inner/outer physical size，以窗口 scale 换算标题栏/边框差值；工作区使用 monitor 自身 scale。macOS Visible/Overlay 的 setter 请求加上该实测差值，普通 inner setter 保持内容区语义。先从工作区扣除差值再钳制内容区；生产代码没有固定 32 常量。原例保存 704、测得差值 32 时请求 native content 736，目标 WebView 仍为 704。
+
+原生最小尺寸也使用相同换算，保持 800×560 内容区；Controller 现在对空会话也调用该入口。屏幕工作区不足以同时容纳最小内容区和标题栏时返回窗口错误，不静默降低内容区下限。未覆盖 root 当前 bundle/icon/签名配置。
+
+本轮实际执行：
+
+| 命令 | 结果 |
+| --- | --- |
+| `npm run test:unit -- tests/domain/controller-window.test.ts` | 新增 3/3，通过空会话恢复及 flush 保存 CSS 尺寸断言 |
+| `npm run test:unit -- tests/domain` | 9 文件，77/77 通过 |
+| `npm run typecheck`、`npm run lint` | 退出 0 |
+| `rustc --edition 2021 --test -D warnings src-tauri/src/window_geometry.rs -o /private/tmp/fast-file-m6-window-geometry-tests`，随后运行该二进制 | 8/8 通过，无告警 |
+| `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`、`git diff --check` | 退出 0 |
+
+Rust 用例覆盖 704 内容高度的连续三次保存/恢复**模型**、工作区钳制后的幂等性、800×560 下限、0/28/32/48 实测差值、1/1.25/2 缩放、普通 inner setter、零差值、无 monitor 和无效测量。该模块仅用标准库，可独立编译，不占共享 Cargo target；另用非 test 的模块入口以 `rustc -D warnings` 编译通过。
+
+遵守 root 当前约束，本轮没有启动 GUI、native driver、Vite/浏览器或共享产品构建，也没有对更新后的 native command 执行完整 app 编译。源码已 ready，bundle 仍需 root 重建。本轮未将模型测试记为真实重启通过。交 root 的必要复验：原 704 例严格恢复为 704；随后连续三次正常退出/重启，每次比较 WebView 内容区和落盘 session 尺寸相等且无累计递减，同时检查外框尺寸不超过工作区、最小内容区为 800×560。已缩小的 672 快照无法推回原 704，应使用原始 expected 或重新建立明确基线，不放宽断言允许标题栏差值。
+
+本次 ready 源码 SHA-256：
+
+```text
+dd6b72bbfc0ed73f7ab4f3bfce7d021477f8ef5aa0b132839507f15e9ee6a58c  src-tauri/src/main.rs
+5b22f0af14e75f6b2bd0502c6591c3f8e698db03927ce35e6006ac2b92ae4a08  src-tauri/src/window_geometry.rs
+38145b7cfc5c8a6682695192a040f87807cf5b5748c501ae5a8ddec4e71c89cc  src/app/controller.ts
+a3bd351a03c647c337ad37c5234198939a3da67ae79296b6c2042d83897143f0  tests/domain/controller-window.test.ts
+```

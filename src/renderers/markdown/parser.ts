@@ -4,6 +4,7 @@ import type { OutlineItem } from '../../domain/outline';
 import { LIMITS } from '../../domain/limits';
 import { escapeHTML, passiveHTML } from './safe-html';
 import { isImageResourceCandidate } from './services';
+import { assertInlineLayout, assertPassiveHTMLLayout } from './layout-budget';
 import type { BlockKind, MarkdownBlock, MarkdownHeading, ParsedMarkdown } from './model';
 
 function fingerprint(text: string): string {
@@ -109,12 +110,19 @@ export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
         // Task plugin produces this exact passive disabled control, never user attrs.
         if (t.type === 'html_inline' && /^<input class="task-list-item-checkbox"(?: checked="")? disabled="" type="checkbox">$/.test(t.content)) {
           t.content = t.content.includes('checked=') ? '<input type="checkbox" disabled checked>' : '<input type="checkbox" disabled>';
-        } else t.content = passiveHTML(t.content, md.utils.unescapeAll, reference);
+        } else { t.content = passiveHTML(t.content, md.utils.unescapeAll, reference); assertPassiveHTMLLayout(t.content, md.utils.unescapeAll); }
       }
       if (t.children) transform(t.children);
     }
   };
   transform(tokens);
+  for (const token of tokens) if (token.type === 'inline') {
+    // Destinations/data images and formatting source do not contribute shaped
+    // glyphs. Count the visible inline token stream, including inline code.
+    const visible = (token.children ?? []).map(child => ['text', 'code_inline', 'image'].includes(child.type) ? child.content
+      : ['softbreak', 'hardbreak'].includes(child.type) ? '\n' : '').join('');
+    assertInlineLayout(visible);
+  }
   const fence = md.renderer.rules.fence!;
   md.renderer.rules.fence = (ts, index, options, env, renderer) => {
     const t = ts[index]!; const nodeId = nodeIds.get(t);

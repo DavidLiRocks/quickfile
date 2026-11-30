@@ -364,3 +364,53 @@ cc5ecbe84283655e3830e3476d07ae59f48bdf1f5f84c9c33022b5c2c489a2cb  /private/tmp/f
 ```
 
 本轮没有 GUI/CUA/浏览器/native driver 操作，没有占用 4466。协调方告知的 PDF 页 7/150%、picker、可信本地链接、Cmd+W/Cmd+Q 结果属于协调方实测，不转记为本 reviewer 已独立执行。Host candidate 连通性与三格式“恢复 → 离开 → 保存 → 重回”的完整 WKWebView 独立回归、原生 Paste 菜单修复仍不在本轮通过范围。
+
+## 测试观测接线短审 · 2026-11-30 15:39–15:42（Asia/Shanghai）
+
+**限定结论：所读版本的测试观测接线未发现可行动功能或生命周期问题；正式产物隔离仍须构建后扫描确认。** 仅审 Vite flag、main 动态入口、ProductRendererObserver、acceptance probe、M3 的 optional onOutput 接点和 release 环境清理，没有执行 build/GUI/浏览器/native，也未改实现或其他报告。此节不构成任何完整产品 AC 验收结论。
+
+- `vite.config.ts:8` 仅在 `FAST_FILE_ACCEPTANCE_BUILD === '1'` 时定义 true；`main.ts:11` 仅 true 分支动态导入 observer。未发现其他运行时静态导入 observer 的入口；其依赖为 type-only。release 脚本在子进程执行 frontend build 之前删除该 flag，后续 build/tauri 子进程都使用同一个清理后的 env。源码具备正式 false 分支消除的前提，**本轮没有查看最终正式包，不能仅凭 env 清理宣称 observer chunk/probe global 已不存在**；由 root 的 false 构建与静态产物扫描完成该证据。
+- product-renderers 的 observer 参数可选；无 observer 时保留原 diagram service/adapter 路径，不注册 probe。每个 service 的 dispose 及 observer 返回的清理函数都交给同一 context.resources；Host disposeRun 先 abort，再释放 adapter/read scope。probe 在 abort 时删除该 document/generation 的 runs/outputs，scope dispose 再移除 abort listener 并幂等清理，未调用 controller.dispose、改 DOM 或向产品发回操作。
+- 只读审查 M3 `service.ts:285–294`：onOutput 位于真实清理/预算预留、图片 decode、viewer 挂载和 ready 状态通知之后；再次检查当前 generation/attempt/signal、同一 lease、ready 与 image.isConnected，才发布冻结的标量/string 快照。cache hit 走同一提交出口；onOutput/onEvent 异常均被 service 隔离。已读取新增三个 observer 浏览器用例，但**本轮未运行这些浏览器用例**，不把其存在记为执行通过。
+- 临时纯逻辑脚本直接转译并调用真实 `createAcceptanceObserver`，用假的只读 controller、window/document 和真实 AbortController 检查：64项淘汰、恰好4MiB边界、超限省略、同 key 替换记账、活动文档选择、未登记/已取消 run 的迟到输出忽略、返回输出副本、只读 global、abort/dispose 幂等清零，以及 abort listener 移除。均通过；controller.dispose 调用数为0。4MiB 是保留 SVG 字符串按 UTF-16 的计账上限，64 是保留输出项上限，不是应用总内存承诺。
+- 同一纯检查执行真实 Vite config 的定义表达式（不调用 plugin/build）：flag 未设置、`0` 均为 false，`1` 为 true；静态确认 release 的删除顺序及 spawn 传递清理后 env。`npm run typecheck` 实际退出0，无诊断。
+
+观测解释边界：`snapshot.maxActive` 当前取各 run **单独 active 数的最大值**，不是同时存活 run 的 active 总和；它不能单独证明全应用并发≤1。probe 的 outputs 是本 run 已提交结果的有限历史，不能单凭其存在证明图像当前仍可见或仍持有 lease；原生测试仍须结合实际 ready/decoded/visible DOM 和生命周期检查。这里记录指标的实际含义，不将未执行的全局并发、RSS 或原生验收登记为通过。
+
+关键版本 SHA-256（开始与结束核对一致）：
+
+```text
+cba2816c47607f75d7b76c11c31a513db0d29345d04391a38eedbe782f7d47ee  vite.config.ts
+d03dc2ab8a6318173928032362d5981031638291558bb24688ffa469a6d7514e  src/main.ts
+6bf83d898c0f6f501c167b4be16dafa8411ba4c1610834fe9a1a7483a9ae2e57  src/testing/acceptance-observer.ts
+3775991bd10d40c4f4defd7e1e23e49d1aac46f54dc742b48ed28167615f35d1  src/app/product-renderers.ts
+ae7d474a17a0b6ece264902f5793c263007e6a819361c61279db8373e4c9c828  scripts/release.mjs
+4ef9f580cc5a8ace11ed723c3e1c994d794afb09e940eba9cc95047fcc270879  src/renderers/diagrams/service.ts
+60e589207a9d887f47b11ecc0839a9dc6edb82e5f44ba0398630049d3e586df4  src/build-flags.d.ts
+1647ee9143a4e6934765e88d47df0bb64226868d7e49c05b68decbba79fd0b25  /private/tmp/fast-file-review-acceptance-observer.mjs
+```
+
+## 窗口内容区恢复短审 · 2026-11-30 18:28–18:30（Asia/Shanghai）
+
+**限定结论：当前换算公式、原生接线和空会话初始化未发现可行动问题；真实连续重启仍待 root 的严格证据。** 仅只读源码、安装依赖、README/交付记录，运行独立纯Rust与领域测试；未启动 GUI/native、未使用4457、未编译共享产品或Cargo target。
+
+核对 `window_geometry.rs:68–104` 与 `main.rs:305–357`：实测 chrome=`(outerPhysical−innerPhysical)/windowScale`；monitor 工作区单独除以 monitorScale，未混用两种 scale。先从工作区扣除 chrome，再对保存的 CSS/WebView viewport 作下限800×560及屏幕上限钳制。普通 inner setter 直接请求viewport；macOS Visible/Overlay 的 FullSizeContentView setter请求 `viewport+chrome`，minimum_setter采用同一换算，没有固定32px常量。零chrome不补偿；过小工作区/非有限测量返回错误，不偷偷降低viewport下限。
+
+独立阅读已安装官方依赖源码，确认该特殊路径有实现依据：tauri-runtime-wry 2.11.4 的 Visible/Overlay 开启 fullsize_content_view，Transparent 不开启；SetSize/SetMinSize分别进入Tao set_inner_size/set_min_inner_size。macOS runtime的inner_size对本产品单WebView测量WKWebView frame；Tao 0.35.3的setter最终进入NSWindow.setContentSize，monitor工作区来自NSScreen.visibleFrame。因而本修复没有把所有平台setter误称为outer size接口，也没有给Transparent/普通平台套用标题栏补偿。
+
+`controller.ts:132–135` 对初始空会话与有文档会话均调用 setWindowSize；revision>0的空会话保留其layout，首次revision0按默认layout初始化。flush仍从window.innerWidth/innerHeight记录CSS尺寸，不把outerHeight写进session。应用setSize异步完成后的最终真实viewport及屏幕钳制由resize/flush更新；模型测试不能证明这一真实事件时序。
+
+本 reviewer 实际执行：
+
+- `/Users/newmac/.cargo/bin/rustc +stable --edition 2021 --test -D warnings src-tauri/src/window_geometry.rs -o /private/tmp/fast-file-review-window-geometry-tests`，随后运行该独立二进制：**8/8通过，无告警**。覆盖1/1.25/2 scale、0/28/32/48实测差值、普通setter、零差值/无monitor、工作区钳制/最小值/非法值及三轮往返模型。
+- `./node_modules/.bin/vitest run --config tests/domain/vitest.config.ts`：**9文件、77/77通过**，18:29:11，1.02s；包括真实initialize的空会话恢复与flush CSS尺寸3项。没有将模型三轮当作真实三次重启。
+- 本轮与布局审查同次 `npm run typecheck` 退出0，无诊断；未运行新的native session验收。
+
+root回传的新native phasepass/严格高度一致属于其执行证据，尚未由本 reviewer检查原始记录；连续3次正常退出/重启需要比较每轮真实window.innerHeight与落盘layout一致、无递减，同时保留viewport下限和work area限制。这些验收状态不由本节提前关闭。
+
+```text
+5b22f0af14e75f6b2bd0502c6591c3f8e698db03927ce35e6006ac2b92ae4a08  src-tauri/src/window_geometry.rs
+dd6b72bbfc0ed73f7ab4f3bfce7d021477f8ef5aa0b132839507f15e9ee6a58c  src-tauri/src/main.rs
+38145b7cfc5c8a6682695192a040f87807cf5b5748c501ae5a8ddec4e71c89cc  src/app/controller.ts
+a3bd351a03c647c337ad37c5234198939a3da67ae79296b6c2042d83897143f0  tests/domain/controller-window.test.ts
+```

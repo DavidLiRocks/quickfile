@@ -162,3 +162,89 @@ fde2249c48ab712f680292413973443518ddf222f2818fe51147c5ad1a0f7cdd  public/runtime
 cae8b6d0aaf78f2d62b6c0220bb5968df454f89fdde59dccba1a7429b20ba302  tests/html/reader.spec.ts
 3396e28ba553ed58eaa445e33eab851f65716874355f1a3935fe528d5d642ca8  tests/html/runner-plugin.ts
 ```
+
+## N10 oracle 修正独立核对 · 2026-11-30 15:45–15:49（Asia/Shanghai）
+
+**结论：移除“跳转 End HTML 后必须 aria-current=End HTML”的固定断言符合规格；现有独立几何证据支持改为保持实际 currentOutlineID 与完整 anchor。未据此确认新的 HTML 产品问题。** 本次只追加报告，没有改产品/测试、启动 GUI/native 或占用4457；没有将稳定 v2 的原生失败记录改判为通过。M6 的真实 session 窗口高度问题、M2 极端单行问题不在此节范围。
+
+规格 `product.md:140` 明确 Markdown/HTML 高亮“阅读视口上缘所在章节”，不是最近点击的大纲目标；折叠祖先规则是另外的展示规则。End HTML 后没有足够正文时，浏览器合法底部钳制会让它仍处于视口下方，此时上缘属于先前 Repeat。强制高亮 End HTML 反而会偏离规格。
+
+本 reviewer 已读取 M5 留存的临时 harness/双浏览器完整 JSON，并查看稳定 v2 的实际失败截图：End HTML 位于底部可见、正文上缘为重复段落、第一个 Repeat 正高亮。另执行纯计算证据审计，**不用 JSON 中的 current/产品 headingId 作为期望值**，而从所有标题的实际 documentTop/visible 和 scrollY 重新选出不晚于上缘的最后标题，再与产品结果比较；同时核对 manifest 指向的真实 HTML-A 文件 SHA-256 与证据一致。
+
+| 独立重算/原始几何 | Chromium、WebKit 均得到 |
+| --- | --- |
+| 最大滚动量 | `4932 − 736 = 4196`，实际 scrollY=4196 |
+| End HTML 文档 top / 视口 top / bottom | `4893.84375 / 697.84375 / 710.84375`；完整可见且未到上缘 |
+| 按真实标题几何重算的上缘章节 | 第一个 Repeat，`ff-a-1odmjai-1`；Child/第二个 Repeat/End HTML 的 top 均大于0 |
+| HTML→Markdown→HTML 前后几何 | scrollY 变化0px，所有标题的原始几何完全相同 |
+| 保存/恢复完整 anchor | 均为 `{id:"ff-b-106-1",ratio:0.20394736842105263,fallbackRatio:1}` |
+
+因此这一结论有 DOM 几何、样本身份、截图三项独立支撑，不是仅用“产品自己说的 current ID 前后相同”自证。
+
+只读核对当前 `formats.native.spec.mjs:50–64`：仍点击 End HTML；记录切换前实际 aria-current 的 data-outline-id；切换后比较同一 ID。锚点由仅检查 id 升为 `assert.deepEqual` 比较完整 anchor，没有新增位置容差；原 sandbox=`allow-scripts` 和 oneVisibleReader 检查保留。此次 `node --check tests/acceptance/formats.native.spec.mjs` 退出0。未执行修改后的 native N10；M5 的两浏览器 headless 运行是其原始证据，本轮亲自执行的是证据审计，不转记为本人重新运行浏览器。
+
+**验收解释边界**：N10 的新一致性断言验证恢复保持；它单独不能证明跳转本身成功。当前保存前的 disk 条件只要求 anchor.id 非空，不等于新 NAVIGATE 已确认。目标可见、合法底部钳制和上缘章节正确性应保留本节独立几何子证据；后续真实 native 重跑仍须结合可见画面判断，不能仅凭任意不变 current/anchor 宣称整项 AC-18/20 已完成。此处确认的是 oracle 语义修正合理，不是放宽导航要求或为未执行子项签字。
+
+本轮只读版本/证据 SHA-256：
+
+```text
+6590828f54c69396be99b0751ca45ee9215c018d3232a72b6740080bcc3f8b45  tests/acceptance/formats.native.spec.mjs
+d6396e1640b953c951d08591e338f0690d5b2f189551c51dda70a5e6d8fb97bc  docs/specs/0.1/product.md
+8c1d36e60fe8eb792bf29ad892ae382ff0e15cd7dee3676a0df16aba6de4d4a3  docs/specs/0.1/acceptance.md
+f7566b5d91014ec457554cc4db0eec119fc49e55666271df9f47d5f3cddbe396  src/renderers/html/product-bridge.ts
+a6ec24a7a423788cfd6631bd9ed4266d24de4c0bed0ffafc80978ab6f443b475  src/renderers/html/adapter.ts
+e9cbb562142bc2164f88c0ec5f48e157b06ed858e5e2d65fb961c8e7078933fc  src/app/renderer-host.ts
+1d4c426a469acbe43e0fdecb47c3d05b65a274011ebdc3141fdf413de5d373a6  /private/tmp/fast-file-html-n10-investigation/chromium.json
+836fb311280c34cd5fa10b59c60344189a6fae512cbeeefe771de0d3c897e85b  /private/tmp/fast-file-html-n10-investigation/webkit.json
+15bf61d99cd6f504fcecaf79adfd06d10f0507e3221c71b6694e548c887f5f85  /private/tmp/fast-file-html-n10-investigation/host-position.ts
+12645f337266de6aedbbbfc783dcadefa359fd77be9a977862038e653548dcdb  /private/tmp/fast-file-html-n10-investigation/end-position.spec.ts
+```
+
+原始几何证据路径为 `/private/tmp/fast-file-html-n10-investigation/{chromium,webkit}.json`；本节保留其来源与数值，未更改或覆盖。实际 HTML-A 内容摘要为 `3117c0fc0eaf4890c07f81c877e80064bc64cc3d4fe3d4fce382ca3e46c90ab4`。
+
+## 布局预算独立审查 · 2026-11-30 18:24 起（Asia/Shanghai）
+
+**新增 M5-F03（P2，待修复）**。本轮仅只读新预算、parser/Worker/adapter错误路径与规格；没有修改产品/工程测试、启动 GUI/native、构建共享 dist。现有31项HTML逻辑用例通过并不能覆盖下面的实际断点输入。
+
+### M5-F03 · P2 · wbr 断点未重置连续文本计数，误拒绝有明确换行机会的普通 HTML
+
+- **精确位置**：`src/renderers/html/layout-budget.ts:5,20–27`。allowed HTML 中的 `wbr` 没有在预算遍历中处理，连续计数跨过该明确的软断点，最终按一个无断点长词拒绝。
+- **最小真实调用**：`parseHtmlBytes(encode('<p>' + Array(10).fill('x'.repeat(1024)).join('<wbr>') + '</p>'), noLoad, signal)`。总可见文本10,240 UTF-16单元 < 65,536，连续无断点最多1,024单元 < 8,192；无需CSS或外部资源。`wbr` 在当前 parser allowedTags 中保留，按HTML语义提供换行机会。
+- **预期**：通过新复杂度预算；soft break 应中断 unbroken 计数，但不应清空整个 inlineUnits 计数。
+- **实际**：当前实际 parser 抛 `HTML_LAYOUT_LIMIT`。同样段落使用 br 分隔可通过，正常多段落及各既有阈值对照也通过。
+- **对应规格/AC**：新增 architecture §5 的“连续无常见断点文本最多8,192单元”，product F-04 静态HTML与复杂度保护，AC-16/37。此例实际有9个作者明确的断点，不属于超预算的单个无断点文本。
+
+**修复后 oracle**：保留wbr且上述段落通过；把任一连续段增为8,193应拒绝；累计可见inline文本超过65,536仍拒绝。不能把wbr当作段落边界无限清空总计数。
+
+### 已验证的保护与错误链路
+
+新 assertHtmlLayout 在清理后AST、serializeOuter返回前运行，真实worker尚未返回正文给主线程；inline span不清计数，结构块/br清计数，清理后的head/style不算正文，pre按HTML可被CSS改成wrap而保守限制符合本次明确范围。本轮真实parser调用确认：精确8,192和65,536通过、首个超量拒绝、span聚合超量拒绝、普通多段/实体文本通过、br分开的正常短行通过。当前既有unit还验证5MiB正常分段、废弃script/大CSS注释不误算为可见文本。
+
+另以实际 `html.worker.ts` handler、`createHtmlWorkerParser` 与真实 `createHtmlAdapter.prepare` 组成纯逻辑链（Worker传输替身，不创建DOM）：8,193个x得到worker ERROR/HTML_LAYOUT_LIMIT；prepare拒绝保留document scope、retryable=false、`error.html_layout_limit`，worker terminate恰好一次，随后dispose不重复终止，无mount或iframe创建。UI已有对应中文可恢复文案。未声称该替身证明实际线程时延、WKWebView响应或原生侧栏行为。
+
+已运行 `./node_modules/.bin/vitest run tests/markdown tests/html`：6文件、66/66通过（HTML31、Markdown35；18:26:11，521ms）；`npm run typecheck` 退出0。`test-results/acceptance/html-text-layout-benchmark.json` 已只读检查，标注为隔离headless WebKit而非native，不能从8/64/256KiB单次2/21/87ms外推完整5MiB或发布P95。本 reviewer 未重跑该性能探针。
+
+```text
+1de11ab02fceb8a8fdffb1fc3ac967a1468e4cf5d03177518a335c67aee6ccc3  src/renderers/html/layout-budget.ts
+62a9c0a19a17e5953fa76c517e105b00d6c51a7ad25b7a5510ac6fd64885a3f0  src/renderers/html/parser.ts
+49f9e2f061c7cca08c450f4eea3b2fbca4431abbd47a49cb8195f927a58357ed  src/renderers/html/worker-client.ts
+0c9db2f13cfd5f326db8ac08632a1b176897511402f5db79767a5e080171a4e1  src/workers/html.worker.ts
+1f16e68b57af45c4bf4d7b4ba258ab3a5d2dd50a90f84c026d385cfb3b48837b  tests/html/parser.test.ts
+```
+
+### M5-F03 独立复查关闭 · 2026-11-30 18:32–18:34（Asia/Shanghai）
+
+**M5-F03 已关闭。** 当前 `layout-budget.ts:23` 遇到 wbr 仅将 unbroken 置0，units 保持累计；其余块边界/inline span/阈值不变。没有把soft break当成可无限重置整段预算的block。
+
+独立复用原10×1024输入直接调用真实parseHtmlBytes，现成功输出并保留恰好9个wbr。另执行独立边界调用：wbr两边各8,192通过；任一连续段8,193仍拒绝；8段×8,192（总65,536）通过；再加wbr与1字符（总65,537）仍抛HTML_LAYOUT_LIMIT；用em代替断点并将连续文本拼到8,193仍拒绝。普通实体/分段正文对照不回归。实际worker handler→worker-client→adapter.prepare的纯逻辑错误链仍保留HTML_LAYOUT_LIMIT、document scope、retryable=false与单次worker终止；本轮没有创建DOM/frame。
+
+亲自执行 `./node_modules/.bin/vitest run --config tests/html/vitest.config.ts`：**3文件、32/32通过**（18:32:49，505ms）。`npm run typecheck` 及新budget/parser.test的eslint均退出0。原复现与额外边界由临时脚本 `/private/tmp/fast-file-html-wbr-rereview.mjs` 直接加载实际源码执行，未改工程测试或产品。未启动GUI/native、未build，关闭此模块误拒绝不代表HTML容量在真实WKWebView的完整AC-37验收已通过。
+
+复查版本（开始与完成一致，旧失败hash保留在前节）：
+
+```text
+855e011d265e2676aba3647a6ac2fe15ca3dba08b8332f0dd21dbd9b211d9564  src/renderers/html/layout-budget.ts
+62a9c0a19a17e5953fa76c517e105b00d6c51a7ad25b7a5510ac6fd64885a3f0  src/renderers/html/parser.ts
+fa164d6b8a14c46e81d2610a3d48a45052c73d6b378ba2f364b083ef85dcd00c  tests/html/parser.test.ts
+3fa63bb76f22abbcc36313e81a0dff916e3526ae69ac91a61eb81555662f8ee0  /private/tmp/fast-file-html-wbr-rereview.mjs
+```

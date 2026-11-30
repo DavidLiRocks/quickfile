@@ -5,6 +5,7 @@ import { parseMarkdownBytes } from '../../src/renderers/markdown/parser';
 import type { MarkdownParseService } from '../../src/renderers/markdown/model';
 import type { AuthorizedDocument, RenderContext } from '../../src/renderers/contracts';
 import { LIMITS } from '../../src/domain/limits';
+import { MarkdownLayoutFailure } from '../../src/renderers/markdown/layout-budget';
 
 function context(): RenderContext { return { documentId: 'a', generation: 8, signal: new AbortController().signal, resources: { own() {}, async dispose() {} }, publish: vi.fn() }; }
 function input(length = 5): AuthorizedDocument {
@@ -57,6 +58,17 @@ class FakeWorker {
   constructor() { FakeWorker.instances.push(this); }
 }
 describe('worker ownership', () => {
+  it('preserves layout complexity details through the worker and document failure boundary', async () => {
+    vi.stubGlobal('Worker', FakeWorker);
+    const p = createMarkdownWorkerParser(); const task = p.parse(new ArrayBuffer(0), { documentId: 'a', generation: 8 }, new AbortController().signal);
+    const worker = FakeWorker.instances.at(-1)!;
+    worker.onmessage!({ data: { documentId: 'a', generation: 8, error: 'MARKDOWN_LAYOUT_LIMIT', detail: { limit: 8192, actual: 8193 } } } as MessageEvent);
+    await expect(task).rejects.toMatchObject({ message: 'MARKDOWN_LAYOUT_LIMIT', detail: { limit: 8192, actual: 8193 } });
+    expect(worker.terminate).toHaveBeenCalledTimes(1);
+    const adapter = createMarkdownAdapter({ createParser: () => ({ parse: async () => { throw new MarkdownLayoutFailure({ limit: 8192, actual: 8193 }); }, dispose() {} }) });
+    await expect(adapter.prepare(input(), context())).rejects.toMatchObject({ error: { code: 'MARKDOWN_LAYOUT_LIMIT', retryable: false, detail: { limit: 8192, actual: 8193 } } });
+    await adapter.dispose();
+  });
   it('transfers bytes, rejects stale generation responses and terminates after completion', async () => {
     vi.stubGlobal('Worker', FakeWorker); const parser = createMarkdownWorkerParser();
     const bytes = new TextEncoder().encode('# x').buffer; const stamp = { documentId: 'a', generation: 8 };

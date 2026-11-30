@@ -237,6 +237,53 @@ for (const syncEnabled of [true, false]) {
   });
 }
 
+test('capacity guard refuses pathological inline layout before DOM and allows an ordinary document immediately after', async ({ page }) => {
+  await page.goto('/tests/markdown/capacity-fixture.html'); await page.waitForFunction(() => window.markdownCapacityFixture?.ready);
+  await page.evaluate(() => window.markdownCapacityFixture.start('bytes'));
+  await page.waitForFunction(() => window.markdownCapacityFixture.stats().phase === 'error');
+  const guarded = await page.evaluate(() => window.markdownCapacityFixture.stats());
+  await test.info().attach('pathological-inline-result.json', { body: JSON.stringify(guarded), contentType: 'application/json' });
+  expect(guarded.error).toBe('MARKDOWN_LAYOUT_LIMIT');
+  expect(await page.locator('.ff-md').count()).toBe(0);
+  await page.getByRole('button', { name: '切换到短文' }).click();
+  await page.waitForFunction(() => window.markdownCapacityFixture.stats().phase === 'ready');
+  expect(await page.locator('.ff-md-source').evaluate(n => n.scrollWidth > n.clientWidth)).toBe(true);
+  await page.getByRole('button', { name: '关闭当前任务' }).click();
+  expect(await page.locator('.ff-md').count()).toBe(0);
+});
+
+test('exact capacities retain full source and bounded paragraph layout remains cancellable', async ({ page }) => {
+  await page.goto('/tests/markdown/capacity-fixture.html'); await page.waitForFunction(() => window.markdownCapacityFixture?.ready);
+  await page.evaluate(() => window.markdownCapacityFixture.start('lines'));
+  await page.waitForFunction(() => window.markdownCapacityFixture.stats().phase === 'ready');
+  await test.info().attach('exact-lines-result.json', { body: JSON.stringify(await page.evaluate(() => window.markdownCapacityFixture.stats())), contentType: 'application/json' });
+  expect(await page.locator('.ff-md-source pre').evaluate(n => n.textContent!.split('\n').length)).toBe(50_000);
+  await page.evaluate(() => window.markdownCapacityFixture.start('bounded'));
+  await page.waitForFunction(() => window.markdownCapacityFixture.stats().phase === 'ready');
+  expect(await page.locator('.ff-md-source pre').evaluate(n => new TextEncoder().encode(n.textContent!).length)).toBe(5 * 1024 * 1024);
+  expect((await page.evaluate(() => window.markdownCapacityFixture.stats())).ticks).toBeGreaterThan(0);
+  await test.info().attach('exact-bounded-bytes-result.json', { body: JSON.stringify(await page.evaluate(() => window.markdownCapacityFixture.stats())), contentType: 'application/json' });
+  await page.getByRole('button', { name: '关闭当前任务' }).click();
+  expect(await page.locator('.ff-md').count()).toBe(0);
+  await page.evaluate(() => {
+    // Dispatch the normal control click at the first yielded mount opportunity;
+    // Playwright's stability waits may otherwise let a fast mount finish first.
+    const timer = setInterval(() => {
+      if (window.markdownCapacityFixture.stats().phase === 'mount') {
+        clearInterval(timer); document.querySelector<HTMLButtonElement>('#other')!.click();
+      }
+    }, 1);
+    window.markdownCapacityFixture.start('bounded');
+  });
+  await page.waitForFunction(() => window.markdownCapacityFixture.stats().phase === 'ready' && document.querySelector('.ff-md-source pre')?.textContent?.startsWith('# Ordinary document'));
+  expect(await page.locator('.ff-md').count()).toBe(1);
+  expect((await page.evaluate(() => window.markdownCapacityFixture.stats())).interruptions).toContain('mount');
+  await page.evaluate(() => window.markdownCapacityFixture.start('code'));
+  await page.waitForFunction(() => window.markdownCapacityFixture.stats().phase === 'ready');
+  expect(await page.locator('.ff-md-source pre').evaluate(n => n.textContent!.includes('x'.repeat(131_072)))).toBe(true);
+  expect(await page.locator('.ff-md-preview pre').evaluate(n => n.scrollWidth > n.clientWidth)).toBe(true);
+});
+
 test('new input immediately after shrink takes over without restoring an obsolete anchor', async ({ page }) => {
   await page.locator('.ff-md-diagram').evaluate(n => { n.style.height = '12000px'; }); await settle(page);
   await page.evaluate(() => window.markdownFixture.navigate(4));
@@ -305,3 +352,36 @@ test(`real Host switches retain independent preview gaps before images load, lat
   await page.evaluate(() => window.markdownHostFixture.dispose());
 });
 }
+
+for (const sync of [true, false]) test(`real Host EOF outline target survives source clamping and diagram reflow with sync ${sync}`, async ({ page }) => {
+  await page.goto('/tests/markdown/navigation-host-fixture.html');
+  await page.waitForFunction(() => window.markdownNavigationHostFixture?.ready);
+  await page.evaluate(enabled => window.markdownNavigationHostFixture.sync(enabled), sync);
+  // The only navigation action is a real outline button click, routed by Host.
+  await page.getByRole('button', { name: 'sequence', exact: true }).click();
+  await expect(page.locator('.ff-md-diagram').last()).toHaveAttribute('data-diagram-state', 'ready');
+  await page.evaluate(() => window.markdownNavigationHostFixture.settled());
+  const visible = () => page.locator('.ff-md-diagram').last().evaluate(node => {
+    const pane = node.closest('.ff-md-preview')!.getBoundingClientRect(), rect = node.getBoundingClientRect();
+    return rect.bottom > pane.top && rect.top < pane.bottom;
+  });
+  expect(await visible()).toBe(true);
+  expect(await page.locator('.ff-md-diagram').last().locator('img').evaluate(n => (n as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  const target = await page.locator('.ff-md-diagram').last().getAttribute('data-ff-diagram');
+  expect(await page.evaluate(() => window.markdownNavigationHostFixture.priorities())).toContain(target);
+  const source = await page.locator('.ff-md-source').evaluate(n => ({ top: n.scrollTop, max: n.scrollHeight - n.clientHeight }));
+  expect(source.top).toBe(source.max);
+  await page.evaluate(() => window.markdownNavigationHostFixture.reflow(1800));
+  await page.evaluate(() => window.markdownNavigationHostFixture.settled());
+  expect(await visible()).toBe(true);
+  // Reading input cancels logical navigation. A later reflow must not steal it.
+  await page.locator('.ff-md-preview').evaluate(node => {
+    node.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true })); node.scrollTop = 0;
+  });
+  await page.evaluate(() => window.markdownNavigationHostFixture.settled());
+  await page.evaluate(() => window.markdownNavigationHostFixture.reflow(2000));
+  await page.evaluate(() => window.markdownNavigationHostFixture.settled());
+  expect((await tops(page)).preview).toBe(0);
+  expect(await visible()).toBe(false);
+  await page.evaluate(() => window.markdownNavigationHostFixture.dispose());
+});

@@ -1,4 +1,5 @@
 import { abortError, type MarkdownParseService, type MarkdownWorkerResponse } from './model';
+import { MarkdownLayoutFailure } from './layout-budget';
 
 /** One parser worker per adapter run. Abort/timeout terminates CPU work, not just its promise. */
 export function createMarkdownWorkerParser(): MarkdownParseService {
@@ -15,6 +16,9 @@ export function createMarkdownWorkerParser(): MarkdownParseService {
           clearTimeout(timer); signal.removeEventListener('abort', onAbort); current.terminate(); worker = undefined; cancel = undefined;
           if (failure) reject(failure);
           else if (result && 'result' in result) resolve(result.result);
+          else if (result && 'error' in result && result.error === 'MARKDOWN_LAYOUT_LIMIT' && result.detail
+            && Number.isSafeInteger(result.detail.limit) && Number.isSafeInteger(result.detail.actual)
+            && result.detail.limit > 0 && result.detail.actual > result.detail.limit) reject(new MarkdownLayoutFailure(result.detail));
           else reject(new Error(result && 'error' in result ? result.error : 'MARKDOWN_PARSE_FAILED'));
         };
         const onAbort = () => finish(undefined, abortError()); cancel = onAbort;

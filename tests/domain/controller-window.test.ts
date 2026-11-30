@@ -1,0 +1,38 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { AppController } from '../../src/app/controller';
+import { DocumentStore } from '../../src/app/document-store';
+import { defaultLayout } from '../../src/domain/document';
+import { sessionContent } from '../../src/session/snapshot';
+
+afterEach(() => vi.unstubAllGlobals());
+
+it.each([0, 12])('applies viewport restoration and native minimums to an empty session (revision %i)', async revision => {
+  vi.stubGlobal('window', { innerWidth: 1180, innerHeight: 768 });
+  const layout = { ...defaultLayout(), windowHeight: 704 };
+  const store = new DocumentStore();
+  const client = {
+    onDrop: vi.fn(async () => () => {}), onClose: vi.fn(async () => () => {}), onCommand: vi.fn(async () => () => {}),
+    restoreSession: vi.fn(async () => ({ snapshot: { ...sessionContent(store.getSnapshot()), revision, layout }, references: [] })),
+    setWindowSize: vi.fn(async () => {}), saveSession: vi.fn(async () => {}),
+  };
+  const shell = { setInitialized: vi.fn(), render: vi.fn(), showError: vi.fn() };
+  const app: AppController = Object.assign(Object.create(AppController.prototype), {
+    store, client, shell, cleanups: [], pendingDrops: [], initialized: false,
+  });
+  await app.initialize();
+  // Fresh sessions use the default layout; saved empty sessions retain the
+  // previous content size, independent of whether they contain documents.
+  expect(client.setWindowSize).toHaveBeenCalledExactlyOnceWith(1180, revision ? 704 : 800);
+  expect(shell.showError).not.toHaveBeenCalled();
+});
+
+it('flush saves the actual CSS viewport rather than an outer frame size', async () => {
+  vi.stubGlobal('window', { innerWidth: 1180, innerHeight: 704, outerWidth: 1180, outerHeight: 736 });
+  const store = new DocumentStore(), flush = vi.fn(async () => {});
+  const app: AppController = Object.assign(Object.create(AppController.prototype), {
+    store, initialized: true, host: { capture: () => null }, coordinator: { flush },
+  });
+  await app.flush();
+  expect(store.getSnapshot().layout).toMatchObject({ windowWidth: 1180, windowHeight: 704 });
+  expect(flush).toHaveBeenCalledOnce();
+});

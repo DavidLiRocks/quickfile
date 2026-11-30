@@ -129,10 +129,10 @@ export class AppController {
       this.store.subscribe((snapshot, action) => this.changed(snapshot, action));
       this.initialized = true; this.shell.setInitialized(true); this.shell.render(this.store.getSnapshot());
       if (restored.warning) this.shell.showError(restored.warning);
-      if (state.documents.length) {
-        try { await this.client.setWindowSize(state.layout.windowWidth, state.layout.windowHeight); }
-        catch (cause) { this.shell.showError(normalizeError(cause, 'restore-window')); }
-      }
+      // Persist CSS/WebView viewport dimensions. Native converts these to its
+      // platform sizing API and applies the same viewport minimum for empty sessions.
+      try { await this.client.setWindowSize(emptyLayout.windowWidth, emptyLayout.windowHeight); }
+      catch (cause) { this.shell.showError(normalizeError(cause, 'restore-window')); }
       const active = this.active();
       if (active) this.store.dispatch({ type: 'RELOAD', documentId: active.id });
       for (const token of this.pendingDrops.splice(0)) void this.queue(async () => this.commitBatch(await this.client.claimDrop(token)));

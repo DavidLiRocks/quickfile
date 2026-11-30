@@ -4,6 +4,7 @@ import { LIMITS } from '../../domain/limits';
 import { htmlFailure, linkReference, type HtmlDocument, type HtmlLink, type ResourceLoader } from './model';
 import { HtmlResources } from './resources';
 import { rewriteCss, sanitizeMediaCondition } from './css';
+import { assertHtmlLayout } from './layout-budget';
 
 type MutableOutline = { id: string; label: string; level: number; target: { kind: 'html'; anchorId: string }; children: MutableOutline[] };
 const allowedTags = new Set(('html head body title style a abbr address article aside b bdi bdo blockquote br caption center cite code col colgroup dd del details dfn div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header hgroup hr i img input ins kbd label legend li main mark nav ol optgroup option p pre q rp rt ruby s samp section select small span strong sub summary sup table tbody td textarea tfoot th thead time tr u ul var wbr button fieldset form').split(' '));
@@ -126,6 +127,7 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
     const target = fragment ? originals.get(fragment) : anchors[0];
     links.push({ id, ...(target ? { anchorId: target } : { missing: true }) });
   }
+  assertHtmlLayout(document, signal);
   return { html: serializeOuter(html), outline: outlines as readonly OutlineItem[], links, anchors,
     diagnostics: [...resources.diagnostics], resourceDiagnostics: [...resources.resourceDiagnostics.values()], nodes: resources.nodes, resourceBytes: resources.bytes };
 }

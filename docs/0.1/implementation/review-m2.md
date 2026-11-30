@@ -291,3 +291,64 @@ b13dcf5a8b4367caffc125294e19d0712ff1caf902181d60908a66824997c0ed  src/session/sn
 2a9678109ff6b836bd5d7807764d627b1ca56308bcc73c66eb039b2e4cda768c  /private/tmp/fast-file-review-m2-n03.spec.mjs
 ```
 
+## 布局预算独立审查 R4 · 2026-11-30 18:24 起（Asia/Shanghai）
+
+**新增 M2-F03（P2，待修复）**。本轮仅只读 Markdown/HTML 预算及错误链路，运行纯逻辑与独立 headless 用例；未改实现或工程测试、未启动 GUI/native、未重建共享 dist。先落盘此可复现问题，其他执行补记见后续。
+
+### M2-F03 · P2 · 被动 HTML 按实体转义后的字符串计数，误拒绝预算内的普通正文
+
+- **精确位置**：`src/renderers/markdown/layout-budget.ts:35` 将 serializer 输出的文本片段直接累计；`:33` 送入 assertInlineLayout。parser 的 transform 在 passiveHTML 转义后调用它，因而计量的是 `&amp;`/`&quot;` 的编码字符，而非实际可见 UTF-16 文本。
+- **对应规格/AC**：新增 architecture §5 的“单个行内区域65,536 UTF-16单元、连续文本8,192单元”；product F-03 的被动 HTML 子集与复杂度预算；AC-06、AC-37。转义不能把2,000个可见字形视为10,000个排版单元。
+- **最小真实调用**：`parseMarkdownBytes(new TextEncoder().encode('<div>' + '&'.repeat(2000) + '</div>').buffer)`。输入仅2,011字节，实际文本2,000单元；没有长URL、图像、脚本或外部资源。
+- **预期**：接受该普通被动 HTML，2,000 < 8,192，亦 < 65,536；保持原有安全转义。
+- **实际**：抛 `MarkdownLayoutFailure('MARKDOWN_LAYOUT_LIMIT')`，detail=`{limit:8192,actual:8193}`，整篇不能打开。serializer 把每个 `&` 编成5字符 `&amp;`，累计到8,193个编码字符便触发；`<div>` 中1,400个双引号也因6字符 `&quot;` 同样误拒绝。
+
+已直接转译并执行实际 parser/safe-html/layout-budget 的纯计算复现。对照：相同2,000个 `&` 的普通 Markdown 输入通过；HTML parser 中相同可见正文通过；十个 `<em>` 分段包裹的2,000个 `&` 仍误拒绝，表明不是 inline 格式允许重置预算的问题。显式 `&amp;` 作者输入也应按解码后的2,000字形计算，当前同样拒绝。
+
+**修复后 oracle**：上述 raw/显式实体、inline格式分段的预算内文本通过，确实超过8,192/65,536个解码文本单元的输入仍在 Worker/DOM挂载前拒绝；不能通过放宽阈值、移除实体转义或放行未清理 HTML 处理此误计量。
+
+本次复现加载 hash：
+
+```text
+a51943f9c4cf32dee3ea47cfc651f01e92ca3ced621a6bd45f685c2441f5446a  src/renderers/markdown/layout-budget.ts
+c88845d03a8c1fd11aa9a316a582773f2c38006c4f5cfd779845f8bb46d8c3c3  src/renderers/markdown/parser.ts
+0e96655f87b6906fc13b02b100c2945f59573c72008ec35719fcb887cf769664  src/renderers/markdown/safe-html.ts
+```
+
+### R4 执行补记与 F03 同轮复查 · 18:30–18:31
+
+**M2-F03 现已关闭。** 审查期间 M2 将解码回调接入 `assertPassiveHTMLLayout`，仅对被动serializer文本中的单个字符引用解码一次后计数；不对整段文本运行可去反斜杠的unescapeAll，也不递归解码。原安全serializer输出未改。
+
+独立保留原最小输入重跑，`<div>`中2,000个`&`、1,400个双引号、显式`&amp;`及十个em包裹的同一文本均接受。输出仍含`&amp;`/`&quot;`，没有因预算修复删除安全转义。新增工程逻辑用例实际通过：amp/numeric/hex表示的8,192个字形接受、8,193拒绝；解码后的空白/斜杠/连字符/零宽断点正确计量；累计65,536边界、不可递归解码的字面实体、保留反斜杠和补充平面字符UTF-16单位均保持拒绝边界。因此只关闭已实际修好的实体误计量ID，没有改变新的预算数值。
+
+新预算错误链路只读核对并由既有逻辑测试验证：默认parser在Worker内检查，MARKDOWN_LAYOUT_LIMIT与数字limit/actual经Worker client重建为MarkdownLayoutFailure，adapter.prepare保留该document error且retryable=false；parser在finally清理。对应UI已接明确文案。没有把超预算输入换成FILE_TOO_LARGE，也没有把编码地址长度当作可见字形。普通36,000字符带连字符长行，以及131,072字符fenced/indented/passive pre代码的实际parser对照均通过；HTML pre的不同保守规则另记review-m5，不作为Markdown回归。
+
+| 本 reviewer 实际执行 | 结果 |
+| --- | --- |
+| 初次 `./node_modules/.bin/vitest run tests/markdown tests/html` | 6文件66/66（MD35、HTML31），18:26:11，521ms；当时F03未覆盖。 |
+| 实体修复后相同命令 | 6文件68/68（MD37、HTML31），18:30:28，488ms。 |
+| `./node_modules/.bin/playwright test -c tests/markdown/playwright.config.ts --grep 'capacity guard|exact capacities|real Host outline' --output=/private/tmp/fast-file-review-layout-budget-navigation` | 仅匹配容量的4项，双浏览器4/4，5.8s：病理5MiB在prepare拒绝、无阅读DOM、错误后短文可读；50,000行/安全exact5MiB保留完整source，挂载中可取消。没有将未匹配的导航算进此命令。 |
+| 同配置 `--grep 'real Host EOF' --output=/private/tmp/fast-file-review-eof-navigation` | Chromium/WebKit × sync on/off，4/4，6.0s。真实Host大纲点击后源栏虽到max，末图实际DOM仍可见/解码；前方重排保持目标，用户wheel接管后不被旧导航抢回。 |
+| `./node_modules/.bin/playwright test -c tests/diagrams/navigation-repro.config.ts --output=/private/tmp/fast-file-review-m3-navigation-regression` | 原M3复现未修改，双浏览器×sync on/off，4/4，19.6s，依次真实大纲导航24图。 |
+| `npm run typecheck`；针对MD/HTML新budget/parser的eslint | 最终均退出0，无诊断。 |
+
+导航修复只读检查：逻辑target保存blockId/sourceY/intent epoch；重测和sync沿同一目标独立定位两栏，避免从被钳制的源栏坐标反推预览。新wheel/touch/pointer/导航键、restore/dispose清除该target；图表仅调用已有prioritize，不改M3契约。本轮未确认新增导航问题；4+4项浏览器为上述具体覆盖，不冒充完整48项或native N12。
+
+明确未验证：实际WKWebView的预算提示/侧栏响应、root新v3 N18、全仓216项、真实设备发布性能及RSS。约255ms心跳测量来自实施方，本轮没有将其重述为自己实测。HTML仍有独立F03待修，见review-m5。
+
+最终相关版本（前面F03失败hash保留为历史）：
+
+```text
+915230e2ea476b7010301fd163fc27e36be93f84b12d16afddbf05396e9ed883  src/renderers/markdown/layout-budget.ts
+8dfe38341e9cf6bb445d7be8cb2c3f88c73190f20018008edb9dc8cedc95d739  src/renderers/markdown/parser.ts
+ec6e1c59592e94713a324802397bc0e234bc8a5eb14007af5c5b138fe90188c0  src/renderers/markdown/adapter.ts
+aa6db762fa3641263ea2023594d610ed131f4481f95c8b5bd333bfc604527dd4  src/renderers/markdown/worker-client.ts
+df02fa4a13b327d05776c5eadb3d62be3341828d364ae7f6c1caa168aecc352d  src/workers/markdown.worker.ts
+1be44a246cabb8adcf3a25ec4d10a3acc73b211f4ce90933aa2d707982727789  tests/markdown/parser.test.ts
+588d4b78b4286a34987076126f98e61bd092cdbd66e81ab266236d88e52ca408  tests/markdown/lifecycle.test.ts
+6508196eca73703ee00048496fef22167df4f9ef4a0d65cb514a81a594bdd43b  tests/markdown/layout.spec.ts
+500f9796a5e89b955e2780cf4e2d8dd7e43fd0e8f157389fd450b3cb536e91bc  tests/markdown/capacity-fixture.ts
+f1e821403c5856c2910a86f38384a4ddd3eee19c1b256fb0282a9a569e1bf986  tests/markdown/navigation-host-fixture.ts
+5ff5879fd2e0048bf09be7fe20b29106d9d52bf4ae103a1f36b2027810f62b94  /private/tmp/fast-file-layout-budget-rereview.mjs
+```
+

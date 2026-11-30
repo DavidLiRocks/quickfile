@@ -10,6 +10,33 @@ const parse = (text: string, load = noLoad) => parseHtmlBytes(bytes(text), load,
 const resource = (id: string, text: string): HtmlResourceBytes => ({ resourceId: id, mime: 'text/css', role: 'style', bytes: bytes(text), sizeBytes: bytes(text).byteLength });
 
 describe('non-executing HTML policy', () => {
+  it('bounds actual text flow before DOM, aggregating inline spans and preserving ordinary byte capacity', async () => {
+    await expect(parse('<p>'+'x'.repeat(8192)+'</p>')).resolves.toBeDefined();
+    await expect(parse('<p>'+'x'.repeat(8193)+'</p>')).rejects.toThrow('HTML_LAYOUT_LIMIT');
+    await expect(parse('<p>'+Array.from({length:9},()=>'<span>'+'x'.repeat(1024)+'</span>').join('')+'</p>')).rejects.toThrow('HTML_LAYOUT_LIMIT');
+    await expect(parse('<p>'+'x '.repeat(32768)+'</p>')).resolves.toBeDefined();
+    await expect(parse('<p>'+'x '.repeat(32769)+'</p>')).rejects.toThrow('HTML_LAYOUT_LIMIT');
+    await expect(parse('<pre style="white-space:pre-wrap">'+'x'.repeat(8193)+'</pre>')).rejects.toThrow('HTML_LAYOUT_LIMIT');
+    // The unchanged 5 MiB file limit accepts bounded paragraphs; a large discarded
+    // script or CSS comment is not counted as visible text shaping.
+    const opening='<h1>Safe HTML capacity</h1>', paragraph='<p>'+'bounded text '.repeat(250)+'</p>';
+    const count=Math.floor((5*1024*1024-opening.length)/paragraph.length);
+    const tail=5*1024*1024-opening.length-count*paragraph.length;
+    const source=opening+paragraph.repeat(count)+' '.repeat(tail);
+    expect(bytes(source).byteLength).toBe(5*1024*1024);
+    await expect(parse(source)).resolves.toBeDefined();
+    await expect(parse('<script>'+'x'.repeat(100000)+'</script><p>Readable</p>')).resolves.toBeDefined();
+    await expect(parse('<style>/*'+'x'.repeat(100000)+'*/</style><p>Readable</p>')).resolves.toBeDefined();
+  });
+  it('honors soft word breaks without resetting the cumulative inline budget', async () => {
+    const bounded = '<p>' + Array(10).fill('x'.repeat(1024)).join('<wbr>') + '</p>';
+    const result = await parse(bounded);
+    expect(result.html.match(/<wbr>/g)).toHaveLength(9);
+    await expect(parse('<p>' + 'x'.repeat(8192) + '<wbr>' + 'x'.repeat(8192) + '</p>')).resolves.toBeDefined();
+    await expect(parse('<p>x<wbr>' + 'x'.repeat(8193) + '</p>')).rejects.toThrow('HTML_LAYOUT_LIMIT');
+    await expect(parse('<p>' + Array(8).fill('x'.repeat(8192)).join('<wbr>') + '</p>')).resolves.toBeDefined();
+    await expect(parse('<p>' + Array(8).fill('x'.repeat(8192)).join('<wbr>') + '<wbr>x</p>')).rejects.toThrow('HTML_LAYOUT_LIMIT');
+  });
   it('strips active elements, navigation, arbitrary data attributes and URL loading surfaces', async () => {
     const result = await parse(`<head><base href="https://bad.invalid"><meta http-equiv="refresh" content="0;url=https://bad.invalid"><meta http-equiv="Content-Security-Policy" content="default-src *"></head>
       <body onload="evil()"><script>evil()</script><iframe src="https://bad.invalid"></iframe><object data="a"></object><embed src="a"><form action="a"><button formaction="b">OK</button></form>

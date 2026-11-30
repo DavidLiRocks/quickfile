@@ -33,7 +33,7 @@ export interface MarkdownParseService {
   dispose(): void;
 }
 export type MarkdownWorkerRequest = ParseStamp & { bytes: ArrayBuffer };
-export type MarkdownWorkerResponse = ParseStamp & ({ result: ParsedMarkdown } | { error: string });
+export type MarkdownWorkerResponse = ParseStamp & ({ result: ParsedMarkdown } | { error: string; detail?: { limit: number; actual: number } });
 
 export const clamp = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, Number.isFinite(n) ? n : min));
 export function abortError(): DOMException { return new DOMException('Markdown operation cancelled', 'AbortError'); }

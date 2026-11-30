@@ -2,6 +2,8 @@
 
 日期：2026-11-30（Asia/Shanghai）。最新结论：**M3-R01/R02/R03 均已独立复查关闭；38/38 逻辑、46/46 浏览器产品回归及独立 TypeScript 检查通过。C002 的 2/2 浏览器回归、C003 所在的 4/4 单元测试通过，两项可关闭。** 下方保留首次发现及其冻结快照；修复复查证据见文末。Playwright WebKit 不等于 WKWebView。
 
+新增 optional onOutput、验收 probe 及 ea66… 候选 dist 的定向审查见最后一节：未确认新增 P1/P2；本轮没有重跑浏览器或原生 driver。
+
 本轮只新增本报告；未修改源码、测试、共享配置、依赖或其他记录。依据图表支持矩阵、实施设计 06、AC-38–49，审查另一任务交付的 registry/queue/service/viewer/cache/index、diagram.css、产品辅助 visibility/output、tests/diagrams，以及必要的 M2 接口调用点。底层 runner/model/worker/SVG policy 曾由本 reviewer 实现，本报告**不将这些底层代码计为独立审查**。未把尚未执行产品 WKWebView 集成视为模块缺陷。
 
 ## 发现
@@ -175,3 +177,79 @@ b9f8dbc5e4cb3e3619aaab3ea28dd92d79ce0fc58de93b871de25dd91b64f7e5  tests/unit/ran
 ```
 
 本轮无新增已证实缺陷，M3 三项 P2 和 C002/C003 可按上列范围关闭。未执行 WKWebView、native driver、全量发布构建或安装包/RSS/P95 预算验收；这些边界不因本轮浏览器通过而变更。
+
+## optional onOutput / acceptance probe 定向独立审查（2026-11-30）
+
+结论：**本轮范围未确认新增 P1/P2。** 只读审查 M3 新增的 service 回调及 3 个新用例×2 引擎、root 的 testing probe/接线和指定正式候选 `ea66ebb4a22d` 的已构建 dist。只更新本报告，没有修改实现/测试/共享配置，没有启动 GUI、浏览器、任何 driver 或 build。自身曾实现的底层引擎/清理与自身维护的 native 测试脚本不重复计作独立实现审查。
+
+### 回调提交与生命周期
+
+- `service.ts:23–53/271–294` 只在提供 onOutput 时创建回调快照，不建立第二份服务内历史。路径先接受解码节点预算、创建/解码图片、确认同一 lease 并写入 viewer，再走 ready 的最终预算检查。ready/layout/onEvent 回调可能同步取消、切代或 dispose，因此 `:285` 在这些通知之后再次执行 current（document/generation/attempt、两个 abort signal、block 实例）和 isCommitted（ready、当前 lease、图片仍连接）检查。
+- 快照只包含 primitive 字段，Object.freeze 后传出：实际再次清理并用于本次 Blob 的 SVG 字符串、尺寸/解码尺寸、节点数、engine/theme、doc/generation/block/attempt、cacheHit；没有 DOM、资源 token 或可变模型引用。普通非缓存与缓存命中走同一图片提交段，cache hit 不复用旧任务身份。
+- `:286–292` 隔离同步回调异常，回调之后仅继续正常资源 sweep。服务 dispose `:178–181` 取消队列、释放块/图片/URL/测量环境、清空原 SVG LRU；异步旧任务在 cache 写入和图片提交前后均有 current 检查，不会在 dispose 后重新发布。同步回调若主动调用正常的取消/切换接口，后续 sweep 面对的是已失效/已释放状态，没有再次提交旧图的步骤。接口明确要求同步 observer；本轮不把它解释为异步 Promise 错误处理 API。
+- 此处“committed”是该图片当时完成提交的观测事实，不是“该图从此始终可见”。后续源码模式、离屏回收、主题失效都可能移除图片；验收消费者仍需检查当前 DOM ready、解码/可见性及身份，不能只凭历史回调判断当前显示成功。
+
+### 新增 6 项浏览器证据审阅
+
+本轮逐行阅读 `product.spec.ts:296–347` 和相关 fixture 控制。未删原 46 项，也没有用占位断言替代真实输出：
+
+| 新用例（各 Chromium/WebKit 一次） | 保留的实质断言 |
+| --- | --- |
+| immutable cleaned commits/cache hits/throw | 两个重复块分别 cacheHit=false/true；doc/gen/block/attempt/engine/theme/尺寸正确；frozen 且 Reflect.set 失败；SVG 与对应实际 Blob 读取结果严格相等、script 已删除、节点数经清理；observer 抛错后仍 ready；dispose 后历史、images/decodedNodes/cacheBytes/blocks 均清零，mint/revoke 平衡。 |
+| 旧 generation/attempt 与 ready 通知内取消 | 用忽略 dispose 的 deferred fake engine 分别送迟到旧代次、旧 attempt，回调 count 均不增加；当前 generation=2/attempt=2 才发出指定 SVG；onEvent(ready) 同步 abort 后 blocks=0，既有历史清空，不增加新 output。 |
+| 节点预算拒绝 | 实际 SVG 超出文档预算，块进入 error，无 output、无 mint Blob。最终 ready 段预算/lease 检查也已静态核对；不冒称该用例单独动态覆盖了每一种 ready 回调重入。 |
+
+读取 M3 已生成 `/tmp/fast-file-m3-playwright-report.json`：startTime `2026-11-30T07:40:04.889Z`，52 expected，0 skipped/unexpected/flaky，38.365 s；上述 6 个 result 均 passed。它是 **M3 的执行证据，本 reviewer 本轮只读审阅，未独立重跑 52 项**。报告 SHA-256 为 `114d595f36b428e65962486470af510d37802261b441cf0d748e64f197be502f`。
+
+### root probe 接线、清理与计数边界
+
+- `product-renderers.ts:30–36` 在 await lazy import 后先检查 signal，再为每个 adapter run 创建自己的 controller；controller dispose 和 observer release 均归 context.resources。`acceptance-observer.ts:38–43` 注册 run 的同步 abort 清理和资源 dispose 清理。Host `disposeRun()` 先 abort，之后才异步释放 adapter/read；ResourceScope 按逆序逐个执行清理，重复 clear 是幂等操作。
+- probe 的 onOutput 仅接受仍在 runs 中的 doc/generation；同 block 覆盖先减旧字节。按 `svg.length*2` 保守计 SVG 字符串保留量，超 4 MiB 单项省略，累计超限或达到 64 条时逐项驱逐；abort/dispose 清对应 run 及其全部字符串，迟到回调不能重新插入已清 run。该字节数不包含 Map/对象/解析临时对象开销，**不是堆占用或正式 RSS**。
+- `output(blockId)` 按当前活动 doc、仍保留的最高 generation 的 committed 记录返回一个副本；不是修改/调用 controller 的入口。该记录仍是有界历史，可能在同代主题新结果尚未提交或图片已离屏释放时代表较早 commit，消费者必须结合当前图像及 stamp 验证。没有把“历史记录存在”计为当前渲染通过。
+- `snapshot.maxActive` 是各 **单 run** active 的历史最大值，不是同一瞬间所有 run 的并发总和。reload 准备期间可有旧/新两个 run；不能据 maxActive=1 推导总并发≤1。N15 的 activeTotalMax 另作采样记录，采样也不冒称覆盖全部瞬时峰值。
+- 独立纯数据执行真实 `createAcceptanceObserver()`（Node 原生 TS stripping；临时内存 window/document/controller stub，无 DOM/GUI），**11 项检查通过**：活动文档与最新已提交代次选择、输出副本不能改历史、两个 active=1 时 maxActive 仍为 1、abort 后清理和拒绝迟到写、重复 dispose 幂等、64 条驱逐、重复 key 正确记账、4 MiB 字符串驱逐、超大项 omitted 及最终 run/output/retainedBytes 归零。这是 observer 算法与生命周期检查，不是原生渲染或 RSS 实测。
+
+### ea66… 正式候选的静态排除证据
+
+对已存在的 `artifacts/0.1.0/ea66ebb4a22d/dist` 只读检查，没有重建共享 dist：
+
+1. auditRelease static-check-pass，221 assets；本轮另逐项读取 221 个文件并校验实际 bytes/SHA-256 与 offline manifest 一致，确认 manifest hash 匹配 build receipt，两个锁、实际 app executable 和实际 DMG hash 也匹配 receipt。此步骤建立本次所检查目录的候选归属，不代替安装验收。
+2. 12 项 Vite graph entry 无 testing/acceptance-observer 模块，17 个 JS 及 HTML 扫描均无 `__FAST_FILE_ACCEPTANCE_PROBE__`、`acceptance-observer`、`createAcceptanceObserver`、`__FAST_FILE_ACCEPTANCE__`，无对应动态模块/global 定义或引用。audit 的目录遍历还验证了没有绕过 manifest 的额外文件。
+3. `source-inputs.json` 的 fingerprint 为 `ea66ebb4a22d35e37e71f7b24386851072c95a4ece2808c6ea62f2eb882c93d9`；其中 main、testing observer、product-renderers、service、Vite 这五份源码 hash 与本轮审查版本一致。`main.ts:11–13` 仅在编译常量 true 时 dynamic import observer；Vite 只在 FAST_FILE_ACCEPTANCE_BUILD=1 时定义 true。当前候选实际产物已删除该分支。通用 optional onOutput API 留在服务代码中，不等于发布包启用了验收 probe。
+
+关键产物指纹：
+
+```text
+e9c9bdc159f4058353a583aafe441d6f739c4e67357054503cb7198a0744aae5  ea66…/build-receipt.json
+2752c9558d592c46f43fbb993495353c852bb7dad9b8f6f537b73e6fd41c5287  ea66…/source-inputs.json
+27eaeef129b342bbda71af1984a9562f57434e7427a4bf017f16e6bdac0f39c9  ea66…/dist/.vite/manifest.json
+eeac5a52d71623058dde3da55c909ea9ba1f3539eb38cfc21a6f4cc8b5ed8243  ea66…/dist/offline-assets.json
+270deb6f086ad1e2a4ab1f7209e291f82a1be8437864eeaab5a960b5089bbbf4  ea66…/Fast File.app/Contents/MacOS/fast-file
+ca403a9e040c42991208d69abe40ff215fa370ed938fb40096b3deaf0e6db3f1  ea66…/Fast File_0.1.0_aarch64.dmg
+```
+
+该结论是**指定候选前端 dist 的静态 probe 排除**；没有启动正式页面读取运行时 window，没有据此替代最终二进制 handler/plugin/端口、安装后资源、签名公证、离线网络或正式 RSS/P95 验收。其他修复生成的新候选必须重新检查，ea66… 也不因此获得最终发布通过。
+
+### 本轮独立命令、快照与剩余原生边界
+
+```sh
+npx vitest run -c tests/diagrams/vitest.config.ts
+npx tsc --noEmit -p tests/diagrams/tsconfig.json
+node tests/acceptance/audit-release.mjs artifacts/0.1.0/ea66ebb4a22d/dist package-lock.json
+```
+
+结果：逻辑 **38/38**（120 ms），scoped tsc 退出 0，静态 audit 221 assets 通过；另执行上列只读 hash/marker 扫描和 11 项临时 inline Node observer 检查，没有保存新脚本。未运行 Playwright/WDIO/CUA/Swift AX、应用或 build。
+
+以下实现/测试起止 SHA-256 一致：
+
+```text
+4ef9f580cc5a8ace11ed723c3e1c994d794afb09e940eba9cc95047fcc270879  src/renderers/diagrams/service.ts
+6bf83d898c0f6f501c167b4be16dafa8411ba4c1610834fe9a1a7483a9ae2e57  src/testing/acceptance-observer.ts
+3775991bd10d40c4f4defd7e1e23e49d1aac46f54dc742b48ed28167615f35d1  src/app/product-renderers.ts
+d03dc2ab8a6318173928032362d5981031638291558bb24688ffa469a6d7514e  src/main.ts
+cba2816c47607f75d7b76c11c31a513db0d29345d04391a38eedbe782f7d47ee  vite.config.ts
+149fd8c1308c0a53810e20c296daa44404a05006ae9694f99659025538881f75  tests/diagrams/product.spec.ts
+72ced53ae81ff4167a8072bf5d8fda66e931bbaefbca24d41403313969d9176d  tests/diagrams/fixture.ts
+```
+
+协调提供的原生进展为 N12 已完成 23/24 个 SVG 标签、末图 sequence 因产品大纲导航未进入 viewport 仍待 M2/M3 调查，N19 已通过原生 appearance/media/modal focus；它们不是本轮 reviewer 执行结果。本轮没有用 test scrollIntoView 掩盖该导航问题，没有把 23 项或 browser 52 项冒充原生全矩阵完成；导航、正式 RSS 和最终发布边界继续保留。

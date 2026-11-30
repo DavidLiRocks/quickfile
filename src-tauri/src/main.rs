@@ -2,6 +2,7 @@
 mod broker;
 mod error;
 mod session;
+mod window_geometry;
 use broker::{Broker, ReadLeaseDto};
 use error::ReaderError;
 use serde::Serialize;
@@ -299,26 +300,61 @@ fn restore_window_size(
     width: f64,
     height: f64,
 ) -> Result<(), ReaderError> {
-    if !width.is_finite() || !height.is_finite() {
-        return Err(failure("SESSION_CORRUPT".into(), "restore-window"));
-    }
-    let monitor = window
-        .current_monitor()
-        .map_err(|_| failure("WINDOW_FAILED".into(), "restore-window"))?;
-    let (maximum_width, maximum_height) = monitor
-        .map(|monitor| {
-            (
-                monitor.work_area().size.width as f64 / monitor.scale_factor(),
-                monitor.work_area().size.height as f64 / monitor.scale_factor(),
+    use window_geometry::{restore_size, GeometryError, Size};
+    let window_failure = || failure("WINDOW_FAILED".into(), "restore-window");
+    let inner = window.inner_size().map_err(|_| window_failure())?;
+    let outer = window.outer_size().map_err(|_| window_failure())?;
+    let scale_factor = window.scale_factor().map_err(|_| window_failure())?;
+    let monitor = window.current_monitor().map_err(|_| window_failure())?;
+    let work_area = monitor.map(|monitor| {
+        Size::new(
+            monitor.work_area().size.width as f64 / monitor.scale_factor(),
+            monitor.work_area().size.height as f64 / monitor.scale_factor(),
+        )
+    });
+    // Tauri 2.11's macOS Visible/Overlay styles enable FullSizeContentView.
+    // Its setter uses NSWindow.setContentSize, but inner_size measures WKWebView.
+    // Convert using measured chrome, never a fixed titlebar-height constant.
+    #[cfg(target_os = "macos")]
+    let setter_includes_chrome = window
+        .app_handle()
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|configured| configured.label == window.label())
+        .is_some_and(|configured| {
+            matches!(
+                configured.title_bar_style,
+                tauri::TitleBarStyle::Visible | tauri::TitleBarStyle::Overlay
             )
-        })
-        .unwrap_or((width.max(800.0), height.max(560.0)));
+        });
+    #[cfg(not(target_os = "macos"))]
+    let setter_includes_chrome = false;
+    let plan = restore_size(
+        Size::new(width, height),
+        Size::new(inner.width as f64, inner.height as f64),
+        Size::new(outer.width as f64, outer.height as f64),
+        scale_factor,
+        work_area,
+        setter_includes_chrome,
+    )
+    .map_err(|error| match error {
+        GeometryError::InvalidSavedSize => failure("SESSION_CORRUPT".into(), "restore-window"),
+        _ => window_failure(),
+    })?;
+    window
+        .set_min_size(Some(tauri::LogicalSize::new(
+            plan.minimum_setter.width,
+            plan.minimum_setter.height,
+        )))
+        .map_err(|_| window_failure())?;
     window
         .set_size(tauri::LogicalSize::new(
-            width.max(800.0).min(maximum_width),
-            height.max(560.0).min(maximum_height),
+            plan.setter.width,
+            plan.setter.height,
         ))
-        .map_err(|_| failure("WINDOW_FAILED".into(), "restore-window"))
+        .map_err(|_| window_failure())
 }
 
 #[tauri::command]

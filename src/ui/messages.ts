@@ -45,8 +45,10 @@ const messages: Record<string, string> = {
   TOO_MANY_NODES: '正文超过 50,000 个节点的容量限制。',
   MARKDOWN_PARSE_TIMEOUT: 'Markdown 解析超时，请重试或选择其他文件。',
   MARKDOWN_PARSE_FAILED: 'Markdown 解析失败，请重新加载或重新选择文件。',
+  MARKDOWN_LAYOUT_LIMIT: '文档中的单个段落或连续文本过长，超出当前排版能力。请将内容分段后重新打开。',
   HTML_PARSE_TIMEOUT: 'HTML 解析超时，请重试或选择其他文件。',
   HTML_PARSE_FAILED: 'HTML 解析失败，请重新加载或重新选择文件。',
+  HTML_LAYOUT_LIMIT: 'HTML 中的单个文本排版区域过长，超出当前排版能力。请将内容分段后重新打开。',
   HTML_DEPTH: 'HTML 嵌套层级过深，当前版本无法显示。',
 };
 export function errorMessage(error: ReaderError): string { return messages[error.code] ?? '操作失败，请重试。'; }

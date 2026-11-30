@@ -138,3 +138,71 @@ test-results/acceptance/native-md.log
 | `git diff --check` | 退出码 0。 |
 
 修改范围只有上述 Markdown 块模型、模块内测试/fixture 与本文。没有启动 native、占用 root 的 4457、改 Host/acceptance/全局配置或阈值、重建验收 app、提交或 push。交付后冻结本轮 M2 文件，待原 reviewer 独立复查及 root 重建后再跑真实产品 N03；当前固定验收 app 仍是修复前 snapshot，不能把本轮 Playwright 结果写成原生验收已通过。
+
+## 实际验收 N18：DOM 前的行内排版复杂度保护
+
+根协调转交的原生 v2 `native-boundaries-v2.log` 显示 N16/N17 通过、N18 在 exact 50,000 行后打开 exact 5 MiB 单段文本时 execute/screenshot 超时。读取了 `test-results/acceptance/boundary-hang-session.json`，活动项确为 `max-bytes.md`。root 对卡住期间 WebContent 100% CPU / RSS 583632 KiB 的观察仅作为其转交证据；teardown 后进程表只证明该专用 app 已退出，不把后表写成挂起时采样，也没有声称发出了实际 SIGTERM。本轮未启动 native、共享 build 或用户 GUI。
+
+隔离 headless 分阶段实测（本轮开发环境，非发布 P95）：50,000 行样本保留全文，Chromium/WebKit Worker 准备约 13/24ms、挂载约 13/23ms，心跳最大间隔约 28/29ms。病理 5 MiB 单段 Worker 约 61ms 即完成，但两浏览器 mount 开始后 10 秒内未返回；分离 DOM 探针确认主要瓶颈是预览单一巨型自动折行段落，不是空行行号。源文 no-wrap pre 单独可完成，但该极长单行的物理宽度触及浏览器约 33,554,432 CSS px 上限；不把它当作已实现完整极端横向虚拟化。尝试每 512 字符 inline-block 分段仍有约 793ms/1728ms 的预览主线程长任务，故没有将简单分节点方案冒充可取消排版。
+
+按 root 授权选择最小可恢复保护，不做无限期虚拟化扩展，不改变 5 MiB/50,000 行的文件上限，也不按源文单行长度拒绝代码。新增 `src/renderers/markdown/layout-budget.ts`，在**默认 parser Worker 返回结果之前、DOMPurify/正文 DOM 挂载之前**检查自动折行的可见行内单元：
+
+| 模型预算 | 精确阈值和计量 |
+| --- | --- |
+| 单个行内排版单元 | 最多 65,536 个 UTF-16 单元；Markdown inline token 的可见文本序列，跨 em/link 等格式标签累计，软/硬换行作为空白。 |
+| 单元中连续无常见断点的文本 | 最多 8,192 个 UTF-16 单元；此保守模型在空白、零宽空格、ASCII 连字符或斜杠处重置，不宣称实现了完整 Unicode 换行算法。 |
+| 原始被动 HTML | 在模块自己的去 URL 被动序列化输出上计量，行内格式不重置，块边界分开；不是在原始作者 HTML 上用正则做安全清理。 |
+
+fenced/indented code 与被动 pre 是 no-wrap，不应用上述自动折行单元预算；131,072 字符单行 code 本轮逻辑/真实 DOM 均验证成功。资源 data URL / 链接目的地址不计为可见字形，仍沿用其独立字节/MIME/安全规则。普通 25,500 字符带连字符源行继续可读/可横滚。相反，空白和标签不能把同一段文字拆开以绕过总 inline 预算。该策略会保守拒绝部分浏览器实际上可排的长段落，需要 root 显式记录“渲染复杂度保护”的产品/实施口径；不能暗中把它解释为文件超过 5 MiB。
+
+阈值依据：在约 420px 预览宽度，Chromium 的连续 x 文本 25,500 / 65,536 / 131,072 单元布局约 342 / 1082 / 2195ms；8,192 单元约 36ms，WebKit 约 2ms。65,536 个带普通断点的单元约 Chromium 3.2ms / WebKit 1ms。这里只给定样本的单次校准证据，不承诺所有字体/字符组合或目标 WKWebView 均小于 100ms。
+
+超预算通过 Worker 返回 `MARKDOWN_LAYOUT_LIMIT` 和 `{ limit, actual }`，主线程转为同码 `ReaderFailure`（document scope，retryable=false，messageKey 为 `error.markdown_layout_limit`）。limit/actual 只含数字，不带正文。Worker 正常终止、read lease 仍由 Host 管理；无超预算阅读 DOM、无持续 loading。明确的外壳友好文案和正式 acceptance fixture/错误 oracle 由 root 接线，本模块没有改通用 UI、acceptance 或 spec。
+
+建议 root 的 N18 分开验证：exact 5 MiB 正常块样本用 `# Bounded exact byte limit\n\n` 后接每段 `'word '.repeat(1000)+'\n\n'`，最后按剩余字节补有断点文本，保持精确 5,242,880 字节；病理样本仍使用原始 `# Byte limit\n` + 连续 x，预期为可恢复 MARKDOWN_LAYOUT_LIMIT，条目可关闭/切换。不能再以病理样本必须 mdReady 作为唯一容量 oracle，也不能删除对冻结/侧栏响应的检查。
+
+模块内 `capacity-fixture` 使用实际 Worker/adapter，计时并提供独立关闭/切换按钮。回归验证 50,000 行与 exact 5 MiB 正常段落的完整 source textContent（无截断）、病理 5 MiB 在 prepare 返回明确错误且 DOM 数为 0、错误后正常长行可打开、关闭释放，以及在 mount 让出事件循环时通过按钮正常 click 中断并切到短文。为避免 Playwright 稳定性等待使快任务已结束，挂载中断测试在页面定时器首次观察到 mount 时派发普通控件 click，并验证实际记录到了 mount 被中断；没有伪称 OS 可信输入。
+
+修复后另做 2 浏览器 × 5 样本测量，原始 JSON 在 `/tmp/fast-file-markdown-capacity-measurements.json`：
+
+| 样本 | Chromium | WebKit |
+| --- | --- | --- |
+| 50,000 行 | ready，sourceLines=50000；mount 21.6ms，心跳最大 31.2ms。首次 Worker 冷模块约 357ms。 | ready，sourceLines=50000；prepare 22ms / mount 21ms，心跳最大 36ms。 |
+| exact 5 MiB、2099 有界正常行 | ready，sourceUnits=5242880；prepare 101.5ms / mount 379.3ms，心跳最大 254.5ms。 | ready，sourceUnits=5242880；prepare 88ms / mount 605ms，心跳最大 259ms。 |
+| 原始 exact 5 MiB 单段 | 约 38ms 确定 error；MARKDOWN_LAYOUT_LIMIT，limit=65536 / actual=5242867，无阅读 DOM。 | 约 57ms 确定同码 error、同 detail，无阅读 DOM。 |
+| 131,072 字符 fenced code | ready，prepare 10.9ms / mount 5ms，保留全文和横滚。 | ready，prepare 12ms / mount 7ms，保留全文和横滚。 |
+| 普通 25,500 字符带断点长行 | ready，prepare 11.4ms / mount 2.2ms，横滚宽度大于视口。 | ready，prepare 12ms / mount 4ms，横滚宽度大于视口。 |
+
+这解决了病理样本无限阻塞和确定结果问题；exact 上限正常样本仍有约 255ms 主线程心跳间隔，不能写成常规交互性能预算或 WKWebView/发布性能已通过。完整极长单行虚拟化、超出浏览器物理宽度的字符定位仍未实现，也没有以静默截断解决。
+
+## 实际验收 N12：末尾大纲导航跨源栏钳制和异步图表重排
+
+M3 只读隔离复现确认：末尾第 24 个 sequence 通过大纲点击时，源栏滚动在末尾较早位置钳制，预览在 dot/flow 附近，最后块未进入视口；同步关闭对照可达。完整矩阵前 23 图的实际 SVG labels/解码不是此缺陷根因。只提升图表优先级不能解决预览滚动被同步拉回。
+
+修复限定 M2 `adapter.ts`：`navigate()` 建立带 intent epoch 的逻辑 `{ blockId, sourceY }` 目标。同步或测量在导航保持期间按此目标分别定位两栏，不从被钳制的 source.scrollTop 反算预览。图片/图表/尺寸变化后继续应用同一目标；wheel/touch/pointer/导航键的新阅读意图先终止保持，restore/dispose 也清理，避免抢回用户位置。大纲 blockId 是 heading ID，因此按该标题源行到下一标题之间查找第一图表，调用其现有 `prioritize()`；迟到 attach 也能提升该目标。M3 接口、引擎与 Host 均不改。
+
+新增 `navigation-host-fixture` 使用真实 RendererHost、默认 Markdown Worker、真实 M3 `createMarkdownDiagramService` 和原 24 样本矩阵，没有末尾补白。测试只点击 Host 路由的大纲按钮到 sequence；确认源栏确实已达 max、目标仍在预览视口且图片已解码、标题附近真实图表 handle 收到 priority。随后让前方块自然改变高度，确认仍保持目标；再在预览产生新阅读意图回到顶部、再次重排，确认不被旧导航抢回。同步开/关均覆盖，测试没有调用 scrollIntoView 或直接设置目标位置来代替大纲动作。
+
+## 本次两项修复的最终回归与交接
+
+| 执行 | 实际结果 |
+| --- | --- |
+| `npx vitest run tests/markdown` | 35/35 通过（原 31 项及新增 4 项复杂度边界/Worker 错误链路）。 |
+| `npx vitest run` | 最终共享磁盘 28 文件，216/216 通过，1.11s。 |
+| `npm run typecheck` | 退出码 0。 |
+| `npx eslint src/renderers/markdown src/workers/markdown.worker.ts tests/markdown` | 退出码 0。 |
+| `npx playwright test -c tests/markdown/playwright.config.ts --output=/tmp/fast-file-md-final-capacity-navigation` | Chromium/WebKit 各 24，48/48 通过，35.9s；含原 40 项及新增容量/真实 Host 导航 8 项。 |
+| 原封不动运行 M3 `npx playwright test -c tests/diagrams/navigation-repro.config.ts --output=/tmp/fast-file-m2-eof-navigation-final` | 两浏览器 × 同步开/关，4/4 通过，19.5s；每项按实际大纲依次到达 24/24 图，最后 sequence 可见且已解码。 |
+| `git diff --check` | 退出码 0。 |
+
+开发中曾有一次 fixture 热重载导致上下文销毁、一次控件稳定性等待使挂载已完成但测试误称中断、一次新 Host fixture 误用旧 fixture 的 settle helper；均修正后完整重跑，上表只列最终结果。未把这些测试问题归咎产品或扩大超时。
+
+当前修改仅在授权 Markdown/worker/tests 及本文。未运行 native、未修改 M3 复现/期望、Host、通用 UI、acceptance、spec、全局配置或共享 dist；所启本地服务均已停止。交 root 接明确错误文案/复杂度规格与 N18 分支 oracle，并重建后在稳定独占 GUI 中回归 N12/N18；headless 结果不代签目标 WKWebView 通过。M2 本次修改可作为合并/原 reviewer 复查检查点。
+
+## M2-F03 小修：被动 HTML 实体按可见文本计入布局预算
+
+读取独立 `review-m2.md` R4 的 M2-F03：`<div>` 中 2,000 个 `&` 被序列化成 `&amp;` 后误按 10,000 个单元计数，1,400 个双引号和跨 em 的相同正文也被误拒。先补回归确认旧版失败，再仅修改 `assertPassiveHTMLLayout` 的文本计数，并由 parser 注入已锁定 markdown-it 的 `utils.unescapeAll`。只对文本片段内匹配的实体引用调用该 decoder，解码一次后送入既有预算；不对整个文本执行 Markdown 反斜杠解转义，不递归解码双重编码，也不把解码后的 `<` 重新当作标签解析。raw HTML 清理、输出的安全转义、DOMPurify、HTML 模块和两个阈值均未改。
+
+新增两项逻辑回归覆盖原始 ampersand、显式 named/decimal/hex 实体、原始双引号、十个 em 的原审查 oracle；解码后 8,192/65,536 单元边界及首个超限；编码空格、tab、连字符、斜杠、零宽空格的断点；双重编码不被当作空白断点、可见反斜杠不消失，以及 emoji 两个 UTF-16 单元。parser 的真实清理输出仍检查为 `&amp;` / `&quot;`，未为通过预算移除安全转义。
+
+最终执行：`npx vitest run tests/markdown` **37/37 通过**（380ms）；全局 typecheck、三处修改文件的 ESLint 及 `git diff --check` 均退出 0。此为纯 Worker 计量小修，未重跑 native、未启动 GUI/本地服务或共享构建，也未重复整轮浏览器；此前 v3 native phase 通过是协调方提供的修复前 guard/导航运行结果，不能当作本小修已在 native 验证。源码再次冻结交 root 最后 build 及原 reviewer 复查。

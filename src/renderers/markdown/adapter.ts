@@ -6,6 +6,7 @@ import type { OutlineItem, OutlineTarget } from '../../domain/outline';
 import type { AuthorizedDocument, RenderContext, RendererAdapter } from '../contracts';
 import { BlockMap } from './block-map';
 import { LayoutAnchor } from './layout-anchor';
+import { MarkdownLayoutFailure } from './layout-budget';
 import { abortError, clamp, type MeasuredBlock, type ParsedMarkdown } from './model';
 import { ScrollCoordinator } from './scroll';
 import { isImageResourceCandidate, type MarkdownAdapterOptions, type MarkdownDiagramHandle } from './services';
@@ -54,6 +55,7 @@ export class MarkdownAdapter implements RendererAdapter {
   private mountedNodes = 0;
   private readonly decodedNodes = new Map<string, number>();
   private splitDragging = false;
+  private navigationTarget?: { blockId: string; sourceY: number; epoch: number; diagramId?: string };
 
   constructor(private readonly options: MarkdownAdapterOptions = {}) {}
   async prepare(input: AuthorizedDocument, context: RenderContext): Promise<void> {
@@ -78,6 +80,7 @@ export class MarkdownAdapter implements RendererAdapter {
       this.check();
     } catch (cause) {
       this.check();
+      if (cause instanceof MarkdownLayoutFailure) throw new ReaderFailure(readerError('MARKDOWN_LAYOUT_LIMIT', this.operationId(), { detail: cause.detail }));
       const code = cause instanceof Error && /^(FILE_TOO_LARGE|UNSUPPORTED_ENCODING|TOO_MANY_LINES|TOO_MANY_NODES|MARKDOWN_PARSE_TIMEOUT)$/.test(cause.message) ? cause.message : 'MARKDOWN_PARSE_FAILED';
       throw new ReaderFailure(readerError(code, this.operationId(), { retryable: code.startsWith('MARKDOWN_') }));
     } finally { this.parser?.dispose(); this.parser = undefined; }
@@ -142,6 +145,7 @@ export class MarkdownAdapter implements RendererAdapter {
 
   async restore(state: ViewState): Promise<void> {
     this.check(); if (state.kind !== 'markdown' || !this.source || !this.preview) return;
+    this.navigationTarget = undefined;
     this.scroll.navigation(); this.scroll.driver = state.driver === 'preview' ? 'preview' : 'source'; this.scroll.setEnabled(state.syncEnabled);
     this.syncInput!.checked = this.scroll.enabled;
     this.state = { ...state, splitRatio: clamp(state.splitRatio, 0, 1) };
@@ -164,15 +168,17 @@ export class MarkdownAdapter implements RendererAdapter {
   async navigate(target: OutlineTarget): Promise<void> {
     this.check(); if (target.kind !== 'markdown' || !this.source || !this.preview) return;
     this.scroll.navigation(); const epoch = this.scroll.intentEpoch;
-    this.diagramHandles.get(target.blockId)?.prioritize?.();
-    this.measure();
     const sourceY = clamp(target.sourceLine, 0, this.parsed!.lineStarts.length - 1) * this.lineHeight;
-    const node = this.nodes.get(target.blockId);
-    this.write('source', sourceY); this.write('preview', node ? this.top(node) : this.map.sourceToPreview(sourceY));
+    const nextHeading = this.parsed!.headings.find(h => h.sourceLine > target.sourceLine)?.sourceLine ?? Infinity;
+    const diagramId = this.parsed!.diagrams.find(d => d.id === target.blockId
+      || d.sourceLine >= target.sourceLine && d.sourceLine < nextHeading)?.id;
+    this.navigationTarget = { blockId: target.blockId, sourceY, epoch, diagramId };
+    if (diagramId) this.diagramHandles.get(diagramId)?.prioritize?.();
+    this.measure(); this.applyNavigation();
     this.updateState(true); this.renderGutter();
     await this.nextFrame(); this.check();
     if (epoch !== this.scroll.intentEpoch) return;
-    this.measure(); this.write('source', sourceY); this.write('preview', node ? this.top(node) : this.map.sourceToPreview(sourceY)); this.updateState(true);
+    this.measure(); this.applyNavigation(); this.updateState(true);
   }
   /** Images, fonts and M3 all share the same coalesced anchor-preserving remeasurement. */
   invalidateLayout(): void { if (this.alive()) { this.needMeasure = true; this.schedule(); } }
@@ -180,6 +186,7 @@ export class MarkdownAdapter implements RendererAdapter {
   dispose(): Promise<void> {
     if (this.disposal) return this.disposal;
     this.disposed = true; this.abort.abort(); this.parser?.dispose();
+    this.navigationTarget = undefined;
     if (this.frame) cancelAnimationFrame(this.frame); this.frame = 0;
     const cleanups = this.cleanup.splice(0);
     this.root?.remove(); this.nodes.clear(); this.links.clear(); this.diagramHandles.clear();
@@ -207,7 +214,7 @@ export class MarkdownAdapter implements RendererAdapter {
       const node = this[pane]!;
       // Settle any previous reflow before the new input's default scroll action.
       // This makes new intent win without interpreting a browser-clamped old top.
-      const intent = () => { this.reconcileLayout(); this.scroll.intent(pane); };
+      const intent = () => { this.navigationTarget = undefined; this.reconcileLayout(); this.scroll.intent(pane); };
       this.listen(node, 'wheel', intent, { passive: true }); this.listen(node, 'touchstart', intent, { passive: true });
       this.listen(node, 'pointerdown', intent, { passive: true });
       this.listen(node, 'keydown', event => { const e = event as KeyboardEvent; if (navigationKeys.has(e.key) && !e.altKey && !e.metaKey && !e.ctrlKey) intent(); });
@@ -278,6 +285,7 @@ export class MarkdownAdapter implements RendererAdapter {
   private reconcileLayout(): void {
     if (!this.source || (!this.needMeasure && this.layoutSize === this.sizeSignature())) return;
     this.measure();
+    if (this.applyNavigation()) { this.needSync = false; this.rememberPosition(); return; }
     // Resolve the cached logical reading position; current DOM coordinates may
     // already have been clamped to the new, shorter document's scroll range.
     const saved = this.layoutAnchor.resolve(this.map);
@@ -319,8 +327,20 @@ export class MarkdownAdapter implements RendererAdapter {
     this.scroll.write(pane, top); node.scrollTop = top;
   }
   private synchronize(): void {
+    if (this.applyNavigation()) return;
     if (this.scroll.driver === 'source') this.write('preview', this.map.sourceToPreview(this.source!.scrollTop));
     else this.write('source', this.map.previewToSource(this.preview!.scrollTop));
+  }
+  private applyNavigation(): boolean {
+    const target = this.navigationTarget;
+    if (!target || target.epoch !== this.scroll.intentEpoch) return false;
+    const node = this.nodes.get(target.blockId);
+    // A source pane can clamp hundreds of lines before the requested EOF heading.
+    // Keep the logical target for both panes; never infer its preview coordinate
+    // from that clamped source position after async layout changes.
+    this.write('source', target.sourceY);
+    this.write('preview', node ? this.top(node) : this.map.sourceToPreview(target.sourceY));
+    return true;
   }
   private readState(): MarkdownState {
     const sourceY = this.source!.scrollTop / this.lineHeight;
@@ -385,7 +405,9 @@ export class MarkdownAdapter implements RendererAdapter {
           documentId: this.context!.documentId, generation: this.context!.generation, signal: this.abort.signal,
           layoutChanged: () => this.invalidateLayout(), reserveDecodedNodes: count => this.reserve(placeholder.id, count),
         });
-        this.own(() => handle.dispose()); this.check(); this.diagramHandles.set(placeholder.id, handle); this.invalidateLayout();
+        this.own(() => handle.dispose()); this.check(); this.diagramHandles.set(placeholder.id, handle);
+        if (this.navigationTarget?.diagramId === placeholder.id) handle.prioritize?.();
+        this.invalidateLayout();
       }).catch(() => this.diagnostic('DIAGRAM_FAILED', 'diagram'));
     }
   }

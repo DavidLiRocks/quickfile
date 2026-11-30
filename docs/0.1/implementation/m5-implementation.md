@@ -154,3 +154,43 @@ createHtmlAdapter({
 | `HTML_TEST_PREVIEW=1 npx playwright test --config tests/html/playwright.config.ts` | Chromium/WebKit 各 14，共 28 项通过 |
 
 新增样本同时确认多个远程图片/CSS/字体的具体引用能到主应用、同 code 的不同引用均保留、CSS 相对失败保留基址、data 正文不出现在诊断中；页面请求记录没有 filtered.invalid 的实际请求，srcdoc 中也不保留这些资源 URL。没有以资源服务 mock 或 Playwright WebKit 代替修复后的原生权限/真实 WKWebView 产品验收。主应用正式 build/offline-assets 与 WKWebView 复验由协调/M6 执行。
+
+## 稳定 native v2 N10 复核：末尾标题钳制与当前位置 oracle
+
+2026-11-30，协调提供稳定 v2 的 N10 失败记录后执行独立 headless 调查。未启动 native/GUI，未改 HTML 产品、RendererHost、父 CSP 或验收测试。结论：本轮证据未确认 HTML 位置恢复缺陷；`End HTML` 的固定 `aria-current` 断言与既定视口上缘语义不符，须由验收方改为独立几何/实际保存位置 oracle，而不是延长超时或降低阈值。
+
+读取的稳定证据：
+
+- `/private/tmp/fast-file-acceptance-v2-20261130/evidence/formats-N10_AC-16_AC-18_AC-20_AC-04_product_HTML_mounts_opaque_frame_and_real_outline_position_survives_format_switchi.{json,png}`，runId `317519a1-2985-4824-85b5-593e5bc61dae`，实际失败为 5 s 的 aria-current 等待超时。截图中 End HTML 在视口底部可见，上缘是第一个 Repeat 章节的段落，对应大纲正高亮第一个 Repeat；没有沿用此前外部文档污染的作废结果。
+- `test-results/acceptance/native-formats-v2.log`：N08/N09 通过，N10 在 `formats.native.spec.mjs:57` 的固定 End HTML 高亮断言超时。
+- 实际样本 manifest `/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-zFGGcb/manifest.json`。HTML-A SHA-256 为 `3117c0fc0eaf4890c07f81c877e80064bc64cc3d4fe3d4fce382ca3e46c90ab4`。
+
+调查在独立 HTML fixture 中注入同一 manifest 的 HTML-A、MD-A 和 HTML 的真实本地 CSS/PNG/字体字节，运行真实 `RendererHost`、当前 `domRendererSurface`、产品 HTML/Markdown adapter、真实解析 worker 与随包 external bridge；只有授权来源与资源 IO 使用测试注入。使用当前完整产品 CSP，由测试服务器真实 header 提供，阅读区域取 736×736 CSS px（对应稳定 1180×800 窗口的正文区域）。通过 Playwright 对 opaque frame 的特权测试访问读取真实 DOM 几何，没有向产品桥接增加测量 RPC，也没有开放 same-origin。
+
+步骤：HTML-A 完成字体/图片加载 → 调用真实 Host navigate 到 End HTML → 独立记录几何、capture 与 Host 接收的 current-heading → 激活真实 Markdown adapter → 重新激活 HTML 并让 Host restore → 再次独立记录。Chromium 和 Playwright WebKit 两者均通过，且两者以下数值完全一致：
+
+| 独立几何/产品反馈 | 跳转后、切换前 | Markdown→HTML 恢复后 |
+| --- | --- | --- |
+| `innerHeight` | 736 | 736 |
+| `documentElement.scrollHeight` | 4932 | 4932 |
+| `scrollY` / `maxScroll` | 4196 / 4196 | 4196 / 4196 |
+| End HTML 文档坐标 top | 4893.84375 | 4893.84375 |
+| End HTML 相对视口 top / bottom | 697.84375 / 710.84375 | 697.84375 / 710.84375 |
+| Child 相对视口 top | 602.96875 | 602.96875 |
+| 第二个 Repeat 相对视口 top | 644.875 | 644.875 |
+| 上缘所属章节 / 产品 current-heading | 第一个 Repeat / `ff-a-1odmjai-1` | 第一个 Repeat / `ff-a-1odmjai-1` |
+| capture.anchor.id | `ff-b-106-1` | `ff-b-106-1` |
+| capture.anchor.ratio | `0.20394736842105263` | `0.20394736842105263` |
+| capture.anchor.fallbackRatio | `1` | `1` |
+
+几何解释：End HTML 位于文末，之后没有足够正文将其移到视口上缘；滚动在 `4932 − 736 = 4196` 处被底部钳制。末尾 Child、第二个 Repeat、End HTML 三个标题的 top 都仍大于 0。上缘所在章节仍是第一个 Repeat，因而高亮第一个 Repeat 是直接的阅读位置结果，不是把 End HTML 折叠后改亮祖先，也不是跳转失败。capture 保存的是上缘实际正文块及其偏移，不保证等于最近点击的大纲目标；native 只检查 anchor id 相同，不能推出当前章节就是点击的标题。
+
+规格依据为 `docs/specs/0.1/product.md:140`：“Markdown/HTML 将阅读视口上缘所在章节作为当前章节；尚未到达第一个标题时不高亮。”其第 142 行的折叠祖先规则是呈现层规则，不改变这里的章节计算。AC-18/20 要求定位和高亮遵循该规则，没有规定到底部时强制选中最后标题。为满足固定 End HTML 断言而强制高亮点击目标、插入额外底部空白或改变当前章节规则，都会改变现有产品语义，本轮不这样修改。
+
+可复查的独立输出：
+
+- `/tmp/fast-file-html-n10-investigation/chromium.json`、`webkit.json`：完整前后 DOM 几何、capture、Host 事件及条目状态，两次运行没有 failed 事件。
+- `/tmp/fast-file-html-n10-investigation/reproduce.patch`、`end-position.spec.ts`、`host-position.ts`：临时调查 harness 与断言源码。按协调“产品正确时只补报告”的交接，本轮将 harness 从共享工程恢复，保留在该独立证据目录，未修改正式 acceptance tests。
+- 实际执行：`HTML_N10_MANIFEST=<上述 manifest> npx playwright test --config tests/html/playwright.config.ts end-position.spec.ts`，Chromium/WebKit 合计 2 项通过（3.2 s）。这是调查 harness 在位时的命令；重放需先在隔离副本应用保存的 reproduce.patch。原生 v2 记录保持失败，本文不是将 native N10 改判为通过。
+
+建议验收方分别断言：目标标题已经可见且已达到合法底部钳制位置；切换前后实际保存位置及独立 scrollY/标题相对偏移一致；current-heading 等于视口上缘所属章节（折叠时 UI 高亮可见祖先）。若 native driver 无法读 opaque frame，至少不要以固定点击标签充当几何 oracle，应使用切换前实际 current-heading 与合法位置反馈，并保留 target WebView 的截图/几何补证。以上建议不通过延长 5 s 或放宽误差阈值解决。
