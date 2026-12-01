@@ -18,7 +18,7 @@ export interface RestoreResult {
 }
 export type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 
-function nativeFailure(cause: unknown, operationId: string): ReaderFailure {
+export function nativeFailure(cause: unknown, operationId: string): ReaderFailure {
   if (cause instanceof ReaderFailure) return cause;
   if (typeof cause === 'string' && /^[A-Z][A-Z_]+$/.test(cause)) {
     return new ReaderFailure(readerError(cause, operationId, { retryable: true }));

@@ -1,0 +1,117 @@
+import { invoke, type InvokeArgs, type InvokeOptions } from '@tauri-apps/api/core';
+import type { ReaderError } from '../domain/errors';
+import { nativeFailure } from './client';
+
+export type TextInvoke = <T>(command: string, args?: InvokeArgs, options?: InvokeOptions) => Promise<T>;
+export interface DocumentBinding { readonly documentId: string; readonly registrationId: string }
+export interface DiskVersion { readonly size: number; readonly modifiedNs: string; readonly sha256: string }
+export interface TextReadLease {
+  readonly documentId: string;
+  readonly readToken: string;
+  readonly generation: number;
+  readonly sizeBytes: number;
+  readonly writable: boolean;
+  readonly baseVersion: string;
+  readonly disk: DiskVersion;
+}
+export interface ResourceLease { readonly documentId: string; readonly resourceScopeToken: string; readonly generation: number }
+export interface SaveBeginRequest extends DocumentBinding {
+  readonly saveOperationId: string;
+  readonly bufferRevision: number;
+  readonly baseVersion: string;
+  readonly byteLength: number;
+  readonly sha256: string;
+  readonly overwriteConflictToken: string | null;
+}
+interface SaveIdentity { readonly documentId: string; readonly saveOperationId: string }
+export type SaveResult = SaveIdentity & (
+  | Readonly<{ status: 'pending'; saveToken: string; receivedBytes: number }>
+  | Readonly<{ status: 'committed'; bufferRevision: number; baseVersion: string; sha256: string; durabilityWarning: string | null }>
+  | Readonly<{ status: 'conflict'; conflictToken: string; disk: DiskVersion }>
+  | Readonly<{ status: 'failed'; error: ReaderError }>
+  | Readonly<{ status: 'aborted' | 'unknown' }>
+);
+
+const MAX_CHUNK = 1024 * 1024;
+const MAX_TEXT = 5 * MAX_CHUNK;
+
+/** Typed 0.2 IPC facade. Results stay discriminated: conflict/unknown never mean saved. */
+export function createTextNativeClient(call: TextInvoke = invoke) {
+  async function command<T>(name: string, args?: InvokeArgs, options?: InvokeOptions): Promise<T> {
+    try { return await call<T>(name, args, options); }
+    catch (error) { throw nativeFailure(error, name); }
+  }
+  const client = {
+    beginRead: (binding: DocumentBinding, generation: number) =>
+      command<TextReadLease>('begin_text_read', { ...binding, generation }),
+    async readRange(readToken: string, offset: number, length: number): Promise<ArrayBuffer> {
+      const reply = await command<unknown>('read_document_bytes', { readToken, offset, length });
+      if (!(reply instanceof ArrayBuffer)) throw new Error('IPC_BINARY_REQUIRED');
+      if (reply.byteLength !== length) throw new Error('TEXT_READ_TRUNCATED');
+      return reply;
+    },
+    endRead: (readToken: string) => command<void>('end_document_read', { readToken }),
+    retainBaseline: (binding: DocumentBinding, baseVersion: string) =>
+      command<void>('retain_text_baseline', { ...binding, baseVersion }),
+    releaseBaseline: (binding: DocumentBinding, baseVersion: string) =>
+      command<void>('release_text_baseline', { ...binding, baseVersion }),
+    transferBaseline: (binding: DocumentBinding, previousRegistrationId: string, baseVersion: string) =>
+      command<void>('transfer_text_baseline', { ...binding, previousRegistrationId, baseVersion }),
+    openResources: (binding: DocumentBinding, generation: number) =>
+      command<ResourceLease>('open_document_resources', { ...binding, generation }),
+    closeResources: (resourceScopeToken: string) => command<void>('close_document_resources', { resourceScopeToken }),
+    beginSave: (request: SaveBeginRequest) => command<SaveResult>('begin_document_save', { request }),
+    writeSaveChunk(saveToken: string, offset: number, bytes: Uint8Array) {
+      if (!Number.isSafeInteger(offset) || offset < 0 || bytes.byteLength ===  0 || bytes.byteLength > MAX_CHUNK) {
+        return Promise.reject(new Error('SAVE_CHUNK_INVALID'));
+      }
+      return command<SaveResult>('write_document_save_chunk', bytes.slice(), {
+        headers: { 'x-save-token': saveToken, 'x-save-offset': String(offset) },
+      });
+    },
+    commitSave: (saveToken: string) => command<SaveResult>('commit_document_save', { saveToken }),
+    abortSave: (saveToken: string) => command<SaveResult>('abort_document_save', { saveToken }),
+    querySave: (binding: DocumentBinding, saveOperationId: string) =>
+      command<SaveResult>('get_document_save_result', { ...binding, saveOperationId }),
+  };
+
+  /** The caller owns the retained baseline after success and must release/transfer it explicitly. */
+  async function readTextSnapshot(binding: DocumentBinding, generation: number, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    let lease: TextReadLease | undefined;
+    let retained = false;
+    let ended = false;
+    try {
+      lease = await client.beginRead(binding, generation);
+      if (lease.documentId !== binding.documentId || lease.generation !== generation
+        || !Number.isSafeInteger(lease.sizeBytes) || lease.sizeBytes < 0 || lease.sizeBytes > MAX_TEXT) throw new Error('TEXT_READ_INVALID');
+      signal?.throwIfAborted();
+      const bytes = new Uint8Array(lease.sizeBytes);
+      for (let offset = 0; offset < bytes.length; offset += MAX_CHUNK) {
+        signal?.throwIfAborted();
+        const part = await client.readRange(lease.readToken, offset, Math.min(MAX_CHUNK, bytes.length - offset));
+        signal?.throwIfAborted();
+        bytes.set(new Uint8Array(part), offset);
+      }
+      // Even if the retain reply is lost, cleanup must attempt to release the baseline.
+      retained = true;
+      await client.retainBaseline(binding, lease.baseVersion);
+      signal?.throwIfAborted();
+      await client.endRead(lease.readToken);
+      ended = true;
+      signal?.throwIfAborted();
+      return { lease, bytes };
+    } catch (error) {
+      const cleanup: Promise<void>[] = [];
+      if (lease && retained) cleanup.push(client.releaseBaseline(binding, lease.baseVersion));
+      if (lease && !ended) cleanup.push(client.endRead(lease.readToken));
+      const replies = await Promise.allSettled(cleanup);
+      const failures = replies.filter((reply): reply is PromiseRejectedResult => reply.status === 'rejected');
+      if (failures.length) throw new AggregateError([error, ...failures.map(reply => reply.reason)], 'TEXT_READ_CLEANUP_FAILED', { cause: error });
+      throw error;
+    }
+  }
+  return { ...client, readTextSnapshot };
+}
+
+export type TextNativeClient = ReturnType<typeof createTextNativeClient>;
