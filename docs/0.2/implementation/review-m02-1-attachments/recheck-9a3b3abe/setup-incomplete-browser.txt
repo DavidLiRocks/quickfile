@@ -1,0 +1,330 @@
+
+Running 46 tests using 1 worker
+
+(node:27240) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   1 [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:24:3 › independent RV02-M1-001: acceptBatch preserves newer active, generation and focus (5.2s)
+(node:27275) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   2 [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:24:3 › independent RV02-M1-001: queuedPicker preserves newer active, generation and focus (5.1s)
+(node:27316) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   3 [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:24:3 › independent RV02-M1-001: pendingPicker preserves newer active, generation and focus (5.1s)
+(node:27383) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   4 [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:24:3 › independent RV02-M1-001: queuedDrop preserves newer active, generation and focus (5.1s)
+(node:27469) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   5 [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:24:3 › independent RV02-M1-001: pendingDrop preserves newer active, generation and focus (5.1s)
+(node:27493) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   6 [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:51:1 › independent RV02-M1-001: current-row reaffirmation and stale picker rejection retain focus (5.1s)
+(node:27560) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   7 [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:65:3 › independent RV02-M1-002: sidebar Escape restores authoritative layout and releases capture (5.1s)
+(node:27647) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   8 [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:65:3 › independent RV02-M1-002: sidebar pointercancel restores authoritative layout and releases capture (4.3s)
+
+
+  1) [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:24:3 › independent RV02-M1-001: acceptBatch preserves newer active, generation and focus 
+
+    Error: expect(locator).toBeHidden() failed
+
+    Locator:  locator('.load-status')
+    Expected: hidden
+    Received: visible
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeHidden" locator('.load-status') with timeout 5000ms
+      - waiting for locator('.load-status')
+        14 × locator resolved to <div role="status" class="load-status">正在加载文档…</div>
+           - unexpected value "visible"
+
+
+       5 |   await page.waitForFunction(() => !!(window as any).shellTest);
+       6 |   await page.evaluate(() => (window as any).shellTest.open(['md', 'other', 'html']));
+    >  7 |   await expect(page.locator('.load-status')).toBeHidden();
+         |                                              ^
+       8 | }
+       9 | async function drain(page: Page) { await page.evaluate(() => (window as any).shellTest.app().operations); }
+      10 | async function next(page: Page) {
+        at start (/private/tmp/fast-file-m1-recheck-9a3b3abe-evvy7rsr/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:7:46)
+        at /private/tmp/fast-file-m1-recheck-9a3b3abe-evvy7rsr/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:25:5
+
+    Error Context: ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-dcfdb-active-generation-and-focus-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-dcfdb-active-generation-and-focus-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-dcfdb-active-generation-and-focus-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:24:3 › independent RV02-M1-001: queuedPicker preserves newer active, generation and focus 
+
+    Error: expect(locator).toBeHidden() failed
+
+    Locator:  locator('.load-status')
+    Expected: hidden
+    Received: visible
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeHidden" locator('.load-status') with timeout 5000ms
+      - waiting for locator('.load-status')
+        14 × locator resolved to <div role="status" class="load-status">正在加载文档…</div>
+           - unexpected value "visible"
+
+
+       5 |   await page.waitForFunction(() => !!(window as any).shellTest);
+       6 |   await page.evaluate(() => (window as any).shellTest.open(['md', 'other', 'html']));
+    >  7 |   await expect(page.locator('.load-status')).toBeHidden();
+         |                                              ^
+       8 | }
+       9 | async function drain(page: Page) { await page.evaluate(() => (window as any).shellTest.app().operations); }
+      10 | async function next(page: Page) {
+        at start (/private/tmp/fast-file-m1-recheck-9a3b3abe-evvy7rsr/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:7:46)
+        at /private/tmp/fast-file-m1-recheck-9a3b3abe-evvy7rsr/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:25:5
+
+    Error Context: ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-dc200-active-generation-and-focus-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-dc200-active-generation-and-focus-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-dc200-active-generation-and-focus-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:24:3 › independent RV02-M1-001: pendingPicker preserves newer active, generation and focus 
+
+    Error: expect(locator).toBeHidden() failed
+
+    Locator:  locator('.load-status')
+    Expected: hidden
+    Received: visible
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeHidden" locator('.load-status') with timeout 5000ms
+      - waiting for locator('.load-status')
+        14 × locator resolved to <div role="status" class="load-status">正在加载文档…</div>
+           - unexpected value "visible"
+
+
+       5 |   await page.waitForFunction(() => !!(window as any).shellTest);
+       6 |   await page.evaluate(() => (window as any).shellTest.open(['md', 'other', 'html']));
+    >  7 |   await expect(page.locator('.load-status')).toBeHidden();
+         |                                              ^
+       8 | }
+       9 | async function drain(page: Page) { await page.evaluate(() => (window as any).shellTest.app().operations); }
+      10 | async function next(page: Page) {
+        at start (/private/tmp/fast-file-m1-recheck-9a3b3abe-evvy7rsr/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:7:46)
+        at /private/tmp/fast-file-m1-recheck-9a3b3abe-evvy7rsr/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:25:5
+
+    Error Context: ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-d44a4-active-generation-and-focus-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-d44a4-active-generation-and-focus-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-d44a4-active-generation-and-focus-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:24:3 › independent RV02-M1-001: queuedDrop preserves newer active, generation and focus 
+
+    Error: expect(locator).toBeHidden() failed
+
+    Locator:  locator('.load-status')
+    Expected: hidden
+    Received: visible
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeHidden" locator('.load-status') with timeout 5000ms
+      - waiting for locator('.load-status')
+        14 × locator resolved to <div role="status" class="load-status">正在加载文档…</div>
+           - unexpected value "visible"
+
+
+       5 |   await page.waitForFunction(() => !!(window as any).shellTest);
+       6 |   await page.evaluate(() => (window as any).shellTest.open(['md', 'other', 'html']));
+    >  7 |   await expect(page.locator('.load-status')).toBeHidden();
+         |                                              ^
+       8 | }
+       9 | async function drain(page: Page) { await page.evaluate(() => (window as any).shellTest.app().operations); }
+      10 | async function next(page: Page) {
+        at start (/private/tmp/fast-file-m1-recheck-9a3b3abe-evvy7rsr/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:7:46)
+        at /private/tmp/fast-file-m1-recheck-9a3b3abe-evvy7rsr/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:25:5
+
+    Error Context: ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-0e0f5-active-generation-and-focus-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-0e0f5-active-generation-and-focus-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-0e0f5-active-generation-and-focus-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5) [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:24:3 › independent RV02-M1-001: pendingDrop preserves newer active, generation and focus 
+
+    Error: expect(locator).toBeHidden() failed
+
+    Locator:  locator('.load-status')
+    Expected: hidden
+    Received: visible
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeHidden" locator('.load-status') with timeout 5000ms
+      - waiting for locator('.load-status')
+        14 × locator resolved to <div role="status" class="load-status">正在加载文档…</div>
+           - unexpected value "visible"
+
+
+       5 |   await page.waitForFunction(() => !!(window as any).shellTest);
+       6 |   await page.evaluate(() => (window as any).shellTest.open(['md', 'other', 'html']));
+    >  7 |   await expect(page.locator('.load-status')).toBeHidden();
+         |                                              ^
+       8 | }
+       9 | async function drain(page: Page) { await page.evaluate(() => (window as any).shellTest.app().operations); }
+      10 | async function next(page: Page) {
+        at start (/private/tmp/fast-file-m1-recheck-9a3b3abe-evvy7rsr/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:7:46)
+        at /private/tmp/fast-file-m1-recheck-9a3b3abe-evvy7rsr/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:25:5
+
+    Error Context: ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-bfc21-active-generation-and-focus-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-bfc21-active-generation-and-focus-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-bfc21-active-generation-and-focus-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  6) [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:51:1 › independent RV02-M1-001: current-row reaffirmation and stale picker rejection retain focus 
+
+    Error: expect(locator).toBeHidden() failed
+
+    Locator:  locator('.load-status')
+    Expected: hidden
+    Received: visible
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeHidden" locator('.load-status') with timeout 5000ms
+      - waiting for locator('.load-status')
+        14 × locator resolved to <div role="status" class="load-status">正在加载文档…</div>
+           - unexpected value "visible"
+
+
+       5 |   await page.waitForFunction(() => !!(window as any).shellTest);
+       6 |   await page.evaluate(() => (window as any).shellTest.open(['md', 'other', 'html']));
+    >  7 |   await expect(page.locator('.load-status')).toBeHidden();
+         |                                              ^
+       8 | }
+       9 | async function drain(page: Page) { await page.evaluate(() => (window as any).shellTest.app().operations); }
+      10 | async function next(page: Page) {
+        at start (/private/tmp/fast-file-m1-recheck-9a3b3abe-evvy7rsr/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:7:46)
+        at /private/tmp/fast-file-m1-recheck-9a3b3abe-evvy7rsr/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:52:3
+
+    Error Context: ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-5c302-cker-rejection-retain-focus-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-5c302-cker-rejection-retain-focus-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-5c302-cker-rejection-retain-focus-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  7) [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:65:3 › independent RV02-M1-002: sidebar Escape restores authoritative layout and releases capture 
+
+    Error: expect(locator).toBeHidden() failed
+
+    Locator:  locator('.load-status')
+    Expected: hidden
+    Received: visible
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeHidden" locator('.load-status') with timeout 5000ms
+      - waiting for locator('.load-status')
+        14 × locator resolved to <div role="status" class="load-status">正在加载文档…</div>
+           - unexpected value "visible"
+
+
+       5 |   await page.waitForFunction(() => !!(window as any).shellTest);
+       6 |   await page.evaluate(() => (window as any).shellTest.open(['md', 'other', 'html']));
+    >  7 |   await expect(page.locator('.load-status')).toBeHidden();
+         |                                              ^
+       8 | }
+       9 | async function drain(page: Page) { await page.evaluate(() => (window as any).shellTest.app().operations); }
+      10 | async function next(page: Page) {
+        at start (/private/tmp/fast-file-m1-recheck-9a3b3abe-evvy7rsr/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:7:46)
+        at /private/tmp/fast-file-m1-recheck-9a3b3abe-evvy7rsr/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:66:5
+
+    Error Context: ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-67487-layout-and-releases-capture-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-67487-layout-and-releases-capture-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-67487-layout-and-releases-capture-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  8) [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:65:3 › independent RV02-M1-002: sidebar pointercancel restores authoritative layout and releases capture 
+
+    Test was interrupted.
+
+    Error: expect(locator).toBeHidden() failed
+
+    Locator:  locator('.load-status')
+    Expected: hidden
+    Received: visible
+
+    Call log:
+      - Expect "toBeHidden" locator('.load-status') with timeout 5000ms
+      - waiting for locator('.load-status')
+        12 × locator resolved to <div role="status" class="load-status">正在加载文档…</div>
+           - unexpected value "visible"
+      - Test ended.
+
+
+       5 |   await page.waitForFunction(() => !!(window as any).shellTest);
+       6 |   await page.evaluate(() => (window as any).shellTest.open(['md', 'other', 'html']));
+    >  7 |   await expect(page.locator('.load-status')).toBeHidden();
+         |                                              ^
+       8 | }
+       9 | async function drain(page: Page) { await page.evaluate(() => (window as any).shellTest.app().operations); }
+      10 | async function next(page: Page) {
+        at start (/private/tmp/fast-file-m1-recheck-9a3b3abe-evvy7rsr/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:7:46)
+        at /private/tmp/fast-file-m1-recheck-9a3b3abe-evvy7rsr/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:66:5
+
+    Error Context: ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-cc884-layout-and-releases-capture-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-cc884-layout-and-releases-capture-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser-artifacts/docs-0.2-implementation-re-cc884-layout-and-releases-capture-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  7 failed
+    [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:24:3 › independent RV02-M1-001: acceptBatch preserves newer active, generation and focus 
+    [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:24:3 › independent RV02-M1-001: queuedPicker preserves newer active, generation and focus 
+    [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:24:3 › independent RV02-M1-001: pendingPicker preserves newer active, generation and focus 
+    [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:24:3 › independent RV02-M1-001: queuedDrop preserves newer active, generation and focus 
+    [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:24:3 › independent RV02-M1-001: pendingDrop preserves newer active, generation and focus 
+    [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:51:1 › independent RV02-M1-001: current-row reaffirmation and stale picker rejection retain focus 
+    [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:65:3 › independent RV02-M1-002: sidebar Escape restores authoritative layout and releases capture 
+  1 interrupted
+    [chromium] › docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:65:3 › independent RV02-M1-002: sidebar pointercancel restores authoritative layout and releases capture 
+  38 did not run

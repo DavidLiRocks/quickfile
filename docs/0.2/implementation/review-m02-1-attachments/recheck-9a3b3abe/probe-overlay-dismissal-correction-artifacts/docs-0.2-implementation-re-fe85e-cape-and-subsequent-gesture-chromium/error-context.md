@@ -1,0 +1,345 @@
+# Instructions
+
+- Following Playwright test failed.
+- Explain why, be concise, respect Playwright best practices.
+- Provide a snippet of code with the fix, if possible.
+
+# Test info
+
+- Name: docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts >> independent RV02-M1-002: clipped preferred widths survive Escape and subsequent gesture
+- Location: docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts:103:60
+
+# Error details
+
+```
+Test timeout of 30000ms exceeded.
+```
+
+# Page snapshot
+
+```yaml
+- generic [ref=e3]:
+  - main [ref=e4]:
+    - generic [ref=e5]:
+      - generic [ref=e6]:
+        - generic [aria-hidden] [ref=e7]: M↓
+        - heading "readme.md" [level=1] [ref=e8]:
+          - generic "readme.md /fixtures/a/readme.md" [ref=e9]: readme.md
+      - generic [ref=e11]:
+        - button "重新加载" [ref=e12] [cursor=pointer]
+        - button "大纲" [expanded] [pressed] [ref=e15] [cursor=pointer]
+        - button "全屏预览（尚未接入）" [disabled] [ref=e18]
+    - group [ref=e21]:
+      - generic "有 2 项资源未加载" [ref=e22] [cursor=pointer]
+    - generic [ref=e26]:
+      - generic [ref=e27]:
+        - generic [ref=e28]: 对照 · 只读
+        - generic [ref=e29]:
+          - checkbox "同步滚动" [checked] [ref=e30]
+          - text: 同步滚动
+      - generic [ref=e31]:
+        - region "源文" [ref=e32]:
+          - region "只读 Markdown 源文" [ref=e33]:
+            - generic [ref=e34]: "# Root ### Child #### Grandchild [Next](static.html) [Outside](../outside.md) ![missing](missing.png) ![remote](https://invalid.example/image.png) ```mermaid flowchart LR A[中文] --> B[Done] ``` ## Section 0 Reading paragraph 0. ## Section 1 Reading paragraph 1. ## Section 2 Reading paragraph 2. ## Section 3 Reading paragraph 3. ## Section 4 Reading paragraph 4. ## Section 5 Reading paragraph 5. ## Section 6 Reading paragraph 6. ## Section 7 Reading paragraph 7. ## Section 8 Reading paragraph 8. ## Section 9 Reading paragraph 9. ## Section 10 Reading paragraph 10. ## Section 11 Reading paragraph 11. ## Section 12 Reading paragraph 12. ## Section 13 Reading paragraph 13. ## Section 14 Reading paragraph 14. ## Section 15 Reading paragraph 15. ## Section 16 Reading paragraph 16. ## Section 17 Reading paragraph 17. ## Section 18 Reading paragraph 18. ## Section 19 Reading paragraph 19. ## Section 20 Reading paragraph 20. ## Section 21 Reading paragraph 21. ## Section 22 Reading paragraph 22. ## Section 23 Reading paragraph 23. ## Section 24 Reading paragraph 24. ## Section 25 Reading paragraph 25. ## Section 26 Reading paragraph 26. ## Section 27 Reading paragraph 27. ## Section 28 Reading paragraph 28. ## Section 29 Reading paragraph 29. ## Section 30 Reading paragraph 30. ## Section 31 Reading paragraph 31. ## Section 32 Reading paragraph 32. ## Section 33 Reading paragraph 33. ## Section 34 Reading paragraph 34. ## Section 35 Reading paragraph 35. ## Section 36 Reading paragraph 36. ## Section 37 Reading paragraph 37. ## Section 38 Reading paragraph 38. ## Section 39 Reading paragraph 39. ## Section 40 Reading paragraph 40. ## Section 41 Reading paragraph 41. ## Section 42 Reading paragraph 42. ## Section 43 Reading paragraph 43. ## Section 44 Reading paragraph 44. ## Section 45 Reading paragraph 45. ## Section 46 Reading paragraph 46. ## Section 47 Reading paragraph 47. ## Section 48 Reading paragraph 48. ## Section 49 Reading paragraph 49. ## Section 50 Reading paragraph 50. ## Section 51 Reading paragraph 51. ## Section 52 Reading paragraph 52. ## Section 53 Reading paragraph 53. ## Section 54 Reading paragraph 54. ## Section 55 Reading paragraph 55. ## Section 56 Reading paragraph 56. ## Section 57 Reading paragraph 57. ## Section 58 Reading paragraph 58. ## Section 59 Reading paragraph 59. ## Section 60 Reading paragraph 60. ## Section 61 Reading paragraph 61. ## Section 62 Reading paragraph 62. ## Section 63 Reading paragraph 63. ## Section 64 Reading paragraph 64. ## Section 65 Reading paragraph 65. ## Section 66 Reading paragraph 66. ## Section 67 Reading paragraph 67. ## Section 68 Reading paragraph 68. ## Section 69 Reading paragraph 69. ## Section 70 Reading paragraph 70. ## Section 71 Reading paragraph 71. ## Section 72 Reading paragraph 72. ## Section 73 Reading paragraph 73. ## Section 74 Reading paragraph 74. ## Section 75 Reading paragraph 75. ## Section 76 Reading paragraph 76. ## Section 77 Reading paragraph 77. ## Section 78 Reading paragraph 78. ## Section 79 Reading paragraph 79."
+          - generic [aria-hidden]:
+            - generic: "1"
+            - generic: "2"
+            - generic: "3"
+            - generic: "4"
+            - generic: "5"
+            - generic: "6"
+            - generic: "7"
+            - generic: "8"
+            - generic: "9"
+            - generic: "10"
+            - generic: "11"
+            - generic: "12"
+            - generic: "13"
+            - generic: "14"
+            - generic: "15"
+            - generic: "16"
+            - generic: "17"
+            - generic: "18"
+            - generic: "19"
+            - generic: "20"
+            - generic: "21"
+            - generic: "22"
+            - generic: "23"
+            - generic: "24"
+            - generic: "25"
+            - generic: "26"
+            - generic: "27"
+        - separator "调整源文与预览宽度" [ref=e35]
+        - region "Markdown 预览" [ref=e36]:
+          - generic [ref=e37]:
+            - heading "Root" [level=1] [ref=e38]
+            - heading "Child" [level=3] [ref=e39]
+            - heading "Grandchild" [level=4] [ref=e40]
+            - paragraph [ref=e41]:
+              - link "Next" [ref=e42] [cursor=pointer]
+            - paragraph [ref=e43]:
+              - link "Outside" [ref=e44] [cursor=pointer]
+            - paragraph [ref=e45]:
+              - img "missing" [ref=e46]
+            - paragraph [ref=e47]:
+              - img "remote" [ref=e48]
+            - group "Mermaid 图表（第 15 行）" [ref=e49]:
+              - generic [ref=e50]:
+                - generic [ref=e51]: Mermaid 图表（第 15 行）
+                - button "Mermaid 图表（第 15 行）：放大查看" [ref=e52] [cursor=pointer]: 放大查看
+                - button "Mermaid 图表（第 15 行）：查看源码" [ref=e53] [cursor=pointer]: 查看源码
+              - status [ref=e54]: 图表已就绪
+              - img "Mermaid 图表（第 15 行）" [ref=e56]
+            - heading "Section 0" [level=2] [ref=e57]
+            - paragraph [ref=e58]: Reading paragraph 0.
+            - heading "Section 1" [level=2] [ref=e59]
+            - paragraph [ref=e60]: Reading paragraph 1.
+            - heading "Section 2" [level=2] [ref=e61]
+            - paragraph [ref=e62]: Reading paragraph 2.
+            - heading "Section 3" [level=2] [ref=e63]
+            - paragraph [ref=e64]: Reading paragraph 3.
+            - heading "Section 4" [level=2] [ref=e65]
+            - paragraph [ref=e66]: Reading paragraph 4.
+            - heading "Section 5" [level=2] [ref=e67]
+            - paragraph [ref=e68]: Reading paragraph 5.
+            - heading "Section 6" [level=2] [ref=e69]
+            - paragraph [ref=e70]: Reading paragraph 6.
+            - heading "Section 7" [level=2] [ref=e71]
+            - paragraph [ref=e72]: Reading paragraph 7.
+            - heading "Section 8" [level=2] [ref=e73]
+            - paragraph [ref=e74]: Reading paragraph 8.
+            - heading "Section 9" [level=2] [ref=e75]
+            - paragraph [ref=e76]: Reading paragraph 9.
+            - heading "Section 10" [level=2] [ref=e77]
+            - paragraph [ref=e78]: Reading paragraph 10.
+            - heading "Section 11" [level=2] [ref=e79]
+            - paragraph [ref=e80]: Reading paragraph 11.
+            - heading "Section 12" [level=2] [ref=e81]
+            - paragraph [ref=e82]: Reading paragraph 12.
+            - heading "Section 13" [level=2] [ref=e83]
+            - paragraph [ref=e84]: Reading paragraph 13.
+            - heading "Section 14" [level=2] [ref=e85]
+            - paragraph [ref=e86]: Reading paragraph 14.
+            - heading "Section 15" [level=2] [ref=e87]
+            - paragraph [ref=e88]: Reading paragraph 15.
+            - heading "Section 16" [level=2] [ref=e89]
+            - paragraph [ref=e90]: Reading paragraph 16.
+            - heading "Section 17" [level=2] [ref=e91]
+            - paragraph [ref=e92]: Reading paragraph 17.
+            - heading "Section 18" [level=2] [ref=e93]
+            - paragraph [ref=e94]: Reading paragraph 18.
+            - heading "Section 19" [level=2] [ref=e95]
+            - paragraph [ref=e96]: Reading paragraph 19.
+            - heading "Section 20" [level=2] [ref=e97]
+            - paragraph [ref=e98]: Reading paragraph 20.
+            - heading "Section 21" [level=2] [ref=e99]
+            - paragraph [ref=e100]: Reading paragraph 21.
+            - heading "Section 22" [level=2] [ref=e101]
+            - paragraph [ref=e102]: Reading paragraph 22.
+            - heading "Section 23" [level=2] [ref=e103]
+            - paragraph [ref=e104]: Reading paragraph 23.
+            - heading "Section 24" [level=2] [ref=e105]
+            - paragraph [ref=e106]: Reading paragraph 24.
+            - heading "Section 25" [level=2] [ref=e107]
+            - paragraph [ref=e108]: Reading paragraph 25.
+            - heading "Section 26" [level=2] [ref=e109]
+            - paragraph [ref=e110]: Reading paragraph 26.
+            - heading "Section 27" [level=2] [ref=e111]
+            - paragraph [ref=e112]: Reading paragraph 27.
+            - heading "Section 28" [level=2] [ref=e113]
+            - paragraph [ref=e114]: Reading paragraph 28.
+            - heading "Section 29" [level=2] [ref=e115]
+            - paragraph [ref=e116]: Reading paragraph 29.
+            - heading "Section 30" [level=2] [ref=e117]
+            - paragraph [ref=e118]: Reading paragraph 30.
+            - heading "Section 31" [level=2] [ref=e119]
+            - paragraph [ref=e120]: Reading paragraph 31.
+            - heading "Section 32" [level=2] [ref=e121]
+            - paragraph [ref=e122]: Reading paragraph 32.
+            - heading "Section 33" [level=2] [ref=e123]
+            - paragraph [ref=e124]: Reading paragraph 33.
+            - heading "Section 34" [level=2] [ref=e125]
+            - paragraph [ref=e126]: Reading paragraph 34.
+            - heading "Section 35" [level=2] [ref=e127]
+            - paragraph [ref=e128]: Reading paragraph 35.
+            - heading "Section 36" [level=2] [ref=e129]
+            - paragraph [ref=e130]: Reading paragraph 36.
+            - heading "Section 37" [level=2] [ref=e131]
+            - paragraph [ref=e132]: Reading paragraph 37.
+            - heading "Section 38" [level=2] [ref=e133]
+            - paragraph [ref=e134]: Reading paragraph 38.
+            - heading "Section 39" [level=2] [ref=e135]
+            - paragraph [ref=e136]: Reading paragraph 39.
+            - heading "Section 40" [level=2] [ref=e137]
+            - paragraph [ref=e138]: Reading paragraph 40.
+            - heading "Section 41" [level=2] [ref=e139]
+            - paragraph [ref=e140]: Reading paragraph 41.
+            - heading "Section 42" [level=2] [ref=e141]
+            - paragraph [ref=e142]: Reading paragraph 42.
+            - heading "Section 43" [level=2] [ref=e143]
+            - paragraph [ref=e144]: Reading paragraph 43.
+            - heading "Section 44" [level=2] [ref=e145]
+            - paragraph [ref=e146]: Reading paragraph 44.
+            - heading "Section 45" [level=2] [ref=e147]
+            - paragraph [ref=e148]: Reading paragraph 45.
+            - heading "Section 46" [level=2] [ref=e149]
+            - paragraph [ref=e150]: Reading paragraph 46.
+            - heading "Section 47" [level=2] [ref=e151]
+            - paragraph [ref=e152]: Reading paragraph 47.
+            - heading "Section 48" [level=2] [ref=e153]
+            - paragraph [ref=e154]: Reading paragraph 48.
+            - heading "Section 49" [level=2] [ref=e155]
+            - paragraph [ref=e156]: Reading paragraph 49.
+            - heading "Section 50" [level=2] [ref=e157]
+            - paragraph [ref=e158]: Reading paragraph 50.
+            - heading "Section 51" [level=2] [ref=e159]
+            - paragraph [ref=e160]: Reading paragraph 51.
+            - heading "Section 52" [level=2] [ref=e161]
+            - paragraph [ref=e162]: Reading paragraph 52.
+            - heading "Section 53" [level=2] [ref=e163]
+            - paragraph [ref=e164]: Reading paragraph 53.
+            - heading "Section 54" [level=2] [ref=e165]
+            - paragraph [ref=e166]: Reading paragraph 54.
+            - heading "Section 55" [level=2] [ref=e167]
+            - paragraph [ref=e168]: Reading paragraph 55.
+            - heading "Section 56" [level=2] [ref=e169]
+            - paragraph [ref=e170]: Reading paragraph 56.
+            - heading "Section 57" [level=2] [ref=e171]
+            - paragraph [ref=e172]: Reading paragraph 57.
+            - heading "Section 58" [level=2] [ref=e173]
+            - paragraph [ref=e174]: Reading paragraph 58.
+            - heading "Section 59" [level=2] [ref=e175]
+            - paragraph [ref=e176]: Reading paragraph 59.
+            - heading "Section 60" [level=2] [ref=e177]
+            - paragraph [ref=e178]: Reading paragraph 60.
+            - heading "Section 61" [level=2] [ref=e179]
+            - paragraph [ref=e180]: Reading paragraph 61.
+            - heading "Section 62" [level=2] [ref=e181]
+            - paragraph [ref=e182]: Reading paragraph 62.
+            - heading "Section 63" [level=2] [ref=e183]
+            - paragraph [ref=e184]: Reading paragraph 63.
+            - heading "Section 64" [level=2] [ref=e185]
+            - paragraph [ref=e186]: Reading paragraph 64.
+            - heading "Section 65" [level=2] [ref=e187]
+            - paragraph [ref=e188]: Reading paragraph 65.
+            - heading "Section 66" [level=2] [ref=e189]
+            - paragraph [ref=e190]: Reading paragraph 66.
+            - heading "Section 67" [level=2] [ref=e191]
+            - paragraph [ref=e192]: Reading paragraph 67.
+            - heading "Section 68" [level=2] [ref=e193]
+            - paragraph [ref=e194]: Reading paragraph 68.
+            - heading "Section 69" [level=2] [ref=e195]
+            - paragraph [ref=e196]: Reading paragraph 69.
+            - heading "Section 70" [level=2] [ref=e197]
+            - paragraph [ref=e198]: Reading paragraph 70.
+            - heading "Section 71" [level=2] [ref=e199]
+            - paragraph [ref=e200]: Reading paragraph 71.
+            - heading "Section 72" [level=2] [ref=e201]
+            - paragraph [ref=e202]: Reading paragraph 72.
+            - heading "Section 73" [level=2] [ref=e203]
+            - paragraph [ref=e204]: Reading paragraph 73.
+            - heading "Section 74" [level=2] [ref=e205]
+            - paragraph [ref=e206]: Reading paragraph 74.
+            - heading "Section 75" [level=2] [ref=e207]
+            - paragraph [ref=e208]: Reading paragraph 75.
+            - heading "Section 76" [level=2] [ref=e209]
+            - paragraph [ref=e210]: Reading paragraph 76.
+            - heading "Section 77" [level=2] [ref=e211]
+            - paragraph [ref=e212]: Reading paragraph 77.
+            - heading "Section 78" [level=2] [ref=e213]
+            - paragraph [ref=e214]: Reading paragraph 78.
+            - heading "Section 79" [level=2] [ref=e215]
+            - paragraph [ref=e216]: Reading paragraph 79.
+  - complementary "文档大纲" [ref=e217]:
+    - heading "文档大纲" [level=2] [ref=e219]
+    - tree "文档大纲" [ref=e221]:
+      - button "折叠 Root" [ref=e222] [cursor=pointer]: ▾
+      - treeitem "Root" [expanded] [level=1] [ref=e223] [cursor=pointer]
+      - group [ref=e224]:
+        - button "折叠 Child" [ref=e225] [cursor=pointer]: ▾
+        - treeitem "Child" [expanded] [level=2] [ref=e226] [cursor=pointer]
+        - group [ref=e227]:
+          - treeitem "Grandchild" [level=3] [ref=e228] [cursor=pointer]
+        - treeitem "Section 0" [level=2] [ref=e229] [cursor=pointer]
+        - treeitem "Section 1" [level=2] [ref=e230] [cursor=pointer]
+        - treeitem "Section 2" [level=2] [ref=e231] [cursor=pointer]
+        - treeitem "Section 3" [level=2] [ref=e232] [cursor=pointer]
+        - treeitem "Section 4" [level=2] [ref=e233] [cursor=pointer]
+        - treeitem "Section 5" [level=2] [ref=e234] [cursor=pointer]
+        - treeitem "Section 6" [level=2] [ref=e235] [cursor=pointer]
+        - treeitem "Section 7" [level=2] [ref=e236] [cursor=pointer]
+        - treeitem "Section 8" [level=2] [ref=e237] [cursor=pointer]
+        - treeitem "Section 9" [level=2] [ref=e238] [cursor=pointer]
+        - treeitem "Section 10" [level=2] [ref=e239] [cursor=pointer]
+        - treeitem "Section 11" [level=2] [ref=e240] [cursor=pointer]
+        - treeitem "Section 12" [level=2] [ref=e241] [cursor=pointer]
+        - treeitem "Section 13" [level=2] [ref=e242] [cursor=pointer]
+        - treeitem "Section 14" [level=2] [ref=e243] [cursor=pointer]
+        - treeitem "Section 15" [level=2] [ref=e244] [cursor=pointer]
+        - treeitem "Section 16" [level=2] [ref=e245] [cursor=pointer]
+        - treeitem "Section 17" [level=2] [ref=e246] [cursor=pointer]
+        - treeitem "Section 18" [level=2] [ref=e247] [cursor=pointer]
+        - treeitem "Section 19" [level=2] [ref=e248] [cursor=pointer]
+        - treeitem "Section 20" [level=2] [ref=e249] [cursor=pointer]
+        - treeitem "Section 21" [level=2] [ref=e250] [cursor=pointer]
+        - treeitem "Section 22" [level=2] [ref=e251] [cursor=pointer]
+        - treeitem "Section 23" [level=2] [ref=e252] [cursor=pointer]
+        - treeitem "Section 24" [level=2] [ref=e253] [cursor=pointer]
+        - treeitem "Section 25" [level=2] [ref=e254] [cursor=pointer]
+        - treeitem "Section 26" [level=2] [ref=e255] [cursor=pointer]
+        - treeitem "Section 27" [level=2] [ref=e256] [cursor=pointer]
+        - treeitem "Section 28" [level=2] [ref=e257] [cursor=pointer]
+        - treeitem "Section 29" [level=2] [ref=e258] [cursor=pointer]
+        - treeitem "Section 30" [level=2] [ref=e259] [cursor=pointer]
+        - treeitem "Section 31" [level=2] [ref=e260] [cursor=pointer]
+        - treeitem "Section 32" [level=2] [ref=e261] [cursor=pointer]
+        - treeitem "Section 33" [level=2] [ref=e262] [cursor=pointer]
+        - treeitem "Section 34" [level=2] [ref=e263] [cursor=pointer]
+        - treeitem "Section 35" [level=2] [ref=e264] [cursor=pointer]
+        - treeitem "Section 36" [level=2] [ref=e265] [cursor=pointer]
+        - treeitem "Section 37" [level=2] [ref=e266] [cursor=pointer]
+        - treeitem "Section 38" [level=2] [ref=e267] [cursor=pointer]
+        - treeitem "Section 39" [level=2] [ref=e268] [cursor=pointer]
+        - treeitem "Section 40" [level=2] [ref=e269] [cursor=pointer]
+        - treeitem "Section 41" [level=2] [ref=e270] [cursor=pointer]
+        - treeitem "Section 42" [level=2] [ref=e271] [cursor=pointer]
+        - treeitem "Section 43" [level=2] [ref=e272] [cursor=pointer]
+        - treeitem "Section 44" [level=2] [ref=e273] [cursor=pointer]
+        - treeitem "Section 45" [level=2] [ref=e274] [cursor=pointer]
+        - treeitem "Section 46" [level=2] [ref=e275] [cursor=pointer]
+        - treeitem "Section 47" [level=2] [ref=e276] [cursor=pointer]
+        - treeitem "Section 48" [level=2] [ref=e277] [cursor=pointer]
+        - treeitem "Section 49" [level=2] [ref=e278] [cursor=pointer]
+        - treeitem "Section 50" [level=2] [ref=e279] [cursor=pointer]
+        - treeitem "Section 51" [level=2] [ref=e280] [cursor=pointer]
+        - treeitem "Section 52" [level=2] [ref=e281] [cursor=pointer]
+        - treeitem "Section 53" [level=2] [ref=e282] [cursor=pointer]
+        - treeitem "Section 54" [level=2] [ref=e283] [cursor=pointer]
+        - treeitem "Section 55" [level=2] [ref=e284] [cursor=pointer]
+        - treeitem "Section 56" [level=2] [ref=e285] [cursor=pointer]
+        - treeitem "Section 57" [level=2] [ref=e286] [cursor=pointer]
+        - treeitem "Section 58" [level=2] [ref=e287] [cursor=pointer]
+        - treeitem "Section 59" [level=2] [ref=e288] [cursor=pointer]
+        - treeitem "Section 60" [level=2] [ref=e289] [cursor=pointer]
+        - treeitem "Section 61" [level=2] [ref=e290] [cursor=pointer]
+        - treeitem "Section 62" [level=2] [ref=e291] [cursor=pointer]
+        - treeitem "Section 63" [level=2] [ref=e292] [cursor=pointer]
+        - treeitem "Section 64" [level=2] [ref=e293] [cursor=pointer]
+        - treeitem "Section 65" [level=2] [ref=e294] [cursor=pointer]
+        - treeitem "Section 66" [level=2] [ref=e295] [cursor=pointer]
+        - treeitem "Section 67" [level=2] [ref=e296] [cursor=pointer]
+        - treeitem "Section 68" [level=2] [ref=e297] [cursor=pointer]
+        - treeitem "Section 69" [level=2] [ref=e298] [cursor=pointer]
+        - treeitem "Section 70" [level=2] [ref=e299] [cursor=pointer]
+        - treeitem "Section 71" [level=2] [ref=e300] [cursor=pointer]
+        - treeitem "Section 72" [level=2] [ref=e301] [cursor=pointer]
+        - treeitem "Section 73" [level=2] [ref=e302] [cursor=pointer]
+        - treeitem "Section 74" [level=2] [ref=e303] [cursor=pointer]
+        - treeitem "Section 75" [level=2] [ref=e304] [cursor=pointer]
+        - treeitem "Section 76" [level=2] [ref=e305] [cursor=pointer]
+        - treeitem "Section 77" [level=2] [ref=e306] [cursor=pointer]
+        - treeitem "Section 78" [level=2] [ref=e307] [cursor=pointer]
+        - treeitem "Section 79" [level=2] [ref=e308] [cursor=pointer]
+  - button "展开侧栏" [ref=e310] [cursor=pointer]
+  - separator "调整大纲宽度" [active] [ref=e313]
+```

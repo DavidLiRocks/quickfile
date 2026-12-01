@@ -1,8 +1,60 @@
 # M02-1 独立实现审查（M1A / M1B）
 
-日期：2026-12-01（Asia/Shanghai）。分支：`codex/0.2-experience`；HEAD：`ef56da44ad3f7d84625c9d827964d4dc132f7490`。这是共享工作区未提交实现的审查，HEAD 本身不标识被测实现。
+日期：2026-12-01（Asia/Shanghai）。分支：`codex/0.2-experience`。初审 HEAD：`ef56da44ad3f7d84625c9d827964d4dc132f7490`（当时为共享工作区未提交实现，初审以字节指纹为准）；修复复验提交：`9a3b3abe35e9dac91e39e649efb2ca4262c79dcf`。
 
-结论：**发现 2 个 P2 问题，均待原实施线程修复与独立复查；M1 本轮不能据作者测试全绿宣布 review 通过。** 未发现新的 P0/P1 问题。本审查仅写本页和 `review-m02-1-attachments/`，未修改生产源码、锁文件或 execution，未 commit。
+最新结论：**RV02-M1-001、RV02-M1-002 均已在 `9a3b3abe` 的独立归档快照上复验通过并关闭。46 项浏览器检查、27 项定向单元测试全部通过；本次复验范围内无未闭环问题。** 本结论不覆盖复验期间已经开始修改的共享目录 M2D Controller/Shell，不构成完整产品或安装包验收。初审发现的 2 个 P2 及原始失败证据完整保留如下。审查仅写本页和专属附件，未修改生产源码、锁文件或 execution，未 commit。
+
+## 修复独立复验：2026-12-01
+
+读取作者 `m02-1b-review-fixes.md` 后，通过 `git rev-parse HEAD` 实际取得提交 `9a3b3abe35e9dac91e39e649efb2ca4262c79dcf`，标题 `feat: add compact reading lists and resilient layout interactions`，提交时间 12:13:44 +0800。使用该提交的 **git archive** 建立 `/tmp/fast-file-m1-recheck-9a3b3abe-evvy7rsr` 独立快照，node_modules 只通过 symlink 读取；Vite/Vitest cache、生成资源和运行目录均位于快照中。专用端口为 1477，未使用或停止作者 1466 服务。
+
+复验过程中共享目录的 Controller/Shell 已进入 M2D 改造，因此所有执行均针对快照。快照 **972 个跟踪文件前后 SHA-256 全部相同**；新探针不替换初审附件。[提交、归档 SHA 与文件清单](./review-m02-1-attachments/recheck-9a3b3abe/snapshot.json)、[运行前指纹](./review-m02-1-attachments/recheck-9a3b3abe/fingerprints-before.json)、[运行后指纹（stable=true）](./review-m02-1-attachments/recheck-9a3b3abe/fingerprints-after.json)。
+
+| 文件 | 被复验修复字节 SHA-256 |
+| --- | --- |
+| `src/app/controller.ts` | `2503631341f499c831380d1ca153df85b3a869636664914f403c9696b72fa656` |
+| `src/ui/layout.ts` | `1b0ba4e986214d04f4e4f2729110557bb0fbf1517904a4f26ca2778a569668e3` |
+| `src/ui/shell.ts` | `4e4db6e3e777d1ff19d4b06a7fffa99a92d61601514d45ff2200402144bd22d7` |
+
+### RV02-M1-001：CLOSED / 独立复验通过
+
+修复代码核查：Controller `112–115/140` 在 drop 接收时保存 epoch；`149–165` 在排队 picker 展示前及响应后核对意图，只对仍有效的取消/失败恢复 opener；`168–171` 使点击当前行也重申意图；`236–257` 使 accept/drop 采纳过期登记但不反向激活、不抢焦点，空列表有合法 fallback。
+
+正确预期已直接作为断言验证：
+
+- 早于箭头的 queued acceptBatch、尚未展示的 queued picker、已经开始的 picker、尚未 claim 的 queued drop、已经 claim 的 drop。较新选择始终保留 `other`，焦点留在 other 行，generation 不因过期批次增长。过期 queued picker 不展示原生对话框；其余成功登记仍加入列表。
+- 点击当前行重申意图后，旧 picker 成功返回仍不切走。当前有效 picker/drop 正常激活最后成功项；取消 picker 仅恢复仍有效的 opener。
+- 原独立两项失败用例保持原断言，现为 **2/2 通过**，`active=B`，旧 focus 恢复次数 **0**。
+- 新增独立单元探针验证：过期 picker 拒绝只报错一次且不抢焦点；两个过期批次仍保留最新 registrationId、合法顺序及原 generation；**恢复前收到 drop，恢复后在 setWindowSize 尚未完成、pending drop 尚未 drain 时先发生新导航**，旧 drop 最终仍只接纳登记、不改变较新 active。
+- 同时独立重跑作者 intent/ownership/Controller-order/window/command-router 定向回归，覆盖释放 owner、空列表 fallback 和 pending drop 的两个时点。
+
+证据：[新的正确预期浏览器探针](./review-m02-1-attachments/recheck-9a3b3abe/browser.spec.ts)、[独立附加单元探针](./review-m02-1-attachments/recheck-9a3b3abe/unit-extra.test.ts)、[单元原始输出](./review-m02-1-attachments/recheck-9a3b3abe/unit.txt)。初审 `intent.test.ts`、`unit.txt` 和 `browser-probe.json` 未覆盖。
+
+### RV02-M1-002：CLOSED / 独立复验通过
+
+修复代码核查：WidthSplitter `50–69` 取消时不再提交或保留 origin preview，统一走 end；Shell `99–104` 清除 previewLayout 并重算有效布局。`55–64/77` 处理取消后惰性捕获的真实释放、后续手势和 dispose。
+
+独立浏览器探针在 **sidebar/outline × Escape/pointercancel × Chromium/WebKit** 全部通过。实测拖动跨过已加载的 HTML iframe 后取消：previewLayout 立即清空，shield 和 ff-interacting 立即消失，preferred/effective 回到原值；取消后继续持鼠标移动不再调宽；真实 pointerup 后 `hasPointerCapture=false`、`releasePending=undefined`。**随后的第一次图标点击即关闭面板**，领域 visible 与实际显隐一致，再展开、8px 键盘调宽、切文档均保持一致。
+
+额外在 700px 临时窄窗验证 outline preferred=400、effective=380：两种取消均不把 preferred 改成 380；Escape 收起覆盖面板后图标可重新展开；恢复 1180px 后实际宽度恢复 400；紧接的第二次拖宽可正常提交为 376，没有旧 capture/listener 干扰。700px 为覆盖边界探针，不宣称改变产品 800px 原生窗口最小值。
+
+WebKit 原始 capture 事件记录可见 `gotpointercapture → pointerup → lostpointercapture`，随后图标的 click 正常到达。事件、前后状态和实际截图均在 [逐项精简观测](./review-m02-1-attachments/recheck-9a3b3abe/recheck-summary.json)；[WebKit 取消后布局截图](./review-m02-1-attachments/recheck-9a3b3abe/webkit-cancel-recheck.png) 已人工查看。
+
+### 复验命令、结果和限制
+
+| 执行（cwd 为独立快照） | 实际结果 |
+| --- | --- |
+| `vitest run --configLoader native --config docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/vitest.config.mjs` | **6 文件、27/27 通过**：原独立 2 项、独立新增 3 项、作者及既有定向 22 项；[日志](./review-m02-1-attachments/recheck-9a3b3abe/unit.txt) |
+| `playwright test --config docs/0.2/implementation/review-m02-1-attachments/recheck-9a3b3abe/playwright.config.mjs`，`M1_RECHECK_OUTPUT` 指向本页附件目录 | **46/46 通过**，Chromium 23、WebKit 23，21.5s；独立新增探针 24 项 + 作者 review 回归 22 项；0 failed / 0 flaky / 0 skipped；[日志](./review-m02-1-attachments/recheck-9a3b3abe/browser.txt)、[原始 JSON](./review-m02-1-attachments/recheck-9a3b3abe/browser-results.json) |
+| tracked source 指纹检查 | 972 文件前后相同，`stable=true` |
+
+复现准备顺序为：git archive 该提交到独立目录 → 建立 node_modules 只读使用的 symlink → 将本次 recheck 探针按相同目录结构复制进去 → `node .../prepare-snapshot.mjs` → `node .../server.mjs` → 上表单元/浏览器命令。server.mjs 用 Vite API 的 `configFile:false` 与快照内 cacheDir，避免共享配置缓存或写共享 node_modules。
+
+归档不包含正常 postinstall 生成的 HTML bridge/diagram runner/PDF 附件，第一次 setup 尝试因此出现 HTML bridge 404；watch:null 的服务在资源生成后也需重新启动。已在快照内从该提交源码补生成资源，[资源指纹](./review-m02-1-attachments/recheck-9a3b3abe/generated-assets.json)、[生成日志](./review-m02-1-attachments/recheck-9a3b3abe/setup-assets.txt) 留存，HTML smoke ready 后再执行最终测试。窄窗探针最初错误地尝试点击被覆盖面板挡住的顶栏图标，随后改用规格允许的 Escape 收起；对应 `setup-*` 与 `probe-overlay-dismissal-correction*` 日志保留，**均未计为产品失败或最终通过结果**。
+
+本次不重跑全体 74 项作者浏览器、全库 typecheck、完整 M1 原生或真实 WKWebView 安装包；仅独立关闭 001/002。共享目录后续 M2D 改动应另按其提交和产品链路验证，不能继承本次固定提交的结论。
+
+## 初审记录（保留原始发现与失败证据）
 
 ## 范围、依据和版本
 
@@ -32,7 +84,7 @@
 
 ## RV02-M1-001 — P2：排队的打开批次覆盖更新的导航意图
 
-**状态：OPEN，已独立复现，建议由 M1B/Controller 所有者修复。**
+**状态：CLOSED。已在修复提交 `9a3b3abe` 的独立快照上复验通过，见上文；以下为初审触发、影响及原始失败证据。**
 
 位置：`src/app/controller.ts:219–228`（`acceptBatch` 和 `commitBatch`）；同类 picker 路径在 `148–154`，外部 drop 路径在 `112–115` / `139`。`acceptBatch` 只在入队时递增 intent，执行提交时没有核对捕获的 intent；`commitBatch` 总以默认 `activate:true` 登记并把焦点移到活动行。同步箭头只保护 RendererHost generation，无法阻止后续旧批次重新 dispatch 激活。picker 另会在 finally 无条件恢复打开前的焦点。
 
@@ -58,7 +110,7 @@
 
 ## RV02-M1-002 — P2：取消两侧调宽后残留 previewLayout，遮蔽后续显隐和宽度操作
 
-**状态：OPEN，已独立复现，建议由 M1B/layout 所有者修复。**
+**状态：CLOSED。已在修复提交 `9a3b3abe` 的独立快照上复验通过，见上文；以下为初审触发、影响及原始失败证据。**
 
 位置：`src/ui/layout.ts:49–54`，以及 `src/ui/shell.ts:99–104`、`178–185`。
 

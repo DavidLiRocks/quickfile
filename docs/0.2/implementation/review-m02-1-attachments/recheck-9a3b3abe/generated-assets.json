@@ -1,0 +1,19 @@
+{
+  "at": "2026-12-01T04:19:28.279429+00:00",
+  "snapshotRoot": "/tmp/fast-file-m1-recheck-9a3b3abe-evvy7rsr",
+  "files": {
+    "src/vendor/sequence-loader.js": {
+      "sha256": "f74f2910e02ba51498c02721ae6c4c3cd99d4906a649f087bbb952ffd35f43d0",
+      "bytes": 131781
+    },
+    "public/runtime/html-product-bridge.js": {
+      "sha256": "fde2249c48ab712f680292413973443518ddf222f2818fe51147c5ad1a0f7cdd",
+      "bytes": 5478
+    },
+    "public/runtime/diagram-runner.js": {
+      "sha256": "373120cd4366e6242616494cda0c65cf58d3b396b305bee2e5be3095a584e608",
+      "bytes": 5882183
+    }
+  },
+  "pdfAssets": "copied cmaps/standard_fonts/wasm from the installed pdfjs-dist 6.5.438 dependency"
+}
