@@ -2,6 +2,8 @@
 
 日期：2026-12-01（Asia/Shanghai）。负责 T04-04/05/07 的验证准备与覆盖审计。共享分支 `codex/0.2-experience`；只写 `tests/acceptance-02/**`、本契约、`m02-4b-implementation.md`、`acceptance-coverage-0.2.md` 及专属附件。不改生产源码、旧 0.1 acceptance、package/lock、构建和发布脚本，不 commit/push/rebase，不撤销他人修改。
 
+执行状态补记：最终当前候选为`6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69`。冻结工具对其实际receipt/app/dist/DMG重新审计，无静态failed；root本份DMG实际内容/隔离copy证据独立绑定。整体仍unverified，54完整AC/254行为检查点均未提升。42871f及fe906均保留superseded/static failed，详情见实施报告与覆盖索引。
+
 ## 覆盖索引与状态
 
 以 `docs/specs/0.2/acceptance.md` 的 54 行为来源，逐条保存原场景、通过条件、来源行号/哈希、细分检查点、具体测试路径及行为、缺口和目标证据入口。`tests/acceptance-02/coverage-plan.json` 为机器可读索引，`acceptance-coverage-0.2.md` 为展开后的审查入口。
