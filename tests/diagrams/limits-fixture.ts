@@ -13,7 +13,7 @@ import { AC46_LIMITS_MARKDOWN, AC46_TIMEOUT_MARKDOWN } from '../../src/testing/d
 const documents: RegisteredDocument[] = ['limits', 'timeout', 'plain'].map(id => ({ id, fileRef: `fixture-${id}`, kind: 'markdown', displayName: `${id}.md`, displayPath: `${id}.md` }));
 const bodies = new Map([['limits', AC46_LIMITS_MARKDOWN], ['timeout', AC46_TIMEOUT_MARKDOWN], ['plain', '# Plain after limits\n\nReadable text.\n']].map(([id, value]) => [id, new TextEncoder().encode(value)]));
 const leases = new Map<string, ReadLease>();
-let saved: SessionSnapshot = { schemaVersion: 1, revision: 0, documents: [], activeDocumentId: null, layout: defaultLayout() };
+let saved: SessionSnapshot = { schemaVersion: 2, revision: 0, order: { pinnedIds: [], readingIds: [] }, documents: [], activeDocumentId: null, layout: defaultLayout() };
 const client = {
   async restoreSession() { return { snapshot: saved, references: [] }; },
   async saveSession(snapshot: SessionSnapshot) { saved = structuredClone(snapshot); return { committedRevision: snapshot.revision }; },

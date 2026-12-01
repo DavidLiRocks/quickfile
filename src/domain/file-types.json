@@ -1,0 +1,15 @@
+[
+  {"id":"pdf","kind":"pdf","language":null,"extensions":["pdf"],"names":[],"icon":"pdf","defaultMode":"preview","outline":"bookmarks","format":false},
+  {"id":"markdown","kind":"markdown","language":null,"extensions":["md","markdown"],"names":[],"icon":"markdown","defaultMode":"split","outline":"headings","format":false},
+  {"id":"html","kind":"html","language":null,"extensions":["html","htm"],"names":[],"icon":"html","defaultMode":"preview","outline":"headings","format":true},
+  {"id":"text","kind":"text","language":null,"extensions":["txt","text","log","ini","conf","cfg","properties","csv","tsv","yaml","yml","toml"],"names":["README","LICENSE",".gitignore",".env"],"icon":"text","defaultMode":"source","outline":"none","format":false},
+  {"id":"json","kind":"code","language":"json","extensions":["json"],"names":[],"icon":"code","defaultMode":"split","outline":"none","format":true},
+  {"id":"xml","kind":"code","language":"xml","extensions":["xml"],"names":[],"icon":"code","defaultMode":"split","outline":"none","format":true},
+  {"id":"javascript","kind":"code","language":"javascript","extensions":["js","mjs","cjs"],"names":[],"icon":"code","defaultMode":"split","outline":"none","format":true},
+  {"id":"jsx","kind":"code","language":"jsx","extensions":["jsx"],"names":[],"icon":"code","defaultMode":"split","outline":"none","format":true},
+  {"id":"typescript","kind":"code","language":"typescript","extensions":["ts","mts","cts"],"names":[],"icon":"code","defaultMode":"split","outline":"none","format":true},
+  {"id":"tsx","kind":"code","language":"tsx","extensions":["tsx"],"names":[],"icon":"code","defaultMode":"split","outline":"none","format":true},
+  {"id":"css","kind":"code","language":"css","extensions":["css"],"names":[],"icon":"code","defaultMode":"split","outline":"none","format":true},
+  {"id":"python","kind":"code","language":"python","extensions":["py","pyi"],"names":[],"icon":"code","defaultMode":"split","outline":"none","format":true},
+  {"id":"go","kind":"code","language":"go","extensions":["go"],"names":[],"icon":"code","defaultMode":"split","outline":"none","format":true}
+]

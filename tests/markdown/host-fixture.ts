@@ -13,7 +13,7 @@ const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => res
 const settled = async () => { for (let i = 0; i < 6; i++) await frame(); };
 function entry(id: string): DocumentEntry {
   let item = entries.get(id);
-  if (!item) { item = { id, fileRef: id, displayName: `${id}.md`, displayPath: id, kind: 'markdown', pinnedAt: null, pinOrder: null,
+  if (!item) { item = { id, fileRef: id, displayName: `${id}.md`, displayPath: id, kind: 'markdown', language: null, group: 'reading', addedAt: 0, addedSequence: 1, groupJoinedAt: 0, pinnedAt: null, pinOrder: null,
     lastActivatedAt: 0, lastActivatedOrder: 0, status: 'ready', lastError: null, reloadError: null,
     viewState: defaultViewState('markdown'), collapsedOutlineIds: new Set() }; entries.set(id, item); }
   return item;

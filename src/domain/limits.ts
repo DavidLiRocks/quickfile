@@ -1,5 +1,6 @@
 import type { DocumentKind } from './document';
 import { ReaderFailure, readerError } from './errors';
+import { fileTypeForName } from './file-types';
 
 export const MiB = 1024 * 1024;
 export const LIMITS = Object.freeze({
@@ -16,12 +17,7 @@ export const LIMITS = Object.freeze({
 });
 
 export function documentKindForName(name: string): DocumentKind | null {
-  const extension = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
-  if (!name.includes('.')) return null;
-  if (extension === 'pdf') return 'pdf';
-  if (extension === 'md' || extension === 'markdown') return 'markdown';
-  if (extension === 'html' || extension === 'htm') return 'html';
-  return null;
+  return fileTypeForName(name)?.kind ?? null;
 }
 
 export function assertDocumentSize(kind: DocumentKind, sizeBytes: number, operationId: string): void {

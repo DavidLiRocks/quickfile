@@ -12,7 +12,7 @@ const source = '# Diagram matrix\n\n' + matrix.map(sample => `## ${sample.id}\n\
 const bytes = new TextEncoder().encode(source), abort = new AbortController();
 const documentId = 'outline-matrix';
 const entry: DocumentEntry = { id: documentId, fileRef: 'fixture-only', displayName: 'diagrams.md', displayPath: 'diagrams.md', kind: 'markdown',
-  pinnedAt: null, pinOrder: null, lastActivatedAt: 1, lastActivatedOrder: 1, status: 'ready', lastError: null, reloadError: null,
+  language: null, group: 'reading', addedAt: 0, addedSequence: 1, groupJoinedAt: 0, pinnedAt: null, pinOrder: null, lastActivatedAt: 1, lastActivatedOrder: 1, status: 'ready', lastError: null, reloadError: null,
   viewState: defaultViewState('markdown'), collapsedOutlineIds: new Set() };
 let state = createDocumentState([entry], documentId);
 let navigations = 0;
@@ -20,7 +20,7 @@ const priorities: string[] = [], events: DiagramServiceEvent[] = [];
 const handles: MarkdownDiagramHandle[] = [];
 const outputs = new Set<string>();
 const shell = new AppShell(document.querySelector<HTMLElement>('#app')!, {
-  open() {}, activate() {}, pin() {}, close() {}, reload() {}, reselect() {},
+  open() {}, activate() {}, adjacent() {}, move() {}, pin() {}, close() {}, reload() {}, reselect() {},
   layout(layout) { state = { ...state, layout }; shell.render(state); },
   collapse(ids) { state = { ...state, documents: [{ ...state.documents[0], collapsedOutlineIds: ids }] }; shell.render(state); },
   navigate(target) { navigations++; void adapter.navigate(target); },

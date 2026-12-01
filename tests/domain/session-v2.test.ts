@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import fixture from '../fixtures/session/v1-order.json';
+import { reduceDocumentState as reduce } from '../../src/app/document-store';
+import { defaultViewState } from '../../src/domain/document';
+import { ReaderFailure } from '../../src/domain/errors';
+import { migrateSessionV1, parseSessionSnapshot } from '../../src/session/schema';
+import { restoreDocumentState, sessionContent } from '../../src/session/snapshot';
+import { register, registration } from './helpers';
+
+function legacy(source: unknown) {
+  const value = structuredClone(source) as any;
+  for (const doc of value.documents) { delete doc.path; doc.fileRef = null; }
+  return value;
+}
+function snapshot() { return { ...sessionContent(register(['A', 'B'])), revision: 1 }; }
+
+describe('v2 migration and strict session contract', () => {
+  it.each(fixture.cases)('preserves legacy visible order: $name', ({ source, expected }) => {
+    const migrated = migrateSessionV1(legacy(source), fixture.migrationAt);
+    expect(migrated.order).toEqual(expected);
+    expect(migrated.layout).toMatchObject({ sidebarVisible: false, outlineVisible: true, sidebarWidth: 228, outlineWidth: 216 });
+    expect(migrated.documents.every(doc => doc.addedAt === fixture.migrationAt && doc.groupJoinedAt === fixture.migrationAt)).toBe(true);
+    expect(migrated.documents.map(doc => doc.viewState)).toEqual(expect.arrayContaining([expect.objectContaining({ mode: 'split', sourceLine: 12, splitRatio: .63, syncEnabled: false })]));
+    expect(parseSessionSnapshot(migrated, 999999)).toEqual(migrated);
+    const state = restoreDocumentState(migrated, []);
+    expect(state.order).toEqual(expected);
+    expect(reduce(state, { type: 'RELOAD', documentId: 'c' }).order).toEqual(expected);
+    expect(state.activeDocumentId).toBe('c');
+    expect(new Set(migrated.documents.map(doc => doc.addedSequence)).size).toBe(migrated.documents.length);
+  });
+
+  it('roundtrips code/text prefs and preferred widths independently from layout and activation', () => {
+    let state = reduce(register(['A']), { type: 'REGISTER_BATCH', at: 2, batch: { failures: [], successes: [
+      { inputIndex: 0, document: { ...registration('json', 'code'), displayName: 'source.json', language: 'json' } },
+      { inputIndex: 1, document: { ...registration('text', 'text'), displayName: 'README' } },
+    ] } });
+    state = reduce(state, { type: 'VIEW_CHANGED', documentId: 'text', generation: state.generation,
+      viewState: { ...defaultViewState('text'), mode: 'preview', wrap: false, splitRatio: .7, sourceLine: 15 } });
+    state = reduce(state, { type: 'LAYOUT_CHANGED', layout: { ...state.layout, sidebarWidth: 333, outlineWidth: 301 } });
+    const saved = parseSessionSnapshot({ ...sessionContent(state), revision: 8 });
+    const restored = restoreDocumentState(saved, []);
+    expect(restored.order).toEqual(state.order);
+    expect(restored.layout).toEqual(state.layout);
+    expect(restored.documents[2].viewState).toMatchObject({ kind: 'text', mode: 'preview', wrap: false, splitRatio: .7, sourceLine: 15 });
+    expect(restored.documents[1]).toMatchObject({ kind: 'code', language: 'json', viewState: { kind: 'code', codePreviewFormatting: true, wrap: false } });
+  });
+
+  it.each([
+    (x: any) => { x.order.readingIds.push('A'); },
+    (x: any) => { x.order.readingIds.pop(); },
+    (x: any) => { x.order.readingIds[0] = 'missing'; },
+    (x: any) => { x.order.pinnedIds.push(x.order.readingIds.pop()); },
+    (x: any) => { x.documents[0].group = 'pinned'; },
+    (x: any) => { x.documents[0].language = 'javascript'; },
+    (x: any) => { delete x.documents[0].language; },
+    (x: any) => { x.documents[0].addedSequence = x.documents[1].addedSequence; },
+    (x: any) => { x.documents[0].addedAt = -1; },
+    (x: any) => { x.documents[0].viewState.mode = 'edit'; },
+    (x: any) => { delete x.documents[0].viewState.wrap; },
+    (x: any) => { x.layout.sidebarWidth = 0; },
+    (x: any) => { x.layout.outlineWidth = Infinity; },
+    (x: any) => { x.documents[0].fingerprint = null; },
+    (x: any) => { x.order.extra = []; },
+  ])('rejects invalid v2 metadata before enqueue or restore', mutate => {
+    const raw = structuredClone(snapshot()); mutate(raw);
+    expect(() => parseSessionSnapshot(raw)).toThrow(ReaderFailure);
+  });
+
+  it('rejects injected v2 fields in legacy input rather than treating them as migrated defaults', () => {
+    const value = legacy(fixture.cases[0].source);
+    value.documents[0].viewState.wrap = false;
+    expect(() => migrateSessionV1(value, fixture.migrationAt)).toThrow(ReaderFailure);
+  });
+});

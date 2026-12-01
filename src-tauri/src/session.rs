@@ -1,5 +1,6 @@
 use crate::{broker::Broker, error::ReaderError};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     collections::HashSet,
     fs::{self, File, OpenOptions},
@@ -16,6 +17,7 @@ const MAX_SAFE: u64 = 9_007_199_254_740_991;
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Anchor {
+    #[serde(deserialize_with = "required_option")]
     id: Option<String>,
     ratio: f64,
     fallback_ratio: f64,
@@ -42,6 +44,35 @@ pub enum ViewState {
         zoom: Zoom,
     },
     Markdown {
+        mode: String,
+        wrap: bool,
+        code_preview_formatting: bool,
+        source_line: u64,
+        source_line_ratio: f64,
+        source_x: f64,
+        preview: Anchor,
+        preview_x: f64,
+        driver: String,
+        sync_enabled: bool,
+        split_ratio: f64,
+    },
+    Text {
+        mode: String,
+        wrap: bool,
+        code_preview_formatting: bool,
+        source_line: u64,
+        source_line_ratio: f64,
+        source_x: f64,
+        preview: Anchor,
+        preview_x: f64,
+        driver: String,
+        sync_enabled: bool,
+        split_ratio: f64,
+    },
+    Code {
+        mode: String,
+        wrap: bool,
+        code_preview_formatting: bool,
         source_line: u64,
         source_line_ratio: f64,
         source_x: f64,
@@ -52,6 +83,10 @@ pub enum ViewState {
         split_ratio: f64,
     },
     Html {
+        mode: String,
+        wrap: bool,
+        split_ratio: f64,
+        code_preview_formatting: bool,
         anchor: Anchor,
     },
 }
@@ -61,6 +96,8 @@ pub enum ViewState {
 pub struct Layout {
     sidebar_visible: bool,
     outline_visible: bool,
+    sidebar_width: f64,
+    outline_width: f64,
     window_width: f64,
     window_height: f64,
 }
@@ -76,13 +113,26 @@ pub struct Fingerprint {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionDocument {
     pub id: String,
+    #[serde(deserialize_with = "required_option")]
     pub file_ref: Option<String>,
     pub kind: String,
+    #[serde(deserialize_with = "required_option")]
+    language: Option<String>,
+    group: String,
+    added_at: f64,
+    added_sequence: u64,
+    group_joined_at: f64,
+    #[serde(deserialize_with = "required_option")]
     pinned_at: Option<f64>,
+    #[serde(deserialize_with = "required_option")]
     pin_order: Option<u64>,
     last_activated_at: f64,
     last_activated_order: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "present_fingerprint",
+        skip_serializing_if = "Option::is_none"
+    )]
     fingerprint: Option<Fingerprint>,
     view_state: ViewState,
 }
@@ -92,9 +142,11 @@ pub struct SessionDocument {
 pub struct SessionSnapshot {
     schema_version: u32,
     pub revision: u64,
+    #[serde(deserialize_with = "required_option")]
     pub active_document_id: Option<String>,
     pub documents: Vec<SessionDocument>,
     layout: Layout,
+    order: ReadingOrder,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -103,11 +155,23 @@ struct DiskDocument {
     id: String,
     path: PathBuf,
     kind: String,
+    #[serde(deserialize_with = "required_option")]
+    language: Option<String>,
+    group: String,
+    added_at: f64,
+    added_sequence: u64,
+    group_joined_at: f64,
+    #[serde(deserialize_with = "required_option")]
     pinned_at: Option<f64>,
+    #[serde(deserialize_with = "required_option")]
     pin_order: Option<u64>,
     last_activated_at: f64,
     last_activated_order: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "present_fingerprint",
+        skip_serializing_if = "Option::is_none"
+    )]
     fingerprint: Option<Fingerprint>,
     view_state: ViewState,
 }
@@ -117,9 +181,30 @@ struct DiskDocument {
 struct DiskSnapshot {
     schema_version: u32,
     revision: u64,
+    #[serde(deserialize_with = "required_option")]
     active_document_id: Option<String>,
     documents: Vec<DiskDocument>,
     layout: Layout,
+    order: ReadingOrder,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ReadingOrder {
+    pinned_ids: Vec<String>,
+    reading_ids: Vec<String>,
+}
+
+fn required_option<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    Option::<T>::deserialize(deserializer)
+}
+
+fn present_fingerprint<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Fingerprint>, D::Error> {
+    Fingerprint::deserialize(deserializer).map(Some)
 }
 
 #[derive(Serialize)]
@@ -157,28 +242,43 @@ pub struct SessionStore {
 impl SessionSnapshot {
     pub fn empty() -> Self {
         Self {
-            schema_version: 1,
+            schema_version: 2,
             revision: 0,
             active_document_id: None,
             documents: Vec::new(),
+            order: ReadingOrder {
+                pinned_ids: Vec::new(),
+                reading_ids: Vec::new(),
+            },
             layout: Layout {
                 sidebar_visible: true,
                 outline_visible: true,
+                sidebar_width: 228.0,
+                outline_width: 216.0,
                 window_width: 1180.0,
                 window_height: 800.0,
             },
         }
     }
     fn validate(&mut self) -> Result<(), String> {
-        if self.schema_version != 1 {
+        if self.schema_version != 2 {
             return Err("SESSION_VERSION".into());
         }
         if self.revision > MAX_SAFE {
             return Err("SESSION_CORRUPT".into());
         }
         let mut ids = HashSet::new();
+        let mut sequences = HashSet::new();
         for doc in &mut self.documents {
-            if !valid_id(&doc.id)
+            if !Broker::valid_document_language(&doc.kind, doc.language.as_deref())
+                || !matches!(doc.group.as_str(), "reading" | "pinned")
+                || (doc.group == "pinned") != doc.pinned_at.is_some()
+                || !finite_nonnegative(doc.added_at)
+                || !finite_nonnegative(doc.group_joined_at)
+                || doc.added_sequence == 0
+                || doc.added_sequence > MAX_SAFE
+                || !sequences.insert(doc.added_sequence)
+                || !valid_id(&doc.id)
                 || !ids.insert(doc.id.clone())
                 || doc.last_activated_order > MAX_SAFE
                 || !finite_nonnegative(doc.last_activated_at)
@@ -186,7 +286,7 @@ impl SessionSnapshot {
                 || doc
                     .pin_order
                     .is_some_and(|order| order == 0 || order > MAX_SAFE)
-                || (doc.pinned_at.is_none() && doc.pin_order.is_some())
+                || (doc.pinned_at.is_some() != doc.pin_order.is_some())
                 || doc.file_ref.as_ref().is_some_and(|value| !valid_id(value))
             {
                 return Err("SESSION_CORRUPT".into());
@@ -195,6 +295,26 @@ impl SessionSnapshot {
                 if fp.size > MAX_SAFE || !fp.modified_ms.is_finite() {
                     return Err("SESSION_CORRUPT".into());
                 }
+            }
+            match &mut doc.view_state {
+                ViewState::Markdown {
+                    mode, split_ratio, ..
+                }
+                | ViewState::Html {
+                    mode, split_ratio, ..
+                }
+                | ViewState::Text {
+                    mode, split_ratio, ..
+                }
+                | ViewState::Code {
+                    mode, split_ratio, ..
+                } => {
+                    if !matches!(mode.as_str(), "source" | "preview" | "split") {
+                        return Err("SESSION_CORRUPT".into());
+                    }
+                    ratio(split_ratio)?;
+                }
+                ViewState::Pdf { .. } => {}
             }
             match (&doc.kind[..], &mut doc.view_state) {
                 (
@@ -229,6 +349,32 @@ impl SessionSnapshot {
                         split_ratio,
                         ..
                     },
+                )
+                | (
+                    "text",
+                    ViewState::Text {
+                        source_line,
+                        source_line_ratio,
+                        source_x,
+                        preview,
+                        preview_x,
+                        driver,
+                        split_ratio,
+                        ..
+                    },
+                )
+                | (
+                    "code",
+                    ViewState::Code {
+                        source_line,
+                        source_line_ratio,
+                        source_x,
+                        preview,
+                        preview_x,
+                        driver,
+                        split_ratio,
+                        ..
+                    },
                 ) => {
                     if *source_line > MAX_SAFE
                         || !finite_nonnegative(*source_x)
@@ -242,7 +388,7 @@ impl SessionSnapshot {
                     ratio(split_ratio)?;
                     validate_anchor(preview)?;
                 }
-                ("html", ViewState::Html { anchor }) => validate_anchor(anchor)?,
+                ("html", ViewState::Html { anchor, .. }) => validate_anchor(anchor)?,
                 _ => return Err("SESSION_CORRUPT".into()),
             }
         }
@@ -259,23 +405,32 @@ impl SessionSnapshot {
         }
         self.layout.window_width = self.layout.window_width.max(800.0);
         self.layout.window_height = self.layout.window_height.max(560.0);
-        if self
-            .documents
-            .iter()
-            .any(|doc| doc.pinned_at.is_some() && doc.pin_order.is_none())
+        if !self.layout.sidebar_width.is_finite()
+            || self.layout.sidebar_width <= 0.0
+            || !self.layout.outline_width.is_finite()
+            || self.layout.outline_width <= 0.0
         {
-            let mut pins: Vec<_> = self
-                .documents
-                .iter()
-                .filter(|doc| doc.pinned_at.is_some())
-                .map(|doc| (doc.id.clone(), doc.pinned_at.unwrap()))
-                .collect();
-            pins.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
-            for doc in &mut self.documents {
-                if let Some(index) = pins.iter().position(|pin| pin.0 == doc.id) {
-                    doc.pin_order = Some(index as u64 + 1);
-                }
-            }
+            return Err("SESSION_CORRUPT".into());
+        }
+        let ordered: Vec<_> = self
+            .order
+            .pinned_ids
+            .iter()
+            .chain(&self.order.reading_ids)
+            .collect();
+        if ordered.len() != ids.len()
+            || ordered.iter().copied().collect::<HashSet<_>>().len() != ids.len()
+            || ordered.iter().any(|id| !ids.contains(*id))
+            || self.documents.iter().any(|doc| {
+                !(if doc.group == "pinned" {
+                    &self.order.pinned_ids
+                } else {
+                    &self.order.reading_ids
+                })
+                .contains(&doc.id)
+            })
+        {
+            return Err("SESSION_CORRUPT".into());
         }
         Ok(())
     }
@@ -345,7 +500,7 @@ impl SessionStore {
         }
     }
     fn target(&self) -> PathBuf {
-        self.root.join("session-v1.json")
+        self.root.join("session-v2.json")
     }
 
     pub fn restore(&self, broker: &Broker) -> Result<RestoreResult, String> {
@@ -357,17 +512,17 @@ impl SessionStore {
         let disk = match loaded {
             Ok(value) => value,
             Err(code) => {
-                let timestamp = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_millis();
-                let backup = self.root.join(format!(
-                    "session-v1.corrupt-{timestamp}-{}.json",
-                    Uuid::new_v4()
-                ));
-                if fs::rename(self.target(), backup).is_err() {
-                    inner.writable = false;
-                }
+                // A recovery result is never authorization to replace the source with an empty session.
+                inner.writable = false;
+                let source = if self.target().exists() {
+                    self.target()
+                } else {
+                    self.root.join("session-v1.json")
+                };
+                let backup = self
+                    .root
+                    .join(format!("session.recovery-{}.json", Uuid::new_v4()));
+                let _ = backup_copy(&source, &backup);
                 inner.restored = true;
                 return Ok(RestoreResult {
                     snapshot: SessionSnapshot::empty(),
@@ -396,6 +551,11 @@ impl SessionStore {
                 id: doc.id,
                 file_ref: None,
                 kind: doc.kind,
+                language: doc.language,
+                group: doc.group,
+                added_at: doc.added_at,
+                added_sequence: doc.added_sequence,
+                group_joined_at: doc.group_joined_at,
                 pinned_at: doc.pinned_at,
                 pin_order: doc.pin_order,
                 last_activated_at: doc.last_activated_at,
@@ -410,6 +570,7 @@ impl SessionStore {
             active_document_id: disk.active_document_id,
             documents,
             layout: disk.layout,
+            order: disk.order,
         };
         snapshot.validate()?;
         // Validate the whole disk file before registering a single reference.
@@ -456,7 +617,14 @@ impl SessionStore {
     }
 
     fn read_disk(&self, broker: &Broker) -> Result<Option<DiskSnapshot>, String> {
-        let mut file = match File::open(self.target()) {
+        let source = match fs::symlink_metadata(self.target()) {
+            Ok(_) => self.target(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                self.root.join("session-v1.json")
+            }
+            Err(_) => return Err("SESSION_CORRUPT".into()),
+        };
+        let mut file = match File::open(&source) {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(_) => return Err("SESSION_CORRUPT".into()),
@@ -474,16 +642,26 @@ impl SessionStore {
         }
         let value: serde_json::Value =
             serde_json::from_slice(&bytes).map_err(|_| "SESSION_CORRUPT")?;
-        if value
+        let migrating = match value
             .get("schemaVersion")
             .and_then(serde_json::Value::as_u64)
-            != Some(1)
         {
-            return Err("SESSION_VERSION".into());
-        }
-        let disk: DiskSnapshot = serde_json::from_value(value).map_err(|_| "SESSION_CORRUPT")?;
+            Some(1) => true,
+            Some(2) => false,
+            _ => return Err("SESSION_VERSION".into()),
+        };
+        let value = if migrating {
+            migrate_v1(value, migration_time())?
+        } else {
+            value
+        };
+        let mut disk: DiskSnapshot =
+            serde_json::from_value(value).map_err(|_| "SESSION_CORRUPT")?;
         for doc in &disk.documents {
-            if !doc.path.is_absolute() || broker.identity(&doc.path) != doc.id {
+            if !doc.path.is_absolute()
+                || broker.identity(&doc.path) != doc.id
+                || !Broker::path_matches_type(&doc.path, &doc.kind, doc.language.as_deref())
+            {
                 return Err("SESSION_CORRUPT".into());
             }
         }
@@ -493,6 +671,7 @@ impl SessionStore {
             revision: disk.revision,
             active_document_id: disk.active_document_id.clone(),
             layout: disk.layout.clone(),
+            order: disk.order.clone(),
             documents: disk
                 .documents
                 .iter()
@@ -500,6 +679,11 @@ impl SessionStore {
                     id: doc.id.clone(),
                     file_ref: None,
                     kind: doc.kind.clone(),
+                    language: doc.language.clone(),
+                    group: doc.group.clone(),
+                    added_at: doc.added_at,
+                    added_sequence: doc.added_sequence,
+                    group_joined_at: doc.group_joined_at,
                     pinned_at: doc.pinned_at,
                     pin_order: doc.pin_order,
                     last_activated_at: doc.last_activated_at,
@@ -510,6 +694,23 @@ impl SessionStore {
                 .collect(),
         };
         probe.validate()?;
+        disk.layout = probe.layout;
+        for (doc, normalized) in disk.documents.iter_mut().zip(probe.documents) {
+            doc.view_state = normalized.view_state;
+        }
+        if migrating {
+            let content = serde_json::to_vec(&disk).map_err(|_| "SESSION_WRITE_FAILED")?;
+            // A unique create_new backup preserves exact original bytes without overwriting any earlier copy.
+            let digest = format!("{:x}", Sha256::digest(&bytes));
+            backup_bytes(
+                &self.root.join(format!(
+                    "session-v1.backup-{digest}-{}.json",
+                    Uuid::new_v4()
+                )),
+                &bytes,
+            )?;
+            atomic_write(&self.target(), &content)?;
+        }
         Ok(Some(disk))
     }
 
@@ -527,10 +728,18 @@ impl SessionStore {
             .into_iter()
             .map(|doc| {
                 let path = broker.binding_path(&doc.id, doc.file_ref.as_deref(), &doc.kind)?;
+                if !Broker::path_matches_type(&path, &doc.kind, doc.language.as_deref()) {
+                    return Err("SESSION_CORRUPT".into());
+                }
                 Ok(DiskDocument {
                     id: doc.id,
                     path,
                     kind: doc.kind,
+                    language: doc.language,
+                    group: doc.group,
+                    added_at: doc.added_at,
+                    added_sequence: doc.added_sequence,
+                    group_joined_at: doc.group_joined_at,
                     pinned_at: doc.pinned_at,
                     pin_order: doc.pin_order,
                     last_activated_at: doc.last_activated_at,
@@ -541,11 +750,12 @@ impl SessionStore {
             })
             .collect::<Result<Vec<_>, String>>()?;
         let disk = DiskSnapshot {
-            schema_version: 1,
+            schema_version: 2,
             revision: snapshot.revision,
             active_document_id: snapshot.active_document_id,
             documents,
             layout: snapshot.layout,
+            order: snapshot.order,
         };
         let content = serde_json::to_vec(&disk).map_err(|_| "SESSION_WRITE_FAILED")?;
         if content.len() as u64 > MAX_SESSION_BYTES {
@@ -563,6 +773,229 @@ impl SessionStore {
         inner.last_content = Some(content);
         Ok(inner.revision)
     }
+}
+
+fn migration_time() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as f64
+}
+
+fn backup_copy(source: &Path, target: &Path) -> Result<(), String> {
+    let mut source = File::open(source).map_err(|_| "SESSION_WRITE_FAILED")?;
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(target).map_err(|_| "SESSION_WRITE_FAILED")?;
+    std::io::copy(&mut source, &mut file)
+        .and_then(|_| file.sync_all())
+        .map_err(|_| "SESSION_WRITE_FAILED")?;
+    File::open(target.parent().ok_or("SESSION_WRITE_FAILED")?)
+        .and_then(|parent| parent.sync_all())
+        .map_err(|_| "SESSION_WRITE_FAILED".into())
+}
+
+fn backup_bytes(target: &Path, bytes: &[u8]) -> Result<(), String> {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(target).map_err(|_| "SESSION_WRITE_FAILED")?;
+    file.write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .map_err(|_| "SESSION_WRITE_FAILED")?;
+    File::open(target.parent().ok_or("SESSION_WRITE_FAILED")?)
+        .and_then(|parent| parent.sync_all())
+        .map_err(|_| "SESSION_WRITE_FAILED".into())
+}
+
+fn legacy_object<'a>(
+    value: &'a mut serde_json::Value,
+    keys: &[&str],
+) -> Result<&'a mut serde_json::Map<String, serde_json::Value>, String> {
+    let object = value.as_object_mut().ok_or("SESSION_CORRUPT")?;
+    if object.keys().any(|key| !keys.contains(&key.as_str())) {
+        return Err("SESSION_CORRUPT".into());
+    }
+    Ok(object)
+}
+
+fn migrate_v1(mut value: serde_json::Value, at: f64) -> Result<serde_json::Value, String> {
+    use serde_json::json;
+    if !finite_nonnegative(at) {
+        return Err("SESSION_CORRUPT".into());
+    }
+    let root = legacy_object(
+        &mut value,
+        &[
+            "schemaVersion",
+            "revision",
+            "activeDocumentId",
+            "documents",
+            "layout",
+        ],
+    )?;
+    let docs = root
+        .get_mut("documents")
+        .and_then(serde_json::Value::as_array_mut)
+        .ok_or("SESSION_CORRUPT")?;
+    for doc in docs.iter_mut() {
+        let doc = legacy_object(
+            doc,
+            &[
+                "id",
+                "path",
+                "kind",
+                "pinnedAt",
+                "pinOrder",
+                "lastActivatedAt",
+                "lastActivatedOrder",
+                "fingerprint",
+                "viewState",
+            ],
+        )?;
+        if !matches!(
+            doc.get("kind").and_then(serde_json::Value::as_str),
+            Some("pdf" | "markdown" | "html")
+        ) {
+            return Err("SESSION_CORRUPT".into());
+        }
+        let kind = doc["kind"].as_str().ok_or("SESSION_CORRUPT")?.to_owned();
+        let pinned = !doc.get("pinnedAt").ok_or("SESSION_CORRUPT")?.is_null();
+        if pinned && !doc["pinnedAt"].as_f64().is_some_and(finite_nonnegative) {
+            return Err("SESSION_CORRUPT".into());
+        }
+        if let Some(order) = doc.get("pinOrder").filter(|order| !order.is_null()) {
+            if !pinned
+                || !order
+                    .as_u64()
+                    .is_some_and(|order| order > 0 && order <= MAX_SAFE)
+            {
+                return Err("SESSION_CORRUPT".into());
+            }
+        }
+        if !doc
+            .get("lastActivatedAt")
+            .and_then(serde_json::Value::as_f64)
+            .is_some_and(finite_nonnegative)
+            || !doc
+                .get("lastActivatedOrder")
+                .and_then(serde_json::Value::as_u64)
+                .is_some_and(|order| order <= MAX_SAFE)
+            || !doc
+                .get("id")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(valid_id)
+        {
+            return Err("SESSION_CORRUPT".into());
+        }
+        doc.entry("pinOrder").or_insert(serde_json::Value::Null);
+        let view = doc.get_mut("viewState").ok_or("SESSION_CORRUPT")?;
+        let keys: &[&str] = match kind.as_str() {
+            "pdf" => &["kind", "page", "pageRatio", "zoom"],
+            "html" => &["kind", "anchor"],
+            _ => &[
+                "kind",
+                "sourceLine",
+                "sourceLineRatio",
+                "sourceX",
+                "preview",
+                "previewX",
+                "driver",
+                "syncEnabled",
+                "splitRatio",
+            ],
+        };
+        let view = legacy_object(view, keys)?;
+        if kind != "pdf" {
+            view.insert(
+                "mode".into(),
+                json!(if kind == "html" { "preview" } else { "split" }),
+            );
+            view.insert("wrap".into(), json!(true));
+            view.insert("codePreviewFormatting".into(), json!(false));
+            if kind == "html" {
+                view.insert("splitRatio".into(), json!(0.5));
+            }
+        }
+        doc.insert("language".into(), serde_json::Value::Null);
+        doc.insert(
+            "group".into(),
+            json!(if pinned { "pinned" } else { "reading" }),
+        );
+        doc.insert("addedAt".into(), json!(at));
+        doc.insert("groupJoinedAt".into(), json!(at));
+    }
+    let mut pinned: Vec<usize> = (0..docs.len())
+        .filter(|i| !docs[*i]["pinnedAt"].is_null())
+        .collect();
+    let compare_id = |a: &usize, b: &usize| docs[*a]["id"].as_str().cmp(&docs[*b]["id"].as_str());
+    if pinned.iter().any(|i| docs[*i]["pinOrder"].is_null()) {
+        pinned.sort_by(|a, b| {
+            docs[*a]["pinnedAt"]
+                .as_f64()
+                .unwrap()
+                .total_cmp(&docs[*b]["pinnedAt"].as_f64().unwrap())
+                .then(compare_id(a, b))
+        });
+        for (index, i) in pinned.iter().enumerate() {
+            docs[*i]["pinOrder"] = json!(index + 1);
+        }
+    }
+    pinned.sort_by(|a, b| {
+        docs[*a]["pinOrder"]
+            .as_u64()
+            .cmp(&docs[*b]["pinOrder"].as_u64())
+            .then_with(|| {
+                docs[*a]["pinnedAt"]
+                    .as_f64()
+                    .unwrap()
+                    .total_cmp(&docs[*b]["pinnedAt"].as_f64().unwrap())
+            })
+            .then_with(|| docs[*a]["id"].as_str().cmp(&docs[*b]["id"].as_str()))
+    });
+    let mut reading: Vec<usize> = (0..docs.len())
+        .filter(|i| docs[*i]["pinnedAt"].is_null())
+        .collect();
+    reading.sort_by(|a, b| {
+        docs[*b]["lastActivatedOrder"]
+            .as_u64()
+            .cmp(&docs[*a]["lastActivatedOrder"].as_u64())
+            .then_with(|| {
+                docs[*b]["lastActivatedAt"]
+                    .as_f64()
+                    .unwrap()
+                    .total_cmp(&docs[*a]["lastActivatedAt"].as_f64().unwrap())
+            })
+            .then_with(|| docs[*a]["id"].as_str().cmp(&docs[*b]["id"].as_str()))
+    });
+    let order = json!({"pinnedIds": pinned.iter().map(|i| docs[*i]["id"].clone()).collect::<Vec<_>>(),
+        "readingIds": reading.iter().map(|i| docs[*i]["id"].clone()).collect::<Vec<_>>()});
+    for (sequence, i) in pinned.iter().chain(&reading).enumerate() {
+        docs[*i]["addedSequence"] = json!(sequence + 1);
+    }
+    let layout = legacy_object(
+        root.get_mut("layout").ok_or("SESSION_CORRUPT")?,
+        &[
+            "sidebarVisible",
+            "outlineVisible",
+            "windowWidth",
+            "windowHeight",
+        ],
+    )?;
+    layout.insert("sidebarWidth".into(), json!(228));
+    layout.insert("outlineWidth".into(), json!(216));
+    root.insert("order".into(), order);
+    root.insert("schemaVersion".into(), json!(2));
+    Ok(value)
 }
 
 fn atomic_write(target: &Path, content: &[u8]) -> Result<(), String> {
@@ -605,16 +1038,244 @@ mod tests {
         fs::write(&path, b"# document").unwrap();
         let binding = broker.register_document(&path).unwrap();
         serde_json::from_value(json!({
-            "schemaVersion": 1, "revision": 1, "activeDocumentId": binding.id,
+            "schemaVersion": 2, "revision": 1, "activeDocumentId": binding.id,
+            "order": { "pinnedIds": [binding.id], "readingIds": [] },
             "documents": [{
                 "id": binding.id, "fileRef": binding.file_ref, "kind": "markdown",
+                "language": null, "group": "pinned", "addedAt": 1.0, "groupJoinedAt": 1.0, "addedSequence": 1,
                 "pinnedAt": 10.0, "pinOrder": 1, "lastActivatedAt": 20.0, "lastActivatedOrder": 5,
                 "viewState": { "kind": "markdown", "sourceLine": 12, "sourceLineRatio": 0.2, "sourceX": 7.0,
                     "preview": { "id": "heading", "ratio": 0.3, "fallbackRatio": 0.4 }, "previewX": 8.0,
-                    "driver": "preview", "syncEnabled": false, "splitRatio": 0.6 }
+                    "mode": "split", "wrap": true, "codePreviewFormatting": false, "driver": "preview", "syncEnabled": false, "splitRatio": 0.6 }
             }],
-            "layout": { "sidebarVisible": false, "outlineVisible": true, "windowWidth": 1180.0, "windowHeight": 800.0 }
+            "layout": { "sidebarWidth": 310.0, "outlineWidth": 270.0, "sidebarVisible": false, "outlineVisible": true, "windowWidth": 1180.0, "windowHeight": 800.0 }
         })).unwrap()
+    }
+
+    #[test]
+    fn shared_legacy_fixture_preserves_old_visible_order_and_preferences() {
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/session/v1-order.json"))
+                .unwrap();
+        for case in fixture["cases"].as_array().unwrap() {
+            let migrated = migrate_v1(
+                case["source"].clone(),
+                fixture["migrationAt"].as_f64().unwrap(),
+            )
+            .unwrap();
+            assert_eq!(migrated["order"], case["expected"]);
+            assert_eq!(migrated["activeDocumentId"], "c");
+            assert_eq!(migrated["layout"]["sidebarWidth"], 228);
+            assert_eq!(migrated["layout"]["outlineWidth"], 216);
+            let docs = migrated["documents"].as_array().unwrap();
+            let mut sequences = HashSet::new();
+            for doc in docs {
+                assert!(sequences.insert(doc["addedSequence"].as_u64().unwrap()));
+                assert_eq!(doc["addedAt"].as_f64(), fixture["migrationAt"].as_f64());
+                assert_eq!(doc["viewState"]["mode"], "split");
+                assert_eq!(doc["viewState"]["sourceLine"], 12);
+                assert_eq!(doc["viewState"]["splitRatio"], 0.63);
+                assert_eq!(doc["viewState"]["syncEnabled"], false);
+            }
+        }
+    }
+
+    fn legacy_disk(root: &Path, broker: &Broker) -> Vec<u8> {
+        let store = SessionStore::new(root.to_owned());
+        store.restore(broker).unwrap();
+        store.save(broker, document(root, broker)).unwrap();
+        let mut raw: serde_json::Value =
+            serde_json::from_slice(&fs::read(store.target()).unwrap()).unwrap();
+        raw["schemaVersion"] = json!(1);
+        raw.as_object_mut().unwrap().remove("order");
+        for key in ["sidebarWidth", "outlineWidth"] {
+            raw["layout"].as_object_mut().unwrap().remove(key);
+        }
+        for doc in raw["documents"].as_array_mut().unwrap() {
+            for key in [
+                "language",
+                "group",
+                "addedAt",
+                "addedSequence",
+                "groupJoinedAt",
+            ] {
+                doc.as_object_mut().unwrap().remove(key);
+            }
+            for key in ["mode", "wrap", "codePreviewFormatting"] {
+                doc["viewState"].as_object_mut().unwrap().remove(key);
+            }
+        }
+        fs::remove_file(store.target()).unwrap();
+        let bytes = serde_json::to_vec(&raw).unwrap();
+        fs::write(root.join("session-v1.json"), &bytes).unwrap();
+        bytes
+    }
+
+    #[test]
+    fn actual_v1_migration_is_atomic_idempotent_and_keeps_original_and_existing_backups() {
+        let root = root();
+        let salt = vec![2; 32];
+        let broker = Broker::with_salt(salt.clone());
+        let original = legacy_disk(&root, &broker);
+        let previous_backup = root.join("session-v1.backup-previous.json");
+        fs::write(&previous_backup, b"previous backup").unwrap();
+        let migrated = SessionStore::new(root.clone())
+            .restore(&Broker::with_salt(salt.clone()))
+            .unwrap();
+        assert!(migrated.warning.is_none());
+        assert_eq!(migrated.snapshot.schema_version, 2);
+        assert_eq!(
+            migrated.snapshot.order.pinned_ids,
+            vec![migrated.snapshot.documents[0].id.clone()]
+        );
+        assert_eq!(fs::read(root.join("session-v1.json")).unwrap(), original);
+        assert_eq!(fs::read(previous_backup).unwrap(), b"previous backup");
+        let migrated_bytes = fs::read(root.join("session-v2.json")).unwrap();
+        assert!(fs::read_dir(&root).unwrap().flatten().any(|entry| entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with("session-v1.backup-")
+            && fs::read(entry.path()).is_ok_and(|bytes| bytes == original)));
+        let file_count = fs::read_dir(&root).unwrap().count();
+        let again = SessionStore::new(root.clone())
+            .restore(&Broker::with_salt(salt))
+            .unwrap();
+        assert_eq!(
+            again.snapshot.documents[0].added_at,
+            migrated.snapshot.documents[0].added_at
+        );
+        assert_eq!(again.snapshot.order, migrated.snapshot.order);
+        assert_eq!(again.snapshot.layout.sidebar_width, 228.0);
+        assert_eq!(
+            fs::read(root.join("session-v2.json")).unwrap(),
+            migrated_bytes
+        );
+        assert_eq!(fs::read_dir(&root).unwrap().count(), file_count);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn text_code_and_html_roundtrip_language_preferences_and_widths() {
+        let root = root();
+        let salt = vec![5; 32];
+        let broker = Broker::with_salt(salt.clone());
+        let store = SessionStore::new(root.clone());
+        store.restore(&broker).unwrap();
+        let mut raw = serde_json::to_value(document(&root, &broker)).unwrap();
+        let template = raw["documents"][0].clone();
+        let mut reading = Vec::new();
+        for (i, (name, kind, language, mode)) in [
+            ("code.tsx", "code", Some("tsx"), "source"),
+            ("notes.txt", "text", None, "preview"),
+            ("page.html", "html", None, "split"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let path = root.join(name);
+            fs::write(&path, b"document").unwrap();
+            let binding = broker.register_document(&path).unwrap();
+            let mut doc = template.clone();
+            doc["id"] = json!(binding.id);
+            doc["fileRef"] = json!(binding.file_ref);
+            doc["kind"] = json!(kind);
+            doc["language"] = json!(language);
+            doc["addedSequence"] = json!(i + 2);
+            doc["group"] = json!("reading");
+            doc["pinnedAt"] = serde_json::Value::Null;
+            doc["pinOrder"] = serde_json::Value::Null;
+            let mut view = doc["viewState"].clone();
+            view["kind"] = json!(kind);
+            view["mode"] = json!(mode);
+            view["wrap"] = json!(false);
+            view["splitRatio"] = json!(0.37);
+            view["codePreviewFormatting"] = json!(kind == "code");
+            if kind == "html" {
+                let anchor = view["preview"].clone();
+                view = json!({"kind":"html","anchor":anchor,"mode":mode,"wrap":false,"splitRatio":0.37,"codePreviewFormatting":false});
+            }
+            doc["viewState"] = view;
+            reading.push(binding.id);
+            raw["documents"].as_array_mut().unwrap().push(doc);
+        }
+        raw["order"]["readingIds"] = json!(reading);
+        let expected: SessionSnapshot = serde_json::from_value(raw).unwrap();
+        store.save(&broker, expected.clone()).unwrap();
+        let restored = SessionStore::new(root.clone())
+            .restore(&Broker::with_salt(salt))
+            .unwrap()
+            .snapshot;
+        assert_eq!(restored.order, expected.order);
+        assert_eq!(restored.layout, expected.layout);
+        for (doc, original) in restored.documents.iter().zip(expected.documents) {
+            assert_eq!(doc.language, original.language);
+            assert_eq!(doc.view_state, original.view_state);
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn future_v2_takes_precedence_over_legacy_and_locks_all_writes() {
+        let root = root();
+        let broker = Broker::with_salt(vec![3; 32]);
+        let legacy = legacy_disk(&root, &broker);
+        let bytes = br#"{"schemaVersion":99,"preserve":"future content"}"#;
+        fs::write(root.join("session-v2.json"), bytes).unwrap();
+        let store = SessionStore::new(root.clone());
+        let restored = store.restore(&broker).unwrap();
+        assert_eq!(restored.warning.unwrap().code, "SESSION_VERSION");
+        let mut empty = SessionSnapshot::empty();
+        empty.revision = 1;
+        assert_eq!(
+            store.save(&broker, empty).unwrap_err(),
+            "SESSION_WRITE_FAILED"
+        );
+        assert_eq!(fs::read(root.join("session-v2.json")).unwrap(), bytes);
+        assert_eq!(fs::read(root.join("session-v1.json")).unwrap(), legacy);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn v2_rejects_array_language_metadata_and_preference_corruption_before_writing() {
+        let root = root();
+        let broker = Broker::with_salt(vec![4; 32]);
+        let store = SessionStore::new(root.clone());
+        store.restore(&broker).unwrap();
+        let snapshot = document(&root, &broker);
+        store.save(&broker, snapshot.clone()).unwrap();
+        let committed = fs::read(store.target()).unwrap();
+        for mutate in 0..10 {
+            let mut invalid = snapshot.clone();
+            invalid.revision = 2;
+            match mutate {
+                0 => invalid
+                    .order
+                    .pinned_ids
+                    .push(invalid.documents[0].id.clone()),
+                1 => invalid.order.pinned_ids.clear(),
+                2 => invalid.order.pinned_ids[0] = "missing".into(),
+                3 => invalid.documents[0].group = "reading".into(),
+                4 => invalid.documents[0].language = Some("json".into()),
+                5 => invalid.documents[0].added_sequence = 0,
+                6 => invalid.documents[0].added_at = -1.0,
+                7 => invalid.layout.sidebar_width = 0.0,
+                8 => invalid.layout.outline_width = f64::INFINITY,
+                _ => {
+                    if let ViewState::Markdown { mode, .. } = &mut invalid.documents[0].view_state {
+                        *mode = "edit".into();
+                    }
+                }
+            }
+            assert_eq!(store.save(&broker, invalid).unwrap_err(), "SESSION_CORRUPT");
+            assert_eq!(fs::read(store.target()).unwrap(), committed);
+        }
+        let mut raw = serde_json::to_value(snapshot).unwrap();
+        raw["documents"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("language");
+        assert!(serde_json::from_value::<SessionSnapshot>(raw).is_err());
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -662,6 +1323,8 @@ mod tests {
             2
         );
         snapshot.documents.clear();
+        snapshot.order.pinned_ids.clear();
+        snapshot.order.reading_ids.clear();
         snapshot.active_document_id = None;
         snapshot.revision = 3;
         assert_eq!(missing_store.save(&missing_broker, snapshot).unwrap(), 3);
@@ -736,15 +1399,19 @@ mod tests {
     #[test]
     fn corrupt_unknown_and_partial_sessions_are_backed_up_without_overwrite() {
         let root = root();
-        for bytes in [b"{partial".as_slice(), br#"{"schemaVersion":99}"#, br#"{"schemaVersion":1,"revision":1,"documents":[],"activeDocumentId":null,"layout":{"sidebarVisible":true,"outlineVisible":false,"windowWidth":800,"windowHeight":600},"body":"injected"}"#] {
-            fs::write(root.join("session-v1.json"), bytes).unwrap();
+        for (index, bytes) in [b"{partial".as_slice(), br#"{"schemaVersion":99}"#, br#"{"schemaVersion":1,"revision":1,"documents":[],"activeDocumentId":null,"layout":{"sidebarVisible":true,"outlineVisible":false,"windowWidth":800,"windowHeight":600},"body":"injected"}"#].into_iter().enumerate() {
+            let source = root.join("session-v1.json");
+            fs::write(&source, bytes).unwrap();
             let store = SessionStore::new(root.clone());
-            let restored = store.restore(&Broker::with_salt(vec![1; 32])).unwrap();
+            let broker = Broker::with_salt(vec![1; 32]);
+            let restored = store.restore(&broker).unwrap();
             assert!(restored.snapshot.documents.is_empty() && restored.warning.is_some());
+            assert_eq!(fs::read(source).unwrap(), bytes);
+            let mut empty = SessionSnapshot::empty(); empty.revision = 1;
+            assert_eq!(store.save(&broker, empty).unwrap_err(), "SESSION_WRITE_FAILED");
             assert!(!store.target().exists());
-            assert!(fs::read_dir(&root).unwrap().flatten().any(|entry| fs::read(entry.path()).is_ok_and(|data| data == bytes)));
+            assert_eq!(fs::read_dir(&root).unwrap().count(), index + 2);
         }
-        assert_eq!(fs::read_dir(&root).unwrap().count(), 3);
         fs::remove_dir_all(root).unwrap();
     }
 

@@ -5,9 +5,11 @@ import { parseSessionSnapshot, type SessionContent, type SessionSnapshot } from 
 
 export function sessionContent(state: DocumentState): SessionContent {
   return Object.freeze({
-    schemaVersion: 1, activeDocumentId: state.activeDocumentId, layout: state.layout,
+    schemaVersion: 2, order: state.order, activeDocumentId: state.activeDocumentId, layout: state.layout,
     documents: Object.freeze(state.documents.map(entry => Object.freeze({
-      id: entry.id, fileRef: entry.fileRef, kind: entry.kind, pinnedAt: entry.pinnedAt, pinOrder: entry.pinOrder,
+      id: entry.id, fileRef: entry.fileRef, kind: entry.kind, language: entry.language,
+      group: entry.group, addedAt: entry.addedAt, addedSequence: entry.addedSequence, groupJoinedAt: entry.groupJoinedAt,
+      pinnedAt: entry.pinnedAt, pinOrder: entry.pinOrder,
       lastActivatedAt: entry.lastActivatedAt, lastActivatedOrder: entry.lastActivatedOrder,
       ...(entry.fingerprint ? { fingerprint: entry.fingerprint } : {}), viewState: entry.viewState,
     }))),
@@ -38,5 +40,5 @@ export function restoreDocumentState(snapshot: SessionSnapshot, references: read
       lastError: error, reloadError: null, collapsedOutlineIds: immutableIds() };
   });
   // The controller issues RELOAD for the active ID only, without changing restored MRU.
-  return createDocumentState(entries, validated.activeDocumentId, validated.layout);
+  return createDocumentState(entries, validated.activeDocumentId, validated.layout, validated.order);
 }

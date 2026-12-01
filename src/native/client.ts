@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { RegisteredDocument, RegistrationBatch } from '../domain/document';
+import type { DocumentKind, RegisteredDocument, RegistrationBatch } from '../domain/document';
 import { readerError, ReaderFailure, type ReaderError } from '../domain/errors';
 import type { ResourceDescriptor } from '../resources/contracts';
 import type { SessionSnapshot } from '../session/schema';
@@ -8,7 +8,7 @@ import type { RestoredReference } from '../session/snapshot';
 import type { CommandIntent } from '../app/command-router';
 export interface ReadLease {
   readToken: string; documentId: string; generation: number;
-  kind: 'pdf' | 'markdown' | 'html'; sizeBytes: number; modifiedMs: number; resourceRootLabel: string;
+  kind: DocumentKind; sizeBytes: number; modifiedMs: number; resourceRootLabel: string;
 }
 export interface Sample { documentId: string; label: string }
 export interface RestoreResult {

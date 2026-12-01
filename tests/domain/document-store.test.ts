@@ -14,7 +14,7 @@ describe('DocumentStore identity and ordering', () => {
     ] } });
     expect(state.documents.map(doc => doc.id)).toEqual(['A', 'B', 'C']);
     expect(state.activeDocumentId).toBe('A');
-    expect(documentGroups(state).recent.map(doc => doc.id)).toEqual(['A', 'C', 'B']);
+    expect(documentGroups(state).recent.map(doc => doc.id)).toEqual(['C', 'B', 'A']);
     expect(state.documents.find(doc => doc.id === 'B')!.lastActivatedAt).toBe(0);
   });
 
@@ -89,7 +89,7 @@ describe('DocumentStore identity and ordering', () => {
     expect(state.documents[1].status).toBe('error');
   });
 
-  it('merges reselected identities with earliest pin and source reading state, invalidating both old IDs', () => {
+  it('merges reselected identities while retaining the existing target view and position', () => {
     let state = register(['source', 'target']);
     state = reduce(state, { type: 'TOGGLE_PIN', documentId: 'source', at: 20 });
     state = reduce(state, { type: 'TOGGLE_PIN', documentId: 'target', at: 10 });
@@ -99,7 +99,7 @@ describe('DocumentStore identity and ordering', () => {
       viewState: { ...defaultViewState('markdown'), sourceLine: 70 } });
     state = reduce(state, { type: 'RESELECT_MERGE', sourceId: 'source', document: registration('target'), at: 40 });
     expect(state.documents).toHaveLength(1);
-    expect(state.documents[0]).toMatchObject({ id: 'target', pinnedAt: 10, pinOrder: 2, viewState: { sourceLine: 70 } });
+    expect(state.documents[0]).toMatchObject({ id: 'target', pinnedAt: 10, pinOrder: 2, viewState: { sourceLine: 0 } });
     expect(state.activeDocumentId).toBe('target');
     expect(state.generation).toBeGreaterThan(oldGeneration);
     expect(reduce(state, { type: 'LOAD_READY', documentId: 'source', generation: oldGeneration })).toBe(state);

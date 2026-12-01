@@ -1,0 +1,348 @@
+{
+  "migrationAt": 123456,
+  "cases": [
+    {
+      "name": "explicit old pin order and MRU ties",
+      "source": {
+        "schemaVersion": 1,
+        "revision": 7,
+        "activeDocumentId": "c",
+        "documents": [
+          {
+            "id": "c",
+            "path": "/fixture/c.md",
+            "kind": "markdown",
+            "pinnedAt": null,
+            "pinOrder": null,
+            "lastActivatedAt": 99,
+            "lastActivatedOrder": 1,
+            "viewState": {
+              "kind": "markdown",
+              "sourceLine": 12,
+              "sourceLineRatio": 0.25,
+              "sourceX": 3,
+              "preview": {
+                "id": "heading",
+                "ratio": 0.4,
+                "fallbackRatio": 0.6
+              },
+              "previewX": 7,
+              "driver": "preview",
+              "syncEnabled": false,
+              "splitRatio": 0.63
+            }
+          },
+          {
+            "id": "a",
+            "path": "/fixture/a.md",
+            "kind": "markdown",
+            "pinnedAt": 200,
+            "pinOrder": 1,
+            "lastActivatedAt": 20,
+            "lastActivatedOrder": 2,
+            "viewState": {
+              "kind": "markdown",
+              "sourceLine": 12,
+              "sourceLineRatio": 0.25,
+              "sourceX": 3,
+              "preview": {
+                "id": "heading",
+                "ratio": 0.4,
+                "fallbackRatio": 0.6
+              },
+              "previewX": 7,
+              "driver": "preview",
+              "syncEnabled": false,
+              "splitRatio": 0.63
+            }
+          },
+          {
+            "id": "e",
+            "path": "/fixture/e.md",
+            "kind": "markdown",
+            "pinnedAt": null,
+            "pinOrder": null,
+            "lastActivatedAt": 30,
+            "lastActivatedOrder": 6,
+            "viewState": {
+              "kind": "markdown",
+              "sourceLine": 12,
+              "sourceLineRatio": 0.25,
+              "sourceX": 3,
+              "preview": {
+                "id": "heading",
+                "ratio": 0.4,
+                "fallbackRatio": 0.6
+              },
+              "previewX": 7,
+              "driver": "preview",
+              "syncEnabled": false,
+              "splitRatio": 0.63
+            }
+          },
+          {
+            "id": "b",
+            "path": "/fixture/b.md",
+            "kind": "markdown",
+            "pinnedAt": 100,
+            "pinOrder": 2,
+            "lastActivatedAt": 0,
+            "lastActivatedOrder": 4,
+            "viewState": {
+              "kind": "markdown",
+              "sourceLine": 12,
+              "sourceLineRatio": 0.25,
+              "sourceX": 3,
+              "preview": {
+                "id": "heading",
+                "ratio": 0.4,
+                "fallbackRatio": 0.6
+              },
+              "previewX": 7,
+              "driver": "preview",
+              "syncEnabled": false,
+              "splitRatio": 0.63
+            }
+          },
+          {
+            "id": "f",
+            "path": "/fixture/f.md",
+            "kind": "markdown",
+            "pinnedAt": null,
+            "pinOrder": null,
+            "lastActivatedAt": 31,
+            "lastActivatedOrder": 6,
+            "viewState": {
+              "kind": "markdown",
+              "sourceLine": 12,
+              "sourceLineRatio": 0.25,
+              "sourceX": 3,
+              "preview": {
+                "id": "heading",
+                "ratio": 0.4,
+                "fallbackRatio": 0.6
+              },
+              "previewX": 7,
+              "driver": "preview",
+              "syncEnabled": false,
+              "splitRatio": 0.63
+            }
+          },
+          {
+            "id": "d",
+            "path": "/fixture/d.md",
+            "kind": "markdown",
+            "pinnedAt": null,
+            "pinOrder": null,
+            "lastActivatedAt": 30,
+            "lastActivatedOrder": 6,
+            "viewState": {
+              "kind": "markdown",
+              "sourceLine": 12,
+              "sourceLineRatio": 0.25,
+              "sourceX": 3,
+              "preview": {
+                "id": "heading",
+                "ratio": 0.4,
+                "fallbackRatio": 0.6
+              },
+              "previewX": 7,
+              "driver": "preview",
+              "syncEnabled": false,
+              "splitRatio": 0.63
+            }
+          }
+        ],
+        "layout": {
+          "sidebarVisible": false,
+          "outlineVisible": true,
+          "windowWidth": 1180,
+          "windowHeight": 800
+        }
+      },
+      "expected": {
+        "pinnedIds": [
+          "a",
+          "b"
+        ],
+        "readingIds": [
+          "f",
+          "d",
+          "e",
+          "c"
+        ]
+      }
+    },
+    {
+      "name": "missing pin order resets all pins by timestamp",
+      "source": {
+        "schemaVersion": 1,
+        "revision": 7,
+        "activeDocumentId": "c",
+        "documents": [
+          {
+            "id": "c",
+            "path": "/fixture/c.md",
+            "kind": "markdown",
+            "pinnedAt": null,
+            "pinOrder": null,
+            "lastActivatedAt": 99,
+            "lastActivatedOrder": 1,
+            "viewState": {
+              "kind": "markdown",
+              "sourceLine": 12,
+              "sourceLineRatio": 0.25,
+              "sourceX": 3,
+              "preview": {
+                "id": "heading",
+                "ratio": 0.4,
+                "fallbackRatio": 0.6
+              },
+              "previewX": 7,
+              "driver": "preview",
+              "syncEnabled": false,
+              "splitRatio": 0.63
+            }
+          },
+          {
+            "id": "a",
+            "path": "/fixture/a.md",
+            "kind": "markdown",
+            "pinnedAt": 200,
+            "lastActivatedAt": 20,
+            "lastActivatedOrder": 2,
+            "viewState": {
+              "kind": "markdown",
+              "sourceLine": 12,
+              "sourceLineRatio": 0.25,
+              "sourceX": 3,
+              "preview": {
+                "id": "heading",
+                "ratio": 0.4,
+                "fallbackRatio": 0.6
+              },
+              "previewX": 7,
+              "driver": "preview",
+              "syncEnabled": false,
+              "splitRatio": 0.63
+            }
+          },
+          {
+            "id": "e",
+            "path": "/fixture/e.md",
+            "kind": "markdown",
+            "pinnedAt": null,
+            "pinOrder": null,
+            "lastActivatedAt": 30,
+            "lastActivatedOrder": 6,
+            "viewState": {
+              "kind": "markdown",
+              "sourceLine": 12,
+              "sourceLineRatio": 0.25,
+              "sourceX": 3,
+              "preview": {
+                "id": "heading",
+                "ratio": 0.4,
+                "fallbackRatio": 0.6
+              },
+              "previewX": 7,
+              "driver": "preview",
+              "syncEnabled": false,
+              "splitRatio": 0.63
+            }
+          },
+          {
+            "id": "b",
+            "path": "/fixture/b.md",
+            "kind": "markdown",
+            "pinnedAt": 100,
+            "pinOrder": 2,
+            "lastActivatedAt": 0,
+            "lastActivatedOrder": 4,
+            "viewState": {
+              "kind": "markdown",
+              "sourceLine": 12,
+              "sourceLineRatio": 0.25,
+              "sourceX": 3,
+              "preview": {
+                "id": "heading",
+                "ratio": 0.4,
+                "fallbackRatio": 0.6
+              },
+              "previewX": 7,
+              "driver": "preview",
+              "syncEnabled": false,
+              "splitRatio": 0.63
+            }
+          },
+          {
+            "id": "f",
+            "path": "/fixture/f.md",
+            "kind": "markdown",
+            "pinnedAt": null,
+            "pinOrder": null,
+            "lastActivatedAt": 31,
+            "lastActivatedOrder": 6,
+            "viewState": {
+              "kind": "markdown",
+              "sourceLine": 12,
+              "sourceLineRatio": 0.25,
+              "sourceX": 3,
+              "preview": {
+                "id": "heading",
+                "ratio": 0.4,
+                "fallbackRatio": 0.6
+              },
+              "previewX": 7,
+              "driver": "preview",
+              "syncEnabled": false,
+              "splitRatio": 0.63
+            }
+          },
+          {
+            "id": "d",
+            "path": "/fixture/d.md",
+            "kind": "markdown",
+            "pinnedAt": null,
+            "pinOrder": null,
+            "lastActivatedAt": 30,
+            "lastActivatedOrder": 6,
+            "viewState": {
+              "kind": "markdown",
+              "sourceLine": 12,
+              "sourceLineRatio": 0.25,
+              "sourceX": 3,
+              "preview": {
+                "id": "heading",
+                "ratio": 0.4,
+                "fallbackRatio": 0.6
+              },
+              "previewX": 7,
+              "driver": "preview",
+              "syncEnabled": false,
+              "splitRatio": 0.63
+            }
+          }
+        ],
+        "layout": {
+          "sidebarVisible": false,
+          "outlineVisible": true,
+          "windowWidth": 1180,
+          "windowHeight": 800
+        }
+      },
+      "expected": {
+        "pinnedIds": [
+          "b",
+          "a"
+        ],
+        "readingIds": [
+          "f",
+          "d",
+          "e",
+          "c"
+        ]
+      }
+    }
+  ]
+}

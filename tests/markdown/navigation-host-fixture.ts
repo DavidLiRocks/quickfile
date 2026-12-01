@@ -36,7 +36,7 @@ const host = new RendererHost({
   },
 });
 const entry: DocumentEntry = { id: 'matrix', fileRef: 'matrix', displayName: 'matrix.md', displayPath: 'matrix', kind: 'markdown',
-  pinnedAt: null, pinOrder: null, lastActivatedAt: 0, lastActivatedOrder: 0, status: 'ready', lastError: null, reloadError: null,
+  language: null, group: 'reading', addedAt: 0, addedSequence: 1, groupJoinedAt: 0, pinnedAt: null, pinOrder: null, lastActivatedAt: 0, lastActivatedOrder: 0, status: 'ready', lastError: null, reloadError: null,
   viewState: defaultViewState('markdown'), collapsedOutlineIds: new Set() };
 await host.activate(entry, 1);
 const api = {

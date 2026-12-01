@@ -81,7 +81,14 @@ describe('session schema and reference restoration', () => {
 
   it('assigns deterministic pin order for early v1 records using timestamp and ID', () => {
     const data = raw();
-    for (const doc of data.documents) { doc.pinnedAt = 10; delete doc.pinOrder; }
+    data.schemaVersion = 1;
+    delete data.order;
+    delete data.layout.sidebarWidth; delete data.layout.outlineWidth;
+    for (const doc of data.documents) {
+      doc.pinnedAt = 10; delete doc.pinOrder;
+      for (const key of ['language', 'group', 'addedAt', 'addedSequence', 'groupJoinedAt']) delete doc[key];
+      for (const key of ['mode', 'wrap', 'codePreviewFormatting']) delete doc.viewState[key];
+    }
     data.documents.reverse();
     const result = parseSessionSnapshot(data);
     expect(result.documents.map(doc => [doc.id, doc.pinOrder])).toEqual([['B', 2], ['A', 1]]);
