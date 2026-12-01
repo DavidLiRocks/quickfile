@@ -8,8 +8,13 @@ pub fn receive_before<T>(
 ) -> Result<T, std::sync::mpsc::RecvTimeoutError> {
     let remaining = deadline
         .checked_duration_since(std::time::Instant::now())
+        .filter(|duration| !duration.is_zero())
         .ok_or(std::sync::mpsc::RecvTimeoutError::Timeout)?;
-    receiver.recv_timeout(remaining)
+    let value = receiver.recv_timeout(remaining)?;
+    if std::time::Instant::now() >= deadline {
+        return Err(std::sync::mpsc::RecvTimeoutError::Timeout);
+    }
+    Ok(value)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
