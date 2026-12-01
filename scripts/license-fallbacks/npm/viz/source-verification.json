@@ -1,0 +1,20 @@
+{
+  "recordedAt": "2026-12-01T05:35:00.195617+00:00",
+  "scope": "source archives hash-bound by locked npm Viz backend provenance",
+  "checks": [
+    {
+      "name": "graphviz",
+      "archiveSha256": "beea483ab130f456c1c3905f4f2e40778a9c493c3d73ae8012367d552d71ca84",
+      "licenseArchivePath": "graphviz-16.1.0/COPYING",
+      "licenseSha256": "0becf16567beb77fa252b7664631dd177c8f9a1889e48995b45379c7130e5303",
+      "exactLicenseMatch": true
+    },
+    {
+      "name": "expat",
+      "archiveSha256": "920dde485e15eda0cce8d2310b41d492c534e5e3d89ad407a0b4176dd2ff88fe",
+      "licenseArchivePath": "expat-2.8.5/COPYING",
+      "licenseSha256": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87",
+      "exactLicenseMatch": true
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "notices": [
+    {
+      "package": "@viz-js/lang-dot",
+      "version": "1.0.6",
+      "ecosystem": "npm",
+      "sourceCommit": "e726c67d97a7009579bf16a55e066afa5e61c630",
+      "sourceUrl": "https://raw.githubusercontent.com/mdaines/viz-js/e726c67d97a7009579bf16a55e066afa5e61c630/LICENSE",
+      "packageIntegrity": "sha512-3Fs3Sefs93rjiDrgFumy+pQzG/RlMbjJDr73XpZZ2ilMjg6qxT9WLkjJLgG+m5IuRoGq7eqU/MH+uDbqkO3S0w==",
+      "files": [
+        {
+          "path": "npm/lang-dot/LICENSE",
+          "name": "LICENSE",
+          "sha256": "f1fb91bf7cbcb42b2af56949e4fa909e1979d5b57c2826cabacdb4b631457720"
+        }
+      ]
+    },
+    {
+      "package": "@viz-js/viz",
+      "version": "3.31.0",
+      "ecosystem": "npm",
+      "sourceCommit": "c8ce050d28eb0dc1ed1629ea32ab7f3dc117db0f",
+      "sourceUrl": "https://raw.githubusercontent.com/mdaines/viz-js/c8ce050d28eb0dc1ed1629ea32ab7f3dc117db0f/LICENSE",
+      "packageIntegrity": "sha512-r7zlQdRvcwvIpjHGgs+KNWHeE/P5/Dq7k8ZAKaMCbZqomxCBJV78gVuQYaHzFVca+kB0mX0fMW9UFevCOBG50A==",
+      "files": [
+        {
+          "path": "npm/viz/LICENSE",
+          "name": "LICENSE",
+          "sha256": "f1fb91bf7cbcb42b2af56949e4fa909e1979d5b57c2826cabacdb4b631457720"
+        },
+        {
+          "path": "npm/graphviz/LICENSE",
+          "name": "Graphviz 16.1.0 COPYING",
+          "sourceUrl": "https://gitlab.com/graphviz/graphviz/-/raw/16.1.0/COPYING",
+          "sourceCommit": "tag:16.1.0",
+          "sha256": "0becf16567beb77fa252b7664631dd177c8f9a1889e48995b45379c7130e5303"
+        },
+        {
+          "path": "npm/expat/LICENSE",
+          "name": "Expat 2.8.5 COPYING",
+          "sourceUrl": "https://raw.githubusercontent.com/libexpat/libexpat/R_2_8_5/expat/COPYING",
+          "sourceCommit": "tag:R_2_8_5",
+          "sha256": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87"
+        }
+      ],
+      "notice": "The npm wrapper is MIT licensed. Its locked backend provenance identifies Graphviz 16.1.0 (EPL-2.0) and Expat 2.8.5 (MIT); their complete notices supplement the wrapper license. Upstream tarballs were verified against the SHA-256 values in the installed locked package provenance before matching the COPYING files."
+    },
+    {
+      "package": "saxes",
+      "version": "6.0.0",
+      "ecosystem": "npm",
+      "sourceCommit": "211fa0ebec9b628affc09219199639887174bfc3",
+      "sourceUrl": "https://raw.githubusercontent.com/lddubeau/saxes/211fa0ebec9b628affc09219199639887174bfc3/LICENSE",
+      "packageIntegrity": "sha512-xAg7SOnEhrm5zI3puOOKyy1OMcMlIJZYNJY7xLBwSze0UjhPLnWfj2GF2EpT0jmzaJKIWKHLsaSSajf35bcYnA==",
+      "files": [
+        {
+          "path": "npm/saxes/LICENSE",
+          "name": "LICENSE",
+          "sha256": "0fac2374380621b22e6b50451057721a9c52935b02d16d106a9f04897f061d0e"
+        }
+      ]
+    },
+    {
+      "package": "@napi-rs/canvas-darwin-arm64",
+      "version": "1.2.1",
+      "ecosystem": "npm",
+      "sourceCommit": "040880ce4d72e7353319657d816536878fd478f8",
+      "sourceUrl": "https://raw.githubusercontent.com/Brooooooklyn/canvas/040880ce4d72e7353319657d816536878fd478f8/LICENSE",
+      "packageIntegrity": "sha512-DazlaWwTa1xIdROpA8e95ttU4yNedl6brXbqBm+upoQ/1WIpmDu4zwanYp6ftGIbrjMld/OjJK15kFrDPWLoEQ==",
+      "files": [
+        {
+          "path": "npm/canvas/LICENSE",
+          "name": "LICENSE",
+          "sha256": "0b8e3b4f0042f33677406344854c1dcce3a2878eb3a3f6baee58c6f5752655ce"
+        }
+      ]
+    }
+  ]
+}

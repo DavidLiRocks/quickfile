@@ -1,0 +1,411 @@
+{
+  "collectedAt": "2026-12-01T05:34:50.371475+00:00",
+  "downloads": {
+    "alloc-stdlib/LICENSE": {
+      "url": "https://raw.githubusercontent.com/dropbox/rust-alloc-no-stdlib/ae42d22078b98549e987d2f03d12df7b984fde47/LICENSE",
+      "finalUrl": "https://raw.githubusercontent.com/dropbox/rust-alloc-no-stdlib/ae42d22078b98549e987d2f03d12df7b984fde47/LICENSE",
+      "status": 200,
+      "bytes": 1483,
+      "sha256": "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae",
+      "originalSourceSha256": "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae",
+      "gitBlob": "cd496ba72eb37e83a44958358d1f89a8a28cbc15",
+      "expectedGitBlob": "cd496ba72eb37e83a44958358d1f89a8a28cbc15"
+    },
+    "objc2/LICENSE.md": {
+      "url": "https://raw.githubusercontent.com/madsmtm/objc2/d7d2fa23ceaa5e6096c923b081040e5d81b3b9df/LICENSE.md",
+      "finalUrl": "https://raw.githubusercontent.com/madsmtm/objc2/d7d2fa23ceaa5e6096c923b081040e5d81b3b9df/LICENSE.md",
+      "status": 200,
+      "bytes": 1339,
+      "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+      "originalSourceSha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+      "gitBlob": "540ae4c81adb5f64a9f61e222b688880da24300e",
+      "expectedGitBlob": "540ae4c81adb5f64a9f61e222b688880da24300e"
+    },
+    "objc2/LICENSE-MIT.txt": {
+      "url": "https://raw.githubusercontent.com/madsmtm/objc2/757cd841d0293341dbefd9b99d7548dec244ffde/LICENSE.txt",
+      "finalUrl": "https://raw.githubusercontent.com/madsmtm/objc2/757cd841d0293341dbefd9b99d7548dec244ffde/LICENSE.txt",
+      "status": 200,
+      "bytes": 1066,
+      "sha256": "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5",
+      "originalSourceSha256": "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5",
+      "gitBlob": "e9ab3babc0d8602b83dccde8a462f8f3dc1e52ad",
+      "expectedGitBlob": null
+    },
+    "rust-unic/LICENSE-MIT": {
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-MIT",
+      "finalUrl": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-MIT",
+      "status": 200,
+      "bytes": 1023,
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "originalSourceSha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "gitBlob": "31aa79387f27e730e33d871925e152e35e428031",
+      "expectedGitBlob": "31aa79387f27e730e33d871925e152e35e428031"
+    },
+    "rust-unic/LICENSE-APACHE": {
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-APACHE",
+      "finalUrl": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-APACHE",
+      "status": 200,
+      "bytes": 10847,
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "originalSourceSha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "gitBlob": "16fe87b06e802f094b3fbb0894b137bca2b16ef1",
+      "expectedGitBlob": "16fe87b06e802f094b3fbb0894b137bca2b16ef1"
+    },
+    "rust-unic/COPYRIGHT.md": {
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/COPYRIGHT.md",
+      "finalUrl": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/COPYRIGHT.md",
+      "status": 200,
+      "bytes": 608,
+      "sha256": "f5c342c49f3ac804f3e8e7bb62a8040a44c50d47bb36902b1abd13f66a1adf8b",
+      "originalSourceSha256": "f5c342c49f3ac804f3e8e7bb62a8040a44c50d47bb36902b1abd13f66a1adf8b",
+      "gitBlob": "0322ceec0b8f15aa2d74a6173c07cc8c6f3764b3",
+      "expectedGitBlob": "0322ceec0b8f15aa2d74a6173c07cc8c6f3764b3"
+    },
+    "rust-unic/AUTHORS": {
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/AUTHORS",
+      "finalUrl": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/AUTHORS",
+      "status": 200,
+      "bytes": 664,
+      "sha256": "2748c1a1fba7616917c61d455e8d715ab952671ead63f2026ad0124410596b09",
+      "originalSourceSha256": "2748c1a1fba7616917c61d455e8d715ab952671ead63f2026ad0124410596b09",
+      "gitBlob": "ab3575c1f490363e4957adbc77a3783c48f4492b",
+      "expectedGitBlob": "ab3575c1f490363e4957adbc77a3783c48f4492b"
+    },
+    "selectors/LICENSE-MPL-2.0.txt": {
+      "url": "https://www.mozilla.org/media/MPL/2.0/index.txt",
+      "finalUrl": "https://www.mozilla.org/media/MPL/2.0/index.txt",
+      "status": 200,
+      "bytes": 16726,
+      "sha256": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04",
+      "originalSourceSha256": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04",
+      "gitBlob": "d0a1fa1482eea82e19510e7920cbe3a03e41f691",
+      "expectedGitBlob": null
+    },
+    "selectors/UPSTREAM-LICENSE-NOTICE.txt": {
+      "url": "https://raw.githubusercontent.com/servo/stylo/635e1a19d02960588a00e189bd4bd5bdb150ec3d/selectors/lib.rs",
+      "finalUrl": "https://raw.githubusercontent.com/servo/stylo/635e1a19d02960588a00e189bd4bd5bdb150ec3d/selectors/lib.rs",
+      "status": 200,
+      "bytes": 206,
+      "sha256": "766674381e88a468d55e07de3596987391cf0e8beebe51baf4fddf11078785b3",
+      "originalSourceSha256": "d54c6e13e9e952dac17d209171df8657e3cae93beaddace4906150cdec8d02e9",
+      "gitBlob": "e60fe5be257f03091569b56a149e7c95ab186bfb",
+      "expectedGitBlob": null
+    }
+  },
+  "failures": [],
+  "packages": [
+    {
+      "package": "alloc-stdlib",
+      "version": "0.2.4",
+      "registryVcs": {
+        "git": {
+          "sha1": "ae42d22078b98549e987d2f03d12df7b984fde47"
+        },
+        "path_in_vcs": "alloc-stdlib"
+      },
+      "registryVcsSha256": "5d07554db80324e6f09a3074928e6ae0e7cea58248f4c1db3f32d9ce0ec85efb",
+      "repository": "https://github.com/dropbox/rust-alloc-no-stdlib",
+      "declaredLicense": "BSD-3-Clause",
+      "selectedLicense": "BSD-3-Clause"
+    },
+    {
+      "package": "block2",
+      "version": "0.6.2",
+      "registryVcs": {
+        "git": {
+          "sha1": "b4167b582b2f75f9a1be75495c41b765344fd03c"
+        },
+        "path_in_vcs": "crates/block2"
+      },
+      "registryVcsSha256": "5b87885cad87999d141e83cc8af4b073192f584b2b92cea77e2d87636621a264",
+      "repository": "https://github.com/madsmtm/objc2",
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT"
+    },
+    {
+      "package": "dispatch2",
+      "version": "0.3.1",
+      "registryVcs": {
+        "git": {
+          "sha1": "8852b424193ca41602281b3d7540d7c8ed51e49a"
+        },
+        "path_in_vcs": "crates/dispatch2"
+      },
+      "registryVcsSha256": "26f5e6d699ba3ce13b8eea253ad7a7f7feb9345e9da3c01bb9b9bd911a6a7dba",
+      "repository": "https://github.com/madsmtm/objc2",
+      "declaredLicense": "Zlib OR Apache-2.0 OR MIT",
+      "selectedLicense": "MIT"
+    },
+    {
+      "package": "objc2",
+      "version": "0.6.5",
+      "registryVcs": {
+        "git": {
+          "sha1": "d7d2fa23ceaa5e6096c923b081040e5d81b3b9df"
+        },
+        "path_in_vcs": "crates/objc2"
+      },
+      "registryVcsSha256": "5f7c8e095d3933c477ff1f71021b551cbfe497a62346a1dc8615debd9846e257",
+      "repository": "https://github.com/madsmtm/objc2",
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT"
+    },
+    {
+      "package": "objc2-app-kit",
+      "version": "0.3.2",
+      "registryVcs": {
+        "git": {
+          "sha1": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b"
+        },
+        "path_in_vcs": "framework-crates/objc2-app-kit"
+      },
+      "registryVcsSha256": "07762c2a438c287ac124300928c9da0f96cefc1932ff8cadac13716fd1e195eb",
+      "repository": "https://github.com/madsmtm/objc2",
+      "declaredLicense": "Zlib OR Apache-2.0 OR MIT",
+      "selectedLicense": "MIT"
+    },
+    {
+      "package": "objc2-core-foundation",
+      "version": "0.3.2",
+      "registryVcs": {
+        "git": {
+          "sha1": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b"
+        },
+        "path_in_vcs": "framework-crates/objc2-core-foundation"
+      },
+      "registryVcsSha256": "1c1a87985a2bd25015f5e2413f4041379bea0172b2fce88dae3e6482b50aab26",
+      "repository": "https://github.com/madsmtm/objc2",
+      "declaredLicense": "Zlib OR Apache-2.0 OR MIT",
+      "selectedLicense": "MIT"
+    },
+    {
+      "package": "objc2-core-graphics",
+      "version": "0.3.2",
+      "registryVcs": {
+        "git": {
+          "sha1": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b"
+        },
+        "path_in_vcs": "framework-crates/objc2-core-graphics"
+      },
+      "registryVcsSha256": "264ea4e6453d508410c33c7e5c05ef71f067cac56efc06603862b36d1fe5dfc3",
+      "repository": "https://github.com/madsmtm/objc2",
+      "declaredLicense": "Zlib OR Apache-2.0 OR MIT",
+      "selectedLicense": "MIT"
+    },
+    {
+      "package": "objc2-encode",
+      "version": "4.1.0",
+      "registryVcs": {
+        "git": {
+          "sha1": "8d214f5477365ffcbcbb7de058c86ed9a518efb7"
+        },
+        "path_in_vcs": "crates/objc2-encode"
+      },
+      "registryVcsSha256": "b23c761215887d90ac44e18b18c8b386f93139c65a4a14f110e22405830cb3f1",
+      "repository": "https://github.com/madsmtm/objc2",
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT"
+    },
+    {
+      "package": "objc2-exception-helper",
+      "version": "0.1.1",
+      "registryVcs": {
+        "git": {
+          "sha1": "8d214f5477365ffcbcbb7de058c86ed9a518efb7"
+        },
+        "path_in_vcs": "crates/objc2-exception-helper"
+      },
+      "registryVcsSha256": "c7e239421c2f7dc6ec239f8d464ca656be3d325c801c780a341dfa99c79a0949",
+      "repository": "https://github.com/madsmtm/objc2",
+      "declaredLicense": "Zlib OR Apache-2.0 OR MIT",
+      "selectedLicense": "MIT"
+    },
+    {
+      "package": "objc2-foundation",
+      "version": "0.3.2",
+      "registryVcs": {
+        "git": {
+          "sha1": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b"
+        },
+        "path_in_vcs": "framework-crates/objc2-foundation"
+      },
+      "registryVcsSha256": "de34f3c84d7cb1cafcedb4e83b7efdd64047872566827477b954f8a853536bb1",
+      "repository": "https://github.com/madsmtm/objc2",
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT"
+    },
+    {
+      "package": "objc2-io-surface",
+      "version": "0.3.2",
+      "registryVcs": {
+        "git": {
+          "sha1": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b"
+        },
+        "path_in_vcs": "framework-crates/objc2-io-surface"
+      },
+      "registryVcsSha256": "a68dbb39ef7cfef6062e3d2e49c59539c7a34d70d13c5bdf4a443d2475280011",
+      "repository": "https://github.com/madsmtm/objc2",
+      "declaredLicense": "Zlib OR Apache-2.0 OR MIT",
+      "selectedLicense": "MIT"
+    },
+    {
+      "package": "objc2-web-kit",
+      "version": "0.3.2",
+      "registryVcs": {
+        "git": {
+          "sha1": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b"
+        },
+        "path_in_vcs": "framework-crates/objc2-web-kit"
+      },
+      "registryVcsSha256": "af77e35da92d2c30dde7cd40ff3723ce9f312cddb639a388ae447979af630a30",
+      "repository": "https://github.com/madsmtm/objc2",
+      "declaredLicense": "Zlib OR Apache-2.0 OR MIT",
+      "selectedLicense": "MIT"
+    },
+    {
+      "package": "selectors",
+      "version": "0.36.1",
+      "registryVcs": {
+        "git": {
+          "sha1": "635e1a19d02960588a00e189bd4bd5bdb150ec3d"
+        },
+        "path_in_vcs": "selectors"
+      },
+      "registryVcsSha256": "b9b619f8e31f591cd1326578b87ccb14b4f3687af65b505674522513ed4d276d",
+      "repository": "https://github.com/servo/stylo",
+      "declaredLicense": "MPL-2.0",
+      "selectedLicense": "MPL-2.0"
+    },
+    {
+      "package": "unic-char-property",
+      "version": "0.9.0",
+      "registryVcs": {
+        "git": {
+          "sha1": "5878605364af97a3358368a6eaef02104af2e016"
+        }
+      },
+      "registryVcsSha256": "72a0e361aab8e7af18af799a6046b290a930d94b76c551bf0667e0726f9d42d1",
+      "repository": "https://github.com/open-i18n/rust-unic",
+      "declaredLicense": "MIT/Apache-2.0",
+      "selectedLicense": "MIT/Apache-2.0"
+    },
+    {
+      "package": "unic-char-range",
+      "version": "0.9.0",
+      "registryVcs": {
+        "git": {
+          "sha1": "5878605364af97a3358368a6eaef02104af2e016"
+        }
+      },
+      "registryVcsSha256": "72a0e361aab8e7af18af799a6046b290a930d94b76c551bf0667e0726f9d42d1",
+      "repository": "https://github.com/open-i18n/rust-unic",
+      "declaredLicense": "MIT/Apache-2.0",
+      "selectedLicense": "MIT/Apache-2.0"
+    },
+    {
+      "package": "unic-common",
+      "version": "0.9.0",
+      "registryVcs": {
+        "git": {
+          "sha1": "5878605364af97a3358368a6eaef02104af2e016"
+        }
+      },
+      "registryVcsSha256": "72a0e361aab8e7af18af799a6046b290a930d94b76c551bf0667e0726f9d42d1",
+      "repository": "https://github.com/open-i18n/rust-unic",
+      "declaredLicense": "MIT/Apache-2.0",
+      "selectedLicense": "MIT/Apache-2.0"
+    },
+    {
+      "package": "unic-ucd-ident",
+      "version": "0.9.0",
+      "registryVcs": {
+        "git": {
+          "sha1": "8a6ce83063d90b91ae2ce59eddb803edd393fca9"
+        }
+      },
+      "registryVcsSha256": "64e154b113a16828624a2baedc6e70e8e6ea8f5c8cf8455d2c255762c0f43a8a",
+      "repository": "https://github.com/open-i18n/rust-unic",
+      "declaredLicense": "MIT/Apache-2.0",
+      "selectedLicense": "MIT/Apache-2.0"
+    },
+    {
+      "package": "unic-ucd-version",
+      "version": "0.9.0",
+      "registryVcs": {
+        "git": {
+          "sha1": "5878605364af97a3358368a6eaef02104af2e016"
+        }
+      },
+      "registryVcsSha256": "72a0e361aab8e7af18af799a6046b290a930d94b76c551bf0667e0726f9d42d1",
+      "repository": "https://github.com/open-i18n/rust-unic",
+      "declaredLicense": "MIT/Apache-2.0",
+      "selectedLicense": "MIT/Apache-2.0"
+    }
+  ],
+  "notes": [
+    "All manifest package sourceCommit values come verbatim from the installed locked registry .cargo_vcs_info.json git.sha1, never a version tag.",
+    "objc2 root LICENSE.md is a licensing policy with links, not the full MIT grant. Preserve it at each package commit and select its permitted MIT option using the actual upstream historical LICENSE.txt, including Steven Sheldon copyright, from 757cd841d0293341dbefd9b99d7548dec244ffde. Commit cfb199226661ec6e4939fcd7cd7531b3c5453076 (Clarify the licensing) replaced that file with the current policy; its parent is the source of the original text. No copyright was synthesized.",
+    "The root LICENSE.md git blob 540ae4c81adb5f64a9f61e222b688880da24300e was verified in the root trees of all five objc2 package commits. Identical original bytes are reused locally.",
+    "UNIC root LICENSE-MIT, LICENSE-APACHE, COPYRIGHT.md and AUTHORS git blobs were verified equal in both package source commits; the unic-ucd-ident package retains its distinct sourceCommit.",
+    "selectors source commit has no MPL full text at the repository root or elsewhere in the complete non-truncated tree. Its exact published lib.rs explicitly points to https://mozilla.org/MPL/2.0/. Preserve that unchanged notice and obtain the full MPL 2.0 directly from the license steward Mozilla at https://www.mozilla.org/media/MPL/2.0/index.txt; no SPDX template or unrelated sibling license is substituted.",
+    "UPSTREAM-LICENSE-NOTICE.txt contains the original opening comment through its closing delimiter and the existing following newline, extracted without changing its bytes. The complete upstream lib.rs was checked byte-identical to the published crate before extraction. The steward text has no VCS commit assertion; manifest sourceCommit binds the selectors package whose source invokes this license."
+  ],
+  "objc2HistoricalGrantVerification": {
+    "d7d2fa23ceaa5e6096c923b081040e5d81b3b9df": {
+      "url": "https://api.github.com/repos/madsmtm/objc2/commits?path=LICENSE.txt&sha=d7d2fa23ceaa5e6096c923b081040e5d81b3b9df&per_page=1",
+      "lastLicenseTxtChange": "cfb199226661ec6e4939fcd7cd7531b3c5453076",
+      "parents": [
+        "757cd841d0293341dbefd9b99d7548dec244ffde"
+      ],
+      "observedInPriorToolOutput": true
+    },
+    "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b": {
+      "url": "https://api.github.com/repos/madsmtm/objc2/commits?path=LICENSE.txt&sha=7b1abfd750a2cacaea71d6a56ecfb83cb7de560b&per_page=1",
+      "lastLicenseTxtChange": "cfb199226661ec6e4939fcd7cd7531b3c5453076",
+      "parents": [
+        "757cd841d0293341dbefd9b99d7548dec244ffde"
+      ]
+    },
+    "8852b424193ca41602281b3d7540d7c8ed51e49a": {
+      "url": "https://api.github.com/repos/madsmtm/objc2/commits?path=LICENSE.txt&sha=8852b424193ca41602281b3d7540d7c8ed51e49a&per_page=1",
+      "lastLicenseTxtChange": "cfb199226661ec6e4939fcd7cd7531b3c5453076",
+      "parents": [
+        "757cd841d0293341dbefd9b99d7548dec244ffde"
+      ]
+    },
+    "8d214f5477365ffcbcbb7de058c86ed9a518efb7": {
+      "url": "https://api.github.com/repos/madsmtm/objc2/commits?path=LICENSE.txt&sha=8d214f5477365ffcbcbb7de058c86ed9a518efb7&per_page=1",
+      "lastLicenseTxtChange": "cfb199226661ec6e4939fcd7cd7531b3c5453076",
+      "parents": [
+        "757cd841d0293341dbefd9b99d7548dec244ffde"
+      ]
+    },
+    "b4167b582b2f75f9a1be75495c41b765344fd03c": {
+      "url": "https://api.github.com/repos/madsmtm/objc2/commits?path=LICENSE.txt&sha=b4167b582b2f75f9a1be75495c41b765344fd03c&per_page=1",
+      "lastLicenseTxtChange": "cfb199226661ec6e4939fcd7cd7531b3c5453076",
+      "parents": [
+        "757cd841d0293341dbefd9b99d7548dec244ffde"
+      ]
+    },
+    "change": {
+      "url": "https://api.github.com/repos/madsmtm/objc2/commits/cfb199226661ec6e4939fcd7cd7531b3c5453076",
+      "sha": "cfb199226661ec6e4939fcd7cd7531b3c5453076",
+      "parents": [
+        "757cd841d0293341dbefd9b99d7548dec244ffde"
+      ],
+      "message": "Clarify the licensing",
+      "files": [
+        {
+          "filename": "LICENSE.md",
+          "status": "added",
+          "sha": "9de93213964bc863a1cd8ab876fc067596426995"
+        },
+        {
+          "filename": "LICENSE.txt",
+          "status": "removed",
+          "sha": "e9ab3babc0d8602b83dccde8a462f8f3dc1e52ad"
+        }
+      ]
+    }
+  }
+}

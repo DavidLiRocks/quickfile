@@ -4,6 +4,41 @@ import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import path from 'node:path';
 const lock = JSON.parse(await readFile('package-lock.json','utf8'));
+// Some published archives omit their repository-level license files. The
+// checked-in supplements bind exact package versions to upstream bytes; the
+// release build reads these local files and never fetches a license at runtime.
+const fallbackRoot = path.resolve('scripts/license-fallbacks');
+const supplements = new Map();
+for (const ecosystem of ['npm', 'cargo']) {
+  const manifest = JSON.parse(await readFile(path.join(fallbackRoot, ecosystem, 'manifest.json'), 'utf8'));
+  for (const item of Array.isArray(manifest) ? manifest : manifest.notices) {
+    const key = `${item.ecosystem}:${item.package}@${item.version}`;
+    if (supplements.has(key)) throw new Error(`DUPLICATE_LICENSE_SUPPLEMENT:${key}`);
+    supplements.set(key, item);
+  }
+}
+async function completeLicenses(pkg, ecosystem, licenses) {
+  if (licenses.some(item => item.text.trim())) return licenses;
+  const key = `${ecosystem}:${pkg.name}@${pkg.version}`, supplement = supplements.get(key);
+  if (!supplement) throw new Error(`MISSING_LICENSE_TEXT:${key}`);
+  if (ecosystem === 'npm' && supplement.packageIntegrity !== lock.packages[`node_modules/${pkg.name}`]?.integrity) {
+    throw new Error(`LICENSE_PACKAGE_INTEGRITY_MISMATCH:${key}`);
+  }
+  if (ecosystem === 'cargo') {
+    const vcs = JSON.parse(await readFile(path.join(path.dirname(pkg.manifest_path), '.cargo_vcs_info.json'), 'utf8'));
+    if (supplement.sourceCommit !== vcs.git.sha1) throw new Error(`LICENSE_SOURCE_COMMIT_MISMATCH:${key}`);
+  }
+  const files = await Promise.all(supplement.files.map(async file => {
+    const full = path.resolve(fallbackRoot, file.path);
+    if (!full.startsWith(`${fallbackRoot}${path.sep}`)) throw new Error('LICENSE_PATH_ESCAPE');
+    const bytes = await readFile(full), sha256 = createHash('sha256').update(bytes).digest('hex');
+    if (sha256 !== file.sha256 || !bytes.toString('utf8').trim()) throw new Error(`LICENSE_HASH_MISMATCH:${key}`);
+    return { name:file.name, text:bytes.toString('utf8'), sha256, source:file.sourceUrl ?? supplement.sourceUrl,
+      sourceCommit:file.sourceCommit ?? supplement.sourceCommit };
+  }));
+  if (!files.length) throw new Error(`EMPTY_LICENSE_SUPPLEMENT:${key}`);
+  return files;
+}
 const notices = [];
 for(const [directory,metadata] of Object.entries(lock.packages)) {
   if(!directory || metadata.dev) continue;
@@ -13,7 +48,8 @@ for(const [directory,metadata] of Object.entries(lock.packages)) {
   for(const name of (await readdir(directory)).filter(n=>/^(?:licen[cs]e|copying|notice|third[._-]party[._-]notices?)(?:[._-]|$)/i.test(n))) {
     try { licenses.push({name,text:await readFile(`${directory}/${name}`,'utf8')}); } catch { /* Directories are not license texts. */ }
   }
-  notices.push({package:pkg.name,version:pkg.version,license:pkg.license ?? metadata.license ?? 'SEE LICENSE',licenses});
+  notices.push({package:pkg.name,version:pkg.version,license:pkg.license ?? metadata.license ?? 'SEE LICENSE',
+    notice:supplements.get(`npm:${pkg.name}@${pkg.version}`)?.notice,licenses:await completeLicenses(pkg,'npm',licenses)});
 }
 const sequence=await readFile('src/vendor/sequence-diagram.js');
 const fontNotice = sequence.toString('utf8').match(/\/\*!\s*\n \* The following copyright notice[\s\S]*?\*\//)?.[0];
@@ -40,7 +76,7 @@ for (const pkg of metadata.packages.filter(pkg => pkg.source && resolved.has(pkg
   for (const name of [...names].sort()) {
     try { licenses.push({name,text:await readFile(path.resolve(directory,name),'utf8')}); } catch { /* License directories are not text files. */ }
   }
-  notices.push({package:pkg.name,version:pkg.version,ecosystem:'cargo',license:pkg.license ?? 'SEE LICENSE',source:pkg.repository ?? pkg.source,licenses});
+  notices.push({package:pkg.name,version:pkg.version,ecosystem:'cargo',license:pkg.license ?? 'SEE LICENSE',source:pkg.repository ?? pkg.source,licenses:await completeLicenses(pkg,'cargo',licenses)});
 }
 await mkdir('public', { recursive:true });
 await writeFile('public/third-party-notices.json',JSON.stringify(notices,null,2)+'\n');

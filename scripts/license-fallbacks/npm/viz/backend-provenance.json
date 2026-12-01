@@ -1,0 +1,27 @@
+{
+  "package": "@viz-js/viz",
+  "version": "3.31.0",
+  "provenanceSha256": "1460f3745ba300377ba738fee8c3f7faf547455190e509490d110c4f69ee7379",
+  "backend": [
+    {
+      "name": "backend.js",
+      "digest": {
+        "sha256": "881b3c3dc511a38c90f1df16983776d7cdfd9f6900544b3a184289ff062aaafe"
+      }
+    }
+  ],
+  "dependencies": [
+    {
+      "uri": "https://github.com/libexpat/libexpat/releases/download/R_2_8_5/expat-2.8.5.tar.gz",
+      "digest": {
+        "sha256": "920dde485e15eda0cce8d2310b41d492c534e5e3d89ad407a0b4176dd2ff88fe"
+      }
+    },
+    {
+      "uri": "https://gitlab.com/api/v4/projects/4207231/packages/generic/graphviz-releases/16.1.0/graphviz-16.1.0.tar.gz",
+      "digest": {
+        "sha256": "beea483ab130f456c1c3905f4f2e40778a9c493c3d73ae8012367d552d71ca84"
+      }
+    }
+  ]
+}
