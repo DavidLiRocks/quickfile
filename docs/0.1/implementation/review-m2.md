@@ -352,3 +352,30 @@ f1e821403c5856c2910a86f38384a4ddd3eee19c1b256fb0282a9a569e1bf986  tests/markdown
 5ff5879fd2e0048bf09be7fe20b29106d9d52bf4ae103a1f36b2027810f62b94  /private/tmp/fast-file-layout-budget-rereview.mjs
 ```
 
+## dispose／sanitizer 引用清理独立复查 · 2026-12-01
+
+**本轮 MD 补强在所审生命周期范围内通过，未确认新增可行动问题。** 这不关闭真实 mixed RSS 门禁；此前高占用并未由源码审查证明为 MD 实例累计泄漏，本次也没有执行新的 RSS 采样。
+
+检查 `adapter.ts:61–87,112–121,143–150,191–211,371–378` 及所有 cleanup／异步 continuation：dispose 在 abort 前安装幂等 Promise；事件移除闭包保存自己的 target，prepare 的父 signal 移除闭包保存局部 context，不依赖随后清空的实例字段。parsed 结果先保存在局部、存活检查后才写回；迟到 read/parser 不会重新挂上全文。图片／链接／diagram 的迟到 lease/handle 仍先交 own，再检查存活，故会自行释放；字体 ready、观察器／帧和资源错误回调仍有存活守卫。清理后的 capture 保留最后小型 ViewState，大纲和大型 parsed／DOM／map 所有者已断开。同步 heading/diagnostic/outline 回调触发 dispose 的新保护没有访问已清字段。
+
+MD 的同步 sanitize 配置逐项与修前 diff 对照不变；只在 finally 清空共享 removed 诊断，不修改返回节点或策略。NativeResourceScope 的另一处 SVG sanitize 遗漏及其本轮补齐另记 review-m6 的资源节，不以本模块 finally 代签该服务。
+
+本 reviewer 实际执行：
+
+| 命令／范围 | 实际结果 |
+| --- | --- |
+| `./node_modules/.bin/vitest run tests/markdown tests/html tests/pdf tests/diagrams` | 16文件、144/144通过，710ms，包含MD新增清理、迟到parser与既有逻辑回归；这是四范围合计，不是144项MD。 |
+| `npm run typecheck` | 退出0，无诊断。上述执行早于最后NativeResourceScope单独finally补丁。 |
+| `./node_modules/.bin/playwright test --config tests/markdown/playwright.config.ts --grep 'dispose is idempotent\|sanitizer diagnostic\|synchronous callbacks\|capture/restore supports\|real Host switches\|capacity guard refuses\|exact capacities\|malicious HTML\|real Host EOF outline' --output /private/tmp/fast-file-review-cleanup-md` | Chromium/WebKit各11，22/22通过，19.2s。 |
+
+浏览器实际确认保留已dispose实例时大字段为空、最后capture不变、迟到图片释放、成功／抛错sanitize后removed均0、三类同步回调dispose安全；并覆盖sync关闭的两栏独立位置／Host切换、末尾大纲与真实图表重排、病理预算拒绝及正常exact容量。未重跑完整MD浏览器套件，未启动GUI/native或共享build，未验证新发布包WKWebView、RSS、P95。
+
+审查及测试完成后冻结版本：
+
+```text
+a3cae58930e6132a5e6a83a6b39f3dac6b234d49cbde1f5262c74756c56f6d91  src/renderers/markdown/adapter.ts
+08b97b1b5ac941b9cdc22723c8f97d683bb0a163a52719e9c12681059b2b9c67  tests/markdown/lifecycle.test.ts
+04ed360aac8800152dc71ab0473f5e07ff3feef2943ffe824f965d4f06ba8dfe  tests/markdown/fixture.ts
+b587bf42651ea8d8483409a21ee5a5b34fcf12f2e83c0b7bfdcd32c640c58970  tests/markdown/layout.spec.ts
+```
+

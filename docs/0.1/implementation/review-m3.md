@@ -2,7 +2,7 @@
 
 日期：2026-11-30（Asia/Shanghai）。最新结论：**M3-R01/R02/R03 均已独立复查关闭；38/38 逻辑、46/46 浏览器产品回归及独立 TypeScript 检查通过。C002 的 2/2 浏览器回归、C003 所在的 4/4 单元测试通过，两项可关闭。** 下方保留首次发现及其冻结快照；修复复查证据见文末。Playwright WebKit 不等于 WKWebView。
 
-新增 optional onOutput、验收 probe 及 ea66… 候选 dist 的定向审查见最后一节：未确认新增 P1/P2；本轮没有重跑浏览器或原生 driver。
+新增 optional onOutput、验收 probe 及 ea66… 候选 dist 的定向审查，以及 AC46 test-only 故障接线审查见文末：均未确认新增 P1/P2。各轮独立执行、他方提供结果与未测边界分别记录。
 
 本轮只新增本报告；未修改源码、测试、共享配置、依赖或其他记录。依据图表支持矩阵、实施设计 06、AC-38–49，审查另一任务交付的 registry/queue/service/viewer/cache/index、diagram.css、产品辅助 visibility/output、tests/diagrams，以及必要的 M2 接口调用点。底层 runner/model/worker/SVG policy 曾由本 reviewer 实现，本报告**不将这些底层代码计为独立审查**。未把尚未执行产品 WKWebView 集成视为模块缺陷。
 
@@ -253,3 +253,75 @@ cba2816c47607f75d7b76c11c31a513db0d29345d04391a38eedbe782f7d47ee  vite.config.ts
 ```
 
 协调提供的原生进展为 N12 已完成 23/24 个 SVG 标签、末图 sequence 因产品大纲导航未进入 viewport 仍待 M2/M3 调查，N19 已通过原生 appearance/media/modal focus；它们不是本轮 reviewer 执行结果。本轮没有用 test scrollIntoView 掩盖该导航问题，没有把 23 项或 browser 52 项冒充原生全矩阵完成；导航、正式 RSS 和最终发布边界继续保留。
+
+## AC46 test-only 故障接线独立审查（2026-11-30）
+
+结论：**已审冻结版本未确认新增 P1/P2；可交 root 继续原生验收。** 范围为 `src/testing/diagram-limit-inputs.ts`、`acceptance-diagram-faults.ts`、`acceptance-dot-stall.worker.ts`、acceptance observer 改动、product-renderers 的 renderDot options Pick、`limits.native.spec.mjs` 的 N27/N28，以及 `tests/diagrams/limits*`。只更新本报告，不改产品、test、权限、CSP 或共享配置，没有启动原生 GUI/driver 或共享 build。必要浏览器检查使用独立 headless 服务，不接管用户前台应用。
+
+### 精确选择与默认引擎
+
+- `acceptance-diagram-faults.ts:29–43` 比较完整源码经过 trimEnd 后与固定常量是否相等，没有按任意注释前缀、子串或正则选择故障。归一化允许围栏末尾换行/空白；增加普通 DOT 注释、修改主体、前置其他内容均不满足完整比较。测试实际覆盖的近似 marker 是“固定源码后追加普通注释”，该输入调用正常 Graphviz、返回正常节点数且 fault records 为空；不把一个近似例子的通过写成所有字符串变体均动态覆盖。
+- 只有 DOT 的 renderDot seam 被注入；其他 source 直接调用既有生产 renderDot，其他三引擎不变。`ProductRendererObserver.diagramOptions` 只扩展原 seam 的 Pick；main 的 observer 未启用时仍为 undefined，产品 factory 不会传入该 override。生产模型/输出预算及原 DOT worker 没有为这些用例放宽。
+- 故障模块的工厂首先要求 `__FAST_FILE_ACCEPTANCE__`，没有可写全局开关、任意脚本执行、IPC、额外权限或外部资源。唯一全局 probe 仍只读；固定 marker 也只是验收构建的控制输入，不能解释为生产支持的图语法。
+
+### 实际输入/模型与受控输出的证据区分
+
+- `diagram-limit-inputs.ts:7–24` 的定义字节和行数分别真实跨越 32 KiB/1000 行，字节样本每行长度有界；模型例使用既有 DOT parser 验证 201 项和子图笛卡尔展开的 420 边。`limits-inputs.test.ts` 不以字符串 token 个数替代 parser 验证，三个控制 marker 本身实际解析为合法 2 项/1 边。
+- SVG byte/node 两例走 `faults.ts:32–39`，先实际 parseDot，再提供固定 >2 MiB 或 >10,000 节点的 SVG 给**原生产输出清理/预算**。它们没有调用 Graphviz 生成超限 SVG，record、fixture 描述、headless/native 标题和 JSON scope 均明确写为 controlled-fault-injection / controlled-output-supplied-for-production-policy。健康间隔块及恢复块仍用真实 DOT；不把控制 SVG 计为引擎自然输出证据。
+- N27 检查原源码和对应局部错误、无图像/无 committed output；紧随各错误的健康块必须 ready、已解码、在预览可见并有实际 DOT 标签，普通正文仍存在。N28 失败态不能拥有 output/decoded image；重试同一块和后续健康图都必须真实成功。附件始终 fullAcVerdict=pending-all-required-subcases，不把这些子例升格为完整 AC46。
+
+### Worker 硬终止、恢复和清理
+
+- 首次完整 stall marker 创建真实本地 module Worker；worker 发 READY，实际 parseDot 后经独立 MessagePort 发 COMPUTE_STARTED 回执，再进入无限循环。没有定时 reject、fake Worker 或同步主线程忙循环冒充 worker 计算。
+- 控制器复用既有 `renderDotWithWorker(...,3000)`。该生产函数在收到 READY 后开启计算计时并 post source；主页面记录 ready/post，独立端口收到模型匹配的回执才写 computeStartedAt，包装平台 terminate **先真正调用 API、返回后再记** terminateCalls/terminatedAt 和活动计数。receipt 两端在 terminate 清理；message listener 在 finally 移除。消息/计时都在主页面 performance 时钟记录，不跨时钟相减；computeStartedAt 是收到回执的时间，不是 CPU 开始的内核时间。
+- headless 的真实 stall 结果检查 READY≤POST≤COMPUTE_STARTED≤terminate、terminateCalls=1、activeInjectedWorkers=0、DOT_HARD_TIMEOUT；POST→terminate 位于 2990–6000 ms。它证明调用了真实平台终止并恢复交互/布局，不额外声称浏览器提供了独立线程退出确认。随后 stallConsumed 路径调用真实 renderDot，在同块 retry 得到可见图、预期标签和 actual-dot-success，再完成后一健康图。
+- adapter run 的 abort 通过 service signal 到现有 Worker cleanup；observer 的 abort/dispose 清掉 run/output，资源 scope 再清 fault history。fault records 最多 16 条、只存元数据；无活动 worker 才重置 history/stallConsumed，避免清除仍在执行的观测记录。独立切换取消补测在实际 compute 回执之后切到 plain，再 dispose：Chromium/WebKit 均 activeInjectedWorkers=0、records=[]、stallConsumed=false、outputs=0、retainedBytes=0；dispose 后 runs=[]。未发现晚到写入复活旧 run 或无界 history。
+
+### 实际独立执行
+
+```sh
+npx vitest run -c tests/diagrams/vitest.config.ts
+npx tsc --noEmit -p tests/diagrams/tsconfig.json
+npx playwright test -c tests/diagrams/limits-playwright.config.ts
+node --check tests/acceptance/limits.native.spec.mjs
+```
+
+结果：图表逻辑 **41/41**（4 文件，169 ms），范围类型检查退出 0；新增 AC46 headless **6/6**（Chromium/WebKit 各 3，12.5 s）通过。定向 ESLint 对四份 testing 源、product factory、native spec 和 limits TS/MJS/config 全部退出 0。初次 glob lint 包含 HTML 时提示无匹配配置（0 errors），随后显式文件清单 lint 无 warning；不把忽略 HTML 的提示当静态检查成功覆盖了 HTML 语义。
+
+6 项覆盖真实产品 Controller/lazy factory/M2/M3，只有文件 IO 是夹具 facade：输入/模型限制及健康图、显式受控 SVG 拒绝、真实忙 Worker terminate/同块真实重试，以及实际忙任务切文档取消和非精确 marker 正常 DOT。JSON/附件为 `/tmp/fast-file-ac46-headless.json`、`/tmp/fast-file-ac46-headless`。此外临时 inline Node+Playwright 在独立 1436 端口复用同一夹具补核实际忙任务切换及完整 dispose，结果为 `/tmp/fast-file-ac46-review-cleanup.json`。没有保存新仓库脚本；服务和浏览器均已结束。
+
+补充检查首次因沙箱监听被拒绝而请求权限，随后工具返回了已完成的两引擎清理结果；协调要求不等待审批/重复 hash 后，本 reviewer 未重试或绕过审批、未新增检查阻塞收尾。这里仅计实际返回的完成结果，不据未完成请求虚报通过。
+
+M3 同期重跑既有 52 项不计为本轮 reviewer 的独立执行。root 最新提供：v5 原生 N27/N28 已真实通过，N29 实际 pending 切换取消正在执行；本轮未运行或独立读取该新原生回合的所有原始证据，故这两项是协调交接结果，N29 保持执行中，不把 headless WebKit 当 WKWebView。
+
+### 正式 release 排除边界
+
+静态依赖搜索显示产品到 `src/testing/` 的唯一运行时入口仍是 `main.ts:11` 的编译常量动态 import；其下 observer→fault controller→固定输入/测试 worker 属于同一受控模块树，product factory 的 observer 类型 import 不形成运行时反向入口。flag=false 可剪掉整个 testing 子树，通用 renderDot seam 的类型扩展不强制加载故障代码。
+
+本轮只读核对 root 加强的 `scripts/release.mjs`：manifest 的 testing/acceptance/preflight 模块 guard 仍在；其 JS 扫描遍历全部 offline manifest 的 `.js/.mjs` 资产，包含独立 worker，不只检查入口 chunk；遇到 `__FAST_FILE_ACCEPTANCE_PROBE__|FAST_FILE_AC46_|AC46_ACCEPTANCE_BUILD_REQUIRED|acceptance-dot-stall` 直接失败。该门禁覆盖本次故障选择常量、控制器 guard、全局 probe 与 worker 资产标识；实际正式候选仍须由 root 清 flag 构建并执行它。
+
+**没有运行共享 release 构建，也没有把旧 ea66…/7bb… 候选的“无 probe”证据外推为新增 AC46 文件已在新候选 DCE。** root 正在构建的 v5 验收 app 本就需要此模块；验收故障/有界观测开销不是正式 RSS 证据。最终生产候选每个 JS/worker/manifest 的实际排除与 hash 由 root 当前发布流程记录。
+
+### freeze 与证据版本
+
+先读取在途文件并开始检查，后收到协调明确“M3 已 freeze 源码”检查点；freeze 后已有一次只读快照与初读四份 testing 源、factory/main/Vite/native spec 相同。按协调指示不再为重复 hash 等待审批，最终构建 hash 由 root 记录，不声称本 reviewer 对其后每份产物又做了一轮 hash。
+
+```text
+2482fb34292ff9dfe1525ef11d17f87d6888b874da73c9053ab89a4f2008414b  src/testing/acceptance-diagram-faults.ts
+4be94cd9bdb983fae5ff0109995065a992c146c89f185dfbbf0cd04b4845cbba  src/testing/acceptance-dot-stall.worker.ts
+6afc32095068dee8acf2d7bd2c66be3b265f05c85fe2cc737ebfaf7e691a0be1  src/testing/acceptance-observer.ts
+826956cd4e0ffd1c1982b57ee10bcb25f5dbd98a844a014289240de555833316  src/testing/diagram-limit-inputs.ts
+b56177085559ead1907d877061b59658ca6dcaec19bd179ad58752bb83799663  src/app/product-renderers.ts
+d03dc2ab8a6318173928032362d5981031638291558bb24688ffa469a6d7514e  src/main.ts
+cba2816c47607f75d7b76c11c31a513db0d29345d04391a38eedbe782f7d47ee  vite.config.ts
+8ba31a7a185ba9bce9fdafdc2a6239f6f380655e93b2b56a104b70f01debc6a5  tests/acceptance/limits.native.spec.mjs
+78de611f200e7c74c3303aac16d63ffc9dd287bef0f12489cfc5a7724d418a95  tests/diagrams/limits.spec.ts
+e1718e1dbd5ce931761717ab25001a52161d5491dceeb0fb8d1fceaedb327e9c  tests/diagrams/limits-inputs.test.ts
+f2f7990f7e4a691268aad92558f5573f696a19a540baa9609b50259321488dc8  tests/diagrams/limits-fixture.ts
+bc40b97dff1847e0bf858f7b1eb2f746d41232d62e06d121389953820e035944  tests/diagrams/limits-fixtures.mjs
+e39967643b69d26aab1f0641d19abe82a744da96c00b7f4df814a6ac67be6417  tests/diagrams/limits-playwright.config.ts
+12b71a5b9a2b0e49bcd96ce975092f6b47974085d9dd652bb705dfde4ed190d0  tests/diagrams/limits-vite.config.ts
+92947eb25a5144b80df51ce7fb128a520052f588774232f78963079eb286e544  scripts/release.mjs
+```
+
+本次只关闭这批 test-only 接线的独立 review，不额外修改或扩展生产范围；AC46 完整原生子场景、正式资源排除、性能/RSS 和发布总验收继续按各自证据推进。

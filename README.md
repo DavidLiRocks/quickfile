@@ -4,6 +4,8 @@
 
 0.1 正在实施与验证，实际阶段状态和已知问题见 [实施追踪](docs/0.1/implementation/execution.md)。功能范围以 [0.1 规格](docs/specs/0.1/README.md) 为准，未验证项不能视为已交付能力。
 
+2026-12-01 的安装候选为 `69009fe1385c`。三格式阅读、离线图表和多文档交互已有实际应用验收证据；当前内存超出规格预算，最终版计时及滚动长任务录制尚未完成，因此仍为验收候选。完整结果见 [验收记录](tests/acceptance/validation-draft.md)。
+
 ## 本地开发
 
 首发目标为 macOS 13+ / Apple Silicon。需要 Xcode Command Line Tools、项目 `.node-version` 指定的 Node、`package.json` 指定的 npm，以及 `rust-toolchain.toml` 指定的 Rust。Rust 工具链须在当前进程 PATH 中可用。

@@ -162,3 +162,38 @@ d76d68f97f1d8ae3fad65b593414a84ca69dd41d5b504d5079059ec4d659bc6d  tests/pdf/read
 19ea33a71f2ac3996a220def94b704b192d2b8ae41ff23b0bdc195460614609e  /tmp/fast-file-review-m4/coordinates.spec.mjs
 eb50b59d335b733fdbb57fce93c8b08df93dd646ddcf95c9cb552c20778440c5  /tmp/fast-file-review-m4/playwright.config.mjs
 ```
+
+## Terminate 超时 DOM 资源补强独立复查 · 2026-12-01
+
+**所审 PDF 补强通过，未确认新增可行动问题。** 原500ms宽限后的字体／filter清理缺口现有与worker回复独立的本实例finally释放路径；这项结论不证明此前约1.13GB RSS由该分支造成，也不证明新的发布RSS达标。
+
+只读核对冻结的 adapter 与新 dom-resources，以及锁定PDF.js 6.5.438的FontLoader／DOMCanvasFactory／DOMFilterFactory：ownerDocument facade底层仍是原document；原生getter以target为receiver，透传DOM／FontFaceSet方法绑定真实target，createElement也直接调用target，未改全局原型。实际FontFace对象、style、adopted sheet和filter factory按**每次加载的scope**记录，未按documentId、字体名或全局DOM差集删除。FontLoader的push与filtered assignment所用形式均覆盖，过期赋值重读实际集合保留不属于本实例的sheet；关闭scope后拒绝新字体／sheet，迟到style禁用并微任务移除。
+
+`task.promise.then()`捕获局部domResources，先登记公开filterFactory再交给abortable；已关闭scope收到迟到factory立即destroy，不能归入新实例。正常destroy、超时硬终止及独立worker清理抛错均进入finally，后一个清理不受前一个异常阻断。清理不调用Host资源scope或按名称删除其他实例字体。公开factory重复destroy的幂等性已按锁定依赖核对。
+
+实际执行：
+
+| 命令／范围 | 本 reviewer 结果 |
+| --- | --- |
+| `./node_modules/.bin/vitest run tests/markdown tests/html tests/pdf tests/diagrams` | 合计16文件144/144；包含PDF全部6文件、新dom-resources及生命周期回归。 |
+| `./node_modules/.bin/vitest run tests/unit/range-transport.test.ts` | 4/4通过，328ms。 |
+| `npm run typecheck` | 退出0，无诊断。 |
+| `./node_modules/.bin/playwright test --config tests/pdf/playwright.config.ts --output /private/tmp/fast-file-review-cleanup-pdf` | Chromium/WebKit各8，16/16通过，13.6s。包括真实transfer-function PDF先确认字体／filter存在，再丢弃Terminate并确认它们释放、worker／URL／canvas清理。 |
+| `./node_modules/.bin/playwright test --config /private/tmp/fast-file-review-cleanup/playwright.config.mjs` 的两项PDF参数场景 | Chromium/WebKit × 同ID／不同ID，4/4通过；同一命令另含2项HTML／SVG sanitizer检查，合计6/6、5.1s。 |
+
+独立临时PDF oracle使用两份真实adapter及真实PDF.js，未用helper自己输出作唯一正确性：先挂载filtered旧PDF，尝试同ID的1001页候选且实际得到PAGE_LIMIT，逐对象确认旧FontFace和filter仍存在；再分别挂载同ID或不同ID的新PDF。仅丢弃旧worker的Terminate，旧dispose实际经过≥450ms宽限；旧字体／filter消失、新实例对象保持注册／连接，新实例随后能导航第2页，实际canvas暗像素>100且文本层含`Selectable offline text 2`。最终新实例dispose也清掉自己的对象，原baseline保持。两浏览器均无pageerror。这里验证真实adapter对象隔离；未假装该临时双实例替代整个产品Controller失败重载交互。
+
+既有及新增unit另实际覆盖stale stylesheet assignment、同名不同FontFace、关闭后的add／style／factory、清理异常继续、迟到loading结果交回原scope。真实浏览器路径覆盖native方法brand check；旧版无FontFaceSet的完整FontLoader fallback和真实WKWebView仍未测。没有重建生产／共享dist、启动GUI/native、重跑RSS／P95、binary IPC或100MiB/1000页压力。M4-F01保持此前关闭，未扩大其关闭范围。
+
+最终代码／测试版本（与M4冻结交付一致）：
+
+```text
+ca7fb8fcfba6aa7b14f2fff201b9e1c388ff8bec3ace24f5c2bc16d894bcb9d7  src/renderers/pdf/adapter.ts
+5161777d7ae1104fcdcf8284c7fdc438b72781951074ed6a0292a03901ce8b33  src/renderers/pdf/dom-resources.ts
+4cfabb034c7e330ea2392a5cb25212e92a772b16e29cfa64b64f9ab85c2610c0  tests/pdf/dom-resources.test.ts
+285fda120e2430df3d5f8581814ed88e6dccc6e5f779d3201f7575045fc8c8d9  tests/pdf/lifecycle.test.ts
+40efbf4198b9ca51715571e3f2fd0885dcf1bf527fb6b0c9732da67158686379  tests/pdf/reader.spec.ts
+c5319a8f8660470601aedf0d9688a39f7e4ea27d79d8bedef6729163a852d9d0  tests/pdf/fixture.ts
+```
+
+临时oracle保留在`/private/tmp/fast-file-review-cleanup/oracles.spec.mjs`，最后加入资源scope复查用例后的hash为`68820197b39f2d4e37f27f98ad0b02c0f8488675629a1da59b04859cfea483ca`；后来只grep执行了scope两项，没有把新增scope算进此前6/6。

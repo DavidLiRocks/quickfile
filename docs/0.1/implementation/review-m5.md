@@ -248,3 +248,21 @@ e9cbb562142bc2164f88c0ec5f48e157b06ed858e5e2d65fb961c8e7078933fc  src/app/render
 fa164d6b8a14c46e81d2610a3d48a45052c73d6b378ba2f364b083ef85dcd00c  tests/html/parser.test.ts
 3fa63bb76f22abbcc36313e81a0dff916e3526ae69ac91a61eb81555662f8ee0  /private/tmp/fast-file-html-wbr-rereview.mjs
 ```
+
+## HTML sanitizer 诊断引用清理独立复查 · 2026-12-01
+
+**HTML本轮finally清理通过，未确认新增可行动问题。** `adapter.ts:65–84`只把原DOMPurify.sanitize包在try/finally内，并清空removed；逐项对照原WHOLE_DOCUMENT、ADD_TAGS/ATTR、FORBID_TAGS/ATTR、ALLOW_DATA_ATTR均未变。返回safe字符串、CSP／bridge装配、iframe sandbox和生命周期未变，产品没有依赖该diagnostic数组决定内容授权。
+
+本 reviewer亲自执行四范围unit合计144/144（包含本模块全部逻辑测试）及全局typecheck通过。`./node_modules/.bin/playwright test --config tests/html/playwright.config.ts --output /private/tmp/fast-file-review-cleanup-html`：Chromium/WebKit各14，**28/28通过，12.2s**；覆盖被动资源／font、opaque sandbox、两种真实parent CSP、链接／大纲、隐藏staging／失败及成功重载、重复恢复、取消和media适用性。使用现有独立dev fixture；其bridge构建只在内存中write:false，无共享dist／生产包写入。
+
+另在独立空白页面直接导入真实createHtmlAdapter、注入包含onclick的parser结果，经真实sanitize与iframe挂载确认srcdoc没有onclick、removed为0；把同一个DOMPurify.sanitize暂时替换为“先记录节点再同步抛错”，确认mount拒绝且finally后removed仍0、dispose可完成。Chromium/WebKit各1，**2/2通过**；该临时命令总6项的另4项属于PDF隔离，不计为HTML覆盖。相同测试同时检查diagram cleanSvg的成功／抛错清理，未把它记为M3全套通过。
+
+相关版本：
+
+```text
+c993dbeb94cbcab606778974a8e4d6736ecd7f1c4cb36b225c74540c22785c1b  src/renderers/html/adapter.ts
+4bc9bc12f5628a95b17437cf166ad2046ffe0b18b45c955b9c71fe8df8c95814  src/renderers/diagrams/svg-policy.ts
+68820197b39f2d4e37f27f98ad0b02c0f8488675629a1da59b04859cfea483ca  /private/tmp/fast-file-review-cleanup/oracles.spec.mjs
+```
+
+未运行GUI/native/shared build或新的RSS；本节只确认同步诊断引用清理和上述具体回归，先前M5-F01/F02/F03的关闭范围与WKWebView／性能限制保持不变。

@@ -414,3 +414,185 @@ dd6b72bbfc0ed73f7ab4f3bfce7d021477f8ef5aa0b132839507f15e9ee6a58c  src-tauri/src/
 38145b7cfc5c8a6682695192a040f87807cf5b5748c501ae5a8ddec4e71c89cc  src/app/controller.ts
 a3bd351a03c647c337ad37c5234198939a3da67ae79296b6c2042d83897143f0  tests/domain/controller-window.test.ts
 ```
+
+## M6-F04 · P2 · v4 原生恢复证据显示 native frame 与 CSS viewport 不等价 · 2026-11-30 18:36–18:40
+
+**当前打开，待 M6 修复及真实复验。** 上一节仅源码/模型的“未发现”不能扩展为原生恢复通过：新证据说明公式采用的测量前提并未覆盖该 WKWebView 环境。本 reviewer 没有启动GUI/native/shared build；以下原生数据来自root的实际运行，本轮亲自执行的是文件/截图/安装源码核对。
+
+### 确认的失败与版本身份
+
+- `test-results/acceptance/native-restore-1-v4.log` 与对应case JSON，runId=`74e93e77-8210-4369-88eb-b290d970a369`：N11/AC-22严格layout比较，预期`1180×576`、实际磁盘layout=`1180×560`；sidebarVisible/outlineVisible均为true，只有高度不同。
+- 首次读取的 `.../evidence/session-expected.json` 是revision820、高576，SHA-256=`08497b378072ff8457bbfd644bff79a35d10384a4eca8a5118fd100af77c2040`。审查中root继续复跑并覆盖该同名文件为560，故**此历史hash只标识首次读取版本，不把当前同名文件混当原576基线**。原失败log/case JSON仍保留576→560的明确差异。
+- environment/build-info核对同一v4 executable SHA-256=`b3c2c842a7bf003b1d1869c8c05622ba0e01920f9957726b818ec85583c50adf`；本次不是把不同二进制的通过/失败混用。
+- 原失败PNG为2360×1152物理像素；已读driver macOS源码，其截图经WKWebView.takeSnapshot获取，截图尺寸不能独自替代CSS viewport测量。此前只看到磁盘560时，曾考虑disk predicate可能取旧快照；下项同时记录的真实CSS证据进一步排除了“只看磁盘即可解释”的不足。
+
+### 新增独立几何证据与源码定位
+
+root随后复跑的同v4构建新增 `.../evidence/window-geometry-f2d88d32-5fec-40ec-8d6e-302eafc6a629.json`（18:38:40，**另一个create run，不能与原restore当成同一时刻**）：
+
+```json
+{"driverWindowRect":{"width":1180,"height":560},"css":{"innerWidth":1180,"innerHeight":528,"devicePixelRatio":2,"screen":{"availWidth":1512,"availHeight":888}}}
+```
+
+即原生frame高560时，实际阅读布局viewport只有528，低于修复声明的560内容下限。`src/session/schema.ts:131`又会把窗口高度钳至至少560，因而磁盘560可掩盖真实CSS528。root原v3仅800×560的通过不能证明非最小高度稳定，也不能从磁盘最小值推导内容区已正确。
+
+**精确位置**：`src-tauri/src/main.rs:305,334–357`把Tauri inner/outer测量交给纯模型后直接set_size；`window_geometry.rs:63–65,87–95`把outer−inner差值同时作为CSSviewport到native setter的补偿，并作为最小值补偿。安装的tauri-runtime-wry 2.11.4 `inner_size` 实际读取WKWebView的NSView.frame；它不是JavaScript的window.innerHeight。Visible/Overlay启用FullSizeContentView这一源码事实仍正确，但不能据此断言frame与CSSviewport间没有额外差异。当前原生命令没有接收/核实真实CSSviewport，setter后也没有用CSS测量完成恢复后置条件。
+
+**最小产品顺序 / 预期实际**：保存正常会话内容高576 → 正常退出 → 同构建正常重启 → N11在读取20条文档后比较layout。预期同屏条件下CSSviewport和最终落盘layout仍576；实际已确认磁盘写为560。另一次同构建直接几何采样确认frame560/CSS528，说明下限也未按内容区成立。对应AC-22窗口布局恢复、product布局与会话持久化要求。没有将相差16px凭空断言为标题栏恰好16px；原失败缺少调用前后native测量，精确数值来源仍需M6/root的配对几何记录。
+
+**修复后oracle**：区分native frame/WKWebView frame/真实CSSviewport三者，按实际内容区闭环恢复；不同window/monitor scale、Visible/Overlay/普通setter仍使用各自正确单位，不能加固定32或放宽验收容差。至少以明显高于最小值的576/704建立新基线，正常退出重启连续3轮，每轮真实CSS尺寸与最终落盘相同、无递减；另测最小CSS800×560，不能只验证native frame或schema钳制后的560。保存前等待真实恢复稳定，最终退出快照也必须与恢复前基线匹配。
+
+原测试仍有一个证据采样边界：restore的`disk(value=>value.documents.length===20)`并不等待本轮resize/保存revision，create预期也在normalExit之前取得。需结合真实CSS和正常退出后的最终disk保留严格结果，不能仅靠修改该predicate掩盖上面已见的CSS528；也不能凭一次旧disk差异就跳过几何验证。
+
+本轮没有新增实现或工程测试，也没有把前8项纯Rust模型变成真实原生复现。原模型三轮每次人工设定`saved=setter−32`，能够证明给定假设下代数自洽，无法检测该frame/CSS差异；后续模型与真实checkpoint都须覆盖这一输入差异。
+
+证据与审查版本：
+
+```text
+5b22f0af14e75f6b2bd0502c6591c3f8e698db03927ce35e6006ac2b92ae4a08  src-tauri/src/window_geometry.rs
+dd6b72bbfc0ed73f7ab4f3bfce7d021477f8ef5aa0b132839507f15e9ee6a58c  src-tauri/src/main.rs
+38145b7cfc5c8a6682695192a040f87807cf5b5748c501ae5a8ddec4e71c89cc  src/app/controller.ts
+6f5181ff0afecb74b75303cb14d3a2809b6e32c56f727c1976ad7a47909d96e3  test-results/acceptance/native-restore-1-v4.log
+35e31c6559ec9c09cfe576eb746a888e568d1cf7b30fd84aa9bdc8177528c5c0  /private/tmp/fast-file-acceptance-v4-20261130/evidence/environment-session-restore.json
+3e50b3498efa893df6759473e456251d650d9371365300818062eb286e2fd91e  /private/tmp/fast-file-acceptance-v4-20261130/evidence/session-restore-N11_AC-22_20_mixed_references_retain_pins_layout_and_three-format_positions_across_normal_exit_restart.json
+70ef5725a55655a1a4751b8ae1ca51a6c3055bcfe3c7affd14fa2fa0aa3ab1f2  /private/tmp/fast-file-acceptance-v4-20261130/evidence/window-geometry-f2d88d32-5fec-40ec-8d6e-302eafc6a629.json
+5fdcc0bb327205380ab736c6e9ec7a9210ef63377d0198169d80f28ec0127424  tests/acceptance/session.native.spec.mjs
+d9e938e200cad56b2779f104c73ba18e040aaefea89b232e48777d1b702fffe1  src/session/schema.ts
+```
+
+18:41补记：M6正在并行引入真实CSS viewport采样与新模型。已观察到新`window_geometry.rs`=`1266d404be3be312638ae1cc1b0a02ae637b3f42300e3f2bb9091793743a4e07`、`main.rs`=`2f97fb539cbab0b72156d7ae013916461cf5f8ba8401b13ac8edb5db538d4f95`；这些属于修复中版本，不是上表v4失败实现。其最终源码/测试与真实重启后置条件尚未在本节关闭，F04保持打开等待交付复查。临时只读检查未确认额外独立问题，不把并行编辑产生的中间状态登记为新缺陷。
+
+## F04 新源码复查 / M6-F05 · P2 · CSS 测量回调无返回时无限等待 · 2026-11-30 18:46–18:50
+
+**必要发现：新增M6-F05/P2打开。F04的新几何修正有针对性，纯Rust9项通过，但真实v5非最小窗三轮恢复未由本 reviewer核验，F04继续等待原生证据。** 本轮只读main/window_geometry与安装API，运行独立纯Rust，不启动GUI/native/shared build；不扩展审查其他模块。
+
+### M6-F05 最小触发、位置和预期
+
+- **精确位置**：`src-tauri/src/main.rs:308–312` 的 `receiver.recv().await` 没有超时/取消边界；`:324` 的首次采样和`:388`的应用确认都调用它。`:387`的8次仅限制收到回复之后的重测数量，不能限制一次永不返回的callback。
+- **最小顺序**：Controller.initialize恢复session → `controller.ts:134` await setWindowSize → eval_with_callback请求被接受（返回Ok），但WebView未交付回调且该callback仍被持有 → `viewport_size`一直pending。因此初始化永远不能走到`:137`活动项RELOAD及`:138`排队drop处理。相同情况发生在任意一次setter后的确认也会卡住该命令。
+- **预期**：CSS测量无返回时在有限期限内返回WINDOW_FAILED，让现有Controller错误处理继续加载可读正文；迟到结果不再影响本次恢复。应用确认应有总等待边界，不能把8次响应计数当作超时保证。
+- **实际**：代码只有channel收到值/发送者被drop才结束，无计时或外部取消路径。主WebView卡住而callback未释放时，8次循环本身尚未前进，命令不会返回失败。对应F-09可恢复错误、AC-22正常会话恢复的有限完成及系统设计的异步等待边界。该问题是新采样接线引入的等待回归，区别于F04的尺寸换算。
+
+已从当前main原样提取完整viewport_size函数体到临时Rust harness（没有重写该函数的等待逻辑），注入只记录/保留callback且返回Ok的Webview替身，channel为可轮询替身。首次poll及25ms后再次poll均为Pending；8次循环还未开始。显式drop callback/sender后才返回WINDOW_FAILED。这个纯逻辑oracle验证函数的“无回复且sender仍活着”分支，不冒充真实WKWebView挂起或Tokio调度实测；源码上的无限recv是其结论依据。
+
+```text
+exact viewport_size body: eval accepted, callback retained without reply -> Pending; 8-attempt loop has not begun
+explicit callback drop -> WINDOW_FAILED; no internal timeout path exists
+```
+
+### 几何及应用确认的限定结论
+
+新模型用实际CSS observed_viewport与native inner/outer分别求fullsize/普通setter的补偿，保留monitor/window各自scale和工作区上限；读入528 CSS/560 frame时不再误认为无inset。现有9项Rust实际通过，覆盖560/576/704/800从528初态三轮模型、普通inner setter额外inset、不同scale/chrome及工作区钳制。只在CSS严格等于plan.viewport时返回成功，8次都有回复但不匹配会返回WINDOW_FAILED，未确认其他独立可行动问题。
+
+不过`set_size`仅排队，8次eval是实际尺寸观察而非原生完成事件；本轮没有凭代码注释证明每次eval必然晚于Cocoa resize。应由root v5日志保留plan与applied及真实CSS/最终disk，验证实际生效顺序。这里不把潜在调度差异虚构为已发生的新缺陷，也不以模型绿签署真实三轮通过。
+
+实际命令：`rustc +stable --edition 2021 --test -D warnings src-tauri/src/window_geometry.rs -o /private/tmp/fast-file-review-window-geometry-v5-tests`及运行该二进制，**9/9通过，无告警**；另编译/运行上面的临时无回调oracle。未运行Cargo全app编译、native或GUI。
+
+```text
+2f97fb539cbab0b72156d7ae013916461cf5f8ba8401b13ac8edb5db538d4f95  src-tauri/src/main.rs
+1266d404be3be312638ae1cc1b0a02ae637b3f42300e3f2bb9091793743a4e07  src-tauri/src/window_geometry.rs
+914d5f7647c8bf2f13244afd934364f28b9ed7acd244bae8bd300a0a9ea8aac6  /private/tmp/fast-file-review-viewport-wait.rs
+```
+
+## F04 原生证据复核关闭 · 2026-11-30 18:50–18:51（Asia/Shanghai）
+
+**M6-F04 已关闭；M6-F05 保持打开，待其有限等待修复冻结复查。** 本 reviewer 亲自完成原始证据/测试/二进制身份的只读交叉核对，没有启动原生app或GUI；实际v5 native操作由root执行。关闭范围限于已报告的窗口内容区尺寸恢复损失，不等于全AC-22或全部平台验收通过。
+
+v5固定executable SHA-256=`35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03`。已直接读取该bundle的可执行文件计算摘要，匹配build-info及create/restore环境记录。`session-expected.json`基线revision1065、layout为sidebar=true/outline=true、**1180×768 CSS**；明显高于560下限，没有再依赖最小值钳制。create的最早geometry采样为736，位于测试显式setWindowSize(1180,800)之前；它不是保存后的基线，不能与768预期混为一次尺寸漂移。
+
+| 正常restore轮次 | runId | 真实CSS viewport | driver原生frame | 结果 |
+| --- | --- | --- | --- | --- |
+| 1 | `84e2c0ef-692f-4525-a120-67488ec01af2` | 1180×768 | 1180×800 | N11完整case/phase-pass |
+| 2 | `4dc06b1b-f1d4-40e3-bc9c-00a299efbca6` | 1180×768 | 1180×800 | N11完整case/phase-pass |
+| 3 | `e0acfbc1-f8d6-4ce2-b913-89720efcc3ba` | 1180×768 | 1180×800 | N11完整case/phase-pass |
+
+三轮geometry的DPR均为2，native/CSS相差32且CSS本身无递减；已用独立纯计算断言每轮CSS等于expected的width/height，并把geometry runId与各轮原始日志末尾phase-pass匹配。各轮屏幕availHeight888，800的frame未超过该工作区高度。
+
+只读核对实际N11脚本，restore首先严格deepEqual完整layout；随后验证PDF页2/150%、HTML目标current、离开HTML后再次返回PDF仍为页2；最后回到原活动Markdown、恢复检测动作改变的sidebar/outline偏好，**正常退出之前再次strict deepEqual完整layout**，并走normalExit。三轮完整case通过意味着这两个尺寸检查及后续格式断言均已执行，未放宽高度或丢弃正常退出。每轮独立CSS几何也避免了仅用旧磁盘predicate自证恢复正确的问题。
+
+源码关闭依据沿用已审的新几何main=`2f97fb53…`、window_geometry=`1266d404…`及纯Rust9项；本轮新增的是上述原生证据闭环。未运行新的native/GUI/shared build，未把尚未交付的F05超时路径算入成功。
+
+证据SHA-256：
+
+```text
+82ce6beac818094f8ec0d1907f6810e559589d0fb741697e448ccc6325a70449  test-results/acceptance/native-restore-1-v5.log
+5035ffd628cc2ce07f87fdb08b9bcf109befcb7aac8e8da32b8fffcd15b6ea41  test-results/acceptance/native-restore-2-v5.log
+8d5a7c9d14cd36b00c3bc5fc941ab322467d985c0bc3f4199e0b00729d6df0ef  test-results/acceptance/native-restore-3-v5.log
+aa6c034063d6acf35bc58225709581fbdf5e7af766d808a7c805c65d62f48660  /private/tmp/fast-file-acceptance-v5-20261130/evidence/session-expected.json
+399c8a6d57f480438e2c3cca65afff8e219393cd6f27153ddeb353f94eaccfd3  /private/tmp/fast-file-acceptance-v5-20261130/evidence/window-geometry-84e2c0ef-692f-4525-a120-67488ec01af2.json
+7d9b1c89f09640528b89e27884dadbf0b8d7ca8179bf7d609bd8e6c8c3d747f3  /private/tmp/fast-file-acceptance-v5-20261130/evidence/window-geometry-4dc06b1b-f1d4-40e3-bc9c-00a299efbca6.json
+6ee0ef18d825f3fe6668fc82396ba05842463808c7f62a445188eaac0ef2d8fc  /private/tmp/fast-file-acceptance-v5-20261130/evidence/window-geometry-e0acfbc1-f8d6-4ce2-b913-89720efcc3ba.json
+5fdcc0bb327205380ab736c6e9ec7a9210ef63377d0198169d80f28ec0127424  tests/acceptance/session.native.spec.mjs
+```
+
+## F05 有限等待独立复查关闭 · 2026-11-30 18:51–18:53（Asia/Shanghai）
+
+**M6-F05 已关闭，F04维持关闭；本报告F01–F05均已分别完成其记录范围内的修复复查。** 不据此宣布全部产品AC或发布验收通过。本轮源码只读，未启动GUI/native/shared build，仅更新本报告。
+
+只读核对新 `main.rs:297–319,330,394–401` 与 `window_geometry.rs:3–13`：restore入口只创建一次2秒绝对deadline；首次CSS采样和最多8次应用确认都传该同一Instant。阻塞的标准mpsc接收移入spawn_blocking，`receive_before`按**任务真正开始时到该绝对截止的剩余时间**调用recv_timeout；已过期时直接Timeout，不能用新一次采样重新给满2秒。channel断连、超时、JSON错误、blocking task失败均映射WINDOW_FAILED。等待不占WebView线程；callback只try_send，receiver超时释放后迟到回调得到Disconnected，不会写窗口或继续旧恢复。
+
+复用原F05“eval接受但callback保持存活且不回”的分支，新增已有Rust回归实际使用标准mpsc sender不发送：在10ms测试截止返回Timeout；迟到try_send确实Disconnected。正常值能返回，后续采样即使有排队值也不能重启已过期的deadline。这验证的是实际receive_before函数，而非只根据8次循环猜测有界。2秒约束针对callback等待的同一恢复预算，不将其夸大为操作系统线程调度的严格墙钟上限。
+
+Controller新增用例调用真实initialize，注入setWindowSize的WINDOW_FAILED拒绝后，实际记录showError一次、host.activate(A)一次，活动项仍A、不走“整个会话恢复失败”notice。故原来的初始化无限等待已变为可恢复失败，并能继续正文加载。几何核心模型与此前v5已核查版本一致；未改变strict applied==plan.viewport确认、窗口/monitor scale或补偿公式。
+
+本 reviewer实际执行：
+
+- `/Users/newmac/.cargo/bin/rustc +stable --edition 2021 --test -D warnings src-tauri/src/window_geometry.rs -o /private/tmp/fast-file-review-window-f05-tests`，运行独立二进制：**12/12通过，无告警**，含原9项几何及3项新接收边界。
+- `./node_modules/.bin/vitest run --config tests/domain/vitest.config.ts`：**9文件、78/78通过**（18:52:06，908ms），含Controller窗口失败继续正文用例。
+- `npm run typecheck`：退出0，无诊断。
+
+本轮未模拟真实WKWebView卡死、未重新运行v5 native；F04的三轮原生尺寸证据仍保留其原构建身份。F05关闭依据是上述具体等待分支、真实接收函数及Controller恢复调用，最终新构建仍由root统一复验。
+
+开始与完成一致的SHA-256：
+
+```text
+24397fb085677b9d24e1bce0d41eab2a30786245e7fa1956fdd0d92b6b0644dc  src-tauri/src/main.rs
+098520b4cc2b08bd21e48f5d9f82d6a0ecbed7a6e7052f397a2979b13f17ad69  src-tauri/src/window_geometry.rs
+38145b7cfc5c8a6682695192a040f87807cf5b5748c501ae5a8ddec4e71c89cc  src/app/controller.ts
+16f8ed7e5f86bd4e31cf0a9618f4bc873e636249c0318ee2172b782728aef560  tests/domain/controller-window.test.ts
+```
+
+## 清理／壳层补强独立审查 · 2026-12-01
+
+### 资源 SVG 清理入口仍保留 sanitizer 诊断节点
+
+root 本轮在 MD、HTML adapter 与 diagram SVG sanitizer 加入的 `finally` 清理未覆盖 `src/resources/scope.ts:81–82`。真实 `NativeResourceScope.acquireImage()` 仍会通过这一入口清理 Markdown 的相对／data SVG；该入口共享同一个 DOMPurify 实例。
+
+独立最小调用（无原生／外部资源）：用真实 NativeResourceScope、真实 AbortController 与空 client，通过 `acquireImage('data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" onload="void(0)"><rect width="10" height="10" fill="red"/></svg>'), signal)` 取得 lease，读取 Blob 确认 onload 已被移除，然后依次 `lease.dispose(); await scope.dispose()`。Chromium/WebKit 均观察到共享 `DOMPurify.removed` 在前后仍为2项：BODY element，以及 `{attribute:onload, from:svg}`。因此旧 SVG 元素仍由模块级 diagnostic 数组引用，scope/Blob 释放不解除这条引用；直到另一次 sanitize 重置数组。实际证据 `/private/tmp/fast-file-review-resource-sanitizer-oracle.json`。
+
+这是**本轮清理补强的遗漏项**，建议同样仅给本同步 sanitize 加 `try/finally` 清诊断；不能删除 allowlist 或 SVG 功能，也无需改原生服务。该数组只保存最近一次清理结果，本轮没有证明它随20文档轮数累计，更没有把它认作1.13GB RSS来源。这里先交具体可行动入口，不将所有 renderer 清理或RSS记为已通过。完整本轮执行记录与冻结版本稍后追加。
+
+### SVG scope 遗漏项补修复查：已关闭
+
+root补齐后，独立重放同一个真实NativeResourceScope.acquireImage(data:SVG)输入。最终正确隔离的headless空白fixture中，Chromium/WebKit均确认：输出是Blob URL，SVG的onload已剥除且rect保留；真实Image.decode为10×10，decodedNodes=2；两次获取同一URL，第一份lease释放后第二份仍可fetch，最后一份释放后URL已撤销；重复lease/scope.dispose安全。**sanitize完成后和整个scope释放后，DOMPurify.removed均为0**。因此本项诊断引用残留已实际修好，不再作为未解决项。原生读取client为空，此用例不请求系统文件或外部资源。
+
+`./node_modules/.bin/playwright test --config /private/tmp/fast-file-review-cleanup/playwright.config.mjs --grep 'real SVG resource scope' --output /private/tmp/fast-file-review-cleanup-scope-fixed`：**2/2通过，1.4s**。仅重放资源复现；收到最终补修后没有重复扩大其他测试。最初直接Node harness曾因沙箱监听EPERM拒绝；授权复跑的临时空白入口又被Vite默认fallback处理，产生无define的main入口诊断，该次只保留实际资源链“removed=2”的观测，不记为完整fixture通过。最终使用configureServer前置空白入口、显式false define及独立/tmp cache的上述Playwright fixture，不载入产品main，不存在该入口问题。
+
+修前scope SHA-256为`25fd5ada6e47ef0f7acc5a19b502caf74b5eed1f1d03d592e6b4b1ca8c029cd2`；最终`scope.ts:81–85`仅相同策略的try/finally、hash为：
+
+```text
+cd346c9f0381891cc961f6950d8476f21f07a456c609e57a6e8c30a71d1bd929  src/resources/scope.ts
+68820197b39f2d4e37f27f98ad0b02c0f8488675629a1da59b04859cfea483ca  /private/tmp/fast-file-review-cleanup/oracles.spec.mjs
+15c864f08bb371aeb1374da4489d328ff0261c87cf38ed44a5796da372253462  /private/tmp/fast-file-review-cleanup/playwright.config.mjs
+6e90f732e15c2358ffc1431538e966c604763b7258ded1befee4a0448a1f01af  /private/tmp/fast-file-review-cleanup/vite.config.mjs
+```
+
+### 20文档壳层布局与 renderer 补强范围
+
+只读核对style.css三项约束：grid的唯一行使用minmax(0,1fr)，sidebar和其flex子document-list的min-height为0；列表已有overflow:auto得以收缩独立滚动。未删除列表项、格式功能或焦点行为，未改窗口最小尺寸／session schema。实际测试未用preventScroll掩盖普通focus引发的外层滚动。
+
+本 reviewer最终**独跑** `./node_modules/.bin/playwright test --config tests/integration-shell/playwright.config.ts --output /private/tmp/fast-file-review-cleanup-shell-isolated`：**22/22通过，18.5s**。两浏览器的1512×855与800×560场景均通过：20条长同名混合文件，底部按钮普通focus／scrollIntoView、MD两栏滚动、PDF链接focus及连续阅读、返回列表首项后，toolbar.top=0、sidebar/shell高度=viewport，八个外层scrollTop均0，列表与实际阅读器内层分别可滚动。既有位置／pin／restart、outline键盘／collapse、context menu／modal focus、最小窗overlay、parent CSP／链接／失败重载、reselect、exit失败重试也通过。
+
+首轮把MD和shell fixture并行启动，共享node_modules/.vite依赖缓存，结果为18通过／4失败；四份trace均有`504 Outdated Optimize Dep`，分别是带旧hash `v=9d975bbc` 的markdown-it／markdown-it-task-lists或parse5 Worker请求。没有把这些失败当成CSS／格式缺陷，也没有删断言；停止其他fixture后完整独跑得到上述22/22。原trace保留`/private/tmp/fast-file-review-cleanup-shell`，最终输出在`...-shell-isolated`，JSON reporter为`/tmp/fast-file-m6-browser.json`。后续临时oracle另用/tmp cache避免再次互相覆盖。
+
+其他已实际执行的本轮证据：四范围unit合计144/144、transport4/4、全局typecheck退出0；MD定向22、HTML28、PDF16浏览器均通过；独立HTML／diagram sanitize成功与抛错共2项、真实同ID／不同ID双PDF实例隔离共4项通过。具体检查及版本已分别追加review-m2、m4、m5。本节不把M3完整浏览器套件、全仓unit或root自己的lint结果重述为本reviewer执行。
+
+最终CSS及fixture版本：
+
+```text
+fa42d315b9bdfae69e498944c303634856e9259381d012c81e8bce2d6696d29e  src/style.css
+737bbfbc5fe7a4a4909cba76f62da6de1ada5986eaa7230b769857581d553828  tests/integration-shell/fixture.ts
+6aa8d2465e4b1e2e0481e006a06fe8d646454f1788e364ba942ada3afb42cdd9  tests/integration-shell/shell.spec.ts
+```
+
+**本轮范围内没有遗留的可行动发现，源码只读复查冻结。** 只更新各review报告及/tmp独立证据，未修改产品／工程测试／依赖，未启动GUI/native或共享构建。MD早断开引用、共享sanitizer诊断清理、PDF超时本实例资源释放及壳层布局的具体回归通过，不能替代root的新production构建／WKWebView／同PID coalition RSS采样。此前1,118,339,072→1,126,760,448→1,131,610,112B为协调方实际RSS观察，本reviewer没有改用footprint、证明其GC/OS归因或宣称内存预算达标；F01–F05保持此前分别关闭的范围。

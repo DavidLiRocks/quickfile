@@ -1,6 +1,6 @@
 # M7 测量与发布审计工具独立审查
 
-日期：2026-11-30（Asia/Shanghai）。最新结论：**M7-T01/T02 已独立复查关闭；原最小复现及新增回归通过，工具自测 25/25。正式产品计时、RSS、DMG、安装与 features 验收仍 pending。** 下文保留首次问题及冻结快照，修复复查见文末。本报告没有实测产品性能值，也不把工具自测通过或尚未执行的指标写成产品 AC 通过/失败。
+日期：2026-11-30（Asia/Shanghai）。最新结论：**M7-T01/T02/T03 均已独立复查关闭，工具检查证据见各复查段。正式产品计时、RSS、DMG、安装与 features 验收仍 pending。** 下文保留首次问题及冻结快照。本报告没有实测产品性能值，也不把工具自测通过或尚未执行的指标写成产品 AC 通过/失败。
 
 只读审查当前 `tests/acceptance/performance/**` 与 `tests/acceptance/audit-release.mjs`，参考 spec architecture §5、AC-35/36/49、实施设计 09 的测量口径；必要时只读产品 readiness 调用点。仅新增本报告，没有修改 M7 文件、产品源码、配置或依赖，没有启动 GUI、AX observer、coalition helper、WDIO/native driver、浏览器或共享 build。验证只运行 Node 工具自测、语法检查、纯数据汇总和系统临时目录中的合成静态文件。
 
@@ -131,3 +131,59 @@ a004fed7c77571d04e5e8562aa89ac84ea30d9f0996101818b66fb69b0a7f3a2  tests/acceptan
 ```
 
 关闭范围仅是两项工具正确性问题。生产 20 次计时/P95、真实 coalition 归属、稳定/动作窗口峰值、最终 DMG/manifest/features 与安装证据没有在本轮执行，仍 pending；也未将其余并行新增工具视为已经完成独立审查。
+
+## M7-T03 原生验收证据完整性修复复查（2026-11-30）
+
+**结论：T03 可关闭，范围限于工具 guard 与当轮证据验收。** 本轮只读审查 `wdio.conf.mjs`、`run-native.mjs`、`native-evidence.mjs`，必要时核对 settings 的 exe hash 来源及各 spec 的计划用例编号。只更新本报告；没有修改 M7 测试源码、启动 GUI/浏览器/driver/Swift AX/build，也没有监听或连接 root 使用的 4457。
+
+### 原错误与实际修复
+
+- 原日志 `test-results/acceptance/native-md-initial-guard-error.log` 同时记录 `wdio.conf.mjs:23` 的 before-hook “Real product entry required” 异常和 **7 passing**；不能将这个日志的 passing 数升格为有效原生环境通过。
+- guard 原路径可纯 Node 重现：`new URL('tauri://localhost').pathname === ''`；旧 `/\/(?:index\.html)?$/` 对空串为 false，修复后的 `pathname || '/'` 为 true。`wdio.conf.mjs:17–26` 在完成 foreground/visible/focused 前置条件、native/preflight/入口检查后才写 witness，并记录本轮 runId 与 exe hash。
+- `run-native.mjs:21–39` 在每次调用生成新 UUID，写 environment，再通过子进程环境传给 WDIO；当且仅当子进程退出 0 **且** `validateNativeEvidence()` 接受，才写 phase-pass。异常路径 `:41–42` 令父进程 exitCode=1。settings 的 expected exe hash 来自实际所配置可执行文件字节，witness 和每条 case 都必须匹配该 hash。
+- `native-evidence.mjs:10–30` 要求当前 runId 的 native=true/preflight=false/visible/focused witness、相同 exe、tauri://localhost 的精确产品根路径；之后严格核对当轮/当 phase 的全部计划编号，拒绝缺失、重复、额外或失败 case。这里没有依赖 WDIO 的 passing 数。
+- `wdio.conf.mjs:30–40` 为 case JSON 和失败截图均加 phase 前缀。session-create 和 session-restore 的 N11 同标题不再覆盖。
+
+### 无 GUI 的独立复现
+
+1. **36 项合成路径检查通过。** 使用 `node --experimental-vm-modules --input-type=module` 临时 inline harness，直接读取/执行未改动的 WDIO config 模块；仅在 VM linker 注入合成 nativeSettings/browser，真实文件写入系统临时目录。没有导入 WDIO service 或创建浏览器。覆盖三种合法根 URL（无斜杠、`/`、`/index.html`）走完 before 并写正确 UUID/exe witness；native=false、preflight=true、预检路径的 before 均拒绝且不写 witness。
+2. 同一 harness 调用实际 `validateNativeEvidence()`：八种 phase 的完整计划分别接受；**17 项负例**全部拒绝，包括缺 witness、旧 UUID、witness 错 exe、非原生/预检/隐藏/失焦、HTTP/错 host/错入口、缺 case/旧 case/错 phase/错 case exe/失败 case/重复编号/错误编号。旧 UUID 的遗留 case 不影响完整当前记录。两个 session phase 共用结果目录、同一个 N11 标题，各自验证通过且两个加前缀 JSON 都存在。36 是这些工具路径的检查数，**不是 36 个产品或原生用例**。
+3. **5 项父运行器合成检查通过。** 直接在 VM 中执行未修改的 `run-native.mjs`，仅替换 spawn、net probe、nativeSettings；调用实际 evidence validator。没有真实子进程或 socket。实际 UUID 仍由原 crypto.randomUUID 生成，五次不同；environment 和传给子进程的 UUID 均核对一致。
+
+| 模拟子进程/证据 | 父运行器结果 | phase-pass 文件 |
+| --- | --- | --- |
+| WDIO=0，缺 witness | exitCode=1 | 不写 |
+| WDIO=0，旧 UUID witness | exitCode=1 | 不写 |
+| WDIO=0，只有 6/7 个 md case | exitCode=1 | 不写 |
+| WDIO=0，当前有效 witness + 7/7 | exitCode=0 | 写当前 UUID、cases=7，fullAcVerdict 仍 pending |
+| WDIO=1，即使文件齐全 | exitCode=1 | 不写 |
+
+原错误 guard 的最小命令（无任何 UI）：
+
+```sh
+node --input-type=module - <<'NODE'
+import assert from 'node:assert/strict';
+const pathname = new URL('tauri://localhost').pathname;
+assert.equal(pathname, '');
+assert.equal(/\/(?:index\.html)?$/.test(pathname), false);
+assert.equal(/\/(?:index\.html)?$/.test(pathname || '/'), true);
+NODE
+node --check tests/acceptance/wdio.conf.mjs
+node --check tests/acceptance/run-native.mjs
+node --check tests/acceptance/native-evidence.mjs
+```
+
+三项语法检查退出 0。临时完整 hook/validator 输入为 `/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-t03-review-T5jCxz`；父运行器五项输入/输出为 `/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-t03-parent-review-Ke2L2z`。它们均为明确标记的合成工具数据，未写入真实 acceptance 结果目录。inline harness 未保存为仓库脚本。初版临时父 harness 的跨 VM realm Array 原型比较曾误报，改为 Array.from 后五项通过；未修改被审实现。
+
+### 冻结快照与关闭边界
+
+开始读取与全部检查结束后的 SHA-256 一致：
+
+```text
+e71e4da049b9086c366b3909c98670389a31a923c0a0bcc39fe35a07d07ab231  tests/acceptance/wdio.conf.mjs
+a4369ee1e6652575113b4164eb365debb2e431680a2615c6daa27ac98cb7e31e  tests/acceptance/run-native.mjs
+1e81f9f5f337a8183aa6d47be80664401a5bb7d2fa037ef52893580d3baefee7  tests/acceptance/native-evidence.mjs
+b2838d13c2b463436f113ad63ad5021046d140d5ef8ada8815a42c9795db042b  test-results/acceptance/native-md-initial-guard-error.log
+```
+
+本 reviewer 没有实际运行 WDIO 或独立重跑 md；root 正在执行的真实重跑结果由其当轮 environment/webview/case/phase 证据另行判定。本段关闭的是“空 pathname 误拒绝、hook 错误后仍仅按 WDIO exit0 误报、session case 覆盖”这一工具完整性问题，不重认旧日志为有效原生通过，也不关闭任何尚待产品子场景或正式 release 性能/安装验收。
