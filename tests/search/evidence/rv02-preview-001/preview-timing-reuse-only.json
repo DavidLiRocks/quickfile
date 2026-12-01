@@ -1,0 +1,5383 @@
+{
+  "recordedAt": "2026-12-01T05:07:27.157Z",
+  "fixtureBase": "tests/acceptance-02/.tmp/fixtures-html-v2-20261201",
+  "scope": "diagnostic only: headless Chromium/Playwright WebKit, built fixture and actual EditorHost/TextPreviewHost, warm per language, full-document transactions, 200ms debounce included; no final installed WK/P95/RSS verdict",
+  "rows": [
+    {
+      "engine": "chromium",
+      "extension": "md",
+      "kind": "markdown",
+      "language": null,
+      "inputBytes": 102400,
+      "inputSha256": "6388cf1b1a78522e6d691c1d0a6fe39b2a0283fe2238b9a03ed6bcce34ac01eb",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 247.79999999701977,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 1,
+                "requestId": "fef88d77-2e93-4c4a-8d5e-6656b1424d54"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 1,
+                "requestId": "fef88d77-2e93-4c4a-8d5e-6656b1424d54"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 246.40000000596046,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 2,
+                "requestId": "a2565b31-8d84-48ab-a568-100474b99993"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 2,
+                "requestId": "a2565b31-8d84-48ab-a568-100474b99993"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 247.20000000298023,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 3,
+                "requestId": "2a800b44-d9f2-4a98-861b-d57955b841f3"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 3,
+                "requestId": "2a800b44-d9f2-4a98-861b-d57955b841f3"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 248.90000000596046,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 4,
+                "requestId": "232ac8a4-8409-4239-ad64-0f9412c3ed4d"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 4,
+                "requestId": "232ac8a4-8409-4239-ad64-0f9412c3ed4d"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 247.30000001192093,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 5,
+                "requestId": "26a45d96-86bd-4cb8-874c-c0de604eb4e7"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 5,
+                "requestId": "26a45d96-86bd-4cb8-874c-c0de604eb4e7"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 247.5,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 6,
+                "requestId": "62fd0215-5df7-4932-9ad5-2901d9b04126"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 6,
+                "requestId": "62fd0215-5df7-4932-9ad5-2901d9b04126"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 247.19999998807907,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 7,
+                "requestId": "d44f02a5-2b4e-401e-8a3d-8c1bf3896123"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 7,
+                "requestId": "d44f02a5-2b4e-401e-8a3d-8c1bf3896123"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 247.59999999403954,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 8,
+                "requestId": "06685d8f-8674-47f2-a50f-508308d707bc"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 8,
+                "requestId": "06685d8f-8674-47f2-a50f-508308d707bc"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 245.79999999701977,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 9,
+                "requestId": "42faa25c-794f-4d23-9779-9d9c9c59a6a6"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 9,
+                "requestId": "42faa25c-794f-4d23-9779-9d9c9c59a6a6"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 244.8999999910593,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 10,
+                "requestId": "c392e290-9f0d-4c30-8353-e466c4ff9c4f"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 10,
+                "requestId": "c392e290-9f0d-4c30-8353-e466c4ff9c4f"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 246.3999999910593,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 11,
+                "requestId": "84a6b7d2-2c91-4258-9648-aa2cac235e63"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 11,
+                "requestId": "84a6b7d2-2c91-4258-9648-aa2cac235e63"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 247.40000000596046,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 12,
+                "requestId": "a683bfa3-e21c-4f1c-a04d-eea8938e59dd"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 12,
+                "requestId": "a683bfa3-e21c-4f1c-a04d-eea8938e59dd"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 247.29999999701977,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 13,
+                "requestId": "c7d0356f-7c8f-4922-b59f-27cfc4023606"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 13,
+                "requestId": "c7d0356f-7c8f-4922-b59f-27cfc4023606"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 247.70000000298023,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 14,
+                "requestId": "33d0d0e7-73d9-4a6c-8aba-4865b64317f8"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 14,
+                "requestId": "33d0d0e7-73d9-4a6c-8aba-4865b64317f8"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 247.20000000298023,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 15,
+                "requestId": "e743a1be-033b-400a-9283-ca25d81ba633"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 15,
+                "requestId": "e743a1be-033b-400a-9283-ca25d81ba633"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 247.30000001192093,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 16,
+                "requestId": "137452dd-dade-46c5-84f4-8c706c7caad0"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 16,
+                "requestId": "137452dd-dade-46c5-84f4-8c706c7caad0"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 247.3999999910593,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 17,
+                "requestId": "a491f257-3054-4f06-b911-6c3af3638d20"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 17,
+                "requestId": "a491f257-3054-4f06-b911-6c3af3638d20"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 247.09999999403954,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 18,
+                "requestId": "b216c2a9-fe2a-41f5-9169-7fd943ad8bf1"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 18,
+                "requestId": "b216c2a9-fe2a-41f5-9169-7fd943ad8bf1"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 247.5,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 19,
+                "requestId": "7576eb27-3126-4134-bfe5-edb7e9f7ada4"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 19,
+                "requestId": "7576eb27-3126-4134-bfe5-edb7e9f7ada4"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 247.1000000089407,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 20,
+                "requestId": "97cc0010-718d-471b-bd95-2a5c233e23aa"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 20,
+                "requestId": "97cc0010-718d-471b-bd95-2a5c233e23aa"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        }
+      ],
+      "p95": 247.79999999701977,
+      "max": 248.90000000596046,
+      "targetMs": 500,
+      "withinDiagnosticTarget": true
+    },
+    {
+      "engine": "chromium",
+      "extension": "html",
+      "kind": "html",
+      "language": null,
+      "inputBytes": 102400,
+      "inputSha256": "201c5c1b7d62697e008660b6bae20774a360777796949d2bb43b77ada937f2ac",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 241.6000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 241.20000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 259.79999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 267.5,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 265.70000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 266.5,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 266.70000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 267.29999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 266.59999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 266.70000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 266.69999998807907,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 265.29999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 268,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 267.29999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 267.20000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 267,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 267.40000000596046,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 267.1000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 261.8999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 267.6000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 267.6000000089407,
+      "max": 268,
+      "targetMs": 500,
+      "withinDiagnosticTarget": true
+    },
+    {
+      "engine": "chromium",
+      "extension": "txt",
+      "kind": "text",
+      "language": null,
+      "inputBytes": 102400,
+      "inputSha256": "ada6a570a78714adaab74bfea0e096b1acca40f4b31c0f04d87101f3803cd35f",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 212.5,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 214.5,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 211.40000000596046,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 214.09999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 211.8999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 213.5,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 212.59999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 212.8999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 212.79999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 213.6000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 213.5,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 210.79999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 213.79999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 212.6000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 213.09999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 211.90000000596046,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 212.3999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 208.20000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 212.70000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 210.70000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 214.09999999403954,
+      "max": 214.5,
+      "targetMs": 500,
+      "withinDiagnosticTarget": true
+    },
+    {
+      "engine": "chromium",
+      "extension": "json",
+      "kind": "code",
+      "language": "json",
+      "inputBytes": 102400,
+      "inputSha256": "6bf58f6d44c20e94d2c68007199dffe90490379105642bbcb0b215132b8e9a3c",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 219,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 217.6000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 218.79999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 217.6000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 216.79999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 216.3999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 217.5,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 218.40000000596046,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 215.70000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 217.09999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 218,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 215.3999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 218.8999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 216.59999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 210.6000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 218,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 218.5,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 218.40000000596046,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 218.5,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 214.8999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 218.8999999910593,
+      "max": 219,
+      "targetMs": 500,
+      "withinDiagnosticTarget": true
+    },
+    {
+      "engine": "chromium",
+      "extension": "xml",
+      "kind": "code",
+      "language": "xml",
+      "inputBytes": 102400,
+      "inputSha256": "de0fb1082b27b004b354e875fcb91003e543e1d6a0ae3818d4b63bf729a8acec",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 213.1000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 209.09999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 215.90000000596046,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 217.8999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 217.20000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 217.19999998807907,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 219.20000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 219.29999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 217.5,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 217.59999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 218,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 217.6000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 214.8999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 217.69999998807907,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 216.29999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 218.8999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 217.70000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 217.70000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 217.29999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 208.79999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 219.20000000298023,
+      "max": 219.29999999701977,
+      "targetMs": 500,
+      "withinDiagnosticTarget": true
+    },
+    {
+      "engine": "chromium",
+      "extension": "js",
+      "kind": "code",
+      "language": "javascript",
+      "inputBytes": 102400,
+      "inputSha256": "18ada74da1eb2594fd17526fd8be811879e338673443753a3ba0717c1de1b1a9",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 566.1000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 565.7999999970198,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 559.3999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 555.9000000059605,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 551.7000000029802,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 582.9000000059605,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 580.5,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 569.5999999940395,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 571.5999999940395,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 566.8000000119209,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 567.0999999940395,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 561.7000000029802,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 538.3999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 536.8999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 539.8999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 566.5,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 559.7000000029802,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 533.7999999970198,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 561.4000000059605,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 554.8000000119209,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 580.5,
+      "max": 582.9000000059605,
+      "targetMs": 500,
+      "withinDiagnosticTarget": false
+    },
+    {
+      "engine": "chromium",
+      "extension": "jsx",
+      "kind": "code",
+      "language": "jsx",
+      "inputBytes": 102400,
+      "inputSha256": "c1b5f8d935605491cc481c07f4978fc190cca3a05f300838e692928778fd0805",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 546.4000000059605,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 563.2999999970198,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 561.4000000059605,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 566,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 562.3000000119209,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 565.9000000059605,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 564.2000000029802,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 562.2000000029802,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 563.2999999970198,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 561.5999999940395,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 562.3000000119209,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 562.2999999970198,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 548.7000000029802,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 565.2000000029802,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 559.5,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 562.5999999940395,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 562.1999999880791,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 562.9000000059605,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 565.4000000059605,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 565.4000000059605,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 565.9000000059605,
+      "max": 566,
+      "targetMs": 500,
+      "withinDiagnosticTarget": false
+    },
+    {
+      "engine": "chromium",
+      "extension": "ts",
+      "kind": "code",
+      "language": "typescript",
+      "inputBytes": 102400,
+      "inputSha256": "77bda339e31ffa7300dca843d1f94e0e0eda4de32eb1c23affffeb3070d4b633",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 225.09999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 229.70000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 225.70000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 223.79999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 222.90000000596046,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 222.20000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 223.8999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 223.5,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 224.8999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 225.70000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 225.70000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 222.40000000596046,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 224.5,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 223,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 224.90000000596046,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 224.29999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 224.20000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 225,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 222.09999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 225.70000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 225.70000000298023,
+      "max": 229.70000000298023,
+      "targetMs": 500,
+      "withinDiagnosticTarget": true
+    },
+    {
+      "engine": "chromium",
+      "extension": "tsx",
+      "kind": "code",
+      "language": "tsx",
+      "inputBytes": 102400,
+      "inputSha256": "a17b1559a32c6513a9d8b814f65c1f6dcc854b7067fd48d01ac849606f01da59",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 225.09999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 223.20000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 225.5,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 223.29999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 225.79999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 225.40000000596046,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 226.40000000596046,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 225.3999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 226.19999998807907,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 221.90000000596046,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 226.40000000596046,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 224.6000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 224.6000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 223,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 223.09999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 222.90000000596046,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 225.5,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 225.3999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 224.5,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 221.70000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 226.40000000596046,
+      "max": 226.40000000596046,
+      "targetMs": 500,
+      "withinDiagnosticTarget": true
+    },
+    {
+      "engine": "chromium",
+      "extension": "css",
+      "kind": "code",
+      "language": "css",
+      "inputBytes": 102400,
+      "inputSha256": "5289841213052b6db4a3aba19fbc77b6c04d3ab2f5964c829c6ae88484f4e3c6",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 224,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 226.29999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 223.29999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 221.1000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 222.59999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 226,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 222.59999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 223.40000000596046,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 222.19999998807907,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 221.29999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 222.40000000596046,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 223.09999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 223.1000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 221.59999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 222.5,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 218.3999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 219.79999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 222.20000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 221.80000001192093,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 221.69999998807907,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 226,
+      "max": 226.29999999701977,
+      "targetMs": 500,
+      "withinDiagnosticTarget": true
+    },
+    {
+      "engine": "chromium",
+      "extension": "py",
+      "kind": "code",
+      "language": "python",
+      "inputBytes": 102400,
+      "inputSha256": "d80ff99d149938da4b4d5c74d43b981e495b507b8b6c7ba612dcf012c4305024",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 301.09999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 313.20000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 304.40000000596046,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 302.70000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 294.09999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 293.3999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 316.80000001192093,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 293.70000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 301.09999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 300.3999999910593,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 298.6000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 304.59999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 296.59999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 310.5,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 298,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 300.6000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 301.20000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 311.6000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 303.09999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 291.6000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 313.20000000298023,
+      "max": 316.80000001192093,
+      "targetMs": 500,
+      "withinDiagnosticTarget": true
+    },
+    {
+      "engine": "chromium",
+      "extension": "go",
+      "kind": "code",
+      "language": "go",
+      "inputBytes": 102400,
+      "inputSha256": "3063cf3201084f29c6d021e1ee31a02a6f84706ec3255ad5d78f590de898a4f3",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 219.09999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 219.40000000596046,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 218.79999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 218.79999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 218.29999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 217.20000000298023,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 219.69999998807907,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 218.29999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 221.29999999701977,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 220.09999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 219.59999999403954,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 219.30000001192093,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 219.6000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 220.1000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 218.90000000596046,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 218.6000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 210.5,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 219,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 219.40000000596046,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 218.6000000089407,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 220.1000000089407,
+      "max": 221.29999999701977,
+      "targetMs": 500,
+      "withinDiagnosticTarget": true
+    },
+    {
+      "engine": "webkit",
+      "extension": "md",
+      "kind": "markdown",
+      "language": null,
+      "inputBytes": 102400,
+      "inputSha256": "6388cf1b1a78522e6d691c1d0a6fe39b2a0283fe2238b9a03ed6bcce34ac01eb",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 278,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 1,
+                "requestId": "01d8ff85-f62c-4cef-87e4-1214fdba6610"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 1,
+                "requestId": "01d8ff85-f62c-4cef-87e4-1214fdba6610"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 275,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 2,
+                "requestId": "e7518859-53a2-4a67-b120-b541b2d5a7a2"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 2,
+                "requestId": "e7518859-53a2-4a67-b120-b541b2d5a7a2"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 251,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 3,
+                "requestId": "f38efd12-8b9c-4530-8b80-9c9e318ac002"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 3,
+                "requestId": "f38efd12-8b9c-4530-8b80-9c9e318ac002"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 276,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 4,
+                "requestId": "a8b249aa-59f7-4646-8e0a-678595b2847b"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 4,
+                "requestId": "a8b249aa-59f7-4646-8e0a-678595b2847b"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 276,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 5,
+                "requestId": "0596ca64-17e7-403d-8455-9470cb03d383"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 5,
+                "requestId": "0596ca64-17e7-403d-8455-9470cb03d383"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 275,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 6,
+                "requestId": "0cb136f2-3ee7-4f1a-a6c4-e97fbbb7f542"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 6,
+                "requestId": "0cb136f2-3ee7-4f1a-a6c4-e97fbbb7f542"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 275,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 7,
+                "requestId": "8d1e519c-a629-4465-901f-bfc880c0ef54"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 7,
+                "requestId": "8d1e519c-a629-4465-901f-bfc880c0ef54"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 267,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 8,
+                "requestId": "1fa61192-bdf8-40b8-a820-b6db87a133ba"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 8,
+                "requestId": "1fa61192-bdf8-40b8-a820-b6db87a133ba"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 276,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 9,
+                "requestId": "c1afbbff-85db-4f56-b451-4ecb0846c988"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 9,
+                "requestId": "c1afbbff-85db-4f56-b451-4ecb0846c988"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 275,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 10,
+                "requestId": "8b2fe565-a0da-4617-8bc3-48dfd4387d1b"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 10,
+                "requestId": "8b2fe565-a0da-4617-8bc3-48dfd4387d1b"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 274,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 11,
+                "requestId": "48a34073-6063-4e46-96ef-e879971a80f0"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 11,
+                "requestId": "48a34073-6063-4e46-96ef-e879971a80f0"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 276,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 12,
+                "requestId": "175c1b65-60c2-447b-8f35-234d37befbd0"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 12,
+                "requestId": "175c1b65-60c2-447b-8f35-234d37befbd0"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 268,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 13,
+                "requestId": "cc0fcf8a-bae8-4fdb-a8b3-2ac4ac102700"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 13,
+                "requestId": "cc0fcf8a-bae8-4fdb-a8b3-2ac4ac102700"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 275,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 14,
+                "requestId": "c0ac9423-98bb-401a-83b4-26a7e840cc58"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 14,
+                "requestId": "c0ac9423-98bb-401a-83b4-26a7e840cc58"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 276,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 15,
+                "requestId": "75882a48-d614-472d-af97-2b6644aaaf87"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 15,
+                "requestId": "75882a48-d614-472d-af97-2b6644aaaf87"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 276,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 16,
+                "requestId": "a1bdaee5-3b8f-43e6-a534-6dfa8c997323"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 16,
+                "requestId": "a1bdaee5-3b8f-43e6-a534-6dfa8c997323"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 275,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 17,
+                "requestId": "b8a4792c-36f0-40ad-abf5-156489d70313"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 17,
+                "requestId": "b8a4792c-36f0-40ad-abf5-156489d70313"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 276,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 18,
+                "requestId": "7b36e8fc-fc0e-4196-aba1-2f6908509b01"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 18,
+                "requestId": "7b36e8fc-fc0e-4196-aba1-2f6908509b01"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 276,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 19,
+                "requestId": "5ba83b43-1b30-4c8b-aff7-93532327f2af"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 19,
+                "requestId": "5ba83b43-1b30-4c8b-aff7-93532327f2af"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 274,
+          "sameEditor": true,
+          "diagnostics": [
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 20,
+                "requestId": "98ba0651-0d2a-4a58-b3e4-ad50b30b004e"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RENDER_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.render_failed",
+                  "retryable": false,
+                  "operationId": "text-resource",
+                  "detail": {
+                    "resourceLabel": "../resources/picture.svg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "renderer",
+              "stamp": {
+                "documentId": "draft",
+                "rendererGeneration": 2,
+                "bufferRevision": 20,
+                "requestId": "98ba0651-0d2a-4a58-b3e4-ad50b30b004e"
+              },
+              "event": {
+                "type": "diagnostic",
+                "error": {
+                  "code": "RESOURCE_FAILED",
+                  "scope": "resource",
+                  "messageKey": "error.resource_failed",
+                  "retryable": true,
+                  "operationId": "markdown:2"
+                }
+              }
+            }
+          ],
+          "longtasks": []
+        }
+      ],
+      "p95": 276,
+      "max": 278,
+      "targetMs": 500,
+      "withinDiagnosticTarget": true
+    },
+    {
+      "engine": "webkit",
+      "extension": "html",
+      "kind": "html",
+      "language": null,
+      "inputBytes": 102400,
+      "inputSha256": "201c5c1b7d62697e008660b6bae20774a360777796949d2bb43b77ada937f2ac",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 267,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 267,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 264,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 263,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 267,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 269,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 270,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 267,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 270,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 265,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 267,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 264,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 261,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 263,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 264,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 268,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 264,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 264,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 262,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 244,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 270,
+      "max": 270,
+      "targetMs": 500,
+      "withinDiagnosticTarget": true
+    },
+    {
+      "engine": "webkit",
+      "extension": "txt",
+      "kind": "text",
+      "language": null,
+      "inputBytes": 102400,
+      "inputSha256": "ada6a570a78714adaab74bfea0e096b1acca40f4b31c0f04d87101f3803cd35f",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 212,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 214,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 211,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 214,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 215,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 209,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 208,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 214,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 214,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 215,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 215,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 213,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 214,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 212,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 214,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 214,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 214,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 214,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 214,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 215,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 215,
+      "max": 215,
+      "targetMs": 500,
+      "withinDiagnosticTarget": true
+    },
+    {
+      "engine": "webkit",
+      "extension": "json",
+      "kind": "code",
+      "language": "json",
+      "inputBytes": 102400,
+      "inputSha256": "6bf58f6d44c20e94d2c68007199dffe90490379105642bbcb0b215132b8e9a3c",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 219,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 220,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 220,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 219,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 218,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 220,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 219,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 218,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 219,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 221,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 219,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 218,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 225,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 219,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 220,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 218,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 220,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 219,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 212,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 217,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 221,
+      "max": 225,
+      "targetMs": 500,
+      "withinDiagnosticTarget": true
+    },
+    {
+      "engine": "webkit",
+      "extension": "xml",
+      "kind": "code",
+      "language": "xml",
+      "inputBytes": 102400,
+      "inputSha256": "de0fb1082b27b004b354e875fcb91003e543e1d6a0ae3818d4b63bf729a8acec",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 222,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 221,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 209,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 219,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 219,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 219,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 219,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 218,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 221,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 211,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 217,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 220,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 223,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 221,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 221,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 220,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 217,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 218,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 220,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 219,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 222,
+      "max": 223,
+      "targetMs": 500,
+      "withinDiagnosticTarget": true
+    },
+    {
+      "engine": "webkit",
+      "extension": "js",
+      "kind": "code",
+      "language": "javascript",
+      "inputBytes": 102400,
+      "inputSha256": "18ada74da1eb2594fd17526fd8be811879e338673443753a3ba0717c1de1b1a9",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 523,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 522,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 522,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 519,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 519,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 520,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 522,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 520,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 520,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 524,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 527,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 527,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 526,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 528,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 507,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 528,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 523,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 525,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 519,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 526,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 528,
+      "max": 528,
+      "targetMs": 500,
+      "withinDiagnosticTarget": false
+    },
+    {
+      "engine": "webkit",
+      "extension": "jsx",
+      "kind": "code",
+      "language": "jsx",
+      "inputBytes": 102400,
+      "inputSha256": "c1b5f8d935605491cc481c07f4978fc190cca3a05f300838e692928778fd0805",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 520,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 523,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 501,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 521,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 531,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 507,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 524,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 523,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 525,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 522,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 525,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 522,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 522,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 528,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 520,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 512,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 522,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 525,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 523,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 519,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 528,
+      "max": 531,
+      "targetMs": 500,
+      "withinDiagnosticTarget": false
+    },
+    {
+      "engine": "webkit",
+      "extension": "ts",
+      "kind": "code",
+      "language": "typescript",
+      "inputBytes": 102400,
+      "inputSha256": "77bda339e31ffa7300dca843d1f94e0e0eda4de32eb1c23affffeb3070d4b633",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 231,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 229,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 232,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 229,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 227,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 229,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 231,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 230,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 230,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 230,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 230,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 229,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 234,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 231,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 229,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 227,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 232,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 230,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 229,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 231,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 232,
+      "max": 234,
+      "targetMs": 500,
+      "withinDiagnosticTarget": true
+    },
+    {
+      "engine": "webkit",
+      "extension": "tsx",
+      "kind": "code",
+      "language": "tsx",
+      "inputBytes": 102400,
+      "inputSha256": "a17b1559a32c6513a9d8b814f65c1f6dcc854b7067fd48d01ac849606f01da59",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 229,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 215,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 212,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 213,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 214,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 213,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 215,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 211,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 212,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 212,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 230,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 229,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 214,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 210,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 212,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 211,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 212,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 212,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 212,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 212,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 229,
+      "max": 230,
+      "targetMs": 500,
+      "withinDiagnosticTarget": true
+    },
+    {
+      "engine": "webkit",
+      "extension": "css",
+      "kind": "code",
+      "language": "css",
+      "inputBytes": 102400,
+      "inputSha256": "5289841213052b6db4a3aba19fbc77b6c04d3ab2f5964c829c6ae88484f4e3c6",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 212,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 211,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 211,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 211,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 211,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 210,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 212,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 210,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 211,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 211,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 213,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 210,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 213,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 210,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 211,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 211,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 211,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 214,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 224,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 223,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 223,
+      "max": 224,
+      "targetMs": 500,
+      "withinDiagnosticTarget": true
+    },
+    {
+      "engine": "webkit",
+      "extension": "py",
+      "kind": "code",
+      "language": "python",
+      "inputBytes": 102400,
+      "inputSha256": "d80ff99d149938da4b4d5c74d43b981e495b507b8b6c7ba612dcf012c4305024",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 320,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 301,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 289,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 303,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 304,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 288,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 289,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 319,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 336,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 333,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 332,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 332,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 335,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 333,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 330,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 336,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 339,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 334,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 310,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 291,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 336,
+      "max": 339,
+      "targetMs": 500,
+      "withinDiagnosticTarget": true
+    },
+    {
+      "engine": "webkit",
+      "extension": "go",
+      "kind": "code",
+      "language": "go",
+      "inputBytes": 102400,
+      "inputSha256": "3063cf3201084f29c6d021e1ee31a02a6f84706ec3255ad5d78f590de898a4f3",
+      "samples": [
+        {
+          "revision": 1,
+          "ms": 212,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 2,
+          "ms": 221,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 3,
+          "ms": 223,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 4,
+          "ms": 225,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 5,
+          "ms": 223,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 6,
+          "ms": 224,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 7,
+          "ms": 225,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 8,
+          "ms": 224,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 9,
+          "ms": 224,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 10,
+          "ms": 216,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 11,
+          "ms": 222,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 12,
+          "ms": 211,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 13,
+          "ms": 221,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 14,
+          "ms": 226,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 15,
+          "ms": 223,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 16,
+          "ms": 227,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 17,
+          "ms": 225,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 18,
+          "ms": 222,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 19,
+          "ms": 225,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        },
+        {
+          "revision": 20,
+          "ms": 224,
+          "sameEditor": true,
+          "diagnostics": [],
+          "longtasks": []
+        }
+      ],
+      "p95": 226,
+      "max": 227,
+      "targetMs": 500,
+      "withinDiagnosticTarget": true
+    }
+  ]
+}

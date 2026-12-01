@@ -1,0 +1,149 @@
+{
+  "cancelled": {
+    "workers": [
+      {
+        "id": 1,
+        "terminated": 1,
+        "requests": [
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 0,
+            "requestId": "14bdf101-de2f-420d-b0c4-cbc104ffa87a"
+          },
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 1,
+            "requestId": "9d5fabc6-aec4-4585-8f0a-0e9a7092cf3e"
+          }
+        ],
+        "replies": 1
+      }
+    ],
+    "live": 0,
+    "commits": [
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 0,
+        "requestId": "14bdf101-de2f-420d-b0c4-cbc104ffa87a"
+      }
+    ],
+    "source": {
+      "text": "{\"cancelled\":true}",
+      "revision": 1
+    },
+    "newCommits": 0
+  },
+  "recovered": {
+    "workers": [
+      {
+        "id": 1,
+        "terminated": 1,
+        "requests": [
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 0,
+            "requestId": "14bdf101-de2f-420d-b0c4-cbc104ffa87a"
+          },
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 1,
+            "requestId": "9d5fabc6-aec4-4585-8f0a-0e9a7092cf3e"
+          }
+        ],
+        "replies": 1
+      },
+      {
+        "id": 2,
+        "terminated": 0,
+        "requests": [
+          {
+            "documentId": "worker-doc-4",
+            "rendererGeneration": 5,
+            "bufferRevision": 0,
+            "requestId": "144069f6-7f90-4b8a-b25e-40c754e6bd66"
+          }
+        ],
+        "replies": 1
+      }
+    ],
+    "live": 1,
+    "commits": [
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 0,
+        "requestId": "14bdf101-de2f-420d-b0c4-cbc104ffa87a"
+      },
+      {
+        "documentId": "worker-doc-4",
+        "rendererGeneration": 5,
+        "bufferRevision": 0,
+        "requestId": "144069f6-7f90-4b8a-b25e-40c754e6bd66"
+      }
+    ],
+    "source": {
+      "text": "{\"current\":true}",
+      "revision": 0
+    }
+  },
+  "disposed": {
+    "workers": [
+      {
+        "id": 1,
+        "terminated": 1,
+        "requests": [
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 0,
+            "requestId": "14bdf101-de2f-420d-b0c4-cbc104ffa87a"
+          },
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 1,
+            "requestId": "9d5fabc6-aec4-4585-8f0a-0e9a7092cf3e"
+          }
+        ],
+        "replies": 1
+      },
+      {
+        "id": 2,
+        "terminated": 1,
+        "requests": [
+          {
+            "documentId": "worker-doc-4",
+            "rendererGeneration": 5,
+            "bufferRevision": 0,
+            "requestId": "144069f6-7f90-4b8a-b25e-40c754e6bd66"
+          }
+        ],
+        "replies": 1
+      }
+    ],
+    "live": 0,
+    "commits": [
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 0,
+        "requestId": "14bdf101-de2f-420d-b0c4-cbc104ffa87a"
+      },
+      {
+        "documentId": "worker-doc-4",
+        "rendererGeneration": 5,
+        "bufferRevision": 0,
+        "requestId": "144069f6-7f90-4b8a-b25e-40c754e6bd66"
+      }
+    ],
+    "source": {
+      "text": "{\"current\":true}",
+      "revision": 0
+    }
+  }
+}

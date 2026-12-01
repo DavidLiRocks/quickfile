@@ -1,0 +1,26 @@
+{
+  "capturedAt": "2026-12-01T13:02:10.251681+08:00",
+  "head": "de5feae836ce3b2a6d303663030db85a26c5c1dc",
+  "files": [
+    {
+      "path": "src/app/text-product-renderers.ts",
+      "sha256": "9d6f0d1e7abc088b900939a8d80c7187b742dd656b1eab79d3ee9b1dc82b4db1"
+    },
+    {
+      "path": "src/app/text-preview-host.ts",
+      "sha256": "6206c7b347323fabbb3136adfbb139890678f907652bf2a8cd31bb8d0a84ddf8"
+    },
+    {
+      "path": "src/renderers/contracts.ts",
+      "sha256": "4fde3c237fbd30d868e1d497ae96f5176fb44f9c44916df3b57366b7300b335d"
+    },
+    {
+      "path": "src/renderers/text-preview.ts",
+      "sha256": "062c962adba78406f235272716107ea29457131feb342b2c9ee6fcca528e7dd4"
+    },
+    {
+      "path": "src/formatters/client.ts",
+      "sha256": "288819e5db08b9ce12d26a7da49db26ce7a0964e7f59e6e8383606dc0aa3407f"
+    }
+  ]
+}

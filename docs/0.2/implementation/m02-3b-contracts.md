@@ -42,3 +42,11 @@ root 已于 M3A 检查点 `23bd9be` 后释放相关 adapters/host/contracts 的�
 ## RV02-SEARCH-001：HTML 绘制实现更新
 
 公开 target/panel/host API 无变化。HTML bridge 不再给作者 body/html/head 添加overlay：`HtmlRangeHighlight` 使用 CSS Highlight+独立构造 stylesheet；不可用时仅回传最多200个viewport内有限rect，由父应用 `HtmlParentHighlight` 绘制。SEARCH_RESULT 的 navigate回执新增geometry；geometry更新按search/nav requestId、index及单调sequence校验。保留opaque/token/generation/完整stamp、频率/坐标/数目限额与旧桥协议。generic RangeHighlight继续仅供MD/PDF应用DOM，不再用于HTML。修复前指纹已冻结；后续报告与证据见 m02-3b-search-001-fix.md。需root独立复验后关闭审查项。
+
+## RV02-PREVIEW-001：预览服务寿命（已冻结）
+
+TextPreviewFactory 的原 callable 签名保留，新增可选 claimHost()/dispose()。createTextProductRendererFactory返回值须独占传给一个TextPreviewHost；第二个Host复用同一产品factory明确报TEXT_PREVIEW_FACTORY_ALREADY_OWNED。Host在构造时claim，clear/普通revision/切文档不销毁factory暖worker，最终dispose只释放服务一次。每个Host应各自调用createTextProductRendererFactory，不共享返回值。无hook的旧fixture工厂兼容。
+
+TextLinePreview adapter借入factory独占的formatter，仅取消自身任务signal；完成任务跨revision复用worker，活跃取消/3秒超时保持真实terminate。无参数createTextLinePreview仍自持并释放client。格式化仍200ms防抖、完整stamp，源CAS不变。formatter/client.ts未修改。JS/JSX标准语法改为锁定Prettier内置Acorn+同estree printer，带位置的语法解析拒绝才回退原Babel，其他语言保持原能力。
+
+最终作者24组×20事务480/480实际ready，全部浏览器诊断P95≤500ms；root已独立复验isolated hosts、40项parser及最终160次timing并关闭代码缺陷，不继承最终安装WK/RSS门槛。报告rv02-preview-001.md，完整原始样本/中间失败/最终指纹在tests/search/evidence/rv02-preview-001。生产五文件冻结；最终worker测试1497已释放，无需改产品接线。

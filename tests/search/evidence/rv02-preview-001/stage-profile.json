@@ -1,0 +1,802 @@
+[
+  {
+    "engine": "chromium",
+    "extension": "js",
+    "total": 567.6000000089407,
+    "id": "214d227c-2a52-4c76-aa54-5600cc8066d8",
+    "worker": 1,
+    "sent": 682.7000000029802,
+    "language": "javascript",
+    "workerMs": 357.20000000298023,
+    "received": 1040.2000000029802,
+    "roundTrip": 357.5,
+    "postReply": 2.2000000029802322,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "chromium",
+    "extension": "js",
+    "total": 563.8000000119209,
+    "id": "65e2168d-65bf-4e62-9b27-705e1a63030c",
+    "worker": 1,
+    "sent": 1317.2999999970198,
+    "language": "javascript",
+    "workerMs": 352.69999998807907,
+    "received": 1670.4000000059605,
+    "roundTrip": 353.1000000089407,
+    "postReply": 2.7000000029802322,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "chromium",
+    "extension": "js",
+    "total": 565,
+    "id": "db6304af-7a89-4cd3-8507-55abe54b88dc",
+    "worker": 1,
+    "sent": 1948.2999999970198,
+    "language": "javascript",
+    "workerMs": 355.69999998807907,
+    "received": 2304.2999999970198,
+    "roundTrip": 356,
+    "postReply": 2.1000000089406967,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "chromium",
+    "extension": "js",
+    "total": 565.8000000119209,
+    "id": "7ed29575-9278-4e88-a493-153b57faf003",
+    "worker": 1,
+    "sent": 2582.7999999970198,
+    "language": "javascript",
+    "workerMs": 356.5,
+    "received": 2939.7999999970198,
+    "roundTrip": 357,
+    "postReply": 1.800000011920929,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "chromium",
+    "extension": "js",
+    "total": 561,
+    "id": "e99da49a-f874-479b-88ef-2e35fca17b92",
+    "worker": 1,
+    "sent": 3216,
+    "language": "javascript",
+    "workerMs": 351.79999999701977,
+    "received": 3568.2999999970198,
+    "roundTrip": 352.29999999701977,
+    "postReply": 1.7000000029802322,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "chromium",
+    "extension": "jsx",
+    "total": 565.2999999970198,
+    "id": "6a1668a8-ec7f-4508-a03a-3593611e499c",
+    "worker": 1,
+    "sent": 4249.4000000059605,
+    "language": "jsx",
+    "workerMs": 355.1000000089407,
+    "received": 4605.100000008941,
+    "roundTrip": 355.70000000298023,
+    "postReply": 2.199999988079071,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "chromium",
+    "extension": "jsx",
+    "total": 564,
+    "id": "e8b60d1e-5cd4-47b5-94e9-d713afc2e10b",
+    "worker": 1,
+    "sent": 4882.5,
+    "language": "jsx",
+    "workerMs": 355.29999999701977,
+    "received": 5238.20000000298,
+    "roundTrip": 355.70000000298023,
+    "postReply": 1.4000000059604645,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "chromium",
+    "extension": "jsx",
+    "total": 565.7000000029802,
+    "id": "a338dce1-2d9c-4567-977f-15f346f3cd28",
+    "worker": 1,
+    "sent": 5516.20000000298,
+    "language": "jsx",
+    "workerMs": 355.90000000596046,
+    "received": 5872.5,
+    "roundTrip": 356.29999999701977,
+    "postReply": 2,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "chromium",
+    "extension": "jsx",
+    "total": 563.5999999940395,
+    "id": "68c4c537-fa3d-4af2-bc63-467e055db28c",
+    "worker": 1,
+    "sent": 6147.79999999702,
+    "language": "jsx",
+    "workerMs": 354,
+    "received": 6502.29999999702,
+    "roundTrip": 354.5,
+    "postReply": 2.2000000029802322,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "chromium",
+    "extension": "jsx",
+    "total": 557.5,
+    "id": "6d797be2-935f-4b0b-9a71-5ac5eacc0320",
+    "worker": 1,
+    "sent": 6782,
+    "language": "jsx",
+    "workerMs": 348.59999999403954,
+    "received": 7131.29999999702,
+    "roundTrip": 349.29999999701977,
+    "postReply": 1.7000000029802322,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "chromium",
+    "extension": "ts",
+    "total": 226.79999999701977,
+    "id": "e6b3a44e-5e6e-44d8-90e0-8700dc0389a6",
+    "worker": 1,
+    "sent": 7515.600000008941,
+    "language": "typescript",
+    "workerMs": 15.600000008940697,
+    "received": 7531.70000000298,
+    "roundTrip": 16.099999994039536,
+    "postReply": 3.2000000029802322,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "chromium",
+    "extension": "ts",
+    "total": 222.29999999701977,
+    "id": "6b939a6b-87cb-4405-84ff-f01b2be88a2b",
+    "worker": 1,
+    "sent": 7801.9000000059605,
+    "language": "typescript",
+    "workerMs": 10.599999994039536,
+    "received": 7812.79999999702,
+    "roundTrip": 10.899999991059303,
+    "postReply": 3.6000000089406967,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "chromium",
+    "extension": "ts",
+    "total": 226.09999999403954,
+    "id": "5c87a780-0437-49ab-8097-f64a6b9ed17a",
+    "worker": 1,
+    "sent": 8090.5,
+    "language": "typescript",
+    "workerMs": 11.299999997019768,
+    "received": 8101.9000000059605,
+    "roundTrip": 11.400000005960464,
+    "postReply": 4.0999999940395355,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "chromium",
+    "extension": "ts",
+    "total": 223.5,
+    "id": "900f993e-8ee0-42d3-b7eb-2341b594931d",
+    "worker": 1,
+    "sent": 8388.20000000298,
+    "language": "typescript",
+    "workerMs": 10.800000011920929,
+    "received": 8399.20000000298,
+    "roundTrip": 11,
+    "postReply": 4,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "chromium",
+    "extension": "ts",
+    "total": 223.3999999910593,
+    "id": "4e997726-8af2-4da0-89cd-69e1db94cb18",
+    "worker": 1,
+    "sent": 8668.10000000894,
+    "language": "typescript",
+    "workerMs": 11.5,
+    "received": 8680,
+    "roundTrip": 11.899999991059303,
+    "postReply": 4.5,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "chromium",
+    "extension": "py",
+    "total": 314.29999999701977,
+    "id": "ca42433c-a988-4a76-b75c-0b33b3f0a707",
+    "worker": 1,
+    "sent": 9449.29999999702,
+    "language": "python",
+    "workerMs": 104.6000000089407,
+    "received": 9554.20000000298,
+    "roundTrip": 104.90000000596046,
+    "postReply": 2.2000000029802322,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "chromium",
+    "extension": "py",
+    "total": 301.70000000298023,
+    "id": "f5e2b657-75a9-4dd2-9cba-043c43921b20",
+    "worker": 1,
+    "sent": 9832.20000000298,
+    "language": "python",
+    "workerMs": 92.3999999910593,
+    "received": 9924.79999999702,
+    "roundTrip": 92.59999999403954,
+    "postReply": 2.1000000089406967,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "chromium",
+    "extension": "py",
+    "total": 297.5,
+    "id": "9694be8b-d152-4fb2-970c-9922e8b0f2cb",
+    "worker": 1,
+    "sent": 10198.60000000894,
+    "language": "python",
+    "workerMs": 88.70000000298023,
+    "received": 10287.40000000596,
+    "roundTrip": 88.79999999701977,
+    "postReply": 2.0999999940395355,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "chromium",
+    "extension": "py",
+    "total": 296.70000000298023,
+    "id": "c54857b3-70d8-4b28-9401-acbbcc99ba70",
+    "worker": 1,
+    "sent": 10564.60000000894,
+    "language": "python",
+    "workerMs": 87.5,
+    "received": 10652.40000000596,
+    "roundTrip": 87.79999999701977,
+    "postReply": 2,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "chromium",
+    "extension": "py",
+    "total": 302.70000000298023,
+    "id": "fb15f2f5-cdb1-4a3e-aafd-e36dbf7587f5",
+    "worker": 1,
+    "sent": 10931.90000000596,
+    "language": "python",
+    "workerMs": 93,
+    "received": 11025.10000000894,
+    "roundTrip": 93.20000000298023,
+    "postReply": 2.0999999940395355,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "webkit",
+    "extension": "js",
+    "total": 525,
+    "id": "ce086f9c-9840-4567-9dbc-31130035d83c",
+    "worker": 1,
+    "sent": 674,
+    "language": "javascript",
+    "workerMs": 315,
+    "received": 990,
+    "roundTrip": 316,
+    "postReply": 3,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "webkit",
+    "extension": "js",
+    "total": 493,
+    "id": "c93500a7-32d1-4487-87ec-84e0885151ec",
+    "worker": 1,
+    "sent": 1272,
+    "language": "javascript",
+    "workerMs": 285,
+    "received": 1558,
+    "roundTrip": 286,
+    "postReply": 3,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "webkit",
+    "extension": "js",
+    "total": 521,
+    "id": "e1d65c1f-1f94-44dc-be0b-71d7d8dbd44f",
+    "worker": 1,
+    "sent": 1841,
+    "language": "javascript",
+    "workerMs": 311,
+    "received": 2152,
+    "roundTrip": 311,
+    "postReply": 3,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "webkit",
+    "extension": "js",
+    "total": 533,
+    "id": "546f485c-49d4-46b5-a475-c5a73201a709",
+    "worker": 1,
+    "sent": 2432,
+    "language": "javascript",
+    "workerMs": 324,
+    "received": 2757,
+    "roundTrip": 325,
+    "postReply": 2,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "webkit",
+    "extension": "js",
+    "total": 530,
+    "id": "164d2da6-b32d-41de-a113-0d7ab15467eb",
+    "worker": 1,
+    "sent": 3024,
+    "language": "javascript",
+    "workerMs": 321,
+    "received": 3345,
+    "roundTrip": 321,
+    "postReply": 2,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "webkit",
+    "extension": "jsx",
+    "total": 522,
+    "id": "fdc1a286-e999-4906-a6b6-502e7d857efb",
+    "worker": 1,
+    "sent": 3981,
+    "language": "jsx",
+    "workerMs": 314,
+    "received": 4296,
+    "roundTrip": 315,
+    "postReply": 2,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "webkit",
+    "extension": "jsx",
+    "total": 523,
+    "id": "394f45bc-a041-4e16-a709-797a0bba0b23",
+    "worker": 1,
+    "sent": 4581,
+    "language": "jsx",
+    "workerMs": 316,
+    "received": 4897,
+    "roundTrip": 316,
+    "postReply": 2,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "webkit",
+    "extension": "jsx",
+    "total": 523,
+    "id": "8b7db720-ff58-430f-8431-4ebade69d1a4",
+    "worker": 1,
+    "sent": 5182,
+    "language": "jsx",
+    "workerMs": 313,
+    "received": 5496,
+    "roundTrip": 314,
+    "postReply": 3,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "webkit",
+    "extension": "jsx",
+    "total": 522,
+    "id": "5b1acd1d-8bf0-40c2-aae7-b0db48bc1b37",
+    "worker": 1,
+    "sent": 5783,
+    "language": "jsx",
+    "workerMs": 311,
+    "received": 6095,
+    "roundTrip": 312,
+    "postReply": 3,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "webkit",
+    "extension": "jsx",
+    "total": 521,
+    "id": "aa6a3b63-325a-46e1-abba-7b772187254e",
+    "worker": 1,
+    "sent": 6381,
+    "language": "jsx",
+    "workerMs": 313,
+    "received": 6695,
+    "roundTrip": 314,
+    "postReply": 2,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "webkit",
+    "extension": "ts",
+    "total": 231,
+    "id": "303457fd-68ef-4705-8f96-db7a743eecc0",
+    "worker": 1,
+    "sent": 7090,
+    "language": "typescript",
+    "workerMs": 19,
+    "received": 7110,
+    "roundTrip": 20,
+    "postReply": 5,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "webkit",
+    "extension": "ts",
+    "total": 228,
+    "id": "8bc8a410-0eb5-4c45-b4b3-539c0a3f5baf",
+    "worker": 1,
+    "sent": 7392,
+    "language": "typescript",
+    "workerMs": 15,
+    "received": 7407,
+    "roundTrip": 15,
+    "postReply": 6,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "webkit",
+    "extension": "ts",
+    "total": 231,
+    "id": "f0b2e025-011d-4db8-ae18-71b500169b50",
+    "worker": 1,
+    "sent": 7696,
+    "language": "typescript",
+    "workerMs": 16,
+    "received": 7712,
+    "roundTrip": 16,
+    "postReply": 6,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "webkit",
+    "extension": "ts",
+    "total": 230,
+    "id": "1a93c6eb-64ab-4351-9fee-a82284233ea8",
+    "worker": 1,
+    "sent": 8004,
+    "language": "typescript",
+    "workerMs": 14,
+    "received": 8019,
+    "roundTrip": 15,
+    "postReply": 6,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "webkit",
+    "extension": "ts",
+    "total": 230,
+    "id": "d7cf91d2-7a53-41cc-8bde-26704b8d15fa",
+    "worker": 1,
+    "sent": 8304,
+    "language": "typescript",
+    "workerMs": 14,
+    "received": 8319,
+    "roundTrip": 15,
+    "postReply": 6,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "webkit",
+    "extension": "py",
+    "total": 319,
+    "id": "d5319da0-71e1-4f63-8184-7368f30177e2",
+    "worker": 1,
+    "sent": 9089,
+    "language": "python",
+    "workerMs": 110,
+    "received": 9200,
+    "roundTrip": 111,
+    "postReply": 3,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "webkit",
+    "extension": "py",
+    "total": 320,
+    "id": "128ed3e2-7cf3-4309-b1f4-bf4b99b05b2e",
+    "worker": 1,
+    "sent": 9474,
+    "language": "python",
+    "workerMs": 109,
+    "received": 9583,
+    "roundTrip": 109,
+    "postReply": 4,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "webkit",
+    "extension": "py",
+    "total": 319,
+    "id": "31739054-78f4-4206-af08-e6330a07554c",
+    "worker": 1,
+    "sent": 9856,
+    "language": "python",
+    "workerMs": 111,
+    "received": 9967,
+    "roundTrip": 111,
+    "postReply": 3,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "webkit",
+    "extension": "py",
+    "total": 330,
+    "id": "d5047a18-b16b-4295-8d7d-d9f37d06f05d",
+    "worker": 1,
+    "sent": 10240,
+    "language": "python",
+    "workerMs": 120,
+    "received": 10361,
+    "roundTrip": 121,
+    "postReply": 3,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  },
+  {
+    "engine": "webkit",
+    "extension": "py",
+    "total": 318,
+    "id": "c3c3e078-193f-411e-a649-36421d0d0c54",
+    "worker": 1,
+    "sent": 10639,
+    "language": "python",
+    "workerMs": 109,
+    "received": 10748,
+    "roundTrip": 109,
+    "postReply": 4,
+    "workers": [
+      {
+        "id": 1,
+        "url": "http://127.0.0.1:1495/assets/format.worker-CYySBIm4.js",
+        "terminated": false
+      }
+    ]
+  }
+]

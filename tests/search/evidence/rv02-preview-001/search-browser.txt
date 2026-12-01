@@ -1,0 +1,32 @@
+[WebServer] (node:54108) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:54148) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+[WebServer]   - import "../html/runner-plugin" without a file extension (tests/search/vite.config.ts:2:34). Add the file extension
+[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+Running 16 tests using 1 worker
+
+(node:54286) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [chromium] › tests/search/search.spec.ts:6:1 › Markdown indexes committed body across inline nodes, excludes tools/diagrams and rejects stale results (759ms)
+  ✓   2 [chromium] › tests/search/search.spec.ts:17:1 › plain/code search uses current reading string, offscreen navigation and panel restores focus (502ms)
+  ✓   3 [chromium] › tests/search/search.spec.ts:30:1 › HTML opaque bridge searches visible text, highlights without marks and retains isolation (929ms)
+  ✓   4 [chromium] › tests/search/search.spec.ts:48:1 › PDF search indexes all pages without all canvases, locates rotated text and forwards toolbar commands/status (786ms)
+  ✓   5 [chromium] › tests/search/search.spec.ts:67:1 › product reading geometry follows MD/text/code/PDF spacing without changing author HTML (606ms)
+  ✓   6 [chromium] › tests/search/search.spec.ts:88:39 › HTML author layout stays identical with CSS Highlight painting (951ms)
+  ✓   7 [chromium] › tests/search/search.spec.ts:88:39 › HTML author layout stays identical with parent rect fallback painting (949ms)
+  ✓   8 [chromium] › tests/search/search.spec.ts:127:1 › HTML fallback rects follow nested scroll, frame scaling and reflow, and reject replayed geometry (598ms)
+(node:54369) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   9 [webkit] › tests/search/search.spec.ts:6:1 › Markdown indexes committed body across inline nodes, excludes tools/diagrams and rejects stale results (748ms)
+  ✓  10 [webkit] › tests/search/search.spec.ts:17:1 › plain/code search uses current reading string, offscreen navigation and panel restores focus (567ms)
+  ✓  11 [webkit] › tests/search/search.spec.ts:30:1 › HTML opaque bridge searches visible text, highlights without marks and retains isolation (458ms)
+  ✓  12 [webkit] › tests/search/search.spec.ts:48:1 › PDF search indexes all pages without all canvases, locates rotated text and forwards toolbar commands/status (765ms)
+  ✓  13 [webkit] › tests/search/search.spec.ts:67:1 › product reading geometry follows MD/text/code/PDF spacing without changing author HTML (533ms)
+  ✓  14 [webkit] › tests/search/search.spec.ts:88:39 › HTML author layout stays identical with CSS Highlight painting (803ms)
+  ✓  15 [webkit] › tests/search/search.spec.ts:88:39 › HTML author layout stays identical with parent rect fallback painting (813ms)
+  ✓  16 [webkit] › tests/search/search.spec.ts:127:1 › HTML fallback rects follow nested scroll, frame scaling and reflow, and reject replayed geometry (697ms)
+
+  16 passed (12.7s)

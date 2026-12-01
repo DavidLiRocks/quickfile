@@ -1,0 +1,15 @@
+[WebServer] (node:58775) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:58799) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 2 tests using 1 worker
+
+(node:58830) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 [chromium] › tests/search/preview-worker.spec.ts:27:1 › real bundled worker formats standard JSX and Babel-only syntax offline, preserves literals/comments and reports invalid syntax (631ms)
+(node:58852) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  2 [webkit] › tests/search/preview-worker.spec.ts:27:1 › real bundled worker formats standard JSX and Babel-only syntax offline, preserves literals/comments and reports invalid syntax (783ms)
+
+  2 passed (2.5s)

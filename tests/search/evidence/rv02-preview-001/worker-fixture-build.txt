@@ -1,0 +1,50 @@
+vite v8.4.0 building client environment for production...
+transforming...
+✓ 218 modules transformed.
+
+(!) outDir /tmp/fast-file-rv02-preview-worker is not inside project root and will not be emptied.
+Use --emptyOutDir to override.
+
+rendering chunks...
+computing gzip size...
+../../../../../tmp/fast-file-rv02-preview-worker/assets/stall.worker-CVyBvCL4.js                 0.03 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/gofmt-B2X_KM7J.js                        0.05 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/ruff_wasm_bg-C_xWNQSY.js                 0.06 kB
+../../../../../tmp/fast-file-rv02-preview-worker/tests/search/preview-worker-fixture.html        0.47 kB │ gzip:     0.32 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/json-CXytUFD-.js                         0.89 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/gofmt_web-DX9tEh_X.js                    1.69 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/format.worker-CYySBIm4.js                2.22 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/ruff_wasm-BHE-Qei2.js                   11.11 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/xml-CV_32JjG.js                         28.63 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/standalone-CZPJ9rG6.js                  83.69 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/markdown.worker-DotqF2Z5.js            111.64 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/postcss-SDXd0yVQ.js                    160.10 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/html-DSptZsPG.js                       165.58 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/estree-bbj-dYVi.js                     218.88 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/gofmt-jeD1_34G.wasm                    272.18 kB │ gzip:   134.68 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/babel-C2TGa6RE.js                      317.21 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/html.worker-sOWie0Ka.js                388.30 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/typescript-B5qDkzQu.js                 893.65 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/dot.worker-DmYfGbzx.js               1,650.76 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/ruff_wasm_bg-CmSIFIlo.wasm          10,125.26 kB │ gzip: 3,782.85 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/service-BM-PORCA.css                     2.50 kB │ gzip:     0.89 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/adapter-D-vM-yeS.css                     3.99 kB │ gzip:     1.30 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/literal-1BZTpRNE.js                      0.62 kB │ gzip:     0.41 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/services-BlVXgm4Y.js                     1.29 kB │ gzip:     0.65 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/dist-DA_ONEdN.js                         2.00 kB │ gzip:     1.28 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/text-preview-DJUeza4M.js                 7.28 kB │ gzip:     3.24 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/dist-xKQ70etS.js                         7.57 kB │ gzip:     3.24 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/dist-Caya6uTD.js                        14.31 kB │ gzip:     5.78 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/adapter-D5AVC3ON.js                     18.37 kB │ gzip:     6.94 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/dist-BzrOadei.js                        26.72 kB │ gzip:    12.71 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/dist-BbyTkH5l.js                        26.94 kB │ gzip:     8.84 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/dist-nupXv9vM.js                        28.39 kB │ gzip:    11.54 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/purify.es-D2gWityX.js                   30.00 kB │ gzip:    11.98 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/dist-CI72GgkO.js                        30.72 kB │ gzip:    12.74 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/adapter-D9oRl63G.js                     33.52 kB │ gzip:    11.08 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/dist-DS2pCjdy.js                        44.65 kB │ gzip:    19.47 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/dist-CVuWgrrf.js                        84.50 kB │ gzip:    33.68 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/service-Bf7ii0h8.js                    228.89 kB │ gzip:    66.58 kB
+../../../../../tmp/fast-file-rv02-preview-worker/assets/preview-worker-fixture-DBHHevZ_.js     363.37 kB │ gzip:   117.82 kB
+
+✓ built in 222ms

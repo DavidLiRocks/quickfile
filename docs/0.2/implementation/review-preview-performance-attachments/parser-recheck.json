@@ -1,0 +1,243 @@
+{
+  "recordedAt": "2026-12-01T05:24:46.223Z",
+  "scope": "actual production formatText, locked previous Babel comparison; no code evaluation",
+  "source": {
+    "path": "src/formatters/engine.ts",
+    "sha256": "dba359bb73843cb074201ddc138b6b9cf568b062681709cbb69dde35cd01fe17"
+  },
+  "passed": 40,
+  "results": [
+    {
+      "name": "module",
+      "language": "javascript",
+      "bytes": 71,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "module",
+      "language": "jsx",
+      "bytes": 71,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "attributes",
+      "language": "javascript",
+      "bytes": 68,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "attributes",
+      "language": "jsx",
+      "bytes": 68,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "resource",
+      "language": "javascript",
+      "bytes": 48,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "resource",
+      "language": "jsx",
+      "bytes": 48,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "private-fields",
+      "language": "javascript",
+      "bytes": 53,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "private-fields",
+      "language": "jsx",
+      "bytes": 53,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "operators",
+      "language": "javascript",
+      "bytes": 58,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "operators",
+      "language": "jsx",
+      "bytes": 58,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "regex",
+      "language": "javascript",
+      "bytes": 56,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "regex",
+      "language": "jsx",
+      "bytes": 56,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "template",
+      "language": "javascript",
+      "bytes": 41,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "template",
+      "language": "jsx",
+      "bytes": 41,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "unicode",
+      "language": "javascript",
+      "bytes": 56,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "unicode",
+      "language": "jsx",
+      "bytes": 56,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "shebang",
+      "language": "javascript",
+      "bytes": 38,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "shebang",
+      "language": "jsx",
+      "bytes": 38,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "directives",
+      "language": "javascript",
+      "bytes": 49,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "directives",
+      "language": "jsx",
+      "bytes": 49,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "comments",
+      "language": "javascript",
+      "bytes": 43,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "comments",
+      "language": "jsx",
+      "bytes": 43,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "ignore",
+      "language": "javascript",
+      "bytes": 53,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "ignore",
+      "language": "jsx",
+      "bytes": 53,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "jsx",
+      "language": "javascript",
+      "bytes": 79,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "jsx",
+      "language": "jsx",
+      "bytes": 79,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "decorators-fallback",
+      "language": "javascript",
+      "bytes": 38,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "decorators-fallback",
+      "language": "jsx",
+      "bytes": 38,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "flow-fallback",
+      "language": "javascript",
+      "bytes": 33,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "flow-fallback",
+      "language": "jsx",
+      "bytes": 33,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "proposal-fallback",
+      "language": "javascript",
+      "bytes": 34,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "proposal-fallback",
+      "language": "jsx",
+      "bytes": 34,
+      "sameAsPreviousBabel": true
+    },
+    {
+      "name": "invalid",
+      "language": "javascript",
+      "rejected": true
+    },
+    {
+      "name": "invalid",
+      "language": "jsx",
+      "rejected": true
+    },
+    {
+      "name": "invalid",
+      "language": "javascript",
+      "rejected": true
+    },
+    {
+      "name": "invalid",
+      "language": "jsx",
+      "rejected": true
+    },
+    {
+      "name": "invalid",
+      "language": "javascript",
+      "rejected": true
+    },
+    {
+      "name": "invalid",
+      "language": "jsx",
+      "rejected": true
+    },
+    {
+      "name": "invalid",
+      "language": "javascript",
+      "rejected": true
+    },
+    {
+      "name": "invalid",
+      "language": "jsx",
+      "rejected": true
+    }
+  ]
+}

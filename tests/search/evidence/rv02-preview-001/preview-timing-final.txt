@@ -1,0 +1,195 @@
+chromium md
+chromium html
+chromium txt
+chromium json
+chromium xml
+chromium js
+chromium jsx
+chromium ts
+chromium tsx
+chromium css
+chromium py
+chromium go
+webkit md
+webkit html
+webkit txt
+webkit json
+webkit xml
+webkit js
+webkit jsx
+webkit ts
+webkit tsx
+webkit css
+webkit py
+webkit go
+Timing evidence: test-results/0.2-validation/rv02-preview-001-acorn-final/preview-timing.json
+[
+  {
+    "engine": "chromium",
+    "extension": "md",
+    "p95": 249.09999999403954,
+    "max": 249.20000000298023,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "chromium",
+    "extension": "html",
+    "p95": 262.6000000089407,
+    "max": 265.3999999910593,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "chromium",
+    "extension": "txt",
+    "p95": 213.5,
+    "max": 214,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "chromium",
+    "extension": "json",
+    "p95": 218.20000000298023,
+    "max": 218.80000001192093,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "chromium",
+    "extension": "xml",
+    "p95": 216.70000000298023,
+    "max": 217.1000000089407,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "chromium",
+    "extension": "js",
+    "p95": 214.20000000298023,
+    "max": 217.1000000089407,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "chromium",
+    "extension": "jsx",
+    "p95": 222,
+    "max": 222.79999999701977,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "chromium",
+    "extension": "ts",
+    "p95": 223.6000000089407,
+    "max": 224.79999999701977,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "chromium",
+    "extension": "tsx",
+    "p95": 220.29999999701977,
+    "max": 221.19999998807907,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "chromium",
+    "extension": "css",
+    "p95": 219,
+    "max": 221.20000000298023,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "chromium",
+    "extension": "py",
+    "p95": 293.70000000298023,
+    "max": 293.79999999701977,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "chromium",
+    "extension": "go",
+    "p95": 210,
+    "max": 212.90000000596046,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "webkit",
+    "extension": "md",
+    "p95": 268,
+    "max": 276,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "webkit",
+    "extension": "html",
+    "p95": 269,
+    "max": 271,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "webkit",
+    "extension": "txt",
+    "p95": 215,
+    "max": 215,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "webkit",
+    "extension": "json",
+    "p95": 221,
+    "max": 222,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "webkit",
+    "extension": "xml",
+    "p95": 221,
+    "max": 222,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "webkit",
+    "extension": "js",
+    "p95": 218,
+    "max": 218,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "webkit",
+    "extension": "jsx",
+    "p95": 213,
+    "max": 216,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "webkit",
+    "extension": "ts",
+    "p95": 216,
+    "max": 217,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "webkit",
+    "extension": "tsx",
+    "p95": 216,
+    "max": 226,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "webkit",
+    "extension": "css",
+    "p95": 215,
+    "max": 218,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "webkit",
+    "extension": "py",
+    "p95": 317,
+    "max": 318,
+    "withinDiagnosticTarget": true
+  },
+  {
+    "engine": "webkit",
+    "extension": "go",
+    "p95": 210,
+    "max": 212,
+    "withinDiagnosticTarget": true
+  }
+]

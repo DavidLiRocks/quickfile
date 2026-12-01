@@ -1,0 +1,338 @@
+{
+  "warm": {
+    "workers": [
+      {
+        "id": 1,
+        "terminated": 0,
+        "requests": [
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 0,
+            "requestId": "a97af0d4-779c-41b5-b63b-c8ff9882b2db"
+          },
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 1,
+            "requestId": "ca451c5a-0acd-4219-8004-1aba2e184a3a"
+          },
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 2,
+            "requestId": "b59c80b3-e6bb-431f-966c-3f6064e3b782"
+          },
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 3,
+            "requestId": "206003dd-d725-417d-8d1d-a41f99ae5659"
+          },
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 4,
+            "requestId": "6b033fcd-a7da-4c10-af04-d64ae337a72e"
+          }
+        ],
+        "replies": 5
+      }
+    ],
+    "live": 1,
+    "commits": [
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 0,
+        "requestId": "a97af0d4-779c-41b5-b63b-c8ff9882b2db"
+      },
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 1,
+        "requestId": "ca451c5a-0acd-4219-8004-1aba2e184a3a"
+      },
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 2,
+        "requestId": "b59c80b3-e6bb-431f-966c-3f6064e3b782"
+      },
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 3,
+        "requestId": "206003dd-d725-417d-8d1d-a41f99ae5659"
+      },
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 4,
+        "requestId": "6b033fcd-a7da-4c10-af04-d64ae337a72e"
+      }
+    ],
+    "source": {
+      "text": "{\"x\":4}",
+      "revision": 4
+    }
+  },
+  "queued": {
+    "workers": [
+      {
+        "id": 1,
+        "terminated": 0,
+        "requests": [
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 0,
+            "requestId": "a97af0d4-779c-41b5-b63b-c8ff9882b2db"
+          },
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 1,
+            "requestId": "ca451c5a-0acd-4219-8004-1aba2e184a3a"
+          },
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 2,
+            "requestId": "b59c80b3-e6bb-431f-966c-3f6064e3b782"
+          },
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 3,
+            "requestId": "206003dd-d725-417d-8d1d-a41f99ae5659"
+          },
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 4,
+            "requestId": "6b033fcd-a7da-4c10-af04-d64ae337a72e"
+          }
+        ],
+        "replies": 5
+      }
+    ],
+    "live": 1,
+    "commits": [
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 0,
+        "requestId": "a97af0d4-779c-41b5-b63b-c8ff9882b2db"
+      },
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 1,
+        "requestId": "ca451c5a-0acd-4219-8004-1aba2e184a3a"
+      },
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 2,
+        "requestId": "b59c80b3-e6bb-431f-966c-3f6064e3b782"
+      },
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 3,
+        "requestId": "206003dd-d725-417d-8d1d-a41f99ae5659"
+      },
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 4,
+        "requestId": "6b033fcd-a7da-4c10-af04-d64ae337a72e"
+      }
+    ],
+    "source": {
+      "text": "{\"queued\":true}",
+      "revision": 5
+    }
+  },
+  "switched": {
+    "workers": [
+      {
+        "id": 1,
+        "terminated": 0,
+        "requests": [
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 0,
+            "requestId": "a97af0d4-779c-41b5-b63b-c8ff9882b2db"
+          },
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 1,
+            "requestId": "ca451c5a-0acd-4219-8004-1aba2e184a3a"
+          },
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 2,
+            "requestId": "b59c80b3-e6bb-431f-966c-3f6064e3b782"
+          },
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 3,
+            "requestId": "206003dd-d725-417d-8d1d-a41f99ae5659"
+          },
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 4,
+            "requestId": "6b033fcd-a7da-4c10-af04-d64ae337a72e"
+          },
+          {
+            "documentId": "worker-doc-4",
+            "rendererGeneration": 5,
+            "bufferRevision": 0,
+            "requestId": "9c351ce6-6fc2-4b18-b89e-e543b0f3f2af"
+          }
+        ],
+        "replies": 6
+      }
+    ],
+    "live": 1,
+    "commits": [
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 0,
+        "requestId": "a97af0d4-779c-41b5-b63b-c8ff9882b2db"
+      },
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 1,
+        "requestId": "ca451c5a-0acd-4219-8004-1aba2e184a3a"
+      },
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 2,
+        "requestId": "b59c80b3-e6bb-431f-966c-3f6064e3b782"
+      },
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 3,
+        "requestId": "206003dd-d725-417d-8d1d-a41f99ae5659"
+      },
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 4,
+        "requestId": "6b033fcd-a7da-4c10-af04-d64ae337a72e"
+      },
+      {
+        "documentId": "worker-doc-4",
+        "rendererGeneration": 5,
+        "bufferRevision": 0,
+        "requestId": "9c351ce6-6fc2-4b18-b89e-e543b0f3f2af"
+      }
+    ],
+    "source": {
+      "text": "const x={a:1}",
+      "revision": 0
+    }
+  },
+  "disposed": {
+    "workers": [
+      {
+        "id": 1,
+        "terminated": 1,
+        "requests": [
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 0,
+            "requestId": "a97af0d4-779c-41b5-b63b-c8ff9882b2db"
+          },
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 1,
+            "requestId": "ca451c5a-0acd-4219-8004-1aba2e184a3a"
+          },
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 2,
+            "requestId": "b59c80b3-e6bb-431f-966c-3f6064e3b782"
+          },
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 3,
+            "requestId": "206003dd-d725-417d-8d1d-a41f99ae5659"
+          },
+          {
+            "documentId": "worker-doc-1",
+            "rendererGeneration": 2,
+            "bufferRevision": 4,
+            "requestId": "6b033fcd-a7da-4c10-af04-d64ae337a72e"
+          },
+          {
+            "documentId": "worker-doc-4",
+            "rendererGeneration": 5,
+            "bufferRevision": 0,
+            "requestId": "9c351ce6-6fc2-4b18-b89e-e543b0f3f2af"
+          }
+        ],
+        "replies": 6
+      }
+    ],
+    "live": 0,
+    "commits": [
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 0,
+        "requestId": "a97af0d4-779c-41b5-b63b-c8ff9882b2db"
+      },
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 1,
+        "requestId": "ca451c5a-0acd-4219-8004-1aba2e184a3a"
+      },
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 2,
+        "requestId": "b59c80b3-e6bb-431f-966c-3f6064e3b782"
+      },
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 3,
+        "requestId": "206003dd-d725-417d-8d1d-a41f99ae5659"
+      },
+      {
+        "documentId": "worker-doc-1",
+        "rendererGeneration": 2,
+        "bufferRevision": 4,
+        "requestId": "6b033fcd-a7da-4c10-af04-d64ae337a72e"
+      },
+      {
+        "documentId": "worker-doc-4",
+        "rendererGeneration": 5,
+        "bufferRevision": 0,
+        "requestId": "9c351ce6-6fc2-4b18-b89e-e543b0f3f2af"
+      }
+    ],
+    "source": {
+      "text": "const x={a:1}",
+      "revision": 0
+    }
+  }
+}
