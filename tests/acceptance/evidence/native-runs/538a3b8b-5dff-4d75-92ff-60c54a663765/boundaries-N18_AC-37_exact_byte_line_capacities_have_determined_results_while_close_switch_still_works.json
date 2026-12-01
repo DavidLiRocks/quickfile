@@ -1,0 +1,16 @@
+{
+  "title": "N18 AC-37 exact byte/line capacities have determined results while close/switch still works",
+  "ac": [
+    "AC-37"
+  ],
+  "phase": "boundaries",
+  "runId": "538a3b8b-5dff-4d75-92ff-60c54a663765",
+  "layer": "product WKWebView native-test",
+  "result": "case-fail",
+  "fullAcVerdict": "pending-all-required-subcases",
+  "durationMs": 20133,
+  "actual": "Product Markdown not ready: Byte limit",
+  "visibilityAtEnd": null,
+  "executedAt": "2026-11-30T07:43:24.097Z",
+  "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6"
+}

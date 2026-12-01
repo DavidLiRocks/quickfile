@@ -1,0 +1,7 @@
+The following is a diff from the previous accessibility tree for Window: "Fast File" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.
+Removed element IDs: 60-66
++					187 text 段落 16：中文、emoji 📖，用于独立位置与滚动检查。
++					188 text 段落 17：中文、emoji 📖，用于独立位置与滚动检查。
++					189 text 段落 18：中文、emoji 📖，用于独立位置与滚动检查。
++					190 text 段落 19：中文、emoji 📖，用于独立位置与滚动检查。
+The focused UI element is 35 HTML content Description: Fast File, URL: tauri://localhost

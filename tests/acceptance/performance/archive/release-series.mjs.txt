@@ -1,0 +1,49 @@
+import { readFile, writeFile, appendFile, mkdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+import { release, version, cpus, totalmem } from 'node:os';
+import { budgets } from './model.mjs';
+const [app, observer, coalitionHelper, manifestFile, receiptFile, out, requestedMetric] = process.argv.slice(2);
+if (!out) throw new Error('Usage: release-series.mjs app.app release-ax coalition manifest.json release-receipt.json output-dir [metric]');
+const receipt = JSON.parse(await readFile(receiptFile, 'utf8'));
+if (receipt.buildMode !== 'release' || !Array.isArray(receipt.features) || receipt.features.some(item => /native-test|wdio/.test(item))) throw new Error('Production release receipt required');
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+const binary = path.join(app, 'Contents/MacOS/fast-file');
+if (digest(await readFile(binary)) !== receipt.executableSha256) throw new Error('Release executable hash mismatch');
+const manifestBytes = await readFile(manifestFile), manifest = JSON.parse(manifestBytes);
+const environment = { arch: process.arch, release: release(), version: version(), cpu: cpus()[0]?.model, memory: totalmem() };
+const environmentFingerprint = digest(JSON.stringify(environment)), fixtureManifestSha256 = digest(manifestBytes), buildFingerprint = digest(JSON.stringify(receipt));
+await mkdir(out, { recursive: true }); await writeFile(path.join(out, 'environment.json'), JSON.stringify({ environment, receipt, fixtureManifestSha256 }, null, 2));
+const input = { markdown: ['MD-A', 'Performance Markdown'], html: ['HTML-A', 'Performance HTML'], pdf: ['PDF-A', 'Selectable offline text 1'],
+  'diagram-mermaid': ['FIRST-mermaid', 'First mermaid'], 'diagram-dot': ['FIRST-dot', 'First dot'], 'diagram-flow': ['FIRST-flow', 'First flow'], 'diagram-sequence': ['FIRST-sequence', 'First sequence'] };
+async function execute(args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(observer, args, { stdio: ['ignore', 'pipe', 'pipe'] }); let stdout = '', stderr = '';
+    child.stdout.on('data', chunk => { stdout += chunk; }); child.stderr.on('data', chunk => { stderr += chunk; });
+    child.on('error', reject); child.on('exit', code => resolve({ code, stdout, stderr }));
+  });
+}
+for (const metric of requestedMetric ? [requestedMetric] : Object.keys(budgets)) {
+  const memory = ['memory', 'memory-diagrams', 'empty-memory'].includes(metric);
+  if (!budgets[metric] && !memory) throw new Error('Unknown metric');
+  for (let sample = 1; sample <= (memory ? 1 : 20); sample++) {
+    const scenario = { metric: memory ? 'memory' : metric, sample, buildMode: 'release', features: receipt.features, buildFingerprint, environmentFingerprint, fixtureManifestSha256,
+      temperature: 'process-cold/OS-cache-not-reset', ...(metric === 'startup' ? {} : { inputPath: manifest.files[input[metric][0]], expectedAXText: input[metric][1] }) };
+    if (memory) {
+      delete scenario.inputPath; delete scenario.expectedAXText;
+      scenario.inputPaths = metric === 'empty-memory' ? [] : metric === 'memory-diagrams' ? manifest.mixedWithDiagrams : manifest.mixed;
+      scenario.memoryScenario = metric === 'empty-memory' ? 'empty' : metric === 'memory-diagrams' ? 'mixed-20-with-10-diagrams' : 'mixed-20';
+      scenario.coalitionMembershipReviewed = process.env.FAST_FILE_RELEASE_COALITION_REVIEWED === '1';
+    }
+    const file = path.join(out, `scenario-${metric}-${sample}.json`); await writeFile(file, JSON.stringify(scenario));
+    const result = await execute([app, coalitionHelper, file, '--isolated-benchmark-account']);
+    if (result.code !== 0) {
+      await appendFile(path.join(out, 'failures.jsonl'), JSON.stringify({ ...scenario, status: 'failed', exitCode: result.code, stderr: result.stderr, stdout: result.stdout }) + '\n');
+      throw new Error(`Release observer stopped at ${metric} #${sample}; actual failure retained, no sample substitution. ${result.stderr}`);
+    }
+    const rows = result.stdout.trim().split('\n').map(line => JSON.parse(line));
+    await appendFile(path.join(out, memory ? 'rss.jsonl' : 'timings.jsonl'), rows.map(row => JSON.stringify(row)).join('\n') + '\n');
+    console.log(`${metric} ${sample}/20 recorded; final metrics are calculated from the complete raw series.`);
+  }
+}

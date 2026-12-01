@@ -1,0 +1,19 @@
+{
+  "title": "N30 AC-34 native light/dark shell changes while PDF paper/ink and opaque HTML authored colors remain original",
+  "ac": [
+    "AC-34"
+  ],
+  "phase": "appearance",
+  "runId": "1e848213-5f2c-4b0a-a130-8881e6442a55",
+  "layer": "product WKWebView native-test",
+  "result": "case-fail",
+  "fullAcVerdict": "pending-all-required-subcases",
+  "durationMs": 15256,
+  "actual": "waitUntil condition failed with the following reason: Error: WK snapshot/viewport aspect mismatch; cannot assume crop coordinates",
+  "visibilityAtEnd": {
+    "focused": true,
+    "state": "visible"
+  },
+  "executedAt": "2026-12-01T01:09:48.818Z",
+  "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03"
+}

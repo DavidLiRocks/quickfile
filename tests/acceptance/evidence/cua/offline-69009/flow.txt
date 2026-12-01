@@ -1,0 +1,51 @@
+The following is a diff from the previous accessibility tree for Window: "Fast File" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.
+Removed element IDs: 0-363
++369 standard window Fast File, Secondary Actions: Raise
++	370 scroll area
++		371 HTML content Description: Fast File, URL: tauri://localhost
++			372 container
++				373 button (collapsed) 展开侧栏, Secondary Actions: Expand
++				374 heading first-flow.md, Help: /private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/first-flow.md, Value: 1
++					375 text first-flow.md
++				376 text Markdown
++				377 button 重新加载
++				378 button (collapsed) 大纲, Secondary Actions: Expand
++				379 text 源文 / 预览
++				380 checkbox 同步滚动, Value: 1
++				381 text 同步滚动
++				382 container 源文
++					383 container 只读 Markdown 源文
++						384 text # First flow
+
+```flow
+st=>start: Open
+cond=>condition: Supported?
+read=>operation: Read document
+err=>end: Show error
+done=>end: Ready
+st->cond
+cond(yes)->read->done
+cond(no)->err
+```
+
++				385 splitter 调整源文与预览宽度, Value: 50
++				386 container Markdown 预览
++					387 heading First flow, Value: 1
++						388 text First flow
++					389 container Flow 图表（第 3 行）
++						390 text Flow 图表（第 3 行）
++						391 button Flow 图表（第 3 行）：放大查看
++						392 toggle button Flow 图表（第 3 行）：查看源码, Value: off
++						393 text 图表已就绪
++						394 container Flow 图表（第 3 行）
++							395 container Created with Raphaël 2.3.0
++								396 text Open
++								397 text Supported?
++								398 text Read document
++								399 text Ready
++								400 text Show error
++								401 text yes
++								402 text no
++	403 text Fast File
++	404 menu button Window sharing
+The focused UI element is 371 HTML content Description: Fast File, URL: tauri://localhost

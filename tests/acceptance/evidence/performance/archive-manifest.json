@@ -1,0 +1,570 @@
+{
+  "recordedAt": "2026-12-01T00:44:00.252Z",
+  "files": [
+    {
+      "source": "/private/tmp/fast-file-release-measurements-20261130/cua-jobs.json",
+      "archive": "tests/acceptance/evidence/performance/startup/cua-jobs.json",
+      "bytes": 143611,
+      "sha256": "efbdbe6f14c461dcadb0cf5c13bd39366bbb07ac7c75b1b5e4ad8f01de593d02"
+    },
+    {
+      "source": "/private/tmp/fast-file-release-measurements-20261130/startup-raw.json",
+      "archive": "tests/acceptance/evidence/performance/startup/startup-raw.json",
+      "bytes": 2064,
+      "sha256": "26b9743574585f2131f014a9d38b39f9f2b2ed09f239b269cc649cc28777c691"
+    },
+    {
+      "source": "/private/tmp/fast-file-release-measurements-20261130/startup-cua.json",
+      "archive": "tests/acceptance/evidence/performance/startup/startup-cua.json",
+      "bytes": 26364,
+      "sha256": "c53d1fac5fa6e9d3c580f737b4ef2431a79d28898f7d73b634bbf773cd4783fd"
+    },
+    {
+      "source": "/private/tmp/fast-file-release-measurements-20261130/startup-associated.json",
+      "archive": "tests/acceptance/evidence/performance/startup/startup-associated.json",
+      "bytes": 37755,
+      "sha256": "01271996dc7092e2913f0f621bb4e13382ee6951e3faf50d26035470531829e6"
+    },
+    {
+      "source": "/private/tmp/fast-file-release-measurements-20261130/processes.jsonl",
+      "archive": "tests/acceptance/evidence/performance/startup/processes.jsonl",
+      "bytes": 25780,
+      "sha256": "c41d0739a2a295863fa6fa15ec87a694fce393fb40c91275dfaca161bec788cf"
+    },
+    {
+      "source": "/private/tmp/fast-file-release-measurements-20261130/timings.jsonl",
+      "archive": "tests/acceptance/evidence/performance/startup/timings.jsonl",
+      "bytes": 38552,
+      "sha256": "956ed6efa76eb79da73a27ca41ccf18baaaadcce1cdde665c6b326ec02f9b6bc"
+    },
+    {
+      "source": "/private/tmp/fast-file-release-measurements-20261130/automation-interruption.json",
+      "archive": "tests/acceptance/evidence/performance/startup/automation-interruption.json",
+      "bytes": 507,
+      "sha256": "9f677581d2fbb385d21dd8db5480025c6312b1067e4836a8fe0b6acf99cff1be"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/cua-jobs.json",
+      "archive": "tests/acceptance/evidence/performance/formats/cua-jobs.json",
+      "bytes": 143611,
+      "sha256": "b7d56bbd5e4c441b1528f36e1228e67861857760aa9f601d708b0b5296b7cec5"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/md-raw.json",
+      "archive": "tests/acceptance/evidence/performance/formats/md-raw.json",
+      "bytes": 2044,
+      "sha256": "6c0ddce3341cbaec76e6b8008d2a0295323de44ca4f281bb6e4ccdce75329bf6"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/md-associated.json",
+      "archive": "tests/acceptance/evidence/performance/formats/md-associated.json",
+      "bytes": 38902,
+      "sha256": "42aa9815aab38bca9f200932170910c0061c8da377b2b0ff142fb564bf43409f"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/md-processes.jsonl",
+      "archive": "tests/acceptance/evidence/performance/formats/md-processes.jsonl",
+      "bytes": 19161,
+      "sha256": "3ecfc1f5825a568d609bde278715892b3212d440c592d67a0629567bf634f813"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/html-raw.json",
+      "archive": "tests/acceptance/evidence/performance/formats/html-raw.json",
+      "bytes": 1987,
+      "sha256": "0d17e1ed4f1e567b19a037bec01063123d9552d01abbe777364c5ed7c47e1118"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/html-associated.json",
+      "archive": "tests/acceptance/evidence/performance/formats/html-associated.json",
+      "bytes": 45676,
+      "sha256": "113a16bb729b18fcf6b27328015c9a704394438786502d4a78714e45de097cfd"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/html-ax-observer-trial.jsonl",
+      "archive": "tests/acceptance/evidence/performance/formats/html-ax-observer-trial.jsonl",
+      "bytes": 1271,
+      "sha256": "2e5e6bf21ecd36826356dd3562294f55466fea547e2c9225fafc12a19d693068"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/html-observer-calibration.jsonl",
+      "archive": "tests/acceptance/evidence/performance/formats/html-observer-calibration.jsonl",
+      "bytes": 1271,
+      "sha256": "ee6a6da0118e266c08328baf5957a396ef8c7e0f0beb3a2ac1a9485b3fe65a31"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/html-prefix-and-calibration.jsonl",
+      "archive": "tests/acceptance/evidence/performance/formats/html-prefix-and-calibration.jsonl",
+      "bytes": 8787,
+      "sha256": "ae277a47f0afb181162708fcbbb38fb4341134b268f22947a7fb3e386e6e11a2"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/html-tail-processes.jsonl",
+      "archive": "tests/acceptance/evidence/performance/formats/html-tail-processes.jsonl",
+      "bytes": 5967,
+      "sha256": "977d4382d9dd0cded7f29d05c67e0615c22c39d36901f9a687bc2a486652dfa3"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/html-part3-processes.jsonl",
+      "archive": "tests/acceptance/evidence/performance/formats/html-part3-processes.jsonl",
+      "bytes": 6909,
+      "sha256": "43a18b823800c87ee29751fd8836aa907108ba6e0dbbf363f4a3b1a85a4dc854"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/import-raw.mjs",
+      "archive": "tests/acceptance/evidence/performance/formats/import-raw.mjs",
+      "bytes": 1874,
+      "sha256": "03e207c92d588de106ba7efc7de2a6b4f424792d3d03eb54c7956d7423715067"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/timings.jsonl",
+      "archive": "tests/acceptance/evidence/performance/formats/timings-at-html-record.jsonl",
+      "bytes": 85673,
+      "sha256": "782e16ad818396c767b329e4f8012371c09a906bc85eab9ccf9a51e5c3b04369"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/html-association-audit/html-summary-before-record.json",
+      "archive": "tests/acceptance/evidence/performance/html-association-audit/html-summary-before-record.json",
+      "bytes": 1403,
+      "sha256": "7d24b705973ad9834211ce3374ea81224f38a5fc5d4464a2d98d6d3d9c4830ff"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/html-association-audit/observer-exclusions-and-association-plan.json",
+      "archive": "tests/acceptance/evidence/performance/html-association-audit/observer-exclusions-and-association-plan.json",
+      "bytes": 11857,
+      "sha256": "d8fa8681dcbf7e46e13a1f90d9ef450dcfd803dc9aa1469bc8545e0333e53ea6"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/html-association-audit/part3-associated.json",
+      "archive": "tests/acceptance/evidence/performance/html-association-audit/part3-associated.json",
+      "bytes": 15996,
+      "sha256": "9cfab60063c1705fb79f66ea22f32cff302c53cabde00b6427f93831358c4e48"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/html-association-audit/part3-measured-processes.jsonl",
+      "archive": "tests/acceptance/evidence/performance/html-association-audit/part3-measured-processes.jsonl",
+      "bytes": 6909,
+      "sha256": "43a18b823800c87ee29751fd8836aa907108ba6e0dbbf363f4a3b1a85a4dc854"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/html-association-audit/part3-observations.json",
+      "archive": "tests/acceptance/evidence/performance/html-association-audit/part3-observations.json",
+      "bytes": 12022,
+      "sha256": "a3460daf86d3e16f3a5a6fc3ebaa1495721b5a513560cbbe04e4de2ee5e365f4"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/html-association-audit/prefix-associated.json",
+      "archive": "tests/acceptance/evidence/performance/html-association-audit/prefix-associated.json",
+      "bytes": 18267,
+      "sha256": "f6e84abc9cfca9d36b99519baeaaf004feb4cdbb1df2cfbe3486d8fa89fd3753"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/html-association-audit/prefix-measured-processes.jsonl",
+      "archive": "tests/acceptance/evidence/performance/html-association-audit/prefix-measured-processes.jsonl",
+      "bytes": 7849,
+      "sha256": "7bcc0d48017b96501deb60086a4a6ea0e93469b5d5cf2a82951639c31b15e449"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/html-association-audit/prefix-observations.json",
+      "archive": "tests/acceptance/evidence/performance/html-association-audit/prefix-observations.json",
+      "bytes": 13725,
+      "sha256": "79ba047197dcab6b4a0fd06d661471efe18a2a5b96f6b3e476d9e04331c1a93d"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/html-association-audit/tail-associated.json",
+      "archive": "tests/acceptance/evidence/performance/html-association-audit/tail-associated.json",
+      "bytes": 11419,
+      "sha256": "5f3ddb25bc094edd52277054fd4f7a339d4926903c31d548f1dd5a45a27893f4"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/html-association-audit/tail-measured-processes.jsonl",
+      "archive": "tests/acceptance/evidence/performance/html-association-audit/tail-measured-processes.jsonl",
+      "bytes": 5029,
+      "sha256": "b6c30fba9180e17edb889c67e593ac11a76864157317c1b24678bfc54959de2c"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/html-association-audit/tail-observations.json",
+      "archive": "tests/acceptance/evidence/performance/html-association-audit/tail-observations.json",
+      "bytes": 8581,
+      "sha256": "eaf3703504cd57cffc1ed708dcccf06aa22b2a21146b33389e5eb856e7ad7585"
+    },
+    {
+      "source": "artifacts/0.1.0/5c3c6a7d0484/build-receipt.json",
+      "archive": "tests/acceptance/evidence/performance/build-receipt.json",
+      "bytes": 2274,
+      "sha256": "a7751f809716f20a9b31506a80dd28fa138a079a484024f4270376ba0939317b"
+    },
+    {
+      "source": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/manifest.json",
+      "archive": "tests/acceptance/evidence/performance/fixture-manifest.json",
+      "bytes": 17836,
+      "sha256": "fa124b9a31736b1c41f3a9e0d1333ab8246042ae698186275df74fa4c81119b8"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/pdf-raw.json",
+      "archive": "tests/acceptance/evidence/performance/formats/pdf-raw.json",
+      "bytes": 1984,
+      "sha256": "f6c5ae338c814c18b5a9cb5f891f4b7bd95751867344cfe834e3493abfc2dd69"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/pdf-associated.json",
+      "archive": "tests/acceptance/evidence/performance/formats/pdf-associated.json",
+      "bytes": 38762,
+      "sha256": "dfbefbac16cb88a9b18c9f1bc24778e6869c1d4cfcb1ffbcbf97fa9280de2788"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/pdf-processes.jsonl",
+      "archive": "tests/acceptance/evidence/performance/formats/pdf-processes.jsonl",
+      "bytes": 19133,
+      "sha256": "2a98b6c87b0d6573589a2c34c8c5bbc69497a5f1656fa7e0fe7c71591f8fbd7c"
+    },
+    {
+      "source": "tests/acceptance/evidence/performance/pdf-association-audit.json",
+      "archive": "tests/acceptance/evidence/performance/pdf-association-audit.json",
+      "bytes": 2332,
+      "sha256": "ebb02f444de01523455d188ebae187ec3bd355c63bb0407813e0ea7420d4cc5a",
+      "kind": "derived-directly-archived-association-review"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/diagram-mermaid-raw.json",
+      "archive": "tests/acceptance/evidence/performance/formats/diagram-mermaid-raw.json",
+      "bytes": 2224,
+      "sha256": "7dcf3fad38148f0d36d541d43a9e2e2fb8db399eb097eb33b6d9b47a7df0b459"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/diagram-mermaid-associated.json",
+      "archive": "tests/acceptance/evidence/performance/formats/diagram-mermaid-associated.json",
+      "bytes": 39054,
+      "sha256": "bccdb400a2320b8569d3758ad78cf69b1ce05721cbde6053b6b04da01154dc84"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/diagram-mermaid-processes.jsonl",
+      "archive": "tests/acceptance/evidence/performance/formats/diagram-mermaid-processes.jsonl",
+      "bytes": 19181,
+      "sha256": "8fe0dbc7a4d952c770683d6cd05fdc70d7df07a9531f9b7dc91f18ed5e0e9364"
+    },
+    {
+      "source": "tests/acceptance/evidence/performance/diagram-mermaid-association-audit.json",
+      "archive": "tests/acceptance/evidence/performance/diagram-mermaid-association-audit.json",
+      "bytes": 2447,
+      "sha256": "e8df03d500dac4a9de1d4f016b1abc5bee145d8d993bdd12521227f74a501314",
+      "kind": "derived-directly-archived-association-review"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/timings.jsonl",
+      "archive": "tests/acceptance/evidence/performance/formats/timings-at-pdf-mermaid-record.jsonl",
+      "bytes": 165085,
+      "sha256": "75000acd750b60f127fb5965c2faa8699add4aa5b7a40d4a4edbb4c84236b9bb"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/diagram-dot-raw.json",
+      "archive": "tests/acceptance/evidence/performance/formats/diagram-dot-raw.json",
+      "bytes": 2144,
+      "sha256": "73db97a35a224e82b2ce2a5aa591a17ccdd93fda127ff35b03929170d4081710"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/diagram-dot-associated.json",
+      "archive": "tests/acceptance/evidence/performance/formats/diagram-dot-associated.json",
+      "bytes": 38970,
+      "sha256": "d05061a4463a620ba69f84daa743988712bae5381dfb9537148f998e1a0aa068"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/diagram-dot-processes.jsonl",
+      "archive": "tests/acceptance/evidence/performance/formats/diagram-dot-processes.jsonl",
+      "bytes": 19177,
+      "sha256": "07c19c6babc9f0e32cfb35ba1e499150cf79a75e319ce98e957c32de65993811"
+    },
+    {
+      "source": "tests/acceptance/evidence/performance/diagram-dot-association-audit.json",
+      "archive": "tests/acceptance/evidence/performance/diagram-dot-association-audit.json",
+      "bytes": 2426,
+      "sha256": "6a8650381cc183ea8cde04091489d24b786ce5ee14c704a5cf3ea9b6bc8c0ce0",
+      "kind": "derived-association-review"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/diagram-flow-raw.json",
+      "archive": "tests/acceptance/evidence/performance/formats/diagram-flow-raw.json",
+      "bytes": 2164,
+      "sha256": "12cce15bed33a28a24abf76a64b1d9ceb654666480bcb95509c651b2bdc05609"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/diagram-flow-associated.json",
+      "archive": "tests/acceptance/evidence/performance/formats/diagram-flow-associated.json",
+      "bytes": 39002,
+      "sha256": "06090b2e8193e1d1cb8d221f5ff6c79bbf3f9f13f2f1a42080d98627cbb380cf"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/diagram-flow-processes.jsonl",
+      "archive": "tests/acceptance/evidence/performance/formats/diagram-flow-processes.jsonl",
+      "bytes": 19189,
+      "sha256": "d4e47a73c6fcdac936a4b5fefc2f79cac183d192048eff69558c87d7b8f95611"
+    },
+    {
+      "source": "tests/acceptance/evidence/performance/diagram-flow-association-audit.json",
+      "archive": "tests/acceptance/evidence/performance/diagram-flow-association-audit.json",
+      "bytes": 2435,
+      "sha256": "5bfde6eed99443fc387c22adf9e1cce031a5dd603cfafc45f2d9f812e50f1868",
+      "kind": "derived-association-review"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/timings.jsonl",
+      "archive": "tests/acceptance/evidence/performance/formats/timings-at-dot-flow-record.jsonl",
+      "bytes": 244653,
+      "sha256": "dd8a260bcc7eb913ca506edb5ea083c8f2233363b4a43743c45e6f22a55cfeb7"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/diagram-sequence-raw.json",
+      "archive": "tests/acceptance/evidence/performance/formats/diagram-sequence-raw.json",
+      "bytes": 2244,
+      "sha256": "e942c9f731a3eba5dc5431458c5450ec7f8c96e124d84132c3c45558c5f97d37"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/diagram-sequence-associated.json",
+      "archive": "tests/acceptance/evidence/performance/formats/diagram-sequence-associated.json",
+      "bytes": 39066,
+      "sha256": "4f9968cb1a84b3c47b22dcd506608b5bcf8d803908b2dd986cb2342d42817397"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/diagram-sequence-processes.jsonl",
+      "archive": "tests/acceptance/evidence/performance/formats/diagram-sequence-processes.jsonl",
+      "bytes": 19173,
+      "sha256": "d16ab22a354a72796b12e45bade5342b0b88b35507ab9506d6de6efaf49dc5dd"
+    },
+    {
+      "source": "tests/acceptance/evidence/performance/diagram-sequence-association-audit.json",
+      "archive": "tests/acceptance/evidence/performance/diagram-sequence-association-audit.json",
+      "bytes": 2473,
+      "sha256": "4541dda8f4b05007d8bdd548a0e1a9c0dd23e8fb94d4f0b9ceada7fcbe4744f9",
+      "kind": "derived-association-review"
+    },
+    {
+      "source": "/private/tmp/fast-file-formats-measurements-20261130/timings.jsonl",
+      "archive": "tests/acceptance/evidence/performance/formats/timings-at-all-formats-complete.jsonl",
+      "bytes": 284517,
+      "sha256": "14e102815334f4ba05ecd7bd7a8b01d5d4032f2d2f861680177302947b71414f"
+    },
+    {
+      "source": "tests/acceptance/evidence/performance/timings-completed.jsonl",
+      "archive": "tests/acceptance/evidence/performance/timings-completed.jsonl",
+      "bytes": 323069,
+      "sha256": "221231ad56cab9cca5d0ed07ab55f327557ccdb7f9e2d122b61448e5f3885ed1",
+      "kind": "combined-160-validated-rows"
+    },
+    {
+      "source": "tests/acceptance/evidence/performance/performance-current.json",
+      "archive": "tests/acceptance/evidence/performance/performance-current.json",
+      "bytes": 15465,
+      "sha256": "6b1e0df1021cd469a2bf6079827af7cf2f05170611d807fa4b87a230f6e1921f",
+      "kind": "candidate-separated-report"
+    },
+    {
+      "source": "/private/tmp/fast-file-rss-measurements-20261130/rss.jsonl",
+      "archive": "tests/acceptance/evidence/performance/rss/rss-segment1.jsonl",
+      "bytes": 10607023,
+      "sha256": "9f6a1b4f98320ce3e668425cd38decb84c818df9a26c4783dd7d60214b584463",
+      "kind": "completed-RSS-segment1-2400-unfiltered"
+    },
+    {
+      "source": "/private/tmp/fast-file-rss-measurements-20261130/report-partial.json",
+      "archive": "tests/acceptance/evidence/performance/rss/report-partial-as-supplied.json",
+      "bytes": 5067,
+      "sha256": "4c0902261b3e578936f8e22c14bab261c3a1d1f5dbf2eb8f657b1be61e224e19",
+      "kind": "original-earlier-partial-RSS-report"
+    },
+    {
+      "source": "tests/acceptance/evidence/performance/rss/segment1-review.json",
+      "archive": "tests/acceptance/evidence/performance/rss/segment1-review.json",
+      "bytes": 6080,
+      "sha256": "b43296f33ef35c5d9b59ce91af77f1110fc80fda1bb89794595a0ba94357c6f6",
+      "kind": "derived-segment-scope-and-identity-review"
+    },
+    {
+      "source": "/private/tmp/fast-file-rss-measurements-20261130/interruption-note.json",
+      "archive": "tests/acceptance/evidence/performance/rss/source-directory/interruption-note.json",
+      "bytes": 477,
+      "sha256": "421e9b8b82a843f73ed36ee386991658723188093712d995909a01f08828a70f",
+      "kind": "completed-RSS-directory-original"
+    },
+    {
+      "source": "/private/tmp/fast-file-rss-measurements-20261130/native-vmmap.txt",
+      "archive": "tests/acceptance/evidence/performance/rss/source-directory/native-vmmap.txt",
+      "bytes": 8680,
+      "sha256": "7d261adf326632a86ea68f6582f1420f0806620ccd6f4b4656a64988c320b914",
+      "kind": "completed-RSS-directory-original"
+    },
+    {
+      "source": "/private/tmp/fast-file-rss-measurements-20261130/phase.json",
+      "archive": "tests/acceptance/evidence/performance/rss/source-directory/phase.json",
+      "bytes": 1131,
+      "sha256": "bbeeaf59a721a4cb52f5ee493c110d071972c16bb2953db93011d0438cbec722",
+      "kind": "completed-RSS-directory-original"
+    },
+    {
+      "source": "/private/tmp/fast-file-rss-measurements-20261130/report-partial.json",
+      "archive": "tests/acceptance/evidence/performance/rss/source-directory/report-partial.json",
+      "bytes": 5067,
+      "sha256": "4c0902261b3e578936f8e22c14bab261c3a1d1f5dbf2eb8f657b1be61e224e19",
+      "kind": "completed-RSS-directory-original"
+    },
+    {
+      "source": "/private/tmp/fast-file-rss-measurements-20261130/report-ten.json",
+      "archive": "tests/acceptance/evidence/performance/rss/source-directory/report-ten.json",
+      "bytes": 4326,
+      "sha256": "707969d13f8eb1b7000bea742fbc2768a679720cb1fdfef709d7fbe824125331",
+      "kind": "completed-RSS-directory-original"
+    },
+    {
+      "source": "/private/tmp/fast-file-rss-measurements-20261130/rss-segment2.jsonl",
+      "archive": "tests/acceptance/evidence/performance/rss/source-directory/rss-segment2.jsonl",
+      "bytes": 1290062,
+      "sha256": "bd7add625ff20234a29e548aab01ce9fa6ba13fdeb99f98e7e54ae20d62acf8b",
+      "kind": "completed-RSS-directory-original"
+    },
+    {
+      "source": "/private/tmp/fast-file-rss-measurements-20261130/rss-ten-rerun.jsonl",
+      "archive": "tests/acceptance/evidence/performance/rss/source-directory/rss-ten-rerun.jsonl",
+      "bytes": 5884297,
+      "sha256": "daa0f1b9908a18e2fbd101e57996ec6f0288d2cb90477b7a66981e8a6098b176",
+      "kind": "completed-RSS-directory-original"
+    },
+    {
+      "source": "/private/tmp/fast-file-rss-measurements-20261130/rss.jsonl",
+      "archive": "tests/acceptance/evidence/performance/rss/source-directory/rss.jsonl",
+      "bytes": 10607023,
+      "sha256": "9f6a1b4f98320ce3e668425cd38decb84c818df9a26c4783dd7d60214b584463",
+      "kind": "completed-RSS-directory-original"
+    },
+    {
+      "source": "/private/tmp/fast-file-rss-measurements-20261130/set-phase.mjs",
+      "archive": "tests/acceptance/evidence/performance/rss/source-directory/set-phase.mjs",
+      "bytes": 408,
+      "sha256": "c5850899ec43e4fffca428fa5a77a718c90d51f06b5b647cd59e4040ab5ad238",
+      "kind": "completed-RSS-directory-original"
+    },
+    {
+      "source": "/private/tmp/fast-file-rss-measurements-20261130/webcontent-vmmap.txt",
+      "archive": "tests/acceptance/evidence/performance/rss/source-directory/webcontent-vmmap.txt",
+      "bytes": 7899,
+      "sha256": "4790434fbba7a1a6d92d3613f8ef5c3529747dd309818361477c2505bceefb22",
+      "kind": "completed-RSS-directory-original"
+    },
+    {
+      "source": "tests/acceptance/evidence/performance/rss/combined-review.json",
+      "archive": "tests/acceptance/evidence/performance/rss/combined-review.json",
+      "bytes": 12426,
+      "sha256": "4bbc9d2a61ac54b93439c42488a65fb457a4de1f1d61d68e5e07cd5f56a817b8",
+      "kind": "derived-baseline-report"
+    },
+    {
+      "source": "tests/acceptance/evidence/performance/rss/combined-report.json",
+      "archive": "tests/acceptance/evidence/performance/rss/combined-report.json",
+      "bytes": 24555,
+      "sha256": "5516855ffa79e3cbdc8a1ffda37a19e362df4b43e44861fdbd6a7678c6263dc8",
+      "kind": "derived-baseline-report"
+    },
+    {
+      "source": "/private/tmp/fast-file-wk-baseline-20261201/main.swift",
+      "archive": "tests/acceptance/evidence/performance/diagnostics/bare-wk-20261201/main.swift",
+      "bytes": 976,
+      "sha256": "c7aad0f7b597b950b1434129de699636c58449916a0516ad01931bf76d29b26d",
+      "kind": "diagnostic-bare-WK-original"
+    },
+    {
+      "source": "/private/tmp/fast-file-wk-baseline-20261201/Bare WK Baseline.app/Contents/Info.plist",
+      "archive": "tests/acceptance/evidence/performance/diagnostics/bare-wk-20261201/Info.plist",
+      "bytes": 417,
+      "sha256": "69a2dd05e8ecd4cdb00dfb2d7afbb58f714142d031b4fc607808e8c214153352",
+      "kind": "diagnostic-bare-WK-original"
+    },
+    {
+      "source": "/private/tmp/fast-file-wk-baseline-20261201/coalition-first.json",
+      "archive": "tests/acceptance/evidence/performance/diagnostics/bare-wk-20261201/coalition-first.json",
+      "bytes": 2623,
+      "sha256": "d15c13a3e2bc6f7faeffe53c65773559a3baf869e96daf69f2e1660ff30612a8",
+      "kind": "diagnostic-bare-WK-original"
+    },
+    {
+      "source": "/private/tmp/fast-file-wk-baseline-20261201/stable-raw.json",
+      "archive": "tests/acceptance/evidence/performance/diagnostics/bare-wk-20261201/stable-raw.json",
+      "bytes": 66753,
+      "sha256": "46baca4ec6d552a85415a5633edcae4898e09b5354a96e66639f0941adc72bcf",
+      "kind": "diagnostic-bare-WK-original"
+    },
+    {
+      "source": "tests/acceptance/evidence/performance/diagnostics/bare-wk-20261201/baseline-report.json",
+      "archive": "tests/acceptance/evidence/performance/diagnostics/bare-wk-20261201/baseline-report.json",
+      "bytes": 7786,
+      "sha256": "53b29e6eede0b0efb88c6e454430c092e8c6939c086d49f356831fa470276666",
+      "kind": "derived-report-with-separate-platform-diagnostic"
+    },
+    {
+      "source": "/private/tmp/fast-file-release-69009-20261201/coalition-membership.json",
+      "archive": "tests/acceptance/evidence/performance/69009fe1385c/source-directory/coalition-membership.json",
+      "bytes": 2438,
+      "sha256": "e9e07910d1fbb349cc38726061bcd8ba0041f3b6fe5adee4667338484491408d"
+    },
+    {
+      "source": "/private/tmp/fast-file-release-69009-20261201/cua-jobs.json",
+      "archive": "tests/acceptance/evidence/performance/69009fe1385c/source-directory/cua-jobs.json",
+      "bytes": 143611,
+      "sha256": "82ab696e41e5f174cb704c8ec7c69b61ef9e97b0d22a62d711e3c9a87d045818"
+    },
+    {
+      "source": "/private/tmp/fast-file-release-69009-20261201/phase.json",
+      "archive": "tests/acceptance/evidence/performance/69009fe1385c/source-directory/phase.json",
+      "bytes": 865,
+      "sha256": "1062fb100edd382147e7a30b49c27c0465bd94366ff76d0d2afc28b47a8e0b64"
+    },
+    {
+      "source": "/private/tmp/fast-file-release-69009-20261201/rss-partial-report.json",
+      "archive": "tests/acceptance/evidence/performance/69009fe1385c/source-directory/rss-partial-report.json",
+      "bytes": 5067,
+      "sha256": "cbdcb9532603c62379b326dc27e01e3bc77fe6f4177a886fd4b1a7d73c2615cc"
+    },
+    {
+      "source": "/private/tmp/fast-file-release-69009-20261201/rss-report.json",
+      "archive": "tests/acceptance/evidence/performance/69009fe1385c/source-directory/rss-report.json",
+      "bytes": 10124,
+      "sha256": "266dedbf537c11e0dc51e2316e815adc09f1b90048666b14caf016e56cf30462"
+    },
+    {
+      "source": "/private/tmp/fast-file-release-69009-20261201/rss.jsonl",
+      "archive": "tests/acceptance/evidence/performance/69009fe1385c/source-directory/rss.jsonl",
+      "bytes": 13221665,
+      "sha256": "4acd8de0fe6a46fb8e925c74634d0c88039ad1fb68d1c9d35b4a99f6ecbdc933"
+    },
+    {
+      "source": "/private/tmp/fast-file-release-69009-20261201/sampling-notes.json",
+      "archive": "tests/acceptance/evidence/performance/69009fe1385c/source-directory/sampling-notes.json",
+      "bytes": 651,
+      "sha256": "bafd61efa20ba5fe72be3e1a62b1fa6f983bfe4cdedbb776f1f8e285ffd55032"
+    },
+    {
+      "source": "/private/tmp/fast-file-release-69009-20261201/set-phase.mjs",
+      "archive": "tests/acceptance/evidence/performance/69009fe1385c/source-directory/set-phase.mjs",
+      "bytes": 397,
+      "sha256": "96d894cdb5773125c45b64165cf9f2bd7f4c94d3bcab1d4e6fa93f2bb055ff3a"
+    },
+    {
+      "source": "tests/acceptance/evidence/performance/performance-5c3c6a-baseline.json",
+      "archive": "tests/acceptance/evidence/performance/performance-5c3c6a-baseline.json",
+      "bytes": 39954,
+      "sha256": "6f30c07c9f2a5ed4e3d69c996e93d7fcef0a1622f230aa2fb66e6e0900357b1b",
+      "kind": "candidate-separated-report"
+    },
+    {
+      "source": "tests/acceptance/evidence/performance/69009fe1385c/rss-review.json",
+      "archive": "tests/acceptance/evidence/performance/69009fe1385c/rss-review.json",
+      "bytes": 5324,
+      "sha256": "dcf1181d78fcad0470ccb5677c5dc80961101a7e555f16f5c8c70316dac298f5",
+      "kind": "candidate-separated-report"
+    },
+    {
+      "source": "tests/acceptance/evidence/performance/69009fe1385c/rss-reviewed-report.json",
+      "archive": "tests/acceptance/evidence/performance/69009fe1385c/rss-reviewed-report.json",
+      "bytes": 11004,
+      "sha256": "56ecbf3cf240f2cb20680f0af20ea6d562cf4761f0a200baca1211dc6f0cdfaa",
+      "kind": "candidate-separated-report"
+    }
+  ],
+  "policy": "All160baseline timingrows and entire completedRSSsource directory preserved. Combinedreport groups separate executions; originalpartial/longidle/pilot kept diagnostic/incomplete; no interpolation across43827886ms gap. Results never relabelled futureoptimizedcandidate. SeparatebareWKplatformdiagnostic source/plist/hash/raw archived; appbinary excluded. No pooling with producttiming/RSS and no budget or ACverdict adjustment. Current69009RSSdirectory archivedstopped; RSSfailed. Previousperformance-current frozenbyteforbyteas5c3c6abaseline. No timingRsspooling,21475msgap retained, scrollunrecorded."
+}

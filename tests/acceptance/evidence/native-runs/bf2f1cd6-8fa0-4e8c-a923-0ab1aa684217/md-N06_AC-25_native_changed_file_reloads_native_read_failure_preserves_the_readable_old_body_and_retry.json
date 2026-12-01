@@ -1,0 +1,19 @@
+{
+  "title": "N06 AC-25 native changed file reloads; native read failure preserves the readable old body and retry",
+  "ac": [
+    "AC-25"
+  ],
+  "phase": "md",
+  "runId": "bf2f1cd6-8fa0-4e8c-a923-0ab1aa684217",
+  "layer": "product WKWebView native-test",
+  "result": "case-pass",
+  "fullAcVerdict": "pending-all-required-subcases",
+  "durationMs": 538,
+  "actual": "All assertions in this named subcase completed",
+  "visibilityAtEnd": {
+    "focused": true,
+    "state": "visible"
+  },
+  "executedAt": "2026-11-30T07:40:44.792Z",
+  "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6"
+}

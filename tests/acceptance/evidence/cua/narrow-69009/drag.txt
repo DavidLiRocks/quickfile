@@ -1,0 +1,3 @@
+The following is a diff from the previous accessibility tree for Window: "Fast File" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.
+~				58 splitter 调整源文与预览宽度, Value: 63
+The focused UI element is 35 HTML content Description: Fast File, URL: tauri://localhost

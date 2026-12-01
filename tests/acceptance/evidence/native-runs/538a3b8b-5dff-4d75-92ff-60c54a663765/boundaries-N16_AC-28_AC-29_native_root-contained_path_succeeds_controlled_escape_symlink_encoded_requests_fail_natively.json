@@ -1,0 +1,20 @@
+{
+  "title": "N16 AC-28 AC-29 native root-contained path succeeds; controlled escape/symlink/encoded requests fail natively",
+  "ac": [
+    "AC-28",
+    "AC-29"
+  ],
+  "phase": "boundaries",
+  "runId": "538a3b8b-5dff-4d75-92ff-60c54a663765",
+  "layer": "product WKWebView native-test",
+  "result": "case-pass",
+  "fullAcVerdict": "pending-all-required-subcases",
+  "durationMs": 114,
+  "actual": "All assertions in this named subcase completed",
+  "visibilityAtEnd": {
+    "focused": true,
+    "state": "visible"
+  },
+  "executedAt": "2026-11-30T07:41:53.642Z",
+  "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6"
+}

@@ -1,0 +1,22 @@
+{
+  "title": "N23 AC-17 AC-28 AC-30 AC-31 actual HTML remains opaque and passive; controlled endpoints see no document requests; forged messages cannot move state",
+  "ac": [
+    "AC-17",
+    "AC-28",
+    "AC-30",
+    "AC-31"
+  ],
+  "phase": "extensions",
+  "runId": "b8c9b232-7b58-48a6-8d03-60e0faa9409a",
+  "layer": "product WKWebView native-test",
+  "result": "case-pass",
+  "fullAcVerdict": "pending-all-required-subcases",
+  "durationMs": 2816,
+  "actual": "All assertions in this named subcase completed",
+  "visibilityAtEnd": {
+    "focused": true,
+    "state": "visible"
+  },
+  "executedAt": "2026-11-30T10:37:47.699Z",
+  "executableSha256": "b3c2c842a7bf003b1d1869c8c05622ba0e01920f9957726b818ec85583c50adf"
+}

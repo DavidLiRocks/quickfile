@@ -1,0 +1,16 @@
+{
+  "title": "N26 AC-23 deleted/moved/revoked references retain actionable failures; close remains usable and healthy reader survives; reselect merge pending CUA",
+  "ac": [
+    "AC-23"
+  ],
+  "phase": "recovery-restore",
+  "runId": "e948bd94-fe31-4392-9e56-79bf4c4a88cf",
+  "layer": "product WKWebView native-test",
+  "result": "case-pass",
+  "fullAcVerdict": "pending-all-required-subcases",
+  "durationMs": 637,
+  "actual": "All assertions in this named subcase completed",
+  "visibilityAtEnd": null,
+  "executedAt": "2026-11-30T10:33:10.047Z",
+  "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d"
+}

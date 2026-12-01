@@ -1,0 +1,14 @@
+{
+  "buildMode": "release",
+  "buildFingerprint": null,
+  "executionId": null,
+  "environmentFingerprint": null,
+  "fixtureManifestSha256": null,
+  "scenario": "mixed-20",
+  "phase": "round-1",
+  "stage": "action",
+  "changeId": null,
+  "activeDocumentId": null,
+  "coalitionMembershipReviewed": false,
+  "UIExecutor": "root CUA"
+}

@@ -1,0 +1,21 @@
+{
+  "ac": null,
+  "subcase": null,
+  "layer": null,
+  "buildVersion": null,
+  "executableSha256": null,
+  "packageLockSha256": null,
+  "cargoLockSha256": null,
+  "osVersion": null,
+  "webviewVersion": null,
+  "sampleIds": [],
+  "fixtureManifestSha256": null,
+  "steps": [],
+  "expected": null,
+  "actual": null,
+  "status": "unexecuted",
+  "evidencePaths": [],
+  "issueId": null,
+  "executedAt": null,
+  "limitations": []
+}

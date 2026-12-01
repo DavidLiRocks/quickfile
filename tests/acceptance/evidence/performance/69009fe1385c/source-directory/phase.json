@@ -1,0 +1,15 @@
+{
+  "buildMode": "release",
+  "buildFingerprint": "758dabcfa2f4609a406896a5f8d19cd7c286fc03049d4e73ccfb5ceab8229b79",
+  "executionId": "44c6abb0-13dd-4751-8476-7e5a33c1f1a4",
+  "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+  "fixtureManifestSha256": "fa124b9a31736b1c41f3a9e0d1333ab8246042ae698186275df74fa4c81119b8",
+  "scenario": "mixed-20-with-10-diagrams",
+  "phase": "reload",
+  "stage": "settled",
+  "changeId": "880143f2-c606-41d1-bf21-f92d0fcf8a7c",
+  "activeDocumentId": "ten-diagrams.md",
+  "coalitionMembershipReviewed": true,
+  "UIExecutor": "root CUA",
+  "ownershipReview": "root77188 fullinstalledbinary; actual resourcecoalition reviewed has only thisroot,dedicatedWebContent/GPU/Networking andOSauxiliaries bornafterroot; observerSeparate true; countallmembers conservatively; zero memberReadErrors"
+}

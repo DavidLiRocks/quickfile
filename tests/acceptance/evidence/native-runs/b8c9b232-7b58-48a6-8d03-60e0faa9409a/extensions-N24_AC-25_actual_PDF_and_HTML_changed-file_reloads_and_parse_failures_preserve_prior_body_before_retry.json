@@ -1,0 +1,19 @@
+{
+  "title": "N24 AC-25 actual PDF and HTML changed-file reloads and parse failures preserve prior body before retry",
+  "ac": [
+    "AC-25"
+  ],
+  "phase": "extensions",
+  "runId": "b8c9b232-7b58-48a6-8d03-60e0faa9409a",
+  "layer": "product WKWebView native-test",
+  "result": "case-pass",
+  "fullAcVerdict": "pending-all-required-subcases",
+  "durationMs": 1601,
+  "actual": "All assertions in this named subcase completed",
+  "visibilityAtEnd": {
+    "focused": true,
+    "state": "visible"
+  },
+  "executedAt": "2026-11-30T10:37:49.305Z",
+  "executableSha256": "b3c2c842a7bf003b1d1869c8c05622ba0e01920f9957726b818ec85583c50adf"
+}

@@ -1,0 +1,100 @@
+{
+  "recordedAt": "2026-11-30T10:47:09.154Z",
+  "UIExecutor": "root CUA",
+  "reviewExecutor": "this chat: read-only captured evidence/spec audit; no GUI operation",
+  "source": {
+    "path": "test-results/cua/checkpoint-02.json",
+    "archive": "tests/acceptance/evidence/cua/checkpoint-02-20261130.json",
+    "sha256": "af951457b9886093aa1ada9d005f1a991b8e659594fdde9af688cff929ba6f58"
+  },
+  "app": "/private/tmp/fast-file-acceptance-v4-20261130/Fast File Acceptance.app",
+  "executableSha256ReadAtReview": "b3c2c842a7bf003b1d1869c8c05622ba0e01920f9957726b818ec85583c50adf",
+  "observations": [
+    {
+      "id": "CUA02-FRAGMENT",
+      "ac": [
+        "AC-01",
+        "AC-10",
+        "AC-20"
+      ],
+      "verdict": "tested-scenarios-supported",
+      "actions": [
+        "system picker opens a/readme.md",
+        "click Second repeat with sync on",
+        "disable sync",
+        "outline Acceptance A -> click Second repeat"
+      ],
+      "actual": "Both screenshots show source line491 ## Repeat and correct second Repeat at preview top; sync checked/unchecked respectively; collapsed ancestor highlights correctly",
+      "proves": [
+        "real system picker opened Markdown",
+        "trusted same-document Secondrepeat clicked with synchronization on and off",
+        "both panes reached secondRepeat: source line491 and preview heading at top",
+        "reported collapsed visible ancestor highlight"
+      ],
+      "doesNotProve": [
+        "all-three-format picker/multiselect/drop",
+        "entire outline fold-persistence matrix",
+        "additional numeric32px block precision beyond separateN21"
+      ]
+    },
+    {
+      "id": "CUA02-MD-COPY",
+      "ac": [
+        "AC-06"
+      ],
+      "verdict": "source-native-clipboard-copy-supported",
+      "actions": [
+        "triple-click actual source paragraph3",
+        "Edit > Copy",
+        "CmdO > CmdShiftG",
+        "Edit > Paste"
+      ],
+      "actual": "System PathTextField value 段落 3：中文、emoji 📖，用于独立位置与滚动检查。  ",
+      "proves": [
+        "visible source triple-click selection copied through actual native EditCopy",
+        "actual native EditPaste placed full Chinese/emoji paragraph into system PathTextField"
+      ],
+      "clipboardObservation": "段落 3：中文、emoji 📖，用于独立位置与滚动检查。  "
+    },
+    {
+      "id": "CUA02-PDF-COPY",
+      "ac": [
+        "AC-13"
+      ],
+      "verdict": "PDF-text-native-clipboard-copy-supported",
+      "actions": [
+        "activate MIX-02.pdf page2 zoom150%",
+        "triple-click visible PDF heading",
+        "Edit > Copy",
+        "CmdO > CmdShiftG > Edit > Paste"
+      ],
+      "actual": "System PathTextField value Fast File PDF page 2",
+      "proves": [
+        "actual PDFpage2 at150percent selected text",
+        "actual native EditCopy/EditPaste roundtrip through system PathTextField"
+      ],
+      "clipboardObservation": "Fast File PDF page 2"
+    },
+    {
+      "id": "CUA02-QUIT",
+      "ac": [
+        "AC-22"
+      ],
+      "verdict": "actual-native-CmdQ-process-exit-observed",
+      "actual": "CmdQ then listApps no dev.fast-file.acceptance running",
+      "proves": [
+        "root CUA inventory no dedicated acceptance app running after CmdQ"
+      ],
+      "doesNotProve": [
+        "M6F04 layout restoration fix",
+        "all20reference/performanceRSScases"
+      ]
+    }
+  ],
+  "limitations": [
+    "CUA app.paste and immediately batched key shortcuts did not reliably deliver paste; actual native Copy/Paste menu item actions verified full clipboard text",
+    "This is test-feature functional evidence; final release runtime still pending"
+  ],
+  "earlierPasteAutomation": "app.paste/batched key delivery not reliable; no product clipboard defect inferred. Actual menu roundtrip is the functional witness.",
+  "finalReleaseVerdict": "not-assessed; native-test v4 functional evidence, installed final release/performance separate"
+}

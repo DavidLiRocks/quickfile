@@ -1,0 +1,159 @@
+{
+  "html": [
+    {
+      "batch": "prefix",
+      "sourceFile": "html-prefix-and-calibration.jsonl",
+      "freshOrdinal": 9,
+      "processEpoch": "5417:26745522645000",
+      "pid": 5417,
+      "kernelBirthNs": "26745522645000",
+      "firstSeenUTC": "2026-11-30T11:16:36.383Z",
+      "birthUTCLowerMs": 1796037396075.206,
+      "birthUTCUpperMs": 1796037396077.206,
+      "timedSample": null,
+      "classification": "observer-or-preopen-preparation-exclusion",
+      "reason": "Coordinator: observer calibration launch after CUA closure construction failed; no completed final-Open timing observation exists. Not a slow or failed product timed sample.",
+      "authority": "explicit coordinator handoff2026-11-30",
+      "removedRows": [
+        {
+          "type": "fresh-process-seen",
+          "fresh": true,
+          "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+          "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+          "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+          "pid": 5417,
+          "processEpoch": "5417:26745522645000",
+          "kernelBirthNs": "26745522645000",
+          "resourceCoalition": "11416",
+          "firstSeenUTC": "2026-11-30T11:16:36.383Z",
+          "queryBeforeUTC": "2026-11-30T11:16:36.381Z",
+          "queryAfterUTC": "2026-11-30T11:16:36.383Z",
+          "birthUTCLowerMs": 1796037396075.206,
+          "birthUTCUpperMs": 1796037396077.206,
+          "pidEvidenceClock": "mach-absolute",
+          "interpretation": "UTC bracket is for identity association only; never subtracted from CUA monotonic duration"
+        },
+        {
+          "type": "process-exit-observed",
+          "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+          "processEpoch": "5417:26745522645000",
+          "at": "2026-11-30T11:18:45.217Z"
+        }
+      ]
+    },
+    {
+      "batch": "tail",
+      "sourceFile": "html-tail-processes.jsonl",
+      "freshOrdinal": 6,
+      "processEpoch": "7757:27126927602625",
+      "pid": 7757,
+      "kernelBirthNs": "27126927602625",
+      "firstSeenUTC": "2026-11-30T11:22:57.619Z",
+      "birthUTCLowerMs": 1796037777479.629,
+      "birthUTCUpperMs": 1796037777481.629,
+      "timedSample": null,
+      "classification": "observer-or-preopen-preparation-exclusion",
+      "reason": "Coordinator: prepare-stage wrong filename performance.html (actual fixture standard.html); final Open was not performed, picker cancelled and app quit. No timed sample interval exists; not product latency failure.",
+      "authority": "explicit coordinator handoff2026-11-30",
+      "removedRows": [
+        {
+          "type": "fresh-process-seen",
+          "fresh": true,
+          "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+          "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+          "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+          "pid": 7757,
+          "processEpoch": "7757:27126927602625",
+          "kernelBirthNs": "27126927602625",
+          "resourceCoalition": "11416",
+          "firstSeenUTC": "2026-11-30T11:22:57.619Z",
+          "queryBeforeUTC": "2026-11-30T11:22:57.617Z",
+          "queryAfterUTC": "2026-11-30T11:22:57.619Z",
+          "birthUTCLowerMs": 1796037777479.629,
+          "birthUTCUpperMs": 1796037777481.629,
+          "pidEvidenceClock": "mach-absolute",
+          "interpretation": "UTC bracket is for identity association only; never subtracted from CUA monotonic duration"
+        },
+        {
+          "type": "process-exit-observed",
+          "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+          "processEpoch": "7757:27126927602625",
+          "at": "2026-11-30T11:23:31.055Z"
+        }
+      ]
+    },
+    {
+      "sourceFile": "html-ax-observer-trial.jsonl",
+      "sourceSha256": "2e5e6bf21ecd36826356dd3562294f55466fea547e2c9225fafc12a19d693068",
+      "processEpoch": "1372:26033011180083",
+      "pid": 1372,
+      "kernelBirthNs": "26033011180083",
+      "timedSample": null,
+      "classification": "separate-observer-calibration-log",
+      "reason": "Explicitly named observer trial/calibration, no row in the20 HTML timed raw observations. Retained in full; never selected or dropped by duration.",
+      "fullRecordCount": 3
+    },
+    {
+      "sourceFile": "html-observer-calibration.jsonl",
+      "sourceSha256": "ee6a6da0118e266c08328baf5957a396ef8c7e0f0beb3a2ac1a9485b3fe65a31",
+      "processEpoch": "2008:26129200249583",
+      "pid": 2008,
+      "kernelBirthNs": "26129200249583",
+      "timedSample": null,
+      "classification": "separate-observer-calibration-log",
+      "reason": "Explicitly named observer trial/calibration, no row in the20 HTML timed raw observations. Retained in full; never selected or dropped by duration.",
+      "fullRecordCount": 3
+    }
+  ],
+  "afterStartupOtherMetricObserverRun": {
+    "source": "startup/processes.jsonl",
+    "freshProcesses": [
+      {
+        "pid": 97028,
+        "processEpoch": "97028:25570304124041",
+        "kernelBirthNs": "25570304124041",
+        "firstSeenUTC": "2026-11-30T10:57:01.149Z"
+      },
+      {
+        "pid": 97170,
+        "processEpoch": "97170:25588987470458",
+        "kernelBirthNs": "25588987470458",
+        "firstSeenUTC": "2026-11-30T10:57:19.736Z"
+      },
+      {
+        "pid": 97272,
+        "processEpoch": "97272:25599365491583",
+        "kernelBirthNs": "25599365491583",
+        "firstSeenUTC": "2026-11-30T10:57:29.962Z"
+      },
+      {
+        "pid": 97377,
+        "processEpoch": "97377:25609917277958",
+        "kernelBirthNs": "25609917277958",
+        "firstSeenUTC": "2026-11-30T10:57:40.761Z"
+      },
+      {
+        "pid": 97478,
+        "processEpoch": "97478:25620358932666",
+        "kernelBirthNs": "25620358932666",
+        "firstSeenUTC": "2026-11-30T10:57:50.983Z"
+      },
+      {
+        "pid": 97583,
+        "processEpoch": "97583:25630776487125",
+        "kernelBirthNs": "25630776487125",
+        "firstSeenUTC": "2026-11-30T10:58:01.518Z"
+      },
+      {
+        "pid": 97698,
+        "processEpoch": "97698:25641289174750",
+        "kernelBirthNs": "25641289174750",
+        "firstSeenUTC": "2026-11-30T10:58:12.032Z"
+      }
+    ],
+    "reason": "These7 launches occurred after all20 startup observations finished; coordinator retained automation-interruption.json for provisional Markdown observer batch losing raw intervals on CUA timeout/reset. Not startup samples and never included as completed Markdown metrics. Entire original watcher log preserved.",
+    "timedSample": null,
+    "notExcludedByDuration": true
+  },
+  "rawPolicy": "All20HTML raw observations included. No timed success/failure/slow row removed. Observer exclusions describe launches without completed timing intervals and are kept with full original logs."
+}

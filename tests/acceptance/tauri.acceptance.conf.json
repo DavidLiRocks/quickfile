@@ -1,0 +1,9 @@
+{
+  "productName": "Fast File Acceptance",
+  "identifier": "dev.fast-file.acceptance",
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{ "label": "main", "title": "Fast File Acceptance", "url": "index.html", "width": 1180, "height": 800, "minWidth": 800, "minHeight": 560 }],
+    "security": { "capabilities": ["main", { "identifier": "acceptance-native-test", "webviews": ["main"], "permissions": ["wdio-webdriver:default", "allow-native-test-register", "allow-native-test-request-close", "allow-native-test-focus", "core:window:allow-set-theme"] }] }
+  }
+}

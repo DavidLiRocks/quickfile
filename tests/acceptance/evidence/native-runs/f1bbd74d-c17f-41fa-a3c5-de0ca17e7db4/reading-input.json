@@ -1,0 +1,41 @@
+{
+  "file": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-reading-dWZtZv/geometry.md",
+  "samples": [
+    {
+      "kind": "code",
+      "marker": "geometry_code_A_0",
+      "start": 96,
+      "lines": 82
+    },
+    {
+      "kind": "table",
+      "marker": "Geometry table",
+      "start": 221,
+      "lines": 32
+    },
+    {
+      "kind": "image",
+      "marker": "Geometry tall image",
+      "start": 254,
+      "lines": 1
+    },
+    {
+      "kind": "paragraph",
+      "marker": "GEOMETRY_LONG_PARAGRAPH",
+      "start": 256,
+      "lines": 1
+    },
+    {
+      "kind": "code",
+      "marker": "geometry_code_B_0",
+      "start": 258,
+      "lines": 32
+    }
+  ],
+  "sha256": "eb2ccf9267662ed125c6403dcfaf4f6d8e4c4144464d656cbac8071c679465f7",
+  "sourceLines": 456,
+  "repeatedTitleLines": [
+    179,
+    291
+  ]
+}

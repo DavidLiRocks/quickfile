@@ -1,0 +1,364 @@
+{
+  "schemaVersion": 1,
+  "status": "inputs-only-no-performance-results",
+  "root": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv",
+  "files": {
+    "MD-A": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/standard.md",
+    "PERF-IMAGE": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/resources/noise.png",
+    "PERF-FONT": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/resources/local.ttf",
+    "PERF-CSS": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/resources/style.css",
+    "PERF-FONT-LICENSE": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/resources/LICENSE_LIBERATION",
+    "HTML-A": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/standard.html",
+    "PDF-A": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/standard.pdf",
+    "FIRST-mermaid": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/first-mermaid.md",
+    "FIRST-dot": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/first-dot.md",
+    "FIRST-flow": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/first-flow.md",
+    "FIRST-sequence": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/first-sequence.md",
+    "MD-TEN": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/ten-diagrams.md",
+    "PERF-01": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-01.md",
+    "PERF-02": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-02.pdf",
+    "PERF-03": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-03.html",
+    "PERF-04": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-04.md",
+    "PERF-05": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-05.pdf",
+    "PERF-06": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-06.html",
+    "PERF-07": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-07.md",
+    "PERF-08": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-08.pdf",
+    "PERF-09": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-09.html",
+    "PERF-10": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-10.md",
+    "PERF-11": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-11.pdf",
+    "PERF-12": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-12.html",
+    "PERF-13": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-13.md",
+    "PERF-14": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-14.pdf",
+    "PERF-15": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-15.html",
+    "PERF-16": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-16.md",
+    "PERF-17": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-17.pdf",
+    "PERF-18": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-18.html",
+    "PERF-19": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-19.md",
+    "PERF-20": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-20.pdf"
+  },
+  "mixed": [
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-01.md",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-02.pdf",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-03.html",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-04.md",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-05.pdf",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-06.html",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-07.md",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-08.pdf",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-09.html",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-10.md",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-11.pdf",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-12.html",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-13.md",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-14.pdf",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-15.html",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-16.md",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-17.pdf",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-18.html",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-19.md",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-20.pdf"
+  ],
+  "mixedWithDiagrams": [
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/ten-diagrams.md",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-02.pdf",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-03.html",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-04.md",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-05.pdf",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-06.html",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-07.md",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-08.pdf",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-09.html",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-10.md",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-11.pdf",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-12.html",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-13.md",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-14.pdf",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-15.html",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-16.md",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-17.pdf",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-18.html",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-19.md",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/PERF-20.pdf"
+  ],
+  "returnToIndex": 0,
+  "entries": [
+    {
+      "id": "MD-A",
+      "path": "standard.md",
+      "bytes": 102400,
+      "sha256": "805293ef02affb16aa28601e3e9bb26f8a2de5c22593e71ce7e4fcccb33315f5",
+      "description": "100 KiB, exactly 1000 logical lines, no diagrams",
+      "logicalLines": 1000,
+      "license": "Generated project input"
+    },
+    {
+      "id": "PERF-IMAGE",
+      "path": "resources/noise.png",
+      "bytes": 1844428,
+      "sha256": "b2049e5a00b74abd8805e39293360bec9f5647f32aaaa7043569d968b6fb9da3",
+      "description": "Deterministic seeded RGB 1024×600 PNG"
+    },
+    {
+      "id": "PERF-FONT",
+      "path": "resources/local.ttf",
+      "bytes": 139512,
+      "sha256": "f8ace1f892b2bd9dc1792ba7f097fa7588f84fed48321480e04de5390828221f",
+      "description": "Unmodified Liberation local font",
+      "license": "GPL-2.0 with font exception; adjacent LICENSE_LIBERATION"
+    },
+    {
+      "id": "PERF-CSS",
+      "path": "resources/style.css",
+      "bytes": 113212,
+      "sha256": "1cd883cdb647232bddf06ff7ddc483e91acfcd5d9034be466e8d958465e58f57",
+      "description": "Real local font CSS; explicit comment padding fixes total loaded resource bytes to 2 MiB"
+    },
+    {
+      "id": "PERF-FONT-LICENSE",
+      "path": "resources/LICENSE_LIBERATION",
+      "bytes": 22154,
+      "sha256": "d2c4d5b3e115a519cb58eb691aa64538397e2611f9ebe801392cf9667997e7dc",
+      "description": "Original font license; not a loaded reading resource"
+    },
+    {
+      "id": "HTML-A",
+      "path": "standard.html",
+      "bytes": 512000,
+      "sha256": "9ad5c9cd36e7d19a0c85d97bbefe6906c44a6509cb16534083c0b0e77b4e4767",
+      "description": "Exactly 500 KiB HTML + exactly 2 MiB loaded local PNG/font/CSS",
+      "loadedResourceBytes": 2097152
+    },
+    {
+      "id": "PDF-A",
+      "path": "standard.pdf",
+      "bytes": 10468311,
+      "sha256": "d4c24acee44a67860ff3864e989fde7ccc047f9751c501e63e00b8514da36545",
+      "description": "200-page text PDF, approximately 10 MiB, first-page text + bookmarks",
+      "pages": 200,
+      "generator": "tests/pdf/samples.ts"
+    },
+    {
+      "id": "FIRST-mermaid",
+      "path": "first-mermaid.md",
+      "bytes": 160,
+      "sha256": "25e2408daddd1468f9400ee6c5092896089bd3feb61a85bfc6f69abc562fe9ba",
+      "description": "First engine sample; include module/engine initialization and visible decoded image",
+      "engine": "mermaid",
+      "modelItems": 6,
+      "engineFixture": "flowchart"
+    },
+    {
+      "id": "FIRST-dot",
+      "path": "first-dot.md",
+      "bytes": 170,
+      "sha256": "aa22e0f043c597a95455072ba49c5301892fed33248ee77762c48acc2626a1dc",
+      "description": "First engine sample; include module/engine initialization and visible decoded image",
+      "engine": "dot",
+      "modelItems": 6,
+      "engineFixture": "dot"
+    },
+    {
+      "id": "FIRST-flow",
+      "path": "first-flow.md",
+      "bytes": 184,
+      "sha256": "60b61e9dfc4e701b9d9d8b6170bc62fb8b427f97ec5c3f0f5d8bcafc48182a91",
+      "description": "First engine sample; include module/engine initialization and visible decoded image",
+      "engine": "flow",
+      "modelItems": 5,
+      "engineFixture": "flow"
+    },
+    {
+      "id": "FIRST-sequence",
+      "path": "first-sequence.md",
+      "bytes": 158,
+      "sha256": "5ae8bcdaf3142339c99bedb1eb92eaed178c5d5dfd0420abeb2a3a2faa2cf8e8",
+      "description": "First engine sample; include module/engine initialization and visible decoded image",
+      "engine": "sequence",
+      "modelItems": 3,
+      "engineFixture": "sequence"
+    },
+    {
+      "id": "MD-TEN",
+      "path": "ten-diagrams.md",
+      "bytes": 1682,
+      "sha256": "78aa07ddf75617fd4936cb119116d2f97cbfa9314f48e7a01ab5fc815a42eb19",
+      "description": "10 mixed engine diagrams; additional memory scenario"
+    },
+    {
+      "id": "PERF-01",
+      "path": "PERF-01.md",
+      "bytes": 102400,
+      "sha256": "805293ef02affb16aa28601e3e9bb26f8a2de5c22593e71ce7e4fcccb33315f5",
+      "description": "Distinct native identity; same standard bytes as MD-A",
+      "logicalLines": 1000,
+      "license": "Generated project input"
+    },
+    {
+      "id": "PERF-02",
+      "path": "PERF-02.pdf",
+      "bytes": 10468311,
+      "sha256": "d4c24acee44a67860ff3864e989fde7ccc047f9751c501e63e00b8514da36545",
+      "description": "Distinct native identity; same standard bytes as PDF-A",
+      "pages": 200,
+      "generator": "tests/pdf/samples.ts"
+    },
+    {
+      "id": "PERF-03",
+      "path": "PERF-03.html",
+      "bytes": 512000,
+      "sha256": "9ad5c9cd36e7d19a0c85d97bbefe6906c44a6509cb16534083c0b0e77b4e4767",
+      "description": "Distinct native identity; same standard bytes as HTML-A",
+      "loadedResourceBytes": 2097152
+    },
+    {
+      "id": "PERF-04",
+      "path": "PERF-04.md",
+      "bytes": 102400,
+      "sha256": "805293ef02affb16aa28601e3e9bb26f8a2de5c22593e71ce7e4fcccb33315f5",
+      "description": "Distinct native identity; same standard bytes as MD-A",
+      "logicalLines": 1000,
+      "license": "Generated project input"
+    },
+    {
+      "id": "PERF-05",
+      "path": "PERF-05.pdf",
+      "bytes": 10468311,
+      "sha256": "d4c24acee44a67860ff3864e989fde7ccc047f9751c501e63e00b8514da36545",
+      "description": "Distinct native identity; same standard bytes as PDF-A",
+      "pages": 200,
+      "generator": "tests/pdf/samples.ts"
+    },
+    {
+      "id": "PERF-06",
+      "path": "PERF-06.html",
+      "bytes": 512000,
+      "sha256": "9ad5c9cd36e7d19a0c85d97bbefe6906c44a6509cb16534083c0b0e77b4e4767",
+      "description": "Distinct native identity; same standard bytes as HTML-A",
+      "loadedResourceBytes": 2097152
+    },
+    {
+      "id": "PERF-07",
+      "path": "PERF-07.md",
+      "bytes": 102400,
+      "sha256": "805293ef02affb16aa28601e3e9bb26f8a2de5c22593e71ce7e4fcccb33315f5",
+      "description": "Distinct native identity; same standard bytes as MD-A",
+      "logicalLines": 1000,
+      "license": "Generated project input"
+    },
+    {
+      "id": "PERF-08",
+      "path": "PERF-08.pdf",
+      "bytes": 10468311,
+      "sha256": "d4c24acee44a67860ff3864e989fde7ccc047f9751c501e63e00b8514da36545",
+      "description": "Distinct native identity; same standard bytes as PDF-A",
+      "pages": 200,
+      "generator": "tests/pdf/samples.ts"
+    },
+    {
+      "id": "PERF-09",
+      "path": "PERF-09.html",
+      "bytes": 512000,
+      "sha256": "9ad5c9cd36e7d19a0c85d97bbefe6906c44a6509cb16534083c0b0e77b4e4767",
+      "description": "Distinct native identity; same standard bytes as HTML-A",
+      "loadedResourceBytes": 2097152
+    },
+    {
+      "id": "PERF-10",
+      "path": "PERF-10.md",
+      "bytes": 102400,
+      "sha256": "805293ef02affb16aa28601e3e9bb26f8a2de5c22593e71ce7e4fcccb33315f5",
+      "description": "Distinct native identity; same standard bytes as MD-A",
+      "logicalLines": 1000,
+      "license": "Generated project input"
+    },
+    {
+      "id": "PERF-11",
+      "path": "PERF-11.pdf",
+      "bytes": 10468311,
+      "sha256": "d4c24acee44a67860ff3864e989fde7ccc047f9751c501e63e00b8514da36545",
+      "description": "Distinct native identity; same standard bytes as PDF-A",
+      "pages": 200,
+      "generator": "tests/pdf/samples.ts"
+    },
+    {
+      "id": "PERF-12",
+      "path": "PERF-12.html",
+      "bytes": 512000,
+      "sha256": "9ad5c9cd36e7d19a0c85d97bbefe6906c44a6509cb16534083c0b0e77b4e4767",
+      "description": "Distinct native identity; same standard bytes as HTML-A",
+      "loadedResourceBytes": 2097152
+    },
+    {
+      "id": "PERF-13",
+      "path": "PERF-13.md",
+      "bytes": 102400,
+      "sha256": "805293ef02affb16aa28601e3e9bb26f8a2de5c22593e71ce7e4fcccb33315f5",
+      "description": "Distinct native identity; same standard bytes as MD-A",
+      "logicalLines": 1000,
+      "license": "Generated project input"
+    },
+    {
+      "id": "PERF-14",
+      "path": "PERF-14.pdf",
+      "bytes": 10468311,
+      "sha256": "d4c24acee44a67860ff3864e989fde7ccc047f9751c501e63e00b8514da36545",
+      "description": "Distinct native identity; same standard bytes as PDF-A",
+      "pages": 200,
+      "generator": "tests/pdf/samples.ts"
+    },
+    {
+      "id": "PERF-15",
+      "path": "PERF-15.html",
+      "bytes": 512000,
+      "sha256": "9ad5c9cd36e7d19a0c85d97bbefe6906c44a6509cb16534083c0b0e77b4e4767",
+      "description": "Distinct native identity; same standard bytes as HTML-A",
+      "loadedResourceBytes": 2097152
+    },
+    {
+      "id": "PERF-16",
+      "path": "PERF-16.md",
+      "bytes": 102400,
+      "sha256": "805293ef02affb16aa28601e3e9bb26f8a2de5c22593e71ce7e4fcccb33315f5",
+      "description": "Distinct native identity; same standard bytes as MD-A",
+      "logicalLines": 1000,
+      "license": "Generated project input"
+    },
+    {
+      "id": "PERF-17",
+      "path": "PERF-17.pdf",
+      "bytes": 10468311,
+      "sha256": "d4c24acee44a67860ff3864e989fde7ccc047f9751c501e63e00b8514da36545",
+      "description": "Distinct native identity; same standard bytes as PDF-A",
+      "pages": 200,
+      "generator": "tests/pdf/samples.ts"
+    },
+    {
+      "id": "PERF-18",
+      "path": "PERF-18.html",
+      "bytes": 512000,
+      "sha256": "9ad5c9cd36e7d19a0c85d97bbefe6906c44a6509cb16534083c0b0e77b4e4767",
+      "description": "Distinct native identity; same standard bytes as HTML-A",
+      "loadedResourceBytes": 2097152
+    },
+    {
+      "id": "PERF-19",
+      "path": "PERF-19.md",
+      "bytes": 102400,
+      "sha256": "805293ef02affb16aa28601e3e9bb26f8a2de5c22593e71ce7e4fcccb33315f5",
+      "description": "Distinct native identity; same standard bytes as MD-A",
+      "logicalLines": 1000,
+      "license": "Generated project input"
+    },
+    {
+      "id": "PERF-20",
+      "path": "PERF-20.pdf",
+      "bytes": 10468311,
+      "sha256": "d4c24acee44a67860ff3864e989fde7ccc047f9751c501e63e00b8514da36545",
+      "description": "Distinct native identity; same standard bytes as PDF-A",
+      "pages": 200,
+      "generator": "tests/pdf/samples.ts"
+    }
+  ],
+  "generator": "tests/acceptance/performance/fixtures.mjs; pdf builder reused",
+  "license": "Generated inputs except unmodified bundled Liberation font with original license"
+}

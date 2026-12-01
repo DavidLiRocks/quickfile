@@ -1,0 +1,23 @@
+{
+  "focused": true,
+  "native": true,
+  "preflight": false,
+  "url": "tauri://localhost",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+  "visibility": "visible",
+  "runId": "538a3b8b-5dff-4d75-92ff-60c54a663765",
+  "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+  "capabilities": {
+    "acceptInsecureCerts": false,
+    "browserName": "webkit",
+    "browserVersion": "605.1.15",
+    "pageLoadStrategy": "normal",
+    "platformName": "macos",
+    "setWindowRect": true,
+    "timeouts": {
+      "implicit": 0,
+      "pageLoad": 300000,
+      "script": 30000
+    }
+  }
+}

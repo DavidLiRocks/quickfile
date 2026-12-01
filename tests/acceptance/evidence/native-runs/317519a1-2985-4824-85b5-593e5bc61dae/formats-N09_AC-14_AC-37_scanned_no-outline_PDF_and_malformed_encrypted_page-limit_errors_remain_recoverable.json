@@ -1,0 +1,20 @@
+{
+  "title": "N09 AC-14 AC-37 scanned/no-outline PDF and malformed/encrypted/page-limit errors remain recoverable",
+  "ac": [
+    "AC-14",
+    "AC-37"
+  ],
+  "phase": "formats",
+  "runId": "317519a1-2985-4824-85b5-593e5bc61dae",
+  "layer": "product WKWebView native-test",
+  "result": "case-pass",
+  "fullAcVerdict": "pending-all-required-subcases",
+  "durationMs": 781,
+  "actual": "All assertions in this named subcase completed",
+  "visibilityAtEnd": {
+    "focused": true,
+    "state": "visible"
+  },
+  "executedAt": "2026-11-30T07:41:08.445Z",
+  "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6"
+}

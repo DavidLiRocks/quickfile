@@ -1,0 +1,49 @@
+{
+  "recordedAt": "2026-12-01T00:34:15.170Z",
+  "files": [
+    {
+      "source": "artifacts/0.1.0/69009fe1385c/build-receipt.json",
+      "archive": "tests/acceptance/evidence/releases/69009fe1385c/build-receipt.json",
+      "bytes": 2274,
+      "sha256": "214516f987ef69f537b17d3658d82892249daac8158472425b4f51c388533ac2"
+    },
+    {
+      "source": "artifacts/0.1.0/69009fe1385c/build.log",
+      "archive": "tests/acceptance/evidence/releases/69009fe1385c/build.log",
+      "bytes": 7110,
+      "sha256": "9f4cd1883b87858373047960ae2b4233668772c603ab7d90e961fd41fafc8947"
+    },
+    {
+      "source": "artifacts/0.1.0/69009fe1385c/source-inputs.json",
+      "archive": "tests/acceptance/evidence/releases/69009fe1385c/source-inputs.json",
+      "bytes": 27616,
+      "sha256": "87bc1b47062779e02345b02a29d773d6217f36e27ba2c737d552c400c1b7f5eb"
+    },
+    {
+      "source": "artifacts/0.1.0/69009fe1385c/installation-evidence.json",
+      "archive": "tests/acceptance/evidence/releases/69009fe1385c/installation-evidence.json",
+      "bytes": 1320,
+      "sha256": "4c905d9f6271e7a27b35d4d24b98f9866ac6b552733b9437ef0d2e444fa81fe3"
+    },
+    {
+      "source": "artifacts/0.1.0/69009fe1385c/SHA256SUMS",
+      "archive": "tests/acceptance/evidence/releases/69009fe1385c/SHA256SUMS",
+      "bytes": 199,
+      "sha256": "ecc87b46c397760dc4cbd5f859cf20ad214f6b1d389542b97d333659874ebe98"
+    },
+    {
+      "source": "artifacts/0.1.0/69009fe1385c/dist/offline-assets.json",
+      "archive": "tests/acceptance/evidence/releases/69009fe1385c/offline-assets.json",
+      "bytes": 68275,
+      "sha256": "230cb16f1ede4a4d68c38d969f441841b007e674af107f6aa6129722e3df427b"
+    },
+    {
+      "source": "test-results/acceptance/final-artifact-69009.json",
+      "archive": "tests/acceptance/evidence/releases/69009fe1385c/artifact-report.json",
+      "bytes": 6002,
+      "sha256": "f54ce7d36223256313d12b9d3ee513dd8f87d0f12186ff34131622f2c42378a3"
+    }
+  ],
+  "excluded": "Appbinary, DMG and copiedfrontend assets; hashes/read-onlyoriginalreceipts retained",
+  "scope": "Lightweight build/receipt/static/install metadata archive only"
+}

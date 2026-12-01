@@ -1,0 +1,491 @@
+{
+  "snapshot": {
+    "schemaVersion": 1,
+    "revision": 1065,
+    "activeDocumentId": "298f0c6c261135729c129b5e6ad2b48c58411a748693efbf056cc08c2bc4ee94",
+    "documents": [
+      {
+        "id": "7f06c8bd53edc475b74ab55c46d6048f6eaef73e759d22650eedf638a61203ef",
+        "path": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-01.md",
+        "kind": "markdown",
+        "pinnedAt": 1796035768466,
+        "pinOrder": 5,
+        "lastActivatedAt": 0,
+        "lastActivatedOrder": 411,
+        "fingerprint": {
+          "size": 5760,
+          "modifiedMs": 1796034378773
+        },
+        "viewState": {
+          "kind": "markdown",
+          "sourceLine": 0,
+          "sourceLineRatio": 0,
+          "sourceX": 0,
+          "preview": {
+            "id": null,
+            "ratio": 0,
+            "fallbackRatio": 0
+          },
+          "previewX": 0,
+          "driver": "source",
+          "syncEnabled": true,
+          "splitRatio": 0.5
+        }
+      },
+      {
+        "id": "dff6bddbef1ff37187c2972cce3e85a10b9d296da0071e5ec600ab0b0c79560c",
+        "path": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-02.pdf",
+        "kind": "pdf",
+        "pinnedAt": null,
+        "pinOrder": null,
+        "lastActivatedAt": 1796035768025,
+        "lastActivatedOrder": 432,
+        "fingerprint": {
+          "size": 2387,
+          "modifiedMs": 1796034378773
+        },
+        "viewState": {
+          "kind": "pdf",
+          "page": 2,
+          "pageRatio": 0.0012626262626262627,
+          "zoom": {
+            "mode": "fixed",
+            "value": 1.5
+          }
+        }
+      },
+      {
+        "id": "e88faed8a116685f8486767a7aef6d5bf6e1adca01a9b19f9567ec22a3eb9b5d",
+        "path": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-03.html",
+        "kind": "html",
+        "pinnedAt": null,
+        "pinOrder": null,
+        "lastActivatedAt": 1796035768239,
+        "lastActivatedOrder": 433,
+        "fingerprint": {
+          "size": 2854,
+          "modifiedMs": 1796034378773
+        },
+        "viewState": {
+          "kind": "html",
+          "anchor": {
+            "id": "ff-a-1byfzbo-1",
+            "ratio": 0,
+            "fallbackRatio": 0.7025776602775942
+          }
+        }
+      },
+      {
+        "id": "4df1985e6937c0e2ec5c770739b3ee3fdf3343c07399fe99963f618111fbd858",
+        "path": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-04.md",
+        "kind": "markdown",
+        "pinnedAt": null,
+        "pinOrder": null,
+        "lastActivatedAt": 0,
+        "lastActivatedOrder": 414,
+        "fingerprint": {
+          "size": 5760,
+          "modifiedMs": 1796034378773
+        },
+        "viewState": {
+          "kind": "markdown",
+          "sourceLine": 0,
+          "sourceLineRatio": 0,
+          "sourceX": 0,
+          "preview": {
+            "id": null,
+            "ratio": 0,
+            "fallbackRatio": 0
+          },
+          "previewX": 0,
+          "driver": "source",
+          "syncEnabled": true,
+          "splitRatio": 0.5
+        }
+      },
+      {
+        "id": "f6b2ba5306c77e587acabc55a45c343db08c2bc7e0161aecab8df7a291f8ce36",
+        "path": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-05.pdf",
+        "kind": "pdf",
+        "pinnedAt": null,
+        "pinOrder": null,
+        "lastActivatedAt": 0,
+        "lastActivatedOrder": 415,
+        "fingerprint": {
+          "size": 2387,
+          "modifiedMs": 1796034378773
+        },
+        "viewState": {
+          "kind": "pdf",
+          "page": 1,
+          "pageRatio": 0,
+          "zoom": {
+            "mode": "fit-width"
+          }
+        }
+      },
+      {
+        "id": "9a63e2786475e56df2f50f546cc23b1159409741e12e8a4c31ccae9d92fdad54",
+        "path": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-06.html",
+        "kind": "html",
+        "pinnedAt": 1796035768470,
+        "pinOrder": 6,
+        "lastActivatedAt": 0,
+        "lastActivatedOrder": 416,
+        "fingerprint": {
+          "size": 2854,
+          "modifiedMs": 1796034378773
+        },
+        "viewState": {
+          "kind": "html",
+          "anchor": {
+            "id": null,
+            "ratio": 0,
+            "fallbackRatio": 0
+          }
+        }
+      },
+      {
+        "id": "a34512d8b9463237a37055c4a565ef52c3832fa1b4c9a77e6570638a0246f4eb",
+        "path": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-07.md",
+        "kind": "markdown",
+        "pinnedAt": null,
+        "pinOrder": null,
+        "lastActivatedAt": 0,
+        "lastActivatedOrder": 417,
+        "fingerprint": {
+          "size": 5760,
+          "modifiedMs": 1796034378773
+        },
+        "viewState": {
+          "kind": "markdown",
+          "sourceLine": 0,
+          "sourceLineRatio": 0,
+          "sourceX": 0,
+          "preview": {
+            "id": null,
+            "ratio": 0,
+            "fallbackRatio": 0
+          },
+          "previewX": 0,
+          "driver": "source",
+          "syncEnabled": true,
+          "splitRatio": 0.5
+        }
+      },
+      {
+        "id": "bc77e2079760767aeb9726aa6e6cfe829ab64b1241005f2a565502c9de260f0f",
+        "path": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-08.pdf",
+        "kind": "pdf",
+        "pinnedAt": null,
+        "pinOrder": null,
+        "lastActivatedAt": 0,
+        "lastActivatedOrder": 418,
+        "fingerprint": {
+          "size": 2387,
+          "modifiedMs": 1796034378774
+        },
+        "viewState": {
+          "kind": "pdf",
+          "page": 1,
+          "pageRatio": 0,
+          "zoom": {
+            "mode": "fit-width"
+          }
+        }
+      },
+      {
+        "id": "090676b130d7ddc5aedd6fc507c0143512a99c3cce7a7f687388eff4102a0340",
+        "path": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-09.html",
+        "kind": "html",
+        "pinnedAt": null,
+        "pinOrder": null,
+        "lastActivatedAt": 0,
+        "lastActivatedOrder": 419,
+        "fingerprint": {
+          "size": 2854,
+          "modifiedMs": 1796034378774
+        },
+        "viewState": {
+          "kind": "html",
+          "anchor": {
+            "id": null,
+            "ratio": 0,
+            "fallbackRatio": 0
+          }
+        }
+      },
+      {
+        "id": "426375f925098c44e5140f6bce971010dbe3bbbc30d6cb2c82fe442c63822148",
+        "path": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-10.md",
+        "kind": "markdown",
+        "pinnedAt": null,
+        "pinOrder": null,
+        "lastActivatedAt": 0,
+        "lastActivatedOrder": 420,
+        "fingerprint": {
+          "size": 5760,
+          "modifiedMs": 1796034378774
+        },
+        "viewState": {
+          "kind": "markdown",
+          "sourceLine": 0,
+          "sourceLineRatio": 0,
+          "sourceX": 0,
+          "preview": {
+            "id": null,
+            "ratio": 0,
+            "fallbackRatio": 0
+          },
+          "previewX": 0,
+          "driver": "source",
+          "syncEnabled": true,
+          "splitRatio": 0.5
+        }
+      },
+      {
+        "id": "494d98a865d9a62068eaefdbfc95c8c72781217bcb4a11a6163ea82a082611e1",
+        "path": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-11.pdf",
+        "kind": "pdf",
+        "pinnedAt": null,
+        "pinOrder": null,
+        "lastActivatedAt": 0,
+        "lastActivatedOrder": 421,
+        "fingerprint": {
+          "size": 2387,
+          "modifiedMs": 1796034378774
+        },
+        "viewState": {
+          "kind": "pdf",
+          "page": 1,
+          "pageRatio": 0,
+          "zoom": {
+            "mode": "fit-width"
+          }
+        }
+      },
+      {
+        "id": "e1d0b746c77ab702b7ec2ac94a822a468fd373fd7d77329a82f397c28a174c3f",
+        "path": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-12.html",
+        "kind": "html",
+        "pinnedAt": null,
+        "pinOrder": null,
+        "lastActivatedAt": 0,
+        "lastActivatedOrder": 422,
+        "fingerprint": {
+          "size": 2854,
+          "modifiedMs": 1796034378774
+        },
+        "viewState": {
+          "kind": "html",
+          "anchor": {
+            "id": null,
+            "ratio": 0,
+            "fallbackRatio": 0
+          }
+        }
+      },
+      {
+        "id": "5c7a1a01bf2b076ad1d97ef1303867cf0cd2287cef0f88715de4fa942eb0392e",
+        "path": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-13.md",
+        "kind": "markdown",
+        "pinnedAt": null,
+        "pinOrder": null,
+        "lastActivatedAt": 0,
+        "lastActivatedOrder": 423,
+        "fingerprint": {
+          "size": 5760,
+          "modifiedMs": 1796034378774
+        },
+        "viewState": {
+          "kind": "markdown",
+          "sourceLine": 0,
+          "sourceLineRatio": 0,
+          "sourceX": 0,
+          "preview": {
+            "id": null,
+            "ratio": 0,
+            "fallbackRatio": 0
+          },
+          "previewX": 0,
+          "driver": "source",
+          "syncEnabled": true,
+          "splitRatio": 0.5
+        }
+      },
+      {
+        "id": "887f05311a9feeb8d2fbcbedf5a97b47e4d78ccaa5574cec3e0d08c67cd916b9",
+        "path": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-14.pdf",
+        "kind": "pdf",
+        "pinnedAt": null,
+        "pinOrder": null,
+        "lastActivatedAt": 0,
+        "lastActivatedOrder": 424,
+        "fingerprint": {
+          "size": 2387,
+          "modifiedMs": 1796034378774
+        },
+        "viewState": {
+          "kind": "pdf",
+          "page": 1,
+          "pageRatio": 0,
+          "zoom": {
+            "mode": "fit-width"
+          }
+        }
+      },
+      {
+        "id": "52d7a6ba6e66670212abc6a327f1847545d21a61e29f5ebd47f34a8c5e11fbb9",
+        "path": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-15.html",
+        "kind": "html",
+        "pinnedAt": null,
+        "pinOrder": null,
+        "lastActivatedAt": 0,
+        "lastActivatedOrder": 425,
+        "fingerprint": {
+          "size": 2854,
+          "modifiedMs": 1796034378774
+        },
+        "viewState": {
+          "kind": "html",
+          "anchor": {
+            "id": null,
+            "ratio": 0,
+            "fallbackRatio": 0
+          }
+        }
+      },
+      {
+        "id": "5a0fc8a02d3b0b0dd670baef94867f36db8612420cdcace92c354bf3f014ad1d",
+        "path": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-16.md",
+        "kind": "markdown",
+        "pinnedAt": null,
+        "pinOrder": null,
+        "lastActivatedAt": 0,
+        "lastActivatedOrder": 426,
+        "fingerprint": {
+          "size": 5760,
+          "modifiedMs": 1796034378774
+        },
+        "viewState": {
+          "kind": "markdown",
+          "sourceLine": 0,
+          "sourceLineRatio": 0,
+          "sourceX": 0,
+          "preview": {
+            "id": null,
+            "ratio": 0,
+            "fallbackRatio": 0
+          },
+          "previewX": 0,
+          "driver": "source",
+          "syncEnabled": true,
+          "splitRatio": 0.5
+        }
+      },
+      {
+        "id": "b3ec58e00fe558a5e65283fd81b59febe1b61e46659d3b72653e0f81d0403dee",
+        "path": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-17.pdf",
+        "kind": "pdf",
+        "pinnedAt": null,
+        "pinOrder": null,
+        "lastActivatedAt": 0,
+        "lastActivatedOrder": 427,
+        "fingerprint": {
+          "size": 2387,
+          "modifiedMs": 1796034378775
+        },
+        "viewState": {
+          "kind": "pdf",
+          "page": 1,
+          "pageRatio": 0,
+          "zoom": {
+            "mode": "fit-width"
+          }
+        }
+      },
+      {
+        "id": "2227dfec39a398e832c844968c35990f125fb9b480ffe1da31da2d4ec8e4b750",
+        "path": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-18.html",
+        "kind": "html",
+        "pinnedAt": null,
+        "pinOrder": null,
+        "lastActivatedAt": 0,
+        "lastActivatedOrder": 428,
+        "fingerprint": {
+          "size": 2854,
+          "modifiedMs": 1796034378775
+        },
+        "viewState": {
+          "kind": "html",
+          "anchor": {
+            "id": null,
+            "ratio": 0,
+            "fallbackRatio": 0
+          }
+        }
+      },
+      {
+        "id": "298f0c6c261135729c129b5e6ad2b48c58411a748693efbf056cc08c2bc4ee94",
+        "path": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-19.md",
+        "kind": "markdown",
+        "pinnedAt": null,
+        "pinOrder": null,
+        "lastActivatedAt": 1796035768359,
+        "lastActivatedOrder": 434,
+        "fingerprint": {
+          "size": 5760,
+          "modifiedMs": 1796034378775
+        },
+        "viewState": {
+          "kind": "markdown",
+          "sourceLine": 45,
+          "sourceLineRatio": 0,
+          "sourceX": 0,
+          "preview": {
+            "id": "ff-md-paragraph-144qdqn-0",
+            "ratio": 0.9780181437543616,
+            "fallbackRatio": 0.28005226480836237
+          },
+          "previewX": 0,
+          "driver": "source",
+          "syncEnabled": true,
+          "splitRatio": 0.5
+        }
+      },
+      {
+        "id": "6461e852ee3c3cdfbfab001a5278e37ad83e510304f91235a317ee1ad536c3e6",
+        "path": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-20.pdf",
+        "kind": "pdf",
+        "pinnedAt": null,
+        "pinOrder": null,
+        "lastActivatedAt": 1796035768016,
+        "lastActivatedOrder": 431,
+        "fingerprint": {
+          "size": 2387,
+          "modifiedMs": 1796034378775
+        },
+        "viewState": {
+          "kind": "pdf",
+          "page": 1,
+          "pageRatio": 0,
+          "zoom": {
+            "mode": "fit-width"
+          }
+        }
+      }
+    ],
+    "layout": {
+      "sidebarVisible": true,
+      "outlineVisible": true,
+      "windowWidth": 1180,
+      "windowHeight": 768
+    }
+  },
+  "position": {
+    "preview": 1286,
+    "source": 900
+  },
+  "pdf": "dff6bddbef1ff37187c2972cce3e85a10b9d296da0071e5ec600ab0b0c79560c",
+  "html": "e88faed8a116685f8486767a7aef6d5bf6e1adca01a9b19f9567ec22a3eb9b5d"
+}

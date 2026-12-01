@@ -1,0 +1,410 @@
+{
+  "format": "pdf",
+  "theme": "light",
+  "screenshot": "/private/tmp/fast-file-appearance-v5-20261201/retry-calibrated/appearance-N30-pdf-light-9b197835-465c-4d7c-a3da-ac8ba2800a71-attempt0.png",
+  "screenshotSha256": "328a9acc700a96e348640e1c3358d651e8c18e6f7f4e7e337f337b7f94ff36ee",
+  "ancestors": [
+    {
+      "backdropFilter": "none",
+      "className": "ff-pdf-canvas",
+      "filter": "none",
+      "mixBlendMode": "normal",
+      "opacity": "1",
+      "tag": "CANVAS"
+    },
+    {
+      "backdropFilter": "none",
+      "className": "ff-pdf-page",
+      "filter": "none",
+      "mixBlendMode": "normal",
+      "opacity": "1",
+      "tag": "SECTION"
+    },
+    {
+      "backdropFilter": "none",
+      "className": "ff-pdf-pages",
+      "filter": "none",
+      "mixBlendMode": "normal",
+      "opacity": "1",
+      "tag": "DIV"
+    },
+    {
+      "backdropFilter": "none",
+      "className": "ff-pdf-scroll",
+      "filter": "none",
+      "mixBlendMode": "normal",
+      "opacity": "1",
+      "tag": "DIV"
+    },
+    {
+      "backdropFilter": "none",
+      "className": "ff-pdf",
+      "filter": "none",
+      "mixBlendMode": "normal",
+      "opacity": "1",
+      "tag": "SECTION"
+    },
+    {
+      "backdropFilter": "none",
+      "className": "",
+      "filter": "none",
+      "mixBlendMode": "normal",
+      "opacity": "1",
+      "tag": "DIV"
+    },
+    {
+      "backdropFilter": "none",
+      "className": "renderer-mount",
+      "filter": "none",
+      "mixBlendMode": "normal",
+      "opacity": "1",
+      "tag": "DIV"
+    },
+    {
+      "backdropFilter": "none",
+      "className": "reader-area",
+      "filter": "none",
+      "mixBlendMode": "normal",
+      "opacity": "1",
+      "tag": "SECTION"
+    },
+    {
+      "backdropFilter": "none",
+      "className": "workspace",
+      "filter": "none",
+      "mixBlendMode": "normal",
+      "opacity": "1",
+      "tag": "MAIN"
+    },
+    {
+      "backdropFilter": "none",
+      "className": "app-shell",
+      "filter": "none",
+      "mixBlendMode": "normal",
+      "opacity": "1",
+      "tag": "DIV"
+    },
+    {
+      "backdropFilter": "none",
+      "className": "",
+      "filter": "none",
+      "mixBlendMode": "normal",
+      "opacity": "1",
+      "tag": "DIV"
+    },
+    {
+      "backdropFilter": "none",
+      "className": "",
+      "filter": "none",
+      "mixBlendMode": "normal",
+      "opacity": "1",
+      "tag": "BODY"
+    },
+    {
+      "backdropFilter": "none",
+      "className": "",
+      "filter": "none",
+      "mixBlendMode": "normal",
+      "opacity": "1",
+      "tag": "HTML"
+    }
+  ],
+  "calibration": {
+    "backgroundAbove": "rgb(255, 255, 255)",
+    "borderColor": "rgb(220, 225, 216)",
+    "borderWidth": 1,
+    "borderY": 63.5,
+    "verticalBorders": [
+      {
+        "color": "rgb(220, 225, 216)",
+        "selector": ".sidebar",
+        "width": 1,
+        "x": 227.5,
+        "ys": [
+          160,
+          400,
+          640
+        ]
+      },
+      {
+        "color": "rgb(220, 225, 216)",
+        "selector": ".outline-panel",
+        "width": 1,
+        "x": 964.5,
+        "ys": [
+          160,
+          400,
+          640
+        ]
+      }
+    ],
+    "xs": [
+      233,
+      596,
+      959
+    ]
+  },
+  "canvas": {
+    "height": 1822,
+    "ink": 7130,
+    "text": "Fast File PDF page 1Selectable offline text 1",
+    "whiteFraction": 0.9961452044456641,
+    "width": 1408,
+    "pngSha256": "8237bbbc49f8a9e3d18e555fc64b5b5410e547d5165a811df2a5794a7eb3d7b9"
+  },
+  "dark": false,
+  "reader": {
+    "height": 687,
+    "width": 700,
+    "x": 246,
+    "y": 111
+  },
+  "ready": true,
+  "shell": {
+    "height": 8,
+    "width": 8,
+    "x": 231,
+    "y": 3
+  },
+  "shellBackground": "rgb(255, 255, 255)",
+  "viewport": {
+    "height": 800,
+    "width": 1180
+  },
+  "viewportDiagnostics": {
+    "body": {
+      "height": 800,
+      "scrollHeight": 800,
+      "scrollWidth": 1180,
+      "width": 1180
+    },
+    "devicePixelRatio": 2,
+    "documentClient": {
+      "height": 800,
+      "width": 1180
+    },
+    "outerHeight": 0,
+    "outerWidth": 0,
+    "scrollX": 0,
+    "scrollY": 0,
+    "visual": {
+      "height": 800,
+      "offsetLeft": 0,
+      "offsetTop": 0,
+      "scale": 1,
+      "width": 1180
+    }
+  },
+  "windowRect": {
+    "height": 832,
+    "width": 1180,
+    "x": 166,
+    "y": 55
+  },
+  "viewportAfter": {
+    "height": 800,
+    "width": 1180
+  },
+  "composite": {
+    "aspectCompatible": false,
+    "calibration": {
+      "CSS": {
+        "backgroundAbove": "rgb(255, 255, 255)",
+        "borderColor": "rgb(220, 225, 216)",
+        "borderWidth": 1,
+        "borderY": 63.5,
+        "verticalBorders": [
+          {
+            "color": "rgb(220, 225, 216)",
+            "selector": ".sidebar",
+            "width": 1,
+            "x": 227.5,
+            "ys": [
+              160,
+              400,
+              640
+            ]
+          },
+          {
+            "color": "rgb(220, 225, 216)",
+            "selector": ".outline-panel",
+            "width": 1,
+            "x": 964.5,
+            "ys": [
+              160,
+              400,
+              640
+            ]
+          }
+        ],
+        "xs": [
+          233,
+          596,
+          959
+        ]
+      },
+      "candidateGroups": [
+        [
+          126,
+          127
+        ]
+      ],
+      "candidateRows": [
+        126,
+        127
+      ],
+      "method": "existing-shell-horizontal-edge-and-visible-vertical-borders",
+      "verified": true,
+      "vertical": [
+        {
+          "checks": [
+            {
+              "actual": [
+                220,
+                225,
+                216
+              ],
+              "expected": [
+                220,
+                225,
+                216
+              ],
+              "matched": true,
+              "y": 160
+            },
+            {
+              "actual": [
+                220,
+                225,
+                216
+              ],
+              "expected": [
+                220,
+                225,
+                216
+              ],
+              "matched": true,
+              "y": 400
+            },
+            {
+              "actual": [
+                220,
+                225,
+                216
+              ],
+              "expected": [
+                220,
+                225,
+                216
+              ],
+              "matched": true,
+              "y": 640
+            }
+          ],
+          "color": "rgb(220, 225, 216)",
+          "selector": ".sidebar",
+          "width": 1,
+          "x": 227.5,
+          "ys": [
+            160,
+            400,
+            640
+          ]
+        },
+        {
+          "checks": [
+            {
+              "actual": [
+                220,
+                225,
+                216
+              ],
+              "expected": [
+                220,
+                225,
+                216
+              ],
+              "matched": true,
+              "y": 160
+            },
+            {
+              "actual": [
+                220,
+                225,
+                216
+              ],
+              "expected": [
+                220,
+                225,
+                216
+              ],
+              "matched": true,
+              "y": 400
+            },
+            {
+              "actual": [
+                220,
+                225,
+                216
+              ],
+              "expected": [
+                220,
+                225,
+                216
+              ],
+              "matched": true,
+              "y": 640
+            }
+          ],
+          "color": "rgb(220, 225, 216)",
+          "selector": ".outline-panel",
+          "width": 1,
+          "x": 964.5,
+          "ys": [
+            160,
+            400,
+            640
+          ]
+        }
+      ],
+      "yOffsetCSS": 0
+    },
+    "height": 1664,
+    "reader": {
+      "averageRGB": [
+        253.93542784362654,
+        253.93542784362654,
+        253.93542784362654
+      ],
+      "blue": 0,
+      "gray": 789,
+      "height": 1374,
+      "ink": 7130,
+      "pixels": 1923600,
+      "whiteFraction": 0.994859118319817,
+      "width": 1400,
+      "x": 492,
+      "y": 222
+    },
+    "scale": 2,
+    "scaleX": 2,
+    "scaleY": 2.08,
+    "shell": {
+      "averageRGB": [
+        255,
+        255,
+        255
+      ],
+      "blue": 0,
+      "gray": 0,
+      "height": 16,
+      "ink": 0,
+      "pixels": 256,
+      "whiteFraction": 1,
+      "width": 16,
+      "x": 462,
+      "y": 6
+    },
+    "width": 2360
+  }
+}

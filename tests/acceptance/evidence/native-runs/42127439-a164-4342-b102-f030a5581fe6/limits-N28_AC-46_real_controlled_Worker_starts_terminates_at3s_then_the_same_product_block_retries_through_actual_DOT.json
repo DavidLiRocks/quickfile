@@ -1,0 +1,19 @@
+{
+  "title": "N28 AC-46 real controlled Worker starts, terminates at3s, then the same product block retries through actual DOT",
+  "ac": [
+    "AC-46"
+  ],
+  "phase": "limits",
+  "runId": "42127439-a164-4342-b102-f030a5581fe6",
+  "layer": "product WKWebView native-test",
+  "result": "case-pass",
+  "fullAcVerdict": "pending-all-required-subcases",
+  "durationMs": 3237,
+  "actual": "All assertions in this named subcase completed",
+  "visibilityAtEnd": {
+    "focused": true,
+    "state": "visible"
+  },
+  "executedAt": "2026-11-30T10:50:55.046Z",
+  "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03"
+}

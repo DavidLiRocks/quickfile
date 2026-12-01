@@ -1,0 +1,719 @@
+{
+  "runId": "42127439-a164-4342-b102-f030a5581fe6",
+  "phase": "limits",
+  "fullAcVerdict": "pending-all-required-subcases",
+  "scope": "actual native file→M2→M3→actual DOT, except two explicitly controlled SVG outputs",
+  "observations": [
+    {
+      "id": "definition-bytes",
+      "evidence": "actual-input",
+      "actual": {
+        "blockId": "ff-md-diagram-esckk0-0",
+        "decoded": false,
+        "message": "图表定义超出 32 KiB 或 1000 行限制；请缩小图表后重试。",
+        "output": null,
+        "probe": {
+          "diagramFaults": {
+            "activeInjectedWorkers": 0,
+            "enabled": true,
+            "records": [],
+            "scope": "acceptance-only controlled faults; ordinary DOT uses production renderDot",
+            "stallConsumed": false
+          },
+          "maxActive": 1,
+          "omitted": 0,
+          "outputs": 1,
+          "retainedBytes": 2172,
+          "runs": [
+            {
+              "active": 0,
+              "blocks": 12,
+              "cacheBytes": 1086,
+              "cacheEntries": 1,
+              "decodedNodes": 15,
+              "documentId": "85976dcdccb802ffd05f93c2842d6f6e0e20c9d51bfba7a61b1ce6a30db5d46b",
+              "estimatedPixels": 44660,
+              "generation": 8,
+              "images": 1,
+              "pending": 0
+            }
+          ]
+        },
+        "readable": true,
+        "source": "digraph {a->b;}\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n// bounded comment xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n",
+        "state": "error",
+        "visible": true
+      }
+    },
+    {
+      "id": "definition-bytes-healthy",
+      "evidence": "actual-dot-layout",
+      "actual": {
+        "blockId": "ff-md-diagram-urw875-0",
+        "decoded": true,
+        "message": "图表已就绪",
+        "output": {
+          "attempt": 0,
+          "blockId": "ff-md-diagram-urw875-0",
+          "cacheHit": false,
+          "decodedHeight": 154,
+          "decodedWidth": 290,
+          "diagramType": "dot",
+          "documentId": "85976dcdccb802ffd05f93c2842d6f6e0e20c9d51bfba7a61b1ce6a30db5d46b",
+          "engine": "dot",
+          "generation": 8,
+          "height": 154.66666666666666,
+          "labels": "Healthy definition-bytes b",
+          "phase": "committed",
+          "svg": null,
+          "svgNodes": 15,
+          "theme": "light",
+          "width": 290.66666666666663
+        },
+        "probe": {
+          "diagramFaults": {
+            "activeInjectedWorkers": 0,
+            "enabled": true,
+            "records": [],
+            "scope": "acceptance-only controlled faults; ordinary DOT uses production renderDot",
+            "stallConsumed": false
+          },
+          "maxActive": 1,
+          "omitted": 0,
+          "outputs": 1,
+          "retainedBytes": 2172,
+          "runs": [
+            {
+              "active": 1,
+              "blocks": 12,
+              "cacheBytes": 1086,
+              "cacheEntries": 1,
+              "decodedNodes": 15,
+              "documentId": "85976dcdccb802ffd05f93c2842d6f6e0e20c9d51bfba7a61b1ce6a30db5d46b",
+              "estimatedPixels": 44660,
+              "generation": 8,
+              "images": 1,
+              "pending": 0
+            }
+          ]
+        },
+        "readable": true,
+        "source": "digraph { a[label=\"Healthy definition-bytes\"]; a -> b; }\n",
+        "state": "ready",
+        "visible": true
+      }
+    },
+    {
+      "id": "definition-lines",
+      "evidence": "actual-input",
+      "actual": {
+        "blockId": "ff-md-diagram-1no2qqw-0",
+        "decoded": false,
+        "message": "图表定义超出 32 KiB 或 1000 行限制；请缩小图表后重试。",
+        "output": null,
+        "probe": {
+          "diagramFaults": {
+            "activeInjectedWorkers": 0,
+            "enabled": true,
+            "records": [],
+            "scope": "acceptance-only controlled faults; ordinary DOT uses production renderDot",
+            "stallConsumed": false
+          },
+          "maxActive": 1,
+          "omitted": 0,
+          "outputs": 1,
+          "retainedBytes": 2172,
+          "runs": [
+            {
+              "active": 1,
+              "blocks": 12,
+              "cacheBytes": 1086,
+              "cacheEntries": 1,
+              "decodedNodes": 15,
+              "documentId": "85976dcdccb802ffd05f93c2842d6f6e0e20c9d51bfba7a61b1ce6a30db5d46b",
+              "estimatedPixels": 44660,
+              "generation": 8,
+              "images": 1,
+              "pending": 0
+            }
+          ]
+        },
+        "readable": true,
+        "source": "digraph {a->b;}\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n// line\n\n",
+        "state": "error",
+        "visible": true
+      }
+    },
+    {
+      "id": "definition-lines-healthy",
+      "evidence": "actual-dot-layout",
+      "actual": {
+        "blockId": "ff-md-diagram-1n476p5-0",
+        "decoded": true,
+        "message": "图表已就绪",
+        "output": {
+          "attempt": 0,
+          "blockId": "ff-md-diagram-1n476p5-0",
+          "cacheHit": false,
+          "decodedHeight": 154,
+          "decodedWidth": 285,
+          "diagramType": "dot",
+          "documentId": "85976dcdccb802ffd05f93c2842d6f6e0e20c9d51bfba7a61b1ce6a30db5d46b",
+          "engine": "dot",
+          "generation": 8,
+          "height": 154.66666666666666,
+          "labels": "Healthy definition-lines b",
+          "phase": "committed",
+          "svg": null,
+          "svgNodes": 15,
+          "theme": "light",
+          "width": 285.3333333333333
+        },
+        "probe": {
+          "diagramFaults": {
+            "activeInjectedWorkers": 0,
+            "enabled": true,
+            "records": [],
+            "scope": "acceptance-only controlled faults; ordinary DOT uses production renderDot",
+            "stallConsumed": false
+          },
+          "maxActive": 1,
+          "omitted": 0,
+          "outputs": 2,
+          "retainedBytes": 4340,
+          "runs": [
+            {
+              "active": 0,
+              "blocks": 12,
+              "cacheBytes": 2170,
+              "cacheEntries": 2,
+              "decodedNodes": 30,
+              "documentId": "85976dcdccb802ffd05f93c2842d6f6e0e20c9d51bfba7a61b1ce6a30db5d46b",
+              "estimatedPixels": 88550,
+              "generation": 8,
+              "images": 2,
+              "pending": 0
+            }
+          ]
+        },
+        "readable": true,
+        "source": "digraph { a[label=\"Healthy definition-lines\"]; a -> b; }\n",
+        "state": "ready",
+        "visible": true
+      }
+    },
+    {
+      "id": "model-items",
+      "evidence": "actual-parser-model",
+      "actual": {
+        "blockId": "ff-md-diagram-1o7foom-0",
+        "decoded": false,
+        "message": "图表模型超出 200 个条目或 400 条关系限制。",
+        "output": null,
+        "probe": {
+          "diagramFaults": {
+            "activeInjectedWorkers": 0,
+            "enabled": true,
+            "records": [],
+            "scope": "acceptance-only controlled faults; ordinary DOT uses production renderDot",
+            "stallConsumed": false
+          },
+          "maxActive": 1,
+          "omitted": 0,
+          "outputs": 3,
+          "retainedBytes": 6448,
+          "runs": [
+            {
+              "active": 0,
+              "blocks": 12,
+              "cacheBytes": 3224,
+              "cacheEntries": 3,
+              "decodedNodes": 30,
+              "documentId": "85976dcdccb802ffd05f93c2842d6f6e0e20c9d51bfba7a61b1ce6a30db5d46b",
+              "estimatedPixels": 83468,
+              "generation": 8,
+              "images": 2,
+              "pending": 0
+            }
+          ]
+        },
+        "readable": true,
+        "source": "digraph {a0;a1;a2;a3;a4;a5;a6;a7;a8;a9;a10;a11;a12;a13;a14;a15;a16;a17;a18;a19;a20;a21;a22;a23;a24;a25;a26;a27;a28;a29;a30;a31;a32;a33;a34;a35;a36;a37;a38;a39;a40;a41;a42;a43;a44;a45;a46;a47;a48;a49;a50;a51;a52;a53;a54;a55;a56;a57;a58;a59;a60;a61;a62;a63;a64;a65;a66;a67;a68;a69;a70;a71;a72;a73;a74;a75;a76;a77;a78;a79;a80;a81;a82;a83;a84;a85;a86;a87;a88;a89;a90;a91;a92;a93;a94;a95;a96;a97;a98;a99;a100;a101;a102;a103;a104;a105;a106;a107;a108;a109;a110;a111;a112;a113;a114;a115;a116;a117;a118;a119;a120;a121;a122;a123;a124;a125;a126;a127;a128;a129;a130;a131;a132;a133;a134;a135;a136;a137;a138;a139;a140;a141;a142;a143;a144;a145;a146;a147;a148;a149;a150;a151;a152;a153;a154;a155;a156;a157;a158;a159;a160;a161;a162;a163;a164;a165;a166;a167;a168;a169;a170;a171;a172;a173;a174;a175;a176;a177;a178;a179;a180;a181;a182;a183;a184;a185;a186;a187;a188;a189;a190;a191;a192;a193;a194;a195;a196;a197;a198;a199;a200}\n",
+        "state": "error",
+        "visible": true
+      }
+    },
+    {
+      "id": "model-items-healthy",
+      "evidence": "actual-dot-layout",
+      "actual": {
+        "blockId": "ff-md-diagram-8freg0-0",
+        "decoded": true,
+        "message": "图表已就绪",
+        "output": {
+          "attempt": 0,
+          "blockId": "ff-md-diagram-8freg0-0",
+          "cacheHit": false,
+          "decodedHeight": 154,
+          "decodedWidth": 257,
+          "diagramType": "dot",
+          "documentId": "85976dcdccb802ffd05f93c2842d6f6e0e20c9d51bfba7a61b1ce6a30db5d46b",
+          "engine": "dot",
+          "generation": 8,
+          "height": 154.66666666666666,
+          "labels": "Healthy model-items b",
+          "phase": "committed",
+          "svg": null,
+          "svgNodes": 15,
+          "theme": "light",
+          "width": 257.3333333333333
+        },
+        "probe": {
+          "diagramFaults": {
+            "activeInjectedWorkers": 0,
+            "enabled": true,
+            "records": [],
+            "scope": "acceptance-only controlled faults; ordinary DOT uses production renderDot",
+            "stallConsumed": false
+          },
+          "maxActive": 1,
+          "omitted": 0,
+          "outputs": 3,
+          "retainedBytes": 6448,
+          "runs": [
+            {
+              "active": 0,
+              "blocks": 12,
+              "cacheBytes": 3224,
+              "cacheEntries": 3,
+              "decodedNodes": 30,
+              "documentId": "85976dcdccb802ffd05f93c2842d6f6e0e20c9d51bfba7a61b1ce6a30db5d46b",
+              "estimatedPixels": 83468,
+              "generation": 8,
+              "images": 2,
+              "pending": 0
+            }
+          ]
+        },
+        "readable": true,
+        "source": "digraph { a[label=\"Healthy model-items\"]; a -> b; }\n",
+        "state": "ready",
+        "visible": true
+      }
+    },
+    {
+      "id": "model-edges",
+      "evidence": "actual-parser-model",
+      "actual": {
+        "blockId": "ff-md-diagram-9w6jqc-0",
+        "decoded": false,
+        "message": "图表模型超出 200 个条目或 400 条关系限制。",
+        "output": null,
+        "probe": {
+          "diagramFaults": {
+            "activeInjectedWorkers": 0,
+            "enabled": true,
+            "records": [],
+            "scope": "acceptance-only controlled faults; ordinary DOT uses production renderDot",
+            "stallConsumed": false
+          },
+          "maxActive": 1,
+          "omitted": 0,
+          "outputs": 3,
+          "retainedBytes": 6448,
+          "runs": [
+            {
+              "active": 1,
+              "blocks": 12,
+              "cacheBytes": 3224,
+              "cacheEntries": 3,
+              "decodedNodes": 15,
+              "documentId": "85976dcdccb802ffd05f93c2842d6f6e0e20c9d51bfba7a61b1ce6a30db5d46b",
+              "estimatedPixels": 39578,
+              "generation": 8,
+              "images": 1,
+              "pending": 0
+            }
+          ]
+        },
+        "readable": true,
+        "source": "digraph { {a0;a1;a2;a3;a4;a5;a6;a7;a8;a9;a10;a11;a12;a13;a14;a15;a16;a17;a18;a19;a20} -> {b0;b1;b2;b3;b4;b5;b6;b7;b8;b9;b10;b11;b12;b13;b14;b15;b16;b17;b18;b19} }\n",
+        "state": "error",
+        "visible": true
+      }
+    },
+    {
+      "id": "model-edges-healthy",
+      "evidence": "actual-dot-layout",
+      "actual": {
+        "blockId": "ff-md-diagram-1p6uvgm-0",
+        "decoded": true,
+        "message": "图表已就绪",
+        "output": {
+          "attempt": 0,
+          "blockId": "ff-md-diagram-1p6uvgm-0",
+          "cacheHit": false,
+          "decodedHeight": 154,
+          "decodedWidth": 260,
+          "diagramType": "dot",
+          "documentId": "85976dcdccb802ffd05f93c2842d6f6e0e20c9d51bfba7a61b1ce6a30db5d46b",
+          "engine": "dot",
+          "generation": 8,
+          "height": 154.66666666666666,
+          "labels": "Healthy model-edges b",
+          "phase": "committed",
+          "svg": null,
+          "svgNodes": 15,
+          "theme": "light",
+          "width": 260
+        },
+        "probe": {
+          "diagramFaults": {
+            "activeInjectedWorkers": 0,
+            "enabled": true,
+            "records": [
+              {
+                "completedAt": 2451,
+                "createdAt": 2451,
+                "edgeCount": 1,
+                "evidence": "controlled-fault-injection",
+                "id": 1,
+                "itemCount": 2,
+                "kind": "controlled-svg-bytes",
+                "outcome": "controlled-output-supplied-for-production-policy",
+                "rawSvgBytes": 2097242,
+                "sourceBytes": 81,
+                "suppliedSvgNodes": 2,
+                "terminateCalls": 0
+              }
+            ],
+            "scope": "acceptance-only controlled faults; ordinary DOT uses production renderDot",
+            "stallConsumed": false
+          },
+          "maxActive": 1,
+          "omitted": 0,
+          "outputs": 5,
+          "retainedBytes": 10686,
+          "runs": [
+            {
+              "active": 0,
+              "blocks": 12,
+              "cacheBytes": 5343,
+              "cacheEntries": 5,
+              "decodedNodes": 30,
+              "documentId": "85976dcdccb802ffd05f93c2842d6f6e0e20c9d51bfba7a61b1ce6a30db5d46b",
+              "estimatedPixels": 74844,
+              "generation": 8,
+              "images": 2,
+              "pending": 0
+            }
+          ]
+        },
+        "readable": true,
+        "source": "digraph { a[label=\"Healthy model-edges\"]; a -> b; }\n",
+        "state": "ready",
+        "visible": true
+      }
+    },
+    {
+      "id": "svg-bytes",
+      "evidence": "controlled-fault-injection",
+      "actual": {
+        "blockId": "ff-md-diagram-ddxo0c-0",
+        "decoded": false,
+        "message": "图表输出超出 2 MiB 或 10,000 个 SVG 节点限制。",
+        "output": null,
+        "probe": {
+          "diagramFaults": {
+            "activeInjectedWorkers": 0,
+            "enabled": true,
+            "records": [
+              {
+                "completedAt": 2451,
+                "createdAt": 2451,
+                "edgeCount": 1,
+                "evidence": "controlled-fault-injection",
+                "id": 1,
+                "itemCount": 2,
+                "kind": "controlled-svg-bytes",
+                "outcome": "controlled-output-supplied-for-production-policy",
+                "rawSvgBytes": 2097242,
+                "sourceBytes": 81,
+                "suppliedSvgNodes": 2,
+                "terminateCalls": 0
+              }
+            ],
+            "scope": "acceptance-only controlled faults; ordinary DOT uses production renderDot",
+            "stallConsumed": false
+          },
+          "maxActive": 1,
+          "omitted": 0,
+          "outputs": 5,
+          "retainedBytes": 10686,
+          "runs": [
+            {
+              "active": 0,
+              "blocks": 12,
+              "cacheBytes": 5343,
+              "cacheEntries": 5,
+              "decodedNodes": 30,
+              "documentId": "85976dcdccb802ffd05f93c2842d6f6e0e20c9d51bfba7a61b1ce6a30db5d46b",
+              "estimatedPixels": 74844,
+              "generation": 8,
+              "images": 2,
+              "pending": 0
+            }
+          ]
+        },
+        "readable": true,
+        "source": "// FAST_FILE_AC46_CONTROLLED_SVG_BYTES_V1\ndigraph AcceptanceSvgBytes { a -> b; }\n",
+        "state": "error",
+        "visible": true
+      }
+    },
+    {
+      "id": "svg-bytes-healthy",
+      "evidence": "actual-dot-layout",
+      "actual": {
+        "blockId": "ff-md-diagram-1wu9tc4-0",
+        "decoded": true,
+        "message": "图表已就绪",
+        "output": {
+          "attempt": 0,
+          "blockId": "ff-md-diagram-1wu9tc4-0",
+          "cacheHit": false,
+          "decodedHeight": 154,
+          "decodedWidth": 226,
+          "diagramType": "dot",
+          "documentId": "85976dcdccb802ffd05f93c2842d6f6e0e20c9d51bfba7a61b1ce6a30db5d46b",
+          "engine": "dot",
+          "generation": 8,
+          "height": 154.66666666666666,
+          "labels": "Healthy svg-bytes b",
+          "phase": "committed",
+          "svg": null,
+          "svgNodes": 15,
+          "theme": "light",
+          "width": 226.66666666666666
+        },
+        "probe": {
+          "diagramFaults": {
+            "activeInjectedWorkers": 0,
+            "enabled": true,
+            "records": [
+              {
+                "completedAt": 2451,
+                "createdAt": 2451,
+                "edgeCount": 1,
+                "evidence": "controlled-fault-injection",
+                "id": 1,
+                "itemCount": 2,
+                "kind": "controlled-svg-bytes",
+                "outcome": "controlled-output-supplied-for-production-policy",
+                "rawSvgBytes": 2097242,
+                "sourceBytes": 81,
+                "suppliedSvgNodes": 2,
+                "terminateCalls": 0
+              },
+              {
+                "completedAt": 2578,
+                "createdAt": 2578,
+                "edgeCount": 1,
+                "evidence": "controlled-fault-injection",
+                "id": 2,
+                "itemCount": 2,
+                "kind": "controlled-svg-nodes",
+                "outcome": "controlled-output-supplied-for-production-policy",
+                "rawSvgBytes": 200090,
+                "sourceBytes": 81,
+                "suppliedSvgNodes": 10002,
+                "terminateCalls": 0
+              }
+            ],
+            "scope": "acceptance-only controlled faults; ordinary DOT uses production renderDot",
+            "stallConsumed": false
+          },
+          "maxActive": 1,
+          "omitted": 0,
+          "outputs": 5,
+          "retainedBytes": 10686,
+          "runs": [
+            {
+              "active": 0,
+              "blocks": 12,
+              "cacheBytes": 5343,
+              "cacheEntries": 5,
+              "decodedNodes": 30,
+              "documentId": "85976dcdccb802ffd05f93c2842d6f6e0e20c9d51bfba7a61b1ce6a30db5d46b",
+              "estimatedPixels": 74844,
+              "generation": 8,
+              "images": 2,
+              "pending": 0
+            }
+          ]
+        },
+        "readable": true,
+        "source": "digraph { a[label=\"Healthy svg-bytes\"]; a -> b; }\n",
+        "state": "ready",
+        "visible": true
+      }
+    },
+    {
+      "id": "svg-nodes",
+      "evidence": "controlled-fault-injection",
+      "actual": {
+        "blockId": "ff-md-diagram-o8nz20-0",
+        "decoded": false,
+        "message": "图表输出超出 2 MiB 或 10,000 个 SVG 节点限制。",
+        "output": null,
+        "probe": {
+          "diagramFaults": {
+            "activeInjectedWorkers": 0,
+            "enabled": true,
+            "records": [
+              {
+                "completedAt": 2451,
+                "createdAt": 2451,
+                "edgeCount": 1,
+                "evidence": "controlled-fault-injection",
+                "id": 1,
+                "itemCount": 2,
+                "kind": "controlled-svg-bytes",
+                "outcome": "controlled-output-supplied-for-production-policy",
+                "rawSvgBytes": 2097242,
+                "sourceBytes": 81,
+                "suppliedSvgNodes": 2,
+                "terminateCalls": 0
+              },
+              {
+                "completedAt": 2578,
+                "createdAt": 2578,
+                "edgeCount": 1,
+                "evidence": "controlled-fault-injection",
+                "id": 2,
+                "itemCount": 2,
+                "kind": "controlled-svg-nodes",
+                "outcome": "controlled-output-supplied-for-production-policy",
+                "rawSvgBytes": 200090,
+                "sourceBytes": 81,
+                "suppliedSvgNodes": 10002,
+                "terminateCalls": 0
+              }
+            ],
+            "scope": "acceptance-only controlled faults; ordinary DOT uses production renderDot",
+            "stallConsumed": false
+          },
+          "maxActive": 1,
+          "omitted": 0,
+          "outputs": 5,
+          "retainedBytes": 10686,
+          "runs": [
+            {
+              "active": 1,
+              "blocks": 12,
+              "cacheBytes": 5343,
+              "cacheEntries": 5,
+              "decodedNodes": 15,
+              "documentId": "85976dcdccb802ffd05f93c2842d6f6e0e20c9d51bfba7a61b1ce6a30db5d46b",
+              "estimatedPixels": 34804,
+              "generation": 8,
+              "images": 1,
+              "pending": 0
+            }
+          ]
+        },
+        "readable": true,
+        "source": "// FAST_FILE_AC46_CONTROLLED_SVG_NODES_V1\ndigraph AcceptanceSvgNodes { a -> b; }\n",
+        "state": "error",
+        "visible": true
+      }
+    },
+    {
+      "id": "svg-nodes-healthy",
+      "evidence": "actual-dot-layout",
+      "actual": {
+        "blockId": "ff-md-diagram-a9ri02-0",
+        "decoded": true,
+        "message": "图表已就绪",
+        "output": {
+          "attempt": 0,
+          "blockId": "ff-md-diagram-a9ri02-0",
+          "cacheHit": false,
+          "decodedHeight": 154,
+          "decodedWidth": 232,
+          "diagramType": "dot",
+          "documentId": "85976dcdccb802ffd05f93c2842d6f6e0e20c9d51bfba7a61b1ce6a30db5d46b",
+          "engine": "dot",
+          "generation": 8,
+          "height": 154.66666666666666,
+          "labels": "Healthy svg-nodes b",
+          "phase": "committed",
+          "svg": null,
+          "svgNodes": 15,
+          "theme": "light",
+          "width": 232
+        },
+        "probe": {
+          "diagramFaults": {
+            "activeInjectedWorkers": 0,
+            "enabled": true,
+            "records": [
+              {
+                "completedAt": 2451,
+                "createdAt": 2451,
+                "edgeCount": 1,
+                "evidence": "controlled-fault-injection",
+                "id": 1,
+                "itemCount": 2,
+                "kind": "controlled-svg-bytes",
+                "outcome": "controlled-output-supplied-for-production-policy",
+                "rawSvgBytes": 2097242,
+                "sourceBytes": 81,
+                "suppliedSvgNodes": 2,
+                "terminateCalls": 0
+              },
+              {
+                "completedAt": 2578,
+                "createdAt": 2578,
+                "edgeCount": 1,
+                "evidence": "controlled-fault-injection",
+                "id": 2,
+                "itemCount": 2,
+                "kind": "controlled-svg-nodes",
+                "outcome": "controlled-output-supplied-for-production-policy",
+                "rawSvgBytes": 200090,
+                "sourceBytes": 81,
+                "suppliedSvgNodes": 10002,
+                "terminateCalls": 0
+              }
+            ],
+            "scope": "acceptance-only controlled faults; ordinary DOT uses production renderDot",
+            "stallConsumed": false
+          },
+          "maxActive": 1,
+          "omitted": 0,
+          "outputs": 6,
+          "retainedBytes": 12788,
+          "runs": [
+            {
+              "active": 0,
+              "blocks": 12,
+              "cacheBytes": 6394,
+              "cacheEntries": 6,
+              "decodedNodes": 30,
+              "documentId": "85976dcdccb802ffd05f93c2842d6f6e0e20c9d51bfba7a61b1ce6a30db5d46b",
+              "estimatedPixels": 70532,
+              "generation": 8,
+              "images": 2,
+              "pending": 0
+            }
+          ]
+        },
+        "readable": true,
+        "source": "digraph { a[label=\"Healthy svg-nodes\"]; a -> b; }\n",
+        "state": "ready",
+        "visible": true
+      }
+    }
+  ]
+}

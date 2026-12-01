@@ -1,0 +1,19 @@
+{
+  "title": "N20 AC-26 malformed/schema/half-write session starts usable and preserves corrupt backup bytes",
+  "ac": [
+    "AC-26"
+  ],
+  "phase": "session-corrupt",
+  "runId": "bab78b40-ab34-4acc-87f4-7e1b1764a033",
+  "layer": "product WKWebView native-test",
+  "result": "case-pass",
+  "fullAcVerdict": "pending-all-required-subcases",
+  "durationMs": 113,
+  "actual": "All assertions in this named subcase completed",
+  "visibilityAtEnd": {
+    "focused": true,
+    "state": "visible"
+  },
+  "executedAt": "2026-11-30T07:52:20.178Z",
+  "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6"
+}

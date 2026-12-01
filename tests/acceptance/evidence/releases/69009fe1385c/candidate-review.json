@@ -1,0 +1,193 @@
+{
+  "recordedAt": "2026-12-01T01:19:13.487Z",
+  "timezone": "Asia/Shanghai",
+  "role": "current-installed-production-candidate-with-runtime-measurement-in-progress",
+  "sourceFingerprint": "69009fe1385c0ca91ed3be8c485b44fd52d9cdf9a900af613a41f8aaae7407c9",
+  "gitHead": "5345a3f59c66ebc745f55014ae25ad1e8803e9b9",
+  "commitsReported": [
+    "16ad1e3",
+    "5345a3f"
+  ],
+  "executableSha256": "683db58d1ce0deb85ac5f9ec59696988344c1739af40bdf87f977499edfb3463",
+  "buildMode": "release",
+  "target": "aarch64-apple-darwin",
+  "features": [
+    "custom-protocol",
+    "default"
+  ],
+  "receipt": "tests/acceptance/evidence/releases/69009fe1385c/build-receipt.json",
+  "artifactReport": "tests/acceptance/evidence/releases/69009fe1385c/artifact-report.json",
+  "installationEvidence": "tests/acceptance/evidence/releases/69009fe1385c/installation-evidence.json",
+  "installedApp": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-bpRzcN/installed/Fast File.app",
+  "static": {
+    "assets": 221,
+    "installer": {
+      "path": "artifacts/0.1.0/69009fe1385c/Fast File_0.1.0_aarch64.dmg",
+      "bytes": 6202564,
+      "sha256": "0e7d0440211fa9d1bd6f2b3f92baa54b5330a4a8048c99525282583de9539561",
+      "containerCheck": "UDIF koly footer; compression method/installed contents not established by this check",
+      "budgetBytes": 26214400,
+      "withinSizeBudget": true
+    },
+    "shell": {
+      "files": [
+        {
+          "path": "assets/main-DUCSZNOK.js",
+          "bytes": 69216,
+          "gzipBytes": 22281
+        }
+      ],
+      "gzipBytes": 22281,
+      "budgetBytes": 204800
+    },
+    "diagrams": {
+      "files": [
+        {
+          "path": "assets/diagrams-BM-PORCA.css",
+          "bytes": 2504,
+          "gzipBytes": 897
+        },
+        {
+          "path": "assets/diagrams-K1xQRtat.js",
+          "bytes": 228819,
+          "gzipBytes": 65744
+        },
+        {
+          "path": "assets/dot.worker-DmYfGbzx.js",
+          "bytes": 1650768,
+          "gzipBytes": 575716
+        },
+        {
+          "path": "assets/purify.es-BnSEQBDI.js",
+          "bytes": 30093,
+          "gzipBytes": 11899
+        },
+        {
+          "path": "assets/rolldown-runtime-DRW34idl.js",
+          "bytes": 299,
+          "gzipBytes": 234
+        },
+        {
+          "path": "runtime/diagram-runner.js",
+          "bytes": 5882183,
+          "gzipBytes": 1659481
+        }
+      ],
+      "gzipBytes": 2313971,
+      "budgetBytes": 8388608,
+      "attribution": "all diagram static/dynamic graph dependencies + complete runner + DOT worker embedded WASM; conservative shared chunks"
+    },
+    "signature": "codesign --verify --deep --strict passed",
+    "signing": "adhoc/runtime; not notarized",
+    "installed4FileIdentity": "Original/mounted/installed4file equality recorded by root; importer cross-checked receipt/report/installation metadata only",
+    "binaryRehashByThisImport": false
+  },
+  "archiveValidation": {
+    "receiptArtifactEquality": true,
+    "sourceInputFingerprintMatchesReceipt": true,
+    "frontendManifestHashMatchesReceipt": true,
+    "installerAndExecutableHashesAgreeAcrossReceipts": true,
+    "binaryDMGNotCopied": true,
+    "files": [
+      {
+        "source": "artifacts/0.1.0/69009fe1385c/build-receipt.json",
+        "archive": "tests/acceptance/evidence/releases/69009fe1385c/build-receipt.json",
+        "bytes": 2274,
+        "sha256": "214516f987ef69f537b17d3658d82892249daac8158472425b4f51c388533ac2"
+      },
+      {
+        "source": "artifacts/0.1.0/69009fe1385c/build.log",
+        "archive": "tests/acceptance/evidence/releases/69009fe1385c/build.log",
+        "bytes": 7110,
+        "sha256": "9f4cd1883b87858373047960ae2b4233668772c603ab7d90e961fd41fafc8947"
+      },
+      {
+        "source": "artifacts/0.1.0/69009fe1385c/source-inputs.json",
+        "archive": "tests/acceptance/evidence/releases/69009fe1385c/source-inputs.json",
+        "bytes": 27616,
+        "sha256": "87bc1b47062779e02345b02a29d773d6217f36e27ba2c737d552c400c1b7f5eb"
+      },
+      {
+        "source": "artifacts/0.1.0/69009fe1385c/installation-evidence.json",
+        "archive": "tests/acceptance/evidence/releases/69009fe1385c/installation-evidence.json",
+        "bytes": 1320,
+        "sha256": "4c905d9f6271e7a27b35d4d24b98f9866ac6b552733b9437ef0d2e444fa81fe3"
+      },
+      {
+        "source": "artifacts/0.1.0/69009fe1385c/SHA256SUMS",
+        "archive": "tests/acceptance/evidence/releases/69009fe1385c/SHA256SUMS",
+        "bytes": 199,
+        "sha256": "ecc87b46c397760dc4cbd5f859cf20ad214f6b1d389542b97d333659874ebe98"
+      },
+      {
+        "source": "artifacts/0.1.0/69009fe1385c/dist/offline-assets.json",
+        "archive": "tests/acceptance/evidence/releases/69009fe1385c/offline-assets.json",
+        "bytes": 68275,
+        "sha256": "230cb16f1ede4a4d68c38d969f441841b007e674af107f6aa6129722e3df427b"
+      },
+      {
+        "source": "test-results/acceptance/final-artifact-69009.json",
+        "archive": "tests/acceptance/evidence/releases/69009fe1385c/artifact-report.json",
+        "bytes": 6002,
+        "sha256": "f54ce7d36223256313d12b9d3ee513dd8f87d0f12186ff34131622f2c42378a3"
+      }
+    ]
+  },
+  "independentCleanupReview": {
+    "source": "docs/0.1/implementation/review-m6.md",
+    "sha256AtImport": "1c48295a1c3ff575b0442e3c0cd416de6556d6c068b81d589515e0eba4e5362c",
+    "scope": "MDearlyrelease, sharedDOMPurifydiagnostics includingSVGresource scope, PDFtimeout per-instance cleanup and20docsidebargrid; reviewer scope frozen with no remaining actionablefinding",
+    "boundary": "Reported/headless independent checks do not replace current candidateWK/RSS; no reviewdocument edited"
+  },
+  "layoutFollowup": {
+    "issue": "M6-F06",
+    "state": "Current69009 actualCUA20sidebar bottomPERF01activation retains toolbar/header; root reports independentCSS review passing",
+    "provenance": "Coordinator source_thread_id01a22aa8-9f8d-7371-af05-bc66846a502a delegation; no new screenshot receipt file supplied here",
+    "minimumWindow": "Actual69009native restored800x560/longChineseName/splitter/overlay passed; checkpoint04",
+    "AC34": "passed-versionedcombination:69009narrow/longname +v5nativeN30originalcolors",
+    "appearanceEvidence": {
+      "runId": "9b197835-465c-4d7c-a3da-ac8ba2800a71",
+      "version": "v5native-test",
+      "review": "tests/acceptance/evidence/native-runs/9b197835-465c-4d7c-a3da-ac8ba2800a71/appearance-review.json",
+      "notCurrent69009FormalAppearanceOrPerformance": true
+    }
+  },
+  "runtimeProgress": {
+    "executor": "root CUA only",
+    "directory": "/private/tmp/fast-file-release-69009-20261201",
+    "jobsExecutionIdPrefix": "44c6",
+    "rootPid": 77188,
+    "resourceCoalition": "14848",
+    "membersReviewed": "Coordinator reports fresh fullmember review",
+    "emptyRSSReportedBytes": 269811712,
+    "emptyRSSReportedMiB": 257.3125,
+    "provenance": "Coordinator report only; activeRSS not read/imported",
+    "ordinaryRound1": "Coordinator reports completed; round2 inprogress",
+    "timings": null,
+    "rssFinal": null,
+    "offline": {
+      "review": "tests/acceptance/evidence/cua/checkpoint-04-review.json",
+      "scope": "core-reader-chain-network-denied; systemXPCnotallrestricted",
+      "AC27": "passed-originalscene"
+    }
+  },
+  "historicalEvidenceBoundary": {
+    "candidate": "5c3c6a7d0484",
+    "productTimingRows": 160,
+    "performanceReport": "tests/acceptance/evidence/performance/performance-current.json",
+    "oldTimesAndRSSStayBoundToOldExe": true,
+    "relabelledAsCurrent": false
+  },
+  "releaseReady": false,
+  "execution": "NonUI lightweight metadata archival only; no build/tests/GUI/sampling and no activeRSS reads",
+  "sessionRestoration": {
+    "source": "tests/acceptance/evidence/cua/production-session-restored-20261201.json",
+    "restoreRequired": false,
+    "restoredSha256": "4ffebea3b36259d40d33b6b775aa6961ae22266440c2bc1216fd5018c00ad441",
+    "restoredBytes": 2170,
+    "restoredMode": "0o600",
+    "allInstancesStopped": true,
+    "reopenedOriginal": false,
+    "verificationBoundary": "Only read coordinator restore receipt. Never open/hash/modify actual user session."
+  }
+}

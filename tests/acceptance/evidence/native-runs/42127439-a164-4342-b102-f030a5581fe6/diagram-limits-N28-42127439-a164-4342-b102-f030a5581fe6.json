@@ -1,0 +1,237 @@
+{
+  "runId": "42127439-a164-4342-b102-f030a5581fe6",
+  "phase": "limits",
+  "fullAcVerdict": "pending-all-required-subcases",
+  "scope": "controlled busy Worker; existing production renderDotWithWorker timeout/terminate; recovery is actual DOT",
+  "observations": [
+    {
+      "stage": "timeout",
+      "actual": {
+        "blockId": "ff-md-diagram-2pje2r-0",
+        "decoded": false,
+        "message": "DOT 布局超过 3 秒，计算任务已终止；可重试。",
+        "output": null,
+        "probe": {
+          "diagramFaults": {
+            "activeInjectedWorkers": 0,
+            "enabled": true,
+            "records": [
+              {
+                "completedAt": 5815,
+                "computeStartedAt": 2816,
+                "createdAt": 2797,
+                "edgeCount": 1,
+                "evidence": "controlled-fault-injection",
+                "id": 3,
+                "itemCount": 2,
+                "kind": "controlled-worker-stall",
+                "outcome": "Error: DOT_HARD_TIMEOUT",
+                "postAt": 2814,
+                "readyAt": 2814,
+                "sourceBytes": 97,
+                "terminateCalls": 1,
+                "terminatedAt": 5815
+              }
+            ],
+            "scope": "acceptance-only controlled faults; ordinary DOT uses production renderDot",
+            "stallConsumed": true
+          },
+          "maxActive": 1,
+          "omitted": 0,
+          "outputs": 1,
+          "retainedBytes": 2110,
+          "runs": [
+            {
+              "active": 0,
+              "blocks": 2,
+              "cacheBytes": 1055,
+              "cacheEntries": 1,
+              "decodedNodes": 15,
+              "documentId": "022add391e4bb15b10fc4d3a2f45519ee37d351a90f695e59ba82a80e7e581d4",
+              "estimatedPixels": 40040,
+              "generation": 9,
+              "images": 1,
+              "pending": 0
+            }
+          ]
+        },
+        "readable": true,
+        "source": "// FAST_FILE_AC46_STALL_ONCE_V1\ndigraph AcceptanceStall { a[label=\"Timeout recovery\"]; a -> b; }\n",
+        "state": "error",
+        "visible": true
+      }
+    },
+    {
+      "stage": "real-dot-retry",
+      "actual": {
+        "blockId": "ff-md-diagram-2pje2r-0",
+        "decoded": true,
+        "message": "图表已就绪",
+        "output": {
+          "attempt": 1,
+          "blockId": "ff-md-diagram-2pje2r-0",
+          "cacheHit": false,
+          "decodedHeight": 154,
+          "decodedWidth": 224,
+          "diagramType": "dot",
+          "documentId": "022add391e4bb15b10fc4d3a2f45519ee37d351a90f695e59ba82a80e7e581d4",
+          "engine": "dot",
+          "generation": 9,
+          "height": 154.66666666666666,
+          "labels": "Timeout recovery b",
+          "phase": "committed",
+          "svg": null,
+          "svgNodes": 16,
+          "theme": "light",
+          "width": 224
+        },
+        "probe": {
+          "diagramFaults": {
+            "activeInjectedWorkers": 0,
+            "enabled": true,
+            "records": [
+              {
+                "completedAt": 5815,
+                "computeStartedAt": 2816,
+                "createdAt": 2797,
+                "edgeCount": 1,
+                "evidence": "controlled-fault-injection",
+                "id": 3,
+                "itemCount": 2,
+                "kind": "controlled-worker-stall",
+                "outcome": "Error: DOT_HARD_TIMEOUT",
+                "postAt": 2814,
+                "readyAt": 2814,
+                "sourceBytes": 97,
+                "terminateCalls": 1,
+                "terminatedAt": 5815
+              },
+              {
+                "completedAt": 5930,
+                "createdAt": 5902,
+                "edgeCount": 1,
+                "evidence": "actual-dot-layout",
+                "id": 4,
+                "itemCount": 2,
+                "kind": "actual-dot-recovery",
+                "outcome": "actual-dot-success",
+                "sourceBytes": 97,
+                "terminateCalls": 0
+              }
+            ],
+            "scope": "acceptance-only controlled faults; ordinary DOT uses production renderDot",
+            "stallConsumed": true
+          },
+          "maxActive": 1,
+          "omitted": 0,
+          "outputs": 2,
+          "retainedBytes": 4272,
+          "runs": [
+            {
+              "active": 0,
+              "blocks": 2,
+              "cacheBytes": 2136,
+              "cacheEntries": 2,
+              "decodedNodes": 31,
+              "documentId": "022add391e4bb15b10fc4d3a2f45519ee37d351a90f695e59ba82a80e7e581d4",
+              "estimatedPixels": 74536,
+              "generation": 9,
+              "images": 2,
+              "pending": 0
+            }
+          ]
+        },
+        "readable": true,
+        "source": "// FAST_FILE_AC46_STALL_ONCE_V1\ndigraph AcceptanceStall { a[label=\"Timeout recovery\"]; a -> b; }\n",
+        "state": "ready",
+        "visible": true
+      }
+    },
+    {
+      "stage": "next-actual-dot",
+      "actual": {
+        "blockId": "ff-md-diagram-1r77bf-0",
+        "decoded": true,
+        "message": "图表已就绪",
+        "output": {
+          "attempt": 0,
+          "blockId": "ff-md-diagram-1r77bf-0",
+          "cacheHit": false,
+          "decodedHeight": 154,
+          "decodedWidth": 260,
+          "diagramType": "dot",
+          "documentId": "022add391e4bb15b10fc4d3a2f45519ee37d351a90f695e59ba82a80e7e581d4",
+          "engine": "dot",
+          "generation": 9,
+          "height": 154.66666666666666,
+          "labels": "Healthy after timeout b",
+          "phase": "committed",
+          "svg": null,
+          "svgNodes": 15,
+          "theme": "light",
+          "width": 260
+        },
+        "probe": {
+          "diagramFaults": {
+            "activeInjectedWorkers": 0,
+            "enabled": true,
+            "records": [
+              {
+                "completedAt": 5815,
+                "computeStartedAt": 2816,
+                "createdAt": 2797,
+                "edgeCount": 1,
+                "evidence": "controlled-fault-injection",
+                "id": 3,
+                "itemCount": 2,
+                "kind": "controlled-worker-stall",
+                "outcome": "Error: DOT_HARD_TIMEOUT",
+                "postAt": 2814,
+                "readyAt": 2814,
+                "sourceBytes": 97,
+                "terminateCalls": 1,
+                "terminatedAt": 5815
+              },
+              {
+                "completedAt": 5930,
+                "createdAt": 5902,
+                "edgeCount": 1,
+                "evidence": "actual-dot-layout",
+                "id": 4,
+                "itemCount": 2,
+                "kind": "actual-dot-recovery",
+                "outcome": "actual-dot-success",
+                "sourceBytes": 97,
+                "terminateCalls": 0
+              }
+            ],
+            "scope": "acceptance-only controlled faults; ordinary DOT uses production renderDot",
+            "stallConsumed": true
+          },
+          "maxActive": 1,
+          "omitted": 0,
+          "outputs": 2,
+          "retainedBytes": 4272,
+          "runs": [
+            {
+              "active": 0,
+              "blocks": 2,
+              "cacheBytes": 2136,
+              "cacheEntries": 2,
+              "decodedNodes": 31,
+              "documentId": "022add391e4bb15b10fc4d3a2f45519ee37d351a90f695e59ba82a80e7e581d4",
+              "estimatedPixels": 74536,
+              "generation": 9,
+              "images": 2,
+              "pending": 0
+            }
+          ]
+        },
+        "readable": true,
+        "source": "digraph { a[label=\"Healthy after timeout\"]; a -> b; }\n",
+        "state": "ready",
+        "visible": true
+      }
+    }
+  ]
+}

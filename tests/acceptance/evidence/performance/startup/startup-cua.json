@@ -1,0 +1,602 @@
+[
+  {
+    "metric": "startup",
+    "sample": 1,
+    "launchSequence": 1,
+    "launchRequestedUTC": "2026-11-30T10:54:35.653Z",
+    "readyObservedUTC": "2026-11-30T10:54:59.635Z",
+    "status": "complete",
+    "executionId": "cf9202c6-8f9d-4dda-9d02-43abae63c03a",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA getApp fresh installed app; observed empty heading and enabled Open each sample; quit and inventory confirmed stopped before next launch. Raw intervals emitted by CUA in tool title 保存冷启动原始计时记录."
+    ],
+    "start": {
+      "event": "external-launch-requested",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1242381284416"
+    },
+    "end": {
+      "event": "shell-observed-ready",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1243811729000"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-launch-through-ready",
+    "launchEnclosed": true,
+    "temperature": "process-cold/OS-cache-not-reset"
+  },
+  {
+    "metric": "startup",
+    "sample": 2,
+    "launchSequence": 2,
+    "launchRequestedUTC": "2026-11-30T10:55:00.342Z",
+    "readyObservedUTC": "2026-11-30T10:55:00.989Z",
+    "status": "complete",
+    "executionId": "cf9202c6-8f9d-4dda-9d02-43abae63c03a",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA getApp fresh installed app; observed empty heading and enabled Open each sample; quit and inventory confirmed stopped before next launch. Raw intervals emitted by CUA in tool title 保存冷启动原始计时记录."
+    ],
+    "start": {
+      "event": "external-launch-requested",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1267068251833"
+    },
+    "end": {
+      "event": "shell-observed-ready",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1267715603166"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-launch-through-ready",
+    "launchEnclosed": true,
+    "temperature": "process-cold/OS-cache-not-reset"
+  },
+  {
+    "metric": "startup",
+    "sample": 3,
+    "launchSequence": 3,
+    "launchRequestedUTC": "2026-11-30T10:55:01.653Z",
+    "readyObservedUTC": "2026-11-30T10:55:02.281Z",
+    "status": "complete",
+    "executionId": "cf9202c6-8f9d-4dda-9d02-43abae63c03a",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA getApp fresh installed app; observed empty heading and enabled Open each sample; quit and inventory confirmed stopped before next launch. Raw intervals emitted by CUA in tool title 保存冷启动原始计时记录."
+    ],
+    "start": {
+      "event": "external-launch-requested",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1268379232375"
+    },
+    "end": {
+      "event": "shell-observed-ready",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1269007095875"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-launch-through-ready",
+    "launchEnclosed": true,
+    "temperature": "process-cold/OS-cache-not-reset"
+  },
+  {
+    "metric": "startup",
+    "sample": 4,
+    "launchSequence": 4,
+    "launchRequestedUTC": "2026-11-30T10:55:02.930Z",
+    "readyObservedUTC": "2026-11-30T10:55:03.557Z",
+    "status": "complete",
+    "executionId": "cf9202c6-8f9d-4dda-9d02-43abae63c03a",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA getApp fresh installed app; observed empty heading and enabled Open each sample; quit and inventory confirmed stopped before next launch. Raw intervals emitted by CUA in tool title 保存冷启动原始计时记录."
+    ],
+    "start": {
+      "event": "external-launch-requested",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1269656747041"
+    },
+    "end": {
+      "event": "shell-observed-ready",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1270283706833"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-launch-through-ready",
+    "launchEnclosed": true,
+    "temperature": "process-cold/OS-cache-not-reset"
+  },
+  {
+    "metric": "startup",
+    "sample": 5,
+    "launchSequence": 5,
+    "launchRequestedUTC": "2026-11-30T10:55:04.204Z",
+    "readyObservedUTC": "2026-11-30T10:55:04.889Z",
+    "status": "complete",
+    "executionId": "cf9202c6-8f9d-4dda-9d02-43abae63c03a",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA getApp fresh installed app; observed empty heading and enabled Open each sample; quit and inventory confirmed stopped before next launch. Raw intervals emitted by CUA in tool title 保存冷启动原始计时记录."
+    ],
+    "start": {
+      "event": "external-launch-requested",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1270930759416"
+    },
+    "end": {
+      "event": "shell-observed-ready",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1271614992708"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-launch-through-ready",
+    "launchEnclosed": true,
+    "temperature": "process-cold/OS-cache-not-reset"
+  },
+  {
+    "metric": "startup",
+    "sample": 6,
+    "launchSequence": 6,
+    "launchRequestedUTC": "2026-11-30T10:55:19.647Z",
+    "readyObservedUTC": "2026-11-30T10:55:20.291Z",
+    "status": "complete",
+    "executionId": "cf9202c6-8f9d-4dda-9d02-43abae63c03a",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA getApp fresh installed app; observed empty heading and enabled Open each sample; quit and inventory confirmed stopped before next launch. Raw intervals emitted by CUA in tool title 保存冷启动原始计时记录."
+    ],
+    "start": {
+      "event": "external-launch-requested",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1286372985250"
+    },
+    "end": {
+      "event": "shell-observed-ready",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1287017439416"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-launch-through-ready",
+    "launchEnclosed": true,
+    "temperature": "process-cold/OS-cache-not-reset"
+  },
+  {
+    "metric": "startup",
+    "sample": 7,
+    "launchSequence": 7,
+    "launchRequestedUTC": "2026-11-30T10:55:20.961Z",
+    "readyObservedUTC": "2026-11-30T10:55:21.661Z",
+    "status": "complete",
+    "executionId": "cf9202c6-8f9d-4dda-9d02-43abae63c03a",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA getApp fresh installed app; observed empty heading and enabled Open each sample; quit and inventory confirmed stopped before next launch. Raw intervals emitted by CUA in tool title 保存冷启动原始计时记录."
+    ],
+    "start": {
+      "event": "external-launch-requested",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1287687542208"
+    },
+    "end": {
+      "event": "shell-observed-ready",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1288387378500"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-launch-through-ready",
+    "launchEnclosed": true,
+    "temperature": "process-cold/OS-cache-not-reset"
+  },
+  {
+    "metric": "startup",
+    "sample": 8,
+    "launchSequence": 8,
+    "launchRequestedUTC": "2026-11-30T10:55:22.308Z",
+    "readyObservedUTC": "2026-11-30T10:55:22.940Z",
+    "status": "complete",
+    "executionId": "cf9202c6-8f9d-4dda-9d02-43abae63c03a",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA getApp fresh installed app; observed empty heading and enabled Open each sample; quit and inventory confirmed stopped before next launch. Raw intervals emitted by CUA in tool title 保存冷启动原始计时记录."
+    ],
+    "start": {
+      "event": "external-launch-requested",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1289034364750"
+    },
+    "end": {
+      "event": "shell-observed-ready",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1289666151000"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-launch-through-ready",
+    "launchEnclosed": true,
+    "temperature": "process-cold/OS-cache-not-reset"
+  },
+  {
+    "metric": "startup",
+    "sample": 9,
+    "launchSequence": 9,
+    "launchRequestedUTC": "2026-11-30T10:55:23.593Z",
+    "readyObservedUTC": "2026-11-30T10:55:24.217Z",
+    "status": "complete",
+    "executionId": "cf9202c6-8f9d-4dda-9d02-43abae63c03a",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA getApp fresh installed app; observed empty heading and enabled Open each sample; quit and inventory confirmed stopped before next launch. Raw intervals emitted by CUA in tool title 保存冷启动原始计时记录."
+    ],
+    "start": {
+      "event": "external-launch-requested",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1290319625125"
+    },
+    "end": {
+      "event": "shell-observed-ready",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1290943083291"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-launch-through-ready",
+    "launchEnclosed": true,
+    "temperature": "process-cold/OS-cache-not-reset"
+  },
+  {
+    "metric": "startup",
+    "sample": 10,
+    "launchSequence": 10,
+    "launchRequestedUTC": "2026-11-30T10:55:24.879Z",
+    "readyObservedUTC": "2026-11-30T10:55:25.539Z",
+    "status": "complete",
+    "executionId": "cf9202c6-8f9d-4dda-9d02-43abae63c03a",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA getApp fresh installed app; observed empty heading and enabled Open each sample; quit and inventory confirmed stopped before next launch. Raw intervals emitted by CUA in tool title 保存冷启动原始计时记录."
+    ],
+    "start": {
+      "event": "external-launch-requested",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1291605656208"
+    },
+    "end": {
+      "event": "shell-observed-ready",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1292265333500"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-launch-through-ready",
+    "launchEnclosed": true,
+    "temperature": "process-cold/OS-cache-not-reset"
+  },
+  {
+    "metric": "startup",
+    "sample": 11,
+    "launchSequence": 11,
+    "launchRequestedUTC": "2026-11-30T10:55:26.202Z",
+    "readyObservedUTC": "2026-11-30T10:55:26.844Z",
+    "status": "complete",
+    "executionId": "cf9202c6-8f9d-4dda-9d02-43abae63c03a",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA getApp fresh installed app; observed empty heading and enabled Open each sample; quit and inventory confirmed stopped before next launch. Raw intervals emitted by CUA in tool title 保存冷启动原始计时记录."
+    ],
+    "start": {
+      "event": "external-launch-requested",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1292928918083"
+    },
+    "end": {
+      "event": "shell-observed-ready",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1293570708666"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-launch-through-ready",
+    "launchEnclosed": true,
+    "temperature": "process-cold/OS-cache-not-reset"
+  },
+  {
+    "metric": "startup",
+    "sample": 12,
+    "launchSequence": 12,
+    "launchRequestedUTC": "2026-11-30T10:55:27.511Z",
+    "readyObservedUTC": "2026-11-30T10:55:28.212Z",
+    "status": "complete",
+    "executionId": "cf9202c6-8f9d-4dda-9d02-43abae63c03a",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA getApp fresh installed app; observed empty heading and enabled Open each sample; quit and inventory confirmed stopped before next launch. Raw intervals emitted by CUA in tool title 保存冷启动原始计时记录."
+    ],
+    "start": {
+      "event": "external-launch-requested",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1294237828916"
+    },
+    "end": {
+      "event": "shell-observed-ready",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1294938247458"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-launch-through-ready",
+    "launchEnclosed": true,
+    "temperature": "process-cold/OS-cache-not-reset"
+  },
+  {
+    "metric": "startup",
+    "sample": 13,
+    "launchSequence": 13,
+    "launchRequestedUTC": "2026-11-30T10:55:28.875Z",
+    "readyObservedUTC": "2026-11-30T10:55:29.501Z",
+    "status": "complete",
+    "executionId": "cf9202c6-8f9d-4dda-9d02-43abae63c03a",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA getApp fresh installed app; observed empty heading and enabled Open each sample; quit and inventory confirmed stopped before next launch. Raw intervals emitted by CUA in tool title 保存冷启动原始计时记录."
+    ],
+    "start": {
+      "event": "external-launch-requested",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1295601715666"
+    },
+    "end": {
+      "event": "shell-observed-ready",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1296227637583"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-launch-through-ready",
+    "launchEnclosed": true,
+    "temperature": "process-cold/OS-cache-not-reset"
+  },
+  {
+    "metric": "startup",
+    "sample": 14,
+    "launchSequence": 14,
+    "launchRequestedUTC": "2026-11-30T10:55:30.159Z",
+    "readyObservedUTC": "2026-11-30T10:55:30.799Z",
+    "status": "complete",
+    "executionId": "cf9202c6-8f9d-4dda-9d02-43abae63c03a",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA getApp fresh installed app; observed empty heading and enabled Open each sample; quit and inventory confirmed stopped before next launch. Raw intervals emitted by CUA in tool title 保存冷启动原始计时记录."
+    ],
+    "start": {
+      "event": "external-launch-requested",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1296885512583"
+    },
+    "end": {
+      "event": "shell-observed-ready",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1297525021791"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-launch-through-ready",
+    "launchEnclosed": true,
+    "temperature": "process-cold/OS-cache-not-reset"
+  },
+  {
+    "metric": "startup",
+    "sample": 15,
+    "launchSequence": 15,
+    "launchRequestedUTC": "2026-11-30T10:55:31.485Z",
+    "readyObservedUTC": "2026-11-30T10:55:32.164Z",
+    "status": "complete",
+    "executionId": "cf9202c6-8f9d-4dda-9d02-43abae63c03a",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA getApp fresh installed app; observed empty heading and enabled Open each sample; quit and inventory confirmed stopped before next launch. Raw intervals emitted by CUA in tool title 保存冷启动原始计时记录."
+    ],
+    "start": {
+      "event": "external-launch-requested",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1298211459500"
+    },
+    "end": {
+      "event": "shell-observed-ready",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1298890629666"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-launch-through-ready",
+    "launchEnclosed": true,
+    "temperature": "process-cold/OS-cache-not-reset"
+  },
+  {
+    "metric": "startup",
+    "sample": 16,
+    "launchSequence": 16,
+    "launchRequestedUTC": "2026-11-30T10:55:32.837Z",
+    "readyObservedUTC": "2026-11-30T10:55:33.490Z",
+    "status": "complete",
+    "executionId": "cf9202c6-8f9d-4dda-9d02-43abae63c03a",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA getApp fresh installed app; observed empty heading and enabled Open each sample; quit and inventory confirmed stopped before next launch. Raw intervals emitted by CUA in tool title 保存冷启动原始计时记录."
+    ],
+    "start": {
+      "event": "external-launch-requested",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1299563453666"
+    },
+    "end": {
+      "event": "shell-observed-ready",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1300216036875"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-launch-through-ready",
+    "launchEnclosed": true,
+    "temperature": "process-cold/OS-cache-not-reset"
+  },
+  {
+    "metric": "startup",
+    "sample": 17,
+    "launchSequence": 17,
+    "launchRequestedUTC": "2026-11-30T10:55:34.144Z",
+    "readyObservedUTC": "2026-11-30T10:55:34.773Z",
+    "status": "complete",
+    "executionId": "cf9202c6-8f9d-4dda-9d02-43abae63c03a",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA getApp fresh installed app; observed empty heading and enabled Open each sample; quit and inventory confirmed stopped before next launch. Raw intervals emitted by CUA in tool title 保存冷启动原始计时记录."
+    ],
+    "start": {
+      "event": "external-launch-requested",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1300870906125"
+    },
+    "end": {
+      "event": "shell-observed-ready",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1301499022583"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-launch-through-ready",
+    "launchEnclosed": true,
+    "temperature": "process-cold/OS-cache-not-reset"
+  },
+  {
+    "metric": "startup",
+    "sample": 18,
+    "launchSequence": 18,
+    "launchRequestedUTC": "2026-11-30T10:55:35.424Z",
+    "readyObservedUTC": "2026-11-30T10:55:36.044Z",
+    "status": "complete",
+    "executionId": "cf9202c6-8f9d-4dda-9d02-43abae63c03a",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA getApp fresh installed app; observed empty heading and enabled Open each sample; quit and inventory confirmed stopped before next launch. Raw intervals emitted by CUA in tool title 保存冷启动原始计时记录."
+    ],
+    "start": {
+      "event": "external-launch-requested",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1302150502291"
+    },
+    "end": {
+      "event": "shell-observed-ready",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1302770261875"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-launch-through-ready",
+    "launchEnclosed": true,
+    "temperature": "process-cold/OS-cache-not-reset"
+  },
+  {
+    "metric": "startup",
+    "sample": 19,
+    "launchSequence": 19,
+    "launchRequestedUTC": "2026-11-30T10:55:36.709Z",
+    "readyObservedUTC": "2026-11-30T10:55:37.343Z",
+    "status": "complete",
+    "executionId": "cf9202c6-8f9d-4dda-9d02-43abae63c03a",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA getApp fresh installed app; observed empty heading and enabled Open each sample; quit and inventory confirmed stopped before next launch. Raw intervals emitted by CUA in tool title 保存冷启动原始计时记录."
+    ],
+    "start": {
+      "event": "external-launch-requested",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1303435004708"
+    },
+    "end": {
+      "event": "shell-observed-ready",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1304069297583"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-launch-through-ready",
+    "launchEnclosed": true,
+    "temperature": "process-cold/OS-cache-not-reset"
+  },
+  {
+    "metric": "startup",
+    "sample": 20,
+    "launchSequence": 20,
+    "launchRequestedUTC": "2026-11-30T10:55:37.998Z",
+    "readyObservedUTC": "2026-11-30T10:55:38.622Z",
+    "status": "complete",
+    "executionId": "cf9202c6-8f9d-4dda-9d02-43abae63c03a",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA getApp fresh installed app; observed empty heading and enabled Open each sample; quit and inventory confirmed stopped before next launch. Raw intervals emitted by CUA in tool title 保存冷启动原始计时记录."
+    ],
+    "start": {
+      "event": "external-launch-requested",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1304724696500"
+    },
+    "end": {
+      "event": "shell-observed-ready",
+      "clock": "root-cua-performance-20261130-v1",
+      "ns": "1305348868208"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-launch-through-ready",
+    "launchEnclosed": true,
+    "temperature": "process-cold/OS-cache-not-reset"
+  }
+]

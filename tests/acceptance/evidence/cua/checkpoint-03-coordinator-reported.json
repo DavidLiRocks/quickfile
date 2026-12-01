@@ -1,0 +1,31 @@
+{
+  "recordedAt": "2026-12-01T00:13:16.094Z",
+  "timezone": "Asia/Shanghai",
+  "provenance": {
+    "kind": "explicit-coordinator-delegation-of-actual-CUA-observation",
+    "sourceThreadId": "01a22aa8-9f8d-7371-af05-bc66846a502a",
+    "executor": "root CUA",
+    "importerActions": "No GUI or trusted events executed by this importer",
+    "rawCUAScreenshotReceipt": "Not supplied in this handoff; no screenshots fabricated"
+  },
+  "candidate": "installed5c3c6a baseline",
+  "observations": [
+    {
+      "ac": [
+        "AC-02"
+      ],
+      "observation": "真实OSpicker20混合多选完成",
+      "sourceStatement": "功能入口：真实OSpicker20混合多选完成可AC02关闭。",
+      "boundary": "Actual supported mixed20 OS multiselect; directory/unsupported/failure branches corroborated by nativev5 N01/N18 and independent native logic, not claimed newly performed through this picker."
+    },
+    {
+      "ac": [
+        "AC-49",
+        "AC-36"
+      ],
+      "observation": "含图逐一ready、离屏输出回收",
+      "sourceStatement": "请记录十图逐一ready、离屏输出回收（不能同时10常驻oracle），CUA修正其错误oracle记录为observer校准。no producterror。",
+      "boundary": "Coordinator actual CUA observation; no assertion of ten simultaneously resident images; RSSbudgets remain missed."
+    }
+  ]
+}

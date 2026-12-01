@@ -1,0 +1,10 @@
+{
+  "reason": "Watcher1 reached2400count at2026-11-30T11:54:28.789Z during first ten-diagram action; usercontinuation Dec1 and CUA inactivity reset. Segment2 resumed at longidle and only partialpilot. Final ten3 rounds get newexecutionId.",
+  "newExecutionId": "7cd9e114-20b1-4ef9-8807-d2c9351d2787",
+  "rawPreserved": [
+    "rss.jsonl",
+    "rss-segment2.jsonl"
+  ],
+  "formalOrdinary": "mixed-20 three rounds in rss.jsonl remain valid",
+  "formalTen": "rss-ten-rerun.jsonl"
+}

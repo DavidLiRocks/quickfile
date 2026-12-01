@@ -1,0 +1,2316 @@
+{
+  "recordedAt": "2026-12-01T01:19:13.478Z",
+  "executor": "root; this intake performs no GUI/driver/build actions",
+  "resultsDirectory": "/private/tmp/fast-file-appearance-v5-20261201/retry-calibrated",
+  "priorResultsDirectories": [
+    "/private/tmp/fast-file-acceptance-20261130/evidence",
+    "/private/tmp/fast-file-acceptance-v2-20261130/evidence",
+    "/private/tmp/fast-file-acceptance-v3-20261130/evidence",
+    "/private/tmp/fast-file-acceptance-v4-20261130/evidence",
+    "/private/tmp/fast-file-acceptance-v5-20261130/evidence"
+  ],
+  "environments": [
+    {
+      "phase": "md",
+      "runId": "31b27ca5-0e4c-442c-b01f-f7fc5404dfa1",
+      "application": "/private/tmp/fast-file-acceptance-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "c659c7f29bed5d3093a02cf347af5b89b649c953358f6fe5e302caf45196c267",
+      "fixtureManifestSha256": "d95bd0d39917a30d52a489834aa980e24fb61b7406240299ec1a43300b23bb56",
+      "startedAt": "2026-11-30T07:23:37.332Z",
+      "phaseMarker": null
+    },
+    {
+      "phase": "formats",
+      "runId": "eae33319-b380-4aae-bfdc-c8cc2a20bdec",
+      "application": "/private/tmp/fast-file-acceptance-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "c659c7f29bed5d3093a02cf347af5b89b649c953358f6fe5e302caf45196c267",
+      "fixtureManifestSha256": "d95bd0d39917a30d52a489834aa980e24fb61b7406240299ec1a43300b23bb56",
+      "startedAt": "2026-11-30T07:25:06.173Z",
+      "phaseMarker": null
+    },
+    {
+      "phase": "diagrams",
+      "runId": "e1e48efd-a985-4ab0-9370-49b81cdc765d",
+      "application": "/private/tmp/fast-file-acceptance-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "c659c7f29bed5d3093a02cf347af5b89b649c953358f6fe5e302caf45196c267",
+      "fixtureManifestSha256": "d95bd0d39917a30d52a489834aa980e24fb61b7406240299ec1a43300b23bb56",
+      "startedAt": "2026-11-30T07:26:00.240Z",
+      "phaseMarker": null
+    },
+    {
+      "phase": "md",
+      "runId": "bf2f1cd6-8fa0-4e8c-a923-0ab1aa684217",
+      "application": "/private/tmp/fast-file-acceptance-v2-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "fixtureManifestSha256": "d95bd0d39917a30d52a489834aa980e24fb61b7406240299ec1a43300b23bb56",
+      "startedAt": "2026-11-30T07:40:37.820Z",
+      "phaseMarker": {
+        "runId": "bf2f1cd6-8fa0-4e8c-a923-0ab1aa684217",
+        "phase": "md",
+        "result": "phase-pass",
+        "cases": 7,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "formats",
+      "runId": "317519a1-2985-4824-85b5-593e5bc61dae",
+      "application": "/private/tmp/fast-file-acceptance-v2-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "fixtureManifestSha256": "d95bd0d39917a30d52a489834aa980e24fb61b7406240299ec1a43300b23bb56",
+      "startedAt": "2026-11-30T07:41:04.284Z",
+      "phaseMarker": null
+    },
+    {
+      "phase": "diagrams",
+      "runId": "6d5b357a-20e0-43d9-a236-dce37ba8e360",
+      "application": "/private/tmp/fast-file-acceptance-v2-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "fixtureManifestSha256": "d95bd0d39917a30d52a489834aa980e24fb61b7406240299ec1a43300b23bb56",
+      "startedAt": "2026-11-30T07:46:09.373Z",
+      "phaseMarker": null
+    },
+    {
+      "phase": "boundaries",
+      "runId": "538a3b8b-5dff-4d75-92ff-60c54a663765",
+      "application": "/private/tmp/fast-file-acceptance-v2-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "fixtureManifestSha256": "d95bd0d39917a30d52a489834aa980e24fb61b7406240299ec1a43300b23bb56",
+      "startedAt": "2026-11-30T07:41:51.152Z",
+      "phaseMarker": null
+    },
+    {
+      "phase": "session-create",
+      "runId": "465f2ab2-492b-4e41-b536-4e30a5710198",
+      "application": "/private/tmp/fast-file-acceptance-v2-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "fixtureManifestSha256": "d95bd0d39917a30d52a489834aa980e24fb61b7406240299ec1a43300b23bb56",
+      "startedAt": "2026-11-30T07:44:59.401Z",
+      "phaseMarker": {
+        "runId": "465f2ab2-492b-4e41-b536-4e30a5710198",
+        "phase": "session-create",
+        "result": "phase-pass",
+        "cases": 1,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "session-restore",
+      "runId": "fe6a6fd9-70b7-46d5-aa7d-4be10f5f148b",
+      "application": "/private/tmp/fast-file-acceptance-v2-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "fixtureManifestSha256": "d95bd0d39917a30d52a489834aa980e24fb61b7406240299ec1a43300b23bb56",
+      "startedAt": "2026-11-30T07:45:32.965Z",
+      "phaseMarker": null
+    },
+    {
+      "phase": "theme",
+      "runId": "85fd05ba-85ea-4862-ac57-7f9c44b17b6f",
+      "application": "/private/tmp/fast-file-acceptance-v2-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "fixtureManifestSha256": "d95bd0d39917a30d52a489834aa980e24fb61b7406240299ec1a43300b23bb56",
+      "startedAt": "2026-11-30T07:48:15.912Z",
+      "phaseMarker": {
+        "runId": "85fd05ba-85ea-4862-ac57-7f9c44b17b6f",
+        "phase": "theme",
+        "result": "phase-pass",
+        "cases": 1,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "session-corrupt",
+      "runId": "79768834-b121-460f-b993-3361fe0ccd63",
+      "application": "/private/tmp/fast-file-acceptance-v2-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "fixtureManifestSha256": "d95bd0d39917a30d52a489834aa980e24fb61b7406240299ec1a43300b23bb56",
+      "startedAt": "2026-11-30T07:50:08.574Z",
+      "phaseMarker": {
+        "runId": "79768834-b121-460f-b993-3361fe0ccd63",
+        "phase": "session-corrupt",
+        "result": "phase-pass",
+        "cases": 1,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "formats",
+      "runId": "cbe176b6-f0f4-4484-9871-69141fc81a8c",
+      "application": "/private/tmp/fast-file-acceptance-v2-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "fixtureManifestSha256": "d95bd0d39917a30d52a489834aa980e24fb61b7406240299ec1a43300b23bb56",
+      "startedAt": "2026-11-30T07:53:02.416Z",
+      "phaseMarker": {
+        "runId": "cbe176b6-f0f4-4484-9871-69141fc81a8c",
+        "phase": "formats",
+        "result": "phase-pass",
+        "cases": 3,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "reading",
+      "runId": "df09eb8b-6e3e-4589-a144-0eee97bdc264",
+      "application": "/private/tmp/fast-file-acceptance-v2-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "fixtureManifestSha256": "d95bd0d39917a30d52a489834aa980e24fb61b7406240299ec1a43300b23bb56",
+      "startedAt": "2026-11-30T07:53:48.740Z",
+      "phaseMarker": null
+    },
+    {
+      "phase": "session-corrupt",
+      "runId": "bab78b40-ab34-4acc-87f4-7e1b1764a033",
+      "application": "/private/tmp/fast-file-acceptance-v2-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "fixtureManifestSha256": "d95bd0d39917a30d52a489834aa980e24fb61b7406240299ec1a43300b23bb56",
+      "startedAt": "2026-11-30T07:52:17.905Z",
+      "phaseMarker": {
+        "runId": "bab78b40-ab34-4acc-87f4-7e1b1764a033",
+        "phase": "session-corrupt",
+        "result": "phase-pass",
+        "cases": 1,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "diagrams",
+      "runId": "e88a7e02-16cd-49d7-b89b-de2b9a8864b2",
+      "application": "/private/tmp/fast-file-acceptance-v3-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "fixtureManifestSha256": "bfd882eaad08bf1877f27146a3da25ca270cfafe75df412d5aef4a3e82e4e420",
+      "startedAt": "2026-11-30T10:26:39.935Z",
+      "phaseMarker": {
+        "runId": "e88a7e02-16cd-49d7-b89b-de2b9a8864b2",
+        "phase": "diagrams",
+        "result": "phase-pass",
+        "cases": 4,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "boundaries",
+      "runId": "12f20538-1a76-42fb-a2d2-08cce0de50ef",
+      "application": "/private/tmp/fast-file-acceptance-v3-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "fixtureManifestSha256": "bfd882eaad08bf1877f27146a3da25ca270cfafe75df412d5aef4a3e82e4e420",
+      "startedAt": "2026-11-30T10:27:15.754Z",
+      "phaseMarker": {
+        "runId": "12f20538-1a76-42fb-a2d2-08cce0de50ef",
+        "phase": "boundaries",
+        "result": "phase-pass",
+        "cases": 3,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "extensions",
+      "runId": "9dccc5bd-cfea-4f90-9e05-8bca3685dcbd",
+      "application": "/private/tmp/fast-file-acceptance-v3-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "fixtureManifestSha256": "bfd882eaad08bf1877f27146a3da25ca270cfafe75df412d5aef4a3e82e4e420",
+      "startedAt": "2026-11-30T10:28:46.511Z",
+      "phaseMarker": null
+    },
+    {
+      "phase": "session-create",
+      "runId": "fb69a8ea-1b88-4a33-a63d-128ab4caeab7",
+      "application": "/private/tmp/fast-file-acceptance-v3-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "fixtureManifestSha256": "bfd882eaad08bf1877f27146a3da25ca270cfafe75df412d5aef4a3e82e4e420",
+      "startedAt": "2026-11-30T10:27:50.057Z",
+      "phaseMarker": {
+        "runId": "fb69a8ea-1b88-4a33-a63d-128ab4caeab7",
+        "phase": "session-create",
+        "result": "phase-pass",
+        "cases": 1,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "session-restore",
+      "runId": "18dc9a51-b061-4db9-8ad8-cdea9e37ec64",
+      "application": "/private/tmp/fast-file-acceptance-v3-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "fixtureManifestSha256": "bfd882eaad08bf1877f27146a3da25ca270cfafe75df412d5aef4a3e82e4e420",
+      "startedAt": "2026-11-30T10:28:21.440Z",
+      "phaseMarker": {
+        "runId": "18dc9a51-b061-4db9-8ad8-cdea9e37ec64",
+        "phase": "session-restore",
+        "result": "phase-pass",
+        "cases": 1,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "reading",
+      "runId": "f1bbd74d-c17f-41fa-a3c5-de0ca17e7db4",
+      "application": "/private/tmp/fast-file-acceptance-v3-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "fixtureManifestSha256": "bfd882eaad08bf1877f27146a3da25ca270cfafe75df412d5aef4a3e82e4e420",
+      "startedAt": "2026-11-30T10:31:59.162Z",
+      "phaseMarker": {
+        "runId": "f1bbd74d-c17f-41fa-a3c5-de0ca17e7db4",
+        "phase": "reading",
+        "result": "phase-pass",
+        "cases": 2,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "extensions",
+      "runId": "fd5f0cba-fd48-4bcf-bacd-bced57d3a13a",
+      "application": "/private/tmp/fast-file-acceptance-v3-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "fixtureManifestSha256": "bfd882eaad08bf1877f27146a3da25ca270cfafe75df412d5aef4a3e82e4e420",
+      "startedAt": "2026-11-30T10:32:06.602Z",
+      "phaseMarker": null
+    },
+    {
+      "phase": "recovery-create",
+      "runId": "481ed7e0-8784-4e0b-9790-3ecf2f69ec0c",
+      "application": "/private/tmp/fast-file-acceptance-v3-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "fixtureManifestSha256": "bfd882eaad08bf1877f27146a3da25ca270cfafe75df412d5aef4a3e82e4e420",
+      "startedAt": "2026-11-30T10:32:46.513Z",
+      "phaseMarker": {
+        "runId": "481ed7e0-8784-4e0b-9790-3ecf2f69ec0c",
+        "phase": "recovery-create",
+        "result": "phase-pass",
+        "cases": 1,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "recovery-restore",
+      "runId": "e948bd94-fe31-4392-9e56-79bf4c4a88cf",
+      "application": "/private/tmp/fast-file-acceptance-v3-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "fixtureManifestSha256": "bfd882eaad08bf1877f27146a3da25ca270cfafe75df412d5aef4a3e82e4e420",
+      "startedAt": "2026-11-30T10:33:07.104Z",
+      "phaseMarker": {
+        "runId": "e948bd94-fe31-4392-9e56-79bf4c4a88cf",
+        "phase": "recovery-restore",
+        "result": "phase-pass",
+        "cases": 1,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "session-create",
+      "runId": "d5a27b78-b851-4335-81ad-3ba5ae41fcba",
+      "application": "/private/tmp/fast-file-acceptance-v3-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "fixtureManifestSha256": "bfd882eaad08bf1877f27146a3da25ca270cfafe75df412d5aef4a3e82e4e420",
+      "startedAt": "2026-11-30T10:29:41.325Z",
+      "phaseMarker": {
+        "runId": "d5a27b78-b851-4335-81ad-3ba5ae41fcba",
+        "phase": "session-create",
+        "result": "phase-pass",
+        "cases": 1,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "session-restore",
+      "runId": "4207ef0e-3b55-4870-b05c-77d0b3a0e3b3",
+      "application": "/private/tmp/fast-file-acceptance-v3-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "fixtureManifestSha256": "bfd882eaad08bf1877f27146a3da25ca270cfafe75df412d5aef4a3e82e4e420",
+      "startedAt": "2026-11-30T10:29:49.412Z",
+      "phaseMarker": {
+        "runId": "0378fb40-a16a-4124-8031-fdc687d3c56a",
+        "phase": "session-restore",
+        "result": "phase-pass",
+        "cases": 1,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "extensions",
+      "runId": "48a6da52-26d8-44ce-8c17-3d16ff451a9b",
+      "application": "/private/tmp/fast-file-acceptance-v4-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "b3c2c842a7bf003b1d1869c8c05622ba0e01920f9957726b818ec85583c50adf",
+      "fixtureManifestSha256": "bfd882eaad08bf1877f27146a3da25ca270cfafe75df412d5aef4a3e82e4e420",
+      "startedAt": "2026-11-30T10:36:20.915Z",
+      "phaseMarker": null
+    },
+    {
+      "phase": "session-create",
+      "runId": "e26bb060-d493-4a11-b966-6b6326db6075",
+      "application": "/private/tmp/fast-file-acceptance-v4-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "b3c2c842a7bf003b1d1869c8c05622ba0e01920f9957726b818ec85583c50adf",
+      "fixtureManifestSha256": "bfd882eaad08bf1877f27146a3da25ca270cfafe75df412d5aef4a3e82e4e420",
+      "startedAt": "2026-11-30T10:35:51.318Z",
+      "phaseMarker": {
+        "runId": "e26bb060-d493-4a11-b966-6b6326db6075",
+        "phase": "session-create",
+        "result": "phase-pass",
+        "cases": 1,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "session-restore",
+      "runId": "74e93e77-8210-4369-88eb-b290d970a369",
+      "application": "/private/tmp/fast-file-acceptance-v4-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "b3c2c842a7bf003b1d1869c8c05622ba0e01920f9957726b818ec85583c50adf",
+      "fixtureManifestSha256": "bfd882eaad08bf1877f27146a3da25ca270cfafe75df412d5aef4a3e82e4e420",
+      "startedAt": "2026-11-30T10:35:56.014Z",
+      "phaseMarker": null
+    },
+    {
+      "phase": "extensions",
+      "runId": "b8c9b232-7b58-48a6-8d03-60e0faa9409a",
+      "application": "/private/tmp/fast-file-acceptance-v4-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "b3c2c842a7bf003b1d1869c8c05622ba0e01920f9957726b818ec85583c50adf",
+      "fixtureManifestSha256": "bfd882eaad08bf1877f27146a3da25ca270cfafe75df412d5aef4a3e82e4e420",
+      "startedAt": "2026-11-30T10:37:42.530Z",
+      "phaseMarker": {
+        "runId": "b8c9b232-7b58-48a6-8d03-60e0faa9409a",
+        "phase": "extensions",
+        "result": "phase-pass",
+        "cases": 2,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "session-create",
+      "runId": "f2d88d32-5fec-40ec-8d6e-302eafc6a629",
+      "application": "/private/tmp/fast-file-acceptance-v4-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "b3c2c842a7bf003b1d1869c8c05622ba0e01920f9957726b818ec85583c50adf",
+      "fixtureManifestSha256": "bfd882eaad08bf1877f27146a3da25ca270cfafe75df412d5aef4a3e82e4e420",
+      "startedAt": "2026-11-30T10:38:38.411Z",
+      "phaseMarker": {
+        "runId": "f2d88d32-5fec-40ec-8d6e-302eafc6a629",
+        "phase": "session-create",
+        "result": "phase-pass",
+        "cases": 1,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "md",
+      "runId": "891f5f4b-7235-41a4-b924-504a59c9b26f",
+      "application": "/private/tmp/fast-file-acceptance-v5-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "fixtureManifestSha256": "8051f5009a00c0e151058b97952a770e830abb803d78e92868f6ad3800583b72",
+      "startedAt": "2026-11-30T10:49:46.939Z",
+      "phaseMarker": {
+        "runId": "891f5f4b-7235-41a4-b924-504a59c9b26f",
+        "phase": "md",
+        "result": "phase-pass",
+        "cases": 7,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "boundaries",
+      "runId": "f32a4383-7333-4264-bd7e-df310613b86c",
+      "application": "/private/tmp/fast-file-acceptance-v5-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "fixtureManifestSha256": "8051f5009a00c0e151058b97952a770e830abb803d78e92868f6ad3800583b72",
+      "startedAt": "2026-11-30T10:49:53.560Z",
+      "phaseMarker": {
+        "runId": "f32a4383-7333-4264-bd7e-df310613b86c",
+        "phase": "boundaries",
+        "result": "phase-pass",
+        "cases": 3,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "limits",
+      "runId": "42127439-a164-4342-b102-f030a5581fe6",
+      "application": "/private/tmp/fast-file-acceptance-v5-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "fixtureManifestSha256": "8051f5009a00c0e151058b97952a770e830abb803d78e92868f6ad3800583b72",
+      "startedAt": "2026-11-30T10:50:48.587Z",
+      "phaseMarker": {
+        "runId": "42127439-a164-4342-b102-f030a5581fe6",
+        "phase": "limits",
+        "result": "phase-pass",
+        "cases": 3,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "session-create",
+      "runId": "fb408ddb-9117-4163-8187-57d3b6adb268",
+      "application": "/private/tmp/fast-file-acceptance-v5-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "fixtureManifestSha256": "8051f5009a00c0e151058b97952a770e830abb803d78e92868f6ad3800583b72",
+      "startedAt": "2026-11-30T10:49:24.657Z",
+      "phaseMarker": {
+        "runId": "fb408ddb-9117-4163-8187-57d3b6adb268",
+        "phase": "session-create",
+        "result": "phase-pass",
+        "cases": 1,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "session-restore",
+      "runId": "e0acfbc1-f8d6-4ce2-b913-89720efcc3ba",
+      "application": "/private/tmp/fast-file-acceptance-v5-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "fixtureManifestSha256": "8051f5009a00c0e151058b97952a770e830abb803d78e92868f6ad3800583b72",
+      "startedAt": "2026-11-30T10:49:36.409Z",
+      "phaseMarker": {
+        "runId": "e0acfbc1-f8d6-4ce2-b913-89720efcc3ba",
+        "phase": "session-restore",
+        "result": "phase-pass",
+        "cases": 1,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    },
+    {
+      "phase": "appearance",
+      "runId": "9b197835-465c-4d7c-a3da-ac8ba2800a71",
+      "application": "/private/tmp/fast-file-acceptance-v5-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "fixtureManifestSha256": "bfd882eaad08bf1877f27146a3da25ca270cfafe75df412d5aef4a3e82e4e420",
+      "startedAt": "2026-12-01T01:15:54.745Z",
+      "phaseMarker": {
+        "runId": "9b197835-465c-4d7c-a3da-ac8ba2800a71",
+        "phase": "appearance",
+        "result": "phase-pass",
+        "cases": 1,
+        "fullAcVerdict": "pending-all-required-subcases"
+      }
+    }
+  ],
+  "cases": [
+    {
+      "title": "N01 AC-02 AC-03 mixed registration, symlink identity and distinct same-name paths",
+      "caseId": "N01",
+      "ac": [
+        "AC-02",
+        "AC-03"
+      ],
+      "runId": null,
+      "phase": "md",
+      "executableSha256": "c659c7f29bed5d3093a02cf347af5b89b649c953358f6fe5e302caf45196c267",
+      "executedAt": "2026-11-30T07:20:29.291Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "unusable-witness",
+      "problems": [
+        "missing-or-mismatched-run-id"
+      ],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-20261130/evidence/N01_AC-02_AC-03_mixed_registration_symlink_identity_and_distinct_same-name_paths.json",
+      "sourceSha256": "2526004aa6f565e365847409663237ddd76b8fca85c4f82e6aea4f48405444e1"
+    },
+    {
+      "title": "N02 AC-21 pin order is stable on activate; repin appends; pinned background document closes",
+      "caseId": "N02",
+      "ac": [
+        "AC-21"
+      ],
+      "runId": null,
+      "phase": "md",
+      "executableSha256": "c659c7f29bed5d3093a02cf347af5b89b649c953358f6fe5e302caf45196c267",
+      "executedAt": "2026-11-30T07:20:29.642Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "unusable-witness",
+      "problems": [
+        "missing-or-mismatched-run-id"
+      ],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-20261130/evidence/N02_AC-21_pin_order_is_stable_on_activate_repin_appends_pinned_background_document_closes.json",
+      "sourceSha256": "673ff244f460486e58e1e6339d17e8656b4c4d3801c55b495636277c94c3f3a2"
+    },
+    {
+      "title": "N03 AC-04 AC-06 independent real Markdown positions survive switching with source read-only",
+      "caseId": "N03",
+      "ac": [
+        "AC-04",
+        "AC-06"
+      ],
+      "runId": null,
+      "phase": "md",
+      "executableSha256": "c659c7f29bed5d3093a02cf347af5b89b649c953358f6fe5e302caf45196c267",
+      "executedAt": "2026-11-30T07:20:30.684Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "unusable-witness",
+      "problems": [
+        "missing-or-mismatched-run-id"
+      ],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-20261130/evidence/N03_AC-04_AC-06_independent_real_Markdown_positions_survive_switching_with_source_read-only.json",
+      "sourceSha256": "2b09fa8f631a922ad28d48797bfd84ae615a752b5229887cc0d1b14f7a6cb61b"
+    },
+    {
+      "title": "N04 AC-10 AC-20 repeated heading navigation and collapsed visible ancestor survive a switch",
+      "caseId": "N04",
+      "ac": [
+        "AC-10",
+        "AC-20"
+      ],
+      "runId": null,
+      "phase": "md",
+      "executableSha256": "c659c7f29bed5d3093a02cf347af5b89b649c953358f6fe5e302caf45196c267",
+      "executedAt": "2026-11-30T07:20:31.277Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "unusable-witness",
+      "problems": [
+        "missing-or-mismatched-run-id"
+      ],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-20261130/evidence/N04_AC-10_AC-20_repeated_heading_navigation_and_collapsed_visible_ancestor_survive_a_switch.json",
+      "sourceSha256": "5644e83722413b934af5f68b8ef349223c2ee4f4f5167e37ce393c481a30fa27"
+    },
+    {
+      "title": "N05 AC-08 AC-09 AC-12 AC-34 synchronization, divider keyboard and narrow/wide product window",
+      "caseId": "N05",
+      "ac": [
+        "AC-08",
+        "AC-09",
+        "AC-12",
+        "AC-34"
+      ],
+      "runId": null,
+      "phase": "md",
+      "executableSha256": "c659c7f29bed5d3093a02cf347af5b89b649c953358f6fe5e302caf45196c267",
+      "executedAt": "2026-11-30T07:20:32.170Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "unusable-witness",
+      "problems": [
+        "missing-or-mismatched-run-id"
+      ],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-20261130/evidence/N05_AC-08_AC-09_AC-12_AC-34_synchronization_divider_keyboard_and_narrow_wide_product_window.json",
+      "sourceSha256": "0ec4025635d05c7dcd5e14e9a71d8556aceaa9a4c3a0c33fd10231fb14af495c"
+    },
+    {
+      "title": "N06 AC-25 native changed file reloads; native read failure preserves the readable old body and retry",
+      "caseId": "N06",
+      "ac": [
+        "AC-25"
+      ],
+      "runId": null,
+      "phase": "md",
+      "executableSha256": "c659c7f29bed5d3093a02cf347af5b89b649c953358f6fe5e302caf45196c267",
+      "executedAt": "2026-11-30T07:20:32.681Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "unusable-witness",
+      "problems": [
+        "missing-or-mismatched-run-id"
+      ],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-20261130/evidence/N06_AC-25_native_changed_file_reloads_native_read_failure_preserves_the_readable_old_body_and_retry.json",
+      "sourceSha256": "843bea839d1d242f432d3e7ff84f420255cd8fc407f83f37a6ab6d7acf9be6f0"
+    },
+    {
+      "title": "N07 AC-33 AC-04 keyboard pin/close retains the window and last close returns to usable empty state",
+      "caseId": "N07",
+      "ac": [
+        "AC-33",
+        "AC-04"
+      ],
+      "runId": null,
+      "phase": "md",
+      "executableSha256": "c659c7f29bed5d3093a02cf347af5b89b649c953358f6fe5e302caf45196c267",
+      "executedAt": "2026-11-30T07:20:32.961Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "unusable-witness",
+      "problems": [
+        "missing-or-mismatched-run-id"
+      ],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-20261130/evidence/N07_AC-33_AC-04_keyboard_pin_close_retains_the_window_and_last_close_returns_to_usable_empty_state.json",
+      "sourceSha256": "05e93db58e60c47ff59d57daf0b041ff47d7ca4f40bd2a9807e48736f64a2250"
+    },
+    {
+      "title": "N01 AC-02 AC-03 mixed registration, symlink identity and distinct same-name paths",
+      "caseId": "N01",
+      "ac": [
+        "AC-02",
+        "AC-03"
+      ],
+      "runId": "31b27ca5-0e4c-442c-b01f-f7fc5404dfa1",
+      "phase": "md",
+      "executableSha256": "c659c7f29bed5d3093a02cf347af5b89b649c953358f6fe5e302caf45196c267",
+      "executedAt": "2026-11-30T07:23:40.114Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": false,
+        "state": "hidden"
+      },
+      "source": "/private/tmp/fast-file-acceptance-20261130/evidence/md-N01_AC-02_AC-03_mixed_registration_symlink_identity_and_distinct_same-name_paths.json",
+      "sourceSha256": "9542216d7aaaa47558a9dc9c26823258b171d15116bc5a0b813d5beae3ae8218"
+    },
+    {
+      "title": "N02 AC-21 pin order is stable on activate; repin appends; pinned background document closes",
+      "caseId": "N02",
+      "ac": [
+        "AC-21"
+      ],
+      "runId": "31b27ca5-0e4c-442c-b01f-f7fc5404dfa1",
+      "phase": "md",
+      "executableSha256": "c659c7f29bed5d3093a02cf347af5b89b649c953358f6fe5e302caf45196c267",
+      "executedAt": "2026-11-30T07:23:40.579Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-20261130/evidence/md-N02_AC-21_pin_order_is_stable_on_activate_repin_appends_pinned_background_document_closes.json",
+      "sourceSha256": "a462936e631685ecaca3fe59536ebec393f51dbd6ce26127a6e8a1568bc57076"
+    },
+    {
+      "title": "N03 AC-04 AC-06 independent real Markdown positions survive switching with source read-only",
+      "caseId": "N03",
+      "ac": [
+        "AC-04",
+        "AC-06"
+      ],
+      "runId": "31b27ca5-0e4c-442c-b01f-f7fc5404dfa1",
+      "phase": "md",
+      "executableSha256": "c659c7f29bed5d3093a02cf347af5b89b649c953358f6fe5e302caf45196c267",
+      "executedAt": "2026-11-30T07:23:41.666Z",
+      "observedResult": "case-fail",
+      "actual": "{\"savedA\":{\"preview\":1300,\"source\":900},\"restored\":{\"preview\":1182,\"source\":900}}",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-20261130/evidence/md-N03_AC-04_AC-06_independent_real_Markdown_positions_survive_switching_with_source_read-only.json",
+      "sourceSha256": "33cb840d683a5f24017b7902a2cd47cb1385ee2ee7bbcf5a0bc5e8db3cd67319"
+    },
+    {
+      "title": "N08 AC-13 AC-15 AC-04 real PDF controls, bookmarks, bounded canvases and cross-format position",
+      "caseId": "N08",
+      "ac": [
+        "AC-13",
+        "AC-15",
+        "AC-04"
+      ],
+      "runId": "eae33319-b380-4aae-bfdc-c8cc2a20bdec",
+      "phase": "formats",
+      "executableSha256": "c659c7f29bed5d3093a02cf347af5b89b649c953358f6fe5e302caf45196c267",
+      "executedAt": "2026-11-30T07:25:09.628Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-20261130/evidence/formats-N08_AC-13_AC-15_AC-04_real_PDF_controls_bookmarks_bounded_canvases_and_cross-format_position.json",
+      "sourceSha256": "7a8c36edb281f95dfb857c96e584a310ad9769786de7c0c3869e27196720a626"
+    },
+    {
+      "title": "N09 AC-14 AC-37 scanned/no-outline PDF and malformed/encrypted/page-limit errors remain recoverable",
+      "caseId": "N09",
+      "ac": [
+        "AC-14",
+        "AC-37"
+      ],
+      "runId": "eae33319-b380-4aae-bfdc-c8cc2a20bdec",
+      "phase": "formats",
+      "executableSha256": "c659c7f29bed5d3093a02cf347af5b89b649c953358f6fe5e302caf45196c267",
+      "executedAt": "2026-11-30T07:25:10.417Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-20261130/evidence/formats-N09_AC-14_AC-37_scanned_no-outline_PDF_and_malformed_encrypted_page-limit_errors_remain_recoverable.json",
+      "sourceSha256": "86ba0ef40b91a27e948a3ecc038ace991903f226f2c039ed1d378f129c22052f"
+    },
+    {
+      "title": "N10 AC-16 AC-18 AC-20 AC-04 product HTML mounts opaque frame and real outline position survives format switching",
+      "caseId": "N10",
+      "ac": [
+        "AC-16",
+        "AC-18",
+        "AC-20",
+        "AC-04"
+      ],
+      "runId": "eae33319-b380-4aae-bfdc-c8cc2a20bdec",
+      "phase": "formats",
+      "executableSha256": "c659c7f29bed5d3093a02cf347af5b89b649c953358f6fe5e302caf45196c267",
+      "executedAt": "2026-11-30T07:25:16.438Z",
+      "observedResult": "case-fail",
+      "actual": "waitUntil condition failed with the following reason: Product outline item missing: End HTML",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-20261130/evidence/formats-N10_AC-16_AC-18_AC-20_AC-04_product_HTML_mounts_opaque_frame_and_real_outline_position_survives_format_switchi.json",
+      "sourceSha256": "79e4d2f755fd3fd10c181221eac5467aa07a9f06fd4d389398e64887e10e5732"
+    },
+    {
+      "title": "N12 AC-38 AC-39 AC-45 all 24 locked samples render with real labels through Host publication",
+      "caseId": "N12",
+      "ac": [
+        "AC-38",
+        "AC-39",
+        "AC-45"
+      ],
+      "runId": "e1e48efd-a985-4ab0-9370-49b81cdc765d",
+      "phase": "diagrams",
+      "executableSha256": "c659c7f29bed5d3093a02cf347af5b89b649c953358f6fe5e302caf45196c267",
+      "executedAt": "2026-11-30T07:26:03.338Z",
+      "observedResult": "case-fail",
+      "actual": "Semantic SVG observation unavailable: TypeError: Load failed",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-20261130/evidence/diagrams-N12_AC-38_AC-39_AC-45_all_24_locked_samples_render_with_real_labels_through_Host_publication.json",
+      "sourceSha256": "bde3f7427b8e480754db7e9efb1c771328d93e5aa72051ec932a9d27066343e7"
+    },
+    {
+      "title": "N01 AC-02 AC-03 mixed registration, symlink identity and distinct same-name paths",
+      "caseId": "N01",
+      "ac": [
+        "AC-02",
+        "AC-03"
+      ],
+      "runId": "bf2f1cd6-8fa0-4e8c-a923-0ab1aa684217",
+      "phase": "md",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:40:41.461Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/md-N01_AC-02_AC-03_mixed_registration_symlink_identity_and_distinct_same-name_paths.json",
+      "sourceSha256": "08f084ea6c6480bffeb97fae3909e6a2fcabeedd4ef6226b812d54bdb5496728"
+    },
+    {
+      "title": "N02 AC-21 pin order is stable on activate; repin appends; pinned background document closes",
+      "caseId": "N02",
+      "ac": [
+        "AC-21"
+      ],
+      "runId": "bf2f1cd6-8fa0-4e8c-a923-0ab1aa684217",
+      "phase": "md",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:40:41.806Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/md-N02_AC-21_pin_order_is_stable_on_activate_repin_appends_pinned_background_document_closes.json",
+      "sourceSha256": "ae5147418276a56e879fd734ffd886a251cbf1c4f8ff701ebc6d1f5d2b0813bf"
+    },
+    {
+      "title": "N03 AC-04 AC-06 independent real Markdown positions survive switching with source read-only",
+      "caseId": "N03",
+      "ac": [
+        "AC-04",
+        "AC-06"
+      ],
+      "runId": "bf2f1cd6-8fa0-4e8c-a923-0ab1aa684217",
+      "phase": "md",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:40:42.834Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/md-N03_AC-04_AC-06_independent_real_Markdown_positions_survive_switching_with_source_read-only.json",
+      "sourceSha256": "1aa659173101bf659693d43362c349caa0171742d906d14edb3d3f159627013f"
+    },
+    {
+      "title": "N04 AC-10 AC-20 repeated heading navigation and collapsed visible ancestor survive a switch",
+      "caseId": "N04",
+      "ac": [
+        "AC-10",
+        "AC-20"
+      ],
+      "runId": "bf2f1cd6-8fa0-4e8c-a923-0ab1aa684217",
+      "phase": "md",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:40:43.421Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/md-N04_AC-10_AC-20_repeated_heading_navigation_and_collapsed_visible_ancestor_survive_a_switch.json",
+      "sourceSha256": "0ca06a4ce33dad9b07db4c21274cdc0de07939b0ab4062bbe3ba93752b6015af"
+    },
+    {
+      "title": "N05 AC-08 AC-09 AC-12 AC-34 synchronization, divider keyboard and narrow/wide product window",
+      "caseId": "N05",
+      "ac": [
+        "AC-08",
+        "AC-09",
+        "AC-12",
+        "AC-34"
+      ],
+      "runId": "bf2f1cd6-8fa0-4e8c-a923-0ab1aa684217",
+      "phase": "md",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:40:44.245Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/md-N05_AC-08_AC-09_AC-12_AC-34_synchronization_divider_keyboard_and_narrow_wide_product_window.json",
+      "sourceSha256": "f1f8ce3ef95f701e9800a1a5b789ef1f6c5759cdeba0fcf5017b1ace8a68b878"
+    },
+    {
+      "title": "N06 AC-25 native changed file reloads; native read failure preserves the readable old body and retry",
+      "caseId": "N06",
+      "ac": [
+        "AC-25"
+      ],
+      "runId": "bf2f1cd6-8fa0-4e8c-a923-0ab1aa684217",
+      "phase": "md",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:40:44.792Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/md-N06_AC-25_native_changed_file_reloads_native_read_failure_preserves_the_readable_old_body_and_retry.json",
+      "sourceSha256": "ed2a5061e8f4c3942d0e9054be0f9310ee3b76b0ea09441870ef88a3a830af6f"
+    },
+    {
+      "title": "N07 AC-33 AC-04 keyboard pin/close retains the window and last close returns to usable empty state",
+      "caseId": "N07",
+      "ac": [
+        "AC-33",
+        "AC-04"
+      ],
+      "runId": "bf2f1cd6-8fa0-4e8c-a923-0ab1aa684217",
+      "phase": "md",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:40:45.085Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/md-N07_AC-33_AC-04_keyboard_pin_close_retains_the_window_and_last_close_returns_to_usable_empty_state.json",
+      "sourceSha256": "1489e3bc75e1b0c6fb2173af857347f6f00400c7ff48a9d8bc3222f94fb3a268"
+    },
+    {
+      "title": "N08 AC-13 AC-15 AC-04 real PDF controls, bookmarks, bounded canvases and cross-format position",
+      "caseId": "N08",
+      "ac": [
+        "AC-13",
+        "AC-15",
+        "AC-04"
+      ],
+      "runId": "317519a1-2985-4824-85b5-593e5bc61dae",
+      "phase": "formats",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:41:07.660Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/formats-N08_AC-13_AC-15_AC-04_real_PDF_controls_bookmarks_bounded_canvases_and_cross-format_position.json",
+      "sourceSha256": "54ba81f6b0dd7ceafac2685620df663355047178dbca3fcfc37b079fca7e988c"
+    },
+    {
+      "title": "N09 AC-14 AC-37 scanned/no-outline PDF and malformed/encrypted/page-limit errors remain recoverable",
+      "caseId": "N09",
+      "ac": [
+        "AC-14",
+        "AC-37"
+      ],
+      "runId": "317519a1-2985-4824-85b5-593e5bc61dae",
+      "phase": "formats",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:41:08.445Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/formats-N09_AC-14_AC-37_scanned_no-outline_PDF_and_malformed_encrypted_page-limit_errors_remain_recoverable.json",
+      "sourceSha256": "8a1100b83f4374ce2d839286f5bd7c657574cb014749005e6926a756aba388a9"
+    },
+    {
+      "title": "N10 AC-16 AC-18 AC-20 AC-04 product HTML mounts opaque frame and real outline position survives format switching",
+      "caseId": "N10",
+      "ac": [
+        "AC-16",
+        "AC-18",
+        "AC-20",
+        "AC-04"
+      ],
+      "runId": "317519a1-2985-4824-85b5-593e5bc61dae",
+      "phase": "formats",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:41:14.477Z",
+      "observedResult": "case-fail",
+      "actual": "waitUntil condition timed out after 5000ms",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": false,
+        "state": "hidden"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/formats-N10_AC-16_AC-18_AC-20_AC-04_product_HTML_mounts_opaque_frame_and_real_outline_position_survives_format_switchi.json",
+      "sourceSha256": "18348a605a703ca0cfb1643c9428346ff96d6cac8b3f738696aa327bd3331afa"
+    },
+    {
+      "title": "N16 AC-28 AC-29 native root-contained path succeeds; controlled escape/symlink/encoded requests fail natively",
+      "caseId": "N16",
+      "ac": [
+        "AC-28",
+        "AC-29"
+      ],
+      "runId": "538a3b8b-5dff-4d75-92ff-60c54a663765",
+      "phase": "boundaries",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:41:53.642Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/boundaries-N16_AC-28_AC-29_native_root-contained_path_succeeds_controlled_escape_symlink_encoded_requests_fail_natively.json",
+      "sourceSha256": "3940b30a5471a53089cec7fb38dde5eeda5d007032b36050a74a319feaf5c274"
+    },
+    {
+      "title": "N17 AC-02 AC-11 AC-37 invalid encoding/over-lines retain actionable entries; over-size registration reports failure",
+      "caseId": "N17",
+      "ac": [
+        "AC-02",
+        "AC-11",
+        "AC-37"
+      ],
+      "runId": "538a3b8b-5dff-4d75-92ff-60c54a663765",
+      "phase": "boundaries",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:41:54.092Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/boundaries-N17_AC-02_AC-11_AC-37_invalid_encoding_over-lines_retain_actionable_entries_over-size_registration_reports_fai.json",
+      "sourceSha256": "e1bd832eede535b85d7e553c8508082266b31c980fd22c299ceb80faf040c0ff"
+    },
+    {
+      "title": "N18 AC-37 exact byte/line capacities have determined results while close/switch still works",
+      "caseId": "N18",
+      "ac": [
+        "AC-37"
+      ],
+      "runId": "538a3b8b-5dff-4d75-92ff-60c54a663765",
+      "phase": "boundaries",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:43:24.097Z",
+      "observedResult": "case-fail",
+      "actual": "Product Markdown not ready: Byte limit",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": null,
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/boundaries-N18_AC-37_exact_byte_line_capacities_have_determined_results_while_close_switch_still_works.json",
+      "sourceSha256": "b2bed117e953195456437f43ddac5fd0c7b49a46586f54b6d3dc8aa1aa6223d8"
+    },
+    {
+      "title": "N11 AC-22 20 mixed references retain pins, layout and three-format positions across normal exit/restart",
+      "caseId": "N11",
+      "ac": [
+        "AC-22"
+      ],
+      "runId": "465f2ab2-492b-4e41-b536-4e30a5710198",
+      "phase": "session-create",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:45:09.734Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": null,
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/session-create-N11_AC-22_20_mixed_references_retain_pins_layout_and_three-format_positions_across_normal_exit_restart.json",
+      "sourceSha256": "d4d0cac3892d0654c318f69515d5816a26c71962f86311472a3435ed3905fe67"
+    },
+    {
+      "title": "N11 AC-22 20 mixed references retain pins, layout and three-format positions across normal exit/restart",
+      "caseId": "N11",
+      "ac": [
+        "AC-22"
+      ],
+      "runId": "fe6a6fd9-70b7-46d5-aa7d-4be10f5f148b",
+      "phase": "session-restore",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:45:35.309Z",
+      "observedResult": "case-fail",
+      "actual": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  {\n    outlineVisible: true,\n    sidebarVisible: true,\n+   windowHeight: 672,\n-   windowHeight: 704,\n    windowWidth: 1180\n  }\n",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/session-restore-N11_AC-22_20_mixed_references_retain_pins_layout_and_three-format_positions_across_normal_exit_restart.json",
+      "sourceSha256": "98036a332ecc61d551c2e9179f97ba9da296287ee4afac860a2ec901a5504605"
+    },
+    {
+      "title": "N12 AC-38 AC-39 AC-45 all 24 samples decode visibly; unavailable SVG semantics remain pending",
+      "caseId": "N12",
+      "ac": [
+        "AC-38",
+        "AC-39",
+        "AC-45"
+      ],
+      "runId": "6d5b357a-20e0-43d9-a236-dce37ba8e360",
+      "phase": "diagrams",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:47:13.393Z",
+      "observedResult": "case-fail",
+      "actual": "Product diagram 24 did not decode visibly",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/diagrams-N12_AC-38_AC-39_AC-45_all_24_samples_decode_visibly_unavailable_SVG_semantics_remain_pending.json",
+      "sourceSha256": "7c046500a976daefd41356ab07a994295f21620f33b14fd2306d540474c8c7fb"
+    },
+    {
+      "title": "N19 AC-41 AC-48 native appearance changes media, redraws the diagram and returns modal focus",
+      "caseId": "N19",
+      "ac": [
+        "AC-41",
+        "AC-48"
+      ],
+      "runId": "85fd05ba-85ea-4862-ac57-7f9c44b17b6f",
+      "phase": "theme",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:48:18.455Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/theme-N19_AC-41_AC-48_native_appearance_changes_media_redraws_the_diagram_and_returns_modal_focus.json",
+      "sourceSha256": "7f5dfb234d88fc8ff4fdfb19fecad36beb56e29b4472a181be4c18fdab2a237f"
+    },
+    {
+      "title": "N20 AC-26 malformed/schema/half-write session starts usable and preserves corrupt backup bytes",
+      "caseId": "N20",
+      "ac": [
+        "AC-26"
+      ],
+      "runId": "79768834-b121-460f-b993-3361fe0ccd63",
+      "phase": "session-corrupt",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:50:10.880Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/session-corrupt-N20_AC-26_malformed_schema_half-write_session_starts_usable_and_preserves_corrupt_backup_bytes.json",
+      "sourceSha256": "bbfb17d020309a6d968a92bb80d2b64d72c9a1be59ac9c6b5b088274182c3fc3"
+    },
+    {
+      "title": "N08 AC-13 AC-15 AC-04 real PDF controls, bookmarks, bounded canvases and cross-format position",
+      "caseId": "N08",
+      "ac": [
+        "AC-13",
+        "AC-15",
+        "AC-04"
+      ],
+      "runId": "cbe176b6-f0f4-4484-9871-69141fc81a8c",
+      "phase": "formats",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:53:05.533Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/formats-N08_AC-13_AC-15_AC-04_real_PDF_controls_bookmarks_bounded_canvases_and_cross-format_position.json",
+      "sourceSha256": "9f80262213644839f3b22cc20ad63f5808ecea1726d0948b5886705655667d20"
+    },
+    {
+      "title": "N09 AC-14 AC-37 scanned/no-outline PDF and malformed/encrypted/page-limit errors remain recoverable",
+      "caseId": "N09",
+      "ac": [
+        "AC-14",
+        "AC-37"
+      ],
+      "runId": "cbe176b6-f0f4-4484-9871-69141fc81a8c",
+      "phase": "formats",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:53:06.311Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/formats-N09_AC-14_AC-37_scanned_no-outline_PDF_and_malformed_encrypted_page-limit_errors_remain_recoverable.json",
+      "sourceSha256": "767213205afe1032274d773573e43f431e1324f6350a61da39086cc0dc4a0a8f"
+    },
+    {
+      "title": "N10 AC-16 AC-18 AC-20 AC-04 product HTML mounts opaque frame and real outline position survives format switching",
+      "caseId": "N10",
+      "ac": [
+        "AC-16",
+        "AC-18",
+        "AC-20",
+        "AC-04"
+      ],
+      "runId": "cbe176b6-f0f4-4484-9871-69141fc81a8c",
+      "phase": "formats",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:53:07.296Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/formats-N10_AC-16_AC-18_AC-20_AC-04_product_HTML_mounts_opaque_frame_and_real_outline_position_survives_format_switchi.json",
+      "sourceSha256": "dbc3093e730fdd2956730f8adeb3b0732d5e58d726a14372785ee64f02f46ee7"
+    },
+    {
+      "title": "N21 AC-07 actual five unequal blocks align both ways within32px, with head/middle/tail clamping recorded",
+      "caseId": "N21",
+      "ac": [
+        "AC-07"
+      ],
+      "runId": "df09eb8b-6e3e-4589-a144-0eee97bdc264",
+      "phase": "reading",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:53:53.908Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/reading-N21_AC-07_actual_five_unequal_blocks_align_both_ways_within32px_with_head_middle_tail_clamping_recorded.json",
+      "sourceSha256": "75689d0419ec4312a3c02131a9c5eecaa33c502048ca19e1aef5bf74d3bde910"
+    },
+    {
+      "title": "N22 AC-09 AC-10 repeated outline and fragment locate both panes with sync off; resize keeps actual paragraph near anchor",
+      "caseId": "N22",
+      "ac": [
+        "AC-09",
+        "AC-10"
+      ],
+      "runId": "df09eb8b-6e3e-4589-a144-0eee97bdc264",
+      "phase": "reading",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:53:54.289Z",
+      "observedResult": "case-fail",
+      "actual": "Same-document fragment must reach the second unique repeat",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/reading-N22_AC-09_AC-10_repeated_outline_and_fragment_locate_both_panes_with_sync_off_resize_keeps_actual_paragraph_ne.json",
+      "sourceSha256": "0d962b740d74a2fb04531fc92285322f7bae424ecddcbc190ccfb75ed5d75919"
+    },
+    {
+      "title": "N20 AC-26 malformed/schema/half-write session starts usable and preserves corrupt backup bytes",
+      "caseId": "N20",
+      "ac": [
+        "AC-26"
+      ],
+      "runId": "bab78b40-ab34-4acc-87f4-7e1b1764a033",
+      "phase": "session-corrupt",
+      "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6",
+      "executedAt": "2026-11-30T07:52:20.178Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v2-20261130/evidence/session-corrupt-N20_AC-26_malformed_schema_half-write_session_starts_usable_and_preserves_corrupt_backup_bytes.json",
+      "sourceSha256": "f09edbe9c18ca313e137839b1753b253a913c1585b1025d6f962ef7a2e87c5bf"
+    },
+    {
+      "title": "N12 AC-38 AC-39 AC-45 all 24 samples decode visibly; unavailable SVG semantics remain pending",
+      "caseId": "N12",
+      "ac": [
+        "AC-38",
+        "AC-39",
+        "AC-45"
+      ],
+      "runId": "e88a7e02-16cd-49d7-b89b-de2b9a8864b2",
+      "phase": "diagrams",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "executedAt": "2026-11-30T10:26:44.620Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v3-20261130/evidence/diagrams-N12_AC-38_AC-39_AC-45_all_24_samples_decode_visibly_unavailable_SVG_semantics_remain_pending.json",
+      "sourceSha256": "88297102f82a21c73d586b5474c1d6a15c4cc1e7ea4afc34f9094579e7c6bfe6"
+    },
+    {
+      "title": "N13 AC-39 AC-40 AC-43 AC-44 aliases, ambiguous/deferred/invalid/active definitions stay local",
+      "caseId": "N13",
+      "ac": [
+        "AC-39",
+        "AC-40",
+        "AC-43",
+        "AC-44"
+      ],
+      "runId": "e88a7e02-16cd-49d7-b89b-de2b9a8864b2",
+      "phase": "diagrams",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "executedAt": "2026-11-30T10:26:45.168Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v3-20261130/evidence/diagrams-N13_AC-39_AC-40_AC-43_AC-44_aliases_ambiguous_deferred_invalid_active_definitions_stay_local.json",
+      "sourceSha256": "389c28b2617943f173622242023fbda48316b1439d152174802f584824333337"
+    },
+    {
+      "title": "N14 AC-41 AC-48 real wide diagram fits a minimum native window and Escape returns focus",
+      "caseId": "N14",
+      "ac": [
+        "AC-41",
+        "AC-48"
+      ],
+      "runId": "e88a7e02-16cd-49d7-b89b-de2b9a8864b2",
+      "phase": "diagrams",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "executedAt": "2026-11-30T10:26:45.359Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v3-20261130/evidence/diagrams-N14_AC-41_AC-48_real_wide_diagram_fits_a_minimum_native_window_and_Escape_returns_focus.json",
+      "sourceSha256": "e65fc906df8a139801641e9673db25cb7cd21d12db0fba96fbb8deb4dc19ae75"
+    },
+    {
+      "title": "N15 AC-47 AC-32 >20 targets progress, real queue stays serial and switched runs release observations",
+      "caseId": "N15",
+      "ac": [
+        "AC-47",
+        "AC-32"
+      ],
+      "runId": "e88a7e02-16cd-49d7-b89b-de2b9a8864b2",
+      "phase": "diagrams",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "executedAt": "2026-11-30T10:26:46.061Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v3-20261130/evidence/diagrams-N15_AC-47_AC-32_20_targets_progress_real_queue_stays_serial_and_switched_runs_release_observations.json",
+      "sourceSha256": "7b3284a2f579980c74e216f6e298e588d0993fa0aa4aa3e06456670b01a15b43"
+    },
+    {
+      "title": "N16 AC-28 AC-29 native root-contained path succeeds; controlled escape/symlink/encoded requests fail natively",
+      "caseId": "N16",
+      "ac": [
+        "AC-28",
+        "AC-29"
+      ],
+      "runId": "12f20538-1a76-42fb-a2d2-08cce0de50ef",
+      "phase": "boundaries",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "executedAt": "2026-11-30T10:27:18.318Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v3-20261130/evidence/boundaries-N16_AC-28_AC-29_native_root-contained_path_succeeds_controlled_escape_symlink_encoded_requests_fail_natively.json",
+      "sourceSha256": "6af0ed3c889f942958ef56e2447cae890aa13d51173db091dd70dd704576770f"
+    },
+    {
+      "title": "N17 AC-02 AC-11 AC-37 invalid encoding/over-lines retain actionable entries; over-size registration reports failure",
+      "caseId": "N17",
+      "ac": [
+        "AC-02",
+        "AC-11",
+        "AC-37"
+      ],
+      "runId": "12f20538-1a76-42fb-a2d2-08cce0de50ef",
+      "phase": "boundaries",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "executedAt": "2026-11-30T10:27:18.773Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v3-20261130/evidence/boundaries-N17_AC-02_AC-11_AC-37_invalid_encoding_over-lines_retain_actionable_entries_over-size_registration_reports_fai.json",
+      "sourceSha256": "4ab72152386edeeb67e342c4cef74ed0ae38a274765b4a599ca8428170c3782d"
+    },
+    {
+      "title": "N18 AC-37 exact byte/line capacities have determined results while close/switch still works",
+      "caseId": "N18",
+      "ac": [
+        "AC-37"
+      ],
+      "runId": "12f20538-1a76-42fb-a2d2-08cce0de50ef",
+      "phase": "boundaries",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "executedAt": "2026-11-30T10:27:19.948Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v3-20261130/evidence/boundaries-N18_AC-37_exact_byte_line_capacities_have_determined_results_while_close_switch_still_works.json",
+      "sourceSha256": "7891a0e1ff668410c8c2e555c4823986569c7921b647fc1e3d33a663bd8d3626"
+    },
+    {
+      "title": "N23 AC-17 AC-28 AC-30 AC-31 actual HTML remains opaque and passive; controlled endpoints see no document requests; forged messages cannot move state",
+      "caseId": "N23",
+      "ac": [
+        "AC-17",
+        "AC-28",
+        "AC-30",
+        "AC-31"
+      ],
+      "runId": "9dccc5bd-cfea-4f90-9e05-8bca3685dcbd",
+      "phase": "extensions",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "executedAt": "2026-11-30T10:29:04.348Z",
+      "observedResult": "case-fail",
+      "actual": "waitUntil condition timed out after 15000ms",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": false,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v3-20261130/evidence/extensions-N23_AC-17_AC-28_AC-30_AC-31_actual_HTML_remains_opaque_and_passive_controlled_endpoints_see_no_document_reques.json",
+      "sourceSha256": "0cf69690b8283b6a49116b39da577694c97d093593c04c705216b0f32e313208"
+    },
+    {
+      "title": "N11 AC-22 20 mixed references retain pins, layout and three-format positions across normal exit/restart",
+      "caseId": "N11",
+      "ac": [
+        "AC-22"
+      ],
+      "runId": "fb69a8ea-1b88-4a33-a63d-128ab4caeab7",
+      "phase": "session-create",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "executedAt": "2026-11-30T10:27:54.354Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": null,
+      "source": "/private/tmp/fast-file-acceptance-v3-20261130/evidence/session-create-N11_AC-22_20_mixed_references_retain_pins_layout_and_three-format_positions_across_normal_exit_restart.json",
+      "sourceSha256": "b8b647123c2ece0949d6860833a0dd2aa560e6c3ba64a684d956d62ad8c4d13f"
+    },
+    {
+      "title": "N11 AC-22 20 mixed references retain pins, layout and three-format positions across normal exit/restart",
+      "caseId": "N11",
+      "ac": [
+        "AC-22"
+      ],
+      "runId": "18dc9a51-b061-4db9-8ad8-cdea9e37ec64",
+      "phase": "session-restore",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "executedAt": "2026-11-30T10:28:24.194Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": null,
+      "source": "/private/tmp/fast-file-acceptance-v3-20261130/evidence/session-restore-N11_AC-22_20_mixed_references_retain_pins_layout_and_three-format_positions_across_normal_exit_restart.json",
+      "sourceSha256": "76388c9b87d047310316c8dfed44a7952a76fed810630a294b0e40c7dcf12de3"
+    },
+    {
+      "title": "N21 AC-07 actual five unequal blocks align both ways within32px, with head/middle/tail clamping recorded",
+      "caseId": "N21",
+      "ac": [
+        "AC-07"
+      ],
+      "runId": "f1bbd74d-c17f-41fa-a3c5-de0ca17e7db4",
+      "phase": "reading",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "executedAt": "2026-11-30T10:32:04.777Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": false,
+        "state": "hidden"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v3-20261130/evidence/reading-N21_AC-07_actual_five_unequal_blocks_align_both_ways_within32px_with_head_middle_tail_clamping_recorded.json",
+      "sourceSha256": "506d6374b061e61e315399610758a5d45f199eef9e82c659b4d72ec23c3ab1c8"
+    },
+    {
+      "title": "N22 AC-09 AC-10 repeated outline locates both panes with sync off; synthetic link stays blocked; resize keeps anchor; trusted fragment pending CUA",
+      "caseId": "N22",
+      "ac": [
+        "AC-09",
+        "AC-10"
+      ],
+      "runId": "f1bbd74d-c17f-41fa-a3c5-de0ca17e7db4",
+      "phase": "reading",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "executedAt": "2026-11-30T10:32:06.105Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v3-20261130/evidence/reading-N22_AC-09_AC-10_repeated_outline_locates_both_panes_with_sync_off_synthetic_link_stays_blocked_resize_keeps_an.json",
+      "sourceSha256": "6d3bb1e45334316c9542ef6e05bfea922c8b3603f20e05473818a31a77de2f94"
+    },
+    {
+      "title": "N23 AC-17 AC-28 AC-30 AC-31 actual HTML remains opaque and passive; controlled endpoints see no document requests; forged messages cannot move state",
+      "caseId": "N23",
+      "ac": [
+        "AC-17",
+        "AC-28",
+        "AC-30",
+        "AC-31"
+      ],
+      "runId": "fd5f0cba-fd48-4bcf-bacd-bced57d3a13a",
+      "phase": "extensions",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "executedAt": "2026-11-30T10:32:12.162Z",
+      "observedResult": "case-fail",
+      "actual": "WebDriverError: Type error when running \"execute/sync\" with method \"POST\"",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v3-20261130/evidence/extensions-N23_AC-17_AC-28_AC-30_AC-31_actual_HTML_remains_opaque_and_passive_controlled_endpoints_see_no_document_reques.json",
+      "sourceSha256": "2d99b96eabfa65908a7254a6f695f54d914ec458e2893f369802b0148e40f864"
+    },
+    {
+      "title": "N25 AC-23 AC-24 prepare four actual references and pinned failed-source candidate; normal close before controlled filesystem changes",
+      "caseId": "N25",
+      "ac": [
+        "AC-23",
+        "AC-24"
+      ],
+      "runId": "481ed7e0-8784-4e0b-9790-3ecf2f69ec0c",
+      "phase": "recovery-create",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "executedAt": "2026-11-30T10:32:49.694Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": null,
+      "source": "/private/tmp/fast-file-acceptance-v3-20261130/evidence/recovery-create-N25_AC-23_AC-24_prepare_four_actual_references_and_pinned_failed-source_candidate_normal_close_before_controll.json",
+      "sourceSha256": "5f867e3f6a0444a35c852e314fa3829c3f57a550c30fb0e8b12aed653639d3b6"
+    },
+    {
+      "title": "N26 AC-23 deleted/moved/revoked references retain actionable failures; close remains usable and healthy reader survives; reselect merge pending CUA",
+      "caseId": "N26",
+      "ac": [
+        "AC-23"
+      ],
+      "runId": "e948bd94-fe31-4392-9e56-79bf4c4a88cf",
+      "phase": "recovery-restore",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "executedAt": "2026-11-30T10:33:10.047Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": null,
+      "source": "/private/tmp/fast-file-acceptance-v3-20261130/evidence/recovery-restore-N26_AC-23_deleted_moved_revoked_references_retain_actionable_failures_close_remains_usable_and_healthy_reader_.json",
+      "sourceSha256": "fa867157b729839398efd877ccbae1baca05bdf011ac52db583852643e991b41"
+    },
+    {
+      "title": "N11 AC-22 20 mixed references retain pins, layout and three-format positions across normal exit/restart",
+      "caseId": "N11",
+      "ac": [
+        "AC-22"
+      ],
+      "runId": "d5a27b78-b851-4335-81ad-3ba5ae41fcba",
+      "phase": "session-create",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "executedAt": "2026-11-30T10:29:45.593Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": null,
+      "source": "/private/tmp/fast-file-acceptance-v3-20261130/evidence/session-create-N11_AC-22_20_mixed_references_retain_pins_layout_and_three-format_positions_across_normal_exit_restart.json",
+      "sourceSha256": "fe7f30f6543710acf438a228481b9118d3b959e96f4f7badeb283a5334cb6efd"
+    },
+    {
+      "title": "N11 AC-22 20 mixed references retain pins, layout and three-format positions across normal exit/restart",
+      "caseId": "N11",
+      "ac": [
+        "AC-22"
+      ],
+      "runId": "4207ef0e-3b55-4870-b05c-77d0b3a0e3b3",
+      "phase": "session-restore",
+      "executableSha256": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "executedAt": "2026-11-30T10:29:51.773Z",
+      "observedResult": "case-fail",
+      "actual": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  {\n+   outlineVisible: true,\n-   outlineVisible: false,\n    sidebarVisible: true,\n    windowHeight: 560,\n    windowWidth: 800\n  }\n",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v3-20261130/evidence/session-restore-N11_AC-22_20_mixed_references_retain_pins_layout_and_three-format_positions_across_normal_exit_restart.json",
+      "sourceSha256": "cd754fe8a769246943c4bb28245bb5e5af8e86c12281341c489ea48b9e49b140"
+    },
+    {
+      "title": "N23 AC-17 AC-28 AC-30 AC-31 actual HTML remains opaque and passive; controlled endpoints see no document requests; forged messages cannot move state",
+      "caseId": "N23",
+      "ac": [
+        "AC-17",
+        "AC-28",
+        "AC-30",
+        "AC-31"
+      ],
+      "runId": "48a6da52-26d8-44ce-8c17-3d16ff451a9b",
+      "phase": "extensions",
+      "executableSha256": "b3c2c842a7bf003b1d1869c8c05622ba0e01920f9957726b818ec85583c50adf",
+      "executedAt": "2026-11-30T10:36:26.947Z",
+      "observedResult": "case-fail",
+      "actual": "WebDriverError: [object Object] when running \"execute/sync\" with method \"POST\"",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v4-20261130/evidence/extensions-N23_AC-17_AC-28_AC-30_AC-31_actual_HTML_remains_opaque_and_passive_controlled_endpoints_see_no_document_reques.json",
+      "sourceSha256": "88494193fa29cc95c5ba809ab238f5737c158ebd4fa576779951c387286cd7fc"
+    },
+    {
+      "title": "N11 AC-22 20 mixed references retain pins, layout and three-format positions across normal exit/restart",
+      "caseId": "N11",
+      "ac": [
+        "AC-22"
+      ],
+      "runId": "e26bb060-d493-4a11-b966-6b6326db6075",
+      "phase": "session-create",
+      "executableSha256": "b3c2c842a7bf003b1d1869c8c05622ba0e01920f9957726b818ec85583c50adf",
+      "executedAt": "2026-11-30T10:35:55.562Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": null,
+      "source": "/private/tmp/fast-file-acceptance-v4-20261130/evidence/session-create-N11_AC-22_20_mixed_references_retain_pins_layout_and_three-format_positions_across_normal_exit_restart.json",
+      "sourceSha256": "9e68f977155cd67871b729096a8217d79fd04aba0d28f247f1e79a33ccc1b774"
+    },
+    {
+      "title": "N11 AC-22 20 mixed references retain pins, layout and three-format positions across normal exit/restart",
+      "caseId": "N11",
+      "ac": [
+        "AC-22"
+      ],
+      "runId": "74e93e77-8210-4369-88eb-b290d970a369",
+      "phase": "session-restore",
+      "executableSha256": "b3c2c842a7bf003b1d1869c8c05622ba0e01920f9957726b818ec85583c50adf",
+      "executedAt": "2026-11-30T10:35:58.287Z",
+      "observedResult": "case-fail",
+      "actual": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  {\n    outlineVisible: true,\n    sidebarVisible: true,\n+   windowHeight: 560,\n-   windowHeight: 576,\n    windowWidth: 1180\n  }\n",
+      "validation": "valid-case-witness-phase-incomplete-or-failed",
+      "problems": [],
+      "phaseValidated": false,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v4-20261130/evidence/session-restore-N11_AC-22_20_mixed_references_retain_pins_layout_and_three-format_positions_across_normal_exit_restart.json",
+      "sourceSha256": "3e50b3498efa893df6759473e456251d650d9371365300818062eb286e2fd91e"
+    },
+    {
+      "title": "N23 AC-17 AC-28 AC-30 AC-31 actual HTML remains opaque and passive; controlled endpoints see no document requests; forged messages cannot move state",
+      "caseId": "N23",
+      "ac": [
+        "AC-17",
+        "AC-28",
+        "AC-30",
+        "AC-31"
+      ],
+      "runId": "b8c9b232-7b58-48a6-8d03-60e0faa9409a",
+      "phase": "extensions",
+      "executableSha256": "b3c2c842a7bf003b1d1869c8c05622ba0e01920f9957726b818ec85583c50adf",
+      "executedAt": "2026-11-30T10:37:47.699Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v4-20261130/evidence/extensions-N23_AC-17_AC-28_AC-30_AC-31_actual_HTML_remains_opaque_and_passive_controlled_endpoints_see_no_document_reques.json",
+      "sourceSha256": "84bff8269fa06cd7a8586a9ed781932925f805faf564c218338149681f86564c"
+    },
+    {
+      "title": "N24 AC-25 actual PDF and HTML changed-file reloads and parse failures preserve prior body before retry",
+      "caseId": "N24",
+      "ac": [
+        "AC-25"
+      ],
+      "runId": "b8c9b232-7b58-48a6-8d03-60e0faa9409a",
+      "phase": "extensions",
+      "executableSha256": "b3c2c842a7bf003b1d1869c8c05622ba0e01920f9957726b818ec85583c50adf",
+      "executedAt": "2026-11-30T10:37:49.305Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v4-20261130/evidence/extensions-N24_AC-25_actual_PDF_and_HTML_changed-file_reloads_and_parse_failures_preserve_prior_body_before_retry.json",
+      "sourceSha256": "3556535dced05e1df5fb1ae03d675e65b285fa07e3792e45815467c675cdece6"
+    },
+    {
+      "title": "N11 AC-22 20 mixed references retain pins, layout and three-format positions across normal exit/restart",
+      "caseId": "N11",
+      "ac": [
+        "AC-22"
+      ],
+      "runId": "f2d88d32-5fec-40ec-8d6e-302eafc6a629",
+      "phase": "session-create",
+      "executableSha256": "b3c2c842a7bf003b1d1869c8c05622ba0e01920f9957726b818ec85583c50adf",
+      "executedAt": "2026-11-30T10:38:42.435Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": null,
+      "source": "/private/tmp/fast-file-acceptance-v4-20261130/evidence/session-create-N11_AC-22_20_mixed_references_retain_pins_layout_and_three-format_positions_across_normal_exit_restart.json",
+      "sourceSha256": "ba907cc32b91974548e1ccb1c51258fd8cc657302eb46d120128c5078a56075b"
+    },
+    {
+      "title": "N01 AC-02 AC-03 mixed registration, symlink identity and distinct same-name paths",
+      "caseId": "N01",
+      "ac": [
+        "AC-02",
+        "AC-03"
+      ],
+      "runId": "891f5f4b-7235-41a4-b924-504a59c9b26f",
+      "phase": "md",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "executedAt": "2026-11-30T10:49:49.344Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v5-20261130/evidence/md-N01_AC-02_AC-03_mixed_registration_symlink_identity_and_distinct_same-name_paths.json",
+      "sourceSha256": "96be53281337bc020c76cbd752e8cf5e02e6dd85a43480ba91638ea54db003b2"
+    },
+    {
+      "title": "N02 AC-21 pin order is stable on activate; repin appends; pinned background document closes",
+      "caseId": "N02",
+      "ac": [
+        "AC-21"
+      ],
+      "runId": "891f5f4b-7235-41a4-b924-504a59c9b26f",
+      "phase": "md",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "executedAt": "2026-11-30T10:49:49.688Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v5-20261130/evidence/md-N02_AC-21_pin_order_is_stable_on_activate_repin_appends_pinned_background_document_closes.json",
+      "sourceSha256": "f9b5a8c3883bbbf8615cf7e6b9ae32627a00348cda689ea157937e63bcdcb0d7"
+    },
+    {
+      "title": "N03 AC-04 AC-06 independent real Markdown positions survive switching with source read-only",
+      "caseId": "N03",
+      "ac": [
+        "AC-04",
+        "AC-06"
+      ],
+      "runId": "891f5f4b-7235-41a4-b924-504a59c9b26f",
+      "phase": "md",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "executedAt": "2026-11-30T10:49:50.698Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v5-20261130/evidence/md-N03_AC-04_AC-06_independent_real_Markdown_positions_survive_switching_with_source_read-only.json",
+      "sourceSha256": "ec24fa5aba16a1dc6b7ddec67e31feba9b0bede4548b36886cef36ce21bb55c8"
+    },
+    {
+      "title": "N04 AC-10 AC-20 repeated heading navigation and collapsed visible ancestor survive a switch",
+      "caseId": "N04",
+      "ac": [
+        "AC-10",
+        "AC-20"
+      ],
+      "runId": "891f5f4b-7235-41a4-b924-504a59c9b26f",
+      "phase": "md",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "executedAt": "2026-11-30T10:49:51.312Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v5-20261130/evidence/md-N04_AC-10_AC-20_repeated_heading_navigation_and_collapsed_visible_ancestor_survive_a_switch.json",
+      "sourceSha256": "5c2eaeec6bc8628e59ab40ece2b4611a34de446db1ef51a098b1e5402599b582"
+    },
+    {
+      "title": "N05 AC-08 AC-09 AC-12 AC-34 synchronization, divider keyboard and narrow/wide product window",
+      "caseId": "N05",
+      "ac": [
+        "AC-08",
+        "AC-09",
+        "AC-12",
+        "AC-34"
+      ],
+      "runId": "891f5f4b-7235-41a4-b924-504a59c9b26f",
+      "phase": "md",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "executedAt": "2026-11-30T10:49:52.228Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v5-20261130/evidence/md-N05_AC-08_AC-09_AC-12_AC-34_synchronization_divider_keyboard_and_narrow_wide_product_window.json",
+      "sourceSha256": "97dc0fdcd697e9c0cd4455d5d117a7e3d12a6b83a9ca9c0a514feaa242b2135e"
+    },
+    {
+      "title": "N06 AC-25 native changed file reloads; native read failure preserves the readable old body and retry",
+      "caseId": "N06",
+      "ac": [
+        "AC-25"
+      ],
+      "runId": "891f5f4b-7235-41a4-b924-504a59c9b26f",
+      "phase": "md",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "executedAt": "2026-11-30T10:49:52.784Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v5-20261130/evidence/md-N06_AC-25_native_changed_file_reloads_native_read_failure_preserves_the_readable_old_body_and_retry.json",
+      "sourceSha256": "49c6826f9ae423c92c6ba48db50793ea2a0f96de6d14fa0536ed0fadeb8241e9"
+    },
+    {
+      "title": "N07 AC-33 AC-04 keyboard pin/close retains the window and last close returns to usable empty state",
+      "caseId": "N07",
+      "ac": [
+        "AC-33",
+        "AC-04"
+      ],
+      "runId": "891f5f4b-7235-41a4-b924-504a59c9b26f",
+      "phase": "md",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "executedAt": "2026-11-30T10:49:53.060Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v5-20261130/evidence/md-N07_AC-33_AC-04_keyboard_pin_close_retains_the_window_and_last_close_returns_to_usable_empty_state.json",
+      "sourceSha256": "170e9cddb542b2ed2e9dbdc913822636e702f2df4acb9c74c0416eb582e645fb"
+    },
+    {
+      "title": "N16 AC-28 AC-29 native root-contained path succeeds; controlled escape/symlink/encoded requests fail natively",
+      "caseId": "N16",
+      "ac": [
+        "AC-28",
+        "AC-29"
+      ],
+      "runId": "f32a4383-7333-4264-bd7e-df310613b86c",
+      "phase": "boundaries",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "executedAt": "2026-11-30T10:49:55.859Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v5-20261130/evidence/boundaries-N16_AC-28_AC-29_native_root-contained_path_succeeds_controlled_escape_symlink_encoded_requests_fail_natively.json",
+      "sourceSha256": "94e0ec4d6628e8d823cae2c38d7a9b0608e17703ff224d7325182fe431e94071"
+    },
+    {
+      "title": "N17 AC-02 AC-11 AC-37 invalid encoding/over-lines retain actionable entries; over-size registration reports failure",
+      "caseId": "N17",
+      "ac": [
+        "AC-02",
+        "AC-11",
+        "AC-37"
+      ],
+      "runId": "f32a4383-7333-4264-bd7e-df310613b86c",
+      "phase": "boundaries",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "executedAt": "2026-11-30T10:49:56.309Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v5-20261130/evidence/boundaries-N17_AC-02_AC-11_AC-37_invalid_encoding_over-lines_retain_actionable_entries_over-size_registration_reports_fai.json",
+      "sourceSha256": "b589a29eea2cec29e23c52b458f16518e7c86938fe891b4c1023e977f33d6084"
+    },
+    {
+      "title": "N18 AC-37 exact byte/line capacities have determined results while close/switch still works",
+      "caseId": "N18",
+      "ac": [
+        "AC-37"
+      ],
+      "runId": "f32a4383-7333-4264-bd7e-df310613b86c",
+      "phase": "boundaries",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "executedAt": "2026-11-30T10:49:57.489Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v5-20261130/evidence/boundaries-N18_AC-37_exact_byte_line_capacities_have_determined_results_while_close_switch_still_works.json",
+      "sourceSha256": "3ab437b263ccff178c6701aa8a90e41dc847878a5aeebb583d49418829e4205d"
+    },
+    {
+      "title": "N27 AC-46 actual definitions/models and controlled SVG byte/node rejection stay block-local with real DOT recovery",
+      "caseId": "N27",
+      "ac": [
+        "AC-46"
+      ],
+      "runId": "42127439-a164-4342-b102-f030a5581fe6",
+      "phase": "limits",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "executedAt": "2026-11-30T10:50:51.803Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v5-20261130/evidence/limits-N27_AC-46_actual_definitions_models_and_controlled_SVG_byte_node_rejection_stay_block-local_with_real_DOT_reco.json",
+      "sourceSha256": "5a05d4d247846fb9f0620d834b0bfff18c323fdf5def0a60f13d461e08efdd70"
+    },
+    {
+      "title": "N28 AC-46 real controlled Worker starts, terminates at3s, then the same product block retries through actual DOT",
+      "caseId": "N28",
+      "ac": [
+        "AC-46"
+      ],
+      "runId": "42127439-a164-4342-b102-f030a5581fe6",
+      "phase": "limits",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "executedAt": "2026-11-30T10:50:55.046Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v5-20261130/evidence/limits-N28_AC-46_real_controlled_Worker_starts_terminates_at3s_then_the_same_product_block_retries_through_actual_DOT.json",
+      "sourceSha256": "6b7bf69ad94ced6618826eabdc537230587e0f61a865c7d2772df91cd21b60c3"
+    },
+    {
+      "title": "N29 AC-05 AC-47 an actually computing old worker is cancelled during A to B to C and closing A",
+      "caseId": "N29",
+      "ac": [
+        "AC-05",
+        "AC-47"
+      ],
+      "runId": "42127439-a164-4342-b102-f030a5581fe6",
+      "phase": "limits",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "executedAt": "2026-11-30T10:50:58.709Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-acceptance-v5-20261130/evidence/limits-N29_AC-05_AC-47_an_actually_computing_old_worker_is_cancelled_during_A_to_B_to_C_and_closing_A.json",
+      "sourceSha256": "48d73164bab9bf61f7ce96c93d40e1c8f8c049275dde9c5d5687cb97cf5b540c"
+    },
+    {
+      "title": "N11 AC-22 20 mixed references retain pins, layout and three-format positions across normal exit/restart",
+      "caseId": "N11",
+      "ac": [
+        "AC-22"
+      ],
+      "runId": "fb408ddb-9117-4163-8187-57d3b6adb268",
+      "phase": "session-create",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "executedAt": "2026-11-30T10:49:29.204Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": null,
+      "source": "/private/tmp/fast-file-acceptance-v5-20261130/evidence/session-create-N11_AC-22_20_mixed_references_retain_pins_layout_and_three-format_positions_across_normal_exit_restart.json",
+      "sourceSha256": "b8d8099fd86c715dddb1cea155cd0c45c4c721fba422ceb3d8cb5b7c2ee219e8"
+    },
+    {
+      "title": "N11 AC-22 20 mixed references retain pins, layout and three-format positions across normal exit/restart",
+      "caseId": "N11",
+      "ac": [
+        "AC-22"
+      ],
+      "runId": "e0acfbc1-f8d6-4ce2-b913-89720efcc3ba",
+      "phase": "session-restore",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "executedAt": "2026-11-30T10:49:39.273Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": null,
+      "source": "/private/tmp/fast-file-acceptance-v5-20261130/evidence/session-restore-N11_AC-22_20_mixed_references_retain_pins_layout_and_three-format_positions_across_normal_exit_restart.json",
+      "sourceSha256": "379fd90df431d0b24da27e1e6d6fc0c4cb778718a3387e69d200b711b3f5965b"
+    },
+    {
+      "title": "N30 AC-34 native light/dark shell changes while PDF paper/ink and opaque HTML authored colors remain original",
+      "caseId": "N30",
+      "ac": [
+        "AC-34"
+      ],
+      "runId": "9b197835-465c-4d7c-a3da-ac8ba2800a71",
+      "phase": "appearance",
+      "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+      "executedAt": "2026-12-01T01:15:57.539Z",
+      "observedResult": "case-pass",
+      "actual": "All assertions in this named subcase completed",
+      "validation": "valid-case-and-complete-phase-witness",
+      "problems": [],
+      "phaseValidated": true,
+      "fullAcVerdict": "pending-complete-scenario-review",
+      "visibilityAtEnd": {
+        "focused": true,
+        "state": "visible"
+      },
+      "source": "/private/tmp/fast-file-appearance-v5-20261201/retry-calibrated/appearance-N30_AC-34_native_light_dark_shell_changes_while_PDF_paper_ink_and_opaque_HTML_authored_colors_remain_original.json",
+      "sourceSha256": "8893c77d326fdec3eeef3d72e21c4676dce2f88b087d0b8bfefe6a01e23f04d5"
+    }
+  ],
+  "ignored": [],
+  "interpretation": "A valid case witness proves its named assertions only; failed/incomplete phase, environmental contamination, semantic-observation limitations and later source changes remain separate. No automatic full AC pass."
+}

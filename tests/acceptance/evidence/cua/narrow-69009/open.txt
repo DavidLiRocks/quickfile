@@ -1,0 +1,187 @@
+The following is a diff from the previous accessibility tree for Window: "Fast File" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.
+Removed element IDs: 40, 45-110
+~33 standard window Fast File, Secondary Actions: Raise
+~	34 scroll area
+~		35 HTML content Description: Fast File, URL: tauri://localhost
+~			36 container 打开的文档
+~				37 text Fast File 本地阅读
+~				38 button 打开文件
+~				39 heading 最近打开, Value: 2
++					40 text 最近打开
+~				41 button MD 第三份很长的中文文档名称用于最小窗口及路径提示.md 当前文档, Help: /private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/c/第三份很长的中文文档名称用于最小窗口及路径提示.md
+~				42 toggle button 固定 第三份很长的中文文档名称用于最小窗口及路径提示.md, Value: off
+~				43 button 关闭 第三份很长的中文文档名称用于最小窗口及路径提示.md
+~				44 text PDF · Markdown · HTML
++			45 container
++				46 button (expanded) 收起侧栏, Secondary Actions: Collapse
++				47 heading 第三份很长的中文文档名称用于最小窗口及路径提示.md, Value: 1, Help: /private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/c/第三份很长的中文文档名称用于最小窗口及路径提示.md
++					48 text 第三份很长的中文文档名称用于最小窗口及路径提示.md
++				49 text Markdown
++				50 button 重新加载
++				51 button (expanded) 大纲, Secondary Actions: Collapse
++				52 text 源文 / 预览
++				53 checkbox 同步滚动, Value: 1
++				54 text 同步滚动
++				55 container 源文
++					56 container 只读 Markdown 源文
++						57 text # Acceptance C
+
+[Second repeat](#repeat-1)
+
+## Parent
+
+段落 0：中文、emoji 📖，用于独立位置与滚动检查。
+
+段落 1：中文、emoji 📖，用于独立位置与滚动检查。
+
+段落 2：中文、emoji 📖，用于独立位置与滚动检查。
+
+段落 3：中文、emoji 📖，用于独立位置与滚动检查。
+
+段落 4：中文、emoji 📖，用于独立位置与滚动检查。
+
+段落 5：中文、emoji 📖，用于独立位置与滚动检查。
+
+段落 6：中文、emoji 📖，用于独立位置与滚动检查。
+
+段落 7：中文、emoji 📖，用于独立位置与滚动检查。
+
+段落 8：中文、emoji 📖，用于独立位置与滚动检查。
+
+段落 9：中文、emoji 📖，用于独立位置与滚动检查。
+
+段落 10：中文、emoji 📖，用于独立位置与滚动检查。
+
+段落 11：中文、emoji 📖，用于独立位置与滚动检查。
+
+段落 12：中文、emoji 📖，用于独立位置与滚动检查。
+
+段落 13：中文、emoji 📖，用于独立位置与滚动检查。
+
+段落 14：中文、emoji 📖，用
++				58 splitter 调整源文与预览宽度, Value: 50
++				59 container Markdown 预览 (showing 0-100 of 413 items)
++					60 heading Acceptance C, Value: 1
++						61 text Acceptance C
++					62 link Second repeat
++						63 text Second repeat
++					64 heading Parent, Value: 2
++						65 text Parent
++					66 text 段落 0：中文、emoji 📖，用于独立位置与滚动检查。
++					67 text 段落 1：中文、emoji 📖，用于独立位置与滚动检查。
++					68 text 段落 2：中文、emoji 📖，用于独立位置与滚动检查。
++					69 text 段落 3：中文、emoji 📖，用于独立位置与滚动检查。
++					70 text 段落 4：中文、emoji 📖，用于独立位置与滚动检查。
++					71 text 段落 5：中文、emoji 📖，用于独立位置与滚动检查。
++					72 text 段落 6：中文、emoji 📖，用于独立位置与滚动检查。
++					73 text 段落 7：中文、emoji 📖，用于独立位置与滚动检查。
++					74 text 段落 8：中文、emoji 📖，用于独立位置与滚动检查。
++					75 text 段落 9：中文、emoji 📖，用于独立位置与滚动检查。
++					76 text 段落 10：中文、emoji 📖，用于独立位置与滚动检查。
++					77 text 段落 11：中文、emoji 📖，用于独立位置与滚动检查。
++					78 text 段落 12：中文、emoji 📖，用于独立位置与滚动检查。
++					79 text 段落 13：中文、emoji 📖，用于独立位置与滚动检查。
++					80 text 段落 14：中文、emoji 📖，用于独立位置与滚动检查。
++					81 text 段落 15：中文、emoji 📖，用于独立位置与滚动检查。
++					82 text 段落 16：中文、emoji 📖，用于独立位置与滚动检查。
++					83 text 段落 17：中文、emoji 📖，用于独立位置与滚动检查。
++					84 text 段落 18：中文、emoji 📖，用于独立位置与滚动检查。
++					85 text 段落 19：中文、emoji 📖，用于独立位置与滚动检查。
++					86 text 段落 20：中文、emoji 📖，用于独立位置与滚动检查。
++					87 text 段落 21：中文、emoji 📖，用于独立位置与滚动检查。
++					88 text 段落 22：中文、emoji 📖，用于独立位置与滚动检查。
++					89 text 段落 23：中文、emoji 📖，用于独立位置与滚动检查。
++					90 text 段落 24：中文、emoji 📖，用于独立位置与滚动检查。
++					91 text 段落 25：中文、emoji 📖，用于独立位置与滚动检查。
++					92 text 段落 26：中文、emoji 📖，用于独立位置与滚动检查。
++					93 text 段落 27：中文、emoji 📖，用于独立位置与滚动检查。
++					94 text 段落 28：中文、emoji 📖，用于独立位置与滚动检查。
++					95 text 段落 29：中文、emoji 📖，用于独立位置与滚动检查。
++					96 text 段落 30：中文、emoji 📖，用于独立位置与滚动检查。
++					97 text 段落 31：中文、emoji 📖，用于独立位置与滚动检查。
++					98 text 段落 32：中文、emoji 📖，用于独立位置与滚动检查。
++					99 text 段落 33：中文、emoji 📖，用于独立位置与滚动检查。
++					100 text 段落 34：中文、emoji 📖，用于独立位置与滚动检查。
++					101 text 段落 35：中文、emoji 📖，用于独立位置与滚动检查。
++					102 text 段落 36：中文、emoji 📖，用于独立位置与滚动检查。
++					103 text 段落 37：中文、emoji 📖，用于独立位置与滚动检查。
++					104 text 段落 38：中文、emoji 📖，用于独立位置与滚动检查。
++					105 text 段落 39：中文、emoji 📖，用于独立位置与滚动检查。
++					106 text 段落 40：中文、emoji 📖，用于独立位置与滚动检查。
++					107 text 段落 41：中文、emoji 📖，用于独立位置与滚动检查。
++					108 text 段落 42：中文、emoji 📖，用于独立位置与滚动检查。
++					109 text 段落 43：中文、emoji 📖，用于独立位置与滚动检查。
++					110 text 段落 44：中文、emoji 📖，用于独立位置与滚动检查。
++					111 text 段落 45：中文、emoji 📖，用于独立位置与滚动检查。
++					112 text 段落 46：中文、emoji 📖，用于独立位置与滚动检查。
++					113 text 段落 47：中文、emoji 📖，用于独立位置与滚动检查。
++					114 text 段落 48：中文、emoji 📖，用于独立位置与滚动检查。
++					115 text 段落 49：中文、emoji 📖，用于独立位置与滚动检查。
++					116 text 段落 50：中文、emoji 📖，用于独立位置与滚动检查。
++					117 text 段落 51：中文、emoji 📖，用于独立位置与滚动检查。
++					118 text 段落 52：中文、emoji 📖，用于独立位置与滚动检查。
++					119 text 段落 53：中文、emoji 📖，用于独立位置与滚动检查。
++					120 text 段落 54：中文、emoji 📖，用于独立位置与滚动检查。
++					121 text 段落 55：中文、emoji 📖，用于独立位置与滚动检查。
++					122 text 段落 56：中文、emoji 📖，用于独立位置与滚动检查。
++					123 text 段落 57：中文、emoji 📖，用于独立位置与滚动检查。
++					124 text 段落 58：中文、emoji 📖，用于独立位置与滚动检查。
++					125 text 段落 59：中文、emoji 📖，用于独立位置与滚动检查。
++					126 text 段落 60：中文、emoji 📖，用于独立位置与滚动检查。
++					127 text 段落 61：中文、emoji 📖，用于独立位置与滚动检查。
++					128 text 段落 62：中文、emoji 📖，用于独立位置与滚动检查。
++					129 text 段落 63：中文、emoji 📖，用于独立位置与滚动检查。
++					130 text 段落 64：中文、emoji 📖，用于独立位置与滚动检查。
++					131 text 段落 65：中文、emoji 📖，用于独立位置与滚动检查。
++					132 text 段落 66：中文、emoji 📖，用于独立位置与滚动检查。
++					133 text 段落 67：中文、emoji 📖，用于独立位置与滚动检查。
++					134 text 段落 68：中文、emoji 📖，用于独立位置与滚动检查。
++					135 text 段落 69：中文、emoji 📖，用于独立位置与滚动检查。
++					136 text 段落 70：中文、emoji 📖，用于独立位置与滚动检查。
++					137 text 段落 71：中文、emoji 📖，用于独立位置与滚动检查。
++					138 text 段落 72：中文、emoji 📖，用于独立位置与滚动检查。
++					139 text 段落 73：中文、emoji 📖，用于独立位置与滚动检查。
++					140 text 段落 74：中文、emoji 📖，用于独立位置与滚动检查。
++					141 text 段落 75：中文、emoji 📖，用于独立位置与滚动检查。
++					142 text 段落 76：中文、emoji 📖，用于独立位置与滚动检查。
++					143 text 段落 77：中文、emoji 📖，用于独立位置与滚动检查。
++					144 text 段落 78：中文、emoji 📖，用于独立位置与滚动检查。
++					145 text 段落 79：中文、emoji 📖，用于独立位置与滚动检查。
++					146 heading Child, Value: 3
++						147 text Child
++					148 text 段落 0：中文、emoji 📖，用于独立位置与滚动检查。
++					149 text 段落 1：中文、emoji 📖，用于独立位置与滚动检查。
++					150 text 段落 2：中文、emoji 📖，用于独立位置与滚动检查。
++					151 text 段落 3：中文、emoji 📖，用于独立位置与滚动检查。
++					152 text 段落 4：中文、emoji 📖，用于独立位置与滚动检查。
++					153 text 段落 5：中文、emoji 📖，用于独立位置与滚动检查。
++					154 text 段落 6：中文、emoji 📖，用于独立位置与滚动检查。
++					155 text 段落 7：中文、emoji 📖，用于独立位置与滚动检查。
++					156 text 段落 8：中文、emoji 📖，用于独立位置与滚动检查。
++					157 text 段落 9：中文、emoji 📖，用于独立位置与滚动检查。
++					158 text 段落 10：中文、emoji 📖，用于独立位置与滚动检查。
++					159 text 段落 11：中文、emoji 📖，用于独立位置与滚动检查。
++					160 text 段落 12：中文、emoji 📖，用于独立位置与滚动检查。
++					161 text 段落 13：中文、emoji 📖，用于独立位置与滚动检查。
++					162 text 段落 14：中文、emoji 📖，用于独立位置与滚动检查。
++					163 text 段落 15：中文、emoji 📖，用于独立位置与滚动检查。
++			164 container 文档大纲
++				165 container
++					166 heading 文档大纲, Value: 2
++						167 text 文档大纲
++					168 button 关闭大纲
++				169 container 文档大纲
++					170 button 折叠 Acceptance C
++					171 button (expanded) Acceptance C, Secondary Actions: Collapse
++					172 container
++						173 button 折叠 Parent
++						174 button (expanded) Parent, Secondary Actions: Collapse
++						175 button Child
++						176 button Repeat
++						177 button 折叠 Repeat
++						178 button (expanded) Repeat, Secondary Actions: Collapse
++						179 button Skipped
++						180 button End
++	181 text Fast File
++	182 menu button Window sharing
+The focused UI element is 41 button MD 第三份很长的中文文档名称用于最小窗口及路径提示.md 当前文档, Help: /private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/c/第三份很长的中文文档名称用于最小窗口及路径提示.md

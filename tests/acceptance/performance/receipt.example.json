@@ -1,0 +1,12 @@
+{
+  "buildMode": "release",
+  "features": ["custom-protocol"],
+  "sourceFingerprint": null,
+  "buildLog": null,
+  "executableSha256": null,
+  "packageLockSha256": null,
+  "cargoLockSha256": null,
+  "frontendManifestSha256": null,
+  "signingStatus": null,
+  "notarizationStatus": null
+}

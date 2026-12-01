@@ -1,0 +1,19 @@
+{
+  "title": "N11 AC-22 20 mixed references retain pins, layout and three-format positions across normal exit/restart",
+  "ac": [
+    "AC-22"
+  ],
+  "phase": "session-restore",
+  "runId": "fe6a6fd9-70b7-46d5-aa7d-4be10f5f148b",
+  "layer": "product WKWebView native-test",
+  "result": "case-fail",
+  "fullAcVerdict": "pending-all-required-subcases",
+  "durationMs": 21,
+  "actual": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  {\n    outlineVisible: true,\n    sidebarVisible: true,\n+   windowHeight: 672,\n-   windowHeight: 704,\n    windowWidth: 1180\n  }\n",
+  "visibilityAtEnd": {
+    "focused": true,
+    "state": "visible"
+  },
+  "executedAt": "2026-11-30T07:45:35.309Z",
+  "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6"
+}

@@ -1,0 +1,20 @@
+{
+  "title": "N03 AC-04 AC-06 independent real Markdown positions survive switching with source read-only",
+  "ac": [
+    "AC-04",
+    "AC-06"
+  ],
+  "phase": "md",
+  "runId": "bf2f1cd6-8fa0-4e8c-a923-0ab1aa684217",
+  "layer": "product WKWebView native-test",
+  "result": "case-pass",
+  "fullAcVerdict": "pending-all-required-subcases",
+  "durationMs": 1024,
+  "actual": "All assertions in this named subcase completed",
+  "visibilityAtEnd": {
+    "focused": true,
+    "state": "visible"
+  },
+  "executedAt": "2026-11-30T07:40:42.834Z",
+  "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6"
+}

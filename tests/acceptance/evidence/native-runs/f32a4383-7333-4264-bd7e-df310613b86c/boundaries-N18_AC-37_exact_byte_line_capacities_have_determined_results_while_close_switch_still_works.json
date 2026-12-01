@@ -1,0 +1,19 @@
+{
+  "title": "N18 AC-37 exact byte/line capacities have determined results while close/switch still works",
+  "ac": [
+    "AC-37"
+  ],
+  "phase": "boundaries",
+  "runId": "f32a4383-7333-4264-bd7e-df310613b86c",
+  "layer": "product WKWebView native-test",
+  "result": "case-pass",
+  "fullAcVerdict": "pending-all-required-subcases",
+  "durationMs": 1176,
+  "actual": "All assertions in this named subcase completed",
+  "visibilityAtEnd": {
+    "focused": true,
+    "state": "visible"
+  },
+  "executedAt": "2026-11-30T10:49:57.489Z",
+  "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03"
+}

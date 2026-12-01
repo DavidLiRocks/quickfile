@@ -1,0 +1,822 @@
+[
+  {
+    "metric": "diagram-dot",
+    "sample": 1,
+    "launchSequence": 1,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:32:25.934Z",
+    "readyObservedUTC": "2026-11-30T11:32:30.306Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA measureFormat: fresh installed production app; real system picker final Open; observed expected format content/ready in native AX; CmdW empty heading and normal CmdQ/inventory before next launch. Monotonic raw values emitted and preserved without filtering."
+    ],
+    "start": {
+      "event": "diagram-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2023089547708"
+    },
+    "end": {
+      "event": "diagram-visible",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2023946928625"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": true,
+    "processEpoch": "12363:27695411813291",
+    "processAssociation": {
+      "mode": "ordered-fresh-full-path-and-UTC-bracket",
+      "kernelBirthNs": "27695411813291",
+      "pid": 12363,
+      "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+      "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+      "resourceCoalition": "11416",
+      "birthUTCLowerMs": 1796038345962.54,
+      "birthUTCUpperMs": 1796038345965.54
+    }
+  },
+  {
+    "metric": "diagram-dot",
+    "sample": 2,
+    "launchSequence": 2,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:32:31.776Z",
+    "readyObservedUTC": "2026-11-30T11:32:35.990Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA measureFormat: fresh installed production app; real system picker final Open; observed expected format content/ready in native AX; CmdW empty heading and normal CmdQ/inventory before next launch. Monotonic raw values emitted and preserved without filtering."
+    ],
+    "start": {
+      "event": "diagram-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2028839305000"
+    },
+    "end": {
+      "event": "diagram-visible",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2029630900416"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": true,
+    "processEpoch": "12424:27701237653958",
+    "processAssociation": {
+      "mode": "ordered-fresh-full-path-and-UTC-bracket",
+      "kernelBirthNs": "27701237653958",
+      "pid": 12424,
+      "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+      "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+      "resourceCoalition": "11416",
+      "birthUTCLowerMs": 1796038351788.7615,
+      "birthUTCUpperMs": 1796038351790.7615
+    }
+  },
+  {
+    "metric": "diagram-dot",
+    "sample": 3,
+    "launchSequence": 3,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:32:37.566Z",
+    "readyObservedUTC": "2026-11-30T11:32:42.064Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA measureFormat: fresh installed production app; real system picker final Open; observed expected format content/ready in native AX; CmdW empty heading and normal CmdQ/inventory before next launch. Monotonic raw values emitted and preserved without filtering."
+    ],
+    "start": {
+      "event": "diagram-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2034910898791"
+    },
+    "end": {
+      "event": "diagram-visible",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2035705402708"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": true,
+    "processEpoch": "12488:27707022481166",
+    "processAssociation": {
+      "mode": "ordered-fresh-full-path-and-UTC-bracket",
+      "kernelBirthNs": "27707022481166",
+      "pid": 12488,
+      "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+      "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+      "resourceCoalition": "11416",
+      "birthUTCLowerMs": 1796038357573.8328,
+      "birthUTCUpperMs": 1796038357575.8328
+    }
+  },
+  {
+    "metric": "diagram-dot",
+    "sample": 4,
+    "launchSequence": 4,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:32:43.636Z",
+    "readyObservedUTC": "2026-11-30T11:32:47.853Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA measureFormat: fresh installed production app; real system picker final Open; observed expected format content/ready in native AX; CmdW empty heading and normal CmdQ/inventory before next launch. Monotonic raw values emitted and preserved without filtering."
+    ],
+    "start": {
+      "event": "diagram-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2040702821333"
+    },
+    "end": {
+      "event": "diagram-visible",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2041494094500"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": true,
+    "processEpoch": "12555:27713096532583",
+    "processAssociation": {
+      "mode": "ordered-fresh-full-path-and-UTC-bracket",
+      "kernelBirthNs": "27713096532583",
+      "pid": 12555,
+      "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+      "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+      "resourceCoalition": "11416",
+      "birthUTCLowerMs": 1796038363647.0813,
+      "birthUTCUpperMs": 1796038363650.0813
+    }
+  },
+  {
+    "metric": "diagram-dot",
+    "sample": 5,
+    "launchSequence": 5,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:32:49.402Z",
+    "readyObservedUTC": "2026-11-30T11:32:53.651Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA measureFormat: fresh installed production app; real system picker final Open; observed expected format content/ready in native AX; CmdW empty heading and normal CmdQ/inventory before next launch. Monotonic raw values emitted and preserved without filtering."
+    ],
+    "start": {
+      "event": "diagram-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2046489818250"
+    },
+    "end": {
+      "event": "diagram-visible",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2047292051083"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": true,
+    "processEpoch": "12618:27718861351083",
+    "processAssociation": {
+      "mode": "ordered-fresh-full-path-and-UTC-bracket",
+      "kernelBirthNs": "27718861351083",
+      "pid": 12618,
+      "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+      "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+      "resourceCoalition": "11416",
+      "birthUTCLowerMs": 1796038369412.0432,
+      "birthUTCUpperMs": 1796038369415.0432
+    }
+  },
+  {
+    "metric": "diagram-dot",
+    "sample": 6,
+    "launchSequence": 6,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:33:06.232Z",
+    "readyObservedUTC": "2026-11-30T11:33:10.364Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA measureFormat: fresh installed production app; real system picker final Open; observed expected format content/ready in native AX; CmdW empty heading and normal CmdQ/inventory before next launch. Monotonic raw values emitted and preserved without filtering."
+    ],
+    "start": {
+      "event": "diagram-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2063198145916"
+    },
+    "end": {
+      "event": "diagram-visible",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2064005786666"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": true,
+    "processEpoch": "12737:27735697017875",
+    "processAssociation": {
+      "mode": "ordered-fresh-full-path-and-UTC-bracket",
+      "kernelBirthNs": "27735697017875",
+      "pid": 12737,
+      "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+      "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+      "resourceCoalition": "11416",
+      "birthUTCLowerMs": 1796038386248.088,
+      "birthUTCUpperMs": 1796038386250.088
+    }
+  },
+  {
+    "metric": "diagram-dot",
+    "sample": 7,
+    "launchSequence": 7,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:33:11.917Z",
+    "readyObservedUTC": "2026-11-30T11:33:16.111Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA measureFormat: fresh installed production app; real system picker final Open; observed expected format content/ready in native AX; CmdW empty heading and normal CmdQ/inventory before next launch. Monotonic raw values emitted and preserved without filtering."
+    ],
+    "start": {
+      "event": "diagram-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2068965350458"
+    },
+    "end": {
+      "event": "diagram-visible",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2069752649458"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": true,
+    "processEpoch": "12817:27741385735333",
+    "processAssociation": {
+      "mode": "ordered-fresh-full-path-and-UTC-bracket",
+      "kernelBirthNs": "27741385735333",
+      "pid": 12817,
+      "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+      "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+      "resourceCoalition": "11416",
+      "birthUTCLowerMs": 1796038391936.848,
+      "birthUTCUpperMs": 1796038391938.848
+    }
+  },
+  {
+    "metric": "diagram-dot",
+    "sample": 8,
+    "launchSequence": 8,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:33:17.728Z",
+    "readyObservedUTC": "2026-11-30T11:33:21.803Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA measureFormat: fresh installed production app; real system picker final Open; observed expected format content/ready in native AX; CmdW empty heading and normal CmdQ/inventory before next launch. Monotonic raw values emitted and preserved without filtering."
+    ],
+    "start": {
+      "event": "diagram-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2074648366166"
+    },
+    "end": {
+      "event": "diagram-visible",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2075444695875"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": true,
+    "processEpoch": "12878:27747183272416",
+    "processAssociation": {
+      "mode": "ordered-fresh-full-path-and-UTC-bracket",
+      "kernelBirthNs": "27747183272416",
+      "pid": 12878,
+      "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+      "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+      "resourceCoalition": "11416",
+      "birthUTCLowerMs": 1796038397734.7234,
+      "birthUTCUpperMs": 1796038397735.7234
+    }
+  },
+  {
+    "metric": "diagram-dot",
+    "sample": 9,
+    "launchSequence": 9,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:33:23.348Z",
+    "readyObservedUTC": "2026-11-30T11:33:27.372Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA measureFormat: fresh installed production app; real system picker final Open; observed expected format content/ready in native AX; CmdW empty heading and normal CmdQ/inventory before next launch. Monotonic raw values emitted and preserved without filtering."
+    ],
+    "start": {
+      "event": "diagram-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2080206447333"
+    },
+    "end": {
+      "event": "diagram-visible",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2081013342833"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": true,
+    "processEpoch": "12952:27752810648375",
+    "processAssociation": {
+      "mode": "ordered-fresh-full-path-and-UTC-bracket",
+      "kernelBirthNs": "27752810648375",
+      "pid": 12952,
+      "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+      "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+      "resourceCoalition": "11416",
+      "birthUTCLowerMs": 1796038403361.1868,
+      "birthUTCUpperMs": 1796038403364.1868
+    }
+  },
+  {
+    "metric": "diagram-dot",
+    "sample": 10,
+    "launchSequence": 10,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:33:28.945Z",
+    "readyObservedUTC": "2026-11-30T11:33:33.181Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA measureFormat: fresh installed production app; real system picker final Open; observed expected format content/ready in native AX; CmdW empty heading and normal CmdQ/inventory before next launch. Monotonic raw values emitted and preserved without filtering."
+    ],
+    "start": {
+      "event": "diagram-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2086023660500"
+    },
+    "end": {
+      "event": "diagram-visible",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2086822672416"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": true,
+    "processEpoch": "13023:27758400669625",
+    "processAssociation": {
+      "mode": "ordered-fresh-full-path-and-UTC-bracket",
+      "kernelBirthNs": "27758400669625",
+      "pid": 13023,
+      "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+      "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+      "resourceCoalition": "11416",
+      "birthUTCLowerMs": 1796038408951.5054,
+      "birthUTCUpperMs": 1796038408953.5054
+    }
+  },
+  {
+    "metric": "diagram-dot",
+    "sample": 11,
+    "launchSequence": 11,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:33:50.567Z",
+    "readyObservedUTC": "2026-11-30T11:33:54.817Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA measureFormat: fresh installed production app; real system picker final Open; observed expected format content/ready in native AX; CmdW empty heading and normal CmdQ/inventory before next launch. Monotonic raw values emitted and preserved without filtering."
+    ],
+    "start": {
+      "event": "diagram-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2107674905000"
+    },
+    "end": {
+      "event": "diagram-visible",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2108458108916"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": true,
+    "processEpoch": "13176:27780028973000",
+    "processAssociation": {
+      "mode": "ordered-fresh-full-path-and-UTC-bracket",
+      "kernelBirthNs": "27780028973000",
+      "pid": 13176,
+      "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+      "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+      "resourceCoalition": "11416",
+      "birthUTCLowerMs": 1796038430580.2908,
+      "birthUTCUpperMs": 1796038430582.2908
+    }
+  },
+  {
+    "metric": "diagram-dot",
+    "sample": 12,
+    "launchSequence": 12,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:33:56.373Z",
+    "readyObservedUTC": "2026-11-30T11:34:00.615Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA measureFormat: fresh installed production app; real system picker final Open; observed expected format content/ready in native AX; CmdW empty heading and normal CmdQ/inventory before next launch. Monotonic raw values emitted and preserved without filtering."
+    ],
+    "start": {
+      "event": "diagram-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2113465212333"
+    },
+    "end": {
+      "event": "diagram-visible",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2114256227833"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": true,
+    "processEpoch": "13237:27785832041000",
+    "processAssociation": {
+      "mode": "ordered-fresh-full-path-and-UTC-bracket",
+      "kernelBirthNs": "27785832041000",
+      "pid": 13237,
+      "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+      "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+      "resourceCoalition": "11416",
+      "birthUTCLowerMs": 1796038436381.6145,
+      "birthUTCUpperMs": 1796038436385.6145
+    }
+  },
+  {
+    "metric": "diagram-dot",
+    "sample": 13,
+    "launchSequence": 13,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:34:02.179Z",
+    "readyObservedUTC": "2026-11-30T11:34:06.675Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA measureFormat: fresh installed production app; real system picker final Open; observed expected format content/ready in native AX; CmdW empty heading and normal CmdQ/inventory before next launch. Monotonic raw values emitted and preserved without filtering."
+    ],
+    "start": {
+      "event": "diagram-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2119531472541"
+    },
+    "end": {
+      "event": "diagram-visible",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2120316675625"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": true,
+    "processEpoch": "13299:27791638964541",
+    "processAssociation": {
+      "mode": "ordered-fresh-full-path-and-UTC-bracket",
+      "kernelBirthNs": "27791638964541",
+      "pid": 13299,
+      "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+      "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+      "resourceCoalition": "11416",
+      "birthUTCLowerMs": 1796038442189.142,
+      "birthUTCUpperMs": 1796038442192.142
+    }
+  },
+  {
+    "metric": "diagram-dot",
+    "sample": 14,
+    "launchSequence": 14,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:34:08.241Z",
+    "readyObservedUTC": "2026-11-30T11:34:12.494Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA measureFormat: fresh installed production app; real system picker final Open; observed expected format content/ready in native AX; CmdW empty heading and normal CmdQ/inventory before next launch. Monotonic raw values emitted and preserved without filtering."
+    ],
+    "start": {
+      "event": "diagram-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2125344560875"
+    },
+    "end": {
+      "event": "diagram-visible",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2126135761333"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": true,
+    "processEpoch": "13364:27797698032750",
+    "processAssociation": {
+      "mode": "ordered-fresh-full-path-and-UTC-bracket",
+      "kernelBirthNs": "27797698032750",
+      "pid": 13364,
+      "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+      "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+      "resourceCoalition": "11416",
+      "birthUTCLowerMs": 1796038448249.039,
+      "birthUTCUpperMs": 1796038448251.039
+    }
+  },
+  {
+    "metric": "diagram-dot",
+    "sample": 15,
+    "launchSequence": 15,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:34:14.073Z",
+    "readyObservedUTC": "2026-11-30T11:34:18.295Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA measureFormat: fresh installed production app; real system picker final Open; observed expected format content/ready in native AX; CmdW empty heading and normal CmdQ/inventory before next launch. Monotonic raw values emitted and preserved without filtering."
+    ],
+    "start": {
+      "event": "diagram-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2131148208583"
+    },
+    "end": {
+      "event": "diagram-visible",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2131935970958"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": true,
+    "processEpoch": "13425:27803530151166",
+    "processAssociation": {
+      "mode": "ordered-fresh-full-path-and-UTC-bracket",
+      "kernelBirthNs": "27803530151166",
+      "pid": 13425,
+      "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+      "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+      "resourceCoalition": "11416",
+      "birthUTCLowerMs": 1796038454080.996,
+      "birthUTCUpperMs": 1796038454082.996
+    }
+  },
+  {
+    "metric": "diagram-dot",
+    "sample": 16,
+    "launchSequence": 16,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:34:33.257Z",
+    "readyObservedUTC": "2026-11-30T11:34:37.541Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA measureFormat: fresh installed production app; real system picker final Open; observed expected format content/ready in native AX; CmdW empty heading and normal CmdQ/inventory before next launch. Monotonic raw values emitted and preserved without filtering."
+    ],
+    "start": {
+      "event": "diagram-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2150386142000"
+    },
+    "end": {
+      "event": "diagram-visible",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2151182760125"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": true,
+    "processEpoch": "13562:27822720519458",
+    "processAssociation": {
+      "mode": "ordered-fresh-full-path-and-UTC-bracket",
+      "kernelBirthNs": "27822720519458",
+      "pid": 13562,
+      "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+      "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+      "resourceCoalition": "11416",
+      "birthUTCLowerMs": 1796038473271.0623,
+      "birthUTCUpperMs": 1796038473273.0623
+    }
+  },
+  {
+    "metric": "diagram-dot",
+    "sample": 17,
+    "launchSequence": 17,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:34:39.115Z",
+    "readyObservedUTC": "2026-11-30T11:34:43.378Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA measureFormat: fresh installed production app; real system picker final Open; observed expected format content/ready in native AX; CmdW empty heading and normal CmdQ/inventory before next launch. Monotonic raw values emitted and preserved without filtering."
+    ],
+    "start": {
+      "event": "diagram-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2156210639750"
+    },
+    "end": {
+      "event": "diagram-visible",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2157019066916"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": true,
+    "processEpoch": "13625:27828573404333",
+    "processAssociation": {
+      "mode": "ordered-fresh-full-path-and-UTC-bracket",
+      "kernelBirthNs": "27828573404333",
+      "pid": 13625,
+      "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+      "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+      "resourceCoalition": "11416",
+      "birthUTCLowerMs": 1796038479124.5293,
+      "birthUTCUpperMs": 1796038479126.5293
+    }
+  },
+  {
+    "metric": "diagram-dot",
+    "sample": 18,
+    "launchSequence": 18,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:34:44.922Z",
+    "readyObservedUTC": "2026-11-30T11:34:49.195Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA measureFormat: fresh installed production app; real system picker final Open; observed expected format content/ready in native AX; CmdW empty heading and normal CmdQ/inventory before next launch. Monotonic raw values emitted and preserved without filtering."
+    ],
+    "start": {
+      "event": "diagram-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2162015169458"
+    },
+    "end": {
+      "event": "diagram-visible",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2162836013208"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": true,
+    "processEpoch": "13692:27834380405708",
+    "processAssociation": {
+      "mode": "ordered-fresh-full-path-and-UTC-bracket",
+      "kernelBirthNs": "27834380405708",
+      "pid": 13692,
+      "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+      "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+      "resourceCoalition": "11416",
+      "birthUTCLowerMs": 1796038484930.0017,
+      "birthUTCUpperMs": 1796038484934.0017
+    }
+  },
+  {
+    "metric": "diagram-dot",
+    "sample": 19,
+    "launchSequence": 19,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:34:50.756Z",
+    "readyObservedUTC": "2026-11-30T11:34:55.243Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA measureFormat: fresh installed production app; real system picker final Open; observed expected format content/ready in native AX; CmdW empty heading and normal CmdQ/inventory before next launch. Monotonic raw values emitted and preserved without filtering."
+    ],
+    "start": {
+      "event": "diagram-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2168111252958"
+    },
+    "end": {
+      "event": "diagram-visible",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2168884543375"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": true,
+    "processEpoch": "13754:27840221017625",
+    "processAssociation": {
+      "mode": "ordered-fresh-full-path-and-UTC-bracket",
+      "kernelBirthNs": "27840221017625",
+      "pid": 13754,
+      "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+      "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+      "resourceCoalition": "11416",
+      "birthUTCLowerMs": 1796038490771.5266,
+      "birthUTCUpperMs": 1796038490773.5266
+    }
+  },
+  {
+    "metric": "diagram-dot",
+    "sample": 20,
+    "launchSequence": 20,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:34:56.790Z",
+    "readyObservedUTC": "2026-11-30T11:35:01.068Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Actual CUA measureFormat: fresh installed production app; real system picker final Open; observed expected format content/ready in native AX; CmdW empty heading and normal CmdQ/inventory before next launch. Monotonic raw values emitted and preserved without filtering."
+    ],
+    "start": {
+      "event": "diagram-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2173884380416"
+    },
+    "end": {
+      "event": "diagram-visible",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "2174709721458"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": true,
+    "processEpoch": "13817:27846254643791",
+    "processAssociation": {
+      "mode": "ordered-fresh-full-path-and-UTC-bracket",
+      "kernelBirthNs": "27846254643791",
+      "pid": 13817,
+      "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+      "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+      "resourceCoalition": "11416",
+      "birthUTCLowerMs": 1796038496805.1614,
+      "birthUTCUpperMs": 1796038496807.1614
+    }
+  }
+]

@@ -1,0 +1,274 @@
+[
+  {
+    "metric": "html",
+    "sample": 1,
+    "launchSequence": 1,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:07:33.174Z",
+    "readyObservedUTC": "2026-11-30T11:07:38.891Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Coordinator root CUA actual measureFormat: fresh installed production5c3c6a app; real system picker final Open→observed static HTML body with local image/font visible; each screenshot actual normal HTML; raw monotonic values retained without filtering.",
+      "HTML association in explicit prefix8/tail5/part3seven batches; observer calibration/prepare failures listed separately, never converted to timed samples."
+    ],
+    "start": {
+      "event": "open-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "531664223541"
+    },
+    "end": {
+      "event": "content-interactive",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "532526014125"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": false,
+    "inputPath": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/standard.html",
+    "associationBatch": "prefix",
+    "rawSampleSource": "html-raw.json sample1"
+  },
+  {
+    "metric": "html",
+    "sample": 2,
+    "launchSequence": 2,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:07:40.096Z",
+    "readyObservedUTC": "2026-11-30T11:07:45.965Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Coordinator root CUA actual measureFormat: fresh installed production5c3c6a app; real system picker final Open→observed static HTML body with local image/font visible; each screenshot actual normal HTML; raw monotonic values retained without filtering.",
+      "HTML association in explicit prefix8/tail5/part3seven batches; observer calibration/prepare failures listed separately, never converted to timed samples."
+    ],
+    "start": {
+      "event": "open-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "538743935291"
+    },
+    "end": {
+      "event": "content-interactive",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "539599352791"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": false,
+    "inputPath": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/standard.html",
+    "associationBatch": "prefix",
+    "rawSampleSource": "html-raw.json sample2"
+  },
+  {
+    "metric": "html",
+    "sample": 3,
+    "launchSequence": 3,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:07:47.192Z",
+    "readyObservedUTC": "2026-11-30T11:07:53.072Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Coordinator root CUA actual measureFormat: fresh installed production5c3c6a app; real system picker final Open→observed static HTML body with local image/font visible; each screenshot actual normal HTML; raw monotonic values retained without filtering.",
+      "HTML association in explicit prefix8/tail5/part3seven batches; observer calibration/prepare failures listed separately, never converted to timed samples."
+    ],
+    "start": {
+      "event": "open-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "545856637458"
+    },
+    "end": {
+      "event": "content-interactive",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "546706080500"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": false,
+    "inputPath": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/standard.html",
+    "associationBatch": "prefix",
+    "rawSampleSource": "html-raw.json sample3"
+  },
+  {
+    "metric": "html",
+    "sample": 4,
+    "launchSequence": 4,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:15:27.069Z",
+    "readyObservedUTC": "2026-11-30T11:15:32.956Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Coordinator root CUA actual measureFormat: fresh installed production5c3c6a app; real system picker final Open→observed static HTML body with local image/font visible; each screenshot actual normal HTML; raw monotonic values retained without filtering.",
+      "HTML association in explicit prefix8/tail5/part3seven batches; observer calibration/prepare failures listed separately, never converted to timed samples."
+    ],
+    "start": {
+      "event": "open-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "1005746381250"
+    },
+    "end": {
+      "event": "content-interactive",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "1006596293416"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": false,
+    "inputPath": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/standard.html",
+    "associationBatch": "prefix",
+    "rawSampleSource": "html-raw.json sample4"
+  },
+  {
+    "metric": "html",
+    "sample": 5,
+    "launchSequence": 5,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:15:34.192Z",
+    "readyObservedUTC": "2026-11-30T11:15:40.156Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Coordinator root CUA actual measureFormat: fresh installed production5c3c6a app; real system picker final Open→observed static HTML body with local image/font visible; each screenshot actual normal HTML; raw monotonic values retained without filtering.",
+      "HTML association in explicit prefix8/tail5/part3seven batches; observer calibration/prepare failures listed separately, never converted to timed samples."
+    ],
+    "start": {
+      "event": "open-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "1012934122500"
+    },
+    "end": {
+      "event": "content-interactive",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "1013796356041"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": false,
+    "inputPath": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/standard.html",
+    "associationBatch": "prefix",
+    "rawSampleSource": "html-raw.json sample5"
+  },
+  {
+    "metric": "html",
+    "sample": 6,
+    "launchSequence": 6,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:15:41.427Z",
+    "readyObservedUTC": "2026-11-30T11:15:47.125Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Coordinator root CUA actual measureFormat: fresh installed production5c3c6a app; real system picker final Open→observed static HTML body with local image/font visible; each screenshot actual normal HTML; raw monotonic values retained without filtering.",
+      "HTML association in explicit prefix8/tail5/part3seven batches; observer calibration/prepare failures listed separately, never converted to timed samples."
+    ],
+    "start": {
+      "event": "open-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "1019925148666"
+    },
+    "end": {
+      "event": "content-interactive",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "1020765357291"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": false,
+    "inputPath": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/standard.html",
+    "associationBatch": "prefix",
+    "rawSampleSource": "html-raw.json sample6"
+  },
+  {
+    "metric": "html",
+    "sample": 7,
+    "launchSequence": 7,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:15:48.380Z",
+    "readyObservedUTC": "2026-11-30T11:15:54.225Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Coordinator root CUA actual measureFormat: fresh installed production5c3c6a app; real system picker final Open→observed static HTML body with local image/font visible; each screenshot actual normal HTML; raw monotonic values retained without filtering.",
+      "HTML association in explicit prefix8/tail5/part3seven batches; observer calibration/prepare failures listed separately, never converted to timed samples."
+    ],
+    "start": {
+      "event": "open-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "1027045363416"
+    },
+    "end": {
+      "event": "content-interactive",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "1027865360500"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": false,
+    "inputPath": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/standard.html",
+    "associationBatch": "prefix",
+    "rawSampleSource": "html-raw.json sample7"
+  },
+  {
+    "metric": "html",
+    "sample": 8,
+    "launchSequence": 8,
+    "status": "complete",
+    "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+    "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+    "launchRequestedUTC": "2026-11-30T11:15:55.477Z",
+    "readyObservedUTC": "2026-11-30T11:16:01.374Z",
+    "UIExecutor": "root CUA",
+    "readinessConfirmed": true,
+    "cuaEvidence": [
+      "Coordinator root CUA actual measureFormat: fresh installed production5c3c6a app; real system picker final Open→observed static HTML body with local image/font visible; each screenshot actual normal HTML; raw monotonic values retained without filtering.",
+      "HTML association in explicit prefix8/tail5/part3seven batches; observer calibration/prepare failures listed separately, never converted to timed samples."
+    ],
+    "start": {
+      "event": "open-requested",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "1034149714125"
+    },
+    "end": {
+      "event": "content-interactive",
+      "clock": "root-cua-performance-20261130-v2",
+      "ns": "1035013944583"
+    },
+    "clockBasis": "external-monotonic-upper-bound",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "includesEngineInitialization": false,
+    "inputPath": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/standard.html",
+    "associationBatch": "prefix",
+    "rawSampleSource": "html-raw.json sample8"
+  }
+]

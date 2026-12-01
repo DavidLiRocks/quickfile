@@ -1,0 +1,72 @@
+{
+  "recordedAt": "2026-11-30T11:33:07.488Z",
+  "metric": "pdf",
+  "rawSamples": 20,
+  "associatedSamples": 20,
+  "freshProcesses": 20,
+  "uniqueProcessEpochs": 20,
+  "strictUnmodifiedAssociateReproducedExactly": true,
+  "ambiguities": [],
+  "observerExclusions": [],
+  "sources": [
+    {
+      "path": "/private/tmp/fast-file-formats-measurements-20261130/pdf-raw.json",
+      "sha256": "f6c5ae338c814c18b5a9cb5f891f4b7bd95751867344cfe834e3493abfc2dd69"
+    },
+    {
+      "path": "/private/tmp/fast-file-formats-measurements-20261130/pdf-associated.json",
+      "sha256": "dfbefbac16cb88a9b18c9f1bc24778e6869c1d4cfcb1ffbcbf97fa9280de2788"
+    },
+    {
+      "path": "/private/tmp/fast-file-formats-measurements-20261130/pdf-processes.jsonl",
+      "sha256": "2a98b6c87b0d6573589a2c34c8c5bbc69497a5f1656fa7e0fe7c71591f8fbd7c"
+    }
+  ],
+  "readinessEvidence": "RootCUAcoordinator: firstsample actualcanvasandtextlayerscreenshot normal; subsequent samefirst-page-readytext.",
+  "recordedBeforeThisOperation": 0,
+  "plannedRecordInvocations": 1,
+  "summary": {
+    "metric": "pdf",
+    "buildFingerprint": "97194db582dbae7d8b4a9d36c188f0bb227961aefbf965e1603137970d8ec5cc",
+    "buildMode": "release",
+    "count": 20,
+    "rawMs": [
+      726.41775,
+      677.389417,
+      695.942416,
+      692.967083,
+      702.772833,
+      698.597334,
+      695.021209,
+      679.397292,
+      696.013333,
+      719.465834,
+      705.5975,
+      682.633125,
+      700.720458,
+      713.030875,
+      703.921084,
+      687.501,
+      691.5265,
+      707.155667,
+      692.154167,
+      686.994458
+    ],
+    "p95Ms": 719.465834,
+    "maxMs": 726.41775,
+    "budgetMs": 2000,
+    "budgetVerdict": "within-budget-conservative-upper-bound",
+    "observer": "root-CUA single-context external monotonic brackets",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "fixtureManifestSha256": "fa124b9a31736b1c41f3a9e0d1333ab8246042ae698186275df74fa4c81119b8",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9"
+  },
+  "record": {
+    "invocations": 1,
+    "completed": true,
+    "recordedRows": 20,
+    "output": "/private/tmp/fast-file-formats-measurements-20261130/timings.jsonl",
+    "at": "2026-11-30T11:34:19.813Z"
+  }
+}

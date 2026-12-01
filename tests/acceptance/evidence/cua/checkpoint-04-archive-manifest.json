@@ -1,0 +1,260 @@
+{
+  "recordedAt": "2026-12-01T01:04:15.482Z",
+  "files": [
+    {
+      "source": "test-results/cua/checkpoint-04.json",
+      "archive": "tests/acceptance/evidence/cua/checkpoint-04-20261201.json",
+      "bytes": 8654,
+      "sha256": "758ec1cacbbba6e37453364372159aaf09fbf17a78ec7f5ac12a6d68134a3396"
+    },
+    {
+      "source": "test-results/cua/narrow-69009/collapsed.png",
+      "archive": "tests/acceptance/evidence/cua/narrow-69009/collapsed.png",
+      "bytes": 317181,
+      "sha256": "31e36185163b5125986177ce3562f080f8936c245777f689083b926bdbc679c3"
+    },
+    {
+      "source": "test-results/cua/narrow-69009/collapsed.txt",
+      "archive": "tests/acceptance/evidence/cua/narrow-69009/collapsed.txt",
+      "bytes": 504,
+      "sha256": "f5394c2dd4a922b5ae5e3cb1fa957b5008254dc6b7aee82b6350ac300898d397"
+    },
+    {
+      "source": "test-results/cua/narrow-69009/drag.png",
+      "archive": "tests/acceptance/evidence/cua/narrow-69009/drag.png",
+      "bytes": 274451,
+      "sha256": "626466af77fdab57d9b4290c94e2f040230e074e8113e9f04052138c2e32b939"
+    },
+    {
+      "source": "test-results/cua/narrow-69009/drag.txt",
+      "archive": "tests/acceptance/evidence/cua/narrow-69009/drag.txt",
+      "bytes": 342,
+      "sha256": "a2c5048267647e7cb996b300cfd16701f56a53efad4ece81fc9a8e672dc50e18"
+    },
+    {
+      "source": "test-results/cua/narrow-69009/open.png",
+      "archive": "tests/acceptance/evidence/cua/narrow-69009/open.png",
+      "bytes": 229649,
+      "sha256": "0168aa1dad207caac2b2197f4364e6f53ef78be36f7c5c5c12dbe883a6f6b027"
+    },
+    {
+      "source": "test-results/cua/narrow-69009/open.txt",
+      "archive": "tests/acceptance/evidence/cua/narrow-69009/open.txt",
+      "bytes": 12370,
+      "sha256": "35f8ab63602c8b1ab95c6892d06e673b3ac3edafeddb0965a4247a125f0a5d0c"
+    },
+    {
+      "source": "test-results/cua/narrow-69009/preview-scroll.png",
+      "archive": "tests/acceptance/evidence/cua/narrow-69009/preview-scroll.png",
+      "bytes": 314948,
+      "sha256": "52a973fbc41d46201ba26e580d3051ff4edf22d46abec95bb9fa1c1584bcbbf1"
+    },
+    {
+      "source": "test-results/cua/narrow-69009/preview-scroll.txt",
+      "archive": "tests/acceptance/evidence/cua/narrow-69009/preview-scroll.txt",
+      "bytes": 657,
+      "sha256": "7f3f3c61b639ac0cc3a2418ed9c19f5c4968c08be98c83bf94ae0b0c44327ba1"
+    },
+    {
+      "source": "test-results/cua/narrow-69009/source-scroll.png",
+      "archive": "tests/acceptance/evidence/cua/narrow-69009/source-scroll.png",
+      "bytes": 298043,
+      "sha256": "778202a9ee8c0e764fc933c33190966f71f35722b9137548e8b4a277d211cc6b"
+    },
+    {
+      "source": "test-results/cua/narrow-69009/source-scroll.txt",
+      "archive": "tests/acceptance/evidence/cua/narrow-69009/source-scroll.txt",
+      "bytes": 164,
+      "sha256": "b02f82cdb1fc6ef155678c96fd19e8689580e96bfe096c329e4af91b1a065964"
+    },
+    {
+      "source": "test-results/cua/offline-69009/cjk.png",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/cjk.png",
+      "bytes": 85914,
+      "sha256": "779014bba02fecef1b6a98cfba724d4ab7a8f9bd3fb9c43c1ae7b6fee416b285"
+    },
+    {
+      "source": "test-results/cua/offline-69009/cjk.txt",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/cjk.txt",
+      "bytes": 1402,
+      "sha256": "b4a321ae8a24dc89a28f53e07da4529aa512ff04c10dedf601c3991a0fd29f5b"
+    },
+    {
+      "source": "test-results/cua/offline-69009/close.txt",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/close.txt",
+      "bytes": 671,
+      "sha256": "b534342b34074a272f70dee0be510254e3ad9fc63c13f598b795e56a86d65aa1"
+    },
+    {
+      "source": "test-results/cua/offline-69009/dot.png",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/dot.png",
+      "bytes": 129900,
+      "sha256": "f585cf709a9c91f4dce006bdef2bdeca263e13eacf30e9a7c5c8c5f5526823a5"
+    },
+    {
+      "source": "test-results/cua/offline-69009/dot.txt",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/dot.txt",
+      "bytes": 2196,
+      "sha256": "3a8e2a1292b868ef6e9a3491358bc8d4b4e47726354a84f223b93029ec7a1e64"
+    },
+    {
+      "source": "test-results/cua/offline-69009/events.json",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/events.json",
+      "bytes": 19424,
+      "sha256": "4cfe1f799e14478c1ec67984f9a01c5229d6708274dfcde0f24e743bf98a0ceb"
+    },
+    {
+      "source": "test-results/cua/offline-69009/flow.png",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/flow.png",
+      "bytes": 164002,
+      "sha256": "9ad84cdfcc2c6d2a713ebc429c0a282c202ce9321b5ace9c846616d2612fdee6"
+    },
+    {
+      "source": "test-results/cua/offline-69009/flow.txt",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/flow.txt",
+      "bytes": 1952,
+      "sha256": "54a7a5330836240f92b1d1e89b154c0550dda60d6848a12da7516a9846594c11"
+    },
+    {
+      "source": "test-results/cua/offline-69009/html.png",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/html.png",
+      "bytes": 143253,
+      "sha256": "01f269751e8162dca49237904c450e9d897590e75d08562bc285dd34b38bd401"
+    },
+    {
+      "source": "test-results/cua/offline-69009/html.txt",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/html.txt",
+      "bytes": 6975,
+      "sha256": "f71f98b70f1ab8d2648679d42ed2e29ab759ac080b195ca9a2ebce4efbb12a9a"
+    },
+    {
+      "source": "test-results/cua/offline-69009/jpx.png",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/jpx.png",
+      "bytes": 73887,
+      "sha256": "e80e54f3149820dc4dd2011b2d03ac57d5fd289b1c157caee724e6f4330968b6"
+    },
+    {
+      "source": "test-results/cua/offline-69009/jpx.txt",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/jpx.txt",
+      "bytes": 1375,
+      "sha256": "2a15e8a341dc64a50a81a8c0ba3d6547088d963d7c018e41337d647ec0cc21ef"
+    },
+    {
+      "source": "test-results/cua/offline-69009/mermaid.png",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/mermaid.png",
+      "bytes": 151316,
+      "sha256": "6ce95e527e7eec9fcb6872c909017c5eefd5d4e8eee16a3d28d066b45ee2ae72"
+    },
+    {
+      "source": "test-results/cua/offline-69009/mermaid.txt",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/mermaid.txt",
+      "bytes": 1906,
+      "sha256": "3cd3148e5739f2cc48144cdb7ba72321f72c8a41eee3101f6f06b32532556a41"
+    },
+    {
+      "source": "test-results/cua/offline-69009/sequence.png",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/sequence.png",
+      "bytes": 175073,
+      "sha256": "ae782989efca09463c3c5b42aa89b78f53e7646f064a343ecad71df6cf9e07b7"
+    },
+    {
+      "source": "test-results/cua/offline-69009/sequence.txt",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/sequence.txt",
+      "bytes": 2020,
+      "sha256": "ffe29bb94c333655575a3f5cd69f2470cd4e002e7e7225565436acf2d465f5e1"
+    },
+    {
+      "source": "/private/tmp/fast-file-offline-69009-20261201/actual-policy-end.json",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/network/actual-policy-end.json",
+      "bytes": 10172,
+      "sha256": "e90a29178b7d25e0bcc671a749a56136eb7a5c744175185a9ade924ef668e3af"
+    },
+    {
+      "source": "/private/tmp/fast-file-offline-69009-20261201/actual-policy-start.json",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/network/actual-policy-start.json",
+      "bytes": 7218,
+      "sha256": "a006587b338091a7f273d3c949c8f5fa807d107b1b969d782433c47dd708c355"
+    },
+    {
+      "source": "/private/tmp/fast-file-offline-69009-20261201/control-curl.log",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/network/control-curl.log",
+      "bytes": 283,
+      "sha256": "5ecf71ef127b0098ab05ffa7573749ed11fe595102ffe3e43760a695b4e6b3f3"
+    },
+    {
+      "source": "/private/tmp/fast-file-offline-69009-20261201/control-policy.json",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/network/control-policy.json",
+      "bytes": 65,
+      "sha256": "c561a10d0e74cbfd7fd5212d3edbbd5106cc521e9b5d98573cb42d4408472e50"
+    },
+    {
+      "source": "/private/tmp/fast-file-offline-69009-20261201/nettop.csv",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/network/nettop.csv",
+      "bytes": 4096,
+      "sha256": "025ce9eb278828c5bcd8629a395e5e6638300896936bfd71a98d99e9279b10e6"
+    },
+    {
+      "source": "/private/tmp/fast-file-offline-69009-20261201/network-denied.sb",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/network/network-denied.sb",
+      "bytes": 44,
+      "sha256": "5c358b8d847211333e7ba22df82d84f796b5f30a41a2682209a949d783adbd08"
+    },
+    {
+      "source": "/private/tmp/fast-file-offline-69009-20261201/sandbox-query.c",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/network/sandbox-query.c",
+      "bytes": 498,
+      "sha256": "2dfbbe9b47476c30a39622f12eca347987ebb39fc22dfda33cf7f678c83b03b8"
+    },
+    {
+      "source": "/private/tmp/fast-file-offline-69009-20261201/sockets-after.txt",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/network/sockets-after.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "source": "/private/tmp/fast-file-offline-69009-20261201/sockets-before.txt",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/network/sockets-before.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "source": "/private/tmp/fast-file-offline-69009-20261201/Fast File Offline Check.app/Contents/Info.plist",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/network/wrapper-Info.plist",
+      "bytes": 326,
+      "sha256": "9f08b7563b86b1b7a95f0abac9f6418353b9e43dfd5bb90bc3cc2995d1b2ce5d"
+    },
+    {
+      "source": "/private/tmp/fast-file-offline-69009-20261201/Fast File Offline Check.app/Contents/MacOS/offline-check",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/network/wrapper-launcher.sh",
+      "bytes": 239,
+      "sha256": "8f713d807f85ede18c2ec6f2e2d82cfef26dafc0fb5e8f943a30851c8e9ec56b"
+    },
+    {
+      "source": "test-results/cua/production-session-backup.json",
+      "archive": "tests/acceptance/evidence/cua/production-session-restored-20261201.json",
+      "bytes": 874,
+      "sha256": "ae34f1b10dfaabfbe2cbba97fc8fd7ecf1f42ce1b837f365d9b3718c9aaa8807"
+    },
+    {
+      "source": "/private/tmp/fast-file-offline-69009-20261201/review.json",
+      "archive": "tests/acceptance/evidence/cua/offline-69009/network/review.json",
+      "bytes": 1129,
+      "sha256": "96797ee067d9ddd9860f5c3d6c587fbbf9890f7c50e58ed95b98f151803af989"
+    }
+  ],
+  "allCheckpointDeclaredHashesVerified": true,
+  "excluded": "Wrapperapp,signaturefiles,sandbox-querybinary; no productappbinary copied",
+  "rootEvidenceAudit": {
+    "sixOriginalActualEventsUnchanged": true,
+    "addedMermaidFileReferenceUTC": null,
+    "nettop": {
+      "lines": 196,
+      "completeHeaders": 195,
+      "partialDelimiterRows": 1,
+      "socketRows": 0,
+      "exitCode": 130
+    },
+    "noLaunchNettopCoverage": true,
+    "sourceOfTruth": "Latestrawfiles; transientcoordinator count/write assumptions excluded"
+  }
+}

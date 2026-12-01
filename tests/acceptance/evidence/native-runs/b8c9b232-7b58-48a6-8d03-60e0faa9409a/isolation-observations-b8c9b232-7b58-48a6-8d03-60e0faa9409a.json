@@ -1,0 +1,105 @@
+{
+  "runId": "b8c9b232-7b58-48a6-8d03-60e0faa9409a",
+  "phase": "extensions",
+  "caseId": "N23",
+  "root": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-isolation-JuUCc0",
+  "endpoint": "http://127.0.0.1:51939",
+  "scope": "controlled real local files, actual opaque frame and local network-arrival observer; no OS-trusted click assertion",
+  "fullAcVerdict": "pending-all-required-subcases",
+  "structure": {
+    "activeAttributes": [],
+    "disabledControls": [
+      true,
+      true
+    ],
+    "downloads": 0,
+    "forbiddenTags": [],
+    "images": [
+      {
+        "missing": true,
+        "src": null
+      },
+      {
+        "missing": false,
+        "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAZACAIAAABG29OzAAAGXklEQVR4nO3PMQ0AMAzAsMIf7ILYYVWKESTzjhsd8KsBrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BbQG1pqVUD/WHlgAAAABJRU5ErkJggg=="
+      },
+      {
+        "missing": true,
+        "src": null
+      }
+    ],
+    "opaque": true,
+    "refresh": false,
+    "sandbox": "allow-scripts",
+    "scripts": [
+      {
+        "src": "tauri://localhost/runtime/html-product-bridge.js",
+        "text": ""
+      }
+    ],
+    "shellColor": "rgb(39, 49, 46)",
+    "text": "Isolation fixtureReadable controlled body\n        \n        Submit\n        downloadRemote asset denied\n        Controlled paragraph 0Controlled paragraph 1Controlled paragraph 2Controlled paragraph 3Controlled paragraph 4Controlled paragraph 5Controlled paragraph 6Controlled paragraph 7Controlled paragraph 8Controlled paragraph 9Controlled paragraph 10Controlled paragraph 11Controlled paragraph 12Controlled paragraph 13Controlled paragraph 14Controlled paragraph 15Controlled paragraph 16Controlled paragraph 17Controlled paragraph 18Controlled paragraph 19Controlled paragraph 20Controlled paragraph 21Controlled paragraph 22Controlled paragraph 23Controlled paragraph 24Controlled paragraph 25Controlled paragraph 26Controlled paragraph 27Controlled paragraph 28Controlled paragraph 29Controlled paragraph 30Controlled paragraph 31Controlled paragraph 32Controlled paragraph 33Controlled paragraph 34Controlled paragraph 35Controlled paragraph 36Controlled paragraph 37Controlled paragraph 38Controlled paragraph 39Isolation middle\n        Controlled paragraph 40Controlled paragraph 41Controlled paragraph 42Controlled paragraph 43Controlled paragraph 44Controlled paragraph 45Controlled paragraph 46Controlled paragraph 47Controlled paragraph 48Controlled paragraph 49Controlled paragraph 50Controlled paragraph 51Controlled paragraph 52Controlled paragraph 53Controlled paragraph 54Controlled paragraph 55Controlled paragraph 56Controlled paragraph 57Controlled paragraph 58Controlled paragraph 59Controlled paragraph 60Controlled paragraph 61Controlled paragraph 62Controlled paragraph 63Controlled paragraph 64Controlled paragraph 65Controlled paragraph 66Controlled paragraph 67Controlled paragraph 68Controlled paragraph 69Controlled paragraph 70Controlled paragraph 71Controlled paragraph 72Controlled paragraph 73Controlled paragraph 74Controlled paragraph 75Controlled paragraph 76Controlled paragraph 77Controlled paragraph 78Controlled paragraph 79Isolation endTail",
+    "url": "tauri://localhost"
+  },
+  "initialNavigation": {
+    "label": "Isolation middle",
+    "targetId": "ff-a-116fmw8-1",
+    "saved": {
+      "kind": "html",
+      "anchor": {
+        "id": "ff-a-116fmw8-1",
+        "ratio": 0,
+        "fallbackRatio": 0.7478199387226019
+      }
+    }
+  },
+  "messages": {
+    "generation": 4,
+    "rejectedVariants": [
+      "wrong-source",
+      "wrong-token",
+      "wrong-generation"
+    ],
+    "target": "ff-b-83-1"
+  },
+  "staleSource": {
+    "constructorFailure": {
+      "message": "Type error",
+      "name": "TypeError"
+    },
+    "currentGeneration": 6,
+    "differentWindow": true,
+    "dispatched": false,
+    "freshToken": true,
+    "oldGeneration": 4,
+    "stage": "new MessageEvent",
+    "status": "unavailable-detached-source-constructor",
+    "target": "ff-b-83-1",
+    "verdict": "pending-other-independent-stale-frame-evidence"
+  },
+  "documentRequests": [],
+  "endpointControls": [
+    "control-before reachable",
+    "control-after reachable"
+  ],
+  "emptyReady": [
+    {
+      "empty": true,
+      "type": "READY"
+    }
+  ],
+  "requestsAfterEmpty": [],
+  "markdown": {
+    "activeAttributes": [],
+    "parentCanary": null,
+    "rawSourcePreserved": true,
+    "scripts": 0
+  },
+  "observedRequestsAtEnd": [
+    {
+      "url": "/control-after",
+      "method": "GET",
+      "at": "2026-11-30T10:37:47.367Z"
+    }
+  ]
+}

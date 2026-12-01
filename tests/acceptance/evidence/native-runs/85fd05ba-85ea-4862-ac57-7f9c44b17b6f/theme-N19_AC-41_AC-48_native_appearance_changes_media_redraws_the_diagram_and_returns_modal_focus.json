@@ -1,0 +1,20 @@
+{
+  "title": "N19 AC-41 AC-48 native appearance changes media, redraws the diagram and returns modal focus",
+  "ac": [
+    "AC-41",
+    "AC-48"
+  ],
+  "phase": "theme",
+  "runId": "85fd05ba-85ea-4862-ac57-7f9c44b17b6f",
+  "layer": "product WKWebView native-test",
+  "result": "case-pass",
+  "fullAcVerdict": "pending-all-required-subcases",
+  "durationMs": 360,
+  "actual": "All assertions in this named subcase completed",
+  "visibilityAtEnd": {
+    "focused": true,
+    "state": "visible"
+  },
+  "executedAt": "2026-11-30T07:48:18.455Z",
+  "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6"
+}

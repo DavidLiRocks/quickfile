@@ -1,0 +1,562 @@
+{
+  "schemaVersion": 1,
+  "generator": "tests/acceptance/generate-fixtures.mjs + tests/pdf/samples.ts",
+  "root": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe",
+  "files": {
+    "MD-A": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/a/readme.md",
+    "MD-B": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/b/readme.md",
+    "MD-C": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/c/第三份很长的中文文档名称用于最小窗口及路径提示.md",
+    "IMG-A": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/a/assets/tall.png",
+    "IMG-B": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/b/assets/tall.png",
+    "IMG-C": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/c/assets/tall.png",
+    "MD-ALIAS": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/alias.md",
+    "MD-EMPTY": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/empty.md",
+    "MD-PLAIN": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/plain.md",
+    "MD-INVALID": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/invalid.md",
+    "UNSUPPORTED": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/unsupported.xyz",
+    "DIRECTORY": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/a",
+    "PDF-A": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/range.pdf",
+    "PDF-PLAIN": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/plain.pdf",
+    "PDF-SCAN": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/scan.pdf",
+    "PDF-ENCRYPTED": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/encrypted.pdf",
+    "PDF-DAMAGED": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/damaged.pdf",
+    "PDF-PAGES-LIMIT": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/pages-limit.pdf",
+    "HTML-A": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/html/index.html",
+    "HTML-CSS": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/html/styles/main.css",
+    "HTML-CSS-NESTED": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/html/styles/nested/theme.css",
+    "HTML-IMAGE": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/html/assets/image.png",
+    "HTML-FONT": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/html/assets/local.ttf",
+    "HTML-FONT-LICENSE": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/html/assets/LICENSE_LIBERATION",
+    "HTML-B": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/html/active.html",
+    "MD-D": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/diagrams.md",
+    "MD-ALIASES": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/aliases.md",
+    "MD-LAZY": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/lazy-64.md",
+    "MD-LARGE-DIAGRAM": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/wide-graph.md",
+    "MD-MAX-BYTES": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/max-bytes.md",
+    "MD-MAX-BYTES-SAFE": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/max-bytes-safe.md",
+    "HTML-LAYOUT-LIMIT": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/html-layout-limit.html",
+    "MD-OVER-BYTES": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/over-bytes.md",
+    "MD-MAX-LINES": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/max-lines.md",
+    "MD-OVER-LINES": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/over-lines.md",
+    "RESOURCE-OUTSIDE": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/resource-case/outside.png",
+    "RESOURCE-GOOD": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/resource-case/document/assets/good.png",
+    "MD-RESOURCES": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/resource-case/document/readme.md",
+    "MIX-01": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-01.md",
+    "MIX-02": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-02.pdf",
+    "MIX-03": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-03.html",
+    "MIX-04": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-04.md",
+    "MIX-05": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-05.pdf",
+    "MIX-06": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-06.html",
+    "MIX-07": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-07.md",
+    "MIX-08": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-08.pdf",
+    "MIX-09": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-09.html",
+    "MIX-10": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-10.md",
+    "MIX-11": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-11.pdf",
+    "MIX-12": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-12.html",
+    "MIX-13": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-13.md",
+    "MIX-14": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-14.pdf",
+    "MIX-15": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-15.html",
+    "MIX-16": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-16.md",
+    "MIX-17": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-17.pdf",
+    "MIX-18": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-18.html",
+    "MIX-19": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-19.md",
+    "MIX-20": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-20.pdf",
+    "PDF-JPX": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/PDF-JPX.pdf",
+    "PDF-CJK": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/PDF-CJK.pdf"
+  },
+  "mixed": [
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-01.md",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-02.pdf",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-03.html",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-04.md",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-05.pdf",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-06.html",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-07.md",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-08.pdf",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-09.html",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-10.md",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-11.pdf",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-12.html",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-13.md",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-14.pdf",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-15.html",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-16.md",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-17.pdf",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-18.html",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-19.md",
+    "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/mixed/MIX-20.pdf"
+  ],
+  "manifest": [
+    {
+      "id": "MD-A",
+      "path": "a/readme.md",
+      "bytes": 30197,
+      "sha256": "af005852b869ec4e3fd4bb3548a337e198d61c4efd562695f1a800045453d55c",
+      "expected": "Syntax, unique repeats, nested outline, local image, inactive author script",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MD-B",
+      "path": "b/readme.md",
+      "bytes": 30197,
+      "sha256": "7fe4c3f1a3ba9344bd9eed8b310825fd98375ab83c0094255a2329c5af51fa6a",
+      "expected": "Same basename, distinct identity and independent position",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MD-C",
+      "path": "c/第三份很长的中文文档名称用于最小窗口及路径提示.md",
+      "bytes": 30197,
+      "sha256": "cf781e3d680440ea1ec5eb90f15512300febea61f85b33037c7acd2799e1e323",
+      "expected": "Long Chinese filename; closing and MRU fallback",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "IMG-A",
+      "path": "a/assets/tall.png",
+      "bytes": 1687,
+      "sha256": "33afc2a29225b36d1d22d6f3a5d01cd5b47c0bc8a96bf27cf22854a7094deed9",
+      "expected": "Passive 64×1600 local PNG",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "IMG-B",
+      "path": "b/assets/tall.png",
+      "bytes": 1687,
+      "sha256": "33afc2a29225b36d1d22d6f3a5d01cd5b47c0bc8a96bf27cf22854a7094deed9",
+      "expected": "Same relative resource in a different root",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "IMG-C",
+      "path": "c/assets/tall.png",
+      "bytes": 1687,
+      "sha256": "33afc2a29225b36d1d22d6f3a5d01cd5b47c0bc8a96bf27cf22854a7094deed9",
+      "expected": "Local PNG for third document",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MD-ALIAS",
+      "path": "alias.md",
+      "symlinkTarget": "a/readme.md",
+      "expected": "One native identity with MD-A",
+      "license": "Generated test input"
+    },
+    {
+      "id": "MD-EMPTY",
+      "path": "empty.md",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "expected": "Empty source and outline empty state",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MD-PLAIN",
+      "path": "plain.md",
+      "bytes": 25512,
+      "sha256": "3be46c11743ee5b40cc6fbd2c360a071fc7afac1abaa654d07da1958ea358c0e",
+      "expected": "No outline; long source line scrolls horizontally",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MD-INVALID",
+      "path": "invalid.md",
+      "bytes": 3,
+      "sha256": "d601562afbad58561b80ea5f8cbaabcd15fa9818abcec71af7d2338af6a759e4",
+      "expected": "Recoverable UTF-8 parse error; registered error entry remains",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "UNSUPPORTED",
+      "path": "unsupported.xyz",
+      "bytes": 13,
+      "sha256": "0bee0730a4f92127e529b51401c3d53fee2ee323dc5b0cdc767c8a7c541d0be1",
+      "expected": "Registration failure",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "PDF-A",
+      "path": "range.pdf",
+      "bytes": 10468311,
+      "sha256": "d4c24acee44a67860ff3864e989fde7ccc047f9751c501e63e00b8514da36545",
+      "expected": "200 pages; nested/duplicate/invalid bookmarks; text and internal link",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "PDF-PLAIN",
+      "path": "plain.pdf",
+      "bytes": 2387,
+      "sha256": "9554eeb3f33eb12ada06b037491605f7e762d003ea5a73a6e27cfe4f1667e339",
+      "expected": "Readable text; no bookmarks",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "PDF-SCAN",
+      "path": "scan.pdf",
+      "bytes": 2613,
+      "sha256": "0f910f033d68d67c79dea414bf4f1c1902a2fa84b8d4fbd37c1ac8540ede6bba",
+      "expected": "Readable scanned image; no text or inferred outline",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "PDF-ENCRYPTED",
+      "path": "encrypted.pdf",
+      "bytes": 2705,
+      "sha256": "f967b11353c4c62ef36e4b3670196a560c4bf93ba67eb4c8edcbde5367672bbd",
+      "expected": "Recoverable unsupported encryption",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "PDF-DAMAGED",
+      "path": "damaged.pdf",
+      "bytes": 23,
+      "sha256": "dd43da89fadc4f11053eda7beb4c91757ba08d05bd1db928f5603836e4f01084",
+      "expected": "Recoverable malformed PDF",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "PDF-PAGES-LIMIT",
+      "path": "pages-limit.pdf",
+      "bytes": 331408,
+      "sha256": "82385256db6759535024cbd23da481f18c8b99ffe35d5a12b44506ca562c2b8b",
+      "expected": "Recoverable page limit failure",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "HTML-A",
+      "path": "html/index.html",
+      "bytes": 4657,
+      "sha256": "3117c0fc0eaf4890c07f81c877e80064bc64cc3d4fe3d4fce382ca3e46c90ab4",
+      "expected": "Local nested CSS/image/font; repeated title and anchor; static iframe",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "HTML-CSS",
+      "path": "html/styles/main.css",
+      "bytes": 111,
+      "sha256": "c3ba6ef7c31da163a474e8b8302a283063ad3ec794cf9eca050ab00fe096589f",
+      "expected": "CSS import resolves relative to CSS, not document root",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "HTML-CSS-NESTED",
+      "path": "html/styles/nested/theme.css",
+      "bytes": 236,
+      "sha256": "8ad1bcf4af83f1eee97e3566d0176ed70ba670a67ab24d293e3279684251edf0",
+      "expected": "Nested CSS image and font base path",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "HTML-IMAGE",
+      "path": "html/assets/image.png",
+      "bytes": 135,
+      "sha256": "fb44001fec085fe3ee3d24bbf026efc18cde12e9932b538125b33befeb86b117",
+      "expected": "Passive image used in HTML and nested CSS",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "HTML-FONT",
+      "path": "html/assets/local.ttf",
+      "bytes": 139512,
+      "sha256": "f8ace1f892b2bd9dc1792ba7f097fa7588f84fed48321480e04de5390828221f",
+      "expected": "Unmodified local font; no remote font service",
+      "license": "Liberation GPL-2.0 with font exception; adjacent LICENSE_LIBERATION"
+    },
+    {
+      "id": "HTML-FONT-LICENSE",
+      "path": "html/assets/LICENSE_LIBERATION",
+      "bytes": 22154,
+      "sha256": "d2c4d5b3e115a519cb58eb691aa64538397e2611f9ebe801392cf9667997e7dc",
+      "expected": "Original font license",
+      "license": "Upstream license text"
+    },
+    {
+      "id": "HTML-B",
+      "path": "html/active.html",
+      "bytes": 420,
+      "sha256": "765365686c08ae24d5a12564ea59389c834fa129e2da0b41856739ade03e372d",
+      "expected": "Static fallback readable; author active elements removed; network separately observed",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MD-D",
+      "path": "diagrams.md",
+      "bytes": 3312,
+      "sha256": "9e62aa428aba55ea9d46ef05620bbe706bbcb45d99e67624a33ad715b8df41ce",
+      "expected": "Every locked semantic sample; compare labels/relations, never only image existence",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MD-ALIASES",
+      "path": "aliases.md",
+      "bytes": 1373,
+      "sha256": "330225fd833b741be2c132991961921ecbc9f9f0451f0809a1d0650284f11647",
+      "expected": "Real aliases, ambiguity/deferred/syntax/unknown/active content remain independent; unmarked code is not a diagram",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MD-LAZY",
+      "path": "lazy-64.md",
+      "bytes": 10605,
+      "sha256": "c483ae318d91e3bb351080f41331d5eac27c00f544c008f1f89ab9836fcf1a9a",
+      "expected": ">20 graph lazy/window/backpressure and generation cancellation",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MD-LARGE-DIAGRAM",
+      "path": "wide-graph.md",
+      "bytes": 1183,
+      "sha256": "9e8baa6eeca51b2993840d01be7f8fe3f586a57a6297451dcf4f64fd6d46ff89",
+      "expected": "True wide DOT output; modal fit may need less than 50%",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MD-MAX-BYTES",
+      "path": "max-bytes.md",
+      "bytes": 5242880,
+      "sha256": "24e64e30625ab49713a56e887464bd491e1b846960498d09594f0ad9128a081e",
+      "expected": "Exactly 5 MiB and a long line; deterministic capacity result",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MD-MAX-BYTES-SAFE",
+      "path": "max-bytes-safe.md",
+      "bytes": 5242880,
+      "sha256": "f57f63fc480fb546ce799480cbf165239704b5a44a6d2d5d2b0b9dacb3e97eae",
+      "expected": "Exactly 5 MiB, bounded ordinary paragraphs; byte capacity remains supported independently of pathological inline layout",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "HTML-LAYOUT-LIMIT",
+      "path": "html-layout-limit.html",
+      "bytes": 5242880,
+      "sha256": "b1827fcac9f2fd2ea27d378dff01965818f6d3aff4c70b0b649821238e58172b",
+      "expected": "Exactly 5 MiB pathological inline text; recoverable layout error before iframe mount",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MD-OVER-BYTES",
+      "path": "over-bytes.md",
+      "bytes": 5242881,
+      "sha256": "65b9419223db59084e987e4d32398ff1f5e157f6628d31fdbb3e65e6703b6ba9",
+      "expected": "One byte over native MD size capacity",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MD-MAX-LINES",
+      "path": "max-lines.md",
+      "bytes": 50025,
+      "sha256": "85928f02b774da2a8d32153b2875c5981f7268ae77bb476f8cf33fc4a00db9e4",
+      "expected": "Exactly 50000 logical lines; full source is retained",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MD-OVER-LINES",
+      "path": "over-lines.md",
+      "bytes": 50017,
+      "sha256": "347a3c83844398195426f1375d0f5a6ad46555e88cce341519318bdf1310a28e",
+      "expected": "One logical line beyond parser capacity",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "RESOURCE-OUTSIDE",
+      "path": "resource-case/outside.png",
+      "bytes": 72,
+      "sha256": "8c9087716bae8a2b96505666cbda60ff59f69202907955ef5effc713a505ba19",
+      "expected": "Controlled out-of-document-root fixture, never a private system file",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "RESOURCE-GOOD",
+      "path": "resource-case/document/assets/good.png",
+      "bytes": 72,
+      "sha256": "8c9087716bae8a2b96505666cbda60ff59f69202907955ef5effc713a505ba19",
+      "expected": "Root-contained positive resource",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MD-RESOURCES",
+      "path": "resource-case/document/readme.md",
+      "bytes": 199,
+      "sha256": "044bd3dae45e734bffa8a7549e84f11fcffbcd920653312e8b0f2bf588cee309",
+      "expected": "One valid root-normalized image, missing/out-of-root/symlink/remote degradation",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MIX-01",
+      "path": "mixed/MIX-01.md",
+      "bytes": 5760,
+      "sha256": "c91af84bf20813b8605b98beab1a987cd3d21f09a0628d8b354809afb05eca12",
+      "expected": "20-document session metadata; background body must remain lazy",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MIX-02",
+      "path": "mixed/MIX-02.pdf",
+      "bytes": 2387,
+      "sha256": "9554eeb3f33eb12ada06b037491605f7e762d003ea5a73a6e27cfe4f1667e339",
+      "expected": "20-document session metadata; background body must remain lazy",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MIX-03",
+      "path": "mixed/MIX-03.html",
+      "bytes": 2854,
+      "sha256": "deb71ead0863476bc373f0b1b7c72628056ddeec07965de8f8e39b055332ae05",
+      "expected": "20-document session metadata; background body must remain lazy",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MIX-04",
+      "path": "mixed/MIX-04.md",
+      "bytes": 5760,
+      "sha256": "3a38a526664cfb255c0fd1d2d7fbe583e1fc778876bbf690e1c3f8602021dd31",
+      "expected": "20-document session metadata; background body must remain lazy",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MIX-05",
+      "path": "mixed/MIX-05.pdf",
+      "bytes": 2387,
+      "sha256": "9554eeb3f33eb12ada06b037491605f7e762d003ea5a73a6e27cfe4f1667e339",
+      "expected": "20-document session metadata; background body must remain lazy",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MIX-06",
+      "path": "mixed/MIX-06.html",
+      "bytes": 2854,
+      "sha256": "9992d460a9fddf8e1d80fcc7daa97a6c7f94e1ecc6b95c0d0ffb430f6315bf52",
+      "expected": "20-document session metadata; background body must remain lazy",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MIX-07",
+      "path": "mixed/MIX-07.md",
+      "bytes": 5760,
+      "sha256": "0713a35dbb4266abae6b4f7776da1d36553c0789dd2f3c3a4a615b9f97c5d1ac",
+      "expected": "20-document session metadata; background body must remain lazy",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MIX-08",
+      "path": "mixed/MIX-08.pdf",
+      "bytes": 2387,
+      "sha256": "9554eeb3f33eb12ada06b037491605f7e762d003ea5a73a6e27cfe4f1667e339",
+      "expected": "20-document session metadata; background body must remain lazy",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MIX-09",
+      "path": "mixed/MIX-09.html",
+      "bytes": 2854,
+      "sha256": "eca74b6df171eb4f27b1cfe54ed77904869a6fb13188c0791b935f65b6d3b02c",
+      "expected": "20-document session metadata; background body must remain lazy",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MIX-10",
+      "path": "mixed/MIX-10.md",
+      "bytes": 5760,
+      "sha256": "5b4d780a7c29cc6b7a047340f8fb9cd68f4b92fb39dc6ed40f9f1fca0d2e0215",
+      "expected": "20-document session metadata; background body must remain lazy",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MIX-11",
+      "path": "mixed/MIX-11.pdf",
+      "bytes": 2387,
+      "sha256": "9554eeb3f33eb12ada06b037491605f7e762d003ea5a73a6e27cfe4f1667e339",
+      "expected": "20-document session metadata; background body must remain lazy",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MIX-12",
+      "path": "mixed/MIX-12.html",
+      "bytes": 2854,
+      "sha256": "ab535a158ed9b916cd16e3eecd72b8cf8dcca599160f4995f8a9d98912bc7a4c",
+      "expected": "20-document session metadata; background body must remain lazy",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MIX-13",
+      "path": "mixed/MIX-13.md",
+      "bytes": 5760,
+      "sha256": "b12d26e2d886ee1a08b818559bf4c3bcd5b6338f64827cf1e87d3b086ebee118",
+      "expected": "20-document session metadata; background body must remain lazy",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MIX-14",
+      "path": "mixed/MIX-14.pdf",
+      "bytes": 2387,
+      "sha256": "9554eeb3f33eb12ada06b037491605f7e762d003ea5a73a6e27cfe4f1667e339",
+      "expected": "20-document session metadata; background body must remain lazy",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MIX-15",
+      "path": "mixed/MIX-15.html",
+      "bytes": 2854,
+      "sha256": "ddeed0b867702f4593c152871e6e21b7446452a3865cfdd29f89c738b0ed73b8",
+      "expected": "20-document session metadata; background body must remain lazy",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MIX-16",
+      "path": "mixed/MIX-16.md",
+      "bytes": 5760,
+      "sha256": "b5535de0715dcd3e7cadb8eae316854da7e0b29754ab363dab093780cecfb43f",
+      "expected": "20-document session metadata; background body must remain lazy",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MIX-17",
+      "path": "mixed/MIX-17.pdf",
+      "bytes": 2387,
+      "sha256": "9554eeb3f33eb12ada06b037491605f7e762d003ea5a73a6e27cfe4f1667e339",
+      "expected": "20-document session metadata; background body must remain lazy",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MIX-18",
+      "path": "mixed/MIX-18.html",
+      "bytes": 2854,
+      "sha256": "e6e386e6194f5071ec92a3f399c3cdcbeb1e92f8345a5a97addcfd30fd2460ad",
+      "expected": "20-document session metadata; background body must remain lazy",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MIX-19",
+      "path": "mixed/MIX-19.md",
+      "bytes": 5760,
+      "sha256": "792dc8a5212d00e8bd5b3eeeadf9a625a9561bc27af813acc7db585a81b8dc0a",
+      "expected": "20-document session metadata; background body must remain lazy",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "MIX-20",
+      "path": "mixed/MIX-20.pdf",
+      "bytes": 2387,
+      "sha256": "9554eeb3f33eb12ada06b037491605f7e762d003ea5a73a6e27cfe4f1667e339",
+      "expected": "20-document session metadata; background body must remain lazy",
+      "license": "Generated test input; project test material"
+    },
+    {
+      "id": "PDF-JPX",
+      "path": "PDF-JPX.pdf",
+      "bytes": 5451,
+      "sha256": "4010d808557a72278368c05518367735ed186cbdd04974b8506275f9ac40f999",
+      "expected": "Exercise bundled offline PDF auxiliary resources",
+      "license": "PDF.js upstream Apache-2.0; see tests/fixtures/pdf/README.md"
+    },
+    {
+      "id": "PDF-CJK",
+      "path": "PDF-CJK.pdf",
+      "bytes": 1036,
+      "sha256": "3d82ffc68510c01de80822530abd0ee6651c5423bb319461fcba6c714ab1e4ec",
+      "expected": "Exercise bundled offline PDF auxiliary resources",
+      "license": "Existing generated project CJK fixture"
+    }
+  ]
+}

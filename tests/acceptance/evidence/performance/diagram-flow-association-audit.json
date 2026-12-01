@@ -1,0 +1,72 @@
+{
+  "recordedAt": "2026-11-30T11:39:58.134Z",
+  "metric": "diagram-flow",
+  "rawSamples": 20,
+  "associatedSamples": 20,
+  "freshProcesses": 20,
+  "uniqueProcessEpochs": 20,
+  "strictUnmodifiedAssociateReproducedExactly": true,
+  "ambiguities": [],
+  "observerExclusions": [],
+  "sources": [
+    {
+      "path": "/private/tmp/fast-file-formats-measurements-20261130/diagram-flow-raw.json",
+      "sha256": "12cce15bed33a28a24abf76a64b1d9ceb654666480bcb95509c651b2bdc05609"
+    },
+    {
+      "path": "/private/tmp/fast-file-formats-measurements-20261130/diagram-flow-associated.json",
+      "sha256": "06090b2e8193e1d1cb8d221f5ff6c79bbf3f9f13f2f1a42080d98627cbb380cf"
+    },
+    {
+      "path": "/private/tmp/fast-file-formats-measurements-20261130/diagram-flow-processes.jsonl",
+      "sha256": "d4e47a73c6fcdac936a4b5fefc2f79cac183d192048eff69558c87d7b8f95611"
+    }
+  ],
+  "readinessEvidence": "CoordinatorrootCUA:firstsample actualdecodedvisiblegraph screenshot; subsequent everysample productreadystatus after freshprocess. Fullengineinitialization included.",
+  "recordedBeforeThisOperation": 0,
+  "plannedRecordInvocations": 1,
+  "summary": {
+    "metric": "diagram-flow",
+    "buildFingerprint": "97194db582dbae7d8b4a9d36c188f0bb227961aefbf965e1603137970d8ec5cc",
+    "buildMode": "release",
+    "count": 20,
+    "rawMs": [
+      856.585667,
+      798.864375,
+      802.718333,
+      771.085708,
+      789.437125,
+      805.590958,
+      773.210375,
+      800.177375,
+      773.575083,
+      795.467291,
+      798.223083,
+      790.538,
+      795.81975,
+      782.906125,
+      766.33925,
+      795.959208,
+      787.457958,
+      794.759791,
+      779.862708,
+      776.691667
+    ],
+    "p95Ms": 805.590958,
+    "maxMs": 856.585667,
+    "budgetMs": 2000,
+    "budgetVerdict": "within-budget-conservative-upper-bound",
+    "observer": "root-CUA single-context external monotonic brackets",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "fixtureManifestSha256": "fa124b9a31736b1c41f3a9e0d1333ab8246042ae698186275df74fa4c81119b8",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9"
+  },
+  "record": {
+    "invocations": 1,
+    "completed": true,
+    "recordedRows": 20,
+    "output": "/private/tmp/fast-file-formats-measurements-20261130/timings.jsonl",
+    "at": "2026-11-30T11:41:15.764Z"
+  }
+}

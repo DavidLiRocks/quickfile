@@ -1,0 +1,131 @@
+// External AX/LaunchServices observer only. Never linked into Fast File.
+import Foundation
+import AppKit
+import ApplicationServices
+import Darwin
+
+enum ObserverError: Error { case invalid(String) }
+func nowNS() -> UInt64 {
+    var info = mach_timebase_info_data_t(); mach_timebase_info(&info)
+    let ticks = mach_absolute_time(); return ticks / UInt64(info.denom) * UInt64(info.numer) + ticks % UInt64(info.denom) * UInt64(info.numer) / UInt64(info.denom)
+}
+func attribute(_ element: AXUIElement, _ key: String) -> AnyObject? {
+    var value: CFTypeRef?; guard AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success else { return nil }; return value
+}
+func children(_ element: AXUIElement) -> [AXUIElement] { attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] }
+func description(_ element: AXUIElement) -> String {
+    [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute].compactMap { attribute(element, $0) as? String }.joined(separator: " | ")
+}
+func find(_ root: AXUIElement, _ predicate: (AXUIElement) -> Bool) -> AXUIElement? {
+    var queue = [root], index = 0
+    while index < queue.count && index < 15000 { let node = queue[index]; index += 1; if predicate(node) { return node }; queue.append(contentsOf: children(node)) }
+    return nil
+}
+func waitFor(_ seconds: Double = 30, _ predicate: () -> Bool) throws -> (UInt64, UInt64) {
+    let deadline = nowNS() + UInt64(seconds * 1e9); var previous = nowNS()
+    repeat { if predicate() { return (previous, nowNS()) }; previous = nowNS(); RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) } while nowNS() < deadline
+    throw ObserverError.invalid("AX criterion timed out")
+}
+func key(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
+    for down in [true, false] { let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)!; event.flags = flags; event.post(tap: .cghidEventTap) }
+}
+func press(_ element: AXUIElement) throws { guard AXUIElementPerformAction(element, kAXPressAction as CFString) == .success else { throw ObserverError.invalid("AXPress failed") } }
+func helper(_ executable: String, _ pid: pid_t, _ confirmed: Bool = false) throws -> [String: Any] {
+    let process = Process(), output = Pipe(); process.executableURL = URL(fileURLWithPath: executable); process.arguments = [String(pid)] + (confirmed ? ["--confirm-coalition-isolation"] : []); process.standardOutput = output
+    try process.run(); let data = output.fileHandleForReading.readDataToEndOfFile(); process.waitUntilExit()
+    guard process.terminationStatus == 0, let result = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ObserverError.invalid("coalition helper failed") }; return result
+}
+func emit(_ value: [String: Any]) throws { let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]); FileHandle.standardOutput.write(data); print("") }
+func openSystemFile(_ ax: AXUIElement, _ input: String) throws -> UInt64 {
+    guard let button = find(ax, { attribute($0, kAXRoleAttribute) as? String == kAXButtonRole && description($0).contains("打开文件") }) else { throw ObserverError.invalid("Product Open button missing") }
+    try press(button)
+    let titles = ["打开", "Open", "Choose", "选择"]
+    _ = try waitFor(5) { find(ax, { attribute($0, kAXRoleAttribute) as? String == kAXButtonRole && titles.contains(attribute($0, kAXTitleAttribute) as? String ?? "") }) != nil }
+    key(5, [.maskCommand, .maskShift])
+    let system = AXUIElementCreateSystemWide(); var field: AXUIElement?
+    _ = try waitFor(5) {
+        guard let focus = attribute(system, kAXFocusedUIElementAttribute) else { return false }
+        let element = unsafeBitCast(focus, to: AXUIElement.self), role = attribute(element, kAXRoleAttribute) as? String
+        if role == kAXTextFieldRole || role == kAXComboBoxRole { field = element; return true }; return false
+    }
+    guard AXUIElementSetAttributeValue(field!, kAXValueAttribute as CFString, input as CFString) == .success else { throw ObserverError.invalid("System Go-to path unavailable") }
+    key(36); var confirm: AXUIElement?
+    _ = try waitFor(5) { confirm = find(ax, { attribute($0, kAXRoleAttribute) as? String == kAXButtonRole && titles.contains(attribute($0, kAXTitleAttribute) as? String ?? "") && (attribute($0, kAXEnabledAttribute) as? Bool == true) }); return confirm != nil }
+    let start = nowNS(); try press(confirm!); return start
+}
+func contentReady(_ ax: AXUIElement, _ input: String) -> Bool {
+    let expected = input.hasSuffix(".pdf") ? "Selectable offline text 1" : input.hasSuffix(".html") ? "Performance HTML" : input.hasSuffix("ten-diagrams.md") ? "Ten mixed diagrams" : "Performance Markdown"
+    return find(ax, { description($0).contains(expected) }) != nil && find(ax, { description($0).contains("正在加载文档") || description($0).contains("正在重新加载") }) == nil
+}
+let args = CommandLine.arguments
+do {
+    // No prompt: permissions are arranged separately by the coordinator.
+    if args.contains("--check-permission") { try emit(["AXTrusted": AXIsProcessTrusted(), "GUIStarted": false]); exit(AXIsProcessTrusted() ? 0 : 3) }
+    guard args.count == 5, args[4] == "--isolated-benchmark-account" else { throw ObserverError.invalid("usage: release-ax app.app coalition-helper scenario.json --isolated-benchmark-account") }
+    guard AXIsProcessTrusted() else { throw ObserverError.invalid("AX permission unavailable; no app started; do not substitute test-feature timing") }
+    let app = URL(fileURLWithPath: args[1]).standardizedFileURL
+    guard !NSWorkspace.shared.runningApplications.contains(where: { $0.bundleURL?.standardizedFileURL == app }) else { throw ObserverError.invalid("Target app already running") }
+    let scenario = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: args[3]))) as! [String: Any]
+    guard scenario["buildMode"] as? String == "release", let metric = scenario["metric"] as? String else { throw ObserverError.invalid("Release scenario required") }
+    let configuration = NSWorkspace.OpenConfiguration(); configuration.activates = true; configuration.createsNewApplicationInstance = true
+    var launched: NSRunningApplication?, launchError: Error?
+    NSWorkspace.shared.openApplication(at: app, configuration: configuration) { application, error in launched = application; launchError = error }
+    _ = try waitFor { launched != nil || launchError != nil }; if let error = launchError { throw error }
+    let application = launched!, ax = AXUIElementCreateApplication(application.processIdentifier)
+    let shell = try waitFor { find(ax, { attribute($0, kAXRoleAttribute) as? String == kAXButtonRole && description($0).contains("打开文件") && (attribute($0, kAXEnabledAttribute) as? Bool == true) }) != nil }
+    let processInfo = try helper(args[2], application.processIdentifier)
+    guard let startNS = processInfo["rootStartNs"] as? String else { throw ObserverError.invalid("Kernel process start unavailable") }
+    var result = scenario; result["processEpoch"] = "\(application.processIdentifier):\(startNS)"; result["rootPid"] = application.processIdentifier
+    result["features"] = scenario["features"] ?? []; result["observer"] = "external AX, kernel rusage start + mach_absolute_time; 10ms poll plus AX traversal"
+    result["clockBasis"] = "native-monotonic"
+    if metric == "memory" {
+        guard let inputs = scenario["inputPaths"] as? [String], inputs.count == 20 || (inputs.isEmpty && scenario["memoryScenario"] as? String == "empty") else { throw ObserverError.invalid("20 actual standard input paths required (or explicit empty session)") }
+        for input in inputs { _ = try openSystemFile(ax, input); _ = try waitFor { contentReady(ax, input) } }
+        let anchor = inputs.first ?? "empty-session"
+        for round in 1...(inputs.isEmpty ? 1 : 3) {
+            for input in inputs.isEmpty ? [] : inputs + [anchor] {
+                let name = URL(fileURLWithPath: input).lastPathComponent
+                guard let row = find(ax, { attribute($0, kAXRoleAttribute) as? String == kAXButtonRole && description($0).contains(name) && !description($0).contains("关闭") && !description($0).contains("固定") }) else { throw ObserverError.invalid("Accessible product document row missing: \(name)") }
+                try press(row); _ = try waitFor { contentReady(ax, input) }
+            }
+            let settledStart = nowNS(); RunLoop.current.run(until: Date(timeIntervalSinceNow: 5))
+            for _ in 0..<20 {
+                var rss = try helper(args[2], application.processIdentifier, scenario["coalitionMembershipReviewed"] as? Bool == true)
+                for key in ["buildMode", "features", "buildFingerprint", "environmentFingerprint", "fixtureManifestSha256"] { rss[key] = scenario[key] }
+                rss["scenario"] = scenario["memoryScenario"] ?? "mixed-20"; rss["phase"] = inputs.isEmpty ? "empty" : "round-\(round)"; rss["activeDocumentId"] = anchor
+                rss["settledMs"] = Double(nowNS() - settledStart) / 1e6; rss["processEpoch"] = result["processEpoch"]
+                try emit(rss); RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.25))
+            }
+        }
+        for _ in inputs { key(13, [.maskCommand]); RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1)) }
+        _ = try waitFor(15) { find(ax, { description($0).contains("从一份文档开始") }) != nil }
+        application.terminate(); _ = try waitFor(15) { application.isTerminated }; exit(0)
+    }
+    if metric == "startup" {
+        result["status"] = "complete"; result["start"] = ["event": "native-process-start", "clock": "mach-absolute", "ns": startNS]
+        result["end"] = ["event": "shell-interactive", "clock": "mach-absolute", "ns": String(shell.1)]
+        result["observerBracketNs"] = [String(shell.0), String(shell.1)]
+        result["timingBound"] = "upper-bound-kernel-start-AX-enabled-shell-observation"
+        result["readinessCriterion"] = "AX-enabled product Open button in fresh empty-session isolated account"
+    } else {
+        guard let input = scenario["inputPath"] as? String, let expected = scenario["expectedAXText"] as? String else { throw ObserverError.invalid("inputPath/expectedAXText required") }
+        let requested = try openSystemFile(ax, input)
+        let visible = try waitFor {
+            guard find(ax, { description($0).contains(expected) }) != nil else { return false }
+            if metric.hasPrefix("diagram-") { return find(ax, { description($0).contains("图表已就绪") }) != nil }
+            return find(ax, { description($0).contains("正在加载文档") || description($0).contains("正在重新加载") }) == nil
+        }
+        result["status"] = "complete"; result["start"] = ["event": metric.hasPrefix("diagram-") ? "diagram-requested" : "open-requested", "clock": "mach-absolute", "ns": String(requested)]
+        result["end"] = ["event": metric.hasPrefix("diagram-") ? "diagram-visible" : metric == "pdf" ? "first-page-ready" : "content-interactive", "clock": "mach-absolute", "ns": String(visible.1)]
+        result["observerBracketNs"] = [String(visible.0), String(visible.1)]; result["includesEngineInitialization"] = true
+        result["readinessCriterion"] = expected; result["timingBound"] = "upper-bound-includes-system-open-dismissal-AX-poll"
+    }
+    try emit(result)
+    if metric != "startup" {
+        key(13, [.maskCommand]) // Cmd-W closes the measured document before normal quit.
+        _ = try waitFor(15) { find(ax, { description($0).contains("从一份文档开始") }) != nil }
+    }
+    // Normal app termination only after evidence output; no force-kill on timeout.
+    application.terminate()
+    _ = try waitFor(15) { application.isTerminated }
+} catch { fputs("\(error)\n", stderr); exit(2) }

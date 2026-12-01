@@ -1,0 +1,11 @@
+The following is a diff from the previous accessibility tree for Window: "Fast File" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.
+Removed element IDs: 409, 412-431
+~				374 heading Fast File, Value: 1
+~					406 text Fast File
+~				407 text 本地文档阅读器
+~				377 button (disabled) 重新加载
+~				408 heading 从一份文档开始, Value: 2
++					409 text 从一份文档开始
+~				410 text 打开本地 PDF、Markdown 或 HTML。 也可以将多个文件拖到窗口中。
+~				411 button 打开文件
+The focused UI element is 371 HTML content Description: Fast File, URL: tauri://localhost

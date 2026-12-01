@@ -1,0 +1,55 @@
+{
+  "recordedAt": "2026-12-01T00:44:00.243Z",
+  "files": [
+    {
+      "source": "/private/tmp/fast-file-release-69009-20261201/coalition-membership.json",
+      "archive": "tests/acceptance/evidence/performance/69009fe1385c/source-directory/coalition-membership.json",
+      "bytes": 2438,
+      "sha256": "e9e07910d1fbb349cc38726061bcd8ba0041f3b6fe5adee4667338484491408d"
+    },
+    {
+      "source": "/private/tmp/fast-file-release-69009-20261201/cua-jobs.json",
+      "archive": "tests/acceptance/evidence/performance/69009fe1385c/source-directory/cua-jobs.json",
+      "bytes": 143611,
+      "sha256": "82ab696e41e5f174cb704c8ec7c69b61ef9e97b0d22a62d711e3c9a87d045818"
+    },
+    {
+      "source": "/private/tmp/fast-file-release-69009-20261201/phase.json",
+      "archive": "tests/acceptance/evidence/performance/69009fe1385c/source-directory/phase.json",
+      "bytes": 865,
+      "sha256": "1062fb100edd382147e7a30b49c27c0465bd94366ff76d0d2afc28b47a8e0b64"
+    },
+    {
+      "source": "/private/tmp/fast-file-release-69009-20261201/rss-partial-report.json",
+      "archive": "tests/acceptance/evidence/performance/69009fe1385c/source-directory/rss-partial-report.json",
+      "bytes": 5067,
+      "sha256": "cbdcb9532603c62379b326dc27e01e3bc77fe6f4177a886fd4b1a7d73c2615cc"
+    },
+    {
+      "source": "/private/tmp/fast-file-release-69009-20261201/rss-report.json",
+      "archive": "tests/acceptance/evidence/performance/69009fe1385c/source-directory/rss-report.json",
+      "bytes": 10124,
+      "sha256": "266dedbf537c11e0dc51e2316e815adc09f1b90048666b14caf016e56cf30462"
+    },
+    {
+      "source": "/private/tmp/fast-file-release-69009-20261201/rss.jsonl",
+      "archive": "tests/acceptance/evidence/performance/69009fe1385c/source-directory/rss.jsonl",
+      "bytes": 13221665,
+      "sha256": "4acd8de0fe6a46fb8e925c74634d0c88039ad1fb68d1c9d35b4a99f6ecbdc933"
+    },
+    {
+      "source": "/private/tmp/fast-file-release-69009-20261201/sampling-notes.json",
+      "archive": "tests/acceptance/evidence/performance/69009fe1385c/source-directory/sampling-notes.json",
+      "bytes": 651,
+      "sha256": "bafd61efa20ba5fe72be3e1a62b1fa6f983bfe4cdedbb776f1f8e285ffd55032"
+    },
+    {
+      "source": "/private/tmp/fast-file-release-69009-20261201/set-phase.mjs",
+      "archive": "tests/acceptance/evidence/performance/69009fe1385c/source-directory/set-phase.mjs",
+      "bytes": 397,
+      "sha256": "96d894cdb5773125c45b64165cf9f2bd7f4c94d3bcab1d4e6fa93f2bb055ff3a"
+    }
+  ],
+  "buildReceiptAndInstallerEvidence": "tests/acceptance/evidence/releases/69009fe1385c/archive-manifest.json",
+  "policy": "Entire stoppednewRSSdirectory copied verbatim; no row filtered, oldbuild metrics notpooled, gap retained. Productbinary/DMG not duplicated."
+}

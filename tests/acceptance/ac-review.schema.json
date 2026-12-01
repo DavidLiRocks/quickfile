@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Explicit whole-AC evidence verdicts",
+  "type": "object",
+  "required": ["acceptance", "summary", "sources"],
+  "properties": {
+    "acceptance": {
+      "type": "array", "minItems": 49, "maxItems": 49,
+      "items": {
+        "type": "object", "required": ["ac", "verdict", "evidence", "assessment", "remaining"],
+        "properties": {
+          "ac": {"type": "string", "pattern": "^AC-[0-9]{2}$"},
+          "verdict": {"enum": ["passed", "pending", "failed"]},
+          "evidence": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+          "assessment": {"type": "string", "minLength": 1},
+          "remaining": {"type": "string"},
+          "failedConditions": {"type": "array", "items": {"type": "object", "required": ["condition", "actual", "source"]}},
+          "unmeasuredSubcases": {"type": "array", "items": {"type": "string"}}
+        },
+        "allOf": [{"if": {"properties": {"verdict": {"const": "failed"}}}, "then": {"required": ["failedConditions"], "properties": {"failedConditions": {"minItems": 1}}}}]
+      }
+    },
+    "summary": {"type": "object", "required": ["mapped", "passed", "pending", "failed", "releaseReady"], "properties": {"mapped": {"const": 49}, "passed": {"type": "integer", "minimum": 0}, "pending": {"type": "integer", "minimum": 0}, "failed": {"type": "integer", "minimum": 0}, "releaseReady": {"type": "boolean"}}}
+  }
+}

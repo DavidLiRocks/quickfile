@@ -1,0 +1,6 @@
+The following is a diff from the previous accessibility tree for Window: "Fast File" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.
+Removed element IDs: 36-41, 44, 182-183
+~				46 button (collapsed) 展开侧栏, Secondary Actions: Expand
++					185 text 第三份很长的中文文档名称用于最小窗口及路径提示.md
++				186 text Markdown
+The focused UI element is 35 HTML content Description: Fast File, URL: tauri://localhost

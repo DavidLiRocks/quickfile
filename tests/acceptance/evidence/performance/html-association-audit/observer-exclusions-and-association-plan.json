@@ -1,0 +1,331 @@
+{
+  "recordedAt": "2026-11-30T11:27:55.095Z",
+  "scope": "all20raw HTML observations, batches selected only by explicit observer/preopen exclusion classifications; no timing filtering",
+  "rawSource": "/private/tmp/fast-file-formats-measurements-20261130/html-raw.json",
+  "rawSha256": "0d17e1ed4f1e567b19a037bec01063123d9552d01abbe777364c5ed7c47e1118",
+  "clock": "root-cua-performance-20261130-v2",
+  "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+  "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+  "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+  "fixtureManifestSha256": "fa124b9a31736b1c41f3a9e0d1333ab8246042ae698186275df74fa4c81119b8",
+  "inputPath": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-performance-WVgNzv/standard.html",
+  "batches": [
+    {
+      "id": "prefix",
+      "file": "html-prefix-and-calibration.jsonl",
+      "first": 1,
+      "last": 8,
+      "totalFresh": 9,
+      "excludeOrdinal": 9,
+      "reason": "Coordinator: observer calibration launch after CUA closure construction failed; no completed final-Open timing observation exists. Not a slow or failed product timed sample.",
+      "sourceSha256": "ae277a47f0afb181162708fcbbb38fb4341134b268f22947a7fb3e386e6e11a2",
+      "sourceRecords": 19,
+      "measuredFresh": 8,
+      "measuredSamples": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "observationFile": "/private/tmp/fast-file-formats-measurements-20261130/html-association-audit/prefix-observations.json",
+      "measuredProcessFile": "/private/tmp/fast-file-formats-measurements-20261130/html-association-audit/prefix-measured-processes.jsonl"
+    },
+    {
+      "id": "tail",
+      "file": "html-tail-processes.jsonl",
+      "first": 9,
+      "last": 13,
+      "totalFresh": 6,
+      "excludeOrdinal": 6,
+      "reason": "Coordinator: prepare-stage wrong filename performance.html (actual fixture standard.html); final Open was not performed, picker cancelled and app quit. No timed sample interval exists; not product latency failure.",
+      "sourceSha256": "977d4382d9dd0cded7f29d05c67e0615c22c39d36901f9a687bc2a486652dfa3",
+      "sourceRecords": 13,
+      "measuredFresh": 5,
+      "measuredSamples": [
+        9,
+        10,
+        11,
+        12,
+        13
+      ],
+      "observationFile": "/private/tmp/fast-file-formats-measurements-20261130/html-association-audit/tail-observations.json",
+      "measuredProcessFile": "/private/tmp/fast-file-formats-measurements-20261130/html-association-audit/tail-measured-processes.jsonl"
+    },
+    {
+      "id": "part3",
+      "file": "html-part3-processes.jsonl",
+      "first": 14,
+      "last": 20,
+      "totalFresh": 7,
+      "excludeOrdinal": null,
+      "sourceSha256": "43a18b823800c87ee29751fd8836aa907108ba6e0dbbf363f4a3b1a85a4dc854",
+      "sourceRecords": 15,
+      "measuredFresh": 7,
+      "measuredSamples": [
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ],
+      "observationFile": "/private/tmp/fast-file-formats-measurements-20261130/html-association-audit/part3-observations.json",
+      "measuredProcessFile": "/private/tmp/fast-file-formats-measurements-20261130/html-association-audit/part3-measured-processes.jsonl"
+    }
+  ],
+  "exclusions": [
+    {
+      "batch": "prefix",
+      "sourceFile": "html-prefix-and-calibration.jsonl",
+      "freshOrdinal": 9,
+      "processEpoch": "5417:26745522645000",
+      "pid": 5417,
+      "kernelBirthNs": "26745522645000",
+      "firstSeenUTC": "2026-11-30T11:16:36.383Z",
+      "birthUTCLowerMs": 1796037396075.206,
+      "birthUTCUpperMs": 1796037396077.206,
+      "timedSample": null,
+      "classification": "observer-or-preopen-preparation-exclusion",
+      "reason": "Coordinator: observer calibration launch after CUA closure construction failed; no completed final-Open timing observation exists. Not a slow or failed product timed sample.",
+      "authority": "explicit coordinator handoff2026-11-30",
+      "removedRows": [
+        {
+          "type": "fresh-process-seen",
+          "fresh": true,
+          "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+          "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+          "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+          "pid": 5417,
+          "processEpoch": "5417:26745522645000",
+          "kernelBirthNs": "26745522645000",
+          "resourceCoalition": "11416",
+          "firstSeenUTC": "2026-11-30T11:16:36.383Z",
+          "queryBeforeUTC": "2026-11-30T11:16:36.381Z",
+          "queryAfterUTC": "2026-11-30T11:16:36.383Z",
+          "birthUTCLowerMs": 1796037396075.206,
+          "birthUTCUpperMs": 1796037396077.206,
+          "pidEvidenceClock": "mach-absolute",
+          "interpretation": "UTC bracket is for identity association only; never subtracted from CUA monotonic duration"
+        },
+        {
+          "type": "process-exit-observed",
+          "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+          "processEpoch": "5417:26745522645000",
+          "at": "2026-11-30T11:18:45.217Z"
+        }
+      ]
+    },
+    {
+      "batch": "tail",
+      "sourceFile": "html-tail-processes.jsonl",
+      "freshOrdinal": 6,
+      "processEpoch": "7757:27126927602625",
+      "pid": 7757,
+      "kernelBirthNs": "27126927602625",
+      "firstSeenUTC": "2026-11-30T11:22:57.619Z",
+      "birthUTCLowerMs": 1796037777479.629,
+      "birthUTCUpperMs": 1796037777481.629,
+      "timedSample": null,
+      "classification": "observer-or-preopen-preparation-exclusion",
+      "reason": "Coordinator: prepare-stage wrong filename performance.html (actual fixture standard.html); final Open was not performed, picker cancelled and app quit. No timed sample interval exists; not product latency failure.",
+      "authority": "explicit coordinator handoff2026-11-30",
+      "removedRows": [
+        {
+          "type": "fresh-process-seen",
+          "fresh": true,
+          "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+          "binaryPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-gzWlr7/installed/Fast File.app/Contents/MacOS/fast-file",
+          "executableSha256": "767aa6b50087a874cb79b47402ea96047125d72c57809c0a13ca39cb63a8f1be",
+          "pid": 7757,
+          "processEpoch": "7757:27126927602625",
+          "kernelBirthNs": "27126927602625",
+          "resourceCoalition": "11416",
+          "firstSeenUTC": "2026-11-30T11:22:57.619Z",
+          "queryBeforeUTC": "2026-11-30T11:22:57.617Z",
+          "queryAfterUTC": "2026-11-30T11:22:57.619Z",
+          "birthUTCLowerMs": 1796037777479.629,
+          "birthUTCUpperMs": 1796037777481.629,
+          "pidEvidenceClock": "mach-absolute",
+          "interpretation": "UTC bracket is for identity association only; never subtracted from CUA monotonic duration"
+        },
+        {
+          "type": "process-exit-observed",
+          "executionId": "7db92713-325d-499a-a72b-d8dc719d1976",
+          "processEpoch": "7757:27126927602625",
+          "at": "2026-11-30T11:23:31.055Z"
+        }
+      ]
+    },
+    {
+      "sourceFile": "html-ax-observer-trial.jsonl",
+      "sourceSha256": "2e5e6bf21ecd36826356dd3562294f55466fea547e2c9225fafc12a19d693068",
+      "processEpoch": "1372:26033011180083",
+      "pid": 1372,
+      "kernelBirthNs": "26033011180083",
+      "timedSample": null,
+      "classification": "separate-observer-calibration-log",
+      "reason": "Explicitly named observer trial/calibration, no row in the20 HTML timed raw observations. Retained in full; never selected or dropped by duration.",
+      "fullRecordCount": 3
+    },
+    {
+      "sourceFile": "html-observer-calibration.jsonl",
+      "sourceSha256": "ee6a6da0118e266c08328baf5957a396ef8c7e0f0beb3a2ac1a9485b3fe65a31",
+      "processEpoch": "2008:26129200249583",
+      "pid": 2008,
+      "kernelBirthNs": "26129200249583",
+      "timedSample": null,
+      "classification": "separate-observer-calibration-log",
+      "reason": "Explicitly named observer trial/calibration, no row in the20 HTML timed raw observations. Retained in full; never selected or dropped by duration.",
+      "fullRecordCount": 3
+    }
+  ],
+  "correspondence": [
+    {
+      "sample": 1,
+      "batch": "prefix",
+      "matchingEpoch": "2506:26202634641833",
+      "matchingPid": 2506,
+      "candidateCount": 1
+    },
+    {
+      "sample": 2,
+      "batch": "prefix",
+      "matchingEpoch": "2577:26209547358250",
+      "matchingPid": 2577,
+      "candidateCount": 1
+    },
+    {
+      "sample": 3,
+      "batch": "prefix",
+      "matchingEpoch": "2649:26216643233625",
+      "matchingPid": 2649,
+      "candidateCount": 1
+    },
+    {
+      "sample": 4,
+      "batch": "prefix",
+      "matchingEpoch": "4905:26676548009583",
+      "matchingPid": 4905,
+      "candidateCount": 1
+    },
+    {
+      "sample": 5,
+      "batch": "prefix",
+      "matchingEpoch": "4978:26683648827541",
+      "matchingPid": 4978,
+      "candidateCount": 1
+    },
+    {
+      "sample": 6,
+      "batch": "prefix",
+      "matchingEpoch": "5052:26690886588291",
+      "matchingPid": 5052,
+      "candidateCount": 1
+    },
+    {
+      "sample": 7,
+      "batch": "prefix",
+      "matchingEpoch": "5123:26697839920041",
+      "matchingPid": 5123,
+      "candidateCount": 1
+    },
+    {
+      "sample": 8,
+      "batch": "prefix",
+      "matchingEpoch": "5195:26704937048875",
+      "matchingPid": 5195,
+      "candidateCount": 1
+    },
+    {
+      "sample": 9,
+      "batch": "tail",
+      "matchingEpoch": "6622:26913948921750",
+      "matchingPid": 6622,
+      "candidateCount": 1
+    },
+    {
+      "sample": 10,
+      "batch": "tail",
+      "matchingEpoch": "6682:26919533573625",
+      "matchingPid": 6682,
+      "candidateCount": 1
+    },
+    {
+      "sample": 11,
+      "batch": "tail",
+      "matchingEpoch": "6744:26925403150666",
+      "matchingPid": 6744,
+      "candidateCount": 1
+    },
+    {
+      "sample": 12,
+      "batch": "tail",
+      "matchingEpoch": "6802:26930957246750",
+      "matchingPid": 6802,
+      "candidateCount": 1
+    },
+    {
+      "sample": 13,
+      "batch": "tail",
+      "matchingEpoch": "6864:26936781156125",
+      "matchingPid": 6864,
+      "candidateCount": 1
+    },
+    {
+      "sample": 14,
+      "batch": "part3",
+      "matchingEpoch": "8109:27181665447458",
+      "matchingPid": 8109,
+      "candidateCount": 1
+    },
+    {
+      "sample": 15,
+      "batch": "part3",
+      "matchingEpoch": "8172:27187478905916",
+      "matchingPid": 8172,
+      "candidateCount": 1
+    },
+    {
+      "sample": 16,
+      "batch": "part3",
+      "matchingEpoch": "8233:27193249708666",
+      "matchingPid": 8233,
+      "candidateCount": 1
+    },
+    {
+      "sample": 17,
+      "batch": "part3",
+      "matchingEpoch": "8295:27199017532708",
+      "matchingPid": 8295,
+      "candidateCount": 1
+    },
+    {
+      "sample": 18,
+      "batch": "part3",
+      "matchingEpoch": "8358:27204783316833",
+      "matchingPid": 8358,
+      "candidateCount": 1
+    },
+    {
+      "sample": 19,
+      "batch": "part3",
+      "matchingEpoch": "8477:27223247728083",
+      "matchingPid": 8477,
+      "candidateCount": 1
+    },
+    {
+      "sample": 20,
+      "batch": "part3",
+      "matchingEpoch": "8537:27229055112416",
+      "matchingPid": 8537,
+      "candidateCount": 1
+    }
+  ],
+  "associationAmbiguities": [],
+  "policy": "Use unmodified associate.mjs independently on each extracted measured batch. Original raw and watcher logs remain untouched. No slowdown/failure sample removal; observer exclusions have no timed intervals."
+}

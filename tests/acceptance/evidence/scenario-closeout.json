@@ -1,0 +1,212 @@
+{
+  "recordedAt": "2026-11-30T11:41:15.775Z",
+  "scope": "Historicalscene notes below retained; current whole-AC verdicts are authoritative in ac-review.json",
+  "scenarios": [
+    {
+      "ac": "AC-23",
+      "status": "all-three-controlled-missing-moved-permission-recovery-variants-executed",
+      "source": "tests/acceptance/evidence/native-runs/e948bd94-fe31-4392-9e56-79bf4c4a88cf/recovery-observations-e948bd94-fe31-4392-9e56-79bf4c4a88cf.json",
+      "evidence": "Native actual EACCES/delete/rename, actionable entries, healthy reading, close action; CUA reselect additionally completed"
+    },
+    {
+      "ac": "AC-24",
+      "status": "specified-same-format-reselect-to-open-target-scenario-supported",
+      "source": "tests/acceptance/evidence/cua/recovery-merge-review.json",
+      "checksPassed": [
+        "exactlyOneTarget",
+        "oldSourceRemoved",
+        "previouslyClosedMovedAbsent",
+        "revokedOtherRetained",
+        "targetActive",
+        "sourcePinTimeRetained",
+        "sourcePinOrderRetained",
+        "sourceLogicalReadingFieldsPreserved",
+        "sourcePreviewRatiosPreserved",
+        "targetPathCorrect"
+      ],
+      "version": "98512eb39d052fb7166e2665785a166afd6ed9f6c6c5abff4dde333ad6e77d8d",
+      "releaseVerdict": "pending-final-candidate-review"
+    },
+    {
+      "ac": "AC-22",
+      "status": "v3-full20-document-scene-passed-latest-v4-height576-to560-confirmed-product-defect-open",
+      "source": "test-results/acceptance/native-restore-1-v4.log",
+      "lastFailure": {
+        "expected": [
+          1180,
+          576
+        ],
+        "actual": [
+          1180,
+          560
+        ]
+      },
+      "notEquivalentTo": "outline-only inspection side effect fixed earlier"
+    },
+    {
+      "ac": [
+        "AC-17",
+        "AC-28",
+        "AC-30",
+        "AC-31"
+      ],
+      "status": "v4-extensionsN23N24-native-phase-pass2of2",
+      "remaining": [
+        "detached WindowProxy MessageEvent construction is blocked before dispatch, so stale-frame rejection still requires independent evidence",
+        "global final-release network and pixels separately"
+      ],
+      "runId": "b8c9b232-7b58-48a6-8d03-60e0faa9409a",
+      "supported": [
+        "actual user HTML/Markdown active-content removal",
+        "opaque frame and current source/token/generation negative messages",
+        "controlled endpoint zero document arrivals",
+        "script-dependent emptyREADY",
+        "all3format reload success/failure-preserved-body/retry with earlier MD"
+      ]
+    },
+    {
+      "ac": [
+        "AC-01",
+        "AC-10",
+        "AC-20"
+      ],
+      "status": "tested-scenarios-supported",
+      "observationId": "CUA02-FRAGMENT",
+      "source": "tests/acceptance/evidence/cua/checkpoint-02-review.json",
+      "actual": "Both screenshots show source line491 ## Repeat and correct second Repeat at preview top; sync checked/unchecked respectively; collapsed ancestor highlights correctly",
+      "remaining": [
+        "all-three-format picker/multiselect/drop",
+        "entire outline fold-persistence matrix",
+        "additional numeric32px block precision beyond separateN21"
+      ]
+    },
+    {
+      "ac": [
+        "AC-06"
+      ],
+      "status": "source-native-clipboard-copy-supported",
+      "observationId": "CUA02-MD-COPY",
+      "source": "tests/acceptance/evidence/cua/checkpoint-02-review.json",
+      "actual": "System PathTextField value 段落 3：中文、emoji 📖，用于独立位置与滚动检查。  ",
+      "remaining": [
+        "final-source/candidate-linkage-review"
+      ]
+    },
+    {
+      "ac": [
+        "AC-13"
+      ],
+      "status": "PDF-text-native-clipboard-copy-supported",
+      "observationId": "CUA02-PDF-COPY",
+      "source": "tests/acceptance/evidence/cua/checkpoint-02-review.json",
+      "actual": "System PathTextField value Fast File PDF page 2",
+      "remaining": [
+        "final-source/candidate-linkage-review"
+      ]
+    },
+    {
+      "ac": [
+        "AC-22"
+      ],
+      "status": "actual-native-CmdQ-process-exit-observed",
+      "observationId": "CUA02-QUIT",
+      "source": "tests/acceptance/evidence/cua/checkpoint-02-review.json",
+      "actual": "CmdQ then listApps no dev.fast-file.acceptance running",
+      "remaining": [
+        "M6F04 layout restoration fix",
+        "all20reference/performanceRSScases"
+      ]
+    },
+    {
+      "ac": "AC-01",
+      "status": "passed-systempickerall3readable-and-Cancel-session-retained",
+      "source": "tests/acceptance/evidence/ac-review.json",
+      "evidence": [
+        "CUA1",
+        "CUA2",
+        "PERF"
+      ],
+      "actual": "正式installedapp实际系统picker分别打开MD/HTML/PDF各20次且可读（PDF首屏canvas/textlayer、HTMLimage/font）；既有trustedCUA实际Cancel保留PDF页码/缩放/会话，组合满足原文。"
+    }
+  ],
+  "metrics": {
+    "source": "tests/acceptance/evidence/performance/performance-current.json",
+    "timingSeries": [
+      {
+        "metric": "startup",
+        "samples": 20,
+        "p95Ms": 700.418542,
+        "maxMs": 1430.444584,
+        "budgetVerdict": "within-budget-conservative-upper-bound",
+        "timingBound": "upper-bound-CUA-launch-through-ready"
+      },
+      {
+        "metric": "markdown",
+        "samples": 20,
+        "p95Ms": 849.940709,
+        "maxMs": 850.953958,
+        "budgetVerdict": "within-budget-conservative-upper-bound",
+        "timingBound": "upper-bound-CUA-command-and-observation-roundtrips"
+      },
+      {
+        "metric": "html",
+        "samples": 20,
+        "p95Ms": 862.233541,
+        "maxMs": 864.230458,
+        "budgetVerdict": "within-budget-conservative-upper-bound",
+        "timingBound": "upper-bound-CUA-command-and-observation-roundtrips"
+      },
+      {
+        "metric": "pdf",
+        "samples": 20,
+        "p95Ms": 719.465834,
+        "maxMs": 726.41775,
+        "budgetVerdict": "within-budget-conservative-upper-bound",
+        "timingBound": "upper-bound-CUA-command-and-observation-roundtrips"
+      },
+      {
+        "metric": "diagram-mermaid",
+        "samples": 20,
+        "p95Ms": 919.530416,
+        "maxMs": 932.573,
+        "budgetVerdict": "within-budget-conservative-upper-bound",
+        "timingBound": "upper-bound-CUA-command-and-observation-roundtrips"
+      },
+      {
+        "metric": "diagram-dot",
+        "samples": 20,
+        "p95Ms": 825.341042,
+        "maxMs": 857.380917,
+        "budgetVerdict": "within-budget-conservative-upper-bound",
+        "timingBound": "upper-bound-CUA-command-and-observation-roundtrips"
+      },
+      {
+        "metric": "diagram-flow",
+        "samples": 20,
+        "p95Ms": 805.590958,
+        "maxMs": 856.585667,
+        "budgetVerdict": "within-budget-conservative-upper-bound",
+        "timingBound": "upper-bound-CUA-command-and-observation-roundtrips"
+      }
+    ],
+    "remaining": [
+      "diagram-sequence"
+    ],
+    "formalRSS": null,
+    "scroll": null
+  },
+  "evidenceCoverage": {
+    "nativeCaseTouchedAC": 40,
+    "nativeOrCUATouchedAC": 41,
+    "interpretation": "Touched AC is not full AC pass; exact supported/remaining scenes are listed with versioned evidence."
+  },
+  "wholeACReview": {
+    "source": "tests/acceptance/evidence/ac-review.json",
+    "mapped": 49,
+    "passed": 46,
+    "pending": 0,
+    "failed": 3,
+    "releaseReady": false,
+    "policy": "Explicitoriginalscenes withthree-stateverdict; v5N30+69009layout closesAC34; necessaryRSS/no-growth failuresremainfailed"
+  }
+}

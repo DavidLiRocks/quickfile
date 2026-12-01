@@ -1,0 +1,267 @@
+{
+  "at": "2026-12-01T00:55:32.140617+00:00",
+  "coalition": {
+    "rootPid": 82157,
+    "resourceCoalition": "15005",
+    "jetsamCoalition": "15006",
+    "rootStartNs": "75614166870041",
+    "clock": "mach-absolute",
+    "observedAtNs": "75881695632916",
+    "observerSeparateCoalition": true,
+    "members": [
+      {
+        "pid": 82272,
+        "startNs": "75678716903916",
+        "rssBytes": 10059776,
+        "physFootprintBytes": 2539904,
+        "command": "/System/Library/PrivateFrameworks/CascadeSets.framework/Versions/A/XPCServices/SetStoreUpdateService.xpc/Contents/MacOS/SetStoreUpdateService"
+      },
+      {
+        "pid": 82271,
+        "startNs": "75678696509583",
+        "rssBytes": 8814592,
+        "physFootprintBytes": 3539256,
+        "command": "/System/Library/Frameworks/CoreMedia.framework/Versions/A/XPCServices/com.apple.CMExtensionBroker.xpc/Contents/MacOS/com.apple.CMExtensionBroker"
+      },
+      {
+        "pid": 82270,
+        "startNs": "75678661502000",
+        "rssBytes": 19955712,
+        "physFootprintBytes": 4751696,
+        "command": "/System/Library/Frameworks/QuickLookUI.framework/Versions/A/XPCServices/QuickLookUIService.xpc/Contents/MacOS/QuickLookUIService"
+      },
+      {
+        "pid": 82269,
+        "startNs": "75678594438208",
+        "rssBytes": 120045568,
+        "physFootprintBytes": 35209888,
+        "command": "/System/Library/Frameworks/AppKit.framework/Versions/C/XPCServices/com.apple.appkit.xpc.openAndSavePanelService.xpc/Contents/MacOS/com.apple.appkit.xpc.openAndSavePanelService"
+      },
+      {
+        "pid": 82170,
+        "startNs": "75615612514750",
+        "rssBytes": 9551872,
+        "physFootprintBytes": 2392424,
+        "command": "/System/Library/PrivateFrameworks/CascadeSets.framework/Versions/A/XPCServices/SetStoreUpdateService.xpc/Contents/MacOS/SetStoreUpdateService"
+      },
+      {
+        "pid": 82169,
+        "startNs": "75615516530541",
+        "rssBytes": 30261248,
+        "physFootprintBytes": 10420656,
+        "command": "/System/Library/Frameworks/AppKit.framework/Versions/C/XPCServices/ThemeWidgetControlViewService.xpc/Contents/MacOS/ThemeWidgetControlViewService"
+      },
+      {
+        "pid": 82168,
+        "startNs": "75615285804875",
+        "rssBytes": 11550720,
+        "physFootprintBytes": 5423632,
+        "command": "/System/Library/Frameworks/AudioToolbox.framework/XPCServices/com.apple.audio.SandboxHelper.xpc/Contents/MacOS/com.apple.audio.SandboxHelper"
+      },
+      {
+        "pid": 82167,
+        "startNs": "75615181893708",
+        "rssBytes": 9240576,
+        "physFootprintBytes": 4817400,
+        "command": "/System/Volumes/Preboot/Cryptexes/OS/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
+      },
+      {
+        "pid": 82166,
+        "startNs": "75615166080500",
+        "rssBytes": 11501568,
+        "physFootprintBytes": 5472832,
+        "command": "/System/Library/Frameworks/AudioToolbox.framework/XPCServices/com.apple.audio.SandboxHelper.xpc/Contents/MacOS/com.apple.audio.SandboxHelper"
+      },
+      {
+        "pid": 82165,
+        "startNs": "75615162674458",
+        "rssBytes": 303349760,
+        "physFootprintBytes": 89605464,
+        "command": "/System/Volumes/Preboot/Cryptexes/OS/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+      },
+      {
+        "pid": 82164,
+        "startNs": "75615150702083",
+        "rssBytes": 38617088,
+        "physFootprintBytes": 15516800,
+        "command": "/System/Volumes/Preboot/Cryptexes/OS/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+      },
+      {
+        "pid": 82163,
+        "startNs": "75615120721541",
+        "rssBytes": 9502720,
+        "physFootprintBytes": 2441600,
+        "command": "/System/Library/PrivateFrameworks/CascadeSets.framework/Versions/A/XPCServices/SetStoreUpdateService.xpc/Contents/MacOS/SetStoreUpdateService"
+      },
+      {
+        "pid": 82157,
+        "startNs": "75614166870041",
+        "rssBytes": 131137536,
+        "physFootprintBytes": 37504320,
+        "command": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-bpRzcN/installed/Fast File.app/Contents/MacOS/fast-file"
+      }
+    ],
+    "rssBytes": 713588736,
+    "memberReadErrors": 0,
+    "ownershipComplete": false,
+    "attribution": "resource-coalition; requires LaunchServices app isolation, helper membership review and explicit confirmation"
+  },
+  "members": [
+    {
+      "pid": 82272,
+      "startNs": "75678716903916",
+      "rssBytes": 10059776,
+      "physFootprintBytes": 2539904,
+      "command": "/System/Library/PrivateFrameworks/CascadeSets.framework/Versions/A/XPCServices/SetStoreUpdateService.xpc/Contents/MacOS/SetStoreUpdateService",
+      "sandbox": {
+        "pid": 82272,
+        "networkOutboundDenied": 1,
+        "networkInboundDenied": 1
+      }
+    },
+    {
+      "pid": 82271,
+      "startNs": "75678696509583",
+      "rssBytes": 8814592,
+      "physFootprintBytes": 3539256,
+      "command": "/System/Library/Frameworks/CoreMedia.framework/Versions/A/XPCServices/com.apple.CMExtensionBroker.xpc/Contents/MacOS/com.apple.CMExtensionBroker",
+      "sandbox": {
+        "pid": 82271,
+        "networkOutboundDenied": 0,
+        "networkInboundDenied": 0
+      }
+    },
+    {
+      "pid": 82270,
+      "startNs": "75678661502000",
+      "rssBytes": 19955712,
+      "physFootprintBytes": 4751696,
+      "command": "/System/Library/Frameworks/QuickLookUI.framework/Versions/A/XPCServices/QuickLookUIService.xpc/Contents/MacOS/QuickLookUIService",
+      "sandbox": {
+        "pid": 82270,
+        "networkOutboundDenied": 1,
+        "networkInboundDenied": 1
+      }
+    },
+    {
+      "pid": 82269,
+      "startNs": "75678594438208",
+      "rssBytes": 120045568,
+      "physFootprintBytes": 35209888,
+      "command": "/System/Library/Frameworks/AppKit.framework/Versions/C/XPCServices/com.apple.appkit.xpc.openAndSavePanelService.xpc/Contents/MacOS/com.apple.appkit.xpc.openAndSavePanelService",
+      "sandbox": {
+        "pid": 82269,
+        "networkOutboundDenied": 0,
+        "networkInboundDenied": 0
+      }
+    },
+    {
+      "pid": 82170,
+      "startNs": "75615612514750",
+      "rssBytes": 9551872,
+      "physFootprintBytes": 2392424,
+      "command": "/System/Library/PrivateFrameworks/CascadeSets.framework/Versions/A/XPCServices/SetStoreUpdateService.xpc/Contents/MacOS/SetStoreUpdateService",
+      "sandbox": {
+        "pid": 82170,
+        "networkOutboundDenied": 1,
+        "networkInboundDenied": 1
+      }
+    },
+    {
+      "pid": 82169,
+      "startNs": "75615516530541",
+      "rssBytes": 30261248,
+      "physFootprintBytes": 10420656,
+      "command": "/System/Library/Frameworks/AppKit.framework/Versions/C/XPCServices/ThemeWidgetControlViewService.xpc/Contents/MacOS/ThemeWidgetControlViewService",
+      "sandbox": {
+        "pid": 82169,
+        "networkOutboundDenied": 0,
+        "networkInboundDenied": 0
+      }
+    },
+    {
+      "pid": 82168,
+      "startNs": "75615285804875",
+      "rssBytes": 11550720,
+      "physFootprintBytes": 5423632,
+      "command": "/System/Library/Frameworks/AudioToolbox.framework/XPCServices/com.apple.audio.SandboxHelper.xpc/Contents/MacOS/com.apple.audio.SandboxHelper",
+      "sandbox": {
+        "pid": 82168,
+        "networkOutboundDenied": 1,
+        "networkInboundDenied": 1
+      }
+    },
+    {
+      "pid": 82167,
+      "startNs": "75615181893708",
+      "rssBytes": 9240576,
+      "physFootprintBytes": 4817400,
+      "command": "/System/Volumes/Preboot/Cryptexes/OS/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking",
+      "sandbox": {
+        "pid": 82167,
+        "networkOutboundDenied": 1,
+        "networkInboundDenied": 1
+      }
+    },
+    {
+      "pid": 82166,
+      "startNs": "75615166080500",
+      "rssBytes": 11501568,
+      "physFootprintBytes": 5472832,
+      "command": "/System/Library/Frameworks/AudioToolbox.framework/XPCServices/com.apple.audio.SandboxHelper.xpc/Contents/MacOS/com.apple.audio.SandboxHelper",
+      "sandbox": {
+        "pid": 82166,
+        "networkOutboundDenied": 1,
+        "networkInboundDenied": 1
+      }
+    },
+    {
+      "pid": 82165,
+      "startNs": "75615162674458",
+      "rssBytes": 303349760,
+      "physFootprintBytes": 89605464,
+      "command": "/System/Volumes/Preboot/Cryptexes/OS/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+      "sandbox": {
+        "pid": 82165,
+        "networkOutboundDenied": 1,
+        "networkInboundDenied": 1
+      }
+    },
+    {
+      "pid": 82164,
+      "startNs": "75615150702083",
+      "rssBytes": 38617088,
+      "physFootprintBytes": 15516800,
+      "command": "/System/Volumes/Preboot/Cryptexes/OS/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+      "sandbox": {
+        "pid": 82164,
+        "networkOutboundDenied": 1,
+        "networkInboundDenied": 1
+      }
+    },
+    {
+      "pid": 82163,
+      "startNs": "75615120721541",
+      "rssBytes": 9502720,
+      "physFootprintBytes": 2441600,
+      "command": "/System/Library/PrivateFrameworks/CascadeSets.framework/Versions/A/XPCServices/SetStoreUpdateService.xpc/Contents/MacOS/SetStoreUpdateService",
+      "sandbox": {
+        "pid": 82163,
+        "networkOutboundDenied": 1,
+        "networkInboundDenied": 1
+      }
+    },
+    {
+      "pid": 82157,
+      "startNs": "75614166870041",
+      "rssBytes": 131137536,
+      "physFootprintBytes": 37504320,
+      "command": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-bpRzcN/installed/Fast File.app/Contents/MacOS/fast-file",
+      "sandbox": {
+        "pid": 82157,
+        "networkOutboundDenied": 1,
+        "networkInboundDenied": 1
+      }
+    }
+  ]
+}

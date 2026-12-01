@@ -1,0 +1,46 @@
+{
+  "runId": "f1bbd74d-c17f-41fa-a3c5-de0ca17e7db4",
+  "phase": "reading",
+  "caseId": "N22",
+  "fixtureSha256": "eb2ccf9267662ed125c6403dcfaf4f6d8e4c4144464d656cbac8071c679465f7",
+  "scope": "actual outline navigation, synthetic-link rejection and native resize; not OS-trusted fragment activation",
+  "trustedFragment": "pending-root-CUA",
+  "fullAcVerdict": "pending-all-required-subcases",
+  "outline": {
+    "target": "ff-md-heading-1efjlwm-1",
+    "expectedSource": 5820,
+    "offset": 0.5625,
+    "position": {
+      "preview": 11348,
+      "source": 5820
+    }
+  },
+  "syntheticLink": {
+    "channel": "embedded-WDIO HTMLElement.click; not OS-trusted",
+    "resourceId": "r0",
+    "before": {
+      "position": {
+        "preview": 0,
+        "source": 80
+      },
+      "targetOffset": 11348.5625,
+      "hash": ""
+    },
+    "after": {
+      "position": {
+        "preview": 0,
+        "source": 80
+      },
+      "targetOffset": 11348.5625,
+      "hash": ""
+    }
+  },
+  "resize": {
+    "anchorBefore": 0.5625,
+    "anchorAfter": 0.5625,
+    "position": {
+      "preview": 11348,
+      "source": 5820
+    }
+  }
+}

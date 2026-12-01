@@ -1,0 +1,72 @@
+{
+  "recordedAt": "2026-11-30T11:33:07.490Z",
+  "metric": "diagram-mermaid",
+  "rawSamples": 20,
+  "associatedSamples": 20,
+  "freshProcesses": 20,
+  "uniqueProcessEpochs": 20,
+  "strictUnmodifiedAssociateReproducedExactly": true,
+  "ambiguities": [],
+  "observerExclusions": [],
+  "sources": [
+    {
+      "path": "/private/tmp/fast-file-formats-measurements-20261130/diagram-mermaid-raw.json",
+      "sha256": "7dcf3fad38148f0d36d541d43a9e2e2fb8db399eb097eb33b6d9b47a7df0b459"
+    },
+    {
+      "path": "/private/tmp/fast-file-formats-measurements-20261130/diagram-mermaid-associated.json",
+      "sha256": "bccdb400a2320b8569d3758ad78cf69b1ce05721cbde6053b6b04da01154dc84"
+    },
+    {
+      "path": "/private/tmp/fast-file-formats-measurements-20261130/diagram-mermaid-processes.jsonl",
+      "sha256": "8fe0dbc7a4d952c770683d6cd05fdc70d7df07a9531f9b7dc91f18ed5e0e9364"
+    }
+  ],
+  "readinessEvidence": "RootCUAcoordinator: firstsample actualarchitecturaldiagramscreenshot normal; everysample completed after productdiagramreadystatus; freshprocess initializesengine.",
+  "recordedBeforeThisOperation": 0,
+  "plannedRecordInvocations": 1,
+  "summary": {
+    "metric": "diagram-mermaid",
+    "buildFingerprint": "97194db582dbae7d8b4a9d36c188f0bb227961aefbf965e1603137970d8ec5cc",
+    "buildMode": "release",
+    "count": 20,
+    "rawMs": [
+      919.530416,
+      878.386083,
+      932.573,
+      877.885333,
+      911.481333,
+      909.301375,
+      909.868792,
+      873.721416,
+      886.173917,
+      903.194417,
+      915.733916,
+      906.738958,
+      886.303084,
+      896.268583,
+      896.393792,
+      904.112291,
+      889.273709,
+      916.925084,
+      917.417083,
+      902.187541
+    ],
+    "p95Ms": 919.530416,
+    "maxMs": 932.573,
+    "budgetMs": 2000,
+    "budgetVerdict": "within-budget-conservative-upper-bound",
+    "observer": "root-CUA single-context external monotonic brackets",
+    "timingBound": "upper-bound-CUA-command-and-observation-roundtrips",
+    "temperature": "process-cold/OS-cache-not-reset",
+    "fixtureManifestSha256": "fa124b9a31736b1c41f3a9e0d1333ab8246042ae698186275df74fa4c81119b8",
+    "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9"
+  },
+  "record": {
+    "invocations": 1,
+    "completed": true,
+    "recordedRows": 20,
+    "output": "/private/tmp/fast-file-formats-measurements-20261130/timings.jsonl",
+    "at": "2026-11-30T11:34:19.815Z"
+  }
+}

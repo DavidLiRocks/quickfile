@@ -1,0 +1,11 @@
+{
+  "runId": "1e848213-5f2c-4b0a-a130-8881e6442a55",
+  "phase": "appearance",
+  "caseId": "N30",
+  "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+  "layer": "actual v5 native-test WKWebView; not69009release/performance",
+  "observations": [],
+  "scope": "Dedicated NSAppearance only; existing permissions/fixtures/license; no global OS theme, iframe access, production session or product mutation",
+  "failure": "Error: waitUntil condition failed with the following reason: Error: WK snapshot/viewport aspect mismatch; cannot assume crop coordinates",
+  "restoredSystemAppearance": true
+}

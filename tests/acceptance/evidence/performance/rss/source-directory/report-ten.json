@@ -1,0 +1,111 @@
+{
+  "phases": [
+    {
+      "buildFingerprint": "97194db582dbae7d8b4a9d36c188f0bb227961aefbf965e1603137970d8ec5cc",
+      "buildMode": "release",
+      "scenario": "mixed-20-with-10-diagrams",
+      "executionId": "7cd9e114-20b1-4ef9-8807-d2c9351d2787",
+      "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+      "fixtureManifestSha256": "fa124b9a31736b1c41f3a9e0d1333ab8246042ae698186275df74fa4c81119b8",
+      "rootPid": 17507,
+      "rootStartNs": "28318371332541",
+      "resourceCoalition": "11416",
+      "processEpoch": "17507:28318371332541",
+      "missingIdentity": [],
+      "phase": "round-1",
+      "samples": 290,
+      "stableSamples": 64,
+      "stableBytes": 1008418816,
+      "observedPeakBytes": 1016037376,
+      "budgetBytes": 314572800,
+      "budgetVerdict": "over-budget"
+    },
+    {
+      "buildFingerprint": "97194db582dbae7d8b4a9d36c188f0bb227961aefbf965e1603137970d8ec5cc",
+      "buildMode": "release",
+      "scenario": "mixed-20-with-10-diagrams",
+      "executionId": "7cd9e114-20b1-4ef9-8807-d2c9351d2787",
+      "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+      "fixtureManifestSha256": "fa124b9a31736b1c41f3a9e0d1333ab8246042ae698186275df74fa4c81119b8",
+      "rootPid": 17507,
+      "rootStartNs": "28318371332541",
+      "resourceCoalition": "11416",
+      "processEpoch": "17507:28318371332541",
+      "missingIdentity": [],
+      "phase": "round-2",
+      "samples": 314,
+      "stableSamples": 98,
+      "stableBytes": 1065697280,
+      "observedPeakBytes": 1067188224,
+      "budgetBytes": 314572800,
+      "budgetVerdict": "over-budget"
+    },
+    {
+      "buildFingerprint": "97194db582dbae7d8b4a9d36c188f0bb227961aefbf965e1603137970d8ec5cc",
+      "buildMode": "release",
+      "scenario": "mixed-20-with-10-diagrams",
+      "executionId": "7cd9e114-20b1-4ef9-8807-d2c9351d2787",
+      "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+      "fixtureManifestSha256": "fa124b9a31736b1c41f3a9e0d1333ab8246042ae698186275df74fa4c81119b8",
+      "rootPid": 17507,
+      "rootStartNs": "28318371332541",
+      "resourceCoalition": "11416",
+      "processEpoch": "17507:28318371332541",
+      "missingIdentity": [],
+      "phase": "round-3",
+      "samples": 372,
+      "stableSamples": 161,
+      "stableBytes": 1065828352,
+      "observedPeakBytes": 1076051968,
+      "budgetBytes": 314572800,
+      "budgetVerdict": "over-budget"
+    },
+    {
+      "buildFingerprint": "97194db582dbae7d8b4a9d36c188f0bb227961aefbf965e1603137970d8ec5cc",
+      "buildMode": "release",
+      "scenario": "mixed-20-with-10-diagrams",
+      "executionId": "7cd9e114-20b1-4ef9-8807-d2c9351d2787",
+      "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+      "fixtureManifestSha256": "fa124b9a31736b1c41f3a9e0d1333ab8246042ae698186275df74fa4c81119b8",
+      "rootPid": 17507,
+      "rootStartNs": "28318371332541",
+      "resourceCoalition": "11416",
+      "processEpoch": "17507:28318371332541",
+      "missingIdentity": [],
+      "phase": "reload",
+      "samples": 276,
+      "stableSamples": 62,
+      "stableBytes": 1092468736,
+      "observedPeakBytes": 1093500928,
+      "budgetBytes": 314572800,
+      "budgetVerdict": "over-budget"
+    }
+  ],
+  "loops": [
+    {
+      "buildFingerprint": "97194db582dbae7d8b4a9d36c188f0bb227961aefbf965e1603137970d8ec5cc",
+      "buildMode": "release",
+      "scenario": "mixed-20-with-10-diagrams",
+      "executionId": "7cd9e114-20b1-4ef9-8807-d2c9351d2787",
+      "environmentFingerprint": "99551921288d77fdd156a501da8681fa880e1e36972ce33aee9a65fd1f31ead9",
+      "fixtureManifestSha256": "fa124b9a31736b1c41f3a9e0d1333ab8246042ae698186275df74fa4c81119b8",
+      "rootPid": 17507,
+      "rootStartNs": "28318371332541",
+      "resourceCoalition": "11416",
+      "processEpoch": "17507:28318371332541",
+      "complete": true,
+      "sameAnchor": true,
+      "stableBytes": [
+        1008418816,
+        1065697280,
+        1065828352
+      ],
+      "deltaBytes": [
+        57278464,
+        131072
+      ],
+      "verdict": "review-required-no-spec-defined-automatic-leak-tolerance"
+    }
+  ],
+  "fullAcVerdict": "pending-process-ownership-renderer-counters-and-trend-review"
+}

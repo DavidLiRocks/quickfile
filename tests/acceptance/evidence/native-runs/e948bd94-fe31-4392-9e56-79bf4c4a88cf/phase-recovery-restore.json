@@ -1,0 +1,7 @@
+{
+  "runId": "e948bd94-fe31-4392-9e56-79bf4c4a88cf",
+  "phase": "recovery-restore",
+  "result": "phase-pass",
+  "cases": 1,
+  "fullAcVerdict": "pending-all-required-subcases"
+}

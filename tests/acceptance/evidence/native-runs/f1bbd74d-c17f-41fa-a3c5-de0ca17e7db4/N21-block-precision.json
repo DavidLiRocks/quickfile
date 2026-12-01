@@ -1,0 +1,132 @@
+[
+  {
+    "sample": {
+      "kind": "code",
+      "marker": "geometry_code_A_0",
+      "start": 96,
+      "lines": 82
+    },
+    "geometry": {
+      "blockHeight": 1739.546875,
+      "expectedPreview": 2593.6796875,
+      "expectedSource": 2740,
+      "lineHeight": 20,
+      "previewMax": 13798,
+      "sourceMax": 8691
+    },
+    "forward": {
+      "preview": 2593,
+      "source": 2740
+    },
+    "reverse": {
+      "preview": 2593,
+      "source": 2740
+    },
+    "forwardErrorPx": 0.6796875,
+    "reverseErrorPx": 0
+  },
+  {
+    "sample": {
+      "kind": "table",
+      "marker": "Geometry table",
+      "start": 221,
+      "lines": 32
+    },
+    "geometry": {
+      "blockHeight": 1036.109375,
+      "expectedPreview": 4733.6640625,
+      "expectedSource": 4740,
+      "lineHeight": 20,
+      "previewMax": 13798,
+      "sourceMax": 8691
+    },
+    "forward": {
+      "preview": 4733,
+      "source": 4740
+    },
+    "reverse": {
+      "preview": 4733,
+      "source": 4740
+    },
+    "forwardErrorPx": 0.6640625,
+    "reverseErrorPx": 0
+  },
+  {
+    "sample": {
+      "kind": "image",
+      "marker": "Geometry tall image",
+      "start": 254,
+      "lines": 1
+    },
+    "geometry": {
+      "blockHeight": 1605.890625,
+      "expectedPreview": 6066.6640625,
+      "expectedSource": 5090,
+      "lineHeight": 20,
+      "previewMax": 13798,
+      "sourceMax": 8691
+    },
+    "forward": {
+      "preview": 6066,
+      "source": 5090
+    },
+    "reverse": {
+      "preview": 6066,
+      "source": 5090
+    },
+    "forwardErrorPx": 0.6640625,
+    "reverseErrorPx": 0
+  },
+  {
+    "sample": {
+      "kind": "paragraph",
+      "marker": "GEOMETRY_LONG_PARAGRAPH",
+      "start": 256,
+      "lines": 1
+    },
+    "geometry": {
+      "blockHeight": 3761.625,
+      "expectedPreview": 8762.421875,
+      "expectedSource": 5130,
+      "lineHeight": 20,
+      "previewMax": 13798,
+      "sourceMax": 8691
+    },
+    "forward": {
+      "preview": 8762,
+      "source": 5130
+    },
+    "reverse": {
+      "preview": 8762,
+      "source": 5130
+    },
+    "forwardErrorPx": 0.421875,
+    "reverseErrorPx": 0
+  },
+  {
+    "sample": {
+      "kind": "code",
+      "marker": "geometry_code_B_0",
+      "start": 258,
+      "lines": 32
+    },
+    "geometry": {
+      "blockHeight": 667.328125,
+      "expectedPreview": 10990.8984375,
+      "expectedSource": 5480,
+      "lineHeight": 20,
+      "previewMax": 13798,
+      "sourceMax": 8691
+    },
+    "forward": {
+      "preview": 10990,
+      "source": 5480
+    },
+    "reverse": {
+      "preview": 10990,
+      "source": 5480
+    },
+    "forwardErrorPx": 0.8984375,
+    "reverseErrorPx": 0
+  }
+]

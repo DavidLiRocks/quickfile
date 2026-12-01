@@ -1,0 +1,22 @@
+{
+  "title": "N10 AC-16 AC-18 AC-20 AC-04 product HTML mounts opaque frame and real outline position survives format switching",
+  "ac": [
+    "AC-16",
+    "AC-18",
+    "AC-20",
+    "AC-04"
+  ],
+  "phase": "formats",
+  "runId": "317519a1-2985-4824-85b5-593e5bc61dae",
+  "layer": "product WKWebView native-test",
+  "result": "case-fail",
+  "fullAcVerdict": "pending-all-required-subcases",
+  "durationMs": 5983,
+  "actual": "waitUntil condition timed out after 5000ms",
+  "visibilityAtEnd": {
+    "focused": false,
+    "state": "hidden"
+  },
+  "executedAt": "2026-11-30T07:41:14.477Z",
+  "executableSha256": "eb815bf972eaf0a1e0171b0c9c6ebbd968c754e17fcecf94a02146e127447bf6"
+}

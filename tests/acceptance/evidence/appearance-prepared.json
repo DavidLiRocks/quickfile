@@ -1,0 +1,50 @@
+{
+  "recordedAt": "2026-12-01T01:20:34.607Z",
+  "status": "completed-by-root-and-reviewed; frozen",
+  "phase": "appearance",
+  "expectedIDs": [
+    30
+  ],
+  "app": "/private/tmp/fast-file-acceptance-v5-20261130/Fast File Acceptance.app/Contents/MacOS/fast-file",
+  "identifier": "dev.fast-file.acceptance",
+  "distinctFromProduction": "dev.fast-file.reader",
+  "expectedExecutableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03",
+  "manifest": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-acceptance-EBIDFe/manifest.json",
+  "results": "/private/tmp/fast-file-appearance-v5-20261201/retry-calibrated",
+  "port": 4457,
+  "command": "tests/acceptance/APPEARANCE-RUN.md",
+  "hashes": {
+    "tests/acceptance/appearance.native.spec.mjs": "97b23b0074394a0d7acc6f6a83ae8b1955707c4b64e559e48f24966691a09839",
+    "tests/acceptance/native-settings.mjs": "4551dd1043e460668ef4171693e5a43cf1363b86c5d2239f4c90f86f5cf41b68",
+    "tests/acceptance/native-evidence.mjs": "1294446e4cb0777fb9429c78bad474c7e6217f1097fb9b589fdf372d77578699",
+    "tests/acceptance/evidence-intake.mjs": "0e2c583815535806adfa3619d653685512792307804138563f71c8551d7e87ea",
+    "tests/acceptance/APPEARANCE-RUN.md": "fa72034d5fc45dfbad17d8b8eb757b4a60df9cc2cf86ada681afc5d937f124d2"
+  },
+  "syntaxChecked": true,
+  "productTestsByThisChat": 0,
+  "GUIOrBuildByThisChat": false,
+  "rootReportedToolVerification": {
+    "count": 30,
+    "groups": [
+      "harness",
+      "evidence-intake",
+      "performance-model"
+    ],
+    "executor": "root, not thischat",
+    "source": "Explicitcoordinator delegation; no repeatperformed"
+  },
+  "userSession": {
+    "restoreRequired": false,
+    "source": "tests/acceptance/evidence/cua/production-session-restored-20261201.json",
+    "readOrModifiedByThisChat": false
+  },
+  "previousAttempts": "tests/acceptance/evidence/appearance-attempts/review.json",
+  "observerRevision": "Uniqueexisting-shell-edgecalibration, geometryandfailedcomposite saved, no aspectwaiver/guessedoffset",
+  "revisedNativeExecution": {
+    "executor": "root",
+    "runId": "9b197835-465c-4d7c-a3da-ac8ba2800a71",
+    "result": "phase-pass",
+    "cases": 1,
+    "archive": "tests/acceptance/evidence/native-runs/9b197835-465c-4d7c-a3da-ac8ba2800a71/appearance-review.json"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "title": "N30 AC-34 native light/dark shell changes while PDF paper/ink and opaque HTML authored colors remain original",
+  "ac": [
+    "AC-34"
+  ],
+  "phase": "appearance",
+  "runId": "602b4f54-1557-4d5e-a336-49bfdb911a03",
+  "layer": "product WKWebView native-test",
+  "result": "case-fail",
+  "fullAcVerdict": "pending-all-required-subcases",
+  "durationMs": 15019,
+  "actual": "Real native light appearance did not reach WK media",
+  "visibilityAtEnd": {
+    "focused": false,
+    "state": "visible"
+  },
+  "executedAt": "2026-12-01T01:08:13.918Z",
+  "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03"
+}
