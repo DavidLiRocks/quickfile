@@ -3,7 +3,7 @@ import { defaultViewState, type Pane, type ViewState } from '../../domain/docume
 import { assertDocumentSize, LIMITS } from '../../domain/limits';
 import { readerError, ReaderFailure } from '../../domain/errors';
 import type { OutlineItem, OutlineTarget } from '../../domain/outline';
-import type { AuthorizedDocument, RenderContext, RendererAdapter } from '../contracts';
+import type { AuthorizedDocument, RenderContext, RendererAdapter, ResourceAuthority, SourceViewport, TextPreviewAdapter, TextPreviewInput } from '../contracts';
 import { BlockMap } from './block-map';
 import { LayoutAnchor } from './layout-anchor';
 import { MarkdownLayoutFailure } from './layout-budget';
@@ -12,14 +12,18 @@ import { ScrollCoordinator } from './scroll';
 import { isImageResourceCandidate, type MarkdownAdapterOptions, type MarkdownDiagramHandle } from './services';
 import { createMarkdownWorkerParser } from './worker-client';
 import './markdown.css';
+import { interaction } from '../../ui/layout';
 
 type MarkdownState = Extract<ViewState, { kind: 'markdown' }>;
 type Cleanup = () => void | Promise<void>;
 const navigationKeys = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
 
-export class MarkdownAdapter implements RendererAdapter {
+export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private context?: RenderContext;
-  private input?: AuthorizedDocument;
+  private input?: ResourceAuthority;
+  private sourceViewport?: SourceViewport;
+  private previewOnly = false;
+  private interactive = true;
   private parsed?: ParsedMarkdown;
   private parser?: ReturnType<typeof createMarkdownWorkerParser>;
   private readonly abort = new AbortController();
@@ -55,7 +59,8 @@ export class MarkdownAdapter implements RendererAdapter {
   private mountedNodes = 0;
   private readonly decodedNodes = new Map<string, number>();
   private splitDragging = false;
-  private navigationTarget?: { blockId: string; sourceY: number; epoch: number; diagramId?: string };
+  private effectiveSplitRatio = 0.5;
+  private navigationTarget?: { blockId: string; sourceLine: number; sourceY: number; epoch: number; diagramId?: string };
 
   constructor(private readonly options: MarkdownAdapterOptions = {}) {}
   async prepare(input: AuthorizedDocument, context: RenderContext): Promise<void> {
@@ -75,9 +80,31 @@ export class MarkdownAdapter implements RendererAdapter {
       if (chunk.byteLength !== length) throw new ReaderFailure(readerError('READ_CONTRACT', this.operationId()));
       bytes.set(new Uint8Array(chunk), offset); offset += length;
     }
+    await this.parse(bytes.buffer);
+  }
+  async prepareText(input: TextPreviewInput, context: RenderContext): Promise<void> {
+    if (this.disposed) throw abortError();
+    if (this.context) throw new Error('Markdown adapter is single-use');
+    this.previewOnly = true; this.interactive = false; this.sourceViewport = input.sourceViewport;
+    this.context = context; this.input = { documentId: input.snapshot.documentId, resourceScopeToken: input.resourceScopeToken };
+    if (input.snapshot.kind !== 'markdown' || input.snapshot.documentId !== context.documentId) throw new ReaderFailure(readerError('READ_CONTRACT', this.operationId()));
+    const cancel = () => { this.abort.abort(); void this.dispose(); };
+    context.signal.addEventListener('abort', cancel, { once: true });
+    this.cleanup.push(() => context.signal.removeEventListener('abort', cancel));
+    this.check();
+    const bytes = new TextEncoder().encode(input.snapshot.text);
+    assertDocumentSize('markdown', bytes.byteLength, this.operationId());
+    await this.parse(bytes.buffer);
+  }
+  setInteractive(enabled: boolean): void {
+    this.interactive = enabled;
+    // The source editor owns its position; only react to later user input/layout.
+    if (!enabled) this.navigationTarget = undefined;
+  }
+  private async parse(bytes: ArrayBuffer): Promise<void> {
     this.parser = (this.options.createParser ?? createMarkdownWorkerParser)();
     try {
-      const parsed = await this.parser.parse(bytes.buffer, { documentId: context.documentId, generation: context.generation }, this.abort.signal);
+      const parsed = await this.parser.parse(bytes, { documentId: this.context!.documentId, generation: this.context!.generation }, this.abort.signal);
       this.check(); this.parsed = parsed;
     } catch (cause) {
       this.check();
@@ -92,20 +119,28 @@ export class MarkdownAdapter implements RendererAdapter {
     const doc = container.ownerDocument;
     const element = <T extends keyof HTMLElementTagNameMap>(tag: T, className: string) => { const e = doc.createElement(tag); e.className = className; return e; };
     const root = this.root = element('div', 'ff-md');
-    const controls = element('div', 'ff-md-controls');
-    const titles = element('span', ''); titles.textContent = '源文 / 预览';
-    const label = element('label', ''); const toggle = this.syncInput = element('input', ''); toggle.type = 'checkbox'; toggle.checked = true;
-    label.append(toggle, doc.createTextNode('同步滚动')); controls.append(titles, label);
-    const body = this.body = element('div', 'ff-md-body');
-    const sourceWrap = element('section', 'ff-md-source-wrap'); sourceWrap.setAttribute('aria-label', '源文');
-    const source = this.source = element('div', 'ff-md-source'); source.tabIndex = 0; source.setAttribute('role', 'region'); source.setAttribute('aria-label', '只读 Markdown 源文');
-    const pre = this.sourceText = element('pre', ''); pre.textContent = this.parsed.text;
-    pre.setAttribute('aria-readonly', 'true'); source.append(pre);
-    const gutter = this.gutter = element('div', 'ff-md-gutter'); gutter.setAttribute('aria-hidden', 'true'); sourceWrap.append(source, gutter);
-    const divider = this.divider = element('div', 'ff-md-divider'); divider.tabIndex = 0; divider.setAttribute('role', 'separator'); divider.setAttribute('aria-orientation', 'vertical'); divider.setAttribute('aria-label', '调整源文与预览宽度');
-    const preview = this.preview = element('section', 'ff-md-preview'); preview.tabIndex = 0; preview.setAttribute('aria-label', 'Markdown 预览');
-    const content = this.content = element('div', 'ff-md-preview-content'); preview.append(content);
-    body.append(sourceWrap, divider, preview); root.append(controls, body); container.append(root);
+    let pre: HTMLPreElement | undefined;
+    let content: HTMLElement;
+    if (this.previewOnly) {
+      root.classList.add('ff-md-preview-only');
+      const preview = this.preview = element('section', 'ff-md-preview'); preview.tabIndex = 0; preview.setAttribute('aria-label', 'Markdown 预览');
+      content = this.content = element('div', 'ff-md-preview-content'); preview.append(content); root.append(preview); container.append(root);
+    } else {
+      const controls = element('div', 'ff-md-controls');
+      const titles = element('span', ''); titles.textContent = '对照 · 只读';
+      const label = element('label', ''); const toggle = this.syncInput = element('input', ''); toggle.type = 'checkbox'; toggle.checked = true;
+      label.append(toggle, doc.createTextNode('同步滚动')); controls.append(titles, label);
+      const body = this.body = element('div', 'ff-md-body');
+      const sourceWrap = element('section', 'ff-md-source-wrap'); sourceWrap.setAttribute('aria-label', '源文');
+      const source = this.source = element('div', 'ff-md-source'); source.tabIndex = 0; source.setAttribute('role', 'region'); source.setAttribute('aria-label', '只读 Markdown 源文');
+      pre = this.sourceText = element('pre', ''); pre.textContent = this.parsed.text;
+      pre.setAttribute('aria-readonly', 'true'); source.append(pre);
+      const gutter = this.gutter = element('div', 'ff-md-gutter'); gutter.setAttribute('aria-hidden', 'true'); sourceWrap.append(source, gutter);
+      const divider = this.divider = element('div', 'ff-md-divider'); divider.tabIndex = 0; divider.setAttribute('role', 'separator'); divider.setAttribute('aria-orientation', 'vertical'); divider.setAttribute('aria-label', '调整源文与预览宽度');
+      const preview = this.preview = element('section', 'ff-md-preview'); preview.tabIndex = 0; preview.setAttribute('aria-label', 'Markdown 预览');
+      content = this.content = element('div', 'ff-md-preview-content'); preview.append(content);
+      body.append(sourceWrap, divider, preview); root.append(controls, body); container.append(root);
+    }
     // Every chunk is already URL-free; DOMPurify is a separate allowlist boundary.
     let batch = 0;
     for (const html of this.parsed.chunks) {
@@ -138,9 +173,8 @@ export class MarkdownAdapter implements RendererAdapter {
     }
     for (const node of content.querySelectorAll<HTMLElement>('[data-ff-node]')) this.nodes.set(node.dataset.ffNode!, node);
     for (const h of this.parsed.headings) { const node = this.nodes.get(h.id); if (node) node.id = h.id; }
-    this.lineHeight = Number.parseFloat(getComputedStyle(pre).lineHeight) || 20;
-    pre.style.height = `${this.parsed.lineStarts.length * this.lineHeight}px`;
-    this.installEvents(); this.applySplit(this.state.splitRatio);
+    if (pre) { this.lineHeight = Number.parseFloat(getComputedStyle(pre).lineHeight) || 20; pre.style.height = `${this.parsed.lineStarts.length * this.lineHeight}px`; }
+    this.installEvents(); this.applySplit(this.state.splitRatio, false);
     this.measure(); this.updateState(false); this.check(); this.renderGutter();
     this.observe(); this.startResources(); this.check(); this.startDiagrams();
     const empty = !this.parsed.text.trim();
@@ -149,35 +183,35 @@ export class MarkdownAdapter implements RendererAdapter {
   }
 
   async restore(state: ViewState): Promise<void> {
-    this.check(); if (state.kind !== 'markdown' || !this.source || !this.preview) return;
+    this.check(); if (state.kind !== 'markdown' || !this.preview) return;
     this.navigationTarget = undefined;
     this.scroll.navigation(); this.scroll.driver = state.driver === 'preview' ? 'preview' : 'source'; this.scroll.setEnabled(state.syncEnabled);
-    this.syncInput!.checked = this.scroll.enabled;
+    if (this.syncInput) this.syncInput.checked = this.scroll.enabled;
     this.state = { ...state, splitRatio: clamp(state.splitRatio, 0, 1) };
-    this.applySplit(this.state.splitRatio); this.measure();
-    const sourceY = clamp(state.sourceLine + clamp(state.sourceLineRatio, 0, 1), 0, this.parsed!.lineStarts.length) * this.lineHeight;
+    this.applySplit(this.state.splitRatio, false); this.measure();
+    const sourceY = this.lineY(clamp(state.sourceLine + clamp(state.sourceLineRatio, 0, 1), 0, this.parsed!.lineStarts.length));
     this.write('source', sourceY); this.write('preview', this.map.resolve(state.preview, state.preview.id ? sourceY : undefined));
-    this.source.scrollLeft = Math.max(0, state.sourceX); this.preview.scrollLeft = Math.max(0, state.previewX);
+    if (this.source) this.source.scrollLeft = Math.max(0, state.sourceX); this.preview.scrollLeft = Math.max(0, state.previewX);
     if (this.scroll.enabled) this.synchronize();
     this.updateState(false); this.renderGutter();
   }
-  capture(): ViewState { if (!this.disposed && this.source) { this.reconcileLayout(); this.updateState(false); } return { ...this.state, preview: { ...this.state.preview } }; }
+  capture(): ViewState { if (!this.disposed && this.preview) { this.reconcileLayout(); this.updateState(false); } return { ...this.state, preview: { ...this.state.preview } }; }
   getOutline(): readonly OutlineItem[] { return this.parsed?.outline ?? []; }
   getCurrentHeadingId(): string | null { return this.currentHeading; }
   setSyncEnabled(enabled: boolean): void {
-    if (!this.alive() || !this.source) return;
+    if (!this.alive() || !this.preview) return;
     this.reconcileLayout();
     this.scroll.setEnabled(enabled); this.syncInput!.checked = enabled;
     if (enabled) this.synchronize(); this.updateState(true);
   }
   async navigate(target: OutlineTarget): Promise<void> {
-    this.check(); if (target.kind !== 'markdown' || !this.source || !this.preview) return;
+    this.check(); if (target.kind !== 'markdown' || !this.preview || !this.interactive) return;
     this.scroll.navigation(); const epoch = this.scroll.intentEpoch;
-    const sourceY = clamp(target.sourceLine, 0, this.parsed!.lineStarts.length - 1) * this.lineHeight;
+    const sourceY = this.lineY(clamp(target.sourceLine, 0, this.parsed!.lineStarts.length - 1));
     const nextHeading = this.parsed!.headings.find(h => h.sourceLine > target.sourceLine)?.sourceLine ?? Infinity;
     const diagramId = this.parsed!.diagrams.find(d => d.id === target.blockId
       || d.sourceLine >= target.sourceLine && d.sourceLine < nextHeading)?.id;
-    this.navigationTarget = { blockId: target.blockId, sourceY, epoch, diagramId };
+    this.navigationTarget = { blockId: target.blockId, sourceLine: target.sourceLine, sourceY, epoch, diagramId };
     if (diagramId) this.diagramHandles.get(diagramId)?.prioritize?.();
     this.measure(); this.applyNavigation();
     this.updateState(true); this.renderGutter();
@@ -201,13 +235,17 @@ export class MarkdownAdapter implements RendererAdapter {
     this.root?.remove(); this.nodes.clear(); this.links.clear(); this.diagramHandles.clear();
     this.parsed = undefined; this.input = undefined; this.context = undefined;
     this.root = undefined; this.body = undefined; this.source = undefined; this.preview = undefined; this.content = undefined;
-    this.sourceText = undefined; this.gutter = undefined; this.syncInput = undefined; this.divider = undefined;
+    this.sourceViewport = undefined; this.sourceText = undefined; this.gutter = undefined; this.syncInput = undefined; this.divider = undefined;
     this.map = new BlockMap([], this.lineHeight, 0, 0); this.headingPositions = []; this.decodedNodes.clear();
     this.mountedNodes = 0; this.needMeasure = false; this.needSync = false; this.splitDragging = false;
     this.layoutSize = ''; this.publishedState = '';
     // Keep the small last ViewState for synchronous capture() after disposal.
     return this.disposal;
   }
+  private sourceGeometry(): { scrollTop: number; scrollLeft: number; scrollHeight: number; clientHeight: number } {
+    return this.sourceViewport?.geometry() ?? this.source ?? { scrollTop: this.state.sourceLine * this.lineHeight, scrollLeft: this.state.sourceX, scrollHeight: (this.parsed?.lineStarts.length ?? 1) * this.lineHeight, clientHeight: this.preview?.clientHeight ?? 0 };
+  }
+  private lineY(line: number): number { return this.sourceViewport?.lineToY(line) ?? line * this.lineHeight; }
   private operationId(): string { return `markdown:${this.context?.generation ?? 0}`; }
   private alive(): boolean { return !this.disposed && !this.abort.signal.aborted && !!this.context && !this.context.signal.aborted && this.context.documentId === this.input?.documentId; }
   private check(): void { if (!this.alive()) throw abortError(); }
@@ -226,10 +264,10 @@ export class MarkdownAdapter implements RendererAdapter {
   }
   private installEvents(): void {
     for (const pane of ['source', 'preview'] as const) {
-      const node = this[pane]!;
+      const node = this[pane]; if (!node) continue;
       // Settle any previous reflow before the new input's default scroll action.
       // This makes new intent win without interpreting a browser-clamped old top.
-      const intent = () => { this.navigationTarget = undefined; this.reconcileLayout(); this.scroll.intent(pane); };
+      const intent = () => { if (!this.interactive) return; this.navigationTarget = undefined; this.reconcileLayout(); this.scroll.intent(pane); };
       this.listen(node, 'wheel', intent, { passive: true }); this.listen(node, 'touchstart', intent, { passive: true });
       this.listen(node, 'pointerdown', intent, { passive: true });
       this.listen(node, 'keydown', event => { const e = event as KeyboardEvent; if (navigationKeys.has(e.key) && !e.altKey && !e.metaKey && !e.ctrlKey) intent(); });
@@ -244,7 +282,14 @@ export class MarkdownAdapter implements RendererAdapter {
         this.schedule();
       }, { passive: true });
     }
-    this.listen(this.syncInput!, 'change', () => this.setSyncEnabled(this.syncInput!.checked));
+    if (this.sourceViewport) this.cleanup.push(this.sourceViewport.subscribe(event => {
+      if (!this.alive() || !this.interactive) return;
+      if (event === 'intent') { this.navigationTarget = undefined; this.reconcileLayout(); this.scroll.intent('source'); }
+      else if (event === 'layout') this.needMeasure = true;
+      else if (this.scroll.onScroll('source', this.sourceGeometry().scrollTop)) this.needSync = true;
+      this.schedule();
+    }));
+    if (this.syncInput) this.listen(this.syncInput, 'change', () => this.setSyncEnabled(this.syncInput!.checked));
     this.listen(this.content!, 'click', event => {
       const link = (event.target as Element).closest<HTMLElement>('a[data-ff-resource]'); if (!link) return;
       event.preventDefault(); const id = link.dataset.ffResource!;
@@ -256,32 +301,54 @@ export class MarkdownAdapter implements RendererAdapter {
       } else { const command = this.links.get(id); if (command) void Promise.resolve().then(() => this.options.resources?.activate(command, this.abort.signal)).catch(() => { if (this.alive()) this.diagnostic('LINK_FAILED', 'resource'); }); }
     });
     this.listen(this.content!, 'keydown', event => { const e = event as KeyboardEvent; if ((e.key === 'Enter' || e.key === ' ') && (e.target as Element).matches('a[data-ff-resource]')) { e.preventDefault(); (e.target as HTMLElement).click(); } });
-    const divider = this.divider!;
+    const divider = this.divider; if (!divider) return;
+    let cancelDrag: (() => void) | undefined;
+    this.cleanup.push(() => cancelDrag?.());
     this.listen(divider, 'pointerdown', event => {
       const e = event as PointerEvent; if (e.button !== 0) return;
-      e.preventDefault(); divider.setPointerCapture(e.pointerId); this.splitDragging = true;
+      e.preventDefault(); cancelDrag?.();
+      const original = this.state.splitRatio, id = e.pointerId;
+      let pending = original, frame = 0;
+      divider.setPointerCapture(id); this.splitDragging = true; interaction(true);
+      const shield = document.createElement('div'); shield.className = 'resize-shield'; document.body.append(shield);
+      const apply = () => { frame = 0; this.applySplit(pending); this.invalidateLayout(); };
+      const move = (event: PointerEvent) => {
+        if (event.pointerId !== id) return;
+        const rect = this.body!.getBoundingClientRect(); pending = (event.clientX - rect.left - 0.5) / Math.max(1, rect.width - 1);
+        if (!frame) frame = requestAnimationFrame(apply);
+      };
+      const finish = (cancel: boolean) => {
+        if (frame) cancelAnimationFrame(frame);
+        window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', abort, true);
+        window.removeEventListener('keydown', escape, true); divider.removeEventListener('lostpointercapture', abort);
+        cancelDrag = undefined; this.splitDragging = false;
+        if (divider.hasPointerCapture(id)) divider.releasePointerCapture(id);
+        shield.remove(); interaction(false);
+        if (cancel) { this.state = { ...this.state, splitRatio: original }; this.applySplit(original, false); }
+        else this.applySplit(pending);
+        this.invalidateLayout(); this.updateState(true);
+      };
+      const up = (event: PointerEvent) => { if (event.pointerId === id) { move(event); finish(false); } };
+      const abort = (event?: Event) => { if (!(event instanceof PointerEvent) || event.pointerId === id) finish(true); };
+      const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); finish(true); } };
+      cancelDrag = abort; window.addEventListener('pointermove', move, true); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', abort, true);
+      window.addEventListener('keydown', escape, true); divider.addEventListener('lostpointercapture', abort);
     });
-    this.listen(divider, 'pointermove', event => {
-      if (!this.splitDragging) return;
-      const e = event as PointerEvent; const rect = this.body!.getBoundingClientRect();
-      this.applySplit((e.clientX - rect.left - 4) / Math.max(1, rect.width - 8)); this.invalidateLayout();
-    });
-    const end = () => { if (this.splitDragging) { this.splitDragging = false; this.updateState(true); } };
-    this.listen(divider, 'pointerup', end); this.listen(divider, 'pointercancel', end); this.listen(divider, 'lostpointercapture', end);
+    this.listen(divider, 'dblclick', () => { this.applySplit(0.5); this.invalidateLayout(); this.updateState(true); });
     this.listen(divider, 'keydown', event => {
-      const e = event as KeyboardEvent;
-      const ratio = e.key === 'Home' ? 0 : e.key === 'End' ? 1 : e.key === 'ArrowLeft' ? this.state.splitRatio - 0.02 : e.key === 'ArrowRight' ? this.state.splitRatio + 0.02 : null;
+      const e = event as KeyboardEvent; if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const ratio = e.key === 'Home' ? 0 : e.key === 'End' ? 1 : e.key === 'ArrowLeft' ? this.effectiveSplitRatio - 0.02 : e.key === 'ArrowRight' ? this.effectiveSplitRatio + 0.02 : null;
       if (ratio === null) return; e.preventDefault(); this.applySplit(ratio); this.invalidateLayout(); this.updateState(true);
     });
   }
   private observe(): void {
-    const observer = new ResizeObserver(() => this.invalidateLayout());
+    const observer = new ResizeObserver(() => { this.applySplit(this.state.splitRatio, false); this.invalidateLayout(); });
     observer.observe(this.root!); observer.observe(this.content!);
     for (const node of this.nodes.values()) observer.observe(node);
     this.cleanup.push(() => observer.disconnect());
     this.listen(this.content!, 'load', () => this.invalidateLayout(), { capture: true });
     this.listen(this.content!, 'error', () => this.invalidateLayout(), { capture: true });
-    this.listen(window, 'resize', () => { this.applySplit(this.state.splitRatio); this.invalidateLayout(); });
+    this.listen(window, 'resize', () => { this.applySplit(this.state.splitRatio, false); this.invalidateLayout(); });
     if (document.fonts) { this.listen(document.fonts, 'loadingdone', () => this.invalidateLayout()); void document.fonts.ready.then(() => { if (this.alive()) this.invalidateLayout(); }); }
   }
   private schedule(): void {
@@ -294,29 +361,36 @@ export class MarkdownAdapter implements RendererAdapter {
     });
   }
   private sizeSignature(): string {
-    return `${this.content!.scrollHeight}:${this.content!.clientWidth}:${this.source!.scrollHeight}:${this.source!.clientHeight}:${this.preview!.scrollHeight}:${this.preview!.clientHeight}:${this.preview!.clientWidth}`;
+    return `${this.content!.scrollHeight}:${this.content!.clientWidth}:${this.sourceGeometry().scrollHeight}:${this.sourceGeometry().clientHeight}:${this.preview!.scrollHeight}:${this.preview!.clientHeight}:${this.preview!.clientWidth}`;
   }
-  private rememberPosition(): void { this.layoutAnchor.remember(this.map, this.source!.scrollTop, this.preview!.scrollTop); }
+  private rememberPosition(): void { this.layoutAnchor.remember(this.map, this.sourceGeometry().scrollTop, this.preview!.scrollTop); }
   private reconcileLayout(): void {
-    if (!this.source || (!this.needMeasure && this.layoutSize === this.sizeSignature())) return;
+    if (!this.preview || (!this.needMeasure && this.layoutSize === this.sizeSignature())) return;
     this.measure();
     if (this.applyNavigation()) { this.needSync = false; this.rememberPosition(); return; }
     // Resolve the cached logical reading position; current DOM coordinates may
     // already have been clamped to the new, shorter document's scroll range.
     const saved = this.layoutAnchor.resolve(this.map);
-    if (saved) { this.write('source', saved.sourceY); this.write('preview', saved.previewY); }
+    // CodeMirror preserves its logical reading anchor while its virtual geometry
+    // settles. Never replace that authoritative source position with old pixels.
+    if (saved && this.previewOnly) {
+      if (this.scroll.driver === 'preview') this.write('preview', saved.previewY);
+    } else if (saved) { this.write('source', saved.sourceY); this.write('preview', saved.previewY); }
     if (this.scroll.enabled) this.synchronize();
     this.needSync = false; this.rememberPosition();
   }
-  private applySplit(ratio: number): void {
-    if (!this.body) return;
-    const available = Math.max(520, this.body.clientWidth - 8);
-    const min = 260 / available; ratio = clamp(ratio, min, 1 - min);
-    this.state = { ...this.state, splitRatio: ratio };
-    this.body.style.gridTemplateColumns = `minmax(260px,${ratio}fr) 8px minmax(260px,${1 - ratio}fr)`;
+  private applySplit(ratio: number, remember = true): void {
+    if (!this.body || this.previewOnly) return;
+    const available = Math.max(520, this.body.getBoundingClientRect().width - 1);
+    const min = 260 / available, effective = clamp(ratio, min, 1 - min);
+    this.effectiveSplitRatio = effective;
+    if (remember) this.state = { ...this.state, splitRatio: effective };
+    // A fractional fr track exactly at its minimum can leave unused space in
+    // WebKit. Measure the first track in CSS pixels; the last track fills the rest.
+    this.body.style.gridTemplateColumns = `minmax(260px,${effective * available}px) 1px minmax(260px,1fr)`;
     this.divider!.setAttribute('aria-valuemin', String(Math.round(min * 100)));
     this.divider!.setAttribute('aria-valuemax', String(Math.round((1 - min) * 100)));
-    this.divider!.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+    this.divider!.setAttribute('aria-valuenow', String(Math.round(effective * 100)));
   }
   private top(node: HTMLElement): number { return node.getBoundingClientRect().top - this.content!.getBoundingClientRect().top; }
   private measure(): void {
@@ -332,18 +406,25 @@ export class MarkdownAdapter implements RendererAdapter {
         const top = Math.max(bottom, start); const height = Math.max(0, end - top); bottom = top + height;
         blocks.push({ ...b, previewTop: top, previewHeight: height, measurementRevision: (this.map.blocks[0]?.measurementRevision ?? 0) + 1 });
       }
-      this.map = new BlockMap(blocks, this.lineHeight, this.parsed.lineStarts.length * this.lineHeight, this.content.scrollHeight);
-      this.headingPositions = this.parsed.headings.map(h => ({ id: h.id, source: h.sourceLine * this.lineHeight, preview: edges.get(h.id)?.top ?? this.map.sourceToPreview(h.sourceLine * this.lineHeight) }));
+      this.map = new BlockMap(blocks, this.lineHeight, this.sourceViewport?.geometry().scrollHeight ?? this.parsed.lineStarts.length * this.lineHeight, this.content.scrollHeight, this.sourceViewport ? line => this.lineY(line) : undefined);
+      this.headingPositions = this.parsed.headings.map(h => ({ id: h.id, source: this.lineY(h.sourceLine), preview: edges.get(h.id)?.top ?? this.map.sourceToPreview(this.lineY(h.sourceLine)) }));
       this.layoutSize = this.sizeSignature(); this.needMeasure = false;
     } finally { this.measuring = false; }
   }
   private write(pane: Pane, y: number): void {
-    const node = this[pane]!; const top = clamp(y, 0, Math.max(0, node.scrollHeight - node.clientHeight));
+    if (pane === 'source' && this.previewOnly) {
+      if (!this.interactive || !this.sourceViewport) return;
+      const geometry = this.sourceGeometry(), top = clamp(y, 0, Math.max(0, geometry.scrollHeight - geometry.clientHeight));
+      this.scroll.write(pane, top); this.sourceViewport.scrollTo(top); return;
+    }
+    const node = this[pane]; if (!node) return;
+    const top = clamp(y, 0, Math.max(0, node.scrollHeight - node.clientHeight));
     this.scroll.write(pane, top); node.scrollTop = top;
   }
   private synchronize(): void {
+    if (this.previewOnly && (!this.interactive || !this.sourceViewport)) return;
     if (this.applyNavigation()) return;
-    if (this.scroll.driver === 'source') this.write('preview', this.map.sourceToPreview(this.source!.scrollTop));
+    if (this.scroll.driver === 'source') this.write('preview', this.map.sourceToPreview(this.sourceGeometry().scrollTop));
     else this.write('source', this.map.previewToSource(this.preview!.scrollTop));
   }
   private applyNavigation(): boolean {
@@ -353,22 +434,23 @@ export class MarkdownAdapter implements RendererAdapter {
     // A source pane can clamp hundreds of lines before the requested EOF heading.
     // Keep the logical target for both panes; never infer its preview coordinate
     // from that clamped source position after async layout changes.
-    this.write('source', target.sourceY);
-    this.write('preview', node ? this.top(node) : this.map.sourceToPreview(target.sourceY));
+    const sourceY = this.previewOnly ? this.lineY(target.sourceLine) : target.sourceY;
+    this.write('source', sourceY);
+    this.write('preview', node ? this.top(node) : this.map.sourceToPreview(sourceY));
     return true;
   }
   private readState(): MarkdownState {
-    const sourceY = this.source!.scrollTop / this.lineHeight;
-    return { kind: 'markdown', sourceLine: Math.floor(sourceY), sourceLineRatio: sourceY - Math.floor(sourceY), sourceX: this.source!.scrollLeft,
+    const sourceY = this.sourceViewport ? this.sourceViewport.yToLine(this.sourceGeometry().scrollTop) : this.sourceGeometry().scrollTop / this.lineHeight;
+    return { ...this.state, kind: 'markdown', sourceLine: Math.floor(sourceY), sourceLineRatio: sourceY - Math.floor(sourceY), sourceX: this.sourceGeometry().scrollLeft,
       preview: this.map.anchor(this.preview!.scrollTop), previewX: this.preview!.scrollLeft,
       driver: this.scroll.driver, syncEnabled: this.scroll.enabled, splitRatio: this.state.splitRatio };
   }
   private updateState(publish: boolean): void {
-    if (!this.source || !this.alive()) return;
+    if (!this.preview || !this.alive()) return;
     this.reconcileLayout();
     const next = this.readState(); this.state = next;
     this.rememberPosition();
-    const pane = this.scroll.driver; const y = this[pane]!.scrollTop + 1;
+    const pane = this.scroll.driver; const y = (pane === 'source' ? this.sourceGeometry().scrollTop : this.preview!.scrollTop) + 1;
     let lo = 0; let hi = this.headingPositions.length;
     while (lo < hi) { const mid = (lo + hi) >>> 1; if (this.headingPositions[mid]![pane] <= y) lo = mid + 1; else hi = mid; }
     const current = this.headingPositions[lo - 1]?.id ?? null;

@@ -1,0 +1,87 @@
+import { EditorState } from '@codemirror/state';
+import { EditorView, lineNumbers } from '@codemirror/view';
+import { defaultViewState, type ViewState } from '../domain/document';
+import { readerError, ReaderFailure } from '../domain/errors';
+import type { OutlineItem, OutlineTarget } from '../domain/outline';
+import { languageExtensions } from '../editor/languages';
+import { FormatterClient } from '../formatters/client';
+import { assertFormatSize, sameStamp } from '../formatters/contracts';
+import type { RenderContext, TextPreviewAdapter, TextPreviewInput } from './contracts';
+
+/** CM renders only its viewport; the preview has its own immutable, read-only state. */
+export function createTextLinePreview(): TextPreviewAdapter {
+  let input: TextPreviewInput | undefined, context: RenderContext | undefined, state: EditorState | undefined, view: EditorView | undefined;
+  let saved: ViewState = defaultViewState('text'), disposed = false, interactive = false, raw = true, driver: 'source' | 'preview' = 'source';
+  let syncing = false, detach: (() => void) | undefined;
+  const formatter = new FormatterClient(), cleanup: (() => void)[] = [];
+  const check = () => { if (disposed) throw new DOMException('Cancelled', 'AbortError'); context!.signal.throwIfAborted(); };
+  const lineY = (line: number) => {
+    const n = Math.max(0, Math.min(view!.state.doc.lines - 1, Math.floor(line))), block = view!.lineBlockAt(view!.state.doc.line(n + 1).from);
+    return view!.documentPadding.top + block.top + (line - n) * block.height;
+  };
+  const lineAt = (y: number) => {
+    const top = Math.max(0, y - view!.documentPadding.top), block = view!.lineBlockAtHeight(top);
+    return view!.state.doc.lineAt(block.from).number - 1 + Math.max(0, Math.min(1, (top - block.top) / Math.max(1, block.height)));
+  };
+  const synchronize = () => {
+    if (!interactive || !raw || !view || !input?.sourceViewport || !('syncEnabled' in saved) || !saved.syncEnabled || syncing) return;
+    syncing = true;
+    try {
+      const source = input.sourceViewport;
+      if (driver === 'source') view.scrollDOM.scrollTop = lineY(source.yToLine(source.geometry().scrollTop));
+      else source.scrollTo(source.lineToY(lineAt(view.scrollDOM.scrollTop)));
+    } finally { syncing = false; }
+  };
+  const adapter: TextPreviewAdapter = {
+    async prepareText(next, run) {
+      if (input) throw new Error('TEXT_PREVIEW_SINGLE_USE');
+      if (!['code', 'text'].includes(next.snapshot.kind) || next.snapshot.documentId !== run.documentId) throw new ReaderFailure(readerError('READ_CONTRACT', next.stamp.requestId));
+      input = next; context = run; saved = defaultViewState(next.snapshot.kind); check(); assertFormatSize(next.snapshot.text);
+      const abort = () => { formatter.dispose(); }; run.signal.addEventListener('abort', abort, { once: true }); cleanup.push(() => run.signal.removeEventListener('abort', abort));
+      let text = next.snapshot.text;
+      if (next.snapshot.kind === 'code' && next.snapshot.language && next.formatting !== false) {
+        const reply = await formatter.format({ stamp: next.stamp, language: next.snapshot.language, text }, run.signal); check();
+        if (!sameStamp(reply.stamp, next.stamp)) throw new ReaderFailure(readerError('CANCELLED', next.stamp.requestId));
+        if (reply.ok) text = reply.text;
+        else run.publish({ type: 'diagnostic', error: readerError(`FORMAT_${reply.code}`, next.stamp.requestId, { retryable: reply.code === 'ENGINE' || reply.code === 'TIMEOUT' }) });
+      }
+      raw = text === next.snapshot.text;
+      const extensions = await languageExtensions(next.snapshot.kind === 'code' && next.snapshot.language ? next.snapshot.language : 'text'); check();
+      state = EditorState.create({ doc: text, extensions: [extensions, lineNumbers(), EditorState.readOnly.of(true), EditorView.editable.of(false),
+        EditorView.contentAttributes.of({ 'aria-label': next.snapshot.kind === 'code' ? '只读代码预览' : '只读文本预览', 'aria-readonly': 'true' }),
+        ...(next.wrap ?? next.snapshot.kind === 'text' ? [EditorView.lineWrapping] : []),
+        EditorView.theme({ '&': { height: '100%', minHeight: '0' }, '.cm-scroller': { overflow: 'auto', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '13px', lineHeight: '1.6', overscrollBehavior: 'contain' }, '.cm-content': { padding: '16px 0' }, '.cm-gutters': { background: 'transparent', border: 'none' } }),
+      ] });
+    },
+    async mount(container) {
+      check(); if (!state || view) throw new Error('TEXT_PREVIEW_MOUNT_ORDER');
+      view = new EditorView({ state, parent: container });
+      const intent = () => { if (interactive) driver = 'preview'; };
+      for (const type of ['wheel', 'touchstart', 'pointerdown']) { view.scrollDOM.addEventListener(type, intent, { passive: true }); cleanup.push(() => view?.scrollDOM.removeEventListener(type, intent)); }
+      const key = (event: KeyboardEvent) => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey) intent(); };
+      view.dom.addEventListener('keydown', key); cleanup.push(() => view?.dom.removeEventListener('keydown', key));
+      const scroll = () => { synchronize(); if (interactive) context!.publish({ type: 'view', viewState: adapter.capture() }); };
+      view.scrollDOM.addEventListener('scroll', scroll, { passive: true }); cleanup.push(() => view?.scrollDOM.removeEventListener('scroll', scroll));
+      if (input?.sourceViewport) detach = input.sourceViewport.subscribe(event => { if (!interactive) return; if (event === 'intent') driver = 'source'; else synchronize(); });
+    },
+    async restore(next) {
+      check(); if (next.kind !== input!.snapshot.kind || !('preview' in next)) return;
+      saved = next; driver = next.driver;
+      const anchor = next.preview, line = anchor.id?.startsWith('line:') ? Number(anchor.id.slice(5)) + anchor.ratio : null;
+      view!.scrollDOM.scrollTop = line !== null && Number.isFinite(line) ? lineY(line) : anchor.fallbackRatio * Math.max(0, view!.scrollDOM.scrollHeight - view!.scrollDOM.clientHeight);
+      view!.scrollDOM.scrollLeft = next.previewX;
+    },
+    capture() {
+      if (!view || !('preview' in saved)) return saved;
+      const line = lineAt(view.scrollDOM.scrollTop), source = input?.sourceViewport, sourceLine = source?.yToLine(source.geometry().scrollTop);
+      saved = { ...saved, ...(sourceLine === undefined ? {} : { sourceLine: Math.floor(sourceLine), sourceLineRatio: sourceLine % 1, sourceX: source!.geometry().scrollLeft }),
+        preview: { id: `line:${Math.floor(line)}`, ratio: line % 1, fallbackRatio: view.scrollDOM.scrollTop / Math.max(1, view.scrollDOM.scrollHeight - view.scrollDOM.clientHeight) }, previewX: view.scrollDOM.scrollLeft, driver };
+      return saved;
+    },
+    getOutline(): readonly OutlineItem[] { return []; },
+    async navigate(_target: OutlineTarget) { check(); },
+    setInteractive(enabled) { interactive = enabled; },
+    async dispose() { if (disposed) return; disposed = true; interactive = false; detach?.(); for (const release of cleanup.splice(0)) release(); formatter.dispose(); view?.destroy(); view = undefined; state = undefined; },
+  };
+  return adapter;
+}

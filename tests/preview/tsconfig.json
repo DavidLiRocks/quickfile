@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.json",
+  "include": [
+    "../../src/app/text-preview-host.ts", "../../src/app/text-product-renderers.ts",
+    "../../src/renderers/contracts.ts", "../../src/renderers/markdown/**/*.ts", "../../src/renderers/html/**/*.ts",
+    "../../src/renderers/text-preview.ts", "../../src/resources/markdown-service.ts",
+    "../../src/vendor/types.d.ts", "../../src/build-flags.d.ts", "./**/*.ts"
+  ]
+}

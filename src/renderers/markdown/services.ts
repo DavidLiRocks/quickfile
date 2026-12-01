@@ -1,4 +1,4 @@
-import type { AuthorizedDocument } from '../contracts';
+import type { ResourceAuthority } from '../contracts';
 import type { DiagramPlaceholder, MarkdownParseService } from './model';
 
 export interface MarkdownImageLease {
@@ -18,8 +18,8 @@ export interface MarkdownLinkLease {
 export interface MarkdownResourceService {
   /** Receives relative references or passive data:image candidates; validate the
    * actual MIME/decoded size and sanitize SVG before minting a Blob lease. */
-  image(document: AuthorizedDocument, reference: string, signal: AbortSignal): Promise<MarkdownImageLease>;
-  link(document: AuthorizedDocument, reference: string, signal: AbortSignal): Promise<MarkdownLinkLease>;
+  image(document: ResourceAuthority, reference: string, signal: AbortSignal): Promise<MarkdownImageLease>;
+  link(document: ResourceAuthority, reference: string, signal: AbortSignal): Promise<MarkdownLinkLease>;
   activate(commandId: string, signal: AbortSignal): void | Promise<void>;
 }
 export interface MarkdownDiagramHandle {

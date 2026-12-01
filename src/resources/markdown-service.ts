@@ -1,3 +1,4 @@
+import { resourceAuthorityToken } from '../renderers/contracts';
 import type { RegisteredDocument } from '../domain/document';
 import { readerError, ReaderFailure } from '../domain/errors';
 import type { NativeClient } from '../native/client';
@@ -10,16 +11,16 @@ export function markdownResourceService(client: NativeClient, source: ResourceSo
   return {
     async image(document, relative, signal) {
       signal.throwIfAborted();
-      const scope = source.scopeFor(document.readToken);
+      const scope = source.scopeFor(resourceAuthorityToken(document));
       if (!scope) throw new ReaderFailure(readerError('TOKEN_EXPIRED', 'markdown-image', { scope: 'resource' }));
       return scope.acquireImage(relative, signal);
     },
     async link(document, reference, signal) {
       signal.throwIfAborted();
-      const link = await client.registerLink(document.readToken, reference);
+      const link = await client.registerLink(resourceAuthorityToken(document), reference);
       signal.throwIfAborted();
       const commandId = crypto.randomUUID();
-      commands.set(commandId, { readToken: document.readToken, ...link });
+      commands.set(commandId, { readToken: resourceAuthorityToken(document), ...link });
       return { commandId, dispose: () => { commands.delete(commandId); } };
     },
     async activate(commandId, signal) {

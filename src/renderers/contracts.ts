@@ -67,3 +67,40 @@ export interface RendererSurface {
   commit(container: HTMLElement): void;
   remove(container: HTMLElement): void;
 }
+
+/** Real logical-line geometry supplied by the independent source editor. */
+export interface SourceViewport {
+  geometry(): { scrollTop: number; scrollLeft: number; clientHeight: number; scrollHeight: number; lineCount: number };
+  lineToY(line: number): number;
+  yToLine(y: number): number;
+  scrollTo(y: number, x?: number): void;
+  subscribe(listener: (event: 'intent' | 'scroll' | 'layout') => void): () => void;
+}
+export interface TextResourceAuthority {
+  readonly documentId: string;
+  readonly resourceScopeToken: string;
+}
+export type ResourceAuthority = AuthorizedDocument | TextResourceAuthority;
+export function resourceAuthorityToken(authority: ResourceAuthority): string {
+  return 'resourceScopeToken' in authority ? authority.resourceScopeToken : authority.readToken;
+}
+export interface TextPreviewInput {
+  readonly snapshot: import('../editor/buffers').TextSnapshot;
+  readonly stamp: import('../formatters/contracts').PreviewStamp;
+  readonly resourceScopeToken: string;
+  readonly sourceViewport?: SourceViewport;
+  readonly formatting?: boolean;
+  readonly wrap?: boolean;
+}
+export interface TextPreviewAdapter {
+  prepareText(input: TextPreviewInput, context: RenderContext): Promise<void>;
+  mount(container: HTMLElement): Promise<void>;
+  restore(state: ViewState): Promise<void>;
+  capture(): ViewState;
+  getOutline(): readonly OutlineItem[];
+  navigate(target: OutlineTarget): Promise<void>;
+  /** Staging and stale bodies must never move the independent source editor. */
+  setInteractive?(enabled: boolean): void;
+  dispose(): Promise<void>;
+}
+export type TextPreviewFactory = (kind: import('../editor/buffers').TextSnapshot['kind'], context: RenderContext) => TextPreviewAdapter | Promise<TextPreviewAdapter>;

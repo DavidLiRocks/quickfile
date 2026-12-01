@@ -1,5 +1,5 @@
 import DOMPurify from 'dompurify';
-import type { RendererAdapter, AuthorizedDocument, RenderContext } from '../contracts';
+import type { RendererAdapter, AuthorizedDocument, RenderContext, TextPreviewAdapter, TextPreviewInput, ResourceAuthority } from '../contracts';
 import { defaultViewState } from '../../domain/document';
 import { normalizeError, ReaderFailure, readerError } from '../../domain/errors';
 import { assertDocumentSize, LIMITS } from '../../domain/limits';
@@ -17,7 +17,7 @@ function abortable<T>(task: Promise<T>, signal: AbortSignal): Promise<T> {
       cause => { signal.removeEventListener('abort', abort); reject(cause); });
   });
 }
-export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAdapter {
+export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAdapter & TextPreviewAdapter {
   const controller = new AbortController(); const signal = controller.signal;
   let disposed = false, context: RenderContext | undefined, parsed: HtmlDocument | undefined, parser: HtmlParseService | undefined;
   let frame: HTMLIFrameElement | undefined, onMessage: ((event: MessageEvent) => void) | undefined;
@@ -49,7 +49,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     if (p.anchorId !== null && !parsed!.anchors.includes(p.anchorId as string)) return;
     if (p.headingId !== null && !parsed!.anchors.includes(p.headingId as string)) return;
     if (data.requestId && !pending.has(data.requestId)) return;
-    state = Object.freeze({ kind: 'html', anchor: normalizeHtmlAnchor({ id: p.anchorId as string | null, ratio: p.ratio as number, fallbackRatio: p.fallbackRatio as number }) });
+    state = Object.freeze({ ...state, kind: 'html', anchor: normalizeHtmlAnchor({ id: p.anchorId as string | null, ratio: p.ratio as number, fallbackRatio: p.fallbackRatio as number }) });
     if (p.headingId !== currentHeading) { currentHeading = p.headingId as string | null; options.onCurrentHeading?.(currentHeading); }
     context!.publish({ type: 'view', viewState: state });
     if (data.requestId) { const job = pending.get(data.requestId)!; pending.delete(data.requestId); clearTimeout(job.timer); job.resolve(); }
@@ -78,17 +78,46 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
       DOMPurify.removed.length = 0;
     }
     const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'`;
-    const policy = `<meta http-equiv="Content-Security-Policy" content="${csp}"><meta charset="utf-8"><style>html{scroll-behavior:auto}body{margin:24px;background:white;color:#222}img{max-width:100%}[data-ff-missing-image]{min-width:32px;min-height:24px}</style>`;
+    const policy = `<meta http-equiv="Content-Security-Policy" content="${csp}"><meta charset="utf-8">`;
     const runner = new URL('/runtime/html-product-bridge.js', location.href).href;
     const script = `<script nonce="${nonce}" src="${runner}" data-ff-token="${token}" data-ff-generation="${context!.generation}"></script>`;
     return '<!doctype html>' + safe.replace(/<head[^>]*>/i, match => match + policy).replace(/<\/body>/i, script + '</body>');
   }
-  const adapter: RendererAdapter = {
+  async function prepareBytes(bytes: ArrayBuffer, input: ResourceAuthority, run: RenderContext): Promise<void> {
+    parser = (options.createParser ?? createHtmlWorkerParser)(async (reference, base, readSignal) => {
+      check(); if (!options.resources) throw new Error('RESOURCE_UNAVAILABLE');
+      const result = await options.resources.read(input, reference, base, readSignal); check(); return result;
+    });
+    parsed = await abortable(parser.parse(bytes, signal), signal); check(); parser.dispose(); parser = undefined;
+    if (options.links) for (const link of parsed.links) if (link.reference) {
+      const task = options.links.register(input, link.reference, signal).then(async lease => {
+        if (disposed || signal.aborted) await release(lease); else commands.set(link.id, lease);
+      }).catch(cause => { if (!signal.aborted) diagnose(normalizeError(cause, 'html-link').code, link.reference); });
+      linkTasks.add(task); void task.finally(() => linkTasks.delete(task));
+      await abortable(task, signal); check();
+    }
+    const details = parsed.resourceDiagnostics ?? [];
+    for (const diagnostic of details) { options.onResourceDiagnostic?.(diagnostic); diagnose(diagnostic.code, diagnostic.reference, true); }
+    for (const code of parsed.diagnostics) if (!details.some(diagnostic => diagnostic.code === code)) diagnose(code);
+    prepared = true; run.publish({ type: 'outline', outline: parsed.outline });
+  }
+  function begin(run: RenderContext): void {
+    check(); if (context) throw new Error('HTML_ALREADY_PREPARED'); context = run;
+    const onAbort = () => { void adapter.dispose(); }; run.signal.addEventListener('abort', onAbort, { once: true });
+    detachAbort = () => run.signal.removeEventListener('abort', onAbort);
+    if (run.signal.aborted) { void adapter.dispose(); throw abortHtml(); }
+  }
+  const adapter: RendererAdapter & TextPreviewAdapter = {
+    async prepareText(input: TextPreviewInput, run: RenderContext) {
+      begin(run);
+      if (input.snapshot.kind !== 'html' || input.snapshot.documentId !== run.documentId) throw new ReaderFailure(readerError('FORMAT_INVALID', 'html-prepare'));
+      const bytes = new TextEncoder().encode(input.snapshot.text);
+      assertDocumentSize('html', bytes.length, 'html-prepare');
+      try { await prepareBytes(bytes.buffer, { documentId: run.documentId, resourceScopeToken: input.resourceScopeToken }, run); }
+      catch (cause) { await adapter.dispose(); throw cause; }
+    },
     async prepare(input: AuthorizedDocument, run: RenderContext) {
-      check(); if (context) throw new Error('HTML_ALREADY_PREPARED'); context = run;
-      const onAbort = () => { void adapter.dispose(); }; run.signal.addEventListener('abort', onAbort, { once: true });
-      detachAbort = () => run.signal.removeEventListener('abort', onAbort);
-      if (run.signal.aborted) { await adapter.dispose(); throw abortHtml(); }
+      begin(run);
       if (input.kind !== 'html' || input.documentId !== run.documentId) throw new ReaderFailure(readerError('FORMAT_INVALID', 'html-prepare'));
       assertDocumentSize('html', input.sizeBytes, 'html-prepare');
       try {
@@ -99,26 +128,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
           if (part.byteLength !== length) throw new ReaderFailure(readerError('FILE_CHANGED', 'html-read'));
           bytes.set(new Uint8Array(part), offset);
         }
-        parser = (options.createParser ?? createHtmlWorkerParser)(async (reference, base, readSignal) => {
-          check(); if (!options.resources) throw new Error('RESOURCE_UNAVAILABLE');
-          const result = await options.resources.read(input, reference, base, readSignal); check(); return result;
-        });
-        parsed = await abortable(parser.parse(bytes.buffer, signal), signal); check(); parser.dispose(); parser = undefined;
-        // Registration never opens a link. Frames receive only ff-l-* IDs.
-        if (options.links) for (const link of parsed.links) if (link.reference) {
-          const task = options.links.register(input, link.reference, signal).then(async lease => {
-            if (disposed || signal.aborted) await release(lease); else commands.set(link.id, lease);
-          }).catch(cause => { if (!signal.aborted) diagnose(normalizeError(cause, 'html-link').code, link.reference); });
-          linkTasks.add(task); void task.finally(() => linkTasks.delete(task));
-          await abortable(task, signal); check();
-        }
-        const details = parsed.resourceDiagnostics ?? [];
-        for (const diagnostic of details) {
-          options.onResourceDiagnostic?.(diagnostic);
-          diagnose(diagnostic.code, diagnostic.reference, true);
-        }
-        for (const code of parsed.diagnostics) if (!details.some(diagnostic => diagnostic.code === code)) diagnose(code);
-        prepared = true; run.publish({ type: 'outline', outline: parsed.outline });
+        await prepareBytes(bytes.buffer, input, run);
       } catch (cause) { await adapter.dispose(); throw cause; }
     },
     async mount(container) {
@@ -155,10 +165,11 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     },
     async restore(saved) {
       check(); if (saved.kind !== 'html') throw new Error('HTML_VIEW_KIND');
-      const anchor = normalizeHtmlAnchor(saved.anchor);
+      state = { ...saved, anchor: normalizeHtmlAnchor(saved.anchor) };
+      const anchor = state.anchor;
       await send('NAVIGATE', { anchorId: anchor.id, ratio: anchor.ratio, fallbackRatio: anchor.fallbackRatio });
     },
-    capture() { return Object.freeze({ kind: 'html', anchor: Object.freeze({ ...state.anchor }) }); },
+    capture() { return Object.freeze({ ...state, kind: 'html', anchor: Object.freeze({ ...state.anchor }) }); },
     getOutline(): readonly OutlineItem[] { return parsed?.outline ?? []; },
     async navigate(target: OutlineTarget) {
       check(); if (target.kind !== 'html' || !parsed?.anchors.includes(target.anchorId)) { diagnose('ANCHOR_MISSING'); return; }

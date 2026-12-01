@@ -8,12 +8,12 @@ const GAP_PREFIX = 'ff-md-gap:';
 export class BlockMap {
   readonly blocks: readonly MeasuredBlock[];
   private readonly points: Point[] = [];
-  constructor(blocks: readonly MeasuredBlock[], readonly lineHeight: number, readonly sourceHeight: number, readonly previewHeight: number) {
+  constructor(blocks: readonly MeasuredBlock[], readonly lineHeight: number, readonly sourceHeight: number, readonly previewHeight: number, lineToY: (line: number) => number = line => line * lineHeight) {
     this.blocks = blocks.filter(b => b.previewHeight > 0 && b.source.endLineExclusive > b.source.startLine);
     this.add(0, 0);
     for (const b of this.blocks) {
-      this.add(b.source.startLine * lineHeight, b.previewTop);
-      this.add(b.source.endLineExclusive * lineHeight, b.previewTop + b.previewHeight);
+      this.add(lineToY(b.source.startLine), b.previewTop);
+      this.add(lineToY(b.source.endLineExclusive), b.previewTop + b.previewHeight);
     }
     this.add(sourceHeight, previewHeight);
   }

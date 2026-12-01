@@ -1,4 +1,4 @@
-import type { AuthorizedDocument } from '../contracts';
+import { resourceAuthorityToken, type ResourceAuthority } from '../contracts';
 import type { NativeClient } from '../../native/client';
 import type { RegisteredDocument } from '../../domain/document';
 import { LIMITS } from '../../domain/limits';
@@ -8,11 +8,11 @@ import type { HtmlParseService, HtmlResourceBytes, HtmlResourceDiagnostic } from
  * No implementation or capability is passed into the opaque frame. */
 export interface HtmlResourceService {
   /** Returns an owned ArrayBuffer; the parser transfers it into its worker. */
-  read(document: AuthorizedDocument, reference: string, baseResourceId: string | null, signal: AbortSignal): Promise<HtmlResourceBytes>;
+  read(document: ResourceAuthority, reference: string, baseResourceId: string | null, signal: AbortSignal): Promise<HtmlResourceBytes>;
 }
 export interface HtmlLinkLease { readonly commandId: string; dispose(): void | Promise<void> }
 export interface HtmlLinkIntentService {
-  register(document: AuthorizedDocument, reference: string, signal: AbortSignal): Promise<HtmlLinkLease>;
+  register(document: ResourceAuthority, reference: string, signal: AbortSignal): Promise<HtmlLinkLease>;
   activate(commandId: string, signal: AbortSignal): void | Promise<void>;
 }
 export interface HtmlAdapterOptions {
@@ -29,7 +29,7 @@ export interface HtmlAdapterOptions {
 export function createNativeHtmlResourceService(client: Pick<NativeClient, 'resolveResource' | 'readResource'>): HtmlResourceService {
   return { async read(document, reference, baseResourceId, signal) {
     signal.throwIfAborted();
-    const descriptor = await client.resolveResource(document.readToken, reference, baseResourceId);
+    const descriptor = await client.resolveResource(resourceAuthorityToken(document), reference, baseResourceId);
     signal.throwIfAborted();
     if (!Number.isSafeInteger(descriptor.sizeBytes) || descriptor.sizeBytes < 0 || descriptor.sizeBytes > LIMITS.resourceBytes) throw new Error('RESOURCE_BUDGET');
     const bytes = new Uint8Array(descriptor.sizeBytes);
@@ -50,9 +50,9 @@ export function createNativeHtmlLinkIntentService(client: Pick<NativeClient, 're
   return {
     async register(document, reference, signal) {
       signal.throwIfAborted();
-      const registered = await client.registerLink(document.readToken, reference);
+      const registered = await client.registerLink(resourceAuthorityToken(document), reference);
       signal.throwIfAborted();
-      const commandId = crypto.randomUUID(); commands.set(commandId, { readToken: document.readToken, ...registered });
+      const commandId = crypto.randomUUID(); commands.set(commandId, { readToken: resourceAuthorityToken(document), ...registered });
       return { commandId, dispose: () => { commands.delete(commandId); } };
     },
     async activate(commandId, signal) {
