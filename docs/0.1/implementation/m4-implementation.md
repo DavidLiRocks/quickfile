@@ -94,3 +94,49 @@ d76d68f97f1d8ae3fad65b593414a84ca69dd41d5b504d5079059ec4d659bc6d  tests/pdf/read
 177adefcec48822e3f23a3cd25131202016d4b9fd4ff37262ad99b1d02087ae1  tests/pdf/fixture.ts
 5d56f7a4617c25e8f7a753875a7cf569a78d6a646e75a1b48d8f681d492ac733  tests/pdf/samples.ts
 ```
+
+## Terminate 超时后的字体／filter 清理补强（2026-12-01）
+
+本轮补强响应独立审查提出的潜在缺口：锁定的 PDF.js `WorkerTransport.destroy()` 将 `fontLoader.clear()`、`filterFactory.destroy()` 放在 `Promise.all([...pageDestroy, Terminate]).then(success)` 分支；适配器原有 500 ms 宽限后终止 worker，并不能保证这个成功分支执行。该源码路径已核对；没有据此将 mixed 稳态约 1.13 GB 的 RSS 归因为泄漏，也没有声明本补强降低了 RSS。
+
+### 方案与隔离边界
+
+- 新增 `src/renderers/pdf/dom-resources.ts`。通过 `getDocument` 公开的 `ownerDocument` 参数传入每次加载独立的 facade，底层仍是当前 HTMLDocument，不创建 iframe，不修改 document/FontFaceSet 的全局方法。
+- FontLoader 没有从 `PDFDocumentProxy` 公开提供的实例 getter，因此没有访问 `_transport`、`fontLoader`、私有字段或字体名前缀。facade 按实际 `FontFace` 对象记录本次加载经 `fonts.add()` 注册的字体，按实际 `<style>` 与 `CSSStyleSheet` 对象记录字体样式；字体与样式的清理不依赖 Terminate 回复。
+- `adoptedStyleSheets` 仅处理锁定版 FontLoader 使用的公开 array.push／filtered-assignment 形式。清理赋值时重新读取真实集合，只移除本实例持有的 sheet；不会把过期快照覆盖到真实 document 上删除后来的其他实例样式。原实例清理晚于同文档新实例加载，也仅删除原实例的对象。
+- 捕获 `PDFDocumentProxy.filterFactory` 的公开 getter 返回值，最终调用该实例的公开 `destroy()`。锁定版 `DOMFilterFactory.destroy()` 已核对可重复调用。捕获位于 loading promise 的 continuation，早于 `abortable` 丢弃迟到结果；scope 已关闭时收到的迟到 factory 立即清理。
+- dispose 的 finally 在正常结束、500 ms 超时硬终止或 worker 清理抛错时都执行独立资源清理。同步 destroy 异常转入 allSettled，避免一个清理异常阻断其他资源释放。scope 关闭后忽略迟到字体／adopted sheet 注册；迟到创建的 fallback style 禁用并在当前栈后的微任务中移除。
+- 不采用全局 fonts.clear、DOM 差集清扫、按 documentId／字体名前缀删除；不读取或释放 Host 的 native lease。候选失败只关闭候选 scope，retained 旧文仍持有自己的对象；旧实例最终释放不会清掉已提交的新实例。
+
+### 本轮实际验证
+
+在协调通知 RSS 采样结束并许可验证后执行。没有运行 GUI、native、生产预览或共享 build；未生成新的 candidate。
+
+| 定向检查 | 实际结果 |
+| --- | --- |
+| `npx tsc --project tests/pdf/tsconfig.json --noEmit --pretty false` | 通过 |
+| `npx eslint src/renderers/pdf tests/pdf` | 通过 |
+| `npx vitest run --config tests/pdf/vitest.config.ts` | 6 文件、33/33 通过；新增对象所有权、同文档候选失败／新旧 scope 隔离、stale stylesheet assignment、迟到字体／style／factory、超时 finally 与清理异常分支 |
+| `npx vitest run tests/unit/range-transport.test.ts` | 4/4 通过 |
+| 开发模式 PDF Playwright 全量 | Chromium/WebKit 共 16/16 通过，最终重跑 13.4 s；包含实际 transfer-function PDF 的字体／filter 硬终止断言 |
+| `npx playwright test --config tests/pdf/playwright.config.ts --grep 'hard termination'` | 两浏览器 2/2 通过；含真实 PDF.js 字体和 SVG transfer filter |
+
+新增 `filtered` 样本以 PDF ExtGState `/TR` 的指数插值函数触发真实 `DOMFilterFactory` 创建 SVG filter，默认样本没有启用该分支。硬终止测试在 fixture 的 Worker.postMessage 中仅丢弃被标记 worker 的 `Terminate` 请求，确认 dispose 经过约 500 ms 宽限后完成；已加载字体和 filter 均先确认存在，再检查清理后不再注册／连接，专属 worker 与 Blob URL 计数归零。另在真实 DOM 验证同字体名但不同 FontFace 对象的两份 scope、style／adopted sheet／filter 的对象隔离以及已关闭 scope 的迟到注册，不把 mock 断言作为 native 权限或完整 Host 重载验收。
+
+### 风险与仍待协调复测
+
+- ownerDocument facade 依赖公开 DOM API，以及锁定 PDF.js 对这些公开 API 的调用形式；PDF.js 升级时须保留 FontFaceSet 和 adoptedStyleSheets 的定向回归。`<style>` fallback 的资源回收已测，旧平台完整 FontLoader fallback 渲染仍待真实 WKWebView 验证。
+- filterFactory 的析构使用公开实例 API，底层私有缓存的清理仍由 PDF.js 自己负责；没有扫描或清理其他 PDF 的 filter。独立清理异常会被汇总，adapter 继续完成其他释放；本轮没有模拟浏览器拒绝所有 DOM 删除操作时的进程级恢复。
+- 尚未验证打包后 CSP/Blob worker、真实 WKWebView、二进制 IPC、系统外链／复制、failed-reload 完整应用交互或新的 RSS/P95。交由协调统一生成 candidate 复测；33+4 单元测试及 headless DOM 结果不能据此证明 RSS 已解决。
+
+本轮代码／测试 SHA-256：
+
+```text
+ca7fb8fcfba6aa7b14f2fff201b9e1c388ff8bec3ace24f5c2bc16d894bcb9d7  src/renderers/pdf/adapter.ts
+5161777d7ae1104fcdcf8284c7fdc438b72781951074ed6a0292a03901ce8b33  src/renderers/pdf/dom-resources.ts
+4cfabb034c7e330ea2392a5cb25212e92a772b16e29cfa64b64f9ab85c2610c0  tests/pdf/dom-resources.test.ts
+285fda120e2430df3d5f8581814ed88e6dccc6e5f779d3201f7575045fc8c8d9  tests/pdf/lifecycle.test.ts
+c5319a8f8660470601aedf0d9688a39f7e4ea27d79d8bedef6729163a852d9d0  tests/pdf/fixture.ts
+40efbf4198b9ca51715571e3f2fd0885dcf1bf527fb6b0c9732da67158686379  tests/pdf/reader.spec.ts
+407ad9d49a30d878e371dda1b02afd4e10128466c8b38bb7799543e9b5375484  tests/pdf/samples.ts
+```

@@ -2,6 +2,7 @@ import { createMarkdownAdapter } from '../../src/renderers/markdown';
 import { defaultViewState, type ViewState } from '../../src/domain/document';
 import type { RendererEvent } from '../../src/renderers/contracts';
 import type { MarkdownImageLease } from '../../src/renderers/markdown/services';
+import DOMPurify from 'dompurify';
 
 const paragraph = (i: number) => `Paragraph ${i}. 中文与 English text. ${'A longer sentence makes the real preview wrap across several lines. '.repeat(4)}`;
 const normalSource = [
@@ -94,6 +95,53 @@ window.markdownFixture = {
   releaseImages: () => releaseImages?.(),
   dispose: () => adapter.dispose(),
   abort: () => abort.abort(),
+  disposalAudit() {
+    // Deliberately retain the disposed adapter in this fixture. Check ownership
+    // deterministically, without depending on a nondeterministic GC/RSS sample.
+    const owned = adapter as unknown as Record<string, unknown>;
+    return {
+      retained: ['parsed', 'input', 'context', 'parser', 'root', 'body', 'source', 'preview', 'content', 'sourceText', 'gutter', 'syncInput', 'divider'].filter(key => owned[key] !== undefined),
+      blocks: (owned.map as { blocks: readonly unknown[] }).blocks.length,
+      headings: (owned.headingPositions as readonly unknown[]).length,
+      decoded: (owned.decodedNodes as Map<string, number>).size,
+    };
+  },
+  async sanitizerAudit(throwing: boolean) {
+    const sample = createMarkdownAdapter({ createParser: () => ({
+      async parse() { return { text: 'audit', lineStarts: [0], chunks: ['<p onclick="void(0)">audit</p>'], blocks: [], headings: [], outline: [], resources: [], diagrams: [] }; },
+      dispose() {},
+    }) });
+    await sample.prepare(input, { documentId: input.documentId, generation: 2, signal: new AbortController().signal, resources: scope, publish() {} });
+    const sanitize = DOMPurify.sanitize;
+    let failed = false, activeAttribute = false;
+    try {
+      if (throwing) DOMPurify.sanitize = () => {
+        DOMPurify.removed.push({ element: document.createElement('div') });
+        throw new Error('fixture sanitizer failure');
+      };
+      const container = document.createElement('div');
+      try { await sample.mount(container); activeAttribute = !!container.querySelector('[onclick]'); }
+      catch { failed = true; }
+      return { failed, activeAttribute, removed: DOMPurify.removed.length };
+    } finally { DOMPurify.sanitize = sanitize; await sample.dispose(); }
+  },
+  async reentrantDisposalAudit(phase: 'heading' | 'diagnostic' | 'outline') {
+    const bytes = new TextEncoder().encode(phase === 'outline' ? '' : '# Dispose\n\n![image](./local.png)');
+    const document = { ...input, sizeBytes: bytes.length, async readRange(offset: number, length: number) { return bytes.slice(offset, offset + length).buffer; } };
+    const published: string[] = [];
+    const sample = createMarkdownAdapter({ onCurrentHeading() { if (phase === 'heading') void sample.dispose(); } });
+    await sample.prepare(document, {
+      documentId: document.documentId, generation: 3, signal: new AbortController().signal, resources: scope,
+      publish(event) { published.push(event.type); if (event.type === phase) void sample.dispose(); },
+    });
+    const container = window.document.createElement('div'); reader.append(container);
+    let failure: string | undefined;
+    try { await sample.mount(container); }
+    catch (cause) { failure = cause instanceof Error ? cause.name : 'unknown'; }
+    finally { await sample.dispose(); }
+    const result = { failure, published, roots: container.childElementCount, outline: sample.getOutline().length, capture: sample.capture().kind };
+    container.remove(); return result;
+  },
   stats: () => ({ reads, leases, releases, imageRequests, imageReferences, views: events.filter(e => e.type === 'view').length }),
   async settled() { for (let i = 0; i < 6; i++) await frame(); },
 };
@@ -105,6 +153,9 @@ declare global {
       headings(): { id: string; label: string; line: number }[];
       navigate(index: number): Promise<void>; sync(enabled: boolean): void;
       releaseImages(): void; dispose(): Promise<void>; abort(): void;
+      disposalAudit(): { retained: string[]; blocks: number; headings: number; decoded: number };
+      sanitizerAudit(throwing: boolean): Promise<{ failed: boolean; activeAttribute: boolean; removed: number }>;
+      reentrantDisposalAudit(phase: 'heading' | 'diagnostic' | 'outline'): Promise<{ failure: string | undefined; published: string[]; roots: number; outline: number; capture: string }>;
       stats(): { reads: number; leases: number; releases: number; imageRequests: number; imageReferences: string[]; views: number };
       settled(): Promise<void>;
     };

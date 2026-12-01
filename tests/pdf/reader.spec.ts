@@ -173,3 +173,22 @@ test('zoom keeps the horizontal page coordinate at the viewport center without c
   await page.evaluate(saved => window.pdfTest.restore(saved), state);
   expect((await page.evaluate(() => window.pdfTest.capture())).pageRatio).toBeCloseTo(.35, 2);
 });
+test('hard termination removes loaded PDF fonts/filters and preserves other instance DOM ownership', async ({ page }) => {
+  await ready(page);
+  await page.evaluate(() => window.pdfTest.open('filtered'));
+  const ownership = await page.evaluate(() => window.pdfTest.probeResourceOwnership());
+  expect(ownership.isolated).toBe(true); expect(ownership.lateBlocked).toBe(true); expect(ownership.baselinePreserved).toBe(true);
+  expect(ownership.afterFonts).toBe(ownership.beforeFonts);
+  const result = await page.evaluate(async () => {
+    const fonts = [...document.fonts], filters = [...document.querySelectorAll('filter')];
+    window.pdfTest.stallTerminate();
+    const start = performance.now(); await window.pdfTest.dispose();
+    return { initialFonts: fonts.length, remainingFonts: fonts.filter(font => document.fonts.has(font)).length,
+      initialFilters: filters.length, remainingFilters: filters.filter(filter => filter.isConnected).length,
+      elapsed: performance.now() - start, stats: window.pdfTest.stats() };
+  });
+  expect(result.initialFonts).toBeGreaterThan(0); expect(result.remainingFonts).toBe(0);
+  expect(result.initialFilters).toBeGreaterThan(0); expect(result.remainingFilters).toBe(0);
+  expect(result.elapsed).toBeGreaterThanOrEqual(450); expect(result.elapsed).toBeLessThan(3000);
+  expect(result.stats.workers).toBe(0); expect(result.stats.urls).toBe(0); expect(result.stats.canvases).toEqual([]);
+});

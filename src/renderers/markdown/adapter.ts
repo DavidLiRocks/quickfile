@@ -59,6 +59,7 @@ export class MarkdownAdapter implements RendererAdapter {
 
   constructor(private readonly options: MarkdownAdapterOptions = {}) {}
   async prepare(input: AuthorizedDocument, context: RenderContext): Promise<void> {
+    if (this.disposed) throw abortError();
     if (this.context) throw new Error('Markdown adapter is single-use');
     this.context = context; this.input = input;
     if (input.kind !== 'markdown' || input.documentId !== context.documentId) throw new ReaderFailure(readerError('READ_CONTRACT', this.operationId()));
@@ -76,8 +77,8 @@ export class MarkdownAdapter implements RendererAdapter {
     }
     this.parser = (this.options.createParser ?? createMarkdownWorkerParser)();
     try {
-      this.parsed = await this.parser.parse(bytes.buffer, { documentId: context.documentId, generation: context.generation }, this.abort.signal);
-      this.check();
+      const parsed = await this.parser.parse(bytes.buffer, { documentId: context.documentId, generation: context.generation }, this.abort.signal);
+      this.check(); this.parsed = parsed;
     } catch (cause) {
       this.check();
       if (cause instanceof MarkdownLayoutFailure) throw new ReaderFailure(readerError('MARKDOWN_LAYOUT_LIMIT', this.operationId(), { detail: cause.detail }));
@@ -109,12 +110,15 @@ export class MarkdownAdapter implements RendererAdapter {
     let batch = 0;
     for (const html of this.parsed.chunks) {
       this.check();
-      const fragment = DOMPurify.sanitize(html, {
-        RETURN_DOM_FRAGMENT: true, ALLOW_DATA_ATTR: false,
-        ADD_ATTR: ['data-ff-node', 'data-ff-resource', 'data-ff-diagram'],
-        FORBID_TAGS: ['style', 'script', 'iframe', 'svg', 'math', 'form', 'object', 'embed', 'link', 'meta', 'base'],
-        FORBID_ATTR: ['href', 'src', 'srcset', 'style', 'id', 'name', 'action', 'formaction', 'poster', 'background'],
-      });
+      let fragment: DocumentFragment;
+      try {
+        fragment = DOMPurify.sanitize(html, {
+          RETURN_DOM_FRAGMENT: true, ALLOW_DATA_ATTR: false,
+          ADD_ATTR: ['data-ff-node', 'data-ff-resource', 'data-ff-diagram'],
+          FORBID_TAGS: ['style', 'script', 'iframe', 'svg', 'math', 'form', 'object', 'embed', 'link', 'meta', 'base'],
+          FORBID_ATTR: ['href', 'src', 'srcset', 'style', 'id', 'name', 'action', 'formaction', 'poster', 'background'],
+        });
+      } finally { DOMPurify.removed.length = 0; }
       const walker = doc.createTreeWalker(fragment, 0xFFFFFFFF); let count = 0;
       while (walker.nextNode()) { count++; if (this.mountedNodes + count > LIMITS.renderedNodes) throw new ReaderFailure(readerError('TOO_MANY_NODES', this.operationId())); }
       this.mountedNodes += count;
@@ -137,10 +141,11 @@ export class MarkdownAdapter implements RendererAdapter {
     this.lineHeight = Number.parseFloat(getComputedStyle(pre).lineHeight) || 20;
     pre.style.height = `${this.parsed.lineStarts.length * this.lineHeight}px`;
     this.installEvents(); this.applySplit(this.state.splitRatio);
-    this.measure(); this.updateState(false); this.renderGutter();
-    this.observe(); this.startResources(); this.startDiagrams();
+    this.measure(); this.updateState(false); this.check(); this.renderGutter();
+    this.observe(); this.startResources(); this.check(); this.startDiagrams();
+    const empty = !this.parsed.text.trim();
     this.context!.publish({ type: 'outline', outline: this.parsed.outline });
-    if (!this.parsed.text.trim()) this.context!.publish({ type: 'empty' });
+    if (this.alive() && empty) this.context!.publish({ type: 'empty' });
   }
 
   async restore(state: ViewState): Promise<void> {
@@ -185,12 +190,22 @@ export class MarkdownAdapter implements RendererAdapter {
 
   dispose(): Promise<void> {
     if (this.disposal) return this.disposal;
-    this.disposed = true; this.abort.abort(); this.parser?.dispose();
+    this.disposed = true;
+    const cleanups = this.cleanup.splice(0);
+    // Install the promise before abort listeners can re-enter disposal. Cleanups
+    // keep their own targets until they finish; the adapter can drop its owners now.
+    this.disposal = Promise.allSettled(cleanups.map(cleanup => Promise.resolve().then(cleanup))).then(() => Promise.allSettled([...this.pendingDisposals])).then(() => undefined);
+    this.abort.abort(); this.parser?.dispose(); this.parser = undefined;
     this.navigationTarget = undefined;
     if (this.frame) cancelAnimationFrame(this.frame); this.frame = 0;
-    const cleanups = this.cleanup.splice(0);
     this.root?.remove(); this.nodes.clear(); this.links.clear(); this.diagramHandles.clear();
-    this.disposal = Promise.allSettled(cleanups.map(cleanup => Promise.resolve().then(cleanup))).then(() => Promise.allSettled([...this.pendingDisposals])).then(() => undefined);
+    this.parsed = undefined; this.input = undefined; this.context = undefined;
+    this.root = undefined; this.body = undefined; this.source = undefined; this.preview = undefined; this.content = undefined;
+    this.sourceText = undefined; this.gutter = undefined; this.syncInput = undefined; this.divider = undefined;
+    this.map = new BlockMap([], this.lineHeight, 0, 0); this.headingPositions = []; this.decodedNodes.clear();
+    this.mountedNodes = 0; this.needMeasure = false; this.needSync = false; this.splitDragging = false;
+    this.layoutSize = ''; this.publishedState = '';
+    // Keep the small last ViewState for synchronous capture() after disposal.
     return this.disposal;
   }
   private operationId(): string { return `markdown:${this.context?.generation ?? 0}`; }
@@ -359,7 +374,7 @@ export class MarkdownAdapter implements RendererAdapter {
     const current = this.headingPositions[lo - 1]?.id ?? null;
     if (current !== this.currentHeading) { this.currentHeading = current; this.options.onCurrentHeading?.(current); }
     const serialized = JSON.stringify(next);
-    if (publish && serialized !== this.publishedState) { this.publishedState = serialized; this.context!.publish({ type: 'view', viewState: next }); }
+    if (publish && this.alive() && serialized !== this.publishedState) { this.publishedState = serialized; this.context!.publish({ type: 'view', viewState: next }); }
   }
   private renderGutter(): void {
     if (!this.gutter || !this.source || !this.parsed) return;

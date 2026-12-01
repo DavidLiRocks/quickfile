@@ -18,7 +18,13 @@ function safeCss(source: string, declarations = false): string {
 }
 export function cleanSvg(raw: string): { svg: string; nodes: number } {
   if (new TextEncoder().encode(raw).length > 2 * 1024 * 1024) throw new Error('SVG_BYTE_LIMIT');
-  const clean = DOMPurify.sanitize(raw, { USE_PROFILES: { svg: true, svgFilters: true }, FORBID_TAGS: ['foreignObject', 'script', 'a', 'animate', 'animateMotion', 'animateTransform', 'set', 'image'] });
+  let clean: string;
+  try {
+    clean = DOMPurify.sanitize(raw, { USE_PROFILES: { svg: true, svgFilters: true }, FORBID_TAGS: ['foreignObject', 'script', 'a', 'animate', 'animateMotion', 'animateTransform', 'set', 'image'] });
+  } finally {
+    // The shared sanitizer's diagnostics otherwise retain removed DOM nodes.
+    DOMPurify.removed.length = 0;
+  }
   const doc = new DOMParser().parseFromString(clean, 'image/svg+xml');
   if (doc.querySelector('parsererror') || doc.documentElement.localName !== 'svg') throw new Error('SVG_INVALID');
   const nodes = doc.querySelectorAll('*').length;

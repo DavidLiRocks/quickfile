@@ -20,6 +20,13 @@ const bodies=new Map<string,Uint8Array>([
  ['other',new TextEncoder().encode('# Other\n\n'+text)],
  ['html',new TextEncoder().encode('<!doctype html><html><body><h1>HTML Root</h1><a href="next.md">Next document</a>'+Array.from({length:50},(_,i)=>`<h2 id="h${i}">HTML Section ${i}</h2><p style="height:100px">Paragraph ${i}</p>`).join('')+'</body></html>')],
  ['pdf',new Uint8Array(pdfSample({pages:8,outline:true}))]]);
+const sidebarDocs=Array.from({length:20},(_,i):RegisteredDocument=>{
+ const template=docs[i===18?2:i===17?1:3],id=`sidebar-${i}`;
+ const displayName=`同名长文件名_年度归档与项目说明_${'long_filename_'.repeat(5)}.${template.kind==='markdown'?'md':template.kind}`;
+ bodies.set(id,bodies.get(template.id)!);
+ return {...template,id,fileRef:`ref-${id}`,displayName,displayPath:`/fixtures/long-parent-${i}/${displayName}`};
+});
+docs.push(...sidebarDocs);
 const leases=new Map<string,ReadLease>();const ended:string[]=[];const failed=new Set<string>();
 let saved:SessionSnapshot={schemaVersion:1,revision:0,documents:[],activeDocumentId:null,layout:defaultLayout()};
 let app!:AppController,commandHandler:(intent:CommandIntent)=>void=()=>{};let pickerCalls=0,gestures=0,saveFailure=false;const linkTargets=new Map<string,string>();const finished:Array<{id:string;exit:boolean}>=[];
@@ -43,6 +50,7 @@ create();
 await app.initialize();
 const testing={
  app:()=>app,open:(ids:string[])=>app.acceptBatch({successes:ids.map((id,inputIndex)=>({inputIndex,document:docs.find(d=>d.id===id)!})),failures:[]}),
+ openMany:()=>app.acceptBatch({successes:sidebarDocs.map((document,inputIndex)=>({inputIndex,document})),failures:[]}),
  finished:()=>finished,snapshot:()=>app.getSnapshot(),saved:()=>saved,leases:()=>leases.size,ended:()=>ended.length,
  fail:(id:string,on:boolean)=>on?failed.add(id):failed.delete(id),saveFailure:(on:boolean)=>{saveFailure=on;},
  command:(command:CommandIntent['command'],operationId:string=crypto.randomUUID())=>commandHandler({command,operationId}),counts:()=>({pickerCalls,gestures}),

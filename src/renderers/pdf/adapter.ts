@@ -12,6 +12,7 @@ import { canvasSize, clamp, normalizeZoom, PageIndex, PageScheduler, validPageIn
 import './pdf.css';
 import { createPassivePdfWorker } from './worker-policy';
 import { abortable, settleWithin } from './task-lifetime';
+import { createPdfDomResources, type PdfDomResources } from './dom-resources';
 
 type PdfState = Extract<ViewState, { kind: 'pdf' }>;
 export interface PdfExternalLinkIntent {
@@ -50,6 +51,7 @@ export class PdfAdapter implements RendererAdapter {
   private loading?: PDFDocumentLoadingTask;
   private worker?: ReturnType<typeof createPassivePdfWorker>;
   private pdfWorker?: PDFWorker;
+  private domResources?: PdfDomResources;
   private pdf?: PDFDocumentProxy;
   private resolver?: DestinationResolver;
   private index?: PageIndex;
@@ -106,7 +108,8 @@ export class PdfAdapter implements RendererAdapter {
       this.pdfWorker = PDFWorker.create({ port: this.worker.worker, verbosity: 0 });
       // This is an application resource path, never a URL or base from the PDF.
       const resources = new URL(`${import.meta.env.BASE_URL}pdf/`, window.location.href).href;
-      const task = this.loading = getDocument({ range: this.transport, worker: this.pdfWorker, rangeChunkSize: 262144,
+      const domResources = this.domResources = createPdfDomResources(window.document);
+      const task = this.loading = getDocument({ range: this.transport, worker: this.pdfWorker, ownerDocument: domResources.ownerDocument, rangeChunkSize: 262144,
         disableAutoFetch: true, disableStream: true, cMapUrl: `${resources}cmaps/`, cMapPacked: true,
         standardFontDataUrl: `${resources}standard_fonts/`, wasmUrl: `${resources}wasm/`,
         useSystemFonts: false, useWorkerFetch: true, enableXfa: false, disableWorkerRendering: true,
@@ -122,7 +125,13 @@ export class PdfAdapter implements RendererAdapter {
           void task.destroy().catch(() => undefined);
         });
       });
-      this.pdf = await abortable(Promise.race([task.promise, failed]), this.lifetime.signal); this.check();
+      const loaded = task.promise.then(pdf => {
+        // Capture the public instance before abortable can discard a late result.
+        // A scope already disposed releases a late factory immediately.
+        domResources.ownFilterFactory(pdf.filterFactory);
+        return pdf;
+      });
+      this.pdf = await abortable(Promise.race([loaded, failed]), this.lifetime.signal); this.check();
       if (this.pdf.numPages > LIMITS.pdfPages) throw new ReaderFailure(readerError('PAGE_LIMIT', this.operationId(), {
         retryable: true, detail: { limit: LIMITS.pdfPages, actual: this.pdf.numPages },
       }));
@@ -265,10 +274,20 @@ export class PdfAdapter implements RendererAdapter {
     const scheduler = this.scheduler?.dispose();
     for (const page of [...this.layers.keys()]) this.releasePage(page);
     this.root?.remove(); this.placeholders = []; this.viewports.clear();
+    const domResources = this.domResources;
     // Destroy unblocks pending getPage/text/annotation RPCs before waiting for the serial render.
     this.disposal = (async () => {
-      await settleWithin(Promise.allSettled([this.loading?.destroy(), this.transport?.dispose(), this.source?.close()]), 500);
-      this.pdfWorker?.destroy(); this.worker?.dispose(); this.pdfWorker = undefined; this.worker = undefined;
+      try {
+        const release = [() => this.loading?.destroy(), () => this.transport?.dispose(), () => this.source?.close()];
+        await settleWithin(Promise.allSettled(release.map(cleanup => Promise.resolve().then(cleanup))), 500);
+      } finally {
+        // Terminate may never acknowledge. Reclaim only this task's exact DOM
+        // resources even on hard termination or a throwing worker cleanup.
+        for (const cleanup of [() => this.pdfWorker?.destroy(), () => this.worker?.dispose(), () => domResources?.dispose()]) {
+          try { cleanup(); } catch { /* Continue releasing independent owned resources. */ }
+        }
+        this.pdfWorker = undefined; this.worker = undefined; this.domResources = undefined;
+      }
       await scheduler;
       TextLayer.cleanup();
       this.pdf = undefined; this.loading = undefined; this.transport = undefined; this.source = undefined;

@@ -47,7 +47,22 @@ describe('adapter authorized reads and lifecycle without DOM', () => {
     const prepared = adapter.prepare(input(), ctx); await Promise.resolve(); abort.abort();
     resolve(parseMarkdownBytes(new TextEncoder().encode('# stale').buffer));
     await expect(prepared).rejects.toMatchObject({ name: 'AbortError' }); expect(ctx.publish).not.toHaveBeenCalled();
+    expect(adapter.getOutline()).toEqual([]); // A late parse must not repopulate disposed ownership.
     expect(parser.dispose).toHaveBeenCalled();
+  });
+  it('drops prepared document ownership while retained capture and idempotent disposal stay usable', async () => {
+    const service: MarkdownParseService = { parse: async () => parseMarkdownBytes(new TextEncoder().encode('# Retained adapter\n\n' + 'body\n\n'.repeat(1000)).buffer), dispose: vi.fn() };
+    const adapter = createMarkdownAdapter({ createParser: () => service });
+    await adapter.prepare(input(), context());
+    expect(adapter.getOutline()).toHaveLength(1);
+    const saved = adapter.capture();
+    const first = adapter.dispose(); expect(adapter.dispose()).toBe(first); await first;
+    expect(adapter.capture()).toEqual(saved); expect(adapter.getOutline()).toEqual([]);
+    const owned = adapter as unknown as { parsed?: unknown; input?: unknown; context?: unknown; parser?: unknown; map: { blocks: readonly unknown[] } };
+    expect([owned.parsed, owned.input, owned.context, owned.parser]).toEqual([undefined, undefined, undefined, undefined]);
+    expect(owned.map.blocks).toEqual([]);
+    await expect(adapter.prepare(input(), context())).rejects.toMatchObject({ name: 'AbortError' });
+    expect(owned.context).toBeUndefined();
   });
 });
 

@@ -206,3 +206,35 @@ M3 只读隔离复现确认：末尾第 24 个 sequence 通过大纲点击时，
 新增两项逻辑回归覆盖原始 ampersand、显式 named/decimal/hex 实体、原始双引号、十个 em 的原审查 oracle；解码后 8,192/65,536 单元边界及首个超限；编码空格、tab、连字符、斜杠、零宽空格的断点；双重编码不被当作空白断点、可见反斜杠不消失，以及 emoji 两个 UTF-16 单元。parser 的真实清理输出仍检查为 `&amp;` / `&quot;`，未为通过预算移除安全转义。
 
 最终执行：`npx vitest run tests/markdown` **37/37 通过**（380ms）；全局 typecheck、三处修改文件的 ESLint 及 `git diff --check` 均退出 0。此为纯 Worker 计量小修，未重跑 native、未启动 GUI/本地服务或共享构建，也未重复整轮浏览器；此前 v3 native phase 通过是协调方提供的修复前 guard/导航运行结果，不能当作本小修已在 native 验证。源码再次冻结交 root 最后 build 及原 reviewer 复查。
+
+## dispose 提前断开大型引用与 DOMPurify 诊断清理
+
+2026-12-01 按 root 的只读审查建议做生命周期小修。原版本移除了 DOM、清空了节点 Map，但 adapter 仍直接持有 parsed、DOM 字段和块映射直到整体 GC；目前没有全局持续持有 disposed adapter 的证据，因此本次不标注为已证明的内存泄漏，也不声称已改善真实产品 RSS。root 正式 RSS 稳定期内仅编辑、读代码；收到其明确允许后才执行下列定向验证，未运行 GUI/native、共享 build 或新的 RSS 测量。
+
+`dispose()` 在 abort 前安装同一个清理 Promise，保证 abort 回调同步重入时仍幂等。保留原清理回调及迟到资源的 `own()` 释放路径，提前清空 parsed、AuthorizedDocument、RenderContext、parser、全部 DOM 字段、块映射、标题位置和解码计数。清理闭包继续持有各自需要释放的对象，异步清理不依赖已清空的 adapter 字段。保留小型 ViewState 缓存，故 dispose 后同步 `capture()` 与 dispose 前最后一次 capture 一致；dispose 后 `getOutline()` 返回空数组。
+
+同时将解析结果先接到局部变量，检查 generation/signal 存活后才写回 parsed，防止不响应取消的 parser 迟到返回而重新挂上全文。已 dispose 的实例再次 prepare 直接拒绝，不能重新保存输入/context。挂载中 current-heading 或 resource diagnostic 的同步回调可能触发 dispose，因此在其后检查存活；outline 发布前先保存 empty 布尔值，发布后确认仍存活才发 empty。迟到图片/链接/图表、字体就绪、观察器和帧回调的原存活守卫继续有效。
+
+Markdown 唯一一处同步 `DOMPurify.sanitize()` 现用 `try/finally` 包围，成功和抛错都立即执行 `DOMPurify.removed.length = 0`。产品不读取该诊断数组；清理允许列表、策略参数、输出节点和资源契约均不变，不新增共享 wrapper，也未改 root 负责的 HTML/diagram 两处处理。
+
+新增/扩展回归包含：保留已 dispose adapter 时大型所有者字段为空，capture 缓存保持、重复 dispose 返回同一个 Promise、再次 prepare 被拒绝、迟到 parser 不复活 outline；真实 DOM 取消后的迟到图片 lease 仍释放；正常 sanitize 仍剥除事件属性且 removed 为空，注入同步抛错后 removed 同样为空；分别在 current-heading、diagnostic、outline 同步回调中 dispose 后不访问释放字段、不追加后续事件。结构字段检查是确定的所有权检查，不代替 GC/RSS 断言。
+
+| 本轮最终定向执行 | 实际结果 |
+| --- | --- |
+| `npx vitest run tests/markdown` | 3 文件，38/38 通过，591ms。 |
+| `npm run typecheck` | 退出码 0。 |
+| `npx eslint src/renderers/markdown/adapter.ts tests/markdown/lifecycle.test.ts tests/markdown/fixture.ts tests/markdown/layout.spec.ts` | 退出码 0。 |
+| Markdown Playwright，grep `dispose is idempotent\|sanitizer diagnostic\|synchronous callbacks\|capture/restore supports\|real Host switches\|capacity guard refuses\|exact capacities\|malicious HTML` | Chromium/WebKit 各 9，18/18 通过，16.7s；输出 `/tmp/fast-file-md-disposal-final`。包括挂载中断、上限样本和真实 Host A→B→A。 |
+| Markdown Playwright，grep `real Host EOF outline` | Chromium/WebKit 各 2，4/4 通过，7.3s；输出 `/tmp/fast-file-md-disposal-diagrams`。真实 M3 服务同步开/关、末尾导航/重排和最终 dispose。 |
+| 授权修改文件 `git diff --check` | 退出码 0。 |
+
+交接基线 HEAD 为 `58f04cb2ee16986cbf722edd964a10d3873a59cf`，工作区实际 SHA-256：
+
+```text
+a3cae58930e6132a5e6a83a6b39f3dac6b234d49cbde1f5262c74756c56f6d91  src/renderers/markdown/adapter.ts
+08b97b1b5ac941b9cdc22723c8f97d683bb0a163a52719e9c12681059b2b9c67  tests/markdown/lifecycle.test.ts
+04ed360aac8800152dc71ab0473f5e07ff3feef2943ffe824f965d4f06ba8dfe  tests/markdown/fixture.ts
+b587bf42651ea8d8483409a21ee5a5b34fcf12f2e83c0b7bfdcd32c640c58970  tests/markdown/layout.spec.ts
+```
+
+限制与交接：外部不合作的 Promise 可以在其结束前继续持有局部闭包引用，当前只保证 adapter 的直接大引用更早释放、迟到返回不重新接回、对应 lease/handle 自行清理；不增加无法终止的服务取消保证。已 dispose 实例的大纲为空，仅保留捕获所需的小缓存；未改变有效生命周期内的 Host/RendererAdapter API。两次 headless 本地服务均随 Playwright 退出；本轮源码冻结交 root 统一新 candidate 构建及真实产品复测，不把这些定向 headless 结果写成 WKWebView/RSS 已通过。

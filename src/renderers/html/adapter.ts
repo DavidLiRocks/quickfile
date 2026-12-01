@@ -65,12 +65,18 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
   function buildDocument(): string {
     // The original HTML has already been parsed, stripped and URL-rewritten in a worker.
     // This second independent pass sees only inert structure and validated passive data.
-    const safe = DOMPurify.sanitize(parsed!.html, {
-      WHOLE_DOCUMENT: true, ADD_TAGS: ['style'], ADD_ATTR: ['disabled', 'tabindex'],
-      FORBID_TAGS: ['script', 'base', 'meta', 'iframe', 'frame', 'object', 'embed', 'form', 'svg', 'math'],
-      FORBID_ATTR: ['srcset', 'action', 'formaction', 'target', 'download', 'ping', 'nonce', 'srcdoc'],
-      ALLOW_DATA_ATTR: true,
-    });
+    let safe: string;
+    try {
+      safe = DOMPurify.sanitize(parsed!.html, {
+        WHOLE_DOCUMENT: true, ADD_TAGS: ['style'], ADD_ATTR: ['disabled', 'tabindex'],
+        FORBID_TAGS: ['script', 'base', 'meta', 'iframe', 'frame', 'object', 'embed', 'form', 'svg', 'math'],
+        FORBID_ATTR: ['srcset', 'action', 'formaction', 'target', 'download', 'ping', 'nonce', 'srcdoc'],
+        ALLOW_DATA_ATTR: true,
+      });
+    } finally {
+      // The shared sanitizer's diagnostics otherwise retain removed DOM nodes.
+      DOMPurify.removed.length = 0;
+    }
     const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'`;
     const policy = `<meta http-equiv="Content-Security-Policy" content="${csp}"><meta charset="utf-8"><style>html{scroll-behavior:auto}body{margin:24px;background:white;color:#222}img{max-width:100%}[data-ff-missing-image]{min-width:32px;min-height:24px}</style>`;
     const runner = new URL('/runtime/html-product-bridge.js', location.href).href;

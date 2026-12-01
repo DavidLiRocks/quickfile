@@ -140,9 +140,27 @@ test('disabled synchronization preserves each pane across delayed image layout',
 });
 
 test('dispose is idempotent and releases resources returned after cancellation', async ({ page }) => {
+  await page.evaluate(() => window.markdownFixture.sync(false));
+  await scroll(page, 'source', 350); await scroll(page, 'preview', 1700);
+  const saved = await page.evaluate(() => window.markdownFixture.capture());
   await page.evaluate(async () => { await window.markdownFixture.dispose(); await window.markdownFixture.dispose(); window.markdownFixture.releaseImages(); });
   await expect.poll(async () => (await page.evaluate(() => window.markdownFixture.stats())).releases).toBe(1);
   expect(await page.locator('.ff-md').count()).toBe(0);
+  expect(await page.evaluate(() => window.markdownFixture.capture())).toEqual(saved);
+  expect(await page.evaluate(() => window.markdownFixture.disposalAudit())).toEqual({ retained: [], blocks: 0, headings: 0, decoded: 0 });
+});
+
+test('sanitizer diagnostic nodes are cleared after both successful and failed synchronous sanitization', async ({ page }) => {
+  expect(await page.evaluate(() => window.markdownFixture.sanitizerAudit(false))).toEqual({ failed: false, activeAttribute: false, removed: 0 });
+  expect(await page.evaluate(() => window.markdownFixture.sanitizerAudit(true))).toEqual({ failed: true, activeAttribute: false, removed: 0 });
+});
+
+test('synchronous callbacks can dispose during mount without reading released fields or publishing later events', async ({ page }) => {
+  for (const phase of ['heading', 'diagnostic', 'outline'] as const) {
+    expect(await page.evaluate(phase => window.markdownFixture.reentrantDisposalAudit(phase), phase)).toEqual({
+      failure: phase === 'outline' ? undefined : 'AbortError', published: phase === 'heading' ? [] : [phase], roots: 0, outline: 0, capture: 'markdown',
+    });
+  }
 });
 
 test('malicious HTML/Markdown never requests raw URLs or executes author script', async ({ page }) => {

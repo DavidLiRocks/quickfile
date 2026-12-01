@@ -1,5 +1,5 @@
 /** Deterministic, offline PDF fixtures; the large one is ~10 MiB without a checked-in binary. */
-export function pdfSample(options: { pages?: number; padding?: number; outline?: boolean; scan?: boolean; encrypted?: boolean; pageRotation?: 90 | 270 } = {}): Uint8Array {
+export function pdfSample(options: { pages?: number; padding?: number; outline?: boolean; scan?: boolean; encrypted?: boolean; pageRotation?: 90 | 270; transferFilter?: boolean } = {}): Uint8Array {
   const count = options.pages ?? 200;
   const objects: string[] = []; const reserve = () => { objects.push(''); return objects.length; };
   const set = (id: number, body: string) => { objects[id - 1] = body; };
@@ -20,10 +20,11 @@ export function pdfSample(options: { pages?: number; padding?: number; outline?:
   for (let i = 0; i < count; i++) {
     const mixed = i % 11 === 7; const rotated = i === 9;
     const width = mixed ? 792 : 612, height = mixed ? 612 : 792;
-    set(pages[i].page, `<< /Type /Page /Parent ${pagesRoot} 0 R /MediaBox [0 0 ${width} ${height}] ${rotated ? `/Rotate ${options.pageRotation ?? 90}` : ''} /Resources << /Font << /F1 ${font} 0 R >> ${image ? `/XObject << /Scan ${image} 0 R >>` : ''} >> /Contents ${pages[i].stream} 0 R ${i === 0 ? `/Annots [${annotations.map(a => `${a} 0 R`).join(' ')}]` : ''} >>`);
+    const transferFilter = options.transferFilter ? '/ExtGState << /Transfer << /TR << /FunctionType 2 /Domain [0 1] /C0 [0.1] /C1 [0.9] /N 1 >> >> >>' : '';
+    set(pages[i].page, `<< /Type /Page /Parent ${pagesRoot} 0 R /MediaBox [0 0 ${width} ${height}] ${rotated ? `/Rotate ${options.pageRotation ?? 90}` : ''} /Resources << /Font << /F1 ${font} 0 R >> ${image ? `/XObject << /Scan ${image} 0 R >>` : ''} ${transferFilter} >> /Contents ${pages[i].stream} 0 R ${i === 0 ? `/Annots [${annotations.map(a => `${a} 0 R`).join(' ')}]` : ''} >>`);
     const content = options.scan ? 'q 400 0 0 650 50 50 cm /Scan Do Q\n' : `BT /F1 18 Tf 50 ${height - 60} Td (Fast File PDF page ${i + 1}) Tj 0 -35 Td (Selectable offline text ${i + 1}) Tj ET\n`;
     const padding = options.padding ? `%${'x'.repeat(options.padding)}\n` : '';
-    const stream = content + padding;
+    const stream = (options.transferFilter ? '/Transfer gs\n' : '') + content + padding;
     set(pages[i].stream, `<< /Length ${stream.length} >>\nstream\n${stream}endstream`);
   }
   const actions = [

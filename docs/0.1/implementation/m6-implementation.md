@@ -239,3 +239,28 @@ M6 现再次冻结，等待独立 F05 复查与 root 最终构建反馈。当前
 098520b4cc2b08bd21e48f5d9f82d6a0ecbed7a6e7052f397a2979b13f17ad69  src-tauri/src/window_geometry.rs
 16f8ed7e5f86bd4e31cf0a9618f4bc873e636249c0318ee2172b782728aef560  tests/domain/controller-window.test.ts
 ```
+
+## 验收反馈：20 文档撑高壳层 / 独立滚动（2026-12-01）
+
+按 root 真实 production CUA 反馈修复 toolbar/brand 被带出视口的问题。本轮产品修改严格限于 `src/style.css` 的三项约束：`.app-shell` 增加 `grid-template-rows:minmax(0,1fr)`，`.sidebar` 与 `.document-list` 增加 `min-height:0`。已有列表 `overflow:auto` 因而能在受约束的行内独立滚动，不再由其内容最小高度撑开 grid 的隐式 auto 行。未改格式模块、原生尺寸逻辑、spec 或验收脚本。
+
+`tests/integration-shell/fixture.ts` 新增测试专用 20 条长同名/不同目录的混合文档批次，继续使用真实产品 shell 与 Markdown/PDF/HTML adapter。`shell.spec.ts` 新增 1512×855、800×560 两个场景，分别由 Chromium/WebKit 执行。先在原 CSS 运行，四项均失败；底部按钮普通 `.focus()` 的原始实测为：
+
+| 内容视口 | 侧栏实际高度 | 列表 client/scroll 高度 | `#app.scrollTop` | toolbar 顶部 |
+| --- | --- | --- | --- | --- |
+| 1512×855 | 1548 | 1367/1367 | 693 | −693 |
+| 800×560 | 1548 | 1367/1367 | 988 | −988 |
+
+两个浏览器读数一致。`document.scrollingElement.scrollTop` 当时仍为 0，实际被滚的是 `overflow:hidden` 的 `#app`；因此回归同时检查 html/body/#app/shell/workspace/sidebar/reader-area/renderer-mount，不能只用 scrollingElement 掩盖问题。回归按实际 MRU 的 DOM 顺序选底部按钮，未用 `focus({preventScroll:true})` 绕过浏览器原生聚焦滚动。
+
+修复后四项定向用例通过，最终完整 `npx playwright test --config tests/integration-shell/playwright.config.ts` **22/22** 通过（20.4 s），`npm run typecheck`、`npm run lint`、`git diff --check` 均退出 0。新场景分别检查初始、底部按钮 focus、底部 scrollIntoView、Markdown 源码滚轮、Markdown 预览末尾 heading scrollIntoView、PDF 外链 focus/scrollIntoView、PDF 连续阅读滚轮、返回首条 focus。各操作后 toolbar top=0、brand top=24，八个外层容器 scrollTop 均为 0；侧栏高度严格为视口高度。宽窗列表 clientHeight=674、scrollHeight=1367、底部 focus 后自身 scrollTop=693；最小窗为 379/1367、自身 scrollTop=988。Markdown/PDF 实际内层 scrollTop 均增长。
+
+修复前后 JSON 证据保存在 `/private/tmp/fast-file-m6-shell-layout-before.json` 与 `/private/tmp/fast-file-m6-shell-layout-after.json`，包含各浏览器/窗口检查点的实际几何附件。测试仅启用 1466 的独立 dev fixture/headless 浏览器，未运行 GUI、native driver、共享产品构建或改动 dist。未将浏览器通过宣称为新 production WKWebView/CUA 通过；交 root fresh release 后复验原 20 文档点击路径。
+
+本次交付 hash：
+
+```text
+fa42d315b9bdfae69e498944c303634856e9259381d012c81e8bce2d6696d29e  src/style.css
+737bbfbc5fe7a4a4909cba76f62da6de1ada5986eaa7230b769857581d553828  tests/integration-shell/fixture.ts
+6aa8d2465e4b1e2e0481e006a06fe8d646454f1788e364ba942ada3afb42cdd9  tests/integration-shell/shell.spec.ts
+```

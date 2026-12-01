@@ -2,13 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthorizedDocument, RenderContext } from '../../src/renderers/contracts';
 
 const runtime = vi.hoisted(() => ({ loading: undefined as unknown, getDocument: vi.fn(), createWorker: vi.fn(),
-  workerDispose: vi.fn(), pdfWorkerDestroy: vi.fn(), taskDestroy: vi.fn(), textCleanup: vi.fn() }));
+  workerDispose: vi.fn(), pdfWorkerDestroy: vi.fn(), taskDestroy: vi.fn(), textCleanup: vi.fn(),
+  domScopes: [] as Array<{ ownerDocument: object; ownFilterFactory: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn> }> }));
 vi.mock('pdfjs-dist', () => ({ AnnotationMode: { ENABLE: 1 }, AnnotationType: { LINK: 2 },
   getDocument: (...args: unknown[]) => { runtime.getDocument(...args); return runtime.loading; },
   PDFWorker: { create: () => { runtime.createWorker(); return { destroy: runtime.pdfWorkerDestroy }; } },
   TextLayer: class { static cleanup = runtime.textCleanup; }, PDFDataRangeTransport: class {},
 }));
 vi.mock('../../src/renderers/pdf/worker-policy', () => ({ createPassivePdfWorker: () => ({ worker: {}, dispose: runtime.workerDispose }) }));
+vi.mock('../../src/renderers/pdf/dom-resources', () => ({ createPdfDomResources: () => {
+  const scope = { ownerDocument: {}, ownFilterFactory: vi.fn(), dispose: vi.fn() };
+  runtime.domScopes.push(scope); return scope;
+} }));
 import { createPdfAdapter } from '../../src/renderers/pdf/adapter';
 
 function fixture() {
@@ -18,12 +23,13 @@ function fixture() {
   const input: AuthorizedDocument = { documentId: 'pdf', kind: 'pdf', readToken: 'borrowed', sizeBytes: 1024 * 1024,
     modifiedMs: 1, resourceRootLabel: 'fixture', readRange: vi.fn(async (_offset, length) => new ArrayBuffer(length)) };
   const first = { getViewport: () => ({ width: 600, height: 800 }), cleanup: vi.fn() };
-  const pdf = { numPages: 3, getPage: vi.fn(async () => first), getOutline: vi.fn(async () => []) };
+  const pdf = { numPages: 3, getPage: vi.fn(async () => first), getOutline: vi.fn(async () => []), filterFactory: { destroy: vi.fn() } };
   const task = { promise: Promise.resolve(pdf), destroy: runtime.taskDestroy, onPassword: undefined as undefined | (() => void) };
   runtime.loading = task; return { abort, context, input, first, pdf, task };
 }
 beforeEach(() => {
   vi.clearAllMocks(); runtime.taskDestroy.mockResolvedValue(undefined);
+  runtime.domScopes.length = 0;
   vi.stubGlobal('window', { location: { href: 'http://localhost/tests/pdf/fixture.html' } });
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -68,11 +74,46 @@ describe('PDF adapter preparation lifecycle', () => {
     await adapter.dispose(); await expect(adapter.prepare(input, context)).rejects.toMatchObject({ name: 'AbortError' });
   });
   it('hard-terminates an unresponsive worker instead of waiting forever for its Terminate acknowledgement', async () => {
-    const { input, context } = fixture(); const adapter = createPdfAdapter(); await adapter.prepare(input, context);
+    const { input, context, pdf } = fixture(); const adapter = createPdfAdapter(); await adapter.prepare(input, context);
+    const scope = runtime.domScopes[0];
+    expect(runtime.getDocument).toHaveBeenCalledWith(expect.objectContaining({ ownerDocument: scope.ownerDocument }));
+    expect(scope.ownFilterFactory).toHaveBeenCalledWith(pdf.filterFactory);
     runtime.taskDestroy.mockImplementation(() => new Promise(() => undefined)); vi.useFakeTimers();
     const disposing = adapter.dispose(); await vi.advanceTimersByTimeAsync(500); await disposing;
     expect(runtime.workerDispose).toHaveBeenCalledTimes(1); expect(runtime.pdfWorkerDestroy).toHaveBeenCalledTimes(1);
+    expect(scope.dispose).toHaveBeenCalledTimes(1);
+    expect(scope.dispose.mock.invocationCallOrder[0]).toBeGreaterThan(runtime.workerDispose.mock.invocationCallOrder[0]);
     expect(vi.getTimerCount()).toBe(0);
+  });
+  it('releases task-specific DOM resources even if graceful or hard worker cleanup throws', async () => {
+    const { input, context } = fixture(); const adapter = createPdfAdapter(); await adapter.prepare(input, context);
+    runtime.taskDestroy.mockImplementationOnce(() => { throw new Error('destroy threw'); });
+    runtime.pdfWorkerDestroy.mockImplementationOnce(() => { throw new Error('worker cleanup threw'); });
+    runtime.workerDispose.mockImplementationOnce(() => { throw new Error('native worker cleanup threw'); });
+    await expect(adapter.dispose()).resolves.toBeUndefined();
+    expect(runtime.domScopes[0].dispose).toHaveBeenCalledTimes(1);
+  });
+  it('keeps DOM scopes distinct for retained and failed same-document reload candidates', async () => {
+    const retained = fixture(); const old = createPdfAdapter(); await old.prepare(retained.input, retained.context);
+    const oldScope = runtime.domScopes[0];
+    const candidate = fixture(); candidate.pdf.getOutline.mockRejectedValueOnce(new Error('broken outline'));
+    candidate.pdf.numPages = 1001;
+    await expect(createPdfAdapter().prepare(candidate.input, { ...candidate.context, generation: 5 }))
+      .rejects.toMatchObject({ error: { code: 'PAGE_LIMIT' } });
+    const failedScope = runtime.domScopes[1]; expect(failedScope).not.toBe(oldScope);
+    expect(failedScope.ownFilterFactory).toHaveBeenCalledWith(candidate.pdf.filterFactory);
+    expect(failedScope.dispose).toHaveBeenCalledTimes(1); expect(oldScope.dispose).not.toHaveBeenCalled();
+    expect(old.capture().page).toBe(1); await old.dispose(); expect(oldScope.dispose).toHaveBeenCalledTimes(1);
+  });
+  it('captures a late public filter factory in the original closed scope', async () => {
+    const { input, context, task, pdf } = fixture(); let resolve!: (value: typeof pdf) => void;
+    task.promise = new Promise(r => { resolve = r; });
+    const adapter = createPdfAdapter(); const pending = adapter.prepare(input, context);
+    const cancelled = expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(runtime.getDocument).toHaveBeenCalledTimes(1));
+    await adapter.dispose(); await cancelled; resolve(pdf); await Promise.resolve();
+    expect(runtime.domScopes[0].dispose).toHaveBeenCalledTimes(1);
+    expect(runtime.domScopes[0].ownFilterFactory).toHaveBeenCalledWith(pdf.filterFactory);
   });
   it('turns a stalled loading RPC into an explicit recoverable timeout and stops the worker', async () => {
     const { input, context, task } = fixture(); task.promise = new Promise(() => undefined); vi.useFakeTimers();

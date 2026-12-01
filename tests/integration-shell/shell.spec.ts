@@ -8,6 +8,49 @@ async function ready(page:Page,kind='markdown'){
 async function open(page:Page,ids:string[]){await page.evaluate(ids=>window.shellTest.open(ids),ids);await ready(page,ids.at(-1)==='html'?'html':ids.at(-1)==='pdf'?'pdf':'markdown');}
 test.beforeEach(async({page})=>{await page.goto('/tests/integration-shell/fixture.html');await page.waitForFunction(()=>!!window.shellTest);});
 
+for(const viewport of [{width:1512,height:855},{width:800,height:560}])test(`twenty long document names keep shell fixed with independent scroll at ${viewport.width}x${viewport.height}`,async({page},testInfo)=>{
+ await page.setViewportSize(viewport);await page.reload();await page.waitForFunction(()=>!!window.shellTest);
+ await page.evaluate(()=>window.shellTest.openMany());await ready(page);
+ await expect(page.locator('.doc-row')).toHaveCount(20);
+ const geometry=()=>page.evaluate(()=>{
+  const box=(selector:string)=>{const {top,bottom,height}=document.querySelector(selector)!.getBoundingClientRect();return {top,bottom,height};};
+  const list=document.querySelector<HTMLElement>('.document-list')!;
+  return {viewport:innerHeight,shell:box('.app-shell'),sidebar:box('.sidebar'),toolbar:box('.toolbar'),brand:box('.brand'),
+   list:{...box('.document-list'),scrollTop:list.scrollTop,clientHeight:list.clientHeight,scrollHeight:list.scrollHeight},
+   outerScroll:[document.scrollingElement!.scrollTop,document.body.scrollTop,document.querySelector('#app')!.scrollTop,
+    document.querySelector('.app-shell')!.scrollTop,document.querySelector('.workspace')!.scrollTop,document.querySelector('.sidebar')!.scrollTop,
+    document.querySelector('.reader-area')!.scrollTop,document.querySelector('.renderer-mount')!.scrollTop]};
+ });
+ const assertFixed=async(label:string)=>{
+  const value=await geometry();await testInfo.attach(label,{body:JSON.stringify(value,null,2),contentType:'application/json'});
+  expect(value.shell.height).toBe(viewport.height);expect(value.sidebar.height).toBe(viewport.height);
+  expect(value.toolbar.top).toBe(0);expect(value.brand.top).toBeGreaterThanOrEqual(0);
+  expect(value.outerScroll).toEqual([0,0,0,0,0,0,0,0]);
+  expect(value.list.clientHeight).toBeGreaterThan(0);expect(value.list.scrollHeight).toBeGreaterThan(value.list.clientHeight);
+ };
+ // Ordinary DOM focus/scrollIntoView can scroll overflow:hidden ancestors too.
+ // Check both, not focus({preventScroll:true}) which would hide this regression.
+ await testInfo.attach('initial',{body:JSON.stringify(await geometry(),null,2),contentType:'application/json'});
+ const last=page.locator('.document-list .doc-activate').last();
+ await last.evaluate(node=>(node as HTMLButtonElement).focus());await expect(last).toBeFocused();
+ await assertFixed('after-bottom-focus');await expect.poll(()=>page.locator('.document-list').evaluate(node=>node.scrollTop)).toBeGreaterThan(0);
+ await page.locator('.document-list').evaluate(node=>{node.scrollTop=0;});
+ await last.evaluate(node=>node.scrollIntoView({block:'end'}));await assertFixed('after-bottom-scroll-into-view');
+ expect((await geometry()).list.scrollTop).toBeGreaterThan(0);
+ const source=page.locator('.ff-md-source');await source.hover();await page.mouse.wheel(0,600);
+ await expect.poll(()=>source.evaluate(node=>node.scrollTop)).toBeGreaterThan(0);await assertFixed('after-markdown-wheel');
+ await page.locator('.ff-md-preview h2').last().evaluate(node=>node.scrollIntoView({block:'end'}));
+ await expect.poll(()=>page.locator('.ff-md-preview').evaluate(node=>node.scrollTop)).toBeGreaterThan(0);await assertFixed('after-markdown-preview-scroll-into-view');
+ const pdf=page.locator('[data-document-id=sidebar-18] .doc-activate');await pdf.click();await ready(page,'pdf');
+ const external=page.getByRole('link',{name:'外部链接：https://example.com/reader',exact:true});
+ await expect(external).toHaveCount(1);await external.evaluate(node=>{(node as HTMLElement).focus();node.scrollIntoView({block:'nearest'});});
+ await expect(external).toBeFocused();await assertFixed('after-pdf-link-focus');
+ const pdfScroll=page.locator('.ff-pdf-scroll');await pdfScroll.hover();await page.mouse.wheel(0,600);
+ await expect.poll(()=>pdfScroll.evaluate(node=>node.scrollTop)).toBeGreaterThan(0);await assertFixed('after-pdf-wheel');
+ await page.locator('.document-list .doc-activate').first().evaluate(node=>(node as HTMLButtonElement).focus());
+ await expect.poll(()=>page.locator('.document-list').evaluate(node=>node.scrollTop)).toBe(0);await assertFixed('after-top-focus');
+});
+
 test('three product adapters retain independent positions, pin and restart',async({page})=>{
  await open(page,['md','html','pdf','other']);
  await page.locator('[data-document-id=md] .doc-activate').click();await ready(page);

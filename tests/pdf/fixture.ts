@@ -3,8 +3,9 @@ import type { AuthorizedDocument, RenderContext, RendererEvent } from '../../src
 import { defaultViewState, type ViewState } from '../../src/domain/document';
 import type { OutlineItem, OutlineTarget } from '../../src/domain/outline';
 import { pdfSample } from './samples';
+import { createPdfDomResources } from '../../src/renderers/pdf/dom-resources';
 
-type SampleKind = 'range' | 'rotated-270' | 'scan' | 'plain' | 'encrypted' | 'damaged' | 'pages-limit' | 'size-limit';
+type SampleKind = 'range' | 'rotated-270' | 'filtered' | 'scan' | 'plain' | 'encrypted' | 'damaged' | 'pages-limit' | 'size-limit';
 const samples = new Map<SampleKind, Uint8Array>();
 function sample(kind: SampleKind): Uint8Array {
   let bytes = samples.get(kind);
@@ -12,15 +13,20 @@ function sample(kind: SampleKind): Uint8Array {
     bytes = kind === 'damaged' ? new TextEncoder().encode('%PDF-1.7\nnot a document') : pdfSample(kind === 'range'
       ? { pages: 200, padding: 50_500, outline: true }
       : { pages: kind === 'pages-limit' ? 1001 : kind === 'rotated-270' ? 20 : 3, pageRotation: kind === 'rotated-270' ? 270 : 90,
-        scan: kind === 'scan', encrypted: kind === 'encrypted' });
+        scan: kind === 'scan', encrypted: kind === 'encrypted', transferFilter: kind === 'filtered' });
     samples.set(kind, bytes);
   }
   return bytes;
 }
 const NativeWorker = window.Worker; const activeWorkers = new Set<Worker>();
+const stalledWorkers = new WeakSet<Worker>();
 window.Worker = class extends NativeWorker {
   constructor(url: string | URL, options?: WorkerOptions) { super(url, options); activeWorkers.add(this); }
   override terminate(): void { activeWorkers.delete(this); super.terminate(); }
+  override postMessage(message: unknown, transfer: Transferable[] | StructuredSerializeOptions = []): void {
+    if (stalledWorkers.has(this) && message && typeof message === 'object' && 'action' in message && message.action === 'Terminate') return;
+    if (Array.isArray(transfer)) super.postMessage(message, transfer); else super.postMessage(message, transfer);
+  }
 };
 const createUrl = URL.createObjectURL.bind(URL), revokeUrl = URL.revokeObjectURL.bind(URL); const urls = new Set<string>();
 URL.createObjectURL = value => { const url = createUrl(value); urls.add(url); return url; };
@@ -79,6 +85,34 @@ function stats() {
 const api = { open, dispose, stats, capture: () => adapter!.capture(), restore: (state: ViewState) => adapter!.restore(state), navigate: (target: OutlineTarget) => adapter!.navigate(target),
   zoom: (value: number | 'fit-width') => adapter!.setZoom(value === 'fit-width' ? { mode: 'fit-width' } : { mode: 'fixed', value }),
   commit() { const stage = document.querySelector<HTMLElement>('#reader>div')!; stage.style.cssText = 'height:100%'; stage.inert = false; },
+  stallTerminate() { for (const worker of activeWorkers) stalledWorkers.add(worker); },
+  async probeResourceOwnership() {
+    const beforeFonts = [...document.fonts], beforeSheets = [...document.adoptedStyleSheets];
+    const old = createPdfDomResources(document), newer = createPdfDomResources(document);
+    const oldFace = new FontFace('m4-same-name', 'local("Arial")'), newFace = new FontFace('m4-same-name', 'local("Arial")');
+    const oldSheet = new CSSStyleSheet(), newSheet = new CSSStyleSheet();
+    const oldStyle = old.ownerDocument.createElement('style'), newStyle = newer.ownerDocument.createElement('style');
+    const filters = [document.createElementNS('http://www.w3.org/2000/svg', 'svg'), document.createElementNS('http://www.w3.org/2000/svg', 'svg')];
+    try {
+      old.ownerDocument.fonts.add(oldFace); newer.ownerDocument.fonts.add(newFace);
+      old.ownerDocument.adoptedStyleSheets.push(oldSheet);
+      const stale = old.ownerDocument.adoptedStyleSheets;
+      newer.ownerDocument.adoptedStyleSheets.push(newSheet);
+      document.head.append(oldStyle, newStyle); document.body.append(...filters);
+      old.ownFilterFactory({ destroy: () => filters[0].remove() }); newer.ownFilterFactory({ destroy: () => filters[1].remove() });
+      old.ownerDocument.adoptedStyleSheets = stale.filter(sheet => sheet !== oldSheet);
+      old.dispose(); old.dispose();
+      const isolated = !document.fonts.has(oldFace) && document.fonts.has(newFace) && !oldStyle.isConnected && newStyle.isConnected
+        && !document.adoptedStyleSheets.includes(oldSheet) && document.adoptedStyleSheets.includes(newSheet)
+        && !filters[0].isConnected && filters[1].isConnected;
+      old.ownerDocument.fonts.add(oldFace); old.ownerDocument.adoptedStyleSheets.push(oldSheet);
+      const lateStyle = old.ownerDocument.createElement('style'); document.head.append(lateStyle); await Promise.resolve();
+      const lateBlocked = !document.fonts.has(oldFace) && !document.adoptedStyleSheets.includes(oldSheet) && !lateStyle.isConnected;
+      newer.dispose();
+      return { isolated, lateBlocked, baselinePreserved: beforeFonts.every(font => document.fonts.has(font))
+        && beforeSheets.every(sheet => document.adoptedStyleSheets.includes(sheet)), afterFonts: document.fonts.size, beforeFonts: beforeFonts.length };
+    } finally { old.dispose(); newer.dispose(); }
+  },
 };
 declare global { interface Window { pdfTest: typeof api; PDF_ACTIVE_EXECUTED?: boolean } }
 window.pdfTest = api;
