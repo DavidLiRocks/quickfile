@@ -1,0 +1,79 @@
+{
+  "stage": "ready-hung-window-close",
+  "checks": [
+    "strict UTF-8/BOM/mixed EOL load via TextSession",
+    "real EditorView transaction marks dirty",
+    "LaunchServices duplicate registration preserves draft and original baseline",
+    "real native atomic save commits captured source bytes",
+    "real external conflict requires explicit single-use overwrite choice",
+    "dirty remove cancel preserves source through real LeaveCoordinator",
+    "reload prepares actual disk snapshot before replacing draft and baseline",
+    "real canceled native gate with lost ACK keeps editing frozen",
+    "real native quit request cancellation preserves dirty buffer",
+    "idempotent real native cancellation confirms a lost ACK and restores editing"
+  ],
+  "timeline": [
+    {
+      "stage": "ready-repeat",
+      "time": "2026-12-01T05:07:13.059Z"
+    },
+    {
+      "stage": "ready-external",
+      "time": "2026-12-01T05:07:13.241Z"
+    },
+    {
+      "stage": "ready-reload",
+      "time": "2026-12-01T05:07:13.474Z"
+    },
+    {
+      "stage": "reload-committing",
+      "time": "2026-12-01T05:07:13.694Z"
+    },
+    {
+      "stage": "reloaded",
+      "time": "2026-12-01T05:07:13.760Z"
+    },
+    {
+      "stage": "ready-fullscreen",
+      "time": "2026-12-01T05:07:13.776Z"
+    },
+    {
+      "stage": "ready-window-close",
+      "time": "2026-12-01T05:07:20.782Z"
+    },
+    {
+      "stage": "ready-hung-window-close",
+      "time": "2026-12-01T05:07:21.144Z"
+    }
+  ],
+  "scope": "default native services + real product Controller/workspace; synthetic scheduling, no physical input",
+  "window": {
+    "visibility": "hidden",
+    "focus": false
+  },
+  "readiness": {
+    "target": {
+      "documentId": "20e419fca1163b09c28283b0b1498094822e614157b6ec41d63f05cfee46ae16",
+      "generation": 6,
+      "rendererGeneration": 11,
+      "revision": 5
+    }
+  },
+  "fullscreenState": {
+    "phase": "normal",
+    "desired": false,
+    "actual": false,
+    "confirmed": true,
+    "active": false,
+    "target": null,
+    "error": null
+  },
+  "firstSave": "committed",
+  "overwrite": "committed",
+  "nativeFullscreen": {
+    "status": "unverified",
+    "reason": "LaunchServices foreground attempt did not make this WK document visible and focused",
+    "visibility": "hidden",
+    "focus": false
+  }
+}

@@ -71,3 +71,7 @@ CloseGate 现在在同一 Mutex 内维护 pending 与最多 64 项已明确取�
 本补充已实际执行：定向 CloseGate **6/6 passed**；default 与 native-test 完整 Rust tests 均 **70/70 passed**；fmt passed；default 与 native-02,native-test 的 all-targets clippy（`-D warnings`）均 passed。命令、退出码、完整输出和新源码指纹在 [close-gate-fix/checks.json](../../../tests/native-02/product-evidence/close-gate-fix/checks.json)，纳入源码/配置在检查期间 changed=[]。本次未启动新测试 `.app`，未将此前 21 项运行结果写成本修复的 IPC 丢包实测。
 
 PRODUCT-002 状态保持待 root/generalreview 独立复验，作者不自行标记 closed；PRODUCT-003 的 TS 有界等待/取消重试不在本次修改内，最终产品全屏与物理交互仍 unverified。未 commit/push/rebase。
+
+## M2D 可见性环境只读诊断附件
+
+本线程在 2026-12-01 **13:26:35 +08:00** 的实际只读系统观测显示：会话锁屏、前台为 loginwindow、活动显示器列表为空，且无 M2D 应用在运行。原始 JSON 转存与来源、关联失败回合和验证建议见 [visibility-diagnostic-20261201](../../../tests/native-02/product-evidence/visibility-diagnostic-20261201/README.md)。该快照只证明该时刻状态，不能倒推此前各轮失败时均已锁屏；关联回合最后记录为 13:22:45.853，二者不是同刻证据。按 root 指令停止重复 native 回合并保留未完成项 unverified；本次归档未重新观测、未启动应用、未改生产或权限。

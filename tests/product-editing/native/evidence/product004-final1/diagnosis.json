@@ -1,0 +1,85 @@
+{
+  "recordedAt": "2026-12-01T05:29:23.665371+00:00",
+  "originalResultStatus": "failed",
+  "originalError": "Error: Poll timed out: ",
+  "bundleVersion": "0.2.0",
+  "nativeFeatures": "default only",
+  "lastStage": "held-close-before-native",
+  "lastStageTime": "2026-12-01T05:22:45.853Z",
+  "actualFrontendChecksCompleted": [
+    "strict UTF-8/BOM/mixed EOL load via TextSession",
+    "real EditorView transaction marks dirty",
+    "LaunchServices duplicate registration preserves draft and original baseline",
+    "real native atomic save commits captured source bytes",
+    "real external conflict requires explicit single-use overwrite choice",
+    "dirty remove cancel preserves source through real LeaveCoordinator",
+    "reload prepares actual disk snapshot before replacing draft and baseline",
+    "real canceled native gate with lost ACK keeps editing frozen",
+    "real native quit request cancellation preserves dirty buffer",
+    "idempotent real native cancellation confirms a lost ACK and restores editing"
+  ],
+  "actualHostChecks": {
+    "exactBomMixedEolSave": "passed",
+    "overwriteBytes": "﻿# Native\r\n\nbody\rfinal\n尾\nsecond"
+  },
+  "cleanupAtLastReport": {
+    "closing": true,
+    "committed": true,
+    "epoch": 5,
+    "requestId": "28ab269c-805c-4597-8d2a-c5f2eed20995",
+    "cancelRequested": false,
+    "cancelConfirmed": false,
+    "operations": {
+      "id": 7,
+      "state": "fulfilled"
+    },
+    "reader": {
+      "id": 9,
+      "state": "fulfilled"
+    },
+    "readerBarrier": {
+      "id": 9,
+      "state": "fulfilled"
+    },
+    "previewCleanup": {
+      "id": 33,
+      "state": "fulfilled"
+    },
+    "cleanup": {
+      "id": 29,
+      "state": "fulfilled"
+    }
+  },
+  "lastExitPanel": {
+    "hidden": false,
+    "text": "正在关闭…",
+    "buttons": []
+  },
+  "nativeFinishTrue": "held in test frontend before native invocation; actual true was not called",
+  "unverified": [
+    "final-hash native fullscreen",
+    "final-hash held-true 6s recovery and cancellation",
+    "final-hash final normal finish_close exit",
+    "normal final release entry and physical input"
+  ],
+  "environmentObservation": {
+    "source": "M2B readonly CGSession/AppKit/CoreGraphics output, separately archived by M2B",
+    "observedAt": "2026-12-01T05:26:35Z",
+    "screenLocked": true,
+    "frontmost": "com.apple.loginwindow",
+    "activeDisplays": [],
+    "limitation": "This later observation does not establish the lock state or start time during each prior run. Hidden WK timer suspension remains a diagnosis, not a proven mechanism."
+  },
+  "scopedSourcesBeforeComparedToCurrent": {
+    "src/app/controller.ts": true,
+    "src/ui/document-dialogs.ts": true,
+    "src/app/text-session.ts": true,
+    "src/app/product-reader.ts": true,
+    "src/app/editing-runtime.ts": true,
+    "src-tauri/src/main.rs": true,
+    "package.json": true,
+    "src-tauri/Cargo.toml": true
+  },
+  "productionChangesInFinalDiagnosticTurn": false,
+  "hostProcessCleanup": "Owned executable only; not a native normal-close pass."
+}

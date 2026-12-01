@@ -41,3 +41,5 @@ AppShell notice/diagnostics 转发 ReadingWorkspace icon 浮层，读取错误�
 post-commit cleanup 保留同一个真实 Promise，重试不重复发 clear 或伪 ACK。取消先递增 epoch，使旧清理完成后不能发送 true；只有原生 false 确定且原 reader/clear barrier 完成才解除 freeze 并重建。若 reader/clear 仍未完成，6 秒后显示“重试恢复”，保持冻结。旧 baseline release 仍由 TextSession 持有，取消后建立新的授权基线不会消除旧 cleanup 责任；后续退出仍须 flush 旧 cleanup。
 
 beforeCommit 在 ownership 返回后、session 返回后分别核验 requestId/epoch/取消意图，并在最终同步 commit 验证同一凭据。迟到的 ownership 不再触发旧 this.flush，成功但过期的 session 回包不能清空缓冲区。
+
+取消恢复使用动态 workspace barrier：先等待当前排队 operations（其中真人 dialog 决策不计 IPC 时间），再采样最新 readerTask 并 join 本 actor 的 preview clear。每次 await 后核对 requestId/epoch；若 operations 或 readerTask 的 Promise 身份变化则循环。因此关闭开始后排队 remove 才创建的 clear 也必须结束，不能仅依赖 request 开始时的快照。确定 false 只是原生 gate 取消凭据，未完成的旧 workspace clear 仍阻止解冻和重挂；6 秒后台期限只提供“重试恢复”。恢复后的同一 EditorView、焦点与较新草稿不可再被迟到旧 clear 触碰。

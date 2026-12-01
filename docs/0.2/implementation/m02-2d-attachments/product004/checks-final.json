@@ -1,0 +1,22 @@
+{
+  "recordedAt": "2026-12-01T05:26:47.704557+00:00",
+  "typecheck": {
+    "command": "npm run typecheck",
+    "exitCode": 0
+  },
+  "lint": {
+    "command": "npm run lint",
+    "exitCode": 0
+  },
+  "browser": {
+    "command": "npx playwright test --config tests/product-editing/playwright.config.ts",
+    "startTime": "2026-12-01T05:16:40.968Z",
+    "passed": 76,
+    "unexpected": 0,
+    "flaky": 0,
+    "skipped": 0,
+    "controllerSha256": "eb3c2820df1298c9e4f8debcc08992987935d6ccdb2ffe7fbdc124264501ca5e",
+    "dialogsSha256": "b0351dec1defc42e6326c1bda717cd1b1b37966714849e927dae17f3c3066040"
+  },
+  "buildBoundary": "No new build invoked during root final release; earlier build/529 unit snapshot and root 550 unit remain separately attributed."
+}

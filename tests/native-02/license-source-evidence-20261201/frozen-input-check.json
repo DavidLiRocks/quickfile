@@ -1,0 +1,66 @@
+{
+  "observedAt": "2026-12-01T05:39:05.076595+00:00",
+  "originalArchiveCommit": "584d506",
+  "latestProvenanceCommit": "756273e895c18413d7846d4a052bbe31d57bdaf7",
+  "packageCount": 18,
+  "uniqueOriginalFiles": 9,
+  "originalBytes": 33962,
+  "manifestSha256": "29cc5e1a6991395298adb0aa84ca706160c110d2a870b9bcada410a7f91366f8",
+  "manifestMatchesOriginalArchiveCommit584d506": true,
+  "originals": {
+    "cargo/alloc-stdlib/LICENSE": {
+      "sha256": "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae",
+      "bytes": 1483,
+      "matchesOriginalArchiveCommit584d506": true
+    },
+    "cargo/objc2/LICENSE.md": {
+      "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+      "bytes": 1339,
+      "matchesOriginalArchiveCommit584d506": true
+    },
+    "cargo/objc2/LICENSE-MIT.txt": {
+      "sha256": "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5",
+      "bytes": 1066,
+      "matchesOriginalArchiveCommit584d506": true
+    },
+    "cargo/selectors/UPSTREAM-LICENSE-NOTICE.txt": {
+      "sha256": "766674381e88a468d55e07de3596987391cf0e8beebe51baf4fddf11078785b3",
+      "bytes": 206,
+      "matchesOriginalArchiveCommit584d506": true
+    },
+    "cargo/selectors/LICENSE-MPL-2.0.txt": {
+      "sha256": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04",
+      "bytes": 16726,
+      "matchesOriginalArchiveCommit584d506": true
+    },
+    "cargo/rust-unic/LICENSE-MIT": {
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "bytes": 1023,
+      "matchesOriginalArchiveCommit584d506": true
+    },
+    "cargo/rust-unic/LICENSE-APACHE": {
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "bytes": 10847,
+      "matchesOriginalArchiveCommit584d506": true
+    },
+    "cargo/rust-unic/COPYRIGHT.md": {
+      "sha256": "f5c342c49f3ac804f3e8e7bb62a8040a44c50d47bb36902b1abd13f66a1adf8b",
+      "bytes": 608,
+      "matchesOriginalArchiveCommit584d506": true
+    },
+    "cargo/rust-unic/AUTHORS": {
+      "sha256": "2748c1a1fba7616917c61d455e8d715ab952671ead63f2026ad0124410596b09",
+      "bytes": 664,
+      "matchesOriginalArchiveCommit584d506": true
+    }
+  },
+  "rootArchivedValidation": "tests/native-02/product-evidence/license-fallbacks/validation.json",
+  "cargoFallbackWorktreeClean": true,
+  "scriptsModifiedByThisReportStep": false,
+  "rootReportedAggregateCheck": {
+    "noticeCount": 440,
+    "emptyLicenses": 0,
+    "source": "Human root delegation reported successful node scripts/licenses.mjs; this thread did not rerun the mutating aggregator"
+  },
+  "coordinationNote": "Root reported the late provenance/validation additions changed the production input manifest and correctly triggered the release guard. Root committed final provenance and moved validation out of scripts into tests before rebuilding. This report only reads the frozen inputs and writes tests evidence."
+}
