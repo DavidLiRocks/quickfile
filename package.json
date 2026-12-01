@@ -1,6 +1,6 @@
 {
   "name": "fast-file",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "packageManager": "npm@11.20.0",
@@ -17,6 +17,7 @@
     "lint": "eslint src tests *.config.ts",
     "test:unit": "vitest run",
     "test:integration": "npm run build:preflight && playwright test",
+    "test:experience": "node scripts/test-experience.mjs",
     "test:native": "node scripts/native-test.mjs",
     "assets:verify": "node scripts/offline-assets.mjs --verify",
     "budget:report": "node scripts/budget-report.mjs",

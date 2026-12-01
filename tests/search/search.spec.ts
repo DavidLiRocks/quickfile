@@ -118,10 +118,10 @@ for (const fallback of [false, true]) test(`HTML author layout stays identical w
     const after = await snapshot(); expect(after).toEqual(before); expect(Buffer.compare(imageBefore, await node.screenshot())).toBe(0);
     if (sample.name === 'body-child-review-sample') { expect(before.top).toBe(60); expect(before.margin).toBe('60px'); expect(before.bodyChildren).toBe(1); }
     observations.push({ sample: sample.name, before, during, after, actualPaintChangedPixels: true, beforeDomSha256: createHash('sha256').update(before.html).digest('hex'), duringDomSha256: createHash('sha256').update(during.html).digest('hex'), afterDomSha256: createHash('sha256').update(after.html).digest('hex') });
-    if (sample.name === 'body-child-review-sample') { await test.info().attach('before.png', { body: imageBefore, contentType: 'image/png' }); await test.info().attach('highlight.png', { body: imageDuring, contentType: 'image/png' }); await writeFile(new URL(`./evidence/rv02-search-001/${test.info().project.name}-${fallback ? 'rects' : 'css'}-before.png`, import.meta.url), imageBefore); await writeFile(new URL(`./evidence/rv02-search-001/${test.info().project.name}-${fallback ? 'rects' : 'css'}-highlight.png`, import.meta.url), imageDuring); }
+    if (sample.name === 'body-child-review-sample') { await test.info().attach('before.png', { body: imageBefore, contentType: 'image/png' }); await test.info().attach('highlight.png', { body: imageDuring, contentType: 'image/png' }); await writeFile(test.info().outputPath(`${test.info().project.name}-${fallback ? 'rects' : 'css'}-before.png`), imageBefore); await writeFile(test.info().outputPath(`${test.info().project.name}-${fallback ? 'rects' : 'css'}-highlight.png`), imageDuring); }
   }
   await test.info().attach('author-layout-preservation.json', { body: JSON.stringify(observations), contentType: 'application/json' });
-  await writeFile(new URL(`./evidence/rv02-search-001/${test.info().project.name}-${fallback ? 'rects' : 'css'}-layout.json`, import.meta.url), JSON.stringify(observations, null, 2) + '\n');
+  await writeFile(test.info().outputPath(`${test.info().project.name}-${fallback ? 'rects' : 'css'}-layout.json`), JSON.stringify(observations, null, 2) + '\n');
 });
 
 test('HTML fallback rects follow nested scroll, frame scaling and reflow, and reject replayed geometry', async ({ page }) => {
