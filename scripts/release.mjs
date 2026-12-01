@@ -12,12 +12,18 @@ delete env.FAST_FILE_PREFLIGHT;
 delete env.FAST_FILE_ACCEPTANCE_BUILD;
 const pkg = JSON.parse(await readFile('package.json', 'utf8'));
 const config = JSON.parse(await readFile('src-tauri/tauri.conf.json', 'utf8'));
-if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('The 0.1 release target is macOS arm64.');
+if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('The release target is macOS arm64.');
 if (config.app?.withGlobalTauri || JSON.stringify(config).includes('native-test')) throw new Error('Production configuration required.');
 const cargoGraph = JSON.parse(execFileSync(path.join(homedir(), '.cargo', 'bin', 'cargo'),
   ['metadata','--manifest-path','src-tauri/Cargo.toml','--locked','--format-version','1','--filter-platform','aarch64-apple-darwin'],
   { encoding:'utf8',env,maxBuffer:16*1024*1024 }));
 const productionFeatures = cargoGraph.resolve.nodes.find(node => node.id === cargoGraph.resolve.root)?.features;
+const nativePackage = cargoGraph.packages.find(item => item.id === cargoGraph.resolve.root);
+const npmLock = JSON.parse(await readFile('package-lock.json', 'utf8'));
+if (config.version !== pkg.version || nativePackage?.version !== pkg.version
+  || npmLock.version !== pkg.version || npmLock.packages['']?.version !== pkg.version) {
+  throw new Error('Release versions must match in package.json, package-lock.json, Cargo.toml and tauri.conf.json.');
+}
 if (!productionFeatures || productionFeatures.includes('native-test') || cargoGraph.packages.some(item => item.name === 'tauri-plugin-wdio-webdriver')) {
   throw new Error('The production Cargo graph must exclude the native test driver.');
 }

@@ -19,6 +19,15 @@ const sequence=await readFile('src/vendor/sequence-diagram.js');
 const fontNotice = sequence.toString('utf8').match(/\/\*!\s*\n \* The following copyright notice[\s\S]*?\*\//)?.[0];
 if (!fontNotice) throw new Error('SEQUENCE_FONT_NOTICE_MISSING');
 notices.push({package:'js-sequence-diagrams',version:'2.0.1 vendored',license:'BSD-2-Clause; bundled Daniel-Bold font CC-BY-ND-3.0',source:'https://bramp.github.io/js-sequence-diagrams/',sha256:createHash('sha256').update(sequence).digest('hex'),licenses:[{name:'LICENCE',text:await readFile('src/vendor/sequence-diagram.LICENSE','utf8')},{name:'Daniel-Bold font attribution',text:fontNotice}],notice:'Simple rendering uses system monospace; no WebFont loader or network font is invoked.'});
+// The prebuilt Go formatter embeds code whose notices are not in the npm
+// wrapper's MIT license. Include the verified upstream texts in the product.
+const goRuntimeLicenses = await Promise.all(['Go-LICENSE', 'TinyGo-LICENSE', 'LLVM-LICENSE'].map(async name => {
+  const bytes = await readFile(`src/formatters/licenses/${name}`);
+  return { name, sha256:createHash('sha256').update(bytes).digest('hex'), text:bytes.toString('utf8') };
+}));
+notices.push({package:'@wasm-fmt/gofmt embedded runtime',version:lock.packages['node_modules/@wasm-fmt/gofmt'].version,
+  license:'BSD-3-Clause; Apache-2.0 WITH LLVM-exception',source:'https://github.com/wasm-fmt/gofmt',
+  licenses:goRuntimeLicenses,notice:'Bundled Go/TinyGo/LLVM notices supplement the npm wrapper license; no user Go installation is used.'});
 // The final executable includes Rust crates as well as the frontend. Resolve
 // production features for the supported target; the optional test driver is absent.
 const cargo = process.env.CARGO ?? path.join(homedir(), '.cargo', 'bin', 'cargo');
