@@ -1,0 +1,44 @@
+{
+  "recordedAt": "2026-12-01T05:46:08.314373+00:00",
+  "version": "0.2.0",
+  "status": "implementation and reviewed code complete; final installed functional/performance acceptance not complete",
+  "sourceFingerprint": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+  "executableSha256": "daa7c663752b9e08b59001069978cfc9f807845ef67b8313b7bc5ca9fefc232a",
+  "installerSha256": "e7b0d2063accaced877d939fe6c63ba1cebdcb5ab1976d886df4b37828fc3544",
+  "artifactDirectory": "/Users/newmac/Documents/code/fast-file/artifacts/0.2.0/6680fc92107a",
+  "app": "/Users/newmac/Documents/code/fast-file/artifacts/0.2.0/6680fc92107a/Fast File.app",
+  "installer": "/Users/newmac/Documents/code/fast-file/artifacts/0.2.0/6680fc92107a/Fast File_0.2.0_aarch64.dmg",
+  "receipt": "docs/0.2/implementation/validation-attachments/release-6680fc92107a/build-receipt.json",
+  "installationEvidence": "docs/0.2/implementation/validation-attachments/release-6680fc92107a/installation-evidence.json",
+  "budget": {
+    "installerBytes": 10059888,
+    "installerBudgetBytes": 26214400,
+    "shellGzipBytes": 174193,
+    "shellBudgetBytes": 204800
+  },
+  "signature": "ad-hoc; codesign strict verification passed; no notarization",
+  "remaining": [
+    "normal installed entry acceptance",
+    "physical IME/Finder/default double-click/Dock/menu/keys",
+    "installed offline network observation",
+    "final-candidate cold start and preview P95",
+    "complete final-candidate process-group RSS"
+  ],
+  "supersededCandidates": [
+    {
+      "sourceFingerprint": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+      "reason": "missing license text; original static failed evidence retained"
+    },
+    {
+      "sourceFingerprint": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+      "reason": "unused preflight_samples client facade; moved to preflight-only entry"
+    }
+  ],
+  "staticAudit": {
+    "independentMainPassed": 14,
+    "independentDetailsPassed": 11,
+    "failed": 0,
+    "status": "unverified overall: manual/runtime/performance conditions not executed",
+    "evidence": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/"
+  }
+}

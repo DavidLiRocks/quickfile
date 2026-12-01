@@ -1,44 +1,51 @@
 # 0.2 实施验证记录
 
-日期：2026-12-01。版本已统一为0.2.0。此页记录实际执行范围，发布状态以当前源码指纹、候选产物和每条AC证据为准。
+日期：2026-12-01。版本0.2.0，分支`codex/0.2-experience`。产品功能和独立代码审查已完成；正常安装入口的完整人工与性能验收仍有未执行项，不能据此宣布54条AC全部通过。
 
-## 当前状态
+## 实施与审查结果
 
-产品编辑、实时预览、阅读工作区、检索/PDF工具、系统打开及原生全屏已接入默认产品入口。按独立实施→审查→修复→复查推进；正在收敛关闭清理恢复（RV02-PRODUCT-004）与预览worker重复冷加载（RV02-PREVIEW-001）。尚无冻结的最终安装候选；不以模块测试数替代54条AC验收。
+阅读列表/固定顺序及拖动、跨组方向键、紧凑单行与长名、侧栏/大纲调宽、轻量中线、工具栏/诊断、源文编辑/保存/冲突/退出保护、实时预览、9类代码离线格式化与检索、PDF工具、系统打开与原生全屏均已接入默认产品入口。
 
-## 已完成的统一检查点
+已确认的21项代码问题完成独立review→修复→复验。工作区、产品主链、检索和预览生命周期分别见[工作区审查](./review-m02-2c.md)、[产品审查](./review-m02-2d.md)、[HTML检索审查](./review-m02-3b.md)、[预览性能审查](./review-preview-performance.md)；早期保存/基线/M0/M1及系统队列审查按[实施追踪](./execution.md)索引。作者通过数与独立复验分别保留，失败样本没有删除。
 
-| 检查 | 实际结果 | 范围与限制 |
+PRODUCT-004最终以Controller `eb3c2820…`/Dialog `b0351dec…`独立22/22关闭：等待真实排队操作和最新reader/clear后才恢复；6s超时提供恢复入口，确定false后旧清理不能擦除新EditorView/焦点；人的两次60s决策不计IPC挂起，最终同步提交也核对requestId/epoch。
+
+预览工厂明确拥有一个formatter worker，完成任务跨revision复用，活跃取消/超时和最终dispose仍真实终止。标准JS/JSX用锁定Prettier Acorn，解析不支持才回退原Babel；独立40项输出/非法语法检查及双host worker隔离通过，未改200ms防抖或源文。
+
+## 统一检查
+
+| 检查 | 实际结果 | 口径 |
 | --- | --- | --- |
-| 全库TS单元 | 54文件、529项通过 | PRODUCT-004及性能修复前检查点，修后重跑受影响项 |
-| typecheck / lint | 通过 | lint首轮与验收工具并发读取临时生成文件出现ENOENT，重跑通过；已忽略明确的生成目录 |
-| 0.2聚合浏览器 | 234项通过 | shell74、editor14、workspace68、preview8、search16、product54；原生transport替身 |
-| 旧格式回归 | MD52、HTML28、PDF16、图表52通过 | Chromium/Playwright WebKit；非macOS WKWebView |
-| 设计图 | 21张解析并生成SVG通过 | 当前01–09设计文档与索引 |
-| 验收工具自测 | 13项通过 | 工具拒绝/绑定能力，不计为产品AC |
+| TS单元 | 56文件、550项通过 | 当前功能实现，含parser/worker回归 |
+| typecheck / lint | 通过 | [类型日志](./validation-attachments/typecheck-final.txt)、[lint](./validation-attachments/lint-candidate.txt) |
+| 0.2双浏览器聚合 | 264项通过 | shell74、editor14、workspace68、preview8、worker8、search16、product76 |
+| 旧格式回归 | MD52、HTML28、PDF16、图表52通过 | 未改变的格式/隔离/位置/虚拟化回归 |
+| Rust | default70、native-test70通过 | 当前CloseGate/原生服务逻辑；不是最终正常入口验收 |
+| 设计图 | 21张解析并生成SVG通过 | 当前01–09设计与索引 |
+| 验收工具 | 14项自测通过 | 工具校验能力，不计产品AC |
 
-[统一检查点与原始日志](./validation-attachments/checkpoint-before-product-004.json)。首次预览开发fixture因Vite优化/HMR导航导致Execution context destroyed，失败日志与trace保留；聚合脚本改用固定预览构建后完整通过，不把开发环境导航错误当成正文映射断言失败。
+[最终聚合原始结果](./validation-attachments/experience-final.json)、[550单元](./validation-attachments/unit-candidate.txt)及相邻日志保留。首轮开发fixture的Execution context destroyed由Vite优化/HMR导航触发，失败日志与trace保留；改固定预览构建后完整通过，没有放宽布局断言。lint首轮与工具临时文件生成/删除并发导致ENOENT，已明确忽略生成目录并复跑通过。
 
-## 独立审查
+## 时延诊断
 
-- [编辑器与离开保护](./review-m02-2a.md)、[原生文件服务](./review-m02-2b.md)、[工作区](./review-m02-2c.md)、[产品主链](./review-m02-2d.md)、[检索](./review-m02-3b.md)、[系统与全屏协调](./review-m02-4a.md)。旧M0/M1/Save/TextSession审查在[实施追踪](./execution.md)按提交索引。
-- WORKSPACE四项P2在独立冻结快照52浏览器/10单元中关闭；HTML作者布局问题以实际opaque bridge的16项独立检查关闭。
-- PRODUCT原001–003触发路径已独立复验通过；CloseGate实际方法另有4项独立Rust对抗检查，含1000次true/false竞争。004清理等待的原始失败与后续复查分别保留。
-- 授权磁盘确认以精确pending快照为ACK依据；独立核对再次登记、并发重复确认、取消、同大小不同字节以及旧baseline清理失败，不匹配继续保留预约。
-- [预览时延审查](./review-preview-performance.md)保留每类20个原始浏览器样本；超预算和无commit样本未丢弃。HTML原普通样本填充触发布局上限，由准备工具修正，未放宽产品限制。
+12类100KiB/1000行输入，各20次×Chromium/WebKit，共480/480当前revision提交，全部P95≤500ms；包括200ms防抖。调度另独立验证HTML/JS/JSX/Python共160次，P95在211.7–320ms，无格式化诊断，六生产文件与构建资产前后字节一致。原Babel超预算、仅复用仍超预算与旧HTML不适用样本的无commit结果均保留，见[修复报告](./rv02-preview-001.md)。
 
-## 实际默认原生图谱
+这是固定浏览器fixture诊断，未替代正式安装WKWebView的P95或完整RSS。MD样本的资源client未实现本地图片读取，NO_RESOURCE诊断保留，不声称完整资源加载终点。WebKit缺少longtask entry时不把空数组当作长任务通过。
 
-隔离调度前端导入真实Controller/clients/工作区/EditorHost，使用默认Rust handler与capability，无测试命令或WDIO。最新15项图谱通过BOM/混合EOL逐字节保存、重复登记保留dirty、真实外改冲突、单次覆盖、取消移除、原子重载、系统Quit取消与最终退出；还验证已执行false后丢ACK的幂等重试，以及未执行true挂起后的可见恢复、确定false及迟到旧true拒绝。
+## 原生实际结果及限制
 
-最后可见/有焦点回合确认系统全屏actual、纯预览及合成Escape恢复同一EditorView；早期隐藏窗口的失败/未验尝试继续保留。[作者图谱报告](./m02-2d-implementation.md)与[原始结果](../../../tests/product-editing/native/evidence/result.json)注明独立标识、二进制和源码指纹。004改变关闭路径后需重新运行，不继承旧图谱作为修后实证。
+隔离调度前端导入真实Controller/clients/工作区/EditorHost，使用默认Rust handler与capability，无测试命令或WDIO。历史可见回合15项曾通过，包括真实系统全屏actual/纯预览/合成Escape恢复同一EditorView，以及丢false ACK幂等重试、未执行true的恢复和迟到旧true拒绝；该二进制不是当前最终安装候选。
 
-上述不等于最终正常安装入口、物理IME/键盘、Finder手选/默认双击或Dock手拖验收。
+当前Controller修复后的default0.2.0回合完成10项前段检查：BOM/混合EOL逐字节保存、重复登记保留dirty、外改冲突与覆盖、取消移除、原子重载、真实false丢ACK后恢复。`product004-final1`仍按实际`failed / Poll timed out`保留：cleanup、baseline/resources/session均已有真实ACK，测试hold的true尚未调用Rust，页面hidden/focus=false，后续前端deadline与观察器未推进；后段恢复、最终退出和本轮全屏为unverified。没有把前段或旧15项算作当前全图谱通过。
 
-## 候选与发布门槛
+M2B在13:26:35（Asia/Shanghai）独立只读观测到锁屏、前台loginwindow、active displays为空；这证明当时可见前提不足，不能倒推每轮失败同刻状态或确证WK暂停机制。详见[M2D最终报告](./m02-2d-implementation.md)和原生诊断附件。未新增权限、伪造visible或降低deadline；自有测试app均已结束。
 
-第一次`npm run release`在构建过程中test runner改变，源码指纹守卫拒绝交付；[原始日志](./validation-attachments/release.txt)保留。中间生成的DMG不是冻结候选，不据它给最终包体通过结论。
+## 候选与安装
 
-待生产修复冻结后，重新构建默认arm64 `.app`/DMG，执行只读产物审计、DMG与app内容核对及安装副本签名检查，并绑定候选sourceFingerprint。签名、公证按实际receipt记录，不把ad-hoc签名称为公证。
+最终候选及源码/二进制/DMG哈希由[候选索引](./validation-attachments/final-candidate.json)绑定；`.app`、DMG、dist、build-receipt、source-inputs、SHA256SUMS和完整日志保存在对应`artifacts/0.2.0/<指纹>/`。默认features不含WDIO/测试命令，离线资产精确SHA清单包含实际worker、parser和WASM。
 
-当前候选的正常入口操作、全进程RSS、冷启动/打开及每类预览20样本P95尚未完成。0.1历史RSS失败与bare-WK平台诊断继续保留，不套用为0.2实测，也不自动修订120/300MiB目标。最终54AC/254检查点见[覆盖索引](./acceptance-coverage-0.2.md)，未执行项保持unverified。
+历史候选`42871f08835a`实际安装内容/签名核对通过，但独立静态审计发现部分发布依赖缺少许可证原文，明确failed并已标superseded。构建已补22个精确版本的npm/Rust许可原文，绑定lock integrity/VCS commit和SHA；另加入Viz内Graphviz/Expat的原文及上游archive hash验证。独立副本内的原文篡改、错误npm integrity、错误Cargo commit均实际被拒绝。旧候选检查不继承给重建候选。
+
+最终候选为`6680fc92107a`（完整指纹在候选索引）。DMG10059888字节、shell174193 gzip字节；新DMG实际安装内容/复制/strict签名再核对通过，独立主静态审计14项、details11项passed、0failed，未执行条件使整体仍为unverified。中间`fe9062737f57`又发现旧预检façade残留字面量，已移到专用preflight入口（`0e65622`），预检build、产品76、550单元、类型/lint重跑通过；旧candidate保持superseded及failed证据。
+
+签名为ad-hoc，未公证。正常安装入口、物理IME/Finder默认双击/Dock/菜单/按键、安装版离线网络观测、最终冷启动/预览P95及全进程RSS仍未完成。0.1历史RSS失败与bare-WK诊断保留，不算作0.2测量，也不改变120/300MiB目标。54AC/254子项状态以[覆盖索引](./acceptance-coverage-0.2.md)为准，未执行条件保持unverified。

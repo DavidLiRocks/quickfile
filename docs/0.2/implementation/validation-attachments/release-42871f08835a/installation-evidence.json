@@ -1,0 +1,32 @@
+{
+  "recordedAt": "2026-12-01T05:27:24.192Z",
+  "buildReceipt": "/Users/newmac/Documents/code/fast-file/artifacts/0.2.0/42871f08835a/build-receipt.json",
+  "executableSha256": "8f502545390fba8f52a605e3a5da42d173a4f0cafa145d0eb03f8c1c007828ef",
+  "installerSha256": "c0629b641536f95632bf90dd6946e97384687396a5e774bf3f20d2139380112e",
+  "mountMode": "readonly",
+  "comparedFiles": [
+    {
+      "path": "Contents/Info.plist",
+      "bytes": 5591,
+      "sha256": "5be06522fd9cff316df4b07eae44072b41c22d08a706fa5c4f1cceffbee77fcf"
+    },
+    {
+      "path": "Contents/MacOS/fast-file",
+      "bytes": 12031920,
+      "sha256": "8f502545390fba8f52a605e3a5da42d173a4f0cafa145d0eb03f8c1c007828ef"
+    },
+    {
+      "path": "Contents/Resources/icon.icns",
+      "bytes": 52612,
+      "sha256": "a534f0e735a04b7ba89b300706e44fff01b8698684a39df45a70b2a4d1d04fc5"
+    },
+    {
+      "path": "Contents/_CodeSignature/CodeResources",
+      "bytes": 2440,
+      "sha256": "f68bddd3c31cc56935404bc698968d55b8658e9f10882f5e4416cd88c20c9fb5"
+    }
+  ],
+  "installedApp": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-o5La88/installed/Fast File.app",
+  "signature": "codesign --verify --deep --strict passed",
+  "runtimeValidation": "pending root CUA; this command only mounts, verifies and copies the actual DMG"
+}

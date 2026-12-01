@@ -1,0 +1,22 @@
+✔ 54 AC/254 checkpoints stay unverified; existing tests never promote acceptance (9.3425ms)
+✔ checkpoint outcomes require real candidate/hash/installed evidence, not author/mock records (3.47275ms)
+✔ fixture generation is repeatable, has exact matrix/boundaries, and detects changed bytes (198.316791ms)
+✔ missing formal artifact inputs are unverified and never launch/build (0.752667ms)
+✔ offline audit reuses graph hashes and adds language assets/notices/worker-only closure (10.592334ms)
+✔ worker-only missing WASM cannot hide outside entry graph or be relabeled (6.827875ms)
+✔ literal closure ignores dynamic SVG templates and generic bases while retaining real worker/WASM paths (0.0595ms)
+✔ PDF worker may be an exact bundled raw literal; missing or altered worker content still fails (24.461625ms)
+✔ notice omission and worker literal reference omission fail even with refreshed file hashes (11.978375ms)
+✔ 31 associations plus two tags preserve exact special-name and Alternate role boundary (0.24925ms)
+✔ permission and CSP expansion is rejected instead of inferring safety from a file (0.369333ms)
+✔ same receipt hashes are checked but synthetic static inputs never become install/runtime passes (14.680791ms)
+✔ bundled sidecar architecture and hidden test assets are audited, not just the main executable (6.135417ms)
+✔ wrong release version/features and new source invalidate a candidate (12.091375ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 389.560125

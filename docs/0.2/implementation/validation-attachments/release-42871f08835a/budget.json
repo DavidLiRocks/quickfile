@@ -1,0 +1,1334 @@
+{
+  "measuredAt": "2026-12-01T05:26:43.494Z",
+  "lockSha256": "ff18b042d6c1c9ef595c3e7d042f653ae929a501adf47e18140dedd89dfcb8f1",
+  "frontend": {
+    "bytes": 31056493,
+    "gzipBytes": 9929652,
+    "files": 253
+  },
+  "shell": {
+    "files": [
+      {
+        "path": "assets/main-BbBvGCu-.js",
+        "bytes": 567212,
+        "gzipBytes": 174205
+      }
+    ],
+    "gzipBytes": 174205,
+    "budgetBytes": 204800,
+    "pass": true,
+    "scope": "index.html and all eager JS imports; dynamic chunks listed separately"
+  },
+  "diagrams": {
+    "files": [
+      {
+        "path": "assets/diagrams-hDTm4Lei.js",
+        "bytes": 157,
+        "gzipBytes": 147
+      },
+      {
+        "path": "assets/dot.worker-DmYfGbzx.js",
+        "bytes": 1650768,
+        "gzipBytes": 575716
+      },
+      {
+        "path": "assets/purify.es-BnSEQBDI.js",
+        "bytes": 30093,
+        "gzipBytes": 11899
+      },
+      {
+        "path": "assets/rolldown-runtime-DRW34idl.js",
+        "bytes": 299,
+        "gzipBytes": 234
+      },
+      {
+        "path": "assets/service-sEs2dBDM.js",
+        "bytes": 228806,
+        "gzipBytes": 65736
+      },
+      {
+        "path": "runtime/diagram-runner.js",
+        "bytes": 5882183,
+        "gzipBytes": 1659481
+      }
+    ],
+    "gzipBytes": 2313213,
+    "budgetBytes": 8388608,
+    "pass": true,
+    "scope": "runner contains all engines/shared dependencies; DOT WASM embedded in worker; entire shared entry counted conservatively"
+  },
+  "installer": {
+    "path": "/Users/newmac/Documents/code/fast-file/artifacts/0.2.0/42871f08835a/Fast File_0.2.0_aarch64.dmg",
+    "bytes": 10072098,
+    "budgetBytes": 26214400,
+    "pass": true,
+    "status": "measured"
+  },
+  "files": [
+    {
+      "path": ".vite/manifest.json",
+      "bytes": 12287,
+      "gzipBytes": 1674
+    },
+    {
+      "path": "assets/acorn-BHXzNq7e.js",
+      "bytes": 151556,
+      "gzipBytes": 45142
+    },
+    {
+      "path": "assets/adapter-D-vM-yeS.css",
+      "bytes": 3999,
+      "gzipBytes": 1308
+    },
+    {
+      "path": "assets/adapter-D0Jyl7ui.js",
+      "bytes": 18355,
+      "gzipBytes": 6859
+    },
+    {
+      "path": "assets/adapter-D0PwMFby.css",
+      "bytes": 3235,
+      "gzipBytes": 1163
+    },
+    {
+      "path": "assets/adapter-D8gd-ZA6.js",
+      "bytes": 2743115,
+      "gzipBytes": 623663
+    },
+    {
+      "path": "assets/adapter-DaIFAOJM.js",
+      "bytes": 28546,
+      "gzipBytes": 9285
+    },
+    {
+      "path": "assets/babel-C2TGa6RE.js",
+      "bytes": 317210,
+      "gzipBytes": 79280
+    },
+    {
+      "path": "assets/diagrams-hDTm4Lei.js",
+      "bytes": 157,
+      "gzipBytes": 147
+    },
+    {
+      "path": "assets/dist-6V9OCzEU.js",
+      "bytes": 14299,
+      "gzipBytes": 5678
+    },
+    {
+      "path": "assets/dist-BIxIxPil.js",
+      "bytes": 1991,
+      "gzipBytes": 1241
+    },
+    {
+      "path": "assets/dist-BTYpnAee.js",
+      "bytes": 26705,
+      "gzipBytes": 12305
+    },
+    {
+      "path": "assets/dist-CgO9loII.js",
+      "bytes": 84487,
+      "gzipBytes": 32490
+    },
+    {
+      "path": "assets/dist-DHJUXePQ.js",
+      "bytes": 7559,
+      "gzipBytes": 3210
+    },
+    {
+      "path": "assets/dist-Ua-Rs1wx.js",
+      "bytes": 44629,
+      "gzipBytes": 18591
+    },
+    {
+      "path": "assets/dist-pNsqQLKt.js",
+      "bytes": 26927,
+      "gzipBytes": 8720
+    },
+    {
+      "path": "assets/dist-whmNannO.js",
+      "bytes": 28381,
+      "gzipBytes": 11227
+    },
+    {
+      "path": "assets/dist-zz4q29zP.js",
+      "bytes": 30710,
+      "gzipBytes": 12271
+    },
+    {
+      "path": "assets/dot.worker-DmYfGbzx.js",
+      "bytes": 1650768,
+      "gzipBytes": 575716
+    },
+    {
+      "path": "assets/estree-bbj-dYVi.js",
+      "bytes": 218885,
+      "gzipBytes": 62182
+    },
+    {
+      "path": "assets/format.worker-BgqdoZ1B.js",
+      "bytes": 2705,
+      "gzipBytes": 1234
+    },
+    {
+      "path": "assets/gofmt-B2X_KM7J.js",
+      "bytes": 57,
+      "gzipBytes": 77
+    },
+    {
+      "path": "assets/gofmt-jeD1_34G.wasm",
+      "bytes": 272188,
+      "gzipBytes": 131583
+    },
+    {
+      "path": "assets/gofmt_web-DX9tEh_X.js",
+      "bytes": 1697,
+      "gzipBytes": 787
+    },
+    {
+      "path": "assets/html-DSptZsPG.js",
+      "bytes": 165584,
+      "gzipBytes": 42952
+    },
+    {
+      "path": "assets/html-uc4AI-3L.js",
+      "bytes": 277,
+      "gzipBytes": 159
+    },
+    {
+      "path": "assets/html.worker-sOWie0Ka.js",
+      "bytes": 388307,
+      "gzipBytes": 106424
+    },
+    {
+      "path": "assets/json-CXytUFD-.js",
+      "bytes": 891,
+      "gzipBytes": 551
+    },
+    {
+      "path": "assets/literal-CAomxsC6.js",
+      "bytes": 608,
+      "gzipBytes": 399
+    },
+    {
+      "path": "assets/main-BUmJcQ2O.css",
+      "bytes": 19644,
+      "gzipBytes": 4630
+    },
+    {
+      "path": "assets/main-BbBvGCu-.js",
+      "bytes": 567212,
+      "gzipBytes": 174205
+    },
+    {
+      "path": "assets/markdown-B9a_QLgI.js",
+      "bytes": 73,
+      "gzipBytes": 75
+    },
+    {
+      "path": "assets/markdown.worker-DotqF2Z5.js",
+      "bytes": 111643,
+      "gzipBytes": 45073
+    },
+    {
+      "path": "assets/postcss-SDXd0yVQ.js",
+      "bytes": 160102,
+      "gzipBytes": 43893
+    },
+    {
+      "path": "assets/purify.es-BnSEQBDI.js",
+      "bytes": 30093,
+      "gzipBytes": 11899
+    },
+    {
+      "path": "assets/range-highlight-BMCoSLcQ.js",
+      "bytes": 3345,
+      "gzipBytes": 1361
+    },
+    {
+      "path": "assets/rolldown-runtime-DRW34idl.js",
+      "bytes": 299,
+      "gzipBytes": 234
+    },
+    {
+      "path": "assets/ruff_wasm-BHE-Qei2.js",
+      "bytes": 11116,
+      "gzipBytes": 3799
+    },
+    {
+      "path": "assets/ruff_wasm_bg-C_xWNQSY.js",
+      "bytes": 64,
+      "gzipBytes": 82
+    },
+    {
+      "path": "assets/ruff_wasm_bg-CmSIFIlo.wasm",
+      "bytes": 10125268,
+      "gzipBytes": 3648492
+    },
+    {
+      "path": "assets/service-BM-PORCA.css",
+      "bytes": 2504,
+      "gzipBytes": 897
+    },
+    {
+      "path": "assets/service-sEs2dBDM.js",
+      "bytes": 228806,
+      "gzipBytes": 65736
+    },
+    {
+      "path": "assets/services--dsTcv2d.js",
+      "bytes": 422,
+      "gzipBytes": 305
+    },
+    {
+      "path": "assets/services-DSP_bRNF.js",
+      "bytes": 1268,
+      "gzipBytes": 642
+    },
+    {
+      "path": "assets/standalone-BVI2DuOO.js",
+      "bytes": 83819,
+      "gzipBytes": 26918
+    },
+    {
+      "path": "assets/text-preview-D7TcqvMd.js",
+      "bytes": 5759,
+      "gzipBytes": 2777
+    },
+    {
+      "path": "assets/typescript-B5qDkzQu.js",
+      "bytes": 893651,
+      "gzipBytes": 208408
+    },
+    {
+      "path": "assets/worker-client-B5VfbYAA.js",
+      "bytes": 1520,
+      "gzipBytes": 844
+    },
+    {
+      "path": "assets/xml-CV_32JjG.js",
+      "bytes": 28630,
+      "gzipBytes": 7930
+    },
+    {
+      "path": "index.html",
+      "bytes": 398,
+      "gzipBytes": 275
+    },
+    {
+      "path": "pdf/cmaps/78-EUC-H.bcmap",
+      "bytes": 2404,
+      "gzipBytes": 2130
+    },
+    {
+      "path": "pdf/cmaps/78-EUC-V.bcmap",
+      "bytes": 173,
+      "gzipBytes": 164
+    },
+    {
+      "path": "pdf/cmaps/78-H.bcmap",
+      "bytes": 2379,
+      "gzipBytes": 2066
+    },
+    {
+      "path": "pdf/cmaps/78-RKSJ-H.bcmap",
+      "bytes": 2398,
+      "gzipBytes": 2107
+    },
+    {
+      "path": "pdf/cmaps/78-RKSJ-V.bcmap",
+      "bytes": 173,
+      "gzipBytes": 166
+    },
+    {
+      "path": "pdf/cmaps/78-V.bcmap",
+      "bytes": 169,
+      "gzipBytes": 159
+    },
+    {
+      "path": "pdf/cmaps/78ms-RKSJ-H.bcmap",
+      "bytes": 2651,
+      "gzipBytes": 2329
+    },
+    {
+      "path": "pdf/cmaps/78ms-RKSJ-V.bcmap",
+      "bytes": 290,
+      "gzipBytes": 285
+    },
+    {
+      "path": "pdf/cmaps/83pv-RKSJ-H.bcmap",
+      "bytes": 905,
+      "gzipBytes": 818
+    },
+    {
+      "path": "pdf/cmaps/90ms-RKSJ-H.bcmap",
+      "bytes": 721,
+      "gzipBytes": 683
+    },
+    {
+      "path": "pdf/cmaps/90ms-RKSJ-V.bcmap",
+      "bytes": 290,
+      "gzipBytes": 285
+    },
+    {
+      "path": "pdf/cmaps/90msp-RKSJ-H.bcmap",
+      "bytes": 715,
+      "gzipBytes": 678
+    },
+    {
+      "path": "pdf/cmaps/90msp-RKSJ-V.bcmap",
+      "bytes": 291,
+      "gzipBytes": 286
+    },
+    {
+      "path": "pdf/cmaps/90pv-RKSJ-H.bcmap",
+      "bytes": 982,
+      "gzipBytes": 901
+    },
+    {
+      "path": "pdf/cmaps/90pv-RKSJ-V.bcmap",
+      "bytes": 260,
+      "gzipBytes": 250
+    },
+    {
+      "path": "pdf/cmaps/Add-H.bcmap",
+      "bytes": 2419,
+      "gzipBytes": 2115
+    },
+    {
+      "path": "pdf/cmaps/Add-RKSJ-H.bcmap",
+      "bytes": 2413,
+      "gzipBytes": 2126
+    },
+    {
+      "path": "pdf/cmaps/Add-RKSJ-V.bcmap",
+      "bytes": 287,
+      "gzipBytes": 267
+    },
+    {
+      "path": "pdf/cmaps/Add-V.bcmap",
+      "bytes": 282,
+      "gzipBytes": 259
+    },
+    {
+      "path": "pdf/cmaps/Adobe-CNS1-0.bcmap",
+      "bytes": 317,
+      "gzipBytes": 240
+    },
+    {
+      "path": "pdf/cmaps/Adobe-CNS1-1.bcmap",
+      "bytes": 371,
+      "gzipBytes": 263
+    },
+    {
+      "path": "pdf/cmaps/Adobe-CNS1-2.bcmap",
+      "bytes": 376,
+      "gzipBytes": 265
+    },
+    {
+      "path": "pdf/cmaps/Adobe-CNS1-3.bcmap",
+      "bytes": 401,
+      "gzipBytes": 275
+    },
+    {
+      "path": "pdf/cmaps/Adobe-CNS1-4.bcmap",
+      "bytes": 405,
+      "gzipBytes": 278
+    },
+    {
+      "path": "pdf/cmaps/Adobe-CNS1-5.bcmap",
+      "bytes": 406,
+      "gzipBytes": 276
+    },
+    {
+      "path": "pdf/cmaps/Adobe-CNS1-6.bcmap",
+      "bytes": 406,
+      "gzipBytes": 275
+    },
+    {
+      "path": "pdf/cmaps/Adobe-CNS1-UCS2.bcmap",
+      "bytes": 41193,
+      "gzipBytes": 34636
+    },
+    {
+      "path": "pdf/cmaps/Adobe-GB1-0.bcmap",
+      "bytes": 217,
+      "gzipBytes": 186
+    },
+    {
+      "path": "pdf/cmaps/Adobe-GB1-1.bcmap",
+      "bytes": 250,
+      "gzipBytes": 205
+    },
+    {
+      "path": "pdf/cmaps/Adobe-GB1-2.bcmap",
+      "bytes": 465,
+      "gzipBytes": 302
+    },
+    {
+      "path": "pdf/cmaps/Adobe-GB1-3.bcmap",
+      "bytes": 470,
+      "gzipBytes": 304
+    },
+    {
+      "path": "pdf/cmaps/Adobe-GB1-4.bcmap",
+      "bytes": 601,
+      "gzipBytes": 350
+    },
+    {
+      "path": "pdf/cmaps/Adobe-GB1-5.bcmap",
+      "bytes": 625,
+      "gzipBytes": 359
+    },
+    {
+      "path": "pdf/cmaps/Adobe-GB1-UCS2.bcmap",
+      "bytes": 33974,
+      "gzipBytes": 28496
+    },
+    {
+      "path": "pdf/cmaps/Adobe-Japan1-0.bcmap",
+      "bytes": 225,
+      "gzipBytes": 189
+    },
+    {
+      "path": "pdf/cmaps/Adobe-Japan1-1.bcmap",
+      "bytes": 226,
+      "gzipBytes": 191
+    },
+    {
+      "path": "pdf/cmaps/Adobe-Japan1-2.bcmap",
+      "bytes": 233,
+      "gzipBytes": 194
+    },
+    {
+      "path": "pdf/cmaps/Adobe-Japan1-3.bcmap",
+      "bytes": 242,
+      "gzipBytes": 206
+    },
+    {
+      "path": "pdf/cmaps/Adobe-Japan1-4.bcmap",
+      "bytes": 337,
+      "gzipBytes": 247
+    },
+    {
+      "path": "pdf/cmaps/Adobe-Japan1-5.bcmap",
+      "bytes": 430,
+      "gzipBytes": 287
+    },
+    {
+      "path": "pdf/cmaps/Adobe-Japan1-6.bcmap",
+      "bytes": 485,
+      "gzipBytes": 311
+    },
+    {
+      "path": "pdf/cmaps/Adobe-Japan1-UCS2.bcmap",
+      "bytes": 40951,
+      "gzipBytes": 31474
+    },
+    {
+      "path": "pdf/cmaps/Adobe-Korea1-0.bcmap",
+      "bytes": 241,
+      "gzipBytes": 204
+    },
+    {
+      "path": "pdf/cmaps/Adobe-Korea1-1.bcmap",
+      "bytes": 386,
+      "gzipBytes": 269
+    },
+    {
+      "path": "pdf/cmaps/Adobe-Korea1-2.bcmap",
+      "bytes": 391,
+      "gzipBytes": 271
+    },
+    {
+      "path": "pdf/cmaps/Adobe-Korea1-UCS2.bcmap",
+      "bytes": 23293,
+      "gzipBytes": 18579
+    },
+    {
+      "path": "pdf/cmaps/B5-H.bcmap",
+      "bytes": 1086,
+      "gzipBytes": 985
+    },
+    {
+      "path": "pdf/cmaps/B5-V.bcmap",
+      "bytes": 142,
+      "gzipBytes": 148
+    },
+    {
+      "path": "pdf/cmaps/B5pc-H.bcmap",
+      "bytes": 1099,
+      "gzipBytes": 996
+    },
+    {
+      "path": "pdf/cmaps/B5pc-V.bcmap",
+      "bytes": 144,
+      "gzipBytes": 150
+    },
+    {
+      "path": "pdf/cmaps/CNS-EUC-H.bcmap",
+      "bytes": 1780,
+      "gzipBytes": 897
+    },
+    {
+      "path": "pdf/cmaps/CNS-EUC-V.bcmap",
+      "bytes": 1920,
+      "gzipBytes": 946
+    },
+    {
+      "path": "pdf/cmaps/CNS1-H.bcmap",
+      "bytes": 706,
+      "gzipBytes": 583
+    },
+    {
+      "path": "pdf/cmaps/CNS1-V.bcmap",
+      "bytes": 143,
+      "gzipBytes": 149
+    },
+    {
+      "path": "pdf/cmaps/CNS2-H.bcmap",
+      "bytes": 504,
+      "gzipBytes": 354
+    },
+    {
+      "path": "pdf/cmaps/CNS2-V.bcmap",
+      "bytes": 93,
+      "gzipBytes": 108
+    },
+    {
+      "path": "pdf/cmaps/ETHK-B5-H.bcmap",
+      "bytes": 4426,
+      "gzipBytes": 3722
+    },
+    {
+      "path": "pdf/cmaps/ETHK-B5-V.bcmap",
+      "bytes": 158,
+      "gzipBytes": 165
+    },
+    {
+      "path": "pdf/cmaps/ETen-B5-H.bcmap",
+      "bytes": 1125,
+      "gzipBytes": 1019
+    },
+    {
+      "path": "pdf/cmaps/ETen-B5-V.bcmap",
+      "bytes": 158,
+      "gzipBytes": 165
+    },
+    {
+      "path": "pdf/cmaps/ETenms-B5-H.bcmap",
+      "bytes": 101,
+      "gzipBytes": 116
+    },
+    {
+      "path": "pdf/cmaps/ETenms-B5-V.bcmap",
+      "bytes": 172,
+      "gzipBytes": 175
+    },
+    {
+      "path": "pdf/cmaps/EUC-H.bcmap",
+      "bytes": 578,
+      "gzipBytes": 468
+    },
+    {
+      "path": "pdf/cmaps/EUC-V.bcmap",
+      "bytes": 170,
+      "gzipBytes": 161
+    },
+    {
+      "path": "pdf/cmaps/Ext-H.bcmap",
+      "bytes": 2536,
+      "gzipBytes": 2208
+    },
+    {
+      "path": "pdf/cmaps/Ext-RKSJ-H.bcmap",
+      "bytes": 2542,
+      "gzipBytes": 2235
+    },
+    {
+      "path": "pdf/cmaps/Ext-RKSJ-V.bcmap",
+      "bytes": 218,
+      "gzipBytes": 204
+    },
+    {
+      "path": "pdf/cmaps/Ext-V.bcmap",
+      "bytes": 215,
+      "gzipBytes": 199
+    },
+    {
+      "path": "pdf/cmaps/GB-EUC-H.bcmap",
+      "bytes": 549,
+      "gzipBytes": 431
+    },
+    {
+      "path": "pdf/cmaps/GB-EUC-V.bcmap",
+      "bytes": 179,
+      "gzipBytes": 188
+    },
+    {
+      "path": "pdf/cmaps/GB-H.bcmap",
+      "bytes": 528,
+      "gzipBytes": 414
+    },
+    {
+      "path": "pdf/cmaps/GB-V.bcmap",
+      "bytes": 175,
+      "gzipBytes": 183
+    },
+    {
+      "path": "pdf/cmaps/GBK-EUC-H.bcmap",
+      "bytes": 14692,
+      "gzipBytes": 12081
+    },
+    {
+      "path": "pdf/cmaps/GBK-EUC-V.bcmap",
+      "bytes": 180,
+      "gzipBytes": 189
+    },
+    {
+      "path": "pdf/cmaps/GBK2K-H.bcmap",
+      "bytes": 19662,
+      "gzipBytes": 14814
+    },
+    {
+      "path": "pdf/cmaps/GBK2K-V.bcmap",
+      "bytes": 219,
+      "gzipBytes": 222
+    },
+    {
+      "path": "pdf/cmaps/GBKp-EUC-H.bcmap",
+      "bytes": 14686,
+      "gzipBytes": 12076
+    },
+    {
+      "path": "pdf/cmaps/GBKp-EUC-V.bcmap",
+      "bytes": 181,
+      "gzipBytes": 190
+    },
+    {
+      "path": "pdf/cmaps/GBT-EUC-H.bcmap",
+      "bytes": 7290,
+      "gzipBytes": 6197
+    },
+    {
+      "path": "pdf/cmaps/GBT-EUC-V.bcmap",
+      "bytes": 180,
+      "gzipBytes": 189
+    },
+    {
+      "path": "pdf/cmaps/GBT-H.bcmap",
+      "bytes": 7269,
+      "gzipBytes": 6145
+    },
+    {
+      "path": "pdf/cmaps/GBT-V.bcmap",
+      "bytes": 176,
+      "gzipBytes": 184
+    },
+    {
+      "path": "pdf/cmaps/GBTpc-EUC-H.bcmap",
+      "bytes": 7298,
+      "gzipBytes": 6204
+    },
+    {
+      "path": "pdf/cmaps/GBTpc-EUC-V.bcmap",
+      "bytes": 182,
+      "gzipBytes": 191
+    },
+    {
+      "path": "pdf/cmaps/GBpc-EUC-H.bcmap",
+      "bytes": 557,
+      "gzipBytes": 440
+    },
+    {
+      "path": "pdf/cmaps/GBpc-EUC-V.bcmap",
+      "bytes": 181,
+      "gzipBytes": 190
+    },
+    {
+      "path": "pdf/cmaps/H.bcmap",
+      "bytes": 553,
+      "gzipBytes": 445
+    },
+    {
+      "path": "pdf/cmaps/HKdla-B5-H.bcmap",
+      "bytes": 2654,
+      "gzipBytes": 2525
+    },
+    {
+      "path": "pdf/cmaps/HKdla-B5-V.bcmap",
+      "bytes": 148,
+      "gzipBytes": 154
+    },
+    {
+      "path": "pdf/cmaps/HKdlb-B5-H.bcmap",
+      "bytes": 2414,
+      "gzipBytes": 2300
+    },
+    {
+      "path": "pdf/cmaps/HKdlb-B5-V.bcmap",
+      "bytes": 148,
+      "gzipBytes": 154
+    },
+    {
+      "path": "pdf/cmaps/HKgccs-B5-H.bcmap",
+      "bytes": 2292,
+      "gzipBytes": 1967
+    },
+    {
+      "path": "pdf/cmaps/HKgccs-B5-V.bcmap",
+      "bytes": 149,
+      "gzipBytes": 155
+    },
+    {
+      "path": "pdf/cmaps/HKm314-B5-H.bcmap",
+      "bytes": 1772,
+      "gzipBytes": 1667
+    },
+    {
+      "path": "pdf/cmaps/HKm314-B5-V.bcmap",
+      "bytes": 149,
+      "gzipBytes": 155
+    },
+    {
+      "path": "pdf/cmaps/HKm471-B5-H.bcmap",
+      "bytes": 2171,
+      "gzipBytes": 2026
+    },
+    {
+      "path": "pdf/cmaps/HKm471-B5-V.bcmap",
+      "bytes": 149,
+      "gzipBytes": 155
+    },
+    {
+      "path": "pdf/cmaps/HKscs-B5-H.bcmap",
+      "bytes": 4437,
+      "gzipBytes": 3731
+    },
+    {
+      "path": "pdf/cmaps/HKscs-B5-V.bcmap",
+      "bytes": 159,
+      "gzipBytes": 166
+    },
+    {
+      "path": "pdf/cmaps/Hankaku.bcmap",
+      "bytes": 132,
+      "gzipBytes": 144
+    },
+    {
+      "path": "pdf/cmaps/Hiragana.bcmap",
+      "bytes": 124,
+      "gzipBytes": 139
+    },
+    {
+      "path": "pdf/cmaps/KSC-EUC-H.bcmap",
+      "bytes": 1848,
+      "gzipBytes": 1571
+    },
+    {
+      "path": "pdf/cmaps/KSC-EUC-V.bcmap",
+      "bytes": 164,
+      "gzipBytes": 177
+    },
+    {
+      "path": "pdf/cmaps/KSC-H.bcmap",
+      "bytes": 1831,
+      "gzipBytes": 1532
+    },
+    {
+      "path": "pdf/cmaps/KSC-Johab-H.bcmap",
+      "bytes": 16791,
+      "gzipBytes": 12680
+    },
+    {
+      "path": "pdf/cmaps/KSC-Johab-V.bcmap",
+      "bytes": 166,
+      "gzipBytes": 179
+    },
+    {
+      "path": "pdf/cmaps/KSC-V.bcmap",
+      "bytes": 160,
+      "gzipBytes": 172
+    },
+    {
+      "path": "pdf/cmaps/KSCms-UHC-H.bcmap",
+      "bytes": 2787,
+      "gzipBytes": 2307
+    },
+    {
+      "path": "pdf/cmaps/KSCms-UHC-HW-H.bcmap",
+      "bytes": 2789,
+      "gzipBytes": 2311
+    },
+    {
+      "path": "pdf/cmaps/KSCms-UHC-HW-V.bcmap",
+      "bytes": 169,
+      "gzipBytes": 182
+    },
+    {
+      "path": "pdf/cmaps/KSCms-UHC-V.bcmap",
+      "bytes": 166,
+      "gzipBytes": 179
+    },
+    {
+      "path": "pdf/cmaps/KSCpc-EUC-H.bcmap",
+      "bytes": 2024,
+      "gzipBytes": 1740
+    },
+    {
+      "path": "pdf/cmaps/KSCpc-EUC-V.bcmap",
+      "bytes": 166,
+      "gzipBytes": 179
+    },
+    {
+      "path": "pdf/cmaps/Katakana.bcmap",
+      "bytes": 100,
+      "gzipBytes": 115
+    },
+    {
+      "path": "pdf/cmaps/LICENSE",
+      "bytes": 2080,
+      "gzipBytes": 854
+    },
+    {
+      "path": "pdf/cmaps/NWP-H.bcmap",
+      "bytes": 2765,
+      "gzipBytes": 2375
+    },
+    {
+      "path": "pdf/cmaps/NWP-V.bcmap",
+      "bytes": 252,
+      "gzipBytes": 228
+    },
+    {
+      "path": "pdf/cmaps/RKSJ-H.bcmap",
+      "bytes": 534,
+      "gzipBytes": 522
+    },
+    {
+      "path": "pdf/cmaps/RKSJ-V.bcmap",
+      "bytes": 170,
+      "gzipBytes": 163
+    },
+    {
+      "path": "pdf/cmaps/Roman.bcmap",
+      "bytes": 96,
+      "gzipBytes": 111
+    },
+    {
+      "path": "pdf/cmaps/UniCNS-UCS2-H.bcmap",
+      "bytes": 48280,
+      "gzipBytes": 41405
+    },
+    {
+      "path": "pdf/cmaps/UniCNS-UCS2-V.bcmap",
+      "bytes": 156,
+      "gzipBytes": 167
+    },
+    {
+      "path": "pdf/cmaps/UniCNS-UTF16-H.bcmap",
+      "bytes": 50419,
+      "gzipBytes": 44261
+    },
+    {
+      "path": "pdf/cmaps/UniCNS-UTF16-V.bcmap",
+      "bytes": 156,
+      "gzipBytes": 167
+    },
+    {
+      "path": "pdf/cmaps/UniCNS-UTF32-H.bcmap",
+      "bytes": 52679,
+      "gzipBytes": 44682
+    },
+    {
+      "path": "pdf/cmaps/UniCNS-UTF32-V.bcmap",
+      "bytes": 160,
+      "gzipBytes": 171
+    },
+    {
+      "path": "pdf/cmaps/UniCNS-UTF8-H.bcmap",
+      "bytes": 53629,
+      "gzipBytes": 46471
+    },
+    {
+      "path": "pdf/cmaps/UniCNS-UTF8-V.bcmap",
+      "bytes": 157,
+      "gzipBytes": 168
+    },
+    {
+      "path": "pdf/cmaps/UniGB-UCS2-H.bcmap",
+      "bytes": 43366,
+      "gzipBytes": 36602
+    },
+    {
+      "path": "pdf/cmaps/UniGB-UCS2-V.bcmap",
+      "bytes": 193,
+      "gzipBytes": 205
+    },
+    {
+      "path": "pdf/cmaps/UniGB-UTF16-H.bcmap",
+      "bytes": 44086,
+      "gzipBytes": 37667
+    },
+    {
+      "path": "pdf/cmaps/UniGB-UTF16-V.bcmap",
+      "bytes": 178,
+      "gzipBytes": 191
+    },
+    {
+      "path": "pdf/cmaps/UniGB-UTF32-H.bcmap",
+      "bytes": 45738,
+      "gzipBytes": 38193
+    },
+    {
+      "path": "pdf/cmaps/UniGB-UTF32-V.bcmap",
+      "bytes": 182,
+      "gzipBytes": 195
+    },
+    {
+      "path": "pdf/cmaps/UniGB-UTF8-H.bcmap",
+      "bytes": 46837,
+      "gzipBytes": 39614
+    },
+    {
+      "path": "pdf/cmaps/UniGB-UTF8-V.bcmap",
+      "bytes": 181,
+      "gzipBytes": 195
+    },
+    {
+      "path": "pdf/cmaps/UniJIS-UCS2-H.bcmap",
+      "bytes": 25439,
+      "gzipBytes": 21515
+    },
+    {
+      "path": "pdf/cmaps/UniJIS-UCS2-HW-H.bcmap",
+      "bytes": 119,
+      "gzipBytes": 134
+    },
+    {
+      "path": "pdf/cmaps/UniJIS-UCS2-HW-V.bcmap",
+      "bytes": 680,
+      "gzipBytes": 581
+    },
+    {
+      "path": "pdf/cmaps/UniJIS-UCS2-V.bcmap",
+      "bytes": 664,
+      "gzipBytes": 568
+    },
+    {
+      "path": "pdf/cmaps/UniJIS-UTF16-H.bcmap",
+      "bytes": 39443,
+      "gzipBytes": 33833
+    },
+    {
+      "path": "pdf/cmaps/UniJIS-UTF16-V.bcmap",
+      "bytes": 643,
+      "gzipBytes": 572
+    },
+    {
+      "path": "pdf/cmaps/UniJIS-UTF32-H.bcmap",
+      "bytes": 40539,
+      "gzipBytes": 34129
+    },
+    {
+      "path": "pdf/cmaps/UniJIS-UTF32-V.bcmap",
+      "bytes": 677,
+      "gzipBytes": 588
+    },
+    {
+      "path": "pdf/cmaps/UniJIS-UTF8-H.bcmap",
+      "bytes": 41695,
+      "gzipBytes": 35489
+    },
+    {
+      "path": "pdf/cmaps/UniJIS-UTF8-V.bcmap",
+      "bytes": 678,
+      "gzipBytes": 621
+    },
+    {
+      "path": "pdf/cmaps/UniJIS2004-UTF16-H.bcmap",
+      "bytes": 39534,
+      "gzipBytes": 33969
+    },
+    {
+      "path": "pdf/cmaps/UniJIS2004-UTF16-V.bcmap",
+      "bytes": 647,
+      "gzipBytes": 574
+    },
+    {
+      "path": "pdf/cmaps/UniJIS2004-UTF32-H.bcmap",
+      "bytes": 40630,
+      "gzipBytes": 34260
+    },
+    {
+      "path": "pdf/cmaps/UniJIS2004-UTF32-V.bcmap",
+      "bytes": 681,
+      "gzipBytes": 591
+    },
+    {
+      "path": "pdf/cmaps/UniJIS2004-UTF8-H.bcmap",
+      "bytes": 41779,
+      "gzipBytes": 35652
+    },
+    {
+      "path": "pdf/cmaps/UniJIS2004-UTF8-V.bcmap",
+      "bytes": 682,
+      "gzipBytes": 625
+    },
+    {
+      "path": "pdf/cmaps/UniJISPro-UCS2-HW-V.bcmap",
+      "bytes": 705,
+      "gzipBytes": 597
+    },
+    {
+      "path": "pdf/cmaps/UniJISPro-UCS2-V.bcmap",
+      "bytes": 689,
+      "gzipBytes": 584
+    },
+    {
+      "path": "pdf/cmaps/UniJISPro-UTF8-V.bcmap",
+      "bytes": 726,
+      "gzipBytes": 640
+    },
+    {
+      "path": "pdf/cmaps/UniJISX0213-UTF32-H.bcmap",
+      "bytes": 40517,
+      "gzipBytes": 34121
+    },
+    {
+      "path": "pdf/cmaps/UniJISX0213-UTF32-V.bcmap",
+      "bytes": 684,
+      "gzipBytes": 595
+    },
+    {
+      "path": "pdf/cmaps/UniJISX02132004-UTF32-H.bcmap",
+      "bytes": 40608,
+      "gzipBytes": 34255
+    },
+    {
+      "path": "pdf/cmaps/UniJISX02132004-UTF32-V.bcmap",
+      "bytes": 688,
+      "gzipBytes": 598
+    },
+    {
+      "path": "pdf/cmaps/UniKS-UCS2-H.bcmap",
+      "bytes": 25783,
+      "gzipBytes": 22024
+    },
+    {
+      "path": "pdf/cmaps/UniKS-UCS2-V.bcmap",
+      "bytes": 178,
+      "gzipBytes": 191
+    },
+    {
+      "path": "pdf/cmaps/UniKS-UTF16-H.bcmap",
+      "bytes": 26327,
+      "gzipBytes": 20864
+    },
+    {
+      "path": "pdf/cmaps/UniKS-UTF16-V.bcmap",
+      "bytes": 164,
+      "gzipBytes": 180
+    },
+    {
+      "path": "pdf/cmaps/UniKS-UTF32-H.bcmap",
+      "bytes": 26451,
+      "gzipBytes": 20911
+    },
+    {
+      "path": "pdf/cmaps/UniKS-UTF32-V.bcmap",
+      "bytes": 168,
+      "gzipBytes": 183
+    },
+    {
+      "path": "pdf/cmaps/UniKS-UTF8-H.bcmap",
+      "bytes": 27790,
+      "gzipBytes": 22121
+    },
+    {
+      "path": "pdf/cmaps/UniKS-UTF8-V.bcmap",
+      "bytes": 169,
+      "gzipBytes": 186
+    },
+    {
+      "path": "pdf/cmaps/V.bcmap",
+      "bytes": 166,
+      "gzipBytes": 156
+    },
+    {
+      "path": "pdf/cmaps/WP-Symbol.bcmap",
+      "bytes": 179,
+      "gzipBytes": 191
+    },
+    {
+      "path": "pdf/standard_fonts/FoxitDingbats.pfb",
+      "bytes": 29513,
+      "gzipBytes": 26794
+    },
+    {
+      "path": "pdf/standard_fonts/FoxitFixed.pfb",
+      "bytes": 17597,
+      "gzipBytes": 15666
+    },
+    {
+      "path": "pdf/standard_fonts/FoxitFixedBold.pfb",
+      "bytes": 18055,
+      "gzipBytes": 16108
+    },
+    {
+      "path": "pdf/standard_fonts/FoxitFixedBoldItalic.pfb",
+      "bytes": 19151,
+      "gzipBytes": 16977
+    },
+    {
+      "path": "pdf/standard_fonts/FoxitFixedItalic.pfb",
+      "bytes": 18746,
+      "gzipBytes": 16533
+    },
+    {
+      "path": "pdf/standard_fonts/FoxitSerif.pfb",
+      "bytes": 19469,
+      "gzipBytes": 17645
+    },
+    {
+      "path": "pdf/standard_fonts/FoxitSerifBold.pfb",
+      "bytes": 19395,
+      "gzipBytes": 17346
+    },
+    {
+      "path": "pdf/standard_fonts/FoxitSerifBoldItalic.pfb",
+      "bytes": 20733,
+      "gzipBytes": 18753
+    },
+    {
+      "path": "pdf/standard_fonts/FoxitSerifItalic.pfb",
+      "bytes": 21227,
+      "gzipBytes": 19134
+    },
+    {
+      "path": "pdf/standard_fonts/FoxitSymbol.pfb",
+      "bytes": 16729,
+      "gzipBytes": 14915
+    },
+    {
+      "path": "pdf/standard_fonts/LICENSE_FOXIT",
+      "bytes": 1553,
+      "gzipBytes": 815
+    },
+    {
+      "path": "pdf/standard_fonts/LICENSE_LIBERATION",
+      "bytes": 22154,
+      "gzipBytes": 8218
+    },
+    {
+      "path": "pdf/standard_fonts/LiberationSans-Bold.ttf",
+      "bytes": 137052,
+      "gzipBytes": 84785
+    },
+    {
+      "path": "pdf/standard_fonts/LiberationSans-BoldItalic.ttf",
+      "bytes": 135124,
+      "gzipBytes": 83067
+    },
+    {
+      "path": "pdf/standard_fonts/LiberationSans-Italic.ttf",
+      "bytes": 162036,
+      "gzipBytes": 98171
+    },
+    {
+      "path": "pdf/standard_fonts/LiberationSans-Regular.ttf",
+      "bytes": 139512,
+      "gzipBytes": 89712
+    },
+    {
+      "path": "pdf/wasm/LICENSE_JBIG2",
+      "bytes": 12862,
+      "gzipBytes": 4609
+    },
+    {
+      "path": "pdf/wasm/LICENSE_OPENJPEG",
+      "bytes": 2112,
+      "gzipBytes": 1067
+    },
+    {
+      "path": "pdf/wasm/LICENSE_PDFJS_JBIG2",
+      "bytes": 555,
+      "gzipBytes": 374
+    },
+    {
+      "path": "pdf/wasm/LICENSE_PDFJS_OPENJPEG",
+      "bytes": 1285,
+      "gzipBytes": 692
+    },
+    {
+      "path": "pdf/wasm/LICENSE_PDFJS_QCMS",
+      "bytes": 1036,
+      "gzipBytes": 621
+    },
+    {
+      "path": "pdf/wasm/LICENSE_PDFJS_QUICKJS",
+      "bytes": 1075,
+      "gzipBytes": 652
+    },
+    {
+      "path": "pdf/wasm/LICENSE_QCMS",
+      "bytes": 1121,
+      "gzipBytes": 674
+    },
+    {
+      "path": "pdf/wasm/LICENSE_QUICKJS",
+      "bytes": 1130,
+      "gzipBytes": 680
+    },
+    {
+      "path": "pdf/wasm/jbig2.wasm",
+      "bytes": 103671,
+      "gzipBytes": 41068
+    },
+    {
+      "path": "pdf/wasm/jbig2_nowasm_fallback.js",
+      "bytes": 132439,
+      "gzipBytes": 41678
+    },
+    {
+      "path": "pdf/wasm/openjpeg.wasm",
+      "bytes": 220817,
+      "gzipBytes": 70555
+    },
+    {
+      "path": "pdf/wasm/openjpeg_nowasm_fallback.js",
+      "bytes": 338458,
+      "gzipBytes": 89512
+    },
+    {
+      "path": "pdf/wasm/qcms_bg.wasm",
+      "bytes": 96589,
+      "gzipBytes": 35460
+    },
+    {
+      "path": "pdf/wasm/quickjs-eval.js",
+      "bytes": 6232,
+      "gzipBytes": 2991
+    },
+    {
+      "path": "pdf/wasm/quickjs-eval.wasm",
+      "bytes": 469105,
+      "gzipBytes": 216700
+    },
+    {
+      "path": "runtime/diagram-runner.js",
+      "bytes": 5882183,
+      "gzipBytes": 1659481
+    },
+    {
+      "path": "runtime/html-product-bridge.js",
+      "bytes": 22698,
+      "gzipBytes": 7995
+    },
+    {
+      "path": "third-party-notices.json",
+      "bytes": 3275581,
+      "gzipBytes": 185612
+    }
+  ]
+}
