@@ -67,20 +67,20 @@ flowchart TB
 | JSON | 保留词法 token 与原数值字面量的严格 JSON 格式化器；CodeMirror/独立语法高亮 | 不经 JS Number 反序列化，不重排键；覆盖大整数、指数、转义、重复键与无效语法 |
 | XML | 保留源位置的 XML tokenizer/parser + 空白敏感格式化器 | 可选 saxes 类解析器做验证；raw slice 保留声明/CDATA/注释/属性；不解析外部实体或 DTD |
 | JS/JSX/TS/TSX/CSS | Prettier standalone + 仅所需 parser/plugin，worker 内执行 | 锁定 parser、配置和版本；不读取目录配置/插件；不执行用户模块或 CSS 资源 |
-| HTML | Prettier HTML 候选 + 空白敏感保护/拒绝策略 | 保留 pre/textarea/script/style 与敏感文本；不能可靠保护的结构明确不格式化 |
-| Python | 随包 Ruff formatter 原生工具候选，isolated/no-cache/stdin 模式 | 固定参数，输入仅走 stdin；语法版本、许可、arm64 包体、冷/热时延需预检 |
-| Go | 随包 `fast-file-gofmt` 小工具，调用锁定 Go 版本的 `go/format.Source` | gofmt 等价；不运行 goimports、构建或模块下载；记录构建工具链与二进制哈希 |
+| HTML | parse5校验的空白敏感格式化，仅安全开标签属性排版 | 保留 pre/textarea/script/style 与正文文本；不能可靠保护的结构明确不格式化 |
+| Python | Ruff WASM `@astral-sh/ruff-wasm-web@0.17.6`，target py313 | 本地worker内加载固定资产；不使用用户Python、不读外部配置、不执行源文 |
+| Go | `@wasm-fmt/gofmt@0.7.3` WASM，Go 1.25.5格式化实现 | gofmt等价；不运行goimports/构建/模块下载；Go/TinyGo/LLVM许可随包 |
 | 泛文本 | 行模型 + 保留空白文本显示，不提供语义格式化 | YAML/CSV 等仍按文本，不伪装成支持格式化的代码类型 |
 
 CodeMirror 语言模块用于编辑与按需高亮；只读代码预览使用相同语言配置、虚拟行与文本节点/受控 token spans。Go 等语言若无选定版本的现成模块，可采用本地 stream grammar；具体支持版本在预检固定。未知语法可退回纯文本，不能阻止保存当前源文。
 
 HTML 格式化原型使用严格空白策略，输出后以 parse5 源位置/文本模型校验文本节点、注释与 raw-text 内容保持；不满足则拒绝源文改写。可只调整标签内部属性排版，禁止为“美化”在空白敏感位置增删正文空格。至少用普通成功样本验证真实格式化行为，不能将所有 HTML 都拒绝后声称支持。
 
-Python/Go 原生工具只作为固定格式化服务对外暴露，IPC 只接受白名单 language 与限额源文，不接受可执行路径、任意参数、cwd 或环境变量。使用绝对随包路径、固定隔离工作目录、最小环境、pipe 标准输入输出；不用 shell、不按 PATH 找用户工具、不导入用户代码。
+M02-0预检后正式采用WASM路线，取代最初的原生sidecar候选。FormatterClient只接受白名单language与限额源文，固定本地worker/WASM，不接受可执行路径、任意参数、cwd或环境变量。源码、许可及语法矩阵见[前端预检](./m02-0a-frontend-preflight.md)，产品接入见[M3A报告](./m02-3a-implementation.md)。
 
-stdout 最大为单文件合法容量，stderr 初始上限 8 KiB，超时 3 s 则终止并回收子进程；切文档/取消同样终止。WASM/worker 方案须能真正终止；同步主线程函数不能靠 Promise.race 宣称已取消。多个格式化请求采用一个活动任务、一个最新等待任务，避免输入触发进程风暴。
+输出受单文件合法容量限制，超时3s、切文档或取消均真正终止worker。同步主线程函数不能靠Promise.race宣称已取消。每客户端保留一个活动任务与最新请求，避免快速输入累积格式化队列。
 
-预检若证明原生工具超出包体预算，可在同一 Formatter 接口内验证更小的随包 WASM/原生实现。必须同时保留 Python 和 Go 格式化能力；本设计不预设某候选已满足 25 MiB 总包体。
+离线清单按锁定npm原始WASM的SHA-256校验实际分发文件，不能因顶层入口图未列出worker动态资产而漏包。Python和Go均为必需能力；完整25MiB安装包预算仍须在最终候选实测，预检增量不是最终预算通过。
 
 ## 4. 两类格式化动作
 

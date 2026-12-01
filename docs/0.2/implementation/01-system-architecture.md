@@ -2,7 +2,7 @@
 
 ## 1. 现状与演进目标
 
-当前已存在 `AppController → DocumentStore / AppShell / RendererHost` 主链路。`RendererAdapter.prepare()` 接收原生授权读取对象；Markdown adapter 内部创建只读 `<pre>`、源文/预览控制行和分隔线。原生 broker 负责登记、读取、资源及链接，`session.rs` 和前端 schema 均限定 v1。
+0.1 基线为 `AppController → DocumentStore / AppShell / RendererHost` 主链路。`RendererAdapter.prepare()` 接收原生授权读取对象；旧Markdown adapter 内部创建只读 `<pre>`、源文/预览控制行和分隔线。原生 broker 负责登记、读取、资源及链接，旧会话为 v1。以下架构随0.2实施更新，具体交接见[接口检查点](./contracts-0.2.md)。
 
 0.2 将“编辑工作区”从格式渲染器中分离：EditorHost 绑定当前文档的缓冲区，PreviewCoordinator 从该缓冲区派生预览。排序与活动项分离，磁盘写入只由原生保存服务完成。保留单活动文档工作区；后台 dirty 缓冲区不等于后台渲染器。
 
@@ -16,13 +16,12 @@ flowchart TB
         Broker --> Reads["内容读取与资源作用域"]
         Broker --> Save["SaveService / 冲突与原子提交"]
         Session["SessionStore v2"] --> Broker
-        FormatHost["固定白名单的格式化工具管理"]
     end
     subgraph Main["主 WKWebView：应用外壳"]
         Router["CommandRouter / AppController"] --> Store["DocumentStore / 顺序与布局"]
         Router --> Buffers["DocumentBufferStore / EditorState"]
         Buffers --> Editor["单个 EditorView"]
-        Buffers --> Preview["PreviewCoordinator / RendererHost"]
+        Buffers --> Preview["ProductReader / TextPreviewHost"]
         Store --> Shell["AppShell / 列表 / 工具栏 / 大纲"]
         Preview --> Diagnostics["DiagnosticStore"]
         Diagnostics --> Shell
@@ -34,12 +33,12 @@ flowchart TB
     Preview --> MD["Markdown / 图表队列"]
     Preview --> HTML["opaque HTML iframe"]
     HTML -.->|"有限消息；验证 frame / token / 版本"| Preview
-    FormatHost --> Child["随包 Python / Go 格式化子进程"]
+    Workers --> Wasm["随包 Ruff / gofmt WASM"]
     Save --> Disk["用户明确打开的源文件"]
     Session --> Private["应用私有会话文件"]
 ```
 
-- 文档脚本与代码不执行。原生格式化工具只执行随包可信程序，用户源文通过标准输入作为数据传入。
+- 文档脚本与代码不执行。格式化器在可终止worker内处理源文数据；Python/Go采用预检通过的本地Ruff/gofmt WASM，不启动语言进程或读取用户工具配置。
 - iframe 没有通用 IPC、磁盘路径或保存接口。全文搜索、全屏退出桥接仍是有限命令，不扩充为任意 JS 执行。
 - 主 WebView 使用现有 CSP 和 capability 边界；新增命令逐项登记。前端按钮隐藏不能代替原生校验。
 
@@ -51,7 +50,7 @@ flowchart TB
 | EditorState、文本、EOL 映射、撤销历史、dirty | DocumentBufferStore | dirty 项切换后仍保留；clean 可按预算回收 |
 | EditorView DOM 与输入监听 | EditorHost | 仅当前编辑视图；销毁 DOM 不销毁 dirty EditorState |
 | 当前预览、大纲、搜索索引 | RendererHost / PreviewCoordinator | 当前文档及渲染 generation；过期后取消并释放 |
-| 资源 token、Blob URL、observer、图表任务 | 每次预览的 ResourceScope | 预览替换/切换时幂等释放 |
+| 资源 token、Blob URL、observer、图表任务 | 文档激活的父 ResourceScope 与每次预览的子 scope | 子候选替换即释放；切换先清预览再关闭父权限；保存不关闭独立资源授权 |
 | 已登记路径、文件身份、保存基线 | 原生 Broker | 登记引用生命周期；原子保存后更新身份 |
 | 文件保存暂存与结果记录 | 原生 SaveService | 每次 saveOperationId；完成、失败、超时回收 |
 | 实际窗口全屏状态 | 原生窗口；前端保存展示流程状态 | 系统回调确认；退出后释放临时布局快照 |
