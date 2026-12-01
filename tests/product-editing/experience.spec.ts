@@ -5,7 +5,7 @@ const preview = (page: Page) => page.getByRole('button', { name: '预览视图',
 const ratio = (page: Page) => page.evaluate(() => (window.productTest.app().editing!.workspace.captureView() as { splitRatio: number }).splitRatio);
 async function open(page: Page, id: string) {
   await page.evaluate(id => window.productTest.open([id]), id);
-  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
+  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending), { timeout: 30000 }).toBeNull();
   await expect(preview(page)).toBeEnabled();
 }
 test.beforeEach(async ({ page }) => { await page.goto('/tests/product-editing/fixture.html'); await page.waitForFunction(() => !!window.productTest); });
@@ -27,13 +27,37 @@ test('source defaults to unwrapped horizontal scrolling and dims only while the 
   await page.evaluate(() => window.productTest.update('md', '# Long line\n\n' + 'word '.repeat(400)));
   await open(page, 'md'); await split(page).click();
   const source = page.locator('.rw-source'); await expect(source.locator('.cm-content')).not.toHaveClass(/cm-lineWrapping/);
+  await expect(source).toHaveCSS('opacity', '0.45');
   expect(await source.locator('.cm-scroller').evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true);
   await source.locator('.cm-content').click(); await expect(source).toHaveCSS('opacity', '1');
+  await preview(page).click(); await split(page).click(); await expect(source).toHaveCSS('opacity', '0.45');
   await page.locator('.ff-md-preview').click({ position: { x: 30, y: 50 } }); await expect(source).toHaveCSS('opacity', '0.45');
   await source.locator('.cm-content').click(); await expect(source).toHaveCSS('opacity', '1');
   await open(page, 'html'); await split(page).click();
   await page.frameLocator('.html-reader').locator('body').click(); await expect(source).toHaveCSS('opacity', '0.45');
   await source.locator('.cm-content').click(); await expect(source).toHaveCSS('opacity', '1');
+});
+
+test('restored HTML wrap=true cannot re-enable wrapping after switching or reload, and split starts dimmed', async ({ page }) => {
+  await page.goto('/tests/product-editing/fixture.html?restore-html-wrap'); await page.waitForFunction(() => !!window.productTest);
+  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
+  const source = page.locator('.rw-source'), content = source.locator('.cm-content'), scroller = source.locator('.cm-scroller');
+  const assertUnwrapped = async () => {
+    await expect(source).toBeVisible(); await expect(content).not.toHaveClass(/cm-lineWrapping/); await expect(content).toHaveCSS('white-space', 'pre');
+    expect(await scroller.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => window.productTest.app().editing!.workspace.editor.view.state.doc.lines)).toBe(1);
+    expect(await page.evaluate(() => window.productTest.app().editing!.workspace.captureView())).toMatchObject({ kind: 'html', wrap: false });
+  };
+  await assertUnwrapped(); await expect(source).toHaveCSS('opacity', '0.45');
+  await expect(page.locator('button[data-label="软换行"]')).toBeHidden();
+  await scroller.evaluate(node => { node.scrollLeft = 500; }); expect(await scroller.evaluate(node => node.scrollLeft)).toBeGreaterThan(0);
+  await content.click(); await expect(source).toHaveCSS('opacity', '1');
+  await page.evaluate(() => window.productTest.app().editing!.workspace.editor.setWrap(true)); await assertUnwrapped();
+  await open(page, 'other'); await page.evaluate(() => window.productTest.app().activate('html')); await assertUnwrapped();
+  await expect(source).toHaveCSS('opacity', '0.45');
+  await page.evaluate(() => window.productTest.app().reload()); await assertUnwrapped();
+  expect(await page.evaluate(() => window.productTest.buffer('html').dirty)).toBe(false);
+  await source.screenshot({ path: test.info().outputPath('html-source-unwrapped.png') });
 });
 
 test('selected sidebar rows reveal actions only on hover and recover the full filename width afterward', async ({ page }) => {

@@ -29,14 +29,14 @@ export class EditorHost {
   get mounted(): boolean { return !!this.activeView; }
   private presentation() {
     const r = this.store.get(this.id!); let value = presentations.get(r);
-    if (!value) { value = { wrap: r.kind !== 'code' }; presentations.set(r, value); } return value;
+    if (!value) { value = { wrap: r.kind === 'markdown' || r.kind === 'text' }; presentations.set(r, value); } return value;
   }
   mount(parent: HTMLElement, documentId: string, options: EditorOptions = {}): boolean {
     if (this.mounted || owners.has(this.store)) return false;
     const state = this.store.get(documentId).state;
     if (this.store.isComposing(documentId)) return false;
     this.id = documentId; this.release = this.store.retain(documentId); owners.set(this.store, this);
-    if (options.wrap !== undefined) this.presentation().wrap = options.wrap;
+    if (options.wrap !== undefined) this.presentation().wrap = this.store.get(documentId).kind !== 'html' && options.wrap;
     this.activeView = new EditorView({ parent, state, dispatchTransactions: transactions => {
       this.dispatching = true;
       try {
@@ -78,7 +78,7 @@ export class EditorHost {
   }
   setWrap(wrap: boolean): boolean {
     if (!this.mounted || this.store.isComposing(this.id!)) return false;
-    this.saveScroll(); this.presentation().wrap = wrap; this.configure(); this.restoreScroll(); return true;
+    this.saveScroll(); this.presentation().wrap = this.store.get(this.id!).kind !== 'html' && wrap; this.configure(); this.restoreScroll(); return true;
   }
   private finishComposition(): void {
     this.endingComposition = undefined;

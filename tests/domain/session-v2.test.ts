@@ -14,6 +14,14 @@ function legacy(source: unknown) {
 }
 function snapshot() { return { ...sessionContent(register(['A', 'B'])), revision: 1 }; }
 
+it('normalizes historical HTML wrapping while retaining its mode, anchor and split ratio', () => {
+  const state = reduce(register([]), { type: 'REGISTER_BATCH', at: 1, batch: { successes: [{ inputIndex: 0, document: registration('html', 'html') }], failures: [] } });
+  const saved = { ...sessionContent(state), revision: 1 };
+  const view = { ...defaultViewState('html'), mode: 'split' as const, wrap: true, splitRatio: .64, anchor: { id: 'chapter', ratio: .2, fallbackRatio: .7 } };
+  const restored = parseSessionSnapshot({ ...saved, documents: saved.documents.map(document => ({ ...document, viewState: view })) });
+  expect(restored.documents[0].viewState).toEqual({ ...view, wrap: false });
+});
+
 describe('v2 migration and strict session contract', () => {
   it.each(fixture.cases)('preserves legacy visible order: $name', ({ source, expected }) => {
     const migrated = migrateSessionV1(legacy(source), fixture.migrationAt);

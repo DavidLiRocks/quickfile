@@ -91,7 +91,9 @@ export function parseViewState(value: unknown, documentKind: DocumentKind): View
   if (data.kind !== documentKind || !['source', 'preview', 'split'].includes(data.mode as string)) return invalid();
   const preferences = { mode: data.mode as 'source' | 'preview' | 'split', wrap: boolean(data.wrap),
     splitRatio: clamp(data.splitRatio), codePreviewFormatting: boolean(data.codePreviewFormatting) };
-  if (documentKind === 'html') return copyViewState({ kind: 'html', anchor: anchor(data.anchor), ...preferences });
+  // Historical sessions stored wrap=true for HTML. HTML source is always a
+  // horizontal code viewport; restoring that old setting must not re-enable it.
+  if (documentKind === 'html') return copyViewState({ kind: 'html', anchor: anchor(data.anchor), ...preferences, wrap: false });
   if (data.driver !== 'source' && data.driver !== 'preview') return invalid();
   return copyViewState({ kind: documentKind, sourceLine: Math.min(LIMITS.textLines - 1, integer(data.sourceLine)),
     sourceLineRatio: clamp(data.sourceLineRatio), sourceX: nonnegative(data.sourceX), preview: anchor(data.preview),

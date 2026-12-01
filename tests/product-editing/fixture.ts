@@ -1,5 +1,7 @@
 import '../../src/style.css';
 import { AppController } from '../../src/app/controller';
+import { DocumentStore } from '../../src/app/document-store';
+import { sessionContent } from '../../src/session/snapshot';
 import { RendererRegistry } from '../../src/app/renderer-registry';
 import { registerProductRenderers } from '../../src/app/product-renderers';
 import { nativeDocumentSource } from '../../src/app/native-document-source';
@@ -7,7 +9,7 @@ import { createTextNativeClient } from '../../src/native/text-client';
 import type { NativeClient, ReadLease } from '../../src/native/client';
 import type { CommandIntent } from '../../src/app/command-router';
 import type { DesktopClient, OpenEventEnvelope } from '../../src/native/desktop-client';
-import { defaultLayout, type RegisteredDocument, type RegistrationBatch } from '../../src/domain/document';
+import { defaultLayout, defaultViewState, type RegisteredDocument, type RegistrationBatch } from '../../src/domain/document';
 import type { SessionSnapshot } from '../../src/session/schema';
 import { readerError, ReaderFailure } from '../../src/domain/errors';
 import { pdfSample } from '../pdf/samples';
@@ -91,7 +93,7 @@ const client = {
   async readRange(token: string, offset: number, length: number) { return reads.get(token)!.bytes.slice(offset, offset + length).buffer; },
   async endRead(token: string) { reads.delete(token); }, async pickDocuments() { const result = picker; picker = { successes: [], failures: [] }; return result; },
   async reselectDocument() { return reselected; }, async releaseDocument(id: string) { counts.released.push(id); },
-  async restoreSession() { return { snapshot: saved, references: [] }; },
+  async restoreSession() { return { snapshot: saved, references: saved.documents.map(document => docs.get(document.id)!) }; },
   async saveSession(snapshot: SessionSnapshot) { await holdSession; if (failSession) throw 'SESSION_WRITE_FAILED'; saved = structuredClone(snapshot); return { committedRevision: snapshot.revision }; },
   async setWindowSize() {}, async finishClose(id: string, exit: boolean) {
     if (failFinish) throw 'WINDOW_BUSY';
@@ -120,6 +122,14 @@ const desktop: DesktopClient = {
 const registry = new RendererRegistry(), source = nativeDocumentSource(client, error => app.shell.showError(error));
 const app = new AppController(document.querySelector('#app')!, client, registry, source, { editing: { textClient, desktop } });
 registerProductRenderers(registry, client, source, app.commands, context => app.isRendererInteractive(context.documentId, context.generation), { showPdfControls: false });
+if (new URLSearchParams(location.search).has('restore-html-wrap')) {
+  disk.set('html', encode(`<p title="${'long attribute '.repeat(400)}">Restored HTML</p>`));
+  const restored = new DocumentStore();
+  restored.dispatch({ type: 'REGISTER_BATCH', batch: { successes: [{ inputIndex: 0, document: docs.get('html')! }], failures: [] }, at: 1 });
+  const state = restored.getSnapshot();
+  restored.dispatch({ type: 'VIEW_CHANGED', documentId: 'html', generation: state.generation, viewState: { ...defaultViewState('html'), mode: 'split', wrap: true } });
+  saved = { ...sessionContent(restored.getSnapshot()), revision: 1 };
+}
 await app.initialize();
 const reader = (app as unknown as { host: { clear(generation: number): Promise<void> } }).host;
 const clearReader = reader.clear.bind(reader);

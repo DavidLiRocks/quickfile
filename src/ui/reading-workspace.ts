@@ -155,8 +155,9 @@ export class ReadingWorkspace {
     window.addEventListener('blur', this.frameFocus);
     this.moreMenu.addEventListener('keydown', this.menuKey); this.updateControls(); this.layout();
   }
-  setDocument(entry: DocumentEntry | null, emptyState?: WorkspaceEmptyState): WorkspaceResult {
+  setDocument(input: DocumentEntry | null, emptyState?: WorkspaceEmptyState): WorkspaceResult {
     if (this.disposed) return this.blocked('WORKSPACE_DISPOSED');
+    const entry = input?.viewState.kind === 'html' && input.viewState.wrap ? { ...input, viewState: { ...input.viewState, wrap: false } } : input;
     const currentId = this.editor.documentId;
     const nextText = entry && entry.kind !== 'pdf' && !emptyState;
     const nextView = entry?.viewState;
@@ -176,7 +177,7 @@ export class ReadingWorkspace {
     } else if (!this.editor.unmount()) return this.blocked('COMPOSING');
     this.entry = entry; this.view = entry?.viewState ?? null; this.unavailable = !!emptyState;
     if (changing && this.view && this.view.kind !== 'pdf') this.view = { ...this.view, splitRatio: readSplitRatio() };
-    if (changing) delete this.body.dataset.focusPane;
+    if (changing) this.body.dataset.focusPane = 'preview';
     if (!entry || emptyState) this.renderEmpty(emptyState ? { ...emptyState, actions: emptyState.actions ?? (entry ? [{ label: '重新加载', run: () => this.options.actions.reload(entry.id) }] : []) } : { title: '从一份文档开始', message: '打开本地文件，或将文件拖到窗口中。' });
     this.updateControls(); this.layout(); return { accepted: true };
   }
@@ -239,7 +240,7 @@ export class ReadingWorkspace {
     add('undo', '撤销', () => this.editor.undo(), text, () => this.editBlocked()); add('redo', '重做', () => this.editor.redo(), text, () => this.editBlocked());
     add('search', '查找', button => this.find(button), () => !!this.entry && !this.unavailable, () => this.composing ? '请先完成输入法组合' : this.entry?.kind === 'pdf' || this.textView()?.mode === 'preview' ? this.options.actions.findPreview ? null : '预览检索尚未接入' : this.text ? null : '源文尚未就绪');
     add('replace', '源文替换', button => this.openSearch(button, true), text, () => this.composing ? '请先完成输入法组合' : this.options.buffers.get(this.entry!.id).writable ? null : '磁盘文件只读');
-    add('wrap', '软换行', () => this.changeView({ wrap: !this.textView()!.wrap }), text, () => this.composing ? '请先完成输入法组合' : null, () => !!this.textView()?.wrap);
+    add('wrap', '软换行', () => this.changeView({ wrap: !this.textView()!.wrap }), () => text() && this.entry?.kind !== 'html', () => this.composing ? '请先完成输入法组合' : null, () => !!this.textView()?.wrap);
     add('indent', '增加缩进', () => indentMore(this.editor.view)); add('outdent', '减少缩进', () => indentLess(this.editor.view));
     add('line', '定位源文行', button => this.openLine(button), () => text() && ['text', 'code'].includes(this.entry!.kind), () => this.composing ? '请先完成输入法组合' : null);
     add('format', '格式化源文', () => { void this.formatSource(); }, () => text() && (this.entry?.kind === 'html' || this.entry?.kind === 'code'), () => this.editBlocked() ?? (this.formatTask ? '正在格式化源文' : null));
@@ -296,7 +297,10 @@ export class ReadingWorkspace {
     if (this.composing) return this.blocked('COMPOSING');
     if (patch.wrap !== undefined && !this.editor.setWrap(patch.wrap)) return this.blocked('EDITOR_BUSY');
     if (patch.mode !== undefined && patch.mode !== this.textView()?.mode) this.search.close(false);
-    if (patch.mode === 'split') patch = { ...patch, splitRatio: readSplitRatio() };
+    if (patch.mode === 'split') {
+      patch = { ...patch, splitRatio: readSplitRatio() };
+      if (this.textView()?.mode !== 'split') this.body.dataset.focusPane = 'preview';
+    }
     if (patch.splitRatio !== undefined) rememberSplitRatio(patch.splitRatio);
     this.view = { ...this.textView(), ...patch } as ViewState; this.layout(); this.updateControls();
     this.options.onView(this.view, this.entry.id); return { accepted: true };
