@@ -1,0 +1,39 @@
+{
+  "status": "passed",
+  "checkedAt": "2026-12-01T04:12:29.401Z",
+  "productCommands": 32,
+  "mainPermissions": 34,
+  "extensionTags": 33,
+  "exactSpecialNames": [
+    "README",
+    "LICENSE",
+    ".gitignore",
+    ".env"
+  ],
+  "specialNameAssociationLimit": "LaunchServices extension tags offer .gitignore/.env; no exact basename association key for README/LICENSE. Finder manual verification remains unverified.",
+  "checks": [
+    "default generated ACL has all product commands and no test/driver descriptors",
+    "only local main has explicit command plus listen/unlisten permissions",
+    "production config retains dist and disables global Tauri",
+    "manifest extensions and association roles match"
+  ],
+  "fingerprints": {
+    "src/domain/file-types.json": "ef13be380cf36a36d4e44ac609a54e35cc993c2eb6c79356735cffa180804ee2",
+    "src-tauri/src/main.rs": "7a6d25c10a69ba455385aba04da2552c2c85191ba376373f5a60d9bbb8e23189",
+    "src-tauri/src/native02.rs": "c5cf93315a13835d7981921cf17e8513c518b5907e43deeaa008034e3c240a56",
+    "src-tauri/src/fullscreen.rs": "0dd95128658344004b5045162c816deb85299e9c16cbafaa7802456fd382301c",
+    "src-tauri/src/open_events.rs": "3af7ad041e2d0a489e27edbec0b9804e0ac8d94527be3c2f77533563477a2912",
+    "src-tauri/src/broker.rs": "40102c62d617cfa568a0d12b3b6937f675fce887674171d40e7ba8f3a64e6f24",
+    "src-tauri/src/registry.rs": "a81bb4478344a76eea3edd81f665245c1ed4cd3da2efdb762739814cb1442dec",
+    "src-tauri/src/text_read.rs": "efb80b6ba5422d68f0d56033a27d9d71b44d664f12f71c8f99c92655f7e28961",
+    "src-tauri/src/save.rs": "2f8e4a5d968f4d0fb977127e80d75a91de6d0c585aaf71285f917ec526d54395",
+    "src-tauri/Cargo.toml": "c7c65107b3787a30f2d4e2843ddf983487aee226b2c89a0b4fa4b776fe743a8c",
+    "src-tauri/Cargo.lock": "a6f04edb427541d639f6af26c547423cc94f0d2189c7823d33c330b0a7c10a42",
+    "src-tauri/build.rs": "9c16e761d791aee6533cfd6aab9083105030a653c28d0dfbfdcaffcc59e6fce6",
+    "src-tauri/capabilities/main.json": "1a27375af8515599c0a25f34621b34777dfee80d0c7abd80e84563156834d81d",
+    "src-tauri/tauri.conf.json": "4e6f89165a420d340c1e5850463e5fc43906db7bb17a5ee7b767b475a2f837af",
+    "tests/native-02/product_ownership.rs": "ce6fcbc1e3f37dde75e5bf21666043385eabe9e93632dcbd509671ded89690d9",
+    "tests/native-02/product-runtime.mjs": "b3ba8b09dd331aecac658eaf4664474468a9c02f21445c7ab8602fcb8fb2e6c6",
+    "tests/native-02/product-web/probe.mjs": "201e355b6bfeafbef347ea3800360a8ebf85deff2d55d6cd74dc109197a4aafa"
+  }
+}

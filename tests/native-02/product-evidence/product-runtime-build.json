@@ -1,0 +1,16 @@
+[
+  {
+    "cmd": "/Users/newmac/Documents/code/fast-file/node_modules/.bin/tauri",
+    "args": [
+      "build",
+      "--debug",
+      "--bundles",
+      "app",
+      "--config",
+      "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-product-runtime-V3NSqx/product-probe.conf.json"
+    ],
+    "code": 0,
+    "stdout": "Signing with identity \"-\"\nSigning /tmp/fast-file-native02-target/debug/bundle/macos/Fast File Product Probe.app/Contents/MacOS/fast-file\nSigning with identity \"-\"\nSigning /tmp/fast-file-native02-target/debug/bundle/macos/Fast File Product Probe.app\n",
+    "stderr": "        Info Looking up installed tauri packages to check mismatched versions...\n   Compiling objc2-exception-helper v0.1.1\n   Compiling fast-file v0.1.0 (/Users/newmac/Documents/code/fast-file/src-tauri)\n   Compiling objc2 v0.6.5\n   Compiling block2 v0.6.2\n   Compiling objc2-core-foundation v0.3.2\n   Compiling dispatch2 v0.3.1\n   Compiling objc2-foundation v0.3.2\n   Compiling objc2-app-kit v0.3.2\n   Compiling objc2-web-kit v0.3.2\n   Compiling tao v0.35.3\n   Compiling window-vibrancy v0.6.0\n   Compiling muda v0.19.3\n   Compiling rfd v0.15.4\n   Compiling wry v0.55.1\n   Compiling tauri-runtime v2.11.3\n   Compiling tauri-runtime-wry v2.11.4\n   Compiling tauri v2.11.6\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 9.08s\n       Built application at: /tmp/fast-file-native02-target/debug/fast-file\n    Bundling Fast File Product Probe.app (/tmp/fast-file-native02-target/debug/bundle/macos/Fast File Product Probe.app)\n     Signing with identity \"-\"\n/tmp/fast-file-native02-target/debug/bundle/macos/Fast File Product Probe.app/Contents/MacOS/fast-file: replacing existing signature\n/tmp/fast-file-native02-target/debug/bundle/macos/Fast File Product Probe.app: replacing existing signature\n        Warn skipping app notarization, no APPLE_ID & APPLE_PASSWORD & APPLE_TEAM_ID or APPLE_API_KEY & APPLE_API_ISSUER & APPLE_API_KEY_PATH environment variables found\n    Finished 1 bundle at:\n        /tmp/fast-file-native02-target/debug/bundle/macos/Fast File Product Probe.app\n\n"
+  }
+]

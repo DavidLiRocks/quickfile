@@ -1,11 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod broker;
 mod error;
-#[cfg(feature = "native-02")]
 mod fullscreen;
-#[cfg(feature = "native-02")]
 mod native02;
-#[cfg(any(test, feature = "native-02"))]
 mod open_events;
 mod session;
 mod window_geometry;
@@ -100,7 +97,8 @@ async fn pick_documents(
 ) -> Result<broker::RegistrationBatch, ReaderError> {
     let picked = rfd::AsyncFileDialog::new()
         .set_title("打开文档")
-        .add_filter("文档", &["pdf", "md", "markdown", "html", "htm"])
+        .add_filter("文档", &Broker::picker_extensions())
+        .add_filter("所有文件（含 README、LICENSE、.gitignore、.env）", &["*"])
         .set_parent(&window)
         .pick_files()
         .await
@@ -132,7 +130,8 @@ async fn reselect_document(
     }
     let Some(file) = rfd::AsyncFileDialog::new()
         .set_title("重新选择文档")
-        .add_filter("文档", &["pdf", "md", "markdown", "html", "htm"])
+        .add_filter("文档", &Broker::picker_extensions())
+        .add_filter("所有文件（含 README、LICENSE、.gitignore、.env）", &["*"])
         .set_parent(&window)
         .pick_file()
         .await
@@ -235,9 +234,17 @@ struct CloseGate {
 }
 
 fn is_preflight(app: &tauri::AppHandle) -> bool {
-    app.get_webview_window("main")
+    // A compatibility feature must never disable the product's dirty-close gate.
+    #[cfg(feature = "native-test")]
+    return app
+        .get_webview_window("main")
         .and_then(|window| window.url().ok())
-        .is_some_and(|url| url.path().ends_with("/preflight.html") || cfg!(feature = "native-02"))
+        .is_some_and(|url| url.path().ends_with("/preflight.html") || cfg!(feature = "native-02"));
+    #[cfg(not(feature = "native-test"))]
+    {
+        let _ = app;
+        false
+    }
 }
 fn request_close(app: &tauri::AppHandle) {
     let state = app.state::<CloseGate>();
@@ -245,6 +252,59 @@ fn request_close(app: &tauri::AppHandle) {
         let id = pending.get_or_insert_with(|| uuid::Uuid::new_v4().to_string());
         let _ = app.emit_to("main", "fast-file:close-requested", id.clone());
     };
+}
+
+#[cfg(target_os = "macos")]
+fn install_native_close_gate(app: &tauri::AppHandle) -> Result<(), String> {
+    use objc2::{class, msg_send, runtime::AnyObject, sel};
+    use std::{ffi::c_void, sync::OnceLock};
+    static APPLICATION: OnceLock<tauri::AppHandle> = OnceLock::new();
+    unsafe extern "C" fn should_terminate(
+        _: *mut AnyObject,
+        _: objc2::runtime::Sel,
+        _: *mut AnyObject,
+    ) -> usize {
+        let Some(app) = APPLICATION.get() else {
+            return 0; // NSTerminateCancel: never exit before the gate exists.
+        };
+        if is_preflight(app) || app.state::<CloseGate>().allowed.load(Ordering::SeqCst) {
+            1 // NSTerminateNow
+        } else {
+            request_close(app);
+            0
+        }
+    }
+    unsafe extern "C" {
+        fn class_addMethod(
+            class: *const c_void,
+            selector: objc2::runtime::Sel,
+            implementation: *const c_void,
+            types: *const std::ffi::c_char,
+        ) -> objc2::runtime::Bool;
+    }
+    APPLICATION
+        .set(app.clone())
+        .map_err(|_| "CLOSE_GATE_INSTALLED")?;
+    // Tao 0.35 has applicationWillTerminate but no should-terminate veto.
+    // Add the missing method to this process's existing delegate class only;
+    // never replace an existing implementation if the runtime changes.
+    let installed = unsafe {
+        let application: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let delegate: *mut AnyObject = msg_send![application, delegate];
+        if delegate.is_null() {
+            return Err("CLOSE_GATE_UNAVAILABLE".into());
+        }
+        class_addMethod(
+            (&*delegate).class() as *const _ as *const c_void,
+            sel!(applicationShouldTerminate:),
+            should_terminate as *const c_void,
+            c"Q@:@".as_ptr(),
+        )
+    };
+    if !installed.as_bool() {
+        return Err("CLOSE_GATE_UNAVAILABLE".into());
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -480,12 +540,15 @@ async fn open_external_link(
 fn main() {
     let builder = tauri::Builder::default()
         .manage(CloseGate::default())
+        .manage(open_events::OpenEventQueue::default())
+        .manage(fullscreen::FullscreenService::default())
         .setup(|app| {
             let root = app.path().app_data_dir()?;
             let salt = session::identity_salt(&root).map_err(std::io::Error::other)?;
             app.manage(Broker::with_salt(salt));
             app.manage(SessionStore::new(root));
-            #[cfg(feature = "native-02")]
+            #[cfg(target_os = "macos")]
+            install_native_close_gate(app.handle()).map_err(std::io::Error::other)?;
             {
                 app.state::<open_events::OpenEventQueue>().mark_ready();
                 if let Some(window) = app.get_webview_window("main") {
@@ -495,7 +558,9 @@ fn main() {
             }
             use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
             let open = MenuItem::with_id(app, "open", "打开文件…", true, Some("CmdOrCtrl+O"))?;
+            let save = MenuItem::with_id(app, "save", "保存", true, Some("CmdOrCtrl+S"))?;
             let close = MenuItem::with_id(app, "close", "关闭文档", true, Some("CmdOrCtrl+W"))?;
+            let quit = MenuItem::with_id(app, "quit", "退出 Fast File", true, Some("CmdOrCtrl+Q"))?;
             let pin = MenuItem::with_id(
                 app,
                 "pin",
@@ -513,17 +578,21 @@ fn main() {
                     &PredefinedMenuItem::hide(app, None)?,
                     &PredefinedMenuItem::hide_others(app, None)?,
                     &PredefinedMenuItem::separator(app)?,
-                    &PredefinedMenuItem::quit(app, None)?,
+                    &quit,
                 ],
             )?;
-            let file = Submenu::with_items(app, "文件", true, &[&open, &close, &pin])?;
+            let file = Submenu::with_items(app, "文件", true, &[&open, &save, &close, &pin])?;
+            // Custom history items dispatch one intent to CodeMirror. AppKit's
+            // predefined Undo/Redo would also invoke the WebView undo manager.
+            let undo = MenuItem::with_id(app, "undo", "撤销", true, Some("CmdOrCtrl+Z"))?;
+            let redo = MenuItem::with_id(app, "redo", "重做", true, Some("CmdOrCtrl+Shift+Z"))?;
             let edit = Submenu::with_items(
                 app,
                 "编辑",
                 true,
                 &[
-                    &PredefinedMenuItem::undo(app, None)?,
-                    &PredefinedMenuItem::redo(app, None)?,
+                    &undo,
+                    &redo,
                     &PredefinedMenuItem::separator(app)?,
                     &PredefinedMenuItem::cut(app, None)?,
                     &PredefinedMenuItem::copy(app, None)?,
@@ -549,7 +618,15 @@ fn main() {
         })
         .on_menu_event(|app, event| {
             let command = event.id().as_ref();
-            if matches!(command, "open" | "close" | "pin") {
+            if command == "quit" {
+                if is_preflight(app) {
+                    app.exit(0);
+                } else {
+                    request_close(app);
+                }
+                return;
+            }
+            if matches!(command, "open" | "close" | "pin" | "save" | "undo" | "redo") {
                 #[derive(Clone, Serialize)]
                 #[serde(rename_all = "camelCase")]
                 struct CommandIntent<'a> {
@@ -568,22 +645,7 @@ fn main() {
         })
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
-                #[cfg(feature = "native-02")]
-                {
-                    native02::enqueue(window.app_handle(), paths.clone(), "drop");
-                }
-                #[cfg(not(feature = "native-02"))]
-                let app = window.app_handle().clone();
-                #[cfg(not(feature = "native-02"))]
-                let paths = paths.clone();
-                #[cfg(not(feature = "native-02"))]
-                tauri::async_runtime::spawn_blocking(move || {
-                    let broker = app.state::<Broker>();
-                    let batch = broker.register_batch(&paths);
-                    if let Ok(token) = broker.queue_drop(batch) {
-                        let _ = app.emit_to("main", "fast-file:drop-batch", token);
-                    }
-                });
+                native02::enqueue(window.app_handle(), paths.clone(), "drop");
             }
             tauri::WindowEvent::CloseRequested { api, .. }
                 if !is_preflight(window.app_handle())
@@ -594,139 +656,71 @@ fn main() {
             }
             _ => {}
         });
-    #[cfg(feature = "native-02")]
-    let builder = builder
-        .manage(open_events::OpenEventQueue::default())
-        .manage(fullscreen::FullscreenService::default());
     #[cfg(feature = "native-test")]
     let builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
-    #[cfg(all(feature = "native-02", feature = "native-test"))]
-    let builder = builder.invoke_handler(tauri::generate_handler![
-        native02::begin_text_read,
-        native02::retain_text_baseline,
-        native02::release_text_baseline,
-        native02::transfer_text_baseline,
-        native02::open_document_resources,
-        native02::close_document_resources,
-        native02::begin_document_save,
-        native02::write_document_save_chunk,
-        native02::commit_document_save,
-        native02::abort_document_save,
-        native02::get_document_save_result,
-        native02::list_pending_open_events,
-        native02::ack_open_event,
-        native02::get_reader_fullscreen_state,
-        native02::set_reader_fullscreen,
-        native02::native_test_html_escape,
+    macro_rules! product_handler {
+        ($($test:path),* $(,)?) => {
+            tauri::generate_handler![
+                native02::begin_text_read,
+                native02::retain_text_baseline,
+                native02::release_text_baseline,
+                native02::transfer_text_baseline,
+                native02::open_document_resources,
+                native02::close_document_resources,
+                native02::begin_document_save,
+                native02::write_document_save_chunk,
+                native02::commit_document_save,
+                native02::abort_document_save,
+                native02::get_document_save_result,
+                native02::list_pending_open_events,
+                native02::ack_open_event,
+                native02::get_reader_fullscreen_state,
+                native02::set_reader_fullscreen,
+                begin_document_read,
+                read_document_bytes,
+                end_document_read,
+                pick_documents,
+                claim_drop_batch,
+                reselect_document,
+                release_document,
+                resolve_resource,
+                read_resource_bytes,
+                restore_session,
+                save_session,
+                finish_close,
+                restore_window_size,
+                register_link,
+                issue_link_gesture,
+                resolve_document_link,
+                open_external_link,
+                $($test),*
+            ]
+        };
+    }
+    #[cfg(all(feature = "native-test", target_os = "macos"))]
+    let builder = builder.invoke_handler(product_handler![
         preflight_samples,
         native_test_register,
         native_test_request_close,
         native_test_focus,
-        begin_document_read,
-        read_document_bytes,
-        end_document_read,
-        pick_documents,
-        claim_drop_batch,
-        reselect_document,
-        release_document,
-        resolve_resource,
-        read_resource_bytes,
-        restore_session,
-        save_session,
-        finish_close,
-        restore_window_size,
-        register_link,
-        issue_link_gesture,
-        resolve_document_link,
-        open_external_link
+        native02::native_test_html_escape,
     ]);
-    #[cfg(all(feature = "native-02", not(feature = "native-test")))]
-    let builder = builder.invoke_handler(tauri::generate_handler![
-        native02::begin_text_read,
-        native02::retain_text_baseline,
-        native02::release_text_baseline,
-        native02::transfer_text_baseline,
-        native02::open_document_resources,
-        native02::close_document_resources,
-        native02::begin_document_save,
-        native02::write_document_save_chunk,
-        native02::commit_document_save,
-        native02::abort_document_save,
-        native02::get_document_save_result,
-        native02::list_pending_open_events,
-        native02::ack_open_event,
-        native02::get_reader_fullscreen_state,
-        native02::set_reader_fullscreen,
-        begin_document_read,
-        read_document_bytes,
-        end_document_read,
-        pick_documents,
-        claim_drop_batch,
-        reselect_document,
-        release_document,
-        resolve_resource,
-        read_resource_bytes,
-        restore_session,
-        save_session,
-        finish_close,
-        restore_window_size,
-        register_link,
-        issue_link_gesture,
-        resolve_document_link,
-        open_external_link
-    ]);
-    #[cfg(all(feature = "native-test", not(feature = "native-02")))]
-    let builder = builder.invoke_handler(tauri::generate_handler![
+    #[cfg(all(feature = "native-test", not(target_os = "macos")))]
+    let builder = builder.invoke_handler(product_handler![
         preflight_samples,
-        begin_document_read,
-        read_document_bytes,
-        end_document_read,
-        pick_documents,
-        claim_drop_batch,
-        reselect_document,
-        release_document,
-        resolve_resource,
-        read_resource_bytes,
-        restore_session,
-        save_session,
-        finish_close,
-        restore_window_size,
-        register_link,
-        issue_link_gesture,
-        resolve_document_link,
-        open_external_link,
         native_test_register,
         native_test_request_close,
-        native_test_focus
+        native_test_focus,
     ]);
-    #[cfg(not(any(feature = "native-test", feature = "native-02")))]
-    let builder = builder.invoke_handler(tauri::generate_handler![
-        begin_document_read,
-        read_document_bytes,
-        end_document_read,
-        pick_documents,
-        claim_drop_batch,
-        reselect_document,
-        release_document,
-        resolve_resource,
-        read_resource_bytes,
-        restore_session,
-        save_session,
-        finish_close,
-        restore_window_size,
-        register_link,
-        issue_link_gesture,
-        resolve_document_link,
-        open_external_link
-    ]);
+    #[cfg(not(feature = "native-test"))]
+    let builder = builder.invoke_handler(product_handler![]);
     builder
         .build(tauri::generate_context!())
         .expect("Fast File application")
         .run(|app, event| {
-            #[cfg(all(feature = "native-02", target_os = "macos"))]
+            #[cfg(target_os = "macos")]
             match &event {
                 tauri::RunEvent::Opened { urls } => {
-                    eprintln!("[native02] OS open event: {} URLs", urls.len());
                     let mut paths = Vec::new();
                     for url in urls {
                         match open_events::local_file_url(url) {

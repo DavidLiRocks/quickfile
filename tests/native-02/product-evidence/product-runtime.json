@@ -1,0 +1,230 @@
+{
+  "temporary": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-product-runtime-V3NSqx",
+  "target": "/tmp/fast-file-native02-target",
+  "features": "default only; no native-02/native-test",
+  "runtimeFrontend": "isolated IPC probe using unchanged default main capability and handler",
+  "unverified": [
+    "physical IME",
+    "Finder manual association",
+    "physical menu/keyboard",
+    "final product UI integration",
+    "final release performance"
+  ],
+  "startedAt": "2026-12-01T04:12:16.778Z",
+  "executableSha256": "bd5fccc7ffe67506a6a1ff04bda374933f4e10a38a0f02b213ff7b89644895f2",
+  "associations": [
+    {
+      "CFBundleTypeName": "Pdf",
+      "CFBundleTypeExtensions": [
+        "pdf"
+      ],
+      "LSItemContentTypes": [
+        "com.adobe.pdf"
+      ],
+      "CFBundleTypeRole": "Viewer",
+      "LSHandlerRank": "Alternate"
+    },
+    {
+      "CFBundleTypeName": "Markdown",
+      "CFBundleTypeExtensions": [
+        "md",
+        "markdown"
+      ],
+      "CFBundleTypeRole": "Editor",
+      "LSHandlerRank": "Alternate"
+    },
+    {
+      "CFBundleTypeName": "Html",
+      "CFBundleTypeExtensions": [
+        "html",
+        "htm"
+      ],
+      "LSItemContentTypes": [
+        "public.html"
+      ],
+      "CFBundleTypeRole": "Editor",
+      "LSHandlerRank": "Alternate"
+    },
+    {
+      "CFBundleTypeName": "Text",
+      "CFBundleTypeExtensions": [
+        "txt",
+        "text",
+        "log",
+        "ini",
+        "conf",
+        "cfg",
+        "properties",
+        "csv",
+        "tsv",
+        "yaml",
+        "yml",
+        "toml",
+        "gitignore",
+        "env"
+      ],
+      "LSItemContentTypes": [
+        "public.plain-text"
+      ],
+      "CFBundleTypeRole": "Editor",
+      "LSHandlerRank": "Alternate"
+    },
+    {
+      "CFBundleTypeName": "Json",
+      "CFBundleTypeExtensions": [
+        "json"
+      ],
+      "LSItemContentTypes": [
+        "public.json"
+      ],
+      "CFBundleTypeRole": "Editor",
+      "LSHandlerRank": "Alternate"
+    },
+    {
+      "CFBundleTypeName": "Xml",
+      "CFBundleTypeExtensions": [
+        "xml"
+      ],
+      "LSItemContentTypes": [
+        "public.xml"
+      ],
+      "CFBundleTypeRole": "Editor",
+      "LSHandlerRank": "Alternate"
+    },
+    {
+      "CFBundleTypeName": "Javascript",
+      "CFBundleTypeExtensions": [
+        "js",
+        "mjs",
+        "cjs"
+      ],
+      "CFBundleTypeRole": "Editor",
+      "LSHandlerRank": "Alternate"
+    },
+    {
+      "CFBundleTypeName": "Jsx",
+      "CFBundleTypeExtensions": [
+        "jsx"
+      ],
+      "CFBundleTypeRole": "Editor",
+      "LSHandlerRank": "Alternate"
+    },
+    {
+      "CFBundleTypeName": "Typescript",
+      "CFBundleTypeExtensions": [
+        "ts",
+        "mts",
+        "cts"
+      ],
+      "CFBundleTypeRole": "Editor",
+      "LSHandlerRank": "Alternate"
+    },
+    {
+      "CFBundleTypeName": "Tsx",
+      "CFBundleTypeExtensions": [
+        "tsx"
+      ],
+      "CFBundleTypeRole": "Editor",
+      "LSHandlerRank": "Alternate"
+    },
+    {
+      "CFBundleTypeName": "Css",
+      "CFBundleTypeExtensions": [
+        "css"
+      ],
+      "CFBundleTypeRole": "Editor",
+      "LSHandlerRank": "Alternate"
+    },
+    {
+      "CFBundleTypeName": "Python",
+      "CFBundleTypeExtensions": [
+        "py",
+        "pyi"
+      ],
+      "CFBundleTypeRole": "Editor",
+      "LSHandlerRank": "Alternate"
+    },
+    {
+      "CFBundleTypeName": "Go",
+      "CFBundleTypeExtensions": [
+        "go"
+      ],
+      "CFBundleTypeRole": "Editor",
+      "LSHandlerRank": "Alternate"
+    }
+  ],
+  "associationPlistPassed": true,
+  "runtime": {
+    "checks": {
+      "globalTauriAbsent": true,
+      "coldSystemOpen": true,
+      "isolatedFrameDenied": true,
+      "native_test_registerNotRegistered": true,
+      "native_test_request_closeNotRegistered": true,
+      "native_test_focusNotRegistered": true,
+      "native_test_html_escapeNotRegistered": true,
+      "preflight_samplesNotRegistered": true,
+      "rendererCannotEmitNativeIntent": true,
+      "binarySnapshot": true,
+      "atomicSave": true,
+      "resourcesSurviveSave": true,
+      "saveQueryCommitted": true,
+      "fullscreenQuery": true,
+      "fullscreenEntered": true,
+      "fullscreenExited": true,
+      "fullscreenAbsoluteEvents": true,
+      "registrationBeforeCommitDeterminate": true,
+      "revokedQueryDeterminate": true,
+      "registrationAfterCommitPreservesAck": true,
+      "closeGateRequested": true
+    },
+    "rejected": {
+      "native_test_register": "native_test_register not allowed. Command not found",
+      "native_test_request_close": "native_test_request_close not allowed. Command not found",
+      "native_test_focus": "native_test_focus not allowed. Command not found",
+      "native_test_html_escape": "native_test_html_escape not allowed. Command not found",
+      "preflight_samples": "preflight_samples not allowed. Command not found",
+      "plugin:event|emit": "event.emit not allowed. Permissions associated with this command: core:event:allow-emit, core:event:default",
+      "finish_close": "[object Object]",
+      "write_document_save_chunk": "SAVE_CHUNK_INVALID"
+    },
+    "fullscreenEvents": [
+      {
+        "operationId": "",
+        "requested": true,
+        "actual": true,
+        "confirmed": true
+      },
+      {
+        "operationId": "ced3dcbd-7df7-4e12-a555-187318cfc918",
+        "requested": true,
+        "actual": true,
+        "confirmed": true
+      },
+      {
+        "operationId": "",
+        "requested": false,
+        "actual": false,
+        "confirmed": true
+      },
+      {
+        "operationId": "32b69ba2-c9ae-43fc-8666-38e01e5e40e3",
+        "requested": false,
+        "actual": false,
+        "confirmed": true
+      }
+    ],
+    "stage": "exit-approved",
+    "isolatedFrame": {
+      "protocol": "product-ipc-probe",
+      "allowed": false,
+      "reason": "TypeError: undefined is not an object (evaluating 'window.__TAURI_INTERNALS__.invoke')"
+    }
+  },
+  "noWebDriverListener": true,
+  "quitAppleEvent": "Error: /usr/bin/osascript: 1 132:136: execution error: “Fast File Product Probe”遇到一个错误：用户已取消。 (-128)\n",
+  "closeGateRuntime": "passed",
+  "secondQuitAppleEvent": "Error: /usr/bin/osascript: 1 132:136: execution error: “Fast File Product Probe”遇到一个错误：用户已取消。 (-128)\n",
+  "finishCloseExitRuntime": "passed",
+  "status": "passed"
+}

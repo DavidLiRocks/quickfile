@@ -2,7 +2,7 @@ use super::*;
 use crate::error::{io_code, ReaderError};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -20,6 +20,7 @@ pub struct RegisteredDto {
     pub display_name: String,
     pub display_path: String,
     pub kind: String,
+    pub language: Option<String>,
     pub fingerprint: Fingerprint,
 }
 
@@ -51,40 +52,75 @@ impl Default for Broker {
     }
 }
 
-pub(super) fn kind(path: &Path) -> Result<&'static str, String> {
-    #[cfg(any(test, feature = "native-02"))]
-    if matches!(
-        path.file_name().and_then(|s| s.to_str()),
-        Some("README" | "LICENSE" | ".gitignore" | ".env")
-    ) {
-        return Ok("text");
+#[derive(Deserialize)]
+struct FileType {
+    kind: String,
+    language: Option<String>,
+    extensions: Vec<String>,
+    names: Vec<String>,
+}
+
+fn file_types() -> &'static [FileType] {
+    static TYPES: std::sync::OnceLock<Vec<FileType>> = std::sync::OnceLock::new();
+    TYPES.get_or_init(|| {
+        serde_json::from_str(include_str!("../../src/domain/file-types.json"))
+            .expect("valid shared file type manifest")
+    })
+}
+
+fn file_type(path: &Path) -> Result<&'static FileType, String> {
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or("FORMAT_INVALID")?;
+    if let Some(found) = file_types()
+        .iter()
+        .find(|entry| entry.names.iter().any(|exact| exact == name))
+    {
+        return Ok(found);
     }
-    match path
+    let extension = path
         .extension()
         .and_then(|extension| extension.to_str())
         .unwrap_or("")
-        .to_ascii_lowercase()
-        .as_str()
-    {
-        "pdf" => Ok("pdf"),
-        "md" | "markdown" => Ok("markdown"),
-        "html" | "htm" => Ok("html"),
-        #[cfg(any(test, feature = "native-02"))]
-        "txt" | "text" | "log" | "ini" | "conf" | "cfg" | "properties" | "csv" | "tsv" | "yaml"
-        | "yml" | "toml" => Ok("text"),
-        #[cfg(any(test, feature = "native-02"))]
-        "json" | "xml" | "js" | "mjs" | "cjs" | "jsx" | "ts" | "mts" | "cts" | "tsx" | "css"
-        | "py" | "pyi" | "go" => Ok("code"),
-        _ => Err("FORMAT_INVALID".into()),
-    }
+        .to_ascii_lowercase();
+    file_types()
+        .iter()
+        .find(|entry| entry.extensions.contains(&extension))
+        .ok_or_else(|| "FORMAT_INVALID".into())
+}
+
+pub(super) fn kind(path: &Path) -> Result<&'static str, String> {
+    Ok(file_type(path)?.kind.as_str())
+}
+
+pub(crate) fn valid_language(kind: &str, language: Option<&str>) -> bool {
+    file_types()
+        .iter()
+        .any(|entry| entry.kind == kind && entry.language.as_deref() == language)
 }
 
 impl Broker {
+    pub fn picker_extensions() -> Vec<&'static str> {
+        file_types()
+            .iter()
+            .flat_map(|entry| entry.extensions.iter().map(String::as_str))
+            .collect()
+    }
+
+    pub fn valid_document_language(kind: &str, language: Option<&str>) -> bool {
+        valid_language(kind, language)
+    }
+
+    pub fn path_matches_type(path: &Path, kind: &str, language: Option<&str>) -> bool {
+        file_type(path)
+            .is_ok_and(|entry| entry.kind == kind && entry.language.as_deref() == language)
+    }
+
     pub fn with_salt(salt: Vec<u8>) -> Self {
         Self {
             inner: Mutex::new(Inner::default()),
             salt,
-            #[cfg(any(test, feature = "native-02"))]
             saves: super::save::SaveService::default(),
         }
     }
@@ -144,6 +180,7 @@ impl Broker {
             display_name: document.name.to_string_lossy().into_owned(),
             display_path: document.path.to_string_lossy().into_owned(),
             kind: document.kind.into(),
+            language: file_type(&document.path)?.language.clone(),
             fingerprint: Fingerprint {
                 size: metadata.len(),
                 modified_ms: metadata
@@ -251,7 +288,6 @@ impl Broker {
             inner.missing.remove(id);
             inner.leases.retain(|_, lease| lease.document_id != id);
             inner.scopes.retain(|_, scope| scope.document_id != id);
-            #[cfg(any(test, feature = "native-02"))]
             inner.text.remove_document(id);
         }
     }
@@ -276,18 +312,20 @@ impl Broker {
             inner.missing.remove(id);
             inner.leases.retain(|_, lease| lease.document_id != id);
             inner.scopes.retain(|_, scope| scope.document_id != id);
-            #[cfg(any(test, feature = "native-02"))]
             inner.text.remove_document(id);
         }
     }
 
+    #[cfg(any(test, feature = "native-test"))]
     pub fn queue_drop(&self, batch: RegistrationBatch) -> Result<String, String> {
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
         inner
             .drops
             .retain(|_, (created, _)| created.elapsed() < Duration::from_secs(30));
         let token = Uuid::new_v4().to_string();
-        inner.drops.insert(token.clone(), (Instant::now(), batch));
+        inner
+            .drops
+            .insert(token.clone(), (std::time::Instant::now(), batch));
         Ok(token)
     }
 
@@ -309,6 +347,38 @@ impl Broker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_manifest_drives_all_types_languages_and_picker_extensions() {
+        let mut extensions = std::collections::HashSet::new();
+        for entry in file_types() {
+            for extension in &entry.extensions {
+                assert!(extensions.insert(extension));
+                let path = PathBuf::from(format!("sample.{}", extension.to_ascii_uppercase()));
+                assert_eq!(kind(&path).unwrap(), entry.kind);
+                assert!(Broker::path_matches_type(
+                    &path,
+                    &entry.kind,
+                    entry.language.as_deref()
+                ));
+            }
+            for name in &entry.names {
+                assert_eq!(kind(Path::new(name)).unwrap(), "text");
+            }
+        }
+        assert_eq!(Broker::picker_extensions().len(), 31);
+        for unsupported in [
+            "a.bin",
+            "a.docx",
+            "readme",
+            "Readme",
+            ".ENV",
+            ".json",
+            "README.other",
+        ] {
+            assert!(kind(Path::new(unsupported)).is_err());
+        }
+    }
 
     #[test]
     fn missing_placeholder_release_never_removes_a_new_registration() {

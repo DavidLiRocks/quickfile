@@ -245,6 +245,13 @@ impl AuthorizedDocument {
     }
 }
 impl Broker {
+    fn check_text_owner(inner: &Inner, id: &str, owner: &str) -> Result<(), String> {
+        let doc = inner.documents.get(id).ok_or("DOCUMENT_NOT_REGISTERED")?;
+        if doc.registration_id != owner {
+            return Err("REGISTRATION_EXPIRED".into());
+        }
+        Ok(())
+    }
     pub(super) fn authorize(&self, id: &str, owner: &str) -> Result<AuthorizedDocument, String> {
         let inner = self.inner.lock().map_err(|_| "INTERNAL")?;
         let doc = inner.documents.get(id).ok_or("DOCUMENT_NOT_REGISTERED")?;
@@ -334,8 +341,8 @@ impl Broker {
         Ok(dto)
     }
     pub fn retain_text_baseline(&self, id: &str, owner: &str, token: &str) -> Result<(), String> {
-        self.authorize(id, owner)?;
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
+        Self::check_text_owner(&inner, id, owner)?;
         if inner
             .text
             .bases
@@ -357,13 +364,15 @@ impl Broker {
         Ok(())
     }
     pub fn release_text_baseline(&self, id: &str, owner: &str, token: &str) -> Result<(), String> {
-        self.authorize(id, owner)?;
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
         let Some(base) = inner.text.bases.get_mut(token) else {
             return Ok(());
         };
+        // Cleanup is authorized by this exact baseline's original owner, even
+        // after native registration advanced before a cancelled read returned.
+        // A transferred baseline belongs to its new owner; late cleanup is inert.
         if base.document_id != id || base.owner != owner {
-            return Err("BASE_EXPIRED".into());
+            return Ok(());
         }
         base.retained = false;
         if !inner.text.reads.values().any(|r| r.base_version == token) {
@@ -378,8 +387,8 @@ impl Broker {
         owner: &str,
         base: &str,
     ) -> Result<(), String> {
-        self.authorize(id, owner)?;
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
+        Self::check_text_owner(&inner, id, owner)?;
         let baseline = inner.text.bases.get_mut(base).ok_or("BASE_EXPIRED")?;
         if baseline.document_id != id || baseline.owner != previous_owner {
             return Err("BASE_EXPIRED".into());

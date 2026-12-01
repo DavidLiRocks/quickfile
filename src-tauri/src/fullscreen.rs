@@ -145,12 +145,15 @@ mod macos {
                             observers: Vec::new(),
                         });
                     }
-                    let has_screen: *mut AnyObject = unsafe { msg_send![object, screen] };
-                    eprintln!(
-                        "[native02] fullscreen requested={fullscreen} actual={} has_screen={}",
-                        unsafe { actual(object) },
-                        !has_screen.is_null()
-                    );
+                    #[cfg(feature = "native-test")]
+                    {
+                        let has_screen: *mut AnyObject = unsafe { msg_send![object, screen] };
+                        eprintln!(
+                            "[native-test] fullscreen requested={fullscreen} actual={} has_screen={}",
+                            unsafe { actual(object) },
+                            !has_screen.is_null()
+                        );
+                    }
                     native.show().map_err(|_| "WINDOW_FAILED")?;
                     native.unminimize().map_err(|_| "WINDOW_FAILED")?;
                     native.set_focus().map_err(|_| "WINDOW_FAILED")?;

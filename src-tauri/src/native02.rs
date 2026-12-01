@@ -1,4 +1,4 @@
-//! Feature-only IPC bindings for the reusable native services.
+//! Product IPC bindings. Test helpers below remain native-test only.
 use crate::{
     broker::{
         save::{SaveBeginRequest, SaveResult},

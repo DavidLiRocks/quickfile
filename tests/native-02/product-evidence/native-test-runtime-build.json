@@ -1,0 +1,25 @@
+[
+  {
+    "command": "/Users/newmac/Documents/code/fast-file/node_modules/.bin/tauri",
+    "args": [
+      "build",
+      "--debug",
+      "--bundles",
+      "app",
+      "--features",
+      "native-02,native-test",
+      "--config",
+      "src-tauri/tauri.native-02.conf.json"
+    ],
+    "code": 0,
+    "output": "        Info Looking up installed tauri packages to check mismatched versions...\n   Compiling objc2-exception-helper v0.1.1\n   Compiling fast-file v0.1.0 (/Users/newmac/Documents/code/fast-file/src-tauri)\n   Compiling objc2 v0.6.5\n   Compiling objc2-core-foundation v0.3.2\n   Compiling block2 v0.6.2\n   Compiling objc2-javascript-core v0.3.2\n   Compiling dispatch2 v0.3.1\n   Compiling objc2-foundation v0.3.2\n   Compiling objc2-core-graphics v0.3.2\n   Compiling objc2-core-video v0.3.2\n   Compiling objc2-core-text v0.3.2\n   Compiling objc2-security v0.3.2\n   Compiling objc2-quartz-core v0.3.2\n   Compiling objc2-core-data v0.3.2\n   Compiling objc2-cloud-kit v0.3.2\n   Compiling objc2-core-image v0.3.2\n   Compiling objc2-app-kit v0.3.2\n   Compiling objc2-web-kit v0.3.2\n   Compiling tao v0.35.3\n   Compiling window-vibrancy v0.6.0\n   Compiling muda v0.19.3\n   Compiling rfd v0.15.4\n   Compiling wry v0.55.1\n   Compiling tauri-runtime v2.11.3\n   Compiling tauri-runtime-wry v2.11.4\n   Compiling tauri v2.11.6\n   Compiling tauri-plugin-wdio-webdriver v1.5.1\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 18.08s\n       Built application at: /tmp/fast-file-native02-target/debug/fast-file\n    Bundling Fast File Native 02.app (/tmp/fast-file-native02-target/debug/bundle/macos/Fast File Native 02.app)\n     Signing with identity \"-\"\nSigning with identity \"-\"\nSigning /tmp/fast-file-native02-target/debug/bundle/macos/Fast File Native 02.app/Contents/MacOS/fast-file\n/tmp/fast-file-native02-target/debug/bundle/macos/Fast File Native 02.app/Contents/MacOS/fast-file: replacing existing signature\nSigning with identity \"-\"\nSigning /tmp/fast-file-native02-target/debug/bundle/macos/Fast File Native 02.app\n/tmp/fast-file-native02-target/debug/bundle/macos/Fast File Native 02.app: replacing existing signature\n        Warn skipping app notarization, no APPLE_ID & APPLE_PASSWORD & APPLE_TEAM_ID or APPLE_API_KEY & APPLE_API_ISSUER & APPLE_API_KEY_PATH environment variables found\n    Finished 1 bundle at:\n        /tmp/fast-file-native02-target/debug/bundle/macos/Fast File Native 02.app\n\n"
+  },
+  {
+    "command": "/opt/homebrew/Cellar/node/26.13.1_4/bin/node",
+    "args": [
+      "tests/native-02/desktop.spec.mjs"
+    ],
+    "code": 0,
+    "output": "{\n  \"status\": \"passed\",\n  \"checks\": {\n    \"associationPlist\": true,\n    \"coldLaunchServices\": true,\n    \"hotSameIdentityPreservesPrototypeBuffer\": true,\n    \"partialBatch\": true,\n    \"singleWindow\": true,\n    \"binarySnapshotAndSaveIpc\": true,\n    \"fiveMiBRaw\": true,\n    \"opaqueIframeSingleEscape\": true,\n    \"forgedBridgeRejected\": true\n  },\n  \"timings\": {\n    \"launchServicesToDriverAndBridgeReadyMs\": 1090.264584,\n    \"fiveMiBRawUploadAndCommitMs\": 348.36245899999994\n  },\n  \"evidence\": \"/Users/newmac/Documents/code/fast-file/test-results/native-02\"\n}\n"
+  }
+]

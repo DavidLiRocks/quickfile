@@ -1,0 +1,296 @@
+{
+  "date": "2026-12-01T04:11:54.181Z",
+  "platform": "darwin",
+  "arch": "arm64",
+  "release": "27.2.0",
+  "temporary": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-native02-desktop-lAOoJO",
+  "installed": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-native02-desktop-lAOoJO/Fast File Native 02.app",
+  "checks": {
+    "associationPlist": true,
+    "coldLaunchServices": true,
+    "hotSameIdentityPreservesPrototypeBuffer": true,
+    "partialBatch": true,
+    "singleWindow": true,
+    "binarySnapshotAndSaveIpc": true,
+    "fiveMiBRaw": true,
+    "opaqueIframeSingleEscape": true,
+    "forgedBridgeRejected": true
+  },
+  "timings": {
+    "launchServicesToDriverAndBridgeReadyMs": 1090.264584,
+    "fiveMiBRawUploadAndCommitMs": 348.36245899999994
+  },
+  "limits": {
+    "finderUi": "unverified",
+    "dockDrag": "unverified",
+    "defaultAssociation": "unverified",
+    "productIntegration": "unverified",
+    "finalReleaseBudget": "unverified",
+    "physicalKeyboard": "unverified: AXIsProcessTrusted is false for the Swift helper"
+  },
+  "associations": [
+    {
+      "CFBundleTypeName": "PDF",
+      "CFBundleTypeExtensions": [
+        "pdf"
+      ],
+      "LSItemContentTypes": [
+        "com.adobe.pdf"
+      ],
+      "CFBundleTypeRole": "Viewer",
+      "LSHandlerRank": "Alternate"
+    },
+    {
+      "CFBundleTypeName": "Markdown",
+      "CFBundleTypeExtensions": [
+        "md",
+        "markdown"
+      ],
+      "CFBundleTypeRole": "Editor",
+      "LSHandlerRank": "Alternate"
+    },
+    {
+      "CFBundleTypeName": "HTML",
+      "CFBundleTypeExtensions": [
+        "html",
+        "htm"
+      ],
+      "LSItemContentTypes": [
+        "public.html"
+      ],
+      "CFBundleTypeRole": "Editor",
+      "LSHandlerRank": "Alternate"
+    },
+    {
+      "CFBundleTypeName": "Plain text",
+      "CFBundleTypeExtensions": [
+        "txt",
+        "text",
+        "log",
+        "ini",
+        "conf",
+        "cfg",
+        "properties",
+        "csv",
+        "tsv",
+        "yaml",
+        "yml",
+        "toml"
+      ],
+      "LSItemContentTypes": [
+        "public.plain-text"
+      ],
+      "CFBundleTypeRole": "Editor",
+      "LSHandlerRank": "Alternate"
+    },
+    {
+      "CFBundleTypeName": "Source code",
+      "CFBundleTypeExtensions": [
+        "json",
+        "xml",
+        "js",
+        "mjs",
+        "cjs",
+        "jsx",
+        "ts",
+        "mts",
+        "cts",
+        "tsx",
+        "css",
+        "py",
+        "pyi",
+        "go"
+      ],
+      "LSItemContentTypes": [
+        "public.json",
+        "public.xml"
+      ],
+      "CFBundleTypeRole": "Editor",
+      "LSHandlerRank": "Alternate"
+    }
+  ],
+  "cold": {
+    "bridgeHasTauri": false,
+    "bridgeReady": true,
+    "count": 1,
+    "escapeCount": 0,
+    "frameFocused": false,
+    "records": [
+      {
+        "batch": {
+          "failures": [],
+          "successes": [
+            {
+              "document": {
+                "displayName": "冷启动 %25 😀.md",
+                "displayPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-native02-desktop-lAOoJO/冷启动 %25 😀.md",
+                "fileRef": "36a06954-e799-4ce3-82e5-0898e540c0e0",
+                "fingerprint": {
+                  "modifiedMs": 1796098314182,
+                  "size": 20
+                },
+                "id": "bdf56394abe3a645dceaa9b50bb800fb1b24ea142588132aacf0330ae6c7d8e7",
+                "kind": "markdown",
+                "language": null,
+                "registrationId": "a2fea0aa-f243-45bb-b1b6-0f0715df8a0d"
+              },
+              "inputIndex": 0
+            }
+          ]
+        },
+        "eventId": "9ffd14bb-ba23-467a-bfb7-5c829d2235be",
+        "origin": "system",
+        "sequence": 1
+      }
+    ],
+    "rejected": 0,
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)"
+  },
+  "memoryBefore": {
+    "processes": [
+      {
+        "pid": 24455,
+        "ppid": 1,
+        "rssKiB": 116608,
+        "command": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-native02-desktop-lAOoJO/Fast File Native 02.app/Contents/MacOS/fast-file"
+      }
+    ],
+    "rssKiB": 116608,
+    "appProcessCount": 1,
+    "webkitAttribution": "Descendants only; independently parented XPC WebContent/GPU processes are not included. Not a full product RSS budget."
+  },
+  "save": {
+    "baseVersion": "9d9201f1-f484-4c00-ac9f-421d1bbd15f0",
+    "bufferRevision": 7,
+    "documentId": "55e512fc284f57557f60c4b5d67da9daed08bc77812c485667452576f3abb9c4",
+    "durabilityWarning": null,
+    "saveOperationId": "43b8da8c-2c72-4c82-9d82-07262ac35e22",
+    "sha256": "cfd2f605bec797468fcb39fc321cbe64e6ecc063fd959b18cacb10f454bc63b5",
+    "status": "committed"
+  },
+  "memoryAfter": {
+    "processes": [
+      {
+        "pid": 24455,
+        "ppid": 1,
+        "rssKiB": 131568,
+        "command": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-native02-desktop-lAOoJO/Fast File Native 02.app/Contents/MacOS/fast-file"
+      }
+    ],
+    "rssKiB": 131568,
+    "appProcessCount": 1,
+    "webkitAttribution": "Descendants only; independently parented XPC WebContent/GPU processes are not included. Not a full product RSS budget."
+  },
+  "fullscreenEnter": {
+    "value": {
+      "actual": true,
+      "confirmed": true,
+      "operationId": "b09f82ee-222f-4f90-ab74-9740c0cba79d",
+      "requested": true
+    }
+  },
+  "nativeEscape": "Own-window NSEvent injected through feature-only IPC; Accessibility unavailable",
+  "escapeIntentCount": 1,
+  "final": {
+    "bridgeHasTauri": false,
+    "bridgeReady": true,
+    "count": 2,
+    "escapeCount": 1,
+    "frameFocused": true,
+    "records": [
+      {
+        "batch": {
+          "failures": [],
+          "successes": [
+            {
+              "document": {
+                "displayName": "冷启动 %25 😀.md",
+                "displayPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-native02-desktop-lAOoJO/冷启动 %25 😀.md",
+                "fileRef": "36a06954-e799-4ce3-82e5-0898e540c0e0",
+                "fingerprint": {
+                  "modifiedMs": 1796098314182,
+                  "size": 20
+                },
+                "id": "bdf56394abe3a645dceaa9b50bb800fb1b24ea142588132aacf0330ae6c7d8e7",
+                "kind": "markdown",
+                "language": null,
+                "registrationId": "a2fea0aa-f243-45bb-b1b6-0f0715df8a0d"
+              },
+              "inputIndex": 0
+            }
+          ]
+        },
+        "eventId": "9ffd14bb-ba23-467a-bfb7-5c829d2235be",
+        "origin": "system",
+        "sequence": 1
+      },
+      {
+        "batch": {
+          "failures": [],
+          "successes": [
+            {
+              "document": {
+                "displayName": "冷启动 %25 😀.md",
+                "displayPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-native02-desktop-lAOoJO/冷启动 %25 😀.md",
+                "fileRef": "36a06954-e799-4ce3-82e5-0898e540c0e0",
+                "fingerprint": {
+                  "modifiedMs": 1796098314182,
+                  "size": 20
+                },
+                "id": "bdf56394abe3a645dceaa9b50bb800fb1b24ea142588132aacf0330ae6c7d8e7",
+                "kind": "markdown",
+                "language": null,
+                "registrationId": "e9e1a901-fe4d-407a-ac4a-6ee5f599ee6d"
+              },
+              "inputIndex": 0
+            }
+          ]
+        },
+        "eventId": "28865afb-1537-4b58-a538-b6cd28e39c37",
+        "origin": "system",
+        "sequence": 2
+      },
+      {
+        "batch": {
+          "failures": [
+            {
+              "displayName": "bad.bin",
+              "error": {
+                "code": "FORMAT_INVALID",
+                "messageKey": "error.format_invalid",
+                "operationId": "system-open",
+                "retryable": false,
+                "scope": "document"
+              },
+              "inputIndex": 1
+            }
+          ],
+          "successes": [
+            {
+              "document": {
+                "displayName": "next.md",
+                "displayPath": "/private/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-native02-desktop-lAOoJO/next.md",
+                "fileRef": "039518e0-f80f-4175-a08e-d798b3b0f986",
+                "fingerprint": {
+                  "modifiedMs": 1796098315470,
+                  "size": 4
+                },
+                "id": "f108708aca6cf51faea506eef8af1e07042986182676f304e0bfc5b04c1e4fbc",
+                "kind": "markdown",
+                "language": null,
+                "registrationId": "49e8cfda-5582-4331-9bfb-14b6dda122c4"
+              },
+              "inputIndex": 0
+            }
+          ]
+        },
+        "eventId": "56dc3c92-e786-4550-89a4-09ca8cfa282c",
+        "origin": "system",
+        "sequence": 3
+      }
+    ],
+    "rejected": 1,
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)"
+  },
+  "status": "passed"
+}

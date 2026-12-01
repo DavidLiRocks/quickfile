@@ -21,13 +21,10 @@ mod registry;
 mod resources;
 pub use links::LinkDescriptor;
 pub use registry::{RegisteredDto, RegistrationBatch};
-#[cfg(any(test, feature = "native-02"))]
 pub use registry::{RegistrationFailure, RegistrationSuccess};
 pub use resources::ResourceDescriptor;
-#[cfg(any(test, feature = "native-02"))]
 #[path = "save.rs"]
 pub mod save;
-#[cfg(any(test, feature = "native-02"))]
 #[path = "text_read.rs"]
 pub mod text_read;
 
@@ -35,7 +32,6 @@ pub const MAX_RANGE: u64 = 1024 * 1024;
 pub struct Broker {
     inner: Mutex<Inner>,
     salt: Vec<u8>,
-    #[cfg(any(test, feature = "native-02"))]
     saves: save::SaveService,
 }
 #[derive(Default)]
@@ -44,7 +40,6 @@ struct Inner {
     leases: HashMap<String, Lease>,
     missing: HashMap<String, (PathBuf, String)>,
     scopes: HashMap<String, ResourceScope>,
-    #[cfg(any(test, feature = "native-02"))]
     text: text_read::TextState,
     drops: HashMap<String, (std::time::Instant, RegistrationBatch)>,
 }
@@ -189,7 +184,6 @@ impl Broker {
             return Err("RANGE_LIMIT".into());
         }
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
-        #[cfg(any(test, feature = "native-02"))]
         if let Some(lease) = inner.text.reads.get(token) {
             let end = offset.checked_add(length).ok_or("RANGE_INVALID")?;
             return lease
@@ -224,7 +218,6 @@ impl Broker {
     pub fn end(&self, token: &str) {
         if let Ok(mut inner) = self.inner.lock() {
             inner.leases.remove(token);
-            #[cfg(any(test, feature = "native-02"))]
             if let Some(read) = inner.text.reads.remove(token) {
                 if inner
                     .text

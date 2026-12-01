@@ -198,10 +198,6 @@ impl Broker {
         state.jobs.get(token).cloned().ok_or("TOKEN_EXPIRED".into())
     }
     pub fn begin_document_save(&self, request: SaveBeginRequest) -> Result<SaveResult, String> {
-        let doc = self.authorize(&request.document_id, &request.registration_id)?;
-        if doc.kind == "pdf" {
-            return Err("FORMAT_READ_ONLY".into());
-        }
         if request.save_operation_id.is_empty()
             || request.save_operation_id.len() > 128
             || request.byte_length > MAX_TEXT
@@ -229,11 +225,16 @@ impl Broker {
                 .cloned()
         };
         if let Some(job) = existing {
-            let tx = job.lock().map_err(|_| "INTERNAL")?;
+            let mut tx = job.lock().map_err(|_| "INTERNAL")?;
             if tx.request != request {
                 return Err("OPERATION_REUSED".into());
             }
+            self.reconcile_save_owner(&mut tx);
             return Ok(tx.result.clone());
+        }
+        let doc = self.authorize(&request.document_id, &request.registration_id)?;
+        if doc.kind == "pdf" {
+            return Err("FORMAT_READ_ONLY".into());
         }
         let prepared = (|| -> Result<Staging, String> {
             let file = doc.open()?;
@@ -270,10 +271,11 @@ impl Broker {
             if let Some(token) = state.operations.get(&key) {
                 let job = state.jobs.get(token).ok_or("INTERNAL")?.clone();
                 drop(state);
-                let tx = job.lock().map_err(|_| "INTERNAL")?;
+                let mut tx = job.lock().map_err(|_| "INTERNAL")?;
                 if tx.request != request {
                     return Err("OPERATION_REUSED".into());
                 }
+                self.reconcile_save_owner(&mut tx);
                 return Ok(tx.result.clone());
             }
             if state.jobs.len() >= 192 {
@@ -287,10 +289,15 @@ impl Broker {
                     _ => {}
                 }
             }
-            let baseline = self
-                .inner
-                .lock()
-                .map_err(|_| "INTERNAL")?
+            let inner = self.inner.lock().map_err(|_| "INTERNAL")?;
+            if inner
+                .documents
+                .get(&request.document_id)
+                .is_none_or(|document| document.registration_id != request.registration_id)
+            {
+                return Err("REGISTRATION_EXPIRED".into());
+            }
+            let baseline = inner
                 .text
                 .bases
                 .get(&request.base_version)
@@ -299,6 +306,7 @@ impl Broker {
                 })
                 .cloned()
                 .ok_or("BASE_EXPIRED")?;
+            drop(inner);
             let expected = if let Some(token) = &request.overwrite_conflict_token {
                 let grant = state.conflicts.remove(token).ok_or("CONFLICT_EXPIRED")?;
                 if grant.document_id != request.document_id
@@ -349,8 +357,7 @@ impl Broker {
     ) -> Result<SaveResult, String> {
         let job = self.save_job(token)?;
         let mut tx = job.lock().map_err(|_| "INTERNAL")?;
-        self.authorize(&tx.request.document_id, &tx.request.registration_id)?;
-        tx.expire();
+        self.reconcile_save_owner(&mut tx);
         let SaveResult::Pending { received_bytes, .. } = tx.result else {
             return Ok(tx.result.clone());
         };
@@ -391,7 +398,8 @@ impl Broker {
     pub fn abort_document_save(&self, token: &str) -> Result<SaveResult, String> {
         let job = self.save_job(token)?;
         let mut tx = job.lock().map_err(|_| "INTERNAL")?;
-        self.authorize(&tx.request.document_id, &tx.request.registration_id)?;
+        // A save token may always abort its own uncommitted staging, even if a
+        // later native registration superseded the initiating owner.
         tx.expire();
         if tx.result.pending() {
             let result = SaveResult::Aborted {
@@ -408,7 +416,6 @@ impl Broker {
         owner: &str,
         operation: &str,
     ) -> Result<SaveResult, String> {
-        self.authorize(id, owner)?;
         let job = {
             let mut state = self.saves.state.lock().map_err(|_| "INTERNAL")?;
             state.reap();
@@ -419,20 +426,33 @@ impl Broker {
                 .cloned()
         };
         let Some(job) = job else {
+            self.authorize(id, owner)?;
             return Ok(SaveResult::Unknown {
                 document_id: id.into(),
                 save_operation_id: operation.into(),
             });
         };
         let mut tx = job.lock().map_err(|_| "INTERNAL")?;
-        tx.expire();
+        // The exact recorded (document, initiating owner, operation) authorizes
+        // observation only. Re-registration cannot hide a committed result or
+        // leave a revoked pending transaction permanently uncertain.
+        self.reconcile_save_owner(&mut tx);
         Ok(tx.result.clone())
+    }
+    fn reconcile_save_owner(&self, tx: &mut Transaction) {
+        tx.expire();
+        if tx.result.pending() {
+            if let Err(code) = self.authorize(&tx.request.document_id, &tx.request.registration_id)
+            {
+                let result = failed(&tx.request, &code);
+                tx.finish(result);
+            }
+        }
     }
     pub fn commit_document_save(&self, token: &str) -> Result<SaveResult, String> {
         let job = self.save_job(token)?;
         let mut tx = job.lock().map_err(|_| "INTERNAL")?;
-        self.authorize(&tx.request.document_id, &tx.request.registration_id)?;
-        tx.expire();
+        self.reconcile_save_owner(&mut tx);
         if !tx.result.pending() {
             return Ok(tx.result.clone());
         }
@@ -663,6 +683,9 @@ fn preserve_metadata(source: &File, target: &File) -> Result<(), String> {
 fn preserve_metadata(_: &File, _: &File) -> Result<(), String> {
     Err("SAVE_METADATA_UNSUPPORTED".into())
 }
+#[cfg(test)]
+#[path = "../../tests/native-02/product_ownership.rs"]
+mod product_tests;
 #[cfg(test)]
 #[path = "../../tests/native-02/save.rs"]
 mod tests;
