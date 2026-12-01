@@ -1,0 +1,234 @@
+{
+  "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+  "status": "superseded/static failed",
+  "auditStatus": "failed",
+  "fullAcStatus": "all54 unverified",
+  "fullCheckpointStatus": "all254 unverified",
+  "candidateParts": 29,
+  "map": [
+    {
+      "checkpoints": [
+        "AC02-31.01",
+        "AC02-48.01"
+      ],
+      "part": "offline-assets",
+      "checkId": "full-offline-file-and-vite-graph-integrity",
+      "status": "passed",
+      "scope": "253 actual files and Vite static/dynamic graph verified; this does not establish installed offline execution",
+      "evidence": {
+        "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+        "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+        "checkId": "full-offline-file-and-vite-graph-integrity"
+      }
+    },
+    {
+      "checkpoints": [
+        "AC02-31.04",
+        "AC02-48.01"
+      ],
+      "part": "language-wasm",
+      "checkId": "go-runtime-notices-and-python-go-offline-wasm",
+      "status": "passed",
+      "scope": "Ruff/gofmt actual WASM equals locked local source bytes; Go/TinyGo/LLVM notice hashes match; formatter runtime unverified",
+      "evidence": {
+        "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+        "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+        "checkId": "go-runtime-notices-and-python-go-offline-wasm"
+      }
+    },
+    {
+      "checkpoints": [
+        "AC02-48.01",
+        "AC02-52.01"
+      ],
+      "part": "notice-gaps",
+      "checkId": "all-notice-body-gaps",
+      "status": "passed",
+      "scope": "Actual delivered notice contains440 entries;0 empty license bodies. This is a static distribution-text check, not final runtime/obligation completeness acceptance.",
+      "evidence": {
+        "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+        "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+        "checkId": "all-notice-body-gaps"
+      }
+    },
+    {
+      "checkpoints": [
+        "AC02-31.04",
+        "AC02-48.01"
+      ],
+      "part": "acorn-prettier-notice",
+      "checkId": "prettier-embedded-notice-and-acorn-dynamic-chunk",
+      "status": "passed",
+      "scope": "acorn dynamic chunk present in actual format worker graph; exact Prettier LICENSE and bundled THIRD-PARTY-NOTICES preserved; not formatting correctness or P95",
+      "evidence": {
+        "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+        "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+        "checkId": "prettier-embedded-notice-and-acorn-dynamic-chunk"
+      }
+    },
+    {
+      "checkpoints": [
+        "AC02-48.01"
+      ],
+      "part": "pdf-worker",
+      "checkId": "pdf-worker-distribution",
+      "status": "passed",
+      "scope": "PDF worker is embedded raw source used for Blob module worker; decoded actual bundle literal exactly matches local locked PDF.js source",
+      "evidence": {
+        "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+        "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+        "checkId": "pdf-worker-distribution"
+      }
+    },
+    {
+      "checkpoints": [
+        "AC02-48.01"
+      ],
+      "part": "other-workers",
+      "checkId": "external-workers-literal-references-and-probe-exclusion",
+      "status": "failed",
+      "scope": "Actual four external workers and48 literal asset references inspected with the complete frozen primary marker set; preflight_samples hit fails exclusion. Default Rust did not register it.",
+      "evidence": {
+        "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+        "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+        "checkId": "external-workers-literal-references-and-probe-exclusion"
+      }
+    },
+    {
+      "checkpoints": [
+        "AC02-43.01"
+      ],
+      "part": "dmg-install-copy",
+      "checkId": "root-dmg-contents-and-isolated-install-copy-evidence",
+      "status": "passed",
+      "scope": "root readonly-mounted this exact DMG, compared all4 bundle files and copied to isolated install; M4B independently verified receipt binding and complete installed file hashes; app not launched by M4B",
+      "evidence": {
+        "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+        "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+        "checkId": "root-dmg-contents-and-isolated-install-copy-evidence"
+      }
+    },
+    {
+      "checkpoints": [
+        "AC02-43.02",
+        "AC02-31.05"
+      ],
+      "part": "plist-associations",
+      "checkId": "app-plist-and-associations",
+      "status": "passed",
+      "scope": "actual Info.plist declares31 extensions + gitignore/env tags with Viewer/Editor/Alternate; no broad wildcard. Exact basename acceptance/Finder UI/default association unverified",
+      "evidence": {
+        "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-initial.json",
+        "sha256": "7d5d75d718dfdd8524bf5e2ce047377a8903cf063261bdc5b1d97db3dcf68c7a",
+        "checkId": "app-plist-and-associations"
+      }
+    },
+    {
+      "checkpoints": [
+        "AC02-43.01"
+      ],
+      "part": "arm64-release",
+      "checkId": "app-executable",
+      "status": "passed",
+      "scope": "actual thin arm64 executable hash matches receipt and0.2.0 version checks; no functional runtime verdict",
+      "evidence": {
+        "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-initial.json",
+        "sha256": "7d5d75d718dfdd8524bf5e2ce047377a8903cf063261bdc5b1d97db3dcf68c7a",
+        "checkId": "app-executable"
+      }
+    },
+    {
+      "checkpoints": [
+        "AC02-43.01"
+      ],
+      "part": "signature",
+      "checkId": "signature-integrity",
+      "status": "passed",
+      "scope": "codesign deep/strict verifies integrity; signature is ad-hoc, not Developer ID trust or notarization",
+      "evidence": {
+        "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-initial.json",
+        "sha256": "7d5d75d718dfdd8524bf5e2ce047377a8903cf063261bdc5b1d97db3dcf68c7a",
+        "checkId": "signature-integrity"
+      }
+    },
+    {
+      "checkpoints": [
+        "AC02-48.03",
+        "AC02-48.04"
+      ],
+      "part": "permissions",
+      "checkId": "minimum-permission-source",
+      "status": "passed",
+      "scope": "frozen source main capability has34 explicit permissions and exact CSP, no global Tauri; actual default IPC/bridge rejection unverified",
+      "evidence": {
+        "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-initial.json",
+        "sha256": "7d5d75d718dfdd8524bf5e2ce047377a8903cf063261bdc5b1d97db3dcf68c7a",
+        "checkId": "minimum-permission-source"
+      }
+    },
+    {
+      "checkpoints": [
+        "AC02-52.01"
+      ],
+      "part": "static-budgets",
+      "checkId": "root-static-budget-current-candidate-binding",
+      "status": "passed",
+      "scope": "Same-candidate root budget bound to actual253 files/gzip and installer:installer 10075171 bytes;shell 174205 gzip;diagrams 2313213 gzip. Dependency deltas/P95/RSS remain unverified.",
+      "evidence": {
+        "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+        "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+        "checkId": "root-static-budget-current-candidate-binding"
+      }
+    },
+    {
+      "checkpoints": [
+        "AC02-17.01",
+        "AC02-18.02",
+        "AC02-35.05",
+        "AC02-37.01",
+        "AC02-52.02",
+        "AC02-52.03",
+        "AC02-52.04"
+      ],
+      "part": "runtime-pending",
+      "checkId": "runtime-embedded-resources-performance-and-distribution-trust",
+      "status": "unverified",
+      "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+      "evidence": {
+        "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+        "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+        "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+      }
+    },
+    {
+      "checkpoints": [
+        "AC02-48.01",
+        "AC02-52.01"
+      ],
+      "part": "license-supplements",
+      "checkId": "exact-22-supplement-license-lock-and-commit-binding",
+      "status": "passed",
+      "scope": "All22 actual shipped supplements match vendored full texts, npm lock integrity or local Cargo VCS commit and frozen source inputs; root negative-test record separately attributed.",
+      "evidence": {
+        "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+        "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+        "checkId": "exact-22-supplement-license-lock-and-commit-binding"
+      }
+    },
+    {
+      "checkpoints": [
+        "AC02-48.01",
+        "AC02-52.01"
+      ],
+      "part": "viz-backend-licenses",
+      "checkId": "viz-graphviz-expat-backend-provenance-and-copying-texts",
+      "status": "passed",
+      "scope": "Actual Viz backend/provenance hash, upstream Graphviz16.1.0 and Expat2.8.5 tar digests and shipped COPYING bytes match root archive verification record. Root performed downloads/extraction; M4B independently checked binding and text.",
+      "evidence": {
+        "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+        "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+        "checkId": "viz-graphviz-expat-backend-provenance-and-copying-texts"
+      }
+    }
+  ]
+}

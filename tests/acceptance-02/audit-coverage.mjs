@@ -27,6 +27,18 @@ export async function auditCoverage(plan, root = repo) {
       if (!['partial-source-mapping', 'not-evidenced'].includes(cp.sourceCoverage?.classification) || !cp.sourceCoverage?.gap || !cp.sourceCoverage?.scope) errors.push(`${cp.id}:MISSING_SUBSCENARIO_MAPPING`);
       if (cp.sourceCoverage?.classification === 'partial-source-mapping' && !cp.sourceCoverage.references?.length) errors.push(`${cp.id}:MISSING_PARTIAL_REFERENCES`);
       for (const reference of cp.sourceCoverage?.references ?? []) if (!entry.testReferences.some(test => test.path === reference.path && test.behavior === reference.behavior)) errors.push(`${cp.id}:UNLINKED_TEST_REFERENCE`);
+      for (const part of cp.candidateParts ?? []) {
+        const candidate = plan.candidateHistory?.find(item => item.sourceFingerprint === part.candidate);
+        if (!candidate || !states.has(part.status) || !['release-static', 'installed-copy-static'].includes(part.level) || !part.scope || !part.evidence?.path || !/^[0-9a-f]{64}$/.test(part.evidence?.sha256 ?? '')) {
+          errors.push(`${cp.id}:INVALID_CANDIDATE_PART`); continue;
+        }
+        try {
+          const bytes = await readFile(path.resolve(root, part.evidence.path)), report = JSON.parse(bytes);
+          if (sha256(bytes) !== part.evidence.sha256 || report.candidate?.sourceFingerprint !== part.candidate) errors.push(`${cp.id}:CANDIDATE_PART_HASH_OR_ID_MISMATCH`);
+          const item = report.checks?.find(check => check.id === part.evidence.checkId);
+          if (!item || item.status !== part.status) errors.push(`${cp.id}:CANDIDATE_PART_CHECK_MISMATCH`);
+        } catch { errors.push(`${cp.id}:CANDIDATE_PART_EVIDENCE_MISSING`); }
+      }
       if (cp.status !== 'unverified') {
         if (!plan.finalCandidate || !cp.evidence?.length) errors.push(`${cp.id}:MISSING_RUNTIME_EVIDENCE`);
         for (const evidence of cp.evidence ?? []) {

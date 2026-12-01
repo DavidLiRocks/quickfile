@@ -1,6 +1,28 @@
 # M02-4B 验证准备与覆盖审计交接
 
-日期：2026-12-01（Asia/Shanghai）。T04-04/05/07 的准备工具已落盘；尚未收到产品主流程冻结/正式 0.2.0 候选。本轮未构建产品、未启动 default app、未覆盖主 dist、未安装/挂载 DMG、未改系统关联或用户会话；未 commit/push/rebase。只写本线程授权的新 tests/acceptance-02 与三份报告。
+日期：2026-12-01（Asia/Shanghai）。T04-04/05/07 准备与当前实际0.2.0候选 **6680fc92107a** 的只读静态审计已完成。M4B未构建产品、未启动default app、未覆盖主dist、未安装/挂载DMG、未改系统关联或用户会话；未commit/push/rebase。另按root授权完成PRODUCT-004独立复验。下方准备阶段段落保留历史上下文，当前状态以本节为准。
+
+## 最终当前候选：6680fc92107a
+
+完整sourceFingerprint：`6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69`。冻结工具hash与fe906时一致，无生产/发布脚本修改；对新receipt/app/dist/DMG重新执行：主审计 **14 passed / 0 failed / 4 unverified**，details **11 passed / 0 failed / 1 unverified**。两者整体unverified/exit2，没有把未验边界吞成通过。完整结果、命令输出、receipt、安装记录、root预算快照、工具冻结与覆盖映射位于 `tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/`。
+
+440条notice均有原文；22份补充文本/来源/hash/npm lock/Cargo VCS commit逐项绑定通过。Viz backend/provenance对应Graphviz16.1.0和Expat2.8.5 tar摘要及实际COPYING全文；上游下载/解包归root执行，M4B独立核对记录与实际发包字节。Prettier LICENSE及THIRD-PARTY-NOTICES、动态acorn chunk通过。253离线文件/图谱、48 literal引用、4外部worker、PDF内嵌raw worker和Python/Go原始WASM均通过；完整主probe标记集合无命中。
+
+新候选的root实际DMG readonly mount→内容比较→隔离copy→strict codesign证据已独立绑定；M4B重新读取4实际副本文件hash，与本候选一致。签名为ad-hoc，无Team ID，不宣称Developer ID分发信任。静态预算与当前字节绑定：installer **10059888 bytes**、shell **174193 gzip bytes**、diagrams **2313213 gzip bytes**。当前无正常安装入口/真实WK全功能/物理IME/Finder/Dock/系统操作/IPC端口网络观察/P95/RSS/完整依赖增量结论；无公证票据、Gatekeeper未验，外置dist与内嵌资源相等仍未验。完整54 AC/254行为检查点全部unverified；29个当前candidateParts仅代表静态子项。旧native visible15项及hidden/timer回合不继承。
+
+PRODUCT-004已在`eb3c2820` Controller / `b0351dec` Dialog范围独立关闭：22/22、pageerror0，保留原P1和残余P2失败证据。最终9源码hash与6680fc source-inputs逐项一致，记录`product004-source-scope-binding.json`；源码一致不等于安装运行已验。M4B自有1496 review Vite已停止，最终未发现该端口监听或活动Vite服务，不清理他人进程、不删除历史证据。
+
+## 历史候选：fe9062737f57（superseded / failed）
+
+全22许可补充、440条非空notice、Viz/Prettier及其他完整details子项通过；唯一实际静态失败为产品facade内`preflight_samples` literal（main-BbBvGCu-.js offset3800）。default Rust未开放该命令。原始主failed、完整details、当次root安装核对均保留在完整指纹目录。root最小修复0e65622后生成6680fc；本轮没有把fe906任何安装结果迁移到新产物。
+
+## Candidate 42871f08835a static audit (superseded / failed)
+
+Read-only actual receipt/app/dist/DMG audit found incomplete full license texts (21 mandatory npm/Cargo notice entries, plus one platform npm metadata-only entry whose inclusion remains unverified). A later same-rule scan of preserved assets also confirmed `preflight_samples`: the initial supplementary marker set omitted this primary marker. This was an audit omission; original evidence remains unchanged, `probe-scan-retrospective.json` supersedes its probe-exclusion passed claim, and the machine mapping is corrected failed. Detailed gap list: `tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-summary.md`. This candidate is historical/superseded; nothing transfers to a new candidate.
+
+Other static subsets passed: exact0.2.0/arm64/default/receipt/source inputs at the initial snapshot; minimal34 permissions/CSP and31+2 association tags;253 offline files/Vite graph/48 literal references/four external workers; exact embedded PDF raw worker; Python/Go WASM; Go runtime texts; actual acorn chunk and Prettier embedded notices; ad-hoc signature integrity; root DMG mount+copy evidence independently bound to all4 actual installed file hashes. Existing root budget binding passed: installer10072098 bytes, shell gzip174205 bytes, diagrams gzip2313213 bytes. No current-candidate normal runtime, P95/RSS or complete dependency-delta result is established. No app was launched or DMG mounted by M4B.
+
+Historical42871f coverage has25 candidate-scoped static parts, including the corrected probe-exclusion failure;54 complete AC/254 behavioral checkpoints remain unverified. PRODUCT-004 is independently closed at its source scope; the native hidden/timer-limited sequence does not inherit the earlier visible15 checks. New6680fc results are recorded separately above.
 
 ## 准备样本修正：FIXTURE-HTML-001（2026-12-01）
 

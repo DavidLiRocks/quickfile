@@ -1,0 +1,11 @@
+{
+  "recordedAt": "2026-12-01T05:45:22.064Z",
+  "scope": "M4B audit tools frozen before next actual candidate; no product-source/build-script mutation",
+  "toolHashes": {
+    "audit-release.mjs": "37fb831ab968a3d17595c57cbe2a55369c47d6c26662643b30c2fa4559a3fef3",
+    "audit-candidate-details.mjs": "a625fe01f866ca176757e1d2b31d5cf702bc5d16b258874f18291f6e0c591d6e",
+    "audit-coverage.mjs": "c7cfa3cf689f2040699019b9e07b5958b5e0ffa6b05eeea1455bd19d522e994e",
+    "audit-tools.test.mjs": "8afd7db96962e77b1124459d185df77101713c0ee9e0a085a67e6d675d1e5783",
+    "common.mjs": "65a4b3ffb007cd7813a6d947e8512da859f6f68c952f57003a440fa0ea6b74a7"
+  }
+}

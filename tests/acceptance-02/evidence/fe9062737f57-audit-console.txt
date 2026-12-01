@@ -1,0 +1,230 @@
+{
+  "schemaVersion": 1,
+  "auditedAt": "2026-12-01T05:40:42.949Z",
+  "status": "failed",
+  "scope": "read-only release static audit; does not establish functional acceptance or final publish readiness",
+  "candidate": {
+    "sourceFingerprint": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+    "executableSha256": "e4052362a59f770c25f043ab4133b26ceea83edbc3b88c967e8b2bd9ca6de537",
+    "installerSha256": "d8b65de935214ad5a2d4e1a575876bd6f6b47bc7cf224b436d8310d57de85e72"
+  },
+  "checks": [
+    {
+      "id": "receipt",
+      "status": "passed",
+      "detail": {
+        "version": "0.2.0",
+        "sourceFingerprint": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+        "features": [
+          "custom-protocol",
+          "default"
+        ]
+      }
+    },
+    {
+      "id": "candidate-locks-and-versions",
+      "status": "passed",
+      "detail": {
+        "version": "0.2.0",
+        "lockHashesMatchReceipt": true
+      }
+    },
+    {
+      "id": "source-fingerprint",
+      "status": "passed",
+      "detail": {
+        "files": 278,
+        "sha256": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+        "scope": "all receipt-listed sources match current checkout; gitHead is informational"
+      }
+    },
+    {
+      "id": "source-input-inventory",
+      "status": "passed",
+      "detail": {
+        "files": 278,
+        "scope": "same release.mjs production input selection, including non-ignored untracked sources"
+      }
+    },
+    {
+      "id": "release-build-log",
+      "status": "passed",
+      "detail": {
+        "path": "/Users/newmac/Documents/code/fast-file/artifacts/0.2.0/fe9062737f57/build.log",
+        "sha256": "240c8e258e6098b41a1fa6f4a353a296b6d3a50029533c0eb34b4ea9ed5510a6",
+        "limitation": "log and receipt record build invocation; runtime isolation tested separately"
+      }
+    },
+    {
+      "id": "frontend-receipt",
+      "status": "passed",
+      "detail": {
+        "manifestSha256": "7867c980200338648a9719ff932f361de2145acf560a54da70a103cf1c2548fe"
+      }
+    },
+    {
+      "id": "offline-assets-and-notices",
+      "status": "failed",
+      "detail": "TEST_PROBE_IN_FRONTEND:assets/main-BbBvGCu-.js"
+    },
+    {
+      "id": "app-executable",
+      "status": "passed",
+      "detail": {
+        "sha256": "e4052362a59f770c25f043ab4133b26ceea83edbc3b88c967e8b2bd9ca6de537",
+        "architecture": "arm64",
+        "bytes": 12048336,
+        "scanMeaning": "absence of known strings only; not an IPC denial test"
+      }
+    },
+    {
+      "id": "app-bundle-inventory",
+      "status": "passed",
+      "detail": {
+        "files": 4,
+        "bundleFingerprint": "dee0b50954242620861620bf6400a582d5e8592618abb7c9f65f34129e38fcbb",
+        "nativeExecutables": [
+          {
+            "path": "Contents/MacOS/fast-file",
+            "bytes": 12048336,
+            "mode": "755",
+            "sha256": "e4052362a59f770c25f043ab4133b26ceea83edbc3b88c967e8b2bd9ca6de537"
+          }
+        ],
+        "entries": [
+          {
+            "path": "Contents/Info.plist",
+            "bytes": 5591,
+            "mode": "644",
+            "sha256": "5be06522fd9cff316df4b07eae44072b41c22d08a706fa5c4f1cceffbee77fcf"
+          },
+          {
+            "path": "Contents/MacOS/fast-file",
+            "bytes": 12048336,
+            "mode": "755",
+            "sha256": "e4052362a59f770c25f043ab4133b26ceea83edbc3b88c967e8b2bd9ca6de537"
+          },
+          {
+            "path": "Contents/Resources/icon.icns",
+            "bytes": 52612,
+            "mode": "644",
+            "sha256": "a534f0e735a04b7ba89b300706e44fff01b8698684a39df45a70b2a4d1d04fc5"
+          },
+          {
+            "path": "Contents/_CodeSignature/CodeResources",
+            "bytes": 2440,
+            "mode": "644",
+            "sha256": "f68bddd3c31cc56935404bc698968d55b8658e9f10882f5e4416cd88c20c9fb5"
+          }
+        ],
+        "scope": "actual bundle bytes/modes and contained symlink targets; known probe scan; no install or execution"
+      }
+    },
+    {
+      "id": "dmg-receipt",
+      "status": "passed",
+      "detail": {
+        "sha256": "d8b65de935214ad5a2d4e1a575876bd6f6b47bc7cf224b436d8310d57de85e72",
+        "bytes": 10075171,
+        "scope": "UDIF footer/hash; no mount or app-contents comparison"
+      }
+    },
+    {
+      "id": "candidate-paths",
+      "status": "passed",
+      "detail": "explicit app/DMG paths resolve to receipt paths"
+    },
+    {
+      "id": "minimum-permission-source",
+      "status": "passed",
+      "detail": {
+        "permissions": 34,
+        "webviews": [
+          "main"
+        ],
+        "scope": "fingerprinted build input only; effective bundled ACL/IPC denial requires installed test"
+      }
+    },
+    {
+      "id": "app-plist-and-associations",
+      "status": "passed",
+      "detail": {
+        "declaredExtensions": 31,
+        "extensionTags": 33,
+        "exactNames": [
+          "README",
+          "LICENSE",
+          ".gitignore",
+          ".env"
+        ],
+        "boundary": "README/LICENSE have no exact basename LaunchServices association; gitignore/env tags do not expand native acceptance beyond exact .gitignore/.env. Picker/drop routing must be tested separately."
+      }
+    },
+    {
+      "id": "signature-integrity",
+      "status": "passed",
+      "detail": {
+        "verify": {
+          "command": "/usr/bin/codesign",
+          "args": [
+            "--verify",
+            "--deep",
+            "--strict",
+            "--verbose=4",
+            "/Users/newmac/Documents/code/fast-file/artifacts/0.2.0/fe9062737f57/Fast File.app"
+          ],
+          "exitCode": 0,
+          "error": null,
+          "stdout": "",
+          "stderr": "/Users/newmac/Documents/code/fast-file/artifacts/0.2.0/fe9062737f57/Fast File.app: valid on disk\n/Users/newmac/Documents/code/fast-file/artifacts/0.2.0/fe9062737f57/Fast File.app: satisfies its Designated Requirement\n"
+        },
+        "description": {
+          "command": "/usr/bin/codesign",
+          "args": [
+            "-d",
+            "--verbose=4",
+            "/Users/newmac/Documents/code/fast-file/artifacts/0.2.0/fe9062737f57/Fast File.app"
+          ],
+          "exitCode": 0,
+          "error": null,
+          "stdout": "",
+          "stderr": "Executable=/Users/newmac/Documents/code/fast-file/artifacts/0.2.0/fe9062737f57/Fast File.app/Contents/MacOS/fast-file\nIdentifier=dev.fast-file.reader\nFormat=app bundle with Mach-O thin (arm64)\nCodeDirectory v=20500 size=23701 flags=0x10002(adhoc,runtime) hashes=734+3 location=embedded\nVersionPlatform=1\nVersionMin=851968\nVersionSDK=1769984\nHash type=sha256 size=32\nCandidateCDHash sha256=9f9dffe5ac6f08601a321dcc98086a2ff71963e3\nCandidateCDHashFull sha256=9f9dffe5ac6f08601a321dcc98086a2ff71963e3112f2b10fc78bef9c3b1e54d\nHash choices=sha256\nCMSDigest=9f9dffe5ac6f08601a321dcc98086a2ff71963e3112f2b10fc78bef9c3b1e54d\nCMSDigestType=2\nExecutable Segment base=0\nExecutable Segment limit=11845632\nExecutable Segment flags=0x1\nPage size=16384\nCDHash=9f9dffe5ac6f08601a321dcc98086a2ff71963e3\nSignature=adhoc\nInfo.plist entries=15\nTeamIdentifier=not set\nRuntime Version=27.2.0\nSealed Resources version=2 rules=13 files=1\nInternal requirements count=0 size=12\nTotal signatures=1\nChosen signature=1\n"
+        },
+        "signingKind": "ad-hoc; no Developer ID distribution identity"
+      }
+    },
+    {
+      "id": "notarization-ticket",
+      "status": "unverified",
+      "detail": {
+        "command": "/Library/Developer/CommandLineTools/usr/bin/stapler",
+        "args": [
+          "validate",
+          "/Users/newmac/Documents/code/fast-file/artifacts/0.2.0/fe9062737f57/Fast File.app"
+        ],
+        "exitCode": 65,
+        "error": null,
+        "stdout": "Processing: /Users/newmac/Documents/code/fast-file/artifacts/0.2.0/fe9062737f57/Fast File.app\nFast File.app does not have a ticket stapled to it.\n",
+        "stderr": "",
+        "meaning": "no valid stapled ticket established; not proof of online notarization absence",
+        "receiptClaim": "Not performed by this script; inspect signing and distribution evidence separately."
+      }
+    },
+    {
+      "id": "gatekeeper-assessment",
+      "status": "unverified",
+      "detail": "No spctl online assessment performed by static audit; signing/notarization claims require distribution evidence."
+    },
+    {
+      "id": "embedded-dist-and-installer-app-binding",
+      "status": "unverified",
+      "detail": "Receipt binds supplied source/executable/dist/DMG hashes. Static audit cannot prove embedded Tauri resources equal dist, or app equals contents of unmounted DMG. Root install/contents evidence required."
+    },
+    {
+      "id": "installed-runtime-and-performance",
+      "status": "unverified",
+      "detail": "No app launched; actual default IPC denial, permissions, Finder/Dock/IME/fullscreen/save/offline observation, final P95/RSS/budgets and 54 AC remain unverified."
+    }
+  ],
+  "finalAcStatus": "unverified"
+}

@@ -1,0 +1,188 @@
+{
+  "status": "failed",
+  "sourceFingerprint": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+  "checks": [
+    {
+      "id": "candidate-hashes",
+      "status": "passed"
+    },
+    {
+      "id": "full-offline-file-and-vite-graph-integrity",
+      "status": "passed"
+    },
+    {
+      "id": "all-notice-body-gaps",
+      "status": "failed",
+      "detail": {
+        "status": "failed",
+        "mandatoryEmpty": [
+          {
+            "package": "@viz-js/lang-dot",
+            "version": "1.0.6",
+            "ecosystem": "npm",
+            "license": "MIT"
+          },
+          {
+            "package": "@viz-js/viz",
+            "version": "3.31.0",
+            "ecosystem": "npm",
+            "license": "MIT"
+          },
+          {
+            "package": "saxes",
+            "version": "6.0.0",
+            "ecosystem": "npm",
+            "license": "ISC"
+          },
+          {
+            "package": "alloc-stdlib",
+            "version": "0.2.4",
+            "ecosystem": "cargo",
+            "license": "BSD-3-Clause"
+          },
+          {
+            "package": "block2",
+            "version": "0.6.2",
+            "ecosystem": "cargo",
+            "license": "MIT"
+          },
+          {
+            "package": "dispatch2",
+            "version": "0.3.1",
+            "ecosystem": "cargo",
+            "license": "Zlib OR Apache-2.0 OR MIT"
+          },
+          {
+            "package": "objc2",
+            "version": "0.6.5",
+            "ecosystem": "cargo",
+            "license": "MIT"
+          },
+          {
+            "package": "objc2-app-kit",
+            "version": "0.3.2",
+            "ecosystem": "cargo",
+            "license": "Zlib OR Apache-2.0 OR MIT"
+          },
+          {
+            "package": "objc2-core-foundation",
+            "version": "0.3.2",
+            "ecosystem": "cargo",
+            "license": "Zlib OR Apache-2.0 OR MIT"
+          },
+          {
+            "package": "objc2-core-graphics",
+            "version": "0.3.2",
+            "ecosystem": "cargo",
+            "license": "Zlib OR Apache-2.0 OR MIT"
+          },
+          {
+            "package": "objc2-encode",
+            "version": "4.1.0",
+            "ecosystem": "cargo",
+            "license": "MIT"
+          },
+          {
+            "package": "objc2-exception-helper",
+            "version": "0.1.1",
+            "ecosystem": "cargo",
+            "license": "Zlib OR Apache-2.0 OR MIT"
+          },
+          {
+            "package": "objc2-foundation",
+            "version": "0.3.2",
+            "ecosystem": "cargo",
+            "license": "MIT"
+          },
+          {
+            "package": "objc2-io-surface",
+            "version": "0.3.2",
+            "ecosystem": "cargo",
+            "license": "Zlib OR Apache-2.0 OR MIT"
+          },
+          {
+            "package": "objc2-web-kit",
+            "version": "0.3.2",
+            "ecosystem": "cargo",
+            "license": "Zlib OR Apache-2.0 OR MIT"
+          },
+          {
+            "package": "selectors",
+            "version": "0.36.1",
+            "ecosystem": "cargo",
+            "license": "MPL-2.0"
+          },
+          {
+            "package": "unic-char-property",
+            "version": "0.9.0",
+            "ecosystem": "cargo",
+            "license": "MIT/Apache-2.0"
+          },
+          {
+            "package": "unic-char-range",
+            "version": "0.9.0",
+            "ecosystem": "cargo",
+            "license": "MIT/Apache-2.0"
+          },
+          {
+            "package": "unic-common",
+            "version": "0.9.0",
+            "ecosystem": "cargo",
+            "license": "MIT/Apache-2.0"
+          },
+          {
+            "package": "unic-ucd-ident",
+            "version": "0.9.0",
+            "ecosystem": "cargo",
+            "license": "MIT/Apache-2.0"
+          },
+          {
+            "package": "unic-ucd-version",
+            "version": "0.9.0",
+            "ecosystem": "cargo",
+            "license": "MIT/Apache-2.0"
+          }
+        ],
+        "otherEmpty": [
+          {
+            "package": "@napi-rs/canvas-darwin-arm64",
+            "version": "1.2.1",
+            "ecosystem": "npm",
+            "license": "MIT",
+            "status": "unverified",
+            "meaning": "metadata-only notice; actual inclusion/obligations require source/distribution evidence, do not assume shipped or exempt"
+          }
+        ],
+        "meaning": "full text absent in the delivered central notice, not replaced by MIT/ISC/SPDX identifier; exact upstream provenance/remediation is root-owned"
+      }
+    },
+    {
+      "id": "prettier-embedded-notice-and-acorn-dynamic-chunk",
+      "status": "passed"
+    },
+    {
+      "id": "go-runtime-notices-and-python-go-offline-wasm",
+      "status": "passed"
+    },
+    {
+      "id": "pdf-worker-distribution",
+      "status": "passed"
+    },
+    {
+      "id": "external-workers-literal-references-and-probe-exclusion",
+      "status": "passed"
+    },
+    {
+      "id": "root-dmg-contents-and-isolated-install-copy-evidence",
+      "status": "passed"
+    },
+    {
+      "id": "root-static-budget-current-candidate-binding",
+      "status": "passed"
+    },
+    {
+      "id": "runtime-embedded-resources-performance-and-distribution-trust",
+      "status": "unverified"
+    }
+  ]
+}

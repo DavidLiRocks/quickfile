@@ -1,0 +1,65 @@
+{
+  "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+  "review": {
+    "path": "docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/product004-final-closure.json",
+    "sha256": "ebff5c34f3846298379096becbf483250cddeabf55c59d728b422ef2ae74426f"
+  },
+  "scope": "exact nine reviewed source hashes match this release input snapshot; historical independent browser probes are not final installed runtime acceptance",
+  "status": "passed",
+  "rows": [
+    {
+      "path": "src/app/controller.ts",
+      "reviewSha256": "eb3c2820df1298c9e4f8debcc08992987935d6ccdb2ffe7fbdc124264501ca5e",
+      "candidateSha256": "eb3c2820df1298c9e4f8debcc08992987935d6ccdb2ffe7fbdc124264501ca5e",
+      "matches": true
+    },
+    {
+      "path": "src/ui/document-dialogs.ts",
+      "reviewSha256": "b0351dec1defc42e6326c1bda717cd1b1b37966714849e927dae17f3c3066040",
+      "candidateSha256": "b0351dec1defc42e6326c1bda717cd1b1b37966714849e927dae17f3c3066040",
+      "matches": true
+    },
+    {
+      "path": "src/app/leave-coordinator.ts",
+      "reviewSha256": "d0194fb72087c157112f4d8d46766fc5ff428885fd2551cfb778e16db76459b5",
+      "candidateSha256": "d0194fb72087c157112f4d8d46766fc5ff428885fd2551cfb778e16db76459b5",
+      "matches": true
+    },
+    {
+      "path": "src/app/editing-runtime.ts",
+      "reviewSha256": "b78dea77e60c79d6fe665894a3c168ce15ad6796205100a39d3e2772a66f5ac1",
+      "candidateSha256": "b78dea77e60c79d6fe665894a3c168ce15ad6796205100a39d3e2772a66f5ac1",
+      "matches": true
+    },
+    {
+      "path": "src/app/product-reader.ts",
+      "reviewSha256": "9967693a6e3890638f7fc848edc18e5ec362fcd1475ed0bb0f667586c7f97b2f",
+      "candidateSha256": "9967693a6e3890638f7fc848edc18e5ec362fcd1475ed0bb0f667586c7f97b2f",
+      "matches": true
+    },
+    {
+      "path": "src/app/text-session.ts",
+      "reviewSha256": "2bf83b8fc73b806ff977333607c60f184d233e137e3f355cfd22afe34901cc00",
+      "candidateSha256": "2bf83b8fc73b806ff977333607c60f184d233e137e3f355cfd22afe34901cc00",
+      "matches": true
+    },
+    {
+      "path": "src/editor/buffers.ts",
+      "reviewSha256": "455b8e40d60b5502a1a24728ab9ac21b0af99e001bd636189f93aedfe424d731",
+      "candidateSha256": "455b8e40d60b5502a1a24728ab9ac21b0af99e001bd636189f93aedfe424d731",
+      "matches": true
+    },
+    {
+      "path": "src/session/coordinator.ts",
+      "reviewSha256": "4e40fe8b56ffff872baf71e6d5a511925b973178dadc89469798b5cf2af131ae",
+      "candidateSha256": "4e40fe8b56ffff872baf71e6d5a511925b973178dadc89469798b5cf2af131ae",
+      "matches": true
+    },
+    {
+      "path": "src-tauri/src/main.rs",
+      "reviewSha256": "6d501096f663b02d9bb6af3a05011566da837fe1d65084c613cc65dcec797fa4",
+      "candidateSha256": "6d501096f663b02d9bb6af3a05011566da837fe1d65084c613cc65dcec797fa4",
+      "matches": true
+    }
+  ]
+}

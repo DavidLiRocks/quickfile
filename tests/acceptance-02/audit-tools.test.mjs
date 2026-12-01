@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { mkdir, mkdtemp, writeFile, readFile, cp, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { auditCoverage } from './audit-coverage.mjs';
-import { auditCandidate, inspectOffline, inspectAssociations, inspectPermissionSource, inspectAppBundle, literalAssetReferences } from './audit-release.mjs';
+import { auditCandidate, inspectOffline, inspectAssociations, inspectPermissionSource, inspectAppBundle, literalAssetReferences, inspectPdfWorkerDistribution, runtimeProbeMarkers } from './audit-release.mjs';
 import { generateFixtures, verifyFixtures } from './fixtures.mjs';
 import { repo, json, sha256, filesUnder } from './common.mjs';
 
@@ -82,10 +82,19 @@ test('54 AC/254 checkpoints stay unverified; existing tests never promote accept
 });
 test('checkpoint outcomes require real candidate/hash/installed evidence, not author/mock records', async () => {
   const plan = await json(path.join(repo, 'tests/acceptance-02/coverage-plan.json'));
+  plan.finalCandidate = null; // This case deliberately tests absent candidate authorization/evidence.
   plan.entries[0].checkpoints[0].status = 'passed';
   plan.entries[0].checkpoints[0].evidence = [{ candidate: 'old', level: 'mock', path: 'missing', sha256: 'x' }];
   const result = await auditCoverage(plan);
   assert.equal(result.status, 'failed'); assert.match(result.errors.join(' '), /MISSING_RUNTIME_EVIDENCE.*WRONG_CANDIDATE_OR_LEVEL/);
+});
+test('candidate static facts stay separate from full AC and reject a forged evidence hash', async () => {
+  const plan = await json(path.join(repo, 'tests/acceptance-02/coverage-plan.json'));
+  const part = plan.entries.flatMap(entry => entry.checkpoints).flatMap(checkpoint => checkpoint.candidateParts ?? [])[0];
+  assert.ok(part, 'candidate static mapping exists');
+  assert.equal((await auditCoverage(plan)).finalAcStatus, 'unverified');
+  part.evidence.sha256 = '0'.repeat(64);
+  assert.match((await auditCoverage(plan)).errors.join(' '), /CANDIDATE_PART_HASH_OR_ID_MISMATCH/);
 });
 test('fixture generation is repeatable, has exact matrix/boundaries, and detects changed bytes', async t => {
   const root = await scratch(t), a = path.join(root, 'a'), b = path.join(root, 'b');
@@ -124,6 +133,24 @@ test('worker-only missing WASM cannot hide outside entry graph or be relabeled',
 test('literal closure ignores dynamic SVG templates and generic bases while retaining real worker/WASM paths', () => {
   const body = 'const svg=`<a href="${target}.svg">x</a>`;new URL("./",import.meta.url);new URL("./python.wasm",import.meta.url);import("./chunk.js");';
   assert.deepEqual(literalAssetReferences('assets/main.js', body), ['assets/python.wasm', 'assets/chunk.js']);
+});
+test('supplement and primary audit share every probe marker, including the legacy samples facade literal', () => {
+  const source = 'samples:()=>invoke("preflight_samples");const marker="__FAST_FILE_ACCEPTANCE_PROBE__";';
+  assert.deepEqual(runtimeProbeMarkers(source).map(item => item.marker), ['preflight_samples', '__FAST_FILE_ACCEPTANCE_PROBE__']);
+});
+test('PDF worker may be an exact bundled raw literal; missing or altered worker content still fails', async t => {
+  const root = await scratch(t), dist = path.join(root, 'pdf-dist');
+  const worker = await readFile(path.join(repo, 'node_modules/pdfjs-dist/build/pdf.worker.mjs'), 'utf8');
+  const pkg = await json(path.join(repo, 'node_modules/pdfjs-dist/package.json'));
+  const manifest = { dependencies: { 'pdfjs-dist': pkg.version }, assets: [{ path: 'assets/pdf.js' }] };
+  await put(dist, '.vite/manifest.json', { 'src/renderers/pdf/adapter.ts': { file: 'assets/pdf.js' } });
+  await put(dist, 'assets/pdf.js', 'const locallyBundledWorker=' + JSON.stringify(worker) + ';');
+  const present = await inspectPdfWorkerDistribution(dist, manifest);
+  assert.equal(present.mode, 'embedded-raw-source/Blob-module-worker'); assert.equal(present.workerSha256, sha256(worker));
+  await put(dist, 'assets/pdf.js', 'const locallyBundledWorker="wrong worker source";');
+  await assert.rejects(inspectPdfWorkerDistribution(dist, manifest), /PDF_EMBEDDED_WORKER_EXACT_SOURCE_MISSING/);
+  await put(dist, '.vite/manifest.json', {});
+  await assert.rejects(inspectPdfWorkerDistribution(dist, manifest), /MISSING_PDF_WORKER_STANDALONE_OR_EMBEDDED/);
 });
 test('notice omission and worker literal reference omission fail even with refreshed file hashes', async t => {
   const candidate = await syntheticCandidate(t);

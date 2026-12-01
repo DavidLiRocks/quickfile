@@ -1,0 +1,54 @@
+{
+  "status": "unverified",
+  "sourceFingerprint": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+  "checks": [
+    {
+      "id": "candidate-hashes",
+      "status": "passed"
+    },
+    {
+      "id": "full-offline-file-and-vite-graph-integrity",
+      "status": "passed"
+    },
+    {
+      "id": "all-notice-body-gaps",
+      "status": "passed"
+    },
+    {
+      "id": "exact-22-supplement-license-lock-and-commit-binding",
+      "status": "passed"
+    },
+    {
+      "id": "viz-graphviz-expat-backend-provenance-and-copying-texts",
+      "status": "passed"
+    },
+    {
+      "id": "prettier-embedded-notice-and-acorn-dynamic-chunk",
+      "status": "passed"
+    },
+    {
+      "id": "go-runtime-notices-and-python-go-offline-wasm",
+      "status": "passed"
+    },
+    {
+      "id": "pdf-worker-distribution",
+      "status": "passed"
+    },
+    {
+      "id": "external-workers-literal-references-and-probe-exclusion",
+      "status": "passed"
+    },
+    {
+      "id": "root-dmg-contents-and-isolated-install-copy-evidence",
+      "status": "passed"
+    },
+    {
+      "id": "root-static-budget-current-candidate-binding",
+      "status": "passed"
+    },
+    {
+      "id": "runtime-embedded-resources-performance-and-distribution-trust",
+      "status": "unverified"
+    }
+  ]
+}

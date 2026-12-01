@@ -1,8 +1,23 @@
-# 0.2 验收覆盖索引（准备阶段）
+# 0.2 验收覆盖索引
 
-日期：2026-12-01（Asia/Shanghai）。54 个最终 AC 全部 **unverified**；当前没有冻结 0.2.0 最终安装候选。本文逐条引用规范原场景及细分检查点，不以区间或文件存在推断通过。
+日期：2026-12-01（Asia/Shanghai）。当前实际 0.2.0 候选为 **6680fc92107a**；只读静态审计无 failed。54 个完整 AC / 254 个完整行为检查点仍全部 **unverified**。本文逐条引用规范原场景及细分检查点，不以静态子项、区间或文件存在推断完整通过。
 
 机器索引：`tests/acceptance-02/coverage-plan.json`。契约：`m02-4b-contracts.md`。运行 `node tests/acceptance-02/audit-coverage.mjs` 仅校验覆盖文档结构及漂移。
+
+## 当前候选：6680fc92107a
+
+完整 sourceFingerprint：`6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69`。M4B 用冻结的同一套工具重新读取实际 receipt/app/dist/DMG：主审计 **14 passed / 0 failed / 4 unverified**，details **11 passed / 0 failed / 1 unverified**；两者 exit2 表示整体 unverified。证据为 `tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/` 内的 `static-audit.json`、`static-audit-details.json`、`static-audit-summary.md` 和 `coverage-static-map.json`。
+
+通过的静态子项包括：实际0.2.0/default/arm64/receipt/全部source-inputs；253离线文件、图谱、四个外部worker、48个literal资源引用、PDF内嵌raw worker、Python/Go WASM；完整probe标记扫描0命中；440条notice无空原文、22补充原文/锁/commit绑定、Viz Graphviz16.1.0/Expat2.8.5及Prettier/acorn；最小34权限/CSP、31扩展及gitignore/env关联tag；ad-hoc签名完整性。root对本份DMG实际readonly mount、内容比较、隔离copy和strict codesign的新记录已绑定，M4B重新读取全部4个实际安装副本文件hash，未继承旧候选安装结果。静态预算绑定实际253文件：installer **10059888 bytes**、shell **174193 gzip bytes**、diagrams **2313213 gzip bytes**。
+
+当前候选有29个candidateParts，均明确仅为静态或安装副本完整性子项，**不提升完整检查点状态**。PRODUCT-004独立22/22复验的9份源码hash与本候选source-inputs一致，只建立源码范围映射。M4B未启动app、未挂载DMG、未改用户会话或默认关联。正常安装入口/真实WK运行、物理IME/Finder/Dock/系统操作、IPC/端口/网络观察、当前候选P95/RSS、依赖增量完整结论均未验；未公证，无stapled ticket，未做Gatekeeper评估，外置dist与Tauri内嵌资源逐字节对应仍未证实。旧visible15项及后续hidden/timer前提不足的native回合均不继承。
+
+## 历史候选（均 superseded / static failed）
+
+- **42871f08835a**：22条notice缺原文（21项mandatory失败，另1项平台包实际分发范围未验）；其前端也含`preflight_samples`。初始details遗漏此marker，原始报告保留；`probe-scan-retrospective.json`用冻结的完整主扫描集合对保留产物确认命中，覆盖索引已将原probe-exclusion子项更正failed。其余历史子项与安装结果只属于该旧候选，不能迁移。
+- **fe9062737f57**：440条notice无空原文，22补充许可/Viz/Prettier均通过；唯一实际静态失败为`assets/main-BbBvGCu-.js`中的`preflight_samples`未用facade。default Rust未注册该命令，不据此宣称原生权限已开启。完整details和安装证据留在其完整指纹目录；后续6680fc产物已按相同规则重新审计。
+
+后文逐AC缺口是原准备计划的历史操作目标；当前已完成的**静态子项**以本节及机器索引candidateParts为准，其余运行目标继续未验。所有原0.1未被明确取代的回归要求仍保留。
 
 ## 已执行的部分证据（与最终 AC 分开）
 
@@ -385,6 +400,10 @@
 
 ### AC02-17 — unverified
 
+Candidate-only static parts (42871f is superseded; full AC remains unverified):
+
+- `AC02-17.01` / `runtime-embedded-resources-performance-and-distribution-trust`: unverified; normal final installed runtime and complete performance remain unverified; no old visible native result inherited.
+
 来源：[docs/specs/0.2/acceptance.md:47](../../specs/0.2/acceptance.md#L47)；F02-07。
 
 操作：逐类型从源文/对照进入全屏；使用 icon、Escape、系统窗口操作退出。
@@ -407,6 +426,10 @@
 遗漏与实测目标：正式产品每类型每入口/系统绿钮退出，probe为隔离前端。在 `tests/acceptance-02/evidence/<sourceFingerprint>/AC02-17/` 记录同一 candidate 的真实 WK/安装操作、样本哈希、必要磁盘字节/截图/录屏。
 
 ### AC02-18 — unverified
+
+Candidate-only static parts (42871f is superseded; full AC remains unverified):
+
+- `AC02-18.02` / `runtime-embedded-resources-performance-and-distribution-trust`: unverified; normal final installed runtime and complete performance remain unverified; no old visible native result inherited.
 
 来源：[docs/specs/0.2/acceptance.md:48](../../specs/0.2/acceptance.md#L48)；F02-07。
 
@@ -730,6 +753,13 @@
 
 ### AC02-31 — unverified
 
+Candidate-only static parts (42871f is superseded; full AC remains unverified):
+
+- `AC02-31.01` / `full-offline-file-and-vite-graph-integrity`: passed; 253 actual files and Vite static/dynamic graph verified; this does not establish installed offline execution.
+- `AC02-31.04` / `go-runtime-notices-and-python-go-offline-wasm`: passed; Ruff/gofmt actual WASM equals locked local source bytes; Go/TinyGo/LLVM notice hashes match; formatter runtime unverified.
+- `AC02-31.04` / `prettier-embedded-notice-and-acorn-dynamic-chunk`: passed; acorn dynamic chunk present in actual format worker graph; exact Prettier LICENSE and bundled THIRD-PARTY-NOTICES preserved; not formatting correctness or P95.
+- `AC02-31.05` / `app-plist-and-associations`: passed; actual Info.plist declares31 extensions + gitignore/env tags with Viewer/Editor/Alternate; no broad wildcard. Exact basename acceptance/Finder UI/default association unverified.
+
 来源：[docs/specs/0.2/acceptance.md:71](../../specs/0.2/acceptance.md#L71)；F02-15、F02-16。
 
 操作：断网打开矩阵全部扩展名和特殊名称，检查路由、图标、默认/恢复视图。
@@ -829,6 +859,10 @@
 
 ### AC02-35 — unverified
 
+Candidate-only static parts (42871f is superseded; full AC remains unverified):
+
+- `AC02-35.05` / `runtime-embedded-resources-performance-and-distribution-trust`: unverified; normal final installed runtime and complete performance remain unverified; no old visible native result inherited.
+
 来源：[docs/specs/0.2/acceptance.md:75](../../specs/0.2/acceptance.md#L75)；F02-11。
 
 操作：点击保存/快捷键保存；保存中继续输入，再次保存；有语法错误时显式保存。
@@ -879,6 +913,10 @@
 遗漏与实测目标：UI真实冲突取消/一次覆盖/同size-mtime/重载保护。在 `tests/acceptance-02/evidence/<sourceFingerprint>/AC02-36/` 记录同一 candidate 的真实 WK/安装操作、样本哈希、必要磁盘字节/截图/录屏。
 
 ### AC02-37 — unverified
+
+Candidate-only static parts (42871f is superseded; full AC remains unverified):
+
+- `AC02-37.01` / `runtime-embedded-resources-performance-and-distribution-trust`: unverified; normal final installed runtime and complete performance remain unverified; no old visible native result inherited.
 
 来源：[docs/specs/0.2/acceptance.md:77](../../specs/0.2/acceptance.md#L77)；F02-04、F02-11。
 
@@ -1029,6 +1067,13 @@
 
 ### AC02-43 — unverified
 
+Candidate-only static parts (42871f is superseded; full AC remains unverified):
+
+- `AC02-43.01` / `root-dmg-contents-and-isolated-install-copy-evidence`: passed; root readonly-mounted this exact DMG, compared all4 bundle files and copied to isolated install; M4B independently verified receipt binding and complete installed file hashes; app not launched by M4B.
+- `AC02-43.01` / `app-executable`: passed; actual thin arm64 executable hash matches receipt and0.2.0 version checks; no functional runtime verdict.
+- `AC02-43.01` / `signature-integrity`: passed; codesign deep/strict verifies integrity; signature is ad-hoc, not Developer ID trust or notarization.
+- `AC02-43.02` / `app-plist-and-associations`: passed; actual Info.plist declares31 extensions + gitignore/env tags with Viewer/Editor/Alternate; no broad wildcard. Exact basename acceptance/Finder UI/default association unverified.
+
 来源：[docs/specs/0.2/acceptance.md:88](../../specs/0.2/acceptance.md#L88)；F02-14。
 
 操作：安装发布产物后，在系统“打开方式”逐类型选择；为测试文件设默认应用后双击冷启动。
@@ -1150,6 +1195,17 @@
 
 ### AC02-48 — unverified
 
+Candidate-only static parts (42871f is superseded; full AC remains unverified):
+
+- `AC02-48.01` / `full-offline-file-and-vite-graph-integrity`: passed; 253 actual files and Vite static/dynamic graph verified; this does not establish installed offline execution.
+- `AC02-48.01` / `go-runtime-notices-and-python-go-offline-wasm`: passed; Ruff/gofmt actual WASM equals locked local source bytes; Go/TinyGo/LLVM notice hashes match; formatter runtime unverified.
+- `AC02-48.01` / `all-notice-body-gaps`: failed; 21 mandatory npm/Cargo notice entries have no full license body; one additional npm metadata-only entry has unverified distribution scope; root remediating all22.
+- `AC02-48.01` / `prettier-embedded-notice-and-acorn-dynamic-chunk`: passed; acorn dynamic chunk present in actual format worker graph; exact Prettier LICENSE and bundled THIRD-PARTY-NOTICES preserved; not formatting correctness or P95.
+- `AC02-48.01` / `pdf-worker-distribution`: passed; PDF worker is embedded raw source used for Blob module worker; decoded actual bundle literal exactly matches local locked PDF.js source.
+- `AC02-48.01` / `external-workers-literal-references-and-probe-exclusion`: passed; four external worker assets and48 literal references inspected; no known acceptance/native-test/WDIO markers; absence of known strings does not establish runtime IPC/ports/network isolation.
+- `AC02-48.03` / `minimum-permission-source`: passed; frozen source main capability has34 explicit permissions and exact CSP, no global Tauri; actual default IPC/bridge rejection unverified.
+- `AC02-48.04` / `minimum-permission-source`: passed; frozen source main capability has34 explicit permissions and exact CSP, no global Tauri; actual default IPC/bridge rejection unverified.
+
 来源：[docs/specs/0.2/acceptance.md:98](../../specs/0.2/acceptance.md#L98)；F02-07、F02-11、F02-14–16。
 
 操作：断网运行；编辑/重览含危险 HTML、越界资源、XML 实体、代码字符串的文件；伪造保存/桥接请求。
@@ -1254,6 +1310,14 @@
 遗漏与实测目标：未有最终candidate三轮全部专属WebKit/worker进程趋势/资源计数。在 `tests/acceptance-02/evidence/<sourceFingerprint>/AC02-51/` 记录同一 candidate 的真实 WK/安装操作、样本哈希、必要磁盘字节/截图/录屏。
 
 ### AC02-52 — unverified
+
+Candidate-only static parts (42871f is superseded; full AC remains unverified):
+
+- `AC02-52.01` / `all-notice-body-gaps`: failed; 21 mandatory npm/Cargo notice entries have no full license body; one additional npm metadata-only entry has unverified distribution scope; root remediating all22.
+- `AC02-52.01` / `root-static-budget-current-candidate-binding`: passed; same-candidate root budget verified against actual253 files/gzip and installer hash:10072098 installer bytes;174205 shell gzip;2313213 diagram gzip; dependency deltas and P95/RSS unverified.
+- `AC02-52.02` / `runtime-embedded-resources-performance-and-distribution-trust`: unverified; normal final installed runtime and complete performance remain unverified; no old visible native result inherited.
+- `AC02-52.03` / `runtime-embedded-resources-performance-and-distribution-trust`: unverified; normal final installed runtime and complete performance remain unverified; no old visible native result inherited.
+- `AC02-52.04` / `runtime-embedded-resources-performance-and-distribution-trust`: unverified; normal final installed runtime and complete performance remain unverified; no old visible native result inherited.
 
 来源：[docs/specs/0.2/acceptance.md:102](../../specs/0.2/acceptance.md#L102)；全部。
 

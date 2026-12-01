@@ -1,0 +1,23 @@
+{
+  "version": "0.2.0",
+  "builtAt": "2026-12-01T05:44:47.335Z",
+  "target": "aarch64-apple-darwin",
+  "buildMode": "release",
+  "features": [
+    "custom-protocol",
+    "default"
+  ],
+  "sourceFingerprint": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+  "gitHead": "0e65622b6a7f40e1978700809422c2654a369a1d",
+  "buildLog": "/Users/newmac/Documents/code/fast-file/artifacts/0.2.0/6680fc92107a/build.log",
+  "executableSha256": "daa7c663752b9e08b59001069978cfc9f807845ef67b8313b7bc5ca9fefc232a",
+  "packageLockSha256": "ff18b042d6c1c9ef595c3e7d042f653ae929a501adf47e18140dedd89dfcb8f1",
+  "cargoLockSha256": "bbd42d6cfc9a1460931f50dfe82aff3b2b19df04e01e33d72c903d2ce3042c7b",
+  "frontendManifestSha256": "d5025207d4e9918158df1c2a0ec6110ccbb69870447fe45e40f18afef8acf41d",
+  "app": "/Users/newmac/Documents/code/fast-file/artifacts/0.2.0/6680fc92107a/Fast File.app",
+  "installer": "/Users/newmac/Documents/code/fast-file/artifacts/0.2.0/6680fc92107a/Fast File_0.2.0_aarch64.dmg",
+  "installerSha256": "e7b0d2063accaced877d939fe6c63ba1cebdcb5ab1976d886df4b37828fc3544",
+  "signingDescription": "Executable=/Users/newmac/Documents/code/fast-file/artifacts/0.2.0/6680fc92107a/Fast File.app/Contents/MacOS/fast-file\nIdentifier=dev.fast-file.reader\nFormat=app bundle with Mach-O thin (arm64)\nCodeDirectory v=20500 size=23701 flags=0x10002(adhoc,runtime) hashes=734+3 location=embedded\nVersionPlatform=1\nVersionMin=851968\nVersionSDK=1769984\nHash type=sha256 size=32\nCandidateCDHash sha256=00310e5e86ce4ff3022fa5605a1731f68ecfc18a\nCandidateCDHashFull sha256=00310e5e86ce4ff3022fa5605a1731f68ecfc18af1092471869b41c7c60e806b\nHash choices=sha256\nCMSDigest=00310e5e86ce4ff3022fa5605a1731f68ecfc18af1092471869b41c7c60e806b\nCMSDigestType=2\nExecutable Segment base=0\nExecutable Segment limit=11845632\nExecutable Segment flags=0x1\nPage size=16384\nCDHash=00310e5e86ce4ff3022fa5605a1731f68ecfc18a\nSignature=adhoc\nInfo.plist entries=15\nTeamIdentifier=not set\nRuntime Version=27.2.0\nSealed Resources version=2 rules=13 files=1\nInternal requirements count=0 size=12\nTotal signatures=1\nChosen signature=1",
+  "signatureInspectionExitCode": 0,
+  "notarization": "Not performed by this script; inspect signing and distribution evidence separately."
+}

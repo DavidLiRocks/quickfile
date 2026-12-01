@@ -1,0 +1,9 @@
+{
+  "recordedAt": "2026-12-01T05:36:21.576Z",
+  "platform": "darwin",
+  "arch": "arm64",
+  "osRelease": "27.2.0",
+  "macOS": "27.2.1",
+  "physicalMemoryBytes": 25769803776,
+  "scope": "read-only audit host; no product P95/RSS measured"
+}

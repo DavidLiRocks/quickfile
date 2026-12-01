@@ -1,0 +1,277 @@
+{
+  "status": "failed",
+  "sourceFingerprint": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+  "checks": [
+    {
+      "id": "candidate-hashes",
+      "status": "passed"
+    },
+    {
+      "id": "full-offline-file-and-vite-graph-integrity",
+      "status": "passed"
+    },
+    {
+      "id": "all-notice-body-gaps",
+      "status": "passed"
+    },
+    {
+      "id": "exact-22-supplement-license-lock-and-commit-binding",
+      "status": "passed"
+    },
+    {
+      "id": "viz-graphviz-expat-backend-provenance-and-copying-texts",
+      "status": "passed"
+    },
+    {
+      "id": "prettier-embedded-notice-and-acorn-dynamic-chunk",
+      "status": "passed"
+    },
+    {
+      "id": "go-runtime-notices-and-python-go-offline-wasm",
+      "status": "passed"
+    },
+    {
+      "id": "pdf-worker-distribution",
+      "status": "passed"
+    },
+    {
+      "id": "external-workers-literal-references-and-probe-exclusion",
+      "status": "failed",
+      "detail": {
+        "status": "failed",
+        "markers": [
+          {
+            "path": "assets/main-BbBvGCu-.js",
+            "marker": "preflight_samples",
+            "offset": 3800
+          }
+        ],
+        "workers": [
+          {
+            "path": "assets/dot.worker-DmYfGbzx.js",
+            "sha256": "9430675de466c4cd33f679007d8c774a61b9f6e9eb20a371ac56aa26840e9ede"
+          },
+          {
+            "path": "assets/format.worker-BgqdoZ1B.js",
+            "sha256": "48beb3757f23ab623d81387d16d3d71371dee3ca9bfc5a8bcf57f8d419fa97ed"
+          },
+          {
+            "path": "assets/html.worker-sOWie0Ka.js",
+            "sha256": "a18662928e44bf1928c881a43adf42fb3eda7b3dbe279effb3a3c72e6ce2ab8c"
+          },
+          {
+            "path": "assets/markdown.worker-DotqF2Z5.js",
+            "sha256": "07839ae68a1064fd21a810777e922515440b5953a50f63a3b0ae604971928fbe"
+          }
+        ],
+        "references": [
+          {
+            "from": "assets/adapter-D0Jyl7ui.js",
+            "to": "assets/purify.es-BnSEQBDI.js"
+          },
+          {
+            "from": "assets/adapter-D0Jyl7ui.js",
+            "to": "assets/main-BbBvGCu-.js"
+          },
+          {
+            "from": "assets/adapter-D8gd-ZA6.js",
+            "to": "assets/main-BbBvGCu-.js"
+          },
+          {
+            "from": "assets/adapter-D8gd-ZA6.js",
+            "to": "assets/literal-CAomxsC6.js"
+          },
+          {
+            "from": "assets/adapter-D8gd-ZA6.js",
+            "to": "assets/range-highlight-BMCoSLcQ.js"
+          },
+          {
+            "from": "assets/adapter-DaIFAOJM.js",
+            "to": "assets/purify.es-BnSEQBDI.js"
+          },
+          {
+            "from": "assets/adapter-DaIFAOJM.js",
+            "to": "assets/main-BbBvGCu-.js"
+          },
+          {
+            "from": "assets/adapter-DaIFAOJM.js",
+            "to": "assets/worker-client-B5VfbYAA.js"
+          },
+          {
+            "from": "assets/adapter-DaIFAOJM.js",
+            "to": "assets/services--dsTcv2d.js"
+          },
+          {
+            "from": "assets/adapter-DaIFAOJM.js",
+            "to": "assets/literal-CAomxsC6.js"
+          },
+          {
+            "from": "assets/adapter-DaIFAOJM.js",
+            "to": "assets/range-highlight-BMCoSLcQ.js"
+          },
+          {
+            "from": "assets/diagrams-hDTm4Lei.js",
+            "to": "assets/service-sEs2dBDM.js"
+          },
+          {
+            "from": "assets/dist-6V9OCzEU.js",
+            "to": "assets/dist-pNsqQLKt.js"
+          },
+          {
+            "from": "assets/dist-6V9OCzEU.js",
+            "to": "assets/main-BbBvGCu-.js"
+          },
+          {
+            "from": "assets/dist-BIxIxPil.js",
+            "to": "assets/dist-pNsqQLKt.js"
+          },
+          {
+            "from": "assets/dist-BIxIxPil.js",
+            "to": "assets/main-BbBvGCu-.js"
+          },
+          {
+            "from": "assets/dist-BTYpnAee.js",
+            "to": "assets/dist-pNsqQLKt.js"
+          },
+          {
+            "from": "assets/dist-BTYpnAee.js",
+            "to": "assets/main-BbBvGCu-.js"
+          },
+          {
+            "from": "assets/dist-CgO9loII.js",
+            "to": "assets/dist-pNsqQLKt.js"
+          },
+          {
+            "from": "assets/dist-CgO9loII.js",
+            "to": "assets/main-BbBvGCu-.js"
+          },
+          {
+            "from": "assets/dist-CgO9loII.js",
+            "to": "assets/dist-DHJUXePQ.js"
+          },
+          {
+            "from": "assets/dist-DHJUXePQ.js",
+            "to": "assets/main-BbBvGCu-.js"
+          },
+          {
+            "from": "assets/dist-Ua-Rs1wx.js",
+            "to": "assets/dist-pNsqQLKt.js"
+          },
+          {
+            "from": "assets/dist-Ua-Rs1wx.js",
+            "to": "assets/main-BbBvGCu-.js"
+          },
+          {
+            "from": "assets/dist-Ua-Rs1wx.js",
+            "to": "assets/dist-DHJUXePQ.js"
+          },
+          {
+            "from": "assets/dist-pNsqQLKt.js",
+            "to": "assets/main-BbBvGCu-.js"
+          },
+          {
+            "from": "assets/dist-whmNannO.js",
+            "to": "assets/dist-pNsqQLKt.js"
+          },
+          {
+            "from": "assets/dist-whmNannO.js",
+            "to": "assets/main-BbBvGCu-.js"
+          },
+          {
+            "from": "assets/dist-whmNannO.js",
+            "to": "assets/dist-BTYpnAee.js"
+          },
+          {
+            "from": "assets/dist-whmNannO.js",
+            "to": "assets/dist-CgO9loII.js"
+          },
+          {
+            "from": "assets/dist-zz4q29zP.js",
+            "to": "assets/dist-pNsqQLKt.js"
+          },
+          {
+            "from": "assets/dist-zz4q29zP.js",
+            "to": "assets/main-BbBvGCu-.js"
+          },
+          {
+            "from": "assets/dist-zz4q29zP.js",
+            "to": "assets/dist-DHJUXePQ.js"
+          },
+          {
+            "from": "assets/html-uc4AI-3L.js",
+            "to": "assets/adapter-D0Jyl7ui.js"
+          },
+          {
+            "from": "assets/html-uc4AI-3L.js",
+            "to": "assets/services-DSP_bRNF.js"
+          },
+          {
+            "from": "assets/literal-CAomxsC6.js",
+            "to": "assets/main-BbBvGCu-.js"
+          },
+          {
+            "from": "assets/markdown-B9a_QLgI.js",
+            "to": "assets/adapter-DaIFAOJM.js"
+          },
+          {
+            "from": "assets/purify.es-BnSEQBDI.js",
+            "to": "assets/rolldown-runtime-DRW34idl.js"
+          },
+          {
+            "from": "assets/service-sEs2dBDM.js",
+            "to": "assets/rolldown-runtime-DRW34idl.js"
+          },
+          {
+            "from": "assets/service-sEs2dBDM.js",
+            "to": "assets/purify.es-BnSEQBDI.js"
+          },
+          {
+            "from": "assets/services--dsTcv2d.js",
+            "to": "assets/rolldown-runtime-DRW34idl.js"
+          },
+          {
+            "from": "assets/services-DSP_bRNF.js",
+            "to": "assets/main-BbBvGCu-.js"
+          },
+          {
+            "from": "assets/text-preview-D7TcqvMd.js",
+            "to": "assets/main-BbBvGCu-.js"
+          },
+          {
+            "from": "assets/text-preview-D7TcqvMd.js",
+            "to": "assets/literal-CAomxsC6.js"
+          },
+          {
+            "from": "assets/worker-client-B5VfbYAA.js",
+            "to": "assets/rolldown-runtime-DRW34idl.js"
+          },
+          {
+            "from": "index.html",
+            "to": "assets/main-BbBvGCu-.js"
+          },
+          {
+            "from": "index.html",
+            "to": "assets/main-BUmJcQ2O.css"
+          },
+          {
+            "from": "pdf/wasm/quickjs-eval.js",
+            "to": "pdf/wasm/quickjs-eval.wasm"
+          }
+        ],
+        "meaning": "full primary-audit marker set applied even after earlier failures; a marker hit is not proof that the corresponding native command/driver is enabled; no dynamic execution/network observation"
+      }
+    },
+    {
+      "id": "root-dmg-contents-and-isolated-install-copy-evidence",
+      "status": "passed"
+    },
+    {
+      "id": "root-static-budget-current-candidate-binding",
+      "status": "passed"
+    },
+    {
+      "id": "runtime-embedded-resources-performance-and-distribution-trust",
+      "status": "unverified"
+    }
+  ]
+}

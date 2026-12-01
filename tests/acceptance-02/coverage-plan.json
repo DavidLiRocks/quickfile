@@ -1,7 +1,24 @@
 {
   "schemaVersion": 1,
   "preparedAt": "2026-12-01",
-  "finalCandidate": null,
+  "finalCandidate": {
+    "sourceFingerprint": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+    "version": "0.2.0",
+    "status": "unverified",
+    "staticStatus": "passed",
+    "auditStatus": "unverified",
+    "reason": "Fresh actual receipt/app/dist/DMG audit; static subsets pass while full acceptance and distribution trust remain unverified",
+    "executableSha256": "daa7c663752b9e08b59001069978cfc9f807845ef67b8313b7bc5ca9fefc232a",
+    "installerSha256": "e7b0d2063accaced877d939fe6c63ba1cebdcb5ab1976d886df4b37828fc3544",
+    "frontendManifestSha256": "d5025207d4e9918158df1c2a0ec6110ccbb69870447fe45e40f18afef8acf41d",
+    "receipt": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/build-receipt.json",
+    "receiptSha256": "24c15c8336c9f649e5ede3f95f7c0357b443b51b3987a3914d007e2eb6da238e",
+    "audit": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit.json",
+    "auditSha256": "c0f7c0c1e1e3de74641073e77b3aa1e893227dd8fdd30b6d93c5987dcba3c28b",
+    "details": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+    "detailsSha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+    "scope": "current actual release candidate; full AC unverified; source/static subsets and isolated installed-copy integrity only"
+  },
   "source": {
     "path": "docs/specs/0.2/acceptance.md",
     "sha256": "5b343600b9d2363deff86c4953e19674b1fbc730e747151da7a1addfa8c92fe7"
@@ -2192,7 +2209,45 @@
             ],
             "gap": "正式产品每类型每入口/系统绿钮退出，probe为隔离前端",
             "scope": "Source-inspected automation candidates only. Complete checkpoint remains unverified until current-candidate execution; physical/installed/performance conditions cannot be inferred from these files."
-          }
+          },
+          "candidateParts": [
+            {
+              "id": "42871f08835a-runtime-pending",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "unverified",
+              "level": "release-static",
+              "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-details.json",
+                "sha256": "73435f1906a783bc525c716171dee60a1ea15e068c141294e0608f3e62e65671",
+                "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+              }
+            },
+            {
+              "id": "fe9062737f57-runtime-pending",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "unverified",
+              "level": "release-static",
+              "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+              }
+            },
+            {
+              "id": "6680fc92107a-runtime-pending",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "unverified",
+              "level": "release-static",
+              "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+              }
+            }
+          ]
         },
         {
           "id": "AC02-17.02",
@@ -2371,7 +2426,45 @@
             ],
             "gap": "PDF/HTML物理焦点一次Escape，浮层/选区/最新锚点",
             "scope": "Source-inspected automation candidates only. Complete checkpoint remains unverified until current-candidate execution; physical/installed/performance conditions cannot be inferred from these files."
-          }
+          },
+          "candidateParts": [
+            {
+              "id": "42871f08835a-runtime-pending",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "unverified",
+              "level": "release-static",
+              "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-details.json",
+                "sha256": "73435f1906a783bc525c716171dee60a1ea15e068c141294e0608f3e62e65671",
+                "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+              }
+            },
+            {
+              "id": "fe9062737f57-runtime-pending",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "unverified",
+              "level": "release-static",
+              "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+              }
+            },
+            {
+              "id": "6680fc92107a-runtime-pending",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "unverified",
+              "level": "release-static",
+              "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+              }
+            }
+          ]
         },
         {
           "id": "AC02-18.03",
@@ -4774,7 +4867,45 @@
             ],
             "gap": "真断网产品所有样本路由/默认恢复/二进制禁止保存",
             "scope": "Source-inspected automation candidates only. Complete checkpoint remains unverified until current-candidate execution; physical/installed/performance conditions cannot be inferred from these files."
-          }
+          },
+          "candidateParts": [
+            {
+              "id": "42871f08835a-offline-assets",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "253 actual files and Vite static/dynamic graph verified; this does not establish installed offline execution",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-details.json",
+                "sha256": "73435f1906a783bc525c716171dee60a1ea15e068c141294e0608f3e62e65671",
+                "checkId": "full-offline-file-and-vite-graph-integrity"
+              }
+            },
+            {
+              "id": "fe9062737f57-offline-assets",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "253 actual files and Vite static/dynamic graph verified; this does not establish installed offline execution",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "full-offline-file-and-vite-graph-integrity"
+              }
+            },
+            {
+              "id": "6680fc92107a-offline-assets",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "253 actual files and Vite static/dynamic graph verified; this does not establish installed offline execution",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "full-offline-file-and-vite-graph-integrity"
+              }
+            }
+          ]
         },
         {
           "id": "AC02-31.02",
@@ -4852,7 +4983,81 @@
             ],
             "gap": "真断网产品所有样本路由/默认恢复/二进制禁止保存",
             "scope": "Source-inspected automation candidates only. Complete checkpoint remains unverified until current-candidate execution; physical/installed/performance conditions cannot be inferred from these files."
-          }
+          },
+          "candidateParts": [
+            {
+              "id": "42871f08835a-language-wasm",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "Ruff/gofmt actual WASM equals locked local source bytes; Go/TinyGo/LLVM notice hashes match; formatter runtime unverified",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-details.json",
+                "sha256": "73435f1906a783bc525c716171dee60a1ea15e068c141294e0608f3e62e65671",
+                "checkId": "go-runtime-notices-and-python-go-offline-wasm"
+              }
+            },
+            {
+              "id": "42871f08835a-acorn-prettier-notice",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "acorn dynamic chunk present in actual format worker graph; exact Prettier LICENSE and bundled THIRD-PARTY-NOTICES preserved; not formatting correctness or P95",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-details.json",
+                "sha256": "73435f1906a783bc525c716171dee60a1ea15e068c141294e0608f3e62e65671",
+                "checkId": "prettier-embedded-notice-and-acorn-dynamic-chunk"
+              }
+            },
+            {
+              "id": "fe9062737f57-language-wasm",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "Ruff/gofmt actual WASM equals locked local source bytes; Go/TinyGo/LLVM notice hashes match; formatter runtime unverified",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "go-runtime-notices-and-python-go-offline-wasm"
+              }
+            },
+            {
+              "id": "fe9062737f57-acorn-prettier-notice",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "acorn dynamic chunk present in actual format worker graph; exact Prettier LICENSE and bundled THIRD-PARTY-NOTICES preserved; not formatting correctness or P95",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "prettier-embedded-notice-and-acorn-dynamic-chunk"
+              }
+            },
+            {
+              "id": "6680fc92107a-language-wasm",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "Ruff/gofmt actual WASM equals locked local source bytes; Go/TinyGo/LLVM notice hashes match; formatter runtime unverified",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "go-runtime-notices-and-python-go-offline-wasm"
+              }
+            },
+            {
+              "id": "6680fc92107a-acorn-prettier-notice",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "acorn dynamic chunk present in actual format worker graph; exact Prettier LICENSE and bundled THIRD-PARTY-NOTICES preserved; not formatting correctness or P95",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "prettier-embedded-notice-and-acorn-dynamic-chunk"
+              }
+            }
+          ]
         },
         {
           "id": "AC02-31.05",
@@ -4878,7 +5083,45 @@
             ],
             "gap": "真断网产品所有样本路由/默认恢复/二进制禁止保存",
             "scope": "Source-inspected automation candidates only. Complete checkpoint remains unverified until current-candidate execution; physical/installed/performance conditions cannot be inferred from these files."
-          }
+          },
+          "candidateParts": [
+            {
+              "id": "42871f08835a-plist-associations",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "actual Info.plist declares31 extensions + gitignore/env tags with Viewer/Editor/Alternate; no broad wildcard. Exact basename acceptance/Finder UI/default association unverified",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-initial.json",
+                "sha256": "29402c7ce37faaded3e257f0fab6f3e87be0f06db08386c380be79e9f8f1b887",
+                "checkId": "app-plist-and-associations"
+              }
+            },
+            {
+              "id": "fe9062737f57-plist-associations",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "actual Info.plist declares31 extensions + gitignore/env tags with Viewer/Editor/Alternate; no broad wildcard. Exact basename acceptance/Finder UI/default association unverified",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-initial.json",
+                "sha256": "7d5d75d718dfdd8524bf5e2ce047377a8903cf063261bdc5b1d97db3dcf68c7a",
+                "checkId": "app-plist-and-associations"
+              }
+            },
+            {
+              "id": "6680fc92107a-plist-associations",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "actual Info.plist declares31 extensions + gitignore/env tags with Viewer/Editor/Alternate; no broad wildcard. Exact basename acceptance/Finder UI/default association unverified",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit.json",
+                "sha256": "c0f7c0c1e1e3de74641073e77b3aa1e893227dd8fdd30b6d93c5987dcba3c28b",
+                "checkId": "app-plist-and-associations"
+              }
+            }
+          ]
         }
       ],
       "testReferences": [
@@ -5680,7 +5923,45 @@
             ],
             "gap": "安装版工具栏/菜单/快捷键重复与磁盘快照",
             "scope": "Source-inspected automation candidates only. Complete checkpoint remains unverified until current-candidate execution; physical/installed/performance conditions cannot be inferred from these files."
-          }
+          },
+          "candidateParts": [
+            {
+              "id": "42871f08835a-runtime-pending",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "unverified",
+              "level": "release-static",
+              "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-details.json",
+                "sha256": "73435f1906a783bc525c716171dee60a1ea15e068c141294e0608f3e62e65671",
+                "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+              }
+            },
+            {
+              "id": "fe9062737f57-runtime-pending",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "unverified",
+              "level": "release-static",
+              "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+              }
+            },
+            {
+              "id": "6680fc92107a-runtime-pending",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "unverified",
+              "level": "release-static",
+              "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+              }
+            }
+          ]
         }
       ],
       "testReferences": [
@@ -5960,7 +6241,45 @@
             ],
             "gap": "真实窗口/AppleEvent退出整链全部选择；probe仅gate",
             "scope": "Source-inspected automation candidates only. Complete checkpoint remains unverified until current-candidate execution; physical/installed/performance conditions cannot be inferred from these files."
-          }
+          },
+          "candidateParts": [
+            {
+              "id": "42871f08835a-runtime-pending",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "unverified",
+              "level": "release-static",
+              "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-details.json",
+                "sha256": "73435f1906a783bc525c716171dee60a1ea15e068c141294e0608f3e62e65671",
+                "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+              }
+            },
+            {
+              "id": "fe9062737f57-runtime-pending",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "unverified",
+              "level": "release-static",
+              "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+              }
+            },
+            {
+              "id": "6680fc92107a-runtime-pending",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "unverified",
+              "level": "release-static",
+              "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+              }
+            }
+          ]
         },
         {
           "id": "AC02-37.02",
@@ -7108,7 +7427,117 @@
             ],
             "gap": "Finder逐类型打开方式/测试文件默认双击从未执行；不得本工具自动设默认",
             "scope": "Source-inspected automation candidates only. Complete checkpoint remains unverified until current-candidate execution; physical/installed/performance conditions cannot be inferred from these files."
-          }
+          },
+          "candidateParts": [
+            {
+              "id": "42871f08835a-dmg-install-copy",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "passed",
+              "level": "installed-copy-static",
+              "scope": "root readonly-mounted this exact DMG, compared all4 bundle files and copied to isolated install; M4B independently verified receipt binding and complete installed file hashes; app not launched by M4B",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-details.json",
+                "sha256": "73435f1906a783bc525c716171dee60a1ea15e068c141294e0608f3e62e65671",
+                "checkId": "root-dmg-contents-and-isolated-install-copy-evidence"
+              }
+            },
+            {
+              "id": "42871f08835a-arm64-release",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "actual thin arm64 executable hash matches receipt and0.2.0 version checks; no functional runtime verdict",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-initial.json",
+                "sha256": "29402c7ce37faaded3e257f0fab6f3e87be0f06db08386c380be79e9f8f1b887",
+                "checkId": "app-executable"
+              }
+            },
+            {
+              "id": "42871f08835a-signature",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "codesign deep/strict verifies integrity; signature is ad-hoc, not Developer ID trust or notarization",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-initial.json",
+                "sha256": "29402c7ce37faaded3e257f0fab6f3e87be0f06db08386c380be79e9f8f1b887",
+                "checkId": "signature-integrity"
+              }
+            },
+            {
+              "id": "fe9062737f57-dmg-install-copy",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "passed",
+              "level": "installed-copy-static",
+              "scope": "root readonly-mounted this exact DMG, compared all4 bundle files and copied to isolated install; M4B independently verified receipt binding and complete installed file hashes; app not launched by M4B",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "root-dmg-contents-and-isolated-install-copy-evidence"
+              }
+            },
+            {
+              "id": "fe9062737f57-arm64-release",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "actual thin arm64 executable hash matches receipt and0.2.0 version checks; no functional runtime verdict",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-initial.json",
+                "sha256": "7d5d75d718dfdd8524bf5e2ce047377a8903cf063261bdc5b1d97db3dcf68c7a",
+                "checkId": "app-executable"
+              }
+            },
+            {
+              "id": "fe9062737f57-signature",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "codesign deep/strict verifies integrity; signature is ad-hoc, not Developer ID trust or notarization",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-initial.json",
+                "sha256": "7d5d75d718dfdd8524bf5e2ce047377a8903cf063261bdc5b1d97db3dcf68c7a",
+                "checkId": "signature-integrity"
+              }
+            },
+            {
+              "id": "6680fc92107a-dmg-install-copy",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "installed-copy-static",
+              "scope": "root readonly-mounted this exact DMG, compared all4 bundle files and copied to isolated install; M4B independently verified receipt binding and complete installed file hashes; app not launched by M4B",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "root-dmg-contents-and-isolated-install-copy-evidence"
+              }
+            },
+            {
+              "id": "6680fc92107a-arm64-release",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "actual thin arm64 executable hash matches receipt and0.2.0 version checks; no functional runtime verdict",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit.json",
+                "sha256": "c0f7c0c1e1e3de74641073e77b3aa1e893227dd8fdd30b6d93c5987dcba3c28b",
+                "checkId": "app-executable"
+              }
+            },
+            {
+              "id": "6680fc92107a-signature",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "codesign deep/strict verifies integrity; signature is ad-hoc, not Developer ID trust or notarization",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit.json",
+                "sha256": "c0f7c0c1e1e3de74641073e77b3aa1e893227dd8fdd30b6d93c5987dcba3c28b",
+                "checkId": "signature-integrity"
+              }
+            }
+          ]
         },
         {
           "id": "AC02-43.02",
@@ -7121,7 +7550,45 @@
             "references": [],
             "gap": "Finder逐类型打开方式/测试文件默认双击从未执行；不得本工具自动设默认",
             "scope": "Source-inspected automation candidates only. Complete checkpoint remains unverified until current-candidate execution; physical/installed/performance conditions cannot be inferred from these files."
-          }
+          },
+          "candidateParts": [
+            {
+              "id": "42871f08835a-plist-associations",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "actual Info.plist declares31 extensions + gitignore/env tags with Viewer/Editor/Alternate; no broad wildcard. Exact basename acceptance/Finder UI/default association unverified",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-initial.json",
+                "sha256": "29402c7ce37faaded3e257f0fab6f3e87be0f06db08386c380be79e9f8f1b887",
+                "checkId": "app-plist-and-associations"
+              }
+            },
+            {
+              "id": "fe9062737f57-plist-associations",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "actual Info.plist declares31 extensions + gitignore/env tags with Viewer/Editor/Alternate; no broad wildcard. Exact basename acceptance/Finder UI/default association unverified",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-initial.json",
+                "sha256": "7d5d75d718dfdd8524bf5e2ce047377a8903cf063261bdc5b1d97db3dcf68c7a",
+                "checkId": "app-plist-and-associations"
+              }
+            },
+            {
+              "id": "6680fc92107a-plist-associations",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "actual Info.plist declares31 extensions + gitignore/env tags with Viewer/Editor/Alternate; no broad wildcard. Exact basename acceptance/Finder UI/default association unverified",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit.json",
+                "sha256": "c0f7c0c1e1e3de74641073e77b3aa1e893227dd8fdd30b6d93c5987dcba3c28b",
+                "checkId": "app-plist-and-associations"
+              }
+            }
+          ]
         },
         {
           "id": "AC02-43.03",
@@ -7966,7 +8433,273 @@
             ],
             "gap": "正式候选静态+实际IPC/网络观测；default probe不是最终Controller/UI",
             "scope": "Source-inspected automation candidates only. Complete checkpoint remains unverified until current-candidate execution; physical/installed/performance conditions cannot be inferred from these files."
-          }
+          },
+          "candidateParts": [
+            {
+              "id": "42871f08835a-offline-assets",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "253 actual files and Vite static/dynamic graph verified; this does not establish installed offline execution",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-details.json",
+                "sha256": "73435f1906a783bc525c716171dee60a1ea15e068c141294e0608f3e62e65671",
+                "checkId": "full-offline-file-and-vite-graph-integrity"
+              }
+            },
+            {
+              "id": "42871f08835a-language-wasm",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "Ruff/gofmt actual WASM equals locked local source bytes; Go/TinyGo/LLVM notice hashes match; formatter runtime unverified",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-details.json",
+                "sha256": "73435f1906a783bc525c716171dee60a1ea15e068c141294e0608f3e62e65671",
+                "checkId": "go-runtime-notices-and-python-go-offline-wasm"
+              }
+            },
+            {
+              "id": "42871f08835a-notice-gaps",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "failed",
+              "level": "release-static",
+              "scope": "21 mandatory npm/Cargo notice entries have no full license body; one additional npm metadata-only entry has unverified distribution scope; root remediating all22",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-details.json",
+                "sha256": "73435f1906a783bc525c716171dee60a1ea15e068c141294e0608f3e62e65671",
+                "checkId": "all-notice-body-gaps"
+              }
+            },
+            {
+              "id": "42871f08835a-acorn-prettier-notice",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "acorn dynamic chunk present in actual format worker graph; exact Prettier LICENSE and bundled THIRD-PARTY-NOTICES preserved; not formatting correctness or P95",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-details.json",
+                "sha256": "73435f1906a783bc525c716171dee60a1ea15e068c141294e0608f3e62e65671",
+                "checkId": "prettier-embedded-notice-and-acorn-dynamic-chunk"
+              }
+            },
+            {
+              "id": "42871f08835a-pdf-worker",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "PDF worker is embedded raw source used for Blob module worker; decoded actual bundle literal exactly matches local locked PDF.js source",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-details.json",
+                "sha256": "73435f1906a783bc525c716171dee60a1ea15e068c141294e0608f3e62e65671",
+                "checkId": "pdf-worker-distribution"
+              }
+            },
+            {
+              "id": "42871f08835a-other-workers",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "failed",
+              "level": "release-static",
+              "scope": "Historical correction: preserved frontend contains preflight_samples. The earlier supplementary scan omitted this primary marker; original raw report preserved, claim superseded by retrospective scan. No claim that default Rust enables it.",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/probe-scan-retrospective.json",
+                "sha256": "e314fb77fdba9687c6720ec4bcb1e9ef13ad890ac5bfb80b9787ca33b372c77e",
+                "checkId": "external-workers-literal-references-and-probe-exclusion"
+              }
+            },
+            {
+              "id": "fe9062737f57-offline-assets",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "253 actual files and Vite static/dynamic graph verified; this does not establish installed offline execution",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "full-offline-file-and-vite-graph-integrity"
+              }
+            },
+            {
+              "id": "fe9062737f57-language-wasm",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "Ruff/gofmt actual WASM equals locked local source bytes; Go/TinyGo/LLVM notice hashes match; formatter runtime unverified",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "go-runtime-notices-and-python-go-offline-wasm"
+              }
+            },
+            {
+              "id": "fe9062737f57-notice-gaps",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "Actual delivered notice contains440 entries;0 empty license bodies. This is a static distribution-text check, not final runtime/obligation completeness acceptance.",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "all-notice-body-gaps"
+              }
+            },
+            {
+              "id": "fe9062737f57-acorn-prettier-notice",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "acorn dynamic chunk present in actual format worker graph; exact Prettier LICENSE and bundled THIRD-PARTY-NOTICES preserved; not formatting correctness or P95",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "prettier-embedded-notice-and-acorn-dynamic-chunk"
+              }
+            },
+            {
+              "id": "fe9062737f57-pdf-worker",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "PDF worker is embedded raw source used for Blob module worker; decoded actual bundle literal exactly matches local locked PDF.js source",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "pdf-worker-distribution"
+              }
+            },
+            {
+              "id": "fe9062737f57-other-workers",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "failed",
+              "level": "release-static",
+              "scope": "Actual four external workers and48 literal asset references inspected with the complete frozen primary marker set; preflight_samples hit fails exclusion. Default Rust did not register it.",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "external-workers-literal-references-and-probe-exclusion"
+              }
+            },
+            {
+              "id": "fe9062737f57-license-supplements",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "All22 actual shipped supplements match vendored full texts, npm lock integrity or local Cargo VCS commit and frozen source inputs; root negative-test record separately attributed.",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "exact-22-supplement-license-lock-and-commit-binding"
+              }
+            },
+            {
+              "id": "fe9062737f57-viz-backend-licenses",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "Actual Viz backend/provenance hash, upstream Graphviz16.1.0 and Expat2.8.5 tar digests and shipped COPYING bytes match root archive verification record. Root performed downloads/extraction; M4B independently checked binding and text.",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "viz-graphviz-expat-backend-provenance-and-copying-texts"
+              }
+            },
+            {
+              "id": "6680fc92107a-offline-assets",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "253 actual files and Vite static/dynamic graph verified; this does not establish installed offline execution",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "full-offline-file-and-vite-graph-integrity"
+              }
+            },
+            {
+              "id": "6680fc92107a-language-wasm",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "Ruff/gofmt actual WASM equals locked local source bytes; Go/TinyGo/LLVM notice hashes match; formatter runtime unverified",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "go-runtime-notices-and-python-go-offline-wasm"
+              }
+            },
+            {
+              "id": "6680fc92107a-notice-gaps",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "Actual delivered notice contains440 entries;0 empty license bodies. This is a static distribution-text check, not final runtime/obligation completeness acceptance.",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "all-notice-body-gaps"
+              }
+            },
+            {
+              "id": "6680fc92107a-acorn-prettier-notice",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "acorn dynamic chunk present in actual format worker graph; exact Prettier LICENSE and bundled THIRD-PARTY-NOTICES preserved; not formatting correctness or P95",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "prettier-embedded-notice-and-acorn-dynamic-chunk"
+              }
+            },
+            {
+              "id": "6680fc92107a-pdf-worker",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "PDF worker is embedded raw source used for Blob module worker; decoded actual bundle literal exactly matches local locked PDF.js source",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "pdf-worker-distribution"
+              }
+            },
+            {
+              "id": "6680fc92107a-other-workers",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "Actual four external workers and48 literal asset references inspected with the complete frozen primary marker set;0 known probe markers. Runtime command/port/network isolation remains unverified.",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "external-workers-literal-references-and-probe-exclusion"
+              }
+            },
+            {
+              "id": "6680fc92107a-license-supplements",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "All22 actual shipped supplements match vendored full texts, npm lock integrity or local Cargo VCS commit and frozen source inputs; root negative-test record separately attributed.",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "exact-22-supplement-license-lock-and-commit-binding"
+              }
+            },
+            {
+              "id": "6680fc92107a-viz-backend-licenses",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "Actual Viz backend/provenance hash, upstream Graphviz16.1.0 and Expat2.8.5 tar digests and shipped COPYING bytes match root archive verification record. Root performed downloads/extraction; M4B independently checked binding and text.",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "viz-graphviz-expat-backend-provenance-and-copying-texts"
+              }
+            }
+          ]
         },
         {
           "id": "AC02-48.02",
@@ -8042,7 +8775,45 @@
             ],
             "gap": "正式候选静态+实际IPC/网络观测；default probe不是最终Controller/UI",
             "scope": "Source-inspected automation candidates only. Complete checkpoint remains unverified until current-candidate execution; physical/installed/performance conditions cannot be inferred from these files."
-          }
+          },
+          "candidateParts": [
+            {
+              "id": "42871f08835a-permissions",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "frozen source main capability has34 explicit permissions and exact CSP, no global Tauri; actual default IPC/bridge rejection unverified",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-initial.json",
+                "sha256": "29402c7ce37faaded3e257f0fab6f3e87be0f06db08386c380be79e9f8f1b887",
+                "checkId": "minimum-permission-source"
+              }
+            },
+            {
+              "id": "fe9062737f57-permissions",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "frozen source main capability has34 explicit permissions and exact CSP, no global Tauri; actual default IPC/bridge rejection unverified",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-initial.json",
+                "sha256": "7d5d75d718dfdd8524bf5e2ce047377a8903cf063261bdc5b1d97db3dcf68c7a",
+                "checkId": "minimum-permission-source"
+              }
+            },
+            {
+              "id": "6680fc92107a-permissions",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "frozen source main capability has34 explicit permissions and exact CSP, no global Tauri; actual default IPC/bridge rejection unverified",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit.json",
+                "sha256": "c0f7c0c1e1e3de74641073e77b3aa1e893227dd8fdd30b6d93c5987dcba3c28b",
+                "checkId": "minimum-permission-source"
+              }
+            }
+          ]
         },
         {
           "id": "AC02-48.04",
@@ -8080,7 +8851,45 @@
             ],
             "gap": "正式候选静态+实际IPC/网络观测；default probe不是最终Controller/UI",
             "scope": "Source-inspected automation candidates only. Complete checkpoint remains unverified until current-candidate execution; physical/installed/performance conditions cannot be inferred from these files."
-          }
+          },
+          "candidateParts": [
+            {
+              "id": "42871f08835a-permissions",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "frozen source main capability has34 explicit permissions and exact CSP, no global Tauri; actual default IPC/bridge rejection unverified",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-initial.json",
+                "sha256": "29402c7ce37faaded3e257f0fab6f3e87be0f06db08386c380be79e9f8f1b887",
+                "checkId": "minimum-permission-source"
+              }
+            },
+            {
+              "id": "fe9062737f57-permissions",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "frozen source main capability has34 explicit permissions and exact CSP, no global Tauri; actual default IPC/bridge rejection unverified",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-initial.json",
+                "sha256": "7d5d75d718dfdd8524bf5e2ce047377a8903cf063261bdc5b1d97db3dcf68c7a",
+                "checkId": "minimum-permission-source"
+              }
+            },
+            {
+              "id": "6680fc92107a-permissions",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "frozen source main capability has34 explicit permissions and exact CSP, no global Tauri; actual default IPC/bridge rejection unverified",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit.json",
+                "sha256": "c0f7c0c1e1e3de74641073e77b3aa1e893227dd8fdd30b6d93c5987dcba3c28b",
+                "checkId": "minimum-permission-source"
+              }
+            }
+          ]
         },
         {
           "id": "AC02-48.05",
@@ -8821,7 +9630,129 @@
             "references": [],
             "gap": "无0.2.0最终receipt/安装包/当前预算原始记录；旧0.1内存失败不继承通过或失败",
             "scope": "Source-inspected automation candidates only. Complete checkpoint remains unverified until current-candidate execution; physical/installed/performance conditions cannot be inferred from these files."
-          }
+          },
+          "candidateParts": [
+            {
+              "id": "42871f08835a-notice-gaps",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "failed",
+              "level": "release-static",
+              "scope": "21 mandatory npm/Cargo notice entries have no full license body; one additional npm metadata-only entry has unverified distribution scope; root remediating all22",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-details.json",
+                "sha256": "73435f1906a783bc525c716171dee60a1ea15e068c141294e0608f3e62e65671",
+                "checkId": "all-notice-body-gaps"
+              }
+            },
+            {
+              "id": "42871f08835a-static-budgets",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "same-candidate root budget verified against actual253 files/gzip and installer hash:10072098 installer bytes;174205 shell gzip;2313213 diagram gzip; dependency deltas and P95/RSS unverified",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-details.json",
+                "sha256": "73435f1906a783bc525c716171dee60a1ea15e068c141294e0608f3e62e65671",
+                "checkId": "root-static-budget-current-candidate-binding"
+              }
+            },
+            {
+              "id": "fe9062737f57-notice-gaps",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "Actual delivered notice contains440 entries;0 empty license bodies. This is a static distribution-text check, not final runtime/obligation completeness acceptance.",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "all-notice-body-gaps"
+              }
+            },
+            {
+              "id": "fe9062737f57-static-budgets",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "Same-candidate root budget bound to actual253 files/gzip and installer:installer 10075171 bytes;shell 174205 gzip;diagrams 2313213 gzip. Dependency deltas/P95/RSS remain unverified.",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "root-static-budget-current-candidate-binding"
+              }
+            },
+            {
+              "id": "fe9062737f57-license-supplements",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "All22 actual shipped supplements match vendored full texts, npm lock integrity or local Cargo VCS commit and frozen source inputs; root negative-test record separately attributed.",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "exact-22-supplement-license-lock-and-commit-binding"
+              }
+            },
+            {
+              "id": "fe9062737f57-viz-backend-licenses",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "Actual Viz backend/provenance hash, upstream Graphviz16.1.0 and Expat2.8.5 tar digests and shipped COPYING bytes match root archive verification record. Root performed downloads/extraction; M4B independently checked binding and text.",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "viz-graphviz-expat-backend-provenance-and-copying-texts"
+              }
+            },
+            {
+              "id": "6680fc92107a-notice-gaps",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "Actual delivered notice contains440 entries;0 empty license bodies. This is a static distribution-text check, not final runtime/obligation completeness acceptance.",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "all-notice-body-gaps"
+              }
+            },
+            {
+              "id": "6680fc92107a-static-budgets",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "Same-candidate root budget bound to actual253 files/gzip and installer:installer 10059888 bytes;shell 174193 gzip;diagrams 2313213 gzip. Dependency deltas/P95/RSS remain unverified.",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "root-static-budget-current-candidate-binding"
+              }
+            },
+            {
+              "id": "6680fc92107a-license-supplements",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "All22 actual shipped supplements match vendored full texts, npm lock integrity or local Cargo VCS commit and frozen source inputs; root negative-test record separately attributed.",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "exact-22-supplement-license-lock-and-commit-binding"
+              }
+            },
+            {
+              "id": "6680fc92107a-viz-backend-licenses",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "passed",
+              "level": "release-static",
+              "scope": "Actual Viz backend/provenance hash, upstream Graphviz16.1.0 and Expat2.8.5 tar digests and shipped COPYING bytes match root archive verification record. Root performed downloads/extraction; M4B independently checked binding and text.",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "viz-graphviz-expat-backend-provenance-and-copying-texts"
+              }
+            }
+          ]
         },
         {
           "id": "AC02-52.02",
@@ -8834,7 +9765,45 @@
             "references": [],
             "gap": "无0.2.0最终receipt/安装包/当前预算原始记录；旧0.1内存失败不继承通过或失败",
             "scope": "Source-inspected automation candidates only. Complete checkpoint remains unverified until current-candidate execution; physical/installed/performance conditions cannot be inferred from these files."
-          }
+          },
+          "candidateParts": [
+            {
+              "id": "42871f08835a-runtime-pending",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "unverified",
+              "level": "release-static",
+              "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-details.json",
+                "sha256": "73435f1906a783bc525c716171dee60a1ea15e068c141294e0608f3e62e65671",
+                "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+              }
+            },
+            {
+              "id": "fe9062737f57-runtime-pending",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "unverified",
+              "level": "release-static",
+              "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+              }
+            },
+            {
+              "id": "6680fc92107a-runtime-pending",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "unverified",
+              "level": "release-static",
+              "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+              }
+            }
+          ]
         },
         {
           "id": "AC02-52.03",
@@ -8864,7 +9833,45 @@
             ],
             "gap": "无0.2.0最终receipt/安装包/当前预算原始记录；旧0.1内存失败不继承通过或失败",
             "scope": "Source-inspected automation candidates only. Complete checkpoint remains unverified until current-candidate execution; physical/installed/performance conditions cannot be inferred from these files."
-          }
+          },
+          "candidateParts": [
+            {
+              "id": "42871f08835a-runtime-pending",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "unverified",
+              "level": "release-static",
+              "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-details.json",
+                "sha256": "73435f1906a783bc525c716171dee60a1ea15e068c141294e0608f3e62e65671",
+                "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+              }
+            },
+            {
+              "id": "fe9062737f57-runtime-pending",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "unverified",
+              "level": "release-static",
+              "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+              }
+            },
+            {
+              "id": "6680fc92107a-runtime-pending",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "unverified",
+              "level": "release-static",
+              "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+              }
+            }
+          ]
         },
         {
           "id": "AC02-52.04",
@@ -8877,7 +9884,45 @@
             "references": [],
             "gap": "无0.2.0最终receipt/安装包/当前预算原始记录；旧0.1内存失败不继承通过或失败",
             "scope": "Source-inspected automation candidates only. Complete checkpoint remains unverified until current-candidate execution; physical/installed/performance conditions cannot be inferred from these files."
-          }
+          },
+          "candidateParts": [
+            {
+              "id": "42871f08835a-runtime-pending",
+              "candidate": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+              "status": "unverified",
+              "level": "release-static",
+              "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-details.json",
+                "sha256": "73435f1906a783bc525c716171dee60a1ea15e068c141294e0608f3e62e65671",
+                "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+              }
+            },
+            {
+              "id": "fe9062737f57-runtime-pending",
+              "candidate": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+              "status": "unverified",
+              "level": "release-static",
+              "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+                "sha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480",
+                "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+              }
+            },
+            {
+              "id": "6680fc92107a-runtime-pending",
+              "candidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+              "status": "unverified",
+              "level": "release-static",
+              "scope": "normal final installed runtime and complete performance remain unverified; no old visible native result inherited",
+              "evidence": {
+                "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+                "sha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20",
+                "checkId": "runtime-embedded-resources-performance-and-distribution-trust"
+              }
+            }
+          ]
         },
         {
           "id": "AC02-52.05",
@@ -9371,6 +10416,21 @@
       "scope": "8 preview + 52 legacy MD + 28 HTML browser; no final install or final performance",
       "provenance": "reported actual execution; not rerun by M4B",
       "appliesToFinalCandidate": false
+    },
+    {
+      "id": "M2D-M4B-independent-004",
+      "report": "docs/0.2/implementation/review-m02-2d.md",
+      "reportSha256": "d3430f8dc635c0c65aa6663bdeb73c15500fe0bae961718aca14886bf0bd4ae5",
+      "level": "independent real browser modules/controlled native transport",
+      "status": "passed",
+      "scope": "001/002/003 earlier fixes;004 final22/22 at eb3c2820/b0351dec;nine source hashes match current6680fc receipt;not actual final installed runtime",
+      "provenance": "M4B independent execution, raw closure docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/product004-final-closure.json",
+      "appliesToFinalCandidate": false,
+      "sourceScopeMatchesCandidate": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+      "sourceScopeEvidence": {
+        "path": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/product004-source-scope-binding.json",
+        "sha256": "55ff94538d9dbb7cec34e78e1ab9b4ee82b97dd5e68cbe0847f519df56d8c0dc"
+      }
     }
   ],
   "regression": {
@@ -9415,5 +10475,63 @@
     "ordinaryHtmlCorrectionEvidence": "tests/acceptance-02/evidence/fixture-html-001/checks.json",
     "historicalOrdinaryHtmlSuitability": "failed HTML_LAYOUT_LIMIT, not normal-input performance sample",
     "finalCandidatePerformance": "unverified"
-  }
+  },
+  "candidateHistory": [
+    {
+      "sourceFingerprint": "42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f",
+      "version": "0.2.0",
+      "status": "superseded",
+      "staticStatus": "failed",
+      "reason": "Superseded/static failed:22 empty notice bodies and retrospectively confirmed preflight_samples facade literal; initial supplementary marker omission corrected without changing raw evidence.",
+      "executableSha256": "8f502545390fba8f52a605e3a5da42d173a4f0cafa145d0eb03f8c1c007828ef",
+      "installerSha256": "c0629b641536f95632bf90dd6946e97384687396a5e774bf3f20d2139380112e",
+      "frontendManifestSha256": "e1c8f8d59fdc97e0844c61750838d6f388489d9f09f8f7cbad4d836aacd9491b",
+      "receipt": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/build-receipt.json",
+      "receiptSha256": "56424b5a2446fee8e3e358923a13927573476ce637dd961909632f3970c33951",
+      "audit": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/static-audit-details.json",
+      "auditSha256": "73435f1906a783bc525c716171dee60a1ea15e068c141294e0608f3e62e65671",
+      "corrections": [
+        {
+          "path": "tests/acceptance-02/evidence/42871f08835abd5d687bbabe408d6e82746641498bd2b5454a285980c6f1dd1f/probe-scan-retrospective.json",
+          "sha256": "e314fb77fdba9687c6720ec4bcb1e9ef13ad890ac5bfb80b9787ca33b372c77e",
+          "scope": "supersedes earlier probe-exclusion passed claim only"
+        }
+      ]
+    },
+    {
+      "sourceFingerprint": "fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136",
+      "version": "0.2.0",
+      "status": "superseded",
+      "staticStatus": "failed",
+      "auditStatus": "failed",
+      "reason": "Superseded/static failed:preflight_samples in product facade; all22 license supplement checks passed for this candidate",
+      "executableSha256": "e4052362a59f770c25f043ab4133b26ceea83edbc3b88c967e8b2bd9ca6de537",
+      "installerSha256": "d8b65de935214ad5a2d4e1a575876bd6f6b47bc7cf224b436d8310d57de85e72",
+      "frontendManifestSha256": "7867c980200338648a9719ff932f361de2145acf560a54da70a103cf1c2548fe",
+      "receipt": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/build-receipt.json",
+      "receiptSha256": "2fbb52489da534ca19b4c9a81c8cba1974e169a42122fe428333f1f728f417ec",
+      "audit": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-initial.json",
+      "auditSha256": "7d5d75d718dfdd8524bf5e2ce047377a8903cf063261bdc5b1d97db3dcf68c7a",
+      "details": "tests/acceptance-02/evidence/fe9062737f577f6008211bef3ec6379e9768aa5bcc6fd7b05c7768f1cd164136/static-audit-details.json",
+      "detailsSha256": "f211f3550487b6115d5c8e0fedd565d4b1319c40863ec10b6c00cc2edb656480"
+    },
+    {
+      "sourceFingerprint": "6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69",
+      "version": "0.2.0",
+      "status": "current",
+      "staticStatus": "passed",
+      "auditStatus": "unverified",
+      "reason": "Fresh actual receipt/app/dist/DMG audit; static subsets pass while full acceptance and distribution trust remain unverified",
+      "executableSha256": "daa7c663752b9e08b59001069978cfc9f807845ef67b8313b7bc5ca9fefc232a",
+      "installerSha256": "e7b0d2063accaced877d939fe6c63ba1cebdcb5ab1976d886df4b37828fc3544",
+      "frontendManifestSha256": "d5025207d4e9918158df1c2a0ec6110ccbb69870447fe45e40f18afef8acf41d",
+      "receipt": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/build-receipt.json",
+      "receiptSha256": "24c15c8336c9f649e5ede3f95f7c0357b443b51b3987a3914d007e2eb6da238e",
+      "audit": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit.json",
+      "auditSha256": "c0f7c0c1e1e3de74641073e77b3aa1e893227dd8fdd30b6d93c5987dcba3c28b",
+      "details": "tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/static-audit-details.json",
+      "detailsSha256": "29bfd8ebb83b7bc08ace114a23f6d120548c61ffd5d8658eb51f8b835fc65e20"
+    }
+  ],
+  "pendingCandidateRuntime": "Current6680fc candidate normal installed runtime/IPC/Finder/Dock/physical IME/fullscreen/save/P95/RSS unverified. Earlier isolated native hidden/timer-limited sequence and earlier visible15 checks are not inherited. No Developer ID/notarization/Gatekeeper claim; external dist vs embedded Tauri resources remains unverified despite root exact DMG/app/copy file integrity passing."
 }
