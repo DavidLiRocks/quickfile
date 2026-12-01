@@ -1,4 +1,5 @@
 import './preflight.css';
+import { invoke } from '@tauri-apps/api/core';
 import { FrameEngine, renderDot, renderDotWithWorker } from './renderers/diagrams/frame-engine';
 import type { DiagramInput } from './renderers/diagrams/contracts';
 import { probeHtml } from './renderers/html/frame-probe';
@@ -58,7 +59,7 @@ const api = {
     const { probePdf } = await import('./renderers/pdf/probe');
     let source: RangeSource;
     if ('__TAURI_INTERNALS__' in window) {
-      const sample = (await nativeClient.samples()).find(s => s.label === name);
+      const sample = (await invoke<Array<{ documentId: string; label: string }>>('preflight_samples')).find(s => s.label === name);
       if (!sample) throw new Error(`SAMPLE_NOT_REGISTERED:${name}`);
       const lease = await nativeClient.beginRead(sample.documentId, 1);
       source = { size: lease.sizeBytes, read: (offset, length, signal) => nativeClient.readRange(lease.readToken, offset, length, signal), close: () => nativeClient.endRead(lease.readToken) };

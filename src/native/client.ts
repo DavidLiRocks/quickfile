@@ -10,7 +10,6 @@ export interface ReadLease {
   readToken: string; documentId: string; generation: number;
   kind: DocumentKind; sizeBytes: number; modifiedMs: number; resourceRootLabel: string;
 }
-export interface Sample { documentId: string; label: string }
 export interface RestoreResult {
   readonly snapshot: SessionSnapshot;
   readonly references: readonly RestoredReference[];
@@ -45,7 +44,6 @@ export function createNativeClient(call: Invoke = invoke) {
     return bytes;
   }
   return {
-  samples: () => command<Sample[]>('preflight_samples'),
   beginRead: (documentId: string, generation: number) => command<ReadLease>('begin_document_read', { documentId, generation }),
   async readRange(readToken: string, offset: number, length: number, signal?: AbortSignal): Promise<ArrayBuffer> {
     return binary('read_document_bytes', { readToken, offset, length }, signal);

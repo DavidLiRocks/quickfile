@@ -60,7 +60,7 @@ try {
   }
   const offline = JSON.parse(await readFile('dist/offline-assets.json','utf8'));
   for (const asset of offline.assets.filter(asset => /\.m?js$/.test(asset.path))) {
-    if (/__FAST_FILE_ACCEPTANCE_PROBE__|FAST_FILE_AC46_|AC46_ACCEPTANCE_BUILD_REQUIRED|acceptance-dot-stall/.test(await readFile(path.join('dist',asset.path),'utf8'))) {
+    if (/__FAST_FILE_ACCEPTANCE_PROBE__|FAST_FILE_AC46_|AC46_ACCEPTANCE_BUILD_REQUIRED|acceptance-dot-stall|native_test_(?:register|request_close|focus|html_escape)|preflight_samples|wdio-webdriver/.test(await readFile(path.join('dist',asset.path),'utf8'))) {
       throw new Error('Acceptance observer/fault injection found in production frontend.');
     }
   }
