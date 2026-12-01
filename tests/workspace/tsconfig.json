@@ -1,0 +1,4 @@
+{
+  "extends": "../../tsconfig.json",
+  "include": ["../../src/ui/reading-workspace.ts", "../../src/ui/document-dialogs.ts", "../../src/app/diagnostic-store.ts", "./**/*.ts"]
+}

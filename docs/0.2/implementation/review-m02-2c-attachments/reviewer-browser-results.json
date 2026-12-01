@@ -1,0 +1,691 @@
+{
+  "config": {
+    "argv": [
+      "/opt/homebrew/Cellar/node/26.13.1_4/bin/node",
+      "/Users/newmac/Documents/code/fast-file/node_modules/.bin/playwright",
+      "test",
+      "--config",
+      "docs/0.2/implementation/review-m02-2c-attachments/reviewer.playwright.config.mjs"
+    ],
+    "configFile": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.playwright.config.mjs",
+    "rootDir": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chromium",
+        "name": "chromium",
+        "testDir": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments",
+        "testIgnore": [],
+        "testMatch": [
+          "reviewer.spec.ts"
+        ],
+        "timeout": 15000
+      },
+      {
+        "outputDir": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "webkit",
+        "name": "webkit",
+        "testDir": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments",
+        "testIgnore": [],
+        "testMatch": [
+          "reviewer.spec.ts"
+        ],
+        "timeout": 15000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "chromium",
+        "testDir": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments",
+        "snapshotDir": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments",
+        "testIgnore": [],
+        "testMatch": "reviewer.spec.ts",
+        "timeout": 15000,
+        "use": {
+          "baseURL": "http://127.0.0.1:1478",
+          "viewport": {
+            "width": 1280,
+            "height": 720
+          },
+          "trace": "retain-on-failure",
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": false,
+          "defaultBrowserType": "chromium"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "chromium"
+      },
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "webkit",
+        "testDir": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments",
+        "snapshotDir": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments",
+        "testIgnore": [],
+        "testMatch": "reviewer.spec.ts",
+        "timeout": 15000,
+        "use": {
+          "baseURL": "http://127.0.0.1:1478",
+          "viewport": {
+            "width": 1280,
+            "height": 720
+          },
+          "trace": "retain-on-failure",
+          "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+          "screen": {
+            "width": 1792,
+            "height": 1120
+          },
+          "deviceScaleFactor": 2,
+          "isMobile": false,
+          "hasTouch": false,
+          "defaultBrowserType": "webkit"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "webkit"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-results.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.65.1",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "reviewer.spec.ts",
+      "file": "reviewer.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "negative: replace one must honor the current source selection rather than the old search hit",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 15000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 362,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 1\u001b[39m\n\n\u001b[2m  # Heading\u001b[22m\n\n\u001b[32m- \u001b[7mhello\u001b[27m HELLO \u001b[7mFOUND\u001b[27m\\n\u001b[39m\n\u001b[31m+ \u001b[7mFOUND\u001b[27m HELLO \u001b[7mhello\u001b[27m\\n\u001b[39m\n\u001b[2m  body\u001b[22m\n\u001b[2m  ↵\u001b[22m",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 1\u001b[39m\n\n\u001b[2m  # Heading\u001b[22m\n\n\u001b[32m- \u001b[7mhello\u001b[27m HELLO \u001b[7mFOUND\u001b[27m\\n\u001b[39m\n\u001b[31m+ \u001b[7mFOUND\u001b[27m HELLO \u001b[7mhello\u001b[27m\\n\u001b[39m\n\u001b[2m  body\u001b[22m\n\u001b[2m  ↵\u001b[22m\n    at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:22:17",
+                    "location": {
+                      "file": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts",
+                      "column": 17,
+                      "line": 22
+                    },
+                    "snippet": " \u001b[90m 20 |\u001b[39m   \u001b[36mconst\u001b[39m after \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mevaluate(() \u001b[33m=>\u001b[39m (window \u001b[36mas\u001b[39m any)\u001b[33m.\u001b[39mworkspaceTest\u001b[33m.\u001b[39mbuffers\u001b[33m.\u001b[39mget(\u001b[32m'md'\u001b[39m)\u001b[33m.\u001b[39mstate\u001b[33m.\u001b[39mdoc\u001b[33m.\u001b[39mtoString())\u001b[33m;\u001b[39m\n \u001b[90m 21 |\u001b[39m   \u001b[36mawait\u001b[39m info\u001b[33m.\u001b[39mattach(\u001b[32m'selection-and-result'\u001b[39m\u001b[33m,\u001b[39m { body\u001b[33m:\u001b[39m \u001b[33mJSON\u001b[39m\u001b[33m.\u001b[39mstringify({ before\u001b[33m,\u001b[39m after })\u001b[33m,\u001b[39m contentType\u001b[33m:\u001b[39m \u001b[32m'application/json'\u001b[39m })\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 22 |\u001b[39m   expect(after)\u001b[33m.\u001b[39mtoBe(before\u001b[33m.\u001b[39mtext\u001b[33m.\u001b[39mslice(\u001b[35m0\u001b[39m\u001b[33m,\u001b[39m before\u001b[33m.\u001b[39mselected\u001b[33m.\u001b[39manchor) \u001b[33m+\u001b[39m \u001b[32m'FOUND'\u001b[39m \u001b[33m+\u001b[39m before\u001b[33m.\u001b[39mtext\u001b[33m.\u001b[39mslice(before\u001b[33m.\u001b[39mselected\u001b[33m.\u001b[39mhead))\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                 \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 23 |\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m 24 |\u001b[39m test(\u001b[32m'negative: direct more-menu command returns keyboard focus to a visible owner'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m ({ page }\u001b[33m,\u001b[39m info) \u001b[33m=>\u001b[39m {\n \u001b[90m 25 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39msetViewportSize({ width\u001b[33m:\u001b[39m \u001b[35m800\u001b[39m\u001b[33m,\u001b[39m height\u001b[33m:\u001b[39m \u001b[35m600\u001b[39m })\u001b[33m;\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts",
+                        "column": 17,
+                        "line": 22
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 1\u001b[39m\n\n\u001b[2m  # Heading\u001b[22m\n\n\u001b[32m- \u001b[7mhello\u001b[27m HELLO \u001b[7mFOUND\u001b[27m\\n\u001b[39m\n\u001b[31m+ \u001b[7mFOUND\u001b[27m HELLO \u001b[7mhello\u001b[27m\\n\u001b[39m\n\u001b[2m  body\u001b[22m\n\u001b[2m  ↵\u001b[22m\n\n  20 |   const after = await page.evaluate(() => (window as any).workspaceTest.buffers.get('md').state.doc.toString());\n  21 |   await info.attach('selection-and-result', { body: JSON.stringify({ before, after }), contentType: 'application/json' });\n> 22 |   expect(after).toBe(before.text.slice(0, before.selected.anchor) + 'FOUND' + before.text.slice(before.selected.head));\n     |                 ^\n  23 | });\n  24 | test('negative: direct more-menu command returns keyboard focus to a visible owner', async ({ page }, info) => {\n  25 |   await page.setViewportSize({ width: 800, height: 600 });\n    at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:22:17"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-01T04:29:26.874Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "selection-and-result",
+                      "contentType": "application/json",
+                      "body": "eyJiZWZvcmUiOnsidGV4dCI6IiMgSGVhZGluZ1xuXG5oZWxsbyBIRUxMTyBoZWxsb1xcblxuYm9keVxuIiwic2VsZWN0ZWQiOnsiYW5jaG9yIjoyMywiaGVhZCI6Mjh9LCJyZXZpc2lvbiI6MH0sImFmdGVyIjoiIyBIZWFkaW5nXG5cbkZPVU5EIEhFTExPIGhlbGxvXFxuXG5ib2R5XG4ifQ=="
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-replace--60464-her-than-the-old-search-hit-chromium/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-replace--60464-her-than-the-old-search-hit-chromium/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts",
+                    "column": 17,
+                    "line": 22
+                  }
+                }
+              ],
+              "status": "unexpected"
+            },
+            {
+              "timeout": 15000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 446,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 1\u001b[39m\n\n\u001b[2m  # Heading\u001b[22m\n\n\u001b[32m- \u001b[7mhello\u001b[27m HELLO \u001b[7mFOUND\u001b[27m\\n\u001b[39m\n\u001b[31m+ \u001b[7mFOUND\u001b[27m HELLO \u001b[7mhello\u001b[27m\\n\u001b[39m\n\u001b[2m  body\u001b[22m\n\u001b[2m  ↵\u001b[22m",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 1\u001b[39m\n\n\u001b[2m  # Heading\u001b[22m\n\n\u001b[32m- \u001b[7mhello\u001b[27m HELLO \u001b[7mFOUND\u001b[27m\\n\u001b[39m\n\u001b[31m+ \u001b[7mFOUND\u001b[27m HELLO \u001b[7mhello\u001b[27m\\n\u001b[39m\n\u001b[2m  body\u001b[22m\n\u001b[2m  ↵\u001b[22m\n    at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:22:17",
+                    "location": {
+                      "file": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts",
+                      "column": 17,
+                      "line": 22
+                    },
+                    "snippet": " \u001b[90m 20 |\u001b[39m   \u001b[36mconst\u001b[39m after \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mevaluate(() \u001b[33m=>\u001b[39m (window \u001b[36mas\u001b[39m any)\u001b[33m.\u001b[39mworkspaceTest\u001b[33m.\u001b[39mbuffers\u001b[33m.\u001b[39mget(\u001b[32m'md'\u001b[39m)\u001b[33m.\u001b[39mstate\u001b[33m.\u001b[39mdoc\u001b[33m.\u001b[39mtoString())\u001b[33m;\u001b[39m\n \u001b[90m 21 |\u001b[39m   \u001b[36mawait\u001b[39m info\u001b[33m.\u001b[39mattach(\u001b[32m'selection-and-result'\u001b[39m\u001b[33m,\u001b[39m { body\u001b[33m:\u001b[39m \u001b[33mJSON\u001b[39m\u001b[33m.\u001b[39mstringify({ before\u001b[33m,\u001b[39m after })\u001b[33m,\u001b[39m contentType\u001b[33m:\u001b[39m \u001b[32m'application/json'\u001b[39m })\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 22 |\u001b[39m   expect(after)\u001b[33m.\u001b[39mtoBe(before\u001b[33m.\u001b[39mtext\u001b[33m.\u001b[39mslice(\u001b[35m0\u001b[39m\u001b[33m,\u001b[39m before\u001b[33m.\u001b[39mselected\u001b[33m.\u001b[39manchor) \u001b[33m+\u001b[39m \u001b[32m'FOUND'\u001b[39m \u001b[33m+\u001b[39m before\u001b[33m.\u001b[39mtext\u001b[33m.\u001b[39mslice(before\u001b[33m.\u001b[39mselected\u001b[33m.\u001b[39mhead))\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                 \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 23 |\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m 24 |\u001b[39m test(\u001b[32m'negative: direct more-menu command returns keyboard focus to a visible owner'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m ({ page }\u001b[33m,\u001b[39m info) \u001b[33m=>\u001b[39m {\n \u001b[90m 25 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39msetViewportSize({ width\u001b[33m:\u001b[39m \u001b[35m800\u001b[39m\u001b[33m,\u001b[39m height\u001b[33m:\u001b[39m \u001b[35m600\u001b[39m })\u001b[33m;\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts",
+                        "column": 17,
+                        "line": 22
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 1\u001b[39m\n\n\u001b[2m  # Heading\u001b[22m\n\n\u001b[32m- \u001b[7mhello\u001b[27m HELLO \u001b[7mFOUND\u001b[27m\\n\u001b[39m\n\u001b[31m+ \u001b[7mFOUND\u001b[27m HELLO \u001b[7mhello\u001b[27m\\n\u001b[39m\n\u001b[2m  body\u001b[22m\n\u001b[2m  ↵\u001b[22m\n\n  20 |   const after = await page.evaluate(() => (window as any).workspaceTest.buffers.get('md').state.doc.toString());\n  21 |   await info.attach('selection-and-result', { body: JSON.stringify({ before, after }), contentType: 'application/json' });\n> 22 |   expect(after).toBe(before.text.slice(0, before.selected.anchor) + 'FOUND' + before.text.slice(before.selected.head));\n     |                 ^\n  23 | });\n  24 | test('negative: direct more-menu command returns keyboard focus to a visible owner', async ({ page }, info) => {\n  25 |   await page.setViewportSize({ width: 800, height: 600 });\n    at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:22:17"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-01T04:29:38.961Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "selection-and-result",
+                      "contentType": "application/json",
+                      "body": "eyJiZWZvcmUiOnsidGV4dCI6IiMgSGVhZGluZ1xuXG5oZWxsbyBIRUxMTyBoZWxsb1xcblxuYm9keVxuIiwic2VsZWN0ZWQiOnsiYW5jaG9yIjoyMywiaGVhZCI6Mjh9LCJyZXZpc2lvbiI6MH0sImFmdGVyIjoiIyBIZWFkaW5nXG5cbkZPVU5EIEhFTExPIGhlbGxvXFxuXG5ib2R5XG4ifQ=="
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-replace--60464-her-than-the-old-search-hit-webkit/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-replace--60464-her-than-the-old-search-hit-webkit/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts",
+                    "column": 17,
+                    "line": 22
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "e2694c0733eb741bb4e8-9fa27d518e7e155fd3a8",
+          "file": "reviewer.spec.ts",
+          "line": 8,
+          "column": 1
+        },
+        {
+          "title": "negative: direct more-menu command returns keyboard focus to a visible owner",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 15000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 5239,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('button', { name: '更多工具', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" getByRole('button', { name: '更多工具', exact: true }) with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: '更多工具', exact: true })\u001b[22m\n\u001b[2m    14 × locator resolved to <button title=\"更多工具\" type=\"button\" aria-label=\"更多工具\" data-label=\"更多工具\" aria-haspopup=\"menu\" aria-expanded=\"false\" class=\"rw-icon-button\" aria-controls=\"reading-workspace-1-more\">…</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('button', { name: '更多工具', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" getByRole('button', { name: '更多工具', exact: true }) with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: '更多工具', exact: true })\u001b[22m\n\u001b[2m    14 × locator resolved to <button title=\"更多工具\" type=\"button\" aria-label=\"更多工具\" data-label=\"更多工具\" aria-haspopup=\"menu\" aria-expanded=\"false\" class=\"rw-icon-button\" aria-controls=\"reading-workspace-1-more\">…</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n\n    at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:32:22",
+                    "location": {
+                      "file": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts",
+                      "column": 22,
+                      "line": 32
+                    },
+                    "snippet": " \u001b[90m 30 |\u001b[39m     hiddenAncestor\u001b[33m:\u001b[39m \u001b[33m!\u001b[39m\u001b[33m!\u001b[39mdocument\u001b[33m.\u001b[39mactiveElement\u001b[33m?.\u001b[39mclosest(\u001b[32m'[hidden]'\u001b[39m) }))\u001b[33m;\u001b[39m\n \u001b[90m 31 |\u001b[39m   \u001b[36mawait\u001b[39m info\u001b[33m.\u001b[39mattach(\u001b[32m'focus-after-command'\u001b[39m\u001b[33m,\u001b[39m { body\u001b[33m:\u001b[39m \u001b[33mJSON\u001b[39m\u001b[33m.\u001b[39mstringify(observed)\u001b[33m,\u001b[39m contentType\u001b[33m:\u001b[39m \u001b[32m'application/json'\u001b[39m })\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 32 |\u001b[39m   \u001b[36mawait\u001b[39m expect(more)\u001b[33m.\u001b[39mtoBeFocused()\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                      \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 33 |\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m 34 |\u001b[39m test(\u001b[32m'negative: Escape cancel releases the center splitter without swallowing the first following mode click'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m ({ page }\u001b[33m,\u001b[39m info) \u001b[33m=>\u001b[39m {\n \u001b[90m 35 |\u001b[39m   \u001b[36mconst\u001b[39m separator \u001b[33m=\u001b[39m page\u001b[33m.\u001b[39mlocator(\u001b[32m'.rw-separator'\u001b[39m)\u001b[33m;\u001b[39m \u001b[36mconst\u001b[39m box \u001b[33m=\u001b[39m (\u001b[36mawait\u001b[39m separator\u001b[33m.\u001b[39mboundingBox())\u001b[33m!\u001b[39m\u001b[33m;\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts",
+                        "column": 22,
+                        "line": 32
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('button', { name: '更多工具', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" getByRole('button', { name: '更多工具', exact: true }) with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: '更多工具', exact: true })\u001b[22m\n\u001b[2m    14 × locator resolved to <button title=\"更多工具\" type=\"button\" aria-label=\"更多工具\" data-label=\"更多工具\" aria-haspopup=\"menu\" aria-expanded=\"false\" class=\"rw-icon-button\" aria-controls=\"reading-workspace-1-more\">…</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n\n\n  30 |     hiddenAncestor: !!document.activeElement?.closest('[hidden]') }));\n  31 |   await info.attach('focus-after-command', { body: JSON.stringify(observed), contentType: 'application/json' });\n> 32 |   await expect(more).toBeFocused();\n     |                      ^\n  33 | });\n  34 | test('negative: Escape cancel releases the center splitter without swallowing the first following mode click', async ({ page }, info) => {\n  35 |   const separator = page.locator('.rw-separator'); const box = (await separator.boundingBox())!;\n    at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:32:22"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-01T04:29:27.535Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "focus-after-command",
+                      "contentType": "application/json",
+                      "body": "eyJhY3RpdmUiOiI8YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLlkIzmraXmu5rliqhcIiBhcmlhLWxhYmVsPVwi5ZCM5q2l5rua5YqoXCIgZGF0YS1sYWJlbD1cIuWQjOatpea7muWKqFwiIGFyaWEtcHJlc3NlZD1cImZhbHNlXCIgcm9sZT1cIm1lbnVpdGVtXCI+PHN2ZyB2aWV3Qm94PVwiMCAwIDI0IDI0XCIgYXJpYS1oaWRkZW49XCJ0cnVlXCI+PHBhdGggZD1cIk00IDhoMTYgbS00LTQgNCA0LTQgNCBNMjAgMTZINCBtNC00LTQgNCA0IDRcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+IiwibWVudUhpZGRlbiI6dHJ1ZSwiaGlkZGVuQW5jZXN0b3IiOnRydWV9"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-direct-m-ddc91-rd-focus-to-a-visible-owner-chromium/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-direct-m-ddc91-rd-focus-to-a-visible-owner-chromium/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts",
+                    "column": 22,
+                    "line": 32
+                  }
+                }
+              ],
+              "status": "unexpected"
+            },
+            {
+              "timeout": 15000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 5384,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('button', { name: '更多工具', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" getByRole('button', { name: '更多工具', exact: true }) with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: '更多工具', exact: true })\u001b[22m\n\u001b[2m    14 × locator resolved to <button title=\"更多工具\" type=\"button\" aria-label=\"更多工具\" data-label=\"更多工具\" aria-haspopup=\"menu\" aria-expanded=\"false\" class=\"rw-icon-button\" aria-controls=\"reading-workspace-1-more\">…</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('button', { name: '更多工具', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" getByRole('button', { name: '更多工具', exact: true }) with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: '更多工具', exact: true })\u001b[22m\n\u001b[2m    14 × locator resolved to <button title=\"更多工具\" type=\"button\" aria-label=\"更多工具\" data-label=\"更多工具\" aria-haspopup=\"menu\" aria-expanded=\"false\" class=\"rw-icon-button\" aria-controls=\"reading-workspace-1-more\">…</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n\n    at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:32:22",
+                    "location": {
+                      "file": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts",
+                      "column": 22,
+                      "line": 32
+                    },
+                    "snippet": " \u001b[90m 30 |\u001b[39m     hiddenAncestor\u001b[33m:\u001b[39m \u001b[33m!\u001b[39m\u001b[33m!\u001b[39mdocument\u001b[33m.\u001b[39mactiveElement\u001b[33m?.\u001b[39mclosest(\u001b[32m'[hidden]'\u001b[39m) }))\u001b[33m;\u001b[39m\n \u001b[90m 31 |\u001b[39m   \u001b[36mawait\u001b[39m info\u001b[33m.\u001b[39mattach(\u001b[32m'focus-after-command'\u001b[39m\u001b[33m,\u001b[39m { body\u001b[33m:\u001b[39m \u001b[33mJSON\u001b[39m\u001b[33m.\u001b[39mstringify(observed)\u001b[33m,\u001b[39m contentType\u001b[33m:\u001b[39m \u001b[32m'application/json'\u001b[39m })\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 32 |\u001b[39m   \u001b[36mawait\u001b[39m expect(more)\u001b[33m.\u001b[39mtoBeFocused()\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                      \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 33 |\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m 34 |\u001b[39m test(\u001b[32m'negative: Escape cancel releases the center splitter without swallowing the first following mode click'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m ({ page }\u001b[33m,\u001b[39m info) \u001b[33m=>\u001b[39m {\n \u001b[90m 35 |\u001b[39m   \u001b[36mconst\u001b[39m separator \u001b[33m=\u001b[39m page\u001b[33m.\u001b[39mlocator(\u001b[32m'.rw-separator'\u001b[39m)\u001b[33m;\u001b[39m \u001b[36mconst\u001b[39m box \u001b[33m=\u001b[39m (\u001b[36mawait\u001b[39m separator\u001b[33m.\u001b[39mboundingBox())\u001b[33m!\u001b[39m\u001b[33m;\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts",
+                        "column": 22,
+                        "line": 32
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('button', { name: '更多工具', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" getByRole('button', { name: '更多工具', exact: true }) with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: '更多工具', exact: true })\u001b[22m\n\u001b[2m    14 × locator resolved to <button title=\"更多工具\" type=\"button\" aria-label=\"更多工具\" data-label=\"更多工具\" aria-haspopup=\"menu\" aria-expanded=\"false\" class=\"rw-icon-button\" aria-controls=\"reading-workspace-1-more\">…</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n\n\n  30 |     hiddenAncestor: !!document.activeElement?.closest('[hidden]') }));\n  31 |   await info.attach('focus-after-command', { body: JSON.stringify(observed), contentType: 'application/json' });\n> 32 |   await expect(more).toBeFocused();\n     |                      ^\n  33 | });\n  34 | test('negative: Escape cancel releases the center splitter without swallowing the first following mode click', async ({ page }, info) => {\n  35 |   const separator = page.locator('.rw-separator'); const box = (await separator.boundingBox())!;\n    at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:32:22"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-01T04:29:39.753Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "focus-after-command",
+                      "contentType": "application/json",
+                      "body": "eyJhY3RpdmUiOiI8Ym9keT48YXNpZGU+PGJ1dHRvbiBpZD1cInNpZGViYXJcIj7kvqfmoI/mlofmoaM8L2J1dHRvbj48L2FzaWRlPjxkaXYgaWQ9XCJyb290XCIgY2xhc3M9XCJydy1ob3N0XCI+PHNlY3Rpb24gY2xhc3M9XCJydy13b3Jrc3BhY2VcIiBhcmlhLWxhYmVsPVwi6ZiF6K+75bel5L2c5Yy6XCI+PGRpdiBjbGFzcz1cInJ3LXRvb2xiYXJcIiByb2xlPVwidG9vbGJhclwiIGFyaWEtbGFiZWw9XCLmlofmoaPmk43kvZxcIj48ZGl2IGNsYXNzPVwicnctbW9kZXNcIiByb2xlPVwiZ3JvdXBcIiBhcmlhLWxhYmVsPVwi6KeG5Zu+5qih5byPXCI+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5rqQ5paH6KeG5Zu+XCIgYXJpYS1sYWJlbD1cIua6kOaWh+inhuWbvlwiIGRhdGEtbGFiZWw9XCLmupDmlofop4blm75cIiBhcmlhLXByZXNzZWQ9XCJmYWxzZVwiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJtOCA1LTYgNyA2IDcgTTE2IDVsNiA3LTYgN1wiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLpooTop4jop4blm75cIiBhcmlhLWxhYmVsPVwi6aKE6KeI6KeG5Zu+XCIgZGF0YS1sYWJlbD1cIumihOiniOinhuWbvlwiIGFyaWEtcHJlc3NlZD1cImZhbHNlXCI+PHN2ZyB2aWV3Qm94PVwiMCAwIDI0IDI0XCIgYXJpYS1oaWRkZW49XCJ0cnVlXCI+PHBhdGggZD1cIk0yIDEyczQtNyAxMC03IDEwIDcgMTAgNy00IDctMTAgN1MyIDEyIDIgMTIgTTE1IDEyYTMgMyAwIDEgMS02IDAgMyAzIDAgMCAxIDYgMFwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLmupDmlofkuI7pooTop4jlr7nnhadcIiBhcmlhLWxhYmVsPVwi5rqQ5paH5LiO6aKE6KeI5a+554WnXCIgZGF0YS1sYWJlbD1cIua6kOaWh+S4jumihOiniOWvueeFp1wiIGFyaWEtcHJlc3NlZD1cInRydWVcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTMgNGgxOHYxNkgzeiBNMTIgNHYxNlwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48L2Rpdj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LXBhZ2UtYnV0dG9uXCIgYXJpYS1sYWJlbD1cIui3s+i9rCBQREYg6aG156CBXCIgaGlkZGVuPVwiXCIgdGl0bGU9XCLot7PovazpobXnoIFcIj7igJQgLyDigJQ8L2J1dHRvbj48ZGl2IGNsYXNzPVwicnctc2Vjb25kYXJ5XCI+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5pKk6ZSAXCIgYXJpYS1sYWJlbD1cIuaSpOmUgFwiIGRhdGEtbGFiZWw9XCLmkqTplIBcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTkgNSAzIDEwbDYgNSBNMyAxMGgxMWE2IDYgMCAwIDEgMCAxMlwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLph43lgZpcIiBhcmlhLWxhYmVsPVwi6YeN5YGaXCIgZGF0YS1sYWJlbD1cIumHjeWBmlwiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJtMTUgNSA2IDUtNiA1IE0yMSAxMEgxMGE2IDYgMCAwIDAgMCAxMlwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLmn6Xmib5cIiBhcmlhLWxhYmVsPVwi5p+l5om+XCIgZGF0YS1sYWJlbD1cIuafpeaJvlwiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJNMTYgMTBhNiA2IDAgMSAxLTEyIDAgNiA2IDAgMCAxIDEyIDAgbS0yIDQgNyA3XCI+PC9wYXRoPjwvc3ZnPjwvYnV0dG9uPjxidXR0b24gdHlwZT1cImJ1dHRvblwiIGNsYXNzPVwicnctaWNvbi1idXR0b25cIiB0aXRsZT1cIua6kOaWh+abv+aNolwiIGFyaWEtbGFiZWw9XCLmupDmlofmm7/mjaJcIiBkYXRhLWxhYmVsPVwi5rqQ5paH5pu/5o2iXCI+PHN2ZyB2aWV3Qm94PVwiMCAwIDI0IDI0XCIgYXJpYS1oaWRkZW49XCJ0cnVlXCI+PHBhdGggZD1cIk00IDVoOCBNOCAydjYgTTMgMTJoMTggTTEzIDE3aDggbS0zLTMgMyAzLTMgMyBNMyAyMWw0LTcgNCA3IE00IDE5aDZcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi6L2v5o2i6KGMXCIgYXJpYS1sYWJlbD1cIui9r+aNouihjFwiIGRhdGEtbGFiZWw9XCLova/mjaLooYxcIiBhcmlhLXByZXNzZWQ9XCJ0cnVlXCI+PHN2ZyB2aWV3Qm94PVwiMCAwIDI0IDI0XCIgYXJpYS1oaWRkZW49XCJ0cnVlXCI+PHBhdGggZD1cIk0zIDVoMTggTTMgMTBoMTNhNCA0IDAgMCAxIDAgOGgtNCBtMy0zLTMgMyAzIDMgTTMgMTVoNVwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLlop7liqDnvKnov5tcIiBhcmlhLWxhYmVsPVwi5aKe5Yqg57yp6L+bXCIgZGF0YS1sYWJlbD1cIuWinuWKoOe8qei/m1wiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJNMTEgNWgxMCBNMTEgMTJoMTAgTTExIDE5aDEwIG0tOC0zIDQtNC00LTRcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5YeP5bCR57yp6L+bXCIgYXJpYS1sYWJlbD1cIuWHj+Wwkee8qei/m1wiIGRhdGEtbGFiZWw9XCLlh4/lsJHnvKnov5tcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTExIDVoMTAgTTExIDEyaDEwIE0xMSAxOWgxMCBtLTQtMy00LTQgNC00XCI+PC9wYXRoPjwvc3ZnPjwvYnV0dG9uPjxidXR0b24gdHlwZT1cImJ1dHRvblwiIGNsYXNzPVwicnctaWNvbi1idXR0b25cIiB0aXRsZT1cIuWKoOeyl1wiIGFyaWEtbGFiZWw9XCLliqDnspdcIiBkYXRhLWxhYmVsPVwi5Yqg57KXXCI+PHN2ZyB2aWV3Qm94PVwiMCAwIDI0IDI0XCIgYXJpYS1oaWRkZW49XCJ0cnVlXCI+PHBhdGggZD1cIk02IDNoN2E1IDUgMCAwIDEgMCA5SDZWMyBNNiAxMmg4YTUgNSAwIDAgMSAwIDlINnYtOVwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLmlpzkvZNcIiBhcmlhLWxhYmVsPVwi5pac5L2TXCIgZGF0YS1sYWJlbD1cIuaWnOS9k1wiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJNMTEgM2g5IE00IDIxaDkgTTE1IDMgOCAyMVwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCJNYXJrZG93biDpk77mjqVcIiBhcmlhLWxhYmVsPVwiTWFya2Rvd24g6ZO+5o6lXCIgZGF0YS1sYWJlbD1cIk1hcmtkb3duIOmTvuaOpVwiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJtMTAgMTQgNC00IE05IDE3bC0yIDJhNCA0IDAgMCAxLTUtNWw1LTVhNCA0IDAgMCAxIDYgMCBNMTUgN2wyLTJhNCA0IDAgMCAxIDUgNWwtNSA1YTQgNCAwIDAgMS02IDBcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5peg5bqP5YiX6KGoXCIgYXJpYS1sYWJlbD1cIuaXoOW6j+WIl+ihqFwiIGRhdGEtbGFiZWw9XCLml6Dluo/liJfooahcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTggNWgxMyBNOCAxMmgxMyBNOCAxOWgxMyBNMyA1aDEgTTMgMTJoMSBNMyAxOWgxXCI+PC9wYXRoPjwvc3ZnPjwvYnV0dG9uPjxidXR0b24gdHlwZT1cImJ1dHRvblwiIGNsYXNzPVwicnctaWNvbi1idXR0b25cIiB0aXRsZT1cIuacieW6j+WIl+ihqFwiIGFyaWEtbGFiZWw9XCLmnInluo/liJfooahcIiBkYXRhLWxhYmVsPVwi5pyJ5bqP5YiX6KGoXCI+PHN2ZyB2aWV3Qm94PVwiMCAwIDI0IDI0XCIgYXJpYS1oaWRkZW49XCJ0cnVlXCI+PHBhdGggZD1cIk05IDVoMTIgTTkgMTJoMTIgTTkgMTloMTIgTTMgM2gxdjUgTTIgMTFoM2wtMyA1aDMgTTIgMTloM3YzSDJcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi6KGM5YaF5Luj56CBXCIgYXJpYS1sYWJlbD1cIuihjOWGheS7o+eggVwiIGRhdGEtbGFiZWw9XCLooYzlhoXku6PnoIFcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwibTggNi02IDYgNiA2IE0xNiA2bDYgNi02IDYgTTE0IDNsLTQgMThcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5Zu05qCP5Luj56CBXCIgYXJpYS1sYWJlbD1cIuWbtOagj+S7o+eggVwiIGRhdGEtbGFiZWw9XCLlm7TmoI/ku6PnoIFcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTMgM2gxOHYxOEgzeiBtNiA1LTQgNCA0IDQgTTE1IDhsNCA0LTQgNFwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLlvJXnlKhcIiBhcmlhLWxhYmVsPVwi5byV55SoXCIgZGF0YS1sYWJlbD1cIuW8leeUqFwiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJNMyA1aDd2N0gzeiBNMTAgMTJjMCA1LTIgNy01IDcgTTE0IDVoN3Y3aC03eiBNMjEgMTJjMCA1LTIgNy01IDdcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PC9kaXY+PGRpdiBjbGFzcz1cInJ3LXRvb2xiYXItZW5kXCI+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5rKh5pyJ5pyq5L+d5a2Y5L+u5pS5XCIgYXJpYS1sYWJlbD1cIuS/neWtmO+8muayoeacieacquS/neWtmOS/ruaUuVwiIGRhdGEtbGFiZWw9XCLkv53lrZhcIiBkaXNhYmxlZD1cIlwiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJNNCAzaDEzbDQgNHYxNEgzVjN6IE03IDN2NmgxMFYzIE03IDIxdi04aDEwdjhcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5paH5qGj5byC5bi477yaMCDpoblcIiBhcmlhLWxhYmVsPVwi5paH5qGj5byC5bi477yaMCDpoblcIiBkYXRhLWxhYmVsPVwi5paH5qGj5byC5bi4XCIgYXJpYS1leHBhbmRlZD1cImZhbHNlXCIgYXJpYS1jb250cm9scz1cInJlYWRpbmctd29ya3NwYWNlLTEtcG9wb3ZlclwiIGhpZGRlbj1cIlwiIGRhdGEtY291bnQ9XCIwXCIgZGF0YS1zZXZlcml0eT1cIlwiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJtMTIgMyAxMCAxOEgyeiBNMTIgOXY1IE0xMiAxN3YxXCI+PC9wYXRoPjwvc3ZnPjwvYnV0dG9uPjxidXR0b24gdHlwZT1cImJ1dHRvblwiIGNsYXNzPVwicnctaWNvbi1idXR0b25cIiB0aXRsZT1cIuabtOWkmuW3peWFt1wiIGFyaWEtbGFiZWw9XCLmm7TlpJrlt6XlhbdcIiBkYXRhLWxhYmVsPVwi5pu05aSa5bel5YW3XCIgYXJpYS1oYXNwb3B1cD1cIm1lbnVcIiBhcmlhLWV4cGFuZGVkPVwiZmFsc2VcIiBhcmlhLWNvbnRyb2xzPVwicmVhZGluZy13b3Jrc3BhY2UtMS1tb3JlXCI+PHN2ZyB2aWV3Qm94PVwiMCAwIDI0IDI0XCIgYXJpYS1oaWRkZW49XCJ0cnVlXCI+PHBhdGggZD1cIk00IDEyaDEgTTExIDEyaDEgTTE4IDEyaDFcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PC9kaXY+PC9kaXY+PGRpdiBjbGFzcz1cInJ3LWJvZHlcIiBkYXRhLW1vZGU9XCJzcGxpdFwiIHN0eWxlPVwiLS1ydy1yYXRpbzogMC41OyAtLXJ3LXNvdXJjZS13aWR0aDogMzE5LjVweDtcIj48ZGl2IGNsYXNzPVwicnctc291cmNlXCIgYXJpYS1sYWJlbD1cIua6kOaWh1wiIGlkPVwicmVhZGluZy13b3Jrc3BhY2UtMS1zb3VyY2VcIj48ZGl2IGNsYXNzPVwiY20tZWRpdG9yIM28MSDNvDIgzbw0IM28NlwiPjxkaXYgY2xhc3M9XCJjbS1hbm5vdW5jZWRcIiBhcmlhLWxpdmU9XCJwb2xpdGVcIj48L2Rpdj48ZGl2IHRhYmluZGV4PVwiLTFcIiBjbGFzcz1cImNtLXNjcm9sbGVyXCI+PGRpdiBjbGFzcz1cImNtLWd1dHRlcnMgY20tZ3V0dGVycy1iZWZvcmVcIiBhcmlhLWhpZGRlbj1cInRydWVcIiBzdHlsZT1cIm1pbi1oZWlnaHQ6IDEzNS45ODQzNzVweDsgcG9zaXRpb246IHN0aWNreTtcIj48ZGl2IGNsYXNzPVwiY20tZ3V0dGVyIGNtLWxpbmVOdW1iZXJzXCI+PGRpdiBjbGFzcz1cImNtLWd1dHRlckVsZW1lbnRcIiBzdHlsZT1cImhlaWdodDogMHB4OyB2aXNpYmlsaXR5OiBoaWRkZW47IHBvaW50ZXItZXZlbnRzOiBub25lO1wiPjk8L2Rpdj48ZGl2IGNsYXNzPVwiY20tZ3V0dGVyRWxlbWVudFwiIHN0eWxlPVwiaGVpZ2h0OiAyMC43OTY4NzVweDsgbWFyZ2luLXRvcDogMTZweDtcIj4xPC9kaXY+PGRpdiBjbGFzcz1cImNtLWd1dHRlckVsZW1lbnRcIiBzdHlsZT1cImhlaWdodDogMjAuNzk2ODc1cHg7XCI+MjwvZGl2PjxkaXYgY2xhc3M9XCJjbS1ndXR0ZXJFbGVtZW50XCIgc3R5bGU9XCJoZWlnaHQ6IDIwLjc5Njg3NXB4O1wiPjM8L2Rpdj48ZGl2IGNsYXNzPVwiY20tZ3V0dGVyRWxlbWVudFwiIHN0eWxlPVwiaGVpZ2h0OiAyMC43OTY4NzVweDtcIj40PC9kaXY+PGRpdiBjbGFzcz1cImNtLWd1dHRlckVsZW1lbnRcIiBzdHlsZT1cImhlaWdodDogMjAuNzk2ODc1cHg7XCI+NTwvZGl2PjwvZGl2PjwvZGl2PjxkaXYgc3BlbGxjaGVjaz1cImZhbHNlXCIgYXV0b2NvcnJlY3Q9XCJvZmZcIiBhdXRvY2FwaXRhbGl6ZT1cIm9mZlwiIHdyaXRpbmdzdWdnZXN0aW9ucz1cImZhbHNlXCIgdHJhbnNsYXRlPVwibm9cIiBjb250ZW50ZWRpdGFibGU9XCJ0cnVlXCIgY2xhc3M9XCJjbS1jb250ZW50IGNtLWxpbmVXcmFwcGluZ1wiIHJvbGU9XCJ0ZXh0Ym94XCIgYXJpYS1tdWx0aWxpbmU9XCJ0cnVlXCIgc3R5bGU9XCJ0YWItc2l6ZTogNDtcIj48ZGl2IGNsYXNzPVwiY20tbGluZVwiPiMgSGVhZGluZzwvZGl2PjxkaXYgY2xhc3M9XCJjbS1saW5lXCI+PGJyPjwvZGl2PjxkaXYgY2xhc3M9XCJjbS1saW5lXCI+aGVsbG8gSEVMTE8gaGVsbG9cXG48L2Rpdj48ZGl2IGNsYXNzPVwiY20tbGluZVwiPmJvZHk8L2Rpdj48ZGl2IGNsYXNzPVwiY20tbGluZVwiPjxicj48L2Rpdj48L2Rpdj48ZGl2IGNsYXNzPVwiY20tbGF5ZXIgY20tbGF5ZXItYWJvdmUgY20tY3Vyc29yTGF5ZXJcIiBhcmlhLWhpZGRlbj1cInRydWVcIiBzdHlsZT1cInotaW5kZXg6IDE1MDsgYW5pbWF0aW9uLWR1cmF0aW9uOiAxMjAwbXM7XCI+PGRpdiBjbGFzcz1cImNtLWN1cnNvciBjbS1jdXJzb3ItcHJpbWFyeVwiIHN0eWxlPVwibGVmdDogNDNweDsgdG9wOiAxOC44OTA2MjVweDsgaGVpZ2h0OiAxNXB4O1wiPjwvZGl2PjwvZGl2PjxkaXYgY2xhc3M9XCJjbS1sYXllciBjbS1zZWxlY3Rpb25MYXllclwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiIHN0eWxlPVwiei1pbmRleDogLTI7XCI+PC9kaXY+PC9kaXY+PC9kaXY+PC9kaXY+PGRpdiBjbGFzcz1cInJ3LXNlcGFyYXRvclwiIGFyaWEtY29udHJvbHM9XCJyZWFkaW5nLXdvcmtzcGFjZS0xLXNvdXJjZSByZWFkaW5nLXdvcmtzcGFjZS0xLXByZXZpZXdcIiB0YWJpbmRleD1cIjBcIiByb2xlPVwic2VwYXJhdG9yXCIgYXJpYS1vcmllbnRhdGlvbj1cInZlcnRpY2FsXCIgYXJpYS1sYWJlbD1cIuiwg+aVtOa6kOaWh+S4jumihOiniOWuveW6plwiIGFyaWEtdmFsdWVtaW49XCI0MVwiIGFyaWEtdmFsdWVtYXg9XCI1OVwiIGFyaWEtdmFsdWVub3c9XCI1MFwiIGFyaWEtdmFsdWV0ZXh0PVwi5rqQ5paHIDUwJVwiPjwvZGl2PjxkaXYgY2xhc3M9XCJydy1wcmV2aWV3XCIgYXJpYS1sYWJlbD1cIuaWh+aho+mihOiniFwiIGlkPVwicmVhZGluZy13b3Jrc3BhY2UtMS1wcmV2aWV3XCI+PGRpdiBjbGFzcz1cInJ3LXByZXZpZXctcm9vdFwiPjxpZnJhbWUgdGl0bGU9XCJJc29sYXRlZCBhdXRob3IgcHJldmlld1wiIHNhbmRib3g9XCJhbGxvdy1zY3JpcHRzXCIgc3JjZG9jPVwiJmx0OyFkb2N0eXBlIGh0bWwmZ3Q7Jmx0O2JvZHkgc3R5bGU9JnF1b3Q7bWFyZ2luOjA7aGVpZ2h0OjIwMDBweDtiYWNrZ3JvdW5kOiNmYWZhZmEmcXVvdDsmZ3Q7Jmx0O2gxJmd0O1ByZXZpZXcmbHQ7L2gxJmd0OyZsdDtwJmd0O0F1dGhvciBjb250ZW50Jmx0Oy9wJmd0OyZsdDsvYm9keSZndDtcIiBzdHlsZT1cImRpc3BsYXk6IGJsb2NrOyBib3JkZXI6IDBweDsgd2lkdGg6IDEwMCU7IGhlaWdodDogMTAwJTtcIj48L2lmcmFtZT48L2Rpdj48ZGl2IGNsYXNzPVwicnctcHJldmlldy1zdGF0dXNcIiByb2xlPVwic3RhdHVzXCIgaGlkZGVuPVwiXCI+PC9kaXY+PC9kaXY+PGRpdiBjbGFzcz1cInJ3LWVtcHR5XCIgaGlkZGVuPVwiXCI+PGgyPuS7juS4gOS7veaWh+aho+W8gOWnizwvaDI+PHA+5omT5byA5pys5Zyw5paH5Lu277yM5oiW5bCG5paH5Lu25ouW5Yiw56qX5Y+j5Lit44CCPC9wPjxkaXY+PC9kaXY+PC9kaXY+PC9kaXY+PGRpdiBjbGFzcz1cInJ3LXBvcG92ZXIgcnctc2VhcmNoXCIgaGlkZGVuPVwiXCIgcm9sZT1cImRpYWxvZ1wiIGFyaWEtbGFiZWw9XCLmupDmlofmn6Xmib7kuI7mm7/mjaJcIj48c3Ryb25nPua6kOaWh+afpeaJvjwvc3Ryb25nPjxkaXYgY2xhc3M9XCJydy1zZWFyY2gtcm93XCI+PGlucHV0IHR5cGU9XCJzZWFyY2hcIiBtYXhsZW5ndGg9XCIyNTZcIiB0aXRsZT1cIuacgOWkmiAyNTYg5Liq5a2X56ymXCIgcGxhY2Vob2xkZXI9XCLmn6Xmib7mupDmlodcIiBhcmlhLWxhYmVsPVwi5p+l5om+5rqQ5paHXCI+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgYXJpYS1sYWJlbD1cIuWMuuWIhuWkp+Wwj+WGmVwiIHRpdGxlPVwi5Yy65YiG5aSn5bCP5YaZXCIgYXJpYS1wcmVzc2VkPVwiZmFsc2VcIj5BYTwvYnV0dG9uPjxidXR0b24gdHlwZT1cImJ1dHRvblwiPuS4iuS4gOWkhDwvYnV0dG9uPjxidXR0b24gdHlwZT1cImJ1dHRvblwiPuS4i+S4gOWkhDwvYnV0dG9uPjwvZGl2PjxvdXRwdXQgYXJpYS1saXZlPVwicG9saXRlXCI+PC9vdXRwdXQ+PGRpdiBjbGFzcz1cInJ3LXNlYXJjaC1yb3dcIj48aW5wdXQgdHlwZT1cInRleHRcIiBwbGFjZWhvbGRlcj1cIuabv+aNouS4ulwiIGFyaWEtbGFiZWw9XCLmm7/mjaLkuLpcIj48YnV0dG9uIHR5cGU9XCJidXR0b25cIj7mm7/mjaI8L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIj7lhajpg6jmm7/mjaI8L2J1dHRvbj48L2Rpdj48YnV0dG9uIHR5cGU9XCJidXR0b25cIj7lhbPpl63mn6Xmib48L2J1dHRvbj48L2Rpdj48ZGl2IGNsYXNzPVwicnctZmVlZGJhY2tcIiByb2xlPVwic3RhdHVzXCIgYXJpYS1saXZlPVwicG9saXRlXCIgaGlkZGVuPVwiXCI+PC9kaXY+PGRpdiBjbGFzcz1cInJ3LXBvcG92ZXJcIiBoaWRkZW49XCJcIiBpZD1cInJlYWRpbmctd29ya3NwYWNlLTEtcG9wb3ZlclwiIHRhYmluZGV4PVwiLTFcIj48L2Rpdj48ZGl2IGNsYXNzPVwicnctcG9wb3ZlciBydy1tb3JlLW1lbnVcIiByb2xlPVwibWVudVwiIGFyaWEtbGFiZWw9XCLmm7TlpJrmlofmoaPlt6XlhbdcIiBpZD1cInJlYWRpbmctd29ya3NwYWNlLTEtbW9yZVwiIHN0eWxlPVwibGVmdDogNjEycHg7IHRvcDogMzkuNXB4O1wiIGhpZGRlbj1cIlwiPjxidXR0b24gdHlwZT1cImJ1dHRvblwiIGNsYXNzPVwicnctaWNvbi1idXR0b25cIiB0aXRsZT1cIuagh+mimOe6p+WIq1wiIGFyaWEtbGFiZWw9XCLmoIfpopjnuqfliKtcIiBkYXRhLWxhYmVsPVwi5qCH6aKY57qn5YirXCIgcm9sZT1cIm1lbnVpdGVtXCI+PHN2ZyB2aWV3Qm94PVwiMCAwIDI0IDI0XCIgYXJpYS1oaWRkZW49XCJ0cnVlXCI+PHBhdGggZD1cIk01IDR2MTYgTTE3IDR2MTYgTTUgMTJoMTJcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5Lu75Yqh5YiX6KGoXCIgYXJpYS1sYWJlbD1cIuS7u+WKoeWIl+ihqFwiIGRhdGEtbGFiZWw9XCLku7vliqHliJfooahcIiByb2xlPVwibWVudWl0ZW1cIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTkgNWgxMiBNOSAxMmgxMiBNOSAxOWgxMiBtLTctOSAyIDIgNC01IE0yIDNoNHY0SDJ6IE0yIDE3aDR2NEgyelwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLlkIzmraXmu5rliqhcIiBhcmlhLWxhYmVsPVwi5ZCM5q2l5rua5YqoXCIgZGF0YS1sYWJlbD1cIuWQjOatpea7muWKqFwiIGFyaWEtcHJlc3NlZD1cImZhbHNlXCIgcm9sZT1cIm1lbnVpdGVtXCI+PHN2ZyB2aWV3Qm94PVwiMCAwIDI0IDI0XCIgYXJpYS1oaWRkZW49XCJ0cnVlXCI+PHBhdGggZD1cIk00IDhoMTYgbS00LTQgNCA0LTQgNCBNMjAgMTZINCBtNC00LTQgNCA0IDRcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PC9kaXY+PC9zZWN0aW9uPjwvZGl2PlxuPHNjcmlwdCB0eXBlPVwibW9kdWxlXCIgc3JjPVwiL3Rlc3RzL3dvcmtzcGFjZS9maXh0dXJlLnRzXCI+PC9zY3JpcHQ+XG48L2JvZHk+IiwibWVudUhpZGRlbiI6dHJ1ZSwiaGlkZGVuQW5jZXN0b3IiOmZhbHNlfQ=="
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-direct-m-ddc91-rd-focus-to-a-visible-owner-webkit/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-direct-m-ddc91-rd-focus-to-a-visible-owner-webkit/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts",
+                    "column": 22,
+                    "line": 32
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "e2694c0733eb741bb4e8-0ed87dac6a5f6feed15e",
+          "file": "reviewer.spec.ts",
+          "line": 24,
+          "column": 1
+        },
+        {
+          "title": "negative: Escape cancel releases the center splitter without swallowing the first following mode click",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 15000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 336,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-01T04:29:33.095Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "first-click-after-cancel",
+                      "contentType": "application/json",
+                      "body": "eyJiZWZvcmUiOnsia2luZCI6Im1hcmtkb3duIiwic291cmNlTGluZSI6MCwic291cmNlTGluZVJhdGlvIjowLCJzb3VyY2VYIjowLCJwcmV2aWV3Ijp7ImlkIjpudWxsLCJyYXRpbyI6MCwiZmFsbGJhY2tSYXRpbyI6MH0sInByZXZpZXdYIjowLCJkcml2ZXIiOiJzb3VyY2UiLCJzeW5jRW5hYmxlZCI6dHJ1ZSwid3JhcCI6dHJ1ZSwic3BsaXRSYXRpbyI6MC41LCJjb2RlUHJldmlld0Zvcm1hdHRpbmciOmZhbHNlLCJtb2RlIjoic3BsaXQifSwiYWZ0ZXIiOnsia2luZCI6Im1hcmtkb3duIiwic291cmNlTGluZSI6MCwic291cmNlTGluZVJhdGlvIjowLCJzb3VyY2VYIjowLCJwcmV2aWV3Ijp7ImlkIjpudWxsLCJyYXRpbyI6MCwiZmFsbGJhY2tSYXRpbyI6MH0sInByZXZpZXdYIjowLCJkcml2ZXIiOiJzb3VyY2UiLCJzeW5jRW5hYmxlZCI6dHJ1ZSwid3JhcCI6dHJ1ZSwic3BsaXRSYXRpbyI6MC41LCJjb2RlUHJldmlld0Zvcm1hdHRpbmciOmZhbHNlLCJtb2RlIjoic291cmNlIn19"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 15000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 387,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"s\u001b[7mource\u001b[27m\"\u001b[39m\nReceived: \u001b[31m\"s\u001b[7mplit\u001b[27m\"\u001b[39m",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"s\u001b[7mource\u001b[27m\"\u001b[39m\nReceived: \u001b[31m\"s\u001b[7mplit\u001b[27m\"\u001b[39m\n    at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:42:58",
+                    "location": {
+                      "file": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts",
+                      "column": 58,
+                      "line": 42
+                    },
+                    "snippet": " \u001b[90m 40 |\u001b[39m   \u001b[36mconst\u001b[39m after \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mevaluate(() \u001b[33m=>\u001b[39m (window \u001b[36mas\u001b[39m any)\u001b[33m.\u001b[39mworkspaceTest\u001b[33m.\u001b[39mworkspace\u001b[33m.\u001b[39mcaptureView())\u001b[33m;\u001b[39m\n \u001b[90m 41 |\u001b[39m   \u001b[36mawait\u001b[39m info\u001b[33m.\u001b[39mattach(\u001b[32m'first-click-after-cancel'\u001b[39m\u001b[33m,\u001b[39m { body\u001b[33m:\u001b[39m \u001b[33mJSON\u001b[39m\u001b[33m.\u001b[39mstringify({ before\u001b[33m,\u001b[39m after })\u001b[33m,\u001b[39m contentType\u001b[33m:\u001b[39m \u001b[32m'application/json'\u001b[39m })\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 42 |\u001b[39m   expect(before\u001b[33m.\u001b[39msplitRatio)\u001b[33m.\u001b[39mtoBe(\u001b[35m.5\u001b[39m)\u001b[33m;\u001b[39m expect(after\u001b[33m.\u001b[39mmode)\u001b[33m.\u001b[39mtoBe(\u001b[32m'source'\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                                                          \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 43 |\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m 44 |\u001b[39m test(\u001b[32m'negative: an arriving diagnostic preserves focus inside an already-open diagnostic panel'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m ({ page }\u001b[33m,\u001b[39m info) \u001b[33m=>\u001b[39m {\n \u001b[90m 45 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mevaluate(() \u001b[33m=>\u001b[39m {"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts",
+                        "column": 58,
+                        "line": 42
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"s\u001b[7mource\u001b[27m\"\u001b[39m\nReceived: \u001b[31m\"s\u001b[7mplit\u001b[27m\"\u001b[39m\n\n  40 |   const after = await page.evaluate(() => (window as any).workspaceTest.workspace.captureView());\n  41 |   await info.attach('first-click-after-cancel', { body: JSON.stringify({ before, after }), contentType: 'application/json' });\n> 42 |   expect(before.splitRatio).toBe(.5); expect(after.mode).toBe('source');\n     |                                                          ^\n  43 | });\n  44 | test('negative: an arriving diagnostic preserves focus inside an already-open diagnostic panel', async ({ page }, info) => {\n  45 |   await page.evaluate(() => {\n    at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:42:58"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-01T04:29:45.519Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "first-click-after-cancel",
+                      "contentType": "application/json",
+                      "body": "eyJiZWZvcmUiOnsia2luZCI6Im1hcmtkb3duIiwic291cmNlTGluZSI6MCwic291cmNlTGluZVJhdGlvIjowLCJzb3VyY2VYIjowLCJwcmV2aWV3Ijp7ImlkIjpudWxsLCJyYXRpbyI6MCwiZmFsbGJhY2tSYXRpbyI6MH0sInByZXZpZXdYIjowLCJkcml2ZXIiOiJzb3VyY2UiLCJzeW5jRW5hYmxlZCI6dHJ1ZSwid3JhcCI6dHJ1ZSwic3BsaXRSYXRpbyI6MC41LCJjb2RlUHJldmlld0Zvcm1hdHRpbmciOmZhbHNlLCJtb2RlIjoic3BsaXQifSwiYWZ0ZXIiOnsia2luZCI6Im1hcmtkb3duIiwic291cmNlTGluZSI6MCwic291cmNlTGluZVJhdGlvIjowLCJzb3VyY2VYIjowLCJwcmV2aWV3Ijp7ImlkIjpudWxsLCJyYXRpbyI6MCwiZmFsbGJhY2tSYXRpbyI6MH0sInByZXZpZXdYIjowLCJkcml2ZXIiOiJzb3VyY2UiLCJzeW5jRW5hYmxlZCI6dHJ1ZSwid3JhcCI6dHJ1ZSwic3BsaXRSYXRpbyI6MC41LCJjb2RlUHJldmlld0Zvcm1hdHRpbmciOmZhbHNlLCJtb2RlIjoic3BsaXQifX0="
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-Escape-c-955cc--first-following-mode-click-webkit/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-Escape-c-955cc--first-following-mode-click-webkit/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts",
+                    "column": 58,
+                    "line": 42
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "e2694c0733eb741bb4e8-e5c076c065b866a389a0",
+          "file": "reviewer.spec.ts",
+          "line": 34,
+          "column": 1
+        },
+        {
+          "title": "negative: an arriving diagnostic preserves focus inside an already-open diagnostic panel",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 15000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 5204,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('button', { name: '重试保存', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" getByRole('button', { name: '重试保存', exact: true }) with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: '重试保存', exact: true })\u001b[22m\n\u001b[2m    14 × locator resolved to <button type=\"button\">重试保存</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('button', { name: '重试保存', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" getByRole('button', { name: '重试保存', exact: true }) with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: '重试保存', exact: true })\u001b[22m\n\u001b[2m    14 × locator resolved to <button type=\"button\">重试保存</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n\n    at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:54:73",
+                    "location": {
+                      "file": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts",
+                      "column": 73,
+                      "line": 54
+                    },
+                    "snippet": " \u001b[90m 52 |\u001b[39m   \u001b[36mconst\u001b[39m active \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mevaluate(() \u001b[33m=>\u001b[39m document\u001b[33m.\u001b[39mactiveElement\u001b[33m?.\u001b[39mouterHTML)\u001b[33m;\u001b[39m\n \u001b[90m 53 |\u001b[39m   \u001b[36mawait\u001b[39m info\u001b[33m.\u001b[39mattach(\u001b[32m'focus-after-diagnostic'\u001b[39m\u001b[33m,\u001b[39m { body\u001b[33m:\u001b[39m \u001b[33mJSON\u001b[39m\u001b[33m.\u001b[39mstringify({ active })\u001b[33m,\u001b[39m contentType\u001b[33m:\u001b[39m \u001b[32m'application/json'\u001b[39m })\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 54 |\u001b[39m   \u001b[36mawait\u001b[39m expect(page\u001b[33m.\u001b[39mgetByRole(\u001b[32m'button'\u001b[39m\u001b[33m,\u001b[39m { name\u001b[33m:\u001b[39m \u001b[32m'重试保存'\u001b[39m\u001b[33m,\u001b[39m exact\u001b[33m:\u001b[39m \u001b[36mtrue\u001b[39m }))\u001b[33m.\u001b[39mtoBeFocused()\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                                                                         \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 55 |\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m 56 |\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts",
+                        "column": 73,
+                        "line": 54
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('button', { name: '重试保存', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" getByRole('button', { name: '重试保存', exact: true }) with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: '重试保存', exact: true })\u001b[22m\n\u001b[2m    14 × locator resolved to <button type=\"button\">重试保存</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n\n\n  52 |   const active = await page.evaluate(() => document.activeElement?.outerHTML);\n  53 |   await info.attach('focus-after-diagnostic', { body: JSON.stringify({ active }), contentType: 'application/json' });\n> 54 |   await expect(page.getByRole('button', { name: '重试保存', exact: true })).toBeFocused();\n     |                                                                         ^\n  55 | });\n  56 |\n    at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:54:73"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-01T04:29:33.525Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "focus-after-diagnostic",
+                      "contentType": "application/json",
+                      "body": "eyJhY3RpdmUiOiI8Ym9keT48YXNpZGU+PGJ1dHRvbiBpZD1cInNpZGViYXJcIj7kvqfmoI/mlofmoaM8L2J1dHRvbj48L2FzaWRlPjxkaXYgaWQ9XCJyb290XCIgY2xhc3M9XCJydy1ob3N0XCI+PHNlY3Rpb24gY2xhc3M9XCJydy13b3Jrc3BhY2VcIiBhcmlhLWxhYmVsPVwi6ZiF6K+75bel5L2c5Yy6XCI+PGRpdiBjbGFzcz1cInJ3LXRvb2xiYXJcIiByb2xlPVwidG9vbGJhclwiIGFyaWEtbGFiZWw9XCLmlofmoaPmk43kvZxcIj48ZGl2IGNsYXNzPVwicnctbW9kZXNcIiByb2xlPVwiZ3JvdXBcIiBhcmlhLWxhYmVsPVwi6KeG5Zu+5qih5byPXCI+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5rqQ5paH6KeG5Zu+XCIgYXJpYS1sYWJlbD1cIua6kOaWh+inhuWbvlwiIGRhdGEtbGFiZWw9XCLmupDmlofop4blm75cIiBhcmlhLXByZXNzZWQ9XCJmYWxzZVwiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJtOCA1LTYgNyA2IDcgTTE2IDVsNiA3LTYgN1wiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLpooTop4jop4blm75cIiBhcmlhLWxhYmVsPVwi6aKE6KeI6KeG5Zu+XCIgZGF0YS1sYWJlbD1cIumihOiniOinhuWbvlwiIGFyaWEtcHJlc3NlZD1cImZhbHNlXCI+PHN2ZyB2aWV3Qm94PVwiMCAwIDI0IDI0XCIgYXJpYS1oaWRkZW49XCJ0cnVlXCI+PHBhdGggZD1cIk0yIDEyczQtNyAxMC03IDEwIDcgMTAgNy00IDctMTAgN1MyIDEyIDIgMTIgTTE1IDEyYTMgMyAwIDEgMS02IDAgMyAzIDAgMCAxIDYgMFwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLmupDmlofkuI7pooTop4jlr7nnhadcIiBhcmlhLWxhYmVsPVwi5rqQ5paH5LiO6aKE6KeI5a+554WnXCIgZGF0YS1sYWJlbD1cIua6kOaWh+S4jumihOiniOWvueeFp1wiIGFyaWEtcHJlc3NlZD1cInRydWVcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTMgNGgxOHYxNkgzeiBNMTIgNHYxNlwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48L2Rpdj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LXBhZ2UtYnV0dG9uXCIgYXJpYS1sYWJlbD1cIui3s+i9rCBQREYg6aG156CBXCIgaGlkZGVuPVwiXCIgdGl0bGU9XCLot7PovazpobXnoIFcIj7igJQgLyDigJQ8L2J1dHRvbj48ZGl2IGNsYXNzPVwicnctc2Vjb25kYXJ5XCI+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5pKk6ZSAXCIgYXJpYS1sYWJlbD1cIuaSpOmUgFwiIGRhdGEtbGFiZWw9XCLmkqTplIBcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTkgNSAzIDEwbDYgNSBNMyAxMGgxMWE2IDYgMCAwIDEgMCAxMlwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLph43lgZpcIiBhcmlhLWxhYmVsPVwi6YeN5YGaXCIgZGF0YS1sYWJlbD1cIumHjeWBmlwiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJtMTUgNSA2IDUtNiA1IE0yMSAxMEgxMGE2IDYgMCAwIDAgMCAxMlwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLmn6Xmib5cIiBhcmlhLWxhYmVsPVwi5p+l5om+XCIgZGF0YS1sYWJlbD1cIuafpeaJvlwiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJNMTYgMTBhNiA2IDAgMSAxLTEyIDAgNiA2IDAgMCAxIDEyIDAgbS0yIDQgNyA3XCI+PC9wYXRoPjwvc3ZnPjwvYnV0dG9uPjxidXR0b24gdHlwZT1cImJ1dHRvblwiIGNsYXNzPVwicnctaWNvbi1idXR0b25cIiB0aXRsZT1cIua6kOaWh+abv+aNolwiIGFyaWEtbGFiZWw9XCLmupDmlofmm7/mjaJcIiBkYXRhLWxhYmVsPVwi5rqQ5paH5pu/5o2iXCI+PHN2ZyB2aWV3Qm94PVwiMCAwIDI0IDI0XCIgYXJpYS1oaWRkZW49XCJ0cnVlXCI+PHBhdGggZD1cIk00IDVoOCBNOCAydjYgTTMgMTJoMTggTTEzIDE3aDggbS0zLTMgMyAzLTMgMyBNMyAyMWw0LTcgNCA3IE00IDE5aDZcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi6L2v5o2i6KGMXCIgYXJpYS1sYWJlbD1cIui9r+aNouihjFwiIGRhdGEtbGFiZWw9XCLova/mjaLooYxcIiBhcmlhLXByZXNzZWQ9XCJ0cnVlXCI+PHN2ZyB2aWV3Qm94PVwiMCAwIDI0IDI0XCIgYXJpYS1oaWRkZW49XCJ0cnVlXCI+PHBhdGggZD1cIk0zIDVoMTggTTMgMTBoMTNhNCA0IDAgMCAxIDAgOGgtNCBtMy0zLTMgMyAzIDMgTTMgMTVoNVwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLlop7liqDnvKnov5tcIiBhcmlhLWxhYmVsPVwi5aKe5Yqg57yp6L+bXCIgZGF0YS1sYWJlbD1cIuWinuWKoOe8qei/m1wiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJNMTEgNWgxMCBNMTEgMTJoMTAgTTExIDE5aDEwIG0tOC0zIDQtNC00LTRcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5YeP5bCR57yp6L+bXCIgYXJpYS1sYWJlbD1cIuWHj+Wwkee8qei/m1wiIGRhdGEtbGFiZWw9XCLlh4/lsJHnvKnov5tcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTExIDVoMTAgTTExIDEyaDEwIE0xMSAxOWgxMCBtLTQtMy00LTQgNC00XCI+PC9wYXRoPjwvc3ZnPjwvYnV0dG9uPjxidXR0b24gdHlwZT1cImJ1dHRvblwiIGNsYXNzPVwicnctaWNvbi1idXR0b25cIiB0aXRsZT1cIuWKoOeyl1wiIGFyaWEtbGFiZWw9XCLliqDnspdcIiBkYXRhLWxhYmVsPVwi5Yqg57KXXCI+PHN2ZyB2aWV3Qm94PVwiMCAwIDI0IDI0XCIgYXJpYS1oaWRkZW49XCJ0cnVlXCI+PHBhdGggZD1cIk02IDNoN2E1IDUgMCAwIDEgMCA5SDZWMyBNNiAxMmg4YTUgNSAwIDAgMSAwIDlINnYtOVwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLmlpzkvZNcIiBhcmlhLWxhYmVsPVwi5pac5L2TXCIgZGF0YS1sYWJlbD1cIuaWnOS9k1wiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJNMTEgM2g5IE00IDIxaDkgTTE1IDMgOCAyMVwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCJNYXJrZG93biDpk77mjqVcIiBhcmlhLWxhYmVsPVwiTWFya2Rvd24g6ZO+5o6lXCIgZGF0YS1sYWJlbD1cIk1hcmtkb3duIOmTvuaOpVwiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJtMTAgMTQgNC00IE05IDE3bC0yIDJhNCA0IDAgMCAxLTUtNWw1LTVhNCA0IDAgMCAxIDYgMCBNMTUgN2wyLTJhNCA0IDAgMCAxIDUgNWwtNSA1YTQgNCAwIDAgMS02IDBcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5peg5bqP5YiX6KGoXCIgYXJpYS1sYWJlbD1cIuaXoOW6j+WIl+ihqFwiIGRhdGEtbGFiZWw9XCLml6Dluo/liJfooahcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTggNWgxMyBNOCAxMmgxMyBNOCAxOWgxMyBNMyA1aDEgTTMgMTJoMSBNMyAxOWgxXCI+PC9wYXRoPjwvc3ZnPjwvYnV0dG9uPjxidXR0b24gdHlwZT1cImJ1dHRvblwiIGNsYXNzPVwicnctaWNvbi1idXR0b25cIiB0aXRsZT1cIuacieW6j+WIl+ihqFwiIGFyaWEtbGFiZWw9XCLmnInluo/liJfooahcIiBkYXRhLWxhYmVsPVwi5pyJ5bqP5YiX6KGoXCI+PHN2ZyB2aWV3Qm94PVwiMCAwIDI0IDI0XCIgYXJpYS1oaWRkZW49XCJ0cnVlXCI+PHBhdGggZD1cIk05IDVoMTIgTTkgMTJoMTIgTTkgMTloMTIgTTMgM2gxdjUgTTIgMTFoM2wtMyA1aDMgTTIgMTloM3YzSDJcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi6KGM5YaF5Luj56CBXCIgYXJpYS1sYWJlbD1cIuihjOWGheS7o+eggVwiIGRhdGEtbGFiZWw9XCLooYzlhoXku6PnoIFcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwibTggNi02IDYgNiA2IE0xNiA2bDYgNi02IDYgTTE0IDNsLTQgMThcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5Zu05qCP5Luj56CBXCIgYXJpYS1sYWJlbD1cIuWbtOagj+S7o+eggVwiIGRhdGEtbGFiZWw9XCLlm7TmoI/ku6PnoIFcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTMgM2gxOHYxOEgzeiBtNiA1LTQgNCA0IDQgTTE1IDhsNCA0LTQgNFwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLlvJXnlKhcIiBhcmlhLWxhYmVsPVwi5byV55SoXCIgZGF0YS1sYWJlbD1cIuW8leeUqFwiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJNMyA1aDd2N0gzeiBNMTAgMTJjMCA1LTIgNy01IDcgTTE0IDVoN3Y3aC03eiBNMjEgMTJjMCA1LTIgNy01IDdcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5qCH6aKY57qn5YirXCIgYXJpYS1sYWJlbD1cIuagh+mimOe6p+WIq1wiIGRhdGEtbGFiZWw9XCLmoIfpopjnuqfliKtcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTUgNHYxNiBNMTcgNHYxNiBNNSAxMmgxMlwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLku7vliqHliJfooahcIiBhcmlhLWxhYmVsPVwi5Lu75Yqh5YiX6KGoXCIgZGF0YS1sYWJlbD1cIuS7u+WKoeWIl+ihqFwiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJNOSA1aDEyIE05IDEyaDEyIE05IDE5aDEyIG0tNy05IDIgMiA0LTUgTTIgM2g0djRIMnogTTIgMTdoNHY0SDJ6XCI+PC9wYXRoPjwvc3ZnPjwvYnV0dG9uPjxidXR0b24gdHlwZT1cImJ1dHRvblwiIGNsYXNzPVwicnctaWNvbi1idXR0b25cIiB0aXRsZT1cIuWQjOatpea7muWKqFwiIGFyaWEtbGFiZWw9XCLlkIzmraXmu5rliqhcIiBkYXRhLWxhYmVsPVwi5ZCM5q2l5rua5YqoXCIgYXJpYS1wcmVzc2VkPVwidHJ1ZVwiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJNNCA4aDE2IG0tNC00IDQgNC00IDQgTTIwIDE2SDQgbTQtNC00IDQgNCA0XCI+PC9wYXRoPjwvc3ZnPjwvYnV0dG9uPjwvZGl2PjxkaXYgY2xhc3M9XCJydy10b29sYmFyLWVuZFwiPjxidXR0b24gdHlwZT1cImJ1dHRvblwiIGNsYXNzPVwicnctaWNvbi1idXR0b25cIiB0aXRsZT1cIuayoeacieacquS/neWtmOS/ruaUuVwiIGFyaWEtbGFiZWw9XCLkv53lrZjvvJrmsqHmnInmnKrkv53lrZjkv67mlLlcIiBkYXRhLWxhYmVsPVwi5L+d5a2YXCIgZGlzYWJsZWQ9XCJcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTQgM2gxM2w0IDR2MTRIM1YzeiBNNyAzdjZoMTBWMyBNNyAyMXYtOGgxMHY4XCI+PC9wYXRoPjwvc3ZnPjwvYnV0dG9uPjxidXR0b24gdHlwZT1cImJ1dHRvblwiIGNsYXNzPVwicnctaWNvbi1idXR0b25cIiB0aXRsZT1cIuaWh+aho+W8guW4uO+8mjIg6aG5XCIgYXJpYS1sYWJlbD1cIuaWh+aho+W8guW4uO+8mjIg6aG5XCIgZGF0YS1sYWJlbD1cIuaWh+aho+W8guW4uFwiIGFyaWEtZXhwYW5kZWQ9XCJ0cnVlXCIgYXJpYS1jb250cm9scz1cInJlYWRpbmctd29ya3NwYWNlLTEtcG9wb3ZlclwiIGRhdGEtY291bnQ9XCIyXCIgZGF0YS1zZXZlcml0eT1cImVycm9yXCI+PHN2ZyB2aWV3Qm94PVwiMCAwIDI0IDI0XCIgYXJpYS1oaWRkZW49XCJ0cnVlXCI+PHBhdGggZD1cIm0xMiAzIDEwIDE4SDJ6IE0xMiA5djUgTTEyIDE3djFcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5pu05aSa5bel5YW3XCIgYXJpYS1sYWJlbD1cIuabtOWkmuW3peWFt1wiIGRhdGEtbGFiZWw9XCLmm7TlpJrlt6XlhbdcIiBhcmlhLWhhc3BvcHVwPVwibWVudVwiIGFyaWEtZXhwYW5kZWQ9XCJmYWxzZVwiIGFyaWEtY29udHJvbHM9XCJyZWFkaW5nLXdvcmtzcGFjZS0xLW1vcmVcIiBoaWRkZW49XCJcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTQgMTJoMSBNMTEgMTJoMSBNMTggMTJoMVwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48L2Rpdj48L2Rpdj48ZGl2IGNsYXNzPVwicnctYm9keVwiIGRhdGEtbW9kZT1cInNwbGl0XCIgc3R5bGU9XCItLXJ3LXJhdGlvOiAwLjU7IC0tcnctc291cmNlLXdpZHRoOiA1NTkuNXB4O1wiPjxkaXYgY2xhc3M9XCJydy1zb3VyY2VcIiBhcmlhLWxhYmVsPVwi5rqQ5paHXCIgaWQ9XCJyZWFkaW5nLXdvcmtzcGFjZS0xLXNvdXJjZVwiPjxkaXYgY2xhc3M9XCJjbS1lZGl0b3IgzbwxIM28MiDNvDQgzbw2XCI+PGRpdiBjbGFzcz1cImNtLWFubm91bmNlZFwiIGFyaWEtbGl2ZT1cInBvbGl0ZVwiPjwvZGl2PjxkaXYgdGFiaW5kZXg9XCItMVwiIGNsYXNzPVwiY20tc2Nyb2xsZXJcIj48ZGl2IGNsYXNzPVwiY20tZ3V0dGVycyBjbS1ndXR0ZXJzLWJlZm9yZVwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiIHN0eWxlPVwibWluLWhlaWdodDogMTM1Ljk4NHB4OyBwb3NpdGlvbjogc3RpY2t5O1wiPjxkaXYgY2xhc3M9XCJjbS1ndXR0ZXIgY20tbGluZU51bWJlcnNcIj48ZGl2IGNsYXNzPVwiY20tZ3V0dGVyRWxlbWVudFwiIHN0eWxlPVwiaGVpZ2h0OiAwcHg7IHZpc2liaWxpdHk6IGhpZGRlbjsgcG9pbnRlci1ldmVudHM6IG5vbmU7XCI+OTwvZGl2PjxkaXYgY2xhc3M9XCJjbS1ndXR0ZXJFbGVtZW50XCIgc3R5bGU9XCJoZWlnaHQ6IDIwLjc5NjlweDsgbWFyZ2luLXRvcDogMTZweDtcIj4xPC9kaXY+PGRpdiBjbGFzcz1cImNtLWd1dHRlckVsZW1lbnRcIiBzdHlsZT1cImhlaWdodDogMjAuNzk2OXB4O1wiPjI8L2Rpdj48ZGl2IGNsYXNzPVwiY20tZ3V0dGVyRWxlbWVudFwiIHN0eWxlPVwiaGVpZ2h0OiAyMC43OTY5cHg7XCI+MzwvZGl2PjxkaXYgY2xhc3M9XCJjbS1ndXR0ZXJFbGVtZW50XCIgc3R5bGU9XCJoZWlnaHQ6IDIwLjc5NjlweDtcIj40PC9kaXY+PGRpdiBjbGFzcz1cImNtLWd1dHRlckVsZW1lbnRcIiBzdHlsZT1cImhlaWdodDogMjAuNzk2OXB4O1wiPjU8L2Rpdj48L2Rpdj48L2Rpdj48ZGl2IHNwZWxsY2hlY2s9XCJmYWxzZVwiIGF1dG9jb3JyZWN0PVwib2ZmXCIgYXV0b2NhcGl0YWxpemU9XCJvZmZcIiB3cml0aW5nc3VnZ2VzdGlvbnM9XCJmYWxzZVwiIHRyYW5zbGF0ZT1cIm5vXCIgY29udGVudGVkaXRhYmxlPVwidHJ1ZVwiIGNsYXNzPVwiY20tY29udGVudCBjbS1saW5lV3JhcHBpbmdcIiByb2xlPVwidGV4dGJveFwiIGFyaWEtbXVsdGlsaW5lPVwidHJ1ZVwiIHN0eWxlPVwidGFiLXNpemU6IDQ7XCI+PGRpdiBjbGFzcz1cImNtLWxpbmVcIj4jIEhlYWRpbmc8L2Rpdj48ZGl2IGNsYXNzPVwiY20tbGluZVwiPjxicj48L2Rpdj48ZGl2IGNsYXNzPVwiY20tbGluZVwiPmhlbGxvIEhFTExPIGhlbGxvXFxuPC9kaXY+PGRpdiBjbGFzcz1cImNtLWxpbmVcIj5ib2R5PC9kaXY+PGRpdiBjbGFzcz1cImNtLWxpbmVcIj48YnI+PC9kaXY+PC9kaXY+PGRpdiBjbGFzcz1cImNtLWxheWVyIGNtLWxheWVyLWFib3ZlIGNtLWN1cnNvckxheWVyXCIgYXJpYS1oaWRkZW49XCJ0cnVlXCIgc3R5bGU9XCJ6LWluZGV4OiAxNTA7IGFuaW1hdGlvbi1kdXJhdGlvbjogMTIwMG1zO1wiPjxkaXYgY2xhc3M9XCJjbS1jdXJzb3IgY20tY3Vyc29yLXByaW1hcnlcIiBzdHlsZT1cImxlZnQ6IDQzcHg7IHRvcDogMThweDsgaGVpZ2h0OiAxNXB4O1wiPjwvZGl2PjwvZGl2PjxkaXYgY2xhc3M9XCJjbS1sYXllciBjbS1zZWxlY3Rpb25MYXllclwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiIHN0eWxlPVwiei1pbmRleDogLTI7XCI+PC9kaXY+PC9kaXY+PC9kaXY+PC9kaXY+PGRpdiBjbGFzcz1cInJ3LXNlcGFyYXRvclwiIGFyaWEtY29udHJvbHM9XCJyZWFkaW5nLXdvcmtzcGFjZS0xLXNvdXJjZSByZWFkaW5nLXdvcmtzcGFjZS0xLXByZXZpZXdcIiB0YWJpbmRleD1cIjBcIiByb2xlPVwic2VwYXJhdG9yXCIgYXJpYS1vcmllbnRhdGlvbj1cInZlcnRpY2FsXCIgYXJpYS1sYWJlbD1cIuiwg+aVtOa6kOaWh+S4jumihOiniOWuveW6plwiIGFyaWEtdmFsdWVtaW49XCIyM1wiIGFyaWEtdmFsdWVtYXg9XCI3N1wiIGFyaWEtdmFsdWVub3c9XCI1MFwiIGFyaWEtdmFsdWV0ZXh0PVwi5rqQ5paHIDUwJVwiPjwvZGl2PjxkaXYgY2xhc3M9XCJydy1wcmV2aWV3XCIgYXJpYS1sYWJlbD1cIuaWh+aho+mihOiniFwiIGlkPVwicmVhZGluZy13b3Jrc3BhY2UtMS1wcmV2aWV3XCI+PGRpdiBjbGFzcz1cInJ3LXByZXZpZXctcm9vdFwiPjxpZnJhbWUgdGl0bGU9XCJJc29sYXRlZCBhdXRob3IgcHJldmlld1wiIHNhbmRib3g9XCJhbGxvdy1zY3JpcHRzXCIgc3JjZG9jPVwiJmx0OyFkb2N0eXBlIGh0bWwmZ3Q7Jmx0O2JvZHkgc3R5bGU9JnF1b3Q7bWFyZ2luOjA7aGVpZ2h0OjIwMDBweDtiYWNrZ3JvdW5kOiNmYWZhZmEmcXVvdDsmZ3Q7Jmx0O2gxJmd0O1ByZXZpZXcmbHQ7L2gxJmd0OyZsdDtwJmd0O0F1dGhvciBjb250ZW50Jmx0Oy9wJmd0OyZsdDsvYm9keSZndDtcIiBzdHlsZT1cImRpc3BsYXk6IGJsb2NrOyBib3JkZXI6IDBweDsgd2lkdGg6IDEwMCU7IGhlaWdodDogMTAwJTtcIj48L2lmcmFtZT48L2Rpdj48ZGl2IGNsYXNzPVwicnctcHJldmlldy1zdGF0dXNcIiByb2xlPVwic3RhdHVzXCIgaGlkZGVuPVwiXCI+PC9kaXY+PC9kaXY+PGRpdiBjbGFzcz1cInJ3LWVtcHR5XCIgaGlkZGVuPVwiXCI+PGgyPuS7juS4gOS7veaWh+aho+W8gOWnizwvaDI+PHA+5omT5byA5pys5Zyw5paH5Lu277yM5oiW5bCG5paH5Lu25ouW5Yiw56qX5Y+j5Lit44CCPC9wPjxkaXY+PC9kaXY+PC9kaXY+PC9kaXY+PGRpdiBjbGFzcz1cInJ3LXBvcG92ZXIgcnctc2VhcmNoXCIgaGlkZGVuPVwiXCIgcm9sZT1cImRpYWxvZ1wiIGFyaWEtbGFiZWw9XCLmupDmlofmn6Xmib7kuI7mm7/mjaJcIj48c3Ryb25nPua6kOaWh+afpeaJvjwvc3Ryb25nPjxkaXYgY2xhc3M9XCJydy1zZWFyY2gtcm93XCI+PGlucHV0IHR5cGU9XCJzZWFyY2hcIiBtYXhsZW5ndGg9XCIyNTZcIiB0aXRsZT1cIuacgOWkmiAyNTYg5Liq5a2X56ymXCIgcGxhY2Vob2xkZXI9XCLmn6Xmib7mupDmlodcIiBhcmlhLWxhYmVsPVwi5p+l5om+5rqQ5paHXCI+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgYXJpYS1sYWJlbD1cIuWMuuWIhuWkp+Wwj+WGmVwiIHRpdGxlPVwi5Yy65YiG5aSn5bCP5YaZXCIgYXJpYS1wcmVzc2VkPVwiZmFsc2VcIj5BYTwvYnV0dG9uPjxidXR0b24gdHlwZT1cImJ1dHRvblwiPuS4iuS4gOWkhDwvYnV0dG9uPjxidXR0b24gdHlwZT1cImJ1dHRvblwiPuS4i+S4gOWkhDwvYnV0dG9uPjwvZGl2PjxvdXRwdXQgYXJpYS1saXZlPVwicG9saXRlXCI+PC9vdXRwdXQ+PGRpdiBjbGFzcz1cInJ3LXNlYXJjaC1yb3dcIj48aW5wdXQgdHlwZT1cInRleHRcIiBwbGFjZWhvbGRlcj1cIuabv+aNouS4ulwiIGFyaWEtbGFiZWw9XCLmm7/mjaLkuLpcIj48YnV0dG9uIHR5cGU9XCJidXR0b25cIj7mm7/mjaI8L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIj7lhajpg6jmm7/mjaI8L2J1dHRvbj48L2Rpdj48YnV0dG9uIHR5cGU9XCJidXR0b25cIj7lhbPpl63mn6Xmib48L2J1dHRvbj48L2Rpdj48ZGl2IGNsYXNzPVwicnctZmVlZGJhY2tcIiByb2xlPVwic3RhdHVzXCIgYXJpYS1saXZlPVwicG9saXRlXCIgaGlkZGVuPVwiXCI+PC9kaXY+PGRpdiBjbGFzcz1cInJ3LXBvcG92ZXJcIiBpZD1cInJlYWRpbmctd29ya3NwYWNlLTEtcG9wb3ZlclwiIHRhYmluZGV4PVwiLTFcIiByb2xlPVwiZGlhbG9nXCIgYXJpYS1sYWJlbD1cIuaWh+aho+W8guW4uFwiIHN0eWxlPVwibGVmdDogODU2cHg7IHRvcDogMzkuNXB4O1wiPjxzdHJvbmc+5paH5qGj5byC5bi4PC9zdHJvbmc+PHVsIGNsYXNzPVwicnctZGlhZ25vc3RpY3NcIj48bGkgZGF0YS1zZXZlcml0eT1cImVycm9yXCI+PHA+ZmFpbGVkIHNhdmU8L3A+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCI+6YeN6K+V5L+d5a2YPC9idXR0b24+PC9saT48bGkgZGF0YS1zZXZlcml0eT1cImVycm9yXCI+PHA+ZmFpbGVkIHJlYWQ8L3A+PC9saT48L3VsPjwvZGl2PjxkaXYgY2xhc3M9XCJydy1wb3BvdmVyIHJ3LW1vcmUtbWVudVwiIHJvbGU9XCJtZW51XCIgYXJpYS1sYWJlbD1cIuabtOWkmuaWh+aho+W3peWFt1wiIGhpZGRlbj1cIlwiIGlkPVwicmVhZGluZy13b3Jrc3BhY2UtMS1tb3JlXCI+PC9kaXY+PC9zZWN0aW9uPjwvZGl2PlxuPHNjcmlwdCB0eXBlPVwibW9kdWxlXCIgc3JjPVwiL3Rlc3RzL3dvcmtzcGFjZS9maXh0dXJlLnRzXCI+PC9zY3JpcHQ+XG48L2JvZHk+In0="
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-an-arriv-b0cbb-ready-open-diagnostic-panel-chromium/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-an-arriv-b0cbb-ready-open-diagnostic-panel-chromium/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts",
+                    "column": 73,
+                    "line": 54
+                  }
+                }
+              ],
+              "status": "unexpected"
+            },
+            {
+              "timeout": 15000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 5391,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('button', { name: '重试保存', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" getByRole('button', { name: '重试保存', exact: true }) with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: '重试保存', exact: true })\u001b[22m\n\u001b[2m    14 × locator resolved to <button type=\"button\">重试保存</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('button', { name: '重试保存', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" getByRole('button', { name: '重试保存', exact: true }) with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: '重试保存', exact: true })\u001b[22m\n\u001b[2m    14 × locator resolved to <button type=\"button\">重试保存</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n\n    at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:54:73",
+                    "location": {
+                      "file": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts",
+                      "column": 73,
+                      "line": 54
+                    },
+                    "snippet": " \u001b[90m 52 |\u001b[39m   \u001b[36mconst\u001b[39m active \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mevaluate(() \u001b[33m=>\u001b[39m document\u001b[33m.\u001b[39mactiveElement\u001b[33m?.\u001b[39mouterHTML)\u001b[33m;\u001b[39m\n \u001b[90m 53 |\u001b[39m   \u001b[36mawait\u001b[39m info\u001b[33m.\u001b[39mattach(\u001b[32m'focus-after-diagnostic'\u001b[39m\u001b[33m,\u001b[39m { body\u001b[33m:\u001b[39m \u001b[33mJSON\u001b[39m\u001b[33m.\u001b[39mstringify({ active })\u001b[33m,\u001b[39m contentType\u001b[33m:\u001b[39m \u001b[32m'application/json'\u001b[39m })\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 54 |\u001b[39m   \u001b[36mawait\u001b[39m expect(page\u001b[33m.\u001b[39mgetByRole(\u001b[32m'button'\u001b[39m\u001b[33m,\u001b[39m { name\u001b[33m:\u001b[39m \u001b[32m'重试保存'\u001b[39m\u001b[33m,\u001b[39m exact\u001b[33m:\u001b[39m \u001b[36mtrue\u001b[39m }))\u001b[33m.\u001b[39mtoBeFocused()\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                                                                         \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 55 |\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m 56 |\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts",
+                        "column": 73,
+                        "line": 54
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('button', { name: '重试保存', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" getByRole('button', { name: '重试保存', exact: true }) with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: '重试保存', exact: true })\u001b[22m\n\u001b[2m    14 × locator resolved to <button type=\"button\">重试保存</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n\n\n  52 |   const active = await page.evaluate(() => document.activeElement?.outerHTML);\n  53 |   await info.attach('focus-after-diagnostic', { body: JSON.stringify({ active }), contentType: 'application/json' });\n> 54 |   await expect(page.getByRole('button', { name: '重试保存', exact: true })).toBeFocused();\n     |                                                                         ^\n  55 | });\n  56 |\n    at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:54:73"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-01T04:29:46.255Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "focus-after-diagnostic",
+                      "contentType": "application/json",
+                      "body": "eyJhY3RpdmUiOiI8Ym9keT48YXNpZGU+PGJ1dHRvbiBpZD1cInNpZGViYXJcIj7kvqfmoI/mlofmoaM8L2J1dHRvbj48L2FzaWRlPjxkaXYgaWQ9XCJyb290XCIgY2xhc3M9XCJydy1ob3N0XCI+PHNlY3Rpb24gY2xhc3M9XCJydy13b3Jrc3BhY2VcIiBhcmlhLWxhYmVsPVwi6ZiF6K+75bel5L2c5Yy6XCI+PGRpdiBjbGFzcz1cInJ3LXRvb2xiYXJcIiByb2xlPVwidG9vbGJhclwiIGFyaWEtbGFiZWw9XCLmlofmoaPmk43kvZxcIj48ZGl2IGNsYXNzPVwicnctbW9kZXNcIiByb2xlPVwiZ3JvdXBcIiBhcmlhLWxhYmVsPVwi6KeG5Zu+5qih5byPXCI+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5rqQ5paH6KeG5Zu+XCIgYXJpYS1sYWJlbD1cIua6kOaWh+inhuWbvlwiIGRhdGEtbGFiZWw9XCLmupDmlofop4blm75cIiBhcmlhLXByZXNzZWQ9XCJmYWxzZVwiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJtOCA1LTYgNyA2IDcgTTE2IDVsNiA3LTYgN1wiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLpooTop4jop4blm75cIiBhcmlhLWxhYmVsPVwi6aKE6KeI6KeG5Zu+XCIgZGF0YS1sYWJlbD1cIumihOiniOinhuWbvlwiIGFyaWEtcHJlc3NlZD1cImZhbHNlXCI+PHN2ZyB2aWV3Qm94PVwiMCAwIDI0IDI0XCIgYXJpYS1oaWRkZW49XCJ0cnVlXCI+PHBhdGggZD1cIk0yIDEyczQtNyAxMC03IDEwIDcgMTAgNy00IDctMTAgN1MyIDEyIDIgMTIgTTE1IDEyYTMgMyAwIDEgMS02IDAgMyAzIDAgMCAxIDYgMFwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLmupDmlofkuI7pooTop4jlr7nnhadcIiBhcmlhLWxhYmVsPVwi5rqQ5paH5LiO6aKE6KeI5a+554WnXCIgZGF0YS1sYWJlbD1cIua6kOaWh+S4jumihOiniOWvueeFp1wiIGFyaWEtcHJlc3NlZD1cInRydWVcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTMgNGgxOHYxNkgzeiBNMTIgNHYxNlwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48L2Rpdj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LXBhZ2UtYnV0dG9uXCIgYXJpYS1sYWJlbD1cIui3s+i9rCBQREYg6aG156CBXCIgaGlkZGVuPVwiXCIgdGl0bGU9XCLot7PovazpobXnoIFcIj7igJQgLyDigJQ8L2J1dHRvbj48ZGl2IGNsYXNzPVwicnctc2Vjb25kYXJ5XCI+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5pKk6ZSAXCIgYXJpYS1sYWJlbD1cIuaSpOmUgFwiIGRhdGEtbGFiZWw9XCLmkqTplIBcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTkgNSAzIDEwbDYgNSBNMyAxMGgxMWE2IDYgMCAwIDEgMCAxMlwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLph43lgZpcIiBhcmlhLWxhYmVsPVwi6YeN5YGaXCIgZGF0YS1sYWJlbD1cIumHjeWBmlwiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJtMTUgNSA2IDUtNiA1IE0yMSAxMEgxMGE2IDYgMCAwIDAgMCAxMlwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLmn6Xmib5cIiBhcmlhLWxhYmVsPVwi5p+l5om+XCIgZGF0YS1sYWJlbD1cIuafpeaJvlwiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJNMTYgMTBhNiA2IDAgMSAxLTEyIDAgNiA2IDAgMCAxIDEyIDAgbS0yIDQgNyA3XCI+PC9wYXRoPjwvc3ZnPjwvYnV0dG9uPjxidXR0b24gdHlwZT1cImJ1dHRvblwiIGNsYXNzPVwicnctaWNvbi1idXR0b25cIiB0aXRsZT1cIua6kOaWh+abv+aNolwiIGFyaWEtbGFiZWw9XCLmupDmlofmm7/mjaJcIiBkYXRhLWxhYmVsPVwi5rqQ5paH5pu/5o2iXCI+PHN2ZyB2aWV3Qm94PVwiMCAwIDI0IDI0XCIgYXJpYS1oaWRkZW49XCJ0cnVlXCI+PHBhdGggZD1cIk00IDVoOCBNOCAydjYgTTMgMTJoMTggTTEzIDE3aDggbS0zLTMgMyAzLTMgMyBNMyAyMWw0LTcgNCA3IE00IDE5aDZcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi6L2v5o2i6KGMXCIgYXJpYS1sYWJlbD1cIui9r+aNouihjFwiIGRhdGEtbGFiZWw9XCLova/mjaLooYxcIiBhcmlhLXByZXNzZWQ9XCJ0cnVlXCI+PHN2ZyB2aWV3Qm94PVwiMCAwIDI0IDI0XCIgYXJpYS1oaWRkZW49XCJ0cnVlXCI+PHBhdGggZD1cIk0zIDVoMTggTTMgMTBoMTNhNCA0IDAgMCAxIDAgOGgtNCBtMy0zLTMgMyAzIDMgTTMgMTVoNVwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLlop7liqDnvKnov5tcIiBhcmlhLWxhYmVsPVwi5aKe5Yqg57yp6L+bXCIgZGF0YS1sYWJlbD1cIuWinuWKoOe8qei/m1wiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJNMTEgNWgxMCBNMTEgMTJoMTAgTTExIDE5aDEwIG0tOC0zIDQtNC00LTRcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5YeP5bCR57yp6L+bXCIgYXJpYS1sYWJlbD1cIuWHj+Wwkee8qei/m1wiIGRhdGEtbGFiZWw9XCLlh4/lsJHnvKnov5tcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTExIDVoMTAgTTExIDEyaDEwIE0xMSAxOWgxMCBtLTQtMy00LTQgNC00XCI+PC9wYXRoPjwvc3ZnPjwvYnV0dG9uPjxidXR0b24gdHlwZT1cImJ1dHRvblwiIGNsYXNzPVwicnctaWNvbi1idXR0b25cIiB0aXRsZT1cIuWKoOeyl1wiIGFyaWEtbGFiZWw9XCLliqDnspdcIiBkYXRhLWxhYmVsPVwi5Yqg57KXXCI+PHN2ZyB2aWV3Qm94PVwiMCAwIDI0IDI0XCIgYXJpYS1oaWRkZW49XCJ0cnVlXCI+PHBhdGggZD1cIk02IDNoN2E1IDUgMCAwIDEgMCA5SDZWMyBNNiAxMmg4YTUgNSAwIDAgMSAwIDlINnYtOVwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLmlpzkvZNcIiBhcmlhLWxhYmVsPVwi5pac5L2TXCIgZGF0YS1sYWJlbD1cIuaWnOS9k1wiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJNMTEgM2g5IE00IDIxaDkgTTE1IDMgOCAyMVwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCJNYXJrZG93biDpk77mjqVcIiBhcmlhLWxhYmVsPVwiTWFya2Rvd24g6ZO+5o6lXCIgZGF0YS1sYWJlbD1cIk1hcmtkb3duIOmTvuaOpVwiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJtMTAgMTQgNC00IE05IDE3bC0yIDJhNCA0IDAgMCAxLTUtNWw1LTVhNCA0IDAgMCAxIDYgMCBNMTUgN2wyLTJhNCA0IDAgMCAxIDUgNWwtNSA1YTQgNCAwIDAgMS02IDBcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5peg5bqP5YiX6KGoXCIgYXJpYS1sYWJlbD1cIuaXoOW6j+WIl+ihqFwiIGRhdGEtbGFiZWw9XCLml6Dluo/liJfooahcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTggNWgxMyBNOCAxMmgxMyBNOCAxOWgxMyBNMyA1aDEgTTMgMTJoMSBNMyAxOWgxXCI+PC9wYXRoPjwvc3ZnPjwvYnV0dG9uPjxidXR0b24gdHlwZT1cImJ1dHRvblwiIGNsYXNzPVwicnctaWNvbi1idXR0b25cIiB0aXRsZT1cIuacieW6j+WIl+ihqFwiIGFyaWEtbGFiZWw9XCLmnInluo/liJfooahcIiBkYXRhLWxhYmVsPVwi5pyJ5bqP5YiX6KGoXCI+PHN2ZyB2aWV3Qm94PVwiMCAwIDI0IDI0XCIgYXJpYS1oaWRkZW49XCJ0cnVlXCI+PHBhdGggZD1cIk05IDVoMTIgTTkgMTJoMTIgTTkgMTloMTIgTTMgM2gxdjUgTTIgMTFoM2wtMyA1aDMgTTIgMTloM3YzSDJcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi6KGM5YaF5Luj56CBXCIgYXJpYS1sYWJlbD1cIuihjOWGheS7o+eggVwiIGRhdGEtbGFiZWw9XCLooYzlhoXku6PnoIFcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwibTggNi02IDYgNiA2IE0xNiA2bDYgNi02IDYgTTE0IDNsLTQgMThcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5Zu05qCP5Luj56CBXCIgYXJpYS1sYWJlbD1cIuWbtOagj+S7o+eggVwiIGRhdGEtbGFiZWw9XCLlm7TmoI/ku6PnoIFcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTMgM2gxOHYxOEgzeiBtNiA1LTQgNCA0IDQgTTE1IDhsNCA0LTQgNFwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLlvJXnlKhcIiBhcmlhLWxhYmVsPVwi5byV55SoXCIgZGF0YS1sYWJlbD1cIuW8leeUqFwiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJNMyA1aDd2N0gzeiBNMTAgMTJjMCA1LTIgNy01IDcgTTE0IDVoN3Y3aC03eiBNMjEgMTJjMCA1LTIgNy01IDdcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5qCH6aKY57qn5YirXCIgYXJpYS1sYWJlbD1cIuagh+mimOe6p+WIq1wiIGRhdGEtbGFiZWw9XCLmoIfpopjnuqfliKtcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTUgNHYxNiBNMTcgNHYxNiBNNSAxMmgxMlwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzcz1cInJ3LWljb24tYnV0dG9uXCIgdGl0bGU9XCLku7vliqHliJfooahcIiBhcmlhLWxhYmVsPVwi5Lu75Yqh5YiX6KGoXCIgZGF0YS1sYWJlbD1cIuS7u+WKoeWIl+ihqFwiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJNOSA1aDEyIE05IDEyaDEyIE05IDE5aDEyIG0tNy05IDIgMiA0LTUgTTIgM2g0djRIMnogTTIgMTdoNHY0SDJ6XCI+PC9wYXRoPjwvc3ZnPjwvYnV0dG9uPjxidXR0b24gdHlwZT1cImJ1dHRvblwiIGNsYXNzPVwicnctaWNvbi1idXR0b25cIiB0aXRsZT1cIuWQjOatpea7muWKqFwiIGFyaWEtbGFiZWw9XCLlkIzmraXmu5rliqhcIiBkYXRhLWxhYmVsPVwi5ZCM5q2l5rua5YqoXCIgYXJpYS1wcmVzc2VkPVwidHJ1ZVwiPjxzdmcgdmlld0JveD1cIjAgMCAyNCAyNFwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPjxwYXRoIGQ9XCJNNCA4aDE2IG0tNC00IDQgNC00IDQgTTIwIDE2SDQgbTQtNC00IDQgNCA0XCI+PC9wYXRoPjwvc3ZnPjwvYnV0dG9uPjwvZGl2PjxkaXYgY2xhc3M9XCJydy10b29sYmFyLWVuZFwiPjxidXR0b24gdHlwZT1cImJ1dHRvblwiIGNsYXNzPVwicnctaWNvbi1idXR0b25cIiB0aXRsZT1cIuayoeacieacquS/neWtmOS/ruaUuVwiIGFyaWEtbGFiZWw9XCLkv53lrZjvvJrmsqHmnInmnKrkv53lrZjkv67mlLlcIiBkYXRhLWxhYmVsPVwi5L+d5a2YXCIgZGlzYWJsZWQ9XCJcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTQgM2gxM2w0IDR2MTRIM1YzeiBNNyAzdjZoMTBWMyBNNyAyMXYtOGgxMHY4XCI+PC9wYXRoPjwvc3ZnPjwvYnV0dG9uPjxidXR0b24gdHlwZT1cImJ1dHRvblwiIGNsYXNzPVwicnctaWNvbi1idXR0b25cIiB0aXRsZT1cIuaWh+aho+W8guW4uO+8mjIg6aG5XCIgYXJpYS1sYWJlbD1cIuaWh+aho+W8guW4uO+8mjIg6aG5XCIgZGF0YS1sYWJlbD1cIuaWh+aho+W8guW4uFwiIGFyaWEtZXhwYW5kZWQ9XCJ0cnVlXCIgYXJpYS1jb250cm9scz1cInJlYWRpbmctd29ya3NwYWNlLTEtcG9wb3ZlclwiIGRhdGEtY291bnQ9XCIyXCIgZGF0YS1zZXZlcml0eT1cImVycm9yXCI+PHN2ZyB2aWV3Qm94PVwiMCAwIDI0IDI0XCIgYXJpYS1oaWRkZW49XCJ0cnVlXCI+PHBhdGggZD1cIm0xMiAzIDEwIDE4SDJ6IE0xMiA5djUgTTEyIDE3djFcIj48L3BhdGg+PC9zdmc+PC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3M9XCJydy1pY29uLWJ1dHRvblwiIHRpdGxlPVwi5pu05aSa5bel5YW3XCIgYXJpYS1sYWJlbD1cIuabtOWkmuW3peWFt1wiIGRhdGEtbGFiZWw9XCLmm7TlpJrlt6XlhbdcIiBhcmlhLWhhc3BvcHVwPVwibWVudVwiIGFyaWEtZXhwYW5kZWQ9XCJmYWxzZVwiIGFyaWEtY29udHJvbHM9XCJyZWFkaW5nLXdvcmtzcGFjZS0xLW1vcmVcIiBoaWRkZW49XCJcIj48c3ZnIHZpZXdCb3g9XCIwIDAgMjQgMjRcIiBhcmlhLWhpZGRlbj1cInRydWVcIj48cGF0aCBkPVwiTTQgMTJoMSBNMTEgMTJoMSBNMTggMTJoMVwiPjwvcGF0aD48L3N2Zz48L2J1dHRvbj48L2Rpdj48L2Rpdj48ZGl2IGNsYXNzPVwicnctYm9keVwiIGRhdGEtbW9kZT1cInNwbGl0XCIgc3R5bGU9XCItLXJ3LXJhdGlvOiAwLjU7IC0tcnctc291cmNlLXdpZHRoOiA1NTkuNXB4O1wiPjxkaXYgY2xhc3M9XCJydy1zb3VyY2VcIiBhcmlhLWxhYmVsPVwi5rqQ5paHXCIgaWQ9XCJyZWFkaW5nLXdvcmtzcGFjZS0xLXNvdXJjZVwiPjxkaXYgY2xhc3M9XCJjbS1lZGl0b3IgzbwxIM28MiDNvDQgzbw2XCI+PGRpdiBjbGFzcz1cImNtLWFubm91bmNlZFwiIGFyaWEtbGl2ZT1cInBvbGl0ZVwiPjwvZGl2PjxkaXYgdGFiaW5kZXg9XCItMVwiIGNsYXNzPVwiY20tc2Nyb2xsZXJcIj48ZGl2IGNsYXNzPVwiY20tZ3V0dGVycyBjbS1ndXR0ZXJzLWJlZm9yZVwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiIHN0eWxlPVwibWluLWhlaWdodDogMTM1Ljk4NDM3NXB4OyBwb3NpdGlvbjogc3RpY2t5O1wiPjxkaXYgY2xhc3M9XCJjbS1ndXR0ZXIgY20tbGluZU51bWJlcnNcIj48ZGl2IGNsYXNzPVwiY20tZ3V0dGVyRWxlbWVudFwiIHN0eWxlPVwiaGVpZ2h0OiAwcHg7IHZpc2liaWxpdHk6IGhpZGRlbjsgcG9pbnRlci1ldmVudHM6IG5vbmU7XCI+OTwvZGl2PjxkaXYgY2xhc3M9XCJjbS1ndXR0ZXJFbGVtZW50XCIgc3R5bGU9XCJoZWlnaHQ6IDIwLjc5Njg3NXB4OyBtYXJnaW4tdG9wOiAxNnB4O1wiPjE8L2Rpdj48ZGl2IGNsYXNzPVwiY20tZ3V0dGVyRWxlbWVudFwiIHN0eWxlPVwiaGVpZ2h0OiAyMC43OTY4NzVweDtcIj4yPC9kaXY+PGRpdiBjbGFzcz1cImNtLWd1dHRlckVsZW1lbnRcIiBzdHlsZT1cImhlaWdodDogMjAuNzk2ODc1cHg7XCI+MzwvZGl2PjxkaXYgY2xhc3M9XCJjbS1ndXR0ZXJFbGVtZW50XCIgc3R5bGU9XCJoZWlnaHQ6IDIwLjc5Njg3NXB4O1wiPjQ8L2Rpdj48ZGl2IGNsYXNzPVwiY20tZ3V0dGVyRWxlbWVudFwiIHN0eWxlPVwiaGVpZ2h0OiAyMC43OTY4NzVweDtcIj41PC9kaXY+PC9kaXY+PC9kaXY+PGRpdiBzcGVsbGNoZWNrPVwiZmFsc2VcIiBhdXRvY29ycmVjdD1cIm9mZlwiIGF1dG9jYXBpdGFsaXplPVwib2ZmXCIgd3JpdGluZ3N1Z2dlc3Rpb25zPVwiZmFsc2VcIiB0cmFuc2xhdGU9XCJub1wiIGNvbnRlbnRlZGl0YWJsZT1cInRydWVcIiBjbGFzcz1cImNtLWNvbnRlbnQgY20tbGluZVdyYXBwaW5nXCIgcm9sZT1cInRleHRib3hcIiBhcmlhLW11bHRpbGluZT1cInRydWVcIiBzdHlsZT1cInRhYi1zaXplOiA0O1wiPjxkaXYgY2xhc3M9XCJjbS1saW5lXCI+IyBIZWFkaW5nPC9kaXY+PGRpdiBjbGFzcz1cImNtLWxpbmVcIj48YnI+PC9kaXY+PGRpdiBjbGFzcz1cImNtLWxpbmVcIj5oZWxsbyBIRUxMTyBoZWxsb1xcbjwvZGl2PjxkaXYgY2xhc3M9XCJjbS1saW5lXCI+Ym9keTwvZGl2PjxkaXYgY2xhc3M9XCJjbS1saW5lXCI+PGJyPjwvZGl2PjwvZGl2PjxkaXYgY2xhc3M9XCJjbS1sYXllciBjbS1sYXllci1hYm92ZSBjbS1jdXJzb3JMYXllclwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiIHN0eWxlPVwiei1pbmRleDogMTUwOyBhbmltYXRpb24tZHVyYXRpb246IDEyMDBtcztcIj48ZGl2IGNsYXNzPVwiY20tY3Vyc29yIGNtLWN1cnNvci1wcmltYXJ5XCIgc3R5bGU9XCJsZWZ0OiA0M3B4OyB0b3A6IDE4Ljg5MDYyNXB4OyBoZWlnaHQ6IDE1cHg7XCI+PC9kaXY+PC9kaXY+PGRpdiBjbGFzcz1cImNtLWxheWVyIGNtLXNlbGVjdGlvbkxheWVyXCIgYXJpYS1oaWRkZW49XCJ0cnVlXCIgc3R5bGU9XCJ6LWluZGV4OiAtMjtcIj48L2Rpdj48L2Rpdj48L2Rpdj48L2Rpdj48ZGl2IGNsYXNzPVwicnctc2VwYXJhdG9yXCIgYXJpYS1jb250cm9scz1cInJlYWRpbmctd29ya3NwYWNlLTEtc291cmNlIHJlYWRpbmctd29ya3NwYWNlLTEtcHJldmlld1wiIHRhYmluZGV4PVwiMFwiIHJvbGU9XCJzZXBhcmF0b3JcIiBhcmlhLW9yaWVudGF0aW9uPVwidmVydGljYWxcIiBhcmlhLWxhYmVsPVwi6LCD5pW05rqQ5paH5LiO6aKE6KeI5a695bqmXCIgYXJpYS12YWx1ZW1pbj1cIjIzXCIgYXJpYS12YWx1ZW1heD1cIjc3XCIgYXJpYS12YWx1ZW5vdz1cIjUwXCIgYXJpYS12YWx1ZXRleHQ9XCLmupDmlocgNTAlXCI+PC9kaXY+PGRpdiBjbGFzcz1cInJ3LXByZXZpZXdcIiBhcmlhLWxhYmVsPVwi5paH5qGj6aKE6KeIXCIgaWQ9XCJyZWFkaW5nLXdvcmtzcGFjZS0xLXByZXZpZXdcIj48ZGl2IGNsYXNzPVwicnctcHJldmlldy1yb290XCI+PGlmcmFtZSB0aXRsZT1cIklzb2xhdGVkIGF1dGhvciBwcmV2aWV3XCIgc2FuZGJveD1cImFsbG93LXNjcmlwdHNcIiBzcmNkb2M9XCImbHQ7IWRvY3R5cGUgaHRtbCZndDsmbHQ7Ym9keSBzdHlsZT0mcXVvdDttYXJnaW46MDtoZWlnaHQ6MjAwMHB4O2JhY2tncm91bmQ6I2ZhZmFmYSZxdW90OyZndDsmbHQ7aDEmZ3Q7UHJldmlldyZsdDsvaDEmZ3Q7Jmx0O3AmZ3Q7QXV0aG9yIGNvbnRlbnQmbHQ7L3AmZ3Q7Jmx0Oy9ib2R5Jmd0O1wiIHN0eWxlPVwiZGlzcGxheTogYmxvY2s7IGJvcmRlcjogMHB4OyB3aWR0aDogMTAwJTsgaGVpZ2h0OiAxMDAlO1wiPjwvaWZyYW1lPjwvZGl2PjxkaXYgY2xhc3M9XCJydy1wcmV2aWV3LXN0YXR1c1wiIHJvbGU9XCJzdGF0dXNcIiBoaWRkZW49XCJcIj48L2Rpdj48L2Rpdj48ZGl2IGNsYXNzPVwicnctZW1wdHlcIiBoaWRkZW49XCJcIj48aDI+5LuO5LiA5Lu95paH5qGj5byA5aeLPC9oMj48cD7miZPlvIDmnKzlnLDmlofku7bvvIzmiJblsIbmlofku7bmi5bliLDnqpflj6PkuK3jgII8L3A+PGRpdj48L2Rpdj48L2Rpdj48L2Rpdj48ZGl2IGNsYXNzPVwicnctcG9wb3ZlciBydy1zZWFyY2hcIiBoaWRkZW49XCJcIiByb2xlPVwiZGlhbG9nXCIgYXJpYS1sYWJlbD1cIua6kOaWh+afpeaJvuS4juabv+aNolwiPjxzdHJvbmc+5rqQ5paH5p+l5om+PC9zdHJvbmc+PGRpdiBjbGFzcz1cInJ3LXNlYXJjaC1yb3dcIj48aW5wdXQgdHlwZT1cInNlYXJjaFwiIG1heGxlbmd0aD1cIjI1NlwiIHRpdGxlPVwi5pyA5aSaIDI1NiDkuKrlrZfnrKZcIiBwbGFjZWhvbGRlcj1cIuafpeaJvua6kOaWh1wiIGFyaWEtbGFiZWw9XCLmn6Xmib7mupDmlodcIj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBhcmlhLWxhYmVsPVwi5Yy65YiG5aSn5bCP5YaZXCIgdGl0bGU9XCLljLrliIblpKflsI/lhplcIiBhcmlhLXByZXNzZWQ9XCJmYWxzZVwiPkFhPC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCI+5LiK5LiA5aSEPC9idXR0b24+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCI+5LiL5LiA5aSEPC9idXR0b24+PC9kaXY+PG91dHB1dCBhcmlhLWxpdmU9XCJwb2xpdGVcIj48L291dHB1dD48ZGl2IGNsYXNzPVwicnctc2VhcmNoLXJvd1wiPjxpbnB1dCB0eXBlPVwidGV4dFwiIHBsYWNlaG9sZGVyPVwi5pu/5o2i5Li6XCIgYXJpYS1sYWJlbD1cIuabv+aNouS4ulwiPjxidXR0b24gdHlwZT1cImJ1dHRvblwiPuabv+aNojwvYnV0dG9uPjxidXR0b24gdHlwZT1cImJ1dHRvblwiPuWFqOmDqOabv+aNojwvYnV0dG9uPjwvZGl2PjxidXR0b24gdHlwZT1cImJ1dHRvblwiPuWFs+mXreafpeaJvjwvYnV0dG9uPjwvZGl2PjxkaXYgY2xhc3M9XCJydy1mZWVkYmFja1wiIHJvbGU9XCJzdGF0dXNcIiBhcmlhLWxpdmU9XCJwb2xpdGVcIiBoaWRkZW49XCJcIj48L2Rpdj48ZGl2IGNsYXNzPVwicnctcG9wb3ZlclwiIGlkPVwicmVhZGluZy13b3Jrc3BhY2UtMS1wb3BvdmVyXCIgdGFiaW5kZXg9XCItMVwiIHJvbGU9XCJkaWFsb2dcIiBhcmlhLWxhYmVsPVwi5paH5qGj5byC5bi4XCIgc3R5bGU9XCJsZWZ0OiA4NTZweDsgdG9wOiAzOS41cHg7XCI+PHN0cm9uZz7mlofmoaPlvILluLg8L3N0cm9uZz48dWwgY2xhc3M9XCJydy1kaWFnbm9zdGljc1wiPjxsaSBkYXRhLXNldmVyaXR5PVwiZXJyb3JcIj48cD5mYWlsZWQgc2F2ZTwvcD48YnV0dG9uIHR5cGU9XCJidXR0b25cIj7ph43or5Xkv53lrZg8L2J1dHRvbj48L2xpPjxsaSBkYXRhLXNldmVyaXR5PVwiZXJyb3JcIj48cD5mYWlsZWQgcmVhZDwvcD48L2xpPjwvdWw+PC9kaXY+PGRpdiBjbGFzcz1cInJ3LXBvcG92ZXIgcnctbW9yZS1tZW51XCIgcm9sZT1cIm1lbnVcIiBhcmlhLWxhYmVsPVwi5pu05aSa5paH5qGj5bel5YW3XCIgaGlkZGVuPVwiXCIgaWQ9XCJyZWFkaW5nLXdvcmtzcGFjZS0xLW1vcmVcIj48L2Rpdj48L3NlY3Rpb24+PC9kaXY+XG48c2NyaXB0IHR5cGU9XCJtb2R1bGVcIiBzcmM9XCIvdGVzdHMvd29ya3NwYWNlL2ZpeHR1cmUudHNcIj48L3NjcmlwdD5cbjwvYm9keT4ifQ=="
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-an-arriv-b0cbb-ready-open-diagnostic-panel-webkit/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-an-arriv-b0cbb-ready-open-diagnostic-panel-webkit/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts",
+                    "column": 73,
+                    "line": 54
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "e2694c0733eb741bb4e8-6f8cafe2a0521bcee47b",
+          "file": "reviewer.spec.ts",
+          "line": 44,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-01T04:29:26.669Z",
+    "duration": 25146.264,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 7,
+    "flaky": 0
+  }
+}

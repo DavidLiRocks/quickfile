@@ -1,0 +1,24 @@
+{
+  "date": "2026-12-01",
+  "sourceSha256": {
+    "src/ui/reading-workspace.ts": "38e319d69fd75bde55613cb37a017a555da405a5547fba6b41f3679d96f0115a",
+    "src/ui/reading-workspace.css": "024629a14d56ac92ef9da27677dcc036616ef5aaa196af1a58d761c41e9557fd",
+    "src/ui/reading-splitter.ts": "6412b251076b2d699cfe5540e54a87f9b961bd97e5b54a5bc3024e901b0211bd",
+    "src/ui/source-search.ts": "da57fbf1175107dd4e5f49ce406c4930a7c0b7c2770316a58ff4c59b3865f510",
+    "src/ui/source-search-task.ts": "a187521083d71dafa1c2211f782ec1ebf04acca77e81d5b1c0fe942ad50dd513",
+    "src/ui/document-dialogs.ts": "28e5e8ee2dbda8cb1bd4c3d4834d4cac9f961ba45f98b29a294fc45618934afa",
+    "src/app/diagnostic-store.ts": "0c280635fe7754ce42941224a3204eff87139bf7d065f326610579d4e05b8292"
+  },
+  "authorReproduction": {
+    "testCases": 8,
+    "failed": 7,
+    "passed": 1,
+    "failedInBoth": [
+      "RV02-WORKSPACE-001",
+      "RV02-WORKSPACE-003",
+      "RV02-WORKSPACE-004"
+    ],
+    "webkitOnly": "RV02-WORKSPACE-002",
+    "traceDirectory": "tests/workspace/test-results/review-before"
+  }
+}

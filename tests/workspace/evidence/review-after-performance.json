@@ -1,0 +1,84 @@
+{
+  "chromium": {
+    "measures": [
+      {
+        "bytes": 102400,
+        "query": "needle",
+        "count": 3792,
+        "limited": false,
+        "durationMs": 5.0999999940395355,
+        "maxSliceMs": 5.0999999940395355,
+        "ticks": 0
+      },
+      {
+        "bytes": 5242880,
+        "query": "a",
+        "count": 50000,
+        "limited": true,
+        "durationMs": 3.7000000029802322,
+        "maxSliceMs": 3.7000000029802322,
+        "ticks": 0
+      },
+      {
+        "bytes": 5242880,
+        "query": "z",
+        "count": 0,
+        "limited": false,
+        "durationMs": 230.8999999910593,
+        "maxSliceMs": 6.0999999940395355,
+        "ticks": 24
+      },
+      {
+        "bytes": 102400,
+        "query": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
+        "count": 0,
+        "limited": false,
+        "durationMs": 13,
+        "maxSliceMs": 6.200000002980232,
+        "ticks": 2
+      }
+    ],
+    "replace100KiBCommitMs": 14
+  },
+  "webkit": {
+    "measures": [
+      {
+        "bytes": 102400,
+        "query": "needle",
+        "count": 3792,
+        "limited": false,
+        "durationMs": 4,
+        "maxSliceMs": 4,
+        "ticks": 0
+      },
+      {
+        "bytes": 5242880,
+        "query": "a",
+        "count": 50000,
+        "limited": true,
+        "durationMs": 2,
+        "maxSliceMs": 2,
+        "ticks": 0
+      },
+      {
+        "bytes": 5242880,
+        "query": "z",
+        "count": 0,
+        "limited": false,
+        "durationMs": 95,
+        "maxSliceMs": 6,
+        "ticks": 13
+      },
+      {
+        "bytes": 102400,
+        "query": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
+        "count": 0,
+        "limited": false,
+        "durationMs": 14,
+        "maxSliceMs": 6,
+        "ticks": 2
+      }
+    ],
+    "replace100KiBCommitMs": 14
+  }
+}

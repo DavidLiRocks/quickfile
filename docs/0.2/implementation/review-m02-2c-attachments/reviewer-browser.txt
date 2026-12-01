@@ -1,0 +1,266 @@
+
+Running 8 tests using 1 worker
+
+(node:38844) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 [chromium] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:8:1 › negative: replace one must honor the current source selection rather than the old search hit (362ms)
+(node:38850) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  2 [chromium] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:24:1 › negative: direct more-menu command returns keyboard focus to a visible owner (5.2s)
+(node:38909) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  3 [chromium] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:34:1 › negative: Escape cancel releases the center splitter without swallowing the first following mode click (336ms)
+  ✘  4 [chromium] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:44:1 › negative: an arriving diagnostic preserves focus inside an already-open diagnostic panel (5.2s)
+(node:38945) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  5 [webkit] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:8:1 › negative: replace one must honor the current source selection rather than the old search hit (446ms)
+(node:38960) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  6 [webkit] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:24:1 › negative: direct more-menu command returns keyboard focus to a visible owner (5.4s)
+(node:39034) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  7 [webkit] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:34:1 › negative: Escape cancel releases the center splitter without swallowing the first following mode click (387ms)
+(node:39049) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  8 [webkit] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:44:1 › negative: an arriving diagnostic preserves focus inside an already-open diagnostic panel (5.4s)
+
+
+  1) [chromium] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:8:1 › negative: replace one must honor the current source selection rather than the old search hit 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    - Expected  - 1
+    + Received  + 1
+
+      # Heading
+
+    - hello HELLO FOUND\n
+    + FOUND HELLO hello\n
+      body
+      ↵
+
+      20 |   const after = await page.evaluate(() => (window as any).workspaceTest.buffers.get('md').state.doc.toString());
+      21 |   await info.attach('selection-and-result', { body: JSON.stringify({ before, after }), contentType: 'application/json' });
+    > 22 |   expect(after).toBe(before.text.slice(0, before.selected.anchor) + 'FOUND' + before.text.slice(before.selected.head));
+         |                 ^
+      23 | });
+      24 | test('negative: direct more-menu command returns keyboard focus to a visible owner', async ({ page }, info) => {
+      25 |   await page.setViewportSize({ width: 800, height: 600 });
+        at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:22:17
+
+    Error Context: docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-replace--60464-her-than-the-old-search-hit-chromium/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-replace--60464-her-than-the-old-search-hit-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-replace--60464-her-than-the-old-search-hit-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [chromium] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:24:1 › negative: direct more-menu command returns keyboard focus to a visible owner 
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByRole('button', { name: '更多工具', exact: true })
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" getByRole('button', { name: '更多工具', exact: true }) with timeout 5000ms
+      - waiting for getByRole('button', { name: '更多工具', exact: true })
+        14 × locator resolved to <button title="更多工具" type="button" aria-label="更多工具" data-label="更多工具" aria-haspopup="menu" aria-expanded="false" class="rw-icon-button" aria-controls="reading-workspace-1-more">…</button>
+           - unexpected value "inactive"
+
+
+      30 |     hiddenAncestor: !!document.activeElement?.closest('[hidden]') }));
+      31 |   await info.attach('focus-after-command', { body: JSON.stringify(observed), contentType: 'application/json' });
+    > 32 |   await expect(more).toBeFocused();
+         |                      ^
+      33 | });
+      34 | test('negative: Escape cancel releases the center splitter without swallowing the first following mode click', async ({ page }, info) => {
+      35 |   const separator = page.locator('.rw-separator'); const box = (await separator.boundingBox())!;
+        at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:32:22
+
+    Error Context: docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-direct-m-ddc91-rd-focus-to-a-visible-owner-chromium/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-direct-m-ddc91-rd-focus-to-a-visible-owner-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-direct-m-ddc91-rd-focus-to-a-visible-owner-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [chromium] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:44:1 › negative: an arriving diagnostic preserves focus inside an already-open diagnostic panel 
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByRole('button', { name: '重试保存', exact: true })
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" getByRole('button', { name: '重试保存', exact: true }) with timeout 5000ms
+      - waiting for getByRole('button', { name: '重试保存', exact: true })
+        14 × locator resolved to <button type="button">重试保存</button>
+           - unexpected value "inactive"
+
+
+      52 |   const active = await page.evaluate(() => document.activeElement?.outerHTML);
+      53 |   await info.attach('focus-after-diagnostic', { body: JSON.stringify({ active }), contentType: 'application/json' });
+    > 54 |   await expect(page.getByRole('button', { name: '重试保存', exact: true })).toBeFocused();
+         |                                                                         ^
+      55 | });
+      56 |
+        at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:54:73
+
+    Error Context: docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-an-arriv-b0cbb-ready-open-diagnostic-panel-chromium/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-an-arriv-b0cbb-ready-open-diagnostic-panel-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-an-arriv-b0cbb-ready-open-diagnostic-panel-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) [webkit] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:8:1 › negative: replace one must honor the current source selection rather than the old search hit 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    - Expected  - 1
+    + Received  + 1
+
+      # Heading
+
+    - hello HELLO FOUND\n
+    + FOUND HELLO hello\n
+      body
+      ↵
+
+      20 |   const after = await page.evaluate(() => (window as any).workspaceTest.buffers.get('md').state.doc.toString());
+      21 |   await info.attach('selection-and-result', { body: JSON.stringify({ before, after }), contentType: 'application/json' });
+    > 22 |   expect(after).toBe(before.text.slice(0, before.selected.anchor) + 'FOUND' + before.text.slice(before.selected.head));
+         |                 ^
+      23 | });
+      24 | test('negative: direct more-menu command returns keyboard focus to a visible owner', async ({ page }, info) => {
+      25 |   await page.setViewportSize({ width: 800, height: 600 });
+        at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:22:17
+
+    Error Context: docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-replace--60464-her-than-the-old-search-hit-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-replace--60464-her-than-the-old-search-hit-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-replace--60464-her-than-the-old-search-hit-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5) [webkit] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:24:1 › negative: direct more-menu command returns keyboard focus to a visible owner 
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByRole('button', { name: '更多工具', exact: true })
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" getByRole('button', { name: '更多工具', exact: true }) with timeout 5000ms
+      - waiting for getByRole('button', { name: '更多工具', exact: true })
+        14 × locator resolved to <button title="更多工具" type="button" aria-label="更多工具" data-label="更多工具" aria-haspopup="menu" aria-expanded="false" class="rw-icon-button" aria-controls="reading-workspace-1-more">…</button>
+           - unexpected value "inactive"
+
+
+      30 |     hiddenAncestor: !!document.activeElement?.closest('[hidden]') }));
+      31 |   await info.attach('focus-after-command', { body: JSON.stringify(observed), contentType: 'application/json' });
+    > 32 |   await expect(more).toBeFocused();
+         |                      ^
+      33 | });
+      34 | test('negative: Escape cancel releases the center splitter without swallowing the first following mode click', async ({ page }, info) => {
+      35 |   const separator = page.locator('.rw-separator'); const box = (await separator.boundingBox())!;
+        at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:32:22
+
+    Error Context: docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-direct-m-ddc91-rd-focus-to-a-visible-owner-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-direct-m-ddc91-rd-focus-to-a-visible-owner-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-direct-m-ddc91-rd-focus-to-a-visible-owner-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  6) [webkit] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:34:1 › negative: Escape cancel releases the center splitter without swallowing the first following mode click 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "source"
+    Received: "split"
+
+      40 |   const after = await page.evaluate(() => (window as any).workspaceTest.workspace.captureView());
+      41 |   await info.attach('first-click-after-cancel', { body: JSON.stringify({ before, after }), contentType: 'application/json' });
+    > 42 |   expect(before.splitRatio).toBe(.5); expect(after.mode).toBe('source');
+         |                                                          ^
+      43 | });
+      44 | test('negative: an arriving diagnostic preserves focus inside an already-open diagnostic panel', async ({ page }, info) => {
+      45 |   await page.evaluate(() => {
+        at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:42:58
+
+    Error Context: docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-Escape-c-955cc--first-following-mode-click-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-Escape-c-955cc--first-following-mode-click-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-Escape-c-955cc--first-following-mode-click-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  7) [webkit] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:44:1 › negative: an arriving diagnostic preserves focus inside an already-open diagnostic panel 
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByRole('button', { name: '重试保存', exact: true })
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" getByRole('button', { name: '重试保存', exact: true }) with timeout 5000ms
+      - waiting for getByRole('button', { name: '重试保存', exact: true })
+        14 × locator resolved to <button type="button">重试保存</button>
+           - unexpected value "inactive"
+
+
+      52 |   const active = await page.evaluate(() => document.activeElement?.outerHTML);
+      53 |   await info.attach('focus-after-diagnostic', { body: JSON.stringify({ active }), contentType: 'application/json' });
+    > 54 |   await expect(page.getByRole('button', { name: '重试保存', exact: true })).toBeFocused();
+         |                                                                         ^
+      55 | });
+      56 |
+        at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:54:73
+
+    Error Context: docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-an-arriv-b0cbb-ready-open-diagnostic-panel-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-an-arriv-b0cbb-ready-open-diagnostic-panel-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace docs/0.2/implementation/review-m02-2c-attachments/reviewer-browser-artifacts/reviewer-negative-an-arriv-b0cbb-ready-open-diagnostic-panel-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  7 failed
+    [chromium] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:8:1 › negative: replace one must honor the current source selection rather than the old search hit 
+    [chromium] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:24:1 › negative: direct more-menu command returns keyboard focus to a visible owner 
+    [chromium] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:44:1 › negative: an arriving diagnostic preserves focus inside an already-open diagnostic panel 
+    [webkit] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:8:1 › negative: replace one must honor the current source selection rather than the old search hit 
+    [webkit] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:24:1 › negative: direct more-menu command returns keyboard focus to a visible owner 
+    [webkit] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:34:1 › negative: Escape cancel releases the center splitter without swallowing the first following mode click 
+    [webkit] › docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:44:1 › negative: an arriving diagnostic preserves focus inside an already-open diagnostic panel 
+  1 passed (25.1s)

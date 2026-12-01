@@ -1,0 +1,90 @@
+{
+  "afterFirstClick": {
+    "kind": "markdown",
+    "sourceLine": 0,
+    "sourceLineRatio": 0,
+    "sourceX": 0,
+    "preview": {
+      "id": null,
+      "ratio": 0,
+      "fallbackRatio": 0
+    },
+    "previewX": 0,
+    "driver": "source",
+    "syncEnabled": true,
+    "wrap": true,
+    "splitRatio": 0.5,
+    "codePreviewFormatting": false,
+    "mode": "split"
+  },
+  "afterSecondClick": {
+    "kind": "markdown",
+    "sourceLine": 0,
+    "sourceLineRatio": 0,
+    "sourceX": 0,
+    "preview": {
+      "id": null,
+      "ratio": 0,
+      "fallbackRatio": 0
+    },
+    "previewX": 0,
+    "driver": "source",
+    "syncEnabled": true,
+    "wrap": true,
+    "splitRatio": 0.5,
+    "codePreviewFormatting": false,
+    "mode": "source"
+  },
+  "events": [
+    {
+      "type": "pointerdown",
+      "pointerId": 1,
+      "target": "rw-separator"
+    },
+    {
+      "type": "gotpointercapture",
+      "pointerId": 1,
+      "target": "rw-separator"
+    },
+    {
+      "type": "lostpointercapture",
+      "pointerId": 1,
+      "target": "rw-separator"
+    },
+    {
+      "type": "pointerdown",
+      "pointerId": 1,
+      "target": "rw-icon-button",
+      "label": "源文视图"
+    },
+    {
+      "type": "pointerup",
+      "pointerId": 1,
+      "target": "rw-icon-button",
+      "label": "源文视图"
+    },
+    {
+      "type": "click",
+      "pointerId": 1,
+      "target": "rw-separator"
+    },
+    {
+      "type": "pointerdown",
+      "pointerId": 1,
+      "target": "rw-icon-button",
+      "label": "源文视图"
+    },
+    {
+      "type": "pointerup",
+      "pointerId": 1,
+      "target": "rw-icon-button",
+      "label": "源文视图"
+    },
+    {
+      "type": "click",
+      "pointerId": 1,
+      "target": "rw-icon-button",
+      "label": "源文视图"
+    }
+  ]
+}

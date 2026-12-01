@@ -1,0 +1,250 @@
+[
+  {
+    "name": "negative: replace one must honor the current source selection rather than the old search hit",
+    "project": "chromium",
+    "results": [
+      {
+        "status": "failed",
+        "errors": [
+          "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 1\u001b[39m\n\n\u001b[2m  # Heading\u001b[22m\n\n\u001b[32m- \u001b[7mhello\u001b[27m HELLO \u001b[7mFOUND\u001b[27m\\n\u001b[39m\n\u001b[31m+ \u001b[7mFOUND\u001b[27m HELLO \u001b[7mhello\u001b[27m\\n\u001b[39m\n\u001b[2m  body\u001b[22m\n\u001b[2m  ↵\u001b[22m\n\n  20 |   const after = await page.evaluate(() => (window as any).workspaceTest.buffers.get('md').state.doc.toString());\n  21 |   await info.attach('selection-and-result', { body: JSON.stringify({ before, after }), contentType: 'application/json' });\n> 22 |   expect(after).toBe(before.text.slice(0, before.selected.anchor) + 'FOUND' + before.text.slice(before.selected.head));\n     |                 ^\n  23 | });\n  24 | test('negative: direct more-menu command returns keyboard focus to a visible owner', async ({ page }, info) => {\n  25 |   await page.setViewportSize({ width: 800, height: 600 });\n    at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:22:17"
+        ],
+        "observations": [
+          {
+            "name": "selection-and-result",
+            "value": {
+              "before": {
+                "text": "# Heading\n\nhello HELLO hello\\n\nbody\n",
+                "selected": {
+                  "anchor": 23,
+                  "head": 28
+                },
+                "revision": 0
+              },
+              "after": "# Heading\n\nFOUND HELLO hello\\n\nbody\n"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "negative: replace one must honor the current source selection rather than the old search hit",
+    "project": "webkit",
+    "results": [
+      {
+        "status": "failed",
+        "errors": [
+          "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 1\u001b[39m\n\n\u001b[2m  # Heading\u001b[22m\n\n\u001b[32m- \u001b[7mhello\u001b[27m HELLO \u001b[7mFOUND\u001b[27m\\n\u001b[39m\n\u001b[31m+ \u001b[7mFOUND\u001b[27m HELLO \u001b[7mhello\u001b[27m\\n\u001b[39m\n\u001b[2m  body\u001b[22m\n\u001b[2m  ↵\u001b[22m\n\n  20 |   const after = await page.evaluate(() => (window as any).workspaceTest.buffers.get('md').state.doc.toString());\n  21 |   await info.attach('selection-and-result', { body: JSON.stringify({ before, after }), contentType: 'application/json' });\n> 22 |   expect(after).toBe(before.text.slice(0, before.selected.anchor) + 'FOUND' + before.text.slice(before.selected.head));\n     |                 ^\n  23 | });\n  24 | test('negative: direct more-menu command returns keyboard focus to a visible owner', async ({ page }, info) => {\n  25 |   await page.setViewportSize({ width: 800, height: 600 });\n    at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:22:17"
+        ],
+        "observations": [
+          {
+            "name": "selection-and-result",
+            "value": {
+              "before": {
+                "text": "# Heading\n\nhello HELLO hello\\n\nbody\n",
+                "selected": {
+                  "anchor": 23,
+                  "head": 28
+                },
+                "revision": 0
+              },
+              "after": "# Heading\n\nFOUND HELLO hello\\n\nbody\n"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "negative: direct more-menu command returns keyboard focus to a visible owner",
+    "project": "chromium",
+    "results": [
+      {
+        "status": "failed",
+        "errors": [
+          "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('button', { name: '更多工具', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" getByRole('button', { name: '更多工具', exact: true }) with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: '更多工具', exact: true })\u001b[22m\n\u001b[2m    14 × locator resolved to <button title=\"更多工具\" type=\"button\" aria-label=\"更多工具\" data-label=\"更多工具\" aria-haspopup=\"menu\" aria-expanded=\"false\" class=\"rw-icon-button\" aria-controls=\"reading-workspace-1-more\">…</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n\n\n  30 |     hiddenAncestor: !!document.activeElement?.closest('[hidden]') }));\n  31 |   await info.attach('focus-after-command', { body: JSON.stringify(observed), contentType: 'application/json' });\n> 32 |   await expect(more).toBeFocused();\n     |                      ^\n  33 | });\n  34 | test('negative: Escape cancel releases the center splitter without swallowing the first following mode click', async ({ page }, info) => {\n  35 |   const separator = page.locator('.rw-separator'); const box = (await separator.boundingBox())!;\n    at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:32:22"
+        ],
+        "observations": [
+          {
+            "name": "focus-after-command",
+            "value": {
+              "active": "<button type=\"button\" class=\"rw-icon-button\" title=\"同步滚动\" aria-label=\"同步滚动\" data-label=\"同步滚动\" aria-pressed=\"false\" role=\"menuitem\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 8h16 m-4-4 4 4-4 4 M20 16H4 m4-4-4 4 4 4\"></path></svg></button>",
+              "menuHidden": true,
+              "hiddenAncestor": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "negative: direct more-menu command returns keyboard focus to a visible owner",
+    "project": "webkit",
+    "results": [
+      {
+        "status": "failed",
+        "errors": [
+          "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('button', { name: '更多工具', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" getByRole('button', { name: '更多工具', exact: true }) with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: '更多工具', exact: true })\u001b[22m\n\u001b[2m    14 × locator resolved to <button title=\"更多工具\" type=\"button\" aria-label=\"更多工具\" data-label=\"更多工具\" aria-haspopup=\"menu\" aria-expanded=\"false\" class=\"rw-icon-button\" aria-controls=\"reading-workspace-1-more\">…</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n\n\n  30 |     hiddenAncestor: !!document.activeElement?.closest('[hidden]') }));\n  31 |   await info.attach('focus-after-command', { body: JSON.stringify(observed), contentType: 'application/json' });\n> 32 |   await expect(more).toBeFocused();\n     |                      ^\n  33 | });\n  34 | test('negative: Escape cancel releases the center splitter without swallowing the first following mode click', async ({ page }, info) => {\n  35 |   const separator = page.locator('.rw-separator'); const box = (await separator.boundingBox())!;\n    at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:32:22"
+        ],
+        "observations": [
+          {
+            "name": "focus-after-command",
+            "value": {
+              "active": "<body><aside><button id=\"sidebar\">侧栏文档</button></aside><div id=\"root\" class=\"rw-host\"><section class=\"rw-workspace\" aria-label=\"阅读工作区\"><div class=\"rw-toolbar\" role=\"toolbar\" aria-label=\"文档操作\"><div class=\"rw-modes\" role=\"group\" aria-label=\"视图模式\"><button type=\"button\" class=\"rw-icon-button\" title=\"源文视图\" aria-label=\"源文视图\" data-label=\"源文视图\" aria-pressed=\"false\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m8 5-6 7 6 7 M16 5l6 7-6 7\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"预览视图\" aria-label=\"预览视图\" data-label=\"预览视图\" aria-pressed=\"false\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12 M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"源文与预览对照\" aria-label=\"源文与预览对照\" data-label=\"源文与预览对照\" aria-pressed=\"true\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 4h18v16H3z M12 4v16\"></path></svg></button></div><button type=\"button\" class=\"rw-page-button\" aria-label=\"跳转 PDF 页码\" hidden=\"\" title=\"跳转页码\">— / —</button><div class=\"rw-secondary\"><button type=\"button\" class=\"rw-icon-button\" title=\"撤销\" aria-label=\"撤销\" data-label=\"撤销\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 5 3 10l6 5 M3 10h11a6 6 0 0 1 0 12\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"重做\" aria-label=\"重做\" data-label=\"重做\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m15 5 6 5-6 5 M21 10H10a6 6 0 0 0 0 12\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"查找\" aria-label=\"查找\" data-label=\"查找\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0 m-2 4 7 7\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"源文替换\" aria-label=\"源文替换\" data-label=\"源文替换\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 5h8 M8 2v6 M3 12h18 M13 17h8 m-3-3 3 3-3 3 M3 21l4-7 4 7 M4 19h6\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"软换行\" aria-label=\"软换行\" data-label=\"软换行\" aria-pressed=\"true\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 5h18 M3 10h13a4 4 0 0 1 0 8h-4 m3-3-3 3 3 3 M3 15h5\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"增加缩进\" aria-label=\"增加缩进\" data-label=\"增加缩进\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M11 5h10 M11 12h10 M11 19h10 m-8-3 4-4-4-4\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"减少缩进\" aria-label=\"减少缩进\" data-label=\"减少缩进\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M11 5h10 M11 12h10 M11 19h10 m-4-3-4-4 4-4\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"加粗\" aria-label=\"加粗\" data-label=\"加粗\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6 3h7a5 5 0 0 1 0 9H6V3 M6 12h8a5 5 0 0 1 0 9H6v-9\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"斜体\" aria-label=\"斜体\" data-label=\"斜体\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M11 3h9 M4 21h9 M15 3 8 21\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"Markdown 链接\" aria-label=\"Markdown 链接\" data-label=\"Markdown 链接\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m10 14 4-4 M9 17l-2 2a4 4 0 0 1-5-5l5-5a4 4 0 0 1 6 0 M15 7l2-2a4 4 0 0 1 5 5l-5 5a4 4 0 0 1-6 0\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"无序列表\" aria-label=\"无序列表\" data-label=\"无序列表\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M8 5h13 M8 12h13 M8 19h13 M3 5h1 M3 12h1 M3 19h1\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"有序列表\" aria-label=\"有序列表\" data-label=\"有序列表\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 5h12 M9 12h12 M9 19h12 M3 3h1v5 M2 11h3l-3 5h3 M2 19h3v3H2\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"行内代码\" aria-label=\"行内代码\" data-label=\"行内代码\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m8 6-6 6 6 6 M16 6l6 6-6 6 M14 3l-4 18\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"围栏代码\" aria-label=\"围栏代码\" data-label=\"围栏代码\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 3h18v18H3z m6 5-4 4 4 4 M15 8l4 4-4 4\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"引用\" aria-label=\"引用\" data-label=\"引用\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 5h7v7H3z M10 12c0 5-2 7-5 7 M14 5h7v7h-7z M21 12c0 5-2 7-5 7\"></path></svg></button></div><div class=\"rw-toolbar-end\"><button type=\"button\" class=\"rw-icon-button\" title=\"没有未保存修改\" aria-label=\"保存：没有未保存修改\" data-label=\"保存\" disabled=\"\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 3h13l4 4v14H3V3z M7 3v6h10V3 M7 21v-8h10v8\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"文档异常：0 项\" aria-label=\"文档异常：0 项\" data-label=\"文档异常\" aria-expanded=\"false\" aria-controls=\"reading-workspace-1-popover\" hidden=\"\" data-count=\"0\" data-severity=\"\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m12 3 10 18H2z M12 9v5 M12 17v1\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"更多工具\" aria-label=\"更多工具\" data-label=\"更多工具\" aria-haspopup=\"menu\" aria-expanded=\"false\" aria-controls=\"reading-workspace-1-more\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 12h1 M11 12h1 M18 12h1\"></path></svg></button></div></div><div class=\"rw-body\" data-mode=\"split\" style=\"--rw-ratio: 0.5; --rw-source-width: 319.5px;\"><div class=\"rw-source\" aria-label=\"源文\" id=\"reading-workspace-1-source\"><div class=\"cm-editor ͼ1 ͼ2 ͼ4 ͼ6\"><div class=\"cm-announced\" aria-live=\"polite\"></div><div tabindex=\"-1\" class=\"cm-scroller\"><div class=\"cm-gutters cm-gutters-before\" aria-hidden=\"true\" style=\"min-height: 135.984375px; position: sticky;\"><div class=\"cm-gutter cm-lineNumbers\"><div class=\"cm-gutterElement\" style=\"height: 0px; visibility: hidden; pointer-events: none;\">9</div><div class=\"cm-gutterElement\" style=\"height: 20.796875px; margin-top: 16px;\">1</div><div class=\"cm-gutterElement\" style=\"height: 20.796875px;\">2</div><div class=\"cm-gutterElement\" style=\"height: 20.796875px;\">3</div><div class=\"cm-gutterElement\" style=\"height: 20.796875px;\">4</div><div class=\"cm-gutterElement\" style=\"height: 20.796875px;\">5</div></div></div><div spellcheck=\"false\" autocorrect=\"off\" autocapitalize=\"off\" writingsuggestions=\"false\" translate=\"no\" contenteditable=\"true\" class=\"cm-content cm-lineWrapping\" role=\"textbox\" aria-multiline=\"true\" style=\"tab-size: 4;\"><div class=\"cm-line\"># Heading</div><div class=\"cm-line\"><br></div><div class=\"cm-line\">hello HELLO hello\\n</div><div class=\"cm-line\">body</div><div class=\"cm-line\"><br></div></div><div class=\"cm-layer cm-layer-above cm-cursorLayer\" aria-hidden=\"true\" style=\"z-index: 150; animation-duration: 1200ms;\"><div class=\"cm-cursor cm-cursor-primary\" style=\"left: 43px; top: 18.890625px; height: 15px;\"></div></div><div class=\"cm-layer cm-selectionLayer\" aria-hidden=\"true\" style=\"z-index: -2;\"></div></div></div></div><div class=\"rw-separator\" aria-controls=\"reading-workspace-1-source reading-workspace-1-preview\" tabindex=\"0\" role=\"separator\" aria-orientation=\"vertical\" aria-label=\"调整源文与预览宽度\" aria-valuemin=\"41\" aria-valuemax=\"59\" aria-valuenow=\"50\" aria-valuetext=\"源文 50%\"></div><div class=\"rw-preview\" aria-label=\"文档预览\" id=\"reading-workspace-1-preview\"><div class=\"rw-preview-root\"><iframe title=\"Isolated author preview\" sandbox=\"allow-scripts\" srcdoc=\"&lt;!doctype html&gt;&lt;body style=&quot;margin:0;height:2000px;background:#fafafa&quot;&gt;&lt;h1&gt;Preview&lt;/h1&gt;&lt;p&gt;Author content&lt;/p&gt;&lt;/body&gt;\" style=\"display: block; border: 0px; width: 100%; height: 100%;\"></iframe></div><div class=\"rw-preview-status\" role=\"status\" hidden=\"\"></div></div><div class=\"rw-empty\" hidden=\"\"><h2>从一份文档开始</h2><p>打开本地文件，或将文件拖到窗口中。</p><div></div></div></div><div class=\"rw-popover rw-search\" hidden=\"\" role=\"dialog\" aria-label=\"源文查找与替换\"><strong>源文查找</strong><div class=\"rw-search-row\"><input type=\"search\" maxlength=\"256\" title=\"最多 256 个字符\" placeholder=\"查找源文\" aria-label=\"查找源文\"><button type=\"button\" aria-label=\"区分大小写\" title=\"区分大小写\" aria-pressed=\"false\">Aa</button><button type=\"button\">上一处</button><button type=\"button\">下一处</button></div><output aria-live=\"polite\"></output><div class=\"rw-search-row\"><input type=\"text\" placeholder=\"替换为\" aria-label=\"替换为\"><button type=\"button\">替换</button><button type=\"button\">全部替换</button></div><button type=\"button\">关闭查找</button></div><div class=\"rw-feedback\" role=\"status\" aria-live=\"polite\" hidden=\"\"></div><div class=\"rw-popover\" hidden=\"\" id=\"reading-workspace-1-popover\" tabindex=\"-1\"></div><div class=\"rw-popover rw-more-menu\" role=\"menu\" aria-label=\"更多文档工具\" id=\"reading-workspace-1-more\" style=\"left: 612px; top: 39.5px;\" hidden=\"\"><button type=\"button\" class=\"rw-icon-button\" title=\"标题级别\" aria-label=\"标题级别\" data-label=\"标题级别\" role=\"menuitem\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M5 4v16 M17 4v16 M5 12h12\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"任务列表\" aria-label=\"任务列表\" data-label=\"任务列表\" role=\"menuitem\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 5h12 M9 12h12 M9 19h12 m-7-9 2 2 4-5 M2 3h4v4H2z M2 17h4v4H2z\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"同步滚动\" aria-label=\"同步滚动\" data-label=\"同步滚动\" aria-pressed=\"false\" role=\"menuitem\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 8h16 m-4-4 4 4-4 4 M20 16H4 m4-4-4 4 4 4\"></path></svg></button></div></section></div>\n<script type=\"module\" src=\"/tests/workspace/fixture.ts\"></script>\n</body>",
+              "menuHidden": true,
+              "hiddenAncestor": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "negative: Escape cancel releases the center splitter without swallowing the first following mode click",
+    "project": "chromium",
+    "results": [
+      {
+        "status": "passed",
+        "errors": [],
+        "observations": [
+          {
+            "name": "first-click-after-cancel",
+            "value": {
+              "before": {
+                "kind": "markdown",
+                "sourceLine": 0,
+                "sourceLineRatio": 0,
+                "sourceX": 0,
+                "preview": {
+                  "id": null,
+                  "ratio": 0,
+                  "fallbackRatio": 0
+                },
+                "previewX": 0,
+                "driver": "source",
+                "syncEnabled": true,
+                "wrap": true,
+                "splitRatio": 0.5,
+                "codePreviewFormatting": false,
+                "mode": "split"
+              },
+              "after": {
+                "kind": "markdown",
+                "sourceLine": 0,
+                "sourceLineRatio": 0,
+                "sourceX": 0,
+                "preview": {
+                  "id": null,
+                  "ratio": 0,
+                  "fallbackRatio": 0
+                },
+                "previewX": 0,
+                "driver": "source",
+                "syncEnabled": true,
+                "wrap": true,
+                "splitRatio": 0.5,
+                "codePreviewFormatting": false,
+                "mode": "source"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "negative: Escape cancel releases the center splitter without swallowing the first following mode click",
+    "project": "webkit",
+    "results": [
+      {
+        "status": "failed",
+        "errors": [
+          "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"s\u001b[7mource\u001b[27m\"\u001b[39m\nReceived: \u001b[31m\"s\u001b[7mplit\u001b[27m\"\u001b[39m\n\n  40 |   const after = await page.evaluate(() => (window as any).workspaceTest.workspace.captureView());\n  41 |   await info.attach('first-click-after-cancel', { body: JSON.stringify({ before, after }), contentType: 'application/json' });\n> 42 |   expect(before.splitRatio).toBe(.5); expect(after.mode).toBe('source');\n     |                                                          ^\n  43 | });\n  44 | test('negative: an arriving diagnostic preserves focus inside an already-open diagnostic panel', async ({ page }, info) => {\n  45 |   await page.evaluate(() => {\n    at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:42:58"
+        ],
+        "observations": [
+          {
+            "name": "first-click-after-cancel",
+            "value": {
+              "before": {
+                "kind": "markdown",
+                "sourceLine": 0,
+                "sourceLineRatio": 0,
+                "sourceX": 0,
+                "preview": {
+                  "id": null,
+                  "ratio": 0,
+                  "fallbackRatio": 0
+                },
+                "previewX": 0,
+                "driver": "source",
+                "syncEnabled": true,
+                "wrap": true,
+                "splitRatio": 0.5,
+                "codePreviewFormatting": false,
+                "mode": "split"
+              },
+              "after": {
+                "kind": "markdown",
+                "sourceLine": 0,
+                "sourceLineRatio": 0,
+                "sourceX": 0,
+                "preview": {
+                  "id": null,
+                  "ratio": 0,
+                  "fallbackRatio": 0
+                },
+                "previewX": 0,
+                "driver": "source",
+                "syncEnabled": true,
+                "wrap": true,
+                "splitRatio": 0.5,
+                "codePreviewFormatting": false,
+                "mode": "split"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "negative: an arriving diagnostic preserves focus inside an already-open diagnostic panel",
+    "project": "chromium",
+    "results": [
+      {
+        "status": "failed",
+        "errors": [
+          "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('button', { name: '重试保存', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" getByRole('button', { name: '重试保存', exact: true }) with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: '重试保存', exact: true })\u001b[22m\n\u001b[2m    14 × locator resolved to <button type=\"button\">重试保存</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n\n\n  52 |   const active = await page.evaluate(() => document.activeElement?.outerHTML);\n  53 |   await info.attach('focus-after-diagnostic', { body: JSON.stringify({ active }), contentType: 'application/json' });\n> 54 |   await expect(page.getByRole('button', { name: '重试保存', exact: true })).toBeFocused();\n     |                                                                         ^\n  55 | });\n  56 |\n    at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:54:73"
+        ],
+        "observations": [
+          {
+            "name": "focus-after-diagnostic",
+            "value": {
+              "active": "<body><aside><button id=\"sidebar\">侧栏文档</button></aside><div id=\"root\" class=\"rw-host\"><section class=\"rw-workspace\" aria-label=\"阅读工作区\"><div class=\"rw-toolbar\" role=\"toolbar\" aria-label=\"文档操作\"><div class=\"rw-modes\" role=\"group\" aria-label=\"视图模式\"><button type=\"button\" class=\"rw-icon-button\" title=\"源文视图\" aria-label=\"源文视图\" data-label=\"源文视图\" aria-pressed=\"false\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m8 5-6 7 6 7 M16 5l6 7-6 7\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"预览视图\" aria-label=\"预览视图\" data-label=\"预览视图\" aria-pressed=\"false\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12 M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"源文与预览对照\" aria-label=\"源文与预览对照\" data-label=\"源文与预览对照\" aria-pressed=\"true\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 4h18v16H3z M12 4v16\"></path></svg></button></div><button type=\"button\" class=\"rw-page-button\" aria-label=\"跳转 PDF 页码\" hidden=\"\" title=\"跳转页码\">— / —</button><div class=\"rw-secondary\"><button type=\"button\" class=\"rw-icon-button\" title=\"撤销\" aria-label=\"撤销\" data-label=\"撤销\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 5 3 10l6 5 M3 10h11a6 6 0 0 1 0 12\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"重做\" aria-label=\"重做\" data-label=\"重做\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m15 5 6 5-6 5 M21 10H10a6 6 0 0 0 0 12\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"查找\" aria-label=\"查找\" data-label=\"查找\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0 m-2 4 7 7\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"源文替换\" aria-label=\"源文替换\" data-label=\"源文替换\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 5h8 M8 2v6 M3 12h18 M13 17h8 m-3-3 3 3-3 3 M3 21l4-7 4 7 M4 19h6\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"软换行\" aria-label=\"软换行\" data-label=\"软换行\" aria-pressed=\"true\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 5h18 M3 10h13a4 4 0 0 1 0 8h-4 m3-3-3 3 3 3 M3 15h5\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"增加缩进\" aria-label=\"增加缩进\" data-label=\"增加缩进\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M11 5h10 M11 12h10 M11 19h10 m-8-3 4-4-4-4\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"减少缩进\" aria-label=\"减少缩进\" data-label=\"减少缩进\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M11 5h10 M11 12h10 M11 19h10 m-4-3-4-4 4-4\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"加粗\" aria-label=\"加粗\" data-label=\"加粗\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6 3h7a5 5 0 0 1 0 9H6V3 M6 12h8a5 5 0 0 1 0 9H6v-9\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"斜体\" aria-label=\"斜体\" data-label=\"斜体\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M11 3h9 M4 21h9 M15 3 8 21\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"Markdown 链接\" aria-label=\"Markdown 链接\" data-label=\"Markdown 链接\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m10 14 4-4 M9 17l-2 2a4 4 0 0 1-5-5l5-5a4 4 0 0 1 6 0 M15 7l2-2a4 4 0 0 1 5 5l-5 5a4 4 0 0 1-6 0\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"无序列表\" aria-label=\"无序列表\" data-label=\"无序列表\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M8 5h13 M8 12h13 M8 19h13 M3 5h1 M3 12h1 M3 19h1\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"有序列表\" aria-label=\"有序列表\" data-label=\"有序列表\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 5h12 M9 12h12 M9 19h12 M3 3h1v5 M2 11h3l-3 5h3 M2 19h3v3H2\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"行内代码\" aria-label=\"行内代码\" data-label=\"行内代码\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m8 6-6 6 6 6 M16 6l6 6-6 6 M14 3l-4 18\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"围栏代码\" aria-label=\"围栏代码\" data-label=\"围栏代码\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 3h18v18H3z m6 5-4 4 4 4 M15 8l4 4-4 4\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"引用\" aria-label=\"引用\" data-label=\"引用\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 5h7v7H3z M10 12c0 5-2 7-5 7 M14 5h7v7h-7z M21 12c0 5-2 7-5 7\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"标题级别\" aria-label=\"标题级别\" data-label=\"标题级别\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M5 4v16 M17 4v16 M5 12h12\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"任务列表\" aria-label=\"任务列表\" data-label=\"任务列表\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 5h12 M9 12h12 M9 19h12 m-7-9 2 2 4-5 M2 3h4v4H2z M2 17h4v4H2z\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"同步滚动\" aria-label=\"同步滚动\" data-label=\"同步滚动\" aria-pressed=\"true\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 8h16 m-4-4 4 4-4 4 M20 16H4 m4-4-4 4 4 4\"></path></svg></button></div><div class=\"rw-toolbar-end\"><button type=\"button\" class=\"rw-icon-button\" title=\"没有未保存修改\" aria-label=\"保存：没有未保存修改\" data-label=\"保存\" disabled=\"\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 3h13l4 4v14H3V3z M7 3v6h10V3 M7 21v-8h10v8\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"文档异常：2 项\" aria-label=\"文档异常：2 项\" data-label=\"文档异常\" aria-expanded=\"true\" aria-controls=\"reading-workspace-1-popover\" data-count=\"2\" data-severity=\"error\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m12 3 10 18H2z M12 9v5 M12 17v1\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"更多工具\" aria-label=\"更多工具\" data-label=\"更多工具\" aria-haspopup=\"menu\" aria-expanded=\"false\" aria-controls=\"reading-workspace-1-more\" hidden=\"\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 12h1 M11 12h1 M18 12h1\"></path></svg></button></div></div><div class=\"rw-body\" data-mode=\"split\" style=\"--rw-ratio: 0.5; --rw-source-width: 559.5px;\"><div class=\"rw-source\" aria-label=\"源文\" id=\"reading-workspace-1-source\"><div class=\"cm-editor ͼ1 ͼ2 ͼ4 ͼ6\"><div class=\"cm-announced\" aria-live=\"polite\"></div><div tabindex=\"-1\" class=\"cm-scroller\"><div class=\"cm-gutters cm-gutters-before\" aria-hidden=\"true\" style=\"min-height: 135.984px; position: sticky;\"><div class=\"cm-gutter cm-lineNumbers\"><div class=\"cm-gutterElement\" style=\"height: 0px; visibility: hidden; pointer-events: none;\">9</div><div class=\"cm-gutterElement\" style=\"height: 20.7969px; margin-top: 16px;\">1</div><div class=\"cm-gutterElement\" style=\"height: 20.7969px;\">2</div><div class=\"cm-gutterElement\" style=\"height: 20.7969px;\">3</div><div class=\"cm-gutterElement\" style=\"height: 20.7969px;\">4</div><div class=\"cm-gutterElement\" style=\"height: 20.7969px;\">5</div></div></div><div spellcheck=\"false\" autocorrect=\"off\" autocapitalize=\"off\" writingsuggestions=\"false\" translate=\"no\" contenteditable=\"true\" class=\"cm-content cm-lineWrapping\" role=\"textbox\" aria-multiline=\"true\" style=\"tab-size: 4;\"><div class=\"cm-line\"># Heading</div><div class=\"cm-line\"><br></div><div class=\"cm-line\">hello HELLO hello\\n</div><div class=\"cm-line\">body</div><div class=\"cm-line\"><br></div></div><div class=\"cm-layer cm-layer-above cm-cursorLayer\" aria-hidden=\"true\" style=\"z-index: 150; animation-duration: 1200ms;\"><div class=\"cm-cursor cm-cursor-primary\" style=\"left: 43px; top: 18px; height: 15px;\"></div></div><div class=\"cm-layer cm-selectionLayer\" aria-hidden=\"true\" style=\"z-index: -2;\"></div></div></div></div><div class=\"rw-separator\" aria-controls=\"reading-workspace-1-source reading-workspace-1-preview\" tabindex=\"0\" role=\"separator\" aria-orientation=\"vertical\" aria-label=\"调整源文与预览宽度\" aria-valuemin=\"23\" aria-valuemax=\"77\" aria-valuenow=\"50\" aria-valuetext=\"源文 50%\"></div><div class=\"rw-preview\" aria-label=\"文档预览\" id=\"reading-workspace-1-preview\"><div class=\"rw-preview-root\"><iframe title=\"Isolated author preview\" sandbox=\"allow-scripts\" srcdoc=\"&lt;!doctype html&gt;&lt;body style=&quot;margin:0;height:2000px;background:#fafafa&quot;&gt;&lt;h1&gt;Preview&lt;/h1&gt;&lt;p&gt;Author content&lt;/p&gt;&lt;/body&gt;\" style=\"display: block; border: 0px; width: 100%; height: 100%;\"></iframe></div><div class=\"rw-preview-status\" role=\"status\" hidden=\"\"></div></div><div class=\"rw-empty\" hidden=\"\"><h2>从一份文档开始</h2><p>打开本地文件，或将文件拖到窗口中。</p><div></div></div></div><div class=\"rw-popover rw-search\" hidden=\"\" role=\"dialog\" aria-label=\"源文查找与替换\"><strong>源文查找</strong><div class=\"rw-search-row\"><input type=\"search\" maxlength=\"256\" title=\"最多 256 个字符\" placeholder=\"查找源文\" aria-label=\"查找源文\"><button type=\"button\" aria-label=\"区分大小写\" title=\"区分大小写\" aria-pressed=\"false\">Aa</button><button type=\"button\">上一处</button><button type=\"button\">下一处</button></div><output aria-live=\"polite\"></output><div class=\"rw-search-row\"><input type=\"text\" placeholder=\"替换为\" aria-label=\"替换为\"><button type=\"button\">替换</button><button type=\"button\">全部替换</button></div><button type=\"button\">关闭查找</button></div><div class=\"rw-feedback\" role=\"status\" aria-live=\"polite\" hidden=\"\"></div><div class=\"rw-popover\" id=\"reading-workspace-1-popover\" tabindex=\"-1\" role=\"dialog\" aria-label=\"文档异常\" style=\"left: 856px; top: 39.5px;\"><strong>文档异常</strong><ul class=\"rw-diagnostics\"><li data-severity=\"error\"><p>failed save</p><button type=\"button\">重试保存</button></li><li data-severity=\"error\"><p>failed read</p></li></ul></div><div class=\"rw-popover rw-more-menu\" role=\"menu\" aria-label=\"更多文档工具\" hidden=\"\" id=\"reading-workspace-1-more\"></div></section></div>\n<script type=\"module\" src=\"/tests/workspace/fixture.ts\"></script>\n</body>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "negative: an arriving diagnostic preserves focus inside an already-open diagnostic panel",
+    "project": "webkit",
+    "results": [
+      {
+        "status": "failed",
+        "errors": [
+          "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('button', { name: '重试保存', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" getByRole('button', { name: '重试保存', exact: true }) with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: '重试保存', exact: true })\u001b[22m\n\u001b[2m    14 × locator resolved to <button type=\"button\">重试保存</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n\n\n  52 |   const active = await page.evaluate(() => document.activeElement?.outerHTML);\n  53 |   await info.attach('focus-after-diagnostic', { body: JSON.stringify({ active }), contentType: 'application/json' });\n> 54 |   await expect(page.getByRole('button', { name: '重试保存', exact: true })).toBeFocused();\n     |                                                                         ^\n  55 | });\n  56 |\n    at /Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2c-attachments/reviewer.spec.ts:54:73"
+        ],
+        "observations": [
+          {
+            "name": "focus-after-diagnostic",
+            "value": {
+              "active": "<body><aside><button id=\"sidebar\">侧栏文档</button></aside><div id=\"root\" class=\"rw-host\"><section class=\"rw-workspace\" aria-label=\"阅读工作区\"><div class=\"rw-toolbar\" role=\"toolbar\" aria-label=\"文档操作\"><div class=\"rw-modes\" role=\"group\" aria-label=\"视图模式\"><button type=\"button\" class=\"rw-icon-button\" title=\"源文视图\" aria-label=\"源文视图\" data-label=\"源文视图\" aria-pressed=\"false\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m8 5-6 7 6 7 M16 5l6 7-6 7\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"预览视图\" aria-label=\"预览视图\" data-label=\"预览视图\" aria-pressed=\"false\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12 M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"源文与预览对照\" aria-label=\"源文与预览对照\" data-label=\"源文与预览对照\" aria-pressed=\"true\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 4h18v16H3z M12 4v16\"></path></svg></button></div><button type=\"button\" class=\"rw-page-button\" aria-label=\"跳转 PDF 页码\" hidden=\"\" title=\"跳转页码\">— / —</button><div class=\"rw-secondary\"><button type=\"button\" class=\"rw-icon-button\" title=\"撤销\" aria-label=\"撤销\" data-label=\"撤销\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 5 3 10l6 5 M3 10h11a6 6 0 0 1 0 12\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"重做\" aria-label=\"重做\" data-label=\"重做\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m15 5 6 5-6 5 M21 10H10a6 6 0 0 0 0 12\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"查找\" aria-label=\"查找\" data-label=\"查找\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0 m-2 4 7 7\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"源文替换\" aria-label=\"源文替换\" data-label=\"源文替换\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 5h8 M8 2v6 M3 12h18 M13 17h8 m-3-3 3 3-3 3 M3 21l4-7 4 7 M4 19h6\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"软换行\" aria-label=\"软换行\" data-label=\"软换行\" aria-pressed=\"true\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 5h18 M3 10h13a4 4 0 0 1 0 8h-4 m3-3-3 3 3 3 M3 15h5\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"增加缩进\" aria-label=\"增加缩进\" data-label=\"增加缩进\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M11 5h10 M11 12h10 M11 19h10 m-8-3 4-4-4-4\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"减少缩进\" aria-label=\"减少缩进\" data-label=\"减少缩进\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M11 5h10 M11 12h10 M11 19h10 m-4-3-4-4 4-4\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"加粗\" aria-label=\"加粗\" data-label=\"加粗\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6 3h7a5 5 0 0 1 0 9H6V3 M6 12h8a5 5 0 0 1 0 9H6v-9\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"斜体\" aria-label=\"斜体\" data-label=\"斜体\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M11 3h9 M4 21h9 M15 3 8 21\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"Markdown 链接\" aria-label=\"Markdown 链接\" data-label=\"Markdown 链接\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m10 14 4-4 M9 17l-2 2a4 4 0 0 1-5-5l5-5a4 4 0 0 1 6 0 M15 7l2-2a4 4 0 0 1 5 5l-5 5a4 4 0 0 1-6 0\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"无序列表\" aria-label=\"无序列表\" data-label=\"无序列表\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M8 5h13 M8 12h13 M8 19h13 M3 5h1 M3 12h1 M3 19h1\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"有序列表\" aria-label=\"有序列表\" data-label=\"有序列表\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 5h12 M9 12h12 M9 19h12 M3 3h1v5 M2 11h3l-3 5h3 M2 19h3v3H2\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"行内代码\" aria-label=\"行内代码\" data-label=\"行内代码\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m8 6-6 6 6 6 M16 6l6 6-6 6 M14 3l-4 18\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"围栏代码\" aria-label=\"围栏代码\" data-label=\"围栏代码\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 3h18v18H3z m6 5-4 4 4 4 M15 8l4 4-4 4\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"引用\" aria-label=\"引用\" data-label=\"引用\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 5h7v7H3z M10 12c0 5-2 7-5 7 M14 5h7v7h-7z M21 12c0 5-2 7-5 7\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"标题级别\" aria-label=\"标题级别\" data-label=\"标题级别\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M5 4v16 M17 4v16 M5 12h12\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"任务列表\" aria-label=\"任务列表\" data-label=\"任务列表\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 5h12 M9 12h12 M9 19h12 m-7-9 2 2 4-5 M2 3h4v4H2z M2 17h4v4H2z\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"同步滚动\" aria-label=\"同步滚动\" data-label=\"同步滚动\" aria-pressed=\"true\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 8h16 m-4-4 4 4-4 4 M20 16H4 m4-4-4 4 4 4\"></path></svg></button></div><div class=\"rw-toolbar-end\"><button type=\"button\" class=\"rw-icon-button\" title=\"没有未保存修改\" aria-label=\"保存：没有未保存修改\" data-label=\"保存\" disabled=\"\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 3h13l4 4v14H3V3z M7 3v6h10V3 M7 21v-8h10v8\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"文档异常：2 项\" aria-label=\"文档异常：2 项\" data-label=\"文档异常\" aria-expanded=\"true\" aria-controls=\"reading-workspace-1-popover\" data-count=\"2\" data-severity=\"error\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m12 3 10 18H2z M12 9v5 M12 17v1\"></path></svg></button><button type=\"button\" class=\"rw-icon-button\" title=\"更多工具\" aria-label=\"更多工具\" data-label=\"更多工具\" aria-haspopup=\"menu\" aria-expanded=\"false\" aria-controls=\"reading-workspace-1-more\" hidden=\"\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 12h1 M11 12h1 M18 12h1\"></path></svg></button></div></div><div class=\"rw-body\" data-mode=\"split\" style=\"--rw-ratio: 0.5; --rw-source-width: 559.5px;\"><div class=\"rw-source\" aria-label=\"源文\" id=\"reading-workspace-1-source\"><div class=\"cm-editor ͼ1 ͼ2 ͼ4 ͼ6\"><div class=\"cm-announced\" aria-live=\"polite\"></div><div tabindex=\"-1\" class=\"cm-scroller\"><div class=\"cm-gutters cm-gutters-before\" aria-hidden=\"true\" style=\"min-height: 135.984375px; position: sticky;\"><div class=\"cm-gutter cm-lineNumbers\"><div class=\"cm-gutterElement\" style=\"height: 0px; visibility: hidden; pointer-events: none;\">9</div><div class=\"cm-gutterElement\" style=\"height: 20.796875px; margin-top: 16px;\">1</div><div class=\"cm-gutterElement\" style=\"height: 20.796875px;\">2</div><div class=\"cm-gutterElement\" style=\"height: 20.796875px;\">3</div><div class=\"cm-gutterElement\" style=\"height: 20.796875px;\">4</div><div class=\"cm-gutterElement\" style=\"height: 20.796875px;\">5</div></div></div><div spellcheck=\"false\" autocorrect=\"off\" autocapitalize=\"off\" writingsuggestions=\"false\" translate=\"no\" contenteditable=\"true\" class=\"cm-content cm-lineWrapping\" role=\"textbox\" aria-multiline=\"true\" style=\"tab-size: 4;\"><div class=\"cm-line\"># Heading</div><div class=\"cm-line\"><br></div><div class=\"cm-line\">hello HELLO hello\\n</div><div class=\"cm-line\">body</div><div class=\"cm-line\"><br></div></div><div class=\"cm-layer cm-layer-above cm-cursorLayer\" aria-hidden=\"true\" style=\"z-index: 150; animation-duration: 1200ms;\"><div class=\"cm-cursor cm-cursor-primary\" style=\"left: 43px; top: 18.890625px; height: 15px;\"></div></div><div class=\"cm-layer cm-selectionLayer\" aria-hidden=\"true\" style=\"z-index: -2;\"></div></div></div></div><div class=\"rw-separator\" aria-controls=\"reading-workspace-1-source reading-workspace-1-preview\" tabindex=\"0\" role=\"separator\" aria-orientation=\"vertical\" aria-label=\"调整源文与预览宽度\" aria-valuemin=\"23\" aria-valuemax=\"77\" aria-valuenow=\"50\" aria-valuetext=\"源文 50%\"></div><div class=\"rw-preview\" aria-label=\"文档预览\" id=\"reading-workspace-1-preview\"><div class=\"rw-preview-root\"><iframe title=\"Isolated author preview\" sandbox=\"allow-scripts\" srcdoc=\"&lt;!doctype html&gt;&lt;body style=&quot;margin:0;height:2000px;background:#fafafa&quot;&gt;&lt;h1&gt;Preview&lt;/h1&gt;&lt;p&gt;Author content&lt;/p&gt;&lt;/body&gt;\" style=\"display: block; border: 0px; width: 100%; height: 100%;\"></iframe></div><div class=\"rw-preview-status\" role=\"status\" hidden=\"\"></div></div><div class=\"rw-empty\" hidden=\"\"><h2>从一份文档开始</h2><p>打开本地文件，或将文件拖到窗口中。</p><div></div></div></div><div class=\"rw-popover rw-search\" hidden=\"\" role=\"dialog\" aria-label=\"源文查找与替换\"><strong>源文查找</strong><div class=\"rw-search-row\"><input type=\"search\" maxlength=\"256\" title=\"最多 256 个字符\" placeholder=\"查找源文\" aria-label=\"查找源文\"><button type=\"button\" aria-label=\"区分大小写\" title=\"区分大小写\" aria-pressed=\"false\">Aa</button><button type=\"button\">上一处</button><button type=\"button\">下一处</button></div><output aria-live=\"polite\"></output><div class=\"rw-search-row\"><input type=\"text\" placeholder=\"替换为\" aria-label=\"替换为\"><button type=\"button\">替换</button><button type=\"button\">全部替换</button></div><button type=\"button\">关闭查找</button></div><div class=\"rw-feedback\" role=\"status\" aria-live=\"polite\" hidden=\"\"></div><div class=\"rw-popover\" id=\"reading-workspace-1-popover\" tabindex=\"-1\" role=\"dialog\" aria-label=\"文档异常\" style=\"left: 856px; top: 39.5px;\"><strong>文档异常</strong><ul class=\"rw-diagnostics\"><li data-severity=\"error\"><p>failed save</p><button type=\"button\">重试保存</button></li><li data-severity=\"error\"><p>failed read</p></li></ul></div><div class=\"rw-popover rw-more-menu\" role=\"menu\" aria-label=\"更多文档工具\" hidden=\"\" id=\"reading-workspace-1-more\"></div></section></div>\n<script type=\"module\" src=\"/tests/workspace/fixture.ts\"></script>\n</body>"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]
