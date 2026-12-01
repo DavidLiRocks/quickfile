@@ -1,0 +1,26 @@
+src-tauri/src/save.rs sha256=295dff4d644bd2415b5eda42ab30056627d9841cc59725fa28b13bbda9008a9f
+src-tauri/src/text_read.rs sha256=e93dc1304b41846eb35969b6b36bf793dfcabf45a98004c6c583867e14cc1567
+src-tauri/src/broker.rs sha256=7464f6259b459c96461c65d5ffb4667714a1989eb3b5a9f965a399f9d2759b73
+src-tauri/src/registry.rs sha256=125af4a8c556e47cea89049c0b0a1b5f213258b8968d428119466faf0908a0e2
+src-tauri/src/resources.rs sha256=07928e7baadd071a50ac5e1fa9bf397027c5c00544497a41a5784afc1cc0c856
+src-tauri/src/links.rs sha256=be708ceea0e2920974e93041ef61858479f39bf8e9a461f84439b7b3cb144994
+src-tauri/src/error.rs sha256=ab4b3ae4f590fb4d45015f510456976073a6712dd91e22235ed3f4e0bed584aa
+tests/native-02/save.rs sha256=a1ecebcb7555d5eef1a755c68ec9c561a848eabf2abc52c80a12b6c6c6fca09f
+src-tauri/Cargo.lock sha256=a6f04edb427541d639f6af26c547423cc94f0d2189c7823d33c330b0a7c10a42
+Independent cargo run:
+variant=file; result=Failed { document_id: "def92c04c5df380a7b2e20f13d53cd5c4a372c8d44c6463f6c4d316b81c66791", save_operation_id: "8ea7902c-9ac1-458a-ab3a-15e21d4e158c", error: ReaderError { code: "SAVE_STAGING_REPLACED", scope: "document", message_key: "error.save_staging_replaced", retryable: false, operation_id: "8ea7902c-9ac1-458a-ab3a-15e21d4e158c" } }; source=[111, 108, 100]
+variant=symlink; result=Failed { document_id: "2ba5f80e4abc886fafe12544267898b257571dcf3ad242cc1084e086c50beee7", save_operation_id: "992878f1-f54b-43d8-9baa-bd619dc8bb13", error: ReaderError { code: "SAVE_STAGING_REPLACED", scope: "document", message_key: "error.save_staging_replaced", retryable: false, operation_id: "992878f1-f54b-43d8-9baa-bd619dc8bb13" } }; source=[111, 108, 100]
+variant=missing; result=Failed { document_id: "89d3ac2dd3dbe3a4a79f51b4b34e3ce321dcc10be2a7ef0e905f15c252cbfd24", save_operation_id: "289d0d37-5c99-4cef-8c46-9bda8108282d", error: ReaderError { code: "SAVE_STAGING_REPLACED", scope: "document", message_key: "error.save_staging_replaced", retryable: false, operation_id: "289d0d37-5c99-4cef-8c46-9bda8108282d" } }; source=[111, 108, 100]
+variant=in-place; result=Failed { document_id: "1f70dbdf1b2c332b68291c913b0cbebd9bff915495a07f0bb9a5472d0d3588ac", save_operation_id: "1f451523-6df7-4050-8350-a885c05c319c", error: ReaderError { code: "SAVE_DIGEST_MISMATCH", scope: "document", message_key: "error.save_digest_mismatch", retryable: false, operation_id: "1f451523-6df7-4050-8350-a885c05c319c" } }; source=[111, 108, 100]
+variant=control; result=Committed { document_id: "adf3e9cbde4116a2eddb65c51bb67ba6e8d24059bab00036ef0d6858a773c991", save_operation_id: "d800978d-ee6d-45c9-806f-8557e2372097", buffer_revision: 1, base_version: "7694d95d-38cd-4e9c-867f-fb3b3e816c14", sha256: "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437", durability_warning: None }; source=[110, 101, 119]
+FIFO commit blocked for 252.598208ms; connecting an external writer to release it
+FIFO commit returned only after writer connected: Ok(Failed { document_id: "04523d8ea9fb729d12827e09c30f8d93cb31aa2f8b96c0aef94fba9cc54795ca", save_operation_id: "c70d7872-31a3-4de2-9f6b-af8349c15197", error: ReaderError { code: "SAVE_STAGING_REPLACED", scope: "document", message_key: "error.save_staging_replaced", retryable: false, operation_id: "c70d7872-31a3-4de2-9f6b-af8349c15197" } })
+FIFO abort blocked for 255.024959ms; connecting an external writer to release it
+FIFO abort returned only after writer connected: Ok(Aborted { document_id: "0e627e66729b2706946e201f7708eba38ef6334b171148544ae4eb6db29d96ac", save_operation_id: "42d8bc1a-c490-4f35-8149-b89b03a854ee" })
+Independent cargo test:
+
+running 28 tests
+............................
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+All source fingerprints unchanged during recheck.

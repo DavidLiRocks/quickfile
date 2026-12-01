@@ -1,0 +1,5 @@
+package sample
+import ("strings";"fmt")
+// 中文注释
+func Identity[T any](value T)T{return value}
+func main(){fmt.Println(strings.TrimSpace(" 中文 "))}

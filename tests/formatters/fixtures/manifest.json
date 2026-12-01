@@ -1,0 +1,208 @@
+{
+  "provenance": {
+    "ruff": {
+      "npm": "@astral-sh/ruff-wasm-web@0.17.6",
+      "targetPython": "3.13",
+      "upstream": "https://github.com/astral-sh/ruff",
+      "artifact": "npm prebuilt WASM; not locally rebuilt"
+    },
+    "gofmt": {
+      "npm": "@wasm-fmt/gofmt@0.7.3",
+      "upstreamTag": "v0.7.3",
+      "upstreamCommit": "8bc25083fcd29d64c8b9575634aa9f99fa4efc26",
+      "declaredGo": "1.25.5",
+      "tinygo": "0.40.1",
+      "build": "tinygo build -o=gofmt.wasm -target=wasm-unknown -no-debug ./src/lib.go",
+      "implementation": "go/format.Source",
+      "artifact": "npm prebuilt WASM; upstream workflow/compiler versions recorded, not locally rebuilt"
+    }
+  },
+  "fixtures": [
+    {
+      "file": "tests/formatters/fixtures/sample.json.input",
+      "language": "json",
+      "encoding": "UTF-8",
+      "bytes": 82,
+      "lines": 1,
+      "sha256": "918e84fc0a3dacca32f8b15f7eb685044f57d7d281dea95cdd26695f10782929",
+      "expected": "format + highlight + idempotence; never execute"
+    },
+    {
+      "file": "tests/formatters/fixtures/sample.xml.input",
+      "language": "xml",
+      "encoding": "UTF-8",
+      "bytes": 164,
+      "lines": 1,
+      "sha256": "5efa0ee88084fc7356847300ee9f6688b2e3545b8a8acbe869da223269c7cde9",
+      "expected": "format + highlight + idempotence; never execute"
+    },
+    {
+      "file": "tests/formatters/fixtures/sample.js.input",
+      "language": "javascript",
+      "encoding": "UTF-8",
+      "bytes": 73,
+      "lines": 2,
+      "sha256": "0c08f340fa488e0e0d13765dfdd9ef625570d81880b8778c287b71b0fa36bf5d",
+      "expected": "format + highlight + idempotence; never execute"
+    },
+    {
+      "file": "tests/formatters/fixtures/sample.jsx.input",
+      "language": "jsx",
+      "encoding": "UTF-8",
+      "bytes": 62,
+      "lines": 1,
+      "sha256": "80a9bcee8f39ad4be5a6bef7be404942b55c7abf3fdfc6146e0076054680c6aa",
+      "expected": "format + highlight + idempotence; never execute"
+    },
+    {
+      "file": "tests/formatters/fixtures/sample.ts.input",
+      "language": "typescript",
+      "encoding": "UTF-8",
+      "bytes": 72,
+      "lines": 1,
+      "sha256": "fa6cfb365b23a188a6499e69893e09cf01aefef54cbd7df353f0bd81dae60843",
+      "expected": "format + highlight + idempotence; never execute"
+    },
+    {
+      "file": "tests/formatters/fixtures/sample.tsx.input",
+      "language": "tsx",
+      "encoding": "UTF-8",
+      "bytes": 52,
+      "lines": 1,
+      "sha256": "507f6e5125e562238ed9096e329c6350713bb2dc5887f19fcf4829c5e2db9116",
+      "expected": "format + highlight + idempotence; never execute"
+    },
+    {
+      "file": "tests/formatters/fixtures/sample.css.input",
+      "language": "css",
+      "encoding": "UTF-8",
+      "bytes": 107,
+      "lines": 1,
+      "sha256": "f596803db78e906606c38774efbfb0ab182371490558d8e726fadf44450b8a1b",
+      "expected": "format + highlight + idempotence; never execute"
+    },
+    {
+      "file": "tests/formatters/fixtures/sample.py.input",
+      "language": "python",
+      "encoding": "UTF-8",
+      "bytes": 130,
+      "lines": 7,
+      "sha256": "8b082775450da991bfc3e95330e62302f523979fa84b618def397a308aec27de",
+      "expected": "format + highlight + idempotence; never execute"
+    },
+    {
+      "file": "tests/formatters/fixtures/sample.go.input",
+      "language": "go",
+      "encoding": "UTF-8",
+      "bytes": 157,
+      "lines": 6,
+      "sha256": "290e048127311a2c6045160e71ec93d2ef273e3a73da06124f04957881bc5a15",
+      "expected": "format + highlight + idempotence; never execute"
+    },
+    {
+      "file": "tests/formatters/fixtures/sample.html.input",
+      "language": "html",
+      "encoding": "UTF-8",
+      "bytes": 242,
+      "lines": 3,
+      "sha256": "8bf377bf03175ee2376e7aa5ee3f627f686fe32afbbc0a4b778b225f4ed0027f",
+      "expected": "format + highlight + idempotence; never execute"
+    },
+    {
+      "file": "tests/formatters/fixtures/mixed-eol.txt",
+      "encoding": "UTF-8",
+      "bytes": 27,
+      "lines": 4,
+      "sha256": "49fcdf57afb1d5a71ca03d73c0fc4e3540c2277d5f60078728cfe913d47c7206",
+      "expected": "exact byte round-trip; tie uses LF for inserted lines"
+    },
+    {
+      "file": "tests/formatters/fixtures/external-entity.xml",
+      "encoding": "UTF-8",
+      "bytes": 64,
+      "lines": 1,
+      "sha256": "e7986e5d075f4c4910766356fc7b6499c78b1375d39cdc60cbb6150e43e882a2",
+      "expected": "reject DTD without resolving entity"
+    },
+    {
+      "file": "tests/formatters/fixtures/invalid.json",
+      "encoding": "UTF-8",
+      "bytes": 9,
+      "lines": 1,
+      "sha256": "19a9ab506a5c07f6c08da7bd05e63d3d6212dcc6dedf6e26354288672a2717c0",
+      "expected": "strict JSON syntax error"
+    }
+  ],
+  "benchmarks": [
+    {
+      "language": "json",
+      "generator": "tests/editor/samples.ts#benchmarkSample",
+      "bytes": 102400,
+      "lines": 1002,
+      "sha256": "059b7e3912f5b1276257680eb0520c64c67fd3ce62ffe6494aed5bfe215f2e50"
+    },
+    {
+      "language": "xml",
+      "generator": "tests/editor/samples.ts#benchmarkSample",
+      "bytes": 102400,
+      "lines": 1002,
+      "sha256": "f701d457212d70d185abf9e53cd1fda505f768136cde9614e05a93c3600c556f"
+    },
+    {
+      "language": "javascript",
+      "generator": "tests/editor/samples.ts#benchmarkSample",
+      "bytes": 102400,
+      "lines": 1000,
+      "sha256": "4ea68a672bd70793aea849b476192f436005f686cbc7e9f2780be3d7f8d30463"
+    },
+    {
+      "language": "jsx",
+      "generator": "tests/editor/samples.ts#benchmarkSample",
+      "bytes": 102400,
+      "lines": 1000,
+      "sha256": "353f3c0ccf0788d6eb0b22fb01e587ae1794b6571b89e1a16acbbbf26ebcffd6"
+    },
+    {
+      "language": "typescript",
+      "generator": "tests/editor/samples.ts#benchmarkSample",
+      "bytes": 102400,
+      "lines": 1000,
+      "sha256": "4ea68a672bd70793aea849b476192f436005f686cbc7e9f2780be3d7f8d30463"
+    },
+    {
+      "language": "tsx",
+      "generator": "tests/editor/samples.ts#benchmarkSample",
+      "bytes": 102400,
+      "lines": 1000,
+      "sha256": "353f3c0ccf0788d6eb0b22fb01e587ae1794b6571b89e1a16acbbbf26ebcffd6"
+    },
+    {
+      "language": "css",
+      "generator": "tests/editor/samples.ts#benchmarkSample",
+      "bytes": 102400,
+      "lines": 1000,
+      "sha256": "63077f198b1bb32555ee02dec2125c12b1544092e96856813056744dc43e0a6c"
+    },
+    {
+      "language": "python",
+      "generator": "tests/editor/samples.ts#benchmarkSample",
+      "bytes": 102400,
+      "lines": 1000,
+      "sha256": "8a605c7fa344198d1f249b950e11cea02ad4550ff0979b18d3a3002f959003e2"
+    },
+    {
+      "language": "go",
+      "generator": "tests/editor/samples.ts#benchmarkSample",
+      "bytes": 102400,
+      "lines": 1004,
+      "sha256": "0c7b8d104dbd0fdd287eabf0f8a0e3c456648294cca2580fa0e064b4cfb77e39"
+    },
+    {
+      "language": "html",
+      "generator": "tests/editor/samples.ts#benchmarkSample",
+      "bytes": 102400,
+      "lines": 1002,
+      "sha256": "aefc0c4bac4f9499b3678647bfdcee97e44f71af089ca64ef5398f4814b73f25"
+    }
+  ]
+}

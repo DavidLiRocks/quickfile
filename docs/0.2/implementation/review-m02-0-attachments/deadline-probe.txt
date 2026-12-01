@@ -1,0 +1,79 @@
+reviewed source sha256: 192ab854097d51c3d034a274ed524e4e2ad8884c0a33dd1bdb9b0f1ddb9c2e68
+rustc 1.100.1 (20ddd0171 2026-11-25)
+Current source; real clock:
+
+running 12 tests
+test tests::a_callback_that_never_returns_times_out_and_a_late_reply_is_discarded ... ok
+test tests::a_followup_measurement_cannot_restart_an_expired_restore_deadline ... ok
+test tests::a_normal_callback_returns_its_value_before_the_restore_deadline ... ok
+test tests::a_screen_smaller_than_the_minimum_is_reported_without_shrinking_the_viewport ... ok
+test tests::an_inner_setter_also_accounts_for_insets_absent_from_the_css_viewport ... ok
+test tests::compensation_uses_measured_chrome_at_each_window_scale ... ok
+test tests::invalid_saved_or_native_geometry_is_rejected ... ok
+test tests::macos_viewport_round_trip_model_is_stable_for_three_cycles ... ok
+test tests::minimum_constraints_preserve_an_800_by_560_viewport ... ok
+test tests::ordinary_inner_size_setters_only_reserve_chrome_for_the_work_area ... ok
+test tests::overlay_without_chrome_and_missing_monitor_do_not_add_a_fixed_titlebar ... ok
+test tests::work_area_clamps_outer_frame_and_is_stable_on_the_next_restore ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+current; scripted clock (pre-fix failures are expected):
+
+running 8 tests
+test tests::disconnected_empty_channel_before_deadline_keeps_error ... ok
+test tests::empty_live_channel_times_out_and_late_sender_is_rejected ... ok
+test tests::queued_after_deadline_is_rejected ... ok
+test tests::queued_at_equal_deadline_is_rejected_and_receiver_is_released ... ok
+test tests::queued_before_deadline_is_returned ... ok
+test tests::queued_value_before_deadline_survives_sender_disconnect ... ok
+test tests::successful_receive_after_deadline_is_rejected ... ok
+test tests::successful_receive_at_equal_deadline_is_rejected ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+before-fix; scripted clock (pre-fix failures are expected):
+
+running 8 tests
+test tests::disconnected_empty_channel_before_deadline_keeps_error ... ok
+test tests::empty_live_channel_times_out_and_late_sender_is_rejected ... ok
+test tests::queued_after_deadline_is_rejected ... ok
+test tests::queued_at_equal_deadline_is_rejected_and_receiver_is_released ... FAILED
+test tests::queued_before_deadline_is_returned ... ok
+test tests::queued_value_before_deadline_survives_sender_disconnect ... ok
+test tests::successful_receive_after_deadline_is_rejected ... FAILED
+test tests::successful_receive_at_equal_deadline_is_rejected ... FAILED
+
+failures:
+
+---- tests::queued_at_equal_deadline_is_rejected_and_receiver_is_released stdout ----
+
+thread 'tests::queued_at_equal_deadline_is_rejected_and_receiver_is_released' (1437819) panicked at /var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-review-m02-0-qjdkc0lw/before-fix.rs:52:9:
+assertion `left == right` failed
+  left: Ok(42)
+ right: Err(Timeout)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::successful_receive_after_deadline_is_rejected stdout ----
+
+thread 'tests::successful_receive_after_deadline_is_rejected' (1437822) panicked at /var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-review-m02-0-qjdkc0lw/before-fix.rs:85:9:
+assertion `left == right` failed
+  left: Ok(42)
+ right: Err(Timeout)
+
+---- tests::successful_receive_at_equal_deadline_is_rejected stdout ----
+
+thread 'tests::successful_receive_at_equal_deadline_is_rejected' (1437823) panicked at /var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-review-m02-0-qjdkc0lw/before-fix.rs:77:9:
+assertion `left == right` failed
+  left: Ok(42)
+ right: Err(Timeout)
+
+
+failures:
+    tests::queued_at_equal_deadline_is_rejected_and_receiver_is_released
+    tests::successful_receive_after_deadline_is_rejected
+    tests::successful_receive_at_equal_deadline_is_rejected
+
+test result: FAILED. 5 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+Review probe completed; production source unchanged.

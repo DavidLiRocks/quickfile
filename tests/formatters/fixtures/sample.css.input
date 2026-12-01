@@ -1,0 +1,1 @@
+/* 中文 */ .card{--color: red;color:var(--color);color:blue;background:url(https://example.invalid/trap)}

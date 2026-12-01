@@ -1,0 +1,47 @@
+{
+  "scope": "Isolated frontend prototype evidence; not installed Tauri, real IME, final input acceptance or full application RSS. Memory rows are earlier diagnostic observations, not a post-review build fingerprint.",
+  "files": [
+    {
+      "path": "m02-frontend-budget.json",
+      "sha256": "ad4a12a2dc57744b7c2aea07a803b0bf39140f26e10ecb01dd8022eb9b3f3666",
+      "bytes": 104331,
+      "original": "test-results/m02-frontend-budget.json"
+    },
+    {
+      "path": "m02-frontend-memory.json",
+      "sha256": "0f9eca338c13eae40b183ec17bed08619e76ccc0b81e056e532566bc45b968cc",
+      "bytes": 7779,
+      "original": "test-results/m02-frontend-memory.json"
+    },
+    {
+      "path": "m02-format-performance-chromium.json",
+      "sha256": "d9a868451b0b33e09d89150d4559626a4dbff0e43b10d1c7968f287576198100",
+      "bytes": 33637,
+      "original": "test-results/m02-format-performance-chromium.json"
+    },
+    {
+      "path": "m02-format-performance-webkit.json",
+      "sha256": "e54bee0c11f26b5ecd26c32478d5eae85f4960f964a61077b212a99c3efe9cd3",
+      "bytes": 27637,
+      "original": "test-results/m02-format-performance-webkit.json"
+    },
+    {
+      "path": "m02-preview-performance-chromium.json",
+      "sha256": "81fcd45c011c7339fb2782225db05fd5c957cd7e78ec44936d4fc4461ad67a3b",
+      "bytes": 25356,
+      "original": "test-results/m02-preview-performance-chromium.json"
+    },
+    {
+      "path": "m02-preview-performance-webkit.json",
+      "sha256": "de1a79cd8fbf1b7f7acafeb52161c010f67af834fa661d914813beebee5ed2a1",
+      "bytes": 20354,
+      "original": "test-results/m02-preview-performance-webkit.json"
+    },
+    {
+      "path": "m02-frontend-browser.json",
+      "sha256": "4d7c6e4a7c611982713da3873d7adf1f386ec77020ff34a200bfd5ae180d2f91",
+      "bytes": 18617,
+      "original": "tests/editor/test-results/m02-frontend-browser.json"
+    }
+  ]
+}

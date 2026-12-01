@@ -1,0 +1,2 @@
+// 中文注释
+const x={a:1,b:"😀"};globalThis.__user_code_ran__=true;

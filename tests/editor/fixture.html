@@ -1,0 +1,6 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><title>Fast File M02-0 frontend preflight</title></head>
+<body><header><strong>Fast File 0.2 前端预检</strong><label>语言 <select id="language"></select></label><button id="sample">载入样本</button><button id="other">切换文档</button><button id="undo">撤销</button><button id="redo">重做</button><button id="format">格式化源文</button><button id="preview">格式化预览</button><button id="cancel">取消</button></header>
+<p id="status" role="status">载入中</p><main><section aria-label="源文" id="editor"></section><section aria-label="预览" id="reader"></section></main>
+<details><summary>真实中文输入法人工检查</summary><p>使用 macOS 拼音输入法在源文中连续组合、选词、输入 emoji。检查提交后撤销一次、切换文档往返、超限时整次组合回退。记录系统版本、WKWebView 版本和录屏。本页和自动化 composition 逻辑测试均不代表此项已通过。</p></details>
+<script type="module" src="./fixture.ts"></script></body></html>

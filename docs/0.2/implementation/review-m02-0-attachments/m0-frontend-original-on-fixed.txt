@@ -1,0 +1,24 @@
+src/editor/buffers.ts sha256=4db6c15a5217977802be9dbdcb194bf461fecaa4fba8427c651725846728e998
+src/editor/eol.ts sha256=6e52faccf6ab399084409555dee1a9032a3331136b71ab89b922f4d5926329db
+src/formatters/xml.ts sha256=5c532df314f2e66d629558babda00c3ae5481561f912c079f1280b66190e24a9
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+false !== true
+
+    at <anonymous> (/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-0-attachments/m0_frontend_probe.ts:19:8)
+    at ModuleJob.run (node:internal/modules/esm/module_job:569:25)
+    at async node:internal/modules/esm/loader:650:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5) {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v26.13.1

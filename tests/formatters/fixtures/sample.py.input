@@ -1,0 +1,6 @@
+# 中文注释
+import os
+class Box[T]:
+ def get(self,x:T)->T:
+  return x
+os.system("touch /tmp/fast-file-user-code-must-not-run")

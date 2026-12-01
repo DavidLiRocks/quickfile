@@ -1,0 +1,1 @@
+<?xml version="1.0"?><root z="2" a="1"><list><x/></list><p>Hello <b>中文</b> tail &amp; more</p><c><![CDATA[x < y]]></c><s xml:space="preserve"> <x/>  </s></root>
