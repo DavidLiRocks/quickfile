@@ -65,4 +65,6 @@
 
 T00-01 首轮（基于 `7e60958`）：`npm run typecheck`、`npm run lint`、233 项 TS 单元测试通过；Rust 27/28 通过，`a_followup_measurement_cannot_restart_an_expired_restore_deadline` 失败。发现零剩余时间仍可能读到已排队回调，已在调度范围修正为到期拒绝并在接收后复核截止时间；窗口几何相关12项测试复验通过，独立review已派发。
 
+基线工具链实测：Node v26.13.1、npm 11.20.0、rustc/cargo 1.100.1；Rust 通过 `/Users/newmac/.cargo/bin/` 绝对路径调用。独立审查已以 [RV02-M0-001](./review-m02-0.md) 复现修复前问题，12项原有测试及8项可控时钟边界测试通过，截止时间缺陷复查关闭。其他M0模块仍在实施/审查，不据此放行整个阶段。
+
 0.1 内存预算失败继续保留为已知风险，本轮未以旧候选数据认定 0.2 性能通过。M02-0 交付后创建独立 review chat，发现项按编号回到所属实施 chat 修复，复查关闭后再解锁后续阶段。
