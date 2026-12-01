@@ -344,7 +344,7 @@
   ],
   "notes": [
     "All manifest package sourceCommit values come verbatim from the installed locked registry .cargo_vcs_info.json git.sha1, never a version tag.",
-    "objc2 root LICENSE.md is a licensing policy with links, not the full MIT grant. Preserve it at each package commit and select its permitted MIT option using the actual upstream historical LICENSE.txt, including Steven Sheldon copyright, from 757cd841d0293341dbefd9b99d7548dec244ffde. Commit cfb199226661ec6e4939fcd7cd7531b3c5453076 (Clarify the licensing) replaced that file with the current policy; its parent is the source of the original text. No copyright was synthesized.",
+    "objc2 root LICENSE.md is a licensing policy with links, not the full MIT grant. Preserve it at each package commit and select its permitted MIT option using the actual upstream historical LICENSE.txt, including Steven Sheldon copyright, from 757cd841d0293341dbefd9b99d7548dec244ffde. Commit cfb199226661ec6e4939fcd7cd7531b3c5453076 (Clarify the licensing) removed that full text and added LICENSE.md; the policy was subsequently updated. The historical full text git blob is verified identical to the removed file. No copyright was synthesized.",
     "The root LICENSE.md git blob 540ae4c81adb5f64a9f61e222b688880da24300e was verified in the root trees of all five objc2 package commits. Identical original bytes are reused locally.",
     "UNIC root LICENSE-MIT, LICENSE-APACHE, COPYRIGHT.md and AUTHORS git blobs were verified equal in both package source commits; the unic-ucd-ident package retains its distinct sourceCommit.",
     "selectors source commit has no MPL full text at the repository root or elsewhere in the complete non-truncated tree. Its exact published lib.rs explicitly points to https://mozilla.org/MPL/2.0/. Preserve that unchanged notice and obtain the full MPL 2.0 directly from the license steward Mozilla at https://www.mozilla.org/media/MPL/2.0/index.txt; no SPDX template or unrelated sibling license is substituted.",
@@ -407,5 +407,16 @@
         }
       ]
     }
-  }
+  },
+  "validationAttempts": [
+    {
+      "status": "failed",
+      "check": "Historical policy introduction initially asserted the added LICENSE.md blob equalled the current policy blob.",
+      "actual": "Introduction blob 9de93213964bc863a1cd8ab876fc067596426995 differs from the later current policy blob 540ae4c81adb5f64a9f61e222b688880da24300e. This was an overstrict history assertion, not a raw-file or registry-version mismatch."
+    },
+    {
+      "status": "passed",
+      "check": "Verified LICENSE.txt removal and its parent for all five package source commits, verified the actual removed full-text blob against downloaded bytes, and retained current policy byte verification separately."
+    }
+  ]
 }

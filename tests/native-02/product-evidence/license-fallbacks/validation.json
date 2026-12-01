@@ -1,0 +1,135 @@
+{
+  "validatedAt": "2026-12-01T05:37:02.372162+00:00",
+  "packages": [
+    {
+      "package": "alloc-stdlib",
+      "version": "0.2.4",
+      "registryCommitMatches": true,
+      "fileHashesMatch": true,
+      "files": 1
+    },
+    {
+      "package": "block2",
+      "version": "0.6.2",
+      "registryCommitMatches": true,
+      "fileHashesMatch": true,
+      "files": 2
+    },
+    {
+      "package": "dispatch2",
+      "version": "0.3.1",
+      "registryCommitMatches": true,
+      "fileHashesMatch": true,
+      "files": 2
+    },
+    {
+      "package": "objc2",
+      "version": "0.6.5",
+      "registryCommitMatches": true,
+      "fileHashesMatch": true,
+      "files": 2
+    },
+    {
+      "package": "objc2-app-kit",
+      "version": "0.3.2",
+      "registryCommitMatches": true,
+      "fileHashesMatch": true,
+      "files": 2
+    },
+    {
+      "package": "objc2-core-foundation",
+      "version": "0.3.2",
+      "registryCommitMatches": true,
+      "fileHashesMatch": true,
+      "files": 2
+    },
+    {
+      "package": "objc2-core-graphics",
+      "version": "0.3.2",
+      "registryCommitMatches": true,
+      "fileHashesMatch": true,
+      "files": 2
+    },
+    {
+      "package": "objc2-encode",
+      "version": "4.1.0",
+      "registryCommitMatches": true,
+      "fileHashesMatch": true,
+      "files": 2
+    },
+    {
+      "package": "objc2-exception-helper",
+      "version": "0.1.1",
+      "registryCommitMatches": true,
+      "fileHashesMatch": true,
+      "files": 2
+    },
+    {
+      "package": "objc2-foundation",
+      "version": "0.3.2",
+      "registryCommitMatches": true,
+      "fileHashesMatch": true,
+      "files": 2
+    },
+    {
+      "package": "objc2-io-surface",
+      "version": "0.3.2",
+      "registryCommitMatches": true,
+      "fileHashesMatch": true,
+      "files": 2
+    },
+    {
+      "package": "objc2-web-kit",
+      "version": "0.3.2",
+      "registryCommitMatches": true,
+      "fileHashesMatch": true,
+      "files": 2
+    },
+    {
+      "package": "selectors",
+      "version": "0.36.1",
+      "registryCommitMatches": true,
+      "fileHashesMatch": true,
+      "files": 2
+    },
+    {
+      "package": "unic-char-property",
+      "version": "0.9.0",
+      "registryCommitMatches": true,
+      "fileHashesMatch": true,
+      "files": 4
+    },
+    {
+      "package": "unic-char-range",
+      "version": "0.9.0",
+      "registryCommitMatches": true,
+      "fileHashesMatch": true,
+      "files": 4
+    },
+    {
+      "package": "unic-common",
+      "version": "0.9.0",
+      "registryCommitMatches": true,
+      "fileHashesMatch": true,
+      "files": 4
+    },
+    {
+      "package": "unic-ucd-ident",
+      "version": "0.9.0",
+      "registryCommitMatches": true,
+      "fileHashesMatch": true,
+      "files": 4
+    },
+    {
+      "package": "unic-ucd-version",
+      "version": "0.9.0",
+      "registryCommitMatches": true,
+      "fileHashesMatch": true,
+      "files": 4
+    }
+  ],
+  "packageCount": 18,
+  "originalFileCount": 9,
+  "objc2OriginalMitGrantAncestorVerifiedForAllPackageCommits": true,
+  "failures": []
+}
