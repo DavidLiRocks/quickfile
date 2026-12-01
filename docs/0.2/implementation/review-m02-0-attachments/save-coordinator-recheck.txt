@@ -1,0 +1,19 @@
+src/app/save-coordinator.ts sha256=f8125bfb6b4c4413f0242bba35a18aba07ad6db04e761b5a14406aff1d98d908
+tests/save/coordinator.test.ts sha256=f80ef9e8b6a5421ea3af0a198e0316a5ff012c6ce13d80dd0dcdeaf29f49e7c6
+src/editor/buffers.ts sha256=a8884b937294d78acbb31f5fb84c7332905e7b8cc00b1b25421e89221b031c27
+src/native/text-client.ts sha256=86a51b87d290ac2a79718f73167f9b2a069ccf39cf808e340f9cbf4025eba85b
+PASS RV02-SAVE-001: concurrent reconcile coalesces; ACK once; next save works.
+PASS RV02-SAVE-001: aborted attempt ignores late pending while new save stays active.
+PASS RV02-SAVE-001: aborted attempt ignores late unknown while new save stays active.
+PASS RV02-SAVE-001: aborted attempt ignores late committed while new save stays active.
+PASS RV02-SAVE-001: aborted attempt ignores late error while new save stays active.
+PASS RV02-SAVE-001: committed attempt ignores late cancellation pending; no repeat ACK.
+PASS RV02-SAVE-001: committed attempt ignores late cancellation unknown; no repeat ACK.
+PASS RV02-SAVE-001: committed attempt ignores late cancellation committed; no repeat ACK.
+PASS RV02-SAVE-001: committed attempt ignores late cancellation error; no repeat ACK.
+PASS RV02-SAVE-001: active query excludes disk confirmation; idle byte-exact confirmation works.
+PASS RV02-SAVE-002: operationId failure returns controlled result without reservation leak.
+PASS RV02-SAVE-002: bindingFor failure returns controlled result without reservation leak.
+PASS RV02-SAVE-002: hash failure returns controlled result without reservation leak.
+PASS RV02-SAVE-002: cancellation during asynchronous prepare releases capture and starts no native IO.
+Independent corrected-expectation recheck passed; all source fingerprints unchanged.

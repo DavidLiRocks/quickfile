@@ -1,0 +1,15 @@
+src/app/save-coordinator.ts sha256=bfcfd73894b5a45cfcfaf8a7b941b993334e865fd22bd04fe7ca696935e0223b
+src/editor/buffers.ts sha256=5b8d0221938829e4aa7535f04fbfe1db56c68d3a766e39c56114625c519ae243
+src/native/text-client.ts sha256=86a51b87d290ac2a79718f73167f9b2a069ccf39cf808e340f9cbf4025eba85b
+tests/save/coordinator.test.ts sha256=7e2a3a869673ddfcf53965d9ff646d12e98505169aac9ac3504b0c9a63a6653c
+PASS: repeated save serializes the new snapshot and advances its baseline.
+PASS: confirmed conflict releases the capture without discarding text/history.
+PASS: confirmed aborted releases the capture without discarding text/history.
+PASS: unknown and pending preserve reservation; later committed result preserves current input.
+PASS: lost begin query recovers token for confirmed cancellation.
+PASS: throwing presentation callback does not alter a committed save.
+PASS: disk confirmation requires matching document, hash and exact bytes.
+RV02-SAVE-001 reproduced: duplicate committed query changes confirmed state back to uncertain; next save blocked; cause=Error: INVALID_SAVE_ACK
+RV02-SAVE-001 variant reproduced: late pending query resurrects an aborted attempt whose capture is already released.
+RV02-SAVE-002 reproduced: prepare factory throws after capture; no native write/unresolved job, but reservation leaks and clean buffer cannot release.
+Review probe completed; defects are asserted as observed, source fingerprints unchanged.
