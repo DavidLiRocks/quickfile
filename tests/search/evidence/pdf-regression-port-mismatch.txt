@@ -1,0 +1,89 @@
+[WebServer] (node:36476) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:36511) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 16 tests using 1 worker
+
+(node:36557) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   1 [chromium] › tests/pdf/reader.spec.ts:6:1 › 200-page range input prepares hidden staging, copies selectable text, and bounds layers (829ms)
+(node:36609) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   2 [chromium] › tests/pdf/reader.spec.ts:29:1 › page controls, mixed and rotated pages, zoom, repeated restore and resize retain anchors (712ms)
+  ✓   3 [chromium] › tests/pdf/reader.spec.ts:55:1 › native bookmarks, internal links and trusted external intent ignore active document actions (590ms)
+  ✓   4 [chromium] › tests/pdf/reader.spec.ts:73:1 › scanned/no-outline documents are readable, errors recover, and disposal cancels all owned workers/canvases (877ms)
+  ✓   5 [chromium] › tests/pdf/reader.spec.ts:88:1 › overlapping restores, input blur, short last page, and disposal during mount stay deterministic (1.3s)
+  ✓   6 [chromium] › tests/pdf/reader.spec.ts:115:1 › rotated FitH destinations scroll their mapped horizontal axis and preserve zoom (546ms)
+  ✓   7 [chromium] › tests/pdf/reader.spec.ts:151:1 › zoom keeps the horizontal page coordinate at the viewport center without changing capture/restore fields (466ms)
+  ✓   8 [chromium] › tests/pdf/reader.spec.ts:176:1 › hard termination removes loaded PDF fonts/filters and preserves other instance DOM ownership (1.4s)
+(node:36685) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   9 [webkit] › tests/pdf/reader.spec.ts:6:1 › 200-page range input prepares hidden staging, copies selectable text, and bounds layers (659ms)
+(node:36713) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  10 [webkit] › tests/pdf/reader.spec.ts:29:1 › page controls, mixed and rotated pages, zoom, repeated restore and resize retain anchors (735ms)
+  ✓  11 [webkit] › tests/pdf/reader.spec.ts:55:1 › native bookmarks, internal links and trusted external intent ignore active document actions (437ms)
+  ✓  12 [webkit] › tests/pdf/reader.spec.ts:73:1 › scanned/no-outline documents are readable, errors recover, and disposal cancels all owned workers/canvases (606ms)
+  ✓  13 [webkit] › tests/pdf/reader.spec.ts:88:1 › overlapping restores, input blur, short last page, and disposal during mount stay deterministic (1.2s)
+  ✓  14 [webkit] › tests/pdf/reader.spec.ts:115:1 › rotated FitH destinations scroll their mapped horizontal axis and preserve zoom (482ms)
+  ✓  15 [webkit] › tests/pdf/reader.spec.ts:151:1 › zoom keeps the horizontal page coordinate at the viewport center without changing capture/restore fields (451ms)
+  ✓  16 [webkit] › tests/pdf/reader.spec.ts:176:1 › hard termination removes loaded PDF fonts/filters and preserves other instance DOM ownership (887ms)
+
+
+  1) [chromium] › tests/pdf/reader.spec.ts:6:1 › 200-page range input prepares hidden staging, copies selectable text, and bounds layers 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      25 |   expect(stats.canvases.every(canvas => canvas.page >= 148 && canvas.page <= 153 && canvas.pixels <= 8_000_000)).toBe(true);
+      26 |   expect(stats.canvases.length).toBeLessThanOrEqual(6); expect(await page.locator('[data-page="1"] canvas').count()).toBe(0);
+    > 27 |   expect(requests.every(url => url.startsWith('http://127.0.0.1:1434/') || url.startsWith('blob:'))).toBe(true);
+         |                                                                                                      ^
+      28 | });
+      29 | test('page controls, mixed and rotated pages, zoom, repeated restore and resize retain anchors', async ({ page }) => {
+      30 |   await ready(page);
+        at /Users/newmac/Documents/code/fast-file/tests/pdf/reader.spec.ts:27:102
+
+    Error Context: ../../../../../tmp/fast-file-m02-pdf-m3b-built-browser/reader-200-page-range-inpu-f53bd-able-text-and-bounds-layers-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../tmp/fast-file-m02-pdf-m3b-built-browser/reader-200-page-range-inpu-f53bd-able-text-and-bounds-layers-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../tmp/fast-file-m02-pdf-m3b-built-browser/reader-200-page-range-inpu-f53bd-able-text-and-bounds-layers-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [webkit] › tests/pdf/reader.spec.ts:6:1 › 200-page range input prepares hidden staging, copies selectable text, and bounds layers 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      25 |   expect(stats.canvases.every(canvas => canvas.page >= 148 && canvas.page <= 153 && canvas.pixels <= 8_000_000)).toBe(true);
+      26 |   expect(stats.canvases.length).toBeLessThanOrEqual(6); expect(await page.locator('[data-page="1"] canvas').count()).toBe(0);
+    > 27 |   expect(requests.every(url => url.startsWith('http://127.0.0.1:1434/') || url.startsWith('blob:'))).toBe(true);
+         |                                                                                                      ^
+      28 | });
+      29 | test('page controls, mixed and rotated pages, zoom, repeated restore and resize retain anchors', async ({ page }) => {
+      30 |   await ready(page);
+        at /Users/newmac/Documents/code/fast-file/tests/pdf/reader.spec.ts:27:102
+
+    Error Context: ../../../../../tmp/fast-file-m02-pdf-m3b-built-browser/reader-200-page-range-inpu-f53bd-able-text-and-bounds-layers-webkit/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../tmp/fast-file-m02-pdf-m3b-built-browser/reader-200-page-range-inpu-f53bd-able-text-and-bounds-layers-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../tmp/fast-file-m02-pdf-m3b-built-browser/reader-200-page-range-inpu-f53bd-able-text-and-bounds-layers-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2 failed
+    [chromium] › tests/pdf/reader.spec.ts:6:1 › 200-page range input prepares hidden staging, copies selectable text, and bounds layers 
+    [webkit] › tests/pdf/reader.spec.ts:6:1 › 200-page range input prepares hidden staging, copies selectable text, and bounds layers 
+  14 passed (13.9s)

@@ -1,0 +1,791 @@
+{
+  "recordedAt": "2026-12-01T04:46:55.260Z",
+  "sourceFiles": {
+    "src/search/html-range-highlight.ts": "5310045f7d5eb6954376ae8f6b724d592fc2b33e7b910299676029fdf16afb37",
+    "src/search/html-parent-highlight.ts": "225072dd848900172e5cd841b523c8513ce5e7c99e4c0a5725b8fbbacbdc401b",
+    "src/search/html-target.ts": "d56eb0bb11c3295b876c51633e5758456f2671abb5395f48690484c3cb05bc86",
+    "src/search/html-bridge.ts": "d228b37cc7f6cbfc298679a78cc0cb2c53f1475284dec01c55dd3b821db2fed8",
+    "src/search/html-protocol.ts": "da1af6edc0b821284cc3f4c9bf7a984e67e008857870df0eac5210bce3f4066c",
+    "src/renderers/html/product-bridge-runner.ts": "7ac04e0e7bf3e75660e152b552eebee169c5bd700de315869d82ed05378a04ac"
+  },
+  "stableSource": true,
+  "cases": 16,
+  "results": [
+    {
+      "engine": "chromium",
+      "fallback": false,
+      "sample": "original-body-last-child",
+      "before": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-44ee69af-fe38-45cb-97e2-a66b147483a0'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}body>p:last-child{margin-top:60px}</style><script defer=\"\" nonce=\"44ee69af-fe38-45cb-97e2-a66b147483a0\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"8089b49f-5093-4b43-a3b2-c0715ea90cf4\" data-ff-generation=\"2\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 60,
+        "left": 0,
+        "width": 1156,
+        "height": 18,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "during": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-44ee69af-fe38-45cb-97e2-a66b147483a0'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}body>p:last-child{margin-top:60px}</style><script defer=\"\" nonce=\"44ee69af-fe38-45cb-97e2-a66b147483a0\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"8089b49f-5093-4b43-a3b2-c0715ea90cf4\" data-ff-generation=\"2\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 60,
+        "left": 0,
+        "width": 1156,
+        "height": 18,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }",
+          "::highlight(ff-preview-find-f409f87b-2799-4e8b-8f10-19012d1ea7da) { background-color: rgba(255, 189, 39, 0.5); }"
+        ]
+      },
+      "cleared": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-44ee69af-fe38-45cb-97e2-a66b147483a0'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}body>p:last-child{margin-top:60px}</style><script defer=\"\" nonce=\"44ee69af-fe38-45cb-97e2-a66b147483a0\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"8089b49f-5093-4b43-a3b2-c0715ea90cf4\" data-ff-generation=\"2\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 60,
+        "left": 0,
+        "width": 1156,
+        "height": 18,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "painted": 1,
+      "paintSha256": "eea7cfda7633d16971a72c6da5d04ef796e430720ea8cde4617cf4b88b9bfe14",
+      "clearSha256": "259494c11bde69a63f2cb1f93583623f8c9920a96321e4f77779f574b2c8a74c",
+      "passed": true
+    },
+    {
+      "engine": "chromium",
+      "fallback": false,
+      "sample": "global-structure-selectors",
+      "before": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-af38f8a2-71b0-4219-a3e3-3cd8ef324bf3'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}*:last-child{margin-top:60px}p:only-child{padding:7px;color:rgb(24,54,84)}</style><script defer=\"\" nonce=\"af38f8a2-71b0-4219-a3e3-3cd8ef324bf3\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"de75cd72-031d-405a-90f4-126948bc0a90\" data-ff-generation=\"4\"></script></head><body><main><p id=\"target\">Review unique target.</p></main></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 120,
+        "left": 0,
+        "width": 1156,
+        "height": 32,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "during": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-af38f8a2-71b0-4219-a3e3-3cd8ef324bf3'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}*:last-child{margin-top:60px}p:only-child{padding:7px;color:rgb(24,54,84)}</style><script defer=\"\" nonce=\"af38f8a2-71b0-4219-a3e3-3cd8ef324bf3\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"de75cd72-031d-405a-90f4-126948bc0a90\" data-ff-generation=\"4\"></script></head><body><main><p id=\"target\">Review unique target.</p></main></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 120,
+        "left": 0,
+        "width": 1156,
+        "height": 32,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }",
+          "::highlight(ff-preview-find-9a202e27-0435-47ab-9b08-8533bdddd29e) { background-color: rgba(255, 189, 39, 0.5); }"
+        ]
+      },
+      "cleared": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-af38f8a2-71b0-4219-a3e3-3cd8ef324bf3'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}*:last-child{margin-top:60px}p:only-child{padding:7px;color:rgb(24,54,84)}</style><script defer=\"\" nonce=\"af38f8a2-71b0-4219-a3e3-3cd8ef324bf3\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"de75cd72-031d-405a-90f4-126948bc0a90\" data-ff-generation=\"4\"></script></head><body><main><p id=\"target\">Review unique target.</p></main></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 120,
+        "left": 0,
+        "width": 1156,
+        "height": 32,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "painted": 1,
+      "paintSha256": "acef82fb331d7933b70781b6a889b91d352b694780a2380e9b920a23f655b78b",
+      "clearSha256": "1aec9249fc9c571ce4acf6d243f3bf0e60500f55cf31af81051a21d31f418abc",
+      "passed": true
+    },
+    {
+      "engine": "chromium",
+      "fallback": false,
+      "sample": "grid-transform-zoom",
+      "before": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-ade5724b-642f-4c30-a5a3-7e402af27a72'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0;display:grid;transform:translate(17px,13px) scale(.9);transform-origin:0 0;zoom:1.1}p{margin-top:60px}</style><script defer=\"\" nonce=\"ade5724b-642f-4c30-a5a3-7e402af27a72\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"094ef2e0-fac3-428f-b5c9-ec44999a1483\" data-ff-generation=\"6\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 73.69999694824219,
+        "left": 18.700000762939453,
+        "width": 1040.4000244140625,
+        "height": 18.00000762939453,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "during": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-ade5724b-642f-4c30-a5a3-7e402af27a72'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0;display:grid;transform:translate(17px,13px) scale(.9);transform-origin:0 0;zoom:1.1}p{margin-top:60px}</style><script defer=\"\" nonce=\"ade5724b-642f-4c30-a5a3-7e402af27a72\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"094ef2e0-fac3-428f-b5c9-ec44999a1483\" data-ff-generation=\"6\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 73.69999694824219,
+        "left": 18.700000762939453,
+        "width": 1040.4000244140625,
+        "height": 18.00000762939453,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }",
+          "::highlight(ff-preview-find-421ce2e8-436e-4b1a-8da3-73dc2f95a3d9) { background-color: rgba(255, 189, 39, 0.5); }"
+        ]
+      },
+      "cleared": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-ade5724b-642f-4c30-a5a3-7e402af27a72'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0;display:grid;transform:translate(17px,13px) scale(.9);transform-origin:0 0;zoom:1.1}p{margin-top:60px}</style><script defer=\"\" nonce=\"ade5724b-642f-4c30-a5a3-7e402af27a72\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"094ef2e0-fac3-428f-b5c9-ec44999a1483\" data-ff-generation=\"6\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 73.69999694824219,
+        "left": 18.700000762939453,
+        "width": 1040.4000244140625,
+        "height": 18.00000762939453,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "painted": 1,
+      "paintSha256": "09e45d4f5e26235293f193e66fa92ce49738de07b97334a149b2df7f58f20faf",
+      "clearSha256": "98673c901923c1bd251239067891cfb803b2f4f241eab4c6e0287e7ae1b360d3",
+      "passed": true
+    },
+    {
+      "engine": "chromium",
+      "fallback": false,
+      "sample": "nested-scroll",
+      "before": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-500dffd1-b8ab-4567-9865-94bf40318cee'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}section{margin:40px;width:500px;height:180px;overflow:auto}p{margin:0}</style><script defer=\"\" nonce=\"500dffd1-b8ab-4567-9865-94bf40318cee\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"d499dce0-daf0-4af4-ba63-2b7c5acb40b4\" data-ff-generation=\"8\"></script></head><body><section><div style=\"height:700px\"></div><p id=\"target\">Review unique target.</p><div style=\"height:700px\"></div></section></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 740,
+        "left": 40,
+        "width": 500,
+        "height": 18,
+        "margin": "0px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "during": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-500dffd1-b8ab-4567-9865-94bf40318cee'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}section{margin:40px;width:500px;height:180px;overflow:auto}p{margin:0}</style><script defer=\"\" nonce=\"500dffd1-b8ab-4567-9865-94bf40318cee\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"d499dce0-daf0-4af4-ba63-2b7c5acb40b4\" data-ff-generation=\"8\"></script></head><body><section><div style=\"height:700px\"></div><p id=\"target\">Review unique target.</p><div style=\"height:700px\"></div></section></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 121,
+        "left": 40,
+        "width": 500,
+        "height": 18,
+        "margin": "0px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }",
+          "::highlight(ff-preview-find-95aa364e-a117-43cc-8bac-f2a76fea22ca) { background-color: rgba(255, 189, 39, 0.5); }"
+        ]
+      },
+      "cleared": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-500dffd1-b8ab-4567-9865-94bf40318cee'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}section{margin:40px;width:500px;height:180px;overflow:auto}p{margin:0}</style><script defer=\"\" nonce=\"500dffd1-b8ab-4567-9865-94bf40318cee\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"d499dce0-daf0-4af4-ba63-2b7c5acb40b4\" data-ff-generation=\"8\"></script></head><body><section><div style=\"height:700px\"></div><p id=\"target\">Review unique target.</p><div style=\"height:700px\"></div></section></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 121,
+        "left": 40,
+        "width": 500,
+        "height": 18,
+        "margin": "0px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "painted": 1,
+      "paintSha256": "c93f97666409d5ac21b0a59ae31fca730322503319bb75895c42af1328fd5169",
+      "clearSha256": "07509dae11704892b4124c17cf1d22e9c9d721b1aa293d5597d987688e054276",
+      "passed": true
+    },
+    {
+      "engine": "chromium",
+      "fallback": true,
+      "sample": "original-body-last-child",
+      "before": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-14775373-9c93-4719-bddb-a686cbf0dc2b'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}body>p:last-child{margin-top:60px}</style><script defer=\"\" nonce=\"14775373-9c93-4719-bddb-a686cbf0dc2b\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"9c804c83-00be-4fd6-b07f-3bfe873289a1\" data-ff-generation=\"2\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 60,
+        "left": 0,
+        "width": 1156,
+        "height": 18,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "during": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-14775373-9c93-4719-bddb-a686cbf0dc2b'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}body>p:last-child{margin-top:60px}</style><script defer=\"\" nonce=\"14775373-9c93-4719-bddb-a686cbf0dc2b\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"9c804c83-00be-4fd6-b07f-3bfe873289a1\" data-ff-generation=\"2\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 60,
+        "left": 0,
+        "width": 1156,
+        "height": 18,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "cleared": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-14775373-9c93-4719-bddb-a686cbf0dc2b'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}body>p:last-child{margin-top:60px}</style><script defer=\"\" nonce=\"14775373-9c93-4719-bddb-a686cbf0dc2b\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"9c804c83-00be-4fd6-b07f-3bfe873289a1\" data-ff-generation=\"2\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 60,
+        "left": 0,
+        "width": 1156,
+        "height": 18,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "painted": 1,
+      "paintSha256": "d4119cdc90261997aea38576018f84617695f3347eb89812cd0e15bf8c68e04a",
+      "clearSha256": "259494c11bde69a63f2cb1f93583623f8c9920a96321e4f77779f574b2c8a74c",
+      "passed": true
+    },
+    {
+      "engine": "chromium",
+      "fallback": true,
+      "sample": "global-structure-selectors",
+      "before": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-50ab3623-734d-4290-909a-4199fd433ad5'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}*:last-child{margin-top:60px}p:only-child{padding:7px;color:rgb(24,54,84)}</style><script defer=\"\" nonce=\"50ab3623-734d-4290-909a-4199fd433ad5\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"5815b814-66fe-4b87-a218-ca2d6810cc8c\" data-ff-generation=\"4\"></script></head><body><main><p id=\"target\">Review unique target.</p></main></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 120,
+        "left": 0,
+        "width": 1156,
+        "height": 32,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "during": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-50ab3623-734d-4290-909a-4199fd433ad5'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}*:last-child{margin-top:60px}p:only-child{padding:7px;color:rgb(24,54,84)}</style><script defer=\"\" nonce=\"50ab3623-734d-4290-909a-4199fd433ad5\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"5815b814-66fe-4b87-a218-ca2d6810cc8c\" data-ff-generation=\"4\"></script></head><body><main><p id=\"target\">Review unique target.</p></main></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 120,
+        "left": 0,
+        "width": 1156,
+        "height": 32,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "cleared": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-50ab3623-734d-4290-909a-4199fd433ad5'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}*:last-child{margin-top:60px}p:only-child{padding:7px;color:rgb(24,54,84)}</style><script defer=\"\" nonce=\"50ab3623-734d-4290-909a-4199fd433ad5\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"5815b814-66fe-4b87-a218-ca2d6810cc8c\" data-ff-generation=\"4\"></script></head><body><main><p id=\"target\">Review unique target.</p></main></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 120,
+        "left": 0,
+        "width": 1156,
+        "height": 32,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "painted": 1,
+      "paintSha256": "f0316b516c225d33e0969766120be1ca1bdf8776b32c4a04b8374494e3834d84",
+      "clearSha256": "1aec9249fc9c571ce4acf6d243f3bf0e60500f55cf31af81051a21d31f418abc",
+      "passed": true
+    },
+    {
+      "engine": "chromium",
+      "fallback": true,
+      "sample": "grid-transform-zoom",
+      "before": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-9cc9c606-9477-4423-be18-b2f7461c71a1'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0;display:grid;transform:translate(17px,13px) scale(.9);transform-origin:0 0;zoom:1.1}p{margin-top:60px}</style><script defer=\"\" nonce=\"9cc9c606-9477-4423-be18-b2f7461c71a1\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"680835ee-624c-444e-8811-df068b6222d6\" data-ff-generation=\"6\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 73.69999694824219,
+        "left": 18.700000762939453,
+        "width": 1040.4000244140625,
+        "height": 18.00000762939453,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "during": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-9cc9c606-9477-4423-be18-b2f7461c71a1'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0;display:grid;transform:translate(17px,13px) scale(.9);transform-origin:0 0;zoom:1.1}p{margin-top:60px}</style><script defer=\"\" nonce=\"9cc9c606-9477-4423-be18-b2f7461c71a1\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"680835ee-624c-444e-8811-df068b6222d6\" data-ff-generation=\"6\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 73.69999694824219,
+        "left": 18.700000762939453,
+        "width": 1040.4000244140625,
+        "height": 18.00000762939453,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "cleared": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-9cc9c606-9477-4423-be18-b2f7461c71a1'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0;display:grid;transform:translate(17px,13px) scale(.9);transform-origin:0 0;zoom:1.1}p{margin-top:60px}</style><script defer=\"\" nonce=\"9cc9c606-9477-4423-be18-b2f7461c71a1\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"680835ee-624c-444e-8811-df068b6222d6\" data-ff-generation=\"6\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 73.69999694824219,
+        "left": 18.700000762939453,
+        "width": 1040.4000244140625,
+        "height": 18.00000762939453,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "painted": 1,
+      "paintSha256": "48bfc19c03f0ea05d427fec6f146751ef59bc41f626139a75e311af946adf689",
+      "clearSha256": "98673c901923c1bd251239067891cfb803b2f4f241eab4c6e0287e7ae1b360d3",
+      "passed": true
+    },
+    {
+      "engine": "chromium",
+      "fallback": true,
+      "sample": "nested-scroll",
+      "before": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-90ca9ea9-90b0-425c-9ab6-fe50247961c4'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}section{margin:40px;width:500px;height:180px;overflow:auto}p{margin:0}</style><script defer=\"\" nonce=\"90ca9ea9-90b0-425c-9ab6-fe50247961c4\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"e65338d5-e95f-428b-b3cf-326e91bd4982\" data-ff-generation=\"8\"></script></head><body><section><div style=\"height:700px\"></div><p id=\"target\">Review unique target.</p><div style=\"height:700px\"></div></section></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 740,
+        "left": 40,
+        "width": 500,
+        "height": 18,
+        "margin": "0px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "during": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-90ca9ea9-90b0-425c-9ab6-fe50247961c4'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}section{margin:40px;width:500px;height:180px;overflow:auto}p{margin:0}</style><script defer=\"\" nonce=\"90ca9ea9-90b0-425c-9ab6-fe50247961c4\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"e65338d5-e95f-428b-b3cf-326e91bd4982\" data-ff-generation=\"8\"></script></head><body><section><div style=\"height:700px\"></div><p id=\"target\">Review unique target.</p><div style=\"height:700px\"></div></section></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 121,
+        "left": 40,
+        "width": 500,
+        "height": 18,
+        "margin": "0px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "cleared": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-90ca9ea9-90b0-425c-9ab6-fe50247961c4'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}section{margin:40px;width:500px;height:180px;overflow:auto}p{margin:0}</style><script defer=\"\" nonce=\"90ca9ea9-90b0-425c-9ab6-fe50247961c4\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"e65338d5-e95f-428b-b3cf-326e91bd4982\" data-ff-generation=\"8\"></script></head><body><section><div style=\"height:700px\"></div><p id=\"target\">Review unique target.</p><div style=\"height:700px\"></div></section></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 121,
+        "left": 40,
+        "width": 500,
+        "height": 18,
+        "margin": "0px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "painted": 1,
+      "paintSha256": "834f22e40aecf92549df5b9f4c9b375b8e150824099adf040f543a3ae1aa1c0b",
+      "clearSha256": "07509dae11704892b4124c17cf1d22e9c9d721b1aa293d5597d987688e054276",
+      "passed": true
+    },
+    {
+      "engine": "webkit",
+      "fallback": false,
+      "sample": "original-body-last-child",
+      "before": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-3da97a31-eeff-44c0-b014-a565a3e53402'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}body>p:last-child{margin-top:60px}</style><script defer=\"\" nonce=\"3da97a31-eeff-44c0-b014-a565a3e53402\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"acea3ce8-c438-4a9d-b965-7494c00be82b\" data-ff-generation=\"2\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 60,
+        "left": 0,
+        "width": 1156,
+        "height": 18,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "during": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-3da97a31-eeff-44c0-b014-a565a3e53402'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}body>p:last-child{margin-top:60px}</style><script defer=\"\" nonce=\"3da97a31-eeff-44c0-b014-a565a3e53402\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"acea3ce8-c438-4a9d-b965-7494c00be82b\" data-ff-generation=\"2\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 60,
+        "left": 0,
+        "width": 1156,
+        "height": 18,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }",
+          "::highlight(ff-preview-find-7a0bce29-0606-490a-b0c1-63281e08b7be) { background-color: rgba(255, 189, 39, 0.5); }"
+        ]
+      },
+      "cleared": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-3da97a31-eeff-44c0-b014-a565a3e53402'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}body>p:last-child{margin-top:60px}</style><script defer=\"\" nonce=\"3da97a31-eeff-44c0-b014-a565a3e53402\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"acea3ce8-c438-4a9d-b965-7494c00be82b\" data-ff-generation=\"2\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 60,
+        "left": 0,
+        "width": 1156,
+        "height": 18,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "painted": 1,
+      "paintSha256": "0b9aa29a6c55d820dc15fb5a191e739aaf71f7e499e599d52c077d010dedf273",
+      "clearSha256": "33438e233d01bf7b587ec617a5c921a36a8a599326364b829fe83cf0b46a8fd4",
+      "passed": true
+    },
+    {
+      "engine": "webkit",
+      "fallback": false,
+      "sample": "global-structure-selectors",
+      "before": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-df4d9965-05c3-4e7c-a097-403ee6fcd730'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}*:last-child{margin-top:60px}p:only-child{padding:7px;color:rgb(24,54,84)}</style><script defer=\"\" nonce=\"df4d9965-05c3-4e7c-a097-403ee6fcd730\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"4addb045-2d8f-40fc-a94f-c89dc54a9afc\" data-ff-generation=\"4\"></script></head><body><main><p id=\"target\">Review unique target.</p></main></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 120,
+        "left": 0,
+        "width": 1156,
+        "height": 32,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "during": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-df4d9965-05c3-4e7c-a097-403ee6fcd730'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}*:last-child{margin-top:60px}p:only-child{padding:7px;color:rgb(24,54,84)}</style><script defer=\"\" nonce=\"df4d9965-05c3-4e7c-a097-403ee6fcd730\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"4addb045-2d8f-40fc-a94f-c89dc54a9afc\" data-ff-generation=\"4\"></script></head><body><main><p id=\"target\">Review unique target.</p></main></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 120,
+        "left": 0,
+        "width": 1156,
+        "height": 32,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }",
+          "::highlight(ff-preview-find-f96492bf-3769-434a-9f24-55f0ea4435e1) { background-color: rgba(255, 189, 39, 0.5); }"
+        ]
+      },
+      "cleared": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-df4d9965-05c3-4e7c-a097-403ee6fcd730'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}*:last-child{margin-top:60px}p:only-child{padding:7px;color:rgb(24,54,84)}</style><script defer=\"\" nonce=\"df4d9965-05c3-4e7c-a097-403ee6fcd730\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"4addb045-2d8f-40fc-a94f-c89dc54a9afc\" data-ff-generation=\"4\"></script></head><body><main><p id=\"target\">Review unique target.</p></main></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 120,
+        "left": 0,
+        "width": 1156,
+        "height": 32,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "painted": 1,
+      "paintSha256": "0d19f7a05579bfb5b0cbcf2dd199d4074d53c7b289530a6502953aee8f7fad33",
+      "clearSha256": "aa05ecf69a96244745246701c4eb4cbbb3d1b1e94b31dbf04b869ca8927d2387",
+      "passed": true
+    },
+    {
+      "engine": "webkit",
+      "fallback": false,
+      "sample": "grid-transform-zoom",
+      "before": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-166933e4-0ab9-435a-8bb3-fffb6aed0823'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0;display:grid;transform:translate(17px,13px) scale(.9);transform-origin:0 0;zoom:1.1}p{margin-top:60px}</style><script defer=\"\" nonce=\"166933e4-0ab9-435a-8bb3-fffb6aed0823\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"8bd07209-cdff-4b52-aa9c-766352692bcb\" data-ff-generation=\"6\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 73.69999694824219,
+        "left": 18.700000762939453,
+        "width": 1040.4000244140625,
+        "height": 18,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "during": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-166933e4-0ab9-435a-8bb3-fffb6aed0823'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0;display:grid;transform:translate(17px,13px) scale(.9);transform-origin:0 0;zoom:1.1}p{margin-top:60px}</style><script defer=\"\" nonce=\"166933e4-0ab9-435a-8bb3-fffb6aed0823\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"8bd07209-cdff-4b52-aa9c-766352692bcb\" data-ff-generation=\"6\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 73.69999694824219,
+        "left": 18.700000762939453,
+        "width": 1040.4000244140625,
+        "height": 18,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }",
+          "::highlight(ff-preview-find-ecf8b156-f21f-4df5-a8da-84393094733a) { background-color: rgba(255, 189, 39, 0.5); }"
+        ]
+      },
+      "cleared": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-166933e4-0ab9-435a-8bb3-fffb6aed0823'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0;display:grid;transform:translate(17px,13px) scale(.9);transform-origin:0 0;zoom:1.1}p{margin-top:60px}</style><script defer=\"\" nonce=\"166933e4-0ab9-435a-8bb3-fffb6aed0823\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"8bd07209-cdff-4b52-aa9c-766352692bcb\" data-ff-generation=\"6\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 73.69999694824219,
+        "left": 18.700000762939453,
+        "width": 1040.4000244140625,
+        "height": 18,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "painted": 1,
+      "paintSha256": "187a2e0e72ac1f6c2d079cd9b399644e584682e97783d3f60bb3d30561c0c7a1",
+      "clearSha256": "831a9177e5969e4182889e9dc37687daf153763d69677c7d15cd6f94dc536804",
+      "passed": true
+    },
+    {
+      "engine": "webkit",
+      "fallback": false,
+      "sample": "nested-scroll",
+      "before": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-b10b64cb-5d9f-4c46-9263-38e19c507958'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}section{margin:40px;width:500px;height:180px;overflow:auto}p{margin:0}</style><script defer=\"\" nonce=\"b10b64cb-5d9f-4c46-9263-38e19c507958\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"a64cea7e-68da-42e5-91c8-daa72f97e13f\" data-ff-generation=\"8\"></script></head><body><section><div style=\"height:700px\"></div><p id=\"target\">Review unique target.</p><div style=\"height:700px\"></div></section></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 740,
+        "left": 40,
+        "width": 500,
+        "height": 18,
+        "margin": "0px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "during": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-b10b64cb-5d9f-4c46-9263-38e19c507958'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}section{margin:40px;width:500px;height:180px;overflow:auto}p{margin:0}</style><script defer=\"\" nonce=\"b10b64cb-5d9f-4c46-9263-38e19c507958\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"a64cea7e-68da-42e5-91c8-daa72f97e13f\" data-ff-generation=\"8\"></script></head><body><section><div style=\"height:700px\"></div><p id=\"target\">Review unique target.</p><div style=\"height:700px\"></div></section></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 121,
+        "left": 40,
+        "width": 500,
+        "height": 18,
+        "margin": "0px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }",
+          "::highlight(ff-preview-find-46daa44e-6b02-434b-b481-ccb0f2c75bf0) { background-color: rgba(255, 189, 39, 0.5); }"
+        ]
+      },
+      "cleared": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-b10b64cb-5d9f-4c46-9263-38e19c507958'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}section{margin:40px;width:500px;height:180px;overflow:auto}p{margin:0}</style><script defer=\"\" nonce=\"b10b64cb-5d9f-4c46-9263-38e19c507958\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"a64cea7e-68da-42e5-91c8-daa72f97e13f\" data-ff-generation=\"8\"></script></head><body><section><div style=\"height:700px\"></div><p id=\"target\">Review unique target.</p><div style=\"height:700px\"></div></section></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 121,
+        "left": 40,
+        "width": 500,
+        "height": 18,
+        "margin": "0px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "painted": 1,
+      "paintSha256": "02f3bd0583ac7cde7b2804f3246b1b78241250bbb6ae441dc777b536879c43c5",
+      "clearSha256": "39efce6ca526b551a027eba68050f5c380ce86562eb2c68094d91d096dcb7e2c",
+      "passed": true
+    },
+    {
+      "engine": "webkit",
+      "fallback": true,
+      "sample": "original-body-last-child",
+      "before": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-6cf2135e-85a2-4768-b2c4-c3e8c032773a'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}body>p:last-child{margin-top:60px}</style><script defer=\"\" nonce=\"6cf2135e-85a2-4768-b2c4-c3e8c032773a\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"abb95e3a-0b21-43e2-a15d-694577a04688\" data-ff-generation=\"2\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 60,
+        "left": 0,
+        "width": 1156,
+        "height": 18,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "during": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-6cf2135e-85a2-4768-b2c4-c3e8c032773a'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}body>p:last-child{margin-top:60px}</style><script defer=\"\" nonce=\"6cf2135e-85a2-4768-b2c4-c3e8c032773a\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"abb95e3a-0b21-43e2-a15d-694577a04688\" data-ff-generation=\"2\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 60,
+        "left": 0,
+        "width": 1156,
+        "height": 18,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "cleared": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-6cf2135e-85a2-4768-b2c4-c3e8c032773a'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}body>p:last-child{margin-top:60px}</style><script defer=\"\" nonce=\"6cf2135e-85a2-4768-b2c4-c3e8c032773a\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"abb95e3a-0b21-43e2-a15d-694577a04688\" data-ff-generation=\"2\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 60,
+        "left": 0,
+        "width": 1156,
+        "height": 18,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "painted": 1,
+      "paintSha256": "19d7f6f4fb258303f5ca0411c78c212e5aa448dec081de025733431071d00593",
+      "clearSha256": "33438e233d01bf7b587ec617a5c921a36a8a599326364b829fe83cf0b46a8fd4",
+      "passed": true
+    },
+    {
+      "engine": "webkit",
+      "fallback": true,
+      "sample": "global-structure-selectors",
+      "before": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-1b2b8ec3-c15b-4c45-949a-6711832f3740'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}*:last-child{margin-top:60px}p:only-child{padding:7px;color:rgb(24,54,84)}</style><script defer=\"\" nonce=\"1b2b8ec3-c15b-4c45-949a-6711832f3740\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"e6f0cdaf-5d6c-4b26-b817-9598e181ed4d\" data-ff-generation=\"4\"></script></head><body><main><p id=\"target\">Review unique target.</p></main></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 120,
+        "left": 0,
+        "width": 1156,
+        "height": 32,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "during": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-1b2b8ec3-c15b-4c45-949a-6711832f3740'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}*:last-child{margin-top:60px}p:only-child{padding:7px;color:rgb(24,54,84)}</style><script defer=\"\" nonce=\"1b2b8ec3-c15b-4c45-949a-6711832f3740\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"e6f0cdaf-5d6c-4b26-b817-9598e181ed4d\" data-ff-generation=\"4\"></script></head><body><main><p id=\"target\">Review unique target.</p></main></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 120,
+        "left": 0,
+        "width": 1156,
+        "height": 32,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "cleared": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-1b2b8ec3-c15b-4c45-949a-6711832f3740'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}*:last-child{margin-top:60px}p:only-child{padding:7px;color:rgb(24,54,84)}</style><script defer=\"\" nonce=\"1b2b8ec3-c15b-4c45-949a-6711832f3740\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"e6f0cdaf-5d6c-4b26-b817-9598e181ed4d\" data-ff-generation=\"4\"></script></head><body><main><p id=\"target\">Review unique target.</p></main></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 120,
+        "left": 0,
+        "width": 1156,
+        "height": 32,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "painted": 1,
+      "paintSha256": "d8f0b4f5e6b0df853be782a3c55c475cf12919db97d073f7493afe6b23aad2d4",
+      "clearSha256": "aa05ecf69a96244745246701c4eb4cbbb3d1b1e94b31dbf04b869ca8927d2387",
+      "passed": true
+    },
+    {
+      "engine": "webkit",
+      "fallback": true,
+      "sample": "grid-transform-zoom",
+      "before": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-cdae9eab-69eb-40d4-9c09-1d5ab20b5fc5'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0;display:grid;transform:translate(17px,13px) scale(.9);transform-origin:0 0;zoom:1.1}p{margin-top:60px}</style><script defer=\"\" nonce=\"cdae9eab-69eb-40d4-9c09-1d5ab20b5fc5\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"66ba09ee-e7a7-4b0b-9361-dcdf9f79d19e\" data-ff-generation=\"6\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 73.69999694824219,
+        "left": 18.700000762939453,
+        "width": 1040.4000244140625,
+        "height": 18,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "during": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-cdae9eab-69eb-40d4-9c09-1d5ab20b5fc5'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0;display:grid;transform:translate(17px,13px) scale(.9);transform-origin:0 0;zoom:1.1}p{margin-top:60px}</style><script defer=\"\" nonce=\"cdae9eab-69eb-40d4-9c09-1d5ab20b5fc5\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"66ba09ee-e7a7-4b0b-9361-dcdf9f79d19e\" data-ff-generation=\"6\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 73.69999694824219,
+        "left": 18.700000762939453,
+        "width": 1040.4000244140625,
+        "height": 18,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "cleared": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-cdae9eab-69eb-40d4-9c09-1d5ab20b5fc5'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0;display:grid;transform:translate(17px,13px) scale(.9);transform-origin:0 0;zoom:1.1}p{margin-top:60px}</style><script defer=\"\" nonce=\"cdae9eab-69eb-40d4-9c09-1d5ab20b5fc5\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"66ba09ee-e7a7-4b0b-9361-dcdf9f79d19e\" data-ff-generation=\"6\"></script></head><body><p id=\"target\">Review unique target.</p></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 73.69999694824219,
+        "left": 18.700000762939453,
+        "width": 1040.4000244140625,
+        "height": 18,
+        "margin": "60px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "painted": 1,
+      "paintSha256": "d987c507ed5a6a1bb35b8180927d4d2fb7042cc94f7571ef86da55811d3cfa77",
+      "clearSha256": "831a9177e5969e4182889e9dc37687daf153763d69677c7d15cd6f94dc536804",
+      "passed": true
+    },
+    {
+      "engine": "webkit",
+      "fallback": true,
+      "sample": "nested-scroll",
+      "before": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-64dc7a53-8e8d-4b4a-8c33-a33496b15b00'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}section{margin:40px;width:500px;height:180px;overflow:auto}p{margin:0}</style><script defer=\"\" nonce=\"64dc7a53-8e8d-4b4a-8c33-a33496b15b00\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"88601819-0f97-4155-bc8b-172bb0dd1fc3\" data-ff-generation=\"8\"></script></head><body><section><div style=\"height:700px\"></div><p id=\"target\">Review unique target.</p><div style=\"height:700px\"></div></section></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 740,
+        "left": 40,
+        "width": 500,
+        "height": 18,
+        "margin": "0px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "during": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-64dc7a53-8e8d-4b4a-8c33-a33496b15b00'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}section{margin:40px;width:500px;height:180px;overflow:auto}p{margin:0}</style><script defer=\"\" nonce=\"64dc7a53-8e8d-4b4a-8c33-a33496b15b00\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"88601819-0f97-4155-bc8b-172bb0dd1fc3\" data-ff-generation=\"8\"></script></head><body><section><div style=\"height:700px\"></div><p id=\"target\">Review unique target.</p><div style=\"height:700px\"></div></section></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 121,
+        "left": 40,
+        "width": 500,
+        "height": 18,
+        "margin": "0px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "cleared": {
+        "dom": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-64dc7a53-8e8d-4b4a-8c33-a33496b15b00'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}section{margin:40px;width:500px;height:180px;overflow:auto}p{margin:0}</style><script defer=\"\" nonce=\"64dc7a53-8e8d-4b4a-8c33-a33496b15b00\" src=\"http://127.0.0.1:1491/runtime/html-product-bridge.js\" data-ff-token=\"88601819-0f97-4155-bc8b-172bb0dd1fc3\" data-ff-generation=\"8\"></script></head><body><section><div style=\"height:700px\"></div><p id=\"target\">Review unique target.</p><div style=\"height:700px\"></div></section></body></html>",
+        "text": "Review unique target.",
+        "children": 1,
+        "top": 121,
+        "left": 40,
+        "width": 500,
+        "height": 18,
+        "margin": "0px",
+        "sheets": [
+          "p { letter-spacing: 0.2px; }"
+        ]
+      },
+      "painted": 1,
+      "paintSha256": "2838974bfba1f5ffd18ec47266c9b8b93a55b34f0a722b94cf1b514a2081dec6",
+      "clearSha256": "39efce6ca526b551a027eba68050f5c380ce86562eb2c68094d91d096dcb7e2c",
+      "passed": true
+    }
+  ]
+}

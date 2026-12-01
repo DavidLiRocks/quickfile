@@ -1,0 +1,4 @@
+{
+  "extends": "../../tsconfig.json",
+  "include": ["../../src/search/**/*.ts", "../../src/renderers/pdf/**/*.ts", "../../src/app/renderer-host.ts", "../../src/app/renderer-registry.ts", "../../src/app/text-preview-host.ts", "../../src/renderers/contracts.ts", "../../src/renderers/markdown/adapter.ts", "../../src/renderers/html/adapter.ts", "../../src/renderers/html/product-bridge-runner.ts", "../../src/renderers/text-preview.ts", "../../src/**/*.d.ts", "./**/*.ts"]
+}

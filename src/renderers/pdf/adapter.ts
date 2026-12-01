@@ -13,6 +13,9 @@ import './pdf.css';
 import { createPassivePdfWorker } from './worker-policy';
 import { abortable, settleWithin } from './task-lifetime';
 import { createPdfDomResources, type PdfDomResources } from './dom-resources';
+import { createPdfSearchTarget } from './search';
+import { RangeHighlight } from '../../search/range-highlight';
+import type { PdfCommand, PdfPreviewStatus, PreviewMatchLocation, PreviewNavigationResult, PreviewSearchTarget } from '../../search/contracts';
 
 type PdfState = Extract<ViewState, { kind: 'pdf' }>;
 export interface PdfExternalLinkIntent {
@@ -24,6 +27,8 @@ export interface PdfExternalLinkIntent {
   readonly event: MouseEvent | KeyboardEvent;
 }
 export interface PdfAdapterOptions {
+  readonly showControls?: boolean;
+  readonly onStatus?: (status: PdfPreviewStatus | null) => void;
   /** Application-owned callback: register/validate URL and gesture, then route to native. */
   readonly onExternalLinkIntent?: (intent: PdfExternalLinkIntent, signal: AbortSignal) => void | Promise<void>;
   readonly onCurrentOutline?: (id: string | null, stamp: Readonly<{ documentId: string; generation: number }>) => void;
@@ -37,6 +42,7 @@ interface PageLayers {
   page?: PDFPageProxy;
   task?: RenderTask;
   textTask?: TextLayer;
+  textItems?: Map<number, HTMLElement>;
   nodeCount: number;
 }
 const abortError = () => new DOMException('PDF adapter disposed', 'AbortError');
@@ -86,6 +92,13 @@ export class PdfAdapter implements RendererAdapter {
   private failure?: unknown;
   private seenDiagnostics = new Set<string>();
   private layerNodes = 0;
+  private interactive = true;
+  private searchTarget?: PreviewSearchTarget;
+  private searchHighlight?: RangeHighlight;
+  private activeSearchLocation?: Extract<PreviewMatchLocation, { kind: 'pdf' }>;
+  private searchPage?: number;
+  private readonly statusListeners = new Set<(status: PdfPreviewStatus | null) => void>();
+  private lastStatus = '';
   constructor(private readonly options: PdfAdapterOptions = {}) {}
 
   async prepare(input: AuthorizedDocument, context: RenderContext): Promise<void> {
@@ -137,7 +150,7 @@ export class PdfAdapter implements RendererAdapter {
       }));
       const first = await abortable(this.pdf.getPage(1), this.lifetime.signal); this.check();
       const viewport = first.getViewport({ scale: 1 });
-      this.viewports.set(1, viewport); this.index = new PageIndex(this.pdf.numPages, viewport); first.cleanup();
+      this.viewports.set(1, viewport); this.index = new PageIndex(this.pdf.numPages, viewport, 24); first.cleanup();
       this.resolver = new DestinationResolver(this.pdf, this.lifetime.signal);
       try {
         this.outline = await abortable(buildPdfOutline(await abortable(this.pdf.getOutline(), this.lifetime.signal), this.resolver, this.lifetime.signal), this.lifetime.signal);
@@ -159,7 +172,7 @@ export class PdfAdapter implements RendererAdapter {
       const node = doc.createElement(tag); node.className = className; return node;
     };
     const root = this.root = make('section', 'ff-pdf'); root.setAttribute('aria-label', 'PDF 阅读器');
-    const controls = make('div', 'ff-pdf-controls'); controls.setAttribute('role', 'toolbar'); controls.setAttribute('aria-label', 'PDF 页码与缩放');
+    const controls = make('div', 'ff-pdf-controls'); controls.hidden = this.options.showControls === false; controls.setAttribute('role', 'toolbar'); controls.setAttribute('aria-label', 'PDF 页码与缩放');
     const button = (text: string, name: string) => { const node = make('button', ''); node.type = 'button'; node.textContent = text; node.setAttribute('aria-label', name); return node; };
     this.previous = button('上一页', 'PDF 上一页'); this.next = button('下一页', 'PDF 下一页');
     const label = make('label', 'ff-pdf-page-label'); label.append('页码 ');
@@ -174,6 +187,11 @@ export class PdfAdapter implements RendererAdapter {
     controls.append(this.previous, label, this.next, zoomOut, zoom, zoomIn);
     const status = this.status = make('div', 'ff-pdf-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); status.hidden = true;
     const scroller = this.scroller = make('div', 'ff-pdf-scroll'); scroller.tabIndex = 0; scroller.setAttribute('role', 'region'); scroller.setAttribute('aria-label', 'PDF 连续页面');
+    this.searchHighlight = new RangeHighlight(scroller);
+    this.searchTarget = createPdfSearchTarget({ pdf: this.pdf!, stamp: { documentId: this.input!.documentId, rendererGeneration: this.context!.generation, bufferRevision: 0, requestId: `pdf-${this.context!.generation}` },
+      signal: this.lifetime.signal, isCurrent: () => this.alive() && this.interactive && !!this.scroller,
+      releasePage: (page, number) => { if (!this.layers.has(number)) page.cleanup(); },
+      navigate: (location, signal) => this.navigateMatch(location, signal), clear: () => { this.activeSearchLocation = undefined; this.searchHighlight?.clear(); } });
     const pages = this.pages = make('div', 'ff-pdf-pages'); scroller.append(pages);
     for (let page = 1; page <= this.pdf!.numPages; page++) {
       const placeholder = make('section', 'ff-pdf-page'); placeholder.dataset.page = String(page); placeholder.setAttribute('aria-label', `第 ${page} 页`);
@@ -264,9 +282,65 @@ export class PdfAdapter implements RendererAdapter {
     await this.waitForPage(this.state.page); this.check();
   }
 
+  getSearchTarget(): PreviewSearchTarget | null { return this.alive() && this.interactive ? this.searchTarget ?? null : null; }
+  setInteractive(enabled: boolean): void { this.interactive = enabled; if (!enabled) this.searchTarget?.clear(); }
+  getPreviewStatus(): PdfPreviewStatus | null {
+    return this.alive() && this.pdf && this.scroller ? { documentId: this.input!.documentId, generation: this.context!.generation, page: this.readState().page, pageCount: this.pdf.numPages } : null;
+  }
+  subscribePreviewStatus(listener: (status: PdfPreviewStatus | null) => void): () => void {
+    this.statusListeners.add(listener); try { listener(this.getPreviewStatus()); } catch { /* Subscriber errors do not own renderer state. */ } return () => this.statusListeners.delete(listener);
+  }
+  async command(command: PdfCommand): Promise<PreviewNavigationResult> {
+    if (!this.alive() || !this.interactive || !this.scroller) return { accepted: false, reason: 'UNAVAILABLE' };
+    const page = this.readState().page;
+    if (command.type === 'go-to-page') {
+      if (!Number.isSafeInteger(command.page) || command.page < 1 || command.page > this.pdf!.numPages) return { accepted: false, reason: 'INVALID_PAGE' };
+      await this.goToPage(command.page);
+    } else if (command.type === 'previous-page' || command.type === 'next-page') {
+      const next = page + (command.type === 'previous-page' ? -1 : 1);
+      if (next < 1 || next > this.pdf!.numPages) return { accepted: false, reason: 'PAGE_BOUNDARY' };
+      await this.goToPage(next);
+    } else if (command.type === 'fit-width') await this.setZoom({ mode: 'fit-width' });
+    else if (command.type === 'zoom-out' || command.type === 'zoom-in') {
+      const zoom = this.state.zoom.mode === 'fixed' ? this.state.zoom.value : this.index!.scale(page) / (96 / 72);
+      const value = clamp(zoom + (command.type === 'zoom-out' ? -0.25 : 0.25), 0.5, 2);
+      if (command.type === 'zoom-in' ? value <= zoom : value >= zoom) return { accepted: false, reason: 'ZOOM_BOUNDARY' };
+      await this.setZoom({ mode: 'fixed', value });
+    } else return { accepted: false, reason: 'UNSUPPORTED' };
+    return { accepted: true };
+  }
+  private async navigateMatch(location: Extract<PreviewMatchLocation, { kind: 'pdf' }>, signal: AbortSignal): Promise<PreviewNavigationResult> {
+    const revision = ++this.intentRevision;
+    signal.throwIfAborted(); this.check();
+    await abortable(this.ensureMeasured(location.page), signal); signal.throwIfAborted(); this.check();
+    if (revision !== this.intentRevision || !this.interactive) return { accepted: false, reason: 'STALE_RESULT' };
+    this.searchPage = location.page;
+    try {
+      this.writePosition({ page: location.page, pageRatio: 0 }); this.updateWindow(location.page); this.updateState(true);
+      await abortable(this.waitForPage(location.page), signal); signal.throwIfAborted(); this.check();
+      if (revision !== this.intentRevision || !this.interactive) return { accepted: false, reason: 'STALE_RESULT' };
+      this.activeSearchLocation = location;
+      return this.highlightMatch(location, true);
+    } finally { if (this.searchPage === location.page) { this.searchPage = undefined; if (this.alive()) this.updateWindow(); } }
+  }
+  private highlightMatch(location: Extract<PreviewMatchLocation, { kind: 'pdf' }>, reveal: boolean): PreviewNavigationResult {
+    const layers = this.layers.get(location.page), first = layers?.textItems?.get(location.textItem)?.firstChild, last = layers?.textItems?.get(location.endTextItem)?.firstChild;
+    if (!first || !last || location.offset > (first.textContent?.length ?? 0) || location.endOffset > (last.textContent?.length ?? 0)) return { accepted: false, reason: 'TEXT_LAYER_UNAVAILABLE' };
+    const range = this.scroller!.ownerDocument.createRange(); range.setStart(first, location.offset); range.setEnd(last, location.endOffset);
+    if (reveal) {
+      const scroller = this.scroller!, rect = range.getBoundingClientRect(), box = scroller.getBoundingClientRect();
+      if (rect.top < box.top || rect.bottom > box.bottom) scroller.scrollTop = Math.max(this.index!.top(location.page), scroller.scrollTop + rect.top - box.top - scroller.clientHeight / 2);
+      if (rect.left < box.left || rect.right > box.right) scroller.scrollLeft = Math.max(0, scroller.scrollLeft + rect.left - box.left - scroller.clientWidth / 2);
+      this.updateState(true);
+    }
+    return this.searchHighlight!.show(range) ? { accepted: true } : { accepted: false, reason: 'MATCH_NOT_VISIBLE' };
+  }
+
   dispose(): Promise<void> {
     if (this.disposal) return this.disposal;
+    this.searchTarget?.clear(); this.searchTarget = undefined; this.searchHighlight?.dispose(); this.searchHighlight = undefined;
     this.disposed = true; this.lifetime.abort();
+    try { this.options.onStatus?.(null); } catch { /* Continue independent resource cleanup. */ } for (const listener of this.statusListeners) { try { listener(null); } catch { /* Subscribers cannot interrupt renderer ownership. */ } } this.statusListeners.clear();
     this.stopDeadline();
     if (this.frame) cancelAnimationFrame(this.frame); this.frame = 0;
     if (this.measureTimer !== undefined) clearTimeout(this.measureTimer); this.measureTimer = undefined;
@@ -333,22 +407,22 @@ export class PdfAdapter implements RendererAdapter {
   }
   private readState(): PdfState { return this.index && this.scroller ? { kind: 'pdf', ...this.index.anchor(this.scroller.scrollTop), zoom: this.state.zoom } : this.state; }
   private writePosition(anchor: { page: number; pageRatio: number }): void {
-    this.scroller!.scrollTop = Math.ceil(this.index!.position(anchor));
+    this.scroller!.scrollTop = anchor.page === 1 && anchor.pageRatio === 0 ? 0 : Math.ceil(this.index!.position(anchor));
   }
   private relayout(anchor: PdfState, invalidate: boolean): void {
     if (!this.scroller || !this.index) return;
     this.layoutWidth = this.scroller.clientWidth;
     this.layoutHeight = this.scroller.clientHeight;
-    this.index.layout(Math.max(1, this.layoutWidth - 32), this.state.zoom);
+    this.index.layout(Math.max(1, this.layoutWidth - 48), this.state.zoom);
     if (invalidate) this.scheduler?.invalidate();
     this.positionPages(); this.writePosition(anchor);
   }
-  private left(page: number): number { return 16 + (Math.max(this.layoutWidth - 32, this.index!.maxWidth) - this.index!.width(page)) / 2; }
+  private left(page: number): number { return 24 + (Math.max(this.layoutWidth - 48, this.index!.maxWidth) - this.index!.width(page)) / 2; }
   private positionPages(): void {
     if (!this.pages) return;
     // A short last page can still be placed at the viewport top by page navigation.
-    const tail = Math.max(0, this.scroller!.clientHeight - this.index!.height(this.index!.count) - 16);
-    this.pages.style.height = `${this.index!.totalHeight + tail}px`; this.pages.style.width = `${Math.max(this.layoutWidth, this.index!.maxWidth + 32)}px`;
+    const tail = Math.max(0, this.scroller!.clientHeight - this.index!.height(this.index!.count) - 24);
+    this.pages.style.height = `${this.index!.totalHeight + tail}px`; this.pages.style.width = `${Math.max(this.layoutWidth, this.index!.maxWidth + 48)}px`;
     for (let page = 1; page <= this.index!.count; page++) {
       const node = this.placeholders[page - 1];
       node.style.top = `${this.index!.top(page)}px`; node.style.left = `${this.left(page)}px`;
@@ -356,7 +430,7 @@ export class PdfAdapter implements RendererAdapter {
     }
   }
   private updateWindow(target?: number): void {
-    if (this.scroller && this.scheduler) this.scheduler.update(this.index!.window(this.scroller.scrollTop, this.scroller.clientHeight), target);
+    if (this.scroller && this.scheduler) this.scheduler.update(this.searchPage === undefined ? this.index!.window(this.scroller.scrollTop, this.scroller.clientHeight) : { first: this.searchPage, last: this.searchPage, start: this.searchPage, end: this.searchPage }, target);
   }
   private async waitForPage(page: number): Promise<void> {
     while (true) {
@@ -385,6 +459,11 @@ export class PdfAdapter implements RendererAdapter {
     if (this.zoomSelect) this.zoomSelect.value = value;
     const current = currentBookmark(this.bookmarkPositions, this.state.page, this.state.pageRatio);
     if (current !== this.currentOutline) { this.currentOutline = current; this.options.onCurrentOutline?.(current, { documentId: this.input!.documentId, generation: this.context!.generation }); }
+    const status = this.getPreviewStatus(), statusKey = JSON.stringify(status);
+    if (statusKey !== this.lastStatus) {
+      this.lastStatus = statusKey; try { this.options.onStatus?.(status); } catch { /* Subscribers cannot interrupt renderer ownership. */ }
+      for (const listener of this.statusListeners) { try { listener(status); } catch { /* Subscribers cannot interrupt renderer ownership. */ } }
+    }
     const serialized = JSON.stringify(this.state);
     if (publish && serialized !== this.published) { this.published = serialized; this.context!.publish({ type: 'view', viewState: { ...this.state, zoom: { ...this.state.zoom } } }); }
   }
@@ -455,6 +534,8 @@ export class PdfAdapter implements RendererAdapter {
         if (content.items.length <= 10_000 && this.reserveNodes(layers, content.items.length * 3)) {
           layers.textTask = new TextLayer({ textContentSource: content, container: text, viewport });
           await layers.textTask.render(); check();
+          const textItems = layers.textItems = new Map<number, HTMLElement>(); let textIndex = 0;
+          for (let item = 0; item < content.items.length; item++) if ('str' in content.items[item]) textItems.set(item, layers.textTask.textDivs[textIndex++]);
           // PDF.js 6 emits CSS round() sizes. Explicit pixels also support the deployed WKWebView.
           const unrotated = page.getViewport({ scale: viewport.scale, rotation: 0 });
           text.style.width = `${unrotated.width}px`; text.style.height = `${unrotated.height}px`;
@@ -497,6 +578,7 @@ export class PdfAdapter implements RendererAdapter {
         } else this.diagnostic('PDF_LINK_LIMIT', '部分页面的链接过多，链接层已停用。');
       } catch { check(); this.diagnostic('PDF_LINKS_FAILED', '部分页面的链接无法读取，正文仍可阅读。'); }
       check(); node.dataset.state = 'ready';
+      if (this.activeSearchLocation?.page === pageNumber) this.highlightMatch(this.activeSearchLocation, false);
     } catch (error) {
       if (layers && this.layers.get(pageNumber) === layers && !signal.aborted && this.alive()) {
         this.pageNotice(layers, `第 ${pageNumber} 页无法完整读取，可重新加载。`); this.diagnostic('PDF_PAGE_FAILED', '部分页面无法完整读取，可重新加载或重新选择文件。');
@@ -520,6 +602,7 @@ export class PdfAdapter implements RendererAdapter {
   }
   private releasePage(pageNumber: number): void {
     const layers = this.layers.get(pageNumber); if (!layers) return;
+    if (this.activeSearchLocation?.page === pageNumber) this.searchHighlight?.clear();
     this.layers.delete(pageNumber); this.layerNodes -= layers.nodeCount; layers.listeners.abort(); layers.task?.cancel(); layers.textTask?.cancel();
     layers.canvas.width = layers.canvas.height = 0; layers.node.replaceChildren(); delete layers.node.dataset.state;
     // renderPage's finally retries cleanup after a cancelled render task settles.

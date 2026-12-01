@@ -1,0 +1,44 @@
+[WebServer] (node:28646) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:28694) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+[WebServer]   - import "./runner-plugin" without a file extension (tests/html/dev.config.ts:2:34). Add the file extension
+[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+Running 28 tests using 1 worker
+
+(node:28775) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [chromium] › tests/html/reader.spec.ts:10:1 › loads rewritten local CSS, child paths, SVG and font in opaque isolation without document requests (1.0s)
+  ✓   2 [chromium] › tests/html/reader.spec.ts:38:1 › navigates duplicate and missing anchors and sends registered link intents only after clicks (492ms)
+  ✓   3 [chromium] › tests/html/reader.spec.ts:55:1 › completes hidden staging, restores repeatedly, preserves a failed reload and then restores a replacement (325ms)
+  ✓   4 [chromium] › tests/html/reader.spec.ts:69:1 › has useful empty/hidden-body notices and block plus ratio fallbacks without headings (326ms)
+  ✓   5 [chromium] › tests/html/reader.spec.ts:79:1 › cancels reads, worker parsing and mounting idempotently (133ms)
+  ✓   6 [chromium] › tests/html/reader.spec.ts:83:1 › ignores stale, wrong-source, wrong-token and malformed bridge messages (209ms)
+  ✓   7 [chromium] › tests/html/reader.spec.ts:96:1 › works through the real RendererHost stage/commit and failed/successful reload lifecycle (452ms)
+  ✓   8 [chromium] › tests/html/reader.spec.ts:107:3 › external local bridge works under inherited product-script CSP without author script execution (710ms)
+  ✓   9 [chromium] › tests/html/reader.spec.ts:107:3 › external local bridge works under inherited full-product CSP without author script execution (724ms)
+  ✓  10 [chromium] › tests/html/reader.spec.ts:129:3 › style preserves print media applicability (182ms)
+  ✓  11 [chromium] › tests/html/reader.spec.ts:129:3 › style preserves screen media applicability (187ms)
+  ✓  12 [chromium] › tests/html/reader.spec.ts:129:3 › stylesheet preserves print media applicability (186ms)
+  ✓  13 [chromium] › tests/html/reader.spec.ts:129:3 › stylesheet preserves screen media applicability (172ms)
+  ✓  14 [chromium] › tests/html/reader.spec.ts:139:1 › reports concrete remote/CSS references and reasons to the main application without network reads (158ms)
+(node:28960) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  15 [webkit] › tests/html/reader.spec.ts:10:1 › loads rewritten local CSS, child paths, SVG and font in opaque isolation without document requests (521ms)
+  ✓  16 [webkit] › tests/html/reader.spec.ts:38:1 › navigates duplicate and missing anchors and sends registered link intents only after clicks (646ms)
+  ✓  17 [webkit] › tests/html/reader.spec.ts:55:1 › completes hidden staging, restores repeatedly, preserves a failed reload and then restores a replacement (466ms)
+  ✓  18 [webkit] › tests/html/reader.spec.ts:69:1 › has useful empty/hidden-body notices and block plus ratio fallbacks without headings (441ms)
+  ✓  19 [webkit] › tests/html/reader.spec.ts:79:1 › cancels reads, worker parsing and mounting idempotently (254ms)
+  ✓  20 [webkit] › tests/html/reader.spec.ts:83:1 › ignores stale, wrong-source, wrong-token and malformed bridge messages (352ms)
+  ✓  21 [webkit] › tests/html/reader.spec.ts:96:1 › works through the real RendererHost stage/commit and failed/successful reload lifecycle (619ms)
+  ✓  22 [webkit] › tests/html/reader.spec.ts:107:3 › external local bridge works under inherited product-script CSP without author script execution (700ms)
+  ✓  23 [webkit] › tests/html/reader.spec.ts:107:3 › external local bridge works under inherited full-product CSP without author script execution (717ms)
+  ✓  24 [webkit] › tests/html/reader.spec.ts:129:3 › style preserves print media applicability (234ms)
+  ✓  25 [webkit] › tests/html/reader.spec.ts:129:3 › style preserves screen media applicability (246ms)
+  ✓  26 [webkit] › tests/html/reader.spec.ts:129:3 › stylesheet preserves print media applicability (272ms)
+  ✓  27 [webkit] › tests/html/reader.spec.ts:129:3 › stylesheet preserves screen media applicability (262ms)
+  ✓  28 [webkit] › tests/html/reader.spec.ts:139:1 › reports concrete remote/CSS references and reasons to the main application without network reads (258ms)
+
+  28 passed (13.1s)

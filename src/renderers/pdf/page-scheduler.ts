@@ -24,7 +24,7 @@ export class PageIndex {
   private zoom: PdfZoom = { mode: 'fit-width' };
   totalHeight = 0;
   maxWidth = 0;
-  constructor(readonly count: number, estimate: PageSize) {
+  constructor(readonly count: number, estimate: PageSize, private readonly outerPadding = PAGE_GAP) {
     if (!Number.isInteger(count) || count < 1 || count > 1000) throw new RangeError('PDF page count');
     this.assertSize(estimate); this.sizes = Array.from({ length: count }, () => ({ ...estimate })); this.rebuild();
   }
@@ -62,13 +62,13 @@ export class PageIndex {
     if (![size.width, size.height].every(n => Number.isFinite(n) && n > 0)) throw new RangeError('PDF dimensions');
   }
   private rebuild(): void {
-    let top = PAGE_GAP; this.maxWidth = 0;
+    let top = this.outerPadding; this.maxWidth = 0;
     for (let i = 0; i < this.count; i++) {
       const scale = this.zoom.mode === 'fixed' ? this.zoom.value * CSS_UNITS : this.availableWidth / this.sizes[i].width;
       this.scales[i] = scale; this.widths[i] = this.sizes[i].width * scale; this.heights[i] = this.sizes[i].height * scale;
       this.tops[i] = top; top += this.heights[i] + PAGE_GAP; this.maxWidth = Math.max(this.maxWidth, this.widths[i]);
     }
-    this.totalHeight = top;
+    this.totalHeight = top + this.outerPadding - PAGE_GAP;
   }
 }
 

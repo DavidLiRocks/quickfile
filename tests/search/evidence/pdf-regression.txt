@@ -1,0 +1,29 @@
+[WebServer] (node:28645) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:28691) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 16 tests using 1 worker
+
+(node:28772) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [chromium] › tests/pdf/reader.spec.ts:6:1 › 200-page range input prepares hidden staging, copies selectable text, and bounds layers (900ms)
+  ✓   2 [chromium] › tests/pdf/reader.spec.ts:29:1 › page controls, mixed and rotated pages, zoom, repeated restore and resize retain anchors (719ms)
+  ✓   3 [chromium] › tests/pdf/reader.spec.ts:55:1 › native bookmarks, internal links and trusted external intent ignore active document actions (562ms)
+  ✓   4 [chromium] › tests/pdf/reader.spec.ts:73:1 › scanned/no-outline documents are readable, errors recover, and disposal cancels all owned workers/canvases (835ms)
+  ✓   5 [chromium] › tests/pdf/reader.spec.ts:88:1 › overlapping restores, input blur, short last page, and disposal during mount stay deterministic (1.2s)
+  ✓   6 [chromium] › tests/pdf/reader.spec.ts:115:1 › rotated FitH destinations scroll their mapped horizontal axis and preserve zoom (608ms)
+  ✓   7 [chromium] › tests/pdf/reader.spec.ts:151:1 › zoom keeps the horizontal page coordinate at the viewport center without changing capture/restore fields (479ms)
+  ✓   8 [chromium] › tests/pdf/reader.spec.ts:176:1 › hard termination removes loaded PDF fonts/filters and preserves other instance DOM ownership (1.1s)
+(node:29004) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   9 [webkit] › tests/pdf/reader.spec.ts:6:1 › 200-page range input prepares hidden staging, copies selectable text, and bounds layers (804ms)
+  ✓  10 [webkit] › tests/pdf/reader.spec.ts:29:1 › page controls, mixed and rotated pages, zoom, repeated restore and resize retain anchors (871ms)
+  ✓  11 [webkit] › tests/pdf/reader.spec.ts:55:1 › native bookmarks, internal links and trusted external intent ignore active document actions (549ms)
+  ✓  12 [webkit] › tests/pdf/reader.spec.ts:73:1 › scanned/no-outline documents are readable, errors recover, and disposal cancels all owned workers/canvases (682ms)
+  ✓  13 [webkit] › tests/pdf/reader.spec.ts:88:1 › overlapping restores, input blur, short last page, and disposal during mount stay deterministic (1.2s)
+  ✓  14 [webkit] › tests/pdf/reader.spec.ts:115:1 › rotated FitH destinations scroll their mapped horizontal axis and preserve zoom (541ms)
+  ✓  15 [webkit] › tests/pdf/reader.spec.ts:151:1 › zoom keeps the horizontal page coordinate at the viewport center without changing capture/restore fields (460ms)
+  ✓  16 [webkit] › tests/pdf/reader.spec.ts:176:1 › hard termination removes loaded PDF fonts/filters and preserves other instance DOM ownership (904ms)
+
+  16 passed (14.1s)

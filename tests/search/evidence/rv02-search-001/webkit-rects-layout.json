@@ -1,0 +1,122 @@
+[
+  {
+    "sample": "body-child-review-sample",
+    "before": {
+      "html": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-b3dfdd81-39e9-46c4-b178-faa7199a8ce1'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}body>p:last-child{margin-top:60px}</style><script defer=\"\" nonce=\"b3dfdd81-39e9-46c4-b178-faa7199a8ce1\" src=\"http://127.0.0.1:1473/runtime/html-product-bridge.js\" data-ff-token=\"fb7cea81-f24c-42da-a5d2-5e44c9639e27\" data-ff-generation=\"2\"></script></head><body><p id=\"target\">Visible search target.</p></body></html>",
+      "bodyChildren": 1,
+      "text": "Visible search target.",
+      "top": 60,
+      "left": 0,
+      "width": 1256,
+      "height": 18,
+      "margin": "60px",
+      "display": "block"
+    },
+    "during": {
+      "html": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-b3dfdd81-39e9-46c4-b178-faa7199a8ce1'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}body>p:last-child{margin-top:60px}</style><script defer=\"\" nonce=\"b3dfdd81-39e9-46c4-b178-faa7199a8ce1\" src=\"http://127.0.0.1:1473/runtime/html-product-bridge.js\" data-ff-token=\"fb7cea81-f24c-42da-a5d2-5e44c9639e27\" data-ff-generation=\"2\"></script></head><body><p id=\"target\">Visible search target.</p></body></html>",
+      "bodyChildren": 1,
+      "text": "Visible search target.",
+      "top": 60,
+      "left": 0,
+      "width": 1256,
+      "height": 18,
+      "margin": "60px",
+      "display": "block"
+    },
+    "after": {
+      "html": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-b3dfdd81-39e9-46c4-b178-faa7199a8ce1'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}body>p:last-child{margin-top:60px}</style><script defer=\"\" nonce=\"b3dfdd81-39e9-46c4-b178-faa7199a8ce1\" src=\"http://127.0.0.1:1473/runtime/html-product-bridge.js\" data-ff-token=\"fb7cea81-f24c-42da-a5d2-5e44c9639e27\" data-ff-generation=\"2\"></script></head><body><p id=\"target\">Visible search target.</p></body></html>",
+      "bodyChildren": 1,
+      "text": "Visible search target.",
+      "top": 60,
+      "left": 0,
+      "width": 1256,
+      "height": 18,
+      "margin": "60px",
+      "display": "block"
+    },
+    "actualPaintChangedPixels": true,
+    "beforeDomSha256": "5680d2b7b3232c6e862c0d7f9e27b1e75ba08f855b8be60fa9df5b2af47923a2",
+    "duringDomSha256": "5680d2b7b3232c6e862c0d7f9e27b1e75ba08f855b8be60fa9df5b2af47923a2",
+    "afterDomSha256": "5680d2b7b3232c6e862c0d7f9e27b1e75ba08f855b8be60fa9df5b2af47923a2"
+  },
+  {
+    "sample": "global-last-child",
+    "before": {
+      "html": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-09170dbf-d6b6-4766-bcb5-31ffdaf88de2'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}*:last-child{margin-top:60px}p{color:rgb(23,45,67)}</style><script defer=\"\" nonce=\"09170dbf-d6b6-4766-bcb5-31ffdaf88de2\" src=\"http://127.0.0.1:1473/runtime/html-product-bridge.js\" data-ff-token=\"5c0c4b21-277c-462a-9d9b-111005c2f763\" data-ff-generation=\"4\"></script></head><body><section><p id=\"target\">Visible search target.</p></section></body></html>",
+      "bodyChildren": 1,
+      "text": "Visible search target.",
+      "top": 120,
+      "left": 0,
+      "width": 1256,
+      "height": 18,
+      "margin": "60px",
+      "display": "block"
+    },
+    "during": {
+      "html": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-09170dbf-d6b6-4766-bcb5-31ffdaf88de2'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}*:last-child{margin-top:60px}p{color:rgb(23,45,67)}</style><script defer=\"\" nonce=\"09170dbf-d6b6-4766-bcb5-31ffdaf88de2\" src=\"http://127.0.0.1:1473/runtime/html-product-bridge.js\" data-ff-token=\"5c0c4b21-277c-462a-9d9b-111005c2f763\" data-ff-generation=\"4\"></script></head><body><section><p id=\"target\">Visible search target.</p></section></body></html>",
+      "bodyChildren": 1,
+      "text": "Visible search target.",
+      "top": 120,
+      "left": 0,
+      "width": 1256,
+      "height": 18,
+      "margin": "60px",
+      "display": "block"
+    },
+    "after": {
+      "html": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-09170dbf-d6b6-4766-bcb5-31ffdaf88de2'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0}*:last-child{margin-top:60px}p{color:rgb(23,45,67)}</style><script defer=\"\" nonce=\"09170dbf-d6b6-4766-bcb5-31ffdaf88de2\" src=\"http://127.0.0.1:1473/runtime/html-product-bridge.js\" data-ff-token=\"5c0c4b21-277c-462a-9d9b-111005c2f763\" data-ff-generation=\"4\"></script></head><body><section><p id=\"target\">Visible search target.</p></section></body></html>",
+      "bodyChildren": 1,
+      "text": "Visible search target.",
+      "top": 120,
+      "left": 0,
+      "width": 1256,
+      "height": 18,
+      "margin": "60px",
+      "display": "block"
+    },
+    "actualPaintChangedPixels": true,
+    "beforeDomSha256": "2f8a37bf1951882b246e501b64cc20b16628545f6ef21e035a5c0cd784079c77",
+    "duringDomSha256": "2f8a37bf1951882b246e501b64cc20b16628545f6ef21e035a5c0cd784079c77",
+    "afterDomSha256": "2f8a37bf1951882b246e501b64cc20b16628545f6ef21e035a5c0cd784079c77"
+  },
+  {
+    "sample": "body-grid-transform-zoom",
+    "before": {
+      "html": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-9d03a1dd-b788-4bfb-8c60-456ed10f8663'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0;display:grid;grid-template-columns:1fr;transform:translate(13px,17px) scale(.9);transform-origin:0 0;zoom:1.1}body>p:last-child{margin-top:60px}</style><script defer=\"\" nonce=\"9d03a1dd-b788-4bfb-8c60-456ed10f8663\" src=\"http://127.0.0.1:1473/runtime/html-product-bridge.js\" data-ff-token=\"2a84ebbb-8716-44bc-8add-97944513aeb3\" data-ff-generation=\"6\"></script></head><body><p id=\"target\">Visible search target.</p></body></html>",
+      "bodyChildren": 1,
+      "text": "Visible search target.",
+      "top": 78.0999984741211,
+      "left": 14.300000190734863,
+      "width": 1130.39990234375,
+      "height": 18,
+      "margin": "60px",
+      "display": "grid"
+    },
+    "during": {
+      "html": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-9d03a1dd-b788-4bfb-8c60-456ed10f8663'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0;display:grid;grid-template-columns:1fr;transform:translate(13px,17px) scale(.9);transform-origin:0 0;zoom:1.1}body>p:last-child{margin-top:60px}</style><script defer=\"\" nonce=\"9d03a1dd-b788-4bfb-8c60-456ed10f8663\" src=\"http://127.0.0.1:1473/runtime/html-product-bridge.js\" data-ff-token=\"2a84ebbb-8716-44bc-8add-97944513aeb3\" data-ff-generation=\"6\"></script></head><body><p id=\"target\">Visible search target.</p></body></html>",
+      "bodyChildren": 1,
+      "text": "Visible search target.",
+      "top": 78.0999984741211,
+      "left": 14.300000190734863,
+      "width": 1130.39990234375,
+      "height": 18,
+      "margin": "60px",
+      "display": "grid"
+    },
+    "after": {
+      "html": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-9d03a1dd-b788-4bfb-8c60-456ed10f8663'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'\"><style>body{margin:0;display:grid;grid-template-columns:1fr;transform:translate(13px,17px) scale(.9);transform-origin:0 0;zoom:1.1}body>p:last-child{margin-top:60px}</style><script defer=\"\" nonce=\"9d03a1dd-b788-4bfb-8c60-456ed10f8663\" src=\"http://127.0.0.1:1473/runtime/html-product-bridge.js\" data-ff-token=\"2a84ebbb-8716-44bc-8add-97944513aeb3\" data-ff-generation=\"6\"></script></head><body><p id=\"target\">Visible search target.</p></body></html>",
+      "bodyChildren": 1,
+      "text": "Visible search target.",
+      "top": 78.0999984741211,
+      "left": 14.300000190734863,
+      "width": 1130.39990234375,
+      "height": 18,
+      "margin": "60px",
+      "display": "grid"
+    },
+    "actualPaintChangedPixels": true,
+    "beforeDomSha256": "400a0864451620bb37e2be891491eaa7bcb8505dff3ef16f964a09d5216c5899",
+    "duringDomSha256": "400a0864451620bb37e2be891491eaa7bcb8505dff3ef16f964a09d5216c5899",
+    "afterDomSha256": "400a0864451620bb37e2be891491eaa7bcb8505dff3ef16f964a09d5216c5899"
+  }
+]

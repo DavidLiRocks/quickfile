@@ -1,5 +1,7 @@
-import { EditorState } from '@codemirror/state';
-import { EditorView, lineNumbers } from '@codemirror/view';
+import { EditorState, StateEffect, StateField } from '@codemirror/state';
+import { Decoration, EditorView, lineNumbers, type DecorationSet } from '@codemirror/view';
+import { createTextPreviewSearchTarget } from '../search/text-target';
+import type { PreviewSearchTarget } from '../search/contracts';
 import { defaultViewState, type ViewState } from '../domain/document';
 import { readerError, ReaderFailure } from '../domain/errors';
 import type { OutlineItem, OutlineTarget } from '../domain/outline';
@@ -10,8 +12,11 @@ import type { RenderContext, TextPreviewAdapter, TextPreviewInput } from './cont
 
 /** CM renders only its viewport; the preview has its own immutable, read-only state. */
 export function createTextLinePreview(): TextPreviewAdapter {
-  let input: TextPreviewInput | undefined, context: RenderContext | undefined, state: EditorState | undefined, view: EditorView | undefined;
+  let input: TextPreviewInput | undefined, context: RenderContext | undefined, state: EditorState | undefined, view: EditorView | undefined, shell: HTMLElement | undefined;
   let saved: ViewState = defaultViewState('text'), disposed = false, interactive = false, raw = true, driver: 'source' | 'preview' = 'source';
+  let searchTarget: PreviewSearchTarget | undefined;
+  const matchEffect = StateEffect.define<{from:number;to:number}|null>();
+  const matchField = StateField.define<DecorationSet>({ create: () => Decoration.none, update(value, transaction) { for (const effect of transaction.effects) if (effect.is(matchEffect)) return effect.value ? Decoration.set([Decoration.mark({class: 'ff-reading-match'}).range(effect.value.from, effect.value.to)]) : Decoration.none; return value.map(transaction.changes); }, provide: field => EditorView.decorations.from(field) });
   let syncing = false, detach: (() => void) | undefined;
   const formatter = new FormatterClient(), cleanup: (() => void)[] = [];
   const check = () => { if (disposed) throw new DOMException('Cancelled', 'AbortError'); context!.signal.throwIfAborted(); };
@@ -46,16 +51,21 @@ export function createTextLinePreview(): TextPreviewAdapter {
         else run.publish({ type: 'diagnostic', error: readerError(`FORMAT_${reply.code}`, next.stamp.requestId, { retryable: reply.code === 'ENGINE' || reply.code === 'TIMEOUT' }) });
       }
       raw = text === next.snapshot.text;
+      searchTarget = createTextPreviewSearchTarget({ text, stamp: next.stamp, signal: run.signal, isCurrent: () => interactive && !disposed && !!view,
+        navigate(from, to, signal) { check(); signal.throwIfAborted(); if (!interactive || !view) return { accepted: false, reason: 'STALE_RESULT' }; driver = 'preview'; view.dispatch({ effects: [matchEffect.of({from,to}), EditorView.scrollIntoView(from, {y:'center'})] }); return { accepted: true }; },
+        clear() { if (view && !disposed) view.dispatch({ effects: matchEffect.of(null) }); } });
       const extensions = await languageExtensions(next.snapshot.kind === 'code' && next.snapshot.language ? next.snapshot.language : 'text'); check();
-      state = EditorState.create({ doc: text, extensions: [extensions, lineNumbers(), EditorState.readOnly.of(true), EditorView.editable.of(false),
+      state = EditorState.create({ doc: text, extensions: [extensions, matchField, lineNumbers(), EditorState.readOnly.of(true), EditorView.editable.of(false),
         EditorView.contentAttributes.of({ 'aria-label': next.snapshot.kind === 'code' ? '只读代码预览' : '只读文本预览', 'aria-readonly': 'true' }),
         ...(next.wrap ?? next.snapshot.kind === 'text' ? [EditorView.lineWrapping] : []),
-        EditorView.theme({ '&': { height: '100%', minHeight: '0' }, '.cm-scroller': { overflow: 'auto', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '13px', lineHeight: '1.6', overscrollBehavior: 'contain' }, '.cm-content': { padding: '16px 0' }, '.cm-gutters': { background: 'transparent', border: 'none' } }),
+        EditorView.theme({ '.ff-reading-match': { backgroundColor: '#ffbd2780', outline: '1px solid #b66b00' }, '&': { height: '100%', minHeight: '0', minWidth: '0', boxSizing: 'border-box', overflow: 'hidden', padding: next.snapshot.kind === 'text' ? '20px' : '16px' }, '@container (max-width: 480px)': { '&': { padding: '16px' } }, '.cm-scroller': { overflow: 'auto', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '13px', lineHeight: '1.6', overscrollBehavior: 'contain' }, '.cm-content': { padding: '0' }, '.cm-gutters': { background: 'transparent', border: 'none' } }),
       ] });
     },
     async mount(container) {
       check(); if (!state || view) throw new Error('TEXT_PREVIEW_MOUNT_ORDER');
-      view = new EditorView({ state, parent: container });
+      shell = container.ownerDocument.createElement('section'); shell.className = 'ff-line-reading';
+      shell.style.cssText = 'height:100%;min-height:0;min-width:0;container-type:inline-size;overflow:hidden'; container.append(shell);
+      view = new EditorView({ state, parent: shell });
       const intent = () => { if (interactive) driver = 'preview'; };
       for (const type of ['wheel', 'touchstart', 'pointerdown']) { view.scrollDOM.addEventListener(type, intent, { passive: true }); cleanup.push(() => view?.scrollDOM.removeEventListener(type, intent)); }
       const key = (event: KeyboardEvent) => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey) intent(); };
@@ -80,8 +90,9 @@ export function createTextLinePreview(): TextPreviewAdapter {
     },
     getOutline(): readonly OutlineItem[] { return []; },
     async navigate(_target: OutlineTarget) { check(); },
-    setInteractive(enabled) { interactive = enabled; },
-    async dispose() { if (disposed) return; disposed = true; interactive = false; detach?.(); for (const release of cleanup.splice(0)) release(); formatter.dispose(); view?.destroy(); view = undefined; state = undefined; },
+    getSearchTarget() { return interactive && !disposed ? searchTarget ?? null : null; },
+    setInteractive(enabled) { interactive = enabled; if (!enabled) searchTarget?.clear(); },
+    async dispose() { if (disposed) return; searchTarget?.clear(); searchTarget = undefined; disposed = true; interactive = false; detach?.(); for (const release of cleanup.splice(0)) release(); formatter.dispose(); view?.destroy(); shell?.remove(); shell = undefined; view = undefined; state = undefined; },
   };
   return adapter;
 }

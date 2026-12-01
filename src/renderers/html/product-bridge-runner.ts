@@ -1,4 +1,5 @@
 import { runHtmlBridge } from './product-bridge';
+import { runHtmlSearchBridge } from '../../search/html-bridge';
 import { validHtmlEnvelope } from './product-protocol';
 
 /** Classic local IIFE entry; no inline code, eval, application imports or IPC.
@@ -10,5 +11,6 @@ if (script instanceof HTMLScriptElement) {
   const generation = Number(generationText);
   if (/^[a-zA-Z0-9-]{16,128}$/.test(token) && /^\d{1,16}$/.test(generationText) && Number.isSafeInteger(generation)) {
     runHtmlBridge({ token, generation }, validHtmlEnvelope);
+    runHtmlSearchBridge({ token, generation });
   }
 }

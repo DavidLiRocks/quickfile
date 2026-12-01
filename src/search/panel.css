@@ -1,0 +1,8 @@
+.ff-preview-find { position: fixed; top: 64px; right: 20px; z-index: 2147483100; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; box-sizing: border-box; width: min(560px, calc(100vw - 24px)); padding: 10px 12px; color: var(--text-primary, CanvasText); background: var(--surface-overlay, Canvas); border: 1px solid #8886; border-radius: 10px; box-shadow: 0 5px 24px #0003; font: 13px system-ui, sans-serif; }
+.ff-preview-find input[type="search"] { flex: 1 1 150px; min-width: 90px; width: 180px; }
+.ff-preview-find :is(input[type="search"],button) { color: inherit; background: transparent; border: 1px solid #8888; border-radius: 5px; padding: 4px 7px; font: inherit; min-height: 28px; }
+.ff-preview-find label { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
+.ff-preview-find button { cursor: pointer; min-width: 28px; }
+.ff-preview-find button:disabled { opacity: .4; cursor: default; }
+.ff-preview-find output { flex-basis: 100%; font-size: 12px; }
+.ff-preview-find :focus-visible { outline: 2px solid #176eff; outline-offset: 2px; }

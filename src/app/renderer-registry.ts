@@ -1,6 +1,7 @@
 import type { DocumentKind } from '../domain/document';
 import { readerError, ReaderFailure } from '../domain/errors';
 import type { RenderContext, RendererAdapter, RendererFactory } from '../renderers/contracts';
+import type { PreviewCapabilities } from '../search/contracts';
 import { defaultViewState, type ViewState } from '../domain/document';
 
 export class RendererRegistry {
@@ -15,7 +16,7 @@ export class RendererRegistry {
   has(kind: DocumentKind): boolean { return this.factories.has(kind); }
   registerLoader(kind: DocumentKind, loader: (context: RenderContext) => Promise<RendererAdapter>): () => void {
     return this.register(kind, () => {
-      let adapter: RendererAdapter | undefined;
+      let adapter: (RendererAdapter & PreviewCapabilities & { setInteractive?(enabled: boolean): void }) | undefined;
       let disposed = false;
       let disposal: Promise<void> | undefined;
       let view: ViewState = defaultViewState(kind);
@@ -32,6 +33,12 @@ export class RendererRegistry {
         capture() { return adapter && !disposed ? adapter.capture() : view; },
         getOutline() { return adapter && !disposed ? adapter.getOutline() : []; },
         async navigate(target) { if (adapter && !disposed) await adapter.navigate(target); },
+        // Getters preserve genuine absence on legacy adapters and before lazy loading.
+        get getSearchTarget() { return !disposed && adapter?.getSearchTarget ? adapter.getSearchTarget.bind(adapter) : undefined; },
+        get command() { return !disposed && adapter?.command ? adapter.command.bind(adapter) : undefined; },
+        get getPreviewStatus() { return !disposed && adapter?.getPreviewStatus ? adapter.getPreviewStatus.bind(adapter) : undefined; },
+        get subscribePreviewStatus() { return !disposed && adapter?.subscribePreviewStatus ? adapter.subscribePreviewStatus.bind(adapter) : undefined; },
+        get setInteractive() { return !disposed && adapter?.setInteractive ? adapter.setInteractive.bind(adapter) : undefined; },
         dispose() { disposed = true; return release(); },
       };
     });

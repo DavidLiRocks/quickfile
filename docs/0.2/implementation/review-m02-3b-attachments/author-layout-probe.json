@@ -1,0 +1,37 @@
+{
+  "before": "568f3569959cf36e4313294e578ca373be137f889d9cb0f40a748d5e9b50a03d",
+  "after": "568f3569959cf36e4313294e578ca373be137f889d9cb0f40a748d5e9b50a03d",
+  "stable": true,
+  "results": [
+    {
+      "engine": "chromium",
+      "before": {
+        "top": 60,
+        "margin": "60px",
+        "bodyChildren": 1
+      },
+      "after": {
+        "top": 16,
+        "margin": "16px",
+        "bodyChildren": 2
+      },
+      "painted": true,
+      "restoredTop": 60
+    },
+    {
+      "engine": "webkit",
+      "before": {
+        "top": 60,
+        "margin": "60px",
+        "bodyChildren": 1
+      },
+      "after": {
+        "top": 16,
+        "margin": "16px",
+        "bodyChildren": 2
+      },
+      "painted": true,
+      "restoredTop": 60
+    }
+  ]
+}

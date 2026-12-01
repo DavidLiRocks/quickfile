@@ -2,6 +2,8 @@ import { copyViewState, type DocumentEntry, type DocumentId, type ViewState } fr
 import { normalizeError, readerError, ReaderFailure, type ReaderError } from '../domain/errors';
 import { assertDocumentSize } from '../domain/limits';
 import type { OutlineItem, OutlineTarget } from '../domain/outline';
+import type { PdfCommand, PdfPreviewStatus, PreviewCapabilities, PreviewNavigationResult, PreviewSearchTarget } from '../search/contracts';
+import { guardPreviewSearchTarget } from '../search/target';
 import type {
   AuthorizedRead, DocumentSource, RendererAdapter, RendererEvent, RendererFactory, RendererSurface,
 } from '../renderers/contracts';
@@ -18,6 +20,9 @@ interface RenderRun {
   readonly entry: DocumentEntry;
   readonly generation: number;
   readonly abort: AbortController;
+  readonly capabilitiesAbort: AbortController;
+  search?: PreviewSearchTarget;
+  releaseStatus?: () => void;
   readonly restoreState: ViewState;
   viewRevision: number;
   readonly notices: RendererEvent[];
@@ -56,6 +61,7 @@ export class RendererHost {
   private disposed = false;
   private disposal?: Promise<void>;
   private readonly cleanups = new Set<Promise<void>>();
+  private readonly statusListeners = new Set<(status: PdfPreviewStatus | null) => void>();
 
   constructor(private readonly options: Readonly<{
     source: DocumentSource;
@@ -105,10 +111,42 @@ export class RendererHost {
     }
   }
 
+  getSearchTarget(): PreviewSearchTarget | null {
+    const run = this.committed;
+    if (!run || !this.capabilitiesCurrent(run)) return null;
+    if (run.search) return run.search;
+    const target = this.capabilities(run).getSearchTarget?.();
+    if (!target || target.stamp.documentId !== run.entry.id || target.stamp.rendererGeneration !== run.generation) return null;
+    return run.search = guardPreviewSearchTarget(target, () => this.capabilitiesCurrent(run), run.capabilitiesAbort.signal);
+  }
+  async command(command: PdfCommand): Promise<PreviewNavigationResult> {
+    const run = this.committed;
+    if (!run || !this.capabilitiesCurrent(run)) return { accepted: false, reason: 'UNAVAILABLE' };
+    const capability = this.capabilities(run).command;
+    if (!capability) return { accepted: false, reason: 'UNSUPPORTED' };
+    try {
+      const result = await capability.call(run.adapter, command);
+      return this.capabilitiesCurrent(run) ? result : { accepted: false, reason: 'STALE_RESULT' };
+    } catch (cause) { if (this.capabilitiesCurrent(run)) this.diagnose(cause, run); return { accepted: false, reason: 'COMMAND_FAILED' }; }
+  }
+  getPreviewStatus(): PdfPreviewStatus | null {
+    const run = this.committed;
+    return run && this.capabilitiesCurrent(run) ? this.capabilities(run).getPreviewStatus?.() ?? null : null;
+  }
+  subscribePreviewStatus(listener: (status: PdfPreviewStatus | null) => void): () => void {
+    this.statusListeners.add(listener); try { listener(this.getPreviewStatus()); } catch { /* Subscriber errors do not own renderer state. */ } return () => this.statusListeners.delete(listener);
+  }
+  private capabilities(run: RenderRun): PreviewCapabilities & { setInteractive?(enabled: boolean): void } { return run.adapter as RendererAdapter & PreviewCapabilities; }
+  private capabilitiesCurrent(run: RenderRun): boolean {
+    return !this.disposed && this.committed === run && run.generation === this.generation && run.entry.id === this.activeDocumentId && !run.abort.signal.aborted && !run.capabilitiesAbort.signal.aborted;
+  }
+  private publishStatus(status: PdfPreviewStatus | null): void { for (const listener of this.statusListeners) { try { listener(status); } catch { /* Subscribers cannot interrupt renderer ownership. */ } } }
+
   dispose(): Promise<void> {
     if (this.disposal) return this.disposal;
     this.disposed = true;
     this.activeDocumentId = null;
+    this.publishStatus(null); this.statusListeners.clear();
     this.cancelPending();
     this.releaseCommitted();
     // Never wait for uncooperative prepare/open promises. Their continuations release late results.
@@ -121,12 +159,17 @@ export class RendererHost {
     if (!Number.isSafeInteger(generation) || generation < 0 || generation <= this.generation) {
       throw new RangeError('Renderer generation must increase');
     }
+    if (this.committed) {
+      this.committed.capabilitiesAbort.abort(); this.committed.releaseStatus?.(); this.committed.releaseStatus = undefined;
+      this.capabilities(this.committed).setInteractive?.(false);
+    }
+    this.publishStatus(null);
     this.generation = generation;
     this.activeDocumentId = id;
   }
 
   private async start(entry: DocumentEntry, generation: number, viewState: ViewState): Promise<void> {
-    const run: RenderRun = { entry, generation, abort: new AbortController(), restoreState: copyViewState(viewState),
+    const run: RenderRun = { entry, generation, abort: new AbortController(), capabilitiesAbort: new AbortController(), restoreState: copyViewState(viewState),
       viewRevision: 0, notices: [] };
     this.pending = run;
     try {
@@ -147,6 +190,7 @@ export class RendererHost {
         publish: event => this.publish(run, event),
       });
       if (!this.current(run)) return;
+      this.capabilities(run).setInteractive?.(false);
       run.container = this.options.surface.stage();
       await run.adapter.mount(run.container);
       if (!this.current(run)) return;
@@ -165,6 +209,10 @@ export class RendererHost {
       this.options.surface.commit(run.container);
       this.committed = run;
       this.pending = null;
+      this.capabilities(run).setInteractive?.(true);
+      const subscribe = this.capabilities(run).subscribePreviewStatus;
+      if (subscribe) run.releaseStatus = subscribe.call(run.adapter, status => { if (this.capabilitiesCurrent(run)) this.publishStatus(status); });
+      else this.publishStatus(this.getPreviewStatus());
       if (old) this.disposeRun(old);
       this.emit({ type: 'ready', documentId: entry.id, generation, outline });
       for (const event of run.notices.splice(0)) this.publish(run, event);
@@ -232,6 +280,7 @@ export class RendererHost {
 
   private disposeRun(run: RenderRun): Promise<void> {
     if (run.disposal) return run.disposal;
+    run.capabilitiesAbort.abort(); run.releaseStatus?.(); run.releaseStatus = undefined;
     run.abort.abort();
     if (run.container) {
       try { this.options.surface.remove(run.container); }

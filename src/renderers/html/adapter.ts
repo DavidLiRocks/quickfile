@@ -1,4 +1,7 @@
 import DOMPurify from 'dompurify';
+import type { PreviewStamp } from '../../formatters/contracts';
+import type { PreviewSearchTarget } from '../../search/contracts';
+import { createHtmlPreviewSearchTarget } from '../../search/html-target';
 import type { RendererAdapter, AuthorizedDocument, RenderContext, TextPreviewAdapter, TextPreviewInput, ResourceAuthority } from '../contracts';
 import { defaultViewState } from '../../domain/document';
 import { normalizeError, ReaderFailure, readerError } from '../../domain/errors';
@@ -27,7 +30,8 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
   const token = crypto.randomUUID(), nonce = crypto.randomUUID(), rate = new HtmlMessageRateLimit();
   const commands = new Map<string, HtmlLinkLease>(); const linkTasks = new Set<Promise<unknown>>();
   const pending = new Map<string, { resolve(): void; reject(cause: unknown): void; timer: ReturnType<typeof setTimeout> }>();
-  let requestId = 0;
+  let requestId = 0, interactive = true;
+  let previewStamp: PreviewStamp | undefined, searchTarget: PreviewSearchTarget | undefined;
   function check(): void { if (disposed) throw abortHtml(); signal.throwIfAborted(); }
   function diagnose(code: string, reference: string | null = null, resource = false): void {
     if (disposed || signal.aborted || !context) return;
@@ -109,7 +113,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
   }
   const adapter: RendererAdapter & TextPreviewAdapter = {
     async prepareText(input: TextPreviewInput, run: RenderContext) {
-      begin(run);
+      begin(run); previewStamp = input.stamp; interactive = false;
       if (input.snapshot.kind !== 'html' || input.snapshot.documentId !== run.documentId) throw new ReaderFailure(readerError('FORMAT_INVALID', 'html-prepare'));
       const bytes = new TextEncoder().encode(input.snapshot.text);
       assertDocumentSize('html', bytes.length, 'html-prepare');
@@ -175,8 +179,16 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
       check(); if (target.kind !== 'html' || !parsed?.anchors.includes(target.anchorId)) { diagnose('ANCHOR_MISSING'); return; }
       await send('NAVIGATE', { anchorId: target.anchorId, ratio: 0, fallbackRatio: state.anchor.fallbackRatio });
     },
+    getSearchTarget() {
+      if (!interactive || disposed || !mounted || !frame) return null;
+      return searchTarget ??= createHtmlPreviewSearchTarget({ frame, token,
+        stamp: previewStamp ?? { documentId: context!.documentId, rendererGeneration: context!.generation, bufferRevision: 0, requestId: `html-${context!.generation}` },
+        signal, isCurrent: () => interactive && !disposed && mounted, timeoutMs: options.bridgeTimeoutMs });
+    },
+    setInteractive(enabled) { interactive = enabled; if (!enabled) searchTarget?.clear(); },
     dispose() {
       if (disposal) return disposal;
+      searchTarget?.clear(); searchTarget = undefined;
       disposed = true; controller.abort(); detachAbort?.(); parser?.dispose(); parser = undefined;
       cancelMount?.(abortHtml()); if (onMessage) removeEventListener('message', onMessage); onMessage = undefined;
       for (const job of pending.values()) { clearTimeout(job.timer); job.reject(abortHtml()); } pending.clear();

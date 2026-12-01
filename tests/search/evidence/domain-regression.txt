@@ -1,0 +1,64 @@
+
+ RUN  v4.1.12 /Users/newmac/Documents/code/fast-file
+
+ ❯ tests/domain/controller-window.test.ts (4 tests | 3 failed) 10ms
+   × applies viewport restoration and native minimums to an empty session (revision 0) 4ms
+   × applies viewport restoration and native minimums to an empty session (revision 12) 2ms
+   × a window geometry timeout reports WINDOW_FAILED and still restores the active reader 3ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/domain/controller-window.test.ts > applies viewport restoration and native minimums to an empty session (revision 0)
+ FAIL  tests/domain/controller-window.test.ts > applies viewport restoration and native minimums to an empty session (revision 12)
+TypeError: this.shell.showNotice is not a function
+ ❯ AppController.initialize src/app/controller.ts:230:18
+    228|       this.systemOpen?.dispose(); restoredReady?.();
+    229|       this.shell.showError(normalizeError(cause, 'app-restore'));
+    230|       // Preserve the native failure instead of overwriting an un-rest…
+       |                  ^
+    231|       this.shell.showNotice('会话暂时无法恢复。请重新启动应用后重试。');
+    232|     }
+ ❯ tests/domain/controller-window.test.ts:24:13
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/domain/controller-window.test.ts > a window geometry timeout reports WINDOW_FAILED and still restores the active reader
+AssertionError: expected "vi.fn()" to be called once with arguments: [ { code: 'WINDOW_FAILED', …(4) } ]
+
+Received:
+
+  1st vi.fn() call:
+
+  [
+    {
+-     "code": "WINDOW_FAILED",
+-     "messageKey": "error.window_failed",
+-     "operationId": "restore-window",
+-     "retryable": false,
++     "code": "RENDER_FAILED",
++     "messageKey": "error.render_failed",
++     "operationId": "app-restore",
++     "retryable": true,
+      "scope": "document",
+    },
+  ]
+
+
+Number of calls: 1
+
+ ❯ tests/domain/controller-window.test.ts:58:27
+     56|   });
+     57|   await app.initialize();
+     58|   expect(shell.showError).toHaveBeenCalledExactlyOnceWith(timeout);
+       |                           ^
+     59|   expect(host.activate).toHaveBeenCalledExactlyOnceWith(expect.objectC…
+     60|   expect(shell.showNotice).not.toHaveBeenCalled();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+
+ Test Files  1 failed | 11 passed (12)
+      Tests  3 failed | 111 passed (114)
+   Start at  12:18:42
+   Duration  1.59s (transform 932ms, setup 0ms, import 1.47s, tests 1.32s, environment 1ms)
+

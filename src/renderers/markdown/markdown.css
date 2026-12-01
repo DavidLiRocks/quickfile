@@ -32,3 +32,13 @@
 
 .ff-md.ff-md-preview-only { min-width:0; display:block; }
 .ff-md-preview-only>.ff-md-preview { width:100%; }
+
+/* Product reading surface only; legacy source/preview geometry keeps its own rules. */
+.ff-md.ff-md-preview-only { font-size:16px; line-height:1.7; container-type:inline-size; }
+.ff-md-preview-only>.ff-md-preview { padding:24px 32px; }
+.ff-md-preview-only .ff-md-preview-content { padding:0; width:100%; max-width:800px; margin:0 auto; }
+.ff-md-preview-only .ff-md-preview-content p { margin:.9em 0; }
+.ff-md-preview-only .ff-md-preview-content>:first-child { margin-top:0; }
+.ff-md-preview-only .ff-md-preview-content :is(ul,ol) { margin:.9em 0; padding-inline-start:1.5em; }
+.ff-md-preview-only .ff-md-preview-content :is(pre,table) { max-width:100%; min-width:0; margin:.9em 0; }
+@container (max-width:480px) { .ff-md-preview-only>.ff-md-preview { padding:16px; } }

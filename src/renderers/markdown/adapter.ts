@@ -13,6 +13,9 @@ import { isImageResourceCandidate, type MarkdownAdapterOptions, type MarkdownDia
 import { createMarkdownWorkerParser } from './worker-client';
 import './markdown.css';
 import { interaction } from '../../ui/layout';
+import type { PreviewStamp } from '../../formatters/contracts';
+import type { PreviewSearchTarget } from '../../search/contracts';
+import { createDomPreviewSearchTarget } from '../../search/dom-target';
 
 type MarkdownState = Extract<ViewState, { kind: 'markdown' }>;
 type Cleanup = () => void | Promise<void>;
@@ -23,6 +26,8 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private input?: ResourceAuthority;
   private sourceViewport?: SourceViewport;
   private previewOnly = false;
+  private previewStamp?: PreviewStamp;
+  private searchTarget?: PreviewSearchTarget;
   private interactive = true;
   private parsed?: ParsedMarkdown;
   private parser?: ReturnType<typeof createMarkdownWorkerParser>;
@@ -85,7 +90,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   async prepareText(input: TextPreviewInput, context: RenderContext): Promise<void> {
     if (this.disposed) throw abortError();
     if (this.context) throw new Error('Markdown adapter is single-use');
-    this.previewOnly = true; this.interactive = false; this.sourceViewport = input.sourceViewport;
+    this.previewOnly = true; this.previewStamp = input.stamp; this.interactive = false; this.sourceViewport = input.sourceViewport;
     this.context = context; this.input = { documentId: input.snapshot.documentId, resourceScopeToken: input.resourceScopeToken };
     if (input.snapshot.kind !== 'markdown' || input.snapshot.documentId !== context.documentId) throw new ReaderFailure(readerError('READ_CONTRACT', this.operationId()));
     const cancel = () => { this.abort.abort(); void this.dispose(); };
@@ -99,7 +104,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   setInteractive(enabled: boolean): void {
     this.interactive = enabled;
     // The source editor owns its position; only react to later user input/layout.
-    if (!enabled) this.navigationTarget = undefined;
+    if (!enabled) { this.navigationTarget = undefined; this.searchTarget?.clear(); }
   }
   private async parse(bytes: ArrayBuffer): Promise<void> {
     this.parser = (this.options.createParser ?? createMarkdownWorkerParser)();
@@ -197,6 +202,12 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   }
   capture(): ViewState { if (!this.disposed && this.preview) { this.reconcileLayout(); this.updateState(false); } return { ...this.state, preview: { ...this.state.preview } }; }
   getOutline(): readonly OutlineItem[] { return this.parsed?.outline ?? []; }
+  getSearchTarget(): PreviewSearchTarget | null {
+    if (!this.alive() || !this.interactive || !this.content || !this.preview) return null;
+    return this.searchTarget ??= createDomPreviewSearchTarget({ root: this.content,
+      stamp: this.previewStamp ?? { documentId: this.context!.documentId, rendererGeneration: this.context!.generation, bufferRevision: 0, requestId: `md-${this.context!.generation}` },
+      signal: this.abort.signal, isCurrent: () => this.alive() && this.interactive });
+  }
   getCurrentHeadingId(): string | null { return this.currentHeading; }
   setSyncEnabled(enabled: boolean): void {
     if (!this.alive() || !this.preview) return;
@@ -224,6 +235,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
 
   dispose(): Promise<void> {
     if (this.disposal) return this.disposal;
+    this.searchTarget?.clear(); this.searchTarget = undefined;
     this.disposed = true;
     const cleanups = this.cleanup.splice(0);
     // Install the promise before abort listeners can re-enter disposal. Cleanups

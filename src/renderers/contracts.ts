@@ -2,6 +2,7 @@ import type { DocumentEntry, DocumentId, DocumentKind, ViewState } from '../doma
 import type { ReaderError } from '../domain/errors';
 import type { OutlineItem, OutlineTarget } from '../domain/outline';
 import type { ResolvedResource } from '../resources/contracts';
+import type { PreviewCapabilities } from '../search/contracts';
 
 export interface ResourceScope {
   own(cleanup: () => void | Promise<void>): void;
@@ -47,7 +48,7 @@ export interface RenderContext {
   publish(event: RendererEvent): void;
 }
 
-export interface RendererAdapter {
+export interface RendererAdapter extends PreviewCapabilities {
   prepare(input: AuthorizedDocument, context: RenderContext): Promise<void>;
   mount(container: HTMLElement): Promise<void>;
   restore(state: ViewState): Promise<void>;
@@ -92,7 +93,7 @@ export interface TextPreviewInput {
   readonly formatting?: boolean;
   readonly wrap?: boolean;
 }
-export interface TextPreviewAdapter {
+export interface TextPreviewAdapter extends PreviewCapabilities {
   prepareText(input: TextPreviewInput, context: RenderContext): Promise<void>;
   mount(container: HTMLElement): Promise<void>;
   restore(state: ViewState): Promise<void>;

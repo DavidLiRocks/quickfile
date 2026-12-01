@@ -1,0 +1,25 @@
+vite v8.4.0 building client environment for production...
+transforming...
+✓ 181 modules transformed.
+
+(!) outDir /tmp/fast-file-m02-markdown-m3b is not inside project root and will not be emptied.
+Use --emptyOutDir to override.
+
+rendering chunks...
+computing gzip size...
+../../../../../tmp/fast-file-m02-markdown-m3b/tests/markdown/fixture.html                      0.49 kB │ gzip:  0.31 kB
+../../../../../tmp/fast-file-m02-markdown-m3b/tests/markdown/host-fixture.html                 0.63 kB │ gzip:  0.36 kB
+../../../../../tmp/fast-file-m02-markdown-m3b/tests/markdown/capacity-fixture.html             0.69 kB │ gzip:  0.44 kB
+../../../../../tmp/fast-file-m02-markdown-m3b/tests/markdown/navigation-host-fixture.html      0.84 kB │ gzip:  0.44 kB
+../../../../../tmp/fast-file-m02-markdown-m3b/assets/markdown.worker-DotqF2Z5.js             111.64 kB
+../../../../../tmp/fast-file-m02-markdown-m3b/assets/dot.worker-DmYfGbzx.js                1,650.76 kB
+../../../../../tmp/fast-file-m02-markdown-m3b/assets/navigation-host-fixture-BM-PORCA.css      2.50 kB │ gzip:  0.89 kB
+../../../../../tmp/fast-file-m02-markdown-m3b/assets/markdown-D-vM-yeS.css                     3.99 kB │ gzip:  1.30 kB
+../../../../../tmp/fast-file-m02-markdown-m3b/assets/capacity-fixture-cM6bClxt.js              2.23 kB │ gzip:  1.12 kB
+../../../../../tmp/fast-file-m02-markdown-m3b/assets/host-fixture-DNyXayr9.js                  2.57 kB │ gzip:  1.45 kB
+../../../../../tmp/fast-file-m02-markdown-m3b/assets/fixture-D9Jwy1WM.js                       6.64 kB │ gzip:  2.86 kB
+../../../../../tmp/fast-file-m02-markdown-m3b/assets/renderer-host-yOiMjou6.js                 6.99 kB │ gzip:  2.30 kB
+../../../../../tmp/fast-file-m02-markdown-m3b/assets/markdown-DkEHCDD7.js                     71.40 kB │ gzip: 24.97 kB
+../../../../../tmp/fast-file-m02-markdown-m3b/assets/navigation-host-fixture-CSMX1oA-.js     235.46 kB │ gzip: 68.84 kB
+
+✓ built in 132ms

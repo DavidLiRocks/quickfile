@@ -1,0 +1,100 @@
+[WebServer] (node:28647) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:28738) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 52 tests using 1 worker
+
+(node:28773) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [chromium] › tests/markdown/layout.spec.ts:19:1 › real worker renders syntax, virtual line numbers, distinct repeats, horizontal source and accessible split (852ms)
+  ✓   2 [chromium] › tests/markdown/layout.spec.ts:37:1 › both panes align actual heading blocks and input immediately takes over without a feedback loop (725ms)
+  ✓   3 [chromium] › tests/markdown/layout.spec.ts:57:1 › disabled panes move independently, latest input drives re-enable, and outline/fragment navigation moves both (804ms)
+  ✓   4 [chromium] › tests/markdown/layout.spec.ts:75:1 › late tall image and divider/window reflow preserve the preview driver anchor (784ms)
+  ✓   5 [chromium] › tests/markdown/layout.spec.ts:92:1 › capture/restore supports repeated Host restoration, independent positions and horizontal offsets (751ms)
+  ✓   6 [chromium] › tests/markdown/layout.spec.ts:106:1 › mixed real code/table/tall-image block geometry maps both ways within 32 CSS px (921ms)
+  ✓   7 [chromium] › tests/markdown/layout.spec.ts:130:1 › disabled synchronization preserves each pane across delayed image layout (565ms)
+  ✓   8 [chromium] › tests/markdown/layout.spec.ts:142:1 › dispose is idempotent and releases resources returned after cancellation (442ms)
+  ✓   9 [chromium] › tests/markdown/layout.spec.ts:153:1 › sanitizer diagnostic nodes are cleared after both successful and failed synchronous sanitization (249ms)
+  ✓  10 [chromium] › tests/markdown/layout.spec.ts:158:1 › synchronous callbacks can dispose during mount without reading released fields or publishing later events (315ms)
+  ✓  11 [chromium] › tests/markdown/layout.spec.ts:166:1 › malicious HTML/Markdown never requests raw URLs or executes author script (371ms)
+  ✓  12 [chromium] › tests/markdown/layout.spec.ts:177:1 › embedded PNG reaches the trusted validator and only its Blob lease enters the DOM (393ms)
+  ✓  13 [chromium] › tests/markdown/layout.spec.ts:191:1 › Markdown SVG data syntax reaches trusted cleaning and only sanitized Blob images mount (454ms)
+  ✓  14 [chromium] › tests/markdown/layout.spec.ts:213:5 › natural diagram shrink preserves the pre-clamp preview anchor with sync on (570ms)
+  ✓  15 [chromium] › tests/markdown/layout.spec.ts:213:5 › natural image shrink preserves the pre-clamp preview anchor with sync on (593ms)
+  ✓  16 [chromium] › tests/markdown/layout.spec.ts:234:3 › natural image load shrink retains the preview anchor with sync on (567ms)
+  ✓  17 [chromium] › tests/markdown/layout.spec.ts:213:5 › natural diagram shrink preserves the pre-clamp preview anchor with sync off (558ms)
+  ✓  18 [chromium] › tests/markdown/layout.spec.ts:213:5 › natural image shrink preserves the pre-clamp preview anchor with sync off (548ms)
+  ✓  19 [chromium] › tests/markdown/layout.spec.ts:234:3 › natural image load shrink retains the preview anchor with sync off (539ms)
+  ✓  20 [chromium] › tests/markdown/layout.spec.ts:258:1 › capacity guard refuses pathological inline layout before DOM and allows an ordinary document immediately after (437ms)
+  ✓  21 [chromium] › tests/markdown/layout.spec.ts:273:1 › exact capacities retain full source and bounded paragraph layout remains cancellable (1.5s)
+  ✓  22 [chromium] › tests/markdown/layout.spec.ts:305:1 › new input immediately after shrink takes over without restoring an obsolete anchor (612ms)
+  ✓  23 [chromium] › tests/markdown/layout.spec.ts:322:1 › real Host switches retain independent preview gaps before images load, latest input preview (1.2s)
+  ✓  24 [chromium] › tests/markdown/layout.spec.ts:322:1 › real Host switches retain independent preview gaps before images load, latest input source (1.3s)
+  ✓  25 [chromium] › tests/markdown/layout.spec.ts:374:35 › real Host EOF outline target survives source clamping and diagram reflow with sync true (1.2s)
+  ✓  26 [chromium] › tests/markdown/layout.spec.ts:374:35 › real Host EOF outline target survives source clamping and diagram reflow with sync false (1.3s)
+(node:29256) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  27 [webkit] › tests/markdown/layout.spec.ts:19:1 › real worker renders syntax, virtual line numbers, distinct repeats, horizontal source and accessible split (642ms)
+  ✓  28 [webkit] › tests/markdown/layout.spec.ts:37:1 › both panes align actual heading blocks and input immediately takes over without a feedback loop (763ms)
+  ✓  29 [webkit] › tests/markdown/layout.spec.ts:57:1 › disabled panes move independently, latest input drives re-enable, and outline/fragment navigation moves both (872ms)
+  ✓  30 [webkit] › tests/markdown/layout.spec.ts:75:1 › late tall image and divider/window reflow preserve the preview driver anchor (705ms)
+  ✓  31 [webkit] › tests/markdown/layout.spec.ts:92:1 › capture/restore supports repeated Host restoration, independent positions and horizontal offsets (808ms)
+  ✓  32 [webkit] › tests/markdown/layout.spec.ts:106:1 › mixed real code/table/tall-image block geometry maps both ways within 32 CSS px (991ms)
+  ✓  33 [webkit] › tests/markdown/layout.spec.ts:130:1 › disabled synchronization preserves each pane across delayed image layout (597ms)
+  ✓  34 [webkit] › tests/markdown/layout.spec.ts:142:1 › dispose is idempotent and releases resources returned after cancellation (485ms)
+  ✓  35 [webkit] › tests/markdown/layout.spec.ts:153:1 › sanitizer diagnostic nodes are cleared after both successful and failed synchronous sanitization (272ms)
+  ✓  36 [webkit] › tests/markdown/layout.spec.ts:158:1 › synchronous callbacks can dispose during mount without reading released fields or publishing later events (323ms)
+  ✓  37 [webkit] › tests/markdown/layout.spec.ts:166:1 › malicious HTML/Markdown never requests raw URLs or executes author script (426ms)
+  ✓  38 [webkit] › tests/markdown/layout.spec.ts:177:1 › embedded PNG reaches the trusted validator and only its Blob lease enters the DOM (436ms)
+  ✓  39 [webkit] › tests/markdown/layout.spec.ts:191:1 › Markdown SVG data syntax reaches trusted cleaning and only sanitized Blob images mount (435ms)
+  ✓  40 [webkit] › tests/markdown/layout.spec.ts:213:5 › natural diagram shrink preserves the pre-clamp preview anchor with sync on (584ms)
+  ✓  41 [webkit] › tests/markdown/layout.spec.ts:213:5 › natural image shrink preserves the pre-clamp preview anchor with sync on (591ms)
+  ✓  42 [webkit] › tests/markdown/layout.spec.ts:234:3 › natural image load shrink retains the preview anchor with sync on (644ms)
+  ✓  43 [webkit] › tests/markdown/layout.spec.ts:213:5 › natural diagram shrink preserves the pre-clamp preview anchor with sync off (612ms)
+  ✓  44 [webkit] › tests/markdown/layout.spec.ts:213:5 › natural image shrink preserves the pre-clamp preview anchor with sync off (628ms)
+  ✓  45 [webkit] › tests/markdown/layout.spec.ts:234:3 › natural image load shrink retains the preview anchor with sync off (621ms)
+  ✓  46 [webkit] › tests/markdown/layout.spec.ts:258:1 › capacity guard refuses pathological inline layout before DOM and allows an ordinary document immediately after (446ms)
+  ✘  47 [webkit] › tests/markdown/layout.spec.ts:273:1 › exact capacities retain full source and bounded paragraph layout remains cancellable (30.1s)
+(node:29861) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  48 [webkit] › tests/markdown/layout.spec.ts:305:1 › new input immediately after shrink takes over without restoring an obsolete anchor (822ms)
+  ✓  49 [webkit] › tests/markdown/layout.spec.ts:322:1 › real Host switches retain independent preview gaps before images load, latest input preview (1.4s)
+  ✓  50 [webkit] › tests/markdown/layout.spec.ts:322:1 › real Host switches retain independent preview gaps before images load, latest input source (1.5s)
+  ✓  51 [webkit] › tests/markdown/layout.spec.ts:374:35 › real Host EOF outline target survives source clamping and diagram reflow with sync true (1.2s)
+  ✓  52 [webkit] › tests/markdown/layout.spec.ts:374:35 › real Host EOF outline target survives source clamping and diagram reflow with sync false (1.2s)
+
+
+  1) [webkit] › tests/markdown/layout.spec.ts:273:1 › exact capacities retain full source and bounded paragraph layout remains cancellable 
+
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.evaluate: Test timeout of 30000ms exceeded.
+    Call log:
+      - waiting for locator('.ff-md-source pre')
+        - waiting for navigation to finish...
+        - navigated to "http://127.0.0.1:1432/tests/markdown/capacity-fixture.html"
+
+
+      279 |   await page.evaluate(() => window.markdownCapacityFixture.start('bounded'));
+      280 |   await page.waitForFunction(() => window.markdownCapacityFixture.stats().phase === 'ready');
+    > 281 |   expect(await page.locator('.ff-md-source pre').evaluate(n => new TextEncoder().encode(n.textContent!).length)).toBe(5 * 1024 * 1024);
+          |                                                  ^
+      282 |   expect((await page.evaluate(() => window.markdownCapacityFixture.stats())).ticks).toBeGreaterThan(0);
+      283 |   await test.info().attach('exact-bounded-bytes-result.json', { body: JSON.stringify(await page.evaluate(() => window.markdownCapacityFixture.stats())), contentType: 'application/json' });
+      284 |   await page.getByRole('button', { name: '关闭当前任务' }).click();
+        at /Users/newmac/Documents/code/fast-file/tests/markdown/layout.spec.ts:281:50
+
+    Error Context: ../../../../../tmp/fast-file-m2-playwright/layout-exact-capacities-re-9ed4d--layout-remains-cancellable-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../tmp/fast-file-m2-playwright/layout-exact-capacities-re-9ed4d--layout-remains-cancellable-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../tmp/fast-file-m2-playwright/layout-exact-capacities-re-9ed4d--layout-remains-cancellable-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [webkit] › tests/markdown/layout.spec.ts:273:1 › exact capacities retain full source and bounded paragraph layout remains cancellable 
+  51 passed (1.1m)

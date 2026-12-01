@@ -26,3 +26,4 @@
 .ff-pdf :is(button, select, input, .ff-pdf-scroll, .ff-pdf-link):focus-visible { outline: 2px solid #176eff; outline-offset: 2px; }
 .ff-pdf-page-notice { position: absolute; bottom: 0; left: 0; right: 0; padding: 8px; background: #fff2bf; color: #593c00; font: 12px system-ui, sans-serif; pointer-events: none; }
 @media (prefers-color-scheme: dark) { .ff-pdf { color: var(--reader-text, #eee); } .ff-pdf-controls { color-scheme: dark; } }
+.ff-pdf-controls[hidden] { display: none; }

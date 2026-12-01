@@ -3,6 +3,8 @@ import { normalizeError, type ReaderError } from '../domain/errors';
 import type { OutlineItem, OutlineTarget } from '../domain/outline';
 import type { TextSnapshot } from '../editor/buffers';
 import { sameStamp, type PreviewStamp } from '../formatters/contracts';
+import type { PreviewSearchTarget } from '../search/contracts';
+import { guardPreviewSearchTarget } from '../search/target';
 import type { RendererEvent, RendererSurface, ResourceScope, SourceViewport, TextPreviewAdapter, TextPreviewFactory } from '../renderers/contracts';
 
 export interface TextPreviewActivation {
@@ -21,7 +23,7 @@ export type TextPreviewHostEvent = Readonly<{ stamp: PreviewStamp }> & (
   | { type: 'captured'; viewState: ViewState }
 );
 interface Run {
-  stamp: PreviewStamp; abort: AbortController; scope: ResourceScope; adapter?: TextPreviewAdapter;
+  stamp: PreviewStamp; abort: AbortController; searchAbort: AbortController; search?: PreviewSearchTarget; scope: ResourceScope; adapter?: TextPreviewAdapter;
   container?: HTMLElement; notices: RendererEvent[]; disposal?: Promise<void>; viewRevision: number;
 }
 /** Owns only run-local resources. The activation's independent native scope belongs to its caller. */
@@ -77,6 +79,14 @@ export class TextPreviewHost {
     try { await run.adapter!.navigate(target); }
     catch (cause) { if (this.currentBody(run)) this.publish(run, { type: 'diagnostic', error: normalizeError(cause, run.stamp.requestId) }); }
   }
+  getSearchTarget(): PreviewSearchTarget | null {
+    const run = this.committed;
+    if (!run || !this.currentBody(run)) return null;
+    if (run.search) return run.search;
+    const target = run.adapter?.getSearchTarget?.();
+    if (!target || !sameStamp(target.stamp, run.stamp)) return null;
+    return run.search = guardPreviewSearchTarget(target, () => this.currentBody(run), run.searchAbort.signal);
+  }
   isInteractive(documentId: string, generation: number): boolean {
     return !!this.committed && this.currentBody(this.committed) && documentId === this.entry?.id && generation === this.generation;
   }
@@ -99,6 +109,7 @@ export class TextPreviewHost {
   private request(debounce: boolean): Promise<void> {
     this.cancel();
     const stamp = this.requested = Object.freeze({ documentId: this.entry!.id, rendererGeneration: this.generation, bufferRevision: this.input!.snapshot.bufferRevision, requestId: crypto.randomUUID() });
+    this.committed?.searchAbort.abort();
     this.committed?.adapter?.setInteractive?.(false);
     this.emit({ type: 'pending', stamp, renderedRevision: this.committed?.stamp.bufferRevision ?? null });
     if (!debounce) return this.start(stamp, this.input!);
@@ -111,7 +122,7 @@ export class TextPreviewHost {
   private currentBody(run: Run): boolean { return this.committed === run && this.current(run); }
   private async start(stamp: PreviewStamp, input: TextPreviewActivation): Promise<void> {
     if (!this.requested || !sameStamp(stamp, this.requested) || this.disposed) return;
-    const run: Run = { stamp, abort: new AbortController(), scope: childScope(input.resources), notices: [], viewRevision: 0 };
+    const run: Run = { stamp, abort: new AbortController(), searchAbort: new AbortController(), scope: childScope(input.resources), notices: [], viewRevision: 0 };
     this.pending = run;
     try {
       const context = { documentId: stamp.documentId, generation: stamp.rendererGeneration, signal: run.abort.signal, resources: run.scope, publish: (event: RendererEvent) => this.publish(run, event) };
@@ -161,7 +172,7 @@ export class TextPreviewHost {
   }
   private disposeRun(run: Run): Promise<void> {
     if (run.disposal) return run.disposal;
-    run.abort.abort();
+    run.searchAbort.abort(); run.abort.abort();
     if (run.container) { try { this.options.surface.remove(run.container); } catch { /* Continue releasing other owners. */ } }
     run.disposal = Promise.resolve().then(async () => { try { await run.adapter?.dispose(); } finally { await run.scope.dispose(); } }).catch(() => {});
     this.cleanups.add(run.disposal); void run.disposal.then(() => this.cleanups.delete(run.disposal!)); return run.disposal;

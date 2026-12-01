@@ -1,0 +1,78 @@
+[WebServer] (node:42261) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:42284) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+[WebServer]   - import "../html/runner-plugin" without a file extension (tests/search/vite.config.ts:2:34). Add the file extension
+[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+Running 16 tests using 1 worker
+
+(node:42286) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [chromium] › tests/search/search.spec.ts:4:1 › Markdown indexes committed body across inline nodes, excludes tools/diagrams and rejects stale results (707ms)
+  ✓   2 [chromium] › tests/search/search.spec.ts:15:1 › plain/code search uses current reading string, offscreen navigation and panel restores focus (499ms)
+  ✓   3 [chromium] › tests/search/search.spec.ts:28:1 › HTML opaque bridge searches visible text, highlights without marks and retains isolation (843ms)
+  ✓   4 [chromium] › tests/search/search.spec.ts:46:1 › PDF search indexes all pages without all canvases, locates rotated text and forwards toolbar commands/status (752ms)
+  ✓   5 [chromium] › tests/search/search.spec.ts:65:1 › product reading geometry follows MD/text/code/PDF spacing without changing author HTML (543ms)
+  ✓   6 [chromium] › tests/search/search.spec.ts:86:39 › HTML author layout stays identical with CSS Highlight painting (952ms)
+  ✓   7 [chromium] › tests/search/search.spec.ts:86:39 › HTML author layout stays identical with parent rect fallback painting (959ms)
+  ✘   8 [chromium] › tests/search/search.spec.ts:124:1 › HTML fallback rects follow nested scroll, frame scaling and reflow, and reject replayed geometry (128ms)
+(node:42315) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   9 [webkit] › tests/search/search.spec.ts:4:1 › Markdown indexes committed body across inline nodes, excludes tools/diagrams and rejects stale results (763ms)
+  ✓  10 [webkit] › tests/search/search.spec.ts:15:1 › plain/code search uses current reading string, offscreen navigation and panel restores focus (586ms)
+  ✓  11 [webkit] › tests/search/search.spec.ts:28:1 › HTML opaque bridge searches visible text, highlights without marks and retains isolation (439ms)
+  ✓  12 [webkit] › tests/search/search.spec.ts:46:1 › PDF search indexes all pages without all canvases, locates rotated text and forwards toolbar commands/status (772ms)
+  ✓  13 [webkit] › tests/search/search.spec.ts:65:1 › product reading geometry follows MD/text/code/PDF spacing without changing author HTML (540ms)
+  ✓  14 [webkit] › tests/search/search.spec.ts:86:39 › HTML author layout stays identical with CSS Highlight painting (802ms)
+  ✓  15 [webkit] › tests/search/search.spec.ts:86:39 › HTML author layout stays identical with parent rect fallback painting (773ms)
+  ✘  16 [webkit] › tests/search/search.spec.ts:124:1 › HTML fallback rects follow nested scroll, frame scaling and reflow, and reject replayed geometry (209ms)
+
+
+  1) [chromium] › tests/search/search.spec.ts:124:1 › HTML fallback rects follow nested scroll, frame scaling and reflow, and reject replayed geometry 
+
+    Error: frame.evaluate: SecurityError: Failed to set a named property 'postMessage' on 'Window': Blocked a frame with origin "null" from accessing a cross-origin frame.
+        at UtilityScript.evaluate (<anonymous>:372:16)
+        at UtilityScript.<anonymous> (<anonymous>:1:44)
+        at UtilityScript.evaluate (<anonymous>:372:16)
+        at UtilityScript.<anonymous> (<anonymous>:1:44)
+        at /Users/newmac/Documents/code/fast-file/tests/search/search.spec.ts:128:15
+
+    Error Context: ../../../../../tmp/fast-file-m02-search-browser/search-HTML-fallback-rects-ca9a1-nd-reject-replayed-geometry-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../tmp/fast-file-m02-search-browser/search-HTML-fallback-rects-ca9a1-nd-reject-replayed-geometry-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../tmp/fast-file-m02-search-browser/search-HTML-fallback-rects-ca9a1-nd-reject-replayed-geometry-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [webkit] › tests/search/search.spec.ts:124:1 › HTML fallback rects follow nested scroll, frame scaling and reflow, and reject replayed geometry 
+
+    Error: frame.evaluate: SecurityError: Sandbox access violation: Blocked a frame at "null" from accessing a cross-origin frame.  The frame requesting access is sandboxed and lacks the "allow-same-origin" flag.
+
+      126 |   await page.evaluate(() => window.searchFixture.openAuthorHtml('body{margin:0;height:1800px;transform:translate(11px,9px);transform-origin:0 0}#box{height:150px;width:650px;overflow:auto;margin:40px}#spacer{height:1000px}#target{margin:0}', '<div id="box"><div id="spacer"></div><p id="target">Visible search target.</p><div style="height:1000px"></div></div>'));
+      127 |   const frame = page.frames().find(frame => frame.url() === 'about:srcdoc')!;
+    > 128 |   await frame.evaluate(() => {
+          |               ^
+      129 |     const observed = window as unknown as { lastGeometry?: unknown };
+      130 |     const original = parent.postMessage.bind(parent);
+      131 |     parent.postMessage = ((data: any, ...args: any[]) => { if (data?.channel === 'ff-preview-search' && data.payload?.operation === 'geometry') observed.lastGeometry = structuredClone(data); (original as any)(data, ...args); }) as typeof parent.postMessage;
+        at /Users/newmac/Documents/code/fast-file/tests/search/search.spec.ts:128:15
+
+    Error Context: ../../../../../tmp/fast-file-m02-search-browser/search-HTML-fallback-rects-ca9a1-nd-reject-replayed-geometry-webkit/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../tmp/fast-file-m02-search-browser/search-HTML-fallback-rects-ca9a1-nd-reject-replayed-geometry-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../tmp/fast-file-m02-search-browser/search-HTML-fallback-rects-ca9a1-nd-reject-replayed-geometry-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2 failed
+    [chromium] › tests/search/search.spec.ts:124:1 › HTML fallback rects follow nested scroll, frame scaling and reflow, and reject replayed geometry 
+    [webkit] › tests/search/search.spec.ts:124:1 › HTML fallback rects follow nested scroll, frame scaling and reflow, and reject replayed geometry 
+  14 passed (11.4s)
