@@ -8,7 +8,7 @@ import { normalizeError, ReaderFailure, readerError } from '../../domain/errors'
 import { assertDocumentSize, LIMITS } from '../../domain/limits';
 import type { OutlineItem, OutlineTarget } from '../../domain/outline';
 import { abortHtml, type HtmlDocument, type HtmlParseService } from './model';
-import type { HtmlAdapterOptions, HtmlLinkLease } from './services';
+import type { HtmlAdapterOptions, HtmlLinkLease, HtmlWebPageLease } from './services';
 import { createHtmlWorkerParser } from './worker-client';
 import { acceptHtmlMessage, HtmlMessageRateLimit, normalizeHtmlAnchor, type HtmlFrameEnvelope } from './product-protocol';
 
@@ -32,6 +32,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
   const pending = new Map<string, { resolve(): void; reject(cause: unknown): void; timer: ReturnType<typeof setTimeout> }>();
   let requestId = 0, interactive = true;
   let previewStamp: PreviewStamp | undefined, searchTarget: PreviewSearchTarget | undefined;
+  let authority: ResourceAuthority | undefined, webPage: HtmlWebPageLease | undefined, pageTask: Promise<HtmlWebPageLease> | undefined;
   function check(): void { if (disposed) throw abortHtml(); signal.throwIfAborted(); }
   function diagnose(code: string, reference: string | null = null, resource = false): void {
     if (disposed || signal.aborted || !context) return;
@@ -72,7 +73,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     let safe: string;
     try {
       safe = DOMPurify.sanitize(parsed!.html, {
-        WHOLE_DOCUMENT: true, ADD_TAGS: ['style'], ADD_ATTR: ['disabled', 'tabindex'],
+        WHOLE_DOCUMENT: true, ADD_TAGS: parsed!.localScripts ? ['style', 'link'] : ['style'], ADD_ATTR: ['disabled', 'tabindex'],
         FORBID_TAGS: ['script', 'base', 'meta', 'iframe', 'frame', 'object', 'embed', 'form', 'svg', 'math'],
         FORBID_ATTR: ['srcset', 'action', 'formaction', 'target', 'download', 'ping', 'nonce', 'srcdoc'],
         ALLOW_DATA_ATTR: true,
@@ -81,6 +82,19 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
       // The shared sanitizer's diagnostics otherwise retain removed DOM nodes.
       DOMPurify.removed.length = 0;
     }
+    if (parsed!.localScripts) {
+      const doc = new DOMParser().parseFromString(safe, 'text/html');
+      for (const source of parsed!.localScripts) {
+        const script = doc.createElement('script'); script.src = source.reference;
+        if (source.module) script.type = 'module'; else script.defer = true;
+        doc.body.append(script);
+      }
+      const bridge = doc.createElement('script'); bridge.src = '__ff_bridge.js'; bridge.defer = true;
+      bridge.dataset.ffToken = token; bridge.dataset.ffGeneration = String(context!.generation); bridge.dataset.ffScripted = 'true';
+      doc.body.append(bridge);
+      // Served from a distinct native origin with a response CSP; no inherited app CSP.
+      return '<!doctype html>' + doc.documentElement.outerHTML;
+    }
     const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'`;
     const policy = `<meta http-equiv="Content-Security-Policy" content="${csp}"><meta charset="utf-8">`;
     const runner = new URL('/runtime/html-product-bridge.js', location.href).href;
@@ -88,12 +102,13 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     return '<!doctype html>' + safe.replace(/<head[^>]*>/i, match => match + policy).replace(/<\/body>/i, script + '</body>');
   }
   async function prepareBytes(bytes: ArrayBuffer, input: ResourceAuthority, run: RenderContext): Promise<void> {
+    authority = input;
     parser = (options.createParser ?? createHtmlWorkerParser)(async (reference, base, readSignal) => {
       check(); if (!options.resources) throw new Error('RESOURCE_UNAVAILABLE');
       const result = await options.resources.read(input, reference, base, readSignal); check(); return result;
-    });
+    }, { allowLocalScripts: !!options.webPages });
     parsed = await abortable(parser.parse(bytes, signal), signal); check(); parser.dispose(); parser = undefined;
-    if (options.links) for (const link of parsed.links) if (link.reference) {
+    if (options.links && !parsed.localScripts) for (const link of parsed.links) if (link.reference) {
       const task = options.links.register(input, link.reference, signal).then(async lease => {
         if (disposed || signal.aborted) await release(lease); else commands.set(link.id, lease);
       }).catch(cause => { if (!signal.aborted) diagnose(normalizeError(cause, 'html-link').code, link.reference); });
@@ -139,10 +154,16 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
       check(); if (!prepared || frame) throw new Error('HTML_NOT_PREPARED');
       const srcdoc = buildDocument(); check();
       const current = document.createElement('iframe'); frame = current;
-      current.title = 'HTML 静态文档'; current.className = 'html-reader'; current.sandbox.add('allow-scripts');
+      current.title = parsed!.localScripts ? 'HTML 本地网页' : 'HTML 静态文档'; current.className = 'html-reader'; current.sandbox.add('allow-scripts');
       current.referrerPolicy = 'no-referrer'; current.style.cssText = 'display:block;border:0;width:100%;height:100%;min-height:120px;background:white';
-      current.srcdoc = srcdoc;
       try {
+        if (parsed!.localScripts) {
+          pageTask = options.webPages!.create(authority!, srcdoc).then(async lease => {
+            if (disposed || signal.aborted) { await lease.dispose(); throw abortHtml(); }
+            webPage = lease; return lease;
+          });
+          current.src = (await abortable(pageTask, signal)).url; check();
+        } else current.srcdoc = srcdoc;
         await new Promise<void>((resolve, reject) => {
           let settled = false;
           const finish = (cause?: unknown) => { if (settled) return; settled = true; clearTimeout(timer); cancelMount = undefined; cause ? reject(cause) : resolve(); };
@@ -151,7 +172,10 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
           onMessage = event => {
             if (disposed || signal.aborted || !acceptHtmlMessage(event, current.contentWindow, token, context!.generation) || !rate.accept(event.data.type)) return;
             const data = event.data;
-            if (data.type === 'READY' && !mounted) { mounted = true; if (data.payload.empty) { diagnose('HTML_EMPTY'); context!.publish({ type: 'empty' }); } finish(); }
+            if (data.type === 'READY' && !mounted) {
+              if (data.payload.empty && parsed!.localScripts) { finish(new ReaderFailure(readerError('HTML_SCRIPT_FAILED', 'html-mount', { retryable: true }))); return; }
+              mounted = true; if (data.payload.empty) { diagnose('HTML_EMPTY'); context!.publish({ type: 'empty' }); } finish();
+            }
             else if (data.type === 'READY' && mounted && !replaying) {
               // Reparenting a staged surface can recreate its browsing context. Replay the cached position.
               const anchor = state.anchor; replaying = true;
@@ -160,7 +184,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
             }
             else if (data.type === 'POSITION' && mounted && (!replaying || data.requestId)) acceptPosition(data);
             else if (data.type === 'DIAGNOSTIC') diagnose(data.payload.code as string);
-            else if (data.type === 'LINK' && mounted) void activate(data.payload.linkId as string).catch(cause => { if (!signal.aborted) diagnose(normalizeError(cause, 'html-link').code); });
+            else if (data.type === 'LINK' && mounted && !parsed?.localScripts) void activate(data.payload.linkId as string).catch(cause => { if (!signal.aborted) diagnose(normalizeError(cause, 'html-link').code); });
           };
           addEventListener('message', onMessage); container.append(current);
         });
@@ -194,7 +218,10 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
       for (const job of pending.values()) { clearTimeout(job.timer); job.reject(abortHtml()); } pending.clear();
       frame?.remove(); frame = undefined; mounted = false; parsed = undefined;
       const leases = [...commands.values()]; commands.clear();
-      disposal = Promise.all(leases.map(release)).then(() => {}); return disposal;
+      disposal = Promise.all([...leases.map(release), (async () => {
+        // A late native create must be revoked before the caller closes its parent scope.
+        await pageTask?.catch(() => {}); await webPage?.dispose(); webPage = undefined;
+      })()]).then(() => {}); return disposal;
     },
   };
   return adapter;

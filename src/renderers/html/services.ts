@@ -2,7 +2,7 @@ import { resourceAuthorityToken, type ResourceAuthority } from '../contracts';
 import type { NativeClient } from '../../native/client';
 import type { RegisteredDocument } from '../../domain/document';
 import { LIMITS } from '../../domain/limits';
-import type { HtmlParseService, HtmlResourceBytes, HtmlResourceDiagnostic } from './model';
+import type { HtmlParseService, HtmlResourceBytes, HtmlResourceDiagnostic, HtmlParseOptions } from './model';
 
 /** Trusted main-application service. Enforce realpath/root and native byte/type budgets.
  * No implementation or capability is passed into the opaque frame. */
@@ -16,13 +16,26 @@ export interface HtmlLinkIntentService {
   activate(commandId: string, signal: AbortSignal): void | Promise<void>;
 }
 export interface HtmlAdapterOptions {
+  webPages?: HtmlWebPageService;
   resources?: HtmlResourceService;
   links?: HtmlLinkIntentService;
-  createParser?: (load: import('./model').ResourceLoader) => HtmlParseService;
+  createParser?: (load: import('./model').ResourceLoader, options?: HtmlParseOptions) => HtmlParseService;
   /** Main-application-only concrete resource diagnostics; data bodies are redacted. */
   onResourceDiagnostic?: (diagnostic: HtmlResourceDiagnostic) => void;
   onCurrentHeading?: (id: string | null) => void;
   bridgeTimeoutMs?: number;
+}
+export interface HtmlWebPageLease { readonly url: string; dispose(): Promise<void> }
+export interface HtmlWebPageService {
+  create(document: ResourceAuthority, html: string): Promise<HtmlWebPageLease>;
+}
+export function createNativeHtmlWebPageService(client: Pick<NativeClient, 'createHtmlPreview' | 'closeHtmlPreview'>): HtmlWebPageService {
+  return { async create(document, html) {
+    const id = await client.createHtmlPreview(resourceAuthorityToken(document), html);
+    // The URL contains only a revocable preview ID, never a native read/resource token.
+    const origin = /Windows|Android/.test(navigator.userAgent) ? 'http://ff-html.localhost' : 'ff-html://localhost';
+    return { url: `${origin}/${id}/__document__.html`, dispose: () => client.closeHtmlPreview(id) };
+  } };
 }
 /** Adapts the actual landed client names; uses bounded binary resource ranges only.
  * The read lease and its resource tokens remain owned by DocumentSource/Host. */

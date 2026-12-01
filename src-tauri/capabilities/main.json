@@ -39,6 +39,8 @@
     "allow-list-pending-open-events",
     "allow-ack-open-event",
     "allow-set-reader-fullscreen",
-    "allow-get-reader-fullscreen-state"
+    "allow-get-reader-fullscreen-state",
+    "allow-create-html-preview",
+    "allow-close-html-preview"
   ]
 }

@@ -132,7 +132,7 @@ fn mime(path: &Path, file: &mut File) -> Result<(&'static str, &'static str), St
                 .map_err(|_| "RESOURCE_MISSING")?;
             ("image/svg+xml", "image")
         }
-        "css" if !bytes.contains(&0) => {
+        "css" | "js" | "mjs" | "cjs" if !bytes.contains(&0) => {
             let mut text = String::new();
             file.read_to_string(&mut text).map_err(|_| "INVALID_UTF8")?;
             file.seek(SeekFrom::Start(0))
@@ -144,7 +144,11 @@ fn mime(path: &Path, file: &mut File) -> Result<(&'static str, &'static str), St
             {
                 return Err("RESOURCE_TYPE".into());
             }
-            ("text/css", "style")
+            if extension == "css" {
+                ("text/css", "style")
+            } else {
+                ("text/javascript", "script")
+            }
         }
         _ => return Err("RESOURCE_TYPE".into()),
     };
@@ -152,6 +156,15 @@ fn mime(path: &Path, file: &mut File) -> Result<(&'static str, &'static str), St
 }
 
 impl Broker {
+    pub fn validate_html_scope(&self, token: &str) -> Result<(), String> {
+        let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
+        let id = inner.scope_mut(token)?.document_id.clone();
+        if inner.documents.get(&id).is_some_and(|d| d.kind == "html") {
+            Ok(())
+        } else {
+            Err("RESOURCE_TYPE".into())
+        }
+    }
     pub fn resolve_resource(
         &self,
         read_token: &str,

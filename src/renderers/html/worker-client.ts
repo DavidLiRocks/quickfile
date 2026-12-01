@@ -1,7 +1,7 @@
-import { abortHtml, type HtmlDocument, type HtmlParseService, type ResourceLoader } from './model';
+import { abortHtml, type HtmlDocument, type HtmlParseService, type ResourceLoader, type HtmlParseOptions } from './model';
 import { ReaderFailure, readerError } from '../../domain/errors';
 
-export function createHtmlWorkerParser(load: ResourceLoader): HtmlParseService {
+export function createHtmlWorkerParser(load: ResourceLoader, options: HtmlParseOptions = {}): HtmlParseService {
   let disposed = false; let cancel: (() => void) | undefined;
   return {
     parse(bytes, signal) {
@@ -33,7 +33,7 @@ export function createHtmlWorkerParser(load: ResourceLoader): HtmlParseService {
             }
           }
         };
-        try { worker.postMessage({ session, type: 'PARSE', bytes }, [bytes]); } catch (cause) { finish(undefined, cause); }
+        try { worker.postMessage({ session, type: 'PARSE', bytes, options }, [bytes]); } catch (cause) { finish(undefined, cause); }
       });
     },
     dispose() { if (disposed) return; disposed = true; cancel?.(); },

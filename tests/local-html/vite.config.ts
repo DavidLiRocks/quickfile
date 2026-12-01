@@ -1,0 +1,125 @@
+import { defineConfig } from "vite";
+import { readFile, realpath } from "node:fs/promises";
+import { resolve, sep } from "node:path";
+import { randomUUID } from "node:crypto";
+import { htmlRunnerPlugin } from "../html/runner-plugin";
+const product = JSON.parse(await readFile("src-tauri/tauri.conf.json", "utf8"))
+  .app.security.csp as string;
+const rust = await readFile("src-tauri/src/html_preview.rs", "utf8");
+const policy = /let policy = "([^"]+)"/
+  .exec(rust)![1]
+  .replaceAll(
+    "ff-html: http://ff-html.localhost",
+    "http://127.0.0.1:1496/__html-preview/",
+  );
+const pages = new Map<string, string>();
+const script = `const base=document.currentScript.src; const root=document.getElementById('root');
+setTimeout(()=>{root.innerHTML='<h1>Local application</h1><button>Count 0</button><img alt="local">'; root.querySelector('img').src=new URL('pixel.svg',base).href;let n=0;root.querySelector('button').onclick=e=>e.target.textContent='Count '+(++n); root.dataset.origin=self.origin;try{parent.document.body.dataset.pwn='yes'}catch{root.dataset.isolated='yes'};root.dataset.ipc=String('__TAURI_INTERNALS__' in window);fetch('https://blocked.invalid/fetch').catch(()=>root.dataset.network='blocked')},10)`;
+const resources: Record<string, { body: string; type: string }> = {
+  "assets/app.js": { body: script, type: "text/javascript" },
+  "assets/style.css": {
+    body: "body{margin:19px;background:rgb(237,247,235)}h1{color:rgb(20,90,30)}",
+    type: "text/css",
+  },
+  "assets/pixel.svg": {
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="green"/></svg>',
+    type: "image/svg+xml",
+  },
+};
+const sampleRoot = process.env.FAST_FILE_HTML_SAMPLE
+  ? await realpath(resolve(process.env.FAST_FILE_HTML_SAMPLE, ".."))
+  : undefined;
+export default defineConfig({
+  server: { hmr: false, watch: null },
+  worker: { format: "es" },
+  plugins: [
+    htmlRunnerPlugin(),
+    {
+      name: "native-html-protocol-fixture",
+      configureServer(server) {
+        server.middlewares.use((request, response, next) => {
+          const path = new URL(request.url ?? "/", "http://fixture.invalid")
+            .pathname;
+          if (path === "/tests/local-html/fixture.html")
+            response.setHeader("Content-Security-Policy", product);
+          if (path === "/__html-preview-create" && request.method === "POST") {
+            let body = "";
+            request.on("data", (chunk) => {
+              body += chunk;
+            });
+            request.on("end", () => {
+              const id = randomUUID();
+              pages.set(id, body);
+              response.end(id);
+            });
+            return;
+          }
+          if (path.startsWith("/__html-preview-close/")) {
+            pages.delete(path.split("/").at(-1)!);
+            response.end();
+            return;
+          }
+          if (path === "/__html-preview-stats") {
+            response.setHeader("Content-Type", "application/json");
+            response.end(JSON.stringify({ active: pages.size }));
+            return;
+          }
+          const match = /^\/__html-preview\/([^/]+)\/(.*)$/.exec(path);
+          if (!match || !pages.has(match[1])) {
+            next();
+            return;
+          }
+          response.setHeader("Content-Security-Policy", policy);
+          response.setHeader("Cache-Control", "no-store");
+          response.setHeader("X-Content-Type-Options", "nosniff");
+          response.setHeader("Access-Control-Allow-Origin", "*");
+          const reference = decodeURIComponent(match[2]);
+          if (reference === "__document__.html") {
+            response.setHeader("Content-Type", "text/html; charset=utf-8");
+            response.end(pages.get(match[1]));
+            return;
+          }
+          if (reference === "__ff_bridge.js") {
+            void readFile("public/runtime/html-product-bridge.js").then(
+              (bytes) => {
+                response.setHeader(
+                  "Content-Type",
+                  "text/javascript; charset=utf-8",
+                );
+                response.end(bytes);
+              },
+              next,
+            );
+            return;
+          }
+          if (!sampleRoot) {
+            const resource = resources[reference];
+            response.statusCode = resource ? 200 : 404;
+            response.setHeader("Content-Type", resource?.type ?? "text/plain");
+            response.end(resource?.body ?? "missing");
+            return;
+          }
+          void (async () => {
+            const file = await realpath(resolve(sampleRoot, reference));
+            if (!file.startsWith(sampleRoot + sep))
+              throw new Error("OUTSIDE_ROOT");
+            const type = file.endsWith(".js")
+              ? "text/javascript"
+              : file.endsWith(".css")
+                ? "text/css"
+                : file.endsWith(".jpg")
+                  ? "image/jpeg"
+                  : file.endsWith(".woff2")
+                    ? "font/woff2"
+                    : "application/octet-stream";
+            response.setHeader("Content-Type", type);
+            response.end(await readFile(file));
+          })().catch(() => {
+            response.statusCode = 404;
+            response.end("missing");
+          });
+        });
+      },
+    },
+  ],
+});

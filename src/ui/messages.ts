@@ -32,6 +32,7 @@ const messages: Record<string, string> = {
   LINK_FORBIDDEN: '此链接的协议或路径不受支持。',
   LINK_FAILED: '链接无法打开。如需打开其他目录的文档，请通过文件选择器打开。',
   HTML_EMPTY: '未发现可见正文，此文件可能需要脚本生成内容。',
+  HTML_SCRIPT_FAILED: '本地网页脚本未能生成正文，请检查关联资源后重新加载。',
   HTML_BRIDGE_TIMEOUT: 'HTML 阅读区响应超时，请重新加载。',
   ANCHOR_MISSING: '未找到链接指向的文档位置。',
   LINE_LIMIT: '文本超过 50,000 行的容量限制。',

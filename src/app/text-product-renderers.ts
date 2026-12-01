@@ -3,10 +3,12 @@ import type { NativeClient } from '../native/client';
 import { normalizeError, readerError } from '../domain/errors';
 import type { RegisteredDocument } from '../domain/document';
 import { resourceAuthorityToken, type RenderContext, type TextPreviewFactory } from '../renderers/contracts';
+import type { HtmlWebPageService } from '../renderers/html/services';
 
 type LinkClient = Pick<NativeClient, 'registerLink' | 'issueLinkGesture' | 'resolveDocumentLink' | 'openExternalLink'>;
 export interface TextProductRendererOptions {
-  client: Pick<NativeClient, 'resolveResource' | 'readResource'> & LinkClient;
+  webPages?: HtmlWebPageService;
+  client: Pick<NativeClient, 'resolveResource' | 'readResource'> & LinkClient & Partial<Pick<NativeClient, 'createHtmlPreview' | 'closeHtmlPreview'>>;
   links?: LinkClient | ((context: RenderContext) => LinkClient);
   interactive?: (context: RenderContext) => boolean;
   onLinkIntent?: () => void;
@@ -52,9 +54,10 @@ export function createTextProductRendererFactory(options: TextProductRendererOpt
         activate,
       } });
     }
-    const [{ createHtmlAdapter }, { createNativeHtmlResourceService }] = await Promise.all([import('../renderers/html/adapter'), import('../renderers/html/services')]);
+    const [{ createHtmlAdapter }, { createNativeHtmlResourceService, createNativeHtmlWebPageService }] = await Promise.all([import('../renderers/html/adapter'), import('../renderers/html/services')]);
     check(context); const resources = createNativeHtmlResourceService(options.client);
-    return createHtmlAdapter({ resources: { async read(authority, reference, base, signal) {
+    const webPages = options.webPages ?? (options.client.createHtmlPreview && options.client.closeHtmlPreview ? createNativeHtmlWebPageService({ createHtmlPreview: options.client.createHtmlPreview, closeHtmlPreview: options.client.closeHtmlPreview }) : undefined);
+    return createHtmlAdapter({ webPages, resources: { async read(authority, reference, base, signal) {
       // The explicitly tagged resource authority carries the genuine independent native token.
       if (!resourceAuthorityToken(authority)) throw new Error('RESOURCE_UNAVAILABLE');
       try { return await resources.read(authority, reference, base, signal); } catch (cause) { diagnose(cause, reference); throw cause; }

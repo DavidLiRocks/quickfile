@@ -3,7 +3,7 @@ export interface ResourceDescriptor {
   readonly resourceId: string;
   readonly mime: string;
   readonly sizeBytes: number;
-  readonly role: 'image' | 'style' | 'font';
+  readonly role: 'image' | 'style' | 'font' | 'script';
 }
 
 export interface ResolvedResource {
@@ -11,6 +11,6 @@ export interface ResolvedResource {
   readonly url: string;
   readonly mime: string;
   readonly sizeBytes: number;
-  readonly role: 'image' | 'style' | 'font';
+  readonly role: 'image' | 'style' | 'font' | 'script';
   readonly decodedNodes: number;
 }

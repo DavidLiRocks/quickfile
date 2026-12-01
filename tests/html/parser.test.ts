@@ -10,6 +10,17 @@ const parse = (text: string, load = noLoad) => parseHtmlBytes(bytes(text), load,
 const resource = (id: string, text: string): HtmlResourceBytes => ({ resourceId: id, mime: 'text/css', role: 'style', bytes: bytes(text), sizeBytes: bytes(text).byteLength });
 
 describe('non-executing HTML policy', () => {
+  it('opts empty local application shells into a separate origin without executing or loading their assets in the worker', async () => {
+    const source = '<head><link rel="stylesheet" href="./assets/app.css"><script defer src="./assets/a.js"></script><script type="module" src="./assets/b.js"></script></head><body><div id="root"></div></body>';
+    const result = await parseHtmlBytes(bytes(source), noLoad, signal(), { allowLocalScripts: true });
+    expect(result.localScripts).toEqual([{ reference: './assets/a.js', module: false }, { reference: './assets/b.js', module: true }]);
+    expect(result.html).not.toContain('<script'); expect(result.html).toContain('href="./assets/app.css"');
+    expect(result.resourceBytes).toBe(0);
+    expect((await parse(source)).localScripts).toBeUndefined();
+    for (const markup of ['<p>Static body</p>' + source, source.replace('./assets/a.js', 'https://evil.test/app.js'), source.replace('src="./assets/a.js"', '')]) {
+      expect((await parseHtmlBytes(bytes(markup), noLoad, signal(), { allowLocalScripts: true })).localScripts).toBeUndefined();
+    }
+  });
   it('bounds actual text flow before DOM, aggregating inline spans and preserving ordinary byte capacity', async () => {
     await expect(parse('<p>'+'x'.repeat(8192)+'</p>')).resolves.toBeDefined();
     await expect(parse('<p>'+'x'.repeat(8193)+'</p>')).rejects.toThrow('HTML_LAYOUT_LIMIT');

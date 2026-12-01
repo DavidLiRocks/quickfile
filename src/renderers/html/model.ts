@@ -11,6 +11,8 @@ export interface HtmlResourceDiagnostic {
   readonly reason: string;
 }
 export interface HtmlDocument {
+  /** Empty application shells may run explicit local scripts in a separate native origin. */
+  readonly localScripts?: readonly { reference: string; module: boolean }[];
   readonly html: string;
   readonly outline: readonly OutlineItem[];
   readonly links: readonly HtmlLink[];
@@ -21,6 +23,7 @@ export interface HtmlDocument {
   readonly nodes: number;
   readonly resourceBytes: number;
 }
+export interface HtmlParseOptions { readonly allowLocalScripts?: boolean }
 export interface HtmlParseService {
   parse(bytes: ArrayBuffer, signal: AbortSignal): Promise<HtmlDocument>;
   dispose(): void;

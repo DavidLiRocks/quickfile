@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import matrix from '../fixtures/diagrams/matrix.json' with { type: 'json' };
+import { readFile } from 'node:fs/promises';
 
 const open = async (page: Page, fake = false) => {
   await page.goto(`/tests/diagrams/fixture.html${fake ? '?fake' : ''}`);
@@ -15,6 +16,15 @@ const reveal = async (page: Page, index: number) => {
 };
 const svg = (page: Page, index: number) => page.locator('.ff-diagram').nth(index).locator('img').evaluate(async node => (await fetch((node as HTMLImageElement).src)).text());
 const definitions = (source: string, language = 'mermaid') => [{ language, source }];
+
+test('the system architecture flowchart renders its bidirectional IPC edge through the real product service', async ({ page }) => {
+  const source = await readFile(new URL('../../docs/0.2/implementation/01-system-architecture.md', import.meta.url), 'utf8');
+  await open(page); await page.evaluate(text => window.diagramFixture.mount(text), source);
+  const diagram = page.locator('.ff-diagram').first(); await expect(diagram).toHaveAttribute('data-diagram-state', 'ready');
+  await expect(diagram.locator('img')).toBeVisible();
+  const labels = await page.evaluate(raw => new DOMParser().parseFromString(raw, 'image/svg+xml').documentElement.textContent!.replace(/\s/g, ''), await svg(page, 0));
+  expect(labels).toContain('受限IPC');
+});
 
 test('all 24 locked semantic samples render through product slots and Blob images offline', async ({ page }, info) => {
   const external: string[] = [];

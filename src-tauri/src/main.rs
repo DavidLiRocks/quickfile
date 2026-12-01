@@ -2,6 +2,7 @@
 mod broker;
 mod error;
 mod fullscreen;
+mod html_preview;
 mod native02;
 mod open_events;
 mod session;
@@ -575,7 +576,23 @@ async fn open_external_link(
 }
 
 fn main() {
+    let booted = AtomicBool::new(false);
     let builder = tauri::Builder::default()
+        .manage(html_preview::HtmlPreviews::default())
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry, ()>::new("preview-navigation")
+                .on_navigation(move |_webview, url| html_preview::allow_navigation(url, &booted))
+                .build(),
+        )
+        .register_asynchronous_uri_scheme_protocol("ff-html", |context, request, responder| {
+            let app = context.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                responder.respond(
+                    app.state::<html_preview::HtmlPreviews>()
+                        .respond(&app.state::<Broker>(), request),
+                )
+            });
+        })
         .manage(CloseGate::default())
         .manage(open_events::OpenEventQueue::default())
         .manage(fullscreen::FullscreenService::default())
@@ -722,6 +739,8 @@ fn main() {
                 release_document,
                 resolve_resource,
                 read_resource_bytes,
+                html_preview::create_html_preview,
+                html_preview::close_html_preview,
                 restore_session,
                 save_session,
                 finish_close,

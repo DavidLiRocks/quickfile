@@ -8,7 +8,7 @@ scope.onmessage = ({ data }) => {
     session = data.session;
     void parseHtmlBytes(data.bytes, (reference, base) => new Promise((resolve, reject) => {
       const id = ++requestId; pending.set(id, { resolve, reject }); scope.postMessage({ session, type: 'RESOURCE', id, reference, base });
-    }), new AbortController().signal).then(result => scope.postMessage({ session, type: 'RESULT', result }),
+    }), new AbortController().signal, data.options).then(result => scope.postMessage({ session, type: 'RESULT', result }),
       cause => scope.postMessage({ session, type: 'ERROR', code: cause instanceof Error ? cause.message : 'HTML_PARSE_FAILED' }));
   } else if (data.session === session) {
     const task = pending.get(data.id); if (!task) return; pending.delete(data.id);
