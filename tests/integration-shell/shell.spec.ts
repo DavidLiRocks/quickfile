@@ -8,10 +8,10 @@ async function ready(page:Page,kind='markdown'){
 async function open(page:Page,ids:string[]){await page.evaluate(ids=>window.shellTest.open(ids),ids);await ready(page,ids.at(-1)==='html'?'html':ids.at(-1)==='pdf'?'pdf':'markdown');}
 test.beforeEach(async({page})=>{await page.goto('/tests/integration-shell/fixture.html');await page.waitForFunction(()=>!!window.shellTest);});
 
-for(const viewport of [{width:1512,height:855},{width:800,height:560}])test(`twenty long document names keep shell fixed with independent scroll at ${viewport.width}x${viewport.height}`,async({page},testInfo)=>{
+for(const viewport of [{width:1512,height:855},{width:800,height:560}])test(`thirty long document names keep shell fixed with independent scroll at ${viewport.width}x${viewport.height}`,async({page},testInfo)=>{
  await page.setViewportSize(viewport);await page.reload();await page.waitForFunction(()=>!!window.shellTest);
  await page.evaluate(()=>window.shellTest.openMany());await ready(page);
- await expect(page.locator('.doc-row')).toHaveCount(20);
+ await expect(page.locator('.doc-row')).toHaveCount(30);
  const geometry=()=>page.evaluate(()=>{
   const box=(selector:string)=>{const {top,bottom,height}=document.querySelector(selector)!.getBoundingClientRect();return {top,bottom,height};};
   const list=document.querySelector<HTMLElement>('.document-list')!;
@@ -48,7 +48,7 @@ for(const viewport of [{width:1512,height:855},{width:800,height:560}])test(`twe
  const pdfScroll=page.locator('.ff-pdf-scroll');await pdfScroll.hover();await page.mouse.wheel(0,600);
  await expect.poll(()=>pdfScroll.evaluate(node=>node.scrollTop)).toBeGreaterThan(0);await assertFixed('after-pdf-wheel');
  await page.locator('.document-list .doc-activate').first().evaluate(node=>(node as HTMLButtonElement).focus());
- await expect.poll(()=>page.locator('.document-list').evaluate(node=>node.scrollTop)).toBe(0);await assertFixed('after-top-focus');
+ await expect.poll(()=>page.locator('.document-list').evaluate(node=>node.querySelector('.doc-row')!.getBoundingClientRect().top >= node.getBoundingClientRect().top)).toBe(true);await assertFixed('after-top-focus');
 });
 
 test('three product adapters retain independent positions, pin and restart',async({page})=>{
@@ -91,7 +91,7 @@ test('outline tree supports parent/child keys, collapse ancestor highlighting an
 test('context menu, shortcut echo and modal close preserve document and focus',async({page})=>{
  await open(page,['md','other']);const row=page.locator('[data-document-id=md] .doc-activate');await row.focus();await page.keyboard.press('Shift+F10');
  await expect(page.getByRole('menu')).toBeVisible();await page.keyboard.press('Escape');await expect(row).toBeFocused();
- await page.keyboard.press('Shift+F10');await page.getByRole('menuitem',{name:'固定',exact:true}).click();
+ await page.keyboard.press('Shift+F10');await page.getByRole('menuitem',{name:'移至固定阅读',exact:true}).click();
  await expect(page.locator('.pinned [data-document-id=md]')).toBeVisible();await expect(row).toBeFocused();await row.click();await ready(page);
  await expect(page.locator('.ff-diagram-image')).toBeVisible();await page.getByRole('button',{name:/放大/}).click();
  await expect(page.locator('dialog[open]')).toBeVisible();await page.keyboard.press('Meta+w');
@@ -136,13 +136,13 @@ test('HTML READY under the production parent CSP',async({page},testInfo)=>{
  await expect(page.locator('.document-error')).toBeHidden();await expect(page.locator('iframe.html-reader')).toBeVisible();
 });
 
-test('reselect merges the failed entry into an existing identity and retains source pin and position',async({page})=>{
- await open(page,['md','other']);await page.locator('[data-document-id=md] .doc-activate').click();await ready(page);
+test('reselect merges into an existing identity and retains target group and position',async({page})=>{
+ await open(page,['md','other']);await page.locator('.ff-md-source').evaluate(el=>{el.scrollTop=650;});await page.locator('[data-document-id=md] .doc-activate').click();await ready(page);
  await page.locator('[data-document-id=md]').hover();await page.locator('[data-document-id=md] .doc-action').first().click();
  await page.locator('.ff-md-source').evaluate(el=>{el.scrollTop=800;});
  await page.evaluate(()=>window.shellTest.fail('md',true));await page.getByRole('button',{name:'重新加载',exact:true}).click();await expect(page.locator('.document-error')).toBeVisible();
  await page.getByRole('button',{name:'重新选择文件',exact:true}).click();await ready(page);
- await expect(page.locator('.doc-row')).toHaveCount(1);await expect(page.locator('.pinned [data-document-id=other]')).toBeVisible();
+ await expect(page.locator('.doc-row')).toHaveCount(1);await expect(page.locator('.recent [data-document-id=other]')).toBeVisible();
  await expect.poll(()=>page.locator('.ff-md-source').evaluate(el=>el.scrollTop)).toBeGreaterThan(500);
  await expect(page.locator('[data-document-id=other] .doc-activate')).toBeFocused();
 });

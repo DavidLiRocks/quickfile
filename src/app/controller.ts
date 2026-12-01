@@ -12,7 +12,7 @@ import type { ResourceSource } from './native-document-source';
 import { CommandRouter } from './command-router';
 
 const persisted = new Set<DocumentAction['type']>(['REGISTER_BATCH', 'ACTIVATE', 'TOGGLE_PIN', 'CLOSE',
-  'RESELECT_MERGE', 'LAYOUT_CHANGED', 'VIEW_CHANGED']);
+  'RESELECT_MERGE', 'LAYOUT_CHANGED', 'VIEW_CHANGED', 'MOVE_DOCUMENT', 'NAVIGATE_ADJACENT']);
 
 export class AppController {
   readonly shell: AppShell;
@@ -25,13 +25,14 @@ export class AppController {
   private readonly cleanups: Array<() => void> = [];
   private closing = false;
   private resizeTimer?: ReturnType<typeof setTimeout>;
-  private readonly pendingDrops: string[] = [];
+  private readonly pendingDrops: { token: string; intent: number }[] = [];
   private navigationIntent = 0;
 
   constructor(root: HTMLElement, private readonly client: NativeClient, private readonly registry: RendererRegistry,
     source?: ResourceSource) {
     this.shell = new AppShell(root, {
       open: () => { void this.open(); }, activate: id => { void this.activate(id); },
+      adjacent: direction => this.navigateAdjacent(direction), move: target => this.move(target),
       pin: id => { void this.pin(id); }, close: id => { void this.close(id); },
       reload: () => { void this.reload(); }, reselect: () => { void this.reselect(); },
       layout: layout => { this.store.dispatch({ type: 'LAYOUT_CHANGED', layout }); },
@@ -109,8 +110,9 @@ export class AppController {
     try {
       const listeners = await Promise.allSettled([
         this.client.onDrop(token => {
-          if (!this.initialized) this.pendingDrops.push(token);
-          else void this.queue(async () => this.commitBatch(await this.client.claimDrop(token)));
+          const intent = this.beginNavigationIntent();
+          if (!this.initialized) this.pendingDrops.push({ token, intent });
+          else void this.acceptDrop(token, intent);
         }),
         this.client.onClose(id => { void this.requestClose(id); }),
         this.client.onCommand(intent => {
@@ -135,7 +137,7 @@ export class AppController {
       catch (cause) { this.shell.showError(normalizeError(cause, 'restore-window')); }
       const active = this.active();
       if (active) this.store.dispatch({ type: 'RELOAD', documentId: active.id });
-      for (const token of this.pendingDrops.splice(0)) void this.queue(async () => this.commitBatch(await this.client.claimDrop(token)));
+      for (const { token, intent } of this.pendingDrops.splice(0)) void this.acceptDrop(token, intent);
     } catch (cause) {
       this.shell.showError(normalizeError(cause, 'app-restore'));
       // Preserve the native failure instead of overwriting an un-restored disk session.
@@ -145,25 +147,46 @@ export class AppController {
 
   private pickerPending = false;
   open(): Promise<void> {
-    if (this.pickerPending) return this.operations;
+    if (this.pickerPending || this.closing) return this.operations;
     this.pickerPending = true;
-    const focus = document.activeElement as HTMLElement | null;
+    const intent = this.beginNavigationIntent(), focus = document.activeElement as HTMLElement | null;
+    let accepted = false;
     return this.queue(async () => {
-      try { if (this.initialized) this.commitBatch(await this.client.pickDocuments()); }
-      finally { this.pickerPending = false; if (focus?.isConnected) focus.focus({ preventScroll: true }); }
+      try {
+        // A picker still waiting behind registration work must not open a stale
+        // dialog after a newer sidebar selection has already won.
+        if (!this.initialized || intent !== this.navigationIntent) return;
+        const batch = await this.client.pickDocuments();
+        accepted = batch.successes.length > 0;
+        this.commitBatch(batch, intent);
+      } finally {
+        this.pickerPending = false;
+        if (!accepted && intent === this.navigationIntent && focus?.isConnected) focus.focus({ preventScroll: true });
+      }
     });
   }
   activate(documentId: string): Promise<void> {
-    const intent = ++this.navigationIntent; this.commands.invalidateLinks();
-    return this.queue(async () => {
-      if (!this.initialized || intent !== this.navigationIntent || this.store.getSnapshot().activeDocumentId === documentId) return;
-      this.capture(); this.store.dispatch({ type: 'ACTIVATE', documentId, at: Date.now() });
-      this.shell.focusDocument(documentId);
-      await this.coordinator?.flush();
-    });
+    if (!this.initialized || this.closing) return Promise.resolve();
+    this.beginNavigationIntent();
+    if (this.store.getSnapshot().activeDocumentId === documentId) return Promise.resolve();
+    this.capture();
+    this.store.dispatch({ type: 'ACTIVATE', documentId, at: Date.now() });
+    return Promise.resolve();
+  }
+  navigateAdjacent(direction: 'previous' | 'next'): void {
+    if (!this.initialized || this.closing) return;
+    this.navigationIntent++; this.commands.invalidateLinks(); this.capture();
+    // Selection is synchronous; loading and the single session writer continue
+    // independently. Key repeats always read the newest authoritative selection.
+    this.store.dispatch({ type: 'NAVIGATE_ADJACENT', direction, at: Date.now() });
+    this.shell.focusDocument(this.store.getSnapshot().activeDocumentId);
+  }
+  move(target: { documentId: string; targetGroup: 'pinned' | 'reading'; beforeId: string | null }): void {
+    if (this.initialized && !this.closing) this.store.dispatch({ type: 'MOVE_DOCUMENT', ...target, at: Date.now() });
   }
   pin(documentId: string): Promise<void> {
-    return this.queue(async () => { if (this.initialized) this.store.dispatch({ type: 'TOGGLE_PIN', documentId, at: Date.now() }); });
+    if (this.initialized && !this.closing) this.store.dispatch({ type: 'TOGGLE_PIN', documentId, at: Date.now() });
+    return Promise.resolve();
   }
   close(documentId: string): Promise<void> {
     return this.queue(async () => {
@@ -179,7 +202,6 @@ export class AppController {
       // dirty snapshot for retry; a closed document must not leak a native lease.
       try { await this.coordinator?.flush(); }
       finally { await this.client.releaseDocument(documentId, registrationId); }
-      if (wasActive) this.shell.focusDocument(this.store.getSnapshot().activeDocumentId);
     });
   }
   reload(): Promise<void> {
@@ -197,6 +219,9 @@ export class AppController {
       const source = this.active(); if (!source || source.id !== target || intent !== this.navigationIntent || !this.initialized) return;
       const document = await this.client.reselectDocument(source.id);
       if (!document) return;
+      if (intent !== this.navigationIntent || this.store.getSnapshot().activeDocumentId !== target) {
+        await this.reclaimRegistration(document); return;
+      }
       this.capture(); this.store.dispatch({ type: 'RESELECT_MERGE', sourceId: source.id, document, at: Date.now() });
       this.shell.focusDocument(document.id);
       try { await this.coordinator?.flush(); }
@@ -204,16 +229,32 @@ export class AppController {
     });
   }
 
-  acceptBatch(batch: RegistrationBatch): Promise<void> {
-    if (batch.successes.length) { this.navigationIntent++; this.commands.invalidateLinks(); }
-    return this.queue(async () => this.commitBatch(batch));
+  private beginNavigationIntent(): number {
+    this.commands.invalidateLinks(); return ++this.navigationIntent;
   }
 
-  private commitBatch(batch: RegistrationBatch): void {
+  private acceptDrop(token: string, intent: number): Promise<void> {
+    // Native has already registered this batch. Claim and adopt its ownership
+    // even when a newer navigation intent arrives before the response.
+    return this.queue(async () => this.commitBatch(await this.client.claimDrop(token), intent));
+  }
+
+  acceptBatch(batch: RegistrationBatch): Promise<void> {
+    const intent = batch.successes.length ? this.beginNavigationIntent() : this.navigationIntent;
+    return this.queue(async () => this.commitBatch(batch, intent));
+  }
+
+  private commitBatch(batch: RegistrationBatch, intent: number): void {
     if (!this.initialized) return;
     if (batch.successes.length) {
-      this.capture(); this.store.dispatch({ type: 'REGISTER_BATCH', batch, at: Date.now() });
-      this.shell.focusDocument(this.store.getSnapshot().activeDocumentId);
+      const current = intent === this.navigationIntent;
+      // A stale successful batch still joins the list and renews registration
+      // owners. Only an empty reader needs a fallback selection for a valid
+      // nonempty session; that fallback must not reclaim the user's focus.
+      const activate = current || this.store.getSnapshot().activeDocumentId === null;
+      if (activate) this.capture();
+      this.store.dispatch({ type: 'REGISTER_BATCH', batch, at: Date.now(), activate });
+      if (current) this.shell.focusDocument(this.store.getSnapshot().activeDocumentId);
     }
     if (batch.failures.length) this.shell.showNotice(batch.failures.length + ' 个文件无法打开：'
       + batch.failures.map(item => `${item.displayName ?? `第 ${item.inputIndex + 1} 项`}：`
@@ -225,17 +266,24 @@ export class AppController {
       if (!this.initialized || !current()) throw new DOMException('Superseded link', 'AbortError');
       const document = await operation();
       if (!current()) {
-        if (!this.store.getSnapshot().documents.some(entry => entry.id === document.id)) await this.client.releaseDocument(document.id, document.registrationId);
-        else this.store.dispatch({ type: 'REGISTER_BATCH', batch: { successes: [{ inputIndex: 0, document }], failures: [] }, at: Date.now(), activate: false });
+        await this.reclaimRegistration(document);
         throw new DOMException('Superseded link', 'AbortError');
       }
       // Resolve, accept or reclaim while holding the same queue as close/reselect.
       // No store adoption can race the release await or an earlier close flush.
-      this.commitBatch({ successes: [{ inputIndex: 0, document }], failures: [] });
+      this.commitBatch({ successes: [{ inputIndex: 0, document }], failures: [] }, this.navigationIntent);
       return document;
     });
     this.operations = task.then(() => undefined, () => undefined);
     return task;
+  }
+
+  /** Called under the registration queue: a late native result still owns a
+   * registration. Existing identities adopt its newest owner without navigation;
+   * unknown identities are released before another queued registration proceeds. */
+  private async reclaimRegistration(document: RegisteredDocument): Promise<void> {
+    if (!this.store.getSnapshot().documents.some(entry => entry.id === document.id)) await this.client.releaseDocument(document.id, document.registrationId);
+    else this.store.dispatch({ type: 'REGISTER_BATCH', batch: { successes: [{ inputIndex: 0, document }], failures: [] }, at: Date.now(), activate: false });
   }
 
   private active() { const state = this.store.getSnapshot(); return state.documents.find(document => document.id === state.activeDocumentId); }
@@ -246,7 +294,7 @@ export class AppController {
   private changed(state: DocumentState, action: DocumentAction): void {
     if (action.type !== 'VIEW_CHANGED') this.shell.render(state);
     if (persisted.has(action.type)) this.coordinator?.update(sessionContent(state), action.type === 'VIEW_CHANGED' ? 'view' : 'immediate');
-    if (['ACTIVATE', 'REGISTER_BATCH', 'CLOSE', 'RESELECT_MERGE', 'RELOAD'].includes(action.type)) {
+    if (['ACTIVATE', 'NAVIGATE_ADJACENT', 'REGISTER_BATCH', 'CLOSE', 'RESELECT_MERGE', 'RELOAD'].includes(action.type)) {
       if (state.generation <= this.hostGeneration) return;
       this.hostGeneration = state.generation;
       const active = this.active();

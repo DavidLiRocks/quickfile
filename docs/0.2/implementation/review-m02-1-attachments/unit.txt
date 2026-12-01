@@ -1,0 +1,170 @@
+
+ RUN  v4.1.12 /Users/newmac/Documents/code/fast-file
+
+ ✓ tests/domain/order-v2.test.ts > v2 manifest and explicit order > classifies every extension and exact filename with correct language and capabilities 2ms
+ ✓ tests/domain/order-v2.test.ts > v2 manifest and explicit order > adds in input order at the front and never reorders on activation, reload, or view events 1ms
+ ✓ tests/domain/order-v2.test.ts > v2 manifest and explicit order > moves both directions using anchors, rejects stale anchors and toggles pin at group edges 0ms
+ ✓ tests/domain/order-v2.test.ts > v2 manifest and explicit order > advances synchronously across groups and rejects late loads without wrapping 0ms
+ ✓ tests/domain/order-v2.test.ts > v2 manifest and explicit order > refreshes registration ownership without changing disk baseline or existing metadata 0ms
+ ✓ tests/domain/order-v2.test.ts > v2 manifest and explicit order > reselection into an existing target preserves its group, position, baseline and view 0ms
+ ✓ tests/domain/document-store.test.ts > DocumentStore identity and ordering > uses native identity, preserves input order despite completion order, and ignores empty batches 1ms
+ ✓ tests/domain/document-store.test.ts > DocumentStore identity and ordering > deduplicates only native IDs and preserves pin/view/collapse state on reopen 1ms
+ ✓ tests/domain/document-store.test.ts > DocumentStore identity and ordering > keeps pin order stable with equal/rolled-back clocks and puts repin at the end 0ms
+ ✓ tests/domain/document-store.test.ts > DocumentStore identity and ordering > closes nonactive without disrupting a pending reader, falls back by MRU regardless of pin, then empties 0ms
+ ✓ tests/domain/document-store.test.ts > DocumentStore identity and ordering > discards old successes, old errors and old positions, including same-ID reloads 0ms
+ ✓ tests/domain/document-store.test.ts > DocumentStore identity and ordering > retains a failed active registration without switching back 0ms
+ ✓ tests/domain/document-store.test.ts > DocumentStore identity and ordering > merges reselected identities while retaining the existing target view and position 0ms
+ ✓ tests/domain/document-store.test.ts > DocumentStore identity and ordering > resets view state on a cross-format rebind and preserves pin 0ms
+ ✓ tests/domain/document-store.test.ts > DocumentStore identity and ordering > supports 20 references with exactly one loading item and notifies only for changed state 0ms
+ ✓ tests/domain/document-store.test.ts > DocumentStore identity and ordering > repairs a restored missing reference on duplicate registration while retaining view and pin 0ms
+ ✓ tests/domain/text-client.test.ts > 0.2 text native client > reads raw UTF-8 bytes without losing BOM or mixed EOL and retains the baseline before ending the read 1ms
+ ✓ tests/domain/text-client.test.ts > 0.2 text native client > reads consecutive binary ranges of at most one MiB 0ms
+ ✓ tests/domain/text-client.test.ts > 0.2 text native client > releases a late read lease after cancellation without retaining its baseline 1ms
+ ✓ tests/domain/text-client.test.ts > 0.2 text native client > cleans up a retained baseline when cancellation arrives with the retain acknowledgement 0ms
+ ✓ tests/domain/text-client.test.ts > 0.2 text native client > attempts baseline release if the retain acknowledgement is lost 0ms
+ ✓ tests/domain/text-client.test.ts > 0.2 text native client > rejects truncated/nonbinary reads and ends the lease without keeping an invalid buffer 0ms
+ ✓ tests/domain/text-client.test.ts > 0.2 text native client > rejects another document/generation or an invalid capacity reply before reading 0ms
+ ✓ tests/domain/text-client.test.ts > 0.2 text native client > uploads an isolated raw binary copy with the exact native headers 0ms
+ ✓ tests/domain/text-client.test.ts > 0.2 text native client > rejects invalid chunks before invoking native code 0ms
+ ✓ tests/domain/text-client.test.ts > 0.2 text native client > preserves conflict/failed/unknown results without confusing them with successful saves 0ms
+ ✓ tests/domain/text-client.test.ts > 0.2 text native client > owns resources independently from content reads and transfers the original baseline explicitly 0ms
+ ✓ tests/domain/renderer-host.test.ts > RendererHost generations and ownership > rejects out-of-order lease successes and failures without creating stale adapters 2ms
+ ✓ tests/domain/renderer-host.test.ts > RendererHost generations and ownership > cancels A→B→C during prepare and ignores both late success and late error 1ms
+ ✓ tests/domain/renderer-host.test.ts > RendererHost generations and ownership > does not commit when switched during mount 0ms
+ ✓ tests/domain/renderer-host.test.ts > RendererHost generations and ownership > does not commit when switched during restore 0ms
+ ✓ tests/domain/renderer-host.test.ts > RendererHost generations and ownership > retains old body on reload error, restores latest captured position, then replaces on retry 1ms
+ ✓ tests/domain/renderer-host.test.ts > RendererHost generations and ownership > keeps reading position changes made while reload restore is in flight 0ms
+ ✓ tests/domain/renderer-host.test.ts > RendererHost generations and ownership > discards an earlier reload failure after a later reload has committed 0ms
+ ✓ tests/domain/renderer-host.test.ts > RendererHost generations and ownership > does not reinstate a reload after switching to another document 0ms
+ ✓ tests/domain/renderer-host.test.ts > RendererHost generations and ownership > buffers preparation diagnostics until commit and drops discarded candidate notices 1ms
+ ✓ tests/domain/renderer-host.test.ts > RendererHost generations and ownership > keeps one committed body through overlapping reloads and ignores the older reload failure 0ms
+ ✓ tests/domain/renderer-host.test.ts > RendererHost generations and ownership > clears during reload, captures previous state and cannot resurrect after close 0ms
+ ✓ tests/domain/renderer-host.test.ts > RendererHost generations and ownership > disposes idempotently before open settles, then releases a late lease 0ms
+ ✓ tests/domain/renderer-host.test.ts > RendererHost generations and ownership > continues releasing the lease when adapter cleanup throws and keeps exception text private 0ms
+ ✓ tests/domain/renderer-host.test.ts > RendererHost generations and ownership > rejects nonincreasing generations and mismatched leases, and does not open missing references 0ms
+ ✓ tests/domain/session-v2.test.ts > v2 migration and strict session contract > preserves legacy visible order: 'explicit old pin order and MRU ties' 5ms
+ ✓ tests/domain/session-v2.test.ts > v2 migration and strict session contract > preserves legacy visible order: 'missing pin order resets all pins by …' 1ms
+ ✓ tests/domain/session-v2.test.ts > v2 migration and strict session contract > roundtrips code/text prefs and preferred widths independently from layout and activation 1ms
+ ✓ tests/domain/session-v2.test.ts > v2 migration and strict session contract > rejects invalid v2 metadata before enqueue or restore 0ms
+ ✓ tests/domain/session-v2.test.ts > v2 migration and strict session contract > rejects invalid v2 metadata before enqueue or restore 0ms
+ ✓ tests/domain/session-v2.test.ts > v2 migration and strict session contract > rejects invalid v2 metadata before enqueue or restore 0ms
+ ✓ tests/domain/session-v2.test.ts > v2 migration and strict session contract > rejects invalid v2 metadata before enqueue or restore 0ms
+ ✓ tests/domain/session-v2.test.ts > v2 migration and strict session contract > rejects invalid v2 metadata before enqueue or restore 0ms
+ ✓ tests/domain/session-v2.test.ts > v2 migration and strict session contract > rejects invalid v2 metadata before enqueue or restore 0ms
+ ✓ tests/domain/session-v2.test.ts > v2 migration and strict session contract > rejects invalid v2 metadata before enqueue or restore 0ms
+ ✓ tests/domain/session-v2.test.ts > v2 migration and strict session contract > rejects invalid v2 metadata before enqueue or restore 0ms
+ ✓ tests/domain/session-v2.test.ts > v2 migration and strict session contract > rejects invalid v2 metadata before enqueue or restore 0ms
+ ✓ tests/domain/session-v2.test.ts > v2 migration and strict session contract > rejects invalid v2 metadata before enqueue or restore 0ms
+ ✓ tests/domain/session-v2.test.ts > v2 migration and strict session contract > rejects invalid v2 metadata before enqueue or restore 0ms
+ ✓ tests/domain/session-v2.test.ts > v2 migration and strict session contract > rejects invalid v2 metadata before enqueue or restore 0ms
+ ✓ tests/domain/session-v2.test.ts > v2 migration and strict session contract > rejects invalid v2 metadata before enqueue or restore 0ms
+ ✓ tests/domain/session-v2.test.ts > v2 migration and strict session contract > rejects invalid v2 metadata before enqueue or restore 0ms
+ ✓ tests/domain/session-v2.test.ts > v2 migration and strict session contract > rejects invalid v2 metadata before enqueue or restore 0ms
+ ✓ tests/domain/session-v2.test.ts > v2 migration and strict session contract > rejects injected v2 fields in legacy input rather than treating them as migrated defaults 0ms
+ ✓ tests/domain/session.test.ts > session schema and reference restoration > round-trips only metadata with distinct kinds, without body, path, tokens, errors or collapsed outline 2ms
+ ✓ tests/domain/session.test.ts > session schema and reference restoration > rejects unknown schema deterministically 1ms
+ ✓ tests/domain/session.test.ts > session schema and reference restoration > rejects NaN deterministically 0ms
+ ✓ tests/domain/session.test.ts > session schema and reference restoration > rejects Infinity deterministically 0ms
+ ✓ tests/domain/session.test.ts > session schema and reference restoration > rejects duplicate ID deterministically 0ms
+ ✓ tests/domain/session.test.ts > session schema and reference restoration > rejects unknown kind deterministically 0ms
+ ✓ tests/domain/session.test.ts > session schema and reference restoration > rejects invalid active deterministically 0ms
+ ✓ tests/domain/session.test.ts > session schema and reference restoration > rejects missing active deterministically 0ms
+ ✓ tests/domain/session.test.ts > session schema and reference restoration > rejects body injection deterministically 0ms
+ ✓ tests/domain/session.test.ts > session schema and reference restoration > rejects path injection deterministically 0ms
+ ✓ tests/domain/session.test.ts > session schema and reference restoration > rejects mismatched view deterministically 0ms
+ ✓ tests/domain/session.test.ts > session schema and reference restoration > rejects fractional revision deterministically 0ms
+ ✓ tests/domain/session.test.ts > session schema and reference restoration > rejects unsafe order deterministically 0ms
+ ✓ tests/domain/session.test.ts > session schema and reference restoration > rejects damaged/partial JSON without attempting to replace or back up native files 0ms
+ ✓ tests/domain/session.test.ts > session schema and reference restoration > clamps finite ratios and dimensions while preserving independent markdown panes 0ms
+ ✓ tests/domain/session.test.ts > session schema and reference restoration > clamps PDF pages, zoom and within-page position at capacity 0ms
+ ✓ tests/domain/session.test.ts > session schema and reference restoration > assigns deterministic pin order for early v1 records using timestamp and ID 0ms
+ ✓ tests/domain/session.test.ts > session schema and reference restoration > reissues references, retains missing entries, and restores only the active item on request 0ms
+ ✓ tests/domain/session.test.ts > SessionCoordinator serial revision channel > serializes writes while coalescing newer snapshots so older completion cannot overwrite new state 1ms
+ ✓ tests/domain/session.test.ts > SessionCoordinator serial revision channel > debounces view updates for 500ms and immediate metadata changes include latest positions 2ms
+ ✓ tests/domain/session.test.ts > SessionCoordinator serial revision channel > flush bypasses debounce and drains updates received while another save is pending 1ms
+ ✓ tests/domain/session.test.ts > SessionCoordinator serial revision channel > refuses an out-of-order acknowledgement 0 and retries without losing dirty state 1ms
+ ✓ tests/domain/session.test.ts > SessionCoordinator serial revision channel > refuses an out-of-order acknowledgement 9 and retries without losing dirty state 0ms
+ ✓ tests/domain/session.test.ts > SessionCoordinator serial revision channel > reports background write failure once, retains latest state, and retries on a subsequent flush 0ms
+ ✓ tests/domain/session.test.ts > SessionCoordinator serial revision channel > retains the newest queued revision when an older write fails 0ms
+ ✓ tests/domain/session.test.ts > SessionCoordinator serial revision channel > validates and copies snapshots on enqueue, and rejects revision exhaustion 0ms
+stdout | docs/0.2/implementation/review-m02-1-attachments/intent.test.ts > RV02-M1-001: a pending picker result cannot reverse a newer adjacent selection
+pending picker final active: D old focus restored: 1
+
+ ✓ tests/domain/controller-window.test.ts > applies viewport restoration and native minimums to an empty session (revision 0) 2ms
+ ✓ tests/domain/controller-window.test.ts > applies viewport restoration and native minimums to an empty session (revision 12) 0ms
+ ✓ tests/domain/controller-window.test.ts > flush saves the actual CSS viewport rather than an outer frame size 0ms
+ ✓ tests/domain/controller-window.test.ts > a window geometry timeout reports WINDOW_FAILED and still restores the active reader 1ms
+stdout | docs/0.2/implementation/review-m02-1-attachments/intent.test.ts > RV02-M1-001: a queued accepted batch cannot reverse a newer adjacent selection
+queued batch final active: D
+
+ × docs/0.2/implementation/review-m02-1-attachments/intent.test.ts > RV02-M1-001: a pending picker result cannot reverse a newer adjacent selection 4ms
+   → expected 'D' to be 'B' // Object.is equality
+ × docs/0.2/implementation/review-m02-1-attachments/intent.test.ts > RV02-M1-001: a queued accepted batch cannot reverse a newer adjacent selection 1ms
+   → expected 'D' to be 'B' // Object.is equality
+ ✓ tests/domain/controller-order.test.ts > a queued earlier switch cannot replace a newer accepted local document (M6-F01) 2ms
+ ✓ tests/domain/controller-order.test.ts > late native resolution is reclaimed or adopted without changing the current reader (M6-F02, existing=false) 3ms
+ ✓ tests/domain/controller-order.test.ts > late native resolution is reclaimed or adopted without changing the current reader (M6-F02, existing=true) 1ms
+ ✓ tests/domain/controller-order.test.ts > a newer resolve/adoption waits until stale native release has completed (M6-F02 TOCTOU) 1ms
+ ✓ tests/domain/controller-order.test.ts > closing a background document cannot release the same document reopened by a newer link (M6-F03) 0ms
+ ✓ tests/domain/controller-order.test.ts > an earlier close owns only its registration when a native drop already registered the same ID again 0ms
+ ✓ tests/domain/controller-order.test.ts > closing a restored missing entry requests placeholder cleanup rather than deleting a new registration 0ms
+ ✓ docs/0.2/implementation/review-m02-1-attachments/domain-negative.test.ts > independent deterministic model: 3000 anchored moves preserve both groups and reject stale anchors 87ms
+ ✓ docs/0.2/implementation/review-m02-1-attachments/domain-negative.test.ts > strict v2 rejects independently mutated metadata, ownership, view and order shapes 1ms
+ ✓ tests/domain/ui-model.test.ts > same-name path labels > shows the shortest distinct parent suffix only for duplicate filenames 1ms
+ ✓ tests/domain/limits.test.ts > document capacity boundaries > classifies supported extensions without normalizing path identity 1ms
+ ✓ tests/domain/limits.test.ts > document capacity boundaries > accepts inclusive pdf byte limit and rejects invalid/oversized counts 0ms
+ ✓ tests/domain/limits.test.ts > document capacity boundaries > accepts inclusive markdown byte limit and rejects invalid/oversized counts 0ms
+ ✓ tests/domain/limits.test.ts > document capacity boundaries > accepts inclusive html byte limit and rejects invalid/oversized counts 0ms
+ ✓ tests/domain/limits.test.ts > document capacity boundaries > checks range boundaries without unsafe offset+length addition 0ms
+ ✓ tests/domain/command-router.test.ts > product command routing > coalesces native/keyboard echoes without closing the next document 1ms
+ ✓ tests/domain/native-source.test.ts > native client and authorized source lifecycle > keeps binary IPC and rejects nonbinary replies 3ms
+ ✓ tests/domain/native-source.test.ts > native client and authorized source lifecycle > releases a lease returned after its open was cancelled 1ms
+ ✓ tests/domain/native-source.test.ts > native client and authorized source lifecycle > cancels in-flight bytes, removes resource scope and ends a lease exactly once 0ms
+ ✓ tests/domain/native-source.test.ts > passive image decoding and resource ownership > cancels only the pending key, retries it, and ignores the earlier late bytes 1ms
+ ✓ tests/domain/native-source.test.ts > passive image decoding and resource ownership > does not let one concurrent consumer cancel the other or poison a successful cache 0ms
+ ✓ tests/domain/native-source.test.ts > passive image decoding and resource ownership > evicts failed reads so retrying the same resource can succeed 0ms
+ ✓ tests/domain/native-source.test.ts > passive image decoding and resource ownership > accepts sniffed base64 raster and percent-encoded UTF-8 SVG, rejecting active MIME and false declarations 1ms
+ ✓ tests/domain/native-source.test.ts > passive image decoding and resource ownership > rejects decoded image bytes above 20 MiB before minting a URL 722ms
+ ✓ tests/domain/native-source.test.ts > passive image decoding and resource ownership > deduplicates image reads and retains a shared Blob until the final consumer releases it 1ms
+ ✓ tests/domain/native-source.test.ts > passive image decoding and resource ownership > mints data images locally, releases cached URLs and continues cleanup after failures 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  docs/0.2/implementation/review-m02-1-attachments/intent.test.ts > RV02-M1-001: a pending picker result cannot reverse a newer adjacent selection
+AssertionError: expected 'D' to be 'B' // Object.is equality
+
+Expected: "B"
+Received: "D"
+
+ ❯ docs/0.2/implementation/review-m02-1-attachments/intent.test.ts:31:50
+     29|   console.log('pending picker final active:', h.store.getSnapshot().ac…
+     30|     'old focus restored:', h.focus.focus.mock.calls.length);
+     31|   expect(h.store.getSnapshot().activeDocumentId).toBe('B');
+       |                                                  ^
+     32| });
+     33| it('RV02-M1-001: a queued accepted batch cannot reverse a newer adjace…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  docs/0.2/implementation/review-m02-1-attachments/intent.test.ts > RV02-M1-001: a queued accepted batch cannot reverse a newer adjacent selection
+AssertionError: expected 'D' to be 'B' // Object.is equality
+
+Expected: "B"
+Received: "D"
+
+ ❯ docs/0.2/implementation/review-m02-1-attachments/intent.test.ts:43:50
+     41|   writer.resolve(); await Promise.all([closing, opening]);
+     42|   console.log('queued batch final active:', h.store.getSnapshot().acti…
+     43|   expect(h.store.getSnapshot().activeDocumentId).toBe('B');
+       |                                                  ^
+     44| });
+     45|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed | 13 passed (14)
+      Tests  2 failed | 116 passed (118)
+   Start at  11:57:55
+   Duration  959ms (transform 563ms, setup 0ms, import 828ms, tests 884ms, environment 1ms)
+

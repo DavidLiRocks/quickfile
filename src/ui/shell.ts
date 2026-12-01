@@ -2,36 +2,28 @@ import { documentGroups, type DocumentState } from '../app/document-store';
 import type { LayoutState } from '../domain/document';
 import type { ReaderError } from '../domain/errors';
 import type { OutlineItem, OutlineTarget } from '../domain/outline';
-import { documentPathLabels } from './document-labels';
 import { errorMessage } from './messages';
+import { FilenameLabel } from './filename-label';
+import { setButtonIcon, setTypeIcon } from './icons';
+import { effectiveLayout, WidthSplitter, type EffectiveLayout } from './layout';
+import { SidebarDrag, type MoveTarget } from './sidebar-drag';
 
 export interface ShellActions {
-  open(): void;
-  activate(id: string): void;
-  pin(id: string): void;
-  close(id: string): void;
-  reload(): void;
-  reselect(): void;
-  layout(layout: LayoutState): void;
-  navigate(target: OutlineTarget): void;
-  collapse(ids: ReadonlySet<string>): void;
+  open(): void; activate(id: string): void; adjacent(direction: 'previous' | 'next'): void;
+  move(target: MoveTarget): void; pin(id: string): void; close(id: string): void;
+  reload(): void; reselect(): void; layout(layout: LayoutState): void;
+  navigate(target: OutlineTarget): void; collapse(ids: ReadonlySet<string>): void;
 }
-
 function button(label: string, action: () => void, className = ''): HTMLButtonElement {
-  const node = document.createElement('button');
-  node.type = 'button'; node.textContent = label; node.className = className;
-  node.addEventListener('click', action);
-  return node;
+  const node = document.createElement('button'); node.type = 'button'; node.textContent = label; node.className = className;
+  node.addEventListener('click', action); return node;
 }
 function place(parent: HTMLElement, children: readonly HTMLElement[]): void {
   const keep = new Set(children);
   for (const child of [...parent.children]) if (!keep.has(child as HTMLElement)) child.remove();
-  children.forEach((child, index) => {
-    if (parent.children[index] !== child) parent.insertBefore(child, parent.children[index] ?? null);
-  });
+  children.forEach((child, index) => { if (parent.children[index] !== child) parent.insertBefore(child, parent.children[index] ?? null); });
 }
-interface Row { root: HTMLElement; activate: HTMLButtonElement; pin: HTMLButtonElement; close: HTMLButtonElement; name: HTMLElement; path: HTMLElement; status: HTMLElement }
-
+interface Row { root: HTMLElement; activate: HTMLButtonElement; pin: HTMLButtonElement; close: HTMLButtonElement; name: FilenameLabel; type: HTMLElement }
 export class AppShell {
   readonly rendererRoot: HTMLElement;
   private state?: DocumentState;
@@ -42,13 +34,14 @@ export class AppShell {
   private readonly recent: HTMLElement;
   private readonly pinnedSection: HTMLElement;
   private readonly recentSection: HTMLElement;
-  private readonly filename: HTMLElement;
+  private readonly headerName = new FilenameLabel();
   private readonly kind: HTMLElement;
   private readonly status: HTMLElement;
   private readonly openButton: HTMLButtonElement;
   private readonly reloadButton: HTMLButtonElement;
   private readonly sidebarButton: HTMLButtonElement;
   private readonly outlineButton: HTMLButtonElement;
+  private readonly fullscreenButton: HTMLButtonElement;
   private readonly empty: HTMLElement;
   private readonly error: HTMLElement;
   private readonly errorText: HTMLElement;
@@ -58,6 +51,11 @@ export class AppShell {
   private readonly exitText: HTMLElement;
   private readonly exitActions: HTMLElement;
   private readonly workspace: HTMLElement;
+  private readonly drag: SidebarDrag;
+  private readonly sidebarSplitter: WidthSplitter;
+  private readonly outlineSplitter: WidthSplitter;
+  private effective: EffectiveLayout = { sidebar: 228, outline: 216, overlay: false, minimum: 521 };
+  private previewLayout?: LayoutState;
   private outlineItems: readonly OutlineItem[] = [];
   private currentHeading: string | null = null;
   private outlineFocus: string | null = null;
@@ -71,141 +69,126 @@ export class AppShell {
   private readonly cleanup: Array<() => void> = [];
 
   constructor(private readonly root: HTMLElement, private readonly actions: ShellActions) {
-    root.innerHTML = '<div class="app-shell"><aside class="sidebar" aria-label="打开的文档"><div class="brand">Fast File<span>本地阅读</span></div><div class="open-slot"></div><div class="document-list"><section class="pinned"><h2>固定</h2><div></div></section><section class="recent"><h2>最近打开</h2><div></div></section></div><p class="sidebar-foot">PDF · Markdown · HTML</p></aside><main class="workspace"><header class="toolbar"><div class="toolbar-start"></div><div class="document-title"><h1></h1><span></span></div><div class="toolbar-end"></div></header><div class="notice" role="status" hidden></div><div class="document-error" role="alert" hidden><p></p><div></div></div><div class="load-status" role="status"></div><section class="reader-area"><div class="renderer-mount"></div><div class="empty-state"><div class="empty-mark" aria-hidden="true">▤</div><h2>从一份文档开始</h2><p>打开本地 PDF、Markdown 或 HTML。<br>也可以将多个文件拖到窗口中。</p><div></div></div></section></main><aside class="outline-panel" aria-label="文档大纲"><header><h2>文档大纲</h2></header><div class="outline-tree"></div></aside><div class="exit-panel" role="dialog" aria-modal="true" aria-labelledby="exit-title" hidden><div><h2 id="exit-title">正在保存会话</h2><p></p><div class="exit-actions"></div></div></div></div>';
+    root.innerHTML = '<div class="app-shell"><aside class="sidebar" aria-label="打开的文档"><div class="brand">Fast File</div><div class="open-slot"></div><div class="document-list"><section class="pinned" data-reading-group="pinned"><h2>固定阅读</h2><div></div><p class="group-empty">拖到此处固定阅读</p></section><section class="recent" data-reading-group="reading"><h2>阅读列表</h2><div></div><p class="group-empty">尚未添加文档</p></section></div></aside><main class="workspace"><header class="toolbar"><div class="document-title"><span class="header-type"></span><h1></h1></div><div class="toolbar-end"></div></header><div class="notice" role="status" hidden></div><div class="document-error" role="alert" hidden><p></p><div></div></div><div class="load-status" role="status"></div><section class="reader-area"><div class="renderer-mount"></div><div class="empty-state"><div class="empty-mark" aria-hidden="true">▤</div><h2>从一份文档开始</h2><p>打开本地文件，或将多个文件拖到窗口中。</p><div></div></div></section></main><aside class="outline-panel" aria-label="文档大纲"><header><h2>文档大纲</h2></header><div class="outline-tree"></div></aside><div class="sidebar-separator" aria-label="调整侧栏宽度"></div><div class="sidebar-toggle-slot"></div><div class="outline-separator" aria-label="调整大纲宽度"></div><div class="exit-panel" role="dialog" aria-modal="true" aria-labelledby="exit-title" hidden><div><h2 id="exit-title">正在保存会话</h2><p></p><div class="exit-actions"></div></div></div></div>';
     const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
     this.workspace = find('.workspace'); this.sidebar = find('.sidebar');
-    this.pinnedSection = find('.pinned'); this.recentSection = find('.recent');
-    this.pinned = find('.pinned > div'); this.recent = find('.recent > div');
-    this.filename = find('.document-title h1'); this.kind = find('.document-title span');
-    this.status = find('.load-status'); this.rendererRoot = find('.renderer-mount');
-    this.empty = find('.empty-state'); this.error = find('.document-error'); this.errorText = find('.document-error p');
-    this.outline = find('.outline-tree'); this.notice = find('.notice');
+    this.pinnedSection = find('.pinned'); this.recentSection = find('.recent'); this.pinned = find('.pinned > div'); this.recent = find('.recent > div');
+    find('.document-title h1').append(this.headerName.node); this.kind = find('.header-type');
+    this.status = find('.load-status'); this.rendererRoot = find('.renderer-mount'); this.empty = find('.empty-state');
+    this.error = find('.document-error'); this.errorText = find('.document-error p'); this.outline = find('.outline-tree'); this.notice = find('.notice');
     this.exitPanel = find('.exit-panel'); this.exitText = find('.exit-panel p'); this.exitActions = find('.exit-actions');
     this.diagnosticPanel = document.createElement('details'); this.diagnosticPanel.className = 'resource-diagnostics'; this.diagnosticPanel.hidden = true;
     this.workspace.insertBefore(this.diagnosticPanel, this.error);
-    this.menu = document.createElement('div'); this.menu.className = 'document-menu'; this.menu.setAttribute('role', 'menu'); this.menu.hidden = true;
-    root.append(this.menu);
-    this.openButton = button('打开文件', actions.open, 'open-primary');
-    find('.open-slot').append(this.openButton);
+    this.menu = document.createElement('div'); this.menu.className = 'document-menu'; this.menu.setAttribute('role', 'menu'); this.menu.hidden = true; root.append(this.menu);
+    this.openButton = button('打开文件', actions.open, 'open-primary'); find('.open-slot').append(this.openButton);
     find('.empty-state > div:last-child').append(button('打开文件', actions.open, 'open-primary'));
-    this.sidebarButton = button('收起侧栏', () => this.changeLayout({ sidebarVisible: !this.state?.layout.sidebarVisible }), 'toolbar-button');
-    this.outlineButton = button('大纲', () => this.changeLayout({ outlineVisible: !this.state?.layout.outlineVisible }), 'toolbar-button');
-    this.reloadButton = button('重新加载', actions.reload, 'toolbar-button');
-    find('.toolbar-start').append(this.sidebarButton);
-    find('.toolbar-end').append(this.reloadButton, this.outlineButton);
-    find('.outline-panel header').append(button('关闭大纲', () => this.changeLayout({ outlineVisible: false }), 'text-button'));
-    find('.document-error > div').append(button('重试', actions.reload), button('重新选择文件', actions.reselect), button('关闭文档', () => {
+    this.sidebarButton = button('', () => this.changeLayout({ sidebarVisible: !this.effective.sidebar }), 'sidebar-toggle icon-button');
+    this.outlineButton = button('', () => this.changeLayout({ outlineVisible: !this.state?.layout.outlineVisible }), 'toolbar-button icon-button');
+    this.reloadButton = button('', actions.reload, 'toolbar-button icon-button');
+    this.fullscreenButton = button('', () => {}, 'toolbar-button icon-button'); this.fullscreenButton.disabled = true;
+    setButtonIcon(this.reloadButton, 'reload', '重新加载'); setButtonIcon(this.outlineButton, 'outline', '大纲');
+    setButtonIcon(this.fullscreenButton, 'fullscreen', '全屏预览（尚未接入）');
+    find('.sidebar-toggle-slot').append(this.sidebarButton); find('.toolbar-end').append(this.reloadButton, this.outlineButton, this.fullscreenButton);
+    find('.document-error > div').append(button('重试', actions.reload), button('重新选择文件', actions.reselect), button('从列表移除', () => {
       if (this.state?.activeDocumentId) actions.close(this.state.activeDocumentId);
     }));
+    const list = find('.document-list');
+    this.drag = new SidebarDrag(list, target => this.actions.move(target), dragging => {
+      find('.app-shell').classList.toggle('list-dragging', dragging); this.pinnedSection.hidden = !dragging && !this.pinned.children.length;
+    });
+    const splitter = (side: 'sidebar' | 'outline') => new WidthSplitter(find(`.${side}-separator`), {
+      value: () => this.effective[side], direction: side === 'sidebar' ? 1 : -1, defaultValue: side === 'sidebar' ? 228 : 216,
+      bounds: () => [180, Math.max(180, Math.min(side === 'sidebar' ? 420 : 400, side === 'outline' && this.effective.overlay ? window.innerWidth - 320 : window.innerWidth - this.effective.minimum - (side === 'sidebar' ? (this.effective.overlay ? 0 : this.effective.outline) : this.effective.sidebar)))],
+      preview: value => { if (this.state) { this.previewLayout = { ...this.state.layout, [`${side}Width`]: value }; this.renderLayout(); } },
+      commit: value => { this.previewLayout = undefined; this.changeLayout({ [`${side}Width`]: value }); },
+      end: () => { this.previewLayout = undefined; this.renderLayout(); },
+    });
+    this.sidebarSplitter = splitter('sidebar'); this.outlineSplitter = splitter('outline');
     this.sidebar.addEventListener('keydown', event => {
-      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-      const buttons = [...this.sidebar.querySelectorAll<HTMLButtonElement>('.doc-activate')];
-      const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-      if (index < 0) return;
-      event.preventDefault();
-      buttons[Math.max(0, Math.min(buttons.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))]?.focus();
+      if (!['ArrowUp', 'ArrowDown'].includes(event.key) || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || this.drag.active) return;
+      const target = event.target as HTMLElement;
+      if (target.closest('input,textarea,select,[contenteditable=true],[role=menu],[role=dialog]') || !this.state?.activeDocumentId) return;
+      event.preventDefault(); this.actions.adjacent(event.key === 'ArrowUp' ? 'previous' : 'next');
     });
     this.exitPanel.addEventListener('keydown', event => {
       if (event.key !== 'Tab') return;
       const controls = [...this.exitActions.querySelectorAll<HTMLButtonElement>('button')];
       if (!controls.length) { event.preventDefault(); return; }
       const index = controls.indexOf(document.activeElement as HTMLButtonElement);
-      if ((event.shiftKey && index <= 0) || (!event.shiftKey && index === controls.length - 1)) {
-        event.preventDefault(); controls[event.shiftKey ? controls.length - 1 : 0].focus();
-      }
+      if ((event.shiftKey && index <= 0) || (!event.shiftKey && index === controls.length - 1)) { event.preventDefault(); controls[event.shiftKey ? controls.length - 1 : 0].focus(); }
     });
     const outside = (event: PointerEvent) => {
       const target = event.target as Node;
       if (!this.menu.hidden && !this.menu.contains(target)) this.closeMenu(false);
       const panel = find('.outline-panel');
-      if (window.innerWidth < 1100 && this.state?.layout.outlineVisible && !panel.contains(target) && !this.outlineButton.contains(target)) {
-        const hadFocus = panel.contains(document.activeElement);
-        this.changeLayout({ outlineVisible: false });
-        if (hadFocus) this.outlineButton.focus();
+      if (this.effective.overlay && this.state?.layout.outlineVisible && !panel.contains(target) && !this.outlineButton.contains(target) && !find('.outline-separator').contains(target)) {
+        const hadFocus = panel.contains(document.activeElement); this.changeLayout({ outlineVisible: false }); if (hadFocus) this.outlineButton.focus();
       }
     };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
-      if (this.closeTopLayer()) { event.preventDefault(); event.stopPropagation(); }
-    };
-    window.addEventListener('pointerdown', outside); window.addEventListener('keydown', escape);
-    this.cleanup.push(() => window.removeEventListener('pointerdown', outside), () => window.removeEventListener('keydown', escape));
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented && this.closeTopLayer()) { event.preventDefault(); event.stopPropagation(); } };
+    const resize = () => { this.previewLayout = undefined; this.renderLayout(); };
+    window.addEventListener('pointerdown', outside); window.addEventListener('keydown', escape); window.addEventListener('resize', resize);
+    this.cleanup.push(() => window.removeEventListener('pointerdown', outside), () => window.removeEventListener('keydown', escape), () => window.removeEventListener('resize', resize));
   }
-
   setInitialized(value: boolean): void { this.initialized = value; if (this.state) this.render(this.state); }
-
   render(state: DocumentState): void {
     this.state = state;
-    const focus = document.activeElement as HTMLElement | null;
-    const groups = documentGroups(state), labels = documentPathLabels(state.documents);
-    for (const document of state.documents) {
-      let row = this.rows.get(document.id);
+    const focus = document.activeElement as HTMLElement | null, groups = documentGroups(state);
+    for (const entry of state.documents) {
+      let row = this.rows.get(entry.id);
       if (!row) {
-        const rowRoot = window.document.createElement('div'); rowRoot.className = 'doc-row'; rowRoot.dataset.documentId = document.id;
-        const activate = button('', () => this.actions.activate(document.id), 'doc-activate');
-        const name = window.document.createElement('span'), path = window.document.createElement('small'), status = window.document.createElement('small');
-        name.className = 'doc-name'; path.className = 'doc-path'; status.className = 'doc-status';
-        activate.append(name, path, status);
-        const pin = button('固定', () => this.actions.pin(document.id), 'doc-action');
-        const close = button('×', () => this.actions.close(document.id), 'doc-action close-document');
-        close.setAttribute('aria-label', '关闭 ' + document.displayName);
-        rowRoot.append(activate, pin, close);
-        rowRoot.addEventListener('contextmenu', event => {
-          event.preventDefault(); this.openMenu(document.id, activate, event.clientX, event.clientY);
-        });
+        const rowRoot = document.createElement('div'); rowRoot.className = 'doc-row'; rowRoot.dataset.documentId = entry.id;
+        const activate = button('', () => { this.actions.activate(entry.id); this.focusDocument(entry.id); }, 'doc-activate');
+        const name = new FilenameLabel(), type = document.createElement('span'); activate.append(type, name.node);
+        const pin = button('', () => this.actions.pin(entry.id), 'doc-action icon-button');
+        const close = button('', () => this.actions.close(entry.id), 'doc-action close-document icon-button');
+        const operations = document.createElement('div'); operations.className = 'doc-actions'; operations.append(pin, close); rowRoot.append(activate, operations);
+        rowRoot.addEventListener('contextmenu', event => { event.preventDefault(); this.openMenu(entry.id, activate, event.clientX, event.clientY); });
         rowRoot.addEventListener('keydown', event => {
-          if (event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey) {
-            event.preventDefault(); const rect = activate.getBoundingClientRect();
-            this.openMenu(document.id, activate, rect.left + 12, rect.bottom);
-          }
+          if (event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey) { event.preventDefault(); const rect = activate.getBoundingClientRect(); this.openMenu(entry.id, activate, rect.left + 12, rect.bottom); }
         });
-        row = { root: rowRoot, activate, name, path, status, pin, close };
-        this.rows.set(document.id, row);
+        row = { root: rowRoot, activate, name, type, pin, close }; this.rows.set(entry.id, row);
       }
-      const active = document.id === state.activeDocumentId;
-      row.root.classList.toggle('active', active);
-      row.activate.setAttribute('aria-current', active ? 'page' : 'false');
-      row.activate.title = document.displayPath; row.name.textContent = document.displayName;
-      row.path.textContent = labels.get(document.id) ?? ''; row.path.hidden = !labels.has(document.id);
-      row.status.textContent = document.status === 'loading' ? '加载中' : document.status === 'error' ? '需处理' : active ? '当前文档' : '';
-      row.pin.textContent = document.pinnedAt === null ? '固定' : '已固定';
-      row.pin.setAttribute('aria-label', (document.pinnedAt === null ? '固定 ' : '取消固定 ') + document.displayName);
-      row.pin.setAttribute('aria-pressed', String(document.pinnedAt !== null));
-      row.root.dataset.kind = document.kind;
-      row.close.setAttribute('aria-label', '关闭 ' + document.displayName);
+      const active = entry.id === state.activeDocumentId;
+      row.root.classList.toggle('active', active); row.activate.tabIndex = active ? 0 : -1;
+      row.activate.setAttribute('aria-current', active ? 'page' : 'false'); row.activate.setAttribute('aria-label', `${entry.displayName}，${entry.displayPath}${entry.status === 'loading' ? '，加载中' : entry.status === 'error' ? '，需处理' : ''}`);
+      row.activate.title = `${entry.displayName}\n${entry.displayPath}`; row.name.set(entry.displayName, entry.displayPath); setTypeIcon(row.type, entry.kind, entry.language);
+      setButtonIcon(row.pin, entry.group === 'reading' ? 'pin' : 'unpin', (entry.group === 'reading' ? '固定 ' : '取消固定 ') + entry.displayName);
+      row.pin.setAttribute('aria-pressed', String(entry.group === 'pinned')); setButtonIcon(row.close, 'remove', '从列表移除 ' + entry.displayName);
+      row.root.dataset.kind = entry.kind;
     }
-    for (const [id, row] of this.rows) if (!state.documents.some(document => document.id === id)) { row.root.remove(); this.rows.delete(id); }
-    place(this.pinned, groups.pinned.map(document => this.rows.get(document.id)!.root));
-    place(this.recent, groups.recent.map(document => this.rows.get(document.id)!.root));
-    this.pinnedSection.hidden = !groups.pinned.length; this.recentSection.hidden = !groups.recent.length;
+    for (const [id, row] of this.rows) if (!state.documents.some(entry => entry.id === id)) { row.name.dispose(); row.root.remove(); this.rows.delete(id); }
+    place(this.pinned, groups.pinned.map(entry => this.rows.get(entry.id)!.root)); place(this.recent, groups.reading.map(entry => this.rows.get(entry.id)!.root));
+    this.pinnedSection.hidden = !this.drag.active && !groups.pinned.length;
+    this.pinnedSection.querySelector<HTMLElement>('.group-empty')!.hidden = !!groups.pinned.length;
+    this.recentSection.querySelector<HTMLElement>('.group-empty')!.hidden = !!groups.reading.length;
     if (focus?.isConnected && document.activeElement !== focus && this.root.contains(focus)) focus.focus({ preventScroll: true });
-    const active = state.documents.find(document => document.id === state.activeDocumentId);
-    this.filename.textContent = active?.displayName ?? 'Fast File'; this.filename.title = active?.displayPath ?? '';
-    this.kind.textContent = active ? { markdown: 'Markdown', pdf: 'PDF', html: 'HTML' }[active.kind] : '本地文档阅读器';
-    this.reloadButton.disabled = !active || !!state.pending || !this.initialized;
-    this.openButton.disabled = !this.initialized;
-    for (const control of this.empty.querySelectorAll('button')) control.disabled = !this.initialized;
-    this.status.textContent = !this.initialized ? '正在恢复会话…' : state.pending?.mode === 'reload' ? '正在重新加载，仍可继续阅读…' : state.pending ? '正在加载文档…' : '';
-    this.status.hidden = !this.status.textContent;
-    this.empty.hidden = !!active;
-    const error = active?.reloadError ?? active?.lastError;
-    this.error.hidden = !error; this.errorText.textContent = error ? errorMessage(error) : '';
-    this.rendererRoot.hidden = !active;
-    const width = window.innerWidth;
-    const sidebarVisible = state.layout.sidebarVisible && width - 228 - (state.layout.outlineVisible && width >= 1100 ? 216 : 0) >= 528;
-    this.root.querySelector('.app-shell')!.classList.toggle('sidebar-hidden', !sidebarVisible);
-    this.root.querySelector('.app-shell')!.classList.toggle('outline-hidden', !state.layout.outlineVisible);
-    this.sidebarButton.textContent = sidebarVisible ? '收起侧栏' : '展开侧栏';
-    this.sidebarButton.setAttribute('aria-expanded', String(sidebarVisible));
-    this.outlineButton.setAttribute('aria-expanded', String(state.layout.outlineVisible));
-    if (this.menuDocument && !state.documents.some(document => document.id === this.menuDocument)) this.closeMenu(false);
-    if (this.outlineDocument !== state.activeDocumentId) {
-      this.outlineDocument = state.activeDocumentId; this.outlineFocus = null;
-    }
+    const active = state.documents.find(entry => entry.id === state.activeDocumentId);
+    this.headerName.set(active?.displayName ?? 'Fast File', active?.displayPath ?? ''); this.kind.hidden = !active;
+    if (active) setTypeIcon(this.kind, active.kind, active.language);
+    this.reloadButton.disabled = !active || !!state.pending || !this.initialized; this.outlineButton.disabled = !active;
+    this.openButton.disabled = !this.initialized; for (const control of this.empty.querySelectorAll('button')) control.disabled = !this.initialized;
+    this.status.textContent = !this.initialized ? '正在恢复会话…' : state.pending?.mode === 'reload' ? '正在重新加载，仍可继续阅读…' : state.pending ? '正在加载文档…' : ''; this.status.hidden = !this.status.textContent;
+    this.empty.hidden = !!active; const error = active?.reloadError ?? active?.lastError;
+    this.error.hidden = !error; this.errorText.textContent = error ? errorMessage(error) : ''; this.rendererRoot.hidden = !active;
+    this.renderLayout();
+    if (this.menuDocument && !state.documents.some(entry => entry.id === this.menuDocument)) this.closeMenu(false);
+    if (this.outlineDocument !== state.activeDocumentId) { this.outlineDocument = state.activeDocumentId; this.outlineFocus = null; }
     this.renderOutline();
   }
-
-  focusDocument(id: string | null): void { (id ? this.rows.get(id)?.activate : this.openButton)?.focus({ preventScroll: true }); }
+  private renderLayout(): void {
+    if (!this.state) return;
+    const layout = this.previewLayout ?? this.state.layout;
+    const active = this.state.documents.find(entry => entry.id === this.state?.activeDocumentId);
+    this.effective = effectiveLayout(layout, window.innerWidth, !!active && active.viewState.kind !== 'pdf' && active.viewState.mode === 'split');
+    const shell = this.root.querySelector<HTMLElement>('.app-shell')!;
+    shell.style.setProperty('--sidebar-width', `${this.effective.sidebar}px`); shell.style.setProperty('--outline-width', `${this.effective.outline}px`);
+    shell.classList.toggle('sidebar-hidden', !this.effective.sidebar); shell.classList.toggle('outline-hidden', !this.effective.outline); shell.classList.toggle('outline-overlay', this.effective.overlay);
+    setButtonIcon(this.sidebarButton, this.effective.sidebar ? 'left' : 'right', this.effective.sidebar ? '收起侧栏' : '展开侧栏');
+    this.sidebarButton.setAttribute('aria-expanded', String(!!this.effective.sidebar)); this.outlineButton.setAttribute('aria-expanded', String(layout.outlineVisible)); this.outlineButton.setAttribute('aria-pressed', String(layout.outlineVisible));
+    this.sidebarSplitter.update(); this.outlineSplitter.update();
+  }
+  focusDocument(id: string | null): void { const target = id ? this.rows.get(id)?.activate : this.openButton; target?.focus({ preventScroll: true }); target?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   setOutline(items: readonly OutlineItem[]): void { this.outlineItems = items; this.renderOutline(); }
   setCurrentHeading(id: string | null): void {
     this.currentHeading = id;
@@ -257,7 +240,7 @@ export class AppShell {
     const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
     if (dialog) { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); return true; }
     if (!this.menu.hidden) { this.closeMenu(); return true; }
-    if (window.innerWidth < 1100 && this.state?.layout.outlineVisible) {
+    if (this.effective.overlay && this.state?.layout.outlineVisible) {
       this.changeLayout({ outlineVisible: false }); this.outlineButton.focus(); return true;
     }
     return false;
@@ -279,24 +262,30 @@ export class AppShell {
     if (this.exitReturn?.isConnected) this.exitReturn.focus({ preventScroll: true });
   }
 
-  dispose(): void { for (const cleanup of this.cleanup.splice(0)) cleanup(); this.closeMenu(false); }
+  dispose(): void { for (const cleanup of this.cleanup.splice(0)) cleanup(); this.closeMenu(false); this.drag.dispose(); this.sidebarSplitter.dispose(); this.outlineSplitter.dispose(); this.headerName.dispose(); for (const row of this.rows.values()) row.name.dispose(); }
 
   private openMenu(id: string, trigger: HTMLElement, x: number, y: number): void {
-    const entry = this.state?.documents.find(document => document.id === id); if (!entry) return;
+    const entry = this.state?.documents.find(document => document.id === id); if (!entry || !this.state) return;
     this.menuDocument = id; this.menuReturn = trigger;
-    const pin = button(entry.pinnedAt === null ? '固定' : '取消固定', () => { this.closeMenu(); this.actions.pin(id); });
-    const close = button('关闭', () => { this.closeMenu(); this.actions.close(id); });
-    for (const item of [pin, close]) item.setAttribute('role', 'menuitem');
-    this.menu.replaceChildren(pin, close); this.menu.hidden = false;
+    const group = entry.group === 'pinned' ? this.state.order.pinnedIds : this.state.order.readingIds;
+    const index = group.indexOf(id);
+    const move = (beforeId: string | null) => { this.closeMenu(); this.actions.move({ documentId: id, targetGroup: entry.group, beforeId }); this.focusDocument(id); };
+    const up = button('上移', () => move(group[index - 1])); up.disabled = index <= 0;
+    const down = button('下移', () => move(group[index + 2] ?? null)); down.disabled = index >= group.length - 1;
+    const pin = button(entry.group === 'reading' ? '移至固定阅读' : '移至阅读列表', () => { this.closeMenu(); this.actions.pin(id); this.focusDocument(id); });
+    const close = button('从列表移除', () => { this.closeMenu(); this.actions.close(id); });
+    const controls = [up, down, pin, close];
+    for (const item of controls) item.setAttribute('role', 'menuitem');
+    this.menu.replaceChildren(...controls); this.menu.hidden = false;
     this.menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - this.menu.offsetWidth - 4))}px`;
     this.menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - this.menu.offsetHeight - 4))}px`;
     this.menu.onkeydown = event => {
       if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-        event.preventDefault(); const controls = [pin, close], index = controls.indexOf(document.activeElement as HTMLButtonElement);
-        controls[event.key === 'Home' ? 0 : event.key === 'End' ? 1 : (index + 1) % 2].focus();
+        event.preventDefault(); const enabled = controls.filter(control => !control.disabled), index = enabled.indexOf(document.activeElement as HTMLButtonElement);
+        enabled[event.key === 'Home' ? 0 : event.key === 'End' ? enabled.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + enabled.length) % enabled.length]?.focus();
       } else if (event.key === 'Tab') this.closeMenu();
     };
-    pin.focus();
+    controls.find(control => !control.disabled)?.focus();
   }
   private closeMenu(restore = true): void {
     if (this.menu.hidden) return;

@@ -1,0 +1,30 @@
+import type { DocumentKind } from '../domain/document';
+
+export type IconName = 'open' | 'pin' | 'unpin' | 'remove' | 'reload' | 'outline' | 'fullscreen' | 'left' | 'right' | 'warning';
+const paths: Record<IconName, string> = {
+  open: 'M3 6h6l2 2h10l-3 11H3z M3 6V4h7l2 2h6v2',
+  pin: 'm9 3 6 0-1 6 4 4v2h-5v6l-2-3v-3H6v-2l4-4z',
+  unpin: 'M3 3l18 18 M9 3h6l-1 6 4 4v2h-3 M11 15v6l2-3 M6 15v-2l2-2',
+  remove: 'm6 6 12 12 M18 6 6 18', reload: 'M20 11a8 8 0 1 0-2 6 M20 4v7h-7',
+  outline: 'M8 5h13 M8 12h13 M8 19h13 M3 5h1 M3 12h1 M3 19h1',
+  fullscreen: 'M9 3H3v6 M15 3h6v6 M3 15v6h6 M21 15v6h-6',
+  left: 'm14 6-6 6 6 6', right: 'm10 6 6 6-6 6',
+  warning: 'm12 3 10 18H2z M12 9v5 M12 17v1',
+};
+export function icon(name: IconName): SVGSVGElement {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  node.setAttribute('viewBox', '0 0 24 24'); node.setAttribute('aria-hidden', 'true'); node.setAttribute('class', 'ff-icon');
+  const path = document.createElementNS(node.namespaceURI, 'path');
+  path.setAttribute('d', paths[name]); path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '1.6'); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round'); node.append(path);
+  return node;
+}
+const typeLabels: Record<DocumentKind, string> = { pdf: 'PDF', markdown: 'M↓', html: '<>', text: 'TXT', code: '{}' };
+const languages: Record<string, string> = { json: '{}', xml: '</>', javascript: 'JS', jsx: 'JSX', typescript: 'TS', tsx: 'TSX', css: '#', python: 'Py', go: 'Go' };
+export function setTypeIcon(node: HTMLElement, kind: DocumentKind, language: string | null = null): void {
+  node.classList.add('type-icon'); node.setAttribute('aria-hidden', 'true'); node.dataset.kind = kind;
+  node.textContent = language ? languages[language] ?? typeLabels[kind] : typeLabels[kind];
+}
+export function setButtonIcon(node: HTMLButtonElement, name: IconName, label: string): void {
+  node.replaceChildren(icon(name)); node.title = label; node.setAttribute('aria-label', label);
+}

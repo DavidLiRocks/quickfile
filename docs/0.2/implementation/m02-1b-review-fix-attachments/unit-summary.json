@@ -1,0 +1,7 @@
+{
+  "command": "npx vitest run --reporter=json --outputFile=/tmp/fast-file-m1-review-fix-unit.json",
+  "files": 45,
+  "passed": 441,
+  "failed": 0,
+  "success": true
+}

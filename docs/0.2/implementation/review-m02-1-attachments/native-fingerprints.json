@@ -1,0 +1,14 @@
+{
+  "src-tauri/src/broker.rs": "97680a04de35e78f5166eb336901bf9187b6548d7f6a8487bcc19516d1216878",
+  "src-tauri/src/registry.rs": "5c16482657a6afef59adf59d3a5a1fc525860976828a0e8aaa1aa95e38f7bb55",
+  "src-tauri/src/resources.rs": "d948405f94f1398688c8f15989cb61caf6d10e354c03e66e52ec266f0f639390",
+  "src-tauri/src/links.rs": "2cf5c6c01e3c792b67dfff5936df3959bcfbdb26404e93900d1938f656b98577",
+  "src-tauri/src/text_read.rs": "d30342fd8c0703259f8c83501f83e39132f51c697e0d4e896ea1bd513da8933b",
+  "src-tauri/src/save.rs": "ada7427043d6889644cf3432517292f3dd7b687bcd93a3bbd63cd00fed14c3e5",
+  "src-tauri/src/error.rs": "ab4b3ae4f590fb4d45015f510456976073a6712dd91e22235ed3f4e0bed584aa",
+  "src-tauri/src/session.rs": "1cb8b714fbe1be47f6796290a2a2bbc0008cdb49c0fdfb92139ccdbb3e27ff31",
+  "src/domain/file-types.json": "ef13be380cf36a36d4e44ac609a54e35cc993c2eb6c79356735cffa180804ee2",
+  "tests/native-02/save.rs": "bdbd61537f7e2af8a8988684d8786890aa62aebce42e23b6fa8eed8ef822f802",
+  "tests/fixtures/session/v1-order.json": "dc7ce741666a7f1db00f771b51df16d8e061cce9e1632f0600035fd2dcc02436",
+  "src-tauri/Cargo.lock": "a6f04edb427541d639f6af26c547423cc94f0d2189c7823d33c330b0a7c10a42"
+}

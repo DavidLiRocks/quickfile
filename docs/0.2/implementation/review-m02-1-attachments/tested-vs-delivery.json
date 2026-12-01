@@ -1,0 +1,46 @@
+{
+  "at": "2026-12-01T04:00:13.641746+00:00",
+  "changes": {
+    "native-fingerprints.json": {
+      "src-tauri/src/broker.rs": {
+        "tested": "97680a04de35e78f5166eb336901bf9187b6548d7f6a8487bcc19516d1216878",
+        "current": "40102c62d617cfa568a0d12b3b6937f675fce887674171d40e7ba8f3a64e6f24"
+      },
+      "src-tauri/src/registry.rs": {
+        "tested": "5c16482657a6afef59adf59d3a5a1fc525860976828a0e8aaa1aa95e38f7bb55",
+        "current": "a81bb4478344a76eea3edd81f665245c1ed4cd3da2efdb762739814cb1442dec"
+      },
+      "src-tauri/src/text_read.rs": {
+        "tested": "d30342fd8c0703259f8c83501f83e39132f51c697e0d4e896ea1bd513da8933b",
+        "current": "d21407449e531435438f1e44891b419168801186b490aef15a4db9853b25ec3b"
+      },
+      "src-tauri/src/save.rs": {
+        "tested": "ada7427043d6889644cf3432517292f3dd7b687bcd93a3bbd63cd00fed14c3e5",
+        "current": "89f6b4c96af7478b82c5f93cd2175ffd4a330bc59bbfe782de007e2e41e7e1b8"
+      }
+    },
+    "browser-probe.json": {},
+    "unit-fingerprints.json": {
+      "src/editor/commands.ts": {
+        "tested": "c9d358384e46a7067b127b65c6024ccf2b4df94e69cd441d1bcee0252f3801ca",
+        "current": "0b59acb222f5f924cd8a6ef0797e79e796857fbefa09932050088a780f721570"
+      },
+      "src/renderers/contracts.ts": {
+        "tested": "908f70e01d7814e3fbe120cb7d7585e447e315ceb584ea516dfa56e8c17f9a2a",
+        "current": "4760d3d1b356caf15fe3d8561783728300e4a1b09537eb3c2175e4d7784dc965"
+      },
+      "src/renderers/html/services.ts": {
+        "tested": "1193567dfe672bd89a44b8b8e63ffe18cf2e49e0fe2b853d4afb9b56ab456287",
+        "current": "15ec635c85ecea1df3b16ca05cd917f4f6d5b52eb87ee718ab163a2e27b1d8fb"
+      },
+      "src/renderers/markdown/services.ts": {
+        "tested": "4f2100120fb8bc88ddda2fe09214200d26f8aac30605280700db1fa768c2fc20",
+        "current": "8ed7eca61b50549b78ac1cabcfb92eddeefa832dda8affb847fb667c90546c19"
+      },
+      "src/resources/markdown-service.ts": {
+        "tested": "74b0537198a0feb510e70d7274eb0552d55c2b807254bb8078f1361376661873",
+        "current": "233c311d94b1e02b3f6df0b1026c62fa2341ffc19e585637a9328e8555ce6257"
+      }
+    }
+  }
+}

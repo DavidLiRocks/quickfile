@@ -1,0 +1,827 @@
+{
+  "command": "npx playwright test --config tests/integration-shell/playwright.config.ts",
+  "stats": {
+    "startTime": "2026-12-01T04:10:57.673Z",
+    "duration": 41287.212999999996,
+    "expected": 74,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "tests": [
+    {
+      "title": "arrows synchronously cross groups, clamp, and retain sidebar focus while read and save are blocked",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 311
+        }
+      ]
+    },
+    {
+      "title": "arrows synchronously cross groups, clamp, and retain sidebar focus while read and save are blocked",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 470
+        }
+      ]
+    },
+    {
+      "title": "modified arrows and reader/outline keys do not select a sidebar document",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 215
+        }
+      ]
+    },
+    {
+      "title": "modified arrows and reader/outline keys do not select a sidebar document",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 297
+        }
+      ]
+    },
+    {
+      "title": "single rows, action width, end ellipsis and shared type icons",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 407
+        }
+      ]
+    },
+    {
+      "title": "single rows, action width, end ellipsis and shared type icons",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 602
+        }
+      ]
+    },
+    {
+      "title": "filename waits 300ms then travels at 30px per second and resets on exit",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1088
+        }
+      ]
+    },
+    {
+      "title": "filename waits 300ms then travels at 30px per second and resets on exit",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1339
+        }
+      ]
+    },
+    {
+      "title": "pointer reorder uses ID anchors and a six pixel threshold; empty group is a drop target",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 414
+        }
+      ]
+    },
+    {
+      "title": "pointer reorder uses ID anchors and a six pixel threshold; empty group is a drop target",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 344
+        }
+      ]
+    },
+    {
+      "title": "drag cancellation, invalid drop, and same-group insertion preserve active and reader focus",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 425
+        }
+      ]
+    },
+    {
+      "title": "drag cancellation, invalid drop, and same-group insertion preserve active and reader focus",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 393
+        }
+      ]
+    },
+    {
+      "title": "menu sorting disables group edges and follows document focus",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 254
+        }
+      ]
+    },
+    {
+      "title": "menu sorting disables group edges and follows document focus",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 367
+        }
+      ]
+    },
+    {
+      "title": "side splitters use 8px steps, cancellation, default reset, and independent toggle hit regions",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 601
+        }
+      ]
+    },
+    {
+      "title": "side splitters use 8px steps, cancellation, default reset, and independent toggle hit regions",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 616
+        }
+      ]
+    },
+    {
+      "title": "narrow windows overlay outline before hiding sidebar and restore preferred widths",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 522
+        }
+      ]
+    },
+    {
+      "title": "narrow windows overlay outline before hiding sidebar and restore preferred widths",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 479
+        }
+      ]
+    },
+    {
+      "title": "Markdown separator occupies 1px with 6px hitbox and supports 2%, cancel, reset, and saved preferences",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 534
+        }
+      ]
+    },
+    {
+      "title": "Markdown separator occupies 1px with 6px hitbox and supports 2%, cancel, reset, and saved preferences",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 499
+        }
+      ]
+    },
+    {
+      "title": "edge drag scrolls the list; pointer cancellation restores order and leaves no capture layers",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 679
+        }
+      ]
+    },
+    {
+      "title": "edge drag scrolls the list; pointer cancellation restores order and leaves no capture layers",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 879
+        }
+      ]
+    },
+    {
+      "title": "HTML iframe does not interrupt outer width drag; widths, order, and split preference survive restart",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 576
+        }
+      ]
+    },
+    {
+      "title": "HTML iframe does not interrupt outer width drag; widths, order, and split preference survive restart",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 644
+        }
+      ]
+    },
+    {
+      "title": "unregistered text and code kinds stay unavailable without a fake reading surface",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 210
+        }
+      ]
+    },
+    {
+      "title": "unregistered text and code kinds stay unavailable without a fake reading surface",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 436
+        }
+      ]
+    },
+    {
+      "title": "a late reselect result adopts registration without reversing newer arrow selection",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 729
+        }
+      ]
+    },
+    {
+      "title": "a late reselect result adopts registration without reversing newer arrow selection",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 583
+        }
+      ]
+    },
+    {
+      "title": "constrained split keeps the preferred ratio on cancel and keyboard adjusts the visible ratio",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 567
+        }
+      ]
+    },
+    {
+      "title": "constrained split keeps the preferred ratio on cancel and keyboard adjusts the visible ratio",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 469
+        }
+      ]
+    },
+    {
+      "title": "RV02-M1-001: an accepted batch waiting behind close/flush retains a newer arrow selection and focus",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 320
+        }
+      ]
+    },
+    {
+      "title": "RV02-M1-001: an accepted batch waiting behind close/flush retains a newer arrow selection and focus",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 376
+        }
+      ]
+    },
+    {
+      "title": "RV02-M1-001: an in-flight picker adopts its successes without reversing newer selection or restoring old focus",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 289
+        }
+      ]
+    },
+    {
+      "title": "RV02-M1-001: an in-flight picker adopts its successes without reversing newer selection or restoring old focus",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 339
+        }
+      ]
+    },
+    {
+      "title": "RV02-M1-001: native drop keeps receipt intent through its claim (queued=false)",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 308
+        }
+      ]
+    },
+    {
+      "title": "RV02-M1-001: native drop keeps receipt intent through its claim (queued=false)",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 370
+        }
+      ]
+    },
+    {
+      "title": "RV02-M1-001: native drop keeps receipt intent through its claim (queued=true)",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 292
+        }
+      ]
+    },
+    {
+      "title": "RV02-M1-001: native drop keeps receipt intent through its claim (queued=true)",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 340
+        }
+      ]
+    },
+    {
+      "title": "the current native drop activates its final success and focuses that row",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 187
+        }
+      ]
+    },
+    {
+      "title": "the current native drop activates its final success and focuses that row",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 276
+        }
+      ]
+    },
+    {
+      "title": "the current picker activates its success and canceled pickers restore only the current opener",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 377
+        }
+      ]
+    },
+    {
+      "title": "the current picker activates its success and canceled pickers restore only the current opener",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 390
+        }
+      ]
+    },
+    {
+      "title": "RV02-M1-002: sidebar Escape clears preview before immediate toggle, keyboard and navigation",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 313
+        }
+      ]
+    },
+    {
+      "title": "RV02-M1-002: sidebar Escape clears preview before immediate toggle, keyboard and navigation",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 498
+        }
+      ]
+    },
+    {
+      "title": "RV02-M1-002: sidebar pointercancel clears preview before immediate toggle, keyboard and navigation",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 310
+        }
+      ]
+    },
+    {
+      "title": "RV02-M1-002: sidebar pointercancel clears preview before immediate toggle, keyboard and navigation",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 506
+        }
+      ]
+    },
+    {
+      "title": "RV02-M1-002: outline Escape clears preview before immediate toggle, keyboard and navigation",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 310
+        }
+      ]
+    },
+    {
+      "title": "RV02-M1-002: outline Escape clears preview before immediate toggle, keyboard and navigation",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 499
+        }
+      ]
+    },
+    {
+      "title": "RV02-M1-002: outline pointercancel clears preview before immediate toggle, keyboard and navigation",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 309
+        }
+      ]
+    },
+    {
+      "title": "RV02-M1-002: outline pointercancel clears preview before immediate toggle, keyboard and navigation",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 504
+        }
+      ]
+    },
+    {
+      "title": "canceling a clipped outline keeps its preferred width and later toggles authoritative",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 496
+        }
+      ]
+    },
+    {
+      "title": "canceling a clipped outline keeps its preferred width and later toggles authoritative",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 568
+        }
+      ]
+    },
+    {
+      "title": "thirty long document names keep shell fixed with independent scroll at 1512x855",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 842
+        }
+      ]
+    },
+    {
+      "title": "thirty long document names keep shell fixed with independent scroll at 1512x855",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 743
+        }
+      ]
+    },
+    {
+      "title": "thirty long document names keep shell fixed with independent scroll at 800x560",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 813
+        }
+      ]
+    },
+    {
+      "title": "thirty long document names keep shell fixed with independent scroll at 800x560",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 758
+        }
+      ]
+    },
+    {
+      "title": "three product adapters retain independent positions, pin and restart",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1832
+        }
+      ]
+    },
+    {
+      "title": "three product adapters retain independent positions, pin and restart",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1406
+        }
+      ]
+    },
+    {
+      "title": "outline tree supports parent/child keys, collapse ancestor highlighting and document switches",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 551
+        }
+      ]
+    },
+    {
+      "title": "outline tree supports parent/child keys, collapse ancestor highlighting and document switches",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 739
+        }
+      ]
+    },
+    {
+      "title": "context menu, shortcut echo and modal close preserve document and focus",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1060
+        }
+      ]
+    },
+    {
+      "title": "context menu, shortcut echo and modal close preserve document and focus",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 932
+        }
+      ]
+    },
+    {
+      "title": "minimum layout overlay closes on outside/Escape and dark theme remains readable",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 565
+        }
+      ]
+    },
+    {
+      "title": "minimum layout overlay closes on outside/Escape and dark theme remains readable",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 703
+        }
+      ]
+    },
+    {
+      "title": "resource details and trusted links, reload failures retain readable body and outline",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 626
+        }
+      ]
+    },
+    {
+      "title": "resource details and trusted links, reload failures retain readable body and outline",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 784
+        }
+      ]
+    },
+    {
+      "title": "native and keyboard open share the command router",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 86
+        }
+      ]
+    },
+    {
+      "title": "native and keyboard open share the command router",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 195
+        }
+      ]
+    },
+    {
+      "title": "HTML READY under the production parent CSP",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 313
+        }
+      ]
+    },
+    {
+      "title": "HTML READY under the production parent CSP",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 452
+        }
+      ]
+    },
+    {
+      "title": "reselect merges into an existing identity and retains target group and position",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 756
+        }
+      ]
+    },
+    {
+      "title": "reselect merges into an existing identity and retains target group and position",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 843
+        }
+      ]
+    },
+    {
+      "title": "exit save failure can be cancelled and retried while retaining the latest session",
+      "project": "chromium",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 247
+        }
+      ]
+    },
+    {
+      "title": "exit save failure can be cancelled and retried while retaining the latest session",
+      "project": "webkit",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 536
+        }
+      ]
+    }
+  ]
+}

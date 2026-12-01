@@ -4,7 +4,7 @@ import {RendererRegistry} from '../../src/app/renderer-registry';
 import {nativeDocumentSource} from '../../src/app/native-document-source';
 import {registerProductRenderers} from '../../src/app/product-renderers';
 import type {NativeClient,ReadLease} from '../../src/native/client';
-import {defaultLayout,type RegisteredDocument} from '../../src/domain/document';
+import {defaultLayout,type RegisteredDocument,type RegistrationBatch} from '../../src/domain/document';
 import {readerError,ReaderFailure} from '../../src/domain/errors';
 import type {SessionSnapshot} from '../../src/session/schema';
 import {pdfSample} from '../pdf/samples';
@@ -20,7 +20,7 @@ const bodies=new Map<string,Uint8Array>([
  ['other',new TextEncoder().encode('# Other\n\n'+text)],
  ['html',new TextEncoder().encode('<!doctype html><html><body><h1>HTML Root</h1><a href="next.md">Next document</a>'+Array.from({length:50},(_,i)=>`<h2 id="h${i}">HTML Section ${i}</h2><p style="height:100px">Paragraph ${i}</p>`).join('')+'</body></html>')],
  ['pdf',new Uint8Array(pdfSample({pages:8,outline:true}))]]);
-const sidebarDocs=Array.from({length:20},(_,i):RegisteredDocument=>{
+const sidebarDocs=Array.from({length:30},(_,i):RegisteredDocument=>{
  const template=docs[i===18?2:i===17?1:3],id=`sidebar-${i}`;
  const displayName=`同名长文件名_年度归档与项目说明_${'long_filename_'.repeat(5)}.${template.kind==='markdown'?'md':template.kind}`;
  bodies.set(id,bodies.get(template.id)!);
@@ -28,32 +28,46 @@ const sidebarDocs=Array.from({length:20},(_,i):RegisteredDocument=>{
 });
 docs.push(...sidebarDocs);
 const leases=new Map<string,ReadLease>();const ended:string[]=[];const failed=new Set<string>();
-let saved:SessionSnapshot={schemaVersion:1,revision:0,documents:[],activeDocumentId:null,layout:defaultLayout()};
+let saved:SessionSnapshot={schemaVersion:2,revision:0,order:{pinnedIds:[],readingIds:[]},documents:[],activeDocumentId:null,layout:defaultLayout()};
 let app!:AppController,commandHandler:(intent:CommandIntent)=>void=()=>{};let pickerCalls=0,gestures=0,saveFailure=false;const linkTargets=new Map<string,string>();const finished:Array<{id:string;exit:boolean}>=[];
+let pickerGate: Promise<void> | undefined, dropGate: Promise<void> | undefined;
+let releasePicker: (()=>void) | undefined, releaseDrop: (()=>void) | undefined;
+let pickerResult: RegistrationBatch = { successes: [], failures: [] }, dropHandler: (token: string)=>void = ()=>{}, dropClaims = 0;
+const dropBatches = new Map<string, RegistrationBatch>();
+const registrationBatch = (ids: string[]): RegistrationBatch => ({ successes: ids.map((id,inputIndex)=>({inputIndex,document:docs.find(doc=>doc.id===id)!})), failures:[] });
+let readGate: Promise<void> | undefined, saveGate: Promise<void> | undefined, reselectGate: Promise<void> | undefined;
+let releaseReads: (()=>void) | undefined, releaseSaves: (()=>void) | undefined, releaseReselect: (()=>void) | undefined;
 const client={
- async beginRead(documentId:string,generation:number){if(failed.has(documentId))throw new ReaderFailure(readerError('FILE_NOT_FOUND','test'));
- const doc=docs.find(d=>d.id===documentId)!;const lease={documentId,generation,kind:doc.kind,readToken:crypto.randomUUID(),sizeBytes:bodies.get(documentId)!.byteLength,modifiedMs:0,resourceRootLabel:'fixtures'};leases.set(lease.readToken,lease);return lease;},
+ async beginRead(documentId:string,generation:number){await readGate;if(failed.has(documentId))throw new ReaderFailure(readerError('FILE_NOT_FOUND','test'));
+ const doc=docs.find(d=>d.id===documentId)!;const lease={documentId,generation,kind:doc.kind as ReadLease['kind'],readToken:crypto.randomUUID(),sizeBytes:bodies.get(documentId)!.byteLength,modifiedMs:0,resourceRootLabel:'fixtures'};leases.set(lease.readToken,lease);return lease;},
  async readRange(token:string,offset:number,length:number){const lease=leases.get(token)!;return bodies.get(lease.documentId)!.slice(offset,offset+length).buffer;},
  async endRead(token:string){leases.delete(token);ended.push(token);},
- async pickDocuments(){pickerCalls++;return {successes:[],failures:[]};},
- async claimDrop(){return {successes:[],failures:[]};},async reselectDocument(){return docs[3];},async releaseDocument(){},
+ async pickDocuments(){pickerCalls++;await pickerGate;const result=pickerResult;pickerResult={successes:[],failures:[]};return result;},
+ async claimDrop(token:string){dropClaims++;await dropGate;const result=dropBatches.get(token)!;dropBatches.delete(token);return result;},async reselectDocument(){await reselectGate;return docs[3];},async releaseDocument(){},
  async restoreSession(){return {snapshot:saved,references:saved.documents.map(d=>({...docs.find(doc=>doc.id===d.id)!,fileRef:d.fileRef}))};},
- async saveSession(snapshot:SessionSnapshot){if(saveFailure)throw new Error('disk');saved=structuredClone(snapshot);return {committedRevision:snapshot.revision};},
+ async saveSession(snapshot:SessionSnapshot){await saveGate;if(saveFailure)throw new Error('disk');saved=structuredClone(snapshot);return {committedRevision:snapshot.revision};},
  async resolveResource(){throw new ReaderFailure(readerError('RESOURCE_MISSING','resource'));}, async readResource(){return new ArrayBuffer(0);},
  async finishClose(id:string,exit:boolean){finished.push({id,exit});},async setWindowSize(){},async registerLink(_readToken:string,reference:string){const linkId=crypto.randomUUID();linkTargets.set(linkId,reference);return {linkId,kind:'local' as const};},
  async issueLinkGesture(){gestures++;return 'gesture';},async resolveDocumentLink(_readToken:string,linkId:string){if(linkTargets.get(linkId)?.startsWith('../'))throw new ReaderFailure(readerError('LINK_REJECTED','local-link'));return docs[1];},async openExternalLink(){},
- async onDrop(){return ()=>{};},async onClose(){return ()=>{};},async onCommand(handler:typeof commandHandler){commandHandler=handler;return ()=>{};},
+ async onDrop(handler:typeof dropHandler){dropHandler=handler;return ()=>{if(dropHandler===handler)dropHandler=()=>{};};},async onClose(){return ()=>{};},async onCommand(handler:typeof commandHandler){commandHandler=handler;return ()=>{};},
 } as unknown as NativeClient;
 const source=nativeDocumentSource(client,error=>app.shell.showError(error));
 function create(){const registry=new RendererRegistry();app=new AppController(document.querySelector('#app')!,client,registry,source);registerProductRenderers(registry,client,source,app.commands,context=>app.isInteractive(context.documentId,context.generation));return app;}
 create();
 await app.initialize();
 const testing={
+ picker:(ids:string[])=>{pickerResult=registrationBatch(ids);},
+ holdPicker:(hold:boolean)=>{if(hold)pickerGate=new Promise(resolve=>{releasePicker=resolve;});else{releasePicker?.();pickerGate=undefined;}},
+ holdDrops:(hold:boolean)=>{if(hold)dropGate=new Promise(resolve=>{releaseDrop=resolve;});else{releaseDrop?.();dropGate=undefined;}},
+ drop:(ids:string[])=>{const token=crypto.randomUUID();dropBatches.set(token,registrationBatch(ids));dropHandler(token);},
+ holdReselect:(hold:boolean)=>{if(hold)reselectGate=new Promise(resolve=>{releaseReselect=resolve;});else{releaseReselect?.();reselectGate=undefined;}},
+ holdReads:(hold:boolean)=>{if(hold)readGate=new Promise(resolve=>{releaseReads=resolve;});else{releaseReads?.();readGate=undefined;}},
+ holdSaves:(hold:boolean)=>{if(hold)saveGate=new Promise(resolve=>{releaseSaves=resolve;});else{releaseSaves?.();saveGate=undefined;}},
  app:()=>app,open:(ids:string[])=>app.acceptBatch({successes:ids.map((id,inputIndex)=>({inputIndex,document:docs.find(d=>d.id===id)!})),failures:[]}),
  openMany:()=>app.acceptBatch({successes:sidebarDocs.map((document,inputIndex)=>({inputIndex,document})),failures:[]}),
  finished:()=>finished,snapshot:()=>app.getSnapshot(),saved:()=>saved,leases:()=>leases.size,ended:()=>ended.length,
  fail:(id:string,on:boolean)=>on?failed.add(id):failed.delete(id),saveFailure:(on:boolean)=>{saveFailure=on;},
- command:(command:CommandIntent['command'],operationId:string=crypto.randomUUID())=>commandHandler({command,operationId}),counts:()=>({pickerCalls,gestures}),
+ command:(command:CommandIntent['command'],operationId:string=crypto.randomUUID())=>commandHandler({command,operationId}),counts:()=>({pickerCalls,gestures,dropClaims}),
  async restart(){await app.flush();await app.dispose();create();await app.initialize();},
  update:(id:string,text:string)=>bodies.set(id,new TextEncoder().encode(text)),
 };

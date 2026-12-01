@@ -1,0 +1,649 @@
+src-tauri/src/broker.rs 97680a04de35e78f5166eb336901bf9187b6548d7f6a8487bcc19516d1216878
+src-tauri/src/registry.rs 5c16482657a6afef59adf59d3a5a1fc525860976828a0e8aaa1aa95e38f7bb55
+src-tauri/src/resources.rs d948405f94f1398688c8f15989cb61caf6d10e354c03e66e52ec266f0f639390
+src-tauri/src/links.rs 2cf5c6c01e3c792b67dfff5936df3959bcfbdb26404e93900d1938f656b98577
+src-tauri/src/text_read.rs d30342fd8c0703259f8c83501f83e39132f51c697e0d4e896ea1bd513da8933b
+src-tauri/src/save.rs ada7427043d6889644cf3432517292f3dd7b687bcd93a3bbd63cd00fed14c3e5
+src-tauri/src/error.rs ab4b3ae4f590fb4d45015f510456976073a6712dd91e22235ed3f4e0bed584aa
+src-tauri/src/session.rs 1cb8b714fbe1be47f6796290a2a2bbc0008cdb49c0fdfb92139ccdbb3e27ff31
+src/domain/file-types.json ef13be380cf36a36d4e44ac609a54e35cc993c2eb6c79356735cffa180804ee2
+tests/native-02/save.rs bdbd61537f7e2af8a8988684d8786890aa62aebce42e23b6fa8eed8ef822f802
+tests/fixtures/session/v1-order.json dc7ce741666a7f1db00f771b51df16d8e061cce9e1632f0600035fd2dcc02436
+src-tauri/Cargo.lock a6f04edb427541d639f6af26c547423cc94f0d2189c7823d33c330b0a7c10a42
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling stable_deref_trait v1.2.1
+   Compiling libc v0.2.191
+   Compiling version_check v0.9.5
+   Compiling writeable v0.6.4
+   Compiling litemap v0.8.3
+   Compiling utf_types v1.0.0
+   Compiling io-lifetimes v3.0.1
+   Compiling io-lifetimes v2.0.4
+   Compiling rustix v1.1.6
+   Compiling icu_properties_data v2.4.0
+   Compiling icu_normalizer_data v2.4.0
+   Compiling utf8_iter v1.1.0
+   Compiling bitflags v2.13.2
+   Compiling typenum v1.20.1
+   Compiling generic-array v0.14.7
+   Compiling io-extras v0.19.0
+   Compiling cap-primitives v4.0.3
+   Compiling smallvec v1.16.6
+   Compiling serde_core v1.0.229
+   Compiling cap-std v4.0.3
+   Compiling maybe-owned v0.3.4
+   Compiling ipnet v2.12.3
+   Compiling ambient-authority v0.0.2
+   Compiling cfg-if v1.0.5
+   Compiling zmij v1.0.23
+   Compiling getrandom v0.4.3
+   Compiling serde v1.0.229
+   Compiling percent-encoding v2.3.2
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling cap-fs-ext v4.0.3
+   Compiling serde_json v1.0.154
+   Compiling syn v3.0.10
+   Compiling digest v0.10.7
+   Compiling form_urlencoded v1.2.3
+   Compiling memchr v2.8.3
+   Compiling itoa v1.0.19
+   Compiling errno v0.3.15
+   Compiling cpufeatures v0.2.17
+   Compiling sha2 v0.10.9
+   Compiling uuid v1.29.3
+   Compiling synstructure v0.14.0
+   Compiling zerovec-derive v0.11.7
+   Compiling displaydoc v0.2.7
+   Compiling serde_derive v1.0.229
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling zerofrom v0.1.8
+   Compiling fs-set-times v0.20.3
+   Compiling yoke v0.8.4
+   Compiling zerovec v0.11.9
+   Compiling zerotrie v0.2.5
+   Compiling tinystr v0.8.5
+   Compiling potential_utf v0.1.6
+   Compiling icu_collections v2.4.0
+   Compiling icu_locale_core v2.4.0
+   Compiling icu_provider v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling icu_normalizer v2.4.0
+   Compiling idna_adapter v1.2.2
+   Compiling idna v1.1.0
+   Compiling url v2.5.9
+   Compiling fast-file-review-m1-native v0.0.0 (/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/ff-review-m1-native-wccis3n_)
+warning: unused import: `links::LinkDescriptor`
+  --> src-tauri/src/broker.rs:22:9
+   |
+22 | pub use links::LinkDescriptor;
+   |         ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `resources::ResourceDescriptor`
+  --> src-tauri/src/broker.rs:26:9
+   |
+26 | pub use resources::ResourceDescriptor;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `RegistrationFailure` and `RegistrationSuccess`
+  --> src-tauri/src/broker.rs:25:20
+   |
+25 | pub use registry::{RegistrationFailure, RegistrationSuccess};
+   |                    ^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `MAX_RANGE` is never used
+  --> src-tauri/src/broker.rs:34:11
+   |
+34 | pub const MAX_RANGE: u64 = 1024 * 1024;
+   |           ^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: struct `Broker` is never constructed
+  --> src-tauri/src/broker.rs:35:12
+   |
+35 | pub struct Broker {
+   |            ^^^^^^
+
+warning: struct `Inner` is never constructed
+  --> src-tauri/src/broker.rs:42:8
+   |
+42 | struct Inner {
+   |        ^^^^^
+
+warning: struct `RegisteredDocument` is never constructed
+  --> src-tauri/src/broker.rs:51:8
+   |
+51 | struct RegisteredDocument {
+   |        ^^^^^^^^^^^^^^^^^^
+
+warning: struct `Lease` is never constructed
+  --> src-tauri/src/broker.rs:59:8
+   |
+59 | struct Lease {
+   |        ^^^^^
+
+warning: struct `ResourceScope` is never constructed
+  --> src-tauri/src/broker.rs:66:8
+   |
+66 | struct ResourceScope {
+   |        ^^^^^^^^^^^^^
+
+warning: struct `ReadLeaseDto` is never constructed
+  --> src-tauri/src/broker.rs:77:12
+   |
+77 | pub struct ReadLeaseDto {
+   |            ^^^^^^^^^^^^
+
+warning: function `open_registered` is never used
+  --> src-tauri/src/broker.rs:87:4
+   |
+87 | fn open_registered(document: &RegisteredDocument) -> Result<File, String> {
+   |    ^^^^^^^^^^^^^^^
+
+warning: method `scope_mut` is never used
+   --> src-tauri/src/broker.rs:117:8
+    |
+116 | impl Inner {
+    | ---------- method in this implementation
+117 |     fn scope_mut(&mut self, token: &str) -> Result<&mut ResourceScope, String> {
+    |        ^^^^^^^^^
+
+warning: methods `begin`, `read`, and `end` are never used
+   --> src-tauri/src/broker.rs:132:12
+    |
+127 | impl Broker {
+    | ----------- methods in this implementation
+...
+132 |     pub fn begin(&self, id: &str, generation: u64) -> Result<ReadLeaseDto, String> {
+    |            ^^^^^
+...
+187 |     pub fn read(&self, token: &str, offset: u64, length: u64) -> Result<Vec<u8>, String> {
+    |            ^^^^
+...
+224 |     pub fn end(&self, token: &str) {
+    |            ^^^
+
+warning: enum `LinkTarget` is never used
+ --> src-tauri/src/links.rs:6:17
+  |
+6 | pub(super) enum LinkTarget {
+  |                 ^^^^^^^^^^
+
+warning: struct `LinkDescriptor` is never constructed
+  --> src-tauri/src/links.rs:12:12
+   |
+12 | pub struct LinkDescriptor {
+   |            ^^^^^^^^^^^^^^
+
+warning: methods `register_link`, `link_gesture`, `consume_link`, `external_link`, and `resolve_document_link` are never used
+  --> src-tauri/src/links.rs:18:12
+   |
+17 | impl Broker {
+   | ----------- methods in this implementation
+18 |     pub fn register_link(
+   |            ^^^^^^^^^^^^^
+...
+45 |     pub fn link_gesture(&self, read_token: &str, link_id: &str) -> Result<String, String> {
+   |            ^^^^^^^^^^^^
+...
+61 |     fn consume_link(
+   |        ^^^^^^^^^^^^
+...
+80 |     pub fn external_link(
+   |            ^^^^^^^^^^^^^
+...
+92 |     pub fn resolve_document_link(
+   |            ^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `Fingerprint` is never constructed
+ --> src-tauri/src/registry.rs:9:12
+  |
+9 | pub struct Fingerprint {
+  |            ^^^^^^^^^^^
+
+warning: struct `RegisteredDto` is never constructed
+  --> src-tauri/src/registry.rs:16:12
+   |
+16 | pub struct RegisteredDto {
+   |            ^^^^^^^^^^^^^
+
+warning: struct `RegistrationSuccess` is never constructed
+  --> src-tauri/src/registry.rs:29:12
+   |
+29 | pub struct RegistrationSuccess {
+   |            ^^^^^^^^^^^^^^^^^^^
+
+warning: struct `RegistrationFailure` is never constructed
+  --> src-tauri/src/registry.rs:36:12
+   |
+36 | pub struct RegistrationFailure {
+   |            ^^^^^^^^^^^^^^^^^^^
+
+warning: struct `RegistrationBatch` is never constructed
+  --> src-tauri/src/registry.rs:44:12
+   |
+44 | pub struct RegistrationBatch {
+   |            ^^^^^^^^^^^^^^^^^
+
+warning: struct `FileType` is never constructed
+  --> src-tauri/src/registry.rs:56:8
+   |
+56 | struct FileType {
+   |        ^^^^^^^^
+
+warning: function `file_types` is never used
+  --> src-tauri/src/registry.rs:63:4
+   |
+63 | fn file_types() -> &'static [FileType] {
+   |    ^^^^^^^^^^
+
+warning: function `file_type` is never used
+  --> src-tauri/src/registry.rs:71:4
+   |
+71 | fn file_type(path: &Path) -> Result<&'static FileType, String> {
+   |    ^^^^^^^^^
+
+warning: function `kind` is never used
+  --> src-tauri/src/registry.rs:93:15
+   |
+93 | pub(super) fn kind(path: &Path) -> Result<&'static str, String> {
+   |               ^^^^
+
+warning: function `valid_language` is never used
+  --> src-tauri/src/registry.rs:97:15
+   |
+97 | pub(crate) fn valid_language(kind: &str, language: Option<&str>) -> bool {
+   |               ^^^^^^^^^^^^^^
+
+warning: multiple associated items are never used
+   --> src-tauri/src/registry.rs:104:12
+    |
+103 | impl Broker {
+    | ----------- associated items in this implementation
+104 |     pub fn picker_extensions() -> Vec<&'static str> {
+    |            ^^^^^^^^^^^^^^^^^
+...
+111 |     pub fn valid_document_language(kind: &str, language: Option<&str>) -> bool {
+    |            ^^^^^^^^^^^^^^^^^^^^^^^
+...
+115 |     pub fn path_matches_type(path: &Path, kind: &str, language: Option<&str>) -> bool {
+    |            ^^^^^^^^^^^^^^^^^
+...
+120 |     pub fn with_salt(salt: Vec<u8>) -> Self {
+    |            ^^^^^^^^^
+...
+129 |     pub fn identity(&self, path: &Path) -> String {
+    |            ^^^^^^^^
+...
+141 |     pub fn register_document(&self, path: &Path) -> Result<RegisteredDto, String> {
+    |            ^^^^^^^^^^^^^^^^^
+...
+161 |     pub(super) fn finish_registration(
+    |                   ^^^^^^^^^^^^^^^^^^^
+...
+200 |     pub fn register_batch(&self, paths: &[PathBuf]) -> RegistrationBatch {
+    |            ^^^^^^^^^^^^^^
+...
+222 |     pub fn reserve_missing(&self, id: &str, path: &Path, kind: &str) -> Result<(), String> {
+    |            ^^^^^^^^^^^^^^^
+...
+234 |     pub fn restore_binding(
+    |            ^^^^^^^^^^^^^^^
+...
+258 |     pub fn binding_path(
+    |            ^^^^^^^^^^^^
+...
+279 |     pub fn contains(&self, id: &str) -> bool {
+    |            ^^^^^^^^
+...
+297 |     pub fn release_owned(&self, id: &str, registration_id: Option<&str>) {
+    |            ^^^^^^^^^^^^^
+...
+323 |     pub fn queue_drop(&self, batch: RegistrationBatch) -> Result<String, String> {
+    |            ^^^^^^^^^^
+...
+335 |     pub fn claim_drop(&self, token: &str) -> Result<RegistrationBatch, String> {
+    |            ^^^^^^^^^^
+
+warning: constant `MAX_RESOURCE` is never used
+ --> src-tauri/src/resources.rs:6:7
+  |
+6 | const MAX_RESOURCE: u64 = 20 * 1024 * 1024;
+  |       ^^^^^^^^^^^^
+
+warning: constant `MAX_TOTAL` is never used
+ --> src-tauri/src/resources.rs:7:7
+  |
+7 | const MAX_TOTAL: u64 = 100 * 1024 * 1024;
+  |       ^^^^^^^^^
+
+warning: struct `Resource` is never constructed
+ --> src-tauri/src/resources.rs:9:19
+  |
+9 | pub(super) struct Resource {
+  |                   ^^^^^^^^
+
+warning: struct `ResourceDescriptor` is never constructed
+  --> src-tauri/src/resources.rs:19:12
+   |
+19 | pub struct ResourceDescriptor {
+   |            ^^^^^^^^^^^^^^^^^^
+
+warning: function `relative_path` is never used
+  --> src-tauri/src/resources.rs:27:15
+   |
+27 | pub(super) fn relative_path(url: &str) -> Result<PathBuf, String> {
+   |               ^^^^^^^^^^^^^
+
+warning: function `passive_path` is never used
+  --> src-tauri/src/resources.rs:50:15
+   |
+50 | pub(super) fn passive_path(root: &Dir, relative: &Path) -> Result<PathBuf, String> {
+   |               ^^^^^^^^^^^^
+
+warning: function `mime` is never used
+  --> src-tauri/src/resources.rs:93:4
+   |
+93 | fn mime(path: &Path, file: &mut File) -> Result<(&'static str, &'static str), String> {
+   |    ^^^^
+
+warning: methods `resolve_resource` and `read_resource` are never used
+   --> src-tauri/src/resources.rs:155:12
+    |
+154 | impl Broker {
+    | ----------- methods in this implementation
+155 |     pub fn resolve_resource(
+    |            ^^^^^^^^^^^^^^^^
+...
+237 |     pub fn read_resource(&self, token: &str, offset: u64, length: u64) -> Result<Vec<u8>, String> {
+    |            ^^^^^^^^^^^^^
+
+warning: struct `ReaderError` is never constructed
+ --> src-tauri/src/error.rs:5:12
+  |
+5 | pub struct ReaderError {
+  |            ^^^^^^^^^^^
+
+warning: associated function `new` is never used
+  --> src-tauri/src/error.rs:14:12
+   |
+13 | impl ReaderError {
+   | ---------------- associated function in this implementation
+14 |     pub fn new(code: &str, scope: &str, operation: &str) -> Self {
+   |            ^^^
+
+warning: function `io_code` is never used
+  --> src-tauri/src/error.rs:28:8
+   |
+28 | pub fn io_code(error: &std::io::Error, missing: &'static str) -> String {
+   |        ^^^^^^^
+
+warning: constant `MAX_SESSION_BYTES` is never used
+  --> src-tauri/src/session.rs:14:7
+   |
+14 | const MAX_SESSION_BYTES: u64 = 16 * 1024 * 1024;
+   |       ^^^^^^^^^^^^^^^^^
+
+warning: constant `MAX_SAFE` is never used
+  --> src-tauri/src/session.rs:15:7
+   |
+15 | const MAX_SAFE: u64 = 9_007_199_254_740_991;
+   |       ^^^^^^^^
+
+warning: struct `Anchor` is never constructed
+  --> src-tauri/src/session.rs:19:12
+   |
+19 | pub struct Anchor {
+   |            ^^^^^^
+
+warning: enum `Zoom` is never used
+  --> src-tauri/src/session.rs:28:10
+   |
+28 | pub enum Zoom {
+   |          ^^^^
+
+warning: enum `ViewState` is never used
+  --> src-tauri/src/session.rs:40:10
+   |
+40 | pub enum ViewState {
+   |          ^^^^^^^^^
+
+warning: struct `Layout` is never constructed
+  --> src-tauri/src/session.rs:96:12
+   |
+96 | pub struct Layout {
+   |            ^^^^^^
+
+warning: struct `Fingerprint` is never constructed
+   --> src-tauri/src/session.rs:107:12
+    |
+107 | pub struct Fingerprint {
+    |            ^^^^^^^^^^^
+
+warning: struct `SessionDocument` is never constructed
+   --> src-tauri/src/session.rs:114:12
+    |
+114 | pub struct SessionDocument {
+    |            ^^^^^^^^^^^^^^^
+
+warning: struct `SessionSnapshot` is never constructed
+   --> src-tauri/src/session.rs:142:12
+    |
+142 | pub struct SessionSnapshot {
+    |            ^^^^^^^^^^^^^^^
+
+warning: struct `DiskDocument` is never constructed
+   --> src-tauri/src/session.rs:154:8
+    |
+154 | struct DiskDocument {
+    |        ^^^^^^^^^^^^
+
+warning: struct `DiskSnapshot` is never constructed
+   --> src-tauri/src/session.rs:181:8
+    |
+181 | struct DiskSnapshot {
+    |        ^^^^^^^^^^^^
+
+warning: struct `ReadingOrder` is never constructed
+   --> src-tauri/src/session.rs:193:8
+    |
+193 | struct ReadingOrder {
+    |        ^^^^^^^^^^^^
+
+warning: function `required_option` is never used
+   --> src-tauri/src/session.rs:198:4
+    |
+198 | fn required_option<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    |    ^^^^^^^^^^^^^^^
+
+warning: function `present_fingerprint` is never used
+   --> src-tauri/src/session.rs:204:4
+    |
+204 | fn present_fingerprint<'de, D: serde::Deserializer<'de>>(
+    |    ^^^^^^^^^^^^^^^^^^^
+
+warning: struct `RestoredReference` is never constructed
+   --> src-tauri/src/session.rs:212:12
+    |
+212 | pub struct RestoredReference {
+    |            ^^^^^^^^^^^^^^^^^
+
+warning: struct `RestoreResult` is never constructed
+   --> src-tauri/src/session.rs:224:12
+    |
+224 | pub struct RestoreResult {
+    |            ^^^^^^^^^^^^^
+
+warning: struct `Inner` is never constructed
+   --> src-tauri/src/session.rs:231:8
+    |
+231 | struct Inner {
+    |        ^^^^^
+
+warning: struct `SessionStore` is never constructed
+   --> src-tauri/src/session.rs:237:12
+    |
+237 | pub struct SessionStore {
+    |            ^^^^^^^^^^^^
+
+warning: associated items `empty` and `validate` are never used
+   --> src-tauri/src/session.rs:243:12
+    |
+242 | impl SessionSnapshot {
+    | -------------------- associated items in this implementation
+243 |     pub fn empty() -> Self {
+    |            ^^^^^
+...
+263 |     fn validate(&mut self) -> Result<(), String> {
+    |        ^^^^^^^^
+
+warning: function `valid_id` is never used
+   --> src-tauri/src/session.rs:439:4
+    |
+439 | fn valid_id(value: &str) -> bool {
+    |    ^^^^^^^^
+
+warning: function `finite_nonnegative` is never used
+   --> src-tauri/src/session.rs:442:4
+    |
+442 | fn finite_nonnegative(value: f64) -> bool {
+    |    ^^^^^^^^^^^^^^^^^^
+
+warning: function `ratio` is never used
+   --> src-tauri/src/session.rs:445:4
+    |
+445 | fn ratio(value: &mut f64) -> Result<(), String> {
+    |    ^^^^^
+
+warning: function `validate_anchor` is never used
+   --> src-tauri/src/session.rs:452:4
+    |
+452 | fn validate_anchor(anchor: &mut Anchor) -> Result<(), String> {
+    |    ^^^^^^^^^^^^^^^
+
+warning: function `identity_salt` is never used
+   --> src-tauri/src/session.rs:460:8
+    |
+460 | pub fn identity_salt(root: &Path) -> Result<Vec<u8>, String> {
+    |        ^^^^^^^^^^^^^
+
+warning: associated items `new`, `target`, `restore`, `read_disk`, and `save` are never used
+   --> src-tauri/src/session.rs:491:12
+    |
+490 | impl SessionStore {
+    | ----------------- associated items in this implementation
+491 |     pub fn new(root: PathBuf) -> Self {
+    |            ^^^
+...
+502 |     fn target(&self) -> PathBuf {
+    |        ^^^^^^
+...
+506 |     pub fn restore(&self, broker: &Broker) -> Result<RestoreResult, String> {
+    |            ^^^^^^^
+...
+619 |     fn read_disk(&self, broker: &Broker) -> Result<Option<DiskSnapshot>, String> {
+    |        ^^^^^^^^^
+...
+717 |     pub fn save(&self, broker: &Broker, mut snapshot: SessionSnapshot) -> Result<u64, String> {
+    |            ^^^^
+
+warning: function `migration_time` is never used
+   --> src-tauri/src/session.rs:778:4
+    |
+778 | fn migration_time() -> f64 {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `backup_copy` is never used
+   --> src-tauri/src/session.rs:785:4
+    |
+785 | fn backup_copy(source: &Path, target: &Path) -> Result<(), String> {
+    |    ^^^^^^^^^^^
+
+warning: function `backup_bytes` is never used
+   --> src-tauri/src/session.rs:803:4
+    |
+803 | fn backup_bytes(target: &Path, bytes: &[u8]) -> Result<(), String> {
+    |    ^^^^^^^^^^^^
+
+warning: function `legacy_object` is never used
+   --> src-tauri/src/session.rs:820:4
+    |
+820 | fn legacy_object<'a>(
+    |    ^^^^^^^^^^^^^
+
+warning: function `migrate_v1` is never used
+   --> src-tauri/src/session.rs:831:4
+    |
+831 | fn migrate_v1(mut value: serde_json::Value, at: f64) -> Result<serde_json::Value, String> {
+    |    ^^^^^^^^^^
+
+warning: function `atomic_write` is never used
+    --> src-tauri/src/session.rs:1001:4
+     |
+1001 | fn atomic_write(target: &Path, content: &[u8]) -> Result<(), String> {
+     |    ^^^^^^^^^^^^
+
+warning: `fast-file-review-m1-native` (lib) generated 68 warnings (run `cargo fix --lib -p fast-file-review-m1-native` to apply 2 suggestions)
+warning: `fast-file-review-m1-native` (lib test) generated 3 warnings (2 duplicates) (run `cargo fix --lib -p fast-file-review-m1-native --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.07s
+     Running unittests src-tauri/src/lib.rs (/tmp/fast-file-review-m1-native-target/debug/build/fast-file-review-m1-native/7c95b5d0845ef3dc/out/fast_file_review_m1_native-7c95b5d0845ef3dc)
+
+running 41 tests
+test broker::registry::tests::shared_manifest_drives_all_types_languages_and_picker_extensions ... ok
+test broker::registry::tests::late_release_cannot_remove_a_newer_registration ... ok
+test broker::links::tests::registered_links_require_single_use_gesture_and_local_root ... ok
+test broker::registry::tests::missing_placeholder_release_never_removes_a_new_registration ... ok
+test broker::registry::tests::stable_identity_native_batch_symlink_and_drop_claim ... ok
+test broker::resources::tests::real_resources_enforce_root_base_mime_ranges_and_cancellation ... ok
+test broker::resources::tests::svg_sniff_allows_multibyte_sequence_across_prefix_boundary_but_rejects_invalid_utf8 ... ok
+test broker::save::tests::immutable_utf8_bytes_and_summary_are_one_version ... ok
+test broker::save::tests::committed_ack_loss_query_never_rewrites_and_old_reads_expire ... ok
+test broker::save::tests::committed_snapshot_replays_and_resources_outlive_source_reads ... ok
+test broker::save::tests::fifo_documents_and_resources_are_rejected_without_waiting_for_writers ... ok
+test broker::save::tests::idle_expiry_and_cancel_commit_race_have_one_determined_outcome ... ok
+test broker::save::tests::old_owner_and_arbitrary_baselines_are_rejected_without_refreshing_dirty_baseline ... ok
+test broker::save::tests::pdf_and_resource_tokens_cannot_authorize_saves ... ok
+test broker::save::tests::request_reuse_chunks_truncation_and_digest_are_checked ... ok
+test broker::save::tests::fifo_staging_never_blocks_commit_abort_or_cleanup_and_is_not_unlinked ... ok
+test broker::resources::tests::resource_budget_is_inclusive_and_counts_same_resource_once ... ok
+test broker::save::tests::text_content_scope_and_save_capabilities_are_distinct ... ok
+test broker::save::tests::unrelated_document_save_is_not_blocked_by_locked_transaction ... ok
+test broker::save::tests::same_size_and_mtime_rewrite_conflicts_and_overwrite_is_one_version ... ok
+test broker::tests::registration_checks_capacity_and_format ... ok
+test broker::tests::regular_file_replacement_can_be_reloaded ... ok
+test broker::save::tests::inode_final_symlink_parent_retarget_and_missing_are_safe ... ok
+test broker::tests::real_handle_range_and_lifetime ... ok
+test broker::tests::registered_name_rejects_non_regular_replacements ... ok
+test broker::save::tests::permission_metadata_and_faults_leave_original_complete ... ok
+test broker::save::tests::real_macos_mode_owner_xattrs_acl_are_preserved ... ok
+test session::tests::shared_legacy_fixture_preserves_old_visible_order_and_preferences ... ok
+test broker::save::tests::substituted_staging_file_symlink_and_deleted_name_fail_without_touching_source ... ok
+test broker::save::tests::rejects_binary_non_utf8_and_line_overflow ... ok
+test session::tests::low_revision_and_forged_reference_cannot_replace_committed_session ... ok
+test session::tests::corrupt_unknown_and_partial_sessions_are_backed_up_without_overwrite ... ok
+test session::tests::failed_atomic_replace_is_not_acknowledged_and_can_retry ... ok
+test session::tests::single_writer_concurrent_saves_never_regress_disk_revision ... ok
+test session::tests::future_v2_takes_precedence_over_legacy_and_locks_all_writes ... ok
+test session::tests::actual_v1_migration_is_atomic_idempotent_and_keeps_original_and_existing_backups ... ok
+test session::tests::v2_rejects_array_language_metadata_and_preference_corruption_before_writing ... ok
+test session::tests::text_code_and_html_roundtrip_language_preferences_and_widths ... ok
+test session::tests::real_disk_round_trip_reissues_references_and_retains_missing_then_closes ... ok
+test broker::save::tests::empty_snapshot_and_result_cache_limits_do_not_drop_pending_transactions ... ok
+test broker::save::tests::repeated_reads_reload_and_pinned_dirty_base_have_bounded_lifetimes ... ok
+
+test result: ok. 41 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+
+   Doc-tests fast_file_review_m1_native
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+CARGO_EXIT 0
+SHARED_SOURCES_CHANGED_DURING_FROZEN_RUN []

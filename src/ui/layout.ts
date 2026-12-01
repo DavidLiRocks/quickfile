@@ -1,0 +1,78 @@
+import type { LayoutState } from '../domain/document';
+export const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+export interface EffectiveLayout { sidebar: number; outline: number; overlay: boolean; minimum: number }
+export function effectiveLayout(layout: LayoutState, width: number, split: boolean): EffectiveLayout {
+  const minimum = split ? 521 : 320;
+  const sidebar = layout.sidebarVisible ? clamp(layout.sidebarWidth, 180, 420) : 0;
+  const outline = layout.outlineVisible ? clamp(layout.outlineWidth, 180, 400) : 0;
+  const overlay = outline > 0 && width - sidebar - outline < minimum;
+  return { minimum, overlay, sidebar: width - sidebar < minimum ? 0 : sidebar,
+    outline: overlay ? Math.min(outline, Math.max(0, width - 320)) : outline };
+}
+export function interaction(active: boolean): void {
+  document.documentElement.classList.toggle('ff-interacting', active);
+  document.dispatchEvent(new CustomEvent('ff-interaction', { detail: active }));
+}
+/** A temporary shield keeps pointer capture and Escape working above frames. */
+export class WidthSplitter {
+  private cancel?: () => void;
+  private releasePending?: () => void;
+  constructor(readonly node: HTMLElement, private readonly options: {
+    value(): number; bounds(): readonly [number, number]; defaultValue: number; direction: 1 | -1;
+    preview(value: number): void; commit(value: number): void; end(): void;
+  }) {
+    node.tabIndex = 0; node.setAttribute('role', 'separator'); node.setAttribute('aria-orientation', 'vertical');
+    node.addEventListener('pointerdown', this.start);
+    node.addEventListener('keydown', this.key);
+    node.addEventListener('dblclick', this.reset);
+  }
+  update(): void {
+    const [min, max] = this.options.bounds();
+    this.node.setAttribute('aria-valuemin', String(min)); this.node.setAttribute('aria-valuemax', String(max));
+    this.node.setAttribute('aria-valuenow', String(Math.round(clamp(this.options.value(), min, max))));
+  }
+  private readonly reset = () => { const [min, max] = this.options.bounds(); this.options.commit(clamp(this.options.defaultValue, min, max)); };
+  private readonly key = (event: KeyboardEvent) => {
+    const [min, max] = this.options.bounds();
+    const value = event.key === 'Home' ? min : event.key === 'End' ? max : event.key === 'ArrowLeft' ? this.options.value() - 8 * this.options.direction : event.key === 'ArrowRight' ? this.options.value() + 8 * this.options.direction : null;
+    if (value === null || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault(); this.options.commit(clamp(value, min, max));
+  };
+  private readonly start = (event: PointerEvent) => {
+    if (event.button !== 0) return;
+    event.preventDefault(); this.cancel?.(); this.releasePending?.();
+    const origin = this.options.value(), startX = event.clientX, id = event.pointerId;
+    let value = origin, frame = 0;
+    const shield = document.createElement('div'); shield.className = 'resize-shield'; document.body.append(shield);
+    this.node.setPointerCapture(id); interaction(true);
+    const apply = () => { frame = 0; this.options.preview(value); this.update(); };
+    const move = (e: PointerEvent) => { if (e.pointerId !== id) return; const [min, max] = this.options.bounds(); value = clamp(origin + (e.clientX - startX) * this.options.direction, min, max); if (!frame) frame = requestAnimationFrame(apply); };
+    const finish = (cancel: boolean) => {
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', abort, true);
+      window.removeEventListener('keydown', escape, true); this.node.removeEventListener('lostpointercapture', abort);
+      this.cancel = undefined;
+      const release = (event?: Event) => {
+        if (event instanceof PointerEvent && event.pointerId !== id) return;
+        window.removeEventListener('pointerup', release, true); this.node.removeEventListener('lostpointercapture', release);
+        this.releasePending = undefined; if (this.node.hasPointerCapture(id)) this.node.releasePointerCapture(id);
+      };
+      // Keep inert capture until physical release. Releasing from Escape can
+      // make WebKit swallow pointerup and misdirect the user's next click.
+      if (cancel && this.node.hasPointerCapture(id)) {
+        this.releasePending = release; window.addEventListener('pointerup', release, true); this.node.addEventListener('lostpointercapture', release);
+      } else release();
+      shield.remove(); interaction(false);
+      // Preview belongs only to the live gesture. Cancellation restores the
+      // latest authoritative layout rather than retaining an origin snapshot.
+      try { if (!cancel) this.options.commit(value); }
+      finally { this.options.end(); this.update(); }
+    };
+    const up = (e: PointerEvent) => { if (e.pointerId === id) { move(e); finish(false); } };
+    const abort = (event?: Event) => { if (!(event instanceof PointerEvent) || event.pointerId === id) finish(true); };
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); finish(true); } };
+    this.cancel = abort; window.addEventListener('pointermove', move, true); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', abort, true);
+    window.addEventListener('keydown', escape, true); this.node.addEventListener('lostpointercapture', abort);
+  };
+  dispose(): void { this.cancel?.(); this.releasePending?.(); this.node.removeEventListener('pointerdown', this.start); this.node.removeEventListener('keydown', this.key); this.node.removeEventListener('dblclick', this.reset); }
+}
