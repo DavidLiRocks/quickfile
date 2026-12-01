@@ -1,0 +1,3 @@
+# Keep original vmmap output byte-for-byte, including its aligned trailing spaces.
+tests/acceptance/evidence/performance/rss/source-directory/native-vmmap.txt -whitespace
+tests/acceptance/evidence/performance/rss/source-directory/webcontent-vmmap.txt -whitespace
