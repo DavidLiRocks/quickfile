@@ -78,6 +78,33 @@ export class TextSession {
   }
   cancelSave(documentId: string): Promise<SaveOutcome | null> { return this.saves.cancel(documentId); }
 
+  /** Explicit recovery after an uncertain result: only an exact authorized disk snapshot can ACK it. */
+  confirmSaveByDisk(documentId: string, generation = 0): Promise<SaveOutcome | null> {
+    return this.serial(documentId, async () => {
+      const reconciled = await this.saves.reconcile(documentId);
+      if (!this.saves.hasUncertainResult(documentId)) return reconciled;
+      const entry = this.options.entryFor(documentId);
+      if (!entry || !this.buffers.has(documentId)) throw new Error('UNKNOWN_BUFFER');
+      // The old baseline may already have been consumed by a committed save.
+      // Read with the current registration; do not require transfer of that old baseline first.
+      const binding = this.binding(entry);
+      const read = await this.options.client.readTextSnapshot(binding, generation);
+      const previous = this.baselines.get(documentId);
+      const old = previous ? { binding: { ...previous.binding }, baseVersion: previous.baseVersion } : undefined;
+      let adopted = false;
+      try {
+        const result = this.saves.confirmByDisk(documentId, read);
+        if (result?.status === 'committed') {
+          this.baselines.set(documentId, { binding, baseVersion: read.lease.baseVersion }); adopted = true;
+          if (old && old.baseVersion !== read.lease.baseVersion) this.release(old);
+        }
+        return result;
+      } finally {
+        if (!adopted) this.release({ binding, baseVersion: read.lease.baseVersion });
+      }
+    });
+  }
+
   prepareReload(documentId: string, generation: number): Promise<DiskBufferInput> {
     return this.serial(documentId, async () => {
       const entry = this.options.entryFor(documentId);
