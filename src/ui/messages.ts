@@ -12,6 +12,7 @@ const messages: Record<string, string> = {
   PDF_LOAD_FAILED: 'PDF 加载失败，请重新加载或重新选择文件。',
   PDF_TIMEOUT: 'PDF 加载超时，请重试或选择其他文件。',
   TOKEN_EXPIRED: '读取引用已失效，请重新加载。',
+  REGISTRATION_EXPIRED: '文件打开登记已更新，请重新打开该文件。',
   ADAPTER_UNAVAILABLE: '此格式的阅读模块尚未接入。文件已登记，可固定、切换或关闭。',
   SESSION_WRITE_FAILED: '会话保存失败，可重试；本次修改仍保留在应用中。',
   SESSION_REVISION: '会话保存版本不一致，请重试。',

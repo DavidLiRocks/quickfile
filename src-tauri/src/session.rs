@@ -1296,6 +1296,29 @@ mod tests {
         assert_eq!(store.save(&broker, snapshot.clone()).unwrap(), 1);
         let disk = fs::read_to_string(store.target()).unwrap();
         assert!(!disk.contains("fileRef") && !disk.contains("readToken"));
+        // Finder can register a cold-open event before frontend session restore.
+        // Restoring the same path must not revoke that queued event's owner.
+        let cold_broker = Broker::with_salt(salt.clone());
+        let queue = crate::open_events::OpenEventQueue::default();
+        let event = queue.reserve("system", 1).unwrap();
+        let cold = crate::open_events::OpenEventQueue::register_paths(
+            &cold_broker,
+            &[root.join("sample.md")],
+        );
+        let opened = cold.successes[0].document.clone();
+        queue.complete(&event, cold).unwrap();
+        let cold_restore = SessionStore::new(root.clone())
+            .restore(&cold_broker)
+            .unwrap();
+        assert_eq!(
+            cold_restore.references[0].registration_id.as_deref(),
+            Some(opened.registration_id.as_str())
+        );
+        let current = &queue.list().unwrap().events[0].batch.successes[0].document;
+        assert!(cold_broker
+            .begin_text_read(&current.id, &current.registration_id, 1)
+            .is_ok());
+        queue.ack(&cold_broker, &event, true).unwrap();
         let next_broker = Broker::with_salt(salt.clone());
         let next_store = SessionStore::new(root.clone());
         let restored = next_store.restore(&next_broker).unwrap();

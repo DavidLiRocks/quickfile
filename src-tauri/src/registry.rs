@@ -138,6 +138,10 @@ impl Broker {
     }
 
     pub fn register_document(&self, path: &Path) -> Result<RegisteredDto, String> {
+        self.register_path(path, false)
+    }
+
+    fn register_path(&self, path: &Path, restoring: bool) -> Result<RegisteredDto, String> {
         let real = path
             .canonicalize()
             .map_err(|error| io_code(&error, "FILE_NOT_FOUND"))?;
@@ -154,12 +158,20 @@ impl Broker {
             file_ref: Uuid::new_v4().to_string(),
             registration_id: Uuid::new_v4().to_string(),
         };
-        self.finish_registration(document)
+        self.finish_registration_mode(document, restoring)
     }
 
     pub(super) fn finish_registration(
         &self,
+        document: RegisteredDocument,
+    ) -> Result<RegisteredDto, String> {
+        self.finish_registration_mode(document, false)
+    }
+
+    fn finish_registration_mode(
+        &self,
         mut document: RegisteredDocument,
+        restoring: bool,
     ) -> Result<RegisteredDto, String> {
         let file = open_registered(&document)?;
         let metadata = file.metadata().map_err(|_| "FILE_FORBIDDEN")?;
@@ -170,6 +182,13 @@ impl Broker {
             .find(|(_, saved)| saved.path == document.path)
             .map(|(id, saved)| {
                 document.file_ref.clone_from(&saved.file_ref);
+                // Cold Finder delivery can precede session recovery. Recovery
+                // is not a new open intent and must not revoke the queued owner.
+                // Do this at the same locked commit as registration, never in a
+                // separate lookup that could race an actual newer OS open.
+                if restoring {
+                    document.registration_id.clone_from(&saved.registration_id);
+                }
                 id.clone()
             })
             .unwrap_or_else(|| self.identity(&document.path));
@@ -247,11 +266,10 @@ impl Broker {
         {
             return Err("FILE_FORBIDDEN".into());
         }
-        let document = self.register_document(path)?;
-        if document.kind != expected_kind {
+        if kind(path)? != expected_kind {
             return Err("FORMAT_INVALID".into());
         }
-        Ok(document)
+        self.register_path(path, true)
     }
 
     pub fn binding_path(
@@ -347,6 +365,59 @@ impl Broker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn recovery_reuses_the_latest_live_owner_but_explicit_opens_still_renew_it() {
+        let root = std::env::temp_dir().join(format!("fast-file-cold-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let broker = Broker::default();
+        for name in [
+            "index.html",
+            "notes.md",
+            "read.txt",
+            "data.json",
+            "data.xml",
+            "app.js",
+            "app.ts",
+            "style.css",
+            "main.py",
+            "main.go",
+        ] {
+            let path = root.join(name);
+            std::fs::write(&path, "readable source").unwrap();
+            let path = path.canonicalize().unwrap();
+            let id = broker.identity(&path);
+            let expected = kind(&path).unwrap();
+            // Recovery first, then a normal open: the explicit intent renews ownership.
+            let restored = broker.restore_binding(&id, &path, expected).unwrap();
+            let opened = broker.register_document(&path).unwrap();
+            assert_ne!(restored.registration_id, opened.registration_id, "{name}");
+            // Multiple cold deliveries before recovery: preserve the latest owner,
+            // and never revive any older pending event registration.
+            let newest = broker.register_document(&path).unwrap();
+            let recovered = broker.restore_binding(&id, &path, expected).unwrap();
+            assert_eq!(recovered.registration_id, newest.registration_id, "{name}");
+            assert_eq!(recovered.file_ref, newest.file_ref, "{name}");
+            assert!(broker
+                .begin_text_read(&id, &newest.registration_id, 1)
+                .is_ok());
+            assert_eq!(
+                broker
+                    .begin_text_read(&id, &opened.registration_id, 1)
+                    .unwrap_err(),
+                "REGISTRATION_EXPIRED"
+            );
+            assert!(broker.restore_binding(&id, &path, "pdf").is_err());
+            assert!(broker
+                .open_document_resources(&id, &newest.registration_id, 2)
+                .is_ok());
+            broker.release_owned(&id, Some(&opened.registration_id));
+            assert!(broker
+                .open_document_resources(&id, &newest.registration_id, 3)
+                .is_ok());
+            broker.release(&id);
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn shared_manifest_drives_all_types_languages_and_picker_extensions() {
