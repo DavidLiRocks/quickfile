@@ -10,7 +10,7 @@ for(const [directory,metadata] of Object.entries(lock.packages)) {
   let pkg;
   try { pkg=JSON.parse(await readFile(`${directory}/package.json`,'utf8')); } catch { continue; }
   const licenses=[];
-  for(const name of (await readdir(directory)).filter(n=>/^(?:licen[cs]e|copying|notice)(?:[._-]|$)/i.test(n))) {
+  for(const name of (await readdir(directory)).filter(n=>/^(?:licen[cs]e|copying|notice|third[._-]party[._-]notices?)(?:[._-]|$)/i.test(n))) {
     try { licenses.push({name,text:await readFile(`${directory}/${name}`,'utf8')}); } catch { /* Directories are not license texts. */ }
   }
   notices.push({package:pkg.name,version:pkg.version,license:pkg.license ?? metadata.license ?? 'SEE LICENSE',licenses});

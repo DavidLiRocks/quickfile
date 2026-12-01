@@ -49,7 +49,8 @@ export class TextPreviewHost {
   private settleTimer?: () => void;
   private readonly cleanups = new Set<Promise<void>>();
   private disposed = false;
-  constructor(private readonly options: { surface: RendererSurface; factory: TextPreviewFactory; onEvent(event: TextPreviewHostEvent): void; debounceMs?: number }) {}
+  private disposal?: Promise<void>;
+  constructor(private readonly options: { surface: RendererSurface; factory: TextPreviewFactory; onEvent(event: TextPreviewHostEvent): void; debounceMs?: number }) { options.factory.claimHost?.(); }
   activate(entry: DocumentEntry, generation: number, input: TextPreviewActivation): Promise<void> {
     this.validate(input.snapshot, entry); this.advance(generation);
     this.cancel();
@@ -94,9 +95,13 @@ export class TextPreviewHost {
     this.advance(generation); this.cancel(); this.release(); this.entry = undefined; this.input = undefined; this.requested = undefined;
     await Promise.all([...this.cleanups]);
   }
-  async dispose(): Promise<void> {
+  dispose(): Promise<void> {
+    if (this.disposal) return this.disposal;
     this.disposed = true; this.cancel(); this.release(); this.entry = undefined; this.input = undefined; this.requested = undefined;
-    await Promise.all([...this.cleanups]);
+    // Claim/release is host-scoped, separate from each candidate adapter's scope.
+    // Dispose even an idle formatter; never wait for an uncooperative prepare to finish.
+    const factoryCleanup = Promise.resolve().then(() => this.options.factory.dispose?.());
+    return this.disposal = Promise.all([...this.cleanups, factoryCleanup]).then(() => {});
   }
   private validate(snapshot: TextSnapshot, entry: DocumentEntry): void {
     if (entry.kind === 'pdf' || snapshot.documentId !== entry.id || snapshot.kind !== entry.kind || !Number.isSafeInteger(snapshot.bufferRevision) || snapshot.bufferRevision < 0) throw new Error('TEXT_PREVIEW_CONTRACT');

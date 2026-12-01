@@ -104,4 +104,9 @@ export interface TextPreviewAdapter extends PreviewCapabilities {
   setInteractive?(enabled: boolean): void;
   dispose(): Promise<void>;
 }
-export type TextPreviewFactory = (kind: import('../editor/buffers').TextSnapshot['kind'], context: RenderContext) => TextPreviewAdapter | Promise<TextPreviewAdapter>;
+export type TextPreviewFactory = ((kind: import('../editor/buffers').TextSnapshot['kind'], context: RenderContext) => TextPreviewAdapter | Promise<TextPreviewAdapter>) & {
+  /** Optional exclusive lifetime claim. A product factory belongs to one host. */
+  claimHost?(): void;
+  /** Host-owned services survive clear/revisions; final host disposal releases them. */
+  dispose?(): void | Promise<void>;
+};

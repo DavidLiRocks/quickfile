@@ -11,14 +11,16 @@ import { assertFormatSize, sameStamp } from '../formatters/contracts';
 import type { RenderContext, TextPreviewAdapter, TextPreviewInput } from './contracts';
 
 /** CM renders only its viewport; the preview has its own immutable, read-only state. */
-export function createTextLinePreview(): TextPreviewAdapter {
+export interface TextLinePreviewOptions { readonly formatter?: Pick<FormatterClient, 'format'> }
+export function createTextLinePreview(options: TextLinePreviewOptions = {}): TextPreviewAdapter {
   let input: TextPreviewInput | undefined, context: RenderContext | undefined, state: EditorState | undefined, view: EditorView | undefined, shell: HTMLElement | undefined;
   let saved: ViewState = defaultViewState('text'), disposed = false, interactive = false, raw = true, driver: 'source' | 'preview' = 'source';
   let searchTarget: PreviewSearchTarget | undefined;
   const matchEffect = StateEffect.define<{from:number;to:number}|null>();
   const matchField = StateField.define<DecorationSet>({ create: () => Decoration.none, update(value, transaction) { for (const effect of transaction.effects) if (effect.is(matchEffect)) return effect.value ? Decoration.set([Decoration.mark({class: 'ff-reading-match'}).range(effect.value.from, effect.value.to)]) : Decoration.none; return value.map(transaction.changes); }, provide: field => EditorView.decorations.from(field) });
   let syncing = false, detach: (() => void) | undefined;
-  const formatter = new FormatterClient(), cleanup: (() => void)[] = [];
+  const ownedFormatter = options.formatter ? undefined : new FormatterClient();
+  const formatter = options.formatter ?? ownedFormatter!, formatTask = new AbortController(), cleanup: (() => void)[] = [];
   const check = () => { if (disposed) throw new DOMException('Cancelled', 'AbortError'); context!.signal.throwIfAborted(); };
   const lineY = (line: number) => {
     const n = Math.max(0, Math.min(view!.state.doc.lines - 1, Math.floor(line))), block = view!.lineBlockAt(view!.state.doc.line(n + 1).from);
@@ -42,10 +44,10 @@ export function createTextLinePreview(): TextPreviewAdapter {
       if (input) throw new Error('TEXT_PREVIEW_SINGLE_USE');
       if (!['code', 'text'].includes(next.snapshot.kind) || next.snapshot.documentId !== run.documentId) throw new ReaderFailure(readerError('READ_CONTRACT', next.stamp.requestId));
       input = next; context = run; saved = defaultViewState(next.snapshot.kind); check(); assertFormatSize(next.snapshot.text);
-      const abort = () => { formatter.dispose(); }; run.signal.addEventListener('abort', abort, { once: true }); cleanup.push(() => run.signal.removeEventListener('abort', abort));
+      const abort = () => { formatTask.abort(); ownedFormatter?.dispose(); }; run.signal.addEventListener('abort', abort, { once: true }); cleanup.push(() => run.signal.removeEventListener('abort', abort));
       let text = next.snapshot.text;
       if (next.snapshot.kind === 'code' && next.snapshot.language && next.formatting !== false) {
-        const reply = await formatter.format({ stamp: next.stamp, language: next.snapshot.language, text }, run.signal); check();
+        const reply = await formatter.format({ stamp: next.stamp, language: next.snapshot.language, text }, formatTask.signal); check();
         if (!sameStamp(reply.stamp, next.stamp)) throw new ReaderFailure(readerError('CANCELLED', next.stamp.requestId));
         if (reply.ok) text = reply.text;
         else run.publish({ type: 'diagnostic', error: readerError(`FORMAT_${reply.code}`, next.stamp.requestId, { retryable: reply.code === 'ENGINE' || reply.code === 'TIMEOUT' }) });
@@ -92,7 +94,7 @@ export function createTextLinePreview(): TextPreviewAdapter {
     async navigate(_target: OutlineTarget) { check(); },
     getSearchTarget() { return interactive && !disposed ? searchTarget ?? null : null; },
     setInteractive(enabled) { interactive = enabled; if (!enabled) searchTarget?.clear(); },
-    async dispose() { if (disposed) return; searchTarget?.clear(); searchTarget = undefined; disposed = true; interactive = false; detach?.(); for (const release of cleanup.splice(0)) release(); formatter.dispose(); view?.destroy(); shell?.remove(); shell = undefined; view = undefined; state = undefined; },
+    async dispose() { if (disposed) return; formatTask.abort(); searchTarget?.clear(); searchTarget = undefined; disposed = true; interactive = false; detach?.(); for (const release of cleanup.splice(0)) release(); ownedFormatter?.dispose(); view?.destroy(); shell?.remove(); shell = undefined; view = undefined; state = undefined; },
   };
   return adapter;
 }

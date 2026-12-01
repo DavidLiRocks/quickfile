@@ -1,3 +1,4 @@
+import { FormatterClient } from '../formatters/client';
 import type { NativeClient } from '../native/client';
 import { normalizeError, readerError } from '../domain/errors';
 import type { RegisteredDocument } from '../domain/document';
@@ -13,15 +14,22 @@ export interface TextProductRendererOptions {
 }
 /** Lazy product factories; text revisions never access the native document content reader. */
 export function createTextProductRendererFactory(options: TextProductRendererOptions): TextPreviewFactory {
-  return async (kind, context) => {
+  const formatter = new FormatterClient();
+  let claimed = false, disposed = false;
+  const check = (context: RenderContext) => { context.signal.throwIfAborted(); if (disposed) throw new DOMException('Text preview factory disposed', 'AbortError'); };
+  const factory: TextPreviewFactory = async (kind, context) => {
+    check(context);
     const linkClient = typeof options.links === 'function' ? options.links(context) : options.links ?? options.client;
     const diagnose = (cause: unknown, reference: string) => {
       if (context.signal.aborted) return;
       const error = normalizeError(cause, 'text-resource');
       context.publish({ type: 'diagnostic', error: readerError(error.code, error.operationId, { scope: 'resource', detail: { resourceLabel: /^data:/i.test(reference) ? '嵌入资源' : reference.slice(0, 1024) } }) });
     };
-    if (kind === 'text' || kind === 'code') return (await import('../renderers/text-preview')).createTextLinePreview();
-    const { createNativeHtmlLinkIntentService } = await import('../renderers/html/services');
+    if (kind === 'text' || kind === 'code') {
+      const { createTextLinePreview } = await import('../renderers/text-preview'); check(context);
+      return createTextLinePreview({ formatter });
+    }
+    const { createNativeHtmlLinkIntentService } = await import('../renderers/html/services'); check(context);
     const links = createNativeHtmlLinkIntentService(linkClient, options.openDocument ?? (() => {}));
     const activate = async (command: string, signal: AbortSignal) => {
       signal.throwIfAborted();
@@ -30,7 +38,7 @@ export function createTextProductRendererFactory(options: TextProductRendererOpt
     };
     if (kind === 'markdown') {
       const [{ createMarkdownAdapter }, { createMarkdownDiagramService }] = await Promise.all([import('../renderers/markdown/adapter'), import('../renderers/diagrams/service')]);
-      context.signal.throwIfAborted();
+      check(context);
       const diagrams = createMarkdownDiagramService({ theme: 'system' }); context.resources.own(() => diagrams.dispose());
       return createMarkdownAdapter({ diagrams, onCurrentHeading: id => context.publish({ type: 'current-heading', id }), resources: {
         async image(_authority, reference, signal) {
@@ -45,11 +53,14 @@ export function createTextProductRendererFactory(options: TextProductRendererOpt
       } });
     }
     const [{ createHtmlAdapter }, { createNativeHtmlResourceService }] = await Promise.all([import('../renderers/html/adapter'), import('../renderers/html/services')]);
-    const resources = createNativeHtmlResourceService(options.client);
+    check(context); const resources = createNativeHtmlResourceService(options.client);
     return createHtmlAdapter({ resources: { async read(authority, reference, base, signal) {
       // The explicitly tagged resource authority carries the genuine independent native token.
       if (!resourceAuthorityToken(authority)) throw new Error('RESOURCE_UNAVAILABLE');
       try { return await resources.read(authority, reference, base, signal); } catch (cause) { diagnose(cause, reference); throw cause; }
     } }, links: { register: links.register, activate }, onCurrentHeading: id => context.publish({ type: 'current-heading', id }) });
   };
+  factory.claimHost = () => { if (claimed || disposed) throw new Error('TEXT_PREVIEW_FACTORY_ALREADY_OWNED'); claimed = true; };
+  factory.dispose = () => { if (disposed) return; disposed = true; formatter.dispose(); };
+  return factory;
 }

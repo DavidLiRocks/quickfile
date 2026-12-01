@@ -14,11 +14,13 @@ const steps = [
   // A fixed preview build prevents Vite dependency optimization/HMR from
   // navigating away while a real worker or staged preview is activating.
   { name: 'build live preview fixture', command: path.join(root, 'node_modules/.bin/vite'), args: ['build', '--config', 'tests/preview/vite.config.ts'] },
+  { name: 'build formatter lifecycle fixture', command: path.join(root, 'node_modules/.bin/vite'), args: ['build', '--config', 'tests/search/preview-worker-build.config.ts'] },
   ...[
     ['reading list and shell', 'tests/integration-shell/playwright.config.ts'],
     ['editor lifecycle', 'tests/editor/lifecycle-host.playwright.config.ts'],
     ['workspace tools and dialogs', 'tests/workspace/playwright.config.ts'],
     ['live text preview', 'tests/preview/playwright.config.ts'],
+    ['formatter worker ownership and cancellation', 'tests/search/preview-worker.playwright.config.ts'],
     ['preview search and PDF commands', 'tests/search/playwright.config.ts'],
     ['product editing and desktop coordination', 'tests/product-editing/playwright.config.ts'],
   ].map(([name, config]) => ({ name, command: path.join(root, 'node_modules/.bin/playwright'), args: ['test', '--config', config],

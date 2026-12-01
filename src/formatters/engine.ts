@@ -33,12 +33,26 @@ export async function formatText(language: FormatLanguage, text: string): Promis
       catch (error) { go = undefined; throw error; }
       break;
     }
+    case 'javascript': case 'jsx': {
+      const [prettier, acorn, estree] = await Promise.all([import('prettier/standalone'), import('prettier/plugins/acorn'), import('prettier/plugins/estree')]);
+      const options = { filepath: 'source.js', tabWidth: 2, useTabs: false, printWidth: 80,
+        semi: true, singleQuote: false, endOfLine: 'lf' as const, embeddedLanguageFormatting: 'off' as const };
+      try { result = await prettier.format(text, { ...options, parser: 'acorn', plugins: [acorn, estree] }); }
+      catch (cause) {
+        // Acorn handles standard JS/JSX quickly. Preserve the existing Babel
+        // syntax support (decorators, Flow, proposals) only on parser rejection.
+        // Printing/runtime failures must not be hidden by a second engine.
+        if (!(cause instanceof SyntaxError) || !('loc' in cause)) throw cause;
+        result = await prettier.format(text, { ...options, parser: 'babel', plugins: [await import('prettier/plugins/babel'), estree] });
+      }
+      break;
+    }
     default: {
       const prettier = await import('prettier/standalone');
       const plugins = language === 'css' ? [await import('prettier/plugins/postcss')]
         : [await import('prettier/plugins/babel'), await import('prettier/plugins/estree'), ...(language === 'typescript' || language === 'tsx' ? [await import('prettier/plugins/typescript')] : [])];
       const parser = language === 'css' ? 'css' : language === 'typescript' || language === 'tsx' ? 'typescript' : 'babel';
-      result = await prettier.format(text, { parser, plugins, filepath: language === 'tsx' ? 'source.tsx' : language === 'typescript' ? 'source.ts' : language === 'jsx' ? 'source.jsx' : 'source.js',
+      result = await prettier.format(text, { parser, plugins, filepath: language === 'tsx' ? 'source.tsx' : language === 'typescript' ? 'source.ts' : 'source.js',
         tabWidth: 2, useTabs: false, printWidth: 80, semi: true, singleQuote: false, endOfLine: 'lf', embeddedLanguageFormatting: 'off' });
     }
   }
