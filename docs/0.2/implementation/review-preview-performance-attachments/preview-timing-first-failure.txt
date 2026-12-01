@@ -1,0 +1,12 @@
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+page.evaluate: Error: NO_CURRENT_REVISION_COMMIT
+    at eval (eval at evaluate (:370:30), <anonymous>:5:80)
+    at async <anonymous>:381:23
+    at /Users/newmac/Documents/code/fast-file/test-results/0.2-validation/preview-timing.mjs:25:33 {
+  log: []
+}
+
+Node.js v26.13.1

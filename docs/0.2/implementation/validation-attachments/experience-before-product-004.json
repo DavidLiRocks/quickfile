@@ -1,0 +1,108 @@
+{
+  "scope": "0.2 browser component/product modules with injected native transport; physical WK/installed acceptance remains separate",
+  "passed": true,
+  "results": [
+    {
+      "name": "prepare offline browser assets",
+      "command": "/opt/homebrew/Cellar/node/26.13.1_4/bin/node",
+      "args": [
+        "scripts/prepare-assets.mjs"
+      ],
+      "startedAt": "2026-12-01T04:49:38.929Z",
+      "finishedAt": "2026-12-01T04:49:40.176Z",
+      "exitCode": 0
+    },
+    {
+      "name": "build live preview fixture",
+      "command": "/Users/newmac/Documents/code/fast-file/node_modules/.bin/vite",
+      "args": [
+        "build",
+        "--config",
+        "tests/preview/vite.config.ts"
+      ],
+      "startedAt": "2026-12-01T04:49:40.176Z",
+      "finishedAt": "2026-12-01T04:49:40.620Z",
+      "exitCode": 0
+    },
+    {
+      "name": "reading list and shell",
+      "command": "/Users/newmac/Documents/code/fast-file/node_modules/.bin/playwright",
+      "args": [
+        "test",
+        "--config",
+        "tests/integration-shell/playwright.config.ts"
+      ],
+      "env": {},
+      "startedAt": "2026-12-01T04:49:40.620Z",
+      "finishedAt": "2026-12-01T04:50:31.640Z",
+      "exitCode": 0
+    },
+    {
+      "name": "editor lifecycle",
+      "command": "/Users/newmac/Documents/code/fast-file/node_modules/.bin/playwright",
+      "args": [
+        "test",
+        "--config",
+        "tests/editor/lifecycle-host.playwright.config.ts"
+      ],
+      "env": {},
+      "startedAt": "2026-12-01T04:50:31.640Z",
+      "finishedAt": "2026-12-01T04:50:37.384Z",
+      "exitCode": 0
+    },
+    {
+      "name": "workspace tools and dialogs",
+      "command": "/Users/newmac/Documents/code/fast-file/node_modules/.bin/playwright",
+      "args": [
+        "test",
+        "--config",
+        "tests/workspace/playwright.config.ts"
+      ],
+      "env": {},
+      "startedAt": "2026-12-01T04:50:37.384Z",
+      "finishedAt": "2026-12-01T04:51:00.000Z",
+      "exitCode": 0
+    },
+    {
+      "name": "live text preview",
+      "command": "/Users/newmac/Documents/code/fast-file/node_modules/.bin/playwright",
+      "args": [
+        "test",
+        "--config",
+        "tests/preview/playwright.config.ts"
+      ],
+      "env": {
+        "FAST_FILE_PREVIEW_BUILT": "1"
+      },
+      "startedAt": "2026-12-01T04:51:00.000Z",
+      "finishedAt": "2026-12-01T04:51:08.692Z",
+      "exitCode": 0
+    },
+    {
+      "name": "preview search and PDF commands",
+      "command": "/Users/newmac/Documents/code/fast-file/node_modules/.bin/playwright",
+      "args": [
+        "test",
+        "--config",
+        "tests/search/playwright.config.ts"
+      ],
+      "env": {},
+      "startedAt": "2026-12-01T04:51:08.692Z",
+      "finishedAt": "2026-12-01T04:51:21.847Z",
+      "exitCode": 0
+    },
+    {
+      "name": "product editing and desktop coordination",
+      "command": "/Users/newmac/Documents/code/fast-file/node_modules/.bin/playwright",
+      "args": [
+        "test",
+        "--config",
+        "tests/product-editing/playwright.config.ts"
+      ],
+      "env": {},
+      "startedAt": "2026-12-01T04:51:21.847Z",
+      "finishedAt": "2026-12-01T04:51:50.591Z",
+      "exitCode": 0
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+
+> fast-file@0.2.0 lint
+> eslint src tests *.config.ts
+
+
+Oops! Something went wrong! :(
+
+ESLint: 10.16.0
+
+Error: ENOENT: no such file or directory, open '/Users/newmac/Documents/code/fast-file/tests/acceptance-02/.tmp/audit-So1kQ4/a/performance/ordinary-100KiB-1000lines.js'

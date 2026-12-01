@@ -1,0 +1,13 @@
+
+> fast-file@0.2.0 test:unit
+> vitest run
+
+
+ RUN  v4.1.12 /Users/newmac/Documents/code/fast-file
+
+
+ Test Files  54 passed (54)
+      Tests  529 passed (529)
+   Start at  12:47:12
+   Duration  2.06s (transform 2.18s, setup 0ms, import 4.28s, tests 5.16s, environment 3ms)
+
