@@ -22,3 +22,10 @@
 .ff-diagram-modal pre.ff-diagram-source { max-height:none; min-height:100%; }
 .ff-diagram-measurement { position:fixed; left:-12000px; top:0; width:1800px; height:1200px; visibility:hidden; pointer-events:none; }
 .ff-diagram-measurement .measurement-frame { width:1800px; height:1200px; border:0; }
+.ff-diagram button,.ff-diagram-modal button{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:5px;flex-shrink:0}
+.ff-diagram button .ff-icon,.ff-diagram-modal button .ff-icon{display:block;width:18px;height:18px;pointer-events:none}
+.ff-diagram-modal-controls{font:12px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;gap:6px}
+.ff-diagram-modal-controls .ff-diagram-zoom{gap:8px;min-width:0}
+.ff-diagram-zoom input{width:clamp(80px,18vw,180px);margin:0}
+.ff-diagram-modal-controls output{width:7ch;min-width:7ch;text-align:right;font:inherit;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ff-diagram-modal-controls .ff-diagram-modal-close{margin-left:auto}

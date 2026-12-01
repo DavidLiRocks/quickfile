@@ -55,6 +55,7 @@ export class AppController {
   private resizeTimer?: ReturnType<typeof setTimeout>;
   private readonly pendingDrops: { token: string; intent: number }[] = [];
   private navigationIntent = 0;
+  private readonly linkTrail: { source: string; target: string }[] = [];
 
   constructor(root: HTMLElement, private readonly client: NativeClient, private readonly registry: RendererRegistry,
     source?: ResourceSource, private readonly options: AppControllerOptions = {}) {
@@ -64,6 +65,8 @@ export class AppController {
       pin: id => { void this.pin(id); }, close: id => { void this.close(id); },
       reload: () => { void this.reload(); }, reselect: () => { void this.reselect(); },
       fullscreen: () => { if (!this.closing) void this.fullscreen?.toggle(); },
+      exitFullscreen: () => { if (!this.closing) void this.fullscreen?.exit('button'); },
+      backToSource: () => { void this.returnToLinkSource(); },
       layout: layout => { this.store.dispatch({ type: 'LAYOUT_CHANGED', layout }); },
       navigate: target => { void this.host.navigate(target); },
       collapse: ids => {
@@ -146,6 +149,9 @@ export class AppController {
       resolve: (operation, current) => this.resolveLinkedDocument(operation, current),
     });
     const keyboard = (event: KeyboardEvent) => {
+      if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.key === 'ArrowLeft' && !event.defaultPrevented && !document.querySelector('dialog[open]') && this.linkTrail.at(-1)?.target === this.store.getSnapshot().activeDocumentId) {
+        event.preventDefault(); void this.returnToLinkSource(); return;
+      }
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.defaultPrevented || this.closing) return;
       const key = event.key.toLowerCase();
       if (key === 'f' && this.fullscreen?.state.active) { event.preventDefault(); const id = this.active()?.id; if (id) this.host.findPreview(id); return; }
@@ -289,6 +295,20 @@ export class AppController {
     const intent = this.beginNavigationIntent();
     if (this.store.getSnapshot().activeDocumentId === documentId) return Promise.resolve();
     return this.navigationReady(intent, () => { this.capture(); this.store.dispatch({ type: 'ACTIVATE', documentId, at: Date.now() }); });
+  }
+  async returnToLinkSource(): Promise<void> {
+    if (!this.initialized || this.closing) return;
+    const link = this.linkTrail.at(-1), state = this.store.getSnapshot();
+    if (!link || link.target !== state.activeDocumentId || !state.documents.some(entry => entry.id === link.source)) return;
+    await this.activate(link.source);
+    if (this.store.getSnapshot().activeDocumentId === link.source && this.linkTrail.at(-1) === link) this.linkTrail.pop();
+    this.updateLinkSource();
+  }
+  private updateLinkSource(): void {
+    const state = this.store.getSnapshot(), ids = new Set(state.documents.map(entry => entry.id));
+    for (let i = this.linkTrail.length - 1; i >= 0; i--) if (!ids.has(this.linkTrail[i].source) || !ids.has(this.linkTrail[i].target)) this.linkTrail.splice(i, 1);
+    const link = this.linkTrail.at(-1);
+    this.shell.setLinkSource(link?.target === state.activeDocumentId ? state.documents.find(entry => entry.id === link.source)?.displayName ?? null : null);
   }
   navigateAdjacent(direction: 'previous' | 'next'): void {
     if (!this.initialized || this.closing) return;
@@ -443,6 +463,7 @@ export class AppController {
   private resolveLinkedDocument(operation: () => Promise<RegisteredDocument>, current: () => boolean): Promise<RegisteredDocument> {
     const task = this.operations.then(async () => {
       if (!this.initialized || !current()) throw new DOMException('Superseded link', 'AbortError');
+      const origin = this.store.getSnapshot().activeDocumentId;
       const document = await operation();
       if (!current()) {
         await this.reclaimRegistration(document);
@@ -451,6 +472,9 @@ export class AppController {
       // Resolve, accept or reclaim while holding the same queue as close/reselect.
       // No store adoption can race the release await or an earlier close flush.
       await this.commitBatch({ successes: [{ inputIndex: 0, document }], failures: [] }, this.navigationIntent);
+      if (origin && origin !== document.id && this.store.getSnapshot().activeDocumentId === document.id) {
+        this.linkTrail?.push({ source: origin, target: document.id }); if (this.linkTrail?.length > 100) this.linkTrail.shift(); if (this.linkTrail) this.updateLinkSource();
+      }
       return document;
     });
     this.operations = task.then(() => undefined, () => undefined);
@@ -476,6 +500,7 @@ export class AppController {
   }
   private changed(state: DocumentState, action: DocumentAction): void {
     if (action.type !== 'VIEW_CHANGED') this.shell.render(state);
+    if (this.linkTrail) this.updateLinkSource();
     if (persisted.has(action.type)) this.coordinator?.update(sessionContent(state), action.type === 'VIEW_CHANGED' ? 'view' : 'immediate');
     if (['ACTIVATE', 'NAVIGATE_ADJACENT', 'REGISTER_BATCH', 'CLOSE', 'RESELECT_MERGE', 'RELOAD'].includes(action.type)) {
       if (this.closing || state.generation <= this.hostGeneration) return;

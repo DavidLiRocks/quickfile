@@ -13,6 +13,7 @@ export interface ShellActions {
   open(): void; activate(id: string): void; adjacent(direction: 'previous' | 'next'): void;
   move(target: MoveTarget): void; pin(id: string): void; close(id: string): void;
   reload(): void; reselect(): void; fullscreen?(): void; layout(layout: LayoutState): void;
+  backToSource?(): void; exitFullscreen?(): void;
   navigate(target: OutlineTarget): void; collapse(ids: ReadonlySet<string>): void;
 }
 function button(label: string, action: () => void, className = ''): HTMLButtonElement {
@@ -43,6 +44,8 @@ export class AppShell {
   private readonly sidebarButton: HTMLButtonElement;
   private readonly outlineButton: HTMLButtonElement;
   private readonly fullscreenButton: HTMLButtonElement;
+  private readonly exitFullscreenButton: HTMLButtonElement;
+  private readonly linkBackButton: HTMLButtonElement;
   private readonly empty: HTMLElement;
   private readonly error: HTMLElement;
   private readonly errorText: HTMLElement;
@@ -90,6 +93,10 @@ export class AppShell {
     this.outlineButton = button('', () => this.changeLayout({ outlineVisible: !this.state?.layout.outlineVisible }), 'toolbar-button icon-button');
     this.reloadButton = button('', actions.reload, 'toolbar-button icon-button');
     this.fullscreenButton = button('', () => this.actions.fullscreen?.(), 'toolbar-button icon-button'); this.fullscreenButton.disabled = true;
+    this.linkBackButton = button('', () => this.actions.backToSource?.(), 'link-back icon-button'); this.linkBackButton.hidden = true;
+    setButtonIcon(this.linkBackButton, 'left', '返回来源文件'); find('.document-title').prepend(this.linkBackButton);
+    this.exitFullscreenButton = button('', () => this.actions.exitFullscreen?.(), 'reader-fullscreen-exit icon-button'); this.exitFullscreenButton.hidden = true;
+    setButtonIcon(this.exitFullscreenButton, 'exit-fullscreen', '退出全屏预览（Esc）'); find('.app-shell').append(this.exitFullscreenButton);
     setButtonIcon(this.reloadButton, 'reload', '重新加载'); setButtonIcon(this.outlineButton, 'outline', '大纲');
     setButtonIcon(this.fullscreenButton, 'fullscreen', '全屏预览（尚未接入）');
     find('.sidebar-toggle-slot').append(this.sidebarButton); find('.toolbar-end').append(this.reloadButton, this.outlineButton, this.fullscreenButton);
@@ -216,11 +223,20 @@ export class AppShell {
     for (const node of this.root.querySelectorAll<HTMLElement>('.sidebar,.workspace,.outline-panel,.sidebar-toggle-slot')) node.inert = closing;
   }
   setFullscreen(status: ReaderFullscreenStatus): void { this.fullscreenState = status; this.updateFullscreen(); }
+  setLinkSource(name: string | null): void {
+    this.linkBackButton.hidden = !name;
+    // Position reports can arrive between pointer down/up. Keep the icon DOM
+    // stable so they cannot replace the pressed child and swallow the click.
+    const label = name ? `返回来源：${name}（Alt+←）` : '返回来源文件';
+    this.linkBackButton.title = label; this.linkBackButton.setAttribute('aria-label', label);
+  }
   private updateFullscreen(): void {
     if (!this.readerFeedback || !this.actions.fullscreen) return;
     this.fullscreenButton.disabled = !this.initialized || !this.state?.activeDocumentId;
-    const active = this.fullscreenState?.actual === true || this.fullscreenState?.desired;
-    setButtonIcon(this.fullscreenButton, 'fullscreen', active ? '退出全屏预览' : '全屏预览');
+    const active = this.fullscreenState?.actual === true || this.fullscreenState?.desired || this.fullscreenState?.active;
+    this.exitFullscreenButton.hidden = !active;
+    this.exitFullscreenButton.disabled = this.fullscreenState?.phase === 'exiting';
+    setButtonIcon(this.fullscreenButton, active ? 'exit-fullscreen' : 'fullscreen', active ? '退出全屏预览' : '全屏预览');
     this.fullscreenButton.setAttribute('aria-pressed', String(!!active));
   }
   showNotice(message: string): void {

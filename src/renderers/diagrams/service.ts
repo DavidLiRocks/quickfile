@@ -10,6 +10,7 @@ import { resolveDiagram, type DiagramRoute } from './registry';
 import { DiagramViewer, type DiagramState } from './viewer';
 import { diagramScrollRoot, diagramVisibility, observeDiagramVisibilityChanges } from './visibility';
 import './diagram.css';
+import { readerError, type ReaderError } from '../../domain/errors';
 
 type AttachContext = Parameters<MarkdownDiagramService['attach']>[2];
 type Frame = Pick<FrameEngine, 'render' | 'dispose'>;
@@ -38,6 +39,7 @@ export interface DiagramCommittedOutput {
   readonly cacheHit: boolean;
 }
 export interface MarkdownDiagramServiceOptions {
+  onDiagnostic?: (error: ReaderError) => void;
   theme?: DiagramTheme | 'system';
   /** Lower budgets are useful on constrained hosts. Values above 16 MiB are clamped. */
   cacheBytes?: number;
@@ -298,6 +300,11 @@ class MarkdownDiagrams implements MarkdownDiagramServiceController {
       const message = error instanceof Error ? error.message : String(error);
       const unsupported = /DIAGRAM_UNSUPPORTED/.test(message);
       this.state(block, unsupported ? 'unsupported' : 'error', diagramErrorMessage(message));
+      try {
+        const code = /\b(?:DIAGRAM_[A-Z_]+|DOT_HARD_TIMEOUT|SVG_[A-Z_]+)\b/.exec(message)?.[0] ?? 'DIAGRAM_PARSE_FAILED';
+        this.options.onDiagnostic?.(readerError(code, `diagram-${block.placeholder.id}`, { scope: 'diagram', retryable: true,
+          detail: { resourceLabel: `${block.route.language} 图表（源文第 ${block.placeholder.sourceLine + 1} 行）`, resourceReason: diagramErrorMessage(message) } }));
+      } catch { /* Diagnostic presentation cannot change the rendering outcome. */ }
     }
   }
   private async renderFrame(input: DiagramInput, signal: AbortSignal): Promise<DiagramOutput> {

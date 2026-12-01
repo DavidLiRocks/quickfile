@@ -1,10 +1,12 @@
 import '../../src/style.css';
 import {AppController} from '../../src/app/controller';
+import type {DocumentStore} from '../../src/app/document-store';
+import type {RenderContext,RendererAdapter} from '../../src/renderers/contracts';
 import {RendererRegistry} from '../../src/app/renderer-registry';
 import {nativeDocumentSource} from '../../src/app/native-document-source';
 import {registerProductRenderers} from '../../src/app/product-renderers';
 import type {NativeClient,ReadLease} from '../../src/native/client';
-import {defaultLayout,type RegisteredDocument,type RegistrationBatch} from '../../src/domain/document';
+import {defaultLayout,type DocumentKind,type RegisteredDocument,type RegistrationBatch} from '../../src/domain/document';
 import {readerError,ReaderFailure} from '../../src/domain/errors';
 import type {SessionSnapshot} from '../../src/session/schema';
 import {pdfSample} from '../pdf/samples';
@@ -52,7 +54,25 @@ const client={
  async onDrop(handler:typeof dropHandler){dropHandler=handler;return ()=>{if(dropHandler===handler)dropHandler=()=>{};};},async onClose(){return ()=>{};},async onCommand(handler:typeof commandHandler){commandHandler=handler;return ()=>{};},
 } as unknown as NativeClient;
 const source=nativeDocumentSource(client,error=>app.shell.showError(error));
-function create(){const registry=new RendererRegistry();app=new AppController(document.querySelector('#app')!,client,registry,source);registerProductRenderers(registry,client,source,app.commands,context=>app.isInteractive(context.documentId,context.generation));return app;}
+// This fixture intentionally exercises the legacy read-only split surface.
+// Real default-preview behavior lives in product-editing/experience.spec.ts.
+class LegacySplitRegistry extends RendererRegistry {
+ override registerLoader(kind: DocumentKind, loader: (context: RenderContext) => Promise<RendererAdapter>): () => void {
+  return super.registerLoader(kind, async context => {
+   const adapter = await loader(context), restore = adapter.restore.bind(adapter);
+   adapter.restore = async view => {
+    const splitView = view.kind === 'markdown' ? {...view, mode: 'split' as const, wrap: false} : view;
+    await restore(splitView);
+    if (view.kind === 'markdown') {
+     (app as unknown as {store: DocumentStore}).store.dispatch({type:'VIEW_CHANGED',documentId:context.documentId,generation:context.generation,viewState:splitView});
+     app.shell.render(app.getSnapshot());
+    }
+   };
+   return adapter;
+  });
+ }
+}
+function create(){const registry=new LegacySplitRegistry();app=new AppController(document.querySelector('#app')!,client,registry,source);registerProductRenderers(registry,client,source,app.commands,context=>app.isInteractive(context.documentId,context.generation));return app;}
 create();
 await app.initialize();
 const testing={

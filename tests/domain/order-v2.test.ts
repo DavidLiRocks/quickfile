@@ -20,8 +20,8 @@ describe('v2 manifest and explicit order', () => {
     for (const name of ['a.bin', 'readme', 'LICENSE.old', '.ENV', '.md', '../a.md', 'folder/a.md', 'a.md\0']) {
       expect(fileTypeForName(name)).toBeNull();
     }
-    expect(defaultViewState('text')).toMatchObject({ kind: 'text', mode: 'source', wrap: true });
-    expect(defaultViewState('code')).toMatchObject({ kind: 'code', mode: 'split', wrap: false, codePreviewFormatting: true });
+    expect(defaultViewState('text')).toMatchObject({ kind: 'text', mode: 'preview', wrap: false });
+    expect(defaultViewState('code')).toMatchObject({ kind: 'code', mode: 'preview', wrap: false, codePreviewFormatting: true });
     expect(() => defaultViewState('future' as never)).toThrow(TypeError);
   });
 

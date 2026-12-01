@@ -1,6 +1,6 @@
 import type { DocumentKind } from '../domain/document';
 
-export type IconName = 'open' | 'pin' | 'unpin' | 'remove' | 'reload' | 'outline' | 'fullscreen' | 'left' | 'right' | 'warning';
+export type IconName = 'open' | 'pin' | 'unpin' | 'remove' | 'reload' | 'outline' | 'fullscreen' | 'exit-fullscreen' | 'left' | 'right' | 'warning' | 'source' | 'diagram' | 'fit' | 'minus' | 'plus';
 const paths: Record<IconName, string> = {
   open: 'M3 6h6l2 2h10l-3 11H3z M3 6V4h7l2 2h6v2',
   pin: 'm9 3 6 0-1 6 4 4v2h-5v6l-2-3v-3H6v-2l4-4z',
@@ -8,6 +8,9 @@ const paths: Record<IconName, string> = {
   remove: 'm6 6 12 12 M18 6 6 18', reload: 'M20 11a8 8 0 1 0-2 6 M20 4v7h-7',
   outline: 'M8 5h13 M8 12h13 M8 19h13 M3 5h1 M3 12h1 M3 19h1',
   fullscreen: 'M9 3H3v6 M15 3h6v6 M3 15v6h6 M21 15v6h-6',
+  'exit-fullscreen': 'M3 9h6V3 M21 9h-6V3 M9 21v-6H3 M15 21v-6h6',
+  source: 'm8 6-6 6 6 6 M16 6l6 6-6 6 M14 3l-4 18', diagram: 'M3 3h7v6H3z M14 15h7v6h-7z M6 9v9h8 M17 15V6h-7',
+  fit: 'M3 8V3h5 M16 3h5v5 M3 16v5h5 M21 16v5h-5', minus: 'M4 12h16', plus: 'M4 12h16 M12 4v16',
   left: 'm14 6-6 6 6 6', right: 'm10 6 6 6-6 6',
   warning: 'm12 3 10 18H2z M12 9v5 M12 17v1',
 };

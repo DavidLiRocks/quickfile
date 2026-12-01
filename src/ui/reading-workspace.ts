@@ -7,6 +7,7 @@ import type { SourceCommand } from '../editor/commands';
 import { FormatterClient } from '../formatters/client';
 import { sameStamp } from '../formatters/contracts';
 import { ReadingSplitter, clampRatio } from './reading-splitter';
+import { readSplitRatio, rememberSplitRatio } from './reading-preferences';
 import { SourceSearch, positionWorkspaceLayer } from './source-search';
 import './reading-workspace.css';
 
@@ -61,6 +62,7 @@ function place(parent: HTMLElement, children: readonly HTMLElement[]): void {
 interface Tool { readonly button: HTMLButtonElement; readonly supported: () => boolean; readonly blocked: () => string | null; readonly pressed?: () => boolean }
 interface DiagnosticRow {
   readonly node: HTMLLIElement; readonly message: HTMLParagraphElement; readonly location: HTMLElement;
+  readonly details: HTMLElement;
   readonly actionsRoot: HTMLElement; readonly actions: Map<string, HTMLButtonElement>;
 }
 let workspaceSequence = 0;
@@ -149,6 +151,8 @@ export class ReadingWorkspace {
       if (this.popupKind === 'diagnostics') this.renderDiagnostics();
     }));
     this.root.addEventListener('keydown', this.key, true); document.addEventListener('pointerdown', this.outside, true); window.addEventListener('resize', this.resize);
+    this.body.addEventListener('focusin', this.paneFocus); this.body.addEventListener('pointerdown', this.paneFocus);
+    window.addEventListener('blur', this.frameFocus);
     this.moreMenu.addEventListener('keydown', this.menuKey); this.updateControls(); this.layout();
   }
   setDocument(entry: DocumentEntry | null, emptyState?: WorkspaceEmptyState): WorkspaceResult {
@@ -171,6 +175,8 @@ export class ReadingWorkspace {
       if (!this.options.buffers.isComposing(entry.id)) this.editor.setWrap((entry.viewState as TextView).wrap);
     } else if (!this.editor.unmount()) return this.blocked('COMPOSING');
     this.entry = entry; this.view = entry?.viewState ?? null; this.unavailable = !!emptyState;
+    if (changing && this.view && this.view.kind !== 'pdf') this.view = { ...this.view, splitRatio: readSplitRatio() };
+    if (changing) delete this.body.dataset.focusPane;
     if (!entry || emptyState) this.renderEmpty(emptyState ? { ...emptyState, actions: emptyState.actions ?? (entry ? [{ label: '重新加载', run: () => this.options.actions.reload(entry.id) }] : []) } : { title: '从一份文档开始', message: '打开本地文件，或将文件拖到窗口中。' });
     this.updateControls(); this.layout(); return { accepted: true };
   }
@@ -207,6 +213,7 @@ export class ReadingWorkspace {
     this.splitter.dispose(); this.observer.disconnect(); this.closeLayers(false); this.search.dispose();
     for (const cleanup of this.cleanup.splice(0)) cleanup(); clearTimeout(this.feedbackTimer);
     this.root.removeEventListener('keydown', this.key, true); document.removeEventListener('pointerdown', this.outside, true); window.removeEventListener('resize', this.resize);
+    this.body.removeEventListener('focusin', this.paneFocus); this.body.removeEventListener('pointerdown', this.paneFocus); window.removeEventListener('blur', this.frameFocus);
     this.moreMenu.removeEventListener('keydown', this.menuKey); this.node.remove(); this.root.classList.remove('rw-host'); return { accepted: true };
   }
   private textView(): TextView | null { return this.view && this.view.kind !== 'pdf' ? this.view : null; }
@@ -289,9 +296,20 @@ export class ReadingWorkspace {
     if (this.composing) return this.blocked('COMPOSING');
     if (patch.wrap !== undefined && !this.editor.setWrap(patch.wrap)) return this.blocked('EDITOR_BUSY');
     if (patch.mode !== undefined && patch.mode !== this.textView()?.mode) this.search.close(false);
+    if (patch.mode === 'split') patch = { ...patch, splitRatio: readSplitRatio() };
+    if (patch.splitRatio !== undefined) rememberSplitRatio(patch.splitRatio);
     this.view = { ...this.textView(), ...patch } as ViewState; this.layout(); this.updateControls();
     this.options.onView(this.view, this.entry.id); return { accepted: true };
   }
+  private readonly paneFocus = (event: Event) => {
+    if (!(event.target instanceof Node)) return;
+    if (this.source.contains(event.target)) this.body.dataset.focusPane = 'source';
+    else if (this.preview.contains(event.target)) this.body.dataset.focusPane = 'preview';
+  };
+  private readonly frameFocus = () => {
+    // Focus inside an opaque HTML iframe appears as window blur in its parent.
+    queueMicrotask(() => { if (!this.disposed && this.preview.contains(document.activeElement)) this.body.dataset.focusPane = 'preview'; });
+  };
   private execute(command: SourceCommand): void { this.editor.execute(command); this.updateControls(); }
   private taskList(): void {
     const buffer = this.options.buffers.get(this.entry!.id), state = buffer.state, lines = new Set<number>();
@@ -399,8 +417,8 @@ export class ReadingWorkspace {
       const key = JSON.stringify([issue.documentId, issue.category, issue.id ?? issue.code]); keep.add(key);
       let row = this.diagnosticRows.get(key);
       if (!row) {
-        row = { node: document.createElement('li'), message: document.createElement('p'), location: document.createElement('small'), actionsRoot: document.createElement('div'), actions: new Map() };
-        row.node.append(row.message, row.location, row.actionsRoot); this.diagnosticRows.set(key, row);
+        row = { node: document.createElement('li'), message: document.createElement('p'), location: document.createElement('small'), details: document.createElement('dl'), actionsRoot: document.createElement('div'), actions: new Map() };
+        row.details.className = 'rw-diagnostic-details'; row.node.append(row.message, row.location, row.details, row.actionsRoot); this.diagnosticRows.set(key, row);
       }
       this.updateDiagnosticRow(row, issue); rows.push(row.node);
     }
@@ -419,6 +437,14 @@ export class ReadingWorkspace {
     row.message.textContent = `${location?.resourceLabel ? `${location.resourceLabel}：` : ''}${issue.message}${(issue.occurrences ?? 1) > 1 ? `（${issue.occurrences} 次）` : ''}`;
     row.location.hidden = location?.line === undefined;
     row.location.textContent = location?.line === undefined ? '' : `第 ${location.line} 行${location.column !== undefined ? `，第 ${location.column} 列` : ''}`;
+    const categories = { read: '文件读取', edit: '源文编辑', parse: '文档渲染', format: '格式化', resource: '关联资源', save: '文件保存', system: '系统操作' };
+    const entries: Array<[string, string | number | undefined]> = [['类型', categories[issue.category]], ['错误编号', issue.code], ['原因', issue.detail?.resourceReason],
+      ['资源', location?.resourceLabel ?? issue.detail?.resourceLabel], ['引用来源', issue.detail?.resourceBase], ['操作', issue.operationId]];
+    if (issue.detail?.limit !== undefined) entries.push(['限制', issue.detail.limit]);
+    if (issue.detail?.actual !== undefined) entries.push(['实际', issue.detail.actual]);
+    row.details.replaceChildren(...entries.filter(([, value]) => value !== undefined && value !== '').flatMap(([label, value]) => {
+      const term = document.createElement('dt'), description = document.createElement('dd'); term.textContent = label; description.textContent = String(value); return [term, description];
+    }));
     const keep = new Set<string>(), ordinals = new Map<string, number>(), buttons: HTMLButtonElement[] = [];
     for (const action of issue.actions ?? []) {
       const ordinal = ordinals.get(action.label) ?? 0; ordinals.set(action.label, ordinal + 1);

@@ -107,12 +107,12 @@ export function defaultViewState(kind: DocumentKind): ViewState;
 export function defaultViewState(kind: DocumentKind): ViewState {
   const anchor = Object.freeze({ id: null, ratio: 0, fallbackRatio: 0 });
   if (kind === 'pdf') return Object.freeze({ kind, page: 1, pageRatio: 0, zoom: Object.freeze({ mode: 'fit-width' }) });
-  const preferences = { wrap: kind !== 'code', splitRatio: 0.5, codePreviewFormatting: kind === 'code' };
+  const preferences = { wrap: false, splitRatio: 0.5, codePreviewFormatting: kind === 'code' };
   if (kind === 'html') return Object.freeze({ kind, anchor, ...preferences, mode: 'preview' });
   if (kind === 'markdown' || kind === 'text' || kind === 'code') {
     return Object.freeze({ kind, sourceLine: 0, sourceLineRatio: 0, sourceX: 0, preview: anchor,
       previewX: 0, driver: 'source', syncEnabled: kind === 'markdown', ...preferences,
-      mode: kind === 'text' ? 'source' : 'split' });
+      mode: 'preview' });
   }
   throw new TypeError('Unknown document kind');
 }

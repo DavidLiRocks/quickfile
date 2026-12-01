@@ -58,3 +58,8 @@
 .rw-diagnostics li{padding:9px 0;border-top:1px solid var(--line,#dce1d8)}.rw-diagnostics li:first-child{border-top:0}.rw-diagnostics p{margin:0 0 5px}.rw-diagnostics small{display:block;color:var(--muted,#6d7770);margin-bottom:4px}.rw-diagnostics button{margin:3px 6px 0 0}
 .rw-dialog{width:min(480px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;border:1px solid var(--line,#dce1d8);border-radius:12px;padding:24px;background:var(--surface,#fff);color:var(--text,#27312e);box-shadow:0 12px 70px #0003;font:13px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .rw-dialog::backdrop{background:#0006}.rw-dialog h2{font-size:18px;font-weight:600;margin:0 0 12px}.rw-dialog p{margin:0 0 20px;overflow-wrap:anywhere}.rw-dialog-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}.rw-dialog .rw-danger{color:#b74d43}
+.rw-source{transition:opacity .14s ease}
+.rw-body[data-mode=split][data-focus-pane=preview]>.rw-source{opacity:.45}
+@media(prefers-reduced-motion:reduce){.rw-source{transition:none}}
+.rw-diagnostic-details{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;margin:8px 0;color:var(--muted,#6d7770);font:11px/1.6 system-ui,sans-serif}
+.rw-diagnostic-details dt{font-weight:500}.rw-diagnostic-details dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}

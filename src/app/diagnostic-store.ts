@@ -1,3 +1,4 @@
+import type { ReaderError } from '../domain/errors';
 export type DiagnosticCategory = 'read' | 'edit' | 'parse' | 'format' | 'resource' | 'save' | 'system';
 export type DiagnosticSeverity = 'info' | 'warning' | 'error';
 export interface DiagnosticLocation { readonly line?: number; readonly column?: number; readonly resourceLabel?: string }
@@ -15,6 +16,7 @@ export interface Diagnostic extends DiagnosticIdentity {
   readonly message: string;
   readonly severity: DiagnosticSeverity;
   readonly operationId?: string;
+  readonly detail?: ReaderError['detail'];
   readonly location?: DiagnosticLocation;
   readonly actions?: readonly DiagnosticAction[];
   readonly occurrences?: number;

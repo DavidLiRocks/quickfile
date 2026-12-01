@@ -31,7 +31,7 @@ export function registerProductRenderers(registry: RendererRegistry, client: Nat
     context.signal.throwIfAborted();
     // A controller belongs to one adapter run. A reload candidate must never
     // invalidate the diagrams in the still-readable committed body.
-    const diagrams = createMarkdownDiagramService({ theme: 'system', ...observer?.diagramOptions });
+    const diagrams = createMarkdownDiagramService({ theme: 'system', onDiagnostic: error => context.publish({ type: 'diagnostic', error }), ...observer?.diagramOptions });
     context.resources.own(() => diagrams.dispose());
     const releaseObserver = observer?.diagramRun?.(diagrams, context);
     if (releaseObserver) context.resources.own(releaseObserver);

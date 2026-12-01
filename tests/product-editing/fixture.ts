@@ -105,7 +105,7 @@ const client = {
     counts.finish.push(exit);
   },
   async resolveResource() { throw new ReaderFailure(readerError('RESOURCE_MISSING', 'test')); }, async readResource() { return new ArrayBuffer(0); },
-  async registerLink() { return { linkId: 'local', kind: 'local' as const }; }, async issueLinkGesture() { return 'gesture'; }, async resolveDocumentLink() { return docs.get('other')!; }, async openExternalLink() {},
+  async registerLink(_token: string, reference: string) { return { linkId: reference, kind: 'local' as const }; }, async issueLinkGesture() { return 'gesture'; }, async resolveDocumentLink(_token: string, linkId: string) { return [...docs.values()].find(doc => doc.displayName === linkId) ?? docs.get('other')!; }, async openExternalLink() {},
   async onDrop() { return () => {}; }, async onClose() { return () => {}; }, async onCommand(handler: typeof commandHandler) { commandHandler = handler; return () => {}; }, async claimDrop() { return picker; },
 } as unknown as NativeClient;
 let queue: OpenEventEnvelope[] = [], wake = () => {}, fullscreenHandler: (state: { operationId: string; requested: boolean; actual: boolean; confirmed: boolean }) => void = () => {};

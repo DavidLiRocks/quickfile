@@ -108,7 +108,7 @@ test('real engines reject links, callbacks, resource loads and security configur
     await reveal(page, i); await expect(page.locator('.ff-diagram').nth(i)).toHaveAttribute('data-diagram-state', 'error');
     await expect(page.locator('.ff-diagram').nth(i)).toContainText('不允许');
   }
-  expect(external).toEqual([]); await expect(page.locator('.ff-diagram svg,.ff-diagram a')).toHaveCount(0);
+  expect(external).toEqual([]); await expect(page.locator('.ff-diagram-surface svg,.ff-diagram a')).toHaveCount(0);
 });
 
 test('input and real parser model limits fail per block and do not block a healthy diagram', async ({ page }) => {
@@ -130,13 +130,13 @@ test('input and real parser model limits fail per block and do not block a healt
   expect(await svg(page, 7)).toContain('Still readable');
 });
 
-test('accessible viewer fits, zooms 50–200%, scrolls, shows source and returns Escape focus without moving the document', async ({ page }) => {
+test('accessible viewer fits, zooms 10–400%, scrolls, shows source and returns Escape focus without moving the document', async ({ page }) => {
   await open(page, true); await page.evaluate(values => window.diagramFixture.direct(values), definitions('flowchart LR\n A-->B'));
   await calls(page, 1); await page.evaluate(() => window.diagramFixture.resolve(0, { width: 1600, height: 1200 }));
   const block = page.locator('.ff-diagram'); await expect(block).toHaveAttribute('data-diagram-state', 'ready');
   const expand = block.getByRole('button', { name: /放大查看/ }); await expand.focus(); await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: /放大查看/ }); await expect(dialog).toBeVisible();
-  const range = dialog.getByRole('slider', { name: '图表缩放百分比' }); await expect(range).toHaveAttribute('min', '50'); await expect(range).toHaveAttribute('max', '200');
+  const range = dialog.getByRole('slider', { name: '图表缩放百分比' }); await expect(range).toHaveAttribute('min', '10'); await expect(range).toHaveAttribute('max', '400');
   await range.fill('200'); await range.dispatchEvent('input');
   expect(await dialog.locator('.ff-diagram-modal-viewport').evaluate(n => n.scrollWidth > n.clientWidth && n.scrollHeight > n.clientHeight)).toBe(true);
   await range.fill('50'); await range.dispatchEvent('input'); await expect(dialog.locator('output')).toHaveText('50%');
@@ -145,7 +145,7 @@ test('accessible viewer fits, zooms 50–200%, scrolls, shows source and returns
   expect((await modalGeometry(page)).fits).toBe(true);
   await dialog.getByRole('button', { name: /查看源码/ }).click(); await expect(dialog.locator('pre')).toContainText('A-->B');
   await dialog.getByRole('button', { name: /返回图表/ }).click();
-  await dialog.locator('.ff-diagram-modal-viewport').focus(); await page.keyboard.press('Tab'); await expect(range).toBeFocused();
+  await dialog.locator('.ff-diagram-modal-viewport').focus(); await page.keyboard.press('Tab'); await expect(dialog.getByRole('button', { name: /缩小图表/ })).toBeFocused();
   await page.keyboard.press('Shift+Tab'); await expect(dialog.locator('.ff-diagram-modal-viewport')).toBeFocused();
   const top = await page.locator('.direct-scroll').evaluate(n => n.scrollTop); await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0); await expect(expand).toBeFocused();
@@ -397,7 +397,7 @@ test('presentation cleans untrusted SVG again and charges actual decoded nodes b
   await expect(page.locator('.ff-diagram')).toHaveAttribute('data-diagram-state', 'ready');
   const clean = await svg(page, 0); expect(clean).toContain('Readable'); expect(clean).not.toMatch(/evil.invalid|foreignObject|<script|onload|<image|<a\b/);
   expect((await stats(page)).decodedNodes).toBeLessThan(10); expect(Math.max(...(await stats(page)).reservations)).toBeLessThan(100);
-  expect(external).toEqual([]); await expect(page.locator('.ff-diagram svg')).toHaveCount(0);
+  expect(external).toEqual([]); await expect(page.locator('.ff-diagram-surface svg')).toHaveCount(0);
   const created = (await stats(page)).created;
   await page.evaluate(values => window.diagramFixture.direct(values, 100), definitions('flowchart LR\n Budget-->B'));
   await calls(page, 2); await page.evaluate(() => window.diagramFixture.resolve(1, { raw: `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="80">${'<path d="M0 0L2 2"/>'.repeat(120)}</svg>` }));
@@ -490,4 +490,25 @@ for (const replacement of ['source', 'error'] as const) test(`M2 remeasures a ta
   expect(await page.locator('.ff-diagram').evaluate(n => n.getBoundingClientRect().height)).toBeLessThan(500);
   expect(await page.evaluate(() => window.diagramFixture.headings().map(h => h.label))).toEqual(['Top', 'Current chapter']);
   await page.setViewportSize({ width: 900, height: 640 }); await settle(page); expect(Math.abs(await offset() - before)).toBeLessThanOrEqual(2);
+});
+
+test('diagram actions use icons and the enlarged view zooms at the pointer with wheel and pinch', async ({ page }) => {
+  await open(page, true); await page.evaluate(values => window.diagramFixture.direct(values), definitions('flowchart LR\n A-->B'));
+  await calls(page, 1); await page.evaluate(() => window.diagramFixture.resolve(0, { width: 1400, height: 900 }));
+  const block = page.locator('.ff-diagram'); await expect(block).toHaveAttribute('data-diagram-state', 'ready');
+  for (const button of await block.locator('button:visible').all()) { expect(await button.textContent()).toBe(''); await expect(button.locator('svg')).toHaveCount(1); }
+  await block.getByRole('button', { name: /放大查看/ }).click(); const dialog = page.locator('.ff-diagram-modal');
+  for (const button of await dialog.getByRole('button').all()) { expect(await button.textContent()).toBe(''); await expect(button.locator('svg')).toHaveCount(1); }
+  const viewport = dialog.locator('.ff-diagram-modal-viewport'), image = viewport.locator('img');
+  const before = await image.evaluate(node => node.getBoundingClientRect().width); await viewport.hover(); await page.mouse.wheel(0, -200);
+  await expect.poll(() => image.evaluate(node => node.getBoundingClientRect().width)).toBeGreaterThan(before);
+  const zoomed = await image.evaluate(node => node.getBoundingClientRect().width);
+  await viewport.dispatchEvent('wheel', { deltaY: -50, ctrlKey: true, clientX: 450, clientY: 300 });
+  await expect.poll(() => image.evaluate(node => node.getBoundingClientRect().width)).toBeGreaterThan(zoomed);
+  const pinchBefore = await image.evaluate(node => node.getBoundingClientRect().width);
+  await viewport.evaluate(node => { node.dispatchEvent(new Event('gesturestart', { cancelable: true })); const event = new Event('gesturechange', { cancelable: true }); Object.assign(event, { scale: 1.2, clientX: 450, clientY: 300 }); node.dispatchEvent(event); });
+  await expect.poll(() => image.evaluate(node => node.getBoundingClientRect().width)).toBeGreaterThan(pinchBefore);
+  const font = await dialog.locator('output').evaluate(node => ({ size: getComputedStyle(node).fontSize, family: getComputedStyle(node).fontFamily }));
+  expect(font.size).toBe('12px'); expect(font.family).toContain('sans-serif');
+  await dialog.getByRole('button', { name: /关闭放大视图/ }).click(); await expect(dialog).toHaveCount(0);
 });

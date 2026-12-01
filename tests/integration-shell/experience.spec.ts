@@ -133,7 +133,7 @@ test('Markdown separator occupies 1px with 6px hitbox and supports 2%, cancel, r
   const geometry = await divider.evaluate(el => ({ width: el.getBoundingClientRect().width, hit: getComputedStyle(el, '::after').width }));
   expect(geometry).toEqual({ width: 1, hit: '6px' });
   await divider.focus(); await page.keyboard.press('ArrowRight');
-  expect(await page.evaluate(() => window.shellTest.snapshot().documents[0].viewState)).toMatchObject({ splitRatio: 0.52, mode: 'split', wrap: true, codePreviewFormatting: false });
+  expect(await page.evaluate(() => window.shellTest.snapshot().documents[0].viewState)).toMatchObject({ splitRatio: 0.52, mode: 'split', wrap: false, codePreviewFormatting: false });
   const box = (await divider.boundingBox())!; await page.mouse.move(box.x, box.y + 80); await page.mouse.down(); await page.mouse.move(box.x + 80, box.y + 80); await page.keyboard.press('Escape'); await page.mouse.up();
   expect(await page.evaluate(() => window.shellTest.snapshot().documents[0].viewState)).toMatchObject({ splitRatio: 0.52 });
   await divider.dblclick({ force: true }); expect(await page.evaluate(() => window.shellTest.snapshot().documents[0].viewState)).toMatchObject({ splitRatio: 0.5 });
@@ -165,7 +165,7 @@ test('HTML iframe does not interrupt outer width drag; widths, order, and split 
   const before = await page.evaluate(() => ({ order: window.shellTest.snapshot().order, layout: window.shellTest.snapshot().layout, view: window.shellTest.snapshot().documents.find(entry => entry.id === 'md')!.viewState }));
   await page.evaluate(() => window.shellTest.restart()); await expect(page.locator('.load-status')).toBeHidden();
   const after = await page.evaluate(() => ({ order: window.shellTest.snapshot().order, layout: window.shellTest.snapshot().layout, view: window.shellTest.snapshot().documents.find(entry => entry.id === 'md')!.viewState }));
-  expect(after.order).toEqual(before.order); expect(after.layout.sidebarWidth).toBe(420); expect(after.view).toMatchObject({ splitRatio: (before.view as { splitRatio: number }).splitRatio, mode: 'split', wrap: true });
+  expect(after.order).toEqual(before.order); expect(after.layout.sidebarWidth).toBe(420); expect(after.view).toMatchObject({ splitRatio: (before.view as { splitRatio: number }).splitRatio, mode: 'split', wrap: false });
 });
 
 test('unregistered text and code kinds stay unavailable without a fake reading surface', async ({ page }) => {

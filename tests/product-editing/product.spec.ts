@@ -4,6 +4,7 @@ const source = (page: Page) => page.locator('.rw-source .cm-content');
 async function open(page: Page, ids = ['md']) {
   await page.evaluate(ids => window.productTest.open(ids), ids);
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
+  if (await page.getByRole('button', { name: '源文与预览对照', exact: true }).isVisible()) await page.getByRole('button', { name: '源文与预览对照', exact: true }).click();
 }
 async function append(page: Page, text: string) {
   await source(page).click(); await page.keyboard.press('Meta+End'); await page.keyboard.insertText(text);
@@ -131,7 +132,7 @@ test('rapid navigation hides the prior source while ensure is slow and never cap
   await page.evaluate(() => window.productTest.holdRead(null));
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
   const view = await page.evaluate(() => window.productTest.snapshot().documents.find(entry => entry.id === 'other')!.viewState);
-  expect(view.kind !== 'pdf' && view.mode).toBe('split');
+  expect(view.kind !== 'pdf' && view.mode).toBe('preview');
   expect((await buffer(page)).text).toContain('ALPHA');
   await expect(page.getByRole('button', { name: '预览视图', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });

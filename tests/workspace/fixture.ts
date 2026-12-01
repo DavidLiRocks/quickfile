@@ -12,9 +12,11 @@ import { indexSourceMatches } from '../../src/ui/source-search-task';
 const buffers = new BufferStore(), diagnostics = new DiagnosticStore();
 const entries = new Map<string, DocumentEntry>();
 const create = (id: string, kind: DocumentKind, source: string, writable = true, language: 'json' | null = null) => {
+  const defaults = defaultViewState(kind);
+  const viewState: ViewState = defaults.kind === 'pdf' ? defaults : { ...defaults, mode: kind === 'html' ? 'preview' : kind === 'text' ? 'source' : 'split', wrap: kind !== 'code' };
   const entry: DocumentEntry = { id, kind, language, fileRef: id, registrationId: id, displayName: `${id}.${kind}`, displayPath: `/fixtures/${id}`,
     group: 'reading', addedAt: 1, addedSequence: 1, groupJoinedAt: 1, pinnedAt: null, pinOrder: null, lastActivatedAt: 1, lastActivatedOrder: 1,
-    status: 'ready', lastError: null, reloadError: null, viewState: defaultViewState(kind), collapsedOutlineIds: new Set() };
+    status: 'ready', lastError: null, reloadError: null, viewState, collapsedOutlineIds: new Set() };
   entries.set(id, entry); if (kind !== 'pdf') buffers.open({ documentId: id, kind, language: kind === 'html' ? 'html' : language, bytes: new TextEncoder().encode(source), writable, baseVersion: `base-${id}` });
 };
 create('md', 'markdown', '# Heading\n\nhello HELLO hello\\n\nbody\n'); create('other', 'markdown', '# Other\nkept\n');

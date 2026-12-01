@@ -202,7 +202,7 @@ export class EditingRuntime {
   private previewDiagnostic(error: ReaderError, event: TextPreviewHostEvent, category: 'parse' | 'resource'): void {
     const run = this.active; if (!run || error.code === 'CANCELLED') return;
     this.diagnostics.add({ documentId: run.entry.id, category, bufferRevision: event.stamp.bufferRevision, generation: run.domainGeneration,
-      requestId: event.stamp.requestId, code: error.code, severity: 'error', message: errorMessage(error), operationId: error.operationId,
+      requestId: event.stamp.requestId, code: error.code, severity: 'error', message: errorMessage(error), operationId: error.operationId, detail: error.detail,
       ...(error.detail?.resourceLabel ? { location: { resourceLabel: error.detail.resourceLabel } } : {}) });
   }
   async save(documentId: string): Promise<SaveOutcome> {
@@ -239,7 +239,7 @@ export class EditingRuntime {
     this.options.onBuffersChanged?.();
   }
   diagnose(error: ReaderError, documentId: string | null = this.active?.entry.id ?? null, category: 'read' | 'resource' | 'parse' | 'save' | 'system' = 'system'): void {
-    if (error.code !== 'CANCELLED') this.diagnostics.add({ documentId, category, code: error.code, severity: 'error', message: errorMessage(error), operationId: error.operationId });
+    if (error.code !== 'CANCELLED') this.diagnostics.add({ documentId, category, code: error.code, severity: 'error', message: errorMessage(error), operationId: error.operationId, detail: error.detail });
   }
   async dispose(): Promise<void> {
     if (this.disposed) return;

@@ -41,7 +41,7 @@ export function createTextProductRendererFactory(options: TextProductRendererOpt
     if (kind === 'markdown') {
       const [{ createMarkdownAdapter }, { createMarkdownDiagramService }] = await Promise.all([import('../renderers/markdown/adapter'), import('../renderers/diagrams/service')]);
       check(context);
-      const diagrams = createMarkdownDiagramService({ theme: 'system' }); context.resources.own(() => diagrams.dispose());
+      const diagrams = createMarkdownDiagramService({ theme: 'system', onDiagnostic: error => context.publish({ type: 'diagnostic', error }) }); context.resources.own(() => diagrams.dispose());
       return createMarkdownAdapter({ diagrams, onCurrentHeading: id => context.publish({ type: 'current-heading', id }), resources: {
         async image(_authority, reference, signal) {
           try {

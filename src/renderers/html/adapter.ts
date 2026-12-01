@@ -4,7 +4,7 @@ import type { PreviewSearchTarget } from '../../search/contracts';
 import { createHtmlPreviewSearchTarget } from '../../search/html-target';
 import type { RendererAdapter, AuthorizedDocument, RenderContext, TextPreviewAdapter, TextPreviewInput, ResourceAuthority } from '../contracts';
 import { defaultViewState } from '../../domain/document';
-import { normalizeError, ReaderFailure, readerError } from '../../domain/errors';
+import { normalizeError, ReaderFailure, readerError, type ReaderError } from '../../domain/errors';
 import { assertDocumentSize, LIMITS } from '../../domain/limits';
 import type { OutlineItem, OutlineTarget } from '../../domain/outline';
 import { abortHtml, type HtmlDocument, type HtmlParseService } from './model';
@@ -34,9 +34,9 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
   let previewStamp: PreviewStamp | undefined, searchTarget: PreviewSearchTarget | undefined;
   let authority: ResourceAuthority | undefined, webPage: HtmlWebPageLease | undefined, pageTask: Promise<HtmlWebPageLease> | undefined;
   function check(): void { if (disposed) throw abortHtml(); signal.throwIfAborted(); }
-  function diagnose(code: string, reference: string | null = null, resource = false): void {
+  function diagnose(code: string, reference: string | null = null, resource = false, detail?: ReaderError['detail']): void {
     if (disposed || signal.aborted || !context) return;
-    context.publish({ type: 'diagnostic', error: readerError(code, 'html-reader', { scope: resource || code.startsWith('RESOURCE') || code.startsWith('CSS') ? 'resource' : 'document', retryable: code.includes('TIMEOUT'), ...(reference ? { detail: { resourceLabel: /^data:/i.test(reference) ? '嵌入资源' : reference.slice(0, 1024) } } : {}) }) });
+    context.publish({ type: 'diagnostic', error: readerError(code, 'html-reader', { scope: resource || code.startsWith('RESOURCE') || code.startsWith('CSS') ? 'resource' : 'document', retryable: code.includes('TIMEOUT'), detail: { ...detail, ...(reference ? { resourceLabel: /^data:/i.test(reference) ? '嵌入资源' : reference.slice(0, 1024) } : {}) } }) });
   }
   function release(lease: HtmlLinkLease): Promise<void> { return Promise.resolve().then(() => lease.dispose()).catch(() => {}); }
   function send(type: 'NAVIGATE' | 'MEASURE', payload: Record<string, unknown>): Promise<void> {
@@ -116,7 +116,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
       await abortable(task, signal); check();
     }
     const details = parsed.resourceDiagnostics ?? [];
-    for (const diagnostic of details) { options.onResourceDiagnostic?.(diagnostic); diagnose(diagnostic.code, diagnostic.reference, true); }
+    for (const diagnostic of details) { options.onResourceDiagnostic?.(diagnostic); diagnose(diagnostic.code, diagnostic.reference, true, { resourceReason: diagnostic.reason, ...(diagnostic.baseResourceId ? { resourceBase: diagnostic.baseResourceId } : {}) }); }
     for (const code of parsed.diagnostics) if (!details.some(diagnostic => diagnostic.code === code)) diagnose(code);
     prepared = true; run.publish({ type: 'outline', outline: parsed.outline });
   }

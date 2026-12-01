@@ -51,5 +51,9 @@ const messages: Record<string, string> = {
   HTML_PARSE_FAILED: 'HTML 解析失败，请重新加载或重新选择文件。',
   HTML_LAYOUT_LIMIT: 'HTML 中的单个文本排版区域过长，超出当前排版能力。请将内容分段后重新打开。',
   HTML_DEPTH: 'HTML 嵌套层级过深，当前版本无法显示。',
+  DIAGRAM_PARSE_FAILED: '图表未能渲染，请查看定义和异常详情。',
+  DIAGRAM_ACTIVE_CONTENT: '图表包含不允许的链接、回调或资源。',
+  DIAGRAM_CONFIG_REJECTED: '图表包含不受支持的引擎配置。',
+  DIAGRAM_UNSUPPORTED: '当前版本不支持此图表类型。',
 };
 export function errorMessage(error: ReaderError): string { return messages[error.code] ?? '操作失败，请重试。'; }
