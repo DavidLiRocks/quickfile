@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "preparedAt": "2026-12-01T04:29:55.637541+00:00",
+  "scope": "M4B preparation/tool self-tests only; no product build, default app launch, installation, performance or final AC execution",
+  "candidate": null,
+  "commands": [
+    {
+      "exitCode": 0,
+      "expectedExitCode": 0,
+      "evidence": "tests/acceptance-02/evidence/preparation/coverage.txt",
+      "sha256": "5add27cc9efe294224024925db5ffbf3e5892f4055759f25db52c8bb898fe02b"
+    },
+    {
+      "exitCode": 0,
+      "expectedExitCode": 0,
+      "evidence": "tests/acceptance-02/evidence/preparation/fixtures.txt",
+      "sha256": "561fb6aec6ecfc7dba6ed767fe654e54e1030316fde9b6dbc184d98e7bdaf7c9"
+    },
+    {
+      "exitCode": 0,
+      "expectedExitCode": 0,
+      "evidence": "tests/acceptance-02/evidence/preparation/tool-selftests.txt",
+      "sha256": "a1a772e01aa6f62deb05773edeafb2c6c8b4e3e17515669242df6da233ed58c8"
+    },
+    {
+      "exitCode": 0,
+      "expectedExitCode": 0,
+      "evidence": "tests/acceptance-02/evidence/preparation/lint.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "command": [
+        "node",
+        "tests/acceptance-02/audit-release.mjs",
+        "--out",
+        "tests/acceptance-02/release-preparation.json"
+      ],
+      "exitCode": 2,
+      "expectedExitCode": 2,
+      "evidence": "tests/acceptance-02/evidence/preparation/release-no-candidate.txt",
+      "sha256": "3ddeae305d7a7058be7d45935d7d68835676bbda0a8aa6dd92c6c86e337bbbdf"
+    }
+  ],
+  "finalAcStatus": "unverified"
+}

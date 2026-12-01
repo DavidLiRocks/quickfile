@@ -1,0 +1,18 @@
+{
+  "preparedAt": "2026-12-01T05:02:36.076522+00:00",
+  "output": "/Users/newmac/Documents/code/fast-file/tests/acceptance-02/.tmp/fixtures-html-v2-20261201",
+  "corpusRevision": 2,
+  "scope": "synthetic fixture preparation only; not final product timing or installed acceptance",
+  "status": "passed",
+  "files": 119,
+  "extensions": 31,
+  "specialNames": 4,
+  "errors": [],
+  "ordinaryHtmlSuitability": "real production HTML budget and complete sanitizer passed for original +20 alternating newline variants; no resource reads",
+  "historical": {
+    "output": "/Users/newmac/Documents/code/fast-file/tests/acceptance-02/generated",
+    "ordinaryHtmlSha256": "4c8ef059a013fa8cd1669219b69b816dd52df2dd14cb239a393ff2527463d7e7",
+    "ordinaryHtmlSuitability": "failed HTML_LAYOUT_LIMIT; unsuitable ordinary timing input; kept unchanged",
+    "evidence": "tests/acceptance-02/evidence/fixture-html-001/archive.json"
+  }
+}

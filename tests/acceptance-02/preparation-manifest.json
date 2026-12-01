@@ -1,0 +1,170 @@
+{
+  "scope": "preparation sources/docs/evidence only; not product candidate fingerprint",
+  "files": [
+    {
+      "path": "docs/0.2/implementation/acceptance-coverage-0.2.md",
+      "bytes": 118623,
+      "sha256": "bf5be5c1321f0746cd33a0acb981b2fa73a5df0b9aa57fcc36bc29ad1ff250d8"
+    },
+    {
+      "path": "docs/0.2/implementation/m02-4b-contracts.md",
+      "bytes": 4536,
+      "sha256": "ef18cdd44f4b022b1f55d112412ed45a8c7fe943aa9e6984e32062db93b56182"
+    },
+    {
+      "path": "docs/0.2/implementation/m02-4b-implementation.md",
+      "bytes": 8961,
+      "sha256": "e65959559f628f17448ae1479faecc2fb97d6ca79d18c9fb75079c78e1dc9533"
+    },
+    {
+      "path": "tests/acceptance-02/.gitignore",
+      "bytes": 17,
+      "sha256": "83305f9f8d2b1414571e08e5259ceb1956c5006972d610acb98c87ba64d78cc2"
+    },
+    {
+      "path": "tests/acceptance-02/README.md",
+      "bytes": 6880,
+      "sha256": "bfb5bde92409da670498d955a5651b8c631561cb85d0de0dbbe05f21713e54ba"
+    },
+    {
+      "path": "tests/acceptance-02/audit-coverage.mjs",
+      "bytes": 6282,
+      "sha256": "ac68ac26b5b04bc2ba735f460e7be0dcefd0bc2090b6e3dfc40b24f465892b44"
+    },
+    {
+      "path": "tests/acceptance-02/audit-html-fixture.mjs",
+      "bytes": 3098,
+      "sha256": "5583333ffe2cb56eca57b3a5cfcfdfc24c4f6938e6c69bfa867ddbe2beebc7c5"
+    },
+    {
+      "path": "tests/acceptance-02/audit-release.mjs",
+      "bytes": 24640,
+      "sha256": "53326410151cc8e0c9275c4cdb36cde42098f802369f9a2e5155a8d28c7af166"
+    },
+    {
+      "path": "tests/acceptance-02/audit-tools.test.mjs",
+      "bytes": 15774,
+      "sha256": "3929ef3a0751a2a071f8f398c0f432880c7e69d47fdd43783139c6d5fb24e294"
+    },
+    {
+      "path": "tests/acceptance-02/common.mjs",
+      "bytes": 1618,
+      "sha256": "65a4b3ffb007cd7813a6d947e8512da859f6f68c952f57003a440fa0ea6b74a7"
+    },
+    {
+      "path": "tests/acceptance-02/coverage-plan.json",
+      "bytes": 502139,
+      "sha256": "573f6c99aafbffe1040be87ba6b01d4fa6613d0c3d6ffecf73467688dd3ad902"
+    },
+    {
+      "path": "tests/acceptance-02/evidence/fixture-html-001/archive.json",
+      "bytes": 2720,
+      "sha256": "128ab53e93883b3c926dc495a3e3303cddb9d28bab8e3176fa2ed3f4ab78e246"
+    },
+    {
+      "path": "tests/acceptance-02/evidence/fixture-html-001/budget-recheck.json",
+      "bytes": 4276,
+      "sha256": "0504bcd380877edf8a3667a03a85ae2f08c32760b7c787c590ff38bc6a29e51a"
+    },
+    {
+      "path": "tests/acceptance-02/evidence/fixture-html-001/checks.json",
+      "bytes": 462,
+      "sha256": "b3882e5e92b178d07f71ad89c02fa5a5b40cac2b0fb193298fa1eebb605e9eb2"
+    },
+    {
+      "path": "tests/acceptance-02/evidence/fixture-html-001/lint.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "tests/acceptance-02/evidence/fixture-html-001/original-fixtures-manifest.json",
+      "bytes": 72344,
+      "sha256": "05bdc6befde192c8360eaaaf27b95a5102ce061c0cff6c26689c995993e20cde"
+    },
+    {
+      "path": "tests/acceptance-02/evidence/fixture-html-001/original-generator.mjs",
+      "bytes": 19153,
+      "sha256": "d5c27b4b448a44e0bb73bfc219f17b0be2c24512b534c2b02e01de818709d2ea"
+    },
+    {
+      "path": "tests/acceptance-02/evidence/fixture-html-001/original-ordinary.html",
+      "bytes": 102400,
+      "sha256": "4c8ef059a013fa8cd1669219b69b816dd52df2dd14cb239a393ff2527463d7e7"
+    },
+    {
+      "path": "tests/acceptance-02/evidence/fixture-html-001/original-preparation.json",
+      "bytes": 295,
+      "sha256": "0b4db60f55d49238dfcd61af01a7685524d88a0fc781b034dc60af854da4d05c"
+    },
+    {
+      "path": "tests/acceptance-02/evidence/fixture-html-001/root-preview-timing.json",
+      "bytes": 242085,
+      "sha256": "5bc41ee759d8f190f73659d48cdeaa2ca9b90197f8a999fac0b78ad4b9e3219d"
+    },
+    {
+      "path": "tests/acceptance-02/evidence/fixture-html-001/root-preview-timing.mjs",
+      "bytes": 3661,
+      "sha256": "0f843b63c897fb32c1e6db89ea362d5086e92c02ce3324d8a04e1e27f8f9e907"
+    },
+    {
+      "path": "tests/acceptance-02/evidence/fixture-html-001/tool-selftests.txt",
+      "bytes": 1445,
+      "sha256": "0dcd9e9b8a76a3b2945ceeb2cf729d6f8f63333cc15bd96430e571b1911743da"
+    },
+    {
+      "path": "tests/acceptance-02/evidence/preparation/checks.json",
+      "bytes": 1573,
+      "sha256": "a9dcfb08edfe50d883536cc40786f6bb40ee02b5d9ef08f623b78d209f9744db"
+    },
+    {
+      "path": "tests/acceptance-02/evidence/preparation/coverage.txt",
+      "bytes": 439,
+      "sha256": "5add27cc9efe294224024925db5ffbf3e5892f4055759f25db52c8bb898fe02b"
+    },
+    {
+      "path": "tests/acceptance-02/evidence/preparation/fixtures.txt",
+      "bytes": 167,
+      "sha256": "561fb6aec6ecfc7dba6ed767fe654e54e1030316fde9b6dbc184d98e7bdaf7c9"
+    },
+    {
+      "path": "tests/acceptance-02/evidence/preparation/lint.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "tests/acceptance-02/evidence/preparation/release-no-candidate.txt",
+      "bytes": 938,
+      "sha256": "3ddeae305d7a7058be7d45935d7d68835676bbda0a8aa6dd92c6c86e337bbbdf"
+    },
+    {
+      "path": "tests/acceptance-02/evidence/preparation/tool-selftests.txt",
+      "bytes": 1450,
+      "sha256": "a1a772e01aa6f62deb05773edeafb2c6c8b4e3e17515669242df6da233ed58c8"
+    },
+    {
+      "path": "tests/acceptance-02/fixture-preparation.json",
+      "bytes": 921,
+      "sha256": "7cec1bc3b39db00951bdc8680060905c2d0a4f6b805c0d92b4ff176a08a03dc5"
+    },
+    {
+      "path": "tests/acceptance-02/fixtures-manifest.json",
+      "bytes": 72469,
+      "sha256": "e6f8daa3bb0f2e5e379eaeb6d7325605c08764fbbbded75f28e94cbf59e2ba93"
+    },
+    {
+      "path": "tests/acceptance-02/fixtures.mjs",
+      "bytes": 20580,
+      "sha256": "5127b947704b1e2261b2c561e9da30e9f9b3ce8bf9138993b4404240eab2c62a"
+    },
+    {
+      "path": "tests/acceptance-02/release-preparation.json",
+      "bytes": 830,
+      "sha256": "2b666420134d00ffcc7801271514122189e5cee8c01229f26ab25ac541745776"
+    },
+    {
+      "path": "tests/acceptance-02/result-template.json",
+      "bytes": 613,
+      "sha256": "85c4440fefebb2f683c8f31f511a8b6880f42b340d0cb025f736c72203b98754"
+    }
+  ]
+}

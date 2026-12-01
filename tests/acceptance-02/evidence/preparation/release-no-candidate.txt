@@ -1,0 +1,32 @@
+$ node tests/acceptance-02/audit-release.mjs --out tests/acceptance-02/release-preparation.json
+{
+  "schemaVersion": 1,
+  "auditedAt": "2026-12-01T04:28:46.226Z",
+  "status": "unverified",
+  "scope": "release static audit only",
+  "checks": [
+    {
+      "id": "input-receipt",
+      "status": "unverified",
+      "detail": "No actual final release path supplied; no build or product run attempted."
+    },
+    {
+      "id": "input-app",
+      "status": "unverified",
+      "detail": "No actual final release path supplied; no build or product run attempted."
+    },
+    {
+      "id": "input-dist",
+      "status": "unverified",
+      "detail": "No actual final release path supplied; no build or product run attempted."
+    },
+    {
+      "id": "input-dmg",
+      "status": "unverified",
+      "detail": "No actual final release path supplied; no build or product run attempted."
+    }
+  ],
+  "finalAcStatus": "unverified"
+}
+
+exitCode=2

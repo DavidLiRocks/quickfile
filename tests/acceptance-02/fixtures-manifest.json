@@ -1,0 +1,2587 @@
+{
+  "schemaVersion": 1,
+  "corpusRevision": 2,
+  "generator": "tests/acceptance-02/fixtures.mjs",
+  "generatorSha256": "5127b947704b1e2261b2c561e9da30e9f9b3ce8bf9138993b4404240eab2c62a",
+  "synthetic": true,
+  "fileTypesSha256": "ef13be380cf36a36d4e44ac609a54e35cc993c2eb6c79356735cffa180804ee2",
+  "packageLockSha256": "ff18b042d6c1c9ef595c3e7d042f653ae929a501adf47e18140dedd89dfcb8f1",
+  "engineVersions": {
+    "@astral-sh/ruff-wasm-web": "0.17.6",
+    "@codemirror/lang-css": "6.3.1",
+    "@codemirror/lang-go": "6.0.1",
+    "@codemirror/lang-html": "6.4.12",
+    "@codemirror/lang-javascript": "6.2.5",
+    "@codemirror/lang-json": "6.0.2",
+    "@codemirror/lang-python": "6.2.1",
+    "@codemirror/lang-xml": "6.1.0",
+    "@lezer/common": "1.5.7",
+    "@lezer/css": "1.3.9",
+    "@lezer/go": "1.0.1",
+    "@lezer/highlight": "1.2.5",
+    "@lezer/html": "1.3.13",
+    "@lezer/javascript": "1.5.7",
+    "@lezer/json": "1.0.3",
+    "@lezer/lr": "1.4.13",
+    "@lezer/python": "1.1.20",
+    "@lezer/xml": "1.0.6",
+    "@viz-js/viz": "3.31.0",
+    "@wasm-fmt/gofmt": "0.7.3",
+    "cheerio/node_modules/parse5": "7.3.0",
+    "flowchart.js": "1.18.0",
+    "mermaid": "12.4.0",
+    "parse5": "8.1.1",
+    "parse5-htmlparser2-tree-adapter/node_modules/parse5": "7.3.0",
+    "parse5-parser-stream/node_modules/parse5": "7.3.0",
+    "pdfjs-dist": "6.5.438",
+    "prettier": "3.10.1",
+    "saxes": "6.0.0"
+  },
+  "directDependencies": {
+    "@astral-sh/ruff-wasm-web": "0.17.6",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-css": "6.3.1",
+    "@codemirror/lang-go": "6.0.1",
+    "@codemirror/lang-html": "6.4.12",
+    "@codemirror/lang-javascript": "6.2.5",
+    "@codemirror/lang-json": "6.0.2",
+    "@codemirror/lang-python": "6.2.1",
+    "@codemirror/lang-xml": "6.1.0",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.2",
+    "@lezer/highlight": "1.2.5",
+    "@tauri-apps/api": "2.11.1",
+    "@viz-js/lang-dot": "1.0.6",
+    "@viz-js/viz": "3.31.0",
+    "@wasm-fmt/gofmt": "0.7.3",
+    "css-tree": "3.2.1",
+    "dompurify": "3.5.0",
+    "flowchart.js": "1.18.0",
+    "markdown-it": "15.0.3",
+    "markdown-it-task-lists": "2.1.1",
+    "mermaid": "12.4.0",
+    "parse5": "8.1.1",
+    "pdfjs-dist": "6.5.438",
+    "prettier": "3.10.1",
+    "raphael": "2.3.0",
+    "saxes": "6.0.0",
+    "underscore": "1.13.8"
+  },
+  "entries": [
+    {
+      "path": "resources/picture.svg",
+      "sha256": "c50e8301debde1ba2bb60678978d60697503f20021fe6d936ee5bb002725a501",
+      "bytes": 159,
+      "encoding": "UTF-8",
+      "lines": 1,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 0,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "opens as data, never executes",
+      "tags": [
+        "local-resource"
+      ]
+    },
+    {
+      "path": "resources/author.css",
+      "sha256": "541cc2b91411b2ae1a152ce186852e2c14c9699b4e11a20d476a1bc46f127b45",
+      "bytes": 173,
+      "encoding": "UTF-8",
+      "lines": 1,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 0,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "css",
+      "grammar": "CSS/PostCSS locked parser; no import or URL fetching",
+      "expected": "opens as data, never executes",
+      "tags": []
+    },
+    {
+      "path": "types/sample.pdf",
+      "sha256": "ed2b9029939b2a11a7a68bb3ea54904d25c7d52e59b02e0aa8ad1af1c388dd9a",
+      "bytes": 3351,
+      "encoding": "binary",
+      "lines": null,
+      "bom": false,
+      "eol": null,
+      "mode": "644",
+      "language": "pdf",
+      "grammar": "PDF 1.7; synthetic pdfSample from tests/pdf/samples.ts",
+      "expected": "pdf/none; default preview; bookmarks",
+      "tags": [
+        "extension",
+        "pdf"
+      ]
+    },
+    {
+      "path": "types/sample.md",
+      "sha256": "1d2bce3f866d51abb56c4f544c89b4f6e0f0bb6e9a25ef261c59613c439b4d9f",
+      "bytes": 381,
+      "encoding": "UTF-8",
+      "lines": 14,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 13,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "markdown",
+      "grammar": "CommonMark/GFM + locked diagram matrix",
+      "expected": "markdown/none; default split; headings",
+      "tags": [
+        "extension",
+        "md"
+      ]
+    },
+    {
+      "path": "types/sample.markdown",
+      "sha256": "1d2bce3f866d51abb56c4f544c89b4f6e0f0bb6e9a25ef261c59613c439b4d9f",
+      "bytes": 381,
+      "encoding": "UTF-8",
+      "lines": 14,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 13,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "markdown",
+      "grammar": "CommonMark/GFM + locked diagram matrix",
+      "expected": "markdown/none; default split; headings",
+      "tags": [
+        "extension",
+        "markdown"
+      ]
+    },
+    {
+      "path": "types/sample.html",
+      "sha256": "825d875bc30bdaa3333499fbbcaf87b74cfb03fc5c4d011d060637a18c90c9be",
+      "bytes": 269,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "html",
+      "grammar": "HTML5 parse5; static sanitized author document",
+      "expected": "html/none; default preview; headings",
+      "tags": [
+        "extension",
+        "html"
+      ]
+    },
+    {
+      "path": "types/sample.htm",
+      "sha256": "825d875bc30bdaa3333499fbbcaf87b74cfb03fc5c4d011d060637a18c90c9be",
+      "bytes": 269,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "html",
+      "grammar": "HTML5 parse5; static sanitized author document",
+      "expected": "html/none; default preview; headings",
+      "tags": [
+        "extension",
+        "htm"
+      ]
+    },
+    {
+      "path": "types/sample.txt",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "text/none; default source; none",
+      "tags": [
+        "extension",
+        "txt"
+      ]
+    },
+    {
+      "path": "types/sample.text",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "text/none; default source; none",
+      "tags": [
+        "extension",
+        "text"
+      ]
+    },
+    {
+      "path": "types/sample.log",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "text/none; default source; none",
+      "tags": [
+        "extension",
+        "log"
+      ]
+    },
+    {
+      "path": "types/sample.ini",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "text/none; default source; none",
+      "tags": [
+        "extension",
+        "ini"
+      ]
+    },
+    {
+      "path": "types/sample.conf",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "text/none; default source; none",
+      "tags": [
+        "extension",
+        "conf"
+      ]
+    },
+    {
+      "path": "types/sample.cfg",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "text/none; default source; none",
+      "tags": [
+        "extension",
+        "cfg"
+      ]
+    },
+    {
+      "path": "types/sample.properties",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "text/none; default source; none",
+      "tags": [
+        "extension",
+        "properties"
+      ]
+    },
+    {
+      "path": "types/sample.csv",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "text/none; default source; none",
+      "tags": [
+        "extension",
+        "csv"
+      ]
+    },
+    {
+      "path": "types/sample.tsv",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "text/none; default source; none",
+      "tags": [
+        "extension",
+        "tsv"
+      ]
+    },
+    {
+      "path": "types/sample.yaml",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "text/none; default source; none",
+      "tags": [
+        "extension",
+        "yaml"
+      ]
+    },
+    {
+      "path": "types/sample.yml",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "text/none; default source; none",
+      "tags": [
+        "extension",
+        "yml"
+      ]
+    },
+    {
+      "path": "types/sample.toml",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "text/none; default source; none",
+      "tags": [
+        "extension",
+        "toml"
+      ]
+    },
+    {
+      "path": "types/sample.json",
+      "sha256": "918114b7cd8bbc7a74d83f8649ef4e64992c6a9c21319b6bfe7a31a3af57f108",
+      "bytes": 75,
+      "encoding": "UTF-8",
+      "lines": 2,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 1,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "json",
+      "grammar": "strict JSON numeric lexemes, insertion key order",
+      "expected": "code/json; default split; none",
+      "tags": [
+        "extension",
+        "json"
+      ]
+    },
+    {
+      "path": "types/sample.xml",
+      "sha256": "dc14c7c9ea22f6b3096a0939c8d7aa575813e0125066a09e73cc49422e6afbe4",
+      "bytes": 157,
+      "encoding": "UTF-8",
+      "lines": 3,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 2,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "xml",
+      "grammar": "XML 1.0 + namespaces; DTD rejected; mixed content/CDATA preserved",
+      "expected": "code/xml; default split; none",
+      "tags": [
+        "extension",
+        "xml"
+      ]
+    },
+    {
+      "path": "types/sample.js",
+      "sha256": "52373455c9aec1aa014b9b4c885bf2408deacc25c58d4c31810720d19dc278f5",
+      "bytes": 90,
+      "encoding": "UTF-8",
+      "lines": 3,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 2,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "javascript",
+      "grammar": "ECMAScript parser locked by Prettier Babel; no execution",
+      "expected": "code/javascript; default split; none",
+      "tags": [
+        "extension",
+        "js"
+      ]
+    },
+    {
+      "path": "types/sample.mjs",
+      "sha256": "52373455c9aec1aa014b9b4c885bf2408deacc25c58d4c31810720d19dc278f5",
+      "bytes": 90,
+      "encoding": "UTF-8",
+      "lines": 3,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 2,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "javascript",
+      "grammar": "ECMAScript parser locked by Prettier Babel; no execution",
+      "expected": "code/javascript; default split; none",
+      "tags": [
+        "extension",
+        "mjs"
+      ]
+    },
+    {
+      "path": "types/sample.cjs",
+      "sha256": "52373455c9aec1aa014b9b4c885bf2408deacc25c58d4c31810720d19dc278f5",
+      "bytes": 90,
+      "encoding": "UTF-8",
+      "lines": 3,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 2,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "javascript",
+      "grammar": "ECMAScript parser locked by Prettier Babel; no execution",
+      "expected": "code/javascript; default split; none",
+      "tags": [
+        "extension",
+        "cjs"
+      ]
+    },
+    {
+      "path": "types/sample.jsx",
+      "sha256": "27c8a01eb97d17374aba7dd4c5d0fdbd677a63116f491ff8c26752f3495b4349",
+      "bytes": 92,
+      "encoding": "UTF-8",
+      "lines": 3,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 2,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "jsx",
+      "grammar": "Babel JSX; display only",
+      "expected": "code/jsx; default split; none",
+      "tags": [
+        "extension",
+        "jsx"
+      ]
+    },
+    {
+      "path": "types/sample.ts",
+      "sha256": "f412c5fd8fb38546115bef9f1ccfa1d841e9fc0f750287c176da18d695f16c00",
+      "bytes": 102,
+      "encoding": "UTF-8",
+      "lines": 3,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 2,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "typescript",
+      "grammar": "Prettier TypeScript parser; no typecheck/execute",
+      "expected": "code/typescript; default split; none",
+      "tags": [
+        "extension",
+        "ts"
+      ]
+    },
+    {
+      "path": "types/sample.mts",
+      "sha256": "f412c5fd8fb38546115bef9f1ccfa1d841e9fc0f750287c176da18d695f16c00",
+      "bytes": 102,
+      "encoding": "UTF-8",
+      "lines": 3,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 2,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "typescript",
+      "grammar": "Prettier TypeScript parser; no typecheck/execute",
+      "expected": "code/typescript; default split; none",
+      "tags": [
+        "extension",
+        "mts"
+      ]
+    },
+    {
+      "path": "types/sample.cts",
+      "sha256": "f412c5fd8fb38546115bef9f1ccfa1d841e9fc0f750287c176da18d695f16c00",
+      "bytes": 102,
+      "encoding": "UTF-8",
+      "lines": 3,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 2,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "typescript",
+      "grammar": "Prettier TypeScript parser; no typecheck/execute",
+      "expected": "code/typescript; default split; none",
+      "tags": [
+        "extension",
+        "cts"
+      ]
+    },
+    {
+      "path": "types/sample.tsx",
+      "sha256": "ab0009bf629c955668abae411b829d6a61c5a5b0ec88d9651763d21fb7cddb7b",
+      "bytes": 101,
+      "encoding": "UTF-8",
+      "lines": 3,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 2,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "tsx",
+      "grammar": "TypeScript TSX parser; display only",
+      "expected": "code/tsx; default split; none",
+      "tags": [
+        "extension",
+        "tsx"
+      ]
+    },
+    {
+      "path": "types/sample.css",
+      "sha256": "c0fafe9ec201058cda35bd89886804dff9046806781a3e5dc28089cbe62ea6a4",
+      "bytes": 79,
+      "encoding": "UTF-8",
+      "lines": 3,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 2,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "css",
+      "grammar": "CSS/PostCSS locked parser; no import or URL fetching",
+      "expected": "code/css; default split; none",
+      "tags": [
+        "extension",
+        "css"
+      ]
+    },
+    {
+      "path": "types/sample.py",
+      "sha256": "ba6fbcf41d88007e20df04b871a4d9859b15caa927c7d92df1613344f55d9157",
+      "bytes": 153,
+      "encoding": "UTF-8",
+      "lines": 8,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 7,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "python",
+      "grammar": "Ruff target Python 3.13; format only",
+      "expected": "code/python; default split; none",
+      "tags": [
+        "extension",
+        "py"
+      ]
+    },
+    {
+      "path": "types/sample.pyi",
+      "sha256": "ba6fbcf41d88007e20df04b871a4d9859b15caa927c7d92df1613344f55d9157",
+      "bytes": 153,
+      "encoding": "UTF-8",
+      "lines": 8,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 7,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "python",
+      "grammar": "Ruff target Python 3.13; format only",
+      "expected": "code/python; default split; none",
+      "tags": [
+        "extension",
+        "pyi"
+      ]
+    },
+    {
+      "path": "types/sample.go",
+      "sha256": "3008a8410df9fdf093b4b7c94923bd08c74f56df9b0c3c156dc82eba9f5087f9",
+      "bytes": 100,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "go",
+      "grammar": "Go 1.25.5 go/format; @wasm-fmt/gofmt 0.7.3; no goimports/build",
+      "expected": "code/go; default split; none",
+      "tags": [
+        "extension",
+        "go"
+      ]
+    },
+    {
+      "path": "special/README",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "exact basename supported via picker/drop; no basename association promise",
+      "tags": [
+        "exact-special-name"
+      ]
+    },
+    {
+      "path": "special/LICENSE",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "exact basename supported via picker/drop; no basename association promise",
+      "tags": [
+        "exact-special-name"
+      ]
+    },
+    {
+      "path": "special/.gitignore",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "exact basename supported via picker/drop; no basename association promise",
+      "tags": [
+        "exact-special-name"
+      ]
+    },
+    {
+      "path": "special/.env",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "exact basename supported via picker/drop; no basename association promise",
+      "tags": [
+        "exact-special-name"
+      ]
+    },
+    {
+      "path": "negative-names/README.bak",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "unknown type rejected, not exact special basename",
+      "tags": []
+    },
+    {
+      "path": "negative-names/LICENSE.exe",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "unknown type rejected, not exact special basename",
+      "tags": []
+    },
+    {
+      "path": "negative-names/.env.local",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "unknown type rejected, not exact special basename",
+      "tags": []
+    },
+    {
+      "path": "negative-names/.gitignore.bak",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "unknown type rejected, not exact special basename",
+      "tags": []
+    },
+    {
+      "path": "negative-names/readme",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "unknown type rejected, not exact special basename",
+      "tags": []
+    },
+    {
+      "path": "negative-names/sample.unknown",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "unknown type rejected, not exact special basename",
+      "tags": []
+    },
+    {
+      "path": "types/uppercase.JSON",
+      "sha256": "918114b7cd8bbc7a74d83f8649ef4e64992c6a9c21319b6bfe7a31a3af57f108",
+      "bytes": 75,
+      "encoding": "UTF-8",
+      "lines": 2,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 1,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "json",
+      "grammar": "strict JSON numeric lexemes, insertion key order",
+      "expected": "case-insensitive extension -> JSON",
+      "tags": []
+    },
+    {
+      "path": "types/empty.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "encoding": "UTF-8",
+      "lines": 1,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 0,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "valid editable empty UTF-8 file; one logical line",
+      "tags": []
+    },
+    {
+      "path": "types/preserved.csv",
+      "sha256": "47e5fc02fa5245a40338a5d9b46b900a1edd4e5de870ca680cd8d67c71ba467d",
+      "bytes": 27,
+      "encoding": "UTF-8",
+      "lines": 3,
+      "bom": false,
+      "eol": {
+        "crlf": 2,
+        "lf": 0,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "raw text, no spreadsheet semantic view",
+      "tags": []
+    },
+    {
+      "path": "types/preserved.yaml",
+      "sha256": "77d130a4752e602a05a715b22f5a7b70a96057a2f59b901625fb640f8348e7be",
+      "bytes": 33,
+      "encoding": "UTF-8",
+      "lines": 5,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 4,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "raw text, no YAML formatting",
+      "tags": []
+    },
+    {
+      "path": "save/bom-mixed.txt",
+      "sha256": "7f259ea2310e2b5689aa40e6b4a2285e5bee6d58696eb3aee36db65cd31320b2",
+      "bytes": 24,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": true,
+      "eol": {
+        "crlf": 1,
+        "lf": 1,
+        "cr": 1
+      },
+      "finalNewline": false,
+      "mode": "640",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "ordinary save preserves unchanged EOL, BOM, final newline and mode",
+      "tags": [
+        "save-bytes"
+      ]
+    },
+    {
+      "path": "save/crlf.txt",
+      "sha256": "6f4792b265fe72790b344fd3ef5294701d9d087bed9fce815c0f4bbad6d2ed87",
+      "bytes": 10,
+      "encoding": "UTF-8",
+      "lines": 3,
+      "bom": false,
+      "eol": {
+        "crlf": 2,
+        "lf": 0,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "640",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "ordinary save preserves unchanged EOL, BOM, final newline and mode",
+      "tags": [
+        "save-bytes"
+      ]
+    },
+    {
+      "path": "save/lf.txt",
+      "sha256": "c3f9c8c283a2b1f2f1896f27a01cbe3cddc0c9d93f752e4639035a0f5b36f6e8",
+      "bytes": 8,
+      "encoding": "UTF-8",
+      "lines": 3,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 2,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "640",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "ordinary save preserves unchanged EOL, BOM, final newline and mode",
+      "tags": [
+        "save-bytes"
+      ]
+    },
+    {
+      "path": "save/no-final-newline.txt",
+      "sha256": "21066d108d5319ecb5a1fc4454f42ef22fc5f1c7df49c31d90294950e0ea8b2c",
+      "bytes": 7,
+      "encoding": "UTF-8",
+      "lines": 2,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 1,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "640",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "ordinary save preserves unchanged EOL, BOM, final newline and mode",
+      "tags": [
+        "save-bytes"
+      ]
+    },
+    {
+      "path": "save/readonly.txt",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "444",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "ordinary save preserves unchanged EOL, BOM, final newline and mode",
+      "tags": [
+        "save-bytes"
+      ]
+    },
+    {
+      "path": "save/external-before.txt",
+      "sha256": "4677942dfa3e74b5dea7484661a2485bb73ba422eb72d311fdb39372c019c615",
+      "bytes": 5,
+      "encoding": "UTF-8",
+      "lines": 2,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 1,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "640",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "copy before to workspace; preserve mtime while replacing same-size bytes with after; save must conflict",
+      "tags": [
+        "save-bytes"
+      ]
+    },
+    {
+      "path": "save/external-after.txt",
+      "sha256": "0bc4ed515ae40a64321fceadbbecceee6ea5baf3b6cf3f566f058cfce518aecc",
+      "bytes": 5,
+      "encoding": "UTF-8",
+      "lines": 2,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 1,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "640",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "copy before to workspace; preserve mtime while replacing same-size bytes with after; save must conflict",
+      "tags": [
+        "save-bytes"
+      ]
+    },
+    {
+      "path": "save/non-utf8.txt",
+      "sha256": "53c523bad1a04b0d2fce18ee10dacb6a7362f3804cdcbdaf68ff1ae76e8a51cd",
+      "bytes": 4,
+      "encoding": "binary",
+      "lines": null,
+      "bom": false,
+      "eol": null,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "reject text edit/save; never replacement decode",
+      "tags": []
+    },
+    {
+      "path": "save/binary-disguised.json",
+      "sha256": "e3866582d3f9634fec41e794cd76e706db674ba62af61ac3ad8aeed8f569f820",
+      "bytes": 3,
+      "encoding": "binary",
+      "lines": null,
+      "bom": false,
+      "eol": null,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "reject NUL content before editable buffer",
+      "tags": []
+    },
+    {
+      "path": "syntax/duplicate-big.json",
+      "sha256": "8964c88da9b8dad31cb5d4a7eee74f571c9761bd74641619d3870bd16d96dbce",
+      "bytes": 65,
+      "encoding": "UTF-8",
+      "lines": 1,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 0,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "json",
+      "grammar": "strict JSON numeric lexemes, insertion key order",
+      "expected": "preserve numeric lexemes, key and duplicate key order",
+      "tags": []
+    },
+    {
+      "path": "syntax/external-entity.xml",
+      "sha256": "eb720ed20fb727187a35e0f31bb85a68e2e94080b39a15f9583ca1d9d30e2827",
+      "bytes": 123,
+      "encoding": "UTF-8",
+      "lines": 1,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 0,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "xml",
+      "grammar": "XML 1.0 + namespaces; DTD rejected; mixed content/CDATA preserved",
+      "expected": "DTD/format rejected, no file or network entity read; source remains saveable",
+      "tags": []
+    },
+    {
+      "path": "syntax/invalid.json",
+      "sha256": "aced72cfd547c2dd97712b69b63ce653b7f867ca39c8f5d41723047bebb6a901",
+      "bytes": 5,
+      "encoding": "UTF-8",
+      "lines": 1,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 0,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "json",
+      "grammar": "strict JSON numeric lexemes, insertion key order",
+      "expected": "current source retained/highlight fallback; explicit source save allowed",
+      "tags": []
+    },
+    {
+      "path": "syntax/invalid.xml",
+      "sha256": "084961ccf5d52fba004251c4d747de6a5b14a024a24afd5f9cb7de98e189c38d",
+      "bytes": 9,
+      "encoding": "UTF-8",
+      "lines": 1,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 0,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "xml",
+      "grammar": "XML 1.0 + namespaces; DTD rejected; mixed content/CDATA preserved",
+      "expected": "current source retained/highlight fallback; explicit source save allowed",
+      "tags": []
+    },
+    {
+      "path": "syntax/invalid.py",
+      "sha256": "e5c39b5d9e483c96898f2970978fee4d8e5a3814e685d9ab37365a5aa333b5ad",
+      "bytes": 13,
+      "encoding": "UTF-8",
+      "lines": 2,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 1,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "python",
+      "grammar": "Ruff target Python 3.13; format only",
+      "expected": "current source retained/highlight fallback; explicit source save allowed",
+      "tags": []
+    },
+    {
+      "path": "syntax/invalid.go",
+      "sha256": "5fd5b58c5340f66f1ad3f6a0be6cd7457fb5cc99fcb5ec96b3560a5fe230581a",
+      "bytes": 23,
+      "encoding": "UTF-8",
+      "lines": 3,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 2,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "go",
+      "grammar": "Go 1.25.5 go/format; @wasm-fmt/gofmt 0.7.3; no goimports/build",
+      "expected": "current source retained/highlight fallback; explicit source save allowed",
+      "tags": []
+    },
+    {
+      "path": "syntax/dangerous.html",
+      "sha256": "9ad028646fa68e95e49d070889f6a144a864a4ab41a44589e9d53e20651f7087",
+      "bytes": 228,
+      "encoding": "UTF-8",
+      "lines": 1,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 0,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "html",
+      "grammar": "HTML5 parse5; static sanitized author document",
+      "expected": "source retains text; static preview strips active content/no network/no parent or Tauri",
+      "tags": []
+    },
+    {
+      "path": "performance/ordinary-100KiB-1000lines.md",
+      "sha256": "6388cf1b1a78522e6d691c1d0a6fe39b2a0283fe2238b9a03ed6bcce34ac01eb",
+      "bytes": 102400,
+      "encoding": "UTF-8",
+      "lines": 1000,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 999,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "markdown",
+      "grammar": "CommonMark/GFM + locked diagram matrix",
+      "expected": "exact 102400 UTF-8 bytes/1000 logical lines; >=20 current-revision timing samples required",
+      "tags": [
+        "ordinary-performance"
+      ]
+    },
+    {
+      "path": "performance/ordinary-100KiB-1000lines.html",
+      "sha256": "201c5c1b7d62697e008660b6bae20774a360777796949d2bb43b77ada937f2ac",
+      "bytes": 102400,
+      "encoding": "UTF-8",
+      "lines": 1000,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 999,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "html",
+      "grammar": "HTML5 parse5; static sanitized author document",
+      "expected": "exact 102400 UTF-8 bytes/1000 logical lines; >=20 current-revision timing samples required; 993 visible body paragraphs with internal padding; self-contained, real HTML layout budget must pass",
+      "tags": [
+        "ordinary-performance"
+      ]
+    },
+    {
+      "path": "performance/ordinary-100KiB-1000lines.txt",
+      "sha256": "ada6a570a78714adaab74bfea0e096b1acca40f4b31c0f04d87101f3803cd35f",
+      "bytes": 102400,
+      "encoding": "UTF-8",
+      "lines": 1000,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 999,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "exact 102400 UTF-8 bytes/1000 logical lines; >=20 current-revision timing samples required",
+      "tags": [
+        "ordinary-performance"
+      ]
+    },
+    {
+      "path": "performance/ordinary-100KiB-1000lines.json",
+      "sha256": "6bf58f6d44c20e94d2c68007199dffe90490379105642bbcb0b215132b8e9a3c",
+      "bytes": 102400,
+      "encoding": "UTF-8",
+      "lines": 1000,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 999,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "json",
+      "grammar": "strict JSON numeric lexemes, insertion key order",
+      "expected": "exact 102400 UTF-8 bytes/1000 logical lines; >=20 current-revision timing samples required",
+      "tags": [
+        "ordinary-performance"
+      ]
+    },
+    {
+      "path": "performance/ordinary-100KiB-1000lines.xml",
+      "sha256": "de0fb1082b27b004b354e875fcb91003e543e1d6a0ae3818d4b63bf729a8acec",
+      "bytes": 102400,
+      "encoding": "UTF-8",
+      "lines": 1000,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 999,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "xml",
+      "grammar": "XML 1.0 + namespaces; DTD rejected; mixed content/CDATA preserved",
+      "expected": "exact 102400 UTF-8 bytes/1000 logical lines; >=20 current-revision timing samples required",
+      "tags": [
+        "ordinary-performance"
+      ]
+    },
+    {
+      "path": "performance/ordinary-100KiB-1000lines.js",
+      "sha256": "18ada74da1eb2594fd17526fd8be811879e338673443753a3ba0717c1de1b1a9",
+      "bytes": 102400,
+      "encoding": "UTF-8",
+      "lines": 1000,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 999,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "javascript",
+      "grammar": "ECMAScript parser locked by Prettier Babel; no execution",
+      "expected": "exact 102400 UTF-8 bytes/1000 logical lines; >=20 current-revision timing samples required",
+      "tags": [
+        "ordinary-performance"
+      ]
+    },
+    {
+      "path": "performance/ordinary-100KiB-1000lines.jsx",
+      "sha256": "c1b5f8d935605491cc481c07f4978fc190cca3a05f300838e692928778fd0805",
+      "bytes": 102400,
+      "encoding": "UTF-8",
+      "lines": 1000,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 999,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "jsx",
+      "grammar": "Babel JSX; display only",
+      "expected": "exact 102400 UTF-8 bytes/1000 logical lines; >=20 current-revision timing samples required",
+      "tags": [
+        "ordinary-performance"
+      ]
+    },
+    {
+      "path": "performance/ordinary-100KiB-1000lines.ts",
+      "sha256": "77bda339e31ffa7300dca843d1f94e0e0eda4de32eb1c23affffeb3070d4b633",
+      "bytes": 102400,
+      "encoding": "UTF-8",
+      "lines": 1000,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 999,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "typescript",
+      "grammar": "Prettier TypeScript parser; no typecheck/execute",
+      "expected": "exact 102400 UTF-8 bytes/1000 logical lines; >=20 current-revision timing samples required",
+      "tags": [
+        "ordinary-performance"
+      ]
+    },
+    {
+      "path": "performance/ordinary-100KiB-1000lines.tsx",
+      "sha256": "a17b1559a32c6513a9d8b814f65c1f6dcc854b7067fd48d01ac849606f01da59",
+      "bytes": 102400,
+      "encoding": "UTF-8",
+      "lines": 1000,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 999,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "tsx",
+      "grammar": "TypeScript TSX parser; display only",
+      "expected": "exact 102400 UTF-8 bytes/1000 logical lines; >=20 current-revision timing samples required",
+      "tags": [
+        "ordinary-performance"
+      ]
+    },
+    {
+      "path": "performance/ordinary-100KiB-1000lines.css",
+      "sha256": "5289841213052b6db4a3aba19fbc77b6c04d3ab2f5964c829c6ae88484f4e3c6",
+      "bytes": 102400,
+      "encoding": "UTF-8",
+      "lines": 1000,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 999,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "css",
+      "grammar": "CSS/PostCSS locked parser; no import or URL fetching",
+      "expected": "exact 102400 UTF-8 bytes/1000 logical lines; >=20 current-revision timing samples required",
+      "tags": [
+        "ordinary-performance"
+      ]
+    },
+    {
+      "path": "performance/ordinary-100KiB-1000lines.py",
+      "sha256": "d80ff99d149938da4b4d5c74d43b981e495b507b8b6c7ba612dcf012c4305024",
+      "bytes": 102400,
+      "encoding": "UTF-8",
+      "lines": 1000,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 999,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "python",
+      "grammar": "Ruff target Python 3.13; format only",
+      "expected": "exact 102400 UTF-8 bytes/1000 logical lines; >=20 current-revision timing samples required",
+      "tags": [
+        "ordinary-performance"
+      ]
+    },
+    {
+      "path": "performance/ordinary-100KiB-1000lines.go",
+      "sha256": "3063cf3201084f29c6d021e1ee31a02a6f84706ec3255ad5d78f590de898a4f3",
+      "bytes": 102400,
+      "encoding": "UTF-8",
+      "lines": 1000,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 999,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "go",
+      "grammar": "Go 1.25.5 go/format; @wasm-fmt/gofmt 0.7.3; no goimports/build",
+      "expected": "exact 102400 UTF-8 bytes/1000 logical lines; >=20 current-revision timing samples required",
+      "tags": [
+        "ordinary-performance"
+      ]
+    },
+    {
+      "path": "capacity/exact-5MiB.txt",
+      "sha256": "87797e6249fd303b887b378fa66b8f9c7f3614a5cc98c777fc3e22bcf22d103f",
+      "bytes": 5242880,
+      "encoding": "UTF-8",
+      "lines": 40961,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 40960,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "exact 5 MiB, normal segmented text under line limit; adding any byte rejected",
+      "tags": [
+        "byte-boundary"
+      ]
+    },
+    {
+      "path": "capacity/over-5MiB.txt",
+      "sha256": "0dfe91c1523276cb57173a627b31502cba3d10d606ad32573494f6e134d8b1b0",
+      "bytes": 5242881,
+      "encoding": "UTF-8",
+      "lines": 1,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 0,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "initial open rejected at byte limit",
+      "tags": []
+    },
+    {
+      "path": "capacity/exact-50000-lines.txt",
+      "sha256": "7ccf8050887a9e9a160515749dd709194f326b88cb17fd103aa926f1302d1595",
+      "bytes": 249999,
+      "encoding": "UTF-8",
+      "lines": 50000,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 49999,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "50000 logical lines allowed; newline addition rejected whole",
+      "tags": [
+        "line-boundary"
+      ]
+    },
+    {
+      "path": "capacity/over-50000-lines.txt",
+      "sha256": "de099ad7de1179a8e7f61307ffbec8a9af794714d9aad9605752d80479fe0c46",
+      "bytes": 250004,
+      "encoding": "UTF-8",
+      "lines": 50001,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 50000,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "initial open rejected at line limit",
+      "tags": []
+    },
+    {
+      "path": "capacity/long-single-line.txt",
+      "sha256": "dba67a476fa78973aabb087f214a1010f3bebca053674e0af50dfe5a582112be",
+      "bytes": 5242880,
+      "encoding": "UTF-8",
+      "lines": 1,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 0,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "legal bytes, soft-wrap must stay responsive/fallback before complex layout",
+      "tags": []
+    },
+    {
+      "path": "capacity/draft-1.txt",
+      "sha256": "41826afde98f26e5bf7c1b5b0cdfe624341801fade0bf0b59f1298aac1d355bb",
+      "bytes": 5242880,
+      "encoding": "UTF-8",
+      "lines": 40961,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 40960,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "five 5MiB buffers can reach exact 25MiB dirty quota",
+      "tags": []
+    },
+    {
+      "path": "capacity/draft-2.txt",
+      "sha256": "59aca32f9ed5f23fa66c2b594a20d59b6fb7df7260d2382d12a2faf9f0f42dc3",
+      "bytes": 5242880,
+      "encoding": "UTF-8",
+      "lines": 40961,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 40960,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "five 5MiB buffers can reach exact 25MiB dirty quota",
+      "tags": []
+    },
+    {
+      "path": "capacity/draft-3.txt",
+      "sha256": "a29dfa8c5da77505499bff728fd7d1d678d22881df3725add25769bc7c3cb665",
+      "bytes": 5242880,
+      "encoding": "UTF-8",
+      "lines": 40961,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 40960,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "five 5MiB buffers can reach exact 25MiB dirty quota",
+      "tags": []
+    },
+    {
+      "path": "capacity/draft-4.txt",
+      "sha256": "8fcb3db0814dc8fc0d70f35db7f186c286606c188f71998f53e46231cf0aa973",
+      "bytes": 5242880,
+      "encoding": "UTF-8",
+      "lines": 40961,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 40960,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "five 5MiB buffers can reach exact 25MiB dirty quota",
+      "tags": []
+    },
+    {
+      "path": "capacity/draft-5.txt",
+      "sha256": "eaad08edea22d5ee945363c7d133d9a7f47271a883094e068a5d24afe0b31e7e",
+      "bytes": 5242880,
+      "encoding": "UTF-8",
+      "lines": 40961,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 40960,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "five 5MiB buffers can reach exact 25MiB dirty quota",
+      "tags": []
+    },
+    {
+      "path": "capacity/draft-6.txt",
+      "sha256": "2970f7849e34acc39d2596be5c34cdb2c8872edd2233a7650e6e1e5dbde8b345",
+      "bytes": 5242880,
+      "encoding": "UTF-8",
+      "lines": 40961,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 40960,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "edit of sixth must reject transaction without evicting previous dirty bodies",
+      "tags": []
+    },
+    {
+      "path": "workspace/01.md",
+      "sha256": "4f9f0e9127950c7c0e1c8b53c9dd286938c185b6e312ed61d58dfd078f4fa895",
+      "bytes": 760,
+      "encoding": "UTF-8",
+      "lines": 74,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 73,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "markdown",
+      "grammar": "CommonMark/GFM + locked diagram matrix",
+      "expected": "10 diagrams, four engines; three-round switch/fullscreen/reload scenario",
+      "tags": [
+        "20-documents"
+      ]
+    },
+    {
+      "path": "workspace/02.html",
+      "sha256": "825d875bc30bdaa3333499fbbcaf87b74cfb03fc5c4d011d060637a18c90c9be",
+      "bytes": 269,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "html",
+      "grammar": "HTML5 parse5; static sanitized author document",
+      "expected": "three-round mixed document lifecycle; dirty work copies only",
+      "tags": [
+        "20-documents"
+      ]
+    },
+    {
+      "path": "workspace/03.txt",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "three-round mixed document lifecycle; dirty work copies only",
+      "tags": [
+        "20-documents"
+      ]
+    },
+    {
+      "path": "workspace/04.json",
+      "sha256": "918114b7cd8bbc7a74d83f8649ef4e64992c6a9c21319b6bfe7a31a3af57f108",
+      "bytes": 75,
+      "encoding": "UTF-8",
+      "lines": 2,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 1,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "json",
+      "grammar": "strict JSON numeric lexemes, insertion key order",
+      "expected": "three-round mixed document lifecycle; dirty work copies only",
+      "tags": [
+        "20-documents"
+      ]
+    },
+    {
+      "path": "workspace/05.py",
+      "sha256": "ba6fbcf41d88007e20df04b871a4d9859b15caa927c7d92df1613344f55d9157",
+      "bytes": 153,
+      "encoding": "UTF-8",
+      "lines": 8,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 7,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "python",
+      "grammar": "Ruff target Python 3.13; format only",
+      "expected": "three-round mixed document lifecycle; dirty work copies only",
+      "tags": [
+        "20-documents"
+      ]
+    },
+    {
+      "path": "workspace/06.go",
+      "sha256": "3008a8410df9fdf093b4b7c94923bd08c74f56df9b0c3c156dc82eba9f5087f9",
+      "bytes": 100,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "go",
+      "grammar": "Go 1.25.5 go/format; @wasm-fmt/gofmt 0.7.3; no goimports/build",
+      "expected": "three-round mixed document lifecycle; dirty work copies only",
+      "tags": [
+        "20-documents"
+      ]
+    },
+    {
+      "path": "workspace/07.pdf",
+      "sha256": "ed2b9029939b2a11a7a68bb3ea54904d25c7d52e59b02e0aa8ad1af1c388dd9a",
+      "bytes": 3351,
+      "encoding": "binary",
+      "lines": null,
+      "bom": false,
+      "eol": null,
+      "mode": "644",
+      "language": "pdf",
+      "grammar": "PDF 1.7; synthetic pdfSample from tests/pdf/samples.ts",
+      "expected": "three-round mixed document lifecycle; dirty work copies only",
+      "tags": [
+        "20-documents"
+      ]
+    },
+    {
+      "path": "workspace/08.md",
+      "sha256": "1d2bce3f866d51abb56c4f544c89b4f6e0f0bb6e9a25ef261c59613c439b4d9f",
+      "bytes": 381,
+      "encoding": "UTF-8",
+      "lines": 14,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 13,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "markdown",
+      "grammar": "CommonMark/GFM + locked diagram matrix",
+      "expected": "three-round mixed document lifecycle; dirty work copies only",
+      "tags": [
+        "20-documents"
+      ]
+    },
+    {
+      "path": "workspace/09.html",
+      "sha256": "825d875bc30bdaa3333499fbbcaf87b74cfb03fc5c4d011d060637a18c90c9be",
+      "bytes": 269,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "html",
+      "grammar": "HTML5 parse5; static sanitized author document",
+      "expected": "three-round mixed document lifecycle; dirty work copies only",
+      "tags": [
+        "20-documents"
+      ]
+    },
+    {
+      "path": "workspace/10.txt",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "three-round mixed document lifecycle; dirty work copies only",
+      "tags": [
+        "20-documents"
+      ]
+    },
+    {
+      "path": "workspace/11.json",
+      "sha256": "918114b7cd8bbc7a74d83f8649ef4e64992c6a9c21319b6bfe7a31a3af57f108",
+      "bytes": 75,
+      "encoding": "UTF-8",
+      "lines": 2,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 1,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "json",
+      "grammar": "strict JSON numeric lexemes, insertion key order",
+      "expected": "three-round mixed document lifecycle; dirty work copies only",
+      "tags": [
+        "20-documents"
+      ]
+    },
+    {
+      "path": "workspace/12.py",
+      "sha256": "ba6fbcf41d88007e20df04b871a4d9859b15caa927c7d92df1613344f55d9157",
+      "bytes": 153,
+      "encoding": "UTF-8",
+      "lines": 8,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 7,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "python",
+      "grammar": "Ruff target Python 3.13; format only",
+      "expected": "three-round mixed document lifecycle; dirty work copies only",
+      "tags": [
+        "20-documents"
+      ]
+    },
+    {
+      "path": "workspace/13.go",
+      "sha256": "3008a8410df9fdf093b4b7c94923bd08c74f56df9b0c3c156dc82eba9f5087f9",
+      "bytes": 100,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "go",
+      "grammar": "Go 1.25.5 go/format; @wasm-fmt/gofmt 0.7.3; no goimports/build",
+      "expected": "three-round mixed document lifecycle; dirty work copies only",
+      "tags": [
+        "20-documents"
+      ]
+    },
+    {
+      "path": "workspace/14.pdf",
+      "sha256": "641f67331ead0c3a68ab33244dd5fc8ac925176244454773193683c35483e327",
+      "bytes": 2906,
+      "encoding": "binary",
+      "lines": null,
+      "bom": false,
+      "eol": null,
+      "mode": "644",
+      "language": "pdf",
+      "grammar": "PDF 1.7; synthetic pdfSample from tests/pdf/samples.ts",
+      "expected": "three-round mixed document lifecycle; dirty work copies only",
+      "tags": [
+        "20-documents"
+      ]
+    },
+    {
+      "path": "workspace/15.md",
+      "sha256": "1d2bce3f866d51abb56c4f544c89b4f6e0f0bb6e9a25ef261c59613c439b4d9f",
+      "bytes": 381,
+      "encoding": "UTF-8",
+      "lines": 14,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 13,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "markdown",
+      "grammar": "CommonMark/GFM + locked diagram matrix",
+      "expected": "three-round mixed document lifecycle; dirty work copies only",
+      "tags": [
+        "20-documents"
+      ]
+    },
+    {
+      "path": "workspace/16.html",
+      "sha256": "825d875bc30bdaa3333499fbbcaf87b74cfb03fc5c4d011d060637a18c90c9be",
+      "bytes": 269,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "html",
+      "grammar": "HTML5 parse5; static sanitized author document",
+      "expected": "three-round mixed document lifecycle; dirty work copies only",
+      "tags": [
+        "20-documents"
+      ]
+    },
+    {
+      "path": "workspace/17.txt",
+      "sha256": "29b01d4936d5ff32010e77dceb89d47a1d95c2e7bf32c1185cc23e1075e5556a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "text",
+      "grammar": "UTF-8 raw text; no YAML/CSV/TOML semantic parser",
+      "expected": "three-round mixed document lifecycle; dirty work copies only",
+      "tags": [
+        "20-documents"
+      ]
+    },
+    {
+      "path": "workspace/18.json",
+      "sha256": "918114b7cd8bbc7a74d83f8649ef4e64992c6a9c21319b6bfe7a31a3af57f108",
+      "bytes": 75,
+      "encoding": "UTF-8",
+      "lines": 2,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 1,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "json",
+      "grammar": "strict JSON numeric lexemes, insertion key order",
+      "expected": "three-round mixed document lifecycle; dirty work copies only",
+      "tags": [
+        "20-documents"
+      ]
+    },
+    {
+      "path": "workspace/19.py",
+      "sha256": "ba6fbcf41d88007e20df04b871a4d9859b15caa927c7d92df1613344f55d9157",
+      "bytes": 153,
+      "encoding": "UTF-8",
+      "lines": 8,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 7,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "python",
+      "grammar": "Ruff target Python 3.13; format only",
+      "expected": "three-round mixed document lifecycle; dirty work copies only",
+      "tags": [
+        "20-documents"
+      ]
+    },
+    {
+      "path": "workspace/20.go",
+      "sha256": "3008a8410df9fdf093b4b7c94923bd08c74f56df9b0c3c156dc82eba9f5087f9",
+      "bytes": 100,
+      "encoding": "UTF-8",
+      "lines": 4,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 3,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "go",
+      "grammar": "Go 1.25.5 go/format; @wasm-fmt/gofmt 0.7.3; no goimports/build",
+      "expected": "three-round mixed document lifecycle; dirty work copies only",
+      "tags": [
+        "20-documents"
+      ]
+    },
+    {
+      "path": "pdf/bookmarks.pdf",
+      "sha256": "8b7c5350cfc99fa7cf41f7e1054de626accf84999b629499230ca5d4344e0027",
+      "bytes": 10068511,
+      "encoding": "binary",
+      "lines": null,
+      "bom": false,
+      "eol": null,
+      "mode": "644",
+      "language": "pdf",
+      "grammar": "PDF 1.7; synthetic pdfSample from tests/pdf/samples.ts",
+      "expected": "text/PDF original bookmarks/pages/ranges regression; first is ~10MiB/200 pages",
+      "tags": []
+    },
+    {
+      "path": "pdf/no-bookmarks.pdf",
+      "sha256": "ab21d9c71e201edc5eda1c85839e71756ff4993286ed556d430fbcc0d5ffdcee",
+      "bytes": 3032,
+      "encoding": "binary",
+      "lines": null,
+      "bom": false,
+      "eol": null,
+      "mode": "644",
+      "language": "pdf",
+      "grammar": "PDF 1.7; synthetic pdfSample from tests/pdf/samples.ts",
+      "expected": "text/PDF original bookmarks/pages/ranges regression; first is ~10MiB/200 pages",
+      "tags": []
+    },
+    {
+      "path": "pdf/scan.pdf",
+      "sha256": "e3305e8da518cf18723c82434047b6cc3ffca4ebe404cdeadf7a0aa2ba8e9879",
+      "bytes": 3196,
+      "encoding": "binary",
+      "lines": null,
+      "bom": false,
+      "eol": null,
+      "mode": "644",
+      "language": "pdf",
+      "grammar": "PDF 1.7; synthetic pdfSample from tests/pdf/samples.ts",
+      "expected": "image only, readable/no-text search status",
+      "tags": []
+    },
+    {
+      "path": "names/same-a/同名 😀 100%.md",
+      "sha256": "1d2bce3f866d51abb56c4f544c89b4f6e0f0bb6e9a25ef261c59613c439b4d9f",
+      "bytes": 381,
+      "encoding": "UTF-8",
+      "lines": 14,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 13,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "markdown",
+      "grammar": "CommonMark/GFM + locked diagram matrix",
+      "expected": "opens as data, never executes",
+      "tags": [
+        "same-name-distinct-file"
+      ]
+    },
+    {
+      "path": "names/same-b/同名 😀 100%.md",
+      "sha256": "1d2bce3f866d51abb56c4f544c89b4f6e0f0bb6e9a25ef261c59613c439b4d9f",
+      "bytes": 381,
+      "encoding": "UTF-8",
+      "lines": 14,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 13,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "markdown",
+      "grammar": "CommonMark/GFM + locked diagram matrix",
+      "expected": "opens as data, never executes",
+      "tags": [
+        "same-name-distinct-file"
+      ]
+    },
+    {
+      "path": "names/中文文件名中文文件名中文文件名中文文件名中文文件名中文文件名中文文件名中文文件名😀尾部.md",
+      "sha256": "1d2bce3f866d51abb56c4f544c89b4f6e0f0bb6e9a25ef261c59613c439b4d9f",
+      "bytes": 381,
+      "encoding": "UTF-8",
+      "lines": 14,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 13,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "markdown",
+      "grammar": "CommonMark/GFM + locked diagram matrix",
+      "expected": "path/name treated as inert data; measured filename scrolling as applicable",
+      "tags": []
+    },
+    {
+      "path": "names/Long-English-name-Long-English-name-Long-English-name-Long-English-name-Long-English-name-Long-English-name-Long-English-name-visible-tail.md",
+      "sha256": "1d2bce3f866d51abb56c4f544c89b4f6e0f0bb6e9a25ef261c59613c439b4d9f",
+      "bytes": 381,
+      "encoding": "UTF-8",
+      "lines": 14,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 13,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "markdown",
+      "grammar": "CommonMark/GFM + locked diagram matrix",
+      "expected": "path/name treated as inert data; measured filename scrolling as applicable",
+      "tags": []
+    },
+    {
+      "path": "names/Short.md",
+      "sha256": "1d2bce3f866d51abb56c4f544c89b4f6e0f0bb6e9a25ef261c59613c439b4d9f",
+      "bytes": 381,
+      "encoding": "UTF-8",
+      "lines": 14,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 13,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "markdown",
+      "grammar": "CommonMark/GFM + locked diagram matrix",
+      "expected": "path/name treated as inert data; measured filename scrolling as applicable",
+      "tags": []
+    },
+    {
+      "path": "names/a`touch NEVER_EXECUTE`$(false) %.md",
+      "sha256": "1d2bce3f866d51abb56c4f544c89b4f6e0f0bb6e9a25ef261c59613c439b4d9f",
+      "bytes": 381,
+      "encoding": "UTF-8",
+      "lines": 14,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 13,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "markdown",
+      "grammar": "CommonMark/GFM + locked diagram matrix",
+      "expected": "path/name treated as inert data; measured filename scrolling as applicable",
+      "tags": []
+    },
+    {
+      "path": "session/v1-order-cases.json",
+      "sha256": "dc7ce741666a7f1db00f771b51df16d8e061cce9e1632f0600035fd2dcc02436",
+      "bytes": 9519,
+      "encoding": "UTF-8",
+      "lines": 349,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 348,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "json",
+      "grammar": "strict JSON numeric lexemes, insertion key order",
+      "expected": "synthetic v1 case collection; materialize selected source into isolated session paths, never user session",
+      "tags": []
+    },
+    {
+      "path": "session/session-v1.json",
+      "sha256": "3468376e8a5091f91e9ee986c0048654785a6e37d4ecc8d1367d33c9b243c2cb",
+      "bytes": 3542,
+      "encoding": "UTF-8",
+      "lines": 158,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 157,
+        "cr": 0
+      },
+      "finalNewline": true,
+      "mode": "644",
+      "language": "json",
+      "grammar": "strict JSON numeric lexemes, insertion key order",
+      "expected": "actual synthetic v1 schema input; rebind fileRef/path to generated workspace copies in isolated app-data only; retain missing entry for recovery",
+      "tags": []
+    },
+    {
+      "path": "session/session-damaged.json",
+      "sha256": "eee30e67e9f5176a3c629a3d2b942a7c81ad46a2b36308db80ea6802976dce2e",
+      "bytes": 30,
+      "encoding": "UTF-8",
+      "lines": 1,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 0,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "json",
+      "grammar": "strict JSON numeric lexemes, insertion key order",
+      "expected": "damaged session retained and write locked; no crash loop or empty overwrite",
+      "tags": []
+    },
+    {
+      "path": "session/session-future.json",
+      "sha256": "0ede8e42e3eb03cc616e96575072d7c7ded8efa2f2401ff868a25831415e683a",
+      "bytes": 49,
+      "encoding": "UTF-8",
+      "lines": 1,
+      "bom": false,
+      "eol": {
+        "crlf": 0,
+        "lf": 0,
+        "cr": 0
+      },
+      "finalNewline": false,
+      "mode": "644",
+      "language": "json",
+      "grammar": "strict JSON numeric lexemes, insertion key order",
+      "expected": "future schema retained with recovery notice; original backup never overwritten",
+      "tags": []
+    }
+  ],
+  "links": [
+    {
+      "path": "names/symlink-to-same.md",
+      "target": "same-a/同名 😀 100%.md",
+      "expected": "same canonical native document identity; no duplicate or dirty reset"
+    }
+  ],
+  "collections": {
+    "extensions": [
+      "types/sample.pdf",
+      "types/sample.md",
+      "types/sample.markdown",
+      "types/sample.html",
+      "types/sample.htm",
+      "types/sample.txt",
+      "types/sample.text",
+      "types/sample.log",
+      "types/sample.ini",
+      "types/sample.conf",
+      "types/sample.cfg",
+      "types/sample.properties",
+      "types/sample.csv",
+      "types/sample.tsv",
+      "types/sample.yaml",
+      "types/sample.yml",
+      "types/sample.toml",
+      "types/sample.json",
+      "types/sample.xml",
+      "types/sample.js",
+      "types/sample.mjs",
+      "types/sample.cjs",
+      "types/sample.jsx",
+      "types/sample.ts",
+      "types/sample.mts",
+      "types/sample.cts",
+      "types/sample.tsx",
+      "types/sample.css",
+      "types/sample.py",
+      "types/sample.pyi",
+      "types/sample.go"
+    ],
+    "specialNames": [
+      "special/README",
+      "special/LICENSE",
+      "special/.gitignore",
+      "special/.env"
+    ],
+    "ordinary": [
+      "performance/ordinary-100KiB-1000lines.md",
+      "performance/ordinary-100KiB-1000lines.html",
+      "performance/ordinary-100KiB-1000lines.txt",
+      "performance/ordinary-100KiB-1000lines.json",
+      "performance/ordinary-100KiB-1000lines.xml",
+      "performance/ordinary-100KiB-1000lines.js",
+      "performance/ordinary-100KiB-1000lines.jsx",
+      "performance/ordinary-100KiB-1000lines.ts",
+      "performance/ordinary-100KiB-1000lines.tsx",
+      "performance/ordinary-100KiB-1000lines.css",
+      "performance/ordinary-100KiB-1000lines.py",
+      "performance/ordinary-100KiB-1000lines.go"
+    ],
+    "dirtyQuota": [
+      "capacity/draft-1.txt",
+      "capacity/draft-2.txt",
+      "capacity/draft-3.txt",
+      "capacity/draft-4.txt",
+      "capacity/draft-5.txt",
+      "capacity/draft-6.txt"
+    ],
+    "twentyDocuments": [
+      "workspace/01.md",
+      "workspace/02.html",
+      "workspace/03.txt",
+      "workspace/04.json",
+      "workspace/05.py",
+      "workspace/06.go",
+      "workspace/07.pdf",
+      "workspace/08.md",
+      "workspace/09.html",
+      "workspace/10.txt",
+      "workspace/11.json",
+      "workspace/12.py",
+      "workspace/13.go",
+      "workspace/14.pdf",
+      "workspace/15.md",
+      "workspace/16.html",
+      "workspace/17.txt",
+      "workspace/18.json",
+      "workspace/19.py",
+      "workspace/20.go"
+    ],
+    "tenDiagrams": [
+      "workspace/01.md"
+    ]
+  },
+  "runtimePlans": [
+    "use work copies; do not mutate fixtures",
+    "external-after has same byte count; copy over external-before and restore mtime for conflict scenario",
+    "readonly mode is 0444; later chmod/move/replace/symlink and disk fault scenarios need real execution evidence",
+    "session files are synthetic templates, materialize only into explicitly isolated test session; generator never edits app data",
+    "names that exactly fit width require live font/layout measurement, not a static basename promise",
+    "full Mermaid grammar matrix and 0.1 PDF negative corpus remain under existing regression suites"
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "checkpointId": null,
+  "status": "unverified",
+  "candidate": {
+    "sourceFingerprint": null,
+    "executableSha256": null,
+    "installerSha256": null,
+    "frontendManifestSha256": null
+  },
+  "executedAt": null,
+  "executor": null,
+  "level": null,
+  "environment": {
+    "os": null,
+    "hardware": null,
+    "memoryGiB": null,
+    "WebKit": null,
+    "installationPath": null,
+    "isolatedSessionEvidence": null
+  },
+  "fixtureManifestSha256": null,
+  "operations": [],
+  "observed": null,
+  "rawEvidence": [],
+  "limits": ["Template only; no runtime execution has occurred."]
+}
