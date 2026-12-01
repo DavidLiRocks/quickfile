@@ -6,6 +6,8 @@
 
 完整sourceFingerprint：`6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69`。冻结工具hash与fe906时一致，无生产/发布脚本修改；对新receipt/app/dist/DMG重新执行：主审计 **14 passed / 0 failed / 4 unverified**，details **11 passed / 0 failed / 1 unverified**。两者整体unverified/exit2，没有把未验边界吞成通过。完整结果、命令输出、receipt、安装记录、root预算快照、工具冻结与覆盖映射位于 `tests/acceptance-02/evidence/6680fc92107ab4abd7ccfe7c6199dc3e2e28296da559a75764a5e447e6deef69/`。
 
+2026-12-01最终收尾：当前工具自测 **16/16 passed**，scoped ESLint exit0，coverage结构审计exit0、errors=[]，完整AC仍0passed/0failed/54unverified。下方准备阶段的13/13是同日更早的历史工具版本结果，未改写为16。coverage审计另保留历史M2B报告hash漂移：原报告后来追加取消ACK修复和13:26可见性诊断，旧报告映射仍仅为历史default原生探针范围，不提升当前候选；未把该漂移吞成最终验收通过。工具、coverage和本报告在此冻结，不再扩展检查或样本。
+
 440条notice均有原文；22份补充文本/来源/hash/npm lock/Cargo VCS commit逐项绑定通过。Viz backend/provenance对应Graphviz16.1.0和Expat2.8.5 tar摘要及实际COPYING全文；上游下载/解包归root执行，M4B独立核对记录与实际发包字节。Prettier LICENSE及THIRD-PARTY-NOTICES、动态acorn chunk通过。253离线文件/图谱、48 literal引用、4外部worker、PDF内嵌raw worker和Python/Go原始WASM均通过；完整主probe标记集合无命中。
 
 新候选的root实际DMG readonly mount→内容比较→隔离copy→strict codesign证据已独立绑定；M4B重新读取4实际副本文件hash，与本候选一致。签名为ad-hoc，无Team ID，不宣称Developer ID分发信任。静态预算与当前字节绑定：installer **10059888 bytes**、shell **174193 gzip bytes**、diagrams **2313213 gzip bytes**。当前无正常安装入口/真实WK全功能/物理IME/Finder/Dock/系统操作/IPC端口网络观察/P95/RSS/完整依赖增量结论；无公证票据、Gatekeeper未验，外置dist与内嵌资源相等仍未验。完整54 AC/254行为检查点全部unverified；29个当前candidateParts仅代表静态子项。旧native visible15项及hidden/timer回合不继承。
@@ -62,7 +64,7 @@ root 的独立 preview timing 暴露旧普通HTML样本不适用：填充空白/
 
 报告强制保留以下unverified：app内嵌资源是否等于外置dist、未挂载DMG是否含同一app、实际权限/IPC/监听端口、Finder/Dock/IME/全屏/保存/全系统离线网络观察、当前候选完整P95/RSS及功能AC。root继续负责正式`npm run release`、offline-assets/budget-report和完整性能测量；本工具不生成或沿用旧性能数据。
 
-## 本轮实际验证
+## 准备阶段实际验证（2026-12-01较早记录）
 
 完整命令/退出码/输出hash见 [`tests/acceptance-02/evidence/preparation/checks.json`](../../../tests/acceptance-02/evidence/preparation/checks.json)。这些是准备工具结果，全部与产品验收分开。
 
