@@ -1,0 +1,20 @@
+{
+  "before": "1f1bcd65034d45b241a13695d139011b6a8bddad79277ab87bb162bb65256eff",
+  "after": "1f1bcd65034d45b241a13695d139011b6a8bddad79277ab87bb162bb65256eff",
+  "stable": true,
+  "observed": {
+    "listed": 1,
+    "acked": 1,
+    "adopted": [
+      "d-1"
+    ],
+    "startSettled": false,
+    "resumeSettled": false,
+    "errors": 0,
+    "nativePending": [
+      "e-2",
+      "e-3"
+    ]
+  },
+  "boundary": "Controlled IPC Promise never returns after native ACK applied. New wake and pause/resume remain on the blocked actor; this is not a real Cocoa runtime test."
+}

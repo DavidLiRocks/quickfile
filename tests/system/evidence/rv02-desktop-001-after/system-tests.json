@@ -1,0 +1,10 @@
+{
+  "command": [
+    "npx",
+    "vitest",
+    "run",
+    "tests/system"
+  ],
+  "exitCode": 0,
+  "log": "system-tests.txt"
+}

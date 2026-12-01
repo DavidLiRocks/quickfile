@@ -1,0 +1,15 @@
+{
+  "before": "d7e7993f87b34d93943d3b4075db40fbaf7258086365caca408bbfd5c8a0bb00",
+  "after": "d7e7993f87b34d93943d3b4075db40fbaf7258086365caca408bbfd5c8a0bb00",
+  "stable": true,
+  "passed": 7,
+  "cases": [
+    "applied ACK with no reply recovers without another wake and accepts FIFO once",
+    "unapplied ACK has bounded attempts, preserves receipt, and manual drain retries only ACK",
+    "a suspended list returns control and can be retried",
+    "pause cancels only the native wait; resume uses the owned receipt without duplicate accept",
+    "dispose terminates native waiting and cannot accept later envelopes",
+    "a late native ACK can release a retry without replaying caller adoption",
+    "caller-controlled adoption is not given an unrelated native timeout"
+  ]
+}

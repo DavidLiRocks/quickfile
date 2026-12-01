@@ -1,0 +1,12 @@
+{
+  "command": [
+    "npx",
+    "eslint",
+    "src/native/desktop-client.ts",
+    "src/app/system-open-coordinator.ts",
+    "src/app/fullscreen-coordinator.ts",
+    "tests/system"
+  ],
+  "exitCode": 0,
+  "log": "lint-scoped.txt"
+}
