@@ -2,6 +2,7 @@ import { documentGroups, type DocumentState } from '../app/document-store';
 import type { LayoutState } from '../domain/document';
 import type { ReaderError } from '../domain/errors';
 import type { OutlineItem, OutlineTarget } from '../domain/outline';
+import type { ReaderFullscreenStatus } from '../app/fullscreen-coordinator';
 import { errorMessage } from './messages';
 import { FilenameLabel } from './filename-label';
 import { setButtonIcon, setTypeIcon } from './icons';
@@ -11,7 +12,7 @@ import { SidebarDrag, type MoveTarget } from './sidebar-drag';
 export interface ShellActions {
   open(): void; activate(id: string): void; adjacent(direction: 'previous' | 'next'): void;
   move(target: MoveTarget): void; pin(id: string): void; close(id: string): void;
-  reload(): void; reselect(): void; layout(layout: LayoutState): void;
+  reload(): void; reselect(): void; fullscreen?(): void; layout(layout: LayoutState): void;
   navigate(target: OutlineTarget): void; collapse(ids: ReadonlySet<string>): void;
 }
 function button(label: string, action: () => void, className = ''): HTMLButtonElement {
@@ -67,6 +68,9 @@ export class AppShell {
   private menuDocument: string | null = null;
   private exitReturn: HTMLElement | null = null;
   private readonly cleanup: Array<() => void> = [];
+  private readerFeedback?: { notice(message: string): void; diagnostic(error: ReaderError): void; closeLayer(): boolean };
+  private dirty = new Set<string>();
+  private fullscreenState?: ReaderFullscreenStatus;
 
   constructor(private readonly root: HTMLElement, private readonly actions: ShellActions) {
     root.innerHTML = '<div class="app-shell"><aside class="sidebar" aria-label="打开的文档"><div class="brand">Fast File</div><div class="open-slot"></div><div class="document-list"><section class="pinned" data-reading-group="pinned"><h2>固定阅读</h2><div></div><p class="group-empty">拖到此处固定阅读</p></section><section class="recent" data-reading-group="reading"><h2>阅读列表</h2><div></div><p class="group-empty">尚未添加文档</p></section></div></aside><main class="workspace"><header class="toolbar"><div class="document-title"><span class="header-type"></span><h1></h1></div><div class="toolbar-end"></div></header><div class="notice" role="status" hidden></div><div class="document-error" role="alert" hidden><p></p><div></div></div><div class="load-status" role="status"></div><section class="reader-area"><div class="renderer-mount"></div><div class="empty-state"><div class="empty-mark" aria-hidden="true">▤</div><h2>从一份文档开始</h2><p>打开本地文件，或将多个文件拖到窗口中。</p><div></div></div></section></main><aside class="outline-panel" aria-label="文档大纲"><header><h2>文档大纲</h2></header><div class="outline-tree"></div></aside><div class="sidebar-separator" aria-label="调整侧栏宽度"></div><div class="sidebar-toggle-slot"></div><div class="outline-separator" aria-label="调整大纲宽度"></div><div class="exit-panel" role="dialog" aria-modal="true" aria-labelledby="exit-title" hidden><div><h2 id="exit-title">正在保存会话</h2><p></p><div class="exit-actions"></div></div></div></div>';
@@ -85,7 +89,7 @@ export class AppShell {
     this.sidebarButton = button('', () => this.changeLayout({ sidebarVisible: !this.effective.sidebar }), 'sidebar-toggle icon-button');
     this.outlineButton = button('', () => this.changeLayout({ outlineVisible: !this.state?.layout.outlineVisible }), 'toolbar-button icon-button');
     this.reloadButton = button('', actions.reload, 'toolbar-button icon-button');
-    this.fullscreenButton = button('', () => {}, 'toolbar-button icon-button'); this.fullscreenButton.disabled = true;
+    this.fullscreenButton = button('', () => this.actions.fullscreen?.(), 'toolbar-button icon-button'); this.fullscreenButton.disabled = true;
     setButtonIcon(this.reloadButton, 'reload', '重新加载'); setButtonIcon(this.outlineButton, 'outline', '大纲');
     setButtonIcon(this.fullscreenButton, 'fullscreen', '全屏预览（尚未接入）');
     find('.sidebar-toggle-slot').append(this.sidebarButton); find('.toolbar-end').append(this.reloadButton, this.outlineButton, this.fullscreenButton);
@@ -155,7 +159,7 @@ export class AppShell {
       row.activate.title = `${entry.displayName}\n${entry.displayPath}`; row.name.set(entry.displayName, entry.displayPath); setTypeIcon(row.type, entry.kind, entry.language);
       setButtonIcon(row.pin, entry.group === 'reading' ? 'pin' : 'unpin', (entry.group === 'reading' ? '固定 ' : '取消固定 ') + entry.displayName);
       row.pin.setAttribute('aria-pressed', String(entry.group === 'pinned')); setButtonIcon(row.close, 'remove', '从列表移除 ' + entry.displayName);
-      row.root.dataset.kind = entry.kind;
+      row.root.dataset.kind = entry.kind; row.root.dataset.dirty = String(this.dirty.has(entry.id));
     }
     for (const [id, row] of this.rows) if (!state.documents.some(entry => entry.id === id)) { row.name.dispose(); row.root.remove(); this.rows.delete(id); }
     place(this.pinned, groups.pinned.map(entry => this.rows.get(entry.id)!.root)); place(this.recent, groups.reading.map(entry => this.rows.get(entry.id)!.root));
@@ -170,8 +174,8 @@ export class AppShell {
     this.openButton.disabled = !this.initialized; for (const control of this.empty.querySelectorAll('button')) control.disabled = !this.initialized;
     this.status.textContent = !this.initialized ? '正在恢复会话…' : state.pending?.mode === 'reload' ? '正在重新加载，仍可继续阅读…' : state.pending ? '正在加载文档…' : ''; this.status.hidden = !this.status.textContent;
     this.empty.hidden = !!active; const error = active?.reloadError ?? active?.lastError;
-    this.error.hidden = !error; this.errorText.textContent = error ? errorMessage(error) : ''; this.rendererRoot.hidden = !active;
-    this.renderLayout();
+    this.error.hidden = !!this.readerFeedback || !error; this.errorText.textContent = error ? errorMessage(error) : ''; this.rendererRoot.hidden = !active;
+    this.updateFullscreen(); this.renderLayout();
     if (this.menuDocument && !state.documents.some(entry => entry.id === this.menuDocument)) this.closeMenu(false);
     if (this.outlineDocument !== state.activeDocumentId) { this.outlineDocument = state.activeDocumentId; this.outlineFocus = null; }
     this.renderOutline();
@@ -206,7 +210,21 @@ export class AppShell {
       if (current) control.setAttribute('aria-current', 'location'); else control.removeAttribute('aria-current');
     }
   }
+  setReaderFeedback(feedback: NonNullable<AppShell['readerFeedback']>): void { this.readerFeedback = feedback; this.notice.hidden = true; this.diagnosticPanel.hidden = true; }
+  setDirty(ids: Set<string>): void { this.dirty = ids; for (const [id, row] of this.rows) row.root.dataset.dirty = String(ids.has(id)); }
+  setClosing(closing: boolean): void {
+    for (const node of this.root.querySelectorAll<HTMLElement>('.sidebar,.workspace,.outline-panel,.sidebar-toggle-slot')) node.inert = closing;
+  }
+  setFullscreen(status: ReaderFullscreenStatus): void { this.fullscreenState = status; this.updateFullscreen(); }
+  private updateFullscreen(): void {
+    if (!this.readerFeedback || !this.actions.fullscreen) return;
+    this.fullscreenButton.disabled = !this.initialized || !this.state?.activeDocumentId;
+    const active = this.fullscreenState?.actual === true || this.fullscreenState?.desired;
+    setButtonIcon(this.fullscreenButton, 'fullscreen', active ? '退出全屏预览' : '全屏预览');
+    this.fullscreenButton.setAttribute('aria-pressed', String(!!active));
+  }
   showNotice(message: string): void {
+    if (this.readerFeedback && this.state?.activeDocumentId) { this.readerFeedback.notice(message); return; }
     this.notice.replaceChildren(); this.notice.append(document.createTextNode(message), button('关闭提示', () => { this.notice.hidden = true; }, 'text-button'));
     this.notice.hidden = false;
   }
@@ -214,6 +232,7 @@ export class AppShell {
   resetReader(): void { this.currentHeading = null; this.setOutline([]); this.commitDiagnostics(); this.notice.hidden = true; }
   commitDiagnostics(): void { this.diagnostics.clear(); this.diagnosticPanel.replaceChildren(); this.diagnosticPanel.hidden = true; }
   addDiagnostic(error: ReaderError): void {
+    if (this.readerFeedback) { this.readerFeedback.diagnostic(error); return; }
     if (error.code === 'CANCELLED') return;
     if (error.scope !== 'resource') { this.showError(error); return; }
     // Adapters also emit a generic fallback after a service has reported the
@@ -237,6 +256,7 @@ export class AppShell {
   /** Close one layer. Dispatching cancel lets the diagram owner restore its
    * image, node reservation and trigger focus through its existing cleanup. */
   closeTopLayer(): boolean {
+    if (this.readerFeedback?.closeLayer()) return true;
     const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
     if (dialog) { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); return true; }
     if (!this.menu.hidden) { this.closeMenu(); return true; }

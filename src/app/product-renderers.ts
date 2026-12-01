@@ -8,6 +8,7 @@ import { CommandRouter } from './command-router';
 import type { MarkdownDiagramServiceOptions, MarkdownDiagramServiceController } from '../renderers/diagrams/service';
 
 export interface ProductRendererObserver {
+  showPdfControls?: boolean;
   diagramOptions?: Pick<MarkdownDiagramServiceOptions, 'onEvent' | 'onOutput' | 'renderDot'>;
   diagramRun?(controller: MarkdownDiagramServiceController, context: RenderContext): () => void;
 }
@@ -96,7 +97,7 @@ export function registerProductRenderers(registry: RendererRegistry, client: Nat
   registry.registerLoader('pdf', async context => {
     const { createPdfAdapter } = await import('../renderers/pdf/adapter');
     const links = commands.links(client, context, () => interactive(context));
-    return createPdfAdapter({
+    return createPdfAdapter({ showControls: observer?.showPdfControls,
       onCurrentOutline: id => context.publish({ type: 'current-heading', id }),
       async onExternalLinkIntent(intent, signal) {
         signal.throwIfAborted();

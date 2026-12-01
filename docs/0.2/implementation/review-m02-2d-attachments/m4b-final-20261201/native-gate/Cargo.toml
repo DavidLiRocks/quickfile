@@ -1,0 +1,11 @@
+[package]
+name = "m4b-independent-close-gate-review"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+uuid = { version = "=1.29.3", features = ["v4"] }
+
+[lib]
+path = "gate-from-production.rs"

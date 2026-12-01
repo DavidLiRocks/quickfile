@@ -1,0 +1,541 @@
+import { test, expect, type Page } from '@playwright/test';
+import type {} from './fixture';
+const source = (page: Page) => page.locator('.rw-source .cm-content');
+async function open(page: Page, ids = ['md']) {
+  await page.evaluate(ids => window.productTest.open(ids), ids);
+  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
+}
+async function append(page: Page, text: string) {
+  await source(page).click(); await page.keyboard.press('Meta+End'); await page.keyboard.insertText(text);
+}
+async function buffer(page: Page, id = 'md') { return page.evaluate(id => window.productTest.buffer(id), id); }
+const pageErrors = new WeakMap<Page, Error[]>();
+test.afterEach(async ({ page }) => { expect(pageErrors.get(page) ?? []).toEqual([]); });
+test.beforeEach(async ({ page }) => { const errors: Error[] = []; pageErrors.set(page, errors); page.on('pageerror', error => errors.push(error)); await page.goto('/tests/product-editing/fixture.html'); await page.waitForFunction(() => !!window.productTest); });
+
+test('real text session keeps drafts, baseline and undo across switching and duplicate registration', async ({ page }) => {
+  await open(page); const original = await buffer(page); await append(page, ' DRAFT');
+  await open(page, ['other']); await page.evaluate(() => window.productTest.app().activate('md'));
+  await expect(source(page)).toContainText('DRAFT');
+  await page.evaluate(() => window.productTest.repeat('md')); await expect(source(page)).toContainText('DRAFT');
+  expect((await buffer(page)).baseVersion).toBe(original.baseVersion);
+  expect(await page.evaluate(() => window.productTest.counts().textReads)).toBe(2);
+  expect(await page.evaluate(() => window.productTest.counts().transfers)).toBe(1);
+  await source(page).click(); await page.evaluate(() => window.productTest.command('undo'));
+  await expect.poll(async () => (await buffer(page)).text).toBe(original.text);
+  expect((await buffer(page)).dirty).toBe(false);
+});
+
+test('save remains editable and repeated menu save serializes the latest content', async ({ page }) => {
+  await open(page); await append(page, ' FIRST');
+  await page.evaluate(() => { window.productTest.holdCommit(true); window.productTest.command('save'); });
+  await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.isSaving('md'))).toBe(true);
+  await append(page, ' SECOND'); await page.evaluate(() => window.productTest.command('save'));
+  await page.evaluate(() => window.productTest.holdCommit(false));
+  await expect.poll(async () => (await buffer(page)).dirty).toBe(false);
+  expect(await page.evaluate(() => new TextDecoder().decode(new Uint8Array(window.productTest.disk('md'))))).toContain('FIRST SECOND');
+  expect(await page.evaluate(() => window.productTest.counts().commits)).toBe(2);
+});
+
+test('dirty removal cancels without losing source; explicit discard releases the right registration', async ({ page }) => {
+  await open(page); await append(page, ' DRAFT');
+  await page.evaluate(() => { void window.productTest.app().close('md'); });
+  await expect(page.getByRole('dialog')).toBeVisible(); await page.getByRole('button', { name: '取消', exact: true }).click();
+  expect((await buffer(page)).dirty).toBe(true);
+  await page.evaluate(() => { void window.productTest.app().close('md'); });
+  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().documents.length)).toBe(0);
+  expect(await page.evaluate(() => window.productTest.counts().released)).toEqual(['md']);
+});
+
+test('reload prepares before replacement and failed reads retain the dirty buffer and history', async ({ page }) => {
+  await open(page); await append(page, ' DRAFT'); const before = await buffer(page);
+  await page.evaluate(() => { window.productTest.failRead('md'); void window.productTest.app().reload(); });
+  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.diagnostics.list('md').length)).toBeGreaterThan(0);
+  expect(await buffer(page)).toEqual(before);
+  await source(page).click(); await page.evaluate(() => window.productTest.command('undo')); expect((await buffer(page)).dirty).toBe(false);
+});
+
+test('conflict requires a current overwrite choice and then commits the draft', async ({ page }) => {
+  await open(page); await append(page, ' DRAFT');
+  await page.evaluate(() => { window.productTest.update('md', '# External version'); window.productTest.command('save'); });
+  await expect(page.getByRole('dialog')).toContainText('磁盘文件已变化');
+  await page.getByRole('button', { name: '覆盖磁盘文件', exact: true }).click();
+  await expect.poll(async () => (await buffer(page)).dirty).toBe(false);
+  expect(await page.evaluate(() => new TextDecoder().decode(new Uint8Array(window.productTest.disk('md'))))).toContain('DRAFT');
+});
+
+test('unknown save cannot be discarded through remove or close', async ({ page }) => {
+  await open(page); await append(page, ' DRAFT');
+  await page.evaluate(() => { window.productTest.unknownSave(true); window.productTest.command('save'); });
+  await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.hasUncertainResult('md'))).toBe(true);
+  await page.evaluate(() => { void window.productTest.app().close('md'); });
+  await expect(page.getByRole('dialog')).toContainText('保存结果尚未确定');
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  expect((await buffer(page)).dirty).toBe(true);
+  expect(await page.evaluate(() => window.productTest.counts().released)).toEqual([]);
+  await page.evaluate(() => { void window.productTest.app().requestClose('unknown-close'); });
+  await expect(page.getByRole('dialog')).toContainText('保存结果尚未确定');
+  expect(await page.evaluate(() => window.productTest.counts().finish)).not.toContain(true);
+});
+
+test('reselect merge protects only removed source and preserves target draft and history', async ({ page }) => {
+  await open(page, ['md']); await append(page, ' TARGET'); const target = await buffer(page);
+  await open(page, ['other']); await append(page, ' SOURCE');
+  await page.evaluate(() => { void window.productTest.reselect('md'); });
+  await expect(page.getByRole('dialog')).toContainText('other.md');
+  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('md');
+  await expect(source(page)).toContainText('TARGET'); expect(await buffer(page)).toEqual(target);
+});
+
+test('close freeze covers the async session boundary and cancellation restores editing', async ({ page }) => {
+  await open(page); await append(page, ' DRAFT');
+  await page.evaluate(() => { window.productTest.holdSession(true); window.productTest.failSession(true); void window.productTest.app().requestClose('close-freeze'); });
+  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(true);
+  const rejected = await page.evaluate(() => {
+    const buffers = window.productTest.app().editing!.session.buffers;
+    return buffers.apply('md', { changes: { from: 0, insert: 'FORBIDDEN' } });
+  });
+  expect(rejected.accepted).toBe(false);
+  await page.evaluate(() => window.productTest.holdSession(false));
+  await expect(page.getByRole('button', { name: '取消退出', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '取消退出', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(false);
+  expect((await buffer(page)).dirty).toBe(true);
+  expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([false]);
+});
+
+test('rendered fullscreen uses real readiness and restores the same source editor and mode', async ({ page }) => {
+  await open(page); await source(page).click();
+  await page.evaluate(() => { (window as unknown as { priorEditor: Element | null }).priorEditor = document.querySelector('.rw-source .cm-editor'); });
+  await page.getByRole('button', { name: '全屏预览', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(true);
+  await expect(page.locator('.rw-source')).toBeHidden(); await expect(page.locator('.sidebar')).toBeHidden();
+  await page.keyboard.press('Escape'); await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(false);
+  await expect(source(page)).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { priorEditor: Element | null }).priorEditor === document.querySelector('.rw-source .cm-editor'))).toBe(true);
+  expect(await page.evaluate(() => (() => { const view = window.productTest.snapshot().documents[0].viewState; return view.kind !== 'pdf' && view.mode; })())).toBe('split');
+});
+
+test('rapid navigation hides the prior source while ensure is slow and never captures its view into the pending document', async ({ page }) => {
+  await open(page); await append(page, ' ALPHA');
+  await page.getByRole('button', { name: '预览视图', exact: true }).click();
+  await page.evaluate(() => { window.productTest.holdRead('other'); void window.productTest.open(['other']); });
+  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('other');
+  await expect(page.locator('.rw-empty')).toContainText('正在读取源文');
+  expect(await page.evaluate(() => window.productTest.app().editing!.workspace.editor.documentId)).toBeUndefined();
+  await page.evaluate(() => window.productTest.app().activate('md'));
+  await page.evaluate(() => window.productTest.holdRead(null));
+  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
+  const view = await page.evaluate(() => window.productTest.snapshot().documents.find(entry => entry.id === 'other')!.viewState);
+  expect(view.kind !== 'pdf' && view.mode).toBe('split');
+  expect((await buffer(page)).text).toContain('ALPHA');
+  await expect(page.getByRole('button', { name: '预览视图', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('menu and DOM history share one source transaction and ignore a normal form', async ({ page }) => {
+  await open(page); const original = await buffer(page); await append(page, ' A');
+  await page.waitForTimeout(520); await append(page, ' B');
+  await page.keyboard.press('Meta+z'); await page.evaluate(() => window.productTest.command('undo'));
+  expect((await buffer(page)).text).toContain(' A'); expect((await buffer(page)).text).not.toContain(' B');
+  await page.waitForTimeout(260); await page.keyboard.press('Meta+Shift+z'); await page.evaluate(() => window.productTest.command('redo'));
+  expect((await buffer(page)).text).toContain(' A B');
+  await page.evaluate(() => { const input = document.createElement('input'); input.id = 'ordinary-input'; document.body.append(input); input.focus(); });
+  const before = await buffer(page); await page.keyboard.insertText('ordinary'); await page.evaluate(() => window.productTest.command('undo'));
+  expect(await buffer(page)).toEqual(before); expect(original.dirty).toBe(false);
+});
+
+test('controller defers switching until synthetic composition completes and preserves the draft', async ({ page }) => {
+  await open(page, ['other', 'md']);
+  await page.evaluate(() => {
+    const editing = window.productTest.app().editing!;
+    editing.session.buffers.beginComposition('md');
+    editing.workspace.editor.view.dispatch({ changes: { from: 0, insert: '中文' } });
+    void window.productTest.app().activate('other');
+  });
+  expect(await page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('md');
+  expect(await page.evaluate(() => window.productTest.app().editing!.workspace.editor.documentId)).toBe('md');
+  await page.evaluate(() => window.productTest.app().editing!.session.buffers.endComposition('md'));
+  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('other');
+  await page.evaluate(() => window.productTest.app().activate('md'));
+  await expect(source(page)).toContainText('中文'); expect((await buffer(page)).dirty).toBe(true);
+});
+
+test('real preview find and PDF tools use committed capabilities through the lazy registry', async ({ page }) => {
+  await open(page); await page.getByRole('button', { name: '预览视图', exact: true }).click();
+  await page.getByRole('button', { name: '查找', exact: true }).click();
+  await page.getByRole('searchbox', { name: '查找预览文字' }).fill('Original');
+  await expect(page.locator('.ff-preview-find output')).toContainText('1');
+  await page.getByRole('button', { name: '关闭预览查找', exact: true }).click();
+  await open(page, ['pdf']);
+  await expect(page.getByRole('button', { name: '跳转 PDF 页码', exact: true })).toContainText('1');
+  await page.getByRole('button', { name: '下一页', exact: true }).click();
+  await expect(page.getByRole('button', { name: '跳转 PDF 页码', exact: true })).toContainText('2');
+  expect(await page.locator('.ff-pdf-controls').isVisible()).toBe(false);
+});
+
+test('failed native finish keeps the closing gate until explicit cancellation and rebuilds the authorized disk buffer', async ({ page }) => {
+  await open(page); await append(page, ' DISCARD');
+  await page.evaluate(() => { window.productTest.failFinish(true); void window.productTest.app().requestClose('finish-failure'); });
+  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await expect(page.getByRole('button', { name: '取消退出', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(true);
+  await page.evaluate(() => window.productTest.failFinish(false));
+  await page.getByRole('button', { name: '取消退出', exact: true }).click();
+  await expect(source(page)).toContainText('Original'); await expect(source(page)).not.toContainText('DISCARD');
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(false);
+});
+
+test('system queue ACK waits for dirty baseline ownership and keeps the draft', async ({ page }) => {
+  await open(page); await append(page, ' RETAIN'); const before = await buffer(page);
+  await page.evaluate(() => { window.productTest.holdTransfer(true); window.productTest.systemOpen(['md']); });
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().transfers)).toBe(1);
+  expect(await page.evaluate(() => window.productTest.queue())).toBe(1);
+  expect(await buffer(page)).toEqual(before);
+  await page.evaluate(() => window.productTest.holdTransfer(false));
+  await expect.poll(() => page.evaluate(() => window.productTest.queue())).toBe(0);
+  await expect(source(page)).toContainText('RETAIN'); expect(await page.evaluate(() => window.productTest.counts().textReads)).toBe(1);
+});
+
+test('a system batch that arrives after a newer sidebar arrow keeps ownership without stealing active selection', async ({ page }) => {
+  await open(page, ['md', 'other']);
+  await page.evaluate(() => { window.productTest.holdSystemList(true); window.productTest.systemOpen(['code']); });
+  await page.waitForTimeout(50);
+  await page.evaluate(() => window.productTest.app().navigateAdjacent('next'));
+  expect(await page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('md');
+  await page.evaluate(() => window.productTest.holdSystemList(false));
+  await expect.poll(() => page.evaluate(() => window.productTest.queue())).toBe(0);
+  expect(await page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('md');
+  expect(await page.evaluate(() => window.productTest.snapshot().documents.some(entry => entry.id === 'code'))).toBe(true);
+});
+
+test('two queued native registrations use the latest real owner before ACK and preserve first-seen order', async ({ page }) => {
+  await open(page); await append(page, ' KEEP'); const before = await buffer(page);
+  await page.evaluate(() => { window.productTest.holdSystemList(true); window.productTest.systemOpen(['md']); window.productTest.systemOpen(['md', 'other']); });
+  await page.evaluate(() => window.productTest.holdSystemList(false));
+  await expect.poll(() => page.evaluate(() => window.productTest.queue())).toBe(0);
+  expect(await buffer(page)).toEqual(before);
+  expect(await page.evaluate(() => window.productTest.counts().transfers)).toBe(1);
+  expect(await page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('other');
+  expect(await page.evaluate(() => window.productTest.snapshot().order.readingIds)).toEqual(['other', 'md']);
+});
+
+test('failed fullscreen exit retains the system queue head until the real exit can succeed', async ({ page }) => {
+  await open(page); await page.getByRole('button', { name: '全屏预览', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(true);
+  await page.evaluate(() => { window.productTest.failFullscreenExit(true); window.productTest.systemOpen(['code']); });
+  await page.waitForTimeout(100);
+  expect(await page.evaluate(() => window.productTest.queue())).toBe(1);
+  expect(await page.evaluate(() => window.productTest.snapshot().documents.some(entry => entry.id === 'code'))).toBe(false);
+  await page.evaluate(() => { window.productTest.failFullscreenExit(false); window.productTest.retrySystem(); });
+  await expect.poll(() => page.evaluate(() => window.productTest.queue())).toBe(0);
+  expect(await page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('code');
+});
+
+test('conflict reload grants discard only to the version shown and completes without a duplicate prompt', async ({ page }) => {
+  await open(page); await append(page, ' DRAFT');
+  await page.evaluate(() => { window.productTest.update('md', '# External reload'); window.productTest.command('save'); });
+  await expect(page.getByRole('dialog')).toContainText('磁盘文件已变化');
+  await page.getByRole('button', { name: '重新加载', exact: true }).last().click();
+  await expect.poll(async () => (await buffer(page)).text).toBe('# External reload');
+  await expect(page.getByRole('dialog')).toHaveCount(0); expect((await buffer(page)).dirty).toBe(false);
+});
+
+test('fullscreen preparation follows the latest source revision while preview is pending', async ({ page }) => {
+  await open(page); await append(page, ' FIRST');
+  await page.getByRole('button', { name: '全屏预览', exact: true }).click();
+  await page.evaluate(() => { const view = window.productTest.app().editing!.workspace.editor.view; view.dispatch({ changes: { from: view.state.doc.length, insert: ' LATEST' } }); });
+  await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(true);
+  await expect(page.locator('.rw-preview-root')).toContainText('LATEST');
+  await page.keyboard.press('Escape'); await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(false);
+});
+
+test('canceling quit after an earlier queued removal resumes the latest active dirty source', async ({ page }) => {
+  await open(page, ['md']); await append(page, ' KEEP');
+  await open(page, ['other']); await append(page, ' REMOVE');
+  await page.evaluate(() => { void window.productTest.app().close('other'); });
+  await expect(page.getByRole('dialog')).toContainText('other.md');
+  await page.evaluate(() => { void window.productTest.app().requestClose('queued-close'); });
+  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('md.md');
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('md');
+  await expect(source(page)).toContainText('KEEP'); await expect(source(page)).not.toContainText('REMOVE');
+  expect((await buffer(page)).dirty).toBe(true);
+  expect(await page.evaluate(() => window.productTest.snapshot().documents.some(entry => entry.id === 'other'))).toBe(false);
+});
+
+test('cancel ACK loss retries the same idempotent native cancellation before restoring dirty editing', async ({ page }) => {
+  await open(page); await append(page, ' KEEP'); const before = await buffer(page);
+  await page.evaluate(() => { window.productTest.cancelReply('reject'); window.productTest.nativeClose('cancel-ack-loss'); });
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(page.getByRole('button', { name: '取消退出', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(true);
+  expect(await page.evaluate(() => window.productTest.closeGate()!.pending)).toBeNull();
+  await page.getByRole('button', { name: '取消退出', exact: true }).click();
+  await expect(page.locator('.exit-panel')).toBeHidden(); expect(await buffer(page)).toEqual(before);
+  await append(page, ' EDITABLE'); expect((await buffer(page)).text).toContain('EDITABLE');
+});
+
+test('unexecuted hung native commit exposes recovery; confirmed cancel fences its late true', async ({ page }) => {
+  await open(page); await append(page, ' DISCARD'); await page.clock.install();
+  await page.evaluate(() => { window.productTest.holdNativeCommit(true); window.productTest.nativeClose('commit-no-reply'); });
+  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.productTest.closeGate()!.held)).toBe(1);
+  await page.clock.runFor(6100);
+  await expect(page.getByRole('button', { name: '重试关闭', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(true);
+  expect(await page.evaluate(() => window.productTest.closeGate()!.allowed)).toBe(false);
+  await page.getByRole('button', { name: '取消退出', exact: true }).click();
+  await expect(page.locator('.exit-panel')).toBeHidden(); await expect(source(page)).toContainText('Original');
+  await page.evaluate(() => window.productTest.releaseNativeCommits());
+  expect(await page.evaluate(() => window.productTest.closeGate()!.allowed)).toBe(false);
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(false);
+});
+
+test('a new native gate after a lost cancellation ACK replaces the stale recovery identity', async ({ page }) => {
+  await open(page); await append(page, ' KEEP');
+  await page.evaluate(() => { window.productTest.cancelReply('reject'); window.productTest.nativeClose('old-cancel'); });
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(page.getByRole('button', { name: '取消退出', exact: true })).toBeVisible();
+  await page.evaluate(() => window.productTest.nativeClose('new-cancel'));
+  await page.getByRole('button', { name: '取消退出', exact: true }).click();
+  await expect(page.locator('.exit-panel')).toBeHidden(); expect((await buffer(page)).text).toContain('KEEP');
+  expect(await page.evaluate(() => window.productTest.closeGate()!.canceled)).toEqual(['old-cancel', 'new-cancel']);
+});
+
+test('authorized disk confirmation resolves an evicted commit result and retains newer edits', async ({ page }) => {
+  await open(page); await append(page, ' SAVED');
+  await page.evaluate(() => { window.productTest.loseCommitResult(true); window.productTest.command('save'); });
+  await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.hasUncertainResult('md'))).toBe(true);
+  await append(page, ' NEWER');
+  await page.getByRole('button', { name: /文档异常/ }).click();
+  await page.getByRole('button', { name: '核对磁盘结果', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.hasUncertainResult('md'))).toBe(false);
+  expect((await buffer(page)).dirty).toBe(true); expect((await buffer(page)).text).toContain('NEWER');
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.hasPendingSave('md'))).toBe(false);
+});
+
+test('a late no-reply cancellation timeout cannot reopen a newer gate that was already canceled', async ({ page }) => {
+  await open(page); await append(page, ' KEEP'); await page.clock.install();
+  await page.evaluate(() => { window.productTest.cancelReply('hang'); window.productTest.nativeClose('late-cancel'); });
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.productTest.closeGate()!.canceled)).toEqual(['late-cancel']);
+  await page.evaluate(() => window.productTest.nativeClose('new-gate'));
+  await page.getByRole('button', { name: '取消退出', exact: true }).click();
+  await expect(page.locator('.exit-panel')).toBeHidden();
+  await page.clock.runFor(6100);
+  await expect(page.locator('.exit-panel')).toBeHidden(); expect((await buffer(page)).text).toContain('KEEP');
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(false);
+});
+
+test('disk bytes that differ from an unresolved save keep its reservation and explain the mismatch', async ({ page }) => {
+  await open(page); await append(page, ' NOT-COMMITTED');
+  await page.evaluate(() => { window.productTest.unknownSave(true); window.productTest.command('save'); });
+  await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.hasUncertainResult('md'))).toBe(true);
+  await page.getByRole('button', { name: /文档异常/ }).click();
+  await page.getByRole('button', { name: '核对磁盘结果', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.diagnostics.list('md').some(item => item.code === 'SAVE_DISK_UNMATCHED'))).toBe(true);
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.hasPendingSave('md'))).toBe(true);
+  expect((await buffer(page)).dirty).toBe(true);
+});
+
+test('PRODUCT-004: post-commit baseline release has a bounded retry state and late cleanup cannot exit after cancellation', async ({ page }) => {
+  await open(page); const oldBaseline = (await buffer(page)).baseVersion; await page.clock.install();
+  await page.evaluate(() => { window.productTest.holdBaselineRelease(true); window.productTest.nativeClose('release-no-reply'); });
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().baselineReleaseCalls)).toBe(1);
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.list())).toEqual([]);
+  await page.clock.runFor(6100);
+  await expect(page.getByRole('button', { name: '重试关闭', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(true);
+  expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([]);
+  await page.getByRole('button', { name: '重试关闭', exact: true }).click(); await page.clock.runFor(6100);
+  await expect(page.getByRole('button', { name: '取消退出', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.productTest.counts().baselineReleaseCalls)).toBe(1);
+  expect(await page.evaluate(() => window.productTest.counts().readerClearCalls)).toBe(1);
+  await page.getByRole('button', { name: '取消退出', exact: true }).click();
+  await expect(page.locator('.exit-panel')).toBeHidden(); await expect(source(page)).toContainText('Original');
+  const restored = await buffer(page); expect(restored.baseVersion).not.toBe(oldBaseline);
+  expect(await page.evaluate(base => window.productTest.hasBaseline(base), oldBaseline)).toBe(true);
+  await append(page, ' RESTORED'); const draft = await buffer(page);
+  await page.evaluate(() => window.productTest.holdBaselineRelease(false));
+  await expect.poll(() => page.evaluate(base => window.productTest.hasBaseline(base), oldBaseline)).toBe(false);
+  await page.clock.runFor(10000);
+  expect(await buffer(page)).toEqual(draft);
+  expect(await page.evaluate(base => window.productTest.hasBaseline(base), restored.baseVersion)).toBe(true);
+  expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([false]);
+  expect(await page.evaluate(() => window.productTest.closeGate()!.allowed)).toBe(false);
+});
+
+test('PRODUCT-004: a subsequent close still waits for an old unresolved baseline release after confirmed cancellation', async ({ page }) => {
+  await open(page); await page.clock.install();
+  await page.evaluate(() => { window.productTest.holdBaselineRelease(true); window.productTest.nativeClose('old-release'); });
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().baselineReleaseCalls)).toBe(1);
+  await page.clock.runFor(6100); await page.getByRole('button', { name: '取消退出', exact: true }).click();
+  await expect(page.locator('.exit-panel')).toBeHidden(); await expect(source(page)).toContainText('Original');
+  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
+  const restored = await buffer(page);
+  await page.evaluate(() => window.productTest.nativeClose('retry-still-unresolved'));
+  await page.clock.runFor(6100);
+  await expect(page.getByRole('button', { name: '重试保存', exact: true })).toBeVisible();
+  expect(await buffer(page)).toEqual(restored);
+  expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([false]);
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(true);
+  await page.getByRole('button', { name: '取消退出', exact: true }).click();
+  await expect(page.locator('.exit-panel')).toBeHidden();
+  await page.evaluate(() => window.productTest.holdBaselineRelease(false));
+  expect(await page.evaluate(() => window.productTest.closeGate()!.allowed)).toBe(false);
+});
+
+for (const boundary of ['reader-clear', 'resource-close'] as const) test(`PRODUCT-004: ${boundary} no reply keeps cancellation frozen until the same clear finishes`, async ({ page }) => {
+  await open(page); const oldResources = await page.evaluate(() => window.productTest.resourceTokens()); await page.clock.install();
+  await page.evaluate(boundary => {
+    if (boundary === 'reader-clear') window.productTest.holdReaderClear(true); else window.productTest.holdResourceClose(true);
+    window.productTest.nativeClose('host-clear-no-reply');
+  }, boundary);
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().readerClearCalls)).toBe(1);
+  await page.clock.runFor(6100);
+  await expect(page.getByRole('button', { name: '取消退出', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([]);
+  await page.getByRole('button', { name: '取消退出', exact: true }).click(); await page.clock.runFor(6100);
+  await expect(page.getByRole('button', { name: '重试恢复', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(true);
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.list())).toEqual([]);
+  expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([false]);
+  await page.evaluate(boundary => { if (boundary === 'reader-clear') window.productTest.holdReaderClear(false); else window.productTest.holdResourceClose(false); }, boundary);
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().resourcesClosed)).toBe(1);
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(true);
+  await page.getByRole('button', { name: '重试恢复', exact: true }).click();
+  await expect(page.locator('.exit-panel')).toBeHidden(); await expect(source(page)).toContainText('Original');
+  await append(page, ' CURRENT'); const current = await buffer(page);
+  await page.clock.runFor(10000); expect(await buffer(page)).toEqual(current);
+  expect(await page.evaluate(() => window.productTest.counts().readerClearCalls)).toBe(1);
+  expect(await page.evaluate(() => window.productTest.resourceTokens())).not.toEqual(oldResources);
+  expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([false]);
+});
+
+test('PRODUCT-004: hung initial reader preparation has recovery and cannot close after the old read arrives', async ({ page }) => {
+  await open(page); await append(page, ' RETAIN'); const original = await buffer(page); await page.clock.install();
+  await page.evaluate(() => { window.productTest.holdSystemList(true); window.productTest.systemOpen(['other']); void window.productTest.app().activate('md'); window.productTest.holdSystemList(false); });
+  await expect.poll(() => page.evaluate(() => window.productTest.queue())).toBe(0);
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.has('other'))).toBe(false);
+  await page.evaluate(() => { window.productTest.holdRead('other'); void window.productTest.app().activate('other'); });
+  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('other');
+  await page.evaluate(() => window.productTest.nativeClose('reader-preparation'));
+  await page.clock.runFor(6100);
+  await expect(page.getByRole('button', { name: '取消退出', exact: true })).toBeVisible();
+  expect(await buffer(page)).toEqual(original);
+  await page.getByRole('button', { name: '取消退出', exact: true }).click(); await page.clock.runFor(6100);
+  await expect(page.getByRole('button', { name: '重试恢复', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([false]);
+  await page.evaluate(() => window.productTest.holdRead(null));
+  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
+  await page.getByRole('button', { name: '重试恢复', exact: true }).click();
+  await expect(page.locator('.exit-panel')).toBeHidden(); await expect(source(page)).toContainText('Second document');
+  expect(await buffer(page)).toEqual(original);
+  expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([false]);
+});
+
+test('PRODUCT-004: a hung registration operation has bounded recovery and cannot resume an old close after transfer ACK', async ({ page }) => {
+  await open(page); await append(page, ' KEEP'); const before = await buffer(page); await page.clock.install();
+  await page.evaluate(() => { window.productTest.holdTransfer(true); void window.productTest.repeat('md'); });
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().transfers)).toBe(1);
+  await page.evaluate(() => window.productTest.nativeClose('operations-preparation'));
+  await page.clock.runFor(6100);
+  await expect(page.getByRole('button', { name: '取消退出', exact: true })).toBeVisible();
+  expect(await buffer(page)).toEqual(before);
+  await page.getByRole('button', { name: '取消退出', exact: true }).click(); await page.clock.runFor(6100);
+  await expect(page.getByRole('button', { name: '重试恢复', exact: true })).toBeVisible();
+  await page.evaluate(() => window.productTest.holdTransfer(false));
+  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
+  await page.getByRole('button', { name: '重试恢复', exact: true }).click(); await expect(page.locator('.exit-panel')).toBeHidden();
+  await page.clock.runFor(10000); expect(await buffer(page)).toEqual(before);
+  expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([false]);
+});
+
+test('PRODUCT-004: a late precommit ownership result cannot call session flush or lifecycle commit after cancellation', async ({ page }) => {
+  await open(page); const before = await buffer(page); await page.clock.install();
+  await page.evaluate(() => { window.productTest.holdOwnershipFlush(true); window.productTest.nativeClose('precommit-ownership'); });
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().ownershipFlushCalls)).toBe(1);
+  await page.clock.runFor(6100); await expect(page.getByRole('button', { name: '取消退出', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.productTest.counts().controllerFlushCalls)).toBe(0);
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(true);
+  await page.getByRole('button', { name: '取消退出', exact: true }).click(); await expect(page.locator('.exit-panel')).toBeHidden();
+  await page.evaluate(() => window.productTest.holdOwnershipFlush(false)); await page.clock.runFor(10000);
+  expect(await page.evaluate(() => window.productTest.counts().controllerFlushCalls)).toBe(0);
+  expect(await buffer(page)).toEqual(before);
+  expect(await page.evaluate(() => window.productTest.counts().baselineReleaseCalls)).toBe(0);
+  expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([false]);
+});
+
+test('PRODUCT-004: a newer native gate during session flush prevents the old successful precommit from clearing buffers', async ({ page }) => {
+  await open(page); const before = await buffer(page);
+  await page.evaluate(() => { window.productTest.holdSession(true); window.productTest.nativeClose('old-session-gate'); });
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().controllerFlushCalls)).toBe(1);
+  await page.evaluate(() => { window.productTest.nativeClose('new-session-gate'); window.productTest.holdSession(false); });
+  await expect(page.getByRole('button', { name: '取消退出', exact: true })).toBeVisible();
+  // Drain the old successful writer and LeaveCoordinator continuation before inspecting the buffer.
+  await page.evaluate(() => window.productTest.app().flush());
+  expect(await buffer(page)).toEqual(before);
+  expect(await page.evaluate(() => window.productTest.counts().baselineReleaseCalls)).toBe(0);
+  expect(await page.evaluate(() => window.productTest.counts().readerClearCalls)).toBe(0);
+  expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([]);
+  expect(await page.evaluate(() => window.productTest.closeGate()!.pending)).toBe('new-session-gate');
+  await page.getByRole('button', { name: '取消退出', exact: true }).click(); await expect(page.locator('.exit-panel')).toBeHidden();
+  expect(await buffer(page)).toEqual(before);
+});
+
+test('PRODUCT-004: a human dirty decision stays open beyond the IPC deadline before queued close preparation starts', async ({ page }) => {
+  await open(page); await append(page, ' KEEP'); const before = await buffer(page);
+  await open(page, ['other']); await append(page, ' DECIDE');
+  await page.evaluate(() => { void window.productTest.app().close('other'); });
+  const modal = page.locator('dialog[open]'); await expect(modal).toContainText('other.md');
+  const dialogId = await modal.getAttribute('aria-labelledby'); await page.clock.install();
+  await page.evaluate(() => window.productTest.nativeClose('human-decision'));
+  await page.clock.runFor(60000);
+  await expect(modal).toHaveAttribute('aria-labelledby', dialogId!); await expect(modal).toContainText('other.md');
+  await expect(page.locator('.exit-panel')).toBeHidden();
+  expect(await page.evaluate(() => window.productTest.app().editing!.dialogs.pending)).toBe(true);
+  expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([]);
+  await modal.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await expect(modal).toContainText('md.md'); await page.clock.runFor(60000);
+  await expect(modal).toContainText('md.md'); await expect(page.locator('.exit-panel')).toBeHidden();
+  await modal.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(source(page)).toContainText('KEEP'); expect(await buffer(page)).toEqual(before);
+  expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([false]);
+});
+
+for (const boundary of ['reader-clear', 'resource-close'] as const) test(`PRODUCT-004: queued remove can create a later ${boundary} and cancellation must join it before rebuilding`, async ({ page }) => {
+  await open(page); await append(page, ' KEEP'); const retained = await buffer(page);
+  await open(page, ['other']); await append(page, ' REMOVE');
+  await page.evaluate(boundary => { if (boundary === 'reader-clear') window.productTest.holdReaderClear(true); else window.productTest.holdResourceClose(true); void window.productTest.app().close('other'); }, boundary);
+  await expect(page.locator('dialog[open]')).toContainText('other.md'); await page.clock.install();
+  await page.evaluate(() => window.productTest.nativeClose('late-remove-clear'));
+  await page.locator('dialog[open]').getByRole('button', { name: '放弃修改', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().readerClearCalls)).toBe(1);
+  await page.clock.runFor(6100);
+  await expect(page.getByRole('button', { name: '取消退出', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '取消退出', exact: true }).click(); await page.clock.runFor(6100);
+  await expect(page.getByRole('button', { name: '重试恢复', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(true);
+  expect(await page.evaluate(() => window.productTest.app().editing!.workspace.editor.documentId)).toBeUndefined();
+  expect(await page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('md');
+  expect(await buffer(page)).toEqual(retained);
+  expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([false]);
+  await page.evaluate(boundary => { if (boundary === 'reader-clear') window.productTest.holdReaderClear(false); else window.productTest.holdResourceClose(false); }, boundary);
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().released)).toContain('other');
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(true);
+  await page.getByRole('button', { name: '重试恢复', exact: true }).click();
+  await expect(page.locator('.exit-panel')).toBeHidden(); await expect(source(page)).toContainText('KEEP');
+  expect(await buffer(page)).toEqual(retained);
+  await page.evaluate(() => { (window as unknown as { restoredEditor: Element | null }).restoredEditor = document.querySelector('.rw-source .cm-editor'); });
+  await append(page, ' CURRENT'); const current = await buffer(page); await page.clock.runFor(10000);
+  expect(await buffer(page)).toEqual(current);
+  expect(await page.evaluate(() => (window as unknown as { restoredEditor: Element | null }).restoredEditor === document.querySelector('.rw-source .cm-editor'))).toBe(true);
+  await expect(source(page)).toBeFocused();
+  expect(await page.evaluate(() => window.productTest.closeGate()!.allowed)).toBe(false);
+  expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([false]);
+});

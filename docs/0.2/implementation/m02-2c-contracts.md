@@ -59,11 +59,15 @@ WorkspaceEmptyState.title 实际为可选；仅传 `{message}` 时标题默认�
 
 ```ts
 new DocumentDialogs(parent: HTMLElement = document.body)
+readonly pending: boolean
+whenSettled(): Promise<void>
 leave({intent,dirty, names?, saveState?}): Promise<'save'|'discard'|'cancel'>
 conflict({documentId,displayName?}): Promise<'reload'|'overwrite'|'cancel'>
 unresolved({displayName?,message?}): Promise<'cancel'>
 close(): void
 dispose(): void
 ```
+
+PRODUCT-004 补充（root 授权 M2D 接线）：`pending` 和 `whenSettled()` 只观察当前真人决策，不关闭对话框或解释结果。Controller 等待人选择后才开始后台 operations 的 IPC deadline；新对话框取代旧对话框时，调用方重新检查 pending。保存、放弃、取消、焦点及 dispose 语义保持。
 
 leave 与 LeaveCoordinator.decide 入参直接兼容，names 为 id→显示名函数。`saveState:'unknown'|'uncertain'|'pending'` 时只提供取消，不能假装放弃可撤销未知提交。冲突只返回用户真实选择；reload/overwrite 的磁盘动作与单次 conflictToken 授权由 root 执行。关闭、Escape、dispose、重复新 dialog 取消前一个均返回 cancel。原生 `<dialog>` 保持语义、焦点圈定及恢复，初始焦点取消；不执行数据动作，也不处理原生窗口关闭。

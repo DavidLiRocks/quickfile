@@ -1,0 +1,24 @@
+chromium host-clear-retry-shares-one-work-and-cancel-waits-for-exact-clear passed 
+chromium operations-owner-transfer-deadline-does-not-resume-old-close-after-cancel failed page.waitForFunction: Timeout 10000ms exceeded.
+    at operations-owner-transfer-deadline-does-not-resume-old-close-after-cancel (/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/recheck-close-boundaries.mjs:65:16)
+    at async file:///Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/recheck-close-boundaries.mjs:175:27
+chromium reader-deadline-native-false-keeps-freeze-until-read-barrier-settles failed page.waitForFunction: Timeout 10000ms exceeded.
+    at reader-deadline-native-false-keeps-freeze-until-read-barrier-settles (/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/recheck-close-boundaries.mjs:74:16)
+    at async file:///Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/recheck-close-boundaries.mjs:175:27
+chromium precommit-owner-flush-timeout-cancel-fences-late-session-flush passed 
+chromium new-native-gate-during-save-session-invalidates-final-async-guard passed 
+chromium new-gate-after-last-beforeCommit-await-is-rejected-by-synchronous-commit-fence passed 
+chromium human-dirty-remove-and-subsequent-window-decision-survive-sixty-seconds-each passed 
+chromium DocumentDialogs-pending-and-whenSettled-observe-current-decision-without-authorizing-choice passed 
+webkit host-clear-retry-shares-one-work-and-cancel-waits-for-exact-clear passed 
+webkit operations-owner-transfer-deadline-does-not-resume-old-close-after-cancel failed page.waitForFunction: Timeout 10000ms exceeded.
+    at operations-owner-transfer-deadline-does-not-resume-old-close-after-cancel (/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/recheck-close-boundaries.mjs:65:16)
+    at async file:///Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/recheck-close-boundaries.mjs:175:27
+webkit reader-deadline-native-false-keeps-freeze-until-read-barrier-settles failed page.waitForFunction: Timeout 10000ms exceeded.
+    at reader-deadline-native-false-keeps-freeze-until-read-barrier-settles (/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/recheck-close-boundaries.mjs:74:16)
+    at async file:///Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/recheck-close-boundaries.mjs:175:27
+webkit precommit-owner-flush-timeout-cancel-fences-late-session-flush passed 
+webkit new-native-gate-during-save-session-invalidates-final-async-guard passed 
+webkit new-gate-after-last-beforeCommit-await-is-rejected-by-synchronous-commit-fence passed 
+webkit human-dirty-remove-and-subsequent-window-decision-survive-sixty-seconds-each passed 
+webkit DocumentDialogs-pending-and-whenSettled-observe-current-decision-without-authorizing-choice passed 

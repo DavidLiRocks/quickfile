@@ -1,0 +1,19 @@
+{
+  "temporary": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-nRlzaw",
+  "target": "/tmp/fast-file-m2d-target",
+  "bundleId": "dev.fast-file.m2d-product-probe.p1796099215743",
+  "nativeFeatures": "default only",
+  "scope": "isolated scheduling frontend importing real AppController and full product modules, unchanged default handler/capability",
+  "unverified": [
+    "physical IME",
+    "physical native menu/keys",
+    "Finder manual selection/default association",
+    "normal final installed entry"
+  ],
+  "startedAt": "2026-12-01T04:26:55.743Z",
+  "executableSha256": "b309cebf2c4b5ec88cbb2b56ed531e02e32e2c59578a81e51bcccfda81ecf234",
+  "exactBomMixedEolSave": "passed",
+  "overwriteBytes": "﻿# Native\r\n\nbody\rfinal\n尾\nsecond",
+  "status": "failed",
+  "error": "Error: Poll timed out: "
+}

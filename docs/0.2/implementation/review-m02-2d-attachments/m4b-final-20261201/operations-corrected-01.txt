@@ -1,0 +1,32 @@
+chromium operations-owner-transfer-deadline-does-not-resume-old-close-after-cancel failed AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
+
+  [
+    {
+      exit: false,
+      id: 'A'
+    },
++   {
++     exit: false,
++     id: 'A'
++   }
+  ]
+
+    at operations-owner-transfer-deadline-does-not-resume-old-close-after-cancel (file:///Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/recheck-close-boundaries.mjs:74:54)
+    at async file:///Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/recheck-close-boundaries.mjs:206:27
+webkit operations-owner-transfer-deadline-does-not-resume-old-close-after-cancel failed AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
+
+  [
+    {
+      exit: false,
+      id: 'A'
+    },
++   {
++     exit: false,
++     id: 'A'
++   }
+  ]
+
+    at operations-owner-transfer-deadline-does-not-resume-old-close-after-cancel (file:///Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/recheck-close-boundaries.mjs:74:54)
+    at async file:///Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/recheck-close-boundaries.mjs:206:27

@@ -1,0 +1,249 @@
+import type { DocumentEntry, ViewState } from '../domain/document';
+import { normalizeError, type ReaderError } from '../domain/errors';
+import type { OutlineTarget } from '../domain/outline';
+import type { NativeClient } from '../native/client';
+import type { TextNativeClient } from '../native/text-client';
+import type { PreviewSearchTarget } from '../search/contracts';
+import type { PdfWorkspaceCommand } from '../ui/reading-workspace';
+import type { TextPreviewFactory } from '../renderers/contracts';
+import { ReadingWorkspace } from '../ui/reading-workspace';
+import { DocumentDialogs } from '../ui/document-dialogs';
+import { errorMessage } from '../ui/messages';
+import { DiagnosticStore } from './diagnostic-store';
+import { domRendererSurface, type HostEvent } from './renderer-host';
+import { TextPreviewHost, type TextPreviewHostEvent } from './text-preview-host';
+import { TextSession } from './text-session';
+import { textResourceSource, type TextResourceLease } from './text-resource-source';
+import type { BufferVersion } from '../editor/buffers';
+import type { SaveOutcome } from './save-coordinator';
+
+interface Activation {
+  entry: DocumentEntry; domainGeneration: number; rendererGeneration: number;
+  abort: AbortController; revision: number; resources?: TextResourceLease;
+}
+export interface EditingRuntimeOptions {
+  root: HTMLElement; client: NativeClient; textClient: TextNativeClient; factory: TextPreviewFactory;
+  entryFor(id: string): DocumentEntry | undefined;
+  onEvent(event: HostEvent): void;
+  onView(view: ViewState, documentId: string): void;
+  reload(documentId: string, discardVersion?: BufferVersion): void | Promise<unknown>;
+  onBuffersChanged?(): void;
+  onPreviewChanged?(): void;
+  findPreview?(documentId: string): void;
+  pdf?(documentId: string, command: PdfWorkspaceCommand, value?: number): Promise<unknown>;
+}
+
+/** Product text lifecycle. The sole editable view lives outside the preview surface. */
+export class EditingRuntime {
+  readonly diagnostics = new DiagnosticStore();
+  readonly dialogs = new DocumentDialogs();
+  readonly session: TextSession;
+  readonly workspace: ReadingWorkspace;
+  private readonly preview: TextPreviewHost;
+  private active?: Activation;
+  private generation = 0;
+  private cleanup: Promise<void> = Promise.resolve();
+  private releaseActive?: () => void;
+  private readonly unsubscribe: () => void;
+  private disposed = false;
+  private previewFailure?: ReaderError;
+  private readyStamp?: { documentId: string; generation: number; bufferRevision: number };
+  private readonly waiters = new Set<() => void>();
+
+  constructor(private readonly options: EditingRuntimeOptions) {
+    this.session = new TextSession({ client: options.textClient, entryFor: options.entryFor,
+      onOutcome: outcome => this.outcome(outcome), diagnose: error => this.diagnose(error, null) });
+    this.workspace = new ReadingWorkspace(options.root, { buffers: this.session.buffers, diagnostics: this.diagnostics,
+      actions: { save: id => this.save(id), reload: id => options.reload(id), findPreview: options.findPreview, pdf: options.pdf },
+      onView: (view, id) => {
+        options.onPreviewChanged?.(); options.onView(view, id);
+        const run = this.active;
+        if (!run || run.entry.id !== id || run.abort.signal.aborted) return;
+        const previous = run.entry.viewState;
+        run.entry = { ...run.entry, viewState: view };
+        if (view.kind !== 'pdf' && previous.kind !== 'pdf' && (view.wrap !== previous.wrap || view.codePreviewFormatting !== previous.codePreviewFormatting || ('syncEnabled' in view && 'syncEnabled' in previous && view.syncEnabled !== previous.syncEnabled))) {
+          void this.render(run);
+        }
+      },
+    });
+    this.preview = new TextPreviewHost({ surface: domRendererSurface(this.workspace.previewRoot), factory: options.factory,
+      onEvent: event => this.previewEvent(event) });
+    this.unsubscribe = this.session.buffers.subscribe(event => {
+      options.onBuffersChanged?.();
+      const run = this.active;
+      if (!run || run.entry.id !== event.documentId || run.abort.signal.aborted || !this.session.buffers.has(event.documentId)
+        || this.session.buffers.isComposing(event.documentId)) return;
+      const revision = this.session.buffers.get(event.documentId).revision;
+      if (revision === run.revision || !run.resources) return;
+      options.onPreviewChanged?.(); run.revision = revision; this.readyStamp = undefined;
+      void this.preview.update(this.session.buffers.capturePreview(event.documentId));
+    });
+  }
+
+  async activate(entry: DocumentEntry, domainGeneration: number): Promise<void> {
+    if (this.disposed) return;
+    const previous = this.active;
+    previous?.abort.abort();
+    const run: Activation = { entry, domainGeneration, rendererGeneration: -1, abort: new AbortController(), revision: -1 };
+    this.active = run; this.readyStamp = undefined; this.previewFailure = undefined;
+    const presentation = this.session.buffers.has(entry.id) ? this.workspace.setDocument(entry)
+      : this.workspace.setDocument(entry, { title: '正在读取源文…' });
+    if (!presentation.accepted) throw new Error(presentation.reason);
+    await this.clearPreview(previous);
+    if (!this.current(run)) return;
+    try {
+      await this.session.ensure(entry, domainGeneration, run.abort.signal);
+      if (!this.current(run)) return;
+      const accepted = this.workspace.setDocument(entry);
+      if (!accepted.accepted) throw new Error(accepted.reason);
+      this.releaseActive?.(); this.releaseActive = this.session.buffers.retain(entry.id);
+      run.revision = this.session.buffers.get(entry.id).revision;
+      this.diagnostics.clear(entry.id, 'read');
+      this.workspace.setPreviewStatus({ documentId: entry.id, pending: true, stale: true, message: '正在更新预览…' });
+      const lease = await textResourceSource(this.options.client, this.options.textClient, error => this.diagnose(error, entry.id, 'resource')).open(entry, domainGeneration, run.abort.signal);
+      if (!this.current(run)) { await lease.dispose(); return; }
+      run.resources = lease;
+      await this.render(run);
+    } catch (cause) {
+      if (!this.current(run)) return;
+      const error = normalizeError(cause, 'text-activate');
+      this.previewFailure = error;
+      this.diagnose(error, entry.id, this.session.buffers.has(entry.id) ? 'resource' : 'read');
+      if (!this.session.buffers.has(entry.id)) this.workspace.setDocument(entry, { title: '无法读取源文', message: errorMessage(error) });
+      this.workspace.setPreviewStatus({ documentId: entry.id, pending: false, stale: true, message: errorMessage(error) });
+      this.options.onEvent({ type: 'failed', documentId: entry.id, generation: domainGeneration, error, retainedBody: false });
+      this.notify();
+    }
+  }
+  private async render(run: Activation): Promise<void> {
+    if (!this.current(run) || !run.resources || this.session.buffers.isComposing(run.entry.id)) return;
+    const snapshot = this.session.buffers.capturePreview(run.entry.id);
+    run.revision = snapshot.bufferRevision; run.rendererGeneration = ++this.generation; this.readyStamp = undefined; this.previewFailure = undefined;
+    const view = run.entry.viewState;
+    await this.preview.activate(run.entry, run.rendererGeneration, { snapshot, resources: run.resources.resources,
+      resourceScopeToken: run.resources.resourceScopeToken, sourceViewport: this.workspace.editor.sourceViewport,
+      formatting: view.kind !== 'pdf' && view.codePreviewFormatting, wrap: view.kind !== 'pdf' && view.wrap });
+  }
+  private current(run: Activation): boolean { return !this.disposed && this.active === run && !run.abort.signal.aborted; }
+  private clearPreview(previous?: Activation): Promise<void> {
+    const generation = ++this.generation;
+    this.cleanup = this.cleanup.catch(cause => this.diagnose(normalizeError(cause, 'preview-cleanup'))).then(async () => {
+      await this.preview.clear(generation);
+      await previous?.resources?.dispose();
+      if (previous) previous.resources = undefined;
+    });
+    return this.cleanup;
+  }
+  async clear(): Promise<void> {
+    const previous = this.active; previous?.abort.abort(); this.active = undefined; this.readyStamp = undefined;
+    await this.clearPreview(previous); this.releaseActive?.(); this.releaseActive = undefined; this.notify();
+  }
+  capture(): ViewState | null {
+    const run = this.active;
+    if (!run || !this.current(run) || this.workspace.editor.documentId !== run.entry.id) return null;
+    const view = this.workspace.captureView(this.preview.capture());
+    const source = this.workspace.editor.sourceViewport, geometry = source.geometry();
+    if (view && 'sourceLine' in view && geometry.clientHeight > 0) {
+      const line = source.yToLine(geometry.scrollTop);
+      return { ...view, sourceLine: Math.floor(line), sourceLineRatio: line % 1, sourceX: geometry.scrollLeft };
+    }
+    return view;
+  }
+  getSearchTarget(): PreviewSearchTarget | null { return this.preview.getSearchTarget(); }
+  navigate(target: OutlineTarget): Promise<void> { return this.preview.navigate(target); }
+  isInteractive(documentId: string, generation: number): boolean {
+    const run = this.active;
+    return !!run && this.current(run) && run.entry.id === documentId && run.domainGeneration === generation
+      && this.preview.isInteractive(documentId, run.rendererGeneration);
+  }
+  /** Text product links receive preview generations, while Controller receives domain generations. */
+  isPreviewInteractive(documentId: string, generation: number): boolean { return this.preview.isInteractive(documentId, generation); }
+  async waitReady(signal: AbortSignal): Promise<void> {
+    for (;;) {
+      signal.throwIfAborted();
+      const run = this.active;
+      if (!run || !this.current(run)) throw new DOMException('No current preview', 'AbortError');
+      const revision = this.session.buffers.get(run.entry.id).revision;
+      if (this.readyStamp?.documentId === run.entry.id && this.readyStamp.generation === run.domainGeneration && this.readyStamp.bufferRevision === revision) return;
+      if (this.previewFailure) throw this.previewFailure;
+      await new Promise<void>((resolve, reject) => {
+        const done = () => { signal.removeEventListener('abort', abort); this.waiters.delete(done); resolve(); };
+        const abort = () => { this.waiters.delete(done); reject(signal.reason); };
+        signal.addEventListener('abort', abort, { once: true }); this.waiters.add(done);
+      });
+    }
+  }
+  private notify(): void { for (const waiter of [...this.waiters]) waiter(); }
+  private previewEvent(event: TextPreviewHostEvent): void {
+    const run = this.active;
+    if (!run || !this.current(run) || event.stamp.documentId !== run.entry.id || event.stamp.rendererGeneration !== run.rendererGeneration) return;
+    const stamp = { documentId: run.entry.id, generation: run.domainGeneration };
+    if (event.type === 'pending') {
+      this.previewFailure = undefined; this.readyStamp = undefined;
+      this.workspace.setPreviewStatus({ documentId: run.entry.id, pending: true, stale: event.renderedRevision !== event.stamp.bufferRevision });
+      for (const category of ['parse', 'format', 'resource'] as const) this.diagnostics.begin({ ...event.stamp, documentId: run.entry.id, generation: run.domainGeneration, category });
+    } else if (event.type === 'ready') {
+      this.previewFailure = undefined;
+      this.readyStamp = { ...stamp, bufferRevision: event.stamp.bufferRevision };
+      this.workspace.setPreviewStatus({ documentId: run.entry.id, pending: false, stale: false });
+      this.options.onEvent({ ...stamp, type: 'ready', outline: event.outline }); this.notify();
+    } else if (event.type === 'failed') {
+      this.previewFailure = event.error;
+      this.workspace.setPreviewStatus({ documentId: run.entry.id, pending: false, stale: true, message: errorMessage(event.error) });
+      this.previewDiagnostic(event.error, event, 'parse');
+      this.options.onEvent({ ...stamp, type: 'failed', error: event.error, retainedBody: event.retainedBody }); this.notify();
+    } else if (event.type === 'captured') this.options.onEvent({ ...stamp, type: 'captured', viewState: this.workspace.captureView(event.viewState) ?? event.viewState });
+    else {
+      if (event.event.type === 'diagnostic') this.previewDiagnostic(event.event.error, event, event.event.error.scope === 'resource' ? 'resource' : 'parse');
+      this.options.onEvent({ ...stamp, type: 'renderer', event: event.event.type === 'view'
+        ? { type: 'view', viewState: this.workspace.captureView(event.event.viewState) ?? event.event.viewState } : event.event });
+    }
+  }
+  private previewDiagnostic(error: ReaderError, event: TextPreviewHostEvent, category: 'parse' | 'resource'): void {
+    const run = this.active; if (!run || error.code === 'CANCELLED') return;
+    this.diagnostics.add({ documentId: run.entry.id, category, bufferRevision: event.stamp.bufferRevision, generation: run.domainGeneration,
+      requestId: event.stamp.requestId, code: error.code, severity: 'error', message: errorMessage(error), operationId: error.operationId,
+      ...(error.detail?.resourceLabel ? { location: { resourceLabel: error.detail.resourceLabel } } : {}) });
+  }
+  async save(documentId: string): Promise<SaveOutcome> {
+    let outcome = await this.session.save(documentId);
+    while (outcome.status === 'conflict') {
+      const discardVersion = this.session.buffers.has(documentId) && !this.session.buffers.isComposing(documentId)
+        ? this.session.buffers.captureVersion(documentId) : undefined;
+      const choice = await this.dialogs.conflict({ documentId, displayName: this.options.entryFor(documentId)?.displayName });
+      if (choice === 'reload') { void this.options.reload(documentId, discardVersion); return outcome; }
+      if (choice !== 'overwrite') return outcome;
+      outcome = await this.session.save(documentId, outcome.conflictToken);
+    }
+    return outcome;
+  }
+  private outcome(outcome: SaveOutcome): void {
+    const id = outcome.documentId;
+    if (outcome.status === 'committed') {
+      this.diagnostics.clear(id, 'save');
+      if (this.active?.entry.id === id) this.workspace.showFeedback(this.session.buffers.has(id) && this.session.buffers.get(id).dirty ? '已保存该版本，仍有新修改' : '已保存');
+      if (outcome.durabilityWarning) this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_DURABILITY', severity: 'warning', message: outcome.durabilityWarning });
+    } else if (outcome.status === 'failed') this.diagnose(outcome.error, id, 'save');
+    else if (['unknown', 'uncertain', 'pending'].includes(outcome.status)) this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_UNRESOLVED', severity: 'error',
+      message: '保存结果尚未确认，请先查询或取消事务。', actions: [
+        { label: '查询结果', run: () => this.session.reconcile(id) }, { label: '取消事务并确认', run: () => this.session.cancelSave(id) },
+        { label: '核对磁盘结果', run: async () => {
+          try {
+            const confirmed = await this.session.confirmSaveByDisk(id);
+            if (confirmed && ['unknown', 'uncertain', 'pending'].includes(confirmed.status)) this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_DISK_UNMATCHED', severity: 'error',
+              message: '磁盘字节与本次保存快照不一致，结果仍未确认；草稿与保存预约继续保留。' });
+          } catch (cause) { this.diagnose(normalizeError(cause, 'confirm-save-disk'), id, 'save'); }
+        } },
+      ] });
+    else if (outcome.status === 'conflict') this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_CONFLICT', severity: 'warning', message: '磁盘内容已更改，源文修改仍保留。' });
+    this.options.onBuffersChanged?.();
+  }
+  diagnose(error: ReaderError, documentId: string | null = this.active?.entry.id ?? null, category: 'read' | 'resource' | 'parse' | 'save' | 'system' = 'system'): void {
+    if (error.code !== 'CANCELLED') this.diagnostics.add({ documentId, category, code: error.code, severity: 'error', message: errorMessage(error), operationId: error.operationId });
+  }
+  async dispose(): Promise<void> {
+    if (this.disposed) return;
+    await this.clear(); this.disposed = true; this.unsubscribe(); this.dialogs.dispose();
+    await this.preview.dispose(); this.workspace.dispose(); await this.session.flushOwnership(); this.notify();
+  }
+}

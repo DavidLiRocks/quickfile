@@ -1,0 +1,32 @@
+{
+  "temporary": "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl",
+  "target": "/tmp/fast-file-m2d-target",
+  "bundleId": "dev.fast-file.m2d-product-probe.p1796102551679",
+  "nativeFeatures": "default only",
+  "scope": "isolated scheduling frontend importing real AppController and full product modules, unchanged default handler/capability",
+  "unverified": [
+    "physical IME",
+    "physical native menu/keys",
+    "Finder manual selection/default association",
+    "normal final installed entry"
+  ],
+  "startedAt": "2026-12-01T05:22:31.679Z",
+  "sourcesBefore": {
+    "src/app/controller.ts": "eb3c2820df1298c9e4f8debcc08992987935d6ccdb2ffe7fbdc124264501ca5e",
+    "src/ui/document-dialogs.ts": "b0351dec1defc42e6326c1bda717cd1b1b37966714849e927dae17f3c3066040",
+    "src/app/text-session.ts": "2bf83b8fc73b806ff977333607c60f184d233e137e3f355cfd22afe34901cc00",
+    "src/app/product-reader.ts": "9967693a6e3890638f7fc848edc18e5ec362fcd1475ed0bb0f667586c7f97b2f",
+    "src/app/editing-runtime.ts": "b78dea77e60c79d6fe665894a3c168ce15ad6796205100a39d3e2772a66f5ac1",
+    "src-tauri/src/main.rs": "6d501096f663b02d9bb6af3a05011566da837fe1d65084c613cc65dcec797fa4",
+    "package.json": "42673b71aebcf41694d92abaface772a83c06b0c1f306dce7cf9f1fe8fa73fde",
+    "src-tauri/Cargo.toml": "9cf91e3aa043216e5f38e9446091b585978ee3916570a83492aa8698a922c692"
+  },
+  "executableSha256": "6d0f0cf8da92842a15f5d0aba837fc5fd2f098cd5163d92f90427f29ada6c863",
+  "bundleVersion": "0.2.0",
+  "exactBomMixedEolSave": "passed",
+  "overwriteBytes": "﻿# Native\r\n\nbody\rfinal\n尾\nsecond",
+  "quitAppleEvent": "Error: /usr/bin/osascript exit 1: 132:136: execution error: “Fast File M2D Product Probe”遇到一个错误：用户已取消。 (-128)\n",
+  "hungQuitAppleEvent": "Error: /usr/bin/osascript exit 1: 132:136: execution error: “Fast File M2D Product Probe”遇到一个错误：用户已取消。 (-128)\n",
+  "status": "failed",
+  "error": "Error: Poll timed out: "
+}

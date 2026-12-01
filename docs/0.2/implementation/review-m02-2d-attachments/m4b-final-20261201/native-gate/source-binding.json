@@ -1,0 +1,6 @@
+{
+  "source": "src-tauri/src/main.rs",
+  "sourceSha256": "6d501096f663b02d9bb6af3a05011566da837fe1d65084c613cc65dcec797fa4",
+  "excerptSha256": "4d9dbf9e013fa0cb84c915b8a0162cde7c995ef78f8c94a74bb41084d2afa073",
+  "scope": "exact production CloseGate/CloseRequests/methods/constants, real uuid dependency; test-only isolated Rust harness, not native IPC/app execution"
+}

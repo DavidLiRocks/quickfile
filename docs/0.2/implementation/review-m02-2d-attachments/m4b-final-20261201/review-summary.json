@@ -1,0 +1,59 @@
+{
+  "reviewer": "M4B (did not author production code)",
+  "recordedAt": "2026-12-01T05:21:32.088620+00:00",
+  "scope": "independent product modules plus controlled transport, exact production Rust CloseGate excerpt; no final installed candidate",
+  "findings": {
+    "RV02-PRODUCT-001": "original trigger independently fixed",
+    "RV02-PRODUCT-002": "original trigger independently fixed",
+    "RV02-PRODUCT-003": "original finish_close trigger independently fixed",
+    "RV02-PRODUCT-004": "closed at eb3c2820 Controller / b0351dec Dialog; original P1 and queued-remove P2 independently resolved"
+  },
+  "runs": [
+    {
+      "command": "node .../product-probe.mjs",
+      "passed": 10,
+      "reproduced": 2,
+      "changed": []
+    },
+    {
+      "command": "cargo test --offline --manifest-path .../native-gate/Cargo.toml",
+      "passed": 4,
+      "rustConcurrentTrueFalseRounds": 1000,
+      "newGateReplayRounds": 100,
+      "sourceBinding": "native-gate/source-binding.json"
+    },
+    {
+      "command": "node_modules/.bin/tsx .../disk-confirm-probe.ts",
+      "passed": 4,
+      "changed": []
+    },
+    {
+      "command": "vitest run tests/save/text-session.test.ts -t CONFIRMATION_FILTER",
+      "passed": 4,
+      "skipped": 10,
+      "meaning": "root-authored regression, independently executed in addition to own 4 probes"
+    }
+  ],
+  "finalCandidate": null,
+  "product004FinalRecheck": {
+    "passed": 20,
+    "residualReproductions": 2,
+    "sourceHash": "ce08de96c8e9f6875c230f27eba355603bc3035db63b6a62022f7ae45313dd41",
+    "dialogHash": "b0351dec1defc42e6326c1bda717cd1b1b37966714849e927dae17f3c3066040",
+    "scopeChanged": [],
+    "evidence": [
+      "cleanup-recheck-01.json",
+      "close-boundaries-result.json",
+      "operations-corrected-02.json",
+      "reader-corrected-01.json",
+      "extra-remove-clear-02.json"
+    ]
+  },
+  "product004FinalClosure": {
+    "passed": 22,
+    "pageErrors": 0,
+    "changed": [],
+    "evidence": "product004-final-closure.json",
+    "rootNativeRerun": "pending; not executed by independent reviewer"
+  }
+}

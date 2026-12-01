@@ -3,7 +3,7 @@ import { readerError, ReaderFailure } from '../domain/errors';
 import type { RenderContext } from '../renderers/contracts';
 import type { RegisteredDocument } from '../domain/document';
 
-export type AppCommand = 'open' | 'close' | 'pin';
+export type AppCommand = 'open' | 'close' | 'pin' | 'save' | 'undo' | 'redo';
 export interface CommandIntent { command: AppCommand; operationId: string }
 type Origin = 'keyboard' | 'native' | 'ui';
 
@@ -14,7 +14,7 @@ export class CommandRouter {
   private previous?: { command: AppCommand; origin: Origin; at: number };
   private linkEpoch = 0;
   private linkLifecycle?: { begin(): void; resolve(operation: () => Promise<RegisteredDocument>, current: () => boolean): Promise<RegisteredDocument> };
-  constructor(private readonly actions: Record<AppCommand, () => void>, private readonly now = () => performance.now()) {}
+  constructor(private readonly actions: Pick<Record<AppCommand, () => void>, 'open' | 'close' | 'pin'> & Partial<Record<AppCommand, () => void>>, private readonly now = () => performance.now()) {}
 
   dispatch(intent: CommandIntent, origin: Origin): void {
     if (this.seen.has(intent.operationId)) return;
@@ -24,7 +24,7 @@ export class CommandRouter {
     if (previous?.command === intent.command && previous.origin !== origin && origin !== 'ui'
       && previous.origin !== 'ui' && at - previous.at < 250) return;
     this.previous = { command: intent.command, origin, at };
-    this.actions[intent.command]();
+    this.actions[intent.command]?.();
   }
 
   configureLinks(lifecycle: NonNullable<CommandRouter['linkLifecycle']>): void { this.linkLifecycle = lifecycle; }

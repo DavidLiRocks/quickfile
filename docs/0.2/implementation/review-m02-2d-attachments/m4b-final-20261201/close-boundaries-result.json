@@ -1,0 +1,477 @@
+{
+  "executedAt": "2026-12-01T05:10:02.627Z",
+  "scope": "PRODUCT-004 independent current product + transport control; scoped production hashes exclude concurrent formatter work; not actual native app/installed acceptance",
+  "before": {
+    "src/app/controller.ts": "ce08de96c8e9f6875c230f27eba355603bc3035db63b6a62022f7ae45313dd41",
+    "src/ui/document-dialogs.ts": "b0351dec1defc42e6326c1bda717cd1b1b37966714849e927dae17f3c3066040",
+    "src/app/leave-coordinator.ts": "d0194fb72087c157112f4d8d46766fc5ff428885fd2551cfb778e16db76459b5",
+    "src/app/editing-runtime.ts": "b78dea77e60c79d6fe665894a3c168ce15ad6796205100a39d3e2772a66f5ac1",
+    "src/app/product-reader.ts": "9967693a6e3890638f7fc848edc18e5ec362fcd1475ed0bb0f667586c7f97b2f",
+    "src/app/text-session.ts": "2bf83b8fc73b806ff977333607c60f184d233e137e3f355cfd22afe34901cc00",
+    "src/editor/buffers.ts": "455b8e40d60b5502a1a24728ab9ac21b0af99e001bd636189f93aedfe424d731",
+    "src/session/coordinator.ts": "4e40fe8b56ffff872baf71e6d5a511925b973178dadc89469798b5cf2af131ae",
+    "src-tauri/src/main.rs": "6d501096f663b02d9bb6af3a05011566da837fe1d65084c613cc65dcec797fa4"
+  },
+  "after": {
+    "src/app/controller.ts": "ce08de96c8e9f6875c230f27eba355603bc3035db63b6a62022f7ae45313dd41",
+    "src/ui/document-dialogs.ts": "b0351dec1defc42e6326c1bda717cd1b1b37966714849e927dae17f3c3066040",
+    "src/app/leave-coordinator.ts": "d0194fb72087c157112f4d8d46766fc5ff428885fd2551cfb778e16db76459b5",
+    "src/app/editing-runtime.ts": "b78dea77e60c79d6fe665894a3c168ce15ad6796205100a39d3e2772a66f5ac1",
+    "src/app/product-reader.ts": "9967693a6e3890638f7fc848edc18e5ec362fcd1475ed0bb0f667586c7f97b2f",
+    "src/app/text-session.ts": "2bf83b8fc73b806ff977333607c60f184d233e137e3f355cfd22afe34901cc00",
+    "src/editor/buffers.ts": "455b8e40d60b5502a1a24728ab9ac21b0af99e001bd636189f93aedfe424d731",
+    "src/session/coordinator.ts": "4e40fe8b56ffff872baf71e6d5a511925b973178dadc89469798b5cf2af131ae",
+    "src-tauri/src/main.rs": "6d501096f663b02d9bb6af3a05011566da837fe1d65084c613cc65dcec797fa4"
+  },
+  "changed": [],
+  "results": [
+    {
+      "browser": "chromium",
+      "name": "host-clear-retry-shares-one-work-and-cancel-waits-for-exact-clear",
+      "errors": [],
+      "detail": {
+        "waiting": {
+          "state": {
+            "pending": null,
+            "canceled": [
+              "A"
+            ],
+            "allowed": false,
+            "calls": [
+              {
+                "id": "A",
+                "exit": false
+              }
+            ],
+            "clears": 0,
+            "releases": 1,
+            "flushes": 1
+          },
+          "frozen": true,
+          "buffers": [],
+          "buttons": [
+            "重试恢复",
+            "取消退出"
+          ]
+        },
+        "after": {
+          "calls": [
+            {
+              "id": "A",
+              "exit": false
+            },
+            {
+              "id": "A",
+              "exit": false
+            }
+          ],
+          "clearCalls": 1,
+          "frozen": false,
+          "buffer": {
+            "text": "# Alpha\n\nOriginal text.\n",
+            "revision": 0,
+            "dirty": false,
+            "baseVersion": "6e4e8812-795e-48b2-8273-fbe78aed2a2d"
+          }
+        }
+      },
+      "status": "passed"
+    },
+    {
+      "browser": "chromium",
+      "name": "operations-owner-transfer-deadline-does-not-resume-old-close-after-cancel",
+      "errors": [],
+      "status": "failed",
+      "error": "page.waitForFunction: Timeout 10000ms exceeded.\n    at operations-owner-transfer-deadline-does-not-resume-old-close-after-cancel (/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/recheck-close-boundaries.mjs:65:16)\n    at async file:///Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/recheck-close-boundaries.mjs:175:27"
+    },
+    {
+      "browser": "chromium",
+      "name": "reader-deadline-native-false-keeps-freeze-until-read-barrier-settles",
+      "errors": [],
+      "status": "failed",
+      "error": "page.waitForFunction: Timeout 10000ms exceeded.\n    at reader-deadline-native-false-keeps-freeze-until-read-barrier-settles (/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/recheck-close-boundaries.mjs:74:16)\n    at async file:///Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/recheck-close-boundaries.mjs:175:27"
+    },
+    {
+      "browser": "chromium",
+      "name": "precommit-owner-flush-timeout-cancel-fences-late-session-flush",
+      "errors": [],
+      "detail": {
+        "buffer": {
+          "text": "# Alpha\n\nOriginal text.\n",
+          "revision": 0,
+          "dirty": false,
+          "baseVersion": "a9a810a9-9369-4128-960d-8faf6d9d2b61"
+        },
+        "gate": {
+          "pending": null,
+          "canceled": [
+            "A"
+          ],
+          "allowed": false,
+          "calls": [
+            {
+              "id": "A",
+              "exit": false
+            }
+          ],
+          "clears": 0,
+          "releases": 0,
+          "flushes": 0
+        }
+      },
+      "status": "passed"
+    },
+    {
+      "browser": "chromium",
+      "name": "new-native-gate-during-save-session-invalidates-final-async-guard",
+      "errors": [],
+      "detail": {
+        "fenced": {
+          "buffer": {
+            "text": "# Alpha\n\nOriginal text.\n",
+            "revision": 0,
+            "dirty": false,
+            "baseVersion": "8d216391-ba52-40b9-945b-ffe955a5b96b"
+          },
+          "gate": {
+            "pending": "B",
+            "canceled": [],
+            "allowed": false,
+            "calls": [],
+            "clears": 0,
+            "releases": 0,
+            "flushes": 2
+          }
+        },
+        "after": {
+          "buffer": {
+            "text": "# Alpha\n\nOriginal text.\n",
+            "revision": 0,
+            "dirty": false,
+            "baseVersion": "8d216391-ba52-40b9-945b-ffe955a5b96b"
+          },
+          "gate": {
+            "pending": null,
+            "canceled": [
+              "B"
+            ],
+            "allowed": false,
+            "calls": [
+              {
+                "id": "B",
+                "exit": false
+              }
+            ],
+            "clears": 0,
+            "releases": 0,
+            "flushes": 2
+          }
+        }
+      },
+      "status": "passed"
+    },
+    {
+      "browser": "chromium",
+      "name": "new-gate-after-last-beforeCommit-await-is-rejected-by-synchronous-commit-fence",
+      "errors": [],
+      "detail": {
+        "buffer": {
+          "text": "# Alpha\n\nOriginal text.\n",
+          "revision": 0,
+          "dirty": false,
+          "baseVersion": "9787102f-63d6-4a2a-8e46-3e673dcd683c"
+        },
+        "gate": {
+          "pending": "B",
+          "canceled": [],
+          "allowed": false,
+          "calls": [],
+          "clears": 0,
+          "releases": 0,
+          "flushes": 1
+        }
+      },
+      "status": "passed"
+    },
+    {
+      "browser": "chromium",
+      "name": "human-dirty-remove-and-subsequent-window-decision-survive-sixty-seconds-each",
+      "errors": [],
+      "detail": {
+        "firstId": "rw-dialog-1-title",
+        "secondId": "rw-dialog-2-title",
+        "after": {
+          "buffer": {
+            "text": "human md # Alpha\n\nOriginal text.\n",
+            "revision": 1,
+            "dirty": true,
+            "baseVersion": "c6a014a8-e616-4bb3-b09b-64fffab71e23"
+          },
+          "gate": {
+            "pending": null,
+            "canceled": [
+              "A"
+            ],
+            "allowed": false,
+            "calls": [
+              {
+                "id": "A",
+                "exit": false
+              }
+            ],
+            "clears": 1,
+            "releases": 1,
+            "flushes": 0
+          },
+          "frozen": false
+        }
+      },
+      "status": "passed"
+    },
+    {
+      "browser": "chromium",
+      "name": "DocumentDialogs-pending-and-whenSettled-observe-current-decision-without-authorizing-choice",
+      "errors": [],
+      "detail": {
+        "initial": false,
+        "samePromise": true,
+        "firstPending": true,
+        "firstChoice": "cancel",
+        "observations": 2,
+        "pendingSecond": true,
+        "secondTitle": "保存结果尚未确定Second explicit human decision取消",
+        "secondChoice": "cancel",
+        "afterClose": false,
+        "thirdChoice": "cancel",
+        "afterDispose": "cancel",
+        "pending": false,
+        "modalCount": 0
+      },
+      "status": "passed"
+    },
+    {
+      "browser": "webkit",
+      "name": "host-clear-retry-shares-one-work-and-cancel-waits-for-exact-clear",
+      "errors": [],
+      "detail": {
+        "waiting": {
+          "state": {
+            "pending": null,
+            "canceled": [
+              "A"
+            ],
+            "allowed": false,
+            "calls": [
+              {
+                "id": "A",
+                "exit": false
+              }
+            ],
+            "clears": 0,
+            "releases": 1,
+            "flushes": 1
+          },
+          "frozen": true,
+          "buffers": [],
+          "buttons": [
+            "重试恢复",
+            "取消退出"
+          ]
+        },
+        "after": {
+          "calls": [
+            {
+              "id": "A",
+              "exit": false
+            },
+            {
+              "id": "A",
+              "exit": false
+            }
+          ],
+          "clearCalls": 1,
+          "frozen": false,
+          "buffer": {
+            "text": "# Alpha\n\nOriginal text.\n",
+            "revision": 0,
+            "dirty": false,
+            "baseVersion": "97f01912-b7a0-4e75-a5b9-ac0ca92d6369"
+          }
+        }
+      },
+      "status": "passed"
+    },
+    {
+      "browser": "webkit",
+      "name": "operations-owner-transfer-deadline-does-not-resume-old-close-after-cancel",
+      "errors": [],
+      "status": "failed",
+      "error": "page.waitForFunction: Timeout 10000ms exceeded.\n    at operations-owner-transfer-deadline-does-not-resume-old-close-after-cancel (/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/recheck-close-boundaries.mjs:65:16)\n    at async file:///Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/recheck-close-boundaries.mjs:175:27"
+    },
+    {
+      "browser": "webkit",
+      "name": "reader-deadline-native-false-keeps-freeze-until-read-barrier-settles",
+      "errors": [],
+      "status": "failed",
+      "error": "page.waitForFunction: Timeout 10000ms exceeded.\n    at reader-deadline-native-false-keeps-freeze-until-read-barrier-settles (/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/recheck-close-boundaries.mjs:74:16)\n    at async file:///Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/recheck-close-boundaries.mjs:175:27"
+    },
+    {
+      "browser": "webkit",
+      "name": "precommit-owner-flush-timeout-cancel-fences-late-session-flush",
+      "errors": [],
+      "detail": {
+        "buffer": {
+          "text": "# Alpha\n\nOriginal text.\n",
+          "revision": 0,
+          "dirty": false,
+          "baseVersion": "fdc765fc-3358-4e7c-ac50-225970a7f2b5"
+        },
+        "gate": {
+          "pending": null,
+          "canceled": [
+            "A"
+          ],
+          "allowed": false,
+          "calls": [
+            {
+              "id": "A",
+              "exit": false
+            }
+          ],
+          "clears": 0,
+          "releases": 0,
+          "flushes": 0
+        }
+      },
+      "status": "passed"
+    },
+    {
+      "browser": "webkit",
+      "name": "new-native-gate-during-save-session-invalidates-final-async-guard",
+      "errors": [],
+      "detail": {
+        "fenced": {
+          "buffer": {
+            "text": "# Alpha\n\nOriginal text.\n",
+            "revision": 0,
+            "dirty": false,
+            "baseVersion": "fbb1e5af-5ba8-467a-8930-d1f94984ea36"
+          },
+          "gate": {
+            "pending": "B",
+            "canceled": [],
+            "allowed": false,
+            "calls": [],
+            "clears": 0,
+            "releases": 0,
+            "flushes": 2
+          }
+        },
+        "after": {
+          "buffer": {
+            "text": "# Alpha\n\nOriginal text.\n",
+            "revision": 0,
+            "dirty": false,
+            "baseVersion": "fbb1e5af-5ba8-467a-8930-d1f94984ea36"
+          },
+          "gate": {
+            "pending": null,
+            "canceled": [
+              "B"
+            ],
+            "allowed": false,
+            "calls": [
+              {
+                "id": "B",
+                "exit": false
+              }
+            ],
+            "clears": 0,
+            "releases": 0,
+            "flushes": 2
+          }
+        }
+      },
+      "status": "passed"
+    },
+    {
+      "browser": "webkit",
+      "name": "new-gate-after-last-beforeCommit-await-is-rejected-by-synchronous-commit-fence",
+      "errors": [],
+      "detail": {
+        "buffer": {
+          "text": "# Alpha\n\nOriginal text.\n",
+          "revision": 0,
+          "dirty": false,
+          "baseVersion": "a357e390-bf7d-4b38-ad8e-3a186c6fe57a"
+        },
+        "gate": {
+          "pending": "B",
+          "canceled": [],
+          "allowed": false,
+          "calls": [],
+          "clears": 0,
+          "releases": 0,
+          "flushes": 1
+        }
+      },
+      "status": "passed"
+    },
+    {
+      "browser": "webkit",
+      "name": "human-dirty-remove-and-subsequent-window-decision-survive-sixty-seconds-each",
+      "errors": [],
+      "detail": {
+        "firstId": "rw-dialog-1-title",
+        "secondId": "rw-dialog-2-title",
+        "after": {
+          "buffer": {
+            "text": "human md # Alpha\n\nOriginal text.\n",
+            "revision": 1,
+            "dirty": true,
+            "baseVersion": "7be587cb-c1f1-4b0d-b802-867ad22ad4b4"
+          },
+          "gate": {
+            "pending": null,
+            "canceled": [
+              "A"
+            ],
+            "allowed": false,
+            "calls": [
+              {
+                "id": "A",
+                "exit": false
+              }
+            ],
+            "clears": 1,
+            "releases": 1,
+            "flushes": 0
+          },
+          "frozen": false
+        }
+      },
+      "status": "passed"
+    },
+    {
+      "browser": "webkit",
+      "name": "DocumentDialogs-pending-and-whenSettled-observe-current-decision-without-authorizing-choice",
+      "errors": [],
+      "detail": {
+        "initial": false,
+        "samePromise": true,
+        "firstPending": true,
+        "firstChoice": "cancel",
+        "observations": 2,
+        "pendingSecond": true,
+        "secondTitle": "保存结果尚未确定Second explicit human decision取消",
+        "secondChoice": "cancel",
+        "afterClose": false,
+        "thirdChoice": "cancel",
+        "afterDispose": "cancel",
+        "pending": false,
+        "modalCount": 0
+      },
+      "status": "passed"
+    }
+  ]
+}

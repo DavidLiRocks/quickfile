@@ -1,0 +1,309 @@
+{
+  "executedAt": "2026-12-01T05:20:12.571Z",
+  "scope": "PRODUCT-004 fixed-behavior independent product probe; real modules plus controlled native cleanup transport",
+  "before": {
+    "src/app/controller.ts": "eb3c2820df1298c9e4f8debcc08992987935d6ccdb2ffe7fbdc124264501ca5e",
+    "src/ui/document-dialogs.ts": "b0351dec1defc42e6326c1bda717cd1b1b37966714849e927dae17f3c3066040",
+    "src/app/leave-coordinator.ts": "d0194fb72087c157112f4d8d46766fc5ff428885fd2551cfb778e16db76459b5",
+    "src/app/editing-runtime.ts": "b78dea77e60c79d6fe665894a3c168ce15ad6796205100a39d3e2772a66f5ac1",
+    "src/app/product-reader.ts": "9967693a6e3890638f7fc848edc18e5ec362fcd1475ed0bb0f667586c7f97b2f",
+    "src/app/text-session.ts": "2bf83b8fc73b806ff977333607c60f184d233e137e3f355cfd22afe34901cc00",
+    "src/editor/buffers.ts": "455b8e40d60b5502a1a24728ab9ac21b0af99e001bd636189f93aedfe424d731",
+    "src/session/coordinator.ts": "4e40fe8b56ffff872baf71e6d5a511925b973178dadc89469798b5cf2af131ae",
+    "src-tauri/src/main.rs": "6d501096f663b02d9bb6af3a05011566da837fe1d65084c613cc65dcec797fa4"
+  },
+  "after": {
+    "src/app/controller.ts": "eb3c2820df1298c9e4f8debcc08992987935d6ccdb2ffe7fbdc124264501ca5e",
+    "src/ui/document-dialogs.ts": "b0351dec1defc42e6326c1bda717cd1b1b37966714849e927dae17f3c3066040",
+    "src/app/leave-coordinator.ts": "d0194fb72087c157112f4d8d46766fc5ff428885fd2551cfb778e16db76459b5",
+    "src/app/editing-runtime.ts": "b78dea77e60c79d6fe665894a3c168ce15ad6796205100a39d3e2772a66f5ac1",
+    "src/app/product-reader.ts": "9967693a6e3890638f7fc848edc18e5ec362fcd1475ed0bb0f667586c7f97b2f",
+    "src/app/text-session.ts": "2bf83b8fc73b806ff977333607c60f184d233e137e3f355cfd22afe34901cc00",
+    "src/editor/buffers.ts": "455b8e40d60b5502a1a24728ab9ac21b0af99e001bd636189f93aedfe424d731",
+    "src/session/coordinator.ts": "4e40fe8b56ffff872baf71e6d5a511925b973178dadc89469798b5cf2af131ae",
+    "src-tauri/src/main.rs": "6d501096f663b02d9bb6af3a05011566da837fe1d65084c613cc65dcec797fa4"
+  },
+  "changed": [],
+  "results": [
+    {
+      "browser": "chromium",
+      "channel": "releaseBaseline",
+      "errors": [],
+      "bounded": {
+        "buttons": [
+          "重试关闭",
+          "取消退出"
+        ],
+        "frozen": true,
+        "native": {
+          "held": 1,
+          "calls": [],
+          "pending": "cleanup-gate",
+          "allowed": false,
+          "canceled": []
+        }
+      },
+      "restored": {
+        "buffer": {
+          "text": "after cleanup cancel # Alpha\n\nOriginal text.\n",
+          "revision": 1,
+          "dirty": true,
+          "baseVersion": "1fd97b95-d849-47d7-9621-cc2bd59007aa"
+        },
+        "generation": 2,
+        "active": "md",
+        "owner": "reg-md-0",
+        "frozen": false
+      },
+      "afterLateCleanup": {
+        "buffer": {
+          "text": "after cleanup cancel # Alpha\n\nOriginal text.\n",
+          "revision": 1,
+          "dirty": true,
+          "baseVersion": "1fd97b95-d849-47d7-9621-cc2bd59007aa"
+        },
+        "editor": "md",
+        "native": {
+          "held": 0,
+          "calls": [
+            {
+              "id": "cleanup-gate",
+              "exit": false
+            }
+          ],
+          "pending": null,
+          "allowed": false,
+          "canceled": [
+            "cleanup-gate"
+          ]
+        },
+        "active": "md",
+        "frozen": false
+      },
+      "status": "passed"
+    },
+    {
+      "browser": "chromium",
+      "channel": "closeResources",
+      "errors": [],
+      "bounded": {
+        "buttons": [
+          "重试关闭",
+          "取消退出"
+        ],
+        "frozen": true,
+        "native": {
+          "held": 1,
+          "calls": [],
+          "pending": "cleanup-gate",
+          "allowed": false,
+          "canceled": []
+        }
+      },
+      "cancelPendingCleanup": {
+        "buttons": [
+          "重试恢复",
+          "取消退出"
+        ],
+        "text": "正在保存会话系统已确认取消退出，仍在等待阅读资源清理。清理完成前保持编辑冻结，可以重试恢复。重试恢复取消退出",
+        "frozen": true,
+        "native": {
+          "held": 1,
+          "calls": [
+            {
+              "id": "cleanup-gate",
+              "exit": false
+            }
+          ],
+          "pending": null,
+          "allowed": false,
+          "canceled": [
+            "cleanup-gate"
+          ]
+        }
+      },
+      "restored": {
+        "buffer": {
+          "text": "after cleanup cancel # Alpha\n\nOriginal text.\n",
+          "revision": 1,
+          "dirty": true,
+          "baseVersion": "c465b3b3-0c51-423f-9e1c-144ca8b2e27b"
+        },
+        "generation": 2,
+        "active": "md",
+        "owner": "reg-md-0",
+        "frozen": false
+      },
+      "afterLateCleanup": {
+        "buffer": {
+          "text": "after cleanup cancel # Alpha\n\nOriginal text.\n",
+          "revision": 1,
+          "dirty": true,
+          "baseVersion": "c465b3b3-0c51-423f-9e1c-144ca8b2e27b"
+        },
+        "editor": "md",
+        "native": {
+          "held": 0,
+          "calls": [
+            {
+              "id": "cleanup-gate",
+              "exit": false
+            },
+            {
+              "id": "cleanup-gate",
+              "exit": false
+            }
+          ],
+          "pending": null,
+          "allowed": false,
+          "canceled": [
+            "cleanup-gate"
+          ]
+        },
+        "active": "md",
+        "frozen": false
+      },
+      "status": "passed"
+    },
+    {
+      "browser": "webkit",
+      "channel": "releaseBaseline",
+      "errors": [],
+      "bounded": {
+        "buttons": [
+          "重试关闭",
+          "取消退出"
+        ],
+        "frozen": true,
+        "native": {
+          "held": 1,
+          "calls": [],
+          "pending": "cleanup-gate",
+          "allowed": false,
+          "canceled": []
+        }
+      },
+      "restored": {
+        "buffer": {
+          "text": "after cleanup cancel # Alpha\n\nOriginal text.\n",
+          "revision": 1,
+          "dirty": true,
+          "baseVersion": "1412e740-83f4-4179-9d1a-c2b32bf40940"
+        },
+        "generation": 2,
+        "active": "md",
+        "owner": "reg-md-0",
+        "frozen": false
+      },
+      "afterLateCleanup": {
+        "buffer": {
+          "text": "after cleanup cancel # Alpha\n\nOriginal text.\n",
+          "revision": 1,
+          "dirty": true,
+          "baseVersion": "1412e740-83f4-4179-9d1a-c2b32bf40940"
+        },
+        "editor": "md",
+        "native": {
+          "held": 0,
+          "calls": [
+            {
+              "id": "cleanup-gate",
+              "exit": false
+            }
+          ],
+          "pending": null,
+          "allowed": false,
+          "canceled": [
+            "cleanup-gate"
+          ]
+        },
+        "active": "md",
+        "frozen": false
+      },
+      "status": "passed"
+    },
+    {
+      "browser": "webkit",
+      "channel": "closeResources",
+      "errors": [],
+      "bounded": {
+        "buttons": [
+          "重试关闭",
+          "取消退出"
+        ],
+        "frozen": true,
+        "native": {
+          "held": 1,
+          "calls": [],
+          "pending": "cleanup-gate",
+          "allowed": false,
+          "canceled": []
+        }
+      },
+      "cancelPendingCleanup": {
+        "buttons": [
+          "重试恢复",
+          "取消退出"
+        ],
+        "text": "正在保存会话系统已确认取消退出，仍在等待阅读资源清理。清理完成前保持编辑冻结，可以重试恢复。重试恢复取消退出",
+        "frozen": true,
+        "native": {
+          "held": 1,
+          "calls": [
+            {
+              "id": "cleanup-gate",
+              "exit": false
+            }
+          ],
+          "pending": null,
+          "allowed": false,
+          "canceled": [
+            "cleanup-gate"
+          ]
+        }
+      },
+      "restored": {
+        "buffer": {
+          "text": "after cleanup cancel # Alpha\n\nOriginal text.\n",
+          "revision": 1,
+          "dirty": true,
+          "baseVersion": "2713e1ec-01cf-486c-b1ec-7c192b39ba73"
+        },
+        "generation": 2,
+        "active": "md",
+        "owner": "reg-md-0",
+        "frozen": false
+      },
+      "afterLateCleanup": {
+        "buffer": {
+          "text": "after cleanup cancel # Alpha\n\nOriginal text.\n",
+          "revision": 1,
+          "dirty": true,
+          "baseVersion": "2713e1ec-01cf-486c-b1ec-7c192b39ba73"
+        },
+        "editor": "md",
+        "native": {
+          "held": 0,
+          "calls": [
+            {
+              "id": "cleanup-gate",
+              "exit": false
+            },
+            {
+              "id": "cleanup-gate",
+              "exit": false
+            }
+          ],
+          "pending": null,
+          "allowed": false,
+          "canceled": [
+            "cleanup-gate"
+          ]
+        },
+        "active": "md",
+        "frozen": false
+      },
+      "status": "passed"
+    }
+  ]
+}

@@ -1,0 +1,178 @@
+{
+  "recordedAt": "2026-12-01T05:15:05.591602+00:00",
+  "scope": "actual production modules with synthetic transport; independent M4B reviewer; no native app launched",
+  "sourceHashes": {
+    "Controller": "ce08de96c8e9f6875c230f27eba355603bc3035db63b6a62022f7ae45313dd41",
+    "DocumentDialogs": "b0351dec1defc42e6326c1bda717cd1b1b37966714849e927dae17f3c3066040"
+  },
+  "passed": 20,
+  "residualP2Reproductions": 2,
+  "finding": "RV02-PRODUCT-004 remains open; old P1 indefinite-cleanup trigger fixed",
+  "evidence": [
+    {
+      "file": "cleanup-recheck-01.json",
+      "sha256": "0b01ed8a606ff3e31e68ec212026debbc411791c6b8a59f6b11271126f9fbe82",
+      "changed": [],
+      "results": [
+        {
+          "name": "releaseBaseline",
+          "browser": "chromium",
+          "status": "passed"
+        },
+        {
+          "name": "closeResources",
+          "browser": "chromium",
+          "status": "passed"
+        },
+        {
+          "name": "releaseBaseline",
+          "browser": "webkit",
+          "status": "passed"
+        },
+        {
+          "name": "closeResources",
+          "browser": "webkit",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "close-boundaries-result.json",
+      "sha256": "1f0af0b156095bd56751aa4ccf4f2fc0032354df0fca054c78346b7f368c37de",
+      "changed": [],
+      "results": [
+        {
+          "name": "host-clear-retry-shares-one-work-and-cancel-waits-for-exact-clear",
+          "browser": "chromium",
+          "status": "passed"
+        },
+        {
+          "name": "operations-owner-transfer-deadline-does-not-resume-old-close-after-cancel",
+          "browser": "chromium",
+          "status": "failed"
+        },
+        {
+          "name": "reader-deadline-native-false-keeps-freeze-until-read-barrier-settles",
+          "browser": "chromium",
+          "status": "failed"
+        },
+        {
+          "name": "precommit-owner-flush-timeout-cancel-fences-late-session-flush",
+          "browser": "chromium",
+          "status": "passed"
+        },
+        {
+          "name": "new-native-gate-during-save-session-invalidates-final-async-guard",
+          "browser": "chromium",
+          "status": "passed"
+        },
+        {
+          "name": "new-gate-after-last-beforeCommit-await-is-rejected-by-synchronous-commit-fence",
+          "browser": "chromium",
+          "status": "passed"
+        },
+        {
+          "name": "human-dirty-remove-and-subsequent-window-decision-survive-sixty-seconds-each",
+          "browser": "chromium",
+          "status": "passed"
+        },
+        {
+          "name": "DocumentDialogs-pending-and-whenSettled-observe-current-decision-without-authorizing-choice",
+          "browser": "chromium",
+          "status": "passed"
+        },
+        {
+          "name": "host-clear-retry-shares-one-work-and-cancel-waits-for-exact-clear",
+          "browser": "webkit",
+          "status": "passed"
+        },
+        {
+          "name": "operations-owner-transfer-deadline-does-not-resume-old-close-after-cancel",
+          "browser": "webkit",
+          "status": "failed"
+        },
+        {
+          "name": "reader-deadline-native-false-keeps-freeze-until-read-barrier-settles",
+          "browser": "webkit",
+          "status": "failed"
+        },
+        {
+          "name": "precommit-owner-flush-timeout-cancel-fences-late-session-flush",
+          "browser": "webkit",
+          "status": "passed"
+        },
+        {
+          "name": "new-native-gate-during-save-session-invalidates-final-async-guard",
+          "browser": "webkit",
+          "status": "passed"
+        },
+        {
+          "name": "new-gate-after-last-beforeCommit-await-is-rejected-by-synchronous-commit-fence",
+          "browser": "webkit",
+          "status": "passed"
+        },
+        {
+          "name": "human-dirty-remove-and-subsequent-window-decision-survive-sixty-seconds-each",
+          "browser": "webkit",
+          "status": "passed"
+        },
+        {
+          "name": "DocumentDialogs-pending-and-whenSettled-observe-current-decision-without-authorizing-choice",
+          "browser": "webkit",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "operations-corrected-02.json",
+      "sha256": "5612484904ffe3ebf570cf25189e91313b13e9c08846cd9a65cb9e27049e1fb2",
+      "changed": [],
+      "results": [
+        {
+          "name": "operations-owner-transfer-deadline-does-not-resume-old-close-after-cancel",
+          "browser": "chromium",
+          "status": "passed"
+        },
+        {
+          "name": "operations-owner-transfer-deadline-does-not-resume-old-close-after-cancel",
+          "browser": "webkit",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "reader-corrected-01.json",
+      "sha256": "8d6791eb85b0b93c7aefb5decafd5507a8ec4757e456fd02a8b939461720212a",
+      "changed": [],
+      "results": [
+        {
+          "name": "reader-deadline-native-false-keeps-freeze-until-read-barrier-settles",
+          "browser": "chromium",
+          "status": "passed"
+        },
+        {
+          "name": "reader-deadline-native-false-keeps-freeze-until-read-barrier-settles",
+          "browser": "webkit",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "extra-remove-clear-02.json",
+      "sha256": "5ea607025998f51d3c59b82e4d957031ccd81338ab2c00bb0ded41ff7bd91d82",
+      "changed": [],
+      "results": [
+        {
+          "name": "existing-dirty-remove-hung-clear-joins-window-cancel-reader-barrier",
+          "browser": "chromium",
+          "status": "reproduced"
+        },
+        {
+          "name": "existing-dirty-remove-hung-clear-joins-window-cancel-reader-barrier",
+          "browser": "webkit",
+          "status": "reproduced"
+        }
+      ]
+    }
+  ]
+}

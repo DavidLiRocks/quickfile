@@ -1,0 +1,55 @@
+     Locking 21 packages to highest compatible versions
+   Compiling libc v0.2.191
+   Compiling getrandom v0.4.3
+   Compiling cfg-if v1.0.5
+   Compiling uuid v1.29.3
+   Compiling m4b-independent-close-gate-review v0.0.0 (/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/native-gate)
+warning: struct `CloseGate` is never constructed
+ --> gate-from-production.rs:5:8
+  |
+5 | struct CloseGate {
+  |        ^^^^^^^^^
+  |
+  = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `CANCELLED_CLOSE_LIMIT` is never used
+  --> gate-from-production.rs:10:7
+   |
+10 | const CANCELLED_CLOSE_LIMIT: usize = 64;
+   |       ^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `CloseRequests` is never constructed
+  --> gate-from-production.rs:13:8
+   |
+13 | struct CloseRequests {
+   |        ^^^^^^^^^^^^^
+
+warning: methods `request` and `finish` are never used
+  --> gate-from-production.rs:19:8
+   |
+18 | impl CloseGate {
+   | -------------- methods in this implementation
+19 |     fn request(&self) -> Result<String, &'static str> {
+   |        ^^^^^^^
+...
+27 |     fn finish(&self, request_id: &str, exit: bool) -> Result<(), &'static str> {
+   |        ^^^^^^
+
+warning: `m4b-independent-close-gate-review` (lib) generated 4 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.33s
+     Running unittests gate-from-production.rs (docs/0.2/implementation/review-m02-2d-attachments/m4b-final-20261201/native-gate/target/debug/build/m4b-independent-close-gate-review/29d95c4036451305/out/m4b_independent_close_gate_review-29d95c4036451305)
+
+running 4 tests
+test independent_review::lost_false_ack_replay_and_unexecuted_old_true_are_fenced ... ok
+test independent_review::cache_eviction_and_forged_ids_never_authorize_or_cancel_current_request ... ok
+test independent_review::simultaneous_cancel_retry_cannot_consume_the_next_close_request ... ok
+test independent_review::actual_finish_mutex_linearizes_thousand_cancel_true_races ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+   Doc-tests m4b_independent_close_gate_review
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

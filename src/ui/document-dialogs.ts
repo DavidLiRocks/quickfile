@@ -15,7 +15,11 @@ let dialogSequence = 0;
 export class DocumentDialogs {
   private cancel?: () => void;
   private disposed = false;
+  private settlement: Promise<void> = Promise.resolve();
   constructor(private readonly parent: HTMLElement = document.body) {}
+  get pending(): boolean { return !!this.cancel; }
+  /** Observe the current human decision without closing it or interpreting the choice. */
+  whenSettled(): Promise<void> { return this.settlement; }
   leave(request: LeaveDialogRequest): Promise<LeaveDecision> {
     if (request.saveState) return this.unresolved({ message: '保存结果尚未确定。请先核对保存结果，再继续此操作。' });
     const names = request.dirty.map(item => request.names?.(item.documentId) ?? item.documentId);
@@ -45,7 +49,7 @@ export class DocumentDialogs {
     heading.id = `${id}-title`; heading.textContent = title; description.id = `${id}-message`; description.textContent = message;
     dialog.setAttribute('aria-labelledby', heading.id); dialog.setAttribute('aria-describedby', description.id); actions.className = 'rw-dialog-actions';
     dialog.append(heading, description, actions); this.parent.append(dialog);
-    return new Promise(resolve => {
+    const decision = new Promise<T | 'cancel'>(resolve => {
       let settled = false;
       const finish = (value: T | 'cancel') => {
         if (settled) return; settled = true;
@@ -72,5 +76,7 @@ export class DocumentDialogs {
       });
       try { dialog.showModal(); } catch { cancel(); }
     });
+    this.settlement = decision.then(() => {});
+    return decision;
   }
 }

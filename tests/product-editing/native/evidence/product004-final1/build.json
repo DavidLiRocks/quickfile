@@ -1,0 +1,140 @@
+[
+  {
+    "cmd": "/Users/newmac/Documents/code/fast-file/node_modules/.bin/vite",
+    "args": [
+      "build",
+      "--config",
+      "tests/product-editing/native/vite.config.ts",
+      "--outDir",
+      "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web"
+    ],
+    "code": 0,
+    "stdout": "vite v8.4.0 building client environment for production...\ntransforming...\n✓ 275 modules transformed.\nrendering chunks...\ncomputing gzip size...\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/gofmt-B2X_KM7J.js                  0.05 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/ruff_wasm_bg-C_xWNQSY.js           0.06 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/index.html                                0.35 kB │ gzip:     0.26 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/json-CXytUFD-.js                   0.89 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/gofmt_web-DX9tEh_X.js              1.69 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/format.worker-BgqdoZ1B.js          2.70 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/ruff_wasm-BHE-Qei2.js             11.11 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/.vite/manifest.json                      12.92 kB │ gzip:     1.69 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/xml-CV_32JjG.js                   28.63 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/standalone-BVI2DuOO.js            83.81 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/markdown.worker-DotqF2Z5.js      111.64 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/acorn-BHXzNq7e.js                151.55 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/postcss-SDXd0yVQ.js              160.10 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/html-DSptZsPG.js                 165.58 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/estree-bbj-dYVi.js               218.88 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/gofmt-jeD1_34G.wasm              272.18 kB │ gzip:   134.68 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/babel-C2TGa6RE.js                317.21 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/html.worker-sOWie0Ka.js          388.30 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/typescript-B5qDkzQu.js           893.65 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/dot.worker-DmYfGbzx.js         1,650.76 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/ruff_wasm_bg-CmSIFIlo.wasm    10,125.26 kB │ gzip: 3,782.85 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/service-BM-PORCA.css               2.50 kB │ gzip:     0.89 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/adapter-D0PwMFby.css               3.23 kB │ gzip:     1.16 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/adapter-D-vM-yeS.css               3.99 kB │ gzip:     1.30 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/index-BUmJcQ2O.css                19.64 kB │ gzip:     4.66 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/markdown-BUwNMXCs.js               0.07 kB │ gzip:     0.07 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/diagrams-hDTm4Lei.js               0.15 kB │ gzip:     0.14 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/html-BUmqqkP3.js                   0.27 kB │ gzip:     0.15 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/rolldown-runtime-DRW34idl.js       0.29 kB │ gzip:     0.23 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/services--dsTcv2d.js               0.42 kB │ gzip:     0.30 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/literal-DUzKIkC4.js                0.60 kB │ gzip:     0.39 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/services-BZxFdJ7I.js               1.26 kB │ gzip:     0.64 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/worker-client-B5VfbYAA.js          1.52 kB │ gzip:     0.84 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/dist-CRu3kam0.js                   1.99 kB │ gzip:     1.26 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/range-highlight-BMCoSLcQ.js        3.34 kB │ gzip:     1.35 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/text-preview-CzzvNWGe.js           5.76 kB │ gzip:     2.78 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/dist-DnLkaKq0.js                   7.56 kB │ gzip:     3.23 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/dist-7WKZtwdi.js                  14.30 kB │ gzip:     5.76 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/adapter-BJgL2uWb.js               18.35 kB │ gzip:     6.93 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/dist-Cur4M0eb.js                  26.70 kB │ gzip:    12.70 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/dist-BqrK1j5w.js                  26.92 kB │ gzip:     8.82 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/dist-BplYN1or.js                  28.38 kB │ gzip:    11.53 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/adapter-9aucDY8e.js               28.54 kB │ gzip:     9.37 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/purify.es-BnSEQBDI.js             30.09 kB │ gzip:    12.04 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/dist-Jyxg5FhR.js                  30.71 kB │ gzip:    12.72 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/dist-Dgwvml5z.js                  44.63 kB │ gzip:    19.45 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/dist-mIckfw-a.js                  84.48 kB │ gzip:    33.67 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/service-sEs2dBDM.js              228.80 kB │ gzip:    66.51 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/index-DxPdCIlw.js                576.01 kB │ gzip:   179.66 kB\n../../../../../var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web/assets/adapter-C25-rJct.js            2,743.11 kB │ gzip:   634.47 kB\n\n✓ built in 297ms\n",
+    "stderr": "\n(!) outDir /var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/web is not inside project root and will not be emptied.\nUse --emptyOutDir to override.\n\n[plugin builtin:vite-reporter] \n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\n"
+  },
+  {
+    "cmd": "/Users/newmac/Documents/code/fast-file/node_modules/.bin/tauri",
+    "args": [
+      "build",
+      "--debug",
+      "--bundles",
+      "app",
+      "--config",
+      "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/tauri.conf.json"
+    ],
+    "code": 0,
+    "stdout": "Signing with identity \"-\"\nSigning /tmp/fast-file-m2d-target/debug/bundle/macos/Fast File M2D Product Probe.app/Contents/MacOS/fast-file\nSigning with identity \"-\"\nSigning /tmp/fast-file-m2d-target/debug/bundle/macos/Fast File M2D Product Probe.app\n",
+    "stderr": "        Info Looking up installed tauri packages to check mismatched versions...\n   Compiling fast-file v0.2.0 (/Users/newmac/Documents/code/fast-file/src-tauri)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.67s\n       Built application at: /tmp/fast-file-m2d-target/debug/fast-file\n    Bundling Fast File M2D Product Probe.app (/tmp/fast-file-m2d-target/debug/bundle/macos/Fast File M2D Product Probe.app)\n     Signing with identity \"-\"\n/tmp/fast-file-m2d-target/debug/bundle/macos/Fast File M2D Product Probe.app/Contents/MacOS/fast-file: replacing existing signature\n/tmp/fast-file-m2d-target/debug/bundle/macos/Fast File M2D Product Probe.app: replacing existing signature\n        Warn skipping app notarization, no APPLE_ID & APPLE_PASSWORD & APPLE_TEAM_ID or APPLE_API_KEY & APPLE_API_ISSUER & APPLE_API_KEY_PATH environment variables found\n    Finished 1 bundle at:\n        /tmp/fast-file-m2d-target/debug/bundle/macos/Fast File M2D Product Probe.app\n\n"
+  },
+  {
+    "cmd": "/usr/bin/ditto",
+    "args": [
+      "/tmp/fast-file-m2d-target/debug/bundle/macos/Fast File M2D Product Probe.app",
+      "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/Fast File M2D Product Probe.app"
+    ],
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "cmd": "/usr/bin/plutil",
+    "args": [
+      "-convert",
+      "json",
+      "-o",
+      "-",
+      "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/Fast File M2D Product Probe.app/Contents/Info.plist"
+    ],
+    "code": 0,
+    "stdout": "{\"CFBundleName\":\"Fast File M2D Product Probe\",\"CFBundleIdentifier\":\"dev.fast-file.m2d-product-probe.p1796102551679\",\"CFBundleInfoDictionaryVersion\":\"6.0\",\"CFBundleVersion\":\"0.2.0\",\"CFBundleExecutable\":\"fast-file\",\"CFBundleDisplayName\":\"Fast File M2D Product Probe\",\"CFBundleDocumentTypes\":[{\"CFBundleTypeName\":\"Pdf\",\"CFBundleTypeExtensions\":[\"pdf\"],\"LSItemContentTypes\":[\"com.adobe.pdf\"],\"CFBundleTypeRole\":\"Viewer\",\"LSHandlerRank\":\"Alternate\"},{\"CFBundleTypeName\":\"Markdown\",\"CFBundleTypeExtensions\":[\"md\",\"markdown\"],\"CFBundleTypeRole\":\"Editor\",\"LSHandlerRank\":\"Alternate\"},{\"CFBundleTypeName\":\"Html\",\"CFBundleTypeExtensions\":[\"html\",\"htm\"],\"LSItemContentTypes\":[\"public.html\"],\"CFBundleTypeRole\":\"Editor\",\"LSHandlerRank\":\"Alternate\"},{\"CFBundleTypeName\":\"Text\",\"CFBundleTypeExtensions\":[\"txt\",\"text\",\"log\",\"ini\",\"conf\",\"cfg\",\"properties\",\"csv\",\"tsv\",\"yaml\",\"yml\",\"toml\",\"gitignore\",\"env\"],\"LSItemContentTypes\":[\"public.plain-text\"],\"CFBundleTypeRole\":\"Editor\",\"LSHandlerRank\":\"Alternate\"},{\"CFBundleTypeName\":\"Json\",\"CFBundleTypeExtensions\":[\"json\"],\"LSItemContentTypes\":[\"public.json\"],\"CFBundleTypeRole\":\"Editor\",\"LSHandlerRank\":\"Alternate\"},{\"CFBundleTypeName\":\"Xml\",\"CFBundleTypeExtensions\":[\"xml\"],\"LSItemContentTypes\":[\"public.xml\"],\"CFBundleTypeRole\":\"Editor\",\"LSHandlerRank\":\"Alternate\"},{\"CFBundleTypeName\":\"Javascript\",\"CFBundleTypeExtensions\":[\"js\",\"mjs\",\"cjs\"],\"CFBundleTypeRole\":\"Editor\",\"LSHandlerRank\":\"Alternate\"},{\"CFBundleTypeName\":\"Jsx\",\"CFBundleTypeExtensions\":[\"jsx\"],\"CFBundleTypeRole\":\"Editor\",\"LSHandlerRank\":\"Alternate\"},{\"CFBundleTypeName\":\"Typescript\",\"CFBundleTypeExtensions\":[\"ts\",\"mts\",\"cts\"],\"CFBundleTypeRole\":\"Editor\",\"LSHandlerRank\":\"Alternate\"},{\"CFBundleTypeName\":\"Tsx\",\"CFBundleTypeExtensions\":[\"tsx\"],\"CFBundleTypeRole\":\"Editor\",\"LSHandlerRank\":\"Alternate\"},{\"CFBundleTypeName\":\"Css\",\"CFBundleTypeExtensions\":[\"css\"],\"CFBundleTypeRole\":\"Editor\",\"LSHandlerRank\":\"Alternate\"},{\"CFBundleTypeName\":\"Python\",\"CFBundleTypeExtensions\":[\"py\",\"pyi\"],\"CFBundleTypeRole\":\"Editor\",\"LSHandlerRank\":\"Alternate\"},{\"CFBundleTypeName\":\"Go\",\"CFBundleTypeExtensions\":[\"go\"],\"CFBundleTypeRole\":\"Editor\",\"LSHandlerRank\":\"Alternate\"}],\"LSRequiresCarbon\":true,\"NSHighResolutionCapable\":true,\"CFBundlePackageType\":\"APPL\",\"CFBundleIconFile\":\"icon.icns\",\"CSResourcesFileMapped\":true,\"LSMinimumSystemVersion\":\"13.0\",\"CFBundleDevelopmentRegion\":\"English\",\"CFBundleShortVersionString\":\"0.2.0\"}",
+    "stderr": ""
+  },
+  {
+    "cmd": "/usr/bin/open",
+    "args": [
+      "-n",
+      "--stderr",
+      "/Users/newmac/Documents/code/fast-file/tests/product-editing/native/evidence/product004-final1/stderr.log",
+      "-a",
+      "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/Fast File M2D Product Probe.app",
+      "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/source.md",
+      "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/probe-result.json"
+    ],
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "cmd": "/usr/bin/open",
+    "args": [
+      "-a",
+      "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/Fast File M2D Product Probe.app",
+      "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/source.md"
+    ],
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "cmd": "/usr/bin/open",
+    "args": [
+      "-a",
+      "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/Fast File M2D Product Probe.app",
+      "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/source.md"
+    ],
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "cmd": "/usr/bin/open",
+    "args": [
+      "-a",
+      "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/Fast File M2D Product Probe.app",
+      "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/source.md"
+    ],
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "cmd": "/usr/bin/open",
+    "args": [
+      "-a",
+      "/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/Fast File M2D Product Probe.app"
+    ],
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "cmd": "/usr/bin/osascript",
+    "args": [
+      "-e",
+      "tell application \"/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/Fast File M2D Product Probe.app\" to activate"
+    ],
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "cmd": "/usr/bin/osascript",
+    "args": [
+      "-e",
+      "tell application \"/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/Fast File M2D Product Probe.app\" to quit"
+    ],
+    "code": 1,
+    "stdout": "",
+    "stderr": "132:136: execution error: “Fast File M2D Product Probe”遇到一个错误：用户已取消。 (-128)\n"
+  },
+  {
+    "cmd": "/usr/bin/osascript",
+    "args": [
+      "-e",
+      "tell application \"/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-m2d-product-QQMaAl/Fast File M2D Product Probe.app\" to quit"
+    ],
+    "code": 1,
+    "stdout": "",
+    "stderr": "132:136: execution error: “Fast File M2D Product Probe”遇到一个错误：用户已取消。 (-128)\n"
+  }
+]
