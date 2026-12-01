@@ -22,7 +22,7 @@ PRODUCT-004最终以Controller `eb3c2820…`/Dialog `b0351dec…`独立22/22关�
 | 旧格式回归 | MD52、HTML28、PDF16、图表52通过 | 未改变的格式/隔离/位置/虚拟化回归 |
 | Rust | default70、native-test70通过 | 当前CloseGate/原生服务逻辑；不是最终正常入口验收 |
 | 设计图 | 21张解析并生成SVG通过 | 当前01–09设计与索引 |
-| 验收工具 | 14项自测通过 | 工具校验能力，不计产品AC |
+| 验收工具 | 16项自测通过 | 工具校验能力，不计产品AC |
 
 [最终聚合原始结果](./validation-attachments/experience-final.json)、[550单元](./validation-attachments/unit-candidate.txt)及相邻日志保留。首轮开发fixture的Execution context destroyed由Vite优化/HMR导航触发，失败日志与trace保留；改固定预览构建后完整通过，没有放宽布局断言。lint首轮与工具临时文件生成/删除并发导致ENOENT，已明确忽略生成目录并复跑通过。
 
