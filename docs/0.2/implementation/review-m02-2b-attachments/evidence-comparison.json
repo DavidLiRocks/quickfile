@@ -1,0 +1,59 @@
+{
+  "currentChangesSinceFreeze": {},
+  "authorContractEvidence": "tests/native-02/product-evidence/product-contracts.json",
+  "authorEvidenceSourceDifferences": {},
+  "authorRuntimeReadOnly": {
+    "product-runtime.json": {
+      "sha256": "cfad65a19c45a8257224a10aebb698c0832923d4ba39233fe7f9746fd5d4457e",
+      "keys": [
+        "temporary",
+        "target",
+        "features",
+        "runtimeFrontend",
+        "unverified",
+        "startedAt",
+        "executableSha256",
+        "associations",
+        "associationPlistPassed",
+        "runtime",
+        "noWebDriverListener",
+        "quitAppleEvent",
+        "closeGateRuntime",
+        "secondQuitAppleEvent",
+        "finishCloseExitRuntime",
+        "status"
+      ],
+      "independentlyExecuted": false
+    },
+    "native-test-runtime.json": {
+      "sha256": "5e216d42eac121fbe3410be9ea357603d941f7bc42f7b5f61743f7a11658d6e7",
+      "keys": [
+        "date",
+        "platform",
+        "arch",
+        "release",
+        "temporary",
+        "installed",
+        "checks",
+        "timings",
+        "limits",
+        "associations",
+        "cold",
+        "memoryBefore",
+        "save",
+        "memoryAfter",
+        "fullscreenEnter",
+        "nativeEscape",
+        "escapeIntentCount",
+        "final",
+        "status"
+      ],
+      "independentlyExecuted": false
+    },
+    "final-checks.json": {
+      "sha256": "86ed88ee93e48da3ff5ff2e187e3aed5e69f1743c966c97366591cb7976daa52",
+      "keys": "array 7 entries",
+      "independentlyExecuted": false
+    }
+  }
+}

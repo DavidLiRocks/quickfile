@@ -1,0 +1,90 @@
+{
+  "src-tauri/src/main.rs": {
+    "bytes": 26421,
+    "sha256": "7a6d25c10a69ba455385aba04da2552c2c85191ba376373f5a60d9bbb8e23189"
+  },
+  "src-tauri/src/native02.rs": {
+    "bytes": 7286,
+    "sha256": "c5cf93315a13835d7981921cf17e8513c518b5907e43deeaa008034e3c240a56"
+  },
+  "src-tauri/src/broker.rs": {
+    "bytes": 11441,
+    "sha256": "40102c62d617cfa568a0d12b3b6937f675fce887674171d40e7ba8f3a64e6f24"
+  },
+  "src-tauri/src/registry.rs": {
+    "bytes": 16470,
+    "sha256": "a81bb4478344a76eea3edd81f665245c1ed4cd3da2efdb762739814cb1442dec"
+  },
+  "src-tauri/src/resources.rs": {
+    "bytes": 15751,
+    "sha256": "d948405f94f1398688c8f15989cb61caf6d10e354c03e66e52ec266f0f639390"
+  },
+  "src-tauri/src/links.rs": {
+    "bytes": 6779,
+    "sha256": "2cf5c6c01e3c792b67dfff5936df3959bcfbdb26404e93900d1938f656b98577"
+  },
+  "src-tauri/src/error.rs": {
+    "bytes": 1038,
+    "sha256": "ab4b3ae4f590fb4d45015f510456976073a6712dd91e22235ed3f4e0bed584aa"
+  },
+  "src-tauri/src/save.rs": {
+    "bytes": 24509,
+    "sha256": "2f8e4a5d968f4d0fb977127e80d75a91de6d0c585aaf71285f917ec526d54395"
+  },
+  "src-tauri/src/text_read.rs": {
+    "bytes": 14639,
+    "sha256": "efb80b6ba5422d68f0d56033a27d9d71b44d664f12f71c8f99c92655f7e28961"
+  },
+  "src-tauri/src/open_events.rs": {
+    "bytes": 6584,
+    "sha256": "3af7ad041e2d0a489e27edbec0b9804e0ac8d94527be3c2f77533563477a2912"
+  },
+  "src-tauri/src/fullscreen.rs": {
+    "bytes": 11317,
+    "sha256": "0dd95128658344004b5045162c816deb85299e9c16cbafaa7802456fd382301c"
+  },
+  "src-tauri/src/session.rs": {
+    "bytes": 53787,
+    "sha256": "1cb8b714fbe1be47f6796290a2a2bbc0008cdb49c0fdfb92139ccdbb3e27ff31"
+  },
+  "src-tauri/Cargo.toml": {
+    "bytes": 1074,
+    "sha256": "c7c65107b3787a30f2d4e2843ddf983487aee226b2c89a0b4fa4b776fe743a8c"
+  },
+  "src-tauri/Cargo.lock": {
+    "bytes": 138671,
+    "sha256": "a6f04edb427541d639f6af26c547423cc94f0d2189c7823d33c330b0a7c10a42"
+  },
+  "src-tauri/build.rs": {
+    "bytes": 2611,
+    "sha256": "9c16e761d791aee6533cfd6aab9083105030a653c28d0dfbfdcaffcc59e6fce6"
+  },
+  "src-tauri/tauri.conf.json": {
+    "bytes": 3947,
+    "sha256": "4e6f89165a420d340c1e5850463e5fc43906db7bb17a5ee7b767b475a2f837af"
+  },
+  "src-tauri/capabilities/main.json": {
+    "bytes": 1366,
+    "sha256": "1a27375af8515599c0a25f34621b34777dfee80d0c7abd80e84563156834d81d"
+  },
+  "src/domain/file-types.json": {
+    "bytes": 2124,
+    "sha256": "ef13be380cf36a36d4e44ac609a54e35cc993c2eb6c79356735cffa180804ee2"
+  },
+  "tests/native-02/save.rs": {
+    "bytes": 29342,
+    "sha256": "bdbd61537f7e2af8a8988684d8786890aa62aebce42e23b6fa8eed8ef822f802"
+  },
+  "tests/native-02/product_ownership.rs": {
+    "bytes": 10527,
+    "sha256": "ce6fcbc1e3f37dde75e5bf21666043385eabe9e93632dcbd509671ded89690d9"
+  },
+  "tests/native-02/open_events.rs": {
+    "bytes": 3285,
+    "sha256": "aa40d31494660592aeb0aaccacb466548d54810e12352fd682bc56cad1e3f4f0"
+  },
+  "docs/0.2/implementation/m02-2b-contracts.md": {
+    "bytes": 10586,
+    "sha256": "dab7acfccabacbba1f823dc1b39994729b3f8d077b2196d97cc757c63c56adc3"
+  }
+}

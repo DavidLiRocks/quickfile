@@ -1,0 +1,55 @@
+Extracted CloseGate bodies: repeated request, stale ID, cancel, renewed request, confirmed exit and duplicate finish passed.
+{
+  "frozenScope": "/Users/newmac/Documents/code/fast-file/docs/0.2/implementation/review-m02-2b-attachments/native-fingerprints.json",
+  "productHandlerCommands": [
+    "begin_text_read",
+    "retain_text_baseline",
+    "release_text_baseline",
+    "transfer_text_baseline",
+    "open_document_resources",
+    "close_document_resources",
+    "begin_document_save",
+    "write_document_save_chunk",
+    "commit_document_save",
+    "abort_document_save",
+    "get_document_save_result",
+    "list_pending_open_events",
+    "ack_open_event",
+    "get_reader_fullscreen_state",
+    "set_reader_fullscreen",
+    "begin_document_read",
+    "read_document_bytes",
+    "end_document_read",
+    "pick_documents",
+    "claim_drop_batch",
+    "reselect_document",
+    "release_document",
+    "resolve_resource",
+    "read_resource_bytes",
+    "restore_session",
+    "save_session",
+    "finish_close",
+    "restore_window_size",
+    "register_link",
+    "issue_link_gesture",
+    "resolve_document_link",
+    "open_external_link"
+  ],
+  "productCommandsCount": 32,
+  "mainPermissions": 34,
+  "onlyLocalMain": true,
+  "nativeTestGatesStaticCheck": "passed",
+  "formalApiPresence": "expected: all 15 new product APIs remain in default handler and permissions",
+  "menus": "custom save/undo/redo/quit emit single intents; no AppKit history/quit predefined items",
+  "closeGateExtractedBodyCheck": "passed with substituted transport; actual Cocoa/OS callback unverified",
+  "associations": {
+    "extensionTags": 33,
+    "rolesAndAlternateRank": "passed",
+    "extraTags": [
+      "env",
+      "gitignore"
+    ],
+    "limitation": "extension tags do not provide exact README/LICENSE associations; actual Finder/Dock unverified"
+  },
+  "runtimeScope": "No Tauri app, native-test driver, port, fullscreen transition or installed IPC invoked by this review."
+}
