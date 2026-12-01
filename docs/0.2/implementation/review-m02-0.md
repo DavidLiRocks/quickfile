@@ -4,6 +4,7 @@
 - 分支：`codex/0.2-experience`。
 - 基线实际代码范围：提交 `3923d70197df0cbb173f2fffb7063d2113592186` 中 `src-tauri/src/window_geometry.rs` 的 `receive_before` 修复，以及只读检查其 `main.rs` 调用方。
 - 后续授权的实质 M0 审查：BufferStore/EOL/格式化、原生 text_read/save 与 `src/native/text-client.ts`；独立文件指纹、已复现问题和证据见 [M0 代码发现](./review-m02-0-attachments/m0-code-findings.md)。该附件优先于下面“本轮限定范围”的基线结论，M02-0 尚未放行。
+- 共有资源/链接与默认隔离增量审查见 [native-boundary-review.md](./review-m02-0-attachments/native-boundary-review.md)：未确认新增缺陷；独立边界样本及 8 项定向 Rust 回归通过，正式安装产品 invoke 隔离仍未实测。
 - 被审文件 SHA-256：`192ab854097d51c3d034a274ed524e4e2ad8884c0a33dd1bdb9b0f1ddb9c2e68`。共享分支其他修改不属于本轮验收对象。
 - 设计依据：已阅读 [0.2 spec 索引](../../specs/0.2/README.md)及 product、file-types、architecture、acceptance；已阅读本目录 README、01–09 和 [execution.md](./execution.md)。实际阶段状态以 execution 为准。
 - 写入范围：仅本报告及 [独立审查附件](./review-m02-0-attachments/)。未修改生产代码、锁文件、execution 或 spec；未主动向其他 chat 发消息。

@@ -1,0 +1,21 @@
+{
+  "date": "2026-12-01T03:48:11.309Z",
+  "app": {
+    "pid": 10503,
+    "exitCode": null,
+    "signalCode": "SIGTERM"
+  },
+  "preview": {
+    "closed": true
+  },
+  "ports": [
+    {
+      "port": 4488,
+      "listening": false
+    },
+    {
+      "port": 1454,
+      "listening": false
+    }
+  ]
+}

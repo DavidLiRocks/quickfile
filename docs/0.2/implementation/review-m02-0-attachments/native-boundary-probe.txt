@@ -1,0 +1,38 @@
+src-tauri/src/broker.rs sha256=97680a04de35e78f5166eb336901bf9187b6548d7f6a8487bcc19516d1216878
+src-tauri/src/registry.rs sha256=c231b095d70adf81baa8da065b974b83eb33e79229d909e4c3e3150b41f37740
+src-tauri/src/resources.rs sha256=d948405f94f1398688c8f15989cb61caf6d10e354c03e66e52ec266f0f639390
+src-tauri/src/links.rs sha256=2cf5c6c01e3c792b67dfff5936df3959bcfbdb26404e93900d1938f656b98577
+src-tauri/src/text_read.rs sha256=d30342fd8c0703259f8c83501f83e39132f51c697e0d4e896ea1bd513da8933b
+src-tauri/src/save.rs sha256=ada7427043d6889644cf3432517292f3dd7b687bcd93a3bbd63cd00fed14c3e5
+src-tauri/src/error.rs sha256=ab4b3ae4f590fb4d45015f510456976073a6712dd91e22235ed3f4e0bed584aa
+tests/native-02/save.rs sha256=bdbd61537f7e2af8a8988684d8786890aa62aebce42e23b6fa8eed8ef822f802
+src-tauri/Cargo.lock sha256=a6f04edb427541d639f6af26c547423cc94f0d2189c7823d33c330b0a7c10a42
+Independent: cargo run
+Shared path probe executes with native-02 disabled.
+pdf: root/symlink/CSS base/cross-scope/local-link boundaries passed; absolute-inside previous=false current=false
+pdf resource FIFO: rejected without peer within 250 ms; FIFO retained
+pdf local-link FIFO: rejected without peer within 250 ms; FIFO retained
+pdf intermediate FIFO: rejected without peer within 250 ms; FIFO retained
+html: root/symlink/CSS base/cross-scope/local-link boundaries passed; absolute-inside previous=false current=false
+html resource FIFO: rejected without peer within 250 ms; FIFO retained
+html local-link FIFO: rejected without peer within 250 ms; FIFO retained
+html intermediate FIFO: rejected without peer within 250 ms; FIFO retained
+Independent: cargo test -- --nocapture
+
+running 3 tests
+...
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 27 filtered out; finished in 0.00s
+
+Independent: cargo test -- --nocapture
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 29 filtered out; finished in 0.00s
+
+Independent: cargo test -- --nocapture
+
+running 4 tests
+....
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 26 filtered out; finished in 0.00s
+
+Read-only boundary review complete; production files were not edited.
