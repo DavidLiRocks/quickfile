@@ -11,7 +11,7 @@ export function runtimeProbeMarkers(source) {
 }
 const permissions = [
   'begin-document-read', 'read-document-bytes', 'end-document-read', 'pick-documents', 'claim-drop-batch',
-  'reselect-document', 'release-document', 'resolve-resource', 'read-resource-bytes', 'restore-session', 'save-session',
+  'reselect-document', 'release-document', 'resolve-resource', 'read-resource-bytes', 'create-html-preview', 'close-html-preview', 'restore-session', 'save-session',
   'finish-close', 'restore-window-size', 'register-link', 'issue-link-gesture', 'resolve-document-link', 'open-external-link',
   'begin-text-read', 'retain-text-baseline', 'release-text-baseline', 'transfer-text-baseline', 'open-document-resources',
   'close-document-resources', 'begin-document-save', 'write-document-save-chunk', 'commit-document-save', 'abort-document-save',
@@ -145,7 +145,7 @@ export function inspectPermissionSource(capability, config) {
   const rows = csp.split(';').map(value => value.trim().split(/\s+/)).filter(row => row[0]);
   const directives = Object.fromEntries(rows.map(([key, ...values]) => [key, values]));
   if (rows.length !== Object.keys(directives).length) throw new Error('DUPLICATE_CSP_DIRECTIVE');
-  const expected = { 'default-src': ["'self'"], 'script-src': ["'self'", "'wasm-unsafe-eval'"], 'style-src': ["'self'", "'unsafe-inline'", 'blob:'], 'img-src': ["'self'", 'blob:', 'data:'], 'font-src': ["'self'", 'blob:', 'data:'], 'connect-src': ["'self'", 'ipc:', 'http://ipc.localhost'], 'worker-src': ["'self'", 'blob:'], 'frame-src': ["'self'", 'blob:'], 'object-src': ["'none'"], 'base-uri': ["'self'"], 'form-action': ["'none'"] };
+  const expected = { 'default-src': ["'self'"], 'script-src': ["'self'", "'wasm-unsafe-eval'"], 'style-src': ["'self'", "'unsafe-inline'", 'blob:'], 'img-src': ["'self'", 'blob:', 'data:'], 'font-src': ["'self'", 'blob:', 'data:'], 'connect-src': ["'self'", 'ipc:', 'http://ipc.localhost'], 'worker-src': ["'self'", 'blob:'], 'frame-src': ["'self'", 'blob:', 'ff-html:', 'http://ff-html.localhost'], 'object-src': ["'none'"], 'base-uri': ["'self'"], 'form-action': ["'none'"] };
   if (!sameSet(Object.keys(directives), Object.keys(expected)) || Object.entries(expected).some(([key, values]) => !sameSet(directives[key] ?? [], values))) throw new Error('PRODUCTION_CSP_CHANGED_REVIEW_REQUIRED');
   return { permissions: permissions.length, webviews: ['main'], scope: 'fingerprinted build input only; effective bundled ACL/IPC denial requires installed test' };
 }

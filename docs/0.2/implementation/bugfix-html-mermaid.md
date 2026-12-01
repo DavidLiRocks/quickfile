@@ -64,3 +64,12 @@ FAST_FILE_HTML_SAMPLE=/absolute/path/to/keeway/index.html node tests/local-html/
 ```
 
 原文件按环境变量显式指定，仅供读取，不复制到仓库。截图与原始执行记录在忽略目录 `test-results/bug-preview/`。先前 0.2 发布候选的验证记录保留，不替代本次产物的证据。
+
+## 本次构建
+
+修复代码提交：`8688e01`。新 macOS arm64 发布目录：`artifacts/0.2.0/05fdcff5f9eb/`；完整源指纹为 `05fdcff5f9eb8867694be5890ee4917f32b02a840287effa5a8936b93303c498`。
+
+- 默认 release 应用与 DMG 均已生成，离线资产 253 项校验通过；安装包约 9.63 MiB，eager JS gzip 为 174,322 字节，均满足既有静态预算。
+- 只读挂载 DMG、包内应用与隔离安装副本逐文件比对、`codesign --verify --deep --strict` 通过。
+- 发布审计明确允许本次新增的两个主应用命令及 `ff-html` frame 来源，主应用的 script/connect 策略不放宽。审计工具 16 项自测通过，当前产物静态审计没有失败项。
+- 签名公证、Gatekeeper 和最终正常入口的全部物理操作/性能验收没有在本次补测中建立；原有 unverified 项不改为 passed。真实 native 验证范围见上文。

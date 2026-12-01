@@ -171,7 +171,7 @@ test('31 associations plus two tags preserve exact special-name and Alternate ro
 });
 test('permission and CSP expansion is rejected instead of inferring safety from a file', async () => {
   const capability = await json(path.join(repo, 'src-tauri/capabilities/main.json')), config = await json(path.join(repo, 'src-tauri/tauri.conf.json'));
-  assert.equal(inspectPermissionSource(capability, config).permissions, 34);
+  assert.equal(inspectPermissionSource(capability, config).permissions, 36);
   const forged = structuredClone(capability); forged.permissions.push('core:window:default');
   assert.throws(() => inspectPermissionSource(forged, config), /PERMISSION_WIDENED/);
   const unsafe = structuredClone(config); unsafe.app.security.csp += '; connect-src *';
