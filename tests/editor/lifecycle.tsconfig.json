@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.json",
+  "include": [
+    "../../src/editor/**/*.ts",
+    "../../src/app/leave-coordinator.ts",
+    "buffers.test.ts",
+    "commands.test.ts",
+    "lifecycle.test.ts",
+    "lifecycle-host-fixture.ts",
+    "lifecycle-host.spec.ts",
+    "lifecycle-host.playwright.config.ts",
+    "../save/leave.test.ts",
+    "../save/coordinator.test.ts"
+  ]
+}

@@ -1,0 +1,119 @@
+import { BufferStore, type BufferVersion, type DiskBufferInput, type LifecycleOperation, type PreparedBuffer } from '../editor/buffers';
+
+export type LeaveKind = 'remove' | 'reload' | 'quit' | 'close-window' | 'reselect-merge';
+export interface LeaveIntent { readonly intentId: string; readonly kind: LeaveKind; readonly targetDocumentIds: readonly string[] }
+export interface DirtyDocument { readonly documentId: string; readonly revision: number; readonly byteLength: number; readonly version: BufferVersion }
+export type LeaveDecision = 'save' | 'discard' | 'cancel';
+export interface LeaveSaveResult { readonly status: string; readonly documentId: string }
+export interface LeaveSaveBoundary {
+  /** Wait for an existing job / reconcile an uncertain job; null means no job. Never starts a new save. */
+  reconcile(documentId: string): Promise<LeaveSaveResult | null>;
+  save(documentId: string): Promise<LeaveSaveResult>;
+}
+export type LeaveResult =
+  | { readonly status: 'completed' | 'cancelled' | 'busy'; readonly intentId: string }
+  | { readonly status: 'blocked'; readonly intentId: string; readonly reason: string; readonly documentId?: string; readonly cause?: unknown };
+interface PreparedReload { input: DiskBufferInput; prepared: PreparedBuffer; version: BufferVersion }
+interface Options {
+  buffers: BufferStore;
+  saves: LeaveSaveBoundary;
+  decide(request: { intent: LeaveIntent; dirty: readonly DirtyDocument[] }): Promise<LeaveDecision>;
+  prepareReload?(documentId: string): Promise<DiskBufferInput>;
+  /** Release a newly retained disk baseline that was not adopted. Must not release the old buffer baseline. */
+  releasePrepared?(input: DiskBufferInput): void;
+  onReplaced?(previous: BufferVersion, input: DiskBufferInput): void;
+  onClosed?(previous: BufferVersion): void;
+  /** Reversible preparation, e.g. build/flush the intended session. All versions are rechecked afterwards. */
+  beforeCommit?(intent: LeaveIntent): Promise<void>;
+  /** Synchronous final handoff; return true after accepting the domain/native close transition. */
+  commit(intent: LeaveIntent): true;
+  onStopped?(intent: LeaveIntent, result: LeaveResult): void;
+}
+
+/** No UI or disk access. No ordinary activation path belongs here. */
+export class LeaveCoordinator {
+  private active?: { intent: LeaveIntent; task: Promise<LeaveResult> };
+  constructor(private readonly options: Options) {}
+  get isBusy(): boolean { return !!this.active; }
+  run(intent: LeaveIntent): Promise<LeaveResult> {
+    if (this.active) return this.active.intent.intentId === intent.intentId ? this.active.task : Promise.resolve({ status: 'busy', intentId: intent.intentId });
+    const captured = Object.freeze({ ...intent, targetDocumentIds: Object.freeze([...new Set(intent.targetDocumentIds)]) });
+    const task = Promise.resolve().then(() => this.perform(captured)).then(result => {
+      if (result.status !== 'completed') this.observe(() => this.options.onStopped?.(captured, result));
+      return result;
+    }).finally(() => { this.active = undefined; });
+    this.active = { intent: captured, task }; return task;
+  }
+  private targets(intent: LeaveIntent): string[] {
+    return [...new Set([...intent.targetDocumentIds, ...(['quit', 'close-window'].includes(intent.kind) ? this.options.buffers.list() : [])])].filter(id => this.options.buffers.has(id));
+  }
+  private blocked(intent: LeaveIntent, reason: string, documentId?: string, cause?: unknown): LeaveResult { return { status: 'blocked', intentId: intent.intentId, reason, documentId, cause }; }
+  private failure(intent: LeaveIntent, id: string, outcome: LeaveSaveResult | null): LeaveResult | null {
+    if (!outcome) return null;
+    if (outcome.documentId !== id) return this.blocked(intent, 'SAVE_REPLY_INVALID', id);
+    if (outcome.status === 'clean' || outcome.status === 'committed') return null;
+    return this.blocked(intent, ['unknown', 'uncertain', 'pending'].includes(outcome.status) ? 'SAVE_UNRESOLVED' : 'SAVE_FAILED', id, outcome);
+  }
+  private async perform(intent: LeaveIntent): Promise<LeaveResult> {
+    if (!intent.intentId || !['remove', 'reload', 'quit', 'close-window', 'reselect-merge'].includes(intent.kind)) return this.blocked(intent, 'INVALID_INTENT');
+    const buffers = this.options.buffers, grants = new Map<string, BufferVersion>();
+    for (;;) {
+      let prepared: PreparedReload[] = [];
+      try {
+        const ids = this.targets(intent);
+        for (const id of ids) {
+          const failure = this.failure(intent, id, await this.options.saves.reconcile(id));
+          if (failure) return failure;
+          if (!buffers.has(id)) continue;
+          if (buffers.hasPendingSave(id)) return this.blocked(intent, 'SAVE_UNRESOLVED', id);
+          if (buffers.isComposing(id)) return this.blocked(intent, 'COMPOSING', id);
+        }
+        // Re-enumerate after awaits, including newly opened buffers on application exit.
+        if (!this.sameIds(ids, this.targets(intent))) continue;
+        const versions = ids.map(id => buffers.captureVersion(id));
+        const dirty = versions.filter(v => buffers.get(v.documentId).dirty && (!grants.has(v.documentId) || !buffers.matches(grants.get(v.documentId)!)))
+          .map(version => ({ documentId: version.documentId, revision: version.revision, byteLength: buffers.get(version.documentId).byteLength, version }));
+        if (dirty.length) {
+          const decision = await this.options.decide({ intent, dirty: Object.freeze(dirty) });
+          if (decision === 'cancel') return { status: 'cancelled', intentId: intent.intentId };
+          if (decision === 'discard') for (const item of dirty) grants.set(item.documentId, item.version);
+          else if (decision === 'save') {
+            for (const item of dirty) {
+              if (!buffers.has(item.documentId)) continue;
+              const failure = this.failure(intent, item.documentId, await this.options.saves.save(item.documentId));
+              if (failure) return failure;
+            }
+          } else return this.blocked(intent, 'INVALID_DECISION');
+          continue;
+        }
+        if (intent.kind === 'reload') {
+          if (!this.options.prepareReload) return this.blocked(intent, 'RELOAD_UNAVAILABLE');
+          for (const version of versions) {
+            const input = await this.options.prepareReload(version.documentId);
+            try {
+              if (input.documentId !== version.documentId) throw new Error('RELOAD_ID_MISMATCH');
+              prepared.push({ version, input, prepared: buffers.prepareFromDisk(input) });
+            } catch (cause) { this.observe(() => this.options.releasePrepared?.(input)); throw cause; }
+          }
+        }
+        await this.options.beforeCommit?.(intent);
+        if (!this.sameIds(ids, this.targets(intent)) || versions.some(v => !buffers.matches(v))) continue;
+        const operations: LifecycleOperation[] = versions.map(expected => ({ expected, discard: grants.get(expected.documentId), replacement: prepared.find(p => p.version.documentId === expected.documentId)?.prepared }));
+        const result = buffers.commitLifecycle(operations, () => this.options.commit(intent), intent.kind === 'quit' || intent.kind === 'close-window');
+        if (!result.accepted) {
+          if (result.reason === 'CONTENT_CHANGED' || result.reason === 'DISCARD_REQUIRED') continue;
+          return this.blocked(intent, result.reason);
+        }
+        const adopted = prepared; prepared = [];
+        for (const version of versions) {
+          const reload = adopted.find(p => p.version.documentId === version.documentId);
+          this.observe(() => reload ? this.options.onReplaced?.(version, reload.input) : this.options.onClosed?.(version));
+        }
+        return { status: 'completed', intentId: intent.intentId };
+      } catch (cause) { return this.blocked(intent, 'LEAVE_FAILED', undefined, cause); }
+      finally { for (const reload of prepared) this.observe(() => this.options.releasePrepared?.(reload.input)); }
+    }
+  }
+  private sameIds(a: readonly string[], b: readonly string[]): boolean { return a.length === b.length && a.every(id => b.includes(id)); }
+  private observe(callback: () => void): void { try { callback(); } catch { /* Cleanup/presentation cannot falsify a completed transition. */ } }
+}

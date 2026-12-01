@@ -3,7 +3,7 @@ import { changeMetadata, decodeUtf8, encodeDocument, patchEols, type Eol, type E
 import type { FormatLanguage } from '../formatters/contracts';
 
 export const EDITOR_LIMITS = Object.freeze({ documentBytes: 5 * 1024 * 1024, lines: 50_000, dirtyBytes: 25 * 1024 * 1024, historyBytes: 25 * 1024 * 1024 });
-type Limits = typeof EDITOR_LIMITS;
+type Limits = { [Key in keyof typeof EDITOR_LIMITS]: number };
 interface Step { forward: ChangeSet; backward: ChangeSet; eols: readonly EolPatch[]; inverseEols: readonly EolPatch[]; bytes: number; cost: number }
 interface Group { sequence: number; steps: Step[]; before: EditorSelection; after: EditorSelection; time: number; typingEnd: number | null }
 interface Baseline { doc: EditorState['doc']; eols: readonly Eol[]; bom: boolean }
@@ -21,10 +21,16 @@ export interface BufferHandle {
   baseVersion: string;
   dirty: boolean;
 }
-interface BufferRecord extends BufferHandle { saved: Baseline; pendingSaves: Set<Baseline>; undo: Group[]; redo: Group[]; composition?: { state: EditorState; eols: readonly Eol[]; bytes: number; steps: Step[] } }
+interface BufferRecord extends BufferHandle { writable: boolean; identity: object; used: number; retained: number; saved: Baseline; pendingSaves: Set<Baseline>; undo: Group[]; redo: Group[]; composition?: { state: EditorState; eols: readonly Eol[]; bytes: number; steps: Step[] } }
 interface SaveCapture { record: BufferRecord; saved: Baseline }
 export interface SaveSnapshot { readonly documentId: string; readonly revision: number; readonly baseVersion: string; readonly bytes: Uint8Array }
 export interface TextSnapshot { readonly documentId: string; readonly bufferRevision: number; readonly kind: BufferHandle['kind']; readonly language: FormatLanguage | null; readonly text: string }
+export interface DiskBufferInput { documentId: string; bytes: Uint8Array; writable: boolean; baseVersion: string; kind?: BufferHandle['kind']; language?: FormatLanguage | null; extensions?: Extension[] }
+/** Opaque, process-local credentials; only objects issued by this store are accepted. */
+export interface BufferVersion { readonly documentId: string; readonly revision: number; readonly baseVersion: string }
+export interface PreparedBuffer { readonly documentId: string }
+export interface LifecycleOperation { readonly expected: BufferVersion; readonly discard?: BufferVersion; readonly replacement?: PreparedBuffer }
+export interface BufferEvent { readonly type: 'open' | 'change' | 'composition' | 'save' | 'writable' | 'replace' | 'close'; readonly documentId: string }
 export type ApplyResult = { accepted: true; transaction?: Transaction } | { accepted: false; reason: string };
 
 /** One authority for text, EOL and history; only public CM ChangeSet/selection APIs. */
@@ -32,19 +38,52 @@ export class BufferStore {
   private records = new Map<string, BufferRecord>();
   private sequence = 0;
   private captures = new WeakMap<SaveSnapshot, SaveCapture>();
+  private access = 0;
+  private versions = new WeakMap<BufferVersion, BufferRecord>();
+  private prepared = new WeakMap<PreparedBuffer, BufferRecord>();
+  private listeners = new Set<(event: BufferEvent) => void>();
+  private blocked = new Set<string>();
+  private blockAll = false;
+  private disposed = false;
+  private mutationFreezes = 0;
   constructor(readonly limits: Limits = EDITOR_LIMITS) {}
-  get(documentId: string): Readonly<BufferHandle> { return this.record(documentId); }
+  get mutationsFrozen(): boolean { return this.mutationFreezes > 0; }
+  /** Hold across asynchronous native close. Existing ACKs and final lifecycle remain legal. */
+  freezeMutations(): () => void {
+    if (this.disposed) throw new Error('BUFFER_STORE_DISPOSED');
+    this.mutationFreezes++; let released = false;
+    return () => { if (!released) { released = true; this.mutationFreezes--; } };
+  }
+  has(id: string): boolean { return this.records.has(id); }
+  list(): string[] { return [...this.records.keys()]; }
+  listDirty(): Readonly<BufferHandle>[] { return [...this.records.values()].filter(r => r.dirty); }
+  isComposing(id: string): boolean { return !!this.record(id).composition; }
+  hasPendingSave(id: string): boolean { return this.record(id).pendingSaves.size > 0; }
+  subscribe(listener: (event: BufferEvent) => void): () => void {
+    if (this.disposed) throw new Error('BUFFER_STORE_DISPOSED');
+    this.listeners.add(listener); return () => { this.listeners.delete(listener); };
+  }
+  private emit(type: BufferEvent['type'], documentId: string): void {
+    for (const listener of [...this.listeners]) { try { listener(Object.freeze({ type, documentId })); } catch { /* Observers cannot undo accepted state. */ } }
+  }
+  private busy(id: string): boolean { return this.disposed || this.blockAll || this.blocked.has(id); }
+  get(documentId: string): Readonly<BufferHandle> { const r = this.record(documentId); r.used = ++this.access; return r; }
   private record(id: string): BufferRecord { const record = this.records.get(id); if (!record) throw new Error('UNKNOWN_BUFFER'); return record; }
-  open(input: { documentId: string; bytes: Uint8Array; writable: boolean; baseVersion: string; kind?: BufferHandle['kind']; language?: FormatLanguage | null; extensions?: Extension[] }): Readonly<BufferHandle> {
+  open(input: DiskBufferInput): Readonly<BufferHandle> {
     const existing = this.records.get(input.documentId);
-    if (existing) return existing; // Repeat open never refreshes an existing baseline.
+    if (existing) { existing.used = ++this.access; return existing; } // Repeat open never refreshes an existing baseline.
+    if (this.busy(input.documentId)) throw new Error('LIFECYCLE_BUSY');
+    if (this.mutationsFrozen) throw new Error('MUTATIONS_FROZEN');
+    const record = this.createRecord(input);
+    this.records.set(input.documentId, record); this.emit('open', input.documentId); return record;
+  }
+  private createRecord(input: DiskBufferInput): BufferRecord {
     const decoded = decodeUtf8(input.bytes);
     const state = EditorState.create({ doc: decoded.text, extensions: [EditorState.lineSeparator.of('\n'), ...(input.extensions ?? [])] });
     if (input.bytes.length > this.limits.documentBytes || state.doc.lines > this.limits.lines) throw new Error('DOCUMENT_LIMIT');
     const record: BufferRecord = { documentId: input.documentId, kind: input.kind ?? 'text', language: input.language ?? null, state, eols: decoded.eols, bom: decoded.bom, dominantEol: decoded.dominant,
-      revision: 0, byteLength: input.bytes.length, writable: input.writable, baseVersion: input.baseVersion, dirty: false,
+      revision: 0, identity: {}, used: ++this.access, retained: 0, byteLength: input.bytes.length, writable: input.writable, baseVersion: input.baseVersion, dirty: false,
       saved: { doc: state.doc, eols: decoded.eols, bom: decoded.bom }, pendingSaves: new Set(), undo: [], redo: [] };
-    this.records.set(input.documentId, record);
     return record;
   }
   /** Committed dirty text; active composition keeps charging its rollback body until completion. */
@@ -70,11 +109,16 @@ export class BufferStore {
     if (otherAllocated + this.allocatedBytes(r, doc, eols, bytes) > this.limits.dirtyBytes) return 'DIRTY_LIMIT';
     return null;
   }
-  apply(id: string, spec: TransactionSpec, now = performance.now()): ApplyResult { return this.accept(id, this.record(id).state.update(spec), now); }
+  apply(id: string, spec: TransactionSpec, now = performance.now()): ApplyResult {
+    if (this.busy(id)) return { accepted: false, reason: 'LIFECYCLE_BUSY' };
+    return this.accept(id, this.record(id).state.update(spec), now);
+  }
   accept(id: string, transaction: Transaction, now = performance.now()): ApplyResult {
     const r = this.record(id);
+    if (this.busy(id)) return { accepted: false, reason: 'LIFECYCLE_BUSY' };
     if (transaction.startState !== r.state) return { accepted: false, reason: 'STALE_TRANSACTION' };
-    if (!transaction.docChanged) { r.state = transaction.state; return { accepted: true, transaction }; }
+    if (!transaction.docChanged) { r.state = transaction.state; this.emit('change', id); return { accepted: true, transaction }; }
+    if (this.mutationsFrozen) return { accepted: false, reason: 'MUTATIONS_FROZEN' };
     if (!r.writable) return { accepted: false, reason: 'READ_ONLY' };
     let metadata: ReturnType<typeof changeMetadata>;
     try { metadata = changeMetadata(transaction.changes, r.state.doc, transaction.newDoc, r.eols, r.dominantEol); }
@@ -86,7 +130,7 @@ export class BufferStore {
     if (!r.composition && step.cost > this.limits.historyBytes) return { accepted: false, reason: 'HISTORY_LIMIT' };
     const before = r.state.selection;
     r.state = transaction.state; r.eols = eols; r.byteLength = bytes;
-    if (r.composition) { r.composition.steps.push(step); return { accepted: true, transaction }; }
+    if (r.composition) { r.composition.steps.push(step); this.emit('composition', id); return { accepted: true, transaction }; }
     r.revision++; r.dirty = !this.equal(r, r.state.doc, r.eols);
     let typingEnd: number | null = null;
     if (transaction.isUserEvent('input.type') && !transaction.isUserEvent('input.type.compose')) {
@@ -99,12 +143,14 @@ export class BufferStore {
     if (merge) { last.steps.push(step); last.after = r.state.selection; last.time = now; last.typingEnd = typingEnd; last.sequence = ++this.sequence; }
     else r.undo.push({ sequence: ++this.sequence, steps: [step], before, after: r.state.selection, time: now, typingEnd });
     r.redo = [];
-    this.trimHistory();
+    this.trimHistory(); this.emit('change', id);
     return { accepted: true, transaction };
   }
   beginComposition(id: string): void {
     const r = this.record(id);
-    if (!r.composition) r.composition = { state: r.state, eols: r.eols, bytes: r.byteLength, steps: [] };
+    if (this.busy(id)) throw new Error('LIFECYCLE_BUSY');
+    if (this.mutationsFrozen) throw new Error('MUTATIONS_FROZEN');
+    if (!r.composition) { r.composition = { state: r.state, eols: r.eols, bytes: r.byteLength, steps: [] }; this.emit('composition', id); }
   }
   endComposition(id: string): ApplyResult {
     const r = this.record(id), composing = r.composition;
@@ -118,19 +164,21 @@ export class BufferStore {
       const rollback = r.state.update({ changes: inverse, selection: composing.state.selection });
       r.state = rollback.state; r.eols = composing.eols; r.byteLength = composing.bytes;
       r.dirty = !this.equal(r, r.state.doc, r.eols);
-      return { accepted: false, reason: violation };
+      this.emit('composition', id); return { accepted: false, reason: violation };
     }
     if (composing.steps.length) {
       r.undo.push({ sequence: ++this.sequence, steps: composing.steps, before: composing.state.selection, after: r.state.selection, time: performance.now(), typingEnd: null });
       r.redo = []; r.revision++; r.dirty = !this.equal(r, r.state.doc, r.eols); this.trimHistory();
     }
-    return { accepted: true };
+    this.emit('composition', id); return { accepted: true };
   }
   get composing(): boolean { return [...this.records.values()].some(r => !!r.composition); }
   undo(id: string): ApplyResult { return this.travel(id, false); }
   redo(id: string): ApplyResult { return this.travel(id, true); }
   private travel(id: string, redo: boolean): ApplyResult {
     const r = this.record(id), source = redo ? r.redo : r.undo, target = redo ? r.undo : r.redo, group = source.at(-1);
+    if (this.busy(id)) return { accepted: false, reason: 'LIFECYCLE_BUSY' };
+    if (this.mutationsFrozen) return { accepted: false, reason: 'MUTATIONS_FROZEN' };
     if (!group || r.composition || !r.writable) return { accepted: false, reason: 'HISTORY_UNAVAILABLE' };
     let changes = r.state.changes(), eols = r.eols, bytes = r.byteLength;
     for (const step of redo ? group.steps : [...group.steps].reverse()) {
@@ -140,7 +188,7 @@ export class BufferStore {
     const transaction = r.state.update({ changes, selection: redo ? group.after : group.before });
     const violation = this.violation(r, transaction.newDoc, eols, bytes);
     if (violation) return { accepted: false, reason: violation };
-    source.pop(); target.push(group); r.state = transaction.state; r.eols = eols; r.byteLength = bytes; r.revision++; r.dirty = !this.equal(r, r.state.doc, r.eols);
+    source.pop(); target.push(group); r.state = transaction.state; r.eols = eols; r.byteLength = bytes; r.revision++; r.dirty = !this.equal(r, r.state.doc, r.eols); this.emit('change', id);
     return { accepted: true, transaction };
   }
   private trimHistory(): void {
@@ -160,15 +208,17 @@ export class BufferStore {
   /** Reserve a possible saved baseline until ACK or explicit releaseSave, even before native I/O begins. */
   captureSave(id: string): SaveSnapshot {
     const r = this.record(id); if (r.composition) throw new Error('COMPOSING');
+    if (this.busy(id)) throw new Error('LIFECYCLE_BUSY');
+    if (this.mutationsFrozen) throw new Error('MUTATIONS_FROZEN');
     const snapshot = Object.freeze({ documentId: id, revision: r.revision, baseVersion: r.baseVersion, bytes: encodeDocument(r.state.doc, r.eols, r.bom) });
     const saved = { doc: r.state.doc, eols: r.eols, bom: r.bom };
-    this.captures.set(snapshot, { record: r, saved }); r.pendingSaves.add(saved); return snapshot;
+    this.captures.set(snapshot, { record: r, saved }); r.pendingSaves.add(saved); this.emit('save', id); return snapshot;
   }
   /** Release only an abandoned capture or a save confirmed not committed. Unknown outcomes retain it. */
   releaseSave(snapshot: SaveSnapshot): boolean {
     const capture = this.captures.get(snapshot);
     if (!capture) return false;
-    capture.record.pendingSaves.delete(capture.saved); this.captures.delete(snapshot); return true;
+    capture.record.pendingSaves.delete(capture.saved); this.captures.delete(snapshot); this.emit('save', snapshot.documentId); return true;
   }
   acknowledgeSaved(snapshot: SaveSnapshot, baseVersion: string): void {
     const r = this.record(snapshot.documentId), capture = this.captures.get(snapshot);
@@ -184,5 +234,85 @@ export class BufferStore {
     if (r.composition || r.revision !== revision) return { accepted: false, reason: 'CONTENT_CHANGED' };
     return this.apply(id, { changes: { from: 0, to: r.state.doc.length, insert: text.replace(/\r\n|\r/g, '\n') }, userEvent: 'input.format' });
   }
-  releaseClean(id: string): boolean { const r = this.record(id); if (r.dirty || r.composition || r.pendingSaves.size) return false; return this.records.delete(id); }
+  captureVersion(id: string): BufferVersion {
+    const r = this.record(id); if (r.composition) throw new Error('COMPOSING');
+    const stamp = Object.freeze({ documentId: id, revision: r.revision, baseVersion: r.baseVersion });
+    this.versions.set(stamp, r); return stamp;
+  }
+  matches(version: BufferVersion): boolean {
+    const r = this.records.get(version.documentId);
+    return !!r && this.versions.get(version) === r && r.revision === version.revision && r.baseVersion === version.baseVersion && !r.composition;
+  }
+  prepareFromDisk(input: DiskBufferInput): PreparedBuffer {
+    if (this.disposed) throw new Error('BUFFER_STORE_DISPOSED');
+    const candidate = this.createRecord(input), prepared = Object.freeze({ documentId: input.documentId });
+    this.prepared.set(prepared, candidate); return prepared;
+  }
+  replaceFromDisk(prepared: PreparedBuffer, options: { expected: BufferVersion; discard?: BufferVersion }): ApplyResult {
+    return this.commitLifecycle([{ ...options, replacement: prepared }]);
+  }
+  close(id: string, options: { expected?: BufferVersion; discard?: BufferVersion } = {}): ApplyResult {
+    if (!this.has(id)) return { accepted: false, reason: 'UNKNOWN_BUFFER' };
+    if (options.expected && options.expected.documentId !== id) return { accepted: false, reason: 'CONTENT_CHANGED' };
+    if (this.isComposing(id)) return { accepted: false, reason: 'COMPOSING' };
+    return this.commitLifecycle([{ expected: options.expected ?? this.captureVersion(id), discard: options.discard }]);
+  }
+  /** Validate every operation, run a synchronous application handoff, then publish one atomic batch. */
+  commitLifecycle(operations: readonly LifecycleOperation[], commit: () => true = () => true, all = false): ApplyResult {
+    if (this.blockAll || this.blocked.size || this.disposed) return { accepted: false, reason: 'LIFECYCLE_BUSY' };
+    const ids = new Set<string>();
+    const plan: { replacement?: PreparedBuffer; old: BufferRecord; next?: BufferRecord }[] = [];
+    for (const op of operations) {
+      const id = op.expected.documentId, old = this.records.get(id);
+      if (ids.has(id) || this.busy(id)) return { accepted: false, reason: 'LIFECYCLE_BUSY' };
+      ids.add(id);
+      if (!old || !this.matches(op.expected)) return { accepted: false, reason: 'CONTENT_CHANGED' };
+      if (old.pendingSaves.size) return { accepted: false, reason: 'SAVE_PENDING' };
+      if (old.dirty && (!op.discard || op.discard.documentId !== id || !this.matches(op.discard))) return { accepted: false, reason: 'DISCARD_REQUIRED' };
+      const next = op.replacement ? this.prepared.get(op.replacement) : undefined;
+      if (op.replacement && (!next || next.documentId !== id)) return { accepted: false, reason: 'INVALID_REPLACEMENT' };
+      plan.push({ replacement: op.replacement, old, next });
+    }
+    if (all && (ids.size !== this.records.size || this.blockAll || this.disposed)) return { accepted: false, reason: 'CONTENT_CHANGED' };
+    this.blocked = ids; this.blockAll = all;
+    try {
+      if (commit() !== true) throw new Error('INVALID_LIFECYCLE_COMMIT');
+      // Use only the captured plan. Synchronous domain subscribers may unmount
+      // old hosts or attempt nested cleanup, but cannot change these records.
+      for (const { replacement, old, next } of plan) {
+        if (next) { next.revision = old.revision + 1; next.retained = old.retained; next.identity = old.identity; this.records.set(old.documentId, next); this.prepared.delete(replacement!); }
+        else this.records.delete(old.documentId);
+      }
+      // Replacement observers configure the adopted state. Application exit
+      // keeps all mutation blocked through close observers as well.
+      if (!all) { this.blocked = new Set(); this.blockAll = false; }
+      for (const { old, next } of plan) this.emit(next ? 'replace' : 'close', old.documentId);
+      return { accepted: true };
+    } finally { this.blocked = new Set(); this.blockAll = false; }
+  }
+  clear(options: { discard?: readonly BufferVersion[] } = {}): ApplyResult {
+    if (this.composing) return { accepted: false, reason: 'COMPOSING' };
+    return this.commitLifecycle(this.list().map(id => ({ expected: this.captureVersion(id), discard: options.discard?.find(v => v.documentId === id) })), () => true, true);
+  }
+  dispose(options: { discard?: readonly BufferVersion[] } = {}): ApplyResult {
+    if (this.composing) return { accepted: false, reason: 'COMPOSING' };
+    const result = this.commitLifecycle(this.list().map(id => ({ expected: this.captureVersion(id), discard: options.discard?.find(v => v.documentId === id) })), () => { this.disposed = true; return true; }, true);
+    if (result.accepted) this.listeners.clear(); return result;
+  }
+  setWritable(id: string, writable: boolean): ApplyResult {
+    const r = this.record(id); if (r.composition || this.busy(id)) return { accepted: false, reason: 'LIFECYCLE_BUSY' };
+    if (r.writable !== writable) { r.writable = writable; this.emit('writable', id); } return { accepted: true };
+  }
+  /** Retain the ID, including a replacement record; callers release on view unmount. */
+  retain(id: string): () => void {
+    const retained = this.record(id); retained.retained++; let released = false;
+    return () => { if (!released) { released = true; const r = this.records.get(id); if (r?.identity === retained.identity) r.retained--; } };
+  }
+  evictClean(count: number, excludeIds: readonly string[] = []): string[] {
+    const evicted: string[] = [];
+    if (!Number.isFinite(count) || count <= 0) return evicted;
+    const candidates = [...this.records.values()].filter(r => !r.retained && !excludeIds.includes(r.documentId)).sort((a, b) => a.used - b.used);
+    for (const r of candidates) { if (evicted.length >= Math.max(0, Math.floor(count))) break; if (this.releaseClean(r.documentId)) evicted.push(r.documentId); } return evicted;
+  }
+  releaseClean(id: string): boolean { return this.close(id).accepted; }
 }
