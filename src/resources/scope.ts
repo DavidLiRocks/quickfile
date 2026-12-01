@@ -78,8 +78,11 @@ export class NativeResourceScope implements ResourceScope {
     if (mime === 'image/svg+xml') {
       const { default: DOMPurify } = await import('dompurify');
       const source = new TextDecoder('utf-8', { fatal: true }).decode(await blob.arrayBuffer());
-      const safe = DOMPurify.sanitize(source, { USE_PROFILES: { svg: true, svgFilters: true },
-        FORBID_TAGS: ['script', 'style', 'foreignObject', 'image', 'a', 'animate', 'animateMotion', 'animateTransform', 'set'] });
+      let safe: string;
+      try {
+        safe = DOMPurify.sanitize(source, { USE_PROFILES: { svg: true, svgFilters: true },
+          FORBID_TAGS: ['script', 'style', 'foreignObject', 'image', 'a', 'animate', 'animateMotion', 'animateTransform', 'set'] });
+      } finally { DOMPurify.removed.length = 0; }
       const document = new DOMParser().parseFromString(safe, 'image/svg+xml');
       if (document.querySelector('parsererror') || document.documentElement.localName !== 'svg') {
         throw new ReaderFailure(readerError('RESOURCE_TYPE', 'resource-svg', { scope: 'resource' }));
