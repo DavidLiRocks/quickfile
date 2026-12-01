@@ -59,3 +59,15 @@ README/LICENSE、“打开方式”手选、用户设默认后的双击和物理
 final-checks.json 记录最后一次按 test → default 的顺序执行、完整命令、退出码和耗时；default/native-test 两种测试及 clippy 均为实际运行，不是符号扫描结论。默认运行探针 `.app` 的真实 executable SHA-256 与临时安装路径在 product-runtime.json；native-test 安装路径与结果在 native-test-runtime.json。日志、生成 ACL 检查和源码指纹可供独立 review 复验。
 
 独立 review 由 root 指派，本线程不自行宣布 review 闭环。未验项：物理 IME、真实物理键盘/菜单、Finder 手选/默认关联/Dock、最终产品 UI/Controller/离开保护整链、最终安装候选性能和离线完整预算。非 macOS 保存仍安全返回不支持元数据保留，不据本机结果宣称跨平台保存通过。
+
+## PRODUCT-002 必要修复补充：取消关闭 ACK 丢失
+
+独立 `review-m02-2d.md` 发现取消已生效、IPC 回包丢失后，旧实现因 pending 已清空而把同 requestId 的 false 重试拒绝为 TOKEN_EXPIRED，导致 Controller 无法确认取消并解冻。本次仅修改 main.rs 的 CloseGate/两个调用点、其直接逻辑测试与本报告/契约；未改 TS、DTO、handler 列表、权限或其他原生服务。PRODUCT-003 的 TS deadline/取消重试由 M2D 负责。
+
+CloseGate 现在在同一 Mutex 内维护 pending 与最多 64 项已明确取消的 ID。首次匹配的 false 原子清 pending 并记录取消；缓存命中的 false 幂等成功，不清除任何新 pending、不设置 allowed。缓存命中的 true 永远 TOKEN_EXPIRED，不能偷渡退出。伪 ID、未记录和已淘汰 ID 的 false/true 仍拒绝；没有将任意 TOKEN_EXPIRED 当成取消。成功 true 仍只授权当前匹配 pending，设置 allowed 后由原命令调用 app.exit；所有外部 DTO 与事件 payload 不变。
+
+`tests/native-02/close_gate.rs` 直接调用生产 handler/OS-close 使用的同一 CloseGate 方法，覆盖取消 ACK 丢失重试、取消后迟到 true、新 pending 与旧 false 重试隔离、伪 ID、有界淘汰及并发取消重试。它是实际门控逻辑测试，不把可控测试中的“丢弃返回值”写成真实 IPC 丢包实测，也不继承前一轮 `.app` 指纹为本修复的运行证据。
+
+本补充已实际执行：定向 CloseGate **6/6 passed**；default 与 native-test 完整 Rust tests 均 **70/70 passed**；fmt passed；default 与 native-02,native-test 的 all-targets clippy（`-D warnings`）均 passed。命令、退出码、完整输出和新源码指纹在 [close-gate-fix/checks.json](../../../tests/native-02/product-evidence/close-gate-fix/checks.json)，纳入源码/配置在检查期间 changed=[]。本次未启动新测试 `.app`，未将此前 21 项运行结果写成本修复的 IPC 丢包实测。
+
+PRODUCT-002 状态保持待 root/generalreview 独立复验，作者不自行标记 closed；PRODUCT-003 的 TS 有界等待/取消重试不在本次修改内，最终产品全屏与物理交互仍 unverified。未 commit/push/rebase。

@@ -50,7 +50,7 @@ type FullscreenState = {operationId:string;requested:boolean;actual:boolean;conf
 
 每文件保存串行；捕获原始 UTF-8/BOM/EOL 字节，分块顺序连续且每段≤1 MiB。rename 是提交点，committed 才确认 BufferStore 保存基线。回传不确定先 query；pending/unknown 不释放保存预约、不清 dirty、不自动重写。冲突覆盖授权单次绑定本次磁盘版本；再次外改必须新授权。提交后 warning 仍为 committed。
 
-CloseGate 的 `finish_close({requestId,exit:false})` 取消本次关闭并清 pending，不退出；ID 不匹配返回 `TOKEN_EXPIRED`。`exit:true` 只由 Controller 在 LeaveCoordinator 确认全部目标、停止新编辑、保存结果已确定并完成 session flush 后调用；原生置 allowed 后退出。原生没有替前端判断 dirty，不能在 unknown 保存时调用 finish_close(true)。重复窗口关闭/菜单 Quit 不能绕过 pending gate。
+CloseGate 的 `finish_close({requestId,exit:false})` 取消本次关闭并清 pending，不退出；进程内缓存最近 64 个已明确取消的 ID，同一 ID 的 false 重试确定成功，且不会清除后来产生的新 pending。已取消 ID 的迟到 `exit:true` 始终拒绝；伪造、未记录或已淘汰 ID 仍返回 `TOKEN_EXPIRED`，不可将任意过期当作取消成功。`exit:true` 只由 Controller 在 LeaveCoordinator 确认全部目标、停止新编辑、保存结果已确定并完成 session flush 后调用；原生置 allowed 后退出。原生没有替前端判断 dirty，不能在 unknown 保存时调用 finish_close(true)。重复窗口关闭/菜单 Quit 不能绕过 pending gate。
 
 Open queue 只可按 list 顺序 ACK；accepted:true 由消费者接管每个 success 的登记所有权，accepted:false 原生释放该批仍归该 owner 的登记。重复事件须按 documentId 去重并处理基线 transfer；过期 owner 的 release 不删除新登记。队列上限、部分失败与无效 URL 要显式展示/处理。
 

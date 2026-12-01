@@ -1,0 +1,100 @@
+{
+  "checks": [
+    {
+      "name": "targeted-test",
+      "args": [
+        "/Users/newmac/.cargo/bin/cargo",
+        "test",
+        "--manifest-path",
+        "src-tauri/Cargo.toml",
+        "--locked",
+        "close_gate_tests"
+      ],
+      "exitCode": 0,
+      "elapsedSeconds": 9.512
+    },
+    {
+      "name": "default-test",
+      "args": [
+        "/Users/newmac/.cargo/bin/cargo",
+        "test",
+        "--manifest-path",
+        "src-tauri/Cargo.toml",
+        "--locked"
+      ],
+      "exitCode": 0,
+      "elapsedSeconds": 0.428
+    },
+    {
+      "name": "native-test-test",
+      "args": [
+        "/Users/newmac/.cargo/bin/cargo",
+        "test",
+        "--manifest-path",
+        "src-tauri/Cargo.toml",
+        "--locked",
+        "--features",
+        "native-test"
+      ],
+      "exitCode": 0,
+      "elapsedSeconds": 18.014
+    },
+    {
+      "name": "native-test-clippy",
+      "args": [
+        "/Users/newmac/.cargo/bin/cargo",
+        "clippy",
+        "--manifest-path",
+        "src-tauri/Cargo.toml",
+        "--locked",
+        "--all-targets",
+        "--features",
+        "native-02,native-test",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exitCode": 0,
+      "elapsedSeconds": 13.994
+    },
+    {
+      "name": "default-clippy",
+      "args": [
+        "/Users/newmac/.cargo/bin/cargo",
+        "clippy",
+        "--manifest-path",
+        "src-tauri/Cargo.toml",
+        "--locked",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exitCode": 0,
+      "elapsedSeconds": 7.868
+    },
+    {
+      "name": "fmt",
+      "args": [
+        "/Users/newmac/.cargo/bin/cargo",
+        "fmt",
+        "--manifest-path",
+        "src-tauri/Cargo.toml",
+        "--",
+        "--check"
+      ],
+      "exitCode": 0,
+      "elapsedSeconds": 0.078
+    }
+  ],
+  "fingerprints": {
+    "src-tauri/src/main.rs": "6d501096f663b02d9bb6af3a05011566da837fe1d65084c613cc65dcec797fa4",
+    "tests/native-02/close_gate.rs": "23f43bad861d43c6313ab21f25cf95957b08f18fbd7e3b3c004b3b183b197fa7",
+    "src-tauri/build.rs": "9c16e761d791aee6533cfd6aab9083105030a653c28d0dfbfdcaffcc59e6fce6",
+    "src-tauri/Cargo.toml": "c7c65107b3787a30f2d4e2843ddf983487aee226b2c89a0b4fa4b776fe743a8c",
+    "src-tauri/Cargo.lock": "a6f04edb427541d639f6af26c547423cc94f0d2189c7823d33c330b0a7c10a42",
+    "src-tauri/capabilities/main.json": "1a27375af8515599c0a25f34621b34777dfee80d0c7abd80e84563156834d81d",
+    "src-tauri/tauri.conf.json": "4e6f89165a420d340c1e5850463e5fc43906db7bb17a5ee7b767b475a2f837af"
+  },
+  "changedDuringChecks": []
+}

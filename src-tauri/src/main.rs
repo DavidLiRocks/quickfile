@@ -10,6 +10,7 @@ use broker::{Broker, ReadLeaseDto};
 use error::ReaderError;
 use serde::Serialize;
 use session::{RestoreResult, SessionSnapshot, SessionStore};
+use std::collections::VecDeque;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Mutex,
@@ -230,8 +231,52 @@ async fn save_session(
 #[derive(Default)]
 struct CloseGate {
     allowed: AtomicBool,
-    pending: Mutex<Option<String>>,
+    requests: Mutex<CloseRequests>,
 }
+
+const CANCELLED_CLOSE_LIMIT: usize = 64;
+
+#[derive(Default)]
+struct CloseRequests {
+    pending: Option<String>,
+    cancelled: VecDeque<String>,
+}
+
+impl CloseGate {
+    fn request(&self) -> Result<String, &'static str> {
+        let mut requests = self.requests.lock().map_err(|_| "INTERNAL")?;
+        Ok(requests
+            .pending
+            .get_or_insert_with(|| uuid::Uuid::new_v4().to_string())
+            .clone())
+    }
+
+    fn finish(&self, request_id: &str, exit: bool) -> Result<(), &'static str> {
+        let mut requests = self.requests.lock().map_err(|_| "INTERNAL")?;
+        // Only an explicitly recorded cancellation is replayable. It never
+        // authorizes exit or consumes a newer pending close request.
+        if requests.cancelled.iter().any(|id| id == request_id) {
+            return if exit { Err("TOKEN_EXPIRED") } else { Ok(()) };
+        }
+        if requests.pending.as_deref() != Some(request_id) {
+            return Err("TOKEN_EXPIRED");
+        }
+        requests.pending = None;
+        if exit {
+            self.allowed.store(true, Ordering::SeqCst);
+        } else {
+            requests.cancelled.push_back(request_id.into());
+            if requests.cancelled.len() > CANCELLED_CLOSE_LIMIT {
+                requests.cancelled.pop_front();
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/native-02/close_gate.rs"]
+mod close_gate_tests;
 
 fn is_preflight(app: &tauri::AppHandle) -> bool {
     // A compatibility feature must never disable the product's dirty-close gate.
@@ -248,9 +293,8 @@ fn is_preflight(app: &tauri::AppHandle) -> bool {
 }
 fn request_close(app: &tauri::AppHandle) {
     let state = app.state::<CloseGate>();
-    if let Ok(mut pending) = state.pending.lock() {
-        let id = pending.get_or_insert_with(|| uuid::Uuid::new_v4().to_string());
-        let _ = app.emit_to("main", "fast-file:close-requested", id.clone());
+    if let Ok(id) = state.request() {
+        let _ = app.emit_to("main", "fast-file:close-requested", id);
     };
 }
 
@@ -310,17 +354,10 @@ fn install_native_close_gate(app: &tauri::AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn finish_close(app: tauri::AppHandle, request_id: String, exit: bool) -> Result<(), ReaderError> {
     let state = app.state::<CloseGate>();
-    let mut pending = state
-        .pending
-        .lock()
-        .map_err(|_| failure("INTERNAL".into(), "finish-close"))?;
-    if pending.as_deref() != Some(&request_id) {
-        return Err(failure("TOKEN_EXPIRED".into(), "finish-close"));
-    }
-    *pending = None;
+    state
+        .finish(&request_id, exit)
+        .map_err(|code| failure(code.into(), "finish-close"))?;
     if exit {
-        state.allowed.store(true, Ordering::SeqCst);
-        drop(pending);
         app.exit(0);
     }
     Ok(())
