@@ -1,0 +1,668 @@
+//! Per-document, bounded save transactions; rename is the irreversible commit point.
+use super::{text_read::*, *};
+use crate::error::ReaderError;
+use serde::{Deserialize, Serialize};
+use std::{
+    io::Write,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+const IDLE: Duration = Duration::from_secs(60);
+const RESULT_TTL: Duration = Duration::from_secs(15 * 60);
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SaveBeginRequest {
+    pub document_id: String,
+    pub registration_id: String,
+    pub save_operation_id: String,
+    pub buffer_revision: u64,
+    pub base_version: String,
+    pub byte_length: u64,
+    pub sha256: String,
+    pub overwrite_conflict_token: Option<String>,
+}
+#[derive(Clone, Debug, Serialize)]
+#[serde(
+    tag = "status",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum SaveResult {
+    Pending {
+        document_id: String,
+        save_operation_id: String,
+        save_token: String,
+        received_bytes: u64,
+    },
+    Committed {
+        document_id: String,
+        save_operation_id: String,
+        buffer_revision: u64,
+        base_version: String,
+        sha256: String,
+        durability_warning: Option<String>,
+    },
+    Conflict {
+        document_id: String,
+        save_operation_id: String,
+        conflict_token: String,
+        disk: DiskVersion,
+    },
+    Failed {
+        document_id: String,
+        save_operation_id: String,
+        error: ReaderError,
+    },
+    Aborted {
+        document_id: String,
+        save_operation_id: String,
+    },
+    Unknown {
+        document_id: String,
+        save_operation_id: String,
+    },
+}
+impl SaveResult {
+    fn pending(&self) -> bool {
+        matches!(self, Self::Pending { .. })
+    }
+}
+#[derive(Default)]
+pub(super) struct SaveService {
+    state: Mutex<SaveState>,
+}
+#[derive(Default)]
+struct SaveState {
+    jobs: HashMap<String, Arc<Mutex<Transaction>>>,
+    operations: HashMap<(String, String, String), String>,
+    conflicts: HashMap<String, ConflictGrant>,
+    document_jobs: HashMap<String, String>,
+}
+struct ConflictGrant {
+    document_id: String,
+    owner: String,
+    base: String,
+    disk: DiskVersion,
+    created: Instant,
+}
+struct Transaction {
+    request: SaveBeginRequest,
+    baseline: Baseline,
+    expected: DiskVersion,
+    temp: Option<Staging>,
+    result: SaveResult,
+    touched: Instant,
+    #[cfg(test)]
+    fault: Option<&'static str>,
+}
+struct Staging {
+    parent: Dir,
+    name: String,
+    file: File,
+    remove: bool,
+}
+impl Staging {
+    fn verify_name(&self) -> Result<(), String> {
+        let mut options = OpenOptions::new();
+        options.read(true).follow(FollowSymlinks::No);
+        #[cfg(unix)]
+        {
+            use cap_std::fs::OpenOptionsExt;
+            options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
+        }
+        let named = self
+            .parent
+            .open_with(&self.name, &options)
+            .map_err(|_| "SAVE_STAGING_REPLACED")?
+            .into_std();
+        let named = named.metadata().map_err(|_| "SAVE_STAGING_REPLACED")?;
+        let held = self.file.metadata().map_err(|_| "SAVE_STAGING_REPLACED")?;
+        if !named.is_file() || identity(&named) != identity(&held) {
+            return Err("SAVE_STAGING_REPLACED".into());
+        }
+        Ok(())
+    }
+    fn verify_bytes(&mut self, length: u64, expected_sha256: &str) -> Result<(), String> {
+        self.verify_name()?;
+        self.file
+            .seek(SeekFrom::Start(0))
+            .map_err(|_| "SAVE_WRITE_FAILED")?;
+        let mut bytes = Vec::with_capacity(length as usize);
+        Read::by_ref(&mut self.file)
+            .take(MAX_TEXT + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| "SAVE_WRITE_FAILED")?;
+        if bytes.len() as u64 != length || sha256(&bytes) != expected_sha256 {
+            return Err("SAVE_DIGEST_MISMATCH".into());
+        }
+        self.verify_name()
+    }
+}
+impl Drop for Staging {
+    fn drop(&mut self) {
+        if self.remove && self.verify_name().is_ok() {
+            // A substituted directory entry belongs to someone else. Never unlink it.
+            let _ = self.parent.remove_file(&self.name);
+        }
+    }
+}
+fn failed(request: &SaveBeginRequest, code: &str) -> SaveResult {
+    SaveResult::Failed {
+        document_id: request.document_id.clone(),
+        save_operation_id: request.save_operation_id.clone(),
+        error: ReaderError::new(code, "document", &request.save_operation_id),
+    }
+}
+impl Transaction {
+    fn finish(&mut self, result: SaveResult) -> SaveResult {
+        self.temp.take();
+        self.touched = Instant::now();
+        self.result = result.clone();
+        result
+    }
+    fn expire(&mut self) {
+        if self.result.pending() && self.touched.elapsed() >= IDLE {
+            self.finish(failed(&self.request, "SAVE_EXPIRED"));
+        }
+    }
+}
+impl SaveState {
+    fn reap(&mut self) {
+        self.conflicts
+            .retain(|_, grant| grant.created.elapsed() < IDLE);
+        let mut terminal = Vec::new();
+        for (token, job) in &self.jobs {
+            if let Ok(mut tx) = job.try_lock() {
+                tx.expire();
+                if !tx.result.pending() {
+                    terminal.push((token.clone(), tx.touched));
+                }
+            }
+        }
+        terminal.sort_by_key(|(_, at)| *at);
+        let overflow = terminal.len().saturating_sub(64);
+        for (index, (token, at)) in terminal.into_iter().enumerate() {
+            if index < overflow || at.elapsed() >= RESULT_TTL {
+                self.jobs.remove(&token);
+                self.operations.retain(|_, saved| saved != &token);
+                self.document_jobs.retain(|_, saved| saved != &token);
+            }
+        }
+    }
+}
+impl Broker {
+    fn save_job(&self, token: &str) -> Result<Arc<Mutex<Transaction>>, String> {
+        let mut state = self.saves.state.lock().map_err(|_| "INTERNAL")?;
+        state.reap();
+        state.jobs.get(token).cloned().ok_or("TOKEN_EXPIRED".into())
+    }
+    pub fn begin_document_save(&self, request: SaveBeginRequest) -> Result<SaveResult, String> {
+        let doc = self.authorize(&request.document_id, &request.registration_id)?;
+        if doc.kind == "pdf" {
+            return Err("FORMAT_READ_ONLY".into());
+        }
+        if request.save_operation_id.is_empty()
+            || request.save_operation_id.len() > 128
+            || request.byte_length > MAX_TEXT
+            || request.sha256.len() != 64
+            || !request
+                .sha256
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        {
+            return Err("SAVE_INVALID".into());
+        }
+        let key = (
+            request.document_id.clone(),
+            request.registration_id.clone(),
+            request.save_operation_id.clone(),
+        );
+        // Fast idempotent retry before touching the filesystem.
+        let existing = {
+            let mut state = self.saves.state.lock().map_err(|_| "INTERNAL")?;
+            state.reap();
+            state
+                .operations
+                .get(&key)
+                .and_then(|token| state.jobs.get(token))
+                .cloned()
+        };
+        if let Some(job) = existing {
+            let tx = job.lock().map_err(|_| "INTERNAL")?;
+            if tx.request != request {
+                return Err("OPERATION_REUSED".into());
+            }
+            return Ok(tx.result.clone());
+        }
+        let prepared = (|| -> Result<Staging, String> {
+            let file = doc.open()?;
+            if !doc.writable(&file) {
+                return Err("FILE_FORBIDDEN".into());
+            }
+            let name = format!(".fast-file-save-{}.tmp", Uuid::new_v4());
+            let mut options = OpenOptions::new();
+            options
+                .write(true)
+                .read(true)
+                .create_new(true)
+                .follow(FollowSymlinks::No);
+            #[cfg(unix)]
+            {
+                use cap_std::fs::OpenOptionsExt;
+                options.mode(0o600);
+            }
+            let parent = doc.parent.try_clone().map_err(|_| "SAVE_CREATE_FAILED")?;
+            let file = parent
+                .open_with(&name, &options)
+                .map_err(|_| "SAVE_CREATE_FAILED")?
+                .into_std();
+            Ok(Staging {
+                parent,
+                name,
+                file,
+                remove: true,
+            })
+        })();
+        let job = {
+            let mut state = self.saves.state.lock().map_err(|_| "INTERNAL")?;
+            state.reap();
+            if let Some(token) = state.operations.get(&key) {
+                let job = state.jobs.get(token).ok_or("INTERNAL")?.clone();
+                drop(state);
+                let tx = job.lock().map_err(|_| "INTERNAL")?;
+                if tx.request != request {
+                    return Err("OPERATION_REUSED".into());
+                }
+                return Ok(tx.result.clone());
+            }
+            if state.jobs.len() >= 192 {
+                return Err("SAVE_LIMIT".into());
+            }
+            if let Some(token) = state.document_jobs.get(&request.document_id) {
+                let previous = state.jobs.get(token).ok_or("INTERNAL")?;
+                match previous.try_lock() {
+                    Ok(tx) if tx.result.pending() => return Err("SAVE_BUSY".into()),
+                    Err(_) => return Err("SAVE_BUSY".into()),
+                    _ => {}
+                }
+            }
+            let baseline = self
+                .inner
+                .lock()
+                .map_err(|_| "INTERNAL")?
+                .text
+                .bases
+                .get(&request.base_version)
+                .filter(|base| {
+                    base.document_id == request.document_id && base.owner == request.registration_id
+                })
+                .cloned()
+                .ok_or("BASE_EXPIRED")?;
+            let expected = if let Some(token) = &request.overwrite_conflict_token {
+                let grant = state.conflicts.remove(token).ok_or("CONFLICT_EXPIRED")?;
+                if grant.document_id != request.document_id
+                    || grant.owner != request.registration_id
+                    || grant.base != request.base_version
+                    || grant.created.elapsed() >= IDLE
+                {
+                    return Err("CONFLICT_EXPIRED".into());
+                }
+                grant.disk
+            } else {
+                baseline.version.clone()
+            };
+            let token = Uuid::new_v4().to_string();
+            let result = SaveResult::Pending {
+                document_id: request.document_id.clone(),
+                save_operation_id: request.save_operation_id.clone(),
+                save_token: token.clone(),
+                received_bytes: 0,
+            };
+            let (temp, result) = match prepared {
+                Ok(temp) => (Some(temp), result),
+                Err(code) => (None, failed(&request, &code)),
+            };
+            let job = Arc::new(Mutex::new(Transaction {
+                request,
+                baseline,
+                expected,
+                temp,
+                result,
+                touched: Instant::now(),
+                #[cfg(test)]
+                fault: None,
+            }));
+            state.document_jobs.insert(key.0.clone(), token.clone());
+            state.operations.insert(key, token.clone());
+            state.jobs.insert(token, job.clone());
+            job
+        };
+        let tx = job.lock().map_err(|_| "INTERNAL")?;
+        Ok(tx.result.clone())
+    }
+    pub fn write_document_save_chunk(
+        &self,
+        token: &str,
+        offset: u64,
+        bytes: &[u8],
+    ) -> Result<SaveResult, String> {
+        let job = self.save_job(token)?;
+        let mut tx = job.lock().map_err(|_| "INTERNAL")?;
+        self.authorize(&tx.request.document_id, &tx.request.registration_id)?;
+        tx.expire();
+        let SaveResult::Pending { received_bytes, .. } = tx.result else {
+            return Ok(tx.result.clone());
+        };
+        if tx.temp.is_none() {
+            return Err("SAVE_INITIALIZING".into());
+        }
+        if bytes.is_empty()
+            || bytes.len() as u64 > MAX_RANGE
+            || offset != received_bytes
+            || offset
+                .checked_add(bytes.len() as u64)
+                .is_none_or(|end| end > tx.request.byte_length)
+        {
+            return Err("SAVE_CHUNK_INVALID".into());
+        }
+        #[cfg(test)]
+        if tx.fault == Some("chunk") {
+            let result = failed(&tx.request, "SAVE_WRITE_FAILED");
+            return Ok(tx.finish(result));
+        }
+        if tx
+            .temp
+            .as_mut()
+            .ok_or("INTERNAL")?
+            .file
+            .write_all(bytes)
+            .is_err()
+        {
+            let result = failed(&tx.request, "SAVE_WRITE_FAILED");
+            return Ok(tx.finish(result));
+        }
+        if let SaveResult::Pending { received_bytes, .. } = &mut tx.result {
+            *received_bytes += bytes.len() as u64;
+        }
+        tx.touched = Instant::now();
+        Ok(tx.result.clone())
+    }
+    pub fn abort_document_save(&self, token: &str) -> Result<SaveResult, String> {
+        let job = self.save_job(token)?;
+        let mut tx = job.lock().map_err(|_| "INTERNAL")?;
+        self.authorize(&tx.request.document_id, &tx.request.registration_id)?;
+        tx.expire();
+        if tx.result.pending() {
+            let result = SaveResult::Aborted {
+                document_id: tx.request.document_id.clone(),
+                save_operation_id: tx.request.save_operation_id.clone(),
+            };
+            return Ok(tx.finish(result));
+        }
+        Ok(tx.result.clone())
+    }
+    pub fn get_document_save_result(
+        &self,
+        id: &str,
+        owner: &str,
+        operation: &str,
+    ) -> Result<SaveResult, String> {
+        self.authorize(id, owner)?;
+        let job = {
+            let mut state = self.saves.state.lock().map_err(|_| "INTERNAL")?;
+            state.reap();
+            state
+                .operations
+                .get(&(id.into(), owner.into(), operation.into()))
+                .and_then(|token| state.jobs.get(token))
+                .cloned()
+        };
+        let Some(job) = job else {
+            return Ok(SaveResult::Unknown {
+                document_id: id.into(),
+                save_operation_id: operation.into(),
+            });
+        };
+        let mut tx = job.lock().map_err(|_| "INTERNAL")?;
+        tx.expire();
+        Ok(tx.result.clone())
+    }
+    pub fn commit_document_save(&self, token: &str) -> Result<SaveResult, String> {
+        let job = self.save_job(token)?;
+        let mut tx = job.lock().map_err(|_| "INTERNAL")?;
+        self.authorize(&tx.request.document_id, &tx.request.registration_id)?;
+        tx.expire();
+        if !tx.result.pending() {
+            return Ok(tx.result.clone());
+        }
+        let gate = self.document_gate(&tx.request.document_id)?;
+        let _guard = gate.lock().map_err(|_| "INTERNAL")?;
+        let outcome = self.commit_transaction(&mut tx);
+        let result = match outcome {
+            Ok(result) => result,
+            Err(code) => failed(&tx.request, &code),
+        };
+        // Release the transaction lock before recording conflict grants (state.reap uses try_lock).
+        let result = tx.finish(result);
+        let grant = if let SaveResult::Conflict {
+            conflict_token,
+            disk,
+            ..
+        } = &result
+        {
+            Some((
+                conflict_token.clone(),
+                ConflictGrant {
+                    document_id: tx.request.document_id.clone(),
+                    owner: tx.request.registration_id.clone(),
+                    base: tx.request.base_version.clone(),
+                    disk: disk.clone(),
+                    created: Instant::now(),
+                },
+            ))
+        } else {
+            None
+        };
+        drop(tx);
+        if let Some((token, grant)) = grant {
+            self.saves
+                .state
+                .lock()
+                .map_err(|_| "INTERNAL")?
+                .conflicts
+                .insert(token, grant);
+        }
+        Ok(result)
+    }
+    fn commit_transaction(&self, tx: &mut Transaction) -> Result<SaveResult, String> {
+        let doc = self.authorize(&tx.request.document_id, &tx.request.registration_id)?;
+        let received = match tx.result {
+            SaveResult::Pending { received_bytes, .. } => received_bytes,
+            _ => return Err("INTERNAL".into()),
+        };
+        if received != tx.request.byte_length {
+            return Err("SAVE_INCOMPLETE".into());
+        }
+        let temp = tx.temp.as_mut().ok_or("INTERNAL")?;
+        temp.verify_name()?;
+        temp.file
+            .seek(SeekFrom::Start(0))
+            .map_err(|_| "SAVE_WRITE_FAILED")?;
+        let mut bytes = Vec::with_capacity(received as usize);
+        Read::by_ref(&mut temp.file)
+            .take(MAX_TEXT + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| "SAVE_WRITE_FAILED")?;
+        validate_text(&bytes)?;
+        if bytes.len() as u64 != received || sha256(&bytes) != tx.request.sha256 {
+            return Err("SAVE_DIGEST_MISMATCH".into());
+        }
+        let (source, _, disk) = doc.capture()?;
+        if disk.identity != tx.baseline.version.identity {
+            return Err("FILE_REPLACED".into());
+        }
+        if !doc.writable(&source) {
+            return Err("FILE_FORBIDDEN".into());
+        }
+        if disk != tx.expected {
+            return Ok(SaveResult::Conflict {
+                document_id: doc.id.clone(),
+                save_operation_id: tx.request.save_operation_id.clone(),
+                conflict_token: Uuid::new_v4().to_string(),
+                disk,
+            });
+        }
+        #[cfg(test)]
+        if tx.fault == Some("metadata") {
+            return Err("SAVE_METADATA_FAILED".into());
+        }
+        preserve_metadata(&source, &temp.file)?;
+        #[cfg(test)]
+        if tx.fault == Some("flush") {
+            return Err("SAVE_FLUSH_FAILED".into());
+        }
+        temp.file.sync_all().map_err(|_| "SAVE_FLUSH_FAILED")?;
+        // Rehash immediately before rename, after metadata work and flush.
+        let (_, _, final_disk) = doc.capture()?;
+        if final_disk.identity != disk.identity {
+            return Err("FILE_REPLACED".into());
+        }
+        if final_disk != disk {
+            return Ok(SaveResult::Conflict {
+                document_id: doc.id.clone(),
+                save_operation_id: tx.request.save_operation_id.clone(),
+                conflict_token: Uuid::new_v4().to_string(),
+                disk: final_disk,
+            });
+        }
+        if !doc.writable(&source) {
+            return Err("FILE_FORBIDDEN".into());
+        }
+        #[cfg(test)]
+        if tx.fault == Some("rename") {
+            return Err("SAVE_REPLACE_FAILED".into());
+        }
+        temp.verify_bytes(received, &tx.request.sha256)?;
+        // Only the short rename + in-memory authorization update holds the registry lock.
+        let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
+        if inner
+            .documents
+            .get(&doc.id)
+            .is_none_or(|d| d.registration_id != doc.owner)
+        {
+            return Err("REGISTRATION_EXPIRED".into());
+        }
+        temp.verify_name()?;
+        temp.parent
+            .rename(&temp.name, &temp.parent, &doc.name)
+            .map_err(|_| "SAVE_REPLACE_FAILED")?;
+        temp.remove = false;
+        let base_version = Uuid::new_v4().to_string();
+        // Metadata/read failures after rename must never turn this into failed/aborted.
+        let mut warning = None;
+        let committed_version = match temp.file.metadata() {
+            Ok(meta) => {
+                use std::time::UNIX_EPOCH;
+                #[cfg(unix)]
+                let change = {
+                    use std::os::unix::fs::MetadataExt;
+                    (meta.ctime(), meta.ctime_nsec())
+                };
+                #[cfg(not(unix))]
+                let change = (0, 0);
+                Some(DiskVersion {
+                    size: received,
+                    modified_ns: meta
+                        .modified()
+                        .unwrap_or(UNIX_EPOCH)
+                        .duration_since(UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_nanos()
+                        .to_string(),
+                    sha256: tx.request.sha256.clone(),
+                    identity: identity(&meta),
+                    change,
+                })
+            }
+            Err(_) => {
+                warning = Some("COMMITTED_BASELINE_UNAVAILABLE_RELOAD_REQUIRED".into());
+                None
+            }
+        };
+        inner.leases.retain(|_, lease| lease.document_id != doc.id);
+        inner
+            .text
+            .reads
+            .retain(|_, read| read.document_id != doc.id);
+        inner
+            .text
+            .bases
+            .retain(|_, base| base.document_id != doc.id);
+        if let Some(version) = committed_version {
+            inner.text.bases.insert(
+                base_version.clone(),
+                Baseline {
+                    document_id: doc.id.clone(),
+                    owner: doc.owner,
+                    version,
+                    retained: true,
+                },
+            );
+        }
+        drop(inner);
+        if temp
+            .parent
+            .try_clone()
+            .map(Dir::into_std_file)
+            .and_then(|dir| dir.sync_all())
+            .is_err()
+        {
+            warning = Some("COMMITTED_DIRECTORY_SYNC_FAILED".into());
+        }
+        #[cfg(test)]
+        if tx.fault == Some("after-rename") {
+            warning = Some("COMMITTED_TEST_ACK_LOSS".into());
+        }
+        Ok(SaveResult::Committed {
+            document_id: doc.id,
+            save_operation_id: tx.request.save_operation_id.clone(),
+            buffer_revision: tx.request.buffer_revision,
+            base_version,
+            sha256: tx.request.sha256.clone(),
+            durability_warning: warning,
+        })
+    }
+}
+#[cfg(target_os = "macos")]
+fn preserve_metadata(source: &File, target: &File) -> Result<(), String> {
+    use std::os::unix::{fs::MetadataExt, io::AsRawFd};
+    unsafe extern "C" {
+        fn fcopyfile(from: i32, to: i32, state: *mut std::ffi::c_void, flags: u32) -> i32;
+    }
+    // COPYFILE_SECURITY (ACL|STAT) | XATTR; never copy DATA or execute file contents.
+    if unsafe {
+        fcopyfile(
+            source.as_raw_fd(),
+            target.as_raw_fd(),
+            std::ptr::null_mut(),
+            7,
+        )
+    } != 0
+    {
+        return Err("SAVE_METADATA_FAILED".into());
+    }
+    let a = source.metadata().map_err(|_| "SAVE_METADATA_FAILED")?;
+    let b = target.metadata().map_err(|_| "SAVE_METADATA_FAILED")?;
+    if a.uid() != b.uid() || a.gid() != b.gid() || a.mode() != b.mode() {
+        return Err("SAVE_METADATA_FAILED".into());
+    }
+    Ok(())
+}
+#[cfg(not(target_os = "macos"))]
+fn preserve_metadata(_: &File, _: &File) -> Result<(), String> {
+    Err("SAVE_METADATA_UNSUPPORTED".into())
+}
+#[cfg(test)]
+#[path = "../../tests/native-02/save.rs"]
+mod tests;

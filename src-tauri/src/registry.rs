@@ -51,106 +51,14 @@ impl Default for Broker {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn missing_placeholder_release_never_removes_a_new_registration() {
-        let dir = std::env::temp_dir().join(format!("fast-file-missing-owner-{}", Uuid::new_v4()));
-        std::fs::create_dir(&dir).unwrap();
-        let file = dir.canonicalize().unwrap().join("missing.md");
-        let broker = Broker::default();
-        let id = broker.identity(&file);
-        broker.reserve_missing(&id, &file, "markdown").unwrap();
-        broker.release_owned(&id, None);
-        assert!(!broker.contains(&id));
-        broker.reserve_missing(&id, &file, "markdown").unwrap();
-        std::fs::write(&file, b"returned").unwrap();
-        let new = broker.register_document(&file).unwrap();
-        broker.release_owned(&id, None);
-        let read = broker.begin(&new.id, 1).unwrap();
-        broker.end(&read.read_token);
-        broker.release_owned(&id, Some(&new.registration_id));
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn late_release_cannot_remove_a_newer_registration() {
-        let dir = std::env::temp_dir().join(format!("fast-file-ownership-{}", Uuid::new_v4()));
-        std::fs::create_dir(&dir).unwrap();
-        let file = dir.join("same.md");
-        std::fs::write(&file, b"document").unwrap();
-        let broker = Broker::default();
-        let old = broker.register_document(&file).unwrap();
-        let new = broker.register_document(&file).unwrap();
-        assert_eq!(old.id, new.id);
-        assert_eq!(old.file_ref, new.file_ref);
-        assert_ne!(old.registration_id, new.registration_id);
-        broker.release_owned(&old.id, Some(&old.registration_id));
-        let read = broker.begin(&new.id, 1).unwrap();
-        broker.end(&read.read_token);
-        broker.release_owned(&new.id, Some(&new.registration_id));
-        assert!(broker.begin(&new.id, 2).is_err());
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn stable_identity_native_batch_symlink_and_drop_claim() {
-        let dir = std::env::temp_dir().join(format!("fast-file-registry-{}", Uuid::new_v4()));
-        std::fs::create_dir(&dir).unwrap();
-        std::fs::write(dir.join("one.MD"), b"one").unwrap();
-        std::fs::write(dir.join("two.html"), b"<h1>two</h1>").unwrap();
-        std::fs::write(dir.join("unsupported.bin"), b"binary").unwrap();
-        let broker = Broker::with_salt(vec![7; 32]);
-        let first = broker.register_document(&dir.join("one.MD")).unwrap();
-        let second_process = Broker::with_salt(vec![7; 32]);
-        let restored = second_process
-            .register_document(&dir.join("one.MD"))
-            .unwrap();
-        assert_eq!(first.id, restored.id);
-        assert_ne!(first.file_ref, restored.file_ref);
-        #[cfg(unix)]
-        {
-            std::os::unix::fs::symlink("one.MD", dir.join("alias.md")).unwrap();
-            assert_eq!(
-                first.id,
-                broker.register_document(&dir.join("alias.md")).unwrap().id
-            );
-        }
-        let paths =
-            ["one.MD", "unsupported.bin", "two.html", "absent.md"].map(|name| dir.join(name));
-        let batch = broker.register_batch(&paths);
-        assert_eq!(
-            batch
-                .successes
-                .iter()
-                .map(|item| item.input_index)
-                .collect::<Vec<_>>(),
-            [0, 2]
-        );
-        assert_eq!(
-            batch
-                .failures
-                .iter()
-                .map(|item| item.input_index)
-                .collect::<Vec<_>>(),
-            [1, 3]
-        );
-        let token = broker.queue_drop(batch).unwrap();
-        assert_eq!(broker.claim_drop(&token).unwrap().successes.len(), 2);
-        assert!(broker.claim_drop(&token).is_err());
-        let lease = broker.begin(&first.id, 1).unwrap();
-        broker.release(&first.id);
-        assert_eq!(
-            broker.read(&lease.read_token, 0, 1).unwrap_err(),
-            "TOKEN_EXPIRED"
-        );
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-}
-
 pub(super) fn kind(path: &Path) -> Result<&'static str, String> {
+    #[cfg(any(test, feature = "native-02"))]
+    if matches!(
+        path.file_name().and_then(|s| s.to_str()),
+        Some("README" | "LICENSE" | ".gitignore" | ".env")
+    ) {
+        return Ok("text");
+    }
     match path
         .extension()
         .and_then(|extension| extension.to_str())
@@ -161,6 +69,12 @@ pub(super) fn kind(path: &Path) -> Result<&'static str, String> {
         "pdf" => Ok("pdf"),
         "md" | "markdown" => Ok("markdown"),
         "html" | "htm" => Ok("html"),
+        #[cfg(any(test, feature = "native-02"))]
+        "txt" | "text" | "log" | "ini" | "conf" | "cfg" | "properties" | "csv" | "tsv" | "yaml"
+        | "yml" | "toml" => Ok("text"),
+        #[cfg(any(test, feature = "native-02"))]
+        "json" | "xml" | "js" | "mjs" | "cjs" | "jsx" | "ts" | "mts" | "cts" | "tsx" | "css"
+        | "py" | "pyi" | "go" => Ok("code"),
         _ => Err("FORMAT_INVALID".into()),
     }
 }
@@ -170,6 +84,8 @@ impl Broker {
         Self {
             inner: Mutex::new(Inner::default()),
             salt,
+            #[cfg(any(test, feature = "native-02"))]
+            saves: super::save::SaveService::default(),
         }
     }
 
@@ -334,6 +250,9 @@ impl Broker {
             inner.documents.remove(id);
             inner.missing.remove(id);
             inner.leases.retain(|_, lease| lease.document_id != id);
+            inner.scopes.retain(|_, scope| scope.document_id != id);
+            #[cfg(any(test, feature = "native-02"))]
+            inner.text.remove_document(id);
         }
     }
 
@@ -356,6 +275,9 @@ impl Broker {
             inner.documents.remove(id);
             inner.missing.remove(id);
             inner.leases.retain(|_, lease| lease.document_id != id);
+            inner.scopes.retain(|_, scope| scope.document_id != id);
+            #[cfg(any(test, feature = "native-02"))]
+            inner.text.remove_document(id);
         }
     }
 
@@ -381,5 +303,104 @@ impl Broker {
             return Err("TOKEN_EXPIRED".into());
         }
         Ok(batch)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_placeholder_release_never_removes_a_new_registration() {
+        let dir = std::env::temp_dir().join(format!("fast-file-missing-owner-{}", Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let file = dir.canonicalize().unwrap().join("missing.md");
+        let broker = Broker::default();
+        let id = broker.identity(&file);
+        broker.reserve_missing(&id, &file, "markdown").unwrap();
+        broker.release_owned(&id, None);
+        assert!(!broker.contains(&id));
+        broker.reserve_missing(&id, &file, "markdown").unwrap();
+        std::fs::write(&file, b"returned").unwrap();
+        let new = broker.register_document(&file).unwrap();
+        broker.release_owned(&id, None);
+        let read = broker.begin(&new.id, 1).unwrap();
+        broker.end(&read.read_token);
+        broker.release_owned(&id, Some(&new.registration_id));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn late_release_cannot_remove_a_newer_registration() {
+        let dir = std::env::temp_dir().join(format!("fast-file-ownership-{}", Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let file = dir.join("same.md");
+        std::fs::write(&file, b"document").unwrap();
+        let broker = Broker::default();
+        let old = broker.register_document(&file).unwrap();
+        let new = broker.register_document(&file).unwrap();
+        assert_eq!(old.id, new.id);
+        assert_eq!(old.file_ref, new.file_ref);
+        assert_ne!(old.registration_id, new.registration_id);
+        broker.release_owned(&old.id, Some(&old.registration_id));
+        let read = broker.begin(&new.id, 1).unwrap();
+        broker.end(&read.read_token);
+        broker.release_owned(&new.id, Some(&new.registration_id));
+        assert!(broker.begin(&new.id, 2).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn stable_identity_native_batch_symlink_and_drop_claim() {
+        let dir = std::env::temp_dir().join(format!("fast-file-registry-{}", Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("one.MD"), b"one").unwrap();
+        std::fs::write(dir.join("two.html"), b"<h1>two</h1>").unwrap();
+        std::fs::write(dir.join("unsupported.bin"), b"binary").unwrap();
+        let broker = Broker::with_salt(vec![7; 32]);
+        let first = broker.register_document(&dir.join("one.MD")).unwrap();
+        let second_process = Broker::with_salt(vec![7; 32]);
+        let restored = second_process
+            .register_document(&dir.join("one.MD"))
+            .unwrap();
+        assert_eq!(first.id, restored.id);
+        assert_ne!(first.file_ref, restored.file_ref);
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("one.MD", dir.join("alias.md")).unwrap();
+            assert_eq!(
+                first.id,
+                broker.register_document(&dir.join("alias.md")).unwrap().id
+            );
+        }
+        let paths =
+            ["one.MD", "unsupported.bin", "two.html", "absent.md"].map(|name| dir.join(name));
+        let batch = broker.register_batch(&paths);
+        assert_eq!(
+            batch
+                .successes
+                .iter()
+                .map(|item| item.input_index)
+                .collect::<Vec<_>>(),
+            [0, 2]
+        );
+        assert_eq!(
+            batch
+                .failures
+                .iter()
+                .map(|item| item.input_index)
+                .collect::<Vec<_>>(),
+            [1, 3]
+        );
+        let token = broker.queue_drop(batch).unwrap();
+        assert_eq!(broker.claim_drop(&token).unwrap().successes.len(), 2);
+        assert!(broker.claim_drop(&token).is_err());
+        let lease = broker.begin(&first.id, 1).unwrap();
+        broker.release(&first.id);
+        assert_eq!(
+            broker.read(&lease.read_token, 0, 1).unwrap_err(),
+            "TOKEN_EXPIRED"
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

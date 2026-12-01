@@ -44,6 +44,52 @@ pub(super) fn relative_path(url: &str) -> Result<PathBuf, String> {
     Ok(PathBuf::from(decoded.as_ref()))
 }
 
+/// Resolve beneath the fixed directory without opening the final component for data.
+/// cap-std's canonicalize uses a blocking read-open on macOS, including for FIFOs.
+/// The eventual content open separately uses NONBLOCK + no-follow and fstat.
+pub(super) fn passive_path(root: &Dir, relative: &Path) -> Result<PathBuf, String> {
+    use std::{collections::VecDeque, path::Component};
+    let mut pending: VecDeque<_> = relative
+        .components()
+        .map(|c| c.as_os_str().to_owned())
+        .collect();
+    let mut path = PathBuf::new();
+    let mut symlinks = 0;
+    while let Some(part) = pending.pop_front() {
+        match Path::new(&part).components().next().ok_or("RESOURCE_URL")? {
+            Component::CurDir => continue,
+            Component::ParentDir => {
+                if !path.pop() {
+                    return Err("RESOURCE_OUTSIDE_ROOT".into());
+                }
+                continue;
+            }
+            Component::Normal(_) => path.push(&part),
+            _ => return Err("RESOURCE_OUTSIDE_ROOT".into()),
+        }
+        let meta = root
+            .symlink_metadata(&path)
+            .map_err(|_| "RESOURCE_MISSING")?;
+        if meta.file_type().is_symlink() {
+            symlinks += 1;
+            if symlinks > 40 {
+                return Err("RESOURCE_OUTSIDE_ROOT".into());
+            }
+            let target = root.read_link(&path).map_err(|_| "RESOURCE_OUTSIDE_ROOT")?;
+            if target.is_absolute() {
+                return Err("RESOURCE_OUTSIDE_ROOT".into());
+            }
+            path.pop();
+            for component in target.components().rev() {
+                pending.push_front(component.as_os_str().to_owned());
+            }
+        } else if !pending.is_empty() && !meta.is_dir() {
+            return Err("RESOURCE_TYPE".into());
+        }
+    }
+    Ok(path)
+}
+
 fn mime(path: &Path, file: &mut File) -> Result<(&'static str, &'static str), String> {
     let mut prefix = [0; 512];
     let count = file.read(&mut prefix).map_err(|_| "RESOURCE_MISSING")?;
@@ -114,7 +160,7 @@ impl Broker {
     ) -> Result<ResourceDescriptor, String> {
         let relative = relative_path(url)?;
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
-        let lease = inner.leases.get_mut(read_token).ok_or("TOKEN_EXPIRED")?;
+        let lease = inner.scope_mut(read_token)?;
         let base = match base_resource_id {
             None | Some("document") => PathBuf::new(),
             Some(id) => {
@@ -129,18 +175,9 @@ impl Broker {
                 base.path.parent().unwrap_or(Path::new("")).to_owned()
             }
         };
-        // cap-std resolves every component beneath the lease's fixed directory handle,
-        // including symlinks and '..'. Opening is constrained again after canonicalization.
-        let path = lease
-            .root
-            .canonicalize(base.join(relative))
-            .map_err(|error| {
-                if error.kind() == std::io::ErrorKind::NotFound {
-                    "RESOURCE_MISSING"
-                } else {
-                    "RESOURCE_OUTSIDE_ROOT"
-                }
-            })?;
+        // Resolve names without data-opening a special file; the capability-constrained
+        // no-follow open below is authoritative even if a component changes.
+        let path = passive_path(&lease.root, &base.join(relative))?;
         if let Some(resource) = lease
             .resources
             .values()
@@ -148,9 +185,16 @@ impl Broker {
         {
             return Ok(resource.descriptor.clone());
         }
+        let mut options = OpenOptions::new();
+        options.read(true).follow(FollowSymlinks::No);
+        #[cfg(unix)]
+        {
+            use cap_std::fs::OpenOptionsExt;
+            options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
+        }
         let mut file = lease
             .root
-            .open(&path)
+            .open_with(&path, &options)
             .map_err(|_| "RESOURCE_MISSING")?
             .into_std();
         let metadata = file.metadata().map_err(|_| "RESOURCE_MISSING")?;
@@ -195,10 +239,11 @@ impl Broker {
             return Err("RANGE_LIMIT".into());
         }
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
-        let resource = inner
-            .leases
+        let Inner { scopes, leases, .. } = &mut *inner;
+        let resource = scopes
             .values_mut()
-            .find_map(|lease| lease.resources.get_mut(token))
+            .chain(leases.values_mut().map(|lease| &mut lease.scope))
+            .find_map(|scope| scope.resources.get_mut(token))
             .ok_or("TOKEN_EXPIRED")?;
         if offset.checked_add(length).ok_or("RANGE_INVALID")? > resource.size {
             return Err("RANGE_INVALID".into());

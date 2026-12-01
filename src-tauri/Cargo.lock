@@ -1107,8 +1107,12 @@ dependencies = [
 name = "fast-file"
 version = "0.1.0"
 dependencies = [
+ "block2",
  "cap-fs-ext",
  "cap-std",
+ "libc",
+ "objc2",
+ "objc2-foundation",
  "percent-encoding",
  "rfd",
  "serde",

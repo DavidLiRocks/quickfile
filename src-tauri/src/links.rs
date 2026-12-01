@@ -32,7 +32,7 @@ impl Broker {
             LinkTarget::Local(resources::relative_path(reference).map_err(|_| "LINK_REJECTED")?)
         };
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
-        let lease = inner.leases.get_mut(read_token).ok_or("TOKEN_EXPIRED")?;
+        let lease = inner.scope_mut(read_token)?;
         let link_id = Uuid::new_v4().to_string();
         let kind = match target {
             LinkTarget::Local(_) => "local",
@@ -44,7 +44,7 @@ impl Broker {
 
     pub fn link_gesture(&self, read_token: &str, link_id: &str) -> Result<String, String> {
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
-        let lease = inner.leases.get_mut(read_token).ok_or("TOKEN_EXPIRED")?;
+        let lease = inner.scope_mut(read_token)?;
         if !lease.links.contains_key(link_id) {
             return Err("LINK_REJECTED".into());
         }
@@ -65,7 +65,7 @@ impl Broker {
         gesture: &str,
     ) -> Result<LinkTarget, String> {
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
-        let lease = inner.leases.get_mut(read_token).ok_or("TOKEN_EXPIRED")?;
+        let lease = inner.scope_mut(read_token)?;
         let (target, time) = lease.gestures.remove(gesture).ok_or("GESTURE_REQUIRED")?;
         if target != link_id || time.elapsed() >= Duration::from_secs(5) {
             return Err("GESTURE_REQUIRED".into());
@@ -99,12 +99,10 @@ impl Broker {
             return Err("LINK_REJECTED".into());
         };
         let document = {
-            let inner = self.inner.lock().map_err(|_| "INTERNAL")?;
-            let lease = inner.leases.get(read_token).ok_or("TOKEN_EXPIRED")?;
-            let path = lease
-                .root
-                .canonicalize(relative)
-                .map_err(|_| "LINK_REJECTED")?;
+            let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
+            let lease = inner.scope_mut(read_token)?;
+            let path =
+                resources::passive_path(&lease.root, &relative).map_err(|_| "LINK_REJECTED")?;
             let parent = lease
                 .root
                 .open_dir(

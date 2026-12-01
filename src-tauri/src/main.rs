@@ -1,6 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod broker;
 mod error;
+#[cfg(feature = "native-02")]
+mod fullscreen;
+#[cfg(feature = "native-02")]
+mod native02;
+#[cfg(any(test, feature = "native-02"))]
+mod open_events;
 mod session;
 mod window_geometry;
 use broker::{Broker, ReadLeaseDto};
@@ -231,7 +237,7 @@ struct CloseGate {
 fn is_preflight(app: &tauri::AppHandle) -> bool {
     app.get_webview_window("main")
         .and_then(|window| window.url().ok())
-        .is_some_and(|url| url.path().ends_with("/preflight.html"))
+        .is_some_and(|url| url.path().ends_with("/preflight.html") || cfg!(feature = "native-02"))
 }
 fn request_close(app: &tauri::AppHandle) {
     let state = app.state::<CloseGate>();
@@ -479,6 +485,14 @@ fn main() {
             let salt = session::identity_salt(&root).map_err(std::io::Error::other)?;
             app.manage(Broker::with_salt(salt));
             app.manage(SessionStore::new(root));
+            #[cfg(feature = "native-02")]
+            {
+                app.state::<open_events::OpenEventQueue>().mark_ready();
+                if let Some(window) = app.get_webview_window("main") {
+                    fullscreen::observe(&window, &app.state::<fullscreen::FullscreenService>())
+                        .map_err(std::io::Error::other)?;
+                }
+            }
             use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
             let open = MenuItem::with_id(app, "open", "打开文件…", true, Some("CmdOrCtrl+O"))?;
             let close = MenuItem::with_id(app, "close", "关闭文档", true, Some("CmdOrCtrl+W"))?;
@@ -554,8 +568,15 @@ fn main() {
         })
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+                #[cfg(feature = "native-02")]
+                {
+                    native02::enqueue(window.app_handle(), paths.clone(), "drop");
+                }
+                #[cfg(not(feature = "native-02"))]
                 let app = window.app_handle().clone();
+                #[cfg(not(feature = "native-02"))]
                 let paths = paths.clone();
+                #[cfg(not(feature = "native-02"))]
                 tauri::async_runtime::spawn_blocking(move || {
                     let broker = app.state::<Broker>();
                     let batch = broker.register_batch(&paths);
@@ -573,9 +594,88 @@ fn main() {
             }
             _ => {}
         });
+    #[cfg(feature = "native-02")]
+    let builder = builder
+        .manage(open_events::OpenEventQueue::default())
+        .manage(fullscreen::FullscreenService::default());
     #[cfg(feature = "native-test")]
     let builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
-    #[cfg(feature = "native-test")]
+    #[cfg(all(feature = "native-02", feature = "native-test"))]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        native02::begin_text_read,
+        native02::retain_text_baseline,
+        native02::release_text_baseline,
+        native02::transfer_text_baseline,
+        native02::open_document_resources,
+        native02::close_document_resources,
+        native02::begin_document_save,
+        native02::write_document_save_chunk,
+        native02::commit_document_save,
+        native02::abort_document_save,
+        native02::get_document_save_result,
+        native02::list_pending_open_events,
+        native02::ack_open_event,
+        native02::get_reader_fullscreen_state,
+        native02::set_reader_fullscreen,
+        native02::native_test_html_escape,
+        preflight_samples,
+        native_test_register,
+        native_test_request_close,
+        native_test_focus,
+        begin_document_read,
+        read_document_bytes,
+        end_document_read,
+        pick_documents,
+        claim_drop_batch,
+        reselect_document,
+        release_document,
+        resolve_resource,
+        read_resource_bytes,
+        restore_session,
+        save_session,
+        finish_close,
+        restore_window_size,
+        register_link,
+        issue_link_gesture,
+        resolve_document_link,
+        open_external_link
+    ]);
+    #[cfg(all(feature = "native-02", not(feature = "native-test")))]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        native02::begin_text_read,
+        native02::retain_text_baseline,
+        native02::release_text_baseline,
+        native02::transfer_text_baseline,
+        native02::open_document_resources,
+        native02::close_document_resources,
+        native02::begin_document_save,
+        native02::write_document_save_chunk,
+        native02::commit_document_save,
+        native02::abort_document_save,
+        native02::get_document_save_result,
+        native02::list_pending_open_events,
+        native02::ack_open_event,
+        native02::get_reader_fullscreen_state,
+        native02::set_reader_fullscreen,
+        begin_document_read,
+        read_document_bytes,
+        end_document_read,
+        pick_documents,
+        claim_drop_batch,
+        reselect_document,
+        release_document,
+        resolve_resource,
+        read_resource_bytes,
+        restore_session,
+        save_session,
+        finish_close,
+        restore_window_size,
+        register_link,
+        issue_link_gesture,
+        resolve_document_link,
+        open_external_link
+    ]);
+    #[cfg(all(feature = "native-test", not(feature = "native-02")))]
     let builder = builder.invoke_handler(tauri::generate_handler![
         preflight_samples,
         begin_document_read,
@@ -599,7 +699,7 @@ fn main() {
         native_test_request_close,
         native_test_focus
     ]);
-    #[cfg(not(feature = "native-test"))]
+    #[cfg(not(any(feature = "native-test", feature = "native-02")))]
     let builder = builder.invoke_handler(tauri::generate_handler![
         begin_document_read,
         read_document_bytes,
@@ -623,6 +723,28 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("Fast File application")
         .run(|app, event| {
+            #[cfg(all(feature = "native-02", target_os = "macos"))]
+            match &event {
+                tauri::RunEvent::Opened { urls } => {
+                    eprintln!("[native02] OS open event: {} URLs", urls.len());
+                    let mut paths = Vec::new();
+                    for url in urls {
+                        match open_events::local_file_url(url) {
+                            Ok(path) => paths.push(path),
+                            Err(_) => {
+                                app.state::<open_events::OpenEventQueue>().reject_input();
+                                let _ = app.emit_to("main", "fast-file:open-events-available", ());
+                            }
+                        }
+                    }
+                    native02::foreground(app);
+                    if !paths.is_empty() {
+                        native02::enqueue(app, paths, "system");
+                    }
+                }
+                tauri::RunEvent::Reopen { .. } => native02::foreground(app),
+                _ => {}
+            }
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
                 if !app.state::<CloseGate>().allowed.load(Ordering::SeqCst) && !is_preflight(app) {
                     api.prevent_exit();

@@ -21,18 +21,31 @@ mod registry;
 mod resources;
 pub use links::LinkDescriptor;
 pub use registry::{RegisteredDto, RegistrationBatch};
+#[cfg(any(test, feature = "native-02"))]
+pub use registry::{RegistrationFailure, RegistrationSuccess};
 pub use resources::ResourceDescriptor;
+#[cfg(any(test, feature = "native-02"))]
+#[path = "save.rs"]
+pub mod save;
+#[cfg(any(test, feature = "native-02"))]
+#[path = "text_read.rs"]
+pub mod text_read;
 
 pub const MAX_RANGE: u64 = 1024 * 1024;
 pub struct Broker {
     inner: Mutex<Inner>,
     salt: Vec<u8>,
+    #[cfg(any(test, feature = "native-02"))]
+    saves: save::SaveService,
 }
 #[derive(Default)]
 struct Inner {
     documents: HashMap<String, RegisteredDocument>,
     leases: HashMap<String, Lease>,
     missing: HashMap<String, (PathBuf, String)>,
+    scopes: HashMap<String, ResourceScope>,
+    #[cfg(any(test, feature = "native-02"))]
+    text: text_read::TextState,
     drops: HashMap<String, (std::time::Instant, RegistrationBatch)>,
 }
 struct RegisteredDocument {
@@ -47,6 +60,10 @@ struct Lease {
     file: File,
     size: u64,
     modified: std::time::SystemTime,
+    document_id: String,
+    scope: ResourceScope,
+}
+struct ResourceScope {
     document_id: String,
     root: Dir,
     root_path: PathBuf,
@@ -70,6 +87,11 @@ pub struct ReadLeaseDto {
 fn open_registered(document: &RegisteredDocument) -> Result<File, String> {
     let mut options = OpenOptions::new();
     options.read(true).follow(FollowSymlinks::No);
+    #[cfg(unix)]
+    {
+        use cap_std::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
+    }
     // Fix the authorized parent with a directory capability, and reject a link
     // in the final component in the same operation that opens the file.
     let file = document
@@ -90,6 +112,17 @@ fn open_registered(document: &RegisteredDocument) -> Result<File, String> {
         return Err("FILE_TOO_LARGE".into());
     }
     Ok(file)
+}
+impl Inner {
+    fn scope_mut(&mut self, token: &str) -> Result<&mut ResourceScope, String> {
+        if let Some(scope) = self.scopes.get_mut(token) {
+            return Ok(scope);
+        }
+        self.leases
+            .get_mut(token)
+            .map(|lease| &mut lease.scope)
+            .ok_or("TOKEN_EXPIRED".into())
+    }
 }
 impl Broker {
     #[cfg(any(test, feature = "native-test"))]
@@ -138,12 +171,15 @@ impl Broker {
                 size: meta.len(),
                 modified,
                 document_id: id.into(),
-                root,
-                root_path,
-                resources: HashMap::new(),
-                resource_bytes: 0,
-                links: HashMap::new(),
-                gestures: HashMap::new(),
+                scope: ResourceScope {
+                    document_id: id.into(),
+                    root,
+                    root_path,
+                    resources: HashMap::new(),
+                    resource_bytes: 0,
+                    links: HashMap::new(),
+                    gestures: HashMap::new(),
+                },
             },
         );
         Ok(dto)
@@ -153,6 +189,15 @@ impl Broker {
             return Err("RANGE_LIMIT".into());
         }
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
+        #[cfg(any(test, feature = "native-02"))]
+        if let Some(lease) = inner.text.reads.get(token) {
+            let end = offset.checked_add(length).ok_or("RANGE_INVALID")?;
+            return lease
+                .bytes
+                .get(offset as usize..end as usize)
+                .map(<[u8]>::to_vec)
+                .ok_or("RANGE_INVALID".into());
+        }
         let lease = inner.leases.get_mut(token).ok_or("TOKEN_EXPIRED")?;
         if offset.checked_add(length).ok_or("RANGE_INVALID")? > lease.size {
             return Err("RANGE_INVALID".into());
@@ -179,6 +224,17 @@ impl Broker {
     pub fn end(&self, token: &str) {
         if let Ok(mut inner) = self.inner.lock() {
             inner.leases.remove(token);
+            #[cfg(any(test, feature = "native-02"))]
+            if let Some(read) = inner.text.reads.remove(token) {
+                if inner
+                    .text
+                    .bases
+                    .get(&read.base_version)
+                    .is_some_and(|b| !b.retained)
+                {
+                    inner.text.bases.remove(&read.base_version);
+                }
+            }
         }
     }
 }

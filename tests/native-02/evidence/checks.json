@@ -1,0 +1,83 @@
+[
+  {
+    "name": "default-test",
+    "command": [
+      "/Users/newmac/.cargo/bin/cargo",
+      "test",
+      "--manifest-path",
+      "src-tauri/Cargo.toml",
+      "--locked",
+      "--target-dir",
+      "/tmp/fast-file-native02-target"
+    ],
+    "exitCode": 0,
+    "log": "test-results/native-02/default-test.txt"
+  },
+  {
+    "name": "native02-test",
+    "command": [
+      "/Users/newmac/.cargo/bin/cargo",
+      "test",
+      "--manifest-path",
+      "src-tauri/Cargo.toml",
+      "--locked",
+      "--target-dir",
+      "/tmp/fast-file-native02-target",
+      "--features",
+      "native-02"
+    ],
+    "exitCode": 0,
+    "log": "test-results/native-02/native02-test.txt"
+  },
+  {
+    "name": "fmt",
+    "command": [
+      "/Users/newmac/.cargo/bin/cargo",
+      "fmt",
+      "--manifest-path",
+      "src-tauri/Cargo.toml",
+      "--",
+      "--check"
+    ],
+    "exitCode": 0,
+    "log": "test-results/native-02/fmt.txt"
+  },
+  {
+    "name": "default-clippy",
+    "command": [
+      "/Users/newmac/.cargo/bin/cargo",
+      "clippy",
+      "--manifest-path",
+      "src-tauri/Cargo.toml",
+      "--locked",
+      "--target-dir",
+      "/tmp/fast-file-native02-target",
+      "--all-targets",
+      "--",
+      "-D",
+      "warnings"
+    ],
+    "exitCode": 0,
+    "log": "test-results/native-02/default-clippy.txt"
+  },
+  {
+    "name": "native02-clippy",
+    "command": [
+      "/Users/newmac/.cargo/bin/cargo",
+      "clippy",
+      "--manifest-path",
+      "src-tauri/Cargo.toml",
+      "--locked",
+      "--target-dir",
+      "/tmp/fast-file-native02-target",
+      "--all-targets",
+      "--features",
+      "native-02,native-test",
+      "--",
+      "-D",
+      "warnings"
+    ],
+    "exitCode": 0,
+    "log": "test-results/native-02/native02-clippy.txt"
+  }
+]
