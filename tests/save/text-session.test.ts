@@ -1,0 +1,151 @@
+import { describe, expect, it, vi } from 'vitest';
+import { TextSession } from '../../src/app/text-session';
+import type { DocumentEntry } from '../../src/domain/document';
+import type { DocumentBinding, SaveBeginRequest, SaveResult, TextNativeClient } from '../../src/native/text-client';
+import { entry, deferred, ticks } from '../domain/helpers';
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+function setup() {
+  const entries = new Map<string, DocumentEntry>();
+  for (const id of ['a', 'b', 'c', 'd', 'e']) entries.set(id, { ...entry(id), kind: 'text', language: null, registrationId: `owner-${id}` });
+  let read = 0;
+  const requests = new Map<string, SaveBeginRequest>();
+  const client = {
+    readTextSnapshot: vi.fn(async (binding: DocumentBinding, generation: number) => ({
+      bytes: bytes('disk\r\n文'), lease: { documentId: binding.documentId, generation, readToken: 'read',
+        sizeBytes: 9, writable: true, baseVersion: `base-${++read}`, disk: { size: 9, modifiedNs: '1', sha256: '0'.repeat(64) } },
+    })),
+    transferBaseline: vi.fn(async () => {}), releaseBaseline: vi.fn(async () => {}),
+    beginSave: vi.fn(async (request: SaveBeginRequest): Promise<SaveResult> => {
+      requests.set(request.saveOperationId, request);
+      return { status: 'pending', documentId: request.documentId, saveOperationId: request.saveOperationId,
+        saveToken: request.saveOperationId, receivedBytes: 0 };
+    }),
+    writeSaveChunk: vi.fn(async (token: string, offset: number, body: Uint8Array): Promise<SaveResult> => ({
+      status: 'pending', documentId: requests.get(token)!.documentId, saveOperationId: token,
+      saveToken: token, receivedBytes: offset + body.length,
+    })),
+    commitSave: vi.fn(async (token: string): Promise<SaveResult> => {
+      const request = requests.get(token)!;
+      return { status: 'committed', documentId: request.documentId, saveOperationId: token,
+        bufferRevision: request.bufferRevision, baseVersion: 'committed-base', sha256: request.sha256, durabilityWarning: null };
+    }),
+    querySave: vi.fn(), abortSave: vi.fn(),
+  };
+  const diagnose = vi.fn(), outcomes = vi.fn();
+  const session = new TextSession({ client: client as unknown as TextNativeClient,
+    entryFor: id => entries.get(id), diagnose, onOutcome: outcomes });
+  const ensure = (id = 'a') => session.ensure(entries.get(id)!, 1);
+  return { session, client, entries, ensure, diagnose, outcomes };
+}
+
+describe('native text session ownership', () => {
+  it('reuses a dirty buffer and transfers its original baseline on repeated registration', async () => {
+    const h = setup(); await h.ensure();
+    h.session.buffers.apply('a', { changes: { from: 0, insert: 'draft ' } });
+    const original = h.session.buffers.get('a');
+    const newer = { ...h.entries.get('a')!, registrationId: 'new-owner', fingerprint: { size: 999, modifiedMs: 123 } };
+    h.entries.set('a', newer); await h.session.ensure(newer, 2);
+    expect(h.client.readTextSnapshot).toHaveBeenCalledTimes(1);
+    expect(h.session.buffers.get('a')).toBe(original);
+    expect(h.session.buffers.get('a')).toMatchObject({ dirty: true, baseVersion: 'base-1' });
+    expect(h.client.transferBaseline).toHaveBeenCalledWith({ documentId: 'a', registrationId: 'new-owner' }, 'owner-a', 'base-1');
+  });
+
+  it('does not adopt an ownership transfer that failed', async () => {
+    const h = setup(); await h.ensure();
+    h.entries.set('a', { ...h.entries.get('a')!, registrationId: 'new-owner' });
+    h.client.transferBaseline.mockRejectedValueOnce(new Error('transfer failed'));
+    await expect(h.session.adopt(h.entries.get('a')!)).rejects.toThrow('transfer failed');
+    await h.session.adopt(h.entries.get('a')!);
+    expect(h.client.transferBaseline).toHaveBeenCalledTimes(2);
+    expect(h.client.transferBaseline.mock.calls[1]).toEqual([{ documentId: 'a', registrationId: 'new-owner' }, 'owner-a', 'base-1']);
+  });
+
+  it('reclaims an invalid disk snapshot without creating a partial buffer', async () => {
+    const h = setup();
+    h.client.readTextSnapshot.mockImplementationOnce(async (binding, generation) => ({ bytes: new Uint8Array([0xff]),
+      lease: { documentId: binding.documentId, generation, readToken: 'read', sizeBytes: 1,
+        writable: true, baseVersion: 'bad', disk: { size: 1, modifiedNs: '1', sha256: '0'.repeat(64) } } }));
+    await expect(h.ensure()).rejects.toThrow();
+    await h.session.flushOwnership();
+    expect(h.session.buffers.has('a')).toBe(false);
+    expect(h.client.releaseBaseline).toHaveBeenCalledWith({ documentId: 'a', registrationId: 'owner-a' }, 'bad');
+  });
+
+  it('rejects a late load after registration changes and releases its retained baseline', async () => {
+    const h = setup(), gate = deferred<void>();
+    const read = h.client.readTextSnapshot.getMockImplementation()!;
+    h.client.readTextSnapshot.mockImplementationOnce(async (binding, generation) => { await gate.promise; return read(binding, generation); });
+    const pending = h.ensure(); await ticks();
+    h.entries.set('a', { ...h.entries.get('a')!, registrationId: 'new-owner' }); gate.resolve();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    await h.session.flushOwnership();
+    expect(h.session.buffers.has('a')).toBe(false);
+    expect(h.client.releaseBaseline).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps old text during reload preparation and releases only the unused candidate', async () => {
+    const h = setup(); await h.ensure();
+    h.session.buffers.apply('a', { changes: { from: 0, insert: 'draft ' } });
+    const old = h.session.buffers.get('a'), input = await h.session.prepareReload('a', 2);
+    expect(h.session.buffers.get('a')).toBe(old);
+    h.session.releasePrepared(input); h.session.releasePrepared(input); await h.session.flushOwnership();
+    expect(h.client.releaseBaseline.mock.calls).toEqual([[{ documentId: 'a', registrationId: 'owner-a' }, 'base-2']]);
+    expect(h.session.buffers.get('a').dirty).toBe(true);
+  });
+
+  it('adopts a successfully replaced baseline and releases the prior owner exactly once', async () => {
+    const h = setup(); await h.ensure();
+    const version = h.session.buffers.captureVersion('a'), input = await h.session.prepareReload('a', 2);
+    const candidate = h.session.buffers.prepareFromDisk(input);
+    expect(h.session.buffers.replaceFromDisk(candidate, { expected: version }).accepted).toBe(true);
+    h.session.replaced(version, input); await h.session.flushOwnership();
+    expect(h.client.releaseBaseline.mock.calls).toEqual([[{ documentId: 'a', registrationId: 'owner-a' }, 'base-1']]);
+    h.entries.set('a', { ...h.entries.get('a')!, registrationId: 'new-owner' }); await h.session.adopt(h.entries.get('a')!);
+    expect(h.client.transferBaseline).toHaveBeenLastCalledWith({ documentId: 'a', registrationId: 'new-owner' }, 'owner-a', 'base-2');
+  });
+
+  it('transfers the confirmed saved baseline and sends byte-exact mixed EOL content', async () => {
+    const h = setup(); await h.ensure();
+    h.session.buffers.apply('a', { changes: { from: 0, insert: 'new ' } });
+    expect(await h.session.save('a')).toMatchObject({ status: 'committed' });
+    expect(h.client.writeSaveChunk.mock.calls[0][2]).toEqual(bytes('new disk\r\n文'));
+    h.entries.set('a', { ...h.entries.get('a')!, registrationId: 'new-owner' }); await h.session.adopt(h.entries.get('a')!);
+    expect(h.client.transferBaseline).toHaveBeenLastCalledWith({ documentId: 'a', registrationId: 'new-owner' }, 'owner-a', 'committed-base');
+  });
+
+  it('evicts only eligible clean buffers and releases their corresponding native baselines', async () => {
+    const h = setup(); for (const id of ['a', 'b', 'c', 'd', 'e']) await h.ensure(id);
+    h.session.buffers.apply('a', { changes: { from: 0, insert: 'dirty' } });
+    const release = h.session.buffers.retain('b');
+    h.session.evictClean(['e'], 0); await h.session.flushOwnership();
+    expect(h.session.buffers.list()).toEqual(['a', 'b', 'e']);
+    expect(h.client.releaseBaseline.mock.calls).toEqual([
+      [{ documentId: 'c', registrationId: 'owner-c' }, 'base-3'], [{ documentId: 'd', registrationId: 'owner-d' }, 'base-4'],
+    ]); release();
+  });
+
+  it('preserves a buffer whose native ownership transfer has committed but not acknowledged', async () => {
+    const h = setup(); await h.ensure();
+    const gate = deferred<void>(); h.client.transferBaseline.mockImplementationOnce(() => gate.promise);
+    h.entries.set('a', { ...h.entries.get('a')!, registrationId: 'new-owner' });
+    const ensuring = h.session.ensure(h.entries.get('a')!, 2); await ticks();
+    expect(h.client.transferBaseline).toHaveBeenCalledOnce();
+    h.session.evictClean([], 0);
+    expect(h.session.buffers.has('a')).toBe(true); expect(h.client.releaseBaseline).not.toHaveBeenCalled();
+    gate.resolve(); await ensuring; await h.session.flushOwnership();
+    expect(h.session.buffers.has('a')).toBe(true);
+    h.session.evictClean([], 0); await h.session.flushOwnership();
+    expect(h.client.releaseBaseline.mock.calls).toEqual([[{ documentId: 'a', registrationId: 'new-owner' }, 'base-1']]);
+  });
+
+  it('preserves the actual access order while counting clean eviction candidates', async () => {
+    const h = setup(); for (const id of ['a', 'b', 'c', 'd', 'e']) await h.ensure(id);
+    h.session.buffers.get('a'); h.session.evictClean([], 3); await h.session.flushOwnership();
+    expect(h.session.buffers.list()).toEqual(['a', 'd', 'e']);
+    expect(h.client.releaseBaseline.mock.calls).toEqual([
+      [{ documentId: 'b', registrationId: 'owner-b' }, 'base-2'], [{ documentId: 'c', registrationId: 'owner-c' }, 'base-3'],
+    ]);
+  });
+});
