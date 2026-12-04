@@ -3128,6 +3128,7 @@ dependencies = [
  "tauri-macros",
  "tauri-plugin-wdio-webdriver",
  "tauri-utils",
+ "tokio",
  "url",
  "uuid",
  "windows-sys 0.61.2",

@@ -485,6 +485,30 @@ fn cancel_after_first_ack_keeps_accepted_and_releases_only_new_pending_registrat
 }
 
 #[test]
+fn unclaimed_ingress_survives_expiry_and_resumes_in_arrival_order() {
+    let f = Fixture::new();
+    let ingress = crate::bulk_ingress::BulkIngress::default();
+    ingress.attach(f.service.clone()).unwrap();
+    for (index, name) in ["first.md", "second.md"].iter().enumerate() {
+        ingress
+            .enqueue(f.service.capture_intent(Origin::Finder), vec![f.root.file(name)])
+            .unwrap();
+        f.clock.advance(IDLE_NS * (index as u64 + 2));
+        f.service.reap_expired().unwrap();
+    }
+    let (batches, failures) = ingress.discover().unwrap();
+    assert!(failures.is_empty());
+    assert_eq!(batches.len(), 2);
+    for (batch, name) in batches.iter().zip(["first.md", "second.md"]) {
+        assert_eq!(batch.status, "active");
+        let id = &batch.batch_id.0;
+        let segment = f.service.get_segment(id, 0).unwrap();
+        assert_eq!(segment.successes[0].document.display_name, name);
+        assert_eq!(f.service.ack(ack(id, 0)).unwrap().status, "completed");
+    }
+}
+
+#[test]
 fn repeated_pull_and_query_do_not_extend_thirty_second_idle_or_five_minute_receipts() {
     let f = Fixture::new();
     let path = f.root.file("expiry.md");

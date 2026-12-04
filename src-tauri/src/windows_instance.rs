@@ -1,47 +1,56 @@
-//! Explorer and command-line launches use native arguments, before Tauri or
-//! the application data lock. Only the owner creates a WebView.
+//! Forward native Explorer arguments before a second process creates a WebView.
 use crate::{
     broker::bulk_open::{IntentStamp, Origin, MAX_INPUTS, MAX_QUEUED_PATH_BYTES},
     bulk_ingress::BulkIngress,
+    windows_identity::{owned_handle, success, Identity, SecurityDescriptor},
+    CloseGate,
 };
 use std::{
-    cell::OnceCell,
     ffi::OsString,
     io,
     os::windows::{
         ffi::{OsStrExt, OsStringExt},
-        io::{AsRawHandle, FromRawHandle, OwnedHandle},
+        io::{AsRawHandle, OwnedHandle},
     },
     path::{self, PathBuf},
-    ptr::{null, null_mut},
-    sync::Arc,
+    sync::{Arc, Mutex, OnceLock, Weak},
     time::{Duration, Instant},
 };
 use tauri::{Emitter, Manager};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::windows::named_pipe::{ClientOptions, NamedPipeClient, NamedPipeServer, ServerOptions},
+    sync::{watch, Semaphore},
+    time::{sleep, timeout},
+};
 use windows_sys::Win32::{
-    Foundation::{HWND, LPARAM, LRESULT, WAIT_ABANDONED, WAIT_OBJECT_0, WAIT_TIMEOUT, WPARAM},
+    Foundation::{
+        ERROR_FILE_NOT_FOUND, ERROR_PIPE_BUSY, WAIT_ABANDONED, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    },
+    Storage::FileSystem::SECURITY_IDENTIFICATION,
     System::{
-        DataExchange::COPYDATASTRUCT,
-        LibraryLoader::GetModuleHandleW,
+        Pipes::GetNamedPipeServerProcessId,
         Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject},
     },
-    UI::WindowsAndMessaging::{
-        AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowExW,
-        GetWindowLongPtrW, GetWindowThreadProcessId, RegisterClassW, SendMessageTimeoutW,
-        SetWindowLongPtrW, CREATESTRUCTW, GWLP_USERDATA, HWND_MESSAGE, SMTO_BLOCK,
-        SMTO_ERRORONEXIT, WM_COPYDATA, WM_NCCREATE, WNDCLASSW,
-    },
+    UI::WindowsAndMessaging::AllowSetForegroundWindow,
 };
 
-const WINDOW_CLASS: windows_sys::core::PCWSTR = windows_sys::w!("QuickFileDocumentOpen");
-const PATHS: usize = 1;
-const INPUT_LIMIT: usize = 2;
-const BYTE_LIMIT: usize = 3;
-const MAX_MESSAGE_BYTES: usize = MAX_QUEUED_PATH_BYTES;
-const FORWARD_TIMEOUT: Duration = Duration::from_secs(30);
+const PATHS: u8 = 1;
+const INPUT_LIMIT: u8 = 2;
+const BYTE_LIMIT: u8 = 3;
+const HELLO: u8 = 1;
+const GO: u8 = 1;
+const RETRY: u8 = 2;
+const DELIVERED: u8 = 3;
+const REJECTED: u8 = 4;
+const UNCERTAIN: u8 = 5;
+const MAX_CONNECTIONS: u32 = 16;
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(120);
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(3);
+const DELIVERY_TIMEOUT: Duration = Duration::from_secs(300);
 
 struct Launch {
-    kind: usize,
+    kind: u8,
     paths: Vec<u16>,
 }
 
@@ -55,11 +64,11 @@ impl Launch {
                     paths: Vec::new(),
                 };
             }
-            // Windows resolves relative paths, including drive-relative paths, against
-            // this process's directories. An unresolved argument keeps its batch slot.
+            // Resolve against the sender's directories, including drive-relative
+            // paths. An unresolved argument keeps its position in the batch.
             let absolute = path::absolute(arg).unwrap_or_default();
             paths.extend(absolute.as_os_str().encode_wide().chain([0]));
-            if std::mem::size_of_val(paths.as_slice()) > MAX_MESSAGE_BYTES {
+            if std::mem::size_of_val(paths.as_slice()) > MAX_QUEUED_PATH_BYTES {
                 return Self {
                     kind: BYTE_LIMIT,
                     paths: Vec::new(),
@@ -67,6 +76,15 @@ impl Launch {
             }
         }
         Self { kind: PATHS, paths }
+    }
+
+    fn shape_error(&self) -> Option<&'static str> {
+        match self.kind {
+            PATHS => None,
+            INPUT_LIMIT => Some("BATCH_INPUT_LIMIT"),
+            BYTE_LIMIT => Some("BATCH_CAPACITY"),
+            _ => Some("OPEN_INPUT_INVALID"),
+        }
     }
 }
 
@@ -85,36 +103,136 @@ fn decode_paths(message: &[u16]) -> Option<Vec<PathBuf>> {
     Some(paths)
 }
 
-struct Receiver {
-    ingress: Arc<BulkIngress>,
-    app: OnceCell<tauri::AppHandle>,
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Outcome {
+    Pending,
+    Partial,
+    Delivered,
+    Cancelled,
+    Retry,
+    Rejected,
+    Uncertain,
 }
 
-impl Receiver {
-    fn accept(&self, kind: usize, message: &[u16]) -> bool {
-        let stamp = IntentStamp::capture(Origin::Explorer);
-        let result = match kind {
-            PATHS => match decode_paths(message) {
-                Some(paths) if paths.is_empty() => Ok(()),
-                Some(paths) => self.ingress.enqueue(stamp, paths),
-                None => return false,
-            },
-            INPUT_LIMIT if message.is_empty() => self.ingress.reject("BATCH_INPUT_LIMIT"),
-            BYTE_LIMIT if message.is_empty() => self.ingress.reject("BATCH_CAPACITY"),
-            _ => return false,
-        };
-        if let Err(code) = result {
-            eprintln!("QuickFile open input admission: {code}");
+#[derive(Clone)]
+pub struct Delivery(Arc<watch::Sender<Outcome>>);
+
+impl Delivery {
+    fn update(&self, next: impl FnOnce(Outcome) -> Outcome) {
+        self.0.send_if_modified(|current| {
+            if !matches!(*current, Outcome::Pending | Outcome::Partial) {
+                return false;
+            }
+            let next = next(*current);
+            let changed = next != *current;
+            *current = next;
+            changed
+        });
+    }
+
+    pub fn acknowledged_segment(&self) {
+        self.update(|_| Outcome::Partial);
+    }
+    pub fn delivered(&self) {
+        self.update(|_| Outcome::Delivered);
+    }
+    pub fn rejected(&self) {
+        self.update(|_| Outcome::Rejected);
+    }
+    pub fn cancelled(&self) {
+        self.update(|state| {
+            if state == Outcome::Partial {
+                Outcome::Uncertain
+            } else {
+                Outcome::Cancelled
+            }
+        });
+    }
+    fn retry_after_exit(&self) {
+        self.update(|state| {
+            if state == Outcome::Partial {
+                Outcome::Uncertain
+            } else {
+                Outcome::Retry
+            }
+        });
+    }
+}
+
+pub struct Forwarding {
+    ingress: Arc<BulkIngress>,
+    gate: Arc<CloseGate>,
+    app: OnceLock<tauri::AppHandle>,
+    closing: watch::Sender<bool>,
+    active: Arc<Semaphore>,
+    deliveries: Mutex<Vec<Weak<watch::Sender<Outcome>>>>,
+}
+
+impl Forwarding {
+    fn new(ingress: Arc<BulkIngress>, gate: Arc<CloseGate>) -> Self {
+        Self {
+            ingress,
+            gate,
+            app: OnceLock::new(),
+            closing: watch::channel(false).0,
+            active: Arc::new(Semaphore::new(MAX_CONNECTIONS as usize)),
+            deliveries: Mutex::new(Vec::new()),
         }
-        if let Some(app) = self.app.get() {
-            let _ = app.emit_to("main", "quickfile:open-events-available", ());
-            if app.get_webview_window("main").is_some_and(|window| {
-                window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(false)
-            }) {
-                crate::native02::foreground(app);
+    }
+
+    pub async fn finish_exit(&self) {
+        // CloseGate has stopped admission. Unpublished input can be offered to
+        // the successor, while a partial native commit has an uncertain result.
+        self.closing.send_replace(true);
+        if let Ok(deliveries) = self.deliveries.lock() {
+            for receipt in deliveries.iter().filter_map(Weak::upgrade) {
+                Delivery(receipt).retry_after_exit();
             }
         }
-        true
+        let _ = timeout(HANDSHAKE_TIMEOUT, self.active.acquire_many(MAX_CONNECTIONS)).await;
+    }
+
+    fn wake(&self) {
+        if let Some(app) = self.app.get() {
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                let _ = handle.emit_to("main", "quickfile:open-events-available", ());
+                if handle.get_webview_window("main").is_some_and(|window| {
+                    window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(false)
+                }) {
+                    crate::native02::foreground(&handle);
+                }
+            });
+        }
+    }
+
+    fn admit(&self, launch: Launch) -> Result<Option<watch::Receiver<Outcome>>, u8> {
+        let mut stamp = IntentStamp::capture(Origin::Explorer);
+        let result = self
+            .gate
+            .admit_open(|| {
+                if let Some(code) = launch.shape_error() {
+                    let _ = self.ingress.reject(code);
+                    return Err(REJECTED);
+                }
+                let paths = decode_paths(&launch.paths).ok_or(REJECTED)?;
+                if paths.is_empty() {
+                    return Ok(None);
+                }
+                let (sender, receiver) = watch::channel(Outcome::Pending);
+                let sender = Arc::new(sender);
+                let mut deliveries = self.deliveries.lock().map_err(|_| REJECTED)?;
+                deliveries.retain(|weak| weak.strong_count() != 0);
+                stamp.delivery = Some(Delivery(sender.clone()));
+                self.ingress.enqueue(stamp, paths).map_err(|_| REJECTED)?;
+                deliveries.push(Arc::downgrade(&sender));
+                Ok(Some(receiver))
+            })
+            .unwrap_or(Err(RETRY));
+        if !matches!(result, Err(RETRY)) {
+            self.wake();
+        }
+        result
     }
 }
 
@@ -129,175 +247,256 @@ impl Drop for InstanceLock {
 }
 
 pub struct Instance {
-    window: HWND,
-    receiver: Box<Receiver>,
-    _lock: InstanceLock,
+    forwarding: Arc<Forwarding>,
+    _installer: InstanceLock,
+    _single: InstanceLock,
 }
 
 impl Instance {
     pub fn bind(&self, app: &tauri::AppHandle) {
-        let _ = self.receiver.app.set(app.clone());
+        let _ = self.forwarding.app.set(app.clone());
+        app.manage(self.forwarding.clone());
     }
 }
 
-impl Drop for Instance {
-    fn drop(&mut self) {
-        // Destroy on the creating thread while the receiver and mutex still live.
-        unsafe {
-            DestroyWindow(self.window);
-        }
+fn mutex(name: String, user: &Identity) -> io::Result<OwnedHandle> {
+    let name: Vec<_> = name.encode_utf16().chain([0]).collect();
+    let mut descriptor = SecurityDescriptor::new(user)?;
+    owned_handle(unsafe { CreateMutexW(descriptor.attributes().as_ptr(), 0, name.as_ptr()) })
+}
+
+fn claim(handle: &OwnedHandle) -> io::Result<bool> {
+    match unsafe { WaitForSingleObject(handle.as_raw_handle(), 0) } {
+        WAIT_OBJECT_0 | WAIT_ABANDONED => Ok(true),
+        WAIT_TIMEOUT => Ok(false),
+        _ => Err(io::Error::last_os_error()),
     }
 }
 
-pub fn start(identifier: &str, ingress: Arc<BulkIngress>) -> io::Result<Option<Instance>> {
+pub fn start(
+    identifier: &str,
+    ingress: Arc<BulkIngress>,
+    gate: Arc<CloseGate>,
+) -> io::Result<Option<Instance>> {
+    let user = Identity::current()?;
+    let local = mutex(
+        format!(r"Local\{identifier}.{}.document-open", user.sid),
+        &user,
+    )?;
+    let name = format!(
+        r"\\.\pipe\{identifier}.open-v1.{}.{}",
+        user.sid, user.session
+    );
     let launch = Launch::new(std::env::args_os().skip(1));
-    let name: Vec<u16> = format!(r"Local\{identifier}.document-open")
-        .encode_utf16()
-        .chain([0])
-        .collect();
-    let handle = unsafe { CreateMutexW(null(), 0, name.as_ptr()) };
-    if handle.is_null() {
-        return Err(io::Error::last_os_error());
-    }
-    let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
-    let deadline = Instant::now() + FORWARD_TIMEOUT;
-    loop {
-        match unsafe { WaitForSingleObject(handle.as_raw_handle(), 0) } {
-            WAIT_OBJECT_0 | WAIT_ABANDONED => {
-                let receiver = Box::new(Receiver {
-                    ingress,
-                    app: OnceCell::new(),
-                });
-                receiver.accept(launch.kind, &launch.paths);
-                return listen(&name, receiver, InstanceLock(handle)).map(Some);
+    tauri::async_runtime::block_on(async move {
+        let deadline = Instant::now() + CONNECT_TIMEOUT;
+        loop {
+            if claim(&local)? {
+                let single = InstanceLock(local);
+                // HKCU and app storage are per user across interactive sessions.
+                // NSIS takes this guard before it touches program files or registry.
+                let install = mutex(format!(r"Global\{identifier}.{}.install", user.sid), &user)?;
+                if !claim(&install)? {
+                    return Err(io::Error::other("QuickFile setup or another Windows session is using this installation. Close it and try again."));
+                }
+                let installer = InstanceLock(install);
+                let pipe = listener(&name, &user, true)?;
+                let forwarding = Arc::new(Forwarding::new(ingress, gate));
+                let _ = forwarding.admit(launch);
+                tauri::async_runtime::spawn(listen(pipe, name, user, forwarding.clone()));
+                return Ok(Some(Instance {
+                    forwarding,
+                    _installer: installer,
+                    _single: single,
+                }));
             }
-            WAIT_TIMEOUT => {}
-            _ => return Err(io::Error::last_os_error()),
+            if let Some(mut pipe) = connect(&name)? {
+                verify_server(&pipe, &user)?;
+                match forward(&mut pipe, &launch).await? {
+                    DELIVERED => return Ok(None),
+                    RETRY => {}
+                    REJECTED => return Err(io::Error::other("QuickFile could not accept this open request. Check the batch size or reopen it after the current work completes.")),
+                    _ => return Err(delivery_uncertain()),
+                }
+            }
+            if Instant::now() >= deadline {
+                return Err(io::Error::new(io::ErrorKind::TimedOut,
+                    "The existing QuickFile is still busy or waiting for you to finish exiting. Try opening the files again."));
+            }
+            sleep(Duration::from_millis(100)).await;
         }
-        let window =
-            unsafe { FindWindowExW(HWND_MESSAGE, null_mut(), WINDOW_CLASS, name.as_ptr()) };
-        if !window.is_null() {
-            send(window, &launch)?;
-            return Ok(None);
-        }
-        if Instant::now() >= deadline {
-            return Err(io::Error::new(
-                io::ErrorKind::TimedOut,
-                "The existing process did not open its message window.",
-            ));
-        }
-        std::thread::sleep(Duration::from_millis(25));
-    }
-}
-
-fn listen(name: &[u16], receiver: Box<Receiver>, lock: InstanceLock) -> io::Result<Instance> {
-    // WM_NCCREATE stores a borrowed pointer to the boxed receiver. Its lifetime
-    // covers every callback, including destruction of the message window.
-    let module = unsafe { GetModuleHandleW(null()) };
-    let class = WNDCLASSW {
-        lpfnWndProc: Some(window_proc),
-        hInstance: module,
-        lpszClassName: WINDOW_CLASS,
-        ..Default::default()
-    };
-    if unsafe { RegisterClassW(&class) } == 0 {
-        return Err(io::Error::last_os_error());
-    }
-    let window = unsafe {
-        CreateWindowExW(
-            0,
-            WINDOW_CLASS,
-            name.as_ptr(),
-            0,
-            0,
-            0,
-            0,
-            0,
-            HWND_MESSAGE,
-            null_mut(),
-            module,
-            (&*receiver as *const Receiver).cast(),
-        )
-    };
-    if window.is_null() {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(Instance {
-        window,
-        receiver,
-        _lock: lock,
     })
 }
 
-fn send(target: HWND, launch: &Launch) -> io::Result<()> {
-    let mut process = 0;
-    let data = COPYDATASTRUCT {
-        dwData: launch.kind,
-        cbData: std::mem::size_of_val(launch.paths.as_slice()) as u32,
-        lpData: launch.paths.as_ptr().cast_mut().cast(),
-    };
-    let mut accepted = 0;
+fn listener(name: &str, user: &Identity, first: bool) -> io::Result<NamedPipeServer> {
+    let mut security = SecurityDescriptor::new(user)?;
     unsafe {
-        GetWindowThreadProcessId(target, &mut process);
-        if process != 0 {
-            // A foreground Explorer launch can hand its focus permission to the owner.
-            AllowSetForegroundWindow(process);
-        }
-        if SendMessageTimeoutW(
-            target,
-            WM_COPYDATA,
-            0,
-            (&data as *const COPYDATASTRUCT) as LPARAM,
-            SMTO_BLOCK | SMTO_ERRORONEXIT,
-            FORWARD_TIMEOUT.as_millis() as u32,
-            &mut accepted,
-        ) == 0
-        {
-            return Err(io::Error::last_os_error());
-        }
+        ServerOptions::new()
+            .first_pipe_instance(first)
+            .reject_remote_clients(true)
+            .max_instances(MAX_CONNECTIONS as usize + 2)
+            .create_with_security_attributes_raw(name, security.attributes().as_ptr().cast())
     }
-    if accepted == 0 {
-        return Err(io::Error::other(
-            "The existing process rejected the open request.",
+}
+
+fn connect(name: &str) -> io::Result<Option<NamedPipeClient>> {
+    match ClientOptions::new()
+        .security_qos_flags(SECURITY_IDENTIFICATION)
+        .open(name)
+    {
+        Ok(pipe) => Ok(Some(pipe)),
+        Err(error) if matches!(error.raw_os_error(), Some(code) if code == ERROR_FILE_NOT_FOUND as i32 || code == ERROR_PIPE_BUSY as i32) => {
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn verify_server(pipe: &NamedPipeClient, user: &Identity) -> io::Result<()> {
+    let mut pid = 0;
+    success(unsafe { GetNamedPipeServerProcessId(pipe.as_raw_handle(), &mut pid) })?;
+    if Identity::for_process_id(pid)? != *user {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "Open files from the same Windows account, session and integrity level as QuickFile.",
         ));
+    }
+    unsafe {
+        AllowSetForegroundWindow(pid);
     }
     Ok(())
 }
 
-unsafe extern "system" fn window_proc(
-    window: HWND,
-    message: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
-    if message == WM_NCCREATE {
-        let creation = unsafe { &*(lparam as *const CREATESTRUCTW) };
-        unsafe {
-            SetWindowLongPtrW(window, GWLP_USERDATA, creation.lpCreateParams as isize);
-        }
-    } else if message == WM_COPYDATA {
-        let Some(data) = (unsafe { (lparam as *const COPYDATASTRUCT).as_ref() }) else {
-            return 0;
-        };
-        let size = data.cbData as usize;
-        let bytes = data.lpData.cast::<u16>();
-        let units = if size == 0 {
-            &[][..]
-        } else if size <= MAX_MESSAGE_BYTES
-            && size % 2 == 0
-            && !bytes.is_null()
-            && bytes.is_aligned()
-        {
-            // The sender's buffer is copied by Windows and remains valid for this callback.
-            unsafe { std::slice::from_raw_parts(bytes, size / 2) }
-        } else {
-            return 0;
-        };
-        let receiver =
-            unsafe { (GetWindowLongPtrW(window, GWLP_USERDATA) as *const Receiver).as_ref() };
-        return receiver.is_some_and(|receiver| receiver.accept(data.dwData, units)) as LRESULT;
+fn delivery_uncertain() -> io::Error {
+    io::Error::other("QuickFile could not confirm delivery. Check its reading list before opening the files again.")
+}
+
+async fn forward(pipe: &mut NamedPipeClient, launch: &Launch) -> io::Result<u8> {
+    let greeting = timeout(HANDSHAKE_TIMEOUT, async {
+        pipe.write_u8(HELLO).await?;
+        pipe.read_u8().await
+    })
+    .await;
+    // At this point the receiver has received no document input. A departing
+    // primary can safely be rediscovered by the very same sender.
+    match greeting {
+        Ok(Ok(GO)) => {}
+        Ok(Ok(REJECTED)) => return Ok(REJECTED),
+        _ => return Ok(RETRY),
     }
-    unsafe { DefWindowProcW(window, message, wparam, lparam) }
+    let buffer: Vec<u8> = launch
+        .paths
+        .iter()
+        .flat_map(|unit| unit.to_le_bytes())
+        .collect();
+    timeout(HANDSHAKE_TIMEOUT, async {
+        pipe.write_u8(launch.kind).await?;
+        pipe.write_u32_le(buffer.len() as u32).await?;
+        pipe.write_all(&buffer).await
+    })
+    .await
+    .map_err(|_| delivery_uncertain())?
+    .map_err(|_| delivery_uncertain())?;
+    timeout(DELIVERY_TIMEOUT, pipe.read_u8())
+        .await
+        .map_err(|_| delivery_uncertain())?
+        .map_err(|_| delivery_uncertain())
+}
+
+async fn listen(mut pipe: NamedPipeServer, name: String, user: Identity, state: Arc<Forwarding>) {
+    let mut closing = state.closing.subscribe();
+    while !*closing.borrow() {
+        let connected = tokio::select! {
+            biased;
+            _ = closing.changed() => break,
+            result = pipe.connect() => result.is_ok(),
+        };
+        // Rotate the listener before handling this connection. Admission
+        // happens in receive order and never waits for frontend publication.
+        let next = match listener(&name, &user, false) {
+            Ok(next) => next,
+            Err(error) => {
+                eprintln!("QuickFile open listener: {error}");
+                break;
+            }
+        };
+        let mut current = std::mem::replace(&mut pipe, next);
+        if !connected {
+            continue;
+        }
+        let Ok(slot) = state.active.clone().try_acquire_owned() else {
+            continue;
+        };
+        let admission = timeout(HANDSHAKE_TIMEOUT, receive(&mut current, &user, &state)).await;
+        let Ok(Ok(admission)) = admission else {
+            continue;
+        };
+        let state = state.clone();
+        tokio::spawn(async move {
+            let _slot = slot;
+            let reply = match admission {
+                Ok(Some(receiver)) => delivery_reply(receiver, &state.gate).await,
+                Ok(None) => DELIVERED,
+                Err(code) => code,
+            };
+            let _ = timeout(HANDSHAKE_TIMEOUT, async {
+                current.write_u8(reply).await?;
+                // Let the client read the reply before releasing the pipe.
+                current.read_u8().await
+            })
+            .await;
+        });
+    }
+}
+
+type Admission = Result<Option<watch::Receiver<Outcome>>, u8>;
+
+async fn receive(
+    pipe: &mut NamedPipeServer,
+    user: &Identity,
+    state: &Forwarding,
+) -> io::Result<Admission> {
+    if pipe.read_u8().await? != HELLO
+        || !Identity::pipe_client(pipe.as_raw_handle()).is_ok_and(|identity| identity == *user)
+    {
+        return Ok(Err(REJECTED));
+    }
+    if state.gate.admit_open(|| ()).is_none() {
+        return Ok(Err(RETRY));
+    }
+    pipe.write_u8(GO).await?;
+    let kind = pipe.read_u8().await?;
+    let length = pipe.read_u32_le().await? as usize;
+    if length > MAX_QUEUED_PATH_BYTES
+        || !length.is_multiple_of(2)
+        || (kind != PATHS && (length != 0 || !matches!(kind, INPUT_LIMIT | BYTE_LIMIT)))
+    {
+        return Ok(Err(REJECTED));
+    }
+    let mut buffer = vec![0; length];
+    pipe.read_exact(&mut buffer).await?;
+    if !Identity::pipe_client(pipe.as_raw_handle()).is_ok_and(|identity| identity == *user) {
+        return Ok(Err(REJECTED));
+    }
+    let paths = buffer
+        .chunks_exact(2)
+        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+        .collect();
+    Ok(state.admit(Launch { kind, paths }))
+}
+
+async fn delivery_reply(mut receipt: watch::Receiver<Outcome>, gate: &CloseGate) -> u8 {
+    let complete = receipt
+        .wait_for(|value| !matches!(value, Outcome::Pending | Outcome::Partial))
+        .await
+        .map(|value| *value);
+    match complete {
+        Ok(Outcome::Delivered) => DELIVERED,
+        Ok(Outcome::Retry) => RETRY,
+        Ok(Outcome::Cancelled) if gate.admit_open(|| ()).is_none() => RETRY,
+        Ok(Outcome::Cancelled | Outcome::Rejected) => REJECTED,
+        _ => UNCERTAIN,
+    }
 }
 
 #[cfg(test)]
@@ -332,5 +531,26 @@ mod tests {
         assert!(decode_paths(&vec![0; MAX_INPUTS + 1]).is_none());
         assert!(decode_paths(&[b'x' as u16, 0]).is_none());
         assert!(decode_paths(&[b'x' as u16]).is_none());
+    }
+
+    #[test]
+    fn graceful_close_retries_only_uncommitted_batches() {
+        let (sender, receiver) = watch::channel(Outcome::Pending);
+        let receipt = Delivery(Arc::new(sender));
+        receipt.retry_after_exit();
+        assert!(*receiver.borrow() == Outcome::Retry);
+
+        let (sender, receiver) = watch::channel(Outcome::Pending);
+        let receipt = Delivery(Arc::new(sender));
+        receipt.acknowledged_segment();
+        receipt.retry_after_exit();
+        assert!(*receiver.borrow() == Outcome::Uncertain);
+
+        let (sender, receiver) = watch::channel(Outcome::Pending);
+        let receipt = Delivery(Arc::new(sender));
+        receipt.acknowledged_segment();
+        receipt.delivered();
+        receipt.retry_after_exit();
+        assert!(*receiver.borrow() == Outcome::Delivered);
     }
 }

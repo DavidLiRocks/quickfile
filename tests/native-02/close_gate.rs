@@ -2,6 +2,20 @@
 use super::{CloseGate, CANCELLED_CLOSE_LIMIT};
 use std::sync::atomic::Ordering;
 
+#[cfg(windows)]
+#[test]
+fn windows_close_gate_reopens_admission_only_after_cancel() {
+    let gate = CloseGate::default();
+    assert_eq!(gate.admit_open(|| 1), Some(1));
+    let pending = gate.request().unwrap();
+    assert_eq!(gate.admit_open(|| unreachable!()), None::<()>);
+    gate.finish(&pending, false).unwrap();
+    assert_eq!(gate.admit_open(|| 2), Some(2));
+    let pending = gate.request().unwrap();
+    gate.finish(&pending, true).unwrap();
+    assert_eq!(gate.admit_open(|| unreachable!()), None::<()>);
+}
+
 #[test]
 fn lost_cancel_ack_can_be_retried_without_reopening_or_allowing_exit() {
     let gate = CloseGate::default();

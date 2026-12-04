@@ -63,6 +63,8 @@ mod settings;
 mod settings_commands;
 mod window_geometry;
 #[cfg(windows)]
+mod windows_identity;
+#[cfg(windows)]
 mod windows_instance;
 #[cfg(windows)]
 mod windows_shell;
@@ -73,7 +75,7 @@ use session::{RestoreResult, SessionSnapshot, SessionStore};
 use std::collections::VecDeque;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Mutex,
+    Arc, Mutex,
 };
 use tauri::{Emitter, Manager};
 
@@ -315,6 +317,15 @@ struct CloseRequests {
 }
 
 impl CloseGate {
+    #[cfg(windows)]
+    fn admit_open<T>(&self, admit: impl FnOnce() -> T) -> Option<T> {
+        let requests = self.requests.lock().ok()?;
+        if requests.pending.is_some() || self.allowed.load(Ordering::SeqCst) {
+            return None;
+        }
+        Some(admit())
+    }
+
     fn request(&self) -> Result<String, &'static str> {
         let mut requests = self.requests.lock().map_err(|_| "INTERNAL")?;
         Ok(requests
@@ -364,7 +375,7 @@ fn is_preflight(app: &tauri::AppHandle) -> bool {
     }
 }
 fn request_close(app: &tauri::AppHandle) {
-    let state = app.state::<CloseGate>();
+    let state = app.state::<Arc<CloseGate>>();
     if let Ok(id) = state.request() {
         let _ = app.emit_to("main", "quickfile:close-requested", id);
     };
@@ -383,7 +394,7 @@ fn install_native_close_gate(app: &tauri::AppHandle) -> Result<(), String> {
         let Some(app) = APPLICATION.get() else {
             return 0; // NSTerminateCancel: never exit before the gate exists.
         };
-        if is_preflight(app) || app.state::<CloseGate>().allowed.load(Ordering::SeqCst) {
+        if is_preflight(app) || app.state::<Arc<CloseGate>>().allowed.load(Ordering::SeqCst) {
             1 // NSTerminateNow
         } else {
             request_close(app);
@@ -425,11 +436,20 @@ fn install_native_close_gate(app: &tauri::AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 fn finish_close(app: tauri::AppHandle, request_id: String, exit: bool) -> Result<(), ReaderError> {
-    let state = app.state::<CloseGate>();
+    let state = app.state::<Arc<CloseGate>>();
     state
         .finish(&request_id, exit)
         .map_err(|code| failure(code.into(), "finish-close"))?;
     if exit {
+        #[cfg(windows)]
+        {
+            let forwarding = app.state::<Arc<windows_instance::Forwarding>>().inner().clone();
+            tauri::async_runtime::spawn(async move {
+                forwarding.finish_exit().await;
+                app.exit(0);
+            });
+        }
+        #[cfg(not(windows))]
         app.exit(0);
     }
     Ok(())
@@ -698,8 +718,9 @@ fn main() {
         }
     }
     let open_events = open_events::OpenEventQueue::default();
+    let close_gate = Arc::new(CloseGate::default());
     #[cfg(windows)]
-    let instance = match windows_instance::start(&context.config().identifier, open_events.bulk.clone()) {
+    let instance = match windows_instance::start(&context.config().identifier, open_events.bulk.clone(), close_gate.clone()) {
         Ok(Some(instance)) => instance,
         Ok(None) => return,
         Err(error) => {
@@ -731,7 +752,7 @@ fn main() {
                 )
             });
         })
-        .manage(CloseGate::default())
+        .manage(close_gate)
         .manage(open_events)
         .manage(fullscreen::FullscreenService::default())
         .setup(move |app| {
@@ -898,7 +919,7 @@ fn main() {
             }
             tauri::WindowEvent::CloseRequested { api, .. }
                 if !is_preflight(window.app_handle())
-                    && !window.state::<CloseGate>().allowed.load(Ordering::SeqCst) =>
+                    && !window.state::<Arc<CloseGate>>().allowed.load(Ordering::SeqCst) =>
             {
                 api.prevent_close();
                 request_close(window.app_handle());
@@ -1024,7 +1045,7 @@ fn main() {
             _ => {}
         }
         if let tauri::RunEvent::ExitRequested { ref api, .. } = event {
-            if !app.state::<CloseGate>().allowed.load(Ordering::SeqCst) && !is_preflight(app) {
+            if !app.state::<Arc<CloseGate>>().allowed.load(Ordering::SeqCst) && !is_preflight(app) {
                 api.prevent_exit();
                 request_close(app);
             }

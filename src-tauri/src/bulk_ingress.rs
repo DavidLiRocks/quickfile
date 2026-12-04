@@ -104,7 +104,7 @@ impl BulkIngress {
             // begin only reserves bounded metadata, never reads disk. Keep ALL
             // chunks and the original clock stamp if service capacity is busy.
             let paths = queued.chunks.iter().flatten().cloned().collect();
-            match service.begin(queued.stamp.clone(), paths) {
+            match service.defer(queued.stamp.clone(), paths) {
                 Ok(_) => {
                     let queued = state.pending.pop_front().ok_or("INTERNAL")?;
                     state.bytes -= queued.bytes;
@@ -113,6 +113,10 @@ impl BulkIngress {
                 Err(code) => {
                     let queued = state.pending.pop_front().ok_or("INTERNAL")?;
                     state.bytes -= queued.bytes;
+                    #[cfg(windows)]
+                    if let Some(delivery) = &queued.stamp.delivery {
+                        delivery.rejected();
+                    }
                     if state.failures.len() < 128 {
                         state.failures.push_back(code);
                     }
