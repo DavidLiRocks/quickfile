@@ -875,10 +875,10 @@ fn choose_native(issue: &Issue) -> RecoveryAction {
     }
     actions.push((RecoveryAction::Quit, text("migration.quit")));
     let labels: Vec<_> = actions.iter().map(|(_, label)| label.clone()).collect();
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     let position =
         crate::settings_commands::startup_choice(&text("migration.title"), &description, &labels);
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     let position = {
         use rfd::{MessageButtons, MessageDialog, MessageDialogResult};
         let result = MessageDialog::new()
@@ -900,6 +900,27 @@ fn choose_native(issue: &Issue) -> RecoveryAction {
         .get(position)
         .map(|(action, _)| *action)
         .unwrap_or(RecoveryAction::Quit)
+}
+
+#[cfg(windows)]
+pub(crate) fn resolve_startup_root(resolve: impl FnMut() -> tauri::Result<PathBuf>) -> PathBuf {
+    resolve_startup_root_with(resolve, choose_native).unwrap_or_else(|| std::process::exit(0))
+}
+
+#[cfg(windows)]
+fn resolve_startup_root_with(
+    mut resolve: impl FnMut() -> tauri::Result<PathBuf>,
+    mut choose: impl FnMut(&Issue) -> RecoveryAction,
+) -> Option<PathBuf> {
+    loop {
+        if let Ok(root) = resolve() {
+            return Some(root);
+        }
+        let issue = Issue::new("MIGRATION_ROOT", "app-local-data", false);
+        if choose(&issue) != RecoveryAction::Retry {
+            return None;
+        }
+    }
 }
 
 fn initialize_with(

@@ -674,6 +674,9 @@ async fn open_external_link(
 }
 
 fn main() {
+    #[cfg(windows)]
+    struct StartupDataRoot(std::path::PathBuf);
+
     let context = tauri::generate_context!();
     #[cfg(target_os = "macos")]
     {
@@ -719,7 +722,7 @@ fn main() {
                 let _retained_hard_limit = budget.hard;
             }
             #[cfg(windows)]
-            let root = app.path().app_local_data_dir()?;
+            let root = app.state::<StartupDataRoot>().inner().0.clone();
             #[cfg(not(windows))]
             let root = app.path().app_data_dir()?;
             let ready =
@@ -959,43 +962,46 @@ fn main() {
     ]);
     #[cfg(not(feature = "native-test"))]
     let builder = builder.invoke_handler(product_handler![]);
-    builder
-        .build(context)
-        .unwrap_or_else(|error| {
-            // Setup has already shown the localized resource/recovery error.
-            // Do not turn a known startup refusal into a panic/crash report.
-            eprintln!("QuickFile startup failed: {error}");
-            std::process::exit(1);
-        })
-        .run(|app, event| {
-            #[cfg(target_os = "macos")]
-            match &event {
-                tauri::RunEvent::Opened { urls } => {
-                    let stamp=broker::bulk_open::IntentStamp::capture(broker::bulk_open::Origin::Finder);
-                    let mut paths = Vec::new();
-                    for url in urls {
-                        match open_events::local_file_url(url) {
-                            Ok(path) => paths.push(path),
-                            Err(_) => {
-                                app.state::<open_events::OpenEventQueue>().reject_input();
-                                let _ = app.emit_to("main", "quickfile:open-events-available", ());
-                            }
+    let app = builder.build(context).unwrap_or_else(|error| {
+        eprintln!("QuickFile startup failed: {error}");
+        std::process::exit(1);
+    });
+    #[cfg(windows)]
+    {
+        // Tauri creates configured WebViews before invoking setup. Diagnose
+        // a missing Local AppData before WebView2 can try a fallback profile.
+        let root = migration::resolve_startup_root(|| app.path().app_local_data_dir());
+        app.manage(StartupDataRoot(root));
+    }
+    app.run(|app, event| {
+        #[cfg(target_os = "macos")]
+        match &event {
+            tauri::RunEvent::Opened { urls } => {
+                let stamp=broker::bulk_open::IntentStamp::capture(broker::bulk_open::Origin::Finder);
+                let mut paths = Vec::new();
+                for url in urls {
+                    match open_events::local_file_url(url) {
+                        Ok(path) => paths.push(path),
+                        Err(_) => {
+                            app.state::<open_events::OpenEventQueue>().reject_input();
+                            let _ = app.emit_to("main", "quickfile:open-events-available", ());
                         }
                     }
-                    native02::foreground(app);
-                    if !paths.is_empty() {
-                        native02::enqueue_stamped(app, stamp, paths);
-                    }
                 }
-                tauri::RunEvent::Reopen { .. } => native02::foreground(app),
-                _ => {}
-            }
-            if let tauri::RunEvent::ExitRequested { ref api, .. } = event {
-                if !app.state::<CloseGate>().allowed.load(Ordering::SeqCst) && !is_preflight(app) {
-                    api.prevent_exit();
-                    request_close(app);
+                native02::foreground(app);
+                if !paths.is_empty() {
+                    native02::enqueue_stamped(app, stamp, paths);
                 }
             }
-            if let tauri::RunEvent::Exit = event { performance_observer::shutdown(); }
-        });
+            tauri::RunEvent::Reopen { .. } => native02::foreground(app),
+            _ => {}
+        }
+        if let tauri::RunEvent::ExitRequested { ref api, .. } = event {
+            if !app.state::<CloseGate>().allowed.load(Ordering::SeqCst) && !is_preflight(app) {
+                api.prevent_exit();
+                request_close(app);
+            }
+        }
+        if let tauri::RunEvent::Exit = event { performance_observer::shutdown(); }
+    });
 }

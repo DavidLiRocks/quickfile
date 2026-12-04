@@ -108,6 +108,36 @@ pub fn startup_choice(title: &str, description: &str, labels: &[String]) -> usiz
             .unwrap_or(labels.len())
     }
 }
+
+#[cfg(windows)]
+pub fn startup_choice(title: &str, description: &str, labels: &[String]) -> usize {
+    use rfd::{MessageButtons, MessageDialog, MessageDialogResult};
+
+    // Tauri's Windows manifest enables Common Controls v6, so RFD uses native
+    // task-dialog buttons with these labels. Closing the dialog just exits.
+    let buttons = match labels {
+        [retry, new_session, quit] => {
+            MessageButtons::YesNoCancelCustom(retry.clone(), new_session.clone(), quit.clone())
+        }
+        [retry, quit] => MessageButtons::OkCancelCustom(retry.clone(), quit.clone()),
+        _ => return labels.len(),
+    };
+    let MessageDialogResult::Custom(selected) = MessageDialog::new()
+        .set_title(title)
+        .set_description(description)
+        .set_buttons(buttons)
+        .show()
+    else {
+        return labels.len();
+    };
+    // RFD reports the displayed label. Fail closed if labels ever collide.
+    let mut matches = labels.iter().enumerate().filter(|(_, label)| *label == &selected);
+    match (matches.next(), matches.next()) {
+        (Some((index, _)), None) => index,
+        _ => labels.len(),
+    }
+}
+
 pub struct NativeMenuLabels {
     pub items: Vec<(tauri::menu::MenuItem<tauri::Wry>, &'static str)>,
     pub submenus: Vec<(tauri::menu::Submenu<tauri::Wry>, &'static str)>,

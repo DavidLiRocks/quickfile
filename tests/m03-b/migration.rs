@@ -627,6 +627,31 @@ fn structured_recovery_allows_retry_or_quit_without_bootstrapping_a_new_salt() {
     assert_eq!(ready.salt, vec![7; 32]);
 }
 
+#[cfg(windows)]
+#[test]
+fn unavailable_local_data_root_can_be_retried_without_a_new_session_choice() {
+    let fixture = Sandbox::new();
+    fs::write(fixture.new.join(TARGETS[1]), b"original session").unwrap();
+    let original = tree(&fixture.new);
+    let mut paths = [Err(tauri::Error::UnknownPath), Ok(fixture.new.clone())].into_iter();
+    let retried = resolve_startup_root_with(
+        || paths.next().unwrap(),
+        |issue| {
+            assert_eq!(issue.diagnostic.code, "MIGRATION_ROOT");
+            assert_eq!(issue.stage, "app-local-data");
+            assert!(!issue.can_start_new);
+            RecoveryAction::Retry
+        },
+    );
+    assert_eq!(retried, Some(fixture.new.clone()));
+    let aborted = resolve_startup_root_with(
+        || Err(tauri::Error::UnknownPath),
+        |_| RecoveryAction::NewSession,
+    );
+    assert_eq!(aborted, None);
+    assert_eq!(tree(&fixture.new), original);
+}
+
 #[cfg(unix)]
 #[test]
 fn no_symlink_or_fifo_following_and_no_path_traversal_in_control_records() {
