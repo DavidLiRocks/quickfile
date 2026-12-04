@@ -3,8 +3,8 @@
 目前交付 Windows 11 x64 验收候选。候选沿用仓库的应用版本。下载或收到
 `QuickFile_<版本>_x64-setup.exe` 后，用随包的 `.sha256` 文件核对安装包，
 并在 `build-receipt.json` 查看源码提交、目标架构、安装包和应用程序的签名状态。
-最新版候选的构建与本机结果见[阶段 3 安装回滚与交接复验](stage-3-handoff-recheck.md)，
-Explorer 与默认浏览器入口实测见[阶段 3 评审复验](stage-3-review-validation.md)。
+最新版候选的构建、Explorer 与默认浏览器实测见
+[阶段 3 取消与系统入口复验](stage-3-cancel-scope-validation.md)。
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\QuickFile_0.3.1_x64-setup.exe
