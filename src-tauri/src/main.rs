@@ -67,6 +67,8 @@ mod windows_identity;
 #[cfg(windows)]
 mod windows_instance;
 #[cfg(windows)]
+mod windows_preview_runtimes;
+#[cfg(windows)]
 mod windows_shell;
 use broker::{Broker, ReadLeaseDto};
 use error::ReaderError;
@@ -731,6 +733,8 @@ fn main() {
             std::process::exit(1);
         }
     };
+    #[cfg(windows)]
+    let context = windows_preview_runtimes::with_csp_hashes(context);
     let booted = AtomicBool::new(false);
     let startup_navigation = migration::StartupNavigation::default();
     let navigation_guard = startup_navigation.clone();
@@ -978,6 +982,8 @@ fn main() {
                 read_resource_bytes,
                 html_preview::create_html_preview,
                 html_preview::close_html_preview,
+                #[cfg(windows)]
+                windows_preview_runtimes::read_preview_runtime,
                 restore_session,
                 performance_observer::performance_observer_state,
                 performance_observer::record_performance_observation,

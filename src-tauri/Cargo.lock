@@ -3111,6 +3111,7 @@ dependencies = [
 name = "quickfile"
 version = "0.3.1"
 dependencies = [
+ "base64 0.22.1",
  "block2",
  "cap-fs-ext",
  "cap-std",
