@@ -17,7 +17,9 @@ test('Windows NSIS installs per user and advertises the supported extensions as 
   const advertised = [...hooks.matchAll(/!insertmacro \$\{MACRO\} (\w+)/g)].map(match => match[1]);
   assert.deepEqual(advertised.sort(), types.flatMap(type => type.extensions).sort());
   assert.doesNotMatch(hooks, /UserChoice|HKLM|APP_ASSOCIATE/i);
-  assert.match(hooks, /NSIS_HOOK_POSTUNINSTALL[\s\S]*QF_ReadOwner[\s\S]*DeleteRegKey \/ifempty HKCU/);
+  assert.match(hooks, /QF_RemoveOwnCandidate[\s\S]*QF_ReadOwner[\s\S]*DeleteRegKey \/ifempty HKCU/);
+  assert.match(hooks, /NSIS_HOOK_POSTUNINSTALL[\s\S]*QF_RemoveOwnCandidate "\$\{QF_LEGACY_CANDIDATE\}"/);
+  assert.match(hooks, /\$QfExistingBinary == "quickfile\.exe"[\s\S]*ReadRegStr[\s\S]*\$1 == '[^'\r\n]*\$QfExistingDir\\quickfile\.exe[^'\r\n]*%1[^'\r\n]*'[\s\S]*WriteRegStr HKCU "\$\{QF_LEGACY_CANDIDATE\}\\shell\\open\\command"/);
 });
 
 test('the installer checks for active usage before mutation and upgrades in place', async () => {
@@ -26,9 +28,20 @@ test('the installer checks for active usage before mutation and upgrades in plac
   assert.doesNotMatch(installer, /CheckIfAppIsRunning|ExecWait[^\n]*\$R1[^\n]*\$0|PageLeaveReinstall/);
   assert.match(installer, /Function \.onInit\s+!insertmacro QF_AcquireInstallerGuard/);
   assert.match(installer, /Function un\.onInit\s+!insertmacro QF_AcquireInstallerGuard/);
-  assert.match(installer, /Section Install\s+!insertmacro QF_CheckInstallExecutables\s+SetOutPath/);
-  assert.match(installer, /Section Uninstall\s+!insertmacro QF_CheckInstallExecutables/);
+  assert.match(installer, /Section Install\s+\$\{If\} \$QfExistingDir != ""\s+StrCpy \$INSTDIR \$QfExistingDir\s+\$\{EndIf\}\s+!insertmacro QF_CheckInstallExecutables\s+SetOutPath/);
+  assert.match(installer, /Section Uninstall\s+!insertmacro QF_VerifyUninstallRegistration\s+!insertmacro QF_CheckInstallExecutables/);
+  assert.match(installer, /Remove registry information for add\/remove programs\s+!insertmacro QF_VerifyUninstallRegistration/);
+  assert.match(installer, /Function InstallDirectoryPre[\s\S]*\$\{OrIf\} \$QfExistingDir != ""\s+Abort/);
   assert.match(guard, /RmRegisterResources[\s\S]*RmGetList/);
   assert.match(guard, /QuietUninstallString[\s\S]*-Wait -PassThru[\s\S]*exit \$\$result/);
   assert.doesNotMatch(guard, /RmShutdown|TerminateProcess|KillProcess/);
+});
+
+test('the finish page records launch intent and keeps shortcut writes under the installer lock', async () => {
+  const installer = await read('../../src-tauri/windows/installer.nsi');
+  const hooks = await read('../../src-tauri/windows/installer-hooks.nsh');
+  assert.match(installer, /MUI_FINISHPAGE_SHOWREADME_FUNCTION CreateOrUpdateDesktopShortcut/);
+  assert.match(installer, /Function RunMainBinary\s+;[^\r\n]*\s+StrCpy \$RunFromFinishPage 1\s+FunctionEnd/);
+  assert.match(installer, /Function \.onInstSuccess\s+;[^\r\n]*\s+!insertmacro QF_ReleaseInstallerGuard[\s\S]*RunAsUser[\s\S]*\$\{ElseIf\} \$RunFromFinishPage = 1\s+nsis_tauri_utils::RunAsUser/);
+  assert.doesNotMatch(hooks, /ReleaseMutex|QF_ReleaseInstallerGuard/);
 });

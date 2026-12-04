@@ -1,6 +1,8 @@
-; A setup process owns this guard until it terminates. The application takes
+; Setup owns this guard through the last file or shortcut write. The application takes
 ; the same per-user guard before it opens its stores or starts accepting files.
 Var QfInstallerGuard
+Var QfExistingDir
+Var QfExistingBinary
 
 !macro QF_AcquireInstallerGuard
   System::Call 'kernel32::GetCurrentProcess()p.r0'
@@ -42,6 +44,11 @@ Var QfInstallerGuard
   StrCpy $QfInstallerGuard $0
 !macroend
 
+!macro QF_ReleaseInstallerGuard
+  System::Call 'kernel32::ReleaseMutex(p $QfInstallerGuard)i'
+  System::Call 'kernel32::CloseHandle(p $QfInstallerGuard)i'
+!macroend
+
 !macro QF_SetupBusy
   SetErrorLevel 1618
   MessageBox MB_OK|MB_ICONEXCLAMATION "QuickFile or its setup is running. Save your changes, exit QuickFile or wait for the other setup to finish, then try again." /SD IDOK
@@ -52,6 +59,40 @@ Var QfInstallerGuard
   SetErrorLevel 1603
   MessageBox MB_OK|MB_ICONEXCLAMATION "Setup could not verify that the QuickFile installation is safe to change. Try again after closing QuickFile." /SD IDOK
   Quit
+!macroend
+
+; The current-user uninstall entry and the saved location must agree. The
+; manufacturer key by itself also exists after an ordinary uninstall.
+!macro QF_LoadInstalledRegistration
+  StrCpy $QfExistingDir ""
+  StrCpy $QfExistingBinary ""
+  System::Call 'advapi32::RegOpenKeyExW(p 0x80000001, w "${UNINSTKEY}", i 0, i 0x20119, *p.r6)i.r7'
+  ${If} $7 = 0
+    System::Call 'advapi32::RegCloseKey(p r6)i'
+    ReadRegStr $QfExistingDir SHCTX "${MANUPRODUCTKEY}" ""
+    ReadRegStr $QfExistingBinary SHCTX "${UNINSTKEY}" "MainBinaryName"
+    ReadRegStr $0 SHCTX "${UNINSTKEY}" "InstallLocation"
+    ReadRegStr $1 SHCTX "${UNINSTKEY}" "UninstallString"
+    ${If} $QfExistingDir == ""
+    ${OrIf} $0 != '$\"$QfExistingDir$\"'
+    ${OrIf} $1 != '$\"$QfExistingDir\uninstall.exe$\"'
+      !insertmacro QF_SetupFailed
+    ${EndIf}
+    ${If} $QfExistingBinary != "quickfile.exe"
+    ${AndIf} $QfExistingBinary != "${MAINBINARYNAME}.exe"
+      !insertmacro QF_SetupFailed
+    ${EndIf}
+  ${ElseIf} $7 <> 2
+    !insertmacro QF_SetupFailed
+  ${EndIf}
+!macroend
+
+!macro QF_VerifyUninstallRegistration
+  !insertmacro QF_LoadInstalledRegistration
+  ${If} $QfExistingDir != $INSTDIR
+  ${OrIf} $QfExistingBinary != "${MAINBINARYNAME}.exe"
+    !insertmacro QF_SetupFailed
+  ${EndIf}
 !macroend
 
 ; Older installations lack the guard. Restart Manager checks the exact
@@ -89,13 +130,9 @@ Var QfInstallerGuard
 
 !macro QF_CheckInstallExecutables
   !insertmacro QF_CheckExecutable "$INSTDIR\${MAINBINARYNAME}.exe"
-  ReadRegStr $R8 SHCTX "${MANUPRODUCTKEY}" ""
-  ReadRegStr $R9 SHCTX "${UNINSTKEY}" "MainBinaryName"
-  ${If} $R8 != ""
-    ${If} $R9 == "quickfile.exe"
-    ${OrIf} $R9 == "${MAINBINARYNAME}.exe"
-      !insertmacro QF_CheckExecutable "$R8\$R9"
-    ${EndIf}
+  ${If} $QfExistingDir != ""
+  ${AndIf} $QfExistingBinary == "quickfile.exe"
+    !insertmacro QF_CheckExecutable "$QfExistingDir\$QfExistingBinary"
   ${EndIf}
 !macroend
 

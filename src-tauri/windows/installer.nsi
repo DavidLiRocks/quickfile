@@ -80,6 +80,7 @@ Var PassiveMode
 Var UpdateMode
 Var NoShortcutMode
 Var OldMainBinaryName
+Var RunFromFinishPage
 
 Name "${PRODUCTNAME}"
 BrandingText "${COPYRIGHT}"
@@ -187,7 +188,7 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 !endif
 
 ; 5. Choose install directory page
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+!define MUI_PAGE_CUSTOMFUNCTION_PRE InstallDirectoryPre
 !insertmacro MUI_PAGE_DIRECTORY
 
 ; 6. Start menu shortcut page
@@ -219,7 +220,8 @@ Var AppStartMenuFolder
 !insertmacro MUI_PAGE_FINISH
 
 Function RunMainBinary
-  nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" ""
+  ; MUI may still call the desktop shortcut function after this callback.
+  StrCpy $RunFromFinishPage 1
 FunctionEnd
 
 ; Uninstaller Pages
@@ -324,7 +326,18 @@ Function .onInit
   !if "${INSTALLMODE}" == "both"
     !insertmacro MULTIUSER_INIT
   !endif
+  !insertmacro QF_LoadInstalledRegistration
+  ${If} $QfExistingDir != ""
+    StrCpy $INSTDIR $QfExistingDir
+  ${EndIf}
   !insertmacro QF_CheckInstallExecutables
+FunctionEnd
+
+Function InstallDirectoryPre
+  ${If} $PassiveMode = 1
+  ${OrIf} $QfExistingDir != ""
+    Abort
+  ${EndIf}
 FunctionEnd
 
 
@@ -438,6 +451,9 @@ Section WebView2
 SectionEnd
 
 Section Install
+  ${If} $QfExistingDir != ""
+    StrCpy $INSTDIR $QfExistingDir
+  ${EndIf}
   !insertmacro QF_CheckInstallExecutables
   SetOutPath $INSTDIR
 
@@ -481,11 +497,9 @@ Section Install
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   ; Remove the former binary only during an in-place upgrade of our NSIS app.
-  ReadRegStr $OldMainBinaryName SHCTX "${UNINSTKEY}" "MainBinaryName"
-  ReadRegStr $0 SHCTX "${MANUPRODUCTKEY}" ""
+  StrCpy $OldMainBinaryName $QfExistingBinary
   ${If} $OldMainBinaryName == "quickfile.exe"
   ${AndIf} $OldMainBinaryName != "${MAINBINARYNAME}.exe"
-  ${AndIf} $0 == $INSTDIR
     Delete "$INSTDIR\$OldMainBinaryName"
   ${EndIf}
 
@@ -544,6 +558,8 @@ Section Install
 SectionEnd
 
 Function .onInstSuccess
+  ; Both finish page callbacks have run, including any desktop shortcut write.
+  !insertmacro QF_ReleaseInstallerGuard
   ; Check for `/R` flag only in silent and passive installers because
   ; GUI installer has a toggle for the user to (re)start the app
   ${If} $PassiveMode = 1
@@ -553,6 +569,8 @@ Function .onInstSuccess
       ${GetOptions} $CMDLINE "/ARGS" $R0
       nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" "$R0"
     ${EndIf}
+  ${ElseIf} $RunFromFinishPage = 1
+    nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" ""
   ${EndIf}
 FunctionEnd
 
@@ -564,6 +582,7 @@ Function un.onInit
     !insertmacro MULTIUSER_UNINIT
   !endif
 
+  !insertmacro QF_VerifyUninstallRegistration
   !insertmacro MUI_UNGETLANGUAGE
 
   ${GetOptions} $CMDLINE "/P" $PassiveMode
@@ -578,6 +597,7 @@ Function un.onInit
 FunctionEnd
 
 Section Uninstall
+  !insertmacro QF_VerifyUninstallRegistration
   !insertmacro QF_CheckInstallExecutables
 
   !ifmacrodef NSIS_HOOK_PREUNINSTALL
@@ -653,6 +673,7 @@ Section Uninstall
   ${EndIf}
 
   ; Remove registry information for add/remove programs
+  !insertmacro QF_VerifyUninstallRegistration
   !if "${INSTALLMODE}" == "both"
     DeleteRegKey SHCTX "${UNINSTKEY}"
   !else if "${INSTALLMODE}" == "perMachine"

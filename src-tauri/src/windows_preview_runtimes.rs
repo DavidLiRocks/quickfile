@@ -34,16 +34,17 @@ pub enum PreviewRuntime {
 pub async fn read_preview_runtime(
     app: AppHandle,
     runtime: PreviewRuntime,
-) -> Result<tauri::ipc::Response, &'static str> {
+) -> Result<String, &'static str> {
     let path = match runtime {
         PreviewRuntime::Diagram => "runtime/diagram-runner.js",
         PreviewRuntime::StaticHtml => "runtime/html-product-bridge.js",
     };
     tauri::async_runtime::spawn_blocking(move || {
-        app.asset_resolver()
+        let asset = app
+            .asset_resolver()
             .get(path.into())
-            .map(|asset| tauri::ipc::Response::new(asset.bytes))
-            .ok_or("PREVIEW_RUNTIME_MISSING")
+            .ok_or("PREVIEW_RUNTIME_MISSING")?;
+        String::from_utf8(asset.bytes).map_err(|_| "PREVIEW_RUNTIME_INVALID")
     })
     .await
     .map_err(|_| "PREVIEW_RUNTIME_UNAVAILABLE")?

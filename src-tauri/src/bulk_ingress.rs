@@ -15,6 +15,7 @@ struct Queued {
     stamp: IntentStamp,
     chunks: Vec<Vec<PathBuf>>,
     bytes: usize,
+    held: bool,
 }
 #[derive(Default)]
 struct State {
@@ -29,6 +30,9 @@ pub struct BulkIngress {
 }
 impl BulkIngress {
     pub fn enqueue(&self, stamp: IntentStamp, paths: Vec<PathBuf>) -> Result<(), String> {
+        self.enqueue_with_hold(stamp, paths, false)
+    }
+    pub fn enqueue_with_hold(&self, stamp: IntentStamp, paths: Vec<PathBuf>, held: bool) -> Result<(), String> {
         if paths.is_empty() || paths.len() > MAX_INPUTS {
             return self.reject("BATCH_INPUT_LIMIT");
         }
@@ -81,7 +85,16 @@ impl BulkIngress {
             stamp,
             chunks,
             bytes,
+            held,
         });
+        Self::drain(&mut state)
+    }
+    #[cfg(windows)]
+    pub fn release_held(&self) -> Result<(), String> {
+        let mut state = self.state.lock().map_err(|_| "INTERNAL")?;
+        for queued in &mut state.pending {
+            queued.held = false;
+        }
         Self::drain(&mut state)
     }
     pub fn attach(&self, service: Arc<BulkOpenService>) -> Result<(), String> {
@@ -101,6 +114,9 @@ impl BulkIngress {
             return Ok(());
         };
         while let Some(queued) = state.pending.front() {
+            if queued.held {
+                break;
+            }
             // begin only reserves bounded metadata, never reads disk. Keep ALL
             // chunks and the original clock stamp if service capacity is busy.
             let paths = queued.chunks.iter().flatten().cloned().collect();

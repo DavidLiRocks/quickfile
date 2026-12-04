@@ -1,4 +1,5 @@
 !include "${__FILEDIR__}\install-guard.nsh"
+!define QF_LEGACY_CANDIDATE "Software\Classes\Applications\quickfile.exe"
 
 ; The unique executable keeps an existing Applications\quickfile.exe candidate
 ; independent. Neither candidate changes an extension's default ProgID.
@@ -41,7 +42,7 @@
 !macroend
 
 !macro QF_DeleteType TYPE
-  DeleteRegValue HKCU "Software\Classes\Applications\${MAINBINARYNAME}.exe\SupportedTypes" ".${TYPE}"
+  DeleteRegValue HKCU "$2\SupportedTypes" ".${TYPE}"
 !macroend
 
 !macro QF_ReadOwner KEY
@@ -68,20 +69,37 @@
     !insertmacro QF_OpenWithTypes QF_WriteType
     System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   ${EndIf}
-  ; The finish page and /R can launch the app once all writes are complete.
-  System::Call 'kernel32::ReleaseMutex(p $QfInstallerGuard)i'
-  System::Call 'kernel32::CloseHandle(p $QfInstallerGuard)i'
+  ; Keep the old Applications ProgID working for Windows choices that already
+  ; refer to it. An independent portable command never grants ownership.
+  ${If} $QfExistingBinary == "quickfile.exe"
+    ReadRegStr $1 HKCU "${QF_LEGACY_CANDIDATE}\shell\open\command" ""
+    ${If} $1 == '$\"$QfExistingDir\quickfile.exe$\" $\"%1$\"'
+      WriteRegStr HKCU "${QF_LEGACY_CANDIDATE}" "QuickFileInstallerOwner" "${BUNDLEID}"
+      WriteRegStr HKCU "${QF_LEGACY_CANDIDATE}\shell\open\command" "" '$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\"'
+      ReadRegStr $1 HKCU "${QF_LEGACY_CANDIDATE}\DefaultIcon" ""
+      ${If} $1 == '$\"$QfExistingDir\quickfile.exe$\",0'
+        WriteRegStr HKCU "${QF_LEGACY_CANDIDATE}\DefaultIcon" "" '$\"$INSTDIR\${MAINBINARYNAME}.exe$\",0'
+      ${EndIf}
+      System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+    ${EndIf}
+  ${EndIf}
 !macroend
 
-!macro NSIS_HOOK_POSTUNINSTALL
-  StrCpy $2 "Software\Classes\Applications\${MAINBINARYNAME}.exe"
+!macro QF_RemoveOwnCandidate KEY
+  StrCpy $2 "${KEY}"
   !insertmacro QF_ReadOwner "$2"
   ${If} $0 == "${BUNDLEID}"
   ${AndIf} $1 == '$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\"'
     !insertmacro QF_OpenWithTypes QF_DeleteType
     DeleteRegValue HKCU "$2" "QuickFileInstallerOwner"
-    DeleteRegValue HKCU "$2" "FriendlyAppName"
-    DeleteRegValue HKCU "$2\DefaultIcon" ""
+    ReadRegStr $1 HKCU "$2" "FriendlyAppName"
+    ${If} $1 == "${PRODUCTNAME}"
+      DeleteRegValue HKCU "$2" "FriendlyAppName"
+    ${EndIf}
+    ReadRegStr $1 HKCU "$2\DefaultIcon" ""
+    ${If} $1 == '$\"$INSTDIR\${MAINBINARYNAME}.exe$\",0'
+      DeleteRegValue HKCU "$2\DefaultIcon" ""
+    ${EndIf}
     DeleteRegValue HKCU "$2\shell\open\command" ""
     DeleteRegKey /ifempty HKCU "$2\SupportedTypes"
     DeleteRegKey /ifempty HKCU "$2\DefaultIcon"
@@ -91,4 +109,9 @@
     DeleteRegKey /ifempty HKCU "$2"
     System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   ${EndIf}
+!macroend
+
+!macro NSIS_HOOK_POSTUNINSTALL
+  !insertmacro QF_RemoveOwnCandidate "Software\Classes\Applications\${MAINBINARYNAME}.exe"
+  !insertmacro QF_RemoveOwnCandidate "${QF_LEGACY_CANDIDATE}"
 !macroend

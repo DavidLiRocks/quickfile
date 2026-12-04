@@ -1,10 +1,13 @@
 //! Forward native Explorer arguments before a second process creates a WebView.
+mod handoff;
+
 use crate::{
     broker::bulk_open::{IntentStamp, Origin, MAX_INPUTS, MAX_QUEUED_PATH_BYTES},
     bulk_ingress::BulkIngress,
     windows_identity::{owned_handle, success, Identity, SecurityDescriptor},
     CloseGate,
 };
+use handoff::{Event, Ticket};
 use std::{
     ffi::OsString,
     io,
@@ -23,6 +26,7 @@ use tokio::{
     sync::{watch, Semaphore},
     time::{sleep, timeout},
 };
+use uuid::Uuid;
 use windows_sys::Win32::{
     Foundation::{
         ERROR_FILE_NOT_FOUND, ERROR_PIPE_BUSY, WAIT_ABANDONED, WAIT_OBJECT_0, WAIT_TIMEOUT,
@@ -44,6 +48,8 @@ const RETRY: u8 = 2;
 const DELIVERED: u8 = 3;
 const REJECTED: u8 = 4;
 const UNCERTAIN: u8 = 5;
+const ORDERED_RETRY: u8 = 6;
+const REOPEN: u8 = 7;
 const MAX_CONNECTIONS: u32 = 16;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(120);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(3);
@@ -109,7 +115,8 @@ enum Outcome {
     Partial,
     Delivered,
     Cancelled,
-    Retry,
+    Retry(Ticket),
+    Reopen,
     Rejected,
     Uncertain,
 }
@@ -148,14 +155,44 @@ impl Delivery {
             }
         });
     }
-    fn retry_after_exit(&self) {
-        self.update(|state| {
-            if state == Outcome::Partial {
-                Outcome::Uncertain
-            } else {
-                Outcome::Retry
-            }
+    fn retry_after_exit(&self, ticket: Option<Ticket>) -> bool {
+        let mut queued = false;
+        self.0.send_if_modified(|current| {
+            *current = match *current {
+                Outcome::Pending | Outcome::Cancelled => {
+                    queued = ticket.is_some();
+                    ticket.map_or(Outcome::Reopen, Outcome::Retry)
+                }
+                Outcome::Partial => Outcome::Uncertain,
+                _ => return false,
+            };
+            true
         });
+        queued
+    }
+}
+
+struct PendingDelivery {
+    // Retain the sender until the pipe replies, even if the bulk worker cancels
+    // and retires its reference while a close prompt is pending.
+    sender: Delivery,
+    receipt: watch::Receiver<Outcome>,
+}
+
+enum Reply {
+    Code(u8),
+    Ordered(Ticket),
+}
+
+impl Reply {
+    async fn write(self, pipe: &mut NamedPipeServer) -> io::Result<()> {
+        match self {
+            Self::Code(code) => pipe.write_u8(code).await,
+            Self::Ordered(ticket) => {
+                pipe.write_u8(ORDERED_RETRY).await?;
+                pipe.write_all(&ticket.encode()).await
+            }
+        }
     }
 }
 
@@ -164,32 +201,68 @@ pub struct Forwarding {
     gate: Arc<CloseGate>,
     app: OnceLock<tauri::AppHandle>,
     closing: watch::Sender<bool>,
+    stopped: watch::Sender<bool>,
+    resumed: watch::Sender<()>,
+    identity: Identity,
     active: Arc<Semaphore>,
     deliveries: Mutex<Vec<Weak<watch::Sender<Outcome>>>>,
 }
 
 impl Forwarding {
-    fn new(ingress: Arc<BulkIngress>, gate: Arc<CloseGate>) -> Self {
+    fn new(ingress: Arc<BulkIngress>, gate: Arc<CloseGate>, identity: Identity) -> Self {
         Self {
             ingress,
             gate,
             app: OnceLock::new(),
             closing: watch::channel(false).0,
+            stopped: watch::channel(false).0,
+            resumed: watch::channel(()).0,
+            identity,
             active: Arc::new(Semaphore::new(MAX_CONNECTIONS as usize)),
             deliveries: Mutex::new(Vec::new()),
         }
     }
 
     pub async fn finish_exit(&self) {
-        // CloseGate has stopped admission. Unpublished input can be offered to
-        // the successor, while a partial native commit has an uncertain result.
+        // Stop the listener before assigning the last admitted requests their
+        // handoff order. Existing pipes stay alive to send their final status.
         self.closing.send_replace(true);
+        let _ = self.stopped.subscribe().wait_for(|stopped| *stopped).await;
+        let mut events = Vec::new();
+        let mut previous = Uuid::nil();
         if let Ok(deliveries) = self.deliveries.lock() {
             for receipt in deliveries.iter().filter_map(Weak::upgrade) {
-                Delivery(receipt).retry_after_exit();
+                if receipt.receiver_count() == 0 {
+                    continue;
+                }
+                let event = Event::create(&self.identity).ok();
+                let ticket = event.as_ref().map(|event| Ticket {
+                    previous,
+                    completed: event.id,
+                });
+                if Delivery(receipt).retry_after_exit(ticket) {
+                    let event = event.expect("ticket has a completion event");
+                    previous = event.id;
+                    events.push(event);
+                }
             }
         }
-        let _ = timeout(HANDSHAKE_TIMEOUT, self.active.acquire_many(MAX_CONNECTIONS)).await;
+        // The bounded pipe reply/ack timers run to completion before the OS is
+        // allowed to close the window. Keep the events alive until clients open them.
+        let _ = self.active.acquire_many(MAX_CONNECTIONS).await;
+        drop(events);
+    }
+
+    pub fn resume_after_cancel(&self) -> Result<(), String> {
+        if let Some(Some(result)) = self
+            .gate
+            .with_open_admission(|held| (!held).then(|| self.ingress.release_held()))
+        {
+            result?;
+            self.resumed.send_replace(());
+            self.wake();
+        }
+        Ok(())
     }
 
     fn wake(&self) {
@@ -206,30 +279,41 @@ impl Forwarding {
         }
     }
 
-    fn admit(&self, launch: Launch) -> Result<Option<watch::Receiver<Outcome>>, u8> {
-        let mut stamp = IntentStamp::capture(Origin::Explorer);
+    fn admit(&self, launch: Launch, track_delivery: bool) -> Admission {
+        let mut wake = false;
         let result = self
             .gate
-            .admit_open(|| {
+            .with_open_admission(|held| {
+                wake = !held;
                 if let Some(code) = launch.shape_error() {
                     let _ = self.ingress.reject(code);
                     return Err(REJECTED);
                 }
                 let paths = decode_paths(&launch.paths).ok_or(REJECTED)?;
                 if paths.is_empty() {
-                    return Ok(None);
+                    return if held { Err(RETRY) } else { Ok(None) };
                 }
-                let (sender, receiver) = watch::channel(Outcome::Pending);
-                let sender = Arc::new(sender);
+                let delivery = track_delivery.then(|| {
+                    let (sender, receipt) = watch::channel(Outcome::Pending);
+                    PendingDelivery {
+                        sender: Delivery(Arc::new(sender)),
+                        receipt,
+                    }
+                });
+                let mut stamp = IntentStamp::capture(Origin::Explorer);
                 let mut deliveries = self.deliveries.lock().map_err(|_| REJECTED)?;
                 deliveries.retain(|weak| weak.strong_count() != 0);
-                stamp.delivery = Some(Delivery(sender.clone()));
-                self.ingress.enqueue(stamp, paths).map_err(|_| REJECTED)?;
-                deliveries.push(Arc::downgrade(&sender));
-                Ok(Some(receiver))
+                stamp.delivery = delivery.as_ref().map(|delivery| delivery.sender.clone());
+                self.ingress
+                    .enqueue_with_hold(stamp, paths, held)
+                    .map_err(|_| REJECTED)?;
+                if let Some(delivery) = &delivery {
+                    deliveries.push(Arc::downgrade(&delivery.sender.0));
+                }
+                Ok(delivery)
             })
             .unwrap_or(Err(RETRY));
-        if !matches!(result, Err(RETRY)) {
+        if wake {
             self.wake();
         }
         result
@@ -289,7 +373,8 @@ pub fn start(
     );
     let launch = Launch::new(std::env::args_os().skip(1));
     tauri::async_runtime::block_on(async move {
-        let deadline = Instant::now() + CONNECT_TIMEOUT;
+        let mut deadline = Instant::now() + CONNECT_TIMEOUT;
+        let mut handoffs = Vec::<Event>::new();
         loop {
             if claim(&local)? {
                 let single = InstanceLock(local);
@@ -301,9 +386,19 @@ pub fn start(
                 }
                 let installer = InstanceLock(install);
                 let pipe = listener(&name, &user, true)?;
-                let forwarding = Arc::new(Forwarding::new(ingress, gate));
-                let _ = forwarding.admit(launch);
-                tauri::async_runtime::spawn(listen(pipe, name, user, forwarding.clone()));
+                let forwarding = Arc::new(Forwarding::new(ingress, gate, user.clone()));
+                let admission = forwarding.admit(launch, false);
+                for event in &handoffs {
+                    event.signal();
+                }
+                if !handoffs.is_empty() && admission.is_err() {
+                    return Err(not_delivered());
+                }
+                let state = forwarding.clone();
+                tauri::async_runtime::spawn(async move {
+                    listen(pipe, name, state.clone()).await;
+                    state.stopped.send_replace(true);
+                });
                 return Ok(Some(Instance {
                     forwarding,
                     _installer: installer,
@@ -312,11 +407,29 @@ pub fn start(
             }
             if let Some(mut pipe) = connect(&name)? {
                 verify_server(&pipe, &user)?;
-                match forward(&mut pipe, &launch).await? {
-                    DELIVERED => return Ok(None),
-                    RETRY => {}
-                    REJECTED => return Err(io::Error::other("QuickFile could not accept this open request. Check the batch size or reopen it after the current work completes.")),
-                    _ => return Err(delivery_uncertain()),
+                match forward(&mut pipe, &launch, &user).await? {
+                    ForwardReply::Delivered => {
+                        for event in &handoffs {
+                            event.signal();
+                        }
+                        return Ok(None);
+                    }
+                    ForwardReply::Retry => {}
+                    ForwardReply::Ordered(previous, completed) => {
+                        if handoffs.is_empty() {
+                            deadline = Instant::now() + CONNECT_TIMEOUT;
+                        }
+                        if let Some(previous) = previous {
+                            previous.wait(deadline).await?;
+                        }
+                        handoffs.push(completed);
+                    }
+                    ForwardReply::Rejected => {
+                        for event in &handoffs {
+                            event.signal();
+                        }
+                        return Err(not_delivered());
+                    }
                 }
             }
             if Instant::now() >= deadline {
@@ -371,7 +484,22 @@ fn delivery_uncertain() -> io::Error {
     io::Error::other("QuickFile could not confirm delivery. Check its reading list before opening the files again.")
 }
 
-async fn forward(pipe: &mut NamedPipeClient, launch: &Launch) -> io::Result<u8> {
+fn not_delivered() -> io::Error {
+    io::Error::other("QuickFile did not deliver this open request. Check the batch size or try opening the files again.")
+}
+
+enum ForwardReply {
+    Delivered,
+    Retry,
+    Ordered(Option<Event>, Event),
+    Rejected,
+}
+
+async fn forward(
+    pipe: &mut NamedPipeClient,
+    launch: &Launch,
+    user: &Identity,
+) -> io::Result<ForwardReply> {
     let greeting = timeout(HANDSHAKE_TIMEOUT, async {
         pipe.write_u8(HELLO).await?;
         pipe.read_u8().await
@@ -381,8 +509,8 @@ async fn forward(pipe: &mut NamedPipeClient, launch: &Launch) -> io::Result<u8> 
     // primary can safely be rediscovered by the very same sender.
     match greeting {
         Ok(Ok(GO)) => {}
-        Ok(Ok(REJECTED)) => return Ok(REJECTED),
-        _ => return Ok(RETRY),
+        Ok(Ok(REJECTED)) => return Ok(ForwardReply::Rejected),
+        _ => return Ok(ForwardReply::Retry),
     }
     let buffer: Vec<u8> = launch
         .paths
@@ -397,13 +525,32 @@ async fn forward(pipe: &mut NamedPipeClient, launch: &Launch) -> io::Result<u8> 
     .await
     .map_err(|_| delivery_uncertain())?
     .map_err(|_| delivery_uncertain())?;
-    timeout(DELIVERY_TIMEOUT, pipe.read_u8())
+    let reply = timeout(DELIVERY_TIMEOUT, pipe.read_u8())
         .await
         .map_err(|_| delivery_uncertain())?
-        .map_err(|_| delivery_uncertain())
+        .map_err(|_| delivery_uncertain())?;
+    match reply {
+        DELIVERED => Ok(ForwardReply::Delivered),
+        RETRY => Ok(ForwardReply::Retry),
+        REJECTED | REOPEN => Ok(ForwardReply::Rejected),
+        ORDERED_RETRY => {
+            let (previous, completed) = timeout(HANDSHAKE_TIMEOUT, async {
+                let mut bytes = [0; 32];
+                pipe.read_exact(&mut bytes).await?;
+                let events = Ticket::open(bytes, user)?;
+                pipe.write_u8(0).await?;
+                Ok::<_, io::Error>(events)
+            })
+            .await
+            .map_err(|_| not_delivered())?
+            .map_err(|_| not_delivered())?;
+            Ok(ForwardReply::Ordered(previous, completed))
+        }
+        _ => Err(delivery_uncertain()),
+    }
 }
 
-async fn listen(mut pipe: NamedPipeServer, name: String, user: Identity, state: Arc<Forwarding>) {
+async fn listen(mut pipe: NamedPipeServer, name: String, state: Arc<Forwarding>) {
     let mut closing = state.closing.subscribe();
     while !*closing.borrow() {
         let connected = tokio::select! {
@@ -413,7 +560,7 @@ async fn listen(mut pipe: NamedPipeServer, name: String, user: Identity, state: 
         };
         // Rotate the listener before handling this connection. Admission
         // happens in receive order and never waits for frontend publication.
-        let next = match listener(&name, &user, false) {
+        let next = match listener(&name, &state.identity, false) {
             Ok(next) => next,
             Err(error) => {
                 eprintln!("QuickFile open listener: {error}");
@@ -427,7 +574,7 @@ async fn listen(mut pipe: NamedPipeServer, name: String, user: Identity, state: 
         let Ok(slot) = state.active.clone().try_acquire_owned() else {
             continue;
         };
-        let admission = timeout(HANDSHAKE_TIMEOUT, receive(&mut current, &user, &state)).await;
+        let admission = timeout(HANDSHAKE_TIMEOUT, receive(&mut current, &state)).await;
         let Ok(Ok(admission)) = admission else {
             continue;
         };
@@ -435,12 +582,17 @@ async fn listen(mut pipe: NamedPipeServer, name: String, user: Identity, state: 
         tokio::spawn(async move {
             let _slot = slot;
             let reply = match admission {
-                Ok(Some(receiver)) => delivery_reply(receiver, &state.gate).await,
-                Ok(None) => DELIVERED,
-                Err(code) => code,
+                Ok(Some(pending)) => tokio::select! {
+                    reply = delivery_reply(pending, &state) => reply,
+                    // The client sends its next byte only after a handoff reply.
+                    // A vanished reader cannot take a turn in the handoff queue.
+                    _ = current.read_u8() => return,
+                },
+                Ok(None) => Reply::Code(DELIVERED),
+                Err(code) => Reply::Code(code),
             };
             let _ = timeout(HANDSHAKE_TIMEOUT, async {
-                current.write_u8(reply).await?;
+                reply.write(&mut current).await?;
                 // Let the client read the reply before releasing the pipe.
                 current.read_u8().await
             })
@@ -449,19 +601,16 @@ async fn listen(mut pipe: NamedPipeServer, name: String, user: Identity, state: 
     }
 }
 
-type Admission = Result<Option<watch::Receiver<Outcome>>, u8>;
+type Admission = Result<Option<PendingDelivery>, u8>;
 
-async fn receive(
-    pipe: &mut NamedPipeServer,
-    user: &Identity,
-    state: &Forwarding,
-) -> io::Result<Admission> {
+async fn receive(pipe: &mut NamedPipeServer, state: &Forwarding) -> io::Result<Admission> {
     if pipe.read_u8().await? != HELLO
-        || !Identity::pipe_client(pipe.as_raw_handle()).is_ok_and(|identity| identity == *user)
+        || !Identity::pipe_client(pipe.as_raw_handle())
+            .is_ok_and(|identity| identity == state.identity)
     {
         return Ok(Err(REJECTED));
     }
-    if state.gate.admit_open(|| ()).is_none() {
+    if state.gate.with_open_admission(|_| ()).is_none() {
         return Ok(Err(RETRY));
     }
     pipe.write_u8(GO).await?;
@@ -475,27 +624,43 @@ async fn receive(
     }
     let mut buffer = vec![0; length];
     pipe.read_exact(&mut buffer).await?;
-    if !Identity::pipe_client(pipe.as_raw_handle()).is_ok_and(|identity| identity == *user) {
+    if !Identity::pipe_client(pipe.as_raw_handle()).is_ok_and(|identity| identity == state.identity)
+    {
         return Ok(Err(REJECTED));
     }
     let paths = buffer
         .chunks_exact(2)
         .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
         .collect();
-    Ok(state.admit(Launch { kind, paths }))
+    Ok(state.admit(Launch { kind, paths }, true))
 }
 
-async fn delivery_reply(mut receipt: watch::Receiver<Outcome>, gate: &CloseGate) -> u8 {
-    let complete = receipt
-        .wait_for(|value| !matches!(value, Outcome::Pending | Outcome::Partial))
-        .await
-        .map(|value| *value);
-    match complete {
-        Ok(Outcome::Delivered) => DELIVERED,
-        Ok(Outcome::Retry) => RETRY,
-        Ok(Outcome::Cancelled) if gate.admit_open(|| ()).is_none() => RETRY,
-        Ok(Outcome::Cancelled | Outcome::Rejected) => REJECTED,
-        _ => UNCERTAIN,
+async fn delivery_reply(pending: PendingDelivery, state: &Forwarding) -> Reply {
+    let PendingDelivery {
+        sender: _sender,
+        mut receipt,
+    } = pending;
+    let mut resumed = state.resumed.subscribe();
+    loop {
+        let outcome = *receipt.borrow_and_update();
+        match outcome {
+            Outcome::Delivered => return Reply::Code(DELIVERED),
+            Outcome::Retry(ticket) => return Reply::Ordered(ticket),
+            Outcome::Reopen => return Reply::Code(REOPEN),
+            Outcome::Rejected => return Reply::Code(REJECTED),
+            Outcome::Uncertain => return Reply::Code(UNCERTAIN),
+            Outcome::Cancelled if state.gate.with_open_admission(|held| !held) == Some(true) => {
+                return Reply::Code(REOPEN);
+            }
+            _ => tokio::select! {
+                changed = receipt.changed() => {
+                    if changed.is_err() {
+                        return Reply::Code(UNCERTAIN);
+                    }
+                }
+                _ = resumed.changed() => {}
+            },
+        }
     }
 }
 
@@ -535,22 +700,32 @@ mod tests {
 
     #[test]
     fn graceful_close_retries_only_uncommitted_batches() {
+        let ticket = Ticket {
+            previous: Uuid::nil(),
+            completed: Uuid::new_v4(),
+        };
         let (sender, receiver) = watch::channel(Outcome::Pending);
         let receipt = Delivery(Arc::new(sender));
-        receipt.retry_after_exit();
-        assert!(*receiver.borrow() == Outcome::Retry);
+        assert!(receipt.retry_after_exit(Some(ticket)));
+        assert!(*receiver.borrow() == Outcome::Retry(ticket));
+
+        let (sender, receiver) = watch::channel(Outcome::Pending);
+        let receipt = Delivery(Arc::new(sender));
+        receipt.cancelled();
+        assert!(receipt.retry_after_exit(Some(ticket)));
+        assert!(*receiver.borrow() == Outcome::Retry(ticket));
 
         let (sender, receiver) = watch::channel(Outcome::Pending);
         let receipt = Delivery(Arc::new(sender));
         receipt.acknowledged_segment();
-        receipt.retry_after_exit();
+        assert!(!receipt.retry_after_exit(Some(ticket)));
         assert!(*receiver.borrow() == Outcome::Uncertain);
 
         let (sender, receiver) = watch::channel(Outcome::Pending);
         let receipt = Delivery(Arc::new(sender));
         receipt.acknowledged_segment();
         receipt.delivered();
-        receipt.retry_after_exit();
+        assert!(!receipt.retry_after_exit(Some(ticket)));
         assert!(*receiver.borrow() == Outcome::Delivered);
     }
 }

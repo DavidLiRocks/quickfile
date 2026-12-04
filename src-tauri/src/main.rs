@@ -316,20 +316,26 @@ const CANCELLED_CLOSE_LIMIT: usize = 64;
 struct CloseRequests {
     pending: Option<String>,
     cancelled: VecDeque<String>,
+    #[cfg(windows)]
+    draining: bool,
 }
 
 impl CloseGate {
     #[cfg(windows)]
-    fn admit_open<T>(&self, admit: impl FnOnce() -> T) -> Option<T> {
+    fn with_open_admission<T>(&self, admit: impl FnOnce(bool) -> T) -> Option<T> {
         let requests = self.requests.lock().ok()?;
-        if requests.pending.is_some() || self.allowed.load(Ordering::SeqCst) {
+        if requests.draining || self.allowed.load(Ordering::SeqCst) {
             return None;
         }
-        Some(admit())
+        Some(admit(requests.pending.is_some()))
     }
 
     fn request(&self) -> Result<String, &'static str> {
         let mut requests = self.requests.lock().map_err(|_| "INTERNAL")?;
+        #[cfg(windows)]
+        if requests.draining {
+            return Err("CLOSE_ALREADY_COMMITTED");
+        }
         Ok(requests
             .pending
             .get_or_insert_with(|| uuid::Uuid::new_v4().to_string())
@@ -348,7 +354,12 @@ impl CloseGate {
         }
         requests.pending = None;
         if exit {
-            self.allowed.store(true, Ordering::SeqCst);
+            #[cfg(windows)]
+            {
+                requests.draining = true;
+            }
+            #[cfg(not(windows))]
+            self.allow_exit();
         } else {
             requests.cancelled.push_back(request_id.into());
             if requests.cancelled.len() > CANCELLED_CLOSE_LIMIT {
@@ -356,6 +367,10 @@ impl CloseGate {
             }
         }
         Ok(())
+    }
+
+    fn allow_exit(&self) {
+        self.allowed.store(true, Ordering::SeqCst);
     }
 }
 
@@ -448,11 +463,20 @@ fn finish_close(app: tauri::AppHandle, request_id: String, exit: bool) -> Result
             let forwarding = app.state::<Arc<windows_instance::Forwarding>>().inner().clone();
             tauri::async_runtime::spawn(async move {
                 forwarding.finish_exit().await;
-                app.exit(0);
+                let exit = app.clone();
+                let _ = app.run_on_main_thread(move || {
+                    exit.state::<Arc<CloseGate>>().allow_exit();
+                    exit.exit(0);
+                });
             });
         }
         #[cfg(not(windows))]
         app.exit(0);
+    } else {
+        #[cfg(windows)]
+        app.state::<Arc<windows_instance::Forwarding>>()
+            .resume_after_cancel()
+            .map_err(|code| failure(code, "finish-close"))?;
     }
     Ok(())
 }
