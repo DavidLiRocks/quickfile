@@ -117,10 +117,12 @@ fn tree(root: &Path) -> BTreeMap<String, String> {
             if m.is_dir() {
                 walk(root, &p, out)
             } else if m.is_file() {
-                out.insert(
-                    p.strip_prefix(root).unwrap().to_string_lossy().into_owned(),
-                    sha(&fs::read(p).unwrap()),
-                );
+                let relative = p.strip_prefix(root).unwrap();
+                if cfg!(windows) && relative == Path::new(".startup-v1.lock") {
+                    out.insert(relative.to_string_lossy().into_owned(), format!("lock:{}", m.len()));
+                } else {
+                    out.insert(relative.to_string_lossy().into_owned(), sha(&fs::read(p).unwrap()));
+                }
             }
         }
     }
@@ -1074,7 +1076,7 @@ fn injected_disk_full_at_every_write_boundary_preserves_source_and_recovers_with
         service.hook = Some(Box::new(move |label| {
             if label == target {
                 Err(Issue::from_io(
-                    &std::io::Error::from_raw_os_error(libc::ENOSPC),
+                    &std::io::Error::new(std::io::ErrorKind::StorageFull, "injected disk full"),
                     label,
                 ))
             } else {

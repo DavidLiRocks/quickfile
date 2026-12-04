@@ -458,10 +458,17 @@ fn parent_move_is_unavailable_and_retry_requires_original_parent_identity() {
     let before = h.quiet();
     let moved = f.root.join("moved");
     fs::rename(&parent, &moved).unwrap();
+    #[cfg(unix)]
     assert!(matches!(
         h.wait(&handle, before).state,
         WatchState::Unavailable
     ));
+    #[cfg(windows)]
+    {
+        let _ = before;
+        let state = h.service.reconcile(handle.clone()).unwrap();
+        assert!(matches!(state.snapshot.unwrap().state, WatchState::Unavailable));
+    }
     fs::create_dir(&parent).unwrap();
     fs::write(parent.join("a.md"), b"unauthorized parent").unwrap();
     let state = h.service.reconcile(handle.clone()).unwrap();

@@ -1,10 +1,6 @@
-use crate::{
-    broker::{
-        save::{SaveBeginRequest, SaveResult},
-        Broker,
-    },
-    contracts03::*,
-};
+use crate::{broker::Broker, contracts03::*};
+#[cfg(unix)]
+use crate::broker::save::{SaveBeginRequest, SaveResult};
 use std::{fs, path::PathBuf, time::Duration};
 use uuid::Uuid;
 struct Fixture {
@@ -100,6 +96,7 @@ impl Drop for Fixture {
 fn id() -> Id {
     Id(Uuid::new_v4().to_string())
 }
+#[cfg(unix)]
 fn save(
     broker: &Broker,
     doc: &crate::broker::RegisteredDto,
@@ -155,6 +152,7 @@ fn product_pdf_ranges_are_immutable_across_restored_mtime_writes() {
 }
 
 #[test]
+#[cfg(unix)]
 fn real_candidate_adopt_lost_ack_old_dirty_owner_transfer_and_late_release() {
     let f = Fixture::new();
     let mut doc = f.file("sample.md", b"old baseline");
@@ -232,6 +230,7 @@ fn real_candidate_adopt_lost_ack_old_dirty_owner_transfer_and_late_release() {
 }
 
 #[test]
+#[cfg(unix)]
 fn ordinary_inode_replacement_conflicts_and_one_version_grant_reconflicts() {
     let f = Fixture::new();
     let doc = f.file("sample.md", b"old");

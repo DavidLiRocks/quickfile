@@ -7,6 +7,7 @@ use crate::contracts03::{
     Id, ProbeLease, SetActiveWatchRequest, SetWatchResult, SetWatchStatus, WatchControlState,
     WatchHandle, WatchSnapshot, WatchState, MAX_SAFE_INTEGER,
 };
+use crate::native_fs;
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::{
     collections::HashMap,
@@ -32,32 +33,9 @@ const MAX_WAIT: Duration = Duration::from_secs(1);
 pub struct WatchError(pub &'static str);
 type Reply<T> = Result<T, WatchError>;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct ParentIdentity {
-    #[cfg(unix)]
-    device: u64,
-    #[cfg(unix)]
-    inode: u64,
-    #[cfg(not(unix))]
-    created: Option<std::time::SystemTime>,
-}
-fn parent_identity(path: &Path) -> Reply<ParentIdentity> {
-    let meta = fs::symlink_metadata(path).map_err(|_| WatchError("WATCH_UNAVAILABLE"))?;
-    if !meta.is_dir() || meta.file_type().is_symlink() {
-        return Err(WatchError("WATCH_UNAVAILABLE"));
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        Ok(ParentIdentity {
-            device: meta.dev(),
-            inode: meta.ino(),
-        })
-    }
-    #[cfg(not(unix))]
-    Ok(ParentIdentity {
-        created: meta.created().ok(),
-    })
+fn parent_identity(path: &Path) -> Reply<native_fs::FileIdentity> {
+    let directory = native_fs::open_canonical_directory(path).map_err(|_| WatchError("WATCH_UNAVAILABLE"))?;
+    native_fs::identity(&directory).map_err(|_| WatchError("WATCH_UNAVAILABLE"))
 }
 
 /// Private native target, obtained only after registration ownership validation.
@@ -66,7 +44,7 @@ fn parent_identity(path: &Path) -> Reply<ParentIdentity> {
 pub struct AuthorizedWatchTarget {
     path: PathBuf,
     parent: PathBuf,
-    identity: ParentIdentity,
+    identity: native_fs::FileIdentity,
 }
 impl AuthorizedWatchTarget {
     /// This is a native integration seam, not a public path-taking IPC command.
@@ -75,7 +53,12 @@ impl AuthorizedWatchTarget {
         if !path.is_absolute()
             || path
                 .components()
-                .any(|c| !matches!(c, Component::RootDir | Component::Normal(_)))
+                .any(|c| match c {
+                    #[cfg(windows)]
+                    Component::Prefix(_) => false,
+                    Component::RootDir | Component::Normal(_) => false,
+                    _ => true,
+                })
             || path.file_name().is_none()
         {
             return Err(WatchError("DOCUMENT_NOT_REGISTERED"));
@@ -107,7 +90,7 @@ impl AuthorizedWatchTarget {
     fn hint(&self) -> Reply<Hint> {
         self.validate_parent()?;
         match fs::symlink_metadata(&self.path) {
-            Ok(meta) if meta.is_file() && !meta.file_type().is_symlink() => Ok(Hint::Changed),
+            Ok(meta) if native_fs::regular_file(&meta) => Ok(Hint::Changed),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Hint::Missing),
             _ => Err(WatchError("WATCH_UNAVAILABLE")),
         }

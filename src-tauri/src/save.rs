@@ -117,9 +117,10 @@ impl Staging {
             .open_with(&self.name, &options)
             .map_err(|_| "SAVE_STAGING_REPLACED")?
             .into_std();
-        let named = named.metadata().map_err(|_| "SAVE_STAGING_REPLACED")?;
-        let held = self.file.metadata().map_err(|_| "SAVE_STAGING_REPLACED")?;
-        if !named.is_file() || identity(&named) != identity(&held) {
+        if !native_fs::regular_file(&named.metadata().map_err(|_| "SAVE_STAGING_REPLACED")?)
+            || native_fs::identity(&named).map_err(|_| "SAVE_STAGING_REPLACED")?
+                != native_fs::identity(&self.file).map_err(|_| "SAVE_STAGING_REPLACED")?
+        {
             return Err("SAVE_STAGING_REPLACED".into());
         }
         Ok(())
@@ -596,8 +597,10 @@ impl Broker {
         }
         temp.verify_name()?;
         let current = doc.open()?;
-        let current_meta = current.metadata().map_err(|_| "FILE_CHANGED")?;
-        let current_stamp = super::text_read::version(&current_meta, &[]);
+        let current_stamp = super::active_document::disk_version(&crate::immutable_snapshot::SnapshotVersion {
+            file: native_fs::FileStamp::of(&current).map_err(|_| "FILE_CHANGED")?,
+            sha256: String::new(),
+        });
         if current_stamp.identity != final_disk.identity
             || current_stamp.size != final_disk.size
             || current_stamp.modified_ns != final_disk.modified_ns
@@ -619,30 +622,11 @@ impl Broker {
         let base_version = Uuid::new_v4().to_string();
         // Metadata/read failures after rename must never turn this into failed/aborted.
         let mut warning = None;
-        let committed_version = match temp.file.metadata() {
-            Ok(meta) => {
-                use std::time::UNIX_EPOCH;
-                #[cfg(unix)]
-                let change = {
-                    use std::os::unix::fs::MetadataExt;
-                    (meta.ctime(), meta.ctime_nsec())
-                };
-                #[cfg(not(unix))]
-                let change = (0, 0);
-                Some(DiskVersion {
-                    size: received,
-                    modified_ns: meta
-                        .modified()
-                        .unwrap_or(UNIX_EPOCH)
-                        .duration_since(UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_nanos()
-                        .to_string(),
-                    sha256: tx.request.sha256.clone(),
-                    identity: identity(&meta),
-                    change,
-                })
-            }
+        let committed_version = match native_fs::FileStamp::of(&temp.file) {
+            Ok(file) => Some(crate::immutable_snapshot::SnapshotVersion {
+                file,
+                sha256: tx.request.sha256.clone(),
+            }),
             Err(_) => {
                 warning = Some("COMMITTED_BASELINE_UNAVAILABLE_RELOAD_REQUIRED".into());
                 None
@@ -658,25 +642,14 @@ impl Broker {
             .text
             .bases
             .retain(|_, base| base.document_id != doc.id);
-        if let Some(version) = committed_version {
+        if let Some(committed) = committed_version {
+            let mut version = super::active_document::disk_version(&committed);
+            version.size = received;
             if let Some(document) = inner.documents.get_mut(&doc.id) {
                 document.identity = version.identity;
             }
             inner.active.remove_document(&doc.id);
-            if let Ok(meta) = temp.file.metadata() {
-                disk_revision = Some(
-                    inner
-                        .active
-                        .revision(
-                            &doc.id,
-                            crate::immutable_snapshot::SnapshotVersion {
-                                file: crate::immutable_snapshot::FileStamp::of(&meta),
-                                sha256: version.sha256.clone(),
-                            },
-                        )
-                        .0,
-                );
-            }
+            disk_revision = Some(inner.active.revision(&doc.id, committed).0);
             inner.text.bases.insert(
                 base_version.clone(),
                 Baseline {
@@ -744,6 +717,7 @@ fn preserve_metadata(_: &File, _: &File) -> Result<(), String> {
 #[cfg(test)]
 #[path = "../../tests/native-02/product_ownership.rs"]
 mod product_tests;
-#[cfg(test)]
+// Windows document writeback has its own implementation and acceptance stage.
+#[cfg(all(test, unix))]
 #[path = "../../tests/native-02/save.rs"]
 mod tests;

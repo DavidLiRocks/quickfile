@@ -27,7 +27,7 @@ const files = [
   'tests/native-02/save.rs', 'tests/native-02/product_ownership.rs', 'tests/m03-5/bulk-open-native.rs',
   'tests/m03-5/run-native.mjs', 'tests/m03-5/evidence.mjs',
   'tests/m03-0/fixtures/contracts.json', 'src-tauri/src/active_watch.rs', 'src-tauri/src/immutable_snapshot.rs',
-  'src-tauri/src/probe_receipts.rs',
+  'src-tauri/src/probe_receipts.rs', 'src-tauri/src/native_fs.rs',
   'src-tauri/src/bulk_ingress.rs',
   'src-tauri/src/session.rs', 'src-tauri/src/open_events.rs', 'src-tauri/src/fd_budget.rs', 'src-tauri/src/bulk_retirement.rs',
   'tests/m03-5/bulk-terminal-capacity.rs',
@@ -96,7 +96,7 @@ try {
   await writeFile(path.join(temp, 'src/lib.rs'), '#![allow(dead_code)]\n' + [
     ['error', 'src-tauri/src/error.rs'], ['contracts03', 'src-tauri/src/contracts03.rs'], ['broker', 'src-tauri/src/broker.rs'],
     ['active_watch', 'src-tauri/src/active_watch.rs'], ['immutable_snapshot', 'src-tauri/src/immutable_snapshot.rs'], ['bulk_native_tests', 'tests/m03-5/bulk-open-native.rs'],
-    ['probe_receipts', 'src-tauri/src/probe_receipts.rs'],
+    ['probe_receipts', 'src-tauri/src/probe_receipts.rs'], ['native_fs', 'src-tauri/src/native_fs.rs'],
     ['bulk_ingress','src-tauri/src/bulk_ingress.rs'],
     ['bulk_retirement','src-tauri/src/bulk_retirement.rs'], ['session','src-tauri/src/session.rs'], ['open_events','src-tauri/src/open_events.rs'], ['fd_budget','src-tauri/src/fd_budget.rs'],
     ['bulk_terminal_capacity_tests','tests/m03-5/bulk-terminal-capacity.rs'],

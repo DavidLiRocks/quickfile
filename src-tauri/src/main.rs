@@ -14,9 +14,11 @@ mod bulk_open_commands;
 mod contracts03;
 mod error;
 mod fullscreen;
+#[cfg(unix)]
 mod fd_budget;
 mod html_preview;
 mod immutable_snapshot;
+mod native_fs;
 // M03-0 limitation reproductions are preserved as historical evidence. M03-2
 // now asserts corrected production behavior, rather than rerunning mixed bytes.
 #[cfg(test)]
@@ -31,7 +33,7 @@ mod m03_snapshot_tests;
 #[cfg(test)]
 #[path = "../../tests/m03-2/receipts.rs"]
 mod m03_receipt_tests;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "../../tests/m03-2/fd-budget.rs"]
 mod m03_fd_budget_tests;
 #[cfg(test)]
@@ -40,12 +42,16 @@ mod m03_bulk_tests;
 #[cfg(test)]
 #[path = "../../tests/m03-5/session-bulk-native.rs"]
 mod m03_bulk_session_tests;
+#[cfg(all(test, windows))]
+#[path = "../../tests/platform/windows.rs"]
+mod windows_tests;
 mod migration;
 mod native02;
 mod open_events;
 mod probe_receipts;
 mod reveal;
 mod session;
+#[cfg(target_os = "macos")]
 mod preview_history;
 mod preview_history_commands;
 mod performance_observer;
@@ -491,6 +497,15 @@ async fn restore_window_size(
     let window_failure = || failure("WINDOW_FAILED".into(), "restore-window");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
     let fit_screen = fit_screen == Some(true);
+    #[cfg(windows)]
+    if fit_screen {
+        // Win32 places a maximized window in the monitor work area. A hidden
+        // WebView has no settled CSS viewport for the resize loop below.
+        if !window.is_maximized().map_err(|_| window_failure())? {
+            window.maximize().map_err(|_| window_failure())?;
+        }
+        return Ok(());
+    }
     if !fit_screen && window.is_maximized().map_err(|_| window_failure())? {
         window.unmaximize().map_err(|_| window_failure())?;
     }
@@ -692,17 +707,23 @@ fn main() {
         .manage(open_events::OpenEventQueue::default())
         .manage(fullscreen::FullscreenService::default())
         .setup(move |app| {
-            let budget = fd_budget::initialize_process_fd_budget().map_err(|code| {
-                let locale = settings::messages::resolve_locale(&settings_commands::system_languages());
-                let message = settings::messages::message(locale, "error.fd_budget_unavailable", &[]);
-                rfd::MessageDialog::new().set_title("QuickFile").set_description(format!("{message} ({code})")).show();
-                std::io::Error::other(code)
-            })?;
-            debug_assert!(budget.actual_soft >= fd_budget::MINIMUM_SOFT && budget.actual_soft >= budget.previous_soft.min(fd_budget::MINIMUM_SOFT));
-            let _retained_hard_limit = budget.hard;
+            #[cfg(unix)]
+            {
+                let budget = fd_budget::initialize_process_fd_budget().map_err(|code| {
+                    let locale = settings::messages::resolve_locale(&settings_commands::system_languages());
+                    let message = settings::messages::message(locale, "error.fd_budget_unavailable", &[]);
+                    rfd::MessageDialog::new().set_title("QuickFile").set_description(format!("{message} ({code})")).show();
+                    std::io::Error::other(code)
+                })?;
+                debug_assert!(budget.actual_soft >= fd_budget::MINIMUM_SOFT && budget.actual_soft >= budget.previous_soft.min(fd_budget::MINIMUM_SOFT));
+                let _retained_hard_limit = budget.hard;
+            }
+            #[cfg(windows)]
+            let root = app.path().app_local_data_dir()?;
+            #[cfg(not(windows))]
             let root = app.path().app_data_dir()?;
             let ready =
-                migration::bootstrap(&root, app.config().identifier == "dev.quickfile.reader");
+                migration::bootstrap(&root, cfg!(target_os = "macos") && app.config().identifier == "dev.quickfile.reader");
             // Keep the startup/data lock for the entire process, including retry recovery.
             app.manage(ready.lock);
             let settings = settings::SettingsStore::open_after_migration(root.clone()).map_err(|e| std::io::Error::other(e.code))?;
@@ -725,6 +746,7 @@ fn main() {
             app.manage(broker);
             app.manage(watch);
             app.manage(SessionStore::new(root));
+            #[cfg(target_os = "macos")]
             app.manage(preview_history::PreviewHistory::new(preview_history::production_root(&app.path().home_dir()?, &app.config().identifier)));
             #[cfg(target_os = "macos")]
             install_native_close_gate(app.handle()).map_err(std::io::Error::other)?;

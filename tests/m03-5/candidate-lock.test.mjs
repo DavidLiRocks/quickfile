@@ -9,7 +9,9 @@ async function fixture(run){const root=await mkdtemp(path.join(tmpdir(),'quickfi
 test('simultaneous drivers admit exactly one before any fixture mutation',()=>fixture(async root=>{
  const results=await Promise.allSettled([acquireCandidateLock(root,candidate),acquireCandidateLock(root,candidate)]);
  assert.equal(results.filter(x=>x.status==='fulfilled').length,1);const loser=results.find(x=>x.status==='rejected');assert.equal(loser.reason.code,'EEXIST');
- const winner=results.find(x=>x.status==='fulfilled').value;assert.equal((await stat(winner.file)).mode&0o777,0o600);await winner.release();
+ const winner=results.find(x=>x.status==='fulfilled').value;
+ if (process.platform !== 'win32') assert.equal((await stat(winner.file)).mode&0o777,0o600);
+ await winner.release();
  const next=await acquireCandidateLock(root,candidate);await next.release();assert.deepEqual(await next.release(),{alreadyReleased:true});
 }));
 test('stale or corrupt lock fails closed and does not erase evidence',()=>fixture(async root=>{

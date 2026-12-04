@@ -46,7 +46,7 @@ try {
   await save('source-inputs.json',{sharedSnapshot:withBudget?null:snapshot,inputFingerprint:sha256(JSON.stringify(inputs)),inputs,probeSha256:sha256(probe),runnerSha256:sha256(runner),scope:withBudget?'current production dependency snapshot; FD-only necessary replay':'exact preserved production snapshot; no latest shared-source reread or all-suite rerun'});
   const brokerFile=path.join(temp,'snapshot/src-tauri/src/broker.rs');await writeFile(brokerFile,(await readFile(brokerFile,'utf8'))+manifest.hook);
   await mkdir(path.join(temp,'src'));const modulePath=path.join(temp,'snapshot/tests/m03-5/bulk-open-fd-child.rs');await writeFile(modulePath,probe,{flag:'wx'});
-  const modules=[['error','error.rs'],['contracts03','contracts03.rs'],['active_watch','active_watch.rs'],['immutable_snapshot','immutable_snapshot.rs'],['probe_receipts','probe_receipts.rs'],['broker','broker.rs'],['fd_budget','fd_budget.rs']];
+  const modules=[['error','error.rs'],['contracts03','contracts03.rs'],['active_watch','active_watch.rs'],['immutable_snapshot','immutable_snapshot.rs'],['native_fs','native_fs.rs'],['probe_receipts','probe_receipts.rs'],['broker','broker.rs'],['fd_budget','fd_budget.rs']];
   await writeFile(path.join(temp,'src/main.rs'),'#![allow(dead_code)]\n'+modules.map(([name,file])=>`#[path=${JSON.stringify(path.join(temp,'snapshot/src-tauri/src',file))}] pub mod ${name};\n`).join('')+`#[path=${JSON.stringify(modulePath)}] mod fd_probe;\nfn main(){fd_probe::run();}\n`);
   const cargo=(await readFile(path.join(snapshot,'probe-Cargo.toml'),'utf8')).replace('name = "quickfile-m03-5-bulk-native-probe"','name = "quickfile-m03-5-fd-probe"');
   await writeFile(path.join(temp,'Cargo.toml'),cargo+'\n[[bin]]\nname="fd-probe"\npath="src/main.rs"\n');

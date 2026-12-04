@@ -130,6 +130,7 @@ fn session_1000_metadata_is_persistable_before_ack_active_is_first_and_order_unc
     }
 }
 #[test]
+#[cfg(unix)]
 fn session_missing_and_replaced_symlink_remain_metadata_and_never_grant_target_authority() {
     let f = Fixture::new(3);
     fs::remove_file(&f.paths[0]).unwrap();

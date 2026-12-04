@@ -19,6 +19,31 @@ fn main_only(window: &tauri::WebviewWindow) -> Result<(), ContractError> {
     }
 }
 pub fn system_languages() -> Vec<String> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
+        let mut count = 0;
+        let mut length = 0;
+        let available = unsafe {
+            GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut count, std::ptr::null_mut(), &mut length)
+        };
+        if available != 0 && (2..=16_384).contains(&length) {
+            let mut names = vec![0; length as usize];
+            let read = unsafe {
+                GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut count, names.as_mut_ptr(), &mut length)
+            };
+            if read != 0 {
+                let languages: Vec<_> = names.split(|&unit| unit == 0)
+                    .take_while(|name| !name.is_empty())
+                    .take(64)
+                    .filter_map(|name| String::from_utf16(name).ok())
+                    .collect();
+                if !languages.is_empty() {
+                    return languages;
+                }
+            }
+        }
+    }
     #[cfg(target_os = "macos")]
     unsafe {
         use objc2::{class, msg_send, runtime::AnyObject};

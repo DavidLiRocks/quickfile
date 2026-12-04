@@ -154,10 +154,15 @@ export async function verifyFixtures(directory) {
     if (!info.isFile()) { errors.push(`${entry.path}:NOT_FILE`); continue; }
     const bytes = await readFile(target);
     if (sha256(bytes) !== entry.sha256 || bytes.length !== entry.bytes) errors.push(`${entry.path}:BYTE_MISMATCH`);
-    if ((info.mode & 0o777).toString(8) !== entry.mode) errors.push(`${entry.path}:MODE_MISMATCH`);
+    const permissionMask = process.platform === 'win32' ? 0o200 : 0o777;
+    if ((info.mode & permissionMask) !== (Number.parseInt(entry.mode, 8) & permissionMask)) errors.push(`${entry.path}:MODE_MISMATCH`);
     if (entry.encoding === 'UTF-8' && JSON.stringify(textMetadata(bytes)) !== JSON.stringify(Object.fromEntries(Object.keys(textMetadata(bytes)).map(key => [key, entry[key]])))) errors.push(`${entry.path}:TEXT_METADATA_MISMATCH`);
   }
-  for (const link of manifest.links) if (!(await lstat(safeRelative(directory, link.path))).isSymbolicLink() || await readlink(safeRelative(directory, link.path)) !== link.target) errors.push(`${link.path}:LINK_MISMATCH`);
+  for (const link of manifest.links) {
+    const file = safeRelative(directory, link.path);
+    const target = (await lstat(file)).isSymbolicLink() ? await readlink(file) : '';
+    if (target.split(path.sep).join('/') !== link.target) errors.push(`${link.path}:LINK_MISMATCH`);
+  }
   const types = await json(path.join(repo, 'src/domain/file-types.json'));
   if (!sameSet(manifest.collections.extensions.map(name => name.split('.').at(-1)), types.flatMap(type => type.extensions))) errors.push('EXTENSION_MATRIX');
   if (!sameSet(manifest.collections.specialNames.map(name => path.basename(name)), ['README', 'LICENSE', '.gitignore', '.env'])) errors.push('SPECIAL_MATRIX');

@@ -38,6 +38,7 @@ impl ProductFixture {
             request,
         }
     }
+    #[cfg(unix)]
     fn begin(&self) -> String {
         match self
             .broker
@@ -53,6 +54,7 @@ impl ProductFixture {
             .register_document(&self.root.join("source.md"))
             .unwrap()
     }
+    #[cfg(unix)]
     fn query(&self) -> SaveResult {
         self.broker
             .get_document_save_result(
@@ -62,9 +64,11 @@ impl ProductFixture {
             )
             .unwrap()
     }
+    #[cfg(unix)]
     fn bytes(&self) -> Vec<u8> {
         std::fs::read(self.root.join("source.md")).unwrap()
     }
+    #[cfg(unix)]
     fn assert_failed(result: SaveResult) {
         let SaveResult::Failed { error, .. } = result else {
             panic!("{result:?}")
@@ -74,11 +78,13 @@ impl ProductFixture {
 }
 impl Drop for ProductFixture {
     fn drop(&mut self) {
+        self.broker.release(&self.document.id);
         let _ = std::fs::remove_dir_all(&self.root);
     }
 }
 
 #[test]
+#[cfg(unix)]
 fn registration_before_chunk_reconciles_to_terminal_without_refreshing_dirty_base() {
     let f = ProductFixture::new();
     let token = f.begin();
@@ -116,6 +122,7 @@ fn registration_before_chunk_reconciles_to_terminal_without_refreshing_dirty_bas
 }
 
 #[test]
+#[cfg(unix)]
 fn registration_before_commit_and_query_returns_definite_failure() {
     for query_first in [false, true] {
         let f = ProductFixture::new();
@@ -134,6 +141,7 @@ fn registration_before_commit_and_query_returns_definite_failure() {
 }
 
 #[test]
+#[cfg(unix)]
 fn lost_commit_ack_then_registration_preserves_committed_observation_and_new_base() {
     let f = ProductFixture::new();
     let token = f.begin();
@@ -182,6 +190,7 @@ fn lost_commit_ack_then_registration_preserves_committed_observation_and_new_bas
 }
 
 #[test]
+#[cfg(unix)]
 fn release_and_reregister_cannot_revive_old_save_but_abort_remains_available() {
     for abort in [false, true] {
         let f = ProductFixture::new();
@@ -208,6 +217,7 @@ fn release_and_reregister_cannot_revive_old_save_but_abort_remains_available() {
 }
 
 #[test]
+#[cfg(unix)]
 fn real_registration_racing_commit_has_one_observable_disk_result() {
     for _ in 0..20 {
         let f = ProductFixture::new();

@@ -1,9 +1,10 @@
 //! Actual production Broker + real temporary files. No fake registration backend.
 use crate::broker::{
     bulk_open::*,
-    save::{SaveBeginRequest, SaveResult},
     Broker,
 };
+#[cfg(unix)]
+use crate::broker::save::{SaveBeginRequest, SaveResult};
 use crate::contracts03::{
     bulk::{BulkAck, BulkProgress, CancelBatch},
     Counter, Id,
@@ -102,6 +103,7 @@ fn readable(broker: &Broker, id: &str, owner: &str) {
     );
     broker.end(&lease.read_token);
 }
+#[cfg(unix)]
 fn save_result(broker: &Broker, id: &str, owner: &str, base: &str) -> SaveResult {
     let bytes = b"saved dirty draft after cancellation\n";
     let result = broker
@@ -124,6 +126,7 @@ fn save_result(broker: &Broker, id: &str, owner: &str, base: &str) -> SaveResult
         .unwrap();
     broker.commit_document_save(&save_token).unwrap()
 }
+#[cfg(unix)]
 fn save_with_baseline(broker: &Broker, id: &str, owner: &str, base: &str, path: &Path) {
     let result = save_result(broker, id, owner, base);
     assert!(
@@ -217,6 +220,7 @@ fn preexisting_dirty_same_path_cancel_and_duplicate_ack_preserve_baseline_and_re
     );
     readable(&f.broker, &old.id, &old.registration_id);
     assert_eq!(f.port.pending_count(), 0);
+    #[cfg(unix)]
     save_with_baseline(
         &f.broker,
         &old.id,
@@ -288,6 +292,7 @@ fn two_new_batches_same_path_first_ack_wins_and_loser_cancel_cannot_release_winn
         .broker
         .begin_text_read(&b_document.id.0, &b_document.registration_id.0, 2)
         .is_err());
+    #[cfg(unix)]
     save_with_baseline(
         &f.broker,
         &a_document.id.0,
@@ -827,6 +832,7 @@ fn real_native_stamp_includes_work_after_confirmation_before_queue_and_registrat
 }
 
 #[test]
+#[cfg(unix)]
 fn real_permission_denial_does_not_touch_a_previous_registration_or_retained_baseline() {
     use std::os::unix::fs::PermissionsExt;
     let f = Fixture::new();

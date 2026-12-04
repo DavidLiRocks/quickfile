@@ -55,7 +55,7 @@ impl Issue {
     fn from_io(error: &std::io::Error, stage: &str) -> Self {
         let code = if error.kind() == std::io::ErrorKind::PermissionDenied {
             "MIGRATION_PERMISSION"
-        } else if matches!(error.raw_os_error(), Some(libc::ENOSPC | libc::EDQUOT)) {
+        } else if matches!(error.kind(), std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded) {
             "MIGRATION_DISK_FULL"
         } else {
             "MIGRATION_IO"

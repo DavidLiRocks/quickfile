@@ -30,11 +30,18 @@ impl ReaderError {
     }
 }
 
-pub fn io_code(error: &std::io::Error, missing: &'static str) -> String {
-    if matches!(
+pub fn file_handle_limit(error: &std::io::Error) -> bool {
+    #[cfg(unix)]
+    return matches!(
         error.raw_os_error(),
         Some(libc::EMFILE) | Some(libc::ENFILE)
-    ) {
+    );
+    #[cfg(windows)]
+    return error.raw_os_error() == Some(windows_sys::Win32::Foundation::ERROR_TOO_MANY_OPEN_FILES as i32);
+}
+
+pub fn io_code(error: &std::io::Error, missing: &'static str) -> String {
+    if file_handle_limit(error) {
         return "FILE_HANDLE_LIMIT".into();
     }
     match error.kind() {

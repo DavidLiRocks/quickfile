@@ -246,7 +246,7 @@ impl Broker {
         disk: &DiskVersion,
     ) -> Result<Id, String> {
         let version = SnapshotVersion {
-            file: FileStamp::of(&file.metadata().map_err(|_| "FILE_CHANGED")?),
+            file: FileStamp::of(file).map_err(|_| "FILE_CHANGED")?,
             sha256: disk.sha256.clone(),
         };
         Ok(self

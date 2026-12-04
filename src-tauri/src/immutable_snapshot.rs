@@ -1,13 +1,18 @@
 //! Bounded, immutable backing for all candidate ranges (including PDF).
 //! No IPC and no registration authority: Broker supplies the pinned parent Dir.
 use cap_fs_ext::{DirExt, FollowSymlinks, OpenOptionsFollowExt};
-use cap_std::fs::{Dir, DirBuilder, DirBuilderExt, OpenOptions, OpenOptionsExt};
+use cap_std::fs::{Dir, DirBuilder, OpenOptions};
+use crate::native_fs::{self, FileIdentity};
+pub use crate::native_fs::FileStamp;
+#[cfg(unix)]
+use cap_std::fs::{DirBuilderExt, OpenOptionsExt};
+#[cfg(unix)]
+use std::os::unix::fs::{FileExt, MetadataExt};
 use sha2::{Digest, Sha256};
 use std::{
     ffi::OsString,
     fs::File,
     io::{Read, Seek, SeekFrom, Write},
-    os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt as StdOpenOptionsExt},
     path::{Component, Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -39,25 +44,6 @@ impl SnapshotKind {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FileStamp {
-    pub identity: (u64, u64),
-    pub size: u64,
-    pub modified: (i64, i64),
-    pub changed: (i64, i64),
-    pub mode: u32,
-}
-impl FileStamp {
-    pub(crate) fn of(meta: &std::fs::Metadata) -> Self {
-        Self {
-            identity: (meta.dev(), meta.ino()),
-            size: meta.len(),
-            modified: (meta.mtime(), meta.mtime_nsec()),
-            changed: (meta.ctime(), meta.ctime_nsec()),
-            mode: meta.mode(),
-        }
-    }
-}
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SnapshotVersion {
     pub file: FileStamp,
     pub sha256: String,
@@ -70,7 +56,7 @@ pub struct AuthorizedSnapshotSource {
     parent: Dir,
     parent_path: PathBuf,
     name: OsString,
-    parent_identity: (u64, u64),
+    parent_identity: FileIdentity,
     kind: SnapshotKind,
 }
 impl AuthorizedSnapshotSource {
@@ -91,56 +77,44 @@ impl AuthorizedSnapshotSource {
             .try_clone()
             .map_err(|error| io_failure(&error, "FILE_FORBIDDEN"))?
             .into_std_file();
-        let meta = fixed
-            .metadata()
-            .map_err(|error| io_failure(&error, "FILE_FORBIDDEN"))?;
         let source = Self {
             parent,
             parent_path,
             name,
-            parent_identity: (meta.dev(), meta.ino()),
+            parent_identity: native_fs::identity(&fixed)
+                .map_err(|error| io_failure(&error, "FILE_FORBIDDEN"))?,
             kind,
         };
         source.verify_parent()?;
         Ok(source)
     }
     fn verify_parent(&self) -> Result<()> {
+        #[cfg(unix)]
         if std::fs::canonicalize(&self.parent_path).map_err(|_| SnapshotError("FILE_MISSING"))?
             != self.parent_path
         {
             return Err(SnapshotError("FILE_REPLACED"));
         }
-        let current = std::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY)
-            .open(&self.parent_path)
+        let current = native_fs::open_canonical_directory(&self.parent_path)
             .map_err(|error| io_failure(&error, "FILE_FORBIDDEN"))?;
-        let meta = current
-            .metadata()
+        let identity = native_fs::identity(&current)
             .map_err(|error| io_failure(&error, "FILE_FORBIDDEN"))?;
-        if (meta.dev(), meta.ino()) != self.parent_identity {
+        if identity != self.parent_identity {
             return Err(SnapshotError("FILE_REPLACED"));
         }
         Ok(())
     }
     fn open(&self) -> Result<File> {
         self.verify_parent()?;
-        let mut options = OpenOptions::new();
-        options
-            .read(true)
-            .follow(FollowSymlinks::No)
-            .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
-        let file = self
-            .parent
-            .open_with(&self.name, &options)
-            .map_err(|error| io_failure(&error, "FILE_FORBIDDEN"))?
-            .into_std();
+        let file = native_fs::open_relative_file(&self.parent, Path::new(&self.name))
+            .map_err(|error| io_failure(&error, "FILE_FORBIDDEN"))?;
         let meta = file
             .metadata()
             .map_err(|error| io_failure(&error, "FILE_FORBIDDEN"))?;
-        if !meta.is_file() {
+        if !native_fs::regular_file(&meta) {
             return Err(SnapshotError("FILE_REPLACED"));
         }
+        #[cfg(unix)]
         if meta.mode() & 0o444 == 0 {
             return Err(SnapshotError("FILE_FORBIDDEN"));
         }
@@ -151,12 +125,7 @@ impl AuthorizedSnapshotSource {
     }
     pub(crate) fn verify_current(&self, expected: &FileStamp) -> Result<()> {
         let current = self.open()?;
-        if &FileStamp::of(
-            &current
-                .metadata()
-                .map_err(|_| SnapshotError("FILE_CHANGED"))?,
-        ) != expected
-        {
+        if &stamp(&current)? != expected {
             return Err(SnapshotError("FILE_CHANGED"));
         }
         Ok(())
@@ -188,11 +157,13 @@ impl Drop for Reservation {
 struct Storage {
     parent: Dir,
     directory_name: String,
-    root: Dir,
+    root: Option<Dir>,
     budget: Arc<Budget>,
 }
 impl Drop for Storage {
     fn drop(&mut self) {
+        // Windows directory capabilities deny deletion while open.
+        drop(self.root.take());
         let _ = self.parent.remove_dir(&self.directory_name);
     }
 }
@@ -208,7 +179,11 @@ impl ImmutableSnapshotStorage {
             return Err(SnapshotError("PROBE_LIMIT"));
         }
         let directory_name = format!("qf-snapshot-{}", uuid::Uuid::new_v4());
+        #[cfg(unix)]
         let mut builder = DirBuilder::new();
+        #[cfg(windows)]
+        let builder = DirBuilder::new();
+        #[cfg(unix)]
         builder.mode(0o700);
         parent
             .create_dir_with(&directory_name, &builder)
@@ -229,7 +204,7 @@ impl ImmutableSnapshotStorage {
             inner: Arc::new(Storage {
                 parent,
                 directory_name,
-                root,
+                root: Some(root),
                 budget,
             }),
         })
@@ -275,13 +250,9 @@ impl ImmutableSnapshotStorage {
     ) -> Result<ImmutableSnapshot> {
         check_cancel(cancelled)?;
         let mut input = source.open()?;
-        let before = FileStamp::of(
-            &input
-                .metadata()
-                .map_err(|_| SnapshotError("FILE_CHANGED"))?,
-        );
+        let before = stamp(&input)?;
         let reservation = self.reserve(before.size)?;
-        let mut backing = Backing::create(self.inner.clone())?;
+        let mut backing = Backing::create(self.inner.root.as_ref().ok_or(SnapshotError("SNAPSHOT_STORAGE"))?)?;
         let mut scratch = vec![0_u8; CHUNK];
         let mut digest = Sha256::new();
         let mut count = 0_u64;
@@ -313,13 +284,7 @@ impl ImmutableSnapshotStorage {
         if source.kind == SnapshotKind::Text {
             text.finish()?;
         }
-        if count != before.size
-            || FileStamp::of(
-                &input
-                    .metadata()
-                    .map_err(|_| SnapshotError("FILE_CHANGED"))?,
-            ) != before
-        {
+        if count != before.size || stamp(&input)? != before {
             return Err(SnapshotError("FILE_CHANGED"));
         }
         source.verify_current(&before)?;
@@ -348,11 +313,7 @@ impl ImmutableSnapshotStorage {
         }
         if verified != before.size
             || hex(verify.finalize()) != sha256
-            || FileStamp::of(
-                &input
-                    .metadata()
-                    .map_err(|_| SnapshotError("FILE_CHANGED"))?,
-            ) != before
+            || stamp(&input)? != before
         {
             return Err(SnapshotError("FILE_CHANGED"));
         }
@@ -370,7 +331,10 @@ impl ImmutableSnapshotStorage {
         // is read-only, its path was unlinked before the first source byte copy.
         drop(backing);
         Ok(ImmutableSnapshot {
+            #[cfg(unix)]
             reader,
+            #[cfg(windows)]
+            reader: Mutex::new(reader),
             version: SnapshotVersion {
                 file: before,
                 sha256,
@@ -395,16 +359,15 @@ pub(crate) enum CapturePhase {
     Verify,
 }
 fn io_failure(error: &std::io::Error, fallback: &'static str) -> SnapshotError {
-    SnapshotError(
-        if matches!(
-            error.raw_os_error(),
-            Some(libc::EMFILE) | Some(libc::ENFILE)
-        ) {
+    SnapshotError(if crate::error::file_handle_limit(error) {
             "FILE_HANDLE_LIMIT"
         } else {
             fallback
         },
     )
+}
+fn stamp(file: &File) -> Result<FileStamp> {
+    FileStamp::of(file).map_err(|error| io_failure(&error, "FILE_CHANGED"))
 }
 fn check_cancel(cancelled: &AtomicBool) -> Result<()> {
     if cancelled.load(Ordering::Acquire) {
@@ -422,40 +385,36 @@ struct Backing {
     reader: Option<File>,
 }
 impl Backing {
-    fn create(storage: Arc<Storage>) -> Result<Self> {
+    fn create(root: &Dir) -> Result<Self> {
         let name = uuid::Uuid::new_v4().to_string();
         let mut options = OpenOptions::new();
         options
             .read(true)
             .write(true)
             .create_new(true)
-            .mode(0o600)
             .follow(FollowSymlinks::No);
-        let writer = storage
-            .root
+        #[cfg(unix)]
+        options.mode(0o600);
+        let writer = root
             .open_with(&name, &options)
             .map_err(|error| io_failure(&error, "SNAPSHOT_STORAGE"))?
             .into_std();
-        let mut read_options = OpenOptions::new();
-        read_options.read(true).follow(FollowSymlinks::No);
-        let opened = storage
-            .root
-            .open_with(&name, &read_options)
-            .map(|f| f.into_std());
-        // The fresh name is in this service's 0700 directory. Unlink before IO
-        // also removes crash cleanup dependence on an app startup scavenger.
-        let removed = storage.root.remove_file(&name);
-        let reader = opened.map_err(|error| io_failure(&error, "SNAPSHOT_STORAGE"))?;
-        removed.map_err(|error| io_failure(&error, "SNAPSHOT_STORAGE"))?;
-        let first = writer
-            .metadata()
-            .map_err(|error| io_failure(&error, "SNAPSHOT_STORAGE"))?;
-        let second = reader
-            .metadata()
-            .map_err(|error| io_failure(&error, "SNAPSHOT_STORAGE"))?;
-        if (first.dev(), first.ino()) != (second.dev(), second.ino()) {
-            return Err(SnapshotError("SNAPSHOT_STORAGE"));
+        let result = (|| {
+            let reader = native_fs::open_relative_file(root, Path::new(&name))?;
+            if native_fs::identity(&writer)? != native_fs::identity(&reader)? {
+                return Err(std::io::Error::other("snapshot backing changed"));
+            }
+            // Unlink before any document data is copied to the backing.
+            #[cfg(unix)]
+            root.remove_file(&name)?;
+            #[cfg(windows)]
+            native_fs::unlink_open_file(root, &name, &writer)?;
+            Ok(reader)
+        })();
+        if result.is_err() {
+            let _ = root.remove_file(&name);
         }
+        let reader = result.map_err(|error| io_failure(&error, "SNAPSHOT_STORAGE"))?;
         Ok(Self {
             writer,
             reader: Some(reader),
@@ -463,7 +422,10 @@ impl Backing {
     }
 }
 pub struct ImmutableSnapshot {
+    #[cfg(unix)]
     reader: File,
+    #[cfg(windows)]
+    reader: Mutex<File>,
     version: SnapshotVersion,
     _reservation: Reservation,
     _storage: Arc<Storage>,
@@ -485,9 +447,15 @@ impl ImmutableSnapshot {
             return Err(SnapshotError("RANGE_INVALID"));
         }
         let mut bytes = vec![0; length as usize];
-        self.reader
-            .read_exact_at(&mut bytes, offset)
-            .map_err(|_| SnapshotError("SNAPSHOT_READ"))?;
+        #[cfg(unix)]
+        let read = self.reader.read_exact_at(&mut bytes, offset);
+        #[cfg(windows)]
+        let read = {
+            // A Windows File's offset reads update its shared file cursor.
+            let mut reader = self.reader.lock().map_err(|_| SnapshotError("SNAPSHOT_READ"))?;
+            reader.seek(SeekFrom::Start(offset)).and_then(|_| reader.read_exact(&mut bytes))
+        };
+        read.map_err(|_| SnapshotError("SNAPSHOT_READ"))?;
         Ok(bytes)
     }
     /// Fresh disk verification for an adopt CAS; no registration mutation and no
@@ -498,7 +466,7 @@ impl ImmutableSnapshot {
         cancelled: &AtomicBool,
     ) -> Result<()> {
         let mut file = source.open()?;
-        let before = FileStamp::of(&file.metadata().map_err(|_| SnapshotError("FILE_CHANGED"))?);
+        let before = stamp(&file)?;
         if before != self.version.file {
             return Err(SnapshotError("PROBE_STALE"));
         }
@@ -522,7 +490,7 @@ impl ImmutableSnapshot {
         check_cancel(cancelled)?;
         if count != before.size
             || hex(digest.finalize()) != self.version.sha256
-            || FileStamp::of(&file.metadata().map_err(|_| SnapshotError("FILE_CHANGED"))?) != before
+            || stamp(&file)? != before
         {
             return Err(SnapshotError("PROBE_STALE"));
         }

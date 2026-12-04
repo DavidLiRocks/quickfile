@@ -180,13 +180,10 @@ impl BrokerRegistrationPort {
         }
         // No service/registry/main Broker lock spans filesystem IO.
         let staging = Broker::with_salt(self.broker.salt.clone());
-        let dto = staging.register_document(path)?;
+        let dto = staging.register_path(path, restoring)?;
         // Session paths are persisted real paths, not a new user symlink grant.
         // Check the path actually registered by the isolated Broker, before it
         // can enter any pending map or acquire a main-session owner.
-        if restoring && Path::new(&dto.display_path) != path {
-            return Err("FILE_FORBIDDEN".into());
-        }
         let raw = staging
             .inner
             .lock()
@@ -194,6 +191,9 @@ impl BrokerRegistrationPort {
             .documents
             .remove(&dto.id)
             .ok_or("INTERNAL")?;
+        if restoring && raw.path != path {
+            return Err("FILE_FORBIDDEN".into());
+        }
         let mut batches = self.batches.lock().map_err(|_| "INTERNAL")?;
         let state = batches
             .get_mut(batch)
