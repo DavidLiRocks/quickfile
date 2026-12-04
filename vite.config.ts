@@ -1,9 +1,15 @@
 import { defineConfig } from 'vitest/config';
 import { rm } from 'node:fs/promises';
+import tauriConfig from './src-tauri/tauri.conf.json' with { type: 'json' };
 import {shellChunk} from './scripts/shell-chunk';
 import {minifyShell} from './scripts/minify-shell';
 
 const includePreflight = process.env.QUICKFILE_PREFLIGHT === '1';
+// Tauri applies the production policy when it serves the bundle. In dev,
+// Vite serves the app document and must enforce its own child-frame boundary.
+const framePolicy = tauriConfig.app.security.csp.split(';').map(value => value.trim())
+  .find(value => value.startsWith('frame-src '));
+if (!framePolicy) throw new Error('QuickFile requires a frame-src policy.');
 
 export default defineConfig({
   clearScreen: false,
@@ -14,6 +20,7 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
+    headers: { 'Content-Security-Policy': framePolicy },
     watch: { ignored: ['**/.cache/**', '**/src-tauri/target/**', '**/test-results/**'] },
   },
   build: { target: 'safari16', manifest: true,minify:'oxc',
