@@ -57,3 +57,17 @@
 `candidate-build.log`、`payload-hash.json` 和 `budget.json`。运行记录为 `app-ordered-exit.json`、
 `fixed-cancel-scope-offline.json`、`system-shell-open-once.json`、
 `system-shell-chooser-once.json`、`smoke-links.json` 和 `install-uninstall.json`。
+
+## 交付前同包升级与回滚
+
+用首轮实际安装包（`1c3c7558175f`）安装 `quickfile.exe`，再用本页候选覆盖升级。
+暂存目录拒绝写入、旧「打开方式」登记拒绝写入、旧卸载器禁止删除共享三次均返回
+`1603`。旧程序、卸载器、安装路径和登记保留。第三种情形观察到新程序创建后被撤回。
+
+解除故障后，传入另一 `/D` 路径的覆盖升级成功，程序仍装在原目录。旧程序移除，旧版
+自有「打开方式」入口指向新程序，31 种扩展名的默认关联保持一致。三次失败、成功升级和
+普通卸载后，四个隔离文档（含安装目录内一个文档）及实机生成的设置、会话和身份盐的
+SHA-256 均一致。复验前后安装包摘要一致。
+
+证据位于 `test-results/windows-stage3-delivery-upgrade/fixed-candidate/`，汇总见
+`delivery-recheck.json`，故障回执见 `failed-upgrades.json`，文件摘要见 `user-*.json`。
