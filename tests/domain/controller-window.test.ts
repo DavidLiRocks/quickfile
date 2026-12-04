@@ -8,7 +8,7 @@ import { register, registration } from './helpers';
 
 afterEach(() => vi.unstubAllGlobals());
 
-it.each([0, 12])('applies viewport restoration and native minimums to an empty session (revision %i)', async revision => {
+it.each([0, 12])('requests a centered screen-filling startup for fresh and saved sessions (revision %i)', async revision => {
   vi.stubGlobal('window', { innerWidth: 1180, innerHeight: 768 });
   const layout = { ...defaultLayout(), windowHeight: 704 };
   const store = new DocumentStore();
@@ -22,9 +22,8 @@ it.each([0, 12])('applies viewport restoration and native minimums to an empty s
     store, client, shell, options: {}, cleanups: [], pendingDrops: [], initialized: false,
   });
   await app.initialize();
-  // Fresh sessions use the default layout; saved empty sessions retain the
-  // previous content size, independent of whether they contain documents.
-  expect(client.setWindowSize).toHaveBeenCalledExactlyOnceWith(1180, revision ? 704 : 800);
+  // The native host chooses the work area; prior sizes are fallback values only.
+  expect(client.setWindowSize).toHaveBeenCalledExactlyOnceWith(1180, revision ? 704 : 800, true);
   expect(shell.showError).not.toHaveBeenCalled();
 });
 

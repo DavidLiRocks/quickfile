@@ -13,15 +13,15 @@ QuickFile is a macOS application built with Tauri 2 and system WebKit.
 - Reading and pinned lists, hierarchical outlines, and region keyboard navigation.
 - Preview, source, and split views; explicit saving with draft and Undo protection.
 - Automatic updates for the currently open file.
-- Offline diagrams, formatting, preview search, and source search/replace.
+- Offline diagrams and LaTeX formulas, formatting, preview search, and source search/replace.
 - Automatic/light/dark appearance and 14 interface languages.
 - macOS file associations and a bundled Quick Look preview extension.
 
 ## Install
 
-The supported release target is **macOS 13+ on Apple Silicon**. Version **0.3.0 is
-currently in development**; download a published release's DMG from the project's
-Releases page when available. Follow the [installation guide](docs/installation.md)
+The supported release target is **macOS 13+ on Apple Silicon**. Download the
+[0.3.1 DMG](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.3.1) from
+the project's Releases page. Follow the [installation guide](docs/installation.md)
 for application installation, default-file setup, and Quick Look troubleshooting.
 
 A DMG drag-and-drop operation cannot itself run a post-install hook. The install
@@ -59,10 +59,13 @@ security boundaries, and reproducible release commands.
 ## Project status
 
 The import status bar introduced during 0.3 development is removed. Successful
-previews handled by QuickFile can join its reading list without launching it.
+full-size previews handled by QuickFile can join its reading list without launching it.
 A running app updates the list automatically while preserving the current reader;
 a closed app merges queued records at next startup. See
 [preview history and its limits](docs/preview-history.md).
+Compact Quick Look previews hide the outline and do not create reading-list
+events. The main window opens centered across the usable screen area. See the
+[0.3.1 specification and validation](docs/specs/0.3.1/README.md).
 
 Source and maintained regression tests belong in the repository. Local build
 snapshots, profiling traces, intermediate installations, and validation logs do

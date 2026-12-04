@@ -66,7 +66,7 @@ export function createNativeClient(call: Invoke = invoke) {
   createHtmlPreview: (resourceScopeToken: string, html: string) => command<string>('create_html_preview', { resourceScopeToken, html }),
   closeHtmlPreview: (previewId: string) => command<void>('close_html_preview', { previewId }),
   finishClose: (requestId: string, exit: boolean) => command<void>('finish_close', { requestId, exit }),
-  setWindowSize: (width: number, height: number) => command<void>('restore_window_size', { width, height }),
+  setWindowSize: (width: number, height: number, fitScreen = false) => command<void>('restore_window_size', { width, height, fitScreen }),
   registerLink: (readToken: string, reference: string) => command<{ linkId: string; kind: 'local' | 'external' }>('register_link', { readToken, reference }),
   issueLinkGesture: (readToken: string, linkId: string) => command<string>('issue_link_gesture', { readToken, linkId }),
   resolveDocumentLink: (readToken: string, linkId: string, gestureId: string) =>

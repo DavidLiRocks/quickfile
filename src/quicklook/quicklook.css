@@ -4,6 +4,8 @@
 html,body,#quicklook{margin:0;width:100%;height:100%;min-width:0;overflow:hidden}
 .ql-run{height:100%;min-width:0;display:grid;grid-template-rows:36px minmax(0,1fr) auto;container-type:inline-size;background:var(--reader-bg);color:var(--reader-fg)}
 .ql-toolbar{display:flex;justify-content:flex-end;align-items:center;padding-inline:8px;min-width:0;border-bottom:1px solid #8883}
+.ql-run[data-preview=compact]{grid-template-rows:minmax(0,1fr) auto}
+.ql-run[data-preview=compact] .ql-toolbar,.ql-toolbar[hidden]{display:none}
 .ql-toggle{display:grid;place-items:center;width:32px;height:28px;flex:none;border:1px solid #8885;border-radius:5px;background:transparent;color:inherit;cursor:pointer}
 .ql-toggle[aria-pressed=true]{background:#8882}.ql-toggle svg{width:18px;height:18px;fill:currentColor}
 .ql-content{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 216px;min-width:0;min-height:0;overflow:hidden;direction:ltr}

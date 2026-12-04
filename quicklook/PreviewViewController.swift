@@ -38,6 +38,22 @@ struct PreviewHistorySource {
     let device: String
     let inode: String
 }
+// Match src/quicklook/viewport.ts. Dimensions are host content points, never
+// backing pixels. The preparation view's default size is not an admission.
+enum PreviewPresentation {
+    static func isFull(_ size: NSSize) -> Bool {
+        size.width.isFinite && size.height.isFinite && size.width >= 536 && size.height >= 400
+    }
+}
+struct PreviewHistoryAdmission {
+    var committed = false
+    var presented = false
+    private(set) var recorded = false
+    mutating func take(_ source: PreviewHistorySource?, size: NSSize) -> PreviewHistorySource? {
+        guard committed, presented, !recorded, PreviewPresentation.isFull(size), let source else { return nil }
+        recorded = true; return source
+    }
+}
 enum PreviewFiles {
     static func read(_ url: URL, limit: Int) throws -> Data {
         let fd = url.withUnsafeFileSystemRepresentation { Darwin.open($0!, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK) }
@@ -135,6 +151,9 @@ final class PreviewAssets: NSObject, WKURLSchemeHandler {
             case "js", "mjs": mime = "text/javascript"
             case "css": mime = "text/css"
             case "wasm": mime = "application/wasm"
+            case "woff2": mime = "font/woff2"
+            case "woff": mime = "font/woff"
+            case "ttf": mime = "font/ttf"
             default: throw PreviewFailure.forbiddenResource
             }
             let data = try PreviewFiles.read(target, limit: 16 * 1024 * 1024)
@@ -167,6 +186,10 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
     private var pdf: PreviewPDFView?
     private let bridge = PreviewBridge()
     private var historySource: PreviewHistorySource?
+    private var historyAdmission = PreviewHistoryAdmission()
+    private var historyWork: DispatchWorkItem?
+    private var historyEpoch = 0
+    private var presented = false
     private var source: URL?
     private var requestId = UUID().uuidString
     private var text: String?
@@ -213,7 +236,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
     }
     private func discardPDF() { let old = pdf; pdf = nil; old?.dispose(); old?.removeFromSuperview() }
     deinit {
-        lifetime.cancel(); watchdog?.cancel(); appearanceObservation?.invalidate()
+        lifetime.cancel(); watchdog?.cancel(); historyWork?.cancel(); appearanceObservation?.invalidate()
         environmentObservers.forEach { NotificationCenter.default.removeObserver($0) }
     }
     // Release assets always belong to this extension bundle, never a source folder.
@@ -222,6 +245,27 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
     override func loadView() {
         view = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 700))
         preferredContentSize = NSSize(width: 900, height: 700)
+    }
+    override func viewDidAppear() {
+        super.viewDidAppear(); presented = true; historyAdmission.presented = true; scheduleHistory()
+    }
+    override func viewDidLayout() { super.viewDidLayout(); scheduleHistory() }
+    private func scheduleHistory() {
+        historyEpoch &+= 1; let epoch = historyEpoch
+        historyWork?.cancel(); historyWork = nil
+        guard lifetime.active, historyAdmission.committed, presented, !historyAdmission.recorded,
+              PreviewPresentation.isFull(view.bounds.size) else { return }
+        let stamp = requestId
+        // Wait for host sizing to settle after prepare. Finder may attach at the
+        // preferred 900x700 size before assigning the compact preview's bounds.
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.requestId == stamp, self.historyEpoch == epoch, self.lifetime.active, self.presented else { return }
+            self.historyWork = nil
+            if let source = self.historyAdmission.take(self.historySource, size: self.view.bounds.size) {
+                self.historySource = nil; PreviewHistory.record(source)
+            }
+        }
+        historyWork = work; DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
     }
     func preparePreviewOfFile(at url: URL, completionHandler: @escaping (Error?) -> Void) {
         logger.info("Preparing file preview")
@@ -232,7 +276,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
         // A host completion may re-enter prepare. Its later intent owns the view.
         guard requestId == stamp else { completionHandler(PreviewFailure.cancelled); return }
         lifetime = PreviewLifetime()
-        source = url; historySource = nil; text = nil; ready = false; lastEnvironment = nil; resourceBytes = 0; pendingImages = 0; imageCache.removeAll()
+        source = url; historySource = nil; historyAdmission = PreviewHistoryAdmission(presented: presented); text = nil; ready = false; lastEnvironment = nil; resourceBytes = 0; pendingImages = 0; imageCache.removeAll()
         completion = completionHandler
         discardWeb(); discardPDF()
         let timeout = DispatchWorkItem { [weak self] in
@@ -310,7 +354,12 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
             guard !ready else { reply(nil, "INVALID_MESSAGE"); return }
             logger.info("Preview assets ready"); ready = true; reply(true, nil); renderIfReady()
         case "rendered": logger.info("Markdown body committed"); reply(true, nil); finish(nil)
-        case "failed": reply(true, nil); finish(PreviewFailure.renderer)
+        case "failed":
+            if let code = body["code"] as? String, code.utf8.count <= 128,
+               code.range(of: "^[A-Z_]+$", options: .regularExpression) != nil {
+                logger.error("Markdown renderer failed: \(code, privacy: .public)")
+            }
+            reply(true, nil); finish(PreviewFailure.renderer)
         case "image":
             guard let reference = body["reference"] as? String, reference.utf8.count <= 4096,
                   resourceBytes < 32 * 1024 * 1024, pendingImages < 64 else { reply(nil, "RESOURCE_BUDGET"); return }
@@ -339,11 +388,12 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
     private func finish(_ error: Error?) {
         watchdog?.cancel(); watchdog = nil
         let callback = completion; completion = nil
-        if callback != nil, error == nil, let input = historySource { PreviewHistory.record(input) }
-        historySource = nil
+        if callback != nil, error == nil { historyAdmission.committed = true; scheduleHistory() }
+        if error != nil { historyWork?.cancel(); historyWork = nil; historyAdmission.committed = false; historySource = nil }
         if callback != nil, error != nil {
             logger.error("File preview did not complete")
-            lifetime.cancel(); discardWeb(); discardPDF(); ready = false; text = nil; source = nil; imageCache.removeAll()
+            lifetime.cancel(); historyWork?.cancel(); historyWork = nil; historySource = nil; historyAdmission = PreviewHistoryAdmission(presented: presented)
+            discardWeb(); discardPDF(); ready = false; text = nil; source = nil; imageCache.removeAll()
         }
         // Every terminal cleanup is complete before this synchronous host call.
         // The callback may immediately prepare a new request on this controller.
@@ -362,6 +412,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { if webView === web { finish(PreviewFailure.renderer) } }
     override func viewDidDisappear() {
         super.viewDidDisappear()
+        presented = false; historyWork?.cancel(); historyWork = nil; historyAdmission = PreviewHistoryAdmission()
         lifetime.cancel(); requestId = UUID().uuidString
         // Detach the old view and observations before notifying the host. A
         // reentrant prepare from its completion must own all replacement state.
@@ -477,11 +528,6 @@ final class PreviewPDFView: NSView, NSOutlineViewDataSource, NSOutlineViewDelega
         outline.autoresizesOutlineColumn = true; sidebar.documentView = outline; sidebar.hasVerticalScroller = true
         empty.lineBreakMode = .byWordWrapping; empty.maximumNumberOfLines = 3
         for node in content.roots { outline.expandItem(node) } // Roots expanded; second level visible.
-        let close: () -> Bool = { [weak self] in
-            guard let self, self.bounds.width < 536, self.shown else { return false }
-            self.shown = false; self.needsLayout = true; self.window?.makeFirstResponder(self.pdfView); return true
-        }
-        pdfView.closeOverlay = close; outline.closeOverlay = close
         outline.activate = { [weak self] in self?.activateSelectedNode() }
         observer = NotificationCenter.default.addObserver(forName: .PDFViewPageChanged, object: pdfView, queue: .main) { [weak self] _ in self?.currentPageChanged() }
         updateEnvironment(); needsLayout = true
@@ -494,24 +540,22 @@ final class PreviewPDFView: NSView, NSOutlineViewDataSource, NSOutlineViewDelega
         pdfView.closeOverlay = nil; outline.closeOverlay = nil; outline.activate = nil; pdfView.document = nil
         outline.delegate = nil; outline.dataSource = nil
     }
-    @objc private func toggleOutline() { shown.toggle(); needsLayout = true; if !shown { window?.makeFirstResponder(pdfView) } }
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.keyCode == 53, event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
-           bounds.width < 536, shown {
-            shown = false; needsLayout = true; window?.makeFirstResponder(pdfView); return true
-        }
-        return super.performKeyEquivalent(with: event)
+    @objc private func toggleOutline() {
+        guard PreviewPresentation.isFull(bounds.size) else { return }
+        shown.toggle(); needsLayout = true; if !shown { window?.makeFirstResponder(pdfView) }
     }
     override func layout() {
         super.layout()
-        let width = bounds.width, toolbar: CGFloat = 34, side = min(216, width)
-        let inset: CGFloat = shown && width >= 536 ? side : 0
+        let full = PreviewPresentation.isFull(bounds.size)
+        let width = bounds.width, toolbar: CGFloat = full ? 34 : 0, side = min(216, width)
+        let outlineShown = full && shown
+        let inset: CGFloat = outlineShown && width >= 536 ? side : 0
         pdfView.frame = NSRect(x: 0, y: 0, width: max(0, width - inset), height: max(0, bounds.height - toolbar))
         toggle.frame = NSRect(x: width < 8 ? 0 : 4, y: max(0, bounds.height - toolbar), width: min(208, max(1, width < 8 ? width : width - 8)), height: toolbar)
-        toggle.state = shown ? .on : .off
+        toggle.isHidden = !full; toggle.isEnabled = full; toggle.state = outlineShown ? .on : .off
         sidebar.frame = NSRect(x: max(0, width - side), y: 0, width: side, height: max(0, bounds.height - toolbar))
-        sidebar.isHidden = !shown
-        empty.isHidden = !shown || !content.roots.isEmpty
+        sidebar.isHidden = !outlineShown
+        empty.isHidden = !outlineShown || !content.roots.isEmpty
         empty.frame = NSRect(x: max(4, width - side + 12), y: max(0, bounds.height - toolbar - 80), width: max(0, side - 24), height: 68)
         outline.tableColumns.first?.width = max(0, side - 4)
         outline.setFrameSize(NSSize(width: max(0, sidebar.contentSize.width), height: max(sidebar.contentSize.height, CGFloat(outline.numberOfRows) * outline.rowHeight)))
@@ -535,9 +579,8 @@ final class PreviewPDFView: NSView, NSOutlineViewDataSource, NSOutlineViewDelega
         field.toolTip = field.stringValue; return field
     }
     private func activateSelectedNode() {
-        guard !selecting, outline.selectedRow >= 0, let node = outline.item(atRow: outline.selectedRow) as? PreviewPDFNode, let destination = node.destination else { return }
+        guard PreviewPresentation.isFull(bounds.size), !selecting, outline.selectedRow >= 0, let node = outline.item(atRow: outline.selectedRow) as? PreviewPDFNode, let destination = node.destination else { return }
         pdfView.go(to: destination)
-        if bounds.width < 536 { shown = false; needsLayout = true; window?.makeFirstResponder(pdfView) }
     }
     func outlineViewItemDidCollapse(_ notification: Notification) { currentPageChanged() }
     private func currentPageChanged() {
@@ -574,7 +617,7 @@ enum PreviewPDFLabels {
     }
 }
 
-// A successful preview schedules one small private-container record. Never
+// A successful full preview schedules one small private-container record. Never
 // launches the app, posts document data to a page, or edits the app's session.
 // IO starts after the body is committed and does not delay the host callback.
 enum PreviewHistory {

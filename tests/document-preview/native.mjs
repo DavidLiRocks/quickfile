@@ -1,0 +1,23 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdir, readFile, writeFile, cp } from 'node:fs/promises';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { assertUnlockedSession } from './macos-session.mjs';
+
+const directory = process.env.QF_DOCUMENT_DIRECTORY;
+if (!directory) throw Error('Set QF_DOCUMENT_DIRECTORY to the external document directory after the browser regression passes.');
+assertUnlockedSession();
+const output = path.resolve('test-results/document-preview/native'); await mkdir(output, { recursive: true });
+const browser = JSON.parse(await readFile('test-results/document-preview/originals-browser/report.json', 'utf8'));
+const inputs = browser.filter(row => row.browser === 'webkit' && row.surface === 'product').map(row => ({ path: path.resolve(directory, row.name), headings: row.headings, tables: row.tables, math: row.math, diagrams: row.diagrams, images: row.images.length }));
+assert.equal(inputs.length, 7);
+const app = path.join(output, 'PreparationProbe.app'), executable = path.join(app, 'Contents/MacOS/probe');
+await mkdir(path.dirname(executable), { recursive: true });
+await cp('dist-quicklook/QuickFileQuickLook.appex/Contents/Resources', path.join(app, 'Contents/Resources'), { recursive: true });
+await writeFile(path.join(output, 'inputs.json'), JSON.stringify(inputs));
+const command = promisify(execFile);
+await command('/usr/bin/xcrun', ['swiftc', '-parse-as-library', '-O', '-target', 'arm64-apple-macosx13.0', '-module-name', 'QuickFileQuickLook', '-framework', 'AppKit', '-framework', 'Quartz', '-framework', 'WebKit', '-framework', 'PDFKit', 'quicklook/PreviewViewController.swift', 'tests/document-preview/PreparationProbe.swift', '-o', executable]);
+await command(executable, [path.join(output, 'inputs.json'), path.join(output, 'report.json')], { timeout: 180_000 });
+const report = JSON.parse(await readFile(path.join(output, 'report.json'), 'utf8'));
+console.log(JSON.stringify(report, null, 2)); assert.equal(report.status, 'passed');

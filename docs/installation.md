@@ -53,6 +53,12 @@ read-only PDFKit and document bookmarks. macOS chooses the actual provider among
 installed extensions. Declaring support or setting the default open application
 does not by itself prove provider dispatch.
 
+In 0.3.1, compact previews hide the outline and its controls. A content area at
+least 536 logical points wide and 400 points high is treated as a full preview,
+which can display its outline. This is a size rule, not detection of the actual
+keyboard or mouse gesture. The main application starts centered across the
+screen's usable area while remaining a normal resizable window.
+
 If a different provider appears, inspect the current QuickFile extension in
 macOS extension settings and confirm that only the intended current application
 is installed. Do not disable SIP, alter another provider's registration, or force
@@ -93,7 +99,7 @@ cannot run that installer step.
 
 ## Previewed files and the reading list
 
-Successful previews handled by QuickFile record a small durable inbox without
+Successful full-size previews handled by QuickFile record a small durable inbox without
 launching the main app. A running app updates its reading list automatically;
 a closed app merges pending records at its next launch. Current reader, existing
 entries and edits are preserved. The built-in PDF preview does not emit QuickFile

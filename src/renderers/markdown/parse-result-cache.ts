@@ -3,7 +3,7 @@ import type { TextSnapshot } from '../../editor/buffers';
 import type { DiagramPlaceholder, ParsedMarkdown } from './model';
 import type { IdleTrimTask } from '../contracts';
 
-export const MARKDOWN_PARSER_EPOCH = 'markdown-parser-v1';
+export const MARKDOWN_PARSER_EPOCH = 'markdown-parser-v2-math';
 export const PARSE_CACHE_LIMITS = Object.freeze({ bytes: 16 * 1024 * 1024, entryBytes: 1024 * 1024, entries: 24 });
 export interface ParseResultKey {
   readonly parserEpoch: string;

@@ -27,3 +27,11 @@ unchanged current document/view/group. Never seed or overwrite user session JSON
 Use only an actually selected provider; PDF built-in previews do not exercise
 this code. Keep raw validation in ignored local output and archive it outside
 the checkout after delivery.
+
+Size admission: only successful, presented content at least 536×400 logical
+points may produce an event, after 200 ms of stable layout. The hidden 900×700
+preparation bounds and compact preview panes must not create events. Run
+`node tests/quicklook/installed-size.mjs` with the installed app closed to check
+real compact, short, full and compact-again views through public QLPreviewView.
+The probe checks the extension's actual inbox and removes only its own synthetic
+event after verification; review its screenshots separately for outline display.

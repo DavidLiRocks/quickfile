@@ -485,16 +485,24 @@ async fn restore_window_size(
     window: tauri::WebviewWindow,
     width: f64,
     height: f64,
+    fit_screen: Option<bool>,
 ) -> Result<(), ReaderError> {
     use window_geometry::{restore_size, GeometryError, Size};
     let window_failure = || failure("WINDOW_FAILED".into(), "restore-window");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    let fit_screen = fit_screen == Some(true);
+    if !fit_screen && window.is_maximized().map_err(|_| window_failure())? {
+        window.unmaximize().map_err(|_| window_failure())?;
+    }
     let viewport = viewport_size(&window, deadline).await?;
     let inner = window.inner_size().map_err(|_| window_failure())?;
     let outer = window.outer_size().map_err(|_| window_failure())?;
     let scale_factor = window.scale_factor().map_err(|_| window_failure())?;
-    let monitor = window.current_monitor().map_err(|_| window_failure())?;
-    let work_area = monitor.map(|monitor| {
+    let monitor = match window.current_monitor().map_err(|_| window_failure())? {
+        Some(monitor) => Some(monitor),
+        None => window.primary_monitor().map_err(|_| window_failure())?,
+    };
+    let work_area = monitor.as_ref().map(|monitor| {
         Size::new(
             monitor.work_area().size.width as f64 / monitor.scale_factor(),
             monitor.work_area().size.height as f64 / monitor.scale_factor(),
@@ -521,7 +529,7 @@ async fn restore_window_size(
     #[cfg(not(target_os = "macos"))]
     let setter_includes_chrome = false;
     let plan = restore_size(
-        Size::new(width, height),
+        if fit_screen { work_area.unwrap_or(Size::new(width, height)) } else { Size::new(width, height) },
         viewport,
         Size::new(inner.width as f64, inner.height as f64),
         Size::new(outer.width as f64, outer.height as f64),
@@ -555,6 +563,16 @@ async fn restore_window_size(
     for _ in 0..8 {
         let applied = viewport_size(&window, deadline).await?;
         if applied == plan.viewport {
+            if fit_screen {
+                if let Some(monitor) = monitor.as_ref() {
+                    let area = monitor.work_area();
+                    let outer = window.outer_size().map_err(|_| window_failure())?;
+                    window.set_position(tauri::PhysicalPosition::new(
+                        area.position.x + (area.size.width as i32 - outer.width as i32) / 2,
+                        area.position.y + (area.size.height as i32 - outer.height as i32) / 2,
+                    )).map_err(|_| window_failure())?;
+                }
+            }
             #[cfg(feature = "native-test")]
             eprintln!("[window-restore-applied] css={applied:?}");
             return Ok(());

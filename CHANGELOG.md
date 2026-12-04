@@ -1,6 +1,18 @@
 # Changelog
 
-## 0.3.0 — Unreleased
+## 0.3.1 — 2026-12-04
+
+- Fix long Markdown previews timing out during hidden Quick Look preparation.
+- Render inline and display LaTeX offline in the reader and Quick Look, with
+  bundled fonts, accessible MathML, isolated macros and bounded output.
+- Hide outlines and skip reading-list history in compact Quick Look previews;
+  admit one event only after a full preview is shown and its size is stable.
+- Open the main window centered across the current screen's usable area,
+  preserving reading state without restoring a smaller previous window size.
+- Add complete-element document, native preview, size and window regressions,
+  and the versioned specification under `docs/specs/0.3.1/`.
+
+## 0.3.0
 
 - Rename Fast File to QuickFile, with protected migration of existing data.
 - Add hierarchical document outlines, source/preview/split reading modes, and

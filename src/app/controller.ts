@@ -345,9 +345,9 @@ export class AppController {
       this.store.subscribe((snapshot, action) => this.changed(snapshot, action));
       this.initialized = true; this.shell.setInitialized(true); this.shell.render(this.store.getSnapshot());
       if (restored.warning) this.shell.showError(restored.warning);
-      // Persist CSS/WebView viewport dimensions. Native converts these to its
-      // platform sizing API and applies the same viewport minimum for empty sessions.
-      try { await this.client.setWindowSize(emptyLayout.windowWidth, emptyLayout.windowHeight); }
+      // Start centered across the current screen's work area. Saved viewport
+      // dimensions remain a fallback when no monitor is available.
+      try { await this.client.setWindowSize(emptyLayout.windowWidth, emptyLayout.windowHeight, true); }
       catch (cause) { this.shell.showError(normalizeError(cause, 'restore-window')); }
       if(restored.bulk){
         if(!this.bulk||!validateBulk('bulkProgress',restored.bulk.progress)||restored.bulk.progress.origin!=='session'

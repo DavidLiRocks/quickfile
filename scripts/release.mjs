@@ -59,6 +59,8 @@ async function run(command, args) {
 try {
   await run('npm', ['run', 'build']);
   await run('npm', ['run', 'build:quicklook']);
+  await run('npm', ['run', 'test:quicklook']);
+  await run('npm', ['run', 'test:document-preview']);
   // Immutable originals + malicious minimum cases must cross the built product
   // workers/Host/diagram runners before every release, including later versions.
   // This browser gate is distinct from final installed WK/Quick Look acceptance.
@@ -87,8 +89,9 @@ try {
   if (before.sha256 !== after.sha256) throw new Error('Production inputs changed during release build; rebuild after edits settle.');
   await verifyPreviewInputs(previewRegression.sourceInputs, root);
   const bundle = path.resolve(env.CARGO_TARGET_DIR ?? 'src-tauri/target', 'aarch64-apple-darwin/release/bundle');
-  const dmgNames = (await readdir(path.join(bundle,'dmg'))).filter(name => name.endsWith('.dmg'));
-  if (dmgNames.length !== 1) throw new Error('Expected exactly one arm64 DMG in the target bundle directory.');
+  const expectedDmg = `${config.productName}_${pkg.version}_aarch64.dmg`;
+  const dmgNames = (await readdir(path.join(bundle,'dmg'))).filter(name => name === expectedDmg);
+  if (dmgNames.length !== 1) throw new Error(`Expected the current-version arm64 DMG: ${expectedDmg}`);
   output = path.resolve('artifacts', pkg.version, before.sha256.slice(0,12));
   await mkdir(output, { recursive:true });
   const app = path.join(output, `${config.productName}.app`), installer = path.join(output, dmgNames[0]);

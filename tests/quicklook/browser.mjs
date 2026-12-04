@@ -44,6 +44,33 @@ try {
       await page.keyboard.press('Escape');
       assert.equal(await page.locator('#open,header').count(), 0);
       assert.equal(await page.evaluate(() => window.qlMessages.filter(message => message.type === 'open').length), 0);
+      // Compact host views are content-only. Test initial sizing, both dimensions,
+      // fractional boundaries, promotion and preserving an explicit full-panel toggle.
+      await page.setViewportSize({ width: 320, height: 600 });
+      await page.evaluate(requestId => window.quickFileQuickLook.render({ requestId, name: 'compact.md', text: '# Compact\n\n## Child\n\nBody',
+        systemAppearance: 'light', preferredLanguages: ['en'] }), randomUUID());
+      await page.waitForFunction(() => document.querySelector('.ql-run')?.getAttribute('data-preview') === 'compact');
+      assert(!await page.locator('.ql-outline').isVisible()); assert(!await page.locator('.ql-toggle').isVisible());
+      await page.locator('.ql-toggle').evaluate(button => button.dispatchEvent(new Event('click')));
+      assert(!await page.locator('.ql-outline').isVisible());
+      const content = await page.locator('.qf-md-preview-content').elementHandle();
+      for (const [width, height, full] of [[900, 300, false], [536, 400, true], [535.99, 700, false], [900, 399.99, false], [900, 700, true]]) {
+        await page.setViewportSize({ width: 1000, height: 800 });
+        await page.locator('#quicklook').evaluate((host, size) => { host.style.width = size[0] + 'px'; host.style.height = size[1] + 'px'; }, [width, height]);
+        await page.waitForFunction(full => document.querySelector('.ql-run')?.getAttribute('data-preview') === (full ? 'full' : 'compact'), full);
+        assert.equal(await page.locator('.ql-outline').isVisible(), full);
+        assert.equal(await page.locator('.ql-toggle').isVisible(), full);
+        assert.equal(await content.evaluate(node => node.isConnected), true);
+        if (!full) assert(await page.locator('.ql-content').evaluate(node => Math.abs(node.getBoundingClientRect().height - node.parentElement.getBoundingClientRect().height) < 0.02));
+      }
+      await page.locator('.ql-toggle').click();
+      await page.locator('#quicklook').evaluate(host => { host.style.width = '320px'; });
+      await page.waitForFunction(() => document.querySelector('.ql-run')?.getAttribute('data-preview') === 'compact');
+      await page.locator('#quicklook').evaluate(host => { host.style.width = '900px'; });
+      await page.waitForFunction(() => document.querySelector('.ql-run')?.getAttribute('data-preview') === 'full');
+      assert(!await page.locator('.ql-outline').isVisible());
+      await page.locator('.ql-toggle').click(); assert(await page.locator('.ql-outline').isVisible());
+      await page.locator('#quicklook').evaluate(host => { host.style.width = ''; host.style.height = ''; });
       await page.evaluate(requestId => window.quickFileQuickLook.render({ requestId, name: 'next.markdown',
         systemAppearance: 'light', preferredLanguages: ['zh-Hans', 'en'],
         text: '# 下一篇\n\n<script>window.compromised=true</script>\n![remote](https://example.com/a.png)\n' }), randomUUID());
@@ -53,7 +80,7 @@ try {
       await page.evaluate(() => window.quickFileQuickLook.dispose());
       assert.equal(await page.locator('.ql-run,#preview').count(), 0);
       assert.deepEqual(errors, []); assert.deepEqual(outbound, []);
-      reports.push({ browser: name, passed: ['Markdown/table', 'four-real-diagram-engines', 'diagram-modal', 'system-owned-open-control', 'replace-and-release', 'passive-markdown', 'no-editor', 'dispose', 'no-pageerror', 'no-outbound-requests'] });
+      reports.push({ browser: name, passed: ['Markdown/table', 'four-real-diagram-engines', 'diagram-modal', 'system-owned-open-control', 'compact-content-only', 'width-height-boundaries', 'resize-promotion-and-user-toggle', 'replace-and-release', 'passive-markdown', 'no-editor', 'dispose', 'no-pageerror', 'no-outbound-requests'] });
     } finally { await browser.close(); }
   }
 } finally { await new Promise(resolve => server.close(resolve)); }

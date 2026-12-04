@@ -1,6 +1,6 @@
 {
   "name": "quickfile",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "packageManager": "npm@11.20.0",
@@ -31,6 +31,7 @@
     "budget:frontend-preflight": "node tests/editor/measure.mjs",
     "build:quicklook": "node scripts/build-quicklook.mjs",
     "test:quicklook": "node tests/quicklook/browser.mjs",
+    "test:document-preview": "node tests/document-preview/run.mjs",
     "setup:frontend": "node scripts/prepare-assets.mjs --frontend-only",
     "build:frontend": "npm run setup:frontend && vite build && node scripts/offline-assets.mjs",
     "test:node": "node scripts/test-node.mjs",
@@ -60,6 +61,7 @@
     "css-tree": "3.2.1",
     "dompurify": "3.5.0",
     "flowchart.js": "1.18.0",
+    "katex": "0.19.1",
     "markdown-it": "15.0.3",
     "markdown-it-task-lists": "2.1.1",
     "mermaid": "12.4.0",

@@ -21,6 +21,9 @@
 .qf-md-preview-content th,.qf-md-preview-content td { border:1px solid #8886; padding:5px 10px; }
 .qf-md-preview-content blockquote { margin:12px 0; padding-left:16px; border-left:3px solid #8885; }
 .qf-md-preview-content img { max-width:100%; height:auto; }
+.qf-md-math-display { max-width:100%; overflow-x:auto; overflow-y:hidden; margin:1em 0; }
+.qf-md-math .katex-display { margin:.25em 0; }
+.qf-md-math-error { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap; }
 .qf-md-preview-content img:not([src]) { display:inline-block; min-width:80px; min-height:24px; }
 .qf-md-preview-content a[data-qf-resource] { color:#3267b4; text-decoration:underline; cursor:pointer; }
 .qf-md-preview-content .task-list-item { list-style:none; }

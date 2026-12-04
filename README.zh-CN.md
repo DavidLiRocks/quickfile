@@ -13,14 +13,15 @@
 - 阅读/固定列表、层级大纲、列表区域上下键导航。
 - 预览、源文、双栏；显式保存、草稿保护与 Undo/Redo。
 - 只监听当前打开文件，外部修改后自动更新。
-- 离线图表、格式化、预览搜索和源码查找替换。
+- 离线图表与 LaTeX 公式、格式化、预览搜索和源码查找替换。
 - 自动/浅色/深色配色，14 种界面语言。
 - macOS 文件关联与随包 Quick Look 预览扩展。
 
 ## 安装
 
-支持 **macOS 13+ / Apple Silicon**。**0.3.0 仍处于开发阶段**；公开版本发布后，
-从项目 Releases 下载 DMG。安装方式、默认打开关联和 Quick Look 排查见
+支持 **macOS 13+ / Apple Silicon**。从项目
+[v0.3.1 Release](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.3.1)
+下载 DMG。安装方式、默认打开关联和 Quick Look 排查见
 [安装说明](docs/installation.md)。
 
 DMG 拖拽动作本身没有安装后执行钩子。安装脚本在复制完成后立即配置默认类型；
@@ -48,9 +49,11 @@ Rust 工具链，然后运行 `npm run tauri -- dev`。
 
 ## 当前边界
 
-0.3 开发期间新增的导入状态条已移除。Quick Look 预览不会唤醒 QuickFile，
+0.3 开发期间新增的导入状态条已移除。Quick Look 完整预览不会唤醒 QuickFile，
 已打开时会自动更新阅读列表，未打开时在下次启动合并。扩展不直接写主应用会话；
 记录范围和后台持久化边界见[预览自动入列说明](docs/preview-history.md)。
+小窗预览隐藏大纲且不产生阅读列表事件；主应用启动时居中铺满屏幕可用区域。
+完整规格与验证见 [0.3.1](docs/specs/0.3.1/README.md)。
 
 源码仓库保留设计、可维护回归和必要样本，不包含本机中间构建、性能快照或测试安装包。
 实际验证与未验范围见[发布状态](docs/release-status.md)。

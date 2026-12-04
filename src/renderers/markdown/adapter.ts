@@ -12,6 +12,7 @@ import { ScrollCoordinator } from './scroll';
 import { isImageResourceCandidate, type MarkdownAdapterOptions, type MarkdownDiagramHandle } from './services';
 import { createMarkdownWorkerParser } from './worker-client';
 import './markdown.css';
+import 'katex/dist/katex.min.css';
 import { interaction } from '../../ui/layout';
 import type { PreviewStamp } from '../../formatters/contracts';
 import type { PreviewSearchTarget } from '../../search/contracts';
@@ -171,6 +172,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
       body.append(sourceWrap, divider, preview); root.append(controls, body); container.append(root);
     }
     // Every chunk is already URL-free; DOMPurify is a separate allowlist boundary.
+    const math = new Map((this.parsed.math ?? []).map(expression => [expression.id, expression]));
     let batch = 0;
     for (const html of this.parsed.chunks) {
       this.check();
@@ -178,10 +180,20 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
       try {
         fragment = DOMPurify.sanitize(html, {
           RETURN_DOM_FRAGMENT: true, ALLOW_DATA_ATTR: false,
-          ADD_ATTR: ['data-qf-node', 'data-qf-resource', 'data-qf-diagram'],
+          ADD_ATTR: ['data-qf-node', 'data-qf-resource', 'data-qf-diagram', 'data-qf-math'],
           FORBID_TAGS: ['style', 'script', 'iframe', 'svg', 'math', 'form', 'object', 'embed', 'link', 'meta', 'base'],
           FORBID_ATTR: ['href', 'src', 'srcset', 'style', 'id', 'name', 'action', 'formaction', 'poster', 'background'],
         });
+        // Author HTML never receives this policy. Only the worker's KaTeX output
+        // for an opaque parser-owned slot may retain math layout styles/MathML.
+        for (const slot of fragment.querySelectorAll<HTMLElement>('[data-qf-math]')) {
+          const expression = math.get(slot.dataset.qfMath!); if (!expression) continue;
+          slot.append(DOMPurify.sanitize(expression.html, {
+            RETURN_DOM_FRAGMENT: true, ALLOW_DATA_ATTR: false,
+            FORBID_TAGS: ['style', 'script', 'iframe', 'form', 'object', 'embed', 'link', 'meta', 'base', 'img', 'image', 'a', 'foreignObject', 'animate', 'set'],
+            FORBID_ATTR: ['href', 'xlink:href', 'src', 'srcset', 'id', 'name', 'action', 'formaction', 'poster', 'background'],
+          }));
+        }
       } finally { DOMPurify.removed.length = 0; }
       const walker = doc.createTreeWalker(fragment, 0xFFFFFFFF); let count = 0;
       while (walker.nextNode()) { count++; if (this.mountedNodes + count > LIMITS.renderedNodes) throw new ReaderFailure(readerError('TOO_MANY_NODES', this.operationId())); }
@@ -295,9 +307,24 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     if (this.abort.signal.aborted) throw abortError();
     await new Promise<void>((resolve, reject) => {
       const signal = this.abort.signal;
-      const abort = () => { cancelAnimationFrame(id); signal.removeEventListener('abort', abort); reject(abortError()); };
-      const id = requestAnimationFrame(() => { signal.removeEventListener('abort', abort); resolve(); });
+      // Quick Look prepares its view offscreen. WebKit suspends animation frames
+      // until the host displays it, which happens only after mount completes.
+      // Keep the frame budget when visible, but always make offscreen progress.
+      let id: number | undefined, timer: ReturnType<typeof setTimeout> | undefined, channel: MessageChannel | undefined;
+      const finish = (cancelled = false) => {
+        if (id !== undefined) cancelAnimationFrame(id);
+        clearTimeout(timer); channel?.port1.close(); channel?.port2.close(); signal.removeEventListener('abort', abort);
+        if (cancelled) reject(abortError()); else resolve();
+      };
+      const abort = () => finish(true);
       signal.addEventListener('abort', abort, { once: true });
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        // Hidden WK views also throttle nested timers. MessageChannel yields a
+        // task without depending on painting or the background timer budget.
+        channel = new MessageChannel(); channel.port1.onmessage = () => finish(); channel.port2.postMessage(null);
+      } else {
+        id = requestAnimationFrame(() => finish()); timer = setTimeout(() => finish(), 32);
+      }
     });
   }
   private listen(target: EventTarget, type: string, listener: EventListener, options?: AddEventListenerOptions): void {

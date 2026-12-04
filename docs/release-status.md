@@ -1,4 +1,10 @@
-# QuickFile 0.3 development build status
+# QuickFile release status
+
+Current release work: [0.3.1 specification](specs/0.3.1/README.md) and
+[same-package validation](specs/0.3.1/validation.md). The records below describe
+earlier 0.3.0 development builds and are retained as history, not 0.3.1 evidence.
+
+## QuickFile 0.3 development build status (historical)
 
 Validated locally on macOS Apple Silicon on 4 December 2026. This is an ad-hoc
 signed development build; Developer ID notarization and public distribution have

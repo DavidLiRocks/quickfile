@@ -9,6 +9,7 @@
 - [Preview history and automatic reading-list updates](preview-history.md)
 - [Repository and local installation cleanup](cleanup.md)
 - [Changelog](../CHANGELOG.md)
+- [0.3.1 specification and validation](specs/0.3.1/README.md)
 
 ## Contributing
 

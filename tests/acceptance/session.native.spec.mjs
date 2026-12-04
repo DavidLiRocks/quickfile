@@ -5,6 +5,7 @@ import { activate, disk, emptySession, fixture, initialized, invoke, mdReady, re
 
 const restore = process.env.QUICKFILE_ACCEPTANCE_PHASE === 'session-restore';
 const expectedFile = path.join(results, 'session-expected.json');
+const layoutPreferences = layout => Object.fromEntries(Object.entries(layout).filter(([key]) => key !== 'windowWidth' && key !== 'windowHeight'));
 describe(`Independent 20-document product session (${restore ? 'restore' : 'create'})`, () => {
   it('N11 AC-22 20 mixed references retain pins, layout and three-format positions across normal exit/restart', async () => {
     await writeFile(path.join(results, `window-geometry-${process.env.QUICKFILE_ACCEPTANCE_RUN_ID}.json`), JSON.stringify({
@@ -15,9 +16,9 @@ describe(`Independent 20-document product session (${restore ? 'restore' : 'crea
     }, null, 2));
     if (!restore) {
       await emptySession();
-      // Exercise a non-minimum viewport: minimum-size clamping can conceal
-      // repeated titlebar losses on restore. The driver sizes the native frame.
-      await browser.setWindowSize(1180, 800);
+      // Exercise a user-resized window; next startup must fill the work area
+      // while restoring the remaining reading/layout preferences.
+      await invoke('restore_window_size', { width: 1180, height: 704, fitScreen: false });
       await browser.waitUntil(() => browser.execute(() => innerWidth === 1180 && innerHeight > 650));
       const batch = await invoke('native_test_register', { paths: fixture.mixed }); assert.equal(batch.successes.length, 20);
       const ids = batch.successes.map(item => item.document.id);
@@ -47,7 +48,8 @@ describe(`Independent 20-document product session (${restore ? 'restore' : 'crea
         expected.snapshot.documents.filter(doc => doc.pinnedAt !== null).sort((a, b) => a.pinOrder - b.pinOrder).map(doc => doc.id));
       const position = await tops(); assert.ok(Math.abs(position.source - expected.position.source) <= 32);
       const actual = await disk(value => value.documents.length === 20);
-      assert.deepEqual(actual.layout, expected.snapshot.layout);
+      assert.deepEqual(layoutPreferences(actual.layout), layoutPreferences(expected.snapshot.layout));
+      assert.ok(await browser.execute(() => Math.abs(outerWidth - screen.availWidth) <= 2 && Math.abs(outerHeight - screen.availHeight) <= 2), 'Startup must fill the usable screen after a smaller saved window');
       assert.equal((await browser.$$('.qf-pdf,iframe.html-reader')).length, 0, 'Background PDF/HTML body must not be mounted after restoring active Markdown');
       await activate(expected.pdf);
       await browser.waitUntil(() => browser.$('[data-page="2"][data-state="ready"] canvas').isExisting(), { timeout: 30000 });
@@ -74,7 +76,7 @@ describe(`Independent 20-document product session (${restore ? 'restore' : 'crea
       assert.equal(await sidebar.getAttribute('aria-expanded'), String(layout.sidebarVisible));
       const beforeExit = await disk(value => value.activeDocumentId === expected.snapshot.activeDocumentId
         && value.layout.sidebarVisible === layout.sidebarVisible && value.layout.outlineVisible === layout.outlineVisible);
-      assert.deepEqual(beforeExit.layout, layout, 'Inspection must restore the exact expected layout before exit');
+      assert.deepEqual(layoutPreferences(beforeExit.layout), layoutPreferences(layout), 'Inspection must restore reading layout preferences before exit');
       await normalExit();
     }
   });

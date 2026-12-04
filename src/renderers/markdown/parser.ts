@@ -6,6 +6,7 @@ import { escapeHTML, passiveHTML } from './safe-html';
 import { isImageResourceCandidate } from './services';
 import { assertInlineLayout, assertPassiveHTMLLayout } from './layout-budget';
 import type { BlockKind, MarkdownBlock, MarkdownHeading, ParsedMarkdown } from './model';
+import { markdownMath, type MathExpression } from './math';
 
 function fingerprint(text: string): string {
   let hash = 2166136261;
@@ -36,7 +37,7 @@ function kind(token: Token): BlockKind {
   return 'other';
 }
 function headingText(tokens: Token[]): string {
-  return tokens.map(t => t.type === 'image' ? t.content : ['text', 'code_inline', 'html_inline'].includes(t.type) ? (t.type === 'html_inline' ? '' : t.content) : t.children ? headingText(t.children) : t.type === 'softbreak' || t.type === 'hardbreak' ? ' ' : '').join('');
+  return tokens.map(t => t.type === 'image' ? t.content : ['text', 'code_inline', 'html_inline', 'qf_math_inline'].includes(t.type) ? (t.type === 'html_inline' ? '' : t.content) : t.children ? headingText(t.children) : t.type === 'softbreak' || t.type === 'hardbreak' ? ' ' : '').join('');
 }
 export function buildOutline(headings: MarkdownHeading[]): OutlineItem[] {
   type Mutable = Omit<OutlineItem, 'children'> & { children: Mutable[] };
@@ -62,8 +63,10 @@ export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
   // checks (including javascript/vbscript) intact.
   md.validateLink = url => /^data:/i.test(url) ? isImageResourceCandidate(url) : defaultValidateLink(url);
   md.use(taskLists, { enabled: false, label: false });
+  const math: MathExpression[] = [];
+  md.use(markdownMath, math);
   const tokens = md.parse(decoded.text, {});
-  const result: ParsedMarkdown = { ...decoded, chunks: [], blocks: [], headings: [], outline: [], resources: [], diagrams: [] };
+  const result: ParsedMarkdown = { ...decoded, chunks: [], blocks: [], headings: [], outline: [], resources: [], diagrams: [], math };
   const seen = new Map<string, number>(); const slugs = new Set<string>(); const nextSlug = new Map<string, number>();
   const id = (type: string, content: string): string => {
     const base = `qf-md-${type}-${fingerprint(content.trim().replace(/\s+/g, ' '))}`;
@@ -119,7 +122,7 @@ export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
   for (const token of tokens) if (token.type === 'inline') {
     // Destinations/data images and formatting source do not contribute shaped
     // glyphs. Count the visible inline token stream, including inline code.
-    const visible = (token.children ?? []).map(child => ['text', 'code_inline', 'image'].includes(child.type) ? child.content
+    const visible = (token.children ?? []).map(child => ['text', 'code_inline', 'image', 'qf_math_inline'].includes(child.type) ? child.content
       : ['softbreak', 'hardbreak'].includes(child.type) ? '\n' : '').join('');
     assertInlineLayout(visible);
   }
@@ -159,11 +162,16 @@ export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
       let html = md.renderer.render(group, md.options, {});
       if (t.type === 'html_block') html = `<div data-qf-node="${nodeId}">${html}</div>`;
       if (t.type === 'hr') html = html.replace('<hr', `<hr data-qf-node="${nodeId}"`);
+      if (t.type === 'qf_math_block') html = html.replace('<div', `<div data-qf-node="${nodeId}"`);
       nodeEstimate += (html.match(/<[^>]*>|[^<]+/g) ?? []).filter(part => !part.startsWith('</')).length;
       if (nodeEstimate > LIMITS.renderedNodes) throw new Error('TOO_MANY_NODES');
       result.chunks.push(html);
     }
     i = end;
+  }
+  for (const expression of math) {
+    nodeEstimate += (expression.html.match(/<[^>]*>|[^<]+/g) ?? []).filter(part => !part.startsWith('</')).length;
+    if (nodeEstimate > LIMITS.renderedNodes) throw new Error('TOO_MANY_NODES');
   }
   result.outline = buildOutline(result.headings);
   return result;

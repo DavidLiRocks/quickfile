@@ -6,6 +6,7 @@ import { OutlineTreeView } from '../ui/outline-tree-view';
 import { isEnvironment, isPreviewInput, type PreviewInput, type QuickLookEnvironment } from './protocol';
 import { defaultQuickLookPresentation, resolveQuickLookPresentation, type QuickLookPresentation, type QuickLookPresentationResolver } from './presentation';
 import { I18nService } from '../i18n/service';
+import { isFullPreview } from './viewport';
 
 export interface RunServices { adapter: TextPreviewAdapter; setEnvironment?(appearance: 'light' | 'dark', environment?: QuickLookEnvironment): void; dispose(): void }
 export interface RunContext {
@@ -19,6 +20,7 @@ interface Run {
   services: RunServices; environment: QuickLookEnvironment; presentation: QuickLookPresentation;
   i18n: I18nService; languageEpoch: number; environmentReady: Promise<void>;
   languageRetry: HTMLButtonElement;
+  fullPreview: boolean; hasOutline: boolean;
   userVisibility: boolean | undefined; shown: boolean; disposed: boolean; resize?: ResizeObserver; disposal?: Promise<void>; diagnostics: ReaderError[]; external: boolean;
 }
 /** Each continuation owns one run. No asynchronous cleanup mutates the common host. */
@@ -32,14 +34,18 @@ export class QuickLookRuntime {
     createI18n?(environment: QuickLookEnvironment): I18nService;
   }) {}
   private active(run: Run): boolean { return this.current === run && this.generation === run.generation && !run.disposed && !run.abort.signal.aborted; }
-  /** One measured state drives CSS, navigation and Escape, including fractional widths.
-   * ResizeObserver is available on the macOS 13 WebKit deployment baseline. */
-  private narrow(run: Run): boolean {
-    const narrow = run.node.getBoundingClientRect().width < 536;
-    run.node.dataset.narrow = String(narrow); return narrow;
+  /** ResizeObserver is available on the macOS 13 WebKit deployment baseline. */
+  private viewport(run: Run): void {
+    const { width, height } = run.node.getBoundingClientRect();
+    run.fullPreview = isFullPreview(width, height);
+    run.node.dataset.preview = run.fullPreview ? 'full' : 'compact';
+    run.node.querySelector<HTMLElement>('.ql-toolbar')!.hidden = !run.fullPreview;
+    run.toggle.disabled = !run.fullPreview;
+    run.node.dataset.narrow = String(width < 536); this.visibility(run, run.userVisibility ?? run.hasOutline);
   }
   private focusBody(run: Run): void { if (this.active(run)) run.body.querySelector<HTMLElement>('.qf-md-preview')?.focus({ preventScroll: true }); }
   private visibility(run: Run, shown: boolean): void {
+    shown = shown && run.fullPreview;
     run.shown = shown; run.outline.hidden = !shown; run.node.dataset.outline = String(shown);
     run.toggle.setAttribute('aria-expanded', String(shown)); run.toggle.setAttribute('aria-pressed', String(shown));
   }
@@ -120,7 +126,7 @@ export class QuickLookRuntime {
     const input = { ...value, preferredLanguages: [...value.preferredLanguages] };
     const previous = this.current; this.current = undefined; const generation = ++this.generation;
     if (previous) void this.retire(previous).catch(() => {});
-    const node = document.createElement('div'); node.className = 'ql-run';
+    const node = document.createElement('div'); node.className = 'ql-run'; node.dataset.preview = 'compact';
     node.dataset.generation = String(generation); node.dataset.requestId = input.requestId;
     node.innerHTML = '<div class="ql-toolbar"><button class="ql-toggle" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h2v2H3zm4 0h10v2H7zM3 9h2v2H3zm4 0h10v2H7zM3 14h2v2H3zm4 0h10v2H7z"/></svg></button></div><div class="ql-content"><main class="ql-body" id="preview"></main><aside class="ql-outline"><h2></h2><div class="ql-tree"></div></aside></div><details id="issues" hidden><summary></summary><ul></ul><button class="ql-language-retry" type="button" hidden></button></details>';
     const body = node.querySelector<HTMLElement>('.ql-body')!, outline = node.querySelector<HTMLElement>('.ql-outline')!, toggle = node.querySelector<HTMLButtonElement>('button')!;
@@ -128,18 +134,15 @@ export class QuickLookRuntime {
     const model = new OutlineController(), abort = new AbortController();
     const run = { input, generation, abort, node, body, outline, toggle, model, environment: input,
       i18n: this.options.createI18n?.(input) ?? new I18nService({ languages: input.preferredLanguages }), languageEpoch: 0, environmentReady: Promise.resolve(),
-      presentation: defaultQuickLookPresentation, userVisibility: undefined, shown: false, disposed: false, diagnostics: [], external: false,
+      presentation: defaultQuickLookPresentation, userVisibility: undefined, fullPreview: false, hasOutline: false, shown: false, disposed: false, diagnostics: [], external: false,
       issues: node.querySelector<HTMLDetailsElement>('details')!,
       languageRetry: node.querySelector<HTMLButtonElement>('.ql-language-retry')!,
     } as unknown as Run;
     run.tree = new OutlineTreeView(node.querySelector('.ql-tree')!, model, {
       direction: () => run.presentation.direction,
       navigate: target => {
-        if (!this.active(run)) return;
-        void run.services.adapter.navigate(target).then(() => {
-          if (!this.active(run)) return;
-          if (this.narrow(run)) { run.userVisibility = false; this.visibility(run, false); this.focusBody(run); }
-        }).catch(() => {});
+        if (!this.active(run) || !run.fullPreview) return;
+        void run.services.adapter.navigate(target).catch(() => {});
       },
     });
     const diagnose = (error: ReaderError) => {
@@ -149,22 +152,21 @@ export class QuickLookRuntime {
     const publish = (event: RendererEvent) => {
       if (!this.active(run)) return;
       if (event.type === 'diagnostic') diagnose(event.error);
-      else if (event.type === 'outline') { model.update(event.outline); this.visibility(run, run.userVisibility ?? event.outline.length > 0); }
+      else if (event.type === 'outline') { model.update(event.outline); run.hasOutline = event.outline.length > 0; this.visibility(run, run.userVisibility ?? run.hasOutline); }
       else if (event.type === 'current-heading') model.setCurrent(event.id);
     };
     run.services = this.options.createServices({ input, generation, i18n: run.i18n, signal: abort.signal, active: () => this.active(run), publish, diagnose });
     this.current = run; document.title = input.name; this.environment(run); this.visibility(run, false);
     run.languageRetry.addEventListener('click', () => { if (this.active(run)) void this.retryLanguage(); }, { signal: abort.signal });
-    toggle.addEventListener('click', () => { if (this.active(run)) { run.userVisibility = !run.shown; this.visibility(run, !run.shown); } }, { signal: abort.signal });
-    document.addEventListener('keydown', event => {
-      if (event.defaultPrevented || event.isComposing || event.key !== 'Escape' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !this.active(run)) return;
-      if (document.querySelector('dialog[open]') || !run.shown || !this.narrow(run)) return;
-      event.preventDefault(); event.stopPropagation(); run.userVisibility = false; this.visibility(run, false); this.focusBody(run);
+    toggle.addEventListener('click', () => {
+      if (this.active(run) && run.fullPreview) {
+        run.userVisibility = !run.shown; this.visibility(run, !run.shown); if (!run.shown) this.focusBody(run);
+      }
     }, { signal: abort.signal });
     try {
       await this.ready(); if (!this.active(run)) return;
-      this.host.replaceChildren(node); this.narrow(run);
-      run.resize = new ResizeObserver(() => { if (this.active(run)) this.narrow(run); }); run.resize.observe(node);
+      this.host.replaceChildren(node); this.viewport(run);
+      run.resize = new ResizeObserver(() => { if (this.active(run)) this.viewport(run); }); run.resize.observe(node);
       const adapter = run.services.adapter;
       await adapter.prepareText({ snapshot: { documentId: input.requestId, bufferRevision: 0, kind: 'markdown', language: null, text: input.text },
         stamp: { documentId: input.requestId, rendererGeneration: generation, bufferRevision: 0, requestId: input.requestId }, resourceScopeToken: input.requestId,

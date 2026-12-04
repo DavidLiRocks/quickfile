@@ -1,4 +1,5 @@
 import type { OutlineItem } from '../../domain/outline';
+import type { MathExpression } from './math';
 
 export type BlockKind = 'heading' | 'paragraph' | 'list' | 'table' | 'code' | 'diagram' | 'html' | 'image' | 'other';
 export interface EdgeRef { nodeId: string; edge: 'top' | 'bottom' }
@@ -26,6 +27,7 @@ export interface ParsedMarkdown {
   outline: OutlineItem[];
   resources: ResourceReference[];
   diagrams: DiagramPlaceholder[];
+  math?: MathExpression[];
 }
 export interface ParseStamp { documentId: string; generation: number }
 export interface MarkdownParseService {
