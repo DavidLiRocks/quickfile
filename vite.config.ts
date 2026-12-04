@@ -29,7 +29,7 @@ export default defineConfig({
     modulePreload:{polyfill:false},rollupOptions: { output:{manualChunks:shellChunk,minify:{compress:{target:'safari16',treeshake:{propertyReadSideEffects:'always'}},mangle:true}},input: includePreflight
     ? { main:'index.html', preflight: 'scripts/preflight.html' }
     : { main:'index.html' } } },
-  plugins: [minifyShell(),{ name: 'exclude-preflight-fixtures-from-release', async closeBundle() {
+  plugins: [minifyShell(),{ name: 'exclude-preflight-fixtures-from-release', apply: 'build', async closeBundle() {
     if (!includePreflight) await rm('dist/samples', { recursive: true, force: true });
   } }],
   worker: { format: 'es' },
