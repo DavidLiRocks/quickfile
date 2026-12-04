@@ -3,6 +3,7 @@
 2026-12-05 在 Windows 11 Pro 25H2 x64（26200.9974）及已有 Evergreen WebView2
 158.0.4370.45 的桌面执行。安装目录、应用数据和夹具位于本地 NTFS。
 此前的包及结果见[阶段 3 验证记录](stage-3-validation.md)。
+后续候选及两种预览超时的独立诊断见[阶段 3 预览复验](stage-3-preview-validation.md)。
 
 ## 候选与构建
 
