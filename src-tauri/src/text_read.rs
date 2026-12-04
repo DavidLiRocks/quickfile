@@ -100,7 +100,7 @@ pub fn validate_text(bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 impl AuthorizedDocument {
-    fn verify_parent(&self) -> Result<(), String> {
+    pub(super) fn verify_parent(&self) -> Result<(), String> {
         let path = self.path.parent().ok_or("FILE_FORBIDDEN")?;
         if !native_fs::verify_directory(&self.parent, path)
             .map_err(|error| crate::error::io_code(&error, "FILE_FORBIDDEN"))?
@@ -205,11 +205,13 @@ impl AuthorizedDocument {
             }
             false
         }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
         {
-            // Windows document writes are enabled once its save transaction is validated.
-            let _ = file;
-            false
+            // A transient lock can block saving. It need not prevent a draft or undo.
+            matches!(
+                super::save::check_write_access(self, file),
+                Ok(()) | Err("SAVE_SHARING_VIOLATION")
+            )
         }
     }
 }

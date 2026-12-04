@@ -312,12 +312,23 @@ pub fn unlink_open_file(root: &Dir, name: &str, writer: &File) -> io::Result<()>
             "snapshot backing changed",
         ));
     }
+    delete_by_handle(&deletion)?;
+    drop(deletion);
+    match root.symlink_metadata(name) {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+        Ok(_) => Err(io::Error::other("snapshot backing still has a name")),
+    }
+}
+
+#[cfg(windows)]
+pub fn delete_by_handle(file: &File) -> io::Result<()> {
     let info = FILE_DISPOSITION_INFO_EX {
         Flags: FILE_DISPOSITION_FLAG_DELETE | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS,
     };
     if unsafe {
         SetFileInformationByHandle(
-            deletion.as_raw_handle(),
+            file.as_raw_handle(),
             FileDispositionInfoEx,
             (&info as *const FILE_DISPOSITION_INFO_EX).cast(),
             size_of::<FILE_DISPOSITION_INFO_EX>() as u32,
@@ -326,12 +337,7 @@ pub fn unlink_open_file(root: &Dir, name: &str, writer: &File) -> io::Result<()>
     {
         return Err(io::Error::last_os_error());
     }
-    drop(deletion);
-    match root.symlink_metadata(name) {
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error),
-        Ok(_) => Err(io::Error::other("snapshot backing still has a name")),
-    }
+    Ok(())
 }
 
 pub fn sync_directory(path: &Path) -> io::Result<()> {

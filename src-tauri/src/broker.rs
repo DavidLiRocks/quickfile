@@ -1,3 +1,4 @@
+#[cfg(unix)]
 use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt};
 use cap_std::fs::{Dir, OpenOptions};
 #[cfg(unix)]

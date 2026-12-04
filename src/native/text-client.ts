@@ -25,7 +25,7 @@ export interface SaveBeginRequest extends DocumentBinding {
   readonly sha256: string;
   readonly overwriteConflictToken: string | null;
 }
-interface SaveIdentity { readonly documentId: string; readonly saveOperationId: string }
+interface SaveIdentity { readonly documentId: string; readonly saveOperationId: string; readonly recoveryFile?: string }
 export type SaveResult = SaveIdentity & (
   | Readonly<{ status: 'pending'; saveToken: string; receivedBytes: number }>
   | Readonly<{ status: 'committed'; bufferRevision: number; baseVersion: string; sha256: string; diskRevision?: string; durabilityWarning: string | null }>

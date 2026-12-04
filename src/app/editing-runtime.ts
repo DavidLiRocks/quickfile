@@ -237,7 +237,7 @@ export class EditingRuntime {
     if (outcome.status === 'committed') {
       this.diagnostics.clear(id, 'save');
       if (this.active?.entry.id === id) this.workspace.showFeedback(this.session.buffers.has(id) && this.session.buffers.get(id).dirty ? messageRef('status.savedNewChanges') : messageRef('status.saved'));
-      if (outcome.durabilityWarning) this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_DURABILITY', severity: 'warning', message: outcome.durabilityWarning, messageKey: 'error.save_durability' });
+      if (outcome.durabilityWarning && outcome.durabilityWarning !== 'COMMITTED_RECOVERY_RETAINED') this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_DURABILITY', severity: 'warning', message: outcome.durabilityWarning, messageKey: 'error.save_durability' });
     } else if (outcome.status === 'failed') this.diagnose(outcome.error, id, 'save');
     else if (['unknown', 'uncertain', 'pending'].includes(outcome.status)) this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_UNRESOLVED', severity: 'error',
       message: '', messageKey: 'error.save_unresolved', actions: [
@@ -251,6 +251,10 @@ export class EditingRuntime {
         } },
       ] });
     else if (outcome.status === 'conflict') this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_CONFLICT', severity: 'warning', message: '', messageKey: 'error.save_conflict' });
+    if ('recoveryFile' in outcome && outcome.recoveryFile) {
+      this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_RECOVERY_FILE', severity: 'warning',
+        message: '', messageKey: 'error.save_recovery_file', messageParams: { file: outcome.recoveryFile } });
+    }
     this.options.onBuffersChanged?.();
   }
   diagnose(error: ReaderError, documentId: string | null = this.active?.entry.id ?? null, category: 'read' | 'resource' | 'parse' | 'save' | 'system' = 'system'): void {

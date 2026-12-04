@@ -15,7 +15,11 @@ impl ReaderError {
         Self {
             code: code.into(),
             scope: scope.into(),
-            message_key: format!("error.{}", code.to_ascii_lowercase()),
+            message_key: if code == "SAVE_SHARING_VIOLATION" {
+                "error.file_in_use".into()
+            } else {
+                format!("error.{}", code.to_ascii_lowercase())
+            },
             retryable: matches!(
                 code,
                 "FILE_NOT_FOUND"
@@ -24,6 +28,8 @@ impl ReaderError {
                     | "SESSION_WRITE_FAILED"
                     | "FILE_HANDLE_LIMIT"
                     | "FD_BUDGET_UNAVAILABLE"
+                    | "SAVE_SHARING_VIOLATION"
+                    | "FILE_IN_USE"
             ),
             operation_id: operation.into(),
         }
@@ -41,6 +47,10 @@ pub fn file_handle_limit(error: &std::io::Error) -> bool {
 }
 
 pub fn io_code(error: &std::io::Error, missing: &'static str) -> String {
+    #[cfg(windows)]
+    if windows_sharing_violation(error) {
+        return "FILE_IN_USE".into();
+    }
     if file_handle_limit(error) {
         return "FILE_HANDLE_LIMIT".into();
     }
@@ -49,4 +59,12 @@ pub fn io_code(error: &std::io::Error, missing: &'static str) -> String {
         std::io::ErrorKind::PermissionDenied => "FILE_FORBIDDEN".into(),
         _ => "FILE_FORBIDDEN".into(),
     }
+}
+
+#[cfg(windows)]
+pub fn windows_sharing_violation(error: &std::io::Error) -> bool {
+    use windows_sys::Win32::Foundation::{ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION};
+    error.raw_os_error().is_some_and(|code| {
+        matches!(code as u32, ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION)
+    })
 }

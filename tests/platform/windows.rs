@@ -24,7 +24,7 @@ impl Drop for Fixture {
     }
 }
 
-fn junction(path: &Path, target: &Path) {
+pub(crate) fn junction(path: &Path, target: &Path) {
     let result = Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command",
             "$ErrorActionPreference = 'Stop'; New-Item -ItemType Junction -Path $env:QF_TEST_JUNCTION_PATH -Target $env:QF_TEST_JUNCTION_TARGET | Out-Null"])
@@ -78,7 +78,7 @@ fn canonical_ntfs_paths_deduplicate_case_prefix_and_junction_aliases() {
     let read = broker
         .begin_text_read(&registered_long.id, &registered_long.registration_id, 1)
         .unwrap();
-    assert!(!read.writable);
+    assert!(read.writable);
     assert_eq!(
         broker.read(&read.read_token, 0, read.size_bytes).unwrap(),
         "# Long 中文 😀".as_bytes()

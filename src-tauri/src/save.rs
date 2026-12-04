@@ -8,6 +8,12 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(windows)]
+#[path = "save_windows.rs"]
+mod windows;
+#[cfg(windows)]
+pub(super) use windows::check_write_access;
+
 const IDLE: Duration = Duration::from_secs(60);
 const RESULT_TTL: Duration = Duration::from_secs(15 * 60);
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -44,17 +50,23 @@ pub enum SaveResult {
         base_version: String,
         sha256: String,
         durability_warning: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        recovery_file: Option<String>,
     },
     Conflict {
         document_id: String,
         save_operation_id: String,
         conflict_token: String,
         disk: DiskVersion,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        recovery_file: Option<String>,
     },
     Failed {
         document_id: String,
         save_operation_id: String,
         error: ReaderError,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        recovery_file: Option<String>,
     },
     Aborted {
         document_id: String,
@@ -96,6 +108,8 @@ struct Transaction {
     touched: Instant,
     #[cfg(test)]
     fault: Option<&'static str>,
+    #[cfg(all(test, windows))]
+    before_publish: Option<Box<dyn FnOnce() + Send>>,
 }
 struct Staging {
     parent: Dir,
@@ -105,18 +119,20 @@ struct Staging {
 }
 impl Staging {
     fn verify_name(&self) -> Result<(), String> {
-        let mut options = OpenOptions::new();
-        options.read(true).follow(FollowSymlinks::No);
+        #[cfg(windows)]
+        let named = windows::open_metadata_leaf(&self.parent, self.name.as_ref())
+            .map_err(|_| "SAVE_STAGING_REPLACED")?;
         #[cfg(unix)]
-        {
+        let named = {
             use cap_std::fs::OpenOptionsExt;
+            let mut options = OpenOptions::new();
+            options.read(true).follow(FollowSymlinks::No);
             options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
-        }
-        let named = self
-            .parent
-            .open_with(&self.name, &options)
-            .map_err(|_| "SAVE_STAGING_REPLACED")?
-            .into_std();
+            self.parent
+                .open_with(&self.name, &options)
+                .map_err(|_| "SAVE_STAGING_REPLACED")?
+                .into_std()
+        };
         if !native_fs::regular_file(&named.metadata().map_err(|_| "SAVE_STAGING_REPLACED")?)
             || native_fs::identity(&named).map_err(|_| "SAVE_STAGING_REPLACED")?
                 != native_fs::identity(&self.file).map_err(|_| "SAVE_STAGING_REPLACED")?
@@ -143,18 +159,51 @@ impl Staging {
 }
 impl Drop for Staging {
     fn drop(&mut self) {
+        #[cfg(unix)]
         if self.remove && self.verify_name().is_ok() {
             // A substituted directory entry belongs to someone else. Never unlink it.
             let _ = self.parent.remove_file(&self.name);
         }
+        #[cfg(windows)]
+        if self.remove {
+            let _ = native_fs::delete_by_handle(&self.file);
+        }
     }
 }
 fn failed(request: &SaveBeginRequest, code: &str) -> SaveResult {
+    failed_with_recovery(request, code, None)
+}
+fn failed_with_recovery(
+    request: &SaveBeginRequest,
+    code: &str,
+    recovery_file: Option<String>,
+) -> SaveResult {
     SaveResult::Failed {
         document_id: request.document_id.clone(),
         save_operation_id: request.save_operation_id.clone(),
         error: ReaderError::new(code, "document", &request.save_operation_id),
+        recovery_file,
     }
+}
+fn conflict(
+    request: &SaveBeginRequest,
+    disk: DiskVersion,
+    recovery_file: Option<String>,
+) -> SaveResult {
+    SaveResult::Conflict {
+        document_id: request.document_id.clone(),
+        save_operation_id: request.save_operation_id.clone(),
+        conflict_token: Uuid::new_v4().to_string(),
+        disk,
+        recovery_file,
+    }
+}
+fn save_read_error(code: String) -> String {
+    #[cfg(windows)]
+    if code == "FILE_IN_USE" {
+        return "SAVE_SHARING_VIOLATION".into();
+    }
+    code
 }
 impl Transaction {
     fn finish(&mut self, result: SaveResult) -> SaveResult {
@@ -256,33 +305,42 @@ impl Broker {
             return Err("FORMAT_READ_ONLY".into());
         }
         let prepared = (|| -> Result<Staging, String> {
-            let file = doc.open()?;
-            if !doc.writable(&file) {
+            let source = doc.open().map_err(save_read_error)?;
+            #[cfg(unix)]
+            if !doc.writable(&source) {
                 return Err("FILE_FORBIDDEN".into());
             }
+            #[cfg(windows)]
+            windows::check_write_access(&doc, &source)?;
             let name = format!(".quickfile-save-{}.tmp", Uuid::new_v4());
-            let mut options = OpenOptions::new();
-            options
-                .write(true)
-                .read(true)
-                .create_new(true)
-                .follow(FollowSymlinks::No);
-            #[cfg(unix)]
-            {
-                use cap_std::fs::OpenOptionsExt;
-                options.mode(0o600);
-            }
             let parent = doc.parent.try_clone().map_err(|_| "SAVE_CREATE_FAILED")?;
-            let file = parent
-                .open_with(&name, &options)
-                .map_err(|_| "SAVE_CREATE_FAILED")?
-                .into_std();
-            Ok(Staging {
+            #[cfg(windows)]
+            let file = windows::create_staging(&parent, &name)?;
+            #[cfg(unix)]
+            let file = {
+                use cap_std::fs::OpenOptionsExt;
+                let mut options = OpenOptions::new();
+                options
+                    .write(true)
+                    .read(true)
+                    .create_new(true)
+                    .mode(0o600)
+                    .follow(FollowSymlinks::No);
+                parent
+                    .open_with(&name, &options)
+                    .map_err(|_| "SAVE_CREATE_FAILED")?
+                    .into_std()
+            };
+            let staging = Staging {
                 parent,
                 name,
                 file,
                 remove: true,
-            })
+            };
+            // Apply the document's access policy before accepting any draft bytes.
+            #[cfg(windows)]
+            windows::preserve_security(&source, &staging.file)?;
+            Ok(staging)
         })();
         let job = {
             let mut state = self.saves.state.lock().map_err(|_| "INTERNAL")?;
@@ -358,6 +416,8 @@ impl Broker {
                 touched: Instant::now(),
                 #[cfg(test)]
                 fault: None,
+                #[cfg(all(test, windows))]
+                before_publish: None,
             }));
             state.document_jobs.insert(key.0.clone(), token.clone());
             state.operations.insert(key, token.clone());
@@ -472,49 +532,50 @@ impl Broker {
     }
     pub fn commit_document_save(&self, token: &str) -> Result<SaveResult, String> {
         let job = self.save_job(token)?;
+        let document_id = {
+            let mut tx = job.lock().map_err(|_| "INTERNAL")?;
+            self.reconcile_save_owner(&mut tx);
+            if !tx.result.pending() {
+                return Ok(tx.result.clone());
+            }
+            tx.request.document_id.clone()
+        };
+        // Begin and commit take the document gate before the transaction lock.
+        let gate = self.document_gate(&document_id)?;
+        let _guard = gate.lock().map_err(|_| "INTERNAL")?;
         let mut tx = job.lock().map_err(|_| "INTERNAL")?;
         self.reconcile_save_owner(&mut tx);
         if !tx.result.pending() {
             return Ok(tx.result.clone());
         }
-        let gate = self.document_gate(&tx.request.document_id)?;
-        let _guard = gate.lock().map_err(|_| "INTERNAL")?;
         let outcome = self.commit_transaction(&mut tx);
         let result = match outcome {
             Ok(result) => result,
             Err(code) => failed(&tx.request, &code),
         };
-        // Release the transaction lock before recording conflict grants (state.reap uses try_lock).
-        let result = tx.finish(result);
-        let grant = if let SaveResult::Conflict {
+        if let SaveResult::Conflict {
             conflict_token,
             disk,
             ..
         } = &result
         {
-            Some((
-                conflict_token.clone(),
-                ConflictGrant {
-                    document_id: tx.request.document_id.clone(),
-                    owner: tx.request.registration_id.clone(),
-                    base: tx.request.base_version.clone(),
-                    disk: disk.clone(),
-                    created: Instant::now(),
-                },
-            ))
-        } else {
-            None
-        };
-        drop(tx);
-        if let Some((token, grant)) = grant {
+            // State only try-locks transactions. Publish the grant before
+            // query/replay can hand its token to the caller.
+            let grant = ConflictGrant {
+                document_id: tx.request.document_id.clone(),
+                owner: tx.request.registration_id.clone(),
+                base: tx.request.base_version.clone(),
+                disk: disk.clone(),
+                created: Instant::now(),
+            };
             self.saves
                 .state
                 .lock()
                 .map_err(|_| "INTERNAL")?
                 .conflicts
-                .insert(token, grant);
+                .insert(conflict_token.clone(), grant);
         }
-        Ok(result)
+        Ok(tx.finish(result))
     }
     fn commit_transaction(&self, tx: &mut Transaction) -> Result<SaveResult, String> {
         let doc = self.authorize(&tx.request.document_id, &tx.request.registration_id)?;
@@ -539,7 +600,8 @@ impl Broker {
         if bytes.len() as u64 != received || sha256(&bytes) != tx.request.sha256 {
             return Err("SAVE_DIGEST_MISMATCH".into());
         }
-        let (source, _, disk) = doc.capture()?;
+        let (source, _, disk) = doc.capture().map_err(save_read_error)?;
+        #[cfg(unix)]
         if !doc.writable(&source) {
             return Err("FILE_FORBIDDEN".into());
         }
@@ -551,13 +613,10 @@ impl Broker {
                 && disk.sha256 == tx.expected.sha256
         };
         if !expected_matches {
-            return Ok(SaveResult::Conflict {
-                document_id: doc.id.clone(),
-                save_operation_id: tx.request.save_operation_id.clone(),
-                conflict_token: Uuid::new_v4().to_string(),
-                disk,
-            });
+            return Ok(conflict(&tx.request, disk, None));
         }
+        #[cfg(windows)]
+        let source = windows::lock_source(&doc, &source)?;
         #[cfg(test)]
         if tx.fault == Some("metadata") {
             return Err("SAVE_METADATA_FAILED".into());
@@ -570,15 +629,11 @@ impl Broker {
         temp.file.sync_all().map_err(|_| "SAVE_FLUSH_FAILED")?;
         temp.verify_bytes(received, &tx.request.sha256)?;
         // Rehash immediately before rename, after all staging IO and metadata work.
-        let (_, _, final_disk) = doc.capture()?;
+        let (_, _, final_disk) = doc.capture().map_err(save_read_error)?;
         if final_disk != disk {
-            return Ok(SaveResult::Conflict {
-                document_id: doc.id.clone(),
-                save_operation_id: tx.request.save_operation_id.clone(),
-                conflict_token: Uuid::new_v4().to_string(),
-                disk: final_disk,
-            });
+            return Ok(conflict(&tx.request, final_disk, None));
         }
+        #[cfg(unix)]
         if !doc.writable(&source) {
             return Err("FILE_FORBIDDEN".into());
         }
@@ -596,7 +651,7 @@ impl Broker {
             return Err("REGISTRATION_EXPIRED".into());
         }
         temp.verify_name()?;
-        let current = doc.open()?;
+        let current = doc.open().map_err(save_read_error)?;
         let current_stamp = super::active_document::disk_version(&crate::immutable_snapshot::SnapshotVersion {
             file: native_fs::FileStamp::of(&current).map_err(|_| "FILE_CHANGED")?,
             sha256: String::new(),
@@ -607,18 +662,56 @@ impl Broker {
             || current_stamp.change != final_disk.change
         {
             drop(inner);
-            let (_, _, disk) = doc.capture()?;
-            return Ok(SaveResult::Conflict {
-                document_id: doc.id.clone(),
-                save_operation_id: tx.request.save_operation_id.clone(),
-                conflict_token: Uuid::new_v4().to_string(),
-                disk,
-            });
+            let (_, _, disk) = doc.capture().map_err(save_read_error)?;
+            return Ok(conflict(&tx.request, disk, None));
         }
-        temp.parent
-            .rename(&temp.name, &temp.parent, &doc.name)
-            .map_err(|_| "SAVE_REPLACE_FAILED")?;
-        temp.remove = false;
+        #[cfg(unix)]
+        {
+            temp.parent
+                .rename(&temp.name, &temp.parent, &doc.name)
+                .map_err(|_| "SAVE_REPLACE_FAILED")?;
+            temp.remove = false;
+        }
+        #[cfg(windows)]
+        let (backup, verified_after_error) = match windows::publish(
+            &doc,
+            temp,
+            &source,
+            || {
+                #[cfg(test)]
+                {
+                    if let Some(before_publish) = tx.before_publish.take() {
+                        before_publish();
+                    }
+                    if tx.fault == Some("publish") {
+                        return Err(std::io::Error::other("injected publish failure"));
+                    }
+                }
+                Ok(())
+            },
+            || {
+                #[cfg(test)]
+                if tx.fault == Some("publish-ack") {
+                    return Err(std::io::Error::other("injected publication acknowledgement loss"));
+                }
+                Ok(())
+            },
+        )? {
+            windows::Publication::Committed { backup, verified_after_error } => {
+                (backup, verified_after_error)
+            }
+            windows::Publication::Interrupted { code, backup } => {
+                drop(inner);
+                if let Some(backup) = backup {
+                    let recovery_file = Some(backup.label());
+                    if let Ok((_, _, disk)) = doc.capture() {
+                        return Ok(conflict(&tx.request, disk, recovery_file));
+                    }
+                    return Ok(failed_with_recovery(&tx.request, code, recovery_file));
+                }
+                return Err(code.into());
+            }
+        };
         let base_version = Uuid::new_v4().to_string();
         // Metadata/read failures after rename must never turn this into failed/aborted.
         let mut warning = None;
@@ -661,6 +754,7 @@ impl Broker {
             );
         }
         drop(inner);
+        #[cfg(unix)]
         if temp
             .parent
             .try_clone()
@@ -674,6 +768,21 @@ impl Broker {
         if tx.fault == Some("after-rename") {
             warning = Some("COMMITTED_TEST_ACK_LOSS".into());
         }
+        #[cfg(unix)]
+        let recovery_file = None;
+        #[cfg(windows)]
+        let recovery_file = {
+            if verified_after_error {
+                warning = Some("COMMITTED_VERIFIED_AFTER_REPLACE_ERROR".into());
+            }
+            if temp.file.sync_all().is_err() {
+                warning = Some("COMMITTED_FILE_SYNC_FAILED".into());
+            }
+            if warning.is_none() && native_fs::delete_by_handle(&source).is_err() {
+                warning = Some("COMMITTED_RECOVERY_RETAINED".into());
+            }
+            warning.as_ref().map(|_| backup.label())
+        };
         Ok(SaveResult::Committed {
             disk_revision,
             document_id: doc.id,
@@ -682,6 +791,7 @@ impl Broker {
             base_version,
             sha256: tx.request.sha256.clone(),
             durability_warning: warning,
+            recovery_file,
         })
     }
 }
@@ -710,14 +820,18 @@ fn preserve_metadata(source: &File, target: &File) -> Result<(), String> {
     }
     Ok(())
 }
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+use windows::preserve_metadata;
+#[cfg(all(unix, not(target_os = "macos")))]
 fn preserve_metadata(_: &File, _: &File) -> Result<(), String> {
     Err("SAVE_METADATA_UNSUPPORTED".into())
 }
 #[cfg(test)]
 #[path = "../../tests/native-02/product_ownership.rs"]
 mod product_tests;
-// Windows document writeback has its own implementation and acceptance stage.
 #[cfg(all(test, unix))]
 #[path = "../../tests/native-02/save.rs"]
 mod tests;
+#[cfg(all(test, windows))]
+#[path = "../../tests/platform/windows-save.rs"]
+mod windows_tests;
