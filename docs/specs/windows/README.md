@@ -19,6 +19,7 @@ Windows 用户需要能直接打开和编辑本地文档。该版本的 Tauri �
 | [阶段 3 评审复验](stage-3-review-validation.md) | 新候选、运行中安装保护、退出交接、便携版共存及预览诊断 |
 | [阶段 3 预览复验](stage-3-preview-validation.md) | Windows 内置脚本加载故障、同包复测与体积核对 |
 | [阶段 3 最终候选复验](stage-3-final-review-validation.md) | 最终包摘要、真实旧版升级、安装完成页、顺序交接及 IPC 回退 |
+| [阶段 3 安装回滚与交接复验](stage-3-handoff-recheck.md) | 最新候选、升级失败回滚、三批次交接及离线首个 PDF |
 
 | 需求 | 交付行为 | 主要位置 |
 | --- | --- | --- |
