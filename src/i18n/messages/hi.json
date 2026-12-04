@@ -392,7 +392,7 @@
   "error.save_flush_failed": "अस्थायी फ़ाइल का डेटा डिस्क पर नहीं लिखा जा सका।",
   "error.save_metadata_failed": "दस्तावेज़ की अनुमतियाँ या मेटाडेटा सुरक्षित नहीं रखे जा सके।",
   "error.save_replace_failed": "फ़ाइल बदली नहीं जा सकी। आपके बदलाव सुरक्षित हैं।",
-  "error.save_recovery_file": "पिछला संस्करण दस्तावेज़ के फ़ोल्डर में {file} नाम से है।",
+  "error.save_atomic_unavailable": "इस Windows सिस्टम या ड्राइव पर फ़ाइल को सुरक्षित तरीके से बदलना उपलब्ध नहीं है। आपके बदलाव अब भी संपादक में खुले हैं।",
   "app.openFailures": "कुछ फ़ाइलें नहीं खुलीं: {details}",
   "app.systemOpenFailed": "सिस्टम से खोलना विफल: {codes}",
   "app.sessionUnavailable": "अभी सत्र बहाल नहीं हो सकता। ऐप फिर शुरू करके कोशिश करें।",

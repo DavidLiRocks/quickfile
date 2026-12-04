@@ -391,7 +391,7 @@
   "error.save_flush_failed": "无法将暂存文件刷新到磁盘。",
   "error.save_metadata_failed": "无法保留文档的权限或元数据。",
   "error.save_replace_failed": "无法替换文件，已保留你的编辑。",
-  "error.save_recovery_file": "替换前的版本保存在文档所在文件夹中，文件名为 {file}。",
+  "error.save_atomic_unavailable": "当前 Windows 系统或磁盘无法安全替换此文件。你的修改仍保留在编辑器中。",
   "app.openFailures": "部分文件无法打开：{details}",
   "app.systemOpenFailed": "系统打开失败：{codes}",
   "app.sessionUnavailable": "会话暂时无法恢复，请重新启动应用后重试。",

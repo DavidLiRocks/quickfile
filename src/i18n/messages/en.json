@@ -392,7 +392,7 @@
   "error.save_flush_failed": "Could not flush the temporary file to disk.",
   "error.save_metadata_failed": "Could not preserve the document’s permissions or metadata.",
   "error.save_replace_failed": "Could not replace the file. Your edits are still available.",
-  "error.save_recovery_file": "The previous version is in the document’s folder as {file}.",
+  "error.save_atomic_unavailable": "Safe file replacement is unavailable on this Windows system or drive. Your edits are still open in the editor.",
   "app.openFailures": "Some files could not be opened: {details}",
   "app.systemOpenFailed": "System open failed: {codes}",
   "app.sessionUnavailable": "The session cannot be restored right now. Restart the app and retry.",

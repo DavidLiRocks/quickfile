@@ -391,7 +391,7 @@
   "error.save_flush_failed": "Data berkas sementara tidak dapat disinkronkan ke disk.",
   "error.save_metadata_failed": "Izin atau metadata dokumen tidak dapat dipertahankan.",
   "error.save_replace_failed": "Berkas tidak dapat diganti. Suntingan masih tersedia.",
-  "error.save_recovery_file": "Versi sebelumnya ada di folder dokumen dengan nama {file}.",
+  "error.save_atomic_unavailable": "File tidak dapat diganti dengan aman di sistem Windows atau drive ini. Perubahan Anda masih terbuka di editor.",
   "app.openFailures": "Beberapa berkas gagal dibuka: {details}",
   "app.systemOpenFailed": "Pembukaan sistem gagal: {codes}",
   "app.sessionUnavailable": "Sesi belum dapat dipulihkan. Mulai ulang aplikasi lalu coba lagi.",

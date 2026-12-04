@@ -391,7 +391,7 @@
   "error.save_flush_failed": "一時ファイルの内容をディスクに反映できませんでした。",
   "error.save_metadata_failed": "文書のアクセス許可またはメタデータを保持できませんでした。",
   "error.save_replace_failed": "ファイルを置き換えられませんでした。編集内容は保持されています。",
-  "error.save_recovery_file": "置き換え前のバージョンは文書と同じフォルダーに {file} として保存されています。",
+  "error.save_atomic_unavailable": "現在の Windows システムまたはドライブでは、このファイルを安全に置き換えられません。編集内容はエディターに残っています。",
   "app.openFailures": "一部のファイルを開けません：{details}",
   "app.systemOpenFailed": "システムから開けません：{codes}",
   "app.sessionUnavailable": "セッションを復元できません。アプリを再起動して再試行してください。",

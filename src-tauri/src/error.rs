@@ -46,13 +46,17 @@ pub fn file_handle_limit(error: &std::io::Error) -> bool {
     return error.raw_os_error() == Some(windows_sys::Win32::Foundation::ERROR_TOO_MANY_OPEN_FILES as i32);
 }
 
-pub fn io_code(error: &std::io::Error, missing: &'static str) -> String {
+pub fn file_access_error(error: &std::io::Error) -> Option<&'static str> {
     #[cfg(windows)]
     if windows_sharing_violation(error) {
-        return "FILE_IN_USE".into();
+        return Some("FILE_IN_USE");
     }
-    if file_handle_limit(error) {
-        return "FILE_HANDLE_LIMIT".into();
+    file_handle_limit(error).then_some("FILE_HANDLE_LIMIT")
+}
+
+pub fn io_code(error: &std::io::Error, missing: &'static str) -> String {
+    if let Some(code) = file_access_error(error) {
+        return code.into();
     }
     match error.kind() {
         std::io::ErrorKind::NotFound => missing.into(),
@@ -63,8 +67,11 @@ pub fn io_code(error: &std::io::Error, missing: &'static str) -> String {
 
 #[cfg(windows)]
 pub fn windows_sharing_violation(error: &std::io::Error) -> bool {
-    use windows_sys::Win32::Foundation::{ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION};
-    error.raw_os_error().is_some_and(|code| {
-        matches!(code as u32, ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION)
-    })
+    use windows_sys::Win32::Foundation::{
+        ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION, ERROR_TRANSACTIONAL_CONFLICT,
+    };
+    matches!(
+        error.raw_os_error().map(|code| code as u32),
+        Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION | ERROR_TRANSACTIONAL_CONFLICT)
+    )
 }

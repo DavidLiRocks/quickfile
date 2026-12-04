@@ -392,7 +392,7 @@
   "error.save_flush_failed": "Die temporäre Datei konnte nicht dauerhaft auf den Datenträger geschrieben werden.",
   "error.save_metadata_failed": "Die Berechtigungen oder Metadaten des Dokuments konnten nicht übernommen werden.",
   "error.save_replace_failed": "Die Datei konnte nicht ersetzt werden. Ihre Änderungen bleiben erhalten.",
-  "error.save_recovery_file": "Die vorherige Version liegt im Dokumentordner unter dem Namen {file}.",
+  "error.save_atomic_unavailable": "Auf diesem Windows-System oder Laufwerk ist kein sicheres Ersetzen der Datei möglich. Deine Änderungen bleiben im Editor geöffnet.",
   "app.openFailures": "Einige Dateien konnten nicht geöffnet werden: {details}",
   "app.systemOpenFailed": "Öffnen durch System fehlgeschlagen: {codes}",
   "app.sessionUnavailable": "Sitzung derzeit nicht wiederherstellbar. App neu starten und erneut versuchen.",

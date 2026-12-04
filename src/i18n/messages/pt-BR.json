@@ -393,7 +393,7 @@
   "error.save_flush_failed": "Não foi possível sincronizar o arquivo temporário com o disco.",
   "error.save_metadata_failed": "Não foi possível preservar as permissões ou os metadados do documento.",
   "error.save_replace_failed": "Não foi possível substituir o arquivo. Suas alterações foram mantidas.",
-  "error.save_recovery_file": "A versão anterior está na pasta do documento com o nome {file}.",
+  "error.save_atomic_unavailable": "A substituição segura do arquivo não está disponível neste sistema Windows ou nesta unidade. Suas alterações continuam abertas no editor.",
   "app.openFailures": "Alguns arquivos não puderam ser abertos: {details}",
   "app.systemOpenFailed": "Falha na abertura pelo sistema: {codes}",
   "app.sessionUnavailable": "Não é possível restaurar a sessão agora. Reinicie e tente novamente.",

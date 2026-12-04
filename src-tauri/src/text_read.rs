@@ -138,6 +138,13 @@ impl AuthorizedDocument {
         Ok(file)
     }
     pub fn capture(&self) -> Result<(File, Vec<u8>, DiskVersion), String> {
+        let (file, bytes, version) = self.capture_version()?;
+        let disk = super::active_document::disk_version(&version);
+        Ok((file, bytes, disk))
+    }
+    pub(super) fn capture_version(
+        &self,
+    ) -> Result<(File, Vec<u8>, crate::immutable_snapshot::SnapshotVersion), String> {
         let mut file = self.open()?;
         let before = native_fs::FileStamp::of(&file).map_err(|_| "FILE_CHANGED")?;
         if before.size > MAX_TEXT {
@@ -147,10 +154,9 @@ impl AuthorizedDocument {
         Read::by_ref(&mut file)
             .take(MAX_TEXT + 1)
             .read_to_end(&mut bytes)
-            .map_err(|_| "FILE_CHANGED")?;
+            .map_err(|error| crate::error::file_access_error(&error).unwrap_or("FILE_CHANGED"))?;
         let after = native_fs::FileStamp::of(&file).map_err(|_| "FILE_CHANGED")?;
-        if before != after || bytes.len() as u64 != before.size
-        {
+        if before != after || bytes.len() as u64 != before.size {
             return Err("FILE_CHANGED".into());
         }
         let current = self.open()?;
@@ -161,17 +167,22 @@ impl AuthorizedDocument {
         {
             // NTFS can defer last-write updates while another writer is open.
             let mut check = Vec::with_capacity(bytes.len());
-            (&current).take(MAX_TEXT + 1).read_to_end(&mut check).map_err(|_| "FILE_CHANGED")?;
-            if check != bytes || native_fs::FileStamp::of(&current).map_err(|_| "FILE_CHANGED")? != after {
+            (&current)
+                .take(MAX_TEXT + 1)
+                .read_to_end(&mut check)
+                .map_err(|error| crate::error::file_access_error(&error).unwrap_or("FILE_CHANGED"))?;
+            if check != bytes
+                || native_fs::FileStamp::of(&current).map_err(|_| "FILE_CHANGED")? != after
+            {
                 return Err("FILE_CHANGED".into());
             }
         }
         validate_text(&bytes)?;
-        let disk = super::active_document::disk_version(&crate::immutable_snapshot::SnapshotVersion {
+        let version = crate::immutable_snapshot::SnapshotVersion {
             file: after,
             sha256: sha256(&bytes),
-        });
-        Ok((file, bytes, disk))
+        };
+        Ok((file, bytes, version))
     }
     pub fn writable(&self, file: &File) -> bool {
         #[cfg(unix)]

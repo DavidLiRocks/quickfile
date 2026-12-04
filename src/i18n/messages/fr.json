@@ -393,7 +393,7 @@
   "error.save_flush_failed": "Impossible d’enregistrer le fichier temporaire sur le disque.",
   "error.save_metadata_failed": "Impossible de conserver les autorisations ou les métadonnées du document.",
   "error.save_replace_failed": "Impossible de remplacer le fichier. Vos modifications sont conservées.",
-  "error.save_recovery_file": "La version précédente se trouve dans le dossier du document sous le nom {file}.",
+  "error.save_atomic_unavailable": "Le remplacement sécurisé du fichier est indisponible sur ce système Windows ou ce lecteur. Vos modifications restent ouvertes dans l’éditeur.",
   "app.openFailures": "Certains fichiers n’ont pas pu être ouverts : {details}",
   "app.systemOpenFailed": "Échec de l’ouverture système : {codes}",
   "app.sessionUnavailable": "Session indisponible. Redémarrez l’application et réessayez.",

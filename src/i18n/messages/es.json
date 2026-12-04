@@ -393,7 +393,7 @@
   "error.save_flush_failed": "No se pudo guardar el archivo temporal en el disco.",
   "error.save_metadata_failed": "No se pudieron conservar los permisos o los metadatos del documento.",
   "error.save_replace_failed": "No se pudo sustituir el archivo. Tus cambios se conservan.",
-  "error.save_recovery_file": "La versión anterior está en la carpeta del documento con el nombre {file}.",
+  "error.save_atomic_unavailable": "No se puede reemplazar el archivo de forma segura en este sistema Windows o unidad. Tus cambios siguen abiertos en el editor.",
   "app.openFailures": "No se pudieron abrir algunos archivos: {details}",
   "app.systemOpenFailed": "Falló apertura del sistema: {codes}",
   "app.sessionUnavailable": "No se puede restaurar la sesión ahora. Reinicia y reintenta.",

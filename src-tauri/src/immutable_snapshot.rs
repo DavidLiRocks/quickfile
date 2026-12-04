@@ -261,7 +261,7 @@ impl ImmutableSnapshotStorage {
             check_cancel(cancelled)?;
             let size = input
                 .read(&mut scratch)
-                .map_err(|_| SnapshotError("FILE_CHANGED"))?;
+                .map_err(|error| io_failure(&error, "FILE_CHANGED"))?;
             if size == 0 {
                 break;
             }
@@ -300,7 +300,7 @@ impl ImmutableSnapshotStorage {
             check_cancel(cancelled)?;
             let size = input
                 .read(&mut scratch)
-                .map_err(|_| SnapshotError("FILE_CHANGED"))?;
+                .map_err(|error| io_failure(&error, "FILE_CHANGED"))?;
             if size == 0 {
                 break;
             }
@@ -359,12 +359,7 @@ pub(crate) enum CapturePhase {
     Verify,
 }
 fn io_failure(error: &std::io::Error, fallback: &'static str) -> SnapshotError {
-    SnapshotError(if crate::error::file_handle_limit(error) {
-            "FILE_HANDLE_LIMIT"
-        } else {
-            fallback
-        },
-    )
+    SnapshotError(crate::error::file_access_error(error).unwrap_or(fallback))
 }
 fn stamp(file: &File) -> Result<FileStamp> {
     FileStamp::of(file).map_err(|error| io_failure(&error, "FILE_CHANGED"))
@@ -477,7 +472,7 @@ impl ImmutableSnapshot {
             check_cancel(cancelled)?;
             let size = file
                 .read(&mut scratch)
-                .map_err(|_| SnapshotError("FILE_CHANGED"))?;
+                .map_err(|error| io_failure(&error, "FILE_CHANGED"))?;
             if size == 0 {
                 break;
             }

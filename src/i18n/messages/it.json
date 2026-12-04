@@ -393,7 +393,7 @@
   "error.save_flush_failed": "Impossibile sincronizzare il file temporaneo con il disco.",
   "error.save_metadata_failed": "Impossibile conservare le autorizzazioni o i metadati del documento.",
   "error.save_replace_failed": "Impossibile sostituire il file. Le modifiche sono conservate.",
-  "error.save_recovery_file": "La versione precedente si trova nella cartella del documento con il nome {file}.",
+  "error.save_atomic_unavailable": "La sostituzione sicura del file non è disponibile su questo sistema Windows o su questa unità. Le modifiche restano aperte nell’editor.",
   "app.openFailures": "Impossibile aprire alcuni file: {details}",
   "app.systemOpenFailed": "Apertura di sistema fallita: {codes}",
   "app.sessionUnavailable": "Sessione non ripristinabile ora. Riavvia l’app e riprova.",
