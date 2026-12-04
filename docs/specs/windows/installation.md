@@ -3,7 +3,7 @@
 目前交付 Windows 11 x64 验收候选。候选沿用仓库的应用版本。下载或收到
 `QuickFile_<版本>_x64-setup.exe` 后，用随包的 `.sha256` 文件核对安装包，
 并在 `build-receipt.json` 查看源码提交、目标架构、安装包和应用程序的签名状态。
-本机候选的完整环境、签名和验证结果见[阶段 3 验证记录](stage-3-validation.md)。
+最新版候选的构建、签名和本机验收见[阶段 3 评审复验](stage-3-review-validation.md)。
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\QuickFile_0.3.1_x64-setup.exe
@@ -14,8 +14,9 @@ Get-FileHash -Algorithm SHA256 .\QuickFile_0.3.1_x64-setup.exe
 可直接使用。缺少运行时时，安装程序需要联网下载微软的引导程序。运行时就绪后，
 QuickFile 的本地阅读、编辑和保存可以离线使用。
 
-在资源管理器中右键文件并选择「打开方式 → QuickFile」。只打开这一次时，选择
-「仅一次」。以后是否用 QuickFile 默认打开该类型，由 Windows 和用户的选择决定。
+在资源管理器中右键文件并从「打开方式」选择 QuickFile。快捷菜单由 Windows
+推荐应用，完整列表可从「选择其他应用」打开。只打开这一次时，选择「仅一次」。
+以后是否用 QuickFile 默认打开该类型，由 Windows 和用户的选择决定。
 QuickFile 已运行时，文件会转交当前窗口。也可以从 PowerShell 向已安装的
 `quickfile-reader.exe` 传入一个或多个文件路径，含空格的路径各自加引号。
 相对路径以启动进程的工作目录解析。
