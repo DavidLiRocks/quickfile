@@ -38,7 +38,7 @@ function setup(blocked = true) {
     }),
   };
   const coordinator = new ExternalUpdateCoordinator({ client: client as unknown as ActiveDocumentClient,
-    session: { externalBlocked: () => blocked, displayedDiskRevision: () => null, observeUnchangedRevision: () => {} } as unknown as TextSession,
+    session: { externalBlocked: () => blocked, displayedDiskRevision: () => null, observeUnchangedRevision: () => true } as unknown as TextSession,
     entryFor: id => entries.find(e => e.id === id),
     onAdopt: () => {}, onStatus: (id, status) => { statuses.push({ id, status }); }, loadDisk: async () => {} });
   return { coordinator, client, a, b, c, statuses, get: () => state, replace: (binding: WatchHandle) => { state = { activationEpoch: binding.activationEpoch, snapshot: { binding, sequence: 0, state: 'watching', latestHint: null } }; },

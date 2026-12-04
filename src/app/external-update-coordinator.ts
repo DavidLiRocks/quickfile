@@ -156,18 +156,25 @@ export class ExternalUpdateCoordinator {
       const state = await this.options.client.getActiveWatchState();
       this.control = state;
       if (!this.current(run) || !state.snapshot || !sameWatch(state.snapshot.binding, run.handle)) return;
-      const candidate = await this.options.client.probe({ handle: run.handle, requestId: crypto.randomUUID(), generation: ++this.generation,
-        displayedDiskRevision: run.entry.kind === 'pdf' ? run.pdfRevision ?? this.options.pdfRevision?.() ?? null : this.options.session.displayedDiskRevision(id), forceCandidate: run.force });
+      const handle = run.handle, pdf = run.entry.kind === 'pdf';
+      const displayedDiskRevision = pdf ? run.pdfRevision ?? this.options.pdfRevision?.() ?? null : this.options.session.displayedDiskRevision(id);
+      const candidate = await this.options.client.probe({ handle, requestId: crypto.randomUUID(), generation: ++this.generation,
+        displayedDiskRevision, forceCandidate: run.force });
       if (candidate.status === 'unavailable') {
         if (this.current(run)) this.options.onStatus(id, 'unavailable', candidate.error);
         continue;
       }
       if (candidate.status === 'unchanged') {
-        if (this.current(run)) {
-          if (run.entry.kind === 'pdf') run.pdfRevision = candidate.diskRevision;
-          else this.options.session.observeUnchangedRevision(id, candidate.diskRevision, candidate.writable);
-          this.options.onStatus(id, 'ready');
+        if (!this.current(run) || !run.handle || !sameWatch(run.handle, handle) || !sameWatch(handle, candidate.stamp)) continue;
+        if (pdf) {
+          run.pdfRevision = candidate.diskRevision;
+        } else if (!this.options.session.observeUnchangedRevision(id, displayedDiskRevision, candidate.diskRevision, candidate.writable)) {
+          // A save or reload may have advanced the displayed version while
+          // this probe was in flight. Check again against the current version.
+          run.pending = true;
+          continue;
         }
+        this.options.onStatus(id, 'ready');
         continue;
       }
       try {

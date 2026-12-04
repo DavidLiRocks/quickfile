@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TextSession } from '../../src/app/text-session';
 import type { DocumentEntry } from '../../src/domain/document';
-import type { DocumentBinding, SaveBeginRequest, SaveResult, TextNativeClient } from '../../src/native/text-client';
+import type { DocumentBinding, SaveBeginRequest, SaveResult, TextNativeClient, TextReadLease } from '../../src/native/text-client';
 import { entry, deferred, ticks } from '../domain/helpers';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -11,7 +11,7 @@ function setup() {
   let read = 0;
   const requests = new Map<string, SaveBeginRequest>();
   const client = {
-    readTextSnapshot: vi.fn(async (binding: DocumentBinding, generation: number) => ({
+    readTextSnapshot: vi.fn(async (binding: DocumentBinding, generation: number): Promise<{ bytes: Uint8Array; lease: TextReadLease }> => ({
       bytes: bytes('disk\r\n文'), lease: { documentId: binding.documentId, generation, readToken: 'read',
         sizeBytes: 9, writable: true, baseVersion: `base-${++read}`, disk: { size: 9, modifiedNs: '1', sha256: '0'.repeat(64) } },
     })),
@@ -159,8 +159,10 @@ describe('native text session ownership', () => {
     h.entries.set('a', { ...h.entries.get('a')!, registrationId: 'current-reader' });
     h.client.readTextSnapshot.mockImplementationOnce(async (binding, generation) => ({ bytes: savedBytes,
       lease: { documentId: binding.documentId, generation, readToken: 'verification', sizeBytes: savedBytes.length,
-        writable: true, baseVersion: 'verified-base', disk: { size: savedBytes.length, modifiedNs: '2', sha256: request.sha256 } } }));
+        writable: true, baseVersion: 'verified-base', diskRevision: 'verified-disk',
+        disk: { size: savedBytes.length, modifiedNs: '2', sha256: request.sha256 } } }));
     expect(await h.session.confirmSaveByDisk('a', 4)).toMatchObject({ status: 'committed', baseVersion: 'verified-base' });
+    expect(h.session.displayedDiskRevision('a')).toBe('verified-disk');
     expect(h.session.buffers.get('a')).toMatchObject({ dirty: true, baseVersion: 'verified-base' });
     expect(h.session.buffers.hasPendingSave('a')).toBe(false);
     expect(h.client.transferBaseline).not.toHaveBeenCalled();

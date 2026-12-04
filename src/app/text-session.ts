@@ -159,10 +159,11 @@ export class TextSession {
   }
 
   displayedDiskRevision(id: string): string | null { return this.diskRevisions.get(id) ?? null; }
-  observeUnchangedRevision(id: string, revision: string, writable?: boolean): void {
-    if (!this.buffers.has(id)) return;
+  observeUnchangedRevision(id: string, expectedRevision: string | null, revision: string, writable?: boolean): boolean {
+    if (this.displayedDiskRevision(id) !== expectedRevision || this.externalBlocked(id)) return false;
     this.diskRevisions.set(id, revision);
     if (writable !== undefined && !this.buffers.get(id).dirty) this.buffers.setWritable(id, writable);
+    return true;
   }
   hasUncertainOwnership(id: string): boolean { return this.ownershipUncertain.has(id); }
   externalBlocked(id: string): boolean {

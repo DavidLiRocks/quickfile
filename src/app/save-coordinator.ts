@@ -93,7 +93,7 @@ export class SaveCoordinator {
     }
     return this.finish(attempt, { status: 'committed', documentId, saveOperationId: attempt.operationId,
       bufferRevision: snapshot.revision, baseVersion: read.lease.baseVersion, sha256: request.sha256,
-      durabilityWarning: 'SAVE_CONFIRMED_BY_DISK_READ' });
+      diskRevision: read.lease.diskRevision, durabilityWarning: 'SAVE_CONFIRMED_BY_DISK_READ' });
   }
 
   private async attempt(documentId: string, job: Job, overwriteConflictToken: string | null): Promise<SaveOutcome> {
