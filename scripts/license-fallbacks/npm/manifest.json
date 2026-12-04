@@ -75,6 +75,156 @@
           "sha256": "0b8e3b4f0042f33677406344854c1dcce3a2878eb3a3f6baee58c6f5752655ce"
         }
       ]
+    },
+    {
+      "package": "@napi-rs/canvas-android-arm64",
+      "version": "1.2.1",
+      "ecosystem": "npm",
+      "sourceCommit": "040880ce4d72e7353319657d816536878fd478f8",
+      "sourceUrl": "https://raw.githubusercontent.com/Brooooooklyn/canvas/040880ce4d72e7353319657d816536878fd478f8/LICENSE",
+      "packageIntegrity": "sha512-CtM+0Xieqc8jMyIm6sPLbnvDut4/BmSAP+HQnbbwPcw3ZG+bY1NhwndtpOzAPcNbIPyWuiShSF99/Ja7vYeXbw==",
+      "files": [
+        {
+          "path": "npm/canvas/LICENSE",
+          "name": "LICENSE",
+          "sha256": "0b8e3b4f0042f33677406344854c1dcce3a2878eb3a3f6baee58c6f5752655ce"
+        }
+      ]
+    },
+    {
+      "package": "@napi-rs/canvas-darwin-x64",
+      "version": "1.2.1",
+      "ecosystem": "npm",
+      "sourceCommit": "040880ce4d72e7353319657d816536878fd478f8",
+      "sourceUrl": "https://raw.githubusercontent.com/Brooooooklyn/canvas/040880ce4d72e7353319657d816536878fd478f8/LICENSE",
+      "packageIntegrity": "sha512-XU9zFjeRusfeP49/Dk4CNqvMzxOiBtrl6Qoyndp2Wxk0LhJxgiUhhSMGLIripipZZKfKJOo1h/k8FswMVk0PuA==",
+      "files": [
+        {
+          "path": "npm/canvas/LICENSE",
+          "name": "LICENSE",
+          "sha256": "0b8e3b4f0042f33677406344854c1dcce3a2878eb3a3f6baee58c6f5752655ce"
+        }
+      ]
+    },
+    {
+      "package": "@napi-rs/canvas-linux-arm-gnueabihf",
+      "version": "1.2.1",
+      "ecosystem": "npm",
+      "sourceCommit": "040880ce4d72e7353319657d816536878fd478f8",
+      "sourceUrl": "https://raw.githubusercontent.com/Brooooooklyn/canvas/040880ce4d72e7353319657d816536878fd478f8/LICENSE",
+      "packageIntegrity": "sha512-24R1MI8ZcWSrqU5rD+hRelWsoExMc4Bo8vRbIIge4f5X97P4pvrPMIMV0e5szSyU9y5aF8gA+CCXwWWRwFthYg==",
+      "files": [
+        {
+          "path": "npm/canvas/LICENSE",
+          "name": "LICENSE",
+          "sha256": "0b8e3b4f0042f33677406344854c1dcce3a2878eb3a3f6baee58c6f5752655ce"
+        }
+      ]
+    },
+    {
+      "package": "@napi-rs/canvas-linux-arm64-gnu",
+      "version": "1.2.1",
+      "ecosystem": "npm",
+      "sourceCommit": "040880ce4d72e7353319657d816536878fd478f8",
+      "sourceUrl": "https://raw.githubusercontent.com/Brooooooklyn/canvas/040880ce4d72e7353319657d816536878fd478f8/LICENSE",
+      "packageIntegrity": "sha512-2pxxAlQ3wTYxqZnuqXhQbE4sTvLC1/dYkuPpudggCgvQXRb6KYm6K01UAL2kWqpkTqFmy6kHfIjLJ/86vQhOnQ==",
+      "files": [
+        {
+          "path": "npm/canvas/LICENSE",
+          "name": "LICENSE",
+          "sha256": "0b8e3b4f0042f33677406344854c1dcce3a2878eb3a3f6baee58c6f5752655ce"
+        }
+      ]
+    },
+    {
+      "package": "@napi-rs/canvas-linux-arm64-musl",
+      "version": "1.2.1",
+      "ecosystem": "npm",
+      "sourceCommit": "040880ce4d72e7353319657d816536878fd478f8",
+      "sourceUrl": "https://raw.githubusercontent.com/Brooooooklyn/canvas/040880ce4d72e7353319657d816536878fd478f8/LICENSE",
+      "packageIntegrity": "sha512-+Ksk8ilbmbA4oMu+BfOL/WZMeDY0Z40TblthqS8Ssr6K7MFXh9707O1H3uJcVx3H7plXWsDuycGai20FBRO0sg==",
+      "files": [
+        {
+          "path": "npm/canvas/LICENSE",
+          "name": "LICENSE",
+          "sha256": "0b8e3b4f0042f33677406344854c1dcce3a2878eb3a3f6baee58c6f5752655ce"
+        }
+      ]
+    },
+    {
+      "package": "@napi-rs/canvas-linux-riscv64-gnu",
+      "version": "1.2.1",
+      "ecosystem": "npm",
+      "sourceCommit": "040880ce4d72e7353319657d816536878fd478f8",
+      "sourceUrl": "https://raw.githubusercontent.com/Brooooooklyn/canvas/040880ce4d72e7353319657d816536878fd478f8/LICENSE",
+      "packageIntegrity": "sha512-B7Y0cljUn/kTmDiSJ7q94axEvQMJLoJZX8FDf8+JdvAkQiUR2tHnDomGIxtHsvXGmzf3UE736YdtvNLEfCDjdg==",
+      "files": [
+        {
+          "path": "npm/canvas/LICENSE",
+          "name": "LICENSE",
+          "sha256": "0b8e3b4f0042f33677406344854c1dcce3a2878eb3a3f6baee58c6f5752655ce"
+        }
+      ]
+    },
+    {
+      "package": "@napi-rs/canvas-linux-x64-gnu",
+      "version": "1.2.1",
+      "ecosystem": "npm",
+      "sourceCommit": "040880ce4d72e7353319657d816536878fd478f8",
+      "sourceUrl": "https://raw.githubusercontent.com/Brooooooklyn/canvas/040880ce4d72e7353319657d816536878fd478f8/LICENSE",
+      "packageIntegrity": "sha512-1/7y8Yx589PcQE8Xuvc0ZLRwEsjA1FonfV+ZWUS4s+pwI6Aa5i+VHUhAv+pR1692A+mIjuaH5FpH89+CFK0Nng==",
+      "files": [
+        {
+          "path": "npm/canvas/LICENSE",
+          "name": "LICENSE",
+          "sha256": "0b8e3b4f0042f33677406344854c1dcce3a2878eb3a3f6baee58c6f5752655ce"
+        }
+      ]
+    },
+    {
+      "package": "@napi-rs/canvas-linux-x64-musl",
+      "version": "1.2.1",
+      "ecosystem": "npm",
+      "sourceCommit": "040880ce4d72e7353319657d816536878fd478f8",
+      "sourceUrl": "https://raw.githubusercontent.com/Brooooooklyn/canvas/040880ce4d72e7353319657d816536878fd478f8/LICENSE",
+      "packageIntegrity": "sha512-fiO90vFdt9Kq3v+sPHSczzbpRi2CTMx6NQdfD31zfJFeouXVR8EeiGyHpXuV5wwE6ui7IQLmVTHq7Uz3V0xq/w==",
+      "files": [
+        {
+          "path": "npm/canvas/LICENSE",
+          "name": "LICENSE",
+          "sha256": "0b8e3b4f0042f33677406344854c1dcce3a2878eb3a3f6baee58c6f5752655ce"
+        }
+      ]
+    },
+    {
+      "package": "@napi-rs/canvas-win32-arm64-msvc",
+      "version": "1.2.1",
+      "ecosystem": "npm",
+      "sourceCommit": "040880ce4d72e7353319657d816536878fd478f8",
+      "sourceUrl": "https://raw.githubusercontent.com/Brooooooklyn/canvas/040880ce4d72e7353319657d816536878fd478f8/LICENSE",
+      "packageIntegrity": "sha512-COZrzxhGGpWwP+3xMtppDz3J7ycLKsIZfClKxAmJRZFR5sVmiujy+ShnMyzmQtzTzpFInxkzQ35maAxYjR88kA==",
+      "files": [
+        {
+          "path": "npm/canvas/LICENSE",
+          "name": "LICENSE",
+          "sha256": "0b8e3b4f0042f33677406344854c1dcce3a2878eb3a3f6baee58c6f5752655ce"
+        }
+      ]
+    },
+    {
+      "package": "@napi-rs/canvas-win32-x64-msvc",
+      "version": "1.2.1",
+      "ecosystem": "npm",
+      "sourceCommit": "040880ce4d72e7353319657d816536878fd478f8",
+      "sourceUrl": "https://raw.githubusercontent.com/Brooooooklyn/canvas/040880ce4d72e7353319657d816536878fd478f8/LICENSE",
+      "packageIntegrity": "sha512-oPzPLrFlox/NAcqVVT8mHaXF0FsQ2XXX3nWy/l5yV/NksxBf9V/nnCes+O5fz+xzzwDNVjL5EOk7+siz5HmfCA==",
+      "files": [
+        {
+          "path": "npm/canvas/LICENSE",
+          "name": "LICENSE",
+          "sha256": "0b8e3b4f0042f33677406344854c1dcce3a2878eb3a3f6baee58c6f5752655ce"
+        }
+      ]
     }
   ]
 }
