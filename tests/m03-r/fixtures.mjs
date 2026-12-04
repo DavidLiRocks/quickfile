@@ -24,7 +24,7 @@ export async function verifyOriginals(root = process.cwd()) {
   return { manifestSha256: sha256(manifestBytes), fixtures };
 }
 
-export const previewExtraInputs = ['tests/html/parser.test.ts', 'tests/unit/mermaid-policy.test.ts', 'tests/m03-0/preview-baseline.test.ts', 'package.json', 'package-lock.json', 'src-tauri/src/resources.rs', 'src-tauri/src/native_fs.rs', 'src-tauri/Cargo.lock', 'scripts/release.mjs'];
+export const previewExtraInputs = ['tests/html/parser.test.ts', 'tests/unit/mermaid-policy.test.ts', 'tests/m03-0/preview-baseline.test.ts', 'package.json', 'package-lock.json', 'src-tauri/src/resources.rs', 'src-tauri/src/native_fs.rs', 'src-tauri/Cargo.lock', 'scripts/release.mjs', 'scripts/macos-release-config.mjs'];
 export async function previewInputInventory(root = process.cwd()) {
   const { readdir } = await import('node:fs/promises');
   const files = [...previewExtraInputs];
