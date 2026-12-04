@@ -62,14 +62,20 @@ pub async fn ack_open_batch_segment(
 pub async fn cancel_open_batch(
     window: tauri::WebviewWindow,
     runtime: tauri::State<'_, BulkOpenRuntime>,
+    gate: tauri::State<'_, std::sync::Arc<crate::CloseGate>>,
     request: CancelBatch,
+    close_request_id: Option<String>,
 ) -> Result<BulkProgress, ReaderError> {
     main_window(&window)?;
     let service = runtime.service.clone();
-    tauri::async_runtime::spawn_blocking(move || service.cancel(request))
-        .await
-        .map_err(|_| ReaderError::new("INTERNAL", "document", "bulk-cancel"))?
-        .map_err(|code| ReaderError::new(&code, "document", "bulk-cancel"))
+    let gate = gate.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || match close_request_id {
+        Some(id) => gate.with_pending_close(&id, |close| service.cancel_for_close(request, close)),
+        None => service.cancel(request),
+    })
+    .await
+    .map_err(|_| ReaderError::new("INTERNAL", "document", "bulk-cancel"))?
+    .map_err(|code| ReaderError::new(&code, "document", "bulk-cancel"))
 }
 #[tauri::command]
 pub async fn get_open_batch_state(

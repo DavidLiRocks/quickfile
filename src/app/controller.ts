@@ -665,9 +665,9 @@ export class AppController {
     }).finally(()=>{this.bulkFailures.delete(progress.batchId);this.bulkTasks.delete(progress.batchId);this.cleanupRetiredBulk(progress.batchId);});
     this.bulkTasks.set(progress.batchId,task);return task;
   }
-  private async stopBulk():Promise<void>{
+  private async stopBulk(closeRequestId?: string):Promise<void>{
     if(!this.bulk)return;
-    await Promise.all([...this.bulkTasks.keys()].map(id=>this.bulk!.cancel(id)));
+    await Promise.all([...this.bulkTasks.keys()].map(id=>this.bulk!.cancel(id,closeRequestId)));
     await Promise.all([...this.bulkTasks.values()]);
   }
 
@@ -919,7 +919,7 @@ export class AppController {
     this.closeReaderBarrier = this.readerTask;
     this.closing = true; this.systemOpen?.pause();
     try {
-      await this.stopBulk();
+      await this.stopBulk(requestId);
       await this.waitComposition();
       if (!this.currentClose(requestId, epoch)) return;
       await this.waitCloseOperations(requestId, epoch);

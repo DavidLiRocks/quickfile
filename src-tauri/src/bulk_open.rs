@@ -674,12 +674,12 @@ impl BulkOpenService {
         }
         if !segment.validate() {
             self.port.abort(id)?;
-            terminal(batch, self.clock.now_ns(), "cancelled");
+            terminal(batch, self.clock.now_ns(), BatchEnd::Failed);
             return Err("IPC_PAYLOAD_INVALID".into());
         }
         if retained_bytes.saturating_add(metadata_bytes) > MAX_REPLAY_BYTES {
             self.port.abort(id)?;
-            terminal(batch, self.clock.now_ns(), "cancelled");
+            terminal(batch, self.clock.now_ns(), BatchEnd::Failed);
             return Err("BATCH_REPLAY_CAPACITY".into());
         }
         batch.pending = Some(Pending {
@@ -702,15 +702,23 @@ impl BulkOpenService {
         self.operation(
             request.operation_id.0,
             Operation::Ack(request.batch_id.0, request.segment_index.0),
+            None,
         )
     }
     pub fn cancel(&self, request: CancelBatch) -> Result<BulkProgress> {
+        self.cancel_with_close(request, None)
+    }
+    pub fn cancel_for_close(&self, request: CancelBatch, close: Uuid) -> Result<BulkProgress> {
+        self.cancel_with_close(request, Some(close))
+    }
+    fn cancel_with_close(&self, request: CancelBatch, close: Option<Uuid>) -> Result<BulkProgress> {
         if !valid_id(&request.batch_id.0) || !valid_id(&request.operation_id.0) {
             return Err("IPC_PAYLOAD_INVALID".into());
         }
         self.operation(
             request.operation_id.0,
             Operation::Cancel(request.batch_id.0),
+            close,
         )
     }
     /// Exact native atomic-save result, never a renderer-supplied revision.
@@ -754,7 +762,7 @@ impl BulkOpenService {
         if !state.retired.iter().any(|old|old.operation_id==request.operation_id){state.retired.push_back(request.clone());if state.retired.len()>MAX_BATCHES{state.retired.pop_front();}}
         Ok(RetireReply{batch_id:request.batch_id,operation_id:request.operation_id,retired:true})
     }
-    fn operation(&self, operation: String, request: Operation) -> Result<BulkProgress> {
+    fn operation(&self, operation: String, request: Operation, close: Option<Uuid>) -> Result<BulkProgress> {
         let mut state = self.state.lock().map_err(|_| "INTERNAL")?;
         self.reap_locked(&mut state)?;
         if state.retired.iter().any(|receipt|receipt.operation_id.0==operation){return Err("OPERATION_REUSED".into());}
@@ -782,7 +790,7 @@ impl BulkOpenService {
             match &request {
                 Operation::Cancel(id) => {
                     self.port.abort(id)?;
-                    terminal(batch, self.clock.now_ns(), "cancelled");
+                    terminal(batch, self.clock.now_ns(), BatchEnd::Cancelled(close));
                 }
                 Operation::Ack(id, index) => {
                     if let Some(previous) = batch.acknowledgements.get(index) {
@@ -811,7 +819,7 @@ impl BulkOpenService {
                     let done = pending.segment.done;
                     batch.replay.insert(*index, pending.segment);
                     if done {
-                        terminal(batch, self.clock.now_ns(), "completed");
+                        terminal(batch, self.clock.now_ns(), BatchEnd::Completed);
                     }
                     batch
                         .acknowledgements
@@ -836,7 +844,7 @@ impl BulkOpenService {
                 && batch.last_activity.is_some_and(|last| now.saturating_sub(last) >= IDLE_NS)
             {
                 self.port.abort(id)?;
-                terminal(batch, now, "cancelled");
+                terminal(batch, now, BatchEnd::Failed);
             }
         }
         let expired: Vec<_> = state
@@ -947,13 +955,32 @@ impl Drop for Reaper {
         }
     }
 }
-fn terminal(batch: &mut Batch, now: u64, status: &str) {
-    #[cfg(windows)]
-    if status == "cancelled" {
-        if let Some(delivery) = &batch.delivery {
-            delivery.cancelled();
+enum BatchEnd {
+    Completed,
+    Failed,
+    Cancelled(Option<Uuid>),
+}
+
+fn terminal(batch: &mut Batch, now: u64, end: BatchEnd) {
+    let status = match end {
+        BatchEnd::Completed => "completed",
+        BatchEnd::Failed => {
+            #[cfg(windows)]
+            if let Some(delivery) = &batch.delivery {
+                delivery.failed();
+            }
+            "cancelled"
         }
-    }
+        BatchEnd::Cancelled(close) => {
+            #[cfg(windows)]
+            if let Some(delivery) = &batch.delivery {
+                delivery.cancelled(close);
+            }
+            #[cfg(not(windows))]
+            let _ = close;
+            "cancelled"
+        }
+    };
     batch.progress.status = status.into();
     batch.progress.sequence.0 += 1;
     if let Some(pending) = batch.pending.take() {

@@ -29,7 +29,8 @@ use tokio::{
 use uuid::Uuid;
 use windows_sys::Win32::{
     Foundation::{
-        ERROR_FILE_NOT_FOUND, ERROR_PIPE_BUSY, WAIT_ABANDONED, WAIT_OBJECT_0, WAIT_TIMEOUT,
+        ERROR_CANCELLED, ERROR_FILE_NOT_FOUND, ERROR_PIPE_BUSY, WAIT_ABANDONED, WAIT_OBJECT_0,
+        WAIT_TIMEOUT,
     },
     Storage::FileSystem::SECURITY_IDENTIFICATION,
     System::{
@@ -50,6 +51,7 @@ const REJECTED: u8 = 4;
 const UNCERTAIN: u8 = 5;
 const ORDERED_RETRY: u8 = 6;
 const REOPEN: u8 = 7;
+const CANCELLED: u8 = 8;
 const MAX_CONNECTIONS: u32 = 16;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(120);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(3);
@@ -115,6 +117,7 @@ enum Outcome {
     Partial,
     Delivered,
     Cancelled,
+    CancelledForClose(Uuid),
     Retry(Ticket),
     Rejected,
     Uncertain,
@@ -145,12 +148,18 @@ impl Delivery {
     pub fn rejected(&self) {
         self.update(|_| Outcome::Rejected);
     }
-    pub fn cancelled(&self) {
+    pub fn cancelled(&self, close: Option<Uuid>) {
+        self.end_before_delivery(close.map_or(Outcome::Cancelled, Outcome::CancelledForClose));
+    }
+    pub fn failed(&self) {
+        self.end_before_delivery(Outcome::Rejected);
+    }
+    fn end_before_delivery(&self, outcome: Outcome) {
         self.update(|state| {
             if state == Outcome::Partial {
                 Outcome::Uncertain
             } else {
-                Outcome::Cancelled
+                outcome
             }
         });
     }
@@ -158,7 +167,7 @@ impl Delivery {
         let mut queued = false;
         self.0.send_if_modified(|current| {
             *current = match *current {
-                Outcome::Pending | Outcome::Cancelled => {
+                Outcome::Pending | Outcome::CancelledForClose(_) => {
                     queued = ticket.is_some();
                     ticket.map_or(Outcome::Rejected, Outcome::Retry)
                 }
@@ -456,12 +465,18 @@ pub fn start(
                 // A later sender keeps its event handles while it waits, but
                 // its old pipe would keep the successor from creating the first instance.
                 drop(pipe);
+                if matches!(
+                    &reply,
+                    ForwardReply::Delivered | ForwardReply::Cancelled | ForwardReply::Rejected
+                ) {
+                    for event in &handoffs {
+                        event.signal();
+                    }
+                }
                 match reply {
-                    ForwardReply::Delivered => {
-                        for event in &handoffs {
-                            event.signal();
-                        }
-                        return Ok(None);
+                    ForwardReply::Delivered => return Ok(None),
+                    ForwardReply::Cancelled => {
+                        return Err(io::Error::from_raw_os_error(ERROR_CANCELLED as i32));
                     }
                     ForwardReply::Retry => {}
                     ForwardReply::Reopen => {
@@ -479,12 +494,7 @@ pub fn start(
                         }
                         handoffs.push(completed);
                     }
-                    ForwardReply::Rejected => {
-                        for event in &handoffs {
-                            event.signal();
-                        }
-                        return Err(not_delivered());
-                    }
+                    ForwardReply::Rejected => return Err(not_delivered()),
                 }
             }
             if Instant::now() >= deadline {
@@ -545,6 +555,7 @@ fn not_delivered() -> io::Error {
 
 enum ForwardReply {
     Delivered,
+    Cancelled,
     Retry,
     Reopen,
     Ordered(Option<Event>, Event, OwnedHandle),
@@ -588,6 +599,7 @@ async fn forward(
         .map_err(|_| delivery_uncertain())?;
     match reply {
         DELIVERED => Ok(ForwardReply::Delivered),
+        CANCELLED => Ok(ForwardReply::Cancelled),
         RETRY => Ok(ForwardReply::Retry),
         REOPEN => Ok(ForwardReply::Reopen),
         REJECTED => Ok(ForwardReply::Rejected),
@@ -710,10 +722,11 @@ async fn delivery_reply(pending: PendingDelivery, state: &Forwarding) -> Reply {
         let outcome = *receipt.borrow_and_update();
         match outcome {
             Outcome::Delivered => return Reply::Code(DELIVERED),
+            Outcome::Cancelled => return Reply::Code(CANCELLED),
             Outcome::Retry(ticket) => return Reply::Ordered(ticket),
             Outcome::Rejected => return Reply::Code(REJECTED),
             Outcome::Uncertain => return Reply::Code(UNCERTAIN),
-            Outcome::Cancelled if state.gate.with_open_admission(|held| !held) == Some(true) => {
+            Outcome::CancelledForClose(id) if state.gate.can_reopen_after_cancel(id) => {
                 return Reply::Code(REOPEN);
             }
             _ => tokio::select! {
@@ -731,6 +744,63 @@ async fn delivery_reply(pending: PendingDelivery, state: &Forwarding) -> Reply {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn pending_open() -> (Forwarding, PendingDelivery) {
+        let identity = Identity::current().unwrap();
+        let handoff = ReservationName::new(&Uuid::new_v4().to_string(), &identity);
+        let state = Forwarding::new(Arc::default(), Arc::default(), identity, handoff);
+        let pending = state
+            .admit(Launch::new([OsString::from("pending.md")]), true)
+            .unwrap()
+            .unwrap();
+        (state, pending)
+    }
+
+    #[test]
+    fn ordinary_cancellation_is_final_even_when_a_close_is_cancelled() {
+        let (state, pending) = pending_open();
+        let close = state.gate.request().unwrap();
+        pending.sender.cancelled(None);
+        state.gate.finish(&close, false).unwrap();
+        assert!(!pending.sender.retry_after_exit(Some(Ticket {
+            previous: Uuid::nil(),
+            completed: Uuid::new_v4(),
+        })));
+        tauri::async_runtime::block_on(async {
+            let reply = timeout(HANDSHAKE_TIMEOUT, delivery_reply(pending, &state)).await;
+            assert!(matches!(reply, Ok(Reply::Code(CANCELLED))));
+        });
+    }
+
+    #[test]
+    fn reopen_waits_for_cancellation_of_the_native_close_that_stopped_the_batch() {
+        let (state, pending) = pending_open();
+        let earlier = state.gate.request().unwrap();
+        state.gate.finish(&earlier, false).unwrap();
+        let current = state.gate.request().unwrap();
+        let apply = |id| {
+            pending.sender.cancelled(Some(id));
+            Ok(())
+        };
+        assert_eq!(
+            state.gate.with_pending_close(&earlier, apply),
+            Err("TOKEN_EXPIRED".into())
+        );
+        assert_eq!(state.gate.with_pending_close(&current, apply), Ok(()));
+        tauri::async_runtime::block_on(async {
+            let reply = delivery_reply(pending, &state);
+            tokio::pin!(reply);
+            assert!(timeout(Duration::from_millis(30), &mut reply)
+                .await
+                .is_err());
+            state.gate.finish(&current, false).unwrap();
+            state.resume_after_cancel().unwrap();
+            assert!(matches!(
+                timeout(HANDSHAKE_TIMEOUT, reply).await,
+                Ok(Reply::Code(REOPEN))
+            ));
+        });
+    }
 
     #[test]
     fn paths_keep_windows_argument_boundaries_and_non_unicode_units() {
@@ -775,7 +845,7 @@ mod tests {
 
         let (sender, receiver) = watch::channel(Outcome::Pending);
         let receipt = Delivery(Arc::new(sender));
-        receipt.cancelled();
+        receipt.cancelled(Some(Uuid::new_v4()));
         assert!(receipt.retry_after_exit(Some(ticket)));
         assert!(*receiver.borrow() == Outcome::Retry(ticket));
 

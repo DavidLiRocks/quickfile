@@ -321,6 +321,27 @@ struct CloseRequests {
 }
 
 impl CloseGate {
+    fn with_pending_close<T>(
+        &self,
+        request_id: &str,
+        action: impl FnOnce(uuid::Uuid) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let requests = self.requests.lock().map_err(|_| "INTERNAL")?;
+        if requests.pending.as_deref() != Some(request_id) {
+            return Err("TOKEN_EXPIRED".into());
+        }
+        // Mark the batch before this native close can be resolved.
+        action(uuid::Uuid::parse_str(request_id).map_err(|_| "TOKEN_EXPIRED")?)
+    }
+
+    #[cfg(windows)]
+    fn can_reopen_after_cancel(&self, request_id: uuid::Uuid) -> bool {
+        let request_id = request_id.to_string();
+        self.requests.lock().is_ok_and(|requests| {
+            !requests.draining && requests.pending.is_none() && requests.cancelled.contains(&request_id)
+        })
+    }
+
     #[cfg(windows)]
     fn with_open_admission<T>(&self, admit: impl FnOnce(bool) -> T) -> Option<T> {
         let requests = self.requests.lock().ok()?;
@@ -749,6 +770,9 @@ fn main() {
     let instance = match windows_instance::start(&context.config().identifier, open_events.bulk.clone(), close_gate.clone()) {
         Ok(Some(instance)) => instance,
         Ok(None) => return,
+        Err(error) if error.raw_os_error() == Some(windows_sys::Win32::Foundation::ERROR_CANCELLED as i32) => {
+            std::process::exit(windows_sys::Win32::Foundation::ERROR_CANCELLED as i32);
+        }
         Err(error) => {
             rfd::MessageDialog::new()
                 .set_title("QuickFile")
