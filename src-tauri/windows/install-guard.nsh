@@ -74,8 +74,8 @@ Var QfExistingBinary
     ReadRegStr $0 SHCTX "${UNINSTKEY}" "InstallLocation"
     ReadRegStr $1 SHCTX "${UNINSTKEY}" "UninstallString"
     ${If} $QfExistingDir == ""
-    ${OrIf} $0 != '$\"$QfExistingDir$\"'
-    ${OrIf} $1 != '$\"$QfExistingDir\uninstall.exe$\"'
+    ${OrIf} $0 S!= '$\"$QfExistingDir$\"'
+    ${OrIf} $1 S!= '$\"$QfExistingDir\uninstall.exe$\"'
       !insertmacro QF_SetupFailed
     ${EndIf}
     ${If} $QfExistingBinary != "quickfile.exe"
@@ -89,8 +89,9 @@ Var QfExistingBinary
 
 !macro QF_VerifyUninstallRegistration
   !insertmacro QF_LoadInstalledRegistration
-  ${If} $QfExistingDir != $INSTDIR
-  ${OrIf} $QfExistingBinary != "${MAINBINARYNAME}.exe"
+  ; Distinct names can differ only by case in a case-sensitive NTFS directory.
+  ${If} $QfExistingDir S!= $INSTDIR
+  ${OrIf} $QfExistingBinary S!= "${MAINBINARYNAME}.exe"
     !insertmacro QF_SetupFailed
   ${EndIf}
 !macroend
@@ -140,7 +141,7 @@ Var QfExistingBinary
 ; before that child has an exit code. The registered quiet entry waits for the
 ; inner NSIS process and returns its result to the calling program.
 !macro QF_RegisterQuietUninstall
-  WriteRegStr HKCU "${UNINSTKEY}" "QuietUninstallString" \
+  !insertmacro QF_RegistryString "QuietUninstallString" \
     `$\"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe$\" -NoProfile -NonInteractive -Command $\"\
     $$ErrorActionPreference='Stop'; \
     $$location=(Get-ItemProperty -LiteralPath 'HKCU:\${UNINSTKEY}').InstallLocation.Trim([char]34); \

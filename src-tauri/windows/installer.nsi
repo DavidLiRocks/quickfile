@@ -30,16 +30,11 @@ ManifestDPIAwareness PerMonitorV2
 !include x64.nsh
 !include WordFunc.nsh
 !include "utils.nsh"
-!include "FileAssociation.nsh"
 !include "Win\COM.nsh"
 !include "Win\Propkey.nsh"
 !include "StrFunc.nsh"
 ${StrCase}
 ${StrLoc}
-
-{{#if installer_hooks}}
-!include "{{installer_hooks}}"
-{{/if}}
 
 !define WEBVIEW2APPGUID "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
@@ -75,6 +70,10 @@ ${StrLoc}
 !define UNINSTALLERSIGNCOMMAND "{{uninstaller_sign_cmd}}"
 !define ESTIMATEDSIZE "{{estimated_size}}"
 !define STARTMENUFOLDER "{{start_menu_folder}}"
+
+{{#if installer_hooks}}
+!include "{{installer_hooks}}"
+{{/if}}
 
 Var PassiveMode
 Var UpdateMode
@@ -455,85 +454,115 @@ Section Install
     StrCpy $INSTDIR $QfExistingDir
   ${EndIf}
   !insertmacro QF_CheckInstallExecutables
-  SetOutPath $INSTDIR
+  Call QF_CreatePayloadDirectory
 
   !ifmacrodef NSIS_HOOK_PREINSTALL
     !insertmacro NSIS_HOOK_PREINSTALL
   !endif
 
 
-  ; Copy main executable
-  File "${MAINBINARYSRCPATH}"
+  ClearErrors
+  SetOutPath "$QfPayloadDir"
+  IfErrors 0 +2
+    Call QF_AbortInstall
+  SetOverwrite try
+  StrCpy $QfInstallStep "extracting the application"
+  ClearErrors
+  File /oname=application.new.exe "${MAINBINARYSRCPATH}"
+  !insertmacro QF_CheckStagedExecutable "$QfPayloadDir\application.new.exe"
+  StrCpy $QfInstallStep "writing the uninstaller"
+  ClearErrors
+  WriteUninstaller "$QfPayloadDir\uninstall.new.exe"
+  !insertmacro QF_CheckStagedExecutable "$QfPayloadDir\uninstall.new.exe"
+  ClearErrors
+  SetOutPath "$INSTDIR"
+  IfErrors 0 +2
+    Call QF_AbortInstall
 
   ; Copy resources
   {{#each resources_dirs}}
     CreateDirectory "$INSTDIR\\{{this}}"
+    IfErrors 0 +2
+      Call QF_AbortInstall
   {{/each}}
   {{#each resources}}
     File /a "/oname={{this.[1]}}" "{{no-escape @key}}"
+    IfErrors 0 +2
+      Call QF_AbortInstall
   {{/each}}
 
   ; Copy external binaries
   {{#each binaries}}
     File /a "/oname={{this}}" "{{no-escape @key}}"
+    IfErrors 0 +2
+      Call QF_AbortInstall
   {{/each}}
 
-  ; Create file associations
-  {{#each file_associations as |association| ~}}
-    {{#each association.ext as |ext| ~}}
-       !insertmacro APP_ASSOCIATE "{{ext}}" "{{or association.name ext}}" "{{association-description association.description ext}}" "$INSTDIR\${MAINBINARYNAME}.exe,0" "Open with ${PRODUCTNAME}" "$INSTDIR\${MAINBINARYNAME}.exe $\"%1$\""
-    {{/each}}
-  {{/each}}
-
+  Call QF_BeginRegistration
   ; Register deep links
   {{#each deep_link_protocols as |protocol| ~}}
-    WriteRegStr SHCTX "Software\Classes\\{{protocol}}" "URL Protocol" ""
-    WriteRegStr SHCTX "Software\Classes\\{{protocol}}" "" "URL:${BUNDLEID} protocol"
-    WriteRegStr SHCTX "Software\Classes\\{{protocol}}\DefaultIcon" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\",0"
-    WriteRegStr SHCTX "Software\Classes\\{{protocol}}\shell\open\command" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
+    !insertmacro QF_RegistryKey "Software\Classes\\{{protocol}}"
+    !insertmacro QF_RegistryString "URL Protocol" ""
+    !insertmacro QF_RegistryString "" "URL:${BUNDLEID} protocol"
+    !insertmacro QF_RegistryKey "Software\Classes\\{{protocol}}\DefaultIcon"
+    !insertmacro QF_RegistryString "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\",0"
+    !insertmacro QF_RegistryKey "Software\Classes\\{{protocol}}\shell\open\command"
+    !insertmacro QF_RegistryString "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
   {{/each}}
 
-  ; Create uninstaller
-  WriteUninstaller "$INSTDIR\uninstall.exe"
-
-  ; Remove the former binary only during an in-place upgrade of our NSIS app.
-  StrCpy $OldMainBinaryName $QfExistingBinary
-  ${If} $OldMainBinaryName == "quickfile.exe"
-  ${AndIf} $OldMainBinaryName != "${MAINBINARYNAME}.exe"
-    Delete "$INSTDIR\$OldMainBinaryName"
-  ${EndIf}
-
   ; Save $INSTDIR in registry for future installations
-  WriteRegStr SHCTX "${MANUPRODUCTKEY}" "" $INSTDIR
+  !insertmacro QF_RegistryKey "${MANUPRODUCTKEY}"
+  !insertmacro QF_RegistryString "" $INSTDIR
+  !insertmacro QF_RegistryKey "${UNINSTKEY}"
 
   !if "${INSTALLMODE}" == "both"
-    WriteRegStr SHCTX "${UNINSTKEY}" $MultiUser.InstallMode 1
+    !insertmacro QF_RegistryString $MultiUser.InstallMode 1
   !endif
 
   ; Save current MAINBINARYNAME for future updates
-  WriteRegStr SHCTX "${UNINSTKEY}" "MainBinaryName" "${MAINBINARYNAME}.exe"
+  !insertmacro QF_RegistryString "MainBinaryName" "${MAINBINARYNAME}.exe"
 
   ; Registry information for add/remove programs
-  WriteRegStr SHCTX "${UNINSTKEY}" "DisplayName" "${PRODUCTNAME}"
-  WriteRegStr SHCTX "${UNINSTKEY}" "DisplayIcon" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\""
-  WriteRegStr SHCTX "${UNINSTKEY}" "DisplayVersion" "${VERSION}"
-  WriteRegStr SHCTX "${UNINSTKEY}" "Publisher" "${MANUFACTURER}"
-  WriteRegStr SHCTX "${UNINSTKEY}" "InstallLocation" "$\"$INSTDIR$\""
-  WriteRegStr SHCTX "${UNINSTKEY}" "UninstallString" "$\"$INSTDIR\uninstall.exe$\""
+  !insertmacro QF_RegistryString "DisplayName" "${PRODUCTNAME}"
+  !insertmacro QF_RegistryString "DisplayIcon" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\""
+  !insertmacro QF_RegistryString "DisplayVersion" "${VERSION}"
+  !insertmacro QF_RegistryString "Publisher" "${MANUFACTURER}"
+  !insertmacro QF_RegistryString "InstallLocation" "$\"$INSTDIR$\""
+  !insertmacro QF_RegistryString "UninstallString" "$\"$INSTDIR\uninstall.exe$\""
   !insertmacro QF_RegisterQuietUninstall
-  WriteRegDWORD SHCTX "${UNINSTKEY}" "NoModify" "1"
-  WriteRegDWORD SHCTX "${UNINSTKEY}" "NoRepair" "1"
+  !insertmacro QF_RegistryDword "NoModify" "1"
+  !insertmacro QF_RegistryDword "NoRepair" "1"
 
-  ${GetSize} "$INSTDIR" "/M=uninstall.exe /S=0K /G=0" $0 $1 $2
+  ${GetSize} "$QfPayloadDir" "/M=uninstall.new.exe /S=0K /G=0" $0 $1 $2
   IntOp $0 $0 + ${ESTIMATEDSIZE}
   IntFmt $0 "0x%08X" $0
-  WriteRegDWORD SHCTX "${UNINSTKEY}" "EstimatedSize" "$0"
+  !insertmacro QF_RegistryDword "EstimatedSize" "$0"
 
   !if "${HOMEPAGE}" != ""
-    WriteRegStr SHCTX "${UNINSTKEY}" "URLInfoAbout" "${HOMEPAGE}"
-    WriteRegStr SHCTX "${UNINSTKEY}" "URLUpdateInfo" "${HOMEPAGE}"
-    WriteRegStr SHCTX "${UNINSTKEY}" "HelpLink" "${HOMEPAGE}"
+    !insertmacro QF_RegistryString "URLInfoAbout" "${HOMEPAGE}"
+    !insertmacro QF_RegistryString "URLUpdateInfo" "${HOMEPAGE}"
+    !insertmacro QF_RegistryString "HelpLink" "${HOMEPAGE}"
   !endif
+
+  !insertmacro QF_StageOpenWith
+  StrCpy $OldMainBinaryName $QfExistingBinary
+  StrCpy $0 ""
+  ${If} $OldMainBinaryName S== "${MAINBINARYNAME}.exe"
+    StrCpy $0 $OldMainBinaryName
+  ${EndIf}
+  !insertmacro QF_PublishExecutable "application.new.exe" "${MAINBINARYNAME}.exe" "$0" $QfPublishedApp
+  !insertmacro QF_PublishExecutable "uninstall.new.exe" "uninstall.exe" "$QfExistingDir" $QfPublishedUninstaller
+  Call QF_CommitRegistration
+
+  ; Keep the legacy program until both replacements and registration are live.
+  ${If} $OldMainBinaryName S== "quickfile.exe"
+    ClearErrors
+    Delete "$INSTDIR\$OldMainBinaryName"
+    ${If} ${Errors}
+      MessageBox MB_OK|MB_ICONEXCLAMATION "QuickFile was upgraded, but setup could not remove the old program at $INSTDIR\$OldMainBinaryName." /SD IDOK
+    ${EndIf}
+  ${EndIf}
+  Call QF_RemovePayloadDirectory
 
   ; Create start menu shortcut
   !insertmacro MUI_STARTMENU_WRITE_BEGIN Application
@@ -546,10 +575,6 @@ Section Install
   ${OrIf} ${Silent}
     Call CreateOrUpdateDesktopShortcut
   ${EndIf}
-
-  !ifmacrodef NSIS_HOOK_POSTINSTALL
-    !insertmacro NSIS_HOOK_POSTINSTALL
-  !endif
 
   ; Auto close this page for passive mode
   ${If} $PassiveMode = 1
@@ -617,13 +642,6 @@ Section Uninstall
   ; Delete external binaries
   {{#each binaries}}
     Delete "$INSTDIR\\{{this}}"
-  {{/each}}
-
-  ; Delete app associations
-  {{#each file_associations as |association| ~}}
-    {{#each association.ext as |ext| ~}}
-      !insertmacro APP_UNASSOCIATE "{{ext}}" "{{or association.name ext}}"
-    {{/each}}
   {{/each}}
 
   ; Delete deep links
