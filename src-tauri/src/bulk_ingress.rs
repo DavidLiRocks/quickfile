@@ -86,8 +86,12 @@ impl BulkIngress {
     }
     pub fn attach(&self, service: Arc<BulkOpenService>) -> Result<(), String> {
         let mut state = self.state.lock().map_err(|_| "INTERNAL")?;
-        if state.service.is_some() {
-            return Err("BULK_ALREADY_READY".into());
+        if let Some(attached) = &state.service {
+            return if Arc::ptr_eq(attached, &service) {
+                Ok(())
+            } else {
+                Err("BULK_ALREADY_READY".into())
+            };
         }
         state.service = Some(service);
         Self::drain(&mut state)

@@ -62,6 +62,10 @@ mod settings;
 #[allow(clippy::result_large_err)]
 mod settings_commands;
 mod window_geometry;
+#[cfg(windows)]
+mod windows_instance;
+#[cfg(windows)]
+mod windows_shell;
 use broker::{Broker, ReadLeaseDto};
 use error::ReaderError;
 use serde::Serialize;
@@ -666,7 +670,11 @@ async fn open_external_link(
                 Err("EXTERNAL_OPEN_FAILED".into())
             }
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        {
+            windows_shell::open_external(&url).map_err(|_| "EXTERNAL_OPEN_FAILED".into())
+        }
+        #[cfg(not(any(windows, target_os = "macos")))]
         {
             let _ = url;
             Err("EXTERNAL_UNSUPPORTED".into())
@@ -689,6 +697,19 @@ fn main() {
             std::process::exit(platform_associations::cli(&args, &context.config().identifier));
         }
     }
+    let open_events = open_events::OpenEventQueue::default();
+    #[cfg(windows)]
+    let instance = match windows_instance::start(&context.config().identifier, open_events.bulk.clone()) {
+        Ok(Some(instance)) => instance,
+        Ok(None) => return,
+        Err(error) => {
+            rfd::MessageDialog::new()
+                .set_title("QuickFile")
+                .set_description(format!("Could not start QuickFile or forward the files to its open window. {error}"))
+                .show();
+            std::process::exit(1);
+        }
+    };
     let booted = AtomicBool::new(false);
     let startup_navigation = migration::StartupNavigation::default();
     let navigation_guard = startup_navigation.clone();
@@ -711,7 +732,7 @@ fn main() {
             });
         })
         .manage(CloseGate::default())
-        .manage(open_events::OpenEventQueue::default())
+        .manage(open_events)
         .manage(fullscreen::FullscreenService::default())
         .setup(move |app| {
             #[cfg(unix)]
@@ -740,6 +761,7 @@ fn main() {
             let bulk=broker::bulk_open::BulkOpenRuntime::new(std::sync::Arc::new(broker.clone())).map_err(std::io::Error::other)?;
             let bulk_wake_app=app.handle().clone();
             bulk.service.on_worker_available(move||{let _=bulk_wake_app.emit_to("main","quickfile:open-events-available",());}).map_err(std::io::Error::other)?;
+            #[cfg(not(windows))]
             app.state::<open_events::OpenEventQueue>().bulk.attach(bulk.service.clone()).map_err(std::io::Error::other)?;
             app.manage(bulk);
             let watch_app = app.handle().clone();
@@ -976,6 +998,7 @@ fn main() {
         // a missing Local AppData before WebView2 can try a fallback profile.
         let root = migration::resolve_startup_root(|| app.path().app_local_data_dir());
         app.manage(StartupDataRoot(root));
+        instance.bind(app.handle());
     }
     app.run(|app, event| {
         #[cfg(target_os = "macos")]

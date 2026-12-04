@@ -3,11 +3,12 @@ use crate::broker::{Broker, RegistrationBatch};
 use serde::Serialize;
 use std::{
     collections::VecDeque,
-    path::PathBuf,
     sync::Mutex,
 };
 #[cfg(test)]
 use std::collections::HashSet;
+#[cfg(any(test, target_os = "macos"))]
+use std::path::PathBuf;
 #[cfg(test)]
 use uuid::Uuid;
 #[derive(Clone, Debug, Serialize)]
@@ -28,7 +29,7 @@ struct Slot {
 pub struct OpenEventQueue {
     inner: Mutex<Queue>,
     ready: (Mutex<bool>, std::sync::Condvar),
-    pub bulk: crate::bulk_ingress::BulkIngress,
+    pub bulk: std::sync::Arc<crate::bulk_ingress::BulkIngress>,
 }
 #[derive(Default)]
 struct Queue {
@@ -66,6 +67,7 @@ impl OpenEventQueue {
             Err("OPEN_NOT_READY".into())
         }
     }
+    #[cfg(any(test, target_os = "macos"))]
     pub fn reject_input(&self) {
         if let Ok(mut queue) = self.inner.lock() {
             if queue.failures.len() < 128 {
@@ -190,6 +192,7 @@ impl OpenEventQueue {
         batch
     }
 }
+#[cfg(any(test, target_os = "macos"))]
 pub fn local_file_url(url: &url::Url) -> Result<PathBuf, String> {
     if url.scheme() != "file"
         || url

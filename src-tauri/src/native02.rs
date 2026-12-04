@@ -139,8 +139,16 @@ pub async fn get_document_save_result(
 }
 #[tauri::command]
 pub fn list_pending_open_events(
-    queue: tauri::State<OpenEventQueue>,
+    app: tauri::AppHandle,
 ) -> Result<PendingOpens, String> {
+    let queue = app.state::<OpenEventQueue>();
+    #[cfg(windows)]
+    {
+        // The system-open coordinator first lists after completing session restore.
+        // Wait until then to start the bulk service's idle clock for queued paths.
+        let service = app.state::<crate::broker::bulk_open::BulkOpenRuntime>().service.clone();
+        queue.bulk.attach(service)?;
+    }
     queue.list()
 }
 #[tauri::command]

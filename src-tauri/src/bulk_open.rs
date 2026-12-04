@@ -34,7 +34,10 @@ type Result<T> = std::result::Result<T, String>;
 #[derive(Clone, Copy, Debug)]
 pub enum Origin {
     Picker,
+    #[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
     Finder,
+    #[cfg(windows)]
+    Explorer,
     Drop,
     #[allow(dead_code)] // Reserved frozen native origin; restore metadata stays separate.
     Session,
@@ -46,6 +49,8 @@ impl Origin {
         match self {
             Self::Picker => "picker",
             Self::Finder => "finder",
+            #[cfg(windows)]
+            Self::Explorer => "explorer",
             Self::Drop => "drop",
             Self::Session => "session",
             Self::Link => "link",

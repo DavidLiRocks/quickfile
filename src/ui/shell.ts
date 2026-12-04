@@ -5,6 +5,7 @@ import type { LayoutState } from '../domain/document';
 import type { ReaderError } from '../domain/errors';
 import type { OutlineItem, OutlineTarget } from '../domain/outline';
 import type { ReaderFullscreenStatus } from '../app/fullscreen-coordinator';
+import { isNative } from '../native/client';
 import { errorMessage, errorMessageRef } from './messages';
 import { FilenameLabel } from './filename-label';
 import { setButtonIcon, setTypeIcon } from './icons';
@@ -31,6 +32,9 @@ function place(parent: HTMLElement, children: readonly HTMLElement[]): void {
   const keep = new Set(children);
   for (const child of [...parent.children]) if (!keep.has(child as HTMLElement)) child.remove();
   children.forEach((child, index) => { if (parent.children[index] !== child) parent.insertBefore(child, parent.children[index] ?? null); });
+}
+function revealLabel(): string {
+  return uiText(isNative() && navigator.platform.startsWith('Win') ? 'toolbar.revealExplorer' : 'toolbar.reveal');
 }
 interface Row { root: HTMLElement; activate: HTMLButtonElement; pin: HTMLButtonElement; close: HTMLButtonElement; name: FilenameLabel; type: HTMLElement }
 export class AppShell {
@@ -103,7 +107,7 @@ export class AppShell {
     text('.outline-panel h2', 'outline.title'); label('.outline-panel', 'outline.title');
     label('.sidebar-separator', 'sidebar.resize'); label('.outline-separator', 'outline.resize'); text('#exit-title', 'exit.title');
     refreshChrome(this.root); this.setLinkSource(this.linkSource);
-    setButtonIcon(this.revealButton, 'reveal', uiText('toolbar.reveal')); setButtonIcon(this.reloadButton, 'reload', uiText('common.reload'));
+    setButtonIcon(this.revealButton, 'reveal', revealLabel()); setButtonIcon(this.reloadButton, 'reload', uiText('common.reload'));
     setButtonIcon(this.outlineButton, 'outline', uiText('outline.title')); setButtonIcon(this.exitFullscreenButton, 'exit-fullscreen', uiText('toolbar.exitFullscreen'));
     if (this.state) this.render(this.state);
     if (!this.notice.hidden && this.noticeMessage && typeof this.noticeMessage !== 'string') this.showNotice(this.noticeMessage);
@@ -141,7 +145,7 @@ export class AppShell {
     this.outlineButton = button('', () => this.changeLayout({ outlineVisible: !this.state?.layout.outlineVisible }), 'toolbar-button icon-button');
     this.reloadButton = button('', actions.reload, 'toolbar-button icon-button');
     this.revealButton = button('', () => this.actions.reveal?.(), 'toolbar-button icon-button');
-    setButtonIcon(this.revealButton, 'reveal', uiText("toolbar.reveal"));
+    setButtonIcon(this.revealButton, 'reveal', revealLabel());
     this.fullscreenButton = button('', () => this.actions.fullscreen?.(), 'toolbar-button icon-button'); this.fullscreenButton.disabled = true;
     this.linkBackButton = button('', () => this.actions.backToSource?.(), 'link-back icon-button'); this.linkBackButton.hidden = true;
     setButtonIcon(this.linkBackButton, 'left', uiText("toolbar.back")); find('.document-title').prepend(this.linkBackButton);
