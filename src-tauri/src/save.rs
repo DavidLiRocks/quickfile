@@ -4,7 +4,6 @@ use crate::error::ReaderError;
 use crate::immutable_snapshot::SnapshotVersion;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashSet,
     io::Write,
     sync::Arc,
     time::{Duration, Instant},
@@ -18,6 +17,7 @@ pub(super) use windows::check_write_access;
 
 const IDLE: Duration = Duration::from_secs(60);
 const RESULT_TTL: Duration = Duration::from_secs(15 * 60);
+const SAVE_JOB_LIMIT: usize = 192;
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SaveBeginRequest {
@@ -212,6 +212,18 @@ fn unconfirmed(id: &str, operation: &str) -> SaveResult {
 fn same_bytes_and_file(first: &DiskVersion, second: &DiskVersion) -> bool {
     first.identity == second.identity && first.size == second.size && first.sha256 == second.sha256
 }
+
+fn retains_save_baseline(inner: &Inner, request: &SaveBeginRequest) -> bool {
+    inner
+        .text
+        .bases
+        .get(&request.base_version)
+        .is_some_and(|base| {
+            base.document_id == request.document_id
+                && base.owner == request.registration_id
+                && base.retained
+        })
+}
 fn save_read_error(code: String) -> String {
     #[cfg(windows)]
     if code == "FILE_IN_USE" {
@@ -266,7 +278,7 @@ enum SaveAction {
 }
 
 impl SaveState {
-    fn reap(&mut self, retained_bases: &HashSet<String>) -> RetiredSaves {
+    fn reap(&mut self, inner: &Inner, admitting: bool) -> RetiredSaves {
         let mut retired = RetiredSaves::default();
         self.ended_before_begin
             .retain(|_, (_, at)| at.elapsed() < RESULT_TTL);
@@ -290,14 +302,17 @@ impl SaveState {
                 // The live baseline is the native proof of a successful save.
                 // Keep its receipt usable even after the ordinary replay TTL.
                 let live_receipt = matches!(&tx.result, SaveResult::Committed { base_version, .. }
-                    if retained_bases.contains(base_version));
+                    if inner.text.bases.get(base_version).is_some_and(|base| base.retained));
                 if !tx.blocks_document() && !live_receipt {
                     terminal.push((token.clone(), tx.touched));
                 }
             }
         }
         terminal.sort_by_key(|(_, at)| *at);
-        let overflow = terminal.len().saturating_sub(64);
+        let mut overflow = terminal.len().saturating_sub(64);
+        if admitting {
+            overflow = overflow.max(self.jobs.len().saturating_sub(SAVE_JOB_LIMIT - 1));
+        }
         for (index, (token, at)) in terminal.into_iter().enumerate() {
             if index < overflow || at.elapsed() >= RESULT_TTL {
                 if let Some(job) = self.jobs.remove(&token) {
@@ -312,22 +327,11 @@ impl SaveState {
 }
 impl Broker {
     fn reap_saves(&self) -> Result<(), String> {
-        let retained_bases = {
+        let retired = {
+            let mut state = self.saves.state.lock().map_err(|_| "INTERNAL")?;
             let inner = self.inner.lock().map_err(|_| "INTERNAL")?;
-            inner
-                .text
-                .bases
-                .iter()
-                .filter(|(_, base)| base.retained)
-                .map(|(key, _)| key.clone())
-                .collect()
+            state.reap(&inner, false)
         };
-        let retired = self
-            .saves
-            .state
-            .lock()
-            .map_err(|_| "INTERNAL")?
-            .reap(&retained_bases);
         // Closing a staged file or a KTM handle can do filesystem work.
         drop(retired);
         Ok(())
@@ -447,9 +451,18 @@ impl Broker {
                 })
             }
         })();
+        let retired;
         let job = {
             let mut state = self.saves.state.lock().map_err(|_| "INTERNAL")?;
-            if state.jobs.len() >= 192 {
+            // Admission and eviction share the lock so other documents cannot
+            // take the slot between pruning and inserting this operation.
+            retired = if state.jobs.len() >= SAVE_JOB_LIMIT {
+                let inner = self.inner.lock().map_err(|_| "INTERNAL")?;
+                Some(state.reap(&inner, true))
+            } else {
+                None
+            };
+            if state.jobs.len() >= SAVE_JOB_LIMIT {
                 return Err("SAVE_LIMIT".into());
             }
             if let Some(token) = state.document_jobs.get(&request.document_id) {
@@ -524,6 +537,7 @@ impl Broker {
             state.jobs.insert(token, job.clone());
             job
         };
+        drop(retired);
         let tx = job.lock().map_err(|_| "INTERNAL")?;
         Ok(tx.result.clone())
     }
@@ -939,7 +953,7 @@ impl Broker {
         } else {
             warning
         };
-        Ok(self.install_committed_save(&tx.request, committed, warning))
+        Ok(self.install_committed_save(&tx.request, committed, None, warning))
     }
 
     #[cfg(windows)]
@@ -971,6 +985,15 @@ impl Broker {
             .ok()
             .and_then(|doc| doc.capture_version().ok())
             .map(|(_, _, version)| version);
+        let reregistered = if observed.is_none() {
+            self.observe_reregistered_candidate(&tx.request, &pending.publication.file)
+        } else {
+            None
+        };
+        let (matching_registration, observed) = match reregistered {
+            Some((owner, version)) => (Some(owner), Some(version)),
+            None => (None, observed),
+        };
         let exact = observed.as_ref().is_some_and(|version| {
             Self::is_published_candidate(&tx.request, &pending.publication.file, version)
         });
@@ -980,6 +1003,7 @@ impl Broker {
             return self.install_committed_save(
                 &tx.request,
                 Some(version),
+                matching_registration.as_deref(),
                 Some("COMMITTED_VERIFIED_AFTER_REPLACE_ERROR"),
             );
         }
@@ -999,6 +1023,28 @@ impl Broker {
             document_id: tx.request.document_id.clone(),
             save_operation_id: tx.request.save_operation_id.clone(),
         }
+    }
+
+    #[cfg(windows)]
+    fn observe_reregistered_candidate(
+        &self,
+        request: &SaveBeginRequest,
+        file: &native_fs::FileStamp,
+    ) -> Option<(String, SnapshotVersion)> {
+        let owner = {
+            let inner = self.inner.lock().ok()?;
+            let registered = inner.documents.get(&request.document_id)?;
+            if registered.registration_id == request.registration_id
+                || registered.identity != file.identity
+                || !retains_save_baseline(&inner, request)
+            {
+                return None;
+            }
+            registered.registration_id.clone()
+        };
+        let doc = self.authorize(&request.document_id, &owner).ok()?;
+        let (_, _, version) = doc.capture_version().ok()?;
+        Self::is_published_candidate(request, file, &version).then_some((owner, version))
     }
 
     #[cfg(windows)]
@@ -1030,6 +1076,7 @@ impl Broker {
         &self,
         request: &SaveBeginRequest,
         committed: Option<SnapshotVersion>,
+        matching_registration: Option<&str>,
         mut warning: Option<&'static str>,
     ) -> SaveResult {
         let base_version = Uuid::new_v4().to_string();
@@ -1044,14 +1091,8 @@ impl Broker {
             // A re-registration can land between an unknown result and its
             // recovery. Keep the newer registration and its leases intact.
             // The old buffer can transfer its exact retained baseline later.
-            let transferable = inner.documents.contains_key(id)
-                && inner
-                    .text
-                    .bases
-                    .get(&request.base_version)
-                    .is_some_and(|base| {
-                        base.document_id == *id && base.owner == *owner && base.retained
-                    });
+            let transferable =
+                inner.documents.contains_key(id) && retains_save_baseline(&inner, request);
             if same_owner {
                 retired_leases.extend(
                     inner
@@ -1074,6 +1115,12 @@ impl Broker {
                     disk_revision = Some(inner.active.revision(id, committed).0);
                 } else {
                     inner.text.bases.remove(&request.base_version);
+                    if inner.documents.get(id).is_some_and(|doc| {
+                        matching_registration == Some(doc.registration_id.as_str())
+                            && doc.identity == version.identity
+                    }) {
+                        disk_revision = Some(inner.active.revision(id, committed).0);
+                    }
                 }
                 inner.text.bases.insert(
                     base_version.clone(),

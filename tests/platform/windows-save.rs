@@ -129,6 +129,59 @@ impl Fixture {
             )
             .unwrap()
     }
+
+    fn publish_with_lost_receipt(&self, content: &[u8], fault: &'static str) -> SaveBeginRequest {
+        let request = self.request(content);
+        self.broker
+            .retain_text_baseline(
+                &request.document_id,
+                &request.registration_id,
+                &request.base_version,
+            )
+            .unwrap();
+        let token = self.upload(&request, content);
+        self.set_fault(&token, fault);
+        let locked = self.lock_first_verification(&token);
+        assert!(matches!(
+            self.broker.commit_document_save(&token).unwrap(),
+            SaveResult::Unknown { .. }
+        ));
+        drop(locked.lock().unwrap().take());
+        request
+    }
+
+    fn probe(
+        &self,
+        document: &RegisteredDto,
+        displayed: Option<String>,
+    ) -> crate::contracts03::ProbeResult {
+        use crate::contracts03::{
+            ActiveBinding, Counter, Hash, Id, ProbeRequest, SetActiveWatchRequest,
+        };
+        let _watch = self.broker.start_active_watch(|_| {}).unwrap();
+        let watch = self
+            .broker
+            .set_active_watch(SetActiveWatchRequest {
+                operation_id: Id(Uuid::new_v4().to_string()),
+                activation_epoch: Counter(1),
+                expected: None,
+                binding: Some(ActiveBinding {
+                    document_id: Hash(document.id.clone()),
+                    registration_id: Id(document.registration_id.clone()),
+                    activation_epoch: Counter(1),
+                }),
+            })
+            .unwrap();
+        self.broker
+            .probe_active_document(ProbeRequest {
+                handle: watch.control.snapshot.unwrap().binding,
+                request_id: Id(Uuid::new_v4().to_string()),
+                generation: Counter(1),
+                displayed_disk_revision: displayed.map(Id),
+                force_candidate: false,
+            })
+            .unwrap()
+    }
 }
 
 impl Drop for Fixture {
@@ -751,69 +804,119 @@ fn ending_an_unconfirmed_save_releases_the_document_without_a_false_ack() {
 }
 
 #[test]
-fn recovered_commit_preserves_a_new_registration_and_its_read_leases() {
-    let fixture = Fixture::new(b"old body");
-    let request = fixture.request(b"draft");
-    fixture
-        .broker
-        .retain_text_baseline(
-            &request.document_id,
-            &request.registration_id,
-            &request.base_version,
-        )
-        .unwrap();
-    let token = fixture.upload(&request, b"draft");
-    fixture.set_fault(&token, "publish-commit-unavailable");
-    let locked = fixture.lock_first_verification(&token);
-    assert!(matches!(
-        fixture.broker.commit_document_save(&token).unwrap(),
-        SaveResult::Unknown { .. }
-    ));
-    drop(locked.lock().unwrap().take());
-
-    let external = fixture.root.join("external");
-    fs::write(&external, b"external").unwrap();
-    fs::rename(external, &fixture.path).unwrap();
-    let newer = fixture.broker.register_document(&fixture.path).unwrap();
-    let read = fixture
-        .broker
-        .begin_text_read(&newer.id, &newer.registration_id, 2)
-        .unwrap();
-    let reply = fixture.query(&request);
-    let SaveResult::Committed { base_version, .. } = reply else {
-        panic!("{reply:?}")
-    };
-    {
-        let inner = fixture.broker.inner.lock().unwrap();
-        let registered = &inner.documents[&newer.id];
-        assert_eq!(registered.registration_id, newer.registration_id);
-        assert_eq!(registered.identity, read.disk.identity);
+fn recovered_commit_preserves_a_new_registration_and_deduplicates_the_same_disk_version() {
+    use crate::contracts03::ProbeResult;
+    for (existing_read, fault) in [
+        (false, "publish-commit-unavailable"),
+        (true, "publish-unknown"),
+    ] {
+        let fixture = Fixture::new(b"old body");
+        let request = fixture.publish_with_lost_receipt(b"draft", fault);
+        let newer = fixture.broker.register_document(&fixture.path).unwrap();
+        let read_current = || {
+            fixture
+                .broker
+                .begin_text_read(&newer.id, &newer.registration_id, 2)
+                .unwrap()
+        };
+        let read = existing_read.then(read_current);
+        let reply = fixture.query(&request);
+        let SaveResult::Committed {
+            base_version,
+            disk_revision: Some(revision),
+            ..
+        } = reply
+        else {
+            panic!("{reply:?}")
+        };
+        let read = read.unwrap_or_else(read_current);
+        assert_eq!(revision, read.disk_revision);
+        assert_eq!(read.disk.sha256, request.sha256);
+        {
+            let inner = fixture.broker.inner.lock().unwrap();
+            let registered = &inner.documents[&newer.id];
+            assert_eq!(registered.registration_id, newer.registration_id);
+            assert_eq!(registered.identity, read.disk.identity);
+            assert_eq!(
+                inner.text.bases[&base_version].owner,
+                request.registration_id
+            );
+            assert_eq!(
+                inner.text.bases[&read.base_version].owner,
+                newer.registration_id
+            );
+        }
         assert_eq!(
-            inner.text.bases[&base_version].owner,
-            request.registration_id
+            fixture
+                .broker
+                .read(&read.read_token, 0, read.size_bytes)
+                .unwrap(),
+            b"draft"
         );
-        assert_eq!(
-            inner.text.bases[&read.base_version].owner,
-            newer.registration_id
-        );
+        assert!(matches!(fixture.probe(&newer, Some(revision.clone())),
+            ProbeResult::Unchanged { disk_revision, .. } if disk_revision.0 == revision));
     }
-    assert_eq!(
+}
+
+#[test]
+fn recovered_commit_does_not_deduplicate_an_outside_replacement_or_rewrite() {
+    use crate::contracts03::ProbeResult;
+    for replace in [false, true] {
+        let fixture = Fixture::new(b"old body");
+        let request = fixture.publish_with_lost_receipt(b"draft", "publish-commit-unavailable");
+        let outside: &[u8] = if replace {
+            let other = fixture.root.join("external");
+            fs::write(&other, b"draft").unwrap();
+            fs::rename(other, &fixture.path).unwrap();
+            b"draft"
+        } else {
+            fs::write(&fixture.path, b"outside edit").unwrap();
+            b"outside edit"
+        };
+        let newer = fixture.broker.register_document(&fixture.path).unwrap();
+        let read = fixture
+            .broker
+            .begin_text_read(&newer.id, &newer.registration_id, 2)
+            .unwrap();
+        let reply = fixture.query(&request);
+        let SaveResult::Committed {
+            base_version,
+            disk_revision: None,
+            ..
+        } = reply
+        else {
+            panic!("{reply:?}")
+        };
+        assert_eq!(
+            fixture
+                .broker
+                .read(&read.read_token, 0, read.size_bytes)
+                .unwrap(),
+            outside
+        );
+        assert!(
+            matches!(fixture.probe(&newer, None), ProbeResult::Candidate { content_sha256, .. }
+            if content_sha256.0 == sha256(outside))
+        );
         fixture
             .broker
-            .read(&read.read_token, 0, read.size_bytes)
-            .unwrap(),
-        b"external"
-    );
-    fixture
-        .broker
-        .transfer_text_baseline(
-            &newer.id,
-            &request.registration_id,
-            &newer.registration_id,
-            &base_version,
-        )
-        .unwrap();
-    assert_eq!(fs::read(&fixture.path).unwrap(), b"external");
+            .transfer_text_baseline(
+                &newer.id,
+                &request.registration_id,
+                &newer.registration_id,
+                &base_version,
+            )
+            .unwrap();
+        let mut next = fixture.request(b"later draft");
+        next.registration_id = newer.registration_id;
+        next.base_version = base_version;
+        let token = fixture.upload(&next, b"later draft");
+        assert!(matches!(
+            fixture.broker.commit_document_save(&token).unwrap(),
+            SaveResult::Conflict { .. }
+        ));
+        assert_eq!(fs::read(&fixture.path).unwrap(), outside);
+    }
 }
 
 #[test]
@@ -878,6 +981,97 @@ fn a_delayed_begin_can_only_replay_its_ended_operation() {
     ));
     assert_eq!(fs::read(&fixture.path).unwrap(), b"original");
     assert_eq!(fixture.root_entries(), [fixture.path.file_name().unwrap()]);
+}
+
+#[test]
+fn save_admission_evicts_old_ordinary_receipts_at_capacity() {
+    let fixture = Fixture::new(b"original");
+    {
+        let mut state = fixture.broker.saves.state.lock().unwrap();
+        let mut inner = fixture.broker.inner.lock().unwrap();
+        let now = Instant::now();
+        // Seed the receipt cache. Only the requests being admitted need real staging.
+        for index in 0..SAVE_JOB_LIMIT {
+            let token = format!("cached-{index}");
+            let mut request = fixture.request(b"draft");
+            request.document_id = format!("{index:064x}");
+            let operation = request.save_operation_id.clone();
+            let document = request.document_id.clone();
+            let result = if index < 128 {
+                let base = Uuid::new_v4().to_string();
+                inner.text.bases.insert(
+                    base.clone(),
+                    Baseline {
+                        document_id: document.clone(),
+                        owner: request.registration_id.clone(),
+                        version: fixture.read.disk.clone(),
+                        retained: true,
+                    },
+                );
+                SaveResult::Committed {
+                    document_id: document.clone(),
+                    save_operation_id: operation.clone(),
+                    disk_revision: None,
+                    buffer_revision: request.buffer_revision,
+                    base_version: base,
+                    sha256: request.sha256.clone(),
+                    durability_warning: None,
+                }
+            } else {
+                SaveResult::Aborted {
+                    document_id: document.clone(),
+                    save_operation_id: operation.clone(),
+                }
+            };
+            state.document_jobs.insert(document.clone(), token.clone());
+            state
+                .operations
+                .insert((document, operation), token.clone());
+            state.jobs.insert(
+                token,
+                Arc::new(Mutex::new(Transaction {
+                    request,
+                    expected: fixture.read.disk.clone(),
+                    temp: None,
+                    result,
+                    touched: now - Duration::from_millis((SAVE_JOB_LIMIT - index) as u64),
+                    publication: None,
+                    fault: None,
+                    before_commit: None,
+                    after_commit: None,
+                    before_verification: None,
+                })),
+            );
+        }
+    }
+    let first = fixture.request(b"draft");
+    let first_token = fixture.upload(&first, b"draft");
+    let other = fixture.root.join("other.md");
+    fs::write(&other, b"other").unwrap();
+    let other = fixture.broker.register_document(&other).unwrap();
+    let read = fixture
+        .broker
+        .begin_text_read(&other.id, &other.registration_id, 1)
+        .unwrap();
+    let mut second = fixture.request(b"other draft");
+    second.document_id = other.id;
+    second.registration_id = other.registration_id;
+    second.base_version = read.base_version;
+    let second_token = fixture.upload(&second, b"other draft");
+    assert!(matches!(fixture.query(&first), SaveResult::Pending { .. }));
+    {
+        let state = fixture.broker.saves.state.lock().unwrap();
+        assert_eq!(state.jobs.len(), SAVE_JOB_LIMIT);
+        assert!((0..128).all(|index| state.jobs.contains_key(&format!("cached-{index}"))));
+        for index in [128, 129] {
+            let evicted = format!("cached-{index}");
+            assert!(!state.jobs.contains_key(&evicted));
+            assert!(!state.operations.values().any(|token| token == &evicted));
+            assert!(!state.document_jobs.values().any(|token| token == &evicted));
+        }
+    }
+    fixture.broker.abort_document_save(&first_token).unwrap();
+    fixture.broker.abort_document_save(&second_token).unwrap();
 }
 
 #[test]

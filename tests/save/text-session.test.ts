@@ -168,6 +168,28 @@ describe('native text session ownership', () => {
     expect(h.session.buffers.hasPendingSave('a')).toBe(false);
   });
 
+  it.each([false, true])('uses the recovered disk revision after re-registration with later draft=%s', async laterDraft => {
+    const h = setup(); await h.ensure();
+    h.session.buffers.apply('a', { changes: { from: 0, insert: 'saved ' } });
+    h.client.commitSave.mockRejectedValueOnce(new Error('lost committed reply'));
+    expect(await h.session.save('a')).toMatchObject({ status: 'uncertain' });
+    const request = h.client.beginSave.mock.calls[0][0];
+    if (laterDraft) h.session.buffers.apply('a', { changes: { from: 0, insert: 'newer ' } });
+    h.entries.set('a', { ...h.entries.get('a')!, registrationId: 'current-reader' });
+    h.client.querySave.mockResolvedValueOnce({ status: 'committed', documentId: 'a', saveOperationId: request.saveOperationId,
+      bufferRevision: request.bufferRevision, baseVersion: 'verified-base', diskRevision: 'saved-revision', sha256: request.sha256, durabilityWarning: null });
+
+    await expect(h.session.reconcile('a')).resolves.toMatchObject({ status: 'committed', diskRevision: 'saved-revision' });
+    const version = h.session.buffers.captureVersion('a');
+    const displayed = h.session.displayedDiskRevision('a');
+    expect(displayed).toBe('saved-revision');
+    expect(h.session.observeUnchangedRevision('a', displayed, 'saved-revision')).toBe(true);
+    expect(h.session.buffers.matches(version)).toBe(true);
+    expect(h.session.buffers.get('a')).toMatchObject({ dirty: laterDraft, baseVersion: 'verified-base' });
+    expect(h.session.buffers.get('a').state.doc.toString()).toBe(laterDraft ? 'newer saved disk\n文' : 'saved disk\n文');
+    expect(h.client.readTextSnapshot).toHaveBeenCalledTimes(1);
+  });
+
   it('clears a rolled-back reservation and retries with the original draft and baseline', async () => {
     const h = setup(); await h.ensure(); h.session.buffers.apply('a', { changes: { from: 0, insert: 'draft ' } });
     h.client.commitSave.mockRejectedValueOnce(new Error('lost reply')); await h.session.save('a');

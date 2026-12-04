@@ -60,6 +60,34 @@ describe('leave coordination over real BufferStore', () => {
     h.saves.reconcile.mockImplementationOnce(() => saved.promise); const task = h.run(); await ticks(); expect(h.decide).not.toHaveBeenCalled();
     h.buffers.acknowledgeSaved(snapshot, 'saved'); saved.resolve({ status: 'committed', documentId: 'a' }); expect(await task).toMatchObject({ status: 'completed' }); expect(h.decide).not.toHaveBeenCalled();
   });
+  it.each(['failed', 'aborted'])('a %s receipt stops closing even if undo made the buffer clean', async status => {
+    const h = harness(), saved = deferred<LeaveSaveResult>();
+    h.edit(); const snapshot = h.buffers.captureSave('a');
+    h.saves.reconcile.mockImplementationOnce(() => saved.promise);
+    const leave = h.run('close-window');
+    await vi.waitFor(() => expect(h.saves.reconcile).toHaveBeenCalledWith('a'));
+    h.buffers.undo('a');
+    expect(h.buffers.get('a').dirty).toBe(false);
+    h.buffers.releaseSave(snapshot);
+    saved.resolve({ status, documentId: 'a' });
+    expect(await leave).toMatchObject({ status: 'blocked', reason: 'SAVE_FAILED', documentId: 'a' });
+    expect(h.commit).not.toHaveBeenCalled();
+    expect(h.decide).not.toHaveBeenCalled();
+    expect(h.buffers.redo('a').accepted).toBe(true);
+    expect(h.buffers.get('a').state.doc.toString()).toBe('draft');
+  });
+  it.each(['failed', 'aborted'])('a %s receipt also stops active-document reload after undo', async status => {
+    const h = harness(), saved = deferred<LeaveSaveResult>();
+    h.edit(); const snapshot = h.buffers.captureSave('a');
+    h.saves.reconcile.mockImplementationOnce(() => saved.promise);
+    const reload = h.coordinator.confirmReloadDiscard('a');
+    h.buffers.undo('a');
+    h.buffers.releaseSave(snapshot);
+    saved.resolve({ status, documentId: 'a' });
+    await expect(reload).resolves.toBeNull();
+    expect(h.buffers.redo('a').accepted).toBe(true);
+    expect(h.buffers.get('a').state.doc.toString()).toBe('draft');
+  });
   it.each<LeaveKind>(['remove', 'reload', 'quit', 'close-window'])('%s preserves an uncertain draft on cancel and ends it only on explicit discard', async kind => {
     const h = harness(); h.edit(); const snapshot = h.buffers.captureSave('a');
     h.saves.reconcile.mockImplementation(async id => id === 'a' && h.buffers.hasPendingSave(id)
