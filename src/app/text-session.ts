@@ -159,7 +159,11 @@ export class TextSession {
   }
 
   displayedDiskRevision(id: string): string | null { return this.diskRevisions.get(id) ?? null; }
-  observeUnchangedRevision(id: string, revision: string): void { if (this.buffers.has(id)) this.diskRevisions.set(id, revision); }
+  observeUnchangedRevision(id: string, revision: string, writable?: boolean): void {
+    if (!this.buffers.has(id)) return;
+    this.diskRevisions.set(id, revision);
+    if (writable !== undefined && !this.buffers.get(id).dirty) this.buffers.setWritable(id, writable);
+  }
   hasUncertainOwnership(id: string): boolean { return this.ownershipUncertain.has(id); }
   externalBlocked(id: string): boolean {
     return this.ownershipUncertain.has(id) || !this.buffers.has(id) || this.buffers.isComposing(id)
@@ -237,7 +241,8 @@ export class TextSession {
         bytes.set(new Uint8Array(part), offset);
       }
       const extensions = await languageExtensions(entry.kind === 'html' ? 'html' : entry.language ?? 'text');
-      const input: DiskBufferInput = { documentId: id, bytes, baseVersion: candidate.lease.baseVersion, writable: this.buffers.get(id).writable,
+      const input: DiskBufferInput = { documentId: id, bytes, baseVersion: candidate.lease.baseVersion,
+        writable: candidate.lease.writable ?? this.buffers.get(id).writable,
         kind: entry.kind, language: entry.language, extensions };
       const prepared = this.buffers.prepareFromDisk(input);
       if (!this.buffers.matches(expected) || this.externalBlocked(id) || !options.isCurrent(candidate.stamp)) return 'changed';

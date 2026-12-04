@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { ExternalUpdateCoordinator } from '../../src/app/external-update-coordinator';
 import type { ActiveDocumentClient } from '../../src/native/active-document-client';
-import type { SetActiveWatchRequest, SetWatchResult, WatchControlState, WatchHandle } from '../../src/contracts/v03';
+import type { ProbeRequest, ProbeResult, SetActiveWatchRequest, SetWatchResult, WatchControlState, WatchHandle } from '../../src/contracts/v03';
 import { sameWatch } from '../../src/contracts/v03';
 import { defaultViewState, type DocumentEntry } from '../../src/domain/document';
 import type { TextSession } from '../../src/app/text-session';
@@ -11,7 +11,7 @@ const entry = (letter: string): DocumentEntry => ({ id: letter.repeat(64), regis
   lastActivatedAt: 0, lastActivatedOrder: 0, status: 'ready', lastError: null, reloadError: null, viewState: defaultViewState('text'), collapsedOutlineIds: new Set() });
 async function until(action: () => boolean) { for (let i = 0; i < 50; i++) { if (action()) return; await new Promise(resolve => setTimeout(resolve, 0)); } throw Error('test timeout'); }
 function gate<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; }
-function setup() {
+function setup(blocked = true) {
   const a = entry('a'), b = entry('b'), c = entry('c'), entries = [a, b, c];
   let state: WatchControlState = { activationEpoch: 0, snapshot: null };
   let fail = '', loseSet = '', loseStop: 'none' | 'before' | 'after' = 'none';
@@ -19,6 +19,7 @@ function setup() {
   const client = {
     onWake: vi.fn(async () => () => {}),
     getActiveWatchState: vi.fn(async () => structuredClone(state)),
+    probe: vi.fn(async (request: ProbeRequest): Promise<ProbeResult> => ({ status: 'unchanged', stamp: request.handle, diskRevision: uuid() })),
     setActiveWatch: vi.fn(async (request: SetActiveWatchRequest): Promise<SetWatchResult> => {
       if (receipts.has(request.operationId)) return structuredClone(receipts.get(request.operationId)!);
       if (!request.binding && loseStop === 'before') { loseStop = 'none'; throw Error('stop not delivered'); }
@@ -37,7 +38,8 @@ function setup() {
     }),
   };
   const coordinator = new ExternalUpdateCoordinator({ client: client as unknown as ActiveDocumentClient,
-    session: { externalBlocked: () => true } as unknown as TextSession, entryFor: id => entries.find(e => e.id === id),
+    session: { externalBlocked: () => blocked, displayedDiskRevision: () => null, observeUnchangedRevision: () => {} } as unknown as TextSession,
+    entryFor: id => entries.find(e => e.id === id),
     onAdopt: () => {}, onStatus: (id, status) => { statuses.push({ id, status }); }, loadDisk: async () => {} });
   return { coordinator, client, a, b, c, statuses, get: () => state, replace: (binding: WatchHandle) => { state = { activationEpoch: binding.activationEpoch, snapshot: { binding, sequence: 0, state: 'watching', latestHint: null } }; },
     fail: (id: string) => { fail = id; }, loseSet: (id: string) => { loseSet = id; }, loseStop: (when: typeof loseStop) => { loseStop = when; } };
@@ -91,4 +93,22 @@ describe('failed selection retires only an obsolete native binding', () => {
     h.loseStop('after'); h.coordinator.select(undefined); await until(() => h.get().snapshot === null);
     await h.coordinator.dispose(); expect(h.get().snapshot).toBeNull();
   });
+});
+
+it('ignores an unavailable probe reply from the old activation after rapidly switching away', async () => {
+  const h = setup(false);
+  const delayed = gate<ProbeResult>();
+  h.client.probe.mockImplementationOnce(() => delayed.promise);
+  h.coordinator.select(h.a);
+  await until(() => h.client.probe.mock.calls.length === 1);
+  const [{ handle }] = h.client.probe.mock.calls[0];
+  h.coordinator.select(h.b);
+  await until(() => h.statuses.some(status => status.id === h.b.id && status.status === 'ready'));
+  delayed.resolve({ status: 'unavailable', stamp: handle, error: {
+    code: 'FILE_CHANGED', scope: 'document', messageKey: 'error.file_changed', retryable: true, operationId: uuid(),
+  } });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(h.statuses).not.toContainEqual({ id: h.a.id, status: 'unavailable' });
+  expect(h.get().snapshot?.binding.documentId).toBe(h.b.id);
+  await h.coordinator.dispose();
 });

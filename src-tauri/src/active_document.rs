@@ -190,8 +190,7 @@ impl Broker {
                     let doc = resolver
                         .authorize(&binding.document_id.0, &binding.registration_id.0)
                         .map_err(|_| WatchError("REGISTRATION_EXPIRED"))?;
-                    source(&doc).map_err(|_| WatchError("WATCH_UNAVAILABLE"))?;
-                    AuthorizedWatchTarget::from_authorized_path(doc.path)
+                    AuthorizedWatchTarget::from_authorized_parent(doc.path, &doc.parent)
                 },
                 emit,
                 move |control| {
@@ -310,6 +309,21 @@ impl Broker {
                 .map(Arc::new)
                 .map_err(|e| e.0.into())
         });
+        // The active text pipeline carries Windows write access from the same
+        // live file as the immutable candidate. A superseded read cannot
+        // authorize editing a later file.
+        #[cfg(windows)]
+        let writable = captured
+            .as_ref()
+            .ok()
+            .filter(|_| doc.kind != "pdf")
+            .and_then(|snapshot| {
+                let file = doc.open().ok()?;
+                let stamp = FileStamp::of(&file).ok()?;
+                (stamp == snapshot.version().file).then(|| doc.writable(&file))
+            });
+        #[cfg(unix)]
+        let writable = None;
         let current = self.current_watch(&request.handle);
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
         let valid = inner.active.preparing.as_ref().is_some_and(|p| {
@@ -360,6 +374,7 @@ impl Broker {
             return Ok(ProbeResult::Unchanged {
                 stamp: request.handle,
                 disk_revision: revision,
+                writable,
             });
         }
         let lease = ProbeLease {
@@ -376,6 +391,7 @@ impl Broker {
             },
             generation: request.generation.clone(),
             byte_length: Counter(snapshot.byte_length()),
+            writable,
         };
         let candidate = Candidate {
             request,

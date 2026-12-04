@@ -101,7 +101,7 @@ export class ExternalUpdateCoordinator {
     if (run && this.control?.snapshot?.state === 'unavailable') {
       const entry = this.options.entryFor(run.entry.id); run.abort.abort(); this.activation = undefined; this.select(entry); return;
     }
-    if (run) { run.force = false; this.wake(run); }
+    if (run) this.wake(run);
     void this.observer?.recheck().catch(cause => { if (run && this.current(run)) this.options.onStatus(run.entry.id, 'unavailable', normalizeError(cause, 'watch-resume')); });
   }
   bufferSettled(id: string): void { const run = this.activation; if (run?.entry.id === id && run.pending) this.wake(run); }
@@ -158,11 +158,14 @@ export class ExternalUpdateCoordinator {
       if (!this.current(run) || !state.snapshot || !sameWatch(state.snapshot.binding, run.handle)) return;
       const candidate = await this.options.client.probe({ handle: run.handle, requestId: crypto.randomUUID(), generation: ++this.generation,
         displayedDiskRevision: run.entry.kind === 'pdf' ? run.pdfRevision ?? this.options.pdfRevision?.() ?? null : this.options.session.displayedDiskRevision(id), forceCandidate: run.force });
-      if (candidate.status === 'unavailable') { this.options.onStatus(id, 'unavailable', candidate.error); continue; }
+      if (candidate.status === 'unavailable') {
+        if (this.current(run)) this.options.onStatus(id, 'unavailable', candidate.error);
+        continue;
+      }
       if (candidate.status === 'unchanged') {
         if (this.current(run)) {
           if (run.entry.kind === 'pdf') run.pdfRevision = candidate.diskRevision;
-          else this.options.session.observeUnchangedRevision(id, candidate.diskRevision);
+          else this.options.session.observeUnchangedRevision(id, candidate.diskRevision, candidate.writable);
           this.options.onStatus(id, 'ready');
         }
         continue;

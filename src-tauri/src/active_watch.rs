@@ -47,9 +47,19 @@ pub struct AuthorizedWatchTarget {
     identity: native_fs::FileIdentity,
 }
 impl AuthorizedWatchTarget {
-    /// This is a native integration seam, not a public path-taking IPC command.
-    /// Broker must supply its already normalized path for the exact ActiveBinding.
+    #[cfg(test)]
     pub fn from_authorized_path(path: PathBuf) -> Reply<Self> {
+        let parent = path.parent().ok_or(WatchError("DOCUMENT_NOT_REGISTERED"))?;
+        let identity = parent_identity(parent)?;
+        Self::with_parent_identity(path, identity)
+    }
+    /// The expected parent must be taken from the authorized directory handle.
+    pub(crate) fn from_authorized_parent(path: PathBuf, parent: &cap_std::fs::Dir) -> Reply<Self> {
+        let parent = parent.try_clone().map_err(|_| WatchError("WATCH_UNAVAILABLE"))?.into_std_file();
+        let identity = native_fs::identity(&parent).map_err(|_| WatchError("WATCH_UNAVAILABLE"))?;
+        Self::with_parent_identity(path, identity)
+    }
+    fn with_parent_identity(path: PathBuf, identity: native_fs::FileIdentity) -> Reply<Self> {
         if !path.is_absolute()
             || path
                 .components()
@@ -67,16 +77,9 @@ impl AuthorizedWatchTarget {
             .parent()
             .ok_or(WatchError("DOCUMENT_NOT_REGISTERED"))?
             .to_owned();
-        // A Broker-normalized parent cannot contain symlink aliases or '..'.
-        if fs::canonicalize(&parent).map_err(|_| WatchError("WATCH_UNAVAILABLE"))? != parent {
-            return Err(WatchError("WATCH_UNAVAILABLE"));
-        }
-        let identity = parent_identity(&parent)?;
-        Ok(Self {
-            path,
-            parent,
-            identity,
-        })
+        let target = Self { path, parent, identity };
+        target.validate_parent()?;
+        Ok(target)
     }
     fn validate_parent(&self) -> Reply<()> {
         if parent_identity(&self.parent)? != self.identity
