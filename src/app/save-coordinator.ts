@@ -1,10 +1,13 @@
 import type { BufferStore, SaveSnapshot } from '../editor/buffers';
-import type { DocumentBinding, SaveBeginRequest, SaveResult, TextNativeClient, TextReadLease } from '../native/text-client';
+import type { DocumentBinding, SaveBeginRequest, SaveResult, TextNativeClient } from '../native/text-client';
 
 type SaveClient = Pick<TextNativeClient, 'beginSave' | 'writeSaveChunk' | 'commitSave' | 'abortSave' | 'querySave'>;
 export type SaveOutcome = SaveResult
   | Readonly<{ status: 'clean'; documentId: string }>
   | Readonly<{ status: 'uncertain'; documentId: string; saveOperationId: string; cause: unknown }>;
+export function saveResultPending(status: string): boolean {
+  return status === 'pending' || status === 'unknown' || status === 'uncertain';
+}
 interface Attempt {
   readonly binding: DocumentBinding;
   readonly snapshot: SaveSnapshot;
@@ -43,7 +46,7 @@ export class SaveCoordinator {
     const existing = this.jobs.get(documentId);
     if (existing) { existing.repeat = true; return existing.task; }
     const unknown = this.unresolved.get(documentId);
-    if (unknown) return Promise.resolve(this.uncertain(unknown, new Error('SAVE_RESULT_UNRESOLVED')));
+    if (unknown) return this.resolve(unknown, false);
     const job: Job = { repeat: false, cancel: false, kind: 'save', task: Promise.resolve({ status: 'clean', documentId }) };
     job.task = Promise.resolve().then(async () => {
       let result: SaveOutcome;
@@ -64,8 +67,10 @@ export class SaveCoordinator {
     if (job) {
       job.cancel = true; job.repeat = false;
       const attempt = this.unresolved.get(documentId);
-      if (job.kind === 'resolve' && attempt?.token) return this.cancelResolving(attempt, job);
-      return job.task;
+      if (job.kind === 'resolve' && attempt) return this.cancelResolving(attempt, job);
+      const result = await job.task;
+      const unresolved = this.unresolved.get(documentId);
+      return unresolved && saveResultPending(result.status) ? this.cancel(documentId) : result;
     }
     const attempt = this.unresolved.get(documentId);
     if (!attempt) return null;
@@ -78,22 +83,6 @@ export class SaveCoordinator {
     const attempt = this.unresolved.get(documentId);
     if (!attempt) return null;
     return this.resolve(attempt, false);
-  }
-
-  /** A caller may resolve an evicted result with a new authorized, byte-exact disk read. */
-  confirmByDisk(documentId: string, read: { lease: TextReadLease; bytes: Uint8Array }): SaveOutcome | null {
-    const attempt = this.unresolved.get(documentId);
-    if (!attempt) return null;
-    if (this.jobs.has(documentId)) return this.report({ status: 'uncertain', documentId,
-      saveOperationId: attempt.operationId, cause: new Error('SAVE_OPERATION_BUSY') });
-    const { snapshot, request } = attempt;
-    if (!request || read.lease.documentId !== documentId || read.lease.disk.sha256 !== request.sha256
-      || read.bytes.length !== snapshot.bytes.length || !read.bytes.every((byte, index) => byte === snapshot.bytes[index])) {
-      return this.uncertain(attempt, new Error('SAVE_DISK_NOT_CONFIRMED'));
-    }
-    return this.finish(attempt, { status: 'committed', documentId, saveOperationId: attempt.operationId,
-      bufferRevision: snapshot.revision, baseVersion: read.lease.baseVersion, sha256: request.sha256,
-      diskRevision: read.lease.diskRevision, durabilityWarning: 'SAVE_CONFIRMED_BY_DISK_READ' });
   }
 
   private async attempt(documentId: string, job: Job, overwriteConflictToken: string | null): Promise<SaveOutcome> {
@@ -146,7 +135,7 @@ export class SaveCoordinator {
 
   private validate(attempt: Attempt, result: SaveResult): void {
     if (!result || result.documentId !== attempt.binding.documentId || result.saveOperationId !== attempt.operationId
-      || !['pending', 'committed', 'conflict', 'failed', 'aborted', 'unknown'].includes(result.status)) throw new Error('SAVE_REPLY_INVALID');
+      || !['pending', 'committed', 'conflict', 'failed', 'aborted', 'unknown', 'unconfirmed'].includes(result.status)) throw new Error('SAVE_REPLY_INVALID');
     if (result.status === 'pending' && (!result.saveToken || !Number.isSafeInteger(result.receivedBytes)
       || result.receivedBytes < 0 || result.receivedBytes > attempt.snapshot.bytes.length)) throw new Error('SAVE_REPLY_INVALID');
     if (result.status === 'committed' && (result.bufferRevision !== attempt.snapshot.revision || !result.baseVersion
@@ -179,13 +168,15 @@ export class SaveCoordinator {
     job.task = Promise.resolve().then(async () => {
       let result: SaveOutcome;
       try {
-        let reply = job.cancel && attempt.token
-          ? await this.request(() => this.options.client.abortSave(attempt.token!))
+        const ending = job.cancel;
+        let reply = ending
+          ? await this.end(attempt)
           : await this.request(() => this.options.client.querySave(attempt.binding, attempt.operationId));
         this.validate(attempt, reply);
         if (reply.status === 'pending') attempt.token = reply.saveToken;
-        if (job.cancel && attempt.token && (reply.status === 'pending' || reply.status === 'unknown')) {
-          reply = await this.request(() => this.options.client.abortSave(attempt.token!));
+        if (!ending && job.cancel && saveResultPending(reply.status)) {
+          if (job.cancelTask) return job.cancelTask;
+          reply = await this.end(attempt);
         }
         result = this.finish(attempt, reply);
       } catch (cause) { result = this.uncertain(attempt, cause); }
@@ -202,12 +193,21 @@ export class SaveCoordinator {
   private cancelResolving(attempt: Attempt, job: Job): Promise<SaveOutcome> {
     if (job.cancelTask) return job.cancelTask;
     job.cancelTask = Promise.resolve().then(async () => {
-      try { return this.finish(attempt, await this.request(() => this.options.client.abortSave(attempt.token!))); }
+      try { return this.finish(attempt, await this.end(attempt)); }
       catch (cause) { return this.uncertain(attempt, cause); }
     }).finally(() => {
       if (attempt.terminal && this.jobs.get(attempt.binding.documentId) === job) { this.jobs.delete(attempt.binding.documentId); this.settled(attempt.binding.documentId); }
     });
     return job.cancelTask;
+  }
+
+  private async end(attempt: Attempt): Promise<SaveResult> {
+    const token = attempt.token;
+    if (token) {
+      try { return await this.request(() => this.options.client.abortSave(token)); }
+      catch { /* The operation identity can still resolve an expired token or lost acknowledgement. */ }
+    }
+    return this.request(() => this.options.client.querySave(attempt.binding, attempt.operationId, true));
   }
 
   private prepareFailed(documentId: string, operationId: string): SaveOutcome {

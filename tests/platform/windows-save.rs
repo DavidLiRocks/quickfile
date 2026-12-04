@@ -104,6 +104,31 @@ impl Fixture {
             .unwrap()
             .before_commit = Some(Box::new(check));
     }
+
+    fn lock_first_verification(&self, token: &str) -> Arc<Mutex<Option<File>>> {
+        let lock = Arc::new(Mutex::new(None));
+        let held = lock.clone();
+        let path = self.path.clone();
+        self.broker
+            .save_job(token)
+            .unwrap()
+            .lock()
+            .unwrap()
+            .before_verification = Some(Box::new(move || {
+            *held.lock().unwrap() = Some(lock_bytes(&path))
+        }));
+        lock
+    }
+
+    fn query(&self, request: &SaveBeginRequest) -> SaveResult {
+        self.broker
+            .get_document_save_result(
+                &request.document_id,
+                &request.registration_id,
+                &request.save_operation_id,
+            )
+            .unwrap()
+    }
 }
 
 impl Drop for Fixture {
@@ -156,16 +181,12 @@ fn broker_saves_a_unicode_ntfs_path_and_replays_the_exact_committed_revision() {
     );
 }
 
-#[test]
-fn byte_range_lock_reports_occupied_reads_and_save_then_allows_retry() {
-    let fixture = Fixture::new(b"original");
-    let draft = b"draft";
-    let token = fixture.upload(&fixture.request(draft), draft);
+fn lock_bytes(path: &Path) -> File {
     // Deny reads of bytes while allowing other processes to open the file.
     let owner = fs::OpenOptions::new()
         .read(true)
         .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
-        .open(&fixture.path)
+        .open(path)
         .unwrap();
     let mut range = OVERLAPPED::default();
     assert_ne!(
@@ -183,6 +204,15 @@ fn byte_range_lock_reports_occupied_reads_and_save_then_allows_retry() {
         "{}",
         std::io::Error::last_os_error(),
     );
+    owner
+}
+
+#[test]
+fn byte_range_lock_reports_occupied_reads_and_save_then_allows_retry() {
+    let fixture = Fixture::new(b"original");
+    let draft = b"draft";
+    let token = fixture.upload(&fixture.request(draft), draft);
+    let owner = lock_bytes(&fixture.path);
     assert_eq!(
         fs::read(&fixture.path).unwrap_err().raw_os_error(),
         Some(ERROR_LOCK_VIOLATION as i32)
@@ -529,6 +559,7 @@ fn without_a_transaction_receipt_only_the_exact_published_file_can_confirm_save(
         let token = fixture.upload(&request, b"draft");
         fixture.set_fault(&token, "publish-unknown");
         if replace_after_commit {
+            let locked = fixture.lock_first_verification(&token);
             let incoming = fixture.root.join("same-bytes.md");
             let target = fixture.path.clone();
             // An external replacement can have the same bytes as the draft
@@ -546,16 +577,24 @@ fn without_a_transaction_receipt_only_the_exact_published_file_can_confirm_save(
                 fixture.broker.commit_document_save(&token).unwrap(),
                 SaveResult::Unknown { .. }
             ));
+            drop(locked.lock().unwrap().take());
+            let result = fixture.query(&request);
+            assert!(
+                matches!(&result, SaveResult::Conflict { disk, .. }
+                if disk.identity == external && disk.sha256 == request.sha256),
+                "{result:?}"
+            );
+            assert!(fixture
+                .broker
+                .inner
+                .lock()
+                .unwrap()
+                .text
+                .bases
+                .contains_key(&request.base_version));
             assert!(matches!(
-                fixture
-                    .broker
-                    .get_document_save_result(
-                        &request.document_id,
-                        &request.registration_id,
-                        &request.save_operation_id,
-                    )
-                    .unwrap(),
-                SaveResult::Unknown { .. }
+                fixture.broker.abort_document_save(&token).unwrap(),
+                SaveResult::Conflict { .. }
             ));
             assert_eq!(
                 native_fs::identity(&File::open(&fixture.path).unwrap()).unwrap(),
@@ -577,6 +616,268 @@ fn without_a_transaction_receipt_only_the_exact_published_file_can_confirm_save(
         assert_eq!(fs::read(&fixture.path).unwrap(), b"draft");
         assert_eq!(fixture.root_entries(), [fixture.path.file_name().unwrap()]);
     }
+}
+
+#[test]
+fn a_rolled_back_save_reconciles_after_the_first_verification_read_fails() {
+    for action in [SaveAction::Observe, SaveAction::Commit, SaveAction::End] {
+        let fixture = Fixture::new(b"old body");
+        let request = fixture.request(b"draft");
+        let token = fixture.upload(&request, b"draft");
+        fixture.set_fault(&token, "publish-rollback-unavailable");
+        let locked = fixture.lock_first_verification(&token);
+        assert!(matches!(
+            fixture.broker.commit_document_save(&token).unwrap(),
+            SaveResult::Unknown { .. }
+        ));
+        assert!(fixture
+            .broker
+            .document_save_pending(&fixture.document.id)
+            .unwrap());
+        assert_eq!(
+            fs::read(&fixture.path).unwrap_err().raw_os_error(),
+            Some(ERROR_LOCK_VIOLATION as i32)
+        );
+        let receipt = match action {
+            SaveAction::Observe => fixture.query(&request),
+            SaveAction::Commit => fixture.broker.commit_document_save(&token).unwrap(),
+            SaveAction::End => fixture.broker.abort_document_save(&token).unwrap(),
+        };
+        fixture.assert_failed(receipt, "SAVE_REPLACE_FAILED");
+        assert!(!fixture
+            .broker
+            .document_save_pending(&fixture.document.id)
+            .unwrap());
+        drop(locked.lock().unwrap().take());
+        assert_eq!(fs::read(&fixture.path).unwrap(), b"old body");
+        assert_eq!(fixture.read().disk.identity, fixture.read.disk.identity);
+        let retry = fixture.upload(&fixture.request(b"second draft"), b"second draft");
+        assert!(matches!(
+            fixture.broker.commit_document_save(&retry).unwrap(),
+            SaveResult::Committed { .. }
+        ));
+        assert_eq!(fs::read(&fixture.path).unwrap(), b"second draft");
+    }
+}
+
+#[test]
+fn committed_retry_replays_one_receipt_then_saves_new_input_on_that_baseline() {
+    let fixture = Fixture::new(b"old body");
+    let request = fixture.request(b"draft");
+    let token = fixture.upload(&request, b"draft");
+    fixture.set_fault(&token, "publish-commit-unavailable");
+    let locked = fixture.lock_first_verification(&token);
+    assert!(matches!(
+        fixture.broker.commit_document_save(&token).unwrap(),
+        SaveResult::Unknown { .. }
+    ));
+    drop(locked.lock().unwrap().take());
+    // The same commit request reconciles the original transaction.
+    let reply = fixture.broker.commit_document_save(&token).unwrap();
+    let SaveResult::Committed {
+        base_version,
+        disk_revision: Some(revision),
+        ..
+    } = &reply
+    else {
+        panic!("{reply:?}")
+    };
+    let registered = fixture.broker.inner.lock().unwrap().documents[&fixture.document.id].identity;
+    assert_eq!(fixture.read().disk.identity, registered);
+    assert_eq!(&fixture.read().disk_revision, revision);
+    fixture
+        .broker
+        .save_job(&token)
+        .unwrap()
+        .lock()
+        .unwrap()
+        .touched = Instant::now() - RESULT_TTL;
+    assert_eq!(
+        serde_json::to_value(fixture.query(&request)).unwrap(),
+        serde_json::to_value(&reply).unwrap()
+    );
+    assert_eq!(
+        serde_json::to_value(fixture.broker.abort_document_save(&token).unwrap()).unwrap(),
+        serde_json::to_value(&reply).unwrap()
+    );
+    assert_eq!(fs::read(&fixture.path).unwrap(), b"draft");
+    let mut retry = fixture.request(b"new input");
+    retry.base_version.clone_from(base_version);
+    let next = fixture.upload(&retry, b"new input");
+    assert!(matches!(
+        fixture.broker.commit_document_save(&next).unwrap(),
+        SaveResult::Committed { .. }
+    ));
+    assert_eq!(fs::read(&fixture.path).unwrap(), b"new input");
+}
+
+#[test]
+fn ending_an_unconfirmed_save_releases_the_document_without_a_false_ack() {
+    let fixture = Fixture::new(b"old body");
+    let request = fixture.request(b"draft");
+    let token = fixture.upload(&request, b"draft");
+    fixture.set_fault(&token, "publish-unknown");
+    let locked = fixture.lock_first_verification(&token);
+    assert!(matches!(
+        fixture.broker.commit_document_save(&token).unwrap(),
+        SaveResult::Unknown { .. }
+    ));
+    assert!(matches!(
+        fixture
+            .broker
+            .end_document_save(
+                &request.document_id,
+                &request.registration_id,
+                &request.save_operation_id
+            )
+            .unwrap(),
+        SaveResult::Unconfirmed { .. }
+    ));
+    assert!(!fixture
+        .broker
+        .document_save_pending(&fixture.document.id)
+        .unwrap());
+    drop(locked.lock().unwrap().take());
+    assert!(matches!(
+        fixture.query(&request),
+        SaveResult::Unconfirmed { .. }
+    ));
+    let retry = fixture.upload(&fixture.request(b"second draft"), b"second draft");
+    assert!(matches!(
+        fixture.broker.commit_document_save(&retry).unwrap(),
+        SaveResult::Conflict { .. }
+    ));
+    assert_eq!(fs::read(&fixture.path).unwrap(), b"draft");
+}
+
+#[test]
+fn recovered_commit_preserves_a_new_registration_and_its_read_leases() {
+    let fixture = Fixture::new(b"old body");
+    let request = fixture.request(b"draft");
+    fixture
+        .broker
+        .retain_text_baseline(
+            &request.document_id,
+            &request.registration_id,
+            &request.base_version,
+        )
+        .unwrap();
+    let token = fixture.upload(&request, b"draft");
+    fixture.set_fault(&token, "publish-commit-unavailable");
+    let locked = fixture.lock_first_verification(&token);
+    assert!(matches!(
+        fixture.broker.commit_document_save(&token).unwrap(),
+        SaveResult::Unknown { .. }
+    ));
+    drop(locked.lock().unwrap().take());
+
+    let external = fixture.root.join("external");
+    fs::write(&external, b"external").unwrap();
+    fs::rename(external, &fixture.path).unwrap();
+    let newer = fixture.broker.register_document(&fixture.path).unwrap();
+    let read = fixture
+        .broker
+        .begin_text_read(&newer.id, &newer.registration_id, 2)
+        .unwrap();
+    let reply = fixture.query(&request);
+    let SaveResult::Committed { base_version, .. } = reply else {
+        panic!("{reply:?}")
+    };
+    {
+        let inner = fixture.broker.inner.lock().unwrap();
+        let registered = &inner.documents[&newer.id];
+        assert_eq!(registered.registration_id, newer.registration_id);
+        assert_eq!(registered.identity, read.disk.identity);
+        assert_eq!(
+            inner.text.bases[&base_version].owner,
+            request.registration_id
+        );
+        assert_eq!(
+            inner.text.bases[&read.base_version].owner,
+            newer.registration_id
+        );
+    }
+    assert_eq!(
+        fixture
+            .broker
+            .read(&read.read_token, 0, read.size_bytes)
+            .unwrap(),
+        b"external"
+    );
+    fixture
+        .broker
+        .transfer_text_baseline(
+            &newer.id,
+            &request.registration_id,
+            &newer.registration_id,
+            &base_version,
+        )
+        .unwrap();
+    assert_eq!(fs::read(&fixture.path).unwrap(), b"external");
+}
+
+#[test]
+fn a_slow_commit_leaves_other_text_and_pdf_operations_available() {
+    use std::sync::mpsc::channel;
+    let fixture = Fixture::new(b"original");
+    let token = fixture.upload(&fixture.request(b"draft"), b"draft");
+    let text_path = fixture.root.join("other.md");
+    let pdf_path = fixture.root.join("other.pdf");
+    let pdf_bytes = b"%PDF-1.7\nIsolated PDF fixture\n%%EOF";
+    fs::write(&text_path, b"other text").unwrap();
+    fs::write(&pdf_path, pdf_bytes).unwrap();
+    let text = fixture.broker.register_document(&text_path).unwrap();
+    let pdf = fixture.broker.register_document(&pdf_path).unwrap();
+    let (paused_tx, paused_rx) = channel();
+    let (release_tx, release_rx) = channel();
+    fixture.before_commit(&token, move || {
+        paused_tx.send(()).unwrap();
+        release_rx.recv_timeout(Duration::from_secs(6)).unwrap();
+    });
+    let (finished_tx, finished_rx) = channel();
+    std::thread::scope(|scope| {
+        let save = scope.spawn(|| fixture.broker.commit_document_save(&token).unwrap());
+        paused_rx.recv_timeout(Duration::from_secs(3)).unwrap();
+        let broker = &fixture.broker;
+        scope.spawn(move || {
+            let other = broker
+                .begin_text_read(&text.id, &text.registration_id, 1)
+                .unwrap();
+            let data = broker.read(&other.read_token, 0, other.size_bytes).unwrap();
+            broker.end(&other.read_token);
+            let paper = broker.begin(&pdf.id, 1).unwrap();
+            let bytes = broker.read(&paper.read_token, 0, paper.size_bytes).unwrap();
+            broker.end(&paper.read_token);
+            finished_tx.send((data, bytes)).unwrap();
+        });
+        let read = finished_rx.recv_timeout(Duration::from_secs(3));
+        release_tx.send(()).unwrap();
+        assert!(matches!(save.join().unwrap(), SaveResult::Committed { .. }));
+        assert_eq!(read.unwrap(), (b"other text".to_vec(), pdf_bytes.to_vec()));
+    });
+}
+
+#[test]
+fn a_delayed_begin_can_only_replay_its_ended_operation() {
+    let fixture = Fixture::new(b"original");
+    let request = fixture.request(b"draft");
+    assert!(matches!(
+        fixture
+            .broker
+            .end_document_save(
+                &request.document_id,
+                &request.registration_id,
+                &request.save_operation_id
+            )
+            .unwrap(),
+        SaveResult::Unconfirmed { .. }
+    ));
+    assert!(matches!(
+        fixture.broker.begin_document_save(request).unwrap(),
+        SaveResult::Unconfirmed { .. }
+    ));
+    assert_eq!(fs::read(&fixture.path).unwrap(), b"original");
+    assert_eq!(fixture.root_entries(), [fixture.path.file_name().unwrap()]);
 }
 
 #[test]

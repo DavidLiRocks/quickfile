@@ -130,6 +130,8 @@ impl Broker {
         self.register_document(path).map(|document| document.id)
     }
     pub fn begin(&self, id: &str, generation: u64) -> Result<ReadLeaseDto, String> {
+        let gate = self.document_gate(id)?;
+        let _guard = gate.lock().map_err(|_| "INTERNAL")?;
         let owner = self
             .inner
             .lock()

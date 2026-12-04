@@ -193,12 +193,12 @@ impl Broker {
         expected: Option<FileIdentity>,
         preview_port: Option<&super::bulk_open::BrokerRegistrationPort>,
     ) -> Result<RegisteredDto, String> {
+        let gate = self.document_gate(&self.identity(&document.path))?;
+        let _guard = gate.lock().map_err(|_| "INTERNAL")?;
         let file = open_registered(&document)?;
         let metadata = file.metadata().map_err(|_| "FILE_FORBIDDEN")?;
         document.identity = native_fs::identity(&file).map_err(|_| "FILE_FORBIDDEN")?;
         if expected.is_some_and(|value| value != document.identity) { return Err("FILE_REPLACED".into()); }
-        let gate = self.document_gate(&self.identity(&document.path))?;
-        let _guard = gate.lock().map_err(|_| "INTERNAL")?;
         // No filesystem IO under this admission lock. A passive registration
         // yields to any real open batch, including staged-but-not-yet-ACKed
         // inputs, so it cannot invalidate an Expected::Absent bulk CAS.
@@ -379,6 +379,8 @@ impl Broker {
 
     #[cfg(test)]
     pub fn release(&self, id: &str) {
+        let Ok(gate) = self.document_gate(id) else { return };
+        let Ok(_guard) = gate.lock() else { return };
         if let Ok(mut inner) = self.inner.lock() {
             inner.documents.remove(id);
             inner.missing.remove(id);
@@ -390,6 +392,8 @@ impl Broker {
     }
 
     pub fn release_owned(&self, id: &str, registration_id: Option<&str>) {
+        let Ok(gate) = self.document_gate(id) else { return };
+        let Ok(_guard) = gate.lock() else { return };
         let watched = self
             .get_active_watch_state()
             .ok()

@@ -26,7 +26,9 @@ export class DocumentDialogs {
     if (request.saveState) return this.unresolved();
     const names = request.dirty.map(item => request.names?.(item.documentId) ?? item.documentId);
     const plural = names.length > 1;
-    return this.present(() => uiText('dialog.dirtyTitle'), () => uiText('dialog.dirtyMessage', { names: appI18n.list(names) }), [
+    const unresolved = request.dirty.some(item => item.unresolvedSave);
+    return this.present(() => uiText(unresolved ? 'dialog.uncertainTitle' : 'dialog.dirtyTitle'),
+      () => uiText(unresolved ? 'dialog.uncertainLeaveMessage' : 'dialog.dirtyMessage', { names: appI18n.list(names) }), [
       { label: () => uiText(plural ? 'dialog.saveAll' : 'dialog.saveContinue'), value: 'save' },
       { label: () => uiText(plural ? 'dialog.discardAll' : 'dialog.discard'), value: 'discard', dangerous: true }, { label: () => uiText('common.cancel'), value: 'cancel' },
     ]);

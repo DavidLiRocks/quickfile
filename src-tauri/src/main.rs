@@ -211,12 +211,16 @@ async fn reselect_document(
 }
 
 #[tauri::command]
-fn release_document(
-    broker: tauri::State<Broker>,
+async fn release_document(
+    app: tauri::AppHandle,
     document_id: String,
     registration_id: Option<String>,
-) {
-    broker.release_owned(&document_id, registration_id.as_deref());
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Broker>().release_owned(&document_id, registration_id.as_deref());
+    })
+    .await
+    .map_err(|_| "INTERNAL".into())
 }
 
 #[tauri::command]

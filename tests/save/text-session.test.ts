@@ -149,52 +149,51 @@ describe('native text session ownership', () => {
     ]);
   });
 
-  it('confirms an evicted save result with exact disk bytes and adopts the reading registration baseline', async () => {
+  it('checks the native receipt before a retry, then transfers and saves newer input', async () => {
     const h = setup(); await h.ensure();
     h.session.buffers.apply('a', { changes: { from: 0, insert: 'saved ' } });
     h.client.commitSave.mockRejectedValueOnce(new Error('lost committed reply'));
     const pending = await h.session.save('a'); expect(pending.status).toBe('uncertain');
-    const request = h.client.beginSave.mock.calls[0][0], savedBytes = h.client.writeSaveChunk.mock.calls[0][2].slice();
+    const request = h.client.beginSave.mock.calls[0][0];
     h.session.buffers.apply('a', { changes: { from: 0, insert: 'newer ' } });
     h.entries.set('a', { ...h.entries.get('a')!, registrationId: 'current-reader' });
-    h.client.readTextSnapshot.mockImplementationOnce(async (binding, generation) => ({ bytes: savedBytes,
-      lease: { documentId: binding.documentId, generation, readToken: 'verification', sizeBytes: savedBytes.length,
-        writable: true, baseVersion: 'verified-base', diskRevision: 'verified-disk',
-        disk: { size: savedBytes.length, modifiedNs: '2', sha256: request.sha256 } } }));
-    expect(await h.session.confirmSaveByDisk('a', 4)).toMatchObject({ status: 'committed', baseVersion: 'verified-base' });
-    expect(h.session.displayedDiskRevision('a')).toBe('verified-disk');
-    expect(h.session.buffers.get('a')).toMatchObject({ dirty: true, baseVersion: 'verified-base' });
-    expect(h.session.buffers.hasPendingSave('a')).toBe(false);
-    expect(h.client.transferBaseline).not.toHaveBeenCalled();
-    await h.session.flushOwnership();
-    expect(h.client.releaseBaseline).toHaveBeenCalledWith({ documentId: 'a', registrationId: 'owner-a' }, 'base-1');
-    expect(h.client.releaseBaseline).not.toHaveBeenCalledWith(expect.anything(), 'verified-base');
+    h.client.querySave.mockResolvedValueOnce({ status: 'committed', documentId: 'a', saveOperationId: request.saveOperationId,
+      bufferRevision: request.bufferRevision, baseVersion: 'verified-base', diskRevision: 'verified-disk', sha256: request.sha256, durabilityWarning: null });
     expect(await h.session.save('a')).toMatchObject({ status: 'committed' });
+    expect(h.client.querySave).toHaveBeenLastCalledWith({ documentId: 'a', registrationId: 'owner-a' }, request.saveOperationId);
+    expect(h.client.transferBaseline).toHaveBeenCalledExactlyOnceWith({ documentId: 'a', registrationId: 'current-reader' }, 'owner-a', 'verified-base');
     expect(h.client.beginSave.mock.calls[1][0]).toMatchObject({ registrationId: 'current-reader', baseVersion: 'verified-base' });
+    expect(h.client.readTextSnapshot).toHaveBeenCalledTimes(1);
+    expect(h.session.buffers.get('a')).toMatchObject({ dirty: false, baseVersion: 'committed-base' });
+    expect(h.session.buffers.hasPendingSave('a')).toBe(false);
   });
 
-  it('retains an uncertain reservation when the authorized disk snapshot does not match', async () => {
+  it('clears a rolled-back reservation and retries with the original draft and baseline', async () => {
     const h = setup(); await h.ensure(); h.session.buffers.apply('a', { changes: { from: 0, insert: 'draft ' } });
     h.client.commitSave.mockRejectedValueOnce(new Error('lost reply')); await h.session.save('a');
-    expect(await h.session.confirmSaveByDisk('a')).toMatchObject({ status: 'uncertain' });
-    await h.session.flushOwnership();
+    const request = h.client.beginSave.mock.calls[0][0];
+    const operationId = request.saveOperationId;
+    h.client.querySave.mockResolvedValueOnce({ status: 'failed', documentId: 'a', saveOperationId: operationId,
+      error: { code: 'SAVE_REPLACE_FAILED', messageKey: 'error.save_replace_failed', retryable: true, scope: 'document', operationId } });
+    expect(await h.session.reconcile('a')).toMatchObject({ status: 'failed' });
     expect(h.session.buffers.get('a')).toMatchObject({ dirty: true, baseVersion: 'base-1' });
-    expect(h.session.buffers.hasPendingSave('a')).toBe(true);
-    expect(h.client.releaseBaseline.mock.calls).toEqual([[{ documentId: 'a', registrationId: 'owner-a' }, 'base-2']]);
+    expect(h.session.buffers.hasPendingSave('a')).toBe(false);
+    expect(await h.session.save('a')).toMatchObject({ status: 'committed' });
+    expect(h.client.beginSave.mock.calls[1][0]).toMatchObject({ baseVersion: 'base-1', sha256: request.sha256 });
   });
 
-  it('preserves the draft and its reservation if the explicit verification read fails', async () => {
+  it('preserves the draft and its reservation if native queries are temporarily unavailable', async () => {
     const h = setup(); await h.ensure(); h.session.buffers.apply('a', { changes: { from: 0, insert: 'draft ' } });
     h.client.commitSave.mockRejectedValueOnce(new Error('lost reply')); await h.session.save('a');
-    h.client.readTextSnapshot.mockRejectedValueOnce(new Error('cannot read current disk'));
-    await expect(h.session.confirmSaveByDisk('a')).rejects.toThrow('cannot read current disk');
+    h.client.querySave.mockRejectedValueOnce(new Error('cannot check the native receipt'));
+    await expect(h.session.reconcile('a')).resolves.toMatchObject({ status: 'uncertain' });
     expect(h.session.buffers.hasPendingSave('a')).toBe(true); expect(h.session.buffers.get('a').dirty).toBe(true);
     expect(h.client.releaseBaseline).not.toHaveBeenCalled();
   });
 
-  it('does not perform a verification read when no uncertain save exists', async () => {
+  it('does not query a receipt when no uncertain save exists', async () => {
     const h = setup(); await h.ensure();
-    expect(await h.session.confirmSaveByDisk('a')).toBeNull();
-    expect(h.client.readTextSnapshot).toHaveBeenCalledTimes(1);
+    expect(await h.session.reconcile('a')).toBeNull();
+    expect(h.client.querySave).not.toHaveBeenCalled();
   });
 });

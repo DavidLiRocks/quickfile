@@ -145,7 +145,7 @@ export class AppController {
         diagnostic: error => editing.diagnose(error, this.store.getSnapshot().activeDocumentId, error.scope === 'resource' ? 'resource' : 'system'),
         closeLayer: () => editing.workspace.closeTopLayer() });
       this.leave = new LeaveCoordinator({ buffers: editing.session.buffers,
-        saves: { reconcile: id => editing.session.reconcile(id), save: id => editing.save(id) },
+        saves: { reconcile: id => editing.session.reconcile(id), save: id => editing.save(id), end: id => editing.session.cancelSave(id) },
         decide: request => {
           const grant = this.reloadDiscard;
           if (request.intent.kind === 'reload' && grant && request.dirty.length === 1 && request.dirty[0].documentId === grant.documentId && editing.session.buffers.matches(grant)) return Promise.resolve('discard');

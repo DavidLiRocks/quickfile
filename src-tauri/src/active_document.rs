@@ -78,6 +78,10 @@ impl ActiveDocumentState {
         self.receipts.cleanup();
     }
     pub(super) fn remove_document(&mut self, id: &str) {
+        drop(self.detach_document(id));
+    }
+    pub(super) fn detach_document(&mut self, id: &str) -> Vec<Arc<ImmutableSnapshot>> {
+        let mut snapshots = Vec::new();
         if self
             .preparing
             .as_ref()
@@ -92,11 +96,15 @@ impl ActiveDocumentState {
             .as_ref()
             .is_some_and(|p| p.request.handle.document_id.0 == id)
         {
-            self.candidate.take();
+            if let Some(candidate) = self.candidate.take() {
+                snapshots.push(candidate.snapshot);
+            }
         }
-        self.reads.retain(|_, read| read.document_id != id);
+        snapshots.extend(self.reads.extract_if(|_, read| read.document_id == id)
+            .map(|(_, read)| read.snapshot));
         self.revisions.remove(id);
         // Terminal receipts deliberately survive document removal/re-registration.
+        snapshots
     }
     pub(super) fn revision(&mut self, document: &str, version: SnapshotVersion) -> Id {
         if let Some(prior) = self
@@ -263,6 +271,8 @@ impl Broker {
     }
     pub fn probe_active_document(&self, request: ProbeRequest) -> Result<ProbeResult, String> {
         validate(&request, Contract::ProbeRequest(request.clone()))?;
+        let gate = self.document_gate(&request.handle.document_id.0)?;
+        let _guard = gate.lock().map_err(|_| "INTERNAL")?;
         self.current_watch(&request.handle)?;
         let doc = self.authorize(
             &request.handle.document_id.0,

@@ -274,7 +274,7 @@ impl SaveTransaction {
         Ok(())
     }
 
-    fn disposition(&self) -> Option<bool> {
+    fn disposition(&self) -> TransactionOutcome {
         let mut outcome = 0;
         let ok = unsafe {
             (self.api.information)(
@@ -289,21 +289,25 @@ impl SaveTransaction {
         };
         if ok != 0 {
             match outcome as TRANSACTION_OUTCOME {
-                value if value == TransactionOutcomeCommitted => return Some(true),
-                value if value == TransactionOutcomeAborted => return Some(false),
+                value if value == TransactionOutcomeCommitted => {
+                    return TransactionOutcome::Committed
+                }
+                value if value == TransactionOutcomeAborted => {
+                    return TransactionOutcome::RolledBack
+                }
                 _ => {}
             }
         }
         if unsafe { (self.api.rollback)(self.handle.as_raw_handle()) } != 0 {
-            return Some(false);
+            return TransactionOutcome::RolledBack;
         }
         match io::Error::last_os_error()
             .raw_os_error()
             .map(|code| code as u32)
         {
-            Some(ERROR_TRANSACTION_ALREADY_COMMITTED) => Some(true),
-            Some(ERROR_TRANSACTION_ALREADY_ABORTED) => Some(false),
-            _ => None,
+            Some(ERROR_TRANSACTION_ALREADY_COMMITTED) => TransactionOutcome::Committed,
+            Some(ERROR_TRANSACTION_ALREADY_ABORTED) => TransactionOutcome::RolledBack,
+            _ => TransactionOutcome::Unknown,
         }
     }
 }
@@ -618,14 +622,27 @@ fn replace_in_parent(file: &File, target: &Path) -> io::Result<()> {
     Ok(())
 }
 
+pub(super) enum TransactionOutcome {
+    Committed,
+    RolledBack,
+    Unknown,
+}
+
+pub(super) struct UnconfirmedPublication {
+    pub(super) file: native_fs::FileStamp,
+    pub(super) error: &'static str,
+    transaction: SaveTransaction,
+}
+
+impl UnconfirmedPublication {
+    pub(super) fn disposition(&self) -> TransactionOutcome {
+        self.transaction.disposition()
+    }
+}
+
 pub(super) enum Publication {
-    Committed {
-        file: native_fs::FileStamp,
-        verified_after_error: bool,
-    },
-    Unknown {
-        file: native_fs::FileStamp,
-    },
+    Committed(native_fs::FileStamp),
+    Unconfirmed(UnconfirmedPublication),
 }
 
 pub(super) fn publish(
@@ -634,7 +651,6 @@ pub(super) fn publish(
     source: File,
     before_commit: impl FnOnce() -> io::Result<()>,
     acknowledge: impl FnOnce() -> io::Result<()>,
-    suppress_outcome: bool,
 ) -> Result<Publication, String> {
     doc.verify_parent()?;
     check_attributes(&source)?;
@@ -662,25 +678,12 @@ pub(super) fn publish(
         .and_then(|()| transaction.commit())
         .and_then(|()| acknowledge())
     {
-        Ok(()) => {
-            return Ok(Publication::Committed {
-                file,
-                verified_after_error: false,
-            })
-        }
+        Ok(()) => return Ok(Publication::Committed(file)),
         Err(error) => error,
     };
-    let disposition = if suppress_outcome {
-        None
-    } else {
-        transaction.disposition()
-    };
-    match disposition {
-        Some(true) => Ok(Publication::Committed {
-            file,
-            verified_after_error: true,
-        }),
-        Some(false) => Err(transaction_error(&failure, "SAVE_REPLACE_FAILED").into()),
-        None => Ok(Publication::Unknown { file }),
-    }
+    Ok(Publication::Unconfirmed(UnconfirmedPublication {
+        file,
+        error: transaction_error(&failure, "SAVE_REPLACE_FAILED"),
+        transaction,
+    }))
 }
