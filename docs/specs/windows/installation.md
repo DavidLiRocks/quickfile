@@ -3,8 +3,8 @@
 目前交付 Windows 11 x64 验收候选。候选沿用仓库的应用版本。下载或收到
 `QuickFile_<版本>_x64-setup.exe` 后，用随包的 `.sha256` 文件核对安装包，
 并在 `build-receipt.json` 查看源码提交、目标架构、安装包和应用程序的签名状态。
-最新版候选的构建与本机结果见[阶段 3 预览复验](stage-3-preview-validation.md)，安装与
-系统入口的详细实测见[阶段 3 评审复验](stage-3-review-validation.md)。
+最新版候选的构建与本机结果见[阶段 3 最终候选复验](stage-3-final-review-validation.md)，
+Explorer 与默认浏览器入口实测见[阶段 3 评审复验](stage-3-review-validation.md)。
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\QuickFile_0.3.1_x64-setup.exe
@@ -24,7 +24,8 @@ QuickFile 已运行时，文件会转交当前窗口。也可以从 PowerShell �
 
 升级或卸载时若 QuickFile 仍在运行，安装程序会提示正常退出后重试。静默安装和在
 「已安装的应用」中登记的静默卸载命令 `QuietUninstallString` 都会在这种情况下返回
-退出码 `1618`。安装器覆盖升级时直接替换程序文件。普通卸载保留文档和
+退出码 `1618`。首次安装可以选择目录，覆盖升级沿用已登记的安装目录。卸载程序先核对
+自身路径和安装登记，再清理该目录的程序及对应登记。普通卸载保留文档和
 `%LOCALAPPDATA%\dev.quickfile.reader` 下的设置、会话等应用数据。保留应用数据时，
 让卸载界面的「删除应用数据」复选框保持未选中。
 
