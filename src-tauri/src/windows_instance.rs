@@ -407,7 +407,11 @@ pub fn start(
             }
             if let Some(mut pipe) = connect(&name)? {
                 verify_server(&pipe, &user)?;
-                match forward(&mut pipe, &launch, &user).await? {
+                let reply = forward(&mut pipe, &launch, &user).await?;
+                // A later sender keeps its event handles while it waits, but
+                // its old pipe would keep the successor from creating the first instance.
+                drop(pipe);
+                match reply {
                     ForwardReply::Delivered => {
                         for event in &handoffs {
                             event.signal();
@@ -591,10 +595,16 @@ async fn listen(mut pipe: NamedPipeServer, name: String, state: Arc<Forwarding>)
                 Ok(None) => Reply::Code(DELIVERED),
                 Err(code) => Reply::Code(code),
             };
+            let ordered = matches!(reply, Reply::Ordered(_));
             let _ = timeout(HANDSHAKE_TIMEOUT, async {
                 reply.write(&mut current).await?;
-                // Let the client read the reply before releasing the pipe.
-                current.read_u8().await
+                // An ordered ACK transfers the event handles. Wait for the
+                // client to close its pipe too before releasing the old instance.
+                current.read_u8().await?;
+                if ordered {
+                    let _ = current.read_u8().await;
+                }
+                Ok::<_, io::Error>(())
             })
             .await;
         });
