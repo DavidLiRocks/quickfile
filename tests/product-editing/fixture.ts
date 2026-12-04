@@ -168,7 +168,7 @@ let latestOutline: readonly OutlineItem[] = [];
 const setOutline = app.shell.setOutline.bind(app.shell);
 app.shell.setOutline = items => { latestOutline = items; setOutline(items); };
 const clearReader = reader.clear.bind(reader);
-reader.clear = async generation => { counts.readerClearCalls++; await readerClearGate; return clearReader(generation); };
+reader.clear = async generation => { counts.readerClearCalls++; if (readerClearGate) await readerClearGate; return clearReader(generation); };
 const flushOwnership = app.editing!.session.flushOwnership.bind(app.editing!.session);
 app.editing!.session.flushOwnership = async () => { counts.ownershipFlushCalls++; await ownershipFlushGate; return flushOwnership(); };
 const flushController = app.flush.bind(app);
@@ -179,6 +179,11 @@ const testing = {
   outline: () => structuredClone(latestOutline),
   failReveal: (fail: boolean) => { failReveal = fail; },
   open: (ids: string[]) => app.acceptBatch(batch(ids)), picker: (ids: string[]) => { picker = batch(ids); },
+  publishFirstBatch: (id: string) => {
+    const store = (app as unknown as { store: DocumentStore }).store;
+    store.dispatch({ type: 'REGISTER_BATCH', batch: batch([id]), at: 1, activate: false });
+    store.dispatch({ type: 'ACTIVATE', documentId: id, at: 2 });
+  },
   command: (command: CommandIntent['command']) => commandHandler({ command, operationId: crypto.randomUUID() }),
   repeat: (id: string) => { const old = docs.get(id)!; docs.set(id, { ...old, registrationId: crypto.randomUUID() }); return app.acceptBatch(batch([id])); },
   update: (id: string, text: string) => disk.set(id, encode(text)),
