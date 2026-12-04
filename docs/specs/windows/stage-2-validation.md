@@ -25,11 +25,10 @@ Broker 在经过身份校验的同一目录中创建事务内的 ASCII UUID 暂�
 [TxF 目录和命名流规则](https://learn.microsoft.com/en-us/windows/win32/fileio/programming-considerations-for-transacted-fileio-) ·
 [事务句柄关闭语义](https://learn.microsoft.com/en-us/windows/win32/api/ktmw32/nf-ktmw32-createtransaction)
 
-提交回执异常时先查询事务结果，必要时尝试回滚。若仍无法确定，只有能从授权路径同时
-核实候选文件身份及 SHA-256 时才确认保存，否则继续保留草稿并提供现有的确认入口。
-回执核实过程不改写磁盘。受控测试覆盖了提交已完成但回执丢失，且外部写入者已写入新
-内容的情况。另一用例让事务结果不可查，并在提交后放入同字节、不同身份的文件，
-Broker 返回待核实状态并保留后来的文件。
+提交回执异常时先查询事务结果，必要时尝试回滚。若仍无法确定，Broker 保留事务句柄、
+发布前磁盘版本和候选文件身份。后续查询、重试和结束操作可以继续核对。没有事务结论时，
+只有在授权路径同时核实候选文件身份和 SHA-256 才确认保存。提交后出现的外部改写仍可
+由监视管线读取。事务结论缺失时，同字节、异身份的外部替换会进入冲突流程。
 [事务结果查询](https://learn.microsoft.com/en-us/windows/win32/api/ktmw32/nf-ktmw32-gettransactioninformation)
 
 在同一 NTFS 夹具中实测了普通替换候选。独占暂存句柄使 `ReplaceFileW` 返回共享冲突。
@@ -69,7 +68,7 @@ Broker 返回待核实状态并保留后来的文件。
 
 - `npm run check` 通过。Vitest 1,092 项通过，Node 140 项通过，7 项按平台条件跳过。
 - `npm run test:rust -- --target x86_64-pc-windows-msvc` 通过 174 项，其中 Windows 保存用例 15 项。
-- `npm run test:preview-regressions` 的 Chromium 和 WebKit 共 8 项通过，回执所列 253 个源文件的 SHA-256 均与工作区一致。
+- `npm run test:preview-regressions` 的 Chromium 和 WebKit 共 8 项通过，回执所列 253 个源文件的 SHA-256 均与当时的验证代码一致。
 - `npm run assets:verify` 核对 343 个离线文件及其 SHA-256。隔离应用标识的 Windows x64 生产构建通过，并用同一产物进行 WebView2 保存与重启验证。
 - 实际保存环境为上述 Windows x64 和本地 NTFS。事务不可用通过原生故障回执验证。进程强制中断、物理断电、其他文件系统与 Windows 版本、系统语言偏好切换、多 DPI 和 Apple Silicon 原生回归本轮未实测。
 - 阶段首轮的附加 `product-editing` 浏览器套件因英文界面与硬编码的中文选择器不匹配而超时，阶段起点的独立源码副本也复现了该问题。本轮界面证据来自生产 WebView2。
@@ -79,3 +78,32 @@ Broker 返回待核实状态并保留后来的文件。
 `txf-streams.log`、`rust-atomic-final.log`、`rust-final.log`、`npm-final.log`、
 `preview-regressions.json`、`production-build.log`、`assets-verify.log`、`quit-shortcut-final.log` 和
 `webview2-receipt.json`。阶段首轮的证据仍位于 `test-results/windows-stage2/`。
+
+## 保存回执复审
+
+复审起点为 `cec5fd6a13da779bb9a7710b89e0a3d864b52792`，本轮验证源码为
+`7a0bb8feb7a4330ca845046ef3c4ea3cdb91ac30`。仍使用上述 Windows x64、E 盘本地 NTFS
+和锁定的工具链。本轮产物使用单独的应用标识 `dev.quickfile.windowsstage2.receipts`。
+
+- 事务管理器确认已回滚后，Broker 返回失败回执并释放保存预约，编辑器保留原草稿和基线，可直接保存重试。已确认的提交按同一操作重放，只确认原缓冲区版本。对应基线仍保留时，普通回执缓存到期后仍可查询。
+- 用户结束待核实的操作时，Broker 先尝试确认事务结论。如果仍无法确认，就释放事务句柄和预约，返回 `unconfirmed`，前端保留草稿。带草稿重载、关闭或退出仍需明确放弃。等待回执期间出现的新编辑需要重新确认。
+- 「核对磁盘」调用原生回执流程。同字节、异身份的外部文件会进入已存在的冲突和重新加载流程。重新登记后才查明旧提交时，新登记、文件身份和读租约照常有效，旧缓冲区可按原基线转移协议继续保存。
+- 应用提交、复读和事务句柄关闭均移出 Broker 全局锁。提交和授权变更使用同一文档门锁，登记与基线在短临界区中更新。原生并发用例暂停提交，同时成功读取其他文本和 PDF。
+
+Windows Rust 全量 180 项通过，其中 21 项是 NTFS 原生保存测试。首次核对失败用真实字节
+区间锁和受控事务回执触发，分别核对实际回滚、实际提交、仍待核实和同字节外部替换。
+原生测试还核对重新登记期间的租约、跨文档读取，以及提交回执重放后的新版本保存。
+`npm run check` 通过，Vitest 1,095 项通过，Node 140 项通过、7 项按平台条件跳过。
+Chromium 与 WebKit 各通过 6 项应用测试，使用真实应用界面和受控 IPC 回执验证关闭、
+退出、重新加载、冲突和保存后继续编辑。测试夹具显式启用简体中文并使用当前按钮名称。
+
+未打包的生产程序为 14,896,640 字节，SHA-256 为
+`f454061fe76403b81bacb5b32389915c6867d053e46be7f6ab1b73d215681ea1`。
+生产 WebView2 158.0.4370.45 通过专项冒烟，验证了初次保存、真实字节锁下失败以及释放后
+重试保存、原生查询与结束回执的重放、取消关闭和显式放弃后关闭。关闭后从另一个进程
+读回最后一次保存的完整内容。离线资源校验通过，共 343 项。
+本轮复用上一轮的实机预览、会话和设置恢复证据，未重新执行整套预览或强制中断实验。
+
+运行记录位于 `test-results/windows-stage2-receipts/`，原生、前端与浏览器证据分别是
+`native-final.log`、`check.log`、`browser-final.log` 和 `browser-webkit.log`。生产构建
+与运行回执为 `production-final.log`、`webview2-receipt.json` 和 `assets-verify.log`。
