@@ -32,10 +32,10 @@ jobs:
         with:
           toolchain: 1.100.1
       - run: npm ci
-      - run: npm run build
-      - run: npm run test:rust
+      - run: node scripts/ci-run.mjs npm run build
+      - run: node scripts/ci-run.mjs npm run test:rust
       - run: npx playwright install chromium webkit
-      - run: npm run test:preview-regressions
+      - run: node scripts/ci-run.mjs npm run test:preview-regressions
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
