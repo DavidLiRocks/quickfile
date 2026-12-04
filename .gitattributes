@@ -2,6 +2,7 @@
 # Keep immutable regression inputs and upstream license supplements byte-for-byte.
 tests/fixtures/preview-regressions/** -text
 scripts/license-fallbacks/** -text
+scripts/license-fallbacks/cargo/webview2-rs/SDK-LICENSE.txt whitespace=-blank-at-eol
 *.png binary
 *.icns binary
 *.ico binary

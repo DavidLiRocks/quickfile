@@ -24,7 +24,7 @@ const appPermissions=acl['__app-acl__'].permissions;
 for(const command of productCommands)assert.deepEqual(appPermissions[`allow-${command.replaceAll('_','-')}`].commands.allow,[command]);
 const serialized=JSON.stringify({acl,compiledCapabilities});
 for(const forbidden of ['native_test_','native-test-','preflight_samples','preflight-samples','wdio-webdriver'])assert.ok(!serialized.includes(forbidden),forbidden);
-const associations=config.bundle.fileAssociations;
+const associations=(await json('src-tauri/tauri.macos.conf.json')).bundle.fileAssociations;
 const allExtensions=associations.flatMap(entry=>entry.ext);
 assert.equal(allExtensions.length,new Set(allExtensions).size);
 assert.deepEqual(allExtensions.slice().sort(),manifest.flatMap(entry=>entry.extensions).concat(['gitignore','env']).sort());
@@ -36,6 +36,7 @@ for(const entry of associations) {
 }
 assert.deepEqual(manifest.flatMap(entry=>entry.names).sort(),['README','LICENSE','.gitignore','.env'].sort());
 const files=['src/domain/file-types.json','src-tauri/src/main.rs','src-tauri/src/native02.rs','src-tauri/src/fullscreen.rs','src-tauri/src/open_events.rs','src-tauri/src/broker.rs','src-tauri/src/registry.rs','src-tauri/src/text_read.rs','src-tauri/src/save.rs','src-tauri/Cargo.toml','src-tauri/Cargo.lock','src-tauri/build.rs','src-tauri/capabilities/main.json','src-tauri/tauri.conf.json','tests/native-02/product_ownership.rs','tests/native-02/product-runtime.mjs','tests/native-02/product-web/probe.mjs'];
+files.push('src-tauri/tauri.macos.conf.json');
 const fingerprints={};for(const file of files)fingerprints[file]=createHash('sha256').update(await readFile(file)).digest('hex');
 const result={status:'passed',checkedAt:new Date().toISOString(),productCommands:productCommands.length,mainPermissions:expected.length,extensionTags:allExtensions.length,exactSpecialNames:manifest.flatMap(entry=>entry.names),specialNameAssociationLimit:'LaunchServices extension tags offer .gitignore/.env; no exact basename association key for README/LICENSE. Finder manual verification remains unverified.',checks:['default generated ACL has all product commands and no test/driver descriptors','only local main has explicit command plus listen/unlisten permissions','production config retains dist and disables global Tauri','manifest extensions and association roles match'],fingerprints};
 await writeFile('tests/native-02/product-evidence/product-contracts.json',JSON.stringify(result,null,2));

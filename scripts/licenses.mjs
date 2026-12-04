@@ -1,7 +1,6 @@
 import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { homedir } from 'node:os';
 import path from 'node:path';
 const lock = JSON.parse(await readFile('package-lock.json','utf8'));
 // Some published archives omit their repository-level license files. The
@@ -25,8 +24,16 @@ async function completeLicenses(pkg, ecosystem, licenses) {
     throw new Error(`LICENSE_PACKAGE_INTEGRITY_MISMATCH:${key}`);
   }
   if (ecosystem === 'cargo') {
-    const vcs = JSON.parse(await readFile(path.join(path.dirname(pkg.manifest_path), '.cargo_vcs_info.json'), 'utf8'));
+    const directory = path.dirname(pkg.manifest_path);
+    const vcs = JSON.parse(await readFile(path.join(directory, '.cargo_vcs_info.json'), 'utf8'));
     if (supplement.sourceCommit !== vcs.git.sha1) throw new Error(`LICENSE_SOURCE_COMMIT_MISMATCH:${key}`);
+    for (const binary of supplement.binaries ?? []) {
+      const file = path.resolve(directory, binary.path);
+      if (!file.startsWith(`${directory}${path.sep}`)) throw new Error('LICENSE_BINARY_PATH_ESCAPE');
+      if (createHash('sha256').update(await readFile(file)).digest('hex') !== binary.sha256) {
+        throw new Error(`LICENSE_BINARY_HASH_MISMATCH:${key}:${binary.path}`);
+      }
+    }
   }
   const files = await Promise.all(supplement.files.map(async file => {
     const full = path.resolve(fallbackRoot, file.path);
@@ -67,8 +74,13 @@ notices.push({package:'@wasm-fmt/gofmt embedded runtime',version:lock.packages['
 // The final executable includes Rust crates as well as the frontend. Resolve
 // production features for the supported target; the optional test driver is absent.
 if (!process.argv.includes('--frontend-only')) {
-const cargo = process.env.CARGO ?? path.join(homedir(), '.cargo', 'bin', 'cargo');
-const metadata = JSON.parse(execFileSync(cargo, ['metadata', '--manifest-path', 'src-tauri/Cargo.toml', '--locked', '--format-version', '1', '--filter-platform', 'aarch64-apple-darwin'], { encoding:'utf8', maxBuffer:16*1024*1024 }));
+const cargo = process.env.CARGO ?? 'cargo';
+const targetOption = process.argv.indexOf('--target');
+const target = targetOption === -1
+  ? process.env.TAURI_ENV_TARGET_TRIPLE || execFileSync(cargo, ['-vV'], { encoding: 'utf8' }).match(/^host: (\S+)/m)?.[1]
+  : process.argv[targetOption + 1];
+if (!target || target.startsWith('-')) throw new Error('RUST_LICENSE_TARGET_REQUIRED');
+const metadata = JSON.parse(execFileSync(cargo, ['metadata', '--manifest-path', 'src-tauri/Cargo.toml', '--locked', '--format-version', '1', '--filter-platform', target], { encoding:'utf8', maxBuffer:16*1024*1024 }));
 const resolved = new Set(metadata.resolve.nodes.map(node => node.id));
 for (const pkg of metadata.packages.filter(pkg => pkg.source && resolved.has(pkg.id))) {
   const directory = path.dirname(pkg.manifest_path), licenses=[];
@@ -77,7 +89,8 @@ for (const pkg of metadata.packages.filter(pkg => pkg.source && resolved.has(pkg
   for (const name of [...names].sort()) {
     try { licenses.push({name,text:await readFile(path.resolve(directory,name),'utf8')}); } catch { /* License directories are not text files. */ }
   }
-  notices.push({package:pkg.name,version:pkg.version,ecosystem:'cargo',license:pkg.license ?? 'SEE LICENSE',source:pkg.repository ?? pkg.source,licenses:await completeLicenses(pkg,'cargo',licenses)});
+  notices.push({package:pkg.name,version:pkg.version,ecosystem:'cargo',license:pkg.license ?? 'SEE LICENSE',source:pkg.repository ?? pkg.source,
+    notice:supplements.get(`cargo:${pkg.name}@${pkg.version}`)?.notice,licenses:await completeLicenses(pkg,'cargo',licenses)});
 }
 }
 await mkdir('public', { recursive:true });

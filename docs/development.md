@@ -16,6 +16,28 @@ npm run dev
 notices. `npm ci` does not automatically run Cargo or compile the native app.
 A complete release always re-collects JavaScript **and Rust** license notices.
 
+### Windows 11 x64 desktop development
+
+Use the pinned Node, npm and Rust versions with the x64 MSVC C++ tools, a
+Windows SDK, and Microsoft Edge WebView2. Make Cargo available on PATH. Run
+these commands from the workspace in PowerShell:
+
+```powershell
+npm ci
+npm run setup:frontend
+npm run check
+npm run tauri -- dev
+npm run tauri -- build --target x86_64-pc-windows-msvc --no-bundle
+npm run test:rust -- --target x86_64-pc-windows-msvc
+```
+
+The standalone executable is under `src-tauri/target/x86_64-pc-windows-msvc/release/`.
+It uses its bundle identifier under Local AppData. For an isolated desktop
+test, pass `--config` with a JSON override containing a unique `identifier`.
+The x64 build collects Rust notices for its Tauri build target. When invoking
+the license collector directly, use `node scripts/licenses.mjs --target <triple>`
+to select a non-host target.
+
 ## Maintained checks
 
 ```sh

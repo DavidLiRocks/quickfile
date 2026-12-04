@@ -1,0 +1,157 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBuildCommand": "npm run build && npm run build:quicklook"
+  },
+  "bundle": {
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "13.0",
+      "signingIdentity": "-",
+      "files": {
+        "PlugIns/QuickFileQuickLook.appex": "../dist-quicklook/QuickFileQuickLook.appex"
+      }
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "pdf"
+        ],
+        "name": "Pdf",
+        "role": "Viewer",
+        "rank": "Alternate",
+        "contentTypes": [
+          "com.adobe.pdf"
+        ]
+      },
+      {
+        "ext": [
+          "md",
+          "markdown"
+        ],
+        "name": "Markdown",
+        "role": "Editor",
+        "rank": "Alternate",
+        "contentTypes": [
+          "net.daringfireball.markdown"
+        ]
+      },
+      {
+        "ext": [
+          "html",
+          "htm"
+        ],
+        "name": "Html",
+        "role": "Editor",
+        "rank": "Alternate",
+        "contentTypes": [
+          "public.html"
+        ]
+      },
+      {
+        "ext": [
+          "txt",
+          "text",
+          "log",
+          "ini",
+          "conf",
+          "cfg",
+          "properties",
+          "csv",
+          "tsv",
+          "yaml",
+          "yml",
+          "toml",
+          "gitignore",
+          "env"
+        ],
+        "name": "Text",
+        "role": "Editor",
+        "rank": "Alternate",
+        "contentTypes": [
+          "public.plain-text"
+        ]
+      },
+      {
+        "ext": [
+          "json"
+        ],
+        "name": "Json",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "xml"
+        ],
+        "name": "Xml",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "js",
+          "mjs",
+          "cjs"
+        ],
+        "name": "Javascript",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "jsx"
+        ],
+        "name": "Jsx",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "ts",
+          "mts",
+          "cts"
+        ],
+        "name": "Typescript",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "tsx"
+        ],
+        "name": "Tsx",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "css"
+        ],
+        "name": "Css",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "py",
+          "pyi"
+        ],
+        "name": "Python",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "go"
+        ],
+        "name": "Go",
+        "role": "Editor",
+        "rank": "Alternate"
+      }
+    ]
+  }
+}
