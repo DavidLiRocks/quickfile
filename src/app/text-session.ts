@@ -20,7 +20,7 @@ export class TextSession {
   readonly saves: SaveCoordinator;
   private readonly baselines = new Map<string, OwnedBaseline>();
   private readonly lanes = new Map<string, Promise<unknown>>();
-  private readonly saveTasks = new Map<string, Promise<SaveOutcome>>();
+  private readonly saveTasks = new Map<string, Set<Promise<SaveOutcome>>>();
   private readonly prepared = new WeakMap<DiskBufferInput, OwnedBaseline>();
   private readonly cleanups = new Set<Promise<void>>();
   private readonly diskRevisions = new Map<string, string>();
@@ -101,6 +101,8 @@ export class TextSession {
     if (this.saves.isSaving(documentId) && !this.saves.hasUncertainResult(documentId)) {
       return this.saves.save(documentId, overwriteConflictToken);
     }
+    const tasks = this.saveTasks.get(documentId) ?? new Set<Promise<SaveOutcome>>();
+    this.saveTasks.set(documentId, tasks);
     const task = this.serial(documentId, async () => {
       if (this.saves.hasUncertainResult(documentId)) {
         const outcome = await this.saves.reconcile(documentId);
@@ -112,20 +114,32 @@ export class TextSession {
       await this.adoptNow(entry);
       return this.saves.save(documentId, overwriteConflictToken);
     }).finally(() => {
-      if (this.saveTasks.get(documentId) === task) this.saveTasks.delete(documentId);
+      tasks.delete(task);
+      if (!tasks.size) this.saveTasks.delete(documentId);
     });
-    this.saveTasks.set(documentId, task);
+    tasks.add(task);
     return task;
   }
   reconcile(documentId: string): Promise<SaveOutcome | null> {
-    // Capture the save already on the lane before it settles and drops its task.
-    const waiting = this.saveTasks.get(documentId);
-    if (!waiting && this.saves.isSaving(documentId)) return this.saves.reconcile(documentId);
+    // Snapshot pending saves so their receipts survive until this check runs.
+    const waiting: Promise<SaveOutcome | null>[] = [...(this.saveTasks.get(documentId) ?? [])];
+    if (this.saves.isSaving(documentId)) {
+      const active = this.saves.reconcile(documentId);
+      if (!waiting.length) return active;
+      waiting.unshift(active);
+    }
+    if (!waiting.length) return this.serial(documentId, () => this.saves.reconcile(documentId));
+    const settled = Promise.allSettled(waiting);
     return this.serial(documentId, async () => {
-      if (!waiting) return this.saves.reconcile(documentId);
-      const outcome = await waiting;
-      if (!saveResultPending(outcome.status)) return outcome;
-      return (await this.saves.reconcile(documentId)) ?? outcome;
+      let latest: SaveOutcome | null = null;
+      for (const result of await settled) {
+        if (result.status === 'rejected') throw result.reason;
+        const outcome = result.value;
+        if (outcome?.status === 'failed' || outcome?.status === 'aborted' || outcome?.status === 'conflict') return outcome;
+        latest = outcome;
+      }
+      if (latest && !saveResultPending(latest.status)) return latest;
+      return (await this.saves.reconcile(documentId)) ?? latest;
     });
   }
   cancelSave(documentId: string): Promise<SaveOutcome | null> { return this.saves.cancel(documentId); }
