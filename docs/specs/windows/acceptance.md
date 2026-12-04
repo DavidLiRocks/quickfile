@@ -68,9 +68,9 @@ npm run tauri -- dev
 准备隔离目录。参见 [项目开发说明](../../development.md)。
 
 ```powershell
-npm run tauri -- build --target x86_64-pc-windows-msvc --no-bundle
+npm run tauri -- build --target x86_64-pc-windows-msvc --no-bundle -- --locked
 npm run test:rust -- --target x86_64-pc-windows-msvc
-npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis
+npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis --ci -- --locked
 ```
 
 ### 同包发布记录

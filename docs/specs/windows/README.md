@@ -15,6 +15,7 @@ Windows 用户需要能直接打开和编辑本地文档。该版本的 Tauri �
 | [验收标准](acceptance.md) | 用例、执行入口、同包验证与发布条件 |
 | [安装说明](installation.md) | Windows 安装、升级、卸载与构建回执 |
 | [阶段 2 验证记录](stage-2-validation.md) | Windows NTFS 写回、活动文件监视和生产 WebView2 重启实测 |
+| [阶段 3 验证记录](stage-3-validation.md) | NSIS 同包验收、Explorer 系统入口及本地与托管验证状态 |
 
 | 需求 | 交付行为 | 主要位置 |
 | --- | --- | --- |
