@@ -7,7 +7,7 @@ use crate::{
     windows_identity::{owned_handle, success, Identity, SecurityDescriptor},
     CloseGate,
 };
-use handoff::{Event, Ticket};
+use handoff::{Event, ReservationName, Ticket};
 use std::{
     ffi::OsString,
     io,
@@ -116,7 +116,6 @@ enum Outcome {
     Delivered,
     Cancelled,
     Retry(Ticket),
-    Reopen,
     Rejected,
     Uncertain,
 }
@@ -161,7 +160,7 @@ impl Delivery {
             *current = match *current {
                 Outcome::Pending | Outcome::Cancelled => {
                     queued = ticket.is_some();
-                    ticket.map_or(Outcome::Reopen, Outcome::Retry)
+                    ticket.map_or(Outcome::Rejected, Outcome::Retry)
                 }
                 Outcome::Partial => Outcome::Uncertain,
                 _ => return false,
@@ -204,12 +203,18 @@ pub struct Forwarding {
     stopped: watch::Sender<bool>,
     resumed: watch::Sender<()>,
     identity: Identity,
+    handoff: ReservationName,
     active: Arc<Semaphore>,
     deliveries: Mutex<Vec<Weak<watch::Sender<Outcome>>>>,
 }
 
 impl Forwarding {
-    fn new(ingress: Arc<BulkIngress>, gate: Arc<CloseGate>, identity: Identity) -> Self {
+    fn new(
+        ingress: Arc<BulkIngress>,
+        gate: Arc<CloseGate>,
+        identity: Identity,
+        handoff: ReservationName,
+    ) -> Self {
         Self {
             ingress,
             gate,
@@ -218,6 +223,7 @@ impl Forwarding {
             stopped: watch::channel(false).0,
             resumed: watch::channel(()).0,
             identity,
+            handoff,
             active: Arc::new(Semaphore::new(MAX_CONNECTIONS as usize)),
             deliveries: Mutex::new(Vec::new()),
         }
@@ -228,6 +234,9 @@ impl Forwarding {
         // handoff order. Existing pipes stay alive to send their final status.
         self.closing.send_replace(true);
         let _ = self.stopped.subscribe().wait_for(|stopped| *stopped).await;
+        // Establish priority for the departing instance's senders before any
+        // ticket can go out. Their copies keep this reservation across processes.
+        let reservation = self.handoff.reserve(&self.identity).ok();
         let mut events = Vec::new();
         let mut previous = Uuid::nil();
         if let Ok(deliveries) = self.deliveries.lock() {
@@ -235,7 +244,9 @@ impl Forwarding {
                 if receipt.receiver_count() == 0 {
                     continue;
                 }
-                let event = Event::create(&self.identity).ok();
+                let event = reservation
+                    .as_ref()
+                    .and_then(|_| Event::create(&self.identity).ok());
                 let ticket = event.as_ref().map(|event| Ticket {
                     previous,
                     completed: event.id,
@@ -251,6 +262,7 @@ impl Forwarding {
         // allowed to close the window. Keep the events alive until clients open them.
         let _ = self.active.acquire_many(MAX_CONNECTIONS).await;
         drop(events);
+        drop(reservation);
     }
 
     pub fn resume_after_cancel(&self) -> Result<(), String> {
@@ -357,6 +369,25 @@ fn claim(handle: &OwnedHandle) -> io::Result<bool> {
     }
 }
 
+fn claim_primary(
+    handle: &OwnedHandle,
+    handoff: &ReservationName,
+    reserved: bool,
+) -> io::Result<bool> {
+    if !claim(handle)? {
+        return Ok(false);
+    }
+    // A primary can establish a reservation between an independent sender's
+    // first probe and its acquisition of the mutex. Recheck with the mutex held.
+    match handoff.allows(reserved) {
+        Ok(true) => Ok(true),
+        result => {
+            success(unsafe { ReleaseMutex(handle.as_raw_handle()) })?;
+            result
+        }
+    }
+}
+
 pub fn start(
     identifier: &str,
     ingress: Arc<BulkIngress>,
@@ -372,11 +403,16 @@ pub fn start(
         user.sid, user.session
     );
     let launch = Launch::new(std::env::args_os().skip(1));
+    let handoff = ReservationName::new(identifier, &user);
     tauri::async_runtime::block_on(async move {
         let mut deadline = Instant::now() + CONNECT_TIMEOUT;
+        let mut fresh_retry = true;
         let mut handoffs = Vec::<Event>::new();
+        let mut reservation: Option<OwnedHandle> = None;
         loop {
-            if claim(&local)? {
+            let reserved = reservation.is_some();
+            let allowed = handoff.allows(reserved)?;
+            if allowed && claim_primary(&local, &handoff, reserved)? {
                 let single = InstanceLock(local);
                 // HKCU and app storage are per user across interactive sessions.
                 // NSIS takes this guard before it touches program files or registry.
@@ -386,7 +422,7 @@ pub fn start(
                 }
                 let installer = InstanceLock(install);
                 let pipe = listener(&name, &user, true)?;
-                let forwarding = Arc::new(Forwarding::new(ingress, gate, user.clone()));
+                let forwarding = Arc::new(Forwarding::new(ingress, gate, user.clone(), handoff));
                 let admission = forwarding.admit(launch, false);
                 for event in &handoffs {
                     event.signal();
@@ -405,9 +441,18 @@ pub fn start(
                     _single: single,
                 }));
             }
-            if let Some(mut pipe) = connect(&name)? {
+            // If the pipe belongs to a successor, the reservation may have
+            // appeared between the first probe and connect. Check before hello.
+            let mut pipe = None;
+            if allowed {
+                pipe = connect(&name)?;
+                if pipe.is_some() && !handoff.allows(reserved)? {
+                    pipe = None;
+                }
+            }
+            if let Some(mut pipe) = pipe {
                 verify_server(&pipe, &user)?;
-                let reply = forward(&mut pipe, &launch, &user).await?;
+                let reply = forward(&mut pipe, &launch, &user, &handoff).await?;
                 // A later sender keeps its event handles while it waits, but
                 // its old pipe would keep the successor from creating the first instance.
                 drop(pipe);
@@ -419,10 +464,16 @@ pub fn start(
                         return Ok(None);
                     }
                     ForwardReply::Retry => {}
-                    ForwardReply::Ordered(previous, completed) => {
-                        if handoffs.is_empty() {
+                    ForwardReply::Reopen => {
+                        if std::mem::take(&mut fresh_retry) {
                             deadline = Instant::now() + CONNECT_TIMEOUT;
                         }
+                    }
+                    ForwardReply::Ordered(previous, completed, retained) => {
+                        if std::mem::take(&mut fresh_retry) {
+                            deadline = Instant::now() + CONNECT_TIMEOUT;
+                        }
+                        reservation = Some(retained);
                         if let Some(previous) = previous {
                             previous.wait(deadline).await?;
                         }
@@ -495,7 +546,8 @@ fn not_delivered() -> io::Error {
 enum ForwardReply {
     Delivered,
     Retry,
-    Ordered(Option<Event>, Event),
+    Reopen,
+    Ordered(Option<Event>, Event, OwnedHandle),
     Rejected,
 }
 
@@ -503,6 +555,7 @@ async fn forward(
     pipe: &mut NamedPipeClient,
     launch: &Launch,
     user: &Identity,
+    handoff: &ReservationName,
 ) -> io::Result<ForwardReply> {
     let greeting = timeout(HANDSHAKE_TIMEOUT, async {
         pipe.write_u8(HELLO).await?;
@@ -536,19 +589,21 @@ async fn forward(
     match reply {
         DELIVERED => Ok(ForwardReply::Delivered),
         RETRY => Ok(ForwardReply::Retry),
-        REJECTED | REOPEN => Ok(ForwardReply::Rejected),
+        REOPEN => Ok(ForwardReply::Reopen),
+        REJECTED => Ok(ForwardReply::Rejected),
         ORDERED_RETRY => {
-            let (previous, completed) = timeout(HANDSHAKE_TIMEOUT, async {
+            let (previous, completed, reservation) = timeout(HANDSHAKE_TIMEOUT, async {
                 let mut bytes = [0; 32];
                 pipe.read_exact(&mut bytes).await?;
-                let events = Ticket::open(bytes, user)?;
+                let (previous, completed) = Ticket::open(bytes, user)?;
+                let reservation = handoff.open()?;
                 pipe.write_u8(0).await?;
-                Ok::<_, io::Error>(events)
+                Ok::<_, io::Error>((previous, completed, reservation))
             })
             .await
             .map_err(|_| not_delivered())?
             .map_err(|_| not_delivered())?;
-            Ok(ForwardReply::Ordered(previous, completed))
+            Ok(ForwardReply::Ordered(previous, completed, reservation))
         }
         _ => Err(delivery_uncertain()),
     }
@@ -656,7 +711,6 @@ async fn delivery_reply(pending: PendingDelivery, state: &Forwarding) -> Reply {
         match outcome {
             Outcome::Delivered => return Reply::Code(DELIVERED),
             Outcome::Retry(ticket) => return Reply::Ordered(ticket),
-            Outcome::Reopen => return Reply::Code(REOPEN),
             Outcome::Rejected => return Reply::Code(REJECTED),
             Outcome::Uncertain => return Reply::Code(UNCERTAIN),
             Outcome::Cancelled if state.gate.with_open_admission(|held| !held) == Some(true) => {

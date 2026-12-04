@@ -7,12 +7,50 @@ use std::{
 use tokio::time::sleep;
 use uuid::Uuid;
 use windows_sys::Win32::{
-    Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
+    Foundation::{ERROR_FILE_NOT_FOUND, WAIT_OBJECT_0, WAIT_TIMEOUT},
     System::Threading::{
         CreateEventW, OpenEventW, SetEvent, WaitForSingleObject, EVENT_MODIFY_STATE,
         SYNCHRONIZATION_SYNCHRONIZE,
     },
 };
+
+pub(super) struct ReservationName(Vec<u16>);
+
+impl ReservationName {
+    pub(super) fn new(identifier: &str, user: &Identity) -> Self {
+        Self(
+            format!(
+                r"Local\{identifier}.{}.{}.open-handoff",
+                user.sid, user.session
+            )
+            .encode_utf16()
+            .chain([0])
+            .collect(),
+        )
+    }
+
+    pub(super) fn reserve(&self, user: &Identity) -> io::Result<OwnedHandle> {
+        let mut security = SecurityDescriptor::new(user)?;
+        owned_handle(unsafe { CreateEventW(security.attributes().as_ptr(), 1, 0, self.0.as_ptr()) })
+    }
+
+    pub(super) fn open(&self) -> io::Result<OwnedHandle> {
+        owned_handle(unsafe { OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, 0, self.0.as_ptr()) })
+    }
+
+    // Only the departing primary and clients carrying a handoff ticket retain
+    // this handle. A waiting launch just probes, so it cannot extend the reservation.
+    pub(super) fn allows(&self, reserved: bool) -> io::Result<bool> {
+        if reserved {
+            return Ok(true);
+        }
+        match self.open() {
+            Ok(_) => Ok(false),
+            Err(error) if error.raw_os_error() == Some(ERROR_FILE_NOT_FOUND as i32) => Ok(true),
+            Err(error) => Err(error),
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Ticket {
@@ -94,6 +132,23 @@ impl Event {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn independent_start_waits_until_the_last_ordered_sender_releases_the_reservation() {
+        let user = Identity::current().unwrap();
+        let scope = ReservationName::new(&Uuid::new_v4().to_string(), &user);
+        assert!(scope.allows(false).unwrap());
+        let old_instance = scope.reserve(&user).unwrap();
+        let first = scope.open().unwrap();
+        let second = scope.open().unwrap();
+        assert!(scope.allows(true).unwrap());
+        assert!(!scope.allows(false).unwrap());
+        drop(old_instance);
+        drop(first);
+        assert!(!scope.allows(false).unwrap());
+        drop(second);
+        assert!(scope.allows(false).unwrap());
+    }
 
     #[test]
     fn adjacent_senders_share_a_manual_reset_event_after_the_server_releases_it() {
