@@ -8,6 +8,9 @@ const includePreflight = process.env.QUICKFILE_PREFLIGHT === '1';
 export default defineConfig({
   clearScreen: false,
   define: { __QUICKFILE_ACCEPTANCE__: JSON.stringify(process.env.QUICKFILE_ACCEPTANCE_BUILD === '1') },
+  // The lazy HTML worker otherwise triggers a second development pre-bundle
+  // after the WebView has loaded CodeMirror's shared modules.
+  optimizeDeps: { include: ['parse5'] },
   server: {
     port: 1420,
     strictPort: true,
