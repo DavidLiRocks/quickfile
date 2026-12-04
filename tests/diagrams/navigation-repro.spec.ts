@@ -13,7 +13,7 @@ for (const sync of [true, false]) test(`real outline reaches the final sequence 
       await page.locator('.outline-item').getByText(sample.id, { exact: true }).click();
       await page.evaluate(() => window.diagramNavigationFixture.settled());
       stages.push({ label: sample.id, value: await page.evaluate(() => window.diagramNavigationFixture.snapshot()) });
-      await expect(page.locator('.ff-md-diagram').nth(index), sample.id).toHaveAttribute('data-diagram-state', 'ready', { timeout: 5000 });
+      await expect(page.locator('.qf-md-diagram').nth(index), sample.id).toHaveAttribute('data-diagram-state', 'ready', { timeout: 5000 });
       const snapshot = await page.evaluate(() => window.diagramNavigationFixture.snapshot());
       expect(snapshot.blocks[index].visible, JSON.stringify(snapshot.blocks[index])).toBe(true);
       expect(snapshot.blocks[index].decoded).toBe(true);

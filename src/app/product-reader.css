@@ -3,7 +3,7 @@
 .app-shell.reader-fullscreen > .outline-panel,
 .app-shell.reader-fullscreen > .sidebar-separator,
 .app-shell.reader-fullscreen > .outline-separator,
-.app-shell.reader-fullscreen > .sidebar-toggle-slot,
+.app-shell.reader-fullscreen .sidebar-toggle-slot,
 .app-shell.reader-fullscreen .workspace > .toolbar,
 .app-shell.reader-fullscreen .workspace > .load-status,
 .app-shell.reader-fullscreen .workspace > .document-error,
@@ -22,5 +22,5 @@
 .reader-fullscreen-exit{position:fixed;z-index:100;top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));width:36px;height:36px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--text);box-shadow:0 3px 16px #0003;opacity:.8}
 .reader-fullscreen-exit:hover,.reader-fullscreen-exit:focus-visible{opacity:1;background:var(--active)}
 .reader-fullscreen-exit[hidden],.link-back[hidden]{display:none!important}
-.reader-fullscreen-exit .ff-icon{width:20px;height:20px}
+.reader-fullscreen-exit .qf-icon{width:20px;height:20px}
 .link-back{flex-shrink:0}

@@ -11,7 +11,7 @@ describe('Actual product Markdown geometric reading evidence', () => {
   let input;
   before(async () => {
     await emptySession();
-    const root = await mkdtemp(path.join(tmpdir(), 'fast-file-reading-'));
+    const root = await mkdtemp(path.join(tmpdir(), 'quickfile-reading-'));
     await copyFile(fixture.files['IMG-A'], path.join(root, 'tall.png'));
     const lines = ['# Geometry acceptance', '', '[Second repeat](#repeat-1)', '', '## Start', '', ...Array.from({ length: 45 }, (_, i) => `Head paragraph ${i}\n`)];
     const samples = [];
@@ -37,14 +37,14 @@ describe('Actual product Markdown geometric reading evidence', () => {
       repeatedTitleLines: normalizedLines.map((line, i) => line === '## Repeat' ? i : -1).filter(i => i >= 0) };
     await writeFile(path.join(results, 'reading-input.json'), JSON.stringify(input, null, 2));
     await invoke('native_test_register', { paths: [file] }); await mdReady('Geometry acceptance');
-    await browser.waitUntil(() => browser.execute(() => document.querySelector('.ff-md-preview img')?.naturalHeight === 1600), { timeout: 15000 });
+    await browser.waitUntil(() => browser.execute(() => document.querySelector('.qf-md-preview img')?.naturalHeight === 1600), { timeout: 15000 });
     await settled();
   });
   it('N21 AC-07 actual five unequal blocks align both ways within32px, with head/middle/tail clamping recorded', async () => {
     const observed = [];
     for (const sample of input.samples) {
       const geometry = await browser.execute(sample => {
-        const content = document.querySelector('.ff-md-preview-content'), source = document.querySelector('.ff-md-source'), preview = document.querySelector('.ff-md-preview');
+        const content = document.querySelector('.qf-md-preview-content'), source = document.querySelector('.qf-md-source'), preview = document.querySelector('.qf-md-preview');
         const node = sample.kind === 'image' ? content.querySelector('img').closest('p')
           : [...content.querySelectorAll(sample.kind === 'code' ? 'pre' : sample.kind === 'table' ? 'table' : 'p')].find(node => node.textContent.includes(sample.marker));
         if (!node) throw new Error(`Missing actual block ${sample.marker}`);
@@ -65,7 +65,7 @@ describe('Actual product Markdown geometric reading evidence', () => {
     }
     const boundaries = [];
     for (const fraction of [0, .5, 1]) for (const pane of ['source', 'preview']) {
-      const max = await browser.execute(pane => { const node = document.querySelector(`.ff-md-${pane}`); return node.scrollHeight - node.clientHeight; }, pane);
+      const max = await browser.execute(pane => { const node = document.querySelector(`.qf-md-${pane}`); return node.scrollHeight - node.clientHeight; }, pane);
       await scroll(pane, max * fraction); const actual = await tops();
       assert.ok(Number.isFinite(actual.source) && Number.isFinite(actual.preview));
       boundaries.push({ pane, fraction, actual, interpretation: fraction === 1 ? 'Each pane clamps to its own reachable viewport end; independent from interior linear interpolation' : 'No whole-document ratio used as oracle' });
@@ -73,36 +73,36 @@ describe('Actual product Markdown geometric reading evidence', () => {
     await writeFile(path.join(results, 'N21-boundary-observations.json'), JSON.stringify(boundaries, null, 2));
   });
   it('N22 AC-09 AC-10 repeated outline locates both panes with sync off; synthetic link stays blocked; resize keeps anchor; trusted fragment pending CUA', async () => {
-    const runId = process.env.FAST_FILE_ACCEPTANCE_RUN_ID ?? 'unscoped';
+    const runId = process.env.QUICKFILE_ACCEPTANCE_RUN_ID ?? 'unscoped';
     const report = { runId, phase: 'reading', caseId: 'N22', fixtureSha256: input.sha256,
       scope: 'actual outline navigation, synthetic-link rejection and native resize; not OS-trusted fragment activation',
       trustedFragment: 'pending-root-CUA', fullAcVerdict: 'pending-all-required-subcases' };
     try {
-    if (await browser.$('.ff-md-controls input').isSelected()) await browser.$('.ff-md-controls input').click();
+    if (await browser.$('.qf-md-controls input').isSelected()) await browser.$('.qf-md-controls input').click();
     await outlineOpen();
     const repeats = await browser.$$('.outline-item').filter(async node => await node.getText() === 'Repeat'); assert.equal(repeats.length, 2);
     await repeats[1].click(); await settled();
     const target = await repeats[1].getAttribute('data-outline-id');
     const offset = () => browser.execute(id => {
-      const heading = document.getElementById(id), preview = document.querySelector('.ff-md-preview');
+      const heading = document.getElementById(id), preview = document.querySelector('.qf-md-preview');
       return heading.getBoundingClientRect().top - preview.getBoundingClientRect().top;
     }, target);
     const outlineOffset = await offset(); assert.ok(Math.abs(outlineOffset) <= 2);
-    const expectedSource = await browser.execute(line => line * parseFloat(getComputedStyle(document.querySelector('.ff-md-source pre')).lineHeight), input.repeatedTitleLines[1]);
+    const expectedSource = await browser.execute(line => line * parseFloat(getComputedStyle(document.querySelector('.qf-md-source pre')).lineHeight), input.repeatedTitleLines[1]);
     const outlinePosition = await tops();
     assert.ok(Math.abs(outlinePosition.source - expectedSource) <= 32, 'Outline must navigate source even with synchronization disabled');
     report.outline = { target, expectedSource, offset: outlineOffset, position: outlinePosition };
     await (await outlineItem('Start')).click(); await settled();
-    const link = await browser.$('.ff-md-preview a[data-ff-resource]');
+    const link = await browser.$('.qf-md-preview a[data-qf-resource]');
     // The embedded WDIO click implementation scrollsIntoView then calls
     // HTMLElement.click(), producing an untrusted event. Settle its scrolling
     // precondition separately so incidental exposure is not confused with a
     // fragment navigation. Never bypass the window capture trust guard.
-    await browser.execute(() => document.querySelector('.ff-md-preview a[data-ff-resource]').scrollIntoView({ block: 'center', inline: 'center' }));
+    await browser.execute(() => document.querySelector('.qf-md-preview a[data-qf-resource]').scrollIntoView({ block: 'center', inline: 'center' }));
     await settled();
     const beforeClick = { position: await tops(), targetOffset: await offset(), hash: await browser.execute(() => location.hash) };
     assert.ok(Math.abs(beforeClick.targetOffset) > 32, 'Negative link scene must start away from the second repeat');
-    const resourceId = await link.getAttribute('data-ff-resource'); assert.ok(resourceId);
+    const resourceId = await link.getAttribute('data-qf-resource'); assert.ok(resourceId);
     assert.equal(await link.getAttribute('href'), null, 'Product retains an opaque resource ID, not a native default hash navigation');
     await link.click(); await settled();
     const afterClick = { position: await tops(), targetOffset: await offset(), hash: await browser.execute(() => location.hash) };
@@ -120,7 +120,7 @@ describe('Actual product Markdown geometric reading evidence', () => {
     await invoke('restore_window_size', { width: 800, height: 560 }); await settled();
     const anchorAfter = await offset(); report.resize = { anchorBefore, anchorAfter, position: await tops() };
     assert.ok(Math.abs(anchorAfter - anchorBefore) <= 32, 'Real native window resize retains a known DOM heading anchor');
-    assert.equal(await browser.$('.ff-md-controls input').isSelected(), false);
+    assert.equal(await browser.$('.qf-md-controls input').isSelected(), false);
     await invoke('restore_window_size', { width: 1180, height: 800 }); await settled();
     } catch (cause) { report.failure = String(cause); throw cause; }
     finally {

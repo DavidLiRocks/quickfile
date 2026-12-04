@@ -1,7 +1,7 @@
 {
   "bundle": { "resources": { "resources/": "samples/" } },
   "app": {
-    "windows": [{ "label": "main", "title": "Fast File · Native Preflight", "url": "scripts/preflight.html", "width": 1180, "height": 800, "minWidth": 800, "minHeight": 560 }],
+    "windows": [{ "label": "main", "title": "QuickFile · Native Preflight", "url": "scripts/preflight.html", "width": 1180, "height": 800, "minWidth": 800, "minHeight": 560 }],
     "security": { "capabilities": ["main", { "identifier": "native-test", "webviews": ["main"], "permissions": ["wdio-webdriver:default", "allow-preflight-samples"] }] }
   }
 }

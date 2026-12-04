@@ -44,7 +44,7 @@ const api = {
   sync(enabled: boolean) { adapter.setSyncEnabled(enabled); },
   async settled() { for (let i = 0; i < 8; i++) await new Promise<void>(resolve => requestAnimationFrame(() => resolve())); },
   priorities: () => [...priorities],
-  reflow(extra: number) { root.querySelector<HTMLElement>('.ff-md-diagram')!.style.marginBottom = `${extra}px`; },
+  reflow(extra: number) { root.querySelector<HTMLElement>('.qf-md-diagram')!.style.marginBottom = `${extra}px`; },
   async dispose() { await host.dispose(); service.dispose(); },
 };
 declare global { interface Window { markdownNavigationHostFixture: typeof api } }

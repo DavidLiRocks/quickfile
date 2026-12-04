@@ -79,11 +79,11 @@ const reset = (text, language, id) => asyncView((text, language, id, done) => {
 const chord = async keys => { await browser.keys(keys); await browser.releaseActions(); };
 try {
   const build = JSON.parse(await readFile(path.join(root, 'test-results/native-02/build.json'), 'utf8'));
-  const executable = await realpath(path.join(build.app, 'Contents/MacOS/fast-file'));
+  const executable = await realpath(path.join(build.app, 'Contents/MacOS/quickfile'));
   const binary = await readFile(executable);
   assert.equal(sha256(binary), build.binarySha256, 'Compiled .app changed; refuse to rebuild or use another candidate');
   result.app = { path: build.app, executable, sha256: sha256(binary), bytes: binary.length, features: build.features };
-  const temporary = await mkdtemp(path.join(os.tmpdir(), 'fast-file-editor-wk-'));
+  const temporary = await mkdtemp(path.join(os.tmpdir(), 'quickfile-editor-wk-'));
   const snapshot = path.join(temporary, 'preview');
   result.staticSnapshot = { original: builtRoot, path: snapshot, files: await inventory(builtRoot) };
   await cp(builtRoot, snapshot, { recursive: true });

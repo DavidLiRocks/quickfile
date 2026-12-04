@@ -119,9 +119,11 @@ impl Broker {
 
     pub fn with_salt(salt: Vec<u8>) -> Self {
         Self {
-            inner: Mutex::new(Inner::default()),
+            inner: std::sync::Arc::new(Mutex::new(Inner::default())),
             salt,
-            saves: super::save::SaveService::default(),
+            saves: std::sync::Arc::new(super::save::SaveService::default()),
+            watch: Default::default(),
+            snapshot_storage: Default::default(),
         }
     }
 
@@ -142,6 +144,14 @@ impl Broker {
     }
 
     fn register_path(&self, path: &Path, restoring: bool) -> Result<RegisteredDto, String> {
+        self.register_checked_path(path, restoring, None, None)
+    }
+
+    pub fn register_preview_document(&self, path: &Path, identity: (u64, u64), port: &super::bulk_open::BrokerRegistrationPort) -> Result<RegisteredDto, String> {
+        self.register_checked_path(path, true, Some(identity), Some(port))
+    }
+
+    fn register_checked_path(&self, path: &Path, restoring: bool, expected: Option<(u64,u64)>, preview_port: Option<&super::bulk_open::BrokerRegistrationPort>) -> Result<RegisteredDto, String> {
         let real = path
             .canonicalize()
             .map_err(|error| io_code(&error, "FILE_NOT_FOUND"))?;
@@ -157,24 +167,28 @@ impl Broker {
             kind: document_kind,
             file_ref: Uuid::new_v4().to_string(),
             registration_id: Uuid::new_v4().to_string(),
+            identity: (0, 0),
         };
-        self.finish_registration_mode(document, restoring)
-    }
-
-    pub(super) fn finish_registration(
-        &self,
-        document: RegisteredDocument,
-    ) -> Result<RegisteredDto, String> {
-        self.finish_registration_mode(document, false)
+        self.finish_registration_mode(document, restoring, expected, preview_port)
     }
 
     fn finish_registration_mode(
         &self,
         mut document: RegisteredDocument,
         restoring: bool,
+        expected: Option<(u64,u64)>,
+        preview_port: Option<&super::bulk_open::BrokerRegistrationPort>,
     ) -> Result<RegisteredDto, String> {
         let file = open_registered(&document)?;
         let metadata = file.metadata().map_err(|_| "FILE_FORBIDDEN")?;
+        document.identity = super::text_read::identity(&metadata);
+        if expected.is_some_and(|value| value != document.identity) { return Err("FILE_REPLACED".into()); }
+        let gate = self.document_gate(&self.identity(&document.path))?;
+        let _guard = gate.lock().map_err(|_| "INTERNAL")?;
+        // No filesystem IO under this admission lock. A passive registration
+        // yields to any real open batch, including staged-but-not-yet-ACKed
+        // inputs, so it cannot invalidate an Expected::Absent bulk CAS.
+        let _preview = preview_port.map(|port| port.preview_admission()).transpose()?;
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
         let id = inner
             .documents
@@ -210,11 +224,13 @@ impl Broker {
                     .as_millis() as f64,
             },
         };
+        if expected.is_some() && inner.documents.contains_key(&id) { return Ok(dto); }
         inner.missing.remove(&id);
         inner.documents.insert(id, document);
         Ok(dto)
     }
 
+    #[cfg(any(test, feature = "native-test"))]
     pub fn register_batch(&self, paths: &[PathBuf]) -> RegistrationBatch {
         let mut batch = RegistrationBatch::default();
         for (input_index, path) in paths.iter().enumerate() {
@@ -247,6 +263,34 @@ impl Broker {
             .missing
             .insert(id.into(), (path.to_owned(), kind.into()));
         Ok(())
+    }
+
+    /// Native session metadata may be persisted while its registration batch
+    /// is pending. Reuse an existing exact owner without renewing it; only an
+    /// absent document gets a path tombstone. No filesystem authority is issued.
+    pub fn reserve_session_metadata(
+        &self,
+        id: &str,
+        path: &Path,
+        kind: &str,
+    ) -> Result<Option<(String, String)>, String> {
+        if self.identity(path) != id {
+            return Err("SESSION_CORRUPT".into());
+        }
+        let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
+        if let Some(document) = inner.documents.get(id) {
+            if document.path != path || document.kind != kind {
+                return Err("SESSION_CORRUPT".into());
+            }
+            return Ok(Some((
+                document.file_ref.clone(),
+                document.registration_id.clone(),
+            )));
+        }
+        inner
+            .missing
+            .insert(id.into(), (path.to_owned(), kind.into()));
+        Ok(None)
     }
 
     pub fn restore_binding(
@@ -293,6 +337,25 @@ impl Broker {
         Err("DOCUMENT_NOT_REGISTERED".into())
     }
 
+    pub fn reveal_path(&self, id: &str, owner: &str) -> Result<PathBuf, String> {
+        let path = {
+            let inner = self.inner.lock().map_err(|_| "INTERNAL")?;
+            let document = inner.documents.get(id).ok_or("DOCUMENT_NOT_REGISTERED")?;
+            if document.registration_id != owner {
+                return Err("REGISTRATION_EXPIRED".into());
+            }
+            document.path.clone()
+        };
+        if path
+            .canonicalize()
+            .map_err(|error| io_code(&error, "FILE_NOT_FOUND"))?
+            != path
+        {
+            return Err("FILE_FORBIDDEN".into());
+        }
+        Ok(path)
+    }
+
     pub fn contains(&self, id: &str) -> bool {
         self.inner
             .lock()
@@ -307,10 +370,21 @@ impl Broker {
             inner.leases.retain(|_, lease| lease.document_id != id);
             inner.scopes.retain(|_, scope| scope.document_id != id);
             inner.text.remove_document(id);
+            inner.active.remove_document(id);
         }
     }
 
     pub fn release_owned(&self, id: &str, registration_id: Option<&str>) {
+        let watched = self
+            .get_active_watch_state()
+            .ok()
+            .and_then(|s| s.snapshot)
+            .filter(|s| {
+                s.binding.document_id.0 == id
+                    && Some(s.binding.registration_id.0.as_str()) == registration_id
+            })
+            .map(|s| s.binding);
+        let mut released = false;
         if let Ok(mut inner) = self.inner.lock() {
             // No owner means a missing tombstone only. Every live production
             // registration supplies a UUID; absence can never delete live data.
@@ -327,10 +401,17 @@ impl Broker {
                 return;
             }
             inner.documents.remove(id);
+            released = true;
             inner.missing.remove(id);
             inner.leases.retain(|_, lease| lease.document_id != id);
             inner.scopes.retain(|_, scope| scope.document_id != id);
             inner.text.remove_document(id);
+            inner.active.remove_document(id);
+        }
+        if released {
+            if let (Ok(service), Some(expected)) = (self.watch_service(), watched) {
+                let _ = service.retire_owned(expected);
+            }
         }
     }
 
@@ -366,8 +447,82 @@ impl Broker {
 mod tests {
     use super::*;
     #[test]
+    fn reveal_uses_the_current_registered_path_for_markdown_and_pdf() {
+        let root = std::env::temp_dir().join(format!("quickfile-reveal-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let broker = Broker::default();
+        for name in ["space ' $(literal) 中文.md", "sample.pdf"] {
+            let path = root.join(name);
+            std::fs::write(&path, "sample").unwrap();
+            let first = broker.register_document(&path).unwrap();
+            let actual = path.canonicalize().unwrap();
+            assert_eq!(
+                broker
+                    .reveal_path(&first.id, &first.registration_id)
+                    .unwrap(),
+                actual
+            );
+            assert_eq!(
+                broker.reveal_path(&first.id, "forged").unwrap_err(),
+                "REGISTRATION_EXPIRED"
+            );
+            let latest = broker.register_document(&path).unwrap();
+            assert_eq!(
+                broker
+                    .reveal_path(&first.id, &first.registration_id)
+                    .unwrap_err(),
+                "REGISTRATION_EXPIRED"
+            );
+            assert_eq!(
+                broker
+                    .reveal_path(&latest.id, &latest.registration_id)
+                    .unwrap(),
+                actual
+            );
+            broker.release_owned(&latest.id, Some(&latest.registration_id));
+            assert_eq!(
+                broker
+                    .reveal_path(&latest.id, &latest.registration_id)
+                    .unwrap_err(),
+                "DOCUMENT_NOT_REGISTERED"
+            );
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn reveal_rejects_missing_files_and_path_replacement() {
+        let root = std::env::temp_dir().join(format!("quickfile-reveal-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("sample.md");
+        std::fs::write(&path, "sample").unwrap();
+        let broker = Broker::default();
+        let document = broker.register_document(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(
+            broker
+                .reveal_path(&document.id, &document.registration_id)
+                .unwrap_err(),
+            "FILE_NOT_FOUND"
+        );
+        #[cfg(unix)]
+        {
+            let target = root.join("other.md");
+            std::fs::write(&target, "other").unwrap();
+            std::os::unix::fs::symlink(&target, &path).unwrap();
+            assert_eq!(
+                broker
+                    .reveal_path(&document.id, &document.registration_id)
+                    .unwrap_err(),
+                "FILE_FORBIDDEN"
+            );
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn recovery_reuses_the_latest_live_owner_but_explicit_opens_still_renew_it() {
-        let root = std::env::temp_dir().join(format!("fast-file-cold-{}", Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("quickfile-cold-{}", Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         let broker = Broker::default();
         for name in [
@@ -453,7 +608,7 @@ mod tests {
 
     #[test]
     fn missing_placeholder_release_never_removes_a_new_registration() {
-        let dir = std::env::temp_dir().join(format!("fast-file-missing-owner-{}", Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("quickfile-missing-owner-{}", Uuid::new_v4()));
         std::fs::create_dir(&dir).unwrap();
         let file = dir.canonicalize().unwrap().join("missing.md");
         let broker = Broker::default();
@@ -473,7 +628,7 @@ mod tests {
 
     #[test]
     fn late_release_cannot_remove_a_newer_registration() {
-        let dir = std::env::temp_dir().join(format!("fast-file-ownership-{}", Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("quickfile-ownership-{}", Uuid::new_v4()));
         std::fs::create_dir(&dir).unwrap();
         let file = dir.join("same.md");
         std::fs::write(&file, b"document").unwrap();
@@ -493,7 +648,7 @@ mod tests {
 
     #[test]
     fn stable_identity_native_batch_symlink_and_drop_claim() {
-        let dir = std::env::temp_dir().join(format!("fast-file-registry-{}", Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("quickfile-registry-{}", Uuid::new_v4()));
         std::fs::create_dir(&dir).unwrap();
         std::fs::write(dir.join("one.MD"), b"one").unwrap();
         std::fs::write(dir.join("two.html"), b"<h1>two</h1>").unwrap();

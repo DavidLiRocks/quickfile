@@ -1,0 +1,9 @@
+:root[data-theme=light]{color-scheme:light;--surface:#fff;--sidebar:#f0f2ed;--text:#27312e;--muted:#6d7770;--line:#dce1d8;--accent:#2e6853;--active:#e1ece3;--hover:#e8ece5;--reader-fg:#24292f;--reader-bg:#fff;--reader-text:#24292f;--reader-control:#fff;color:var(--text);background:#f8f9f6}
+:root[data-theme=dark]{color-scheme:dark;--surface:#202722;--sidebar:#19211c;--text:#dce5dc;--muted:#aab9ad;--line:#354238;--accent:#8bc5a5;--active:#30473a;--hover:#2b382f;--reader-fg:#d8dee7;--reader-bg:#171b21;--reader-text:#d8dee7;--reader-control:#202722;color:var(--text);background:var(--surface)}
+:root[data-theme=light] .open-primary{color:#fff}:root[data-theme=dark] .open-primary{color:#102c1c}
+:root[data-theme=light] .document-error{background:#fff4de;border-color:#dfc78c;color:#684710}:root[data-theme=dark] .document-error{background:#3f321d;border-color:#5d4a2c;color:#ead6b2}
+/* Only application chrome and known Markdown DOM; HTML author frames and PDF pages are untouched. */
+:root[data-theme=light] .qf-md-preview-content a[data-qf-resource]{color:#1769aa}:root[data-theme=dark] .qf-md-preview-content a[data-qf-resource]{color:#8bbaff}
+:root[data-theme] .qf-pdf-controls{color-scheme:inherit}
+
+:root[data-theme=dark] .open-primary:hover{background:#a7d6bd;color:#102c1c}

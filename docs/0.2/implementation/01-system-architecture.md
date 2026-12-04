@@ -1,127 +1,136 @@
-# 01 总体架构与改造地图
+# 01 当前系统架构与代码地图
 
-## 1. 现状与演进目标
+对齐日期：2026-12-02。本文描述当前工作区中的实际模块；产品边界见 [0.2 spec](../../specs/0.2/README.md)，构建和证据见实现现状（历史开发记录已归档）。旧阶段契约中的概念名不等于当前文件名。
 
-0.1 基线为 `AppController → DocumentStore / AppShell / RendererHost` 主链路。`RendererAdapter.prepare()` 接收原生授权读取对象；旧Markdown adapter 内部创建只读 `<pre>`、源文/预览控制行和分隔线。原生 broker 负责登记、读取、资源及链接，旧会话为 v1。以下架构随0.2实施更新，具体交接见[接口检查点](./contracts-0.2.md)。
+## 1. 产品入口与进程边界
 
-0.2 将“编辑工作区”从格式渲染器中分离：EditorHost 绑定当前文档的缓冲区，PreviewCoordinator 从该缓冲区派生预览。排序与活动项分离，磁盘写入只由原生保存服务完成。保留单活动文档工作区；后台 dirty 缓冲区不等于后台渲染器。
-
-## 2. 系统组件与信任边界
+`src/main.ts` 创建 AppController，启用 EditingRuntime 与 DesktopClient，并登记产品渲染器。主界面继续使用 DOM/TypeScript，没有新增 UI 框架。ProductReader 统一文本和 PDF 阅读入口；文本源文编辑器独立于预览，后台只保留受预算约束的缓冲区。
 
 ```mermaid
 flowchart TB
-    OS["Finder / Dock / 原生菜单 / 窗口事件"] --> Native
+    OS["Finder / Dock / 原生菜单 / 窗口事件"] --> Open["原生 OpenEventQueue / CloseGate / Fullscreen"]
     subgraph Native["Tauri 原生进程"]
-        Open["OpenEventQueue"] --> Broker["Broker / Registry"]
-        Broker --> Reads["内容读取与资源作用域"]
+        Open --> Broker["Broker / Registry"]
+        Broker --> Reads["TextReadService / 内容与资源授权"]
         Broker --> Save["SaveService / 冲突与原子提交"]
         Session["SessionStore v2"] --> Broker
+        Pages["HtmlPreviews / ff-html 本地资源协议"] --> Broker
+        Reveal["reveal_document / Finder 定位"] --> Broker
     end
     subgraph Main["主 WKWebView：应用外壳"]
-        Router["CommandRouter / AppController"] --> Store["DocumentStore / 顺序与布局"]
-        Router --> Buffers["DocumentBufferStore / EditorState"]
-        Buffers --> Editor["单个 EditorView"]
-        Buffers --> Preview["ProductReader / TextPreviewHost"]
-        Store --> Shell["AppShell / 列表 / 工具栏 / 大纲"]
-        Preview --> Diagnostics["DiagnosticStore"]
-        Diagnostics --> Shell
-        Router --> Client["NativeClient"]
+        Controller["AppController / CommandRouter"] --> Store["DocumentStore / 显式顺序 / 活动项"]
+        Controller --> Reader["ProductReader"]
+        Reader --> Runtime["EditingRuntime / TextSession"]
+        Runtime --> Buffers["BufferStore / EditorState / EOL / 历史"]
+        Runtime --> Workspace["ReadingWorkspace / 唯一 EditorHost"]
+        Runtime --> Preview["TextPreviewHost / typed adapters"]
+        Reader --> PDF["RendererHost / PDF adapter"]
+        Store --> Shell["AppShell / 列表 / 顶栏 / 稳定大纲节点"]
+        Runtime --> Diagnostics["DiagnosticStore / DocumentDialogs"]
+        Controller --> Clients["NativeClient / TextNativeClient / DesktopClient"]
+        Runtime --> Clients
+        Workspace --> Preferences["全局分栏 localStorage 偏好"]
     end
-    Client <-->|"受限 IPC"| Native
-    Preview --> Workers["解析 / 高亮 / 格式化 workers"]
-    Preview --> PDF["PDF.js / 页虚拟化"]
-    Preview --> MD["Markdown / 图表队列"]
+    Clients <-->|"主窗口 capability 白名单 IPC"| Broker
+    Clients --> Open
+    Clients --> Pages
+    Clients --> Reveal
+    Preview --> Workers["Markdown / HTML / Formatter workers"]
+    Workers --> Engines["Prettier / JSON / XML / Ruff / gofmt WASM"]
+    Preview --> MD["Markdown DOM / 图表队列 / SourceViewport"]
     Preview --> HTML["opaque HTML iframe"]
-    HTML -.->|"有限消息；验证 frame / token / 版本"| Preview
-    Workers --> Wasm["随包 Ruff / gofmt WASM"]
-    Save --> Disk["用户明确打开的源文件"]
-    Session --> Private["应用私有会话文件"]
+    Pages --> HTML
+    HTML -.->|"有界桥协议；校验 frame / token / generation"| Preview
+    Save --> Disk["已登记源文件"]
+    Session --> Private["应用私有 session-v2.json"]
 ```
 
-- 文档脚本与代码不执行。格式化器在可终止worker内处理源文数据；Python/Go采用预检通过的本地Ruff/gofmt WASM，不启动语言进程或读取用户工具配置。
-- iframe 没有通用 IPC、磁盘路径或保存接口。全文搜索、全屏退出桥接仍是有限命令，不扩充为任意 JS 执行。
-- 主 WebView 使用现有 CSP 和 capability 边界；新增命令逐项登记。前端按钮隐藏不能代替原生校验。
+普通 Markdown/代码/格式化/检索把源文作为数据。普通有正文 HTML 静态清理；空应用壳可通过独立 `ff-html` 源运行明确引用的本地外部脚本。该例外无主应用 IPC、无任意路径和网络权限，禁止内联启动、worker、弹窗和嵌套 frame，见 HTML 边界（历史开发记录已归档）。
 
-## 3. 状态所有权与生命周期
+当前 macOS app 另嵌入 Swift Quick Look `.appex`，由 Finder 在独立沙箱进程中只读展示 Markdown。它使用独立 WKWebView 与共享 Markdown/图表实现，不连接主应用 BufferStore、阅读列表、会话或 Tauri IPC；主应用的单活动预览不约束系统独立的预览宿主。详见 Quick Look 架构（历史开发记录已归档）。
 
-| 数据/资源 | 唯一所有者 | 生命周期与释放 |
+## 2. 状态所有权
+
+| 数据／资源 | 实际所有者 | 生命周期 |
 | --- | --- | --- |
-| 文档条目、两组 ID 顺序、活动历史 | DocumentStore | 条目加入到移除；按 v2 持久化 |
-| EditorState、文本、EOL 映射、撤销历史、dirty | DocumentBufferStore | dirty 项切换后仍保留；clean 可按预算回收 |
-| EditorView DOM 与输入监听 | EditorHost | 仅当前编辑视图；销毁 DOM 不销毁 dirty EditorState |
-| 当前预览、大纲、搜索索引 | RendererHost / PreviewCoordinator | 当前文档及渲染 generation；过期后取消并释放 |
-| 资源 token、Blob URL、observer、图表任务 | 文档激活的父 ResourceScope 与每次预览的子 scope | 子候选替换即释放；切换先清预览再关闭父权限；保存不关闭独立资源授权 |
-| 已登记路径、文件身份、保存基线 | 原生 Broker | 登记引用生命周期；原子保存后更新身份 |
-| 文件保存暂存与结果记录 | 原生 SaveService | 每次 saveOperationId；完成、失败、超时回收 |
-| 实际窗口全屏状态 | 原生窗口；前端保存展示流程状态 | 系统回调确认；退出后释放临时布局快照 |
+| 条目、两组顺序、活动历史、持久化阅读位置 | DocumentStore | 新增到移除，SessionCoordinator 合并写入 v2 |
+| 权威文本、EOL/BOM、版本、历史、dirty | BufferStore | dirty 文档切换仍保留；clean 可回收 |
+| EditorView、选区与输入绑定 | EditorHost | 唯一活动编辑器；preview 模式隐藏，不重建正文事实来源 |
+| 文本读取、基线、保存和离开保护 | TextSession + SaveCoordinator + LeaveCoordinator | 基线拥有者精确转移／释放；unknown 保存不提前释放预约 |
+| 单行工具栏、源码/预览布局、弹层 | ReadingWorkspace | 当前文档；mode/wrap/格式化偏好与预览位置合并捕获 |
+| 最后使用的分栏比例 | reading-preferences.ts | 全局 localStorage；首次 0.5，进入对照时读取；每文档捕获字段仍保留 |
+| 文本预览、大纲和搜索目标 | TextPreviewHost | 当前 generation/revision/request；准备→restore→commit，过期丢弃 |
+| PDF 页面、书签和搜索 | RendererHost + PDF adapter | 授权 range 读取；虚拟页与 canvas 生命周期 |
+| 图片/字体/图表 URL、监听、子 scope | 激活父资源授权与各预览子 scope | 先 await clear/dispose，再关闭父授权；保存不关闭父资源 |
+| 格式化 worker | createTextProductRendererFactory 持有 FormatterClient | 完成任务可复用暖 worker；活跃取消／超时真 terminate；host dispose 释放工厂 |
+| 原生路径、身份、读基线与事务结果 | Broker / TextReadService / SaveService | token 不持久化；原子保存更新可信身份 |
+| 系统全屏 | 原生窗口 + FullscreenCoordinator | 按 actual/confirmed 恢复；临时布局不覆盖持久化偏好 |
 
-文件位置、光标、焦点均按稳定 documentId 绑定；不能用列表数组下标标识文档。应用会话 revision、bufferRevision、rendererGeneration 和 saveOperationId 各有独立含义，不复用一个计数器。
+文档 ID、domain generation、renderer generation、buffer revision、会话 revision、save operation ID、close request ID/epoch 各自独立。不能用数组下标识别文档或把一个计数器充当所有权。
 
-## 4. 打开、编辑与保存的数据流
+## 3. 打开、编辑与保存
 
 ```mermaid
 sequenceDiagram
-    participant U as 用户
-    participant C as Controller
-    participant N as Broker
-    participant B as BufferStore
-    participant E as EditorHost
-    participant P as PreviewCoordinator
-    U->>C: 打开/系统文件事件
-    C->>N: 登记并读取授权文本快照
-    N-->>C: 文件引用、基线、原始 UTF-8 字节
-    C->>B: 建立或复用缓冲区
-    C->>E: 绑定当前 EditorState
-    B->>P: 文本快照与版本
-    U->>E: 编辑
-    E->>B: 提交编辑事务
-    B->>P: 最新版本，200 ms 防抖
-    P-->>C: 当前版本预览、大纲、诊断
-    U->>C: 保存
-    C->>B: 捕获不可变保存快照
-    C->>N: 基线校验与受限保存
-    N-->>C: 已提交快照及新磁盘基线
-    C->>B: 确认该快照，保留保存期间的新输入
+    participant U as 用户 / 系统事件 / 文档链接
+    participant C as AppController
+    participant N as Broker / TextReadService
+    participant R as EditingRuntime / TextSession
+    participant B as BufferStore / EditorHost
+    participant P as TextPreviewHost
+    U->>C: 打开意图
+    C->>C: 捕获旧位置，登记新条目或续接已有 owner
+    C->>R: activate(entry, domainGeneration)
+    R->>N: 首读并持有基线，建立独立资源授权
+    N-->>R: 原始 UTF-8 字节、baseVersion、resourceScopeToken
+    R->>B: ensure / 绑定 EditorState
+    R->>P: activate(snapshot, sourceViewport, stamp)
+    P->>P: prepare / mount / restore / commit
+    P-->>C: ready + 大纲 + 当前章节
+    U->>B: 编辑，revision 递增
+    B->>P: update(snapshot)，200 ms 防抖
+    U->>R: 明确保存
+    R->>B: 捕获字节精确 SaveSnapshot
+    R->>N: begin / chunks / commit，复核身份与冲突
+    N-->>R: 本次快照结果与新基线
+    R->>B: 确认已保存快照，保留更新的 dirty 内容
 ```
 
-重复打开已有 dirty 文档必须在建立新缓冲区之前命中身份去重；新登记所有权若变化，更新条目的 registrationId，不能替换其 EditorState 或把新磁盘指纹当成 dirty 文档的保存基线。
+新条目始终采用预览和零阅读位置；已有条目保留位置与草稿。系统冷启动先完成恢复，队列事件用当前 registration owner 接管，恢复不能覆盖待打开文件。链接打开经过同一登记流程并保存来源链。
 
-## 5. 代码改造地图
+隐藏 CodeMirror 的零高度不能驱动 Markdown 映射；单栏以可见正文为准。双栏继续使用真实 SourceViewport 块几何。大纲显式跳转保留目标，用户主动滚动后恢复跟踪；Shell 复用大纲节点，避免 tap 按下期间刷新丢失 click。
 
-下表路径相对仓库根目录；“拟新增”路径在实施时创建，不表示当前已存在。
+## 4. 当前代码地图
 
-| 现有位置 | 处理方式 | 拟新增/抽取位置 |
-| --- | --- | --- |
-| `src/domain/document.ts`、`limits.ts` | 扩展类型、布局、视图；排序不再来自活动时间 | `src/domain/file-types.ts`、`file-types.manifest.json` |
-| `src/app/document-store.ts` | 增加显式两组顺序与移动事务，保留活动历史 | 复用原文件 |
-| `src/session/schema.ts`、`snapshot.ts`、`coordinator.ts` | v1/v2 分流、迁移、v2 编解码；保留单写者 | `src/session/migrate-v1.ts` |
-| `src/app/controller.ts`、`command-router.ts` | 增加编辑/保存/搜索命令，拆离开保护与系统事件协调 | `src/app/leave-coordinator.ts`、`save-coordinator.ts`、`system-open.ts` |
-| `src/ui/shell.ts`、`style.css` | 外壳组件化，单行、浮层、调宽、焦点和拖动 | `src/ui/sidebar.ts`、`toolbar.ts`、`splitter.ts`、`filename.ts`、`layout.ts` |
-| Markdown adapter 内部的只读源文/控制行 | 由工作区统一提供 EditorHost 和格式工具栏 | `src/editor/host.ts`、`buffers.ts`、`history.ts`、`eol-map.ts` |
-| `src/app/renderer-host.ts`、`src/renderers/contracts.ts` | 区分 PDF 授权字节输入与文本快照输入 | `src/app/preview-coordinator.ts`、`src/renderers/text/`、`code/` |
-| 现有 Markdown/HTML workers 与 adapters | 支持文本快照版本更新，复用原解析与隔离 | `src/formatters/`、`src/search/`、`src/app/diagnostics.ts` |
-| `src/native/client.ts` | 新增受限保存、资源作用域、系统队列及全屏接口 | 保留统一错误归一化入口 |
-| `src-tauri/src/broker.rs`、`registry.rs` | 可写性、内容基线、内容读租约与资源作用域解耦 | `src-tauri/src/save.rs`、`text_read.rs`、`open_events.rs`、`formatters.rs` |
-| `src-tauri/src/session.rs`、`main.rs` | v2 迁移、菜单/系统事件/退出门控、能力声明 | `src-tauri/src/fullscreen.rs`；按实际体量决定是否拆文件 |
-| 构建、资源和发布脚本 | 类型清单生成校验、工具打包、0.2 版本和证据路径 | 复用现有 scripts，新增 formatter 构建与验证脚本 |
+| 实际位置 | 职责 |
+| --- | --- |
+| `src/domain/document.ts`、`file-types.ts`、`file-types.json` | 类型、默认预览、能力、关联源清单 |
+| `src/app/document-store.ts`、`src/session/` | 两组显式顺序、相邻导航、v1/v2 校验迁移和单写者会话 |
+| `src/app/controller.ts`、`command-router.ts` | 用户意图、登记／导航、来源链、关闭门控与统一命令 |
+| `src/app/product-reader.ts`、`editing-runtime.ts`、`text-session.ts` | PDF/文本统一入口、编辑／读取／预览与权限归属 |
+| `src/editor/buffers.ts`、`host.ts`、`eol.ts`、`source-viewport.ts` | EditorState、配额、历史、换行、唯一 EditorView、真实行坐标 |
+| `src/app/save-coordinator.ts`、`leave-coordinator.ts` | 快照保存、unknown 对账、dirty 离开保护 |
+| `src/ui/shell.ts`、`sidebar-drag.ts`、`filename-label.ts`、`layout.ts` | 列表、顶栏、大纲、拖动、路径复制和响应式布局 |
+| `src/ui/reading-workspace.ts`、`reading-splitter.ts`、`reading-preferences.ts` | 工具栏、焦点亮度、细分隔线与全局比例 |
+| `src/app/text-preview-host.ts`、`text-product-renderers.ts`、`text-resource-source.ts` | 带 stamp 的快照预览、懒加载工厂和父资源租约 |
+| `src/renderers/markdown/`、`html/`、`text-preview.ts`、`pdf/`、`diagrams/` | 各格式适配器、块映射、安全桥接与图表 |
+| `src/formatters/`、`src/search/`、`src/app/diagnostic-store.ts` | 离线格式化、源文与预览检索、诊断归属 |
+| `src/app/system-open-coordinator.ts`、`fullscreen-coordinator.ts`、`reading-fullscreen.ts` | ACK 队列、全屏状态机与工作区恢复 |
+| `src/native/client.ts`、`text-client.ts`、`desktop-client.ts` | typed IPC facade；UI 不编排原生二进制分块 |
+| `src-tauri/src/broker.rs`、`registry.rs`、`text_read.rs`、`save.rs` | 路径能力、身份、同版本读取、原子保存 |
+| `src-tauri/src/open_events.rs`、`fullscreen.rs`、`session.rs` | 事件队列、CloseGate／全屏、会话恢复与持久化 |
+| `src-tauri/src/html_preview.rs`、`links.rs`、`reveal.rs` | 本地 HTML 隔离资源、主动文档链接、Finder 定位 |
+| `quicklook/`、`src/quicklook/`、`scripts/build-quicklook.mjs`、`quicklook-bundle.mjs` | Swift Quick Look、只读入口、独立资产/签名/receipt；随 app/DMG 嵌入 |
+| `scripts/release.mjs`、`offline-assets.mjs`、`licenses.mjs` | 构建指纹、产物、离线资源和许可清单 |
 
-## 6. 类型与依赖基线
+原计划的 `PreviewCoordinator` 对应当前 TextPreviewHost 与 EditingRuntime；`DocumentBufferStore` 对应 BufferStore；`system-open.ts` 实为 `system-open-coordinator.ts`。没有计划中的原生 `formatters.rs` sidecar 服务：Python/Go 使用随包 WASM。编辑器和工作区有 eager 依赖，不能声称完全退出首屏；模块懒加载与外壳 gzip 预算按真实构建图测量。
 
-- 从一份版本化类型 manifest 生成前端能力数据、Rust 扩展名匹配及 Tauri 文件关联配置；CI 比较生成结果，避免 `.py` 能渲染却不能从 Finder 打开。
-- 每项能力使用显式字段：`editable`、`preview`、`formatter`、`searchScopes`、`outline`、`defaultView`、`iconKey`；不要到处按扩展名写 if 分支。
-- CodeMirror 6 按需引入 state/view/commands/search/language 和必要语言支持；不使用完整 IDE preset。编辑器模块不进入无文档外壳首屏依赖。
-- JS/TS/CSS/HTML 格式化首选 Prettier standalone；JSON/XML 使用保留原始 token 的格式化路径，避免精度与空白损失；Python/Go 的随包方案见 05。
-- 上述新增库需 M02-0 验证版本、许可、CSP、包体和真实 WKWebView；本次文档不修改锁文件。
+## 5. 必须保持的不变量
 
-类型 manifest 每项至少包含 `kind/language/extensions/exactFileNames/icon/defaultView/associationRole`，以及 `editable/sourceFormat/previewFormat/search/outline/sync` 能力。由构建脚本生成 TS 常量、Rust 匹配表和 bundle 关联片段；CI 检查生成结果与源清单一致，特殊文件名不生成扩展名关联。
-
-文档命令意图携带 `operationId/documentId`，格式化等修改命令再带 `expectedBufferRevision`；只把 open/quit 等作为应用命令。异步回调按捕获的文档 ID 执行，不能在完成时重新读取全局 active 再保存或关闭另一个文件。现有 CommandRouter 的去重逻辑继续使用，但扩展成类型化 payload 与明确焦点上下文。
-
-## 7. 必须维持的不变量
-
-1. 全部 documentId 恰好出现在一个顺序数组；激活不修改顺序。
-2. dirty 文档只有一份权威文本与一个明确磁盘基线；渲染输出不反写源文。
-3. 后台可有受限缓冲区，不能有持续活动的全文渲染器、PDF 页面或编辑器 DOM。
-4. 异步结果必须通过当前所有者和版本校验；取消后新产生的资源也要自释放。
-5. 保存结果以原生提交状态为准，界面超时不等于文件没有写入；不确定结果需查询。
-6. 单行顶栏、1 px 中间分隔线、侧栏跨组上下键和 HTML 作者样式均是产品约束，不能在整合时回退。
+1. 每个 documentId 恰好属于一组，激活不重排。
+2. dirty 文档只有一份权威源文与精确磁盘基线，预览不反写源文。
+3. 当前工作区只有一个 EditorView 和一个已提交预览；后台无持续全文渲染。
+4. 过期结果及迟到授权只能清理，不能更新当前界面或释放新 owner 的资源。
+5. 保存超时不等于未写入，关闭超时不伪造权限清理／finish ACK。
+6. 关闭 requestId/epoch、buffer freeze、动态取消 barrier 在确认原生 false 且清理稳定后才恢复编辑；人决策不纳入 IPC deadline。
+7. UI 行为、HTML 作者版式与受限本地网页例外以产品规格为准；验证层级及剩余门槛见当前现状。

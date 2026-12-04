@@ -1,11 +1,60 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// Frozen 0.3 contracts are consumed by the main-window adapters below.
+// The frozen wire error contains owned detail fields. Keep the public DTO shape
+// at these low-frequency IPC/store boundaries; other Clippy checks stay enabled.
+#[allow(clippy::result_large_err)]
+mod active_document_commands;
+mod active_document_resume;
+mod active_watch;
 mod broker;
+mod bulk_ingress;
+mod bulk_retirement;
+mod bulk_open_commands;
+#[allow(dead_code)]
+mod contracts03;
 mod error;
 mod fullscreen;
+mod fd_budget;
 mod html_preview;
+mod immutable_snapshot;
+// M03-0 limitation reproductions are preserved as historical evidence. M03-2
+// now asserts corrected production behavior, rather than rerunning mixed bytes.
+#[cfg(test)]
+#[path = "../../tests/m03-2/broker.rs"]
+mod m03_active_document_tests;
+#[cfg(test)]
+#[path = "../../tests/m03-2/native.rs"]
+mod m03_watch_tests;
+#[cfg(test)]
+#[path = "../../tests/m03-2/snapshot.rs"]
+mod m03_snapshot_tests;
+#[cfg(test)]
+#[path = "../../tests/m03-2/receipts.rs"]
+mod m03_receipt_tests;
+#[cfg(test)]
+#[path = "../../tests/m03-2/fd-budget.rs"]
+mod m03_fd_budget_tests;
+#[cfg(test)]
+#[path = "../../tests/m03-5/bulk-open-native.rs"]
+mod m03_bulk_tests;
+#[cfg(test)]
+#[path = "../../tests/m03-5/session-bulk-native.rs"]
+mod m03_bulk_session_tests;
+mod migration;
 mod native02;
 mod open_events;
+mod probe_receipts;
+mod reveal;
 mod session;
+mod preview_history;
+mod preview_history_commands;
+mod performance_observer;
+#[cfg(target_os = "macos")]
+mod platform_associations;
+#[allow(clippy::result_large_err)]
+mod settings;
+#[allow(clippy::result_large_err)]
+mod settings_commands;
 mod window_geometry;
 use broker::{Broker, ReadLeaseDto};
 use error::ReaderError;
@@ -96,7 +145,8 @@ fn failure(code: String, operation: &str) -> ReaderError {
 async fn pick_documents(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
-) -> Result<broker::RegistrationBatch, ReaderError> {
+) -> Result<Option<contracts03::bulk::BulkProgress>, ReaderError> {
+    if window.label()!="main" {return Err(failure("WINDOW_FORBIDDEN".into(),"pick-documents"));}
     let picked = rfd::AsyncFileDialog::new()
         .set_title("打开文档")
         .add_filter("文档", &Broker::picker_extensions())
@@ -105,10 +155,15 @@ async fn pick_documents(
         .pick_files()
         .await
         .unwrap_or_default();
+    // Confirmation callback: BEFORE collecting/canonicalizing/checking paths.
+    let stamp=broker::bulk_open::IntentStamp::capture(broker::bulk_open::Origin::Picker);
+    if picked.is_empty(){return Ok(None);}
     let paths: Vec<_> = picked.iter().map(|file| file.path().to_owned()).collect();
-    tauri::async_runtime::spawn_blocking(move || app.state::<Broker>().register_batch(&paths))
+    let service=app.state::<broker::bulk_open::BulkOpenRuntime>().service.clone();
+    tauri::async_runtime::spawn_blocking(move || service.begin(stamp,paths).map(Some))
         .await
-        .map_err(|_| failure("INTERNAL".into(), "pick-documents"))
+        .map_err(|_| failure("INTERNAL".into(), "pick-documents"))?
+        .map_err(|code|failure(code,"pick-documents"))
 }
 
 #[tauri::command]
@@ -196,8 +251,9 @@ async fn read_resource_bytes(
 
 #[tauri::command]
 async fn restore_session(app: tauri::AppHandle) -> Result<RestoreResult, ReaderError> {
+    let stamp=broker::bulk_open::IntentStamp::capture(broker::bulk_open::Origin::Session);
     tauri::async_runtime::spawn_blocking(move || {
-        app.state::<SessionStore>().restore(&app.state::<Broker>())
+        app.state::<SessionStore>().restore_bulk(&app.state::<Broker>(),&app.state::<broker::bulk_open::BulkOpenRuntime>().service,stamp)
     })
     .await
     .map_err(|_| failure("INTERNAL".into(), "restore-session"))?
@@ -220,8 +276,9 @@ async fn save_session(
         return Err(failure("SESSION_REVISION".into(), "save-session"));
     }
     tauri::async_runtime::spawn_blocking(move || {
-        app.state::<SessionStore>()
-            .save(&app.state::<Broker>(), snapshot)
+        let(revision,refs)=app.state::<SessionStore>().save_with_publication(&app.state::<Broker>(),snapshot)?;
+        app.state::<broker::bulk_open::BulkOpenRuntime>().service.record_session_commit(revision,&refs)?;
+        Ok(revision)
     })
     .await
     .map_err(|_| failure("INTERNAL".into(), "save-session"))?
@@ -295,7 +352,7 @@ fn is_preflight(app: &tauri::AppHandle) -> bool {
 fn request_close(app: &tauri::AppHandle) {
     let state = app.state::<CloseGate>();
     if let Ok(id) = state.request() {
-        let _ = app.emit_to("main", "fast-file:close-requested", id);
+        let _ = app.emit_to("main", "quickfile:close-requested", id);
     };
 }
 
@@ -374,7 +431,7 @@ async fn native_test_register(
         let broker = app.state::<Broker>();
         let batch = broker.register_batch(&paths);
         let token = broker.queue_drop(batch.clone())?;
-        app.emit_to("main", "fast-file:drop-batch", token)
+        app.emit_to("main", "quickfile:drop-batch", token)
             .map_err(|_| "INTERNAL")?;
         Ok(batch)
     })
@@ -532,10 +589,18 @@ async fn resolve_document_link(
     read_token: String,
     link_id: String,
     gesture_id: String,
-) -> Result<broker::RegisteredDto, ReaderError> {
+    batch: Option<bool>,
+) -> Result<serde_json::Value, ReaderError> {
+    let stamp = broker::bulk_open::IntentStamp::capture(broker::bulk_open::Origin::Link);
     tauri::async_runtime::spawn_blocking(move || {
-        app.state::<Broker>()
-            .resolve_document_link(&read_token, &link_id, &gesture_id)
+        if batch == Some(true) {
+            let path = app.state::<Broker>().resolve_document_link_path(&read_token, &link_id, &gesture_id)?;
+            let progress = app.state::<broker::bulk_open::BulkOpenRuntime>().service.begin(stamp, vec![path])?;
+            serde_json::to_value(progress).map_err(|_| "INTERNAL".into())
+        } else {
+            let document = app.state::<Broker>().resolve_document_link(&read_token, &link_id, &gesture_id)?;
+            serde_json::to_value(document).map_err(|_| "INTERNAL".into())
+        }
     })
     .await
     .map_err(|_| failure("INTERNAL".into(), "document-link"))?
@@ -576,15 +641,27 @@ async fn open_external_link(
 }
 
 fn main() {
+    let context = tauri::generate_context!();
+    #[cfg(target_os = "macos")]
+    {
+        let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if platform_associations::cli_requested(&args) {
+            std::process::exit(platform_associations::cli(&args, &context.config().identifier));
+        }
+    }
     let booted = AtomicBool::new(false);
+    let startup_navigation = migration::StartupNavigation::default();
+    let navigation_guard = startup_navigation.clone();
     let builder = tauri::Builder::default()
         .manage(html_preview::HtmlPreviews::default())
         .plugin(
             tauri::plugin::Builder::<tauri::Wry, ()>::new("preview-navigation")
-                .on_navigation(move |_webview, url| html_preview::allow_navigation(url, &booted))
+                .on_navigation(move |_webview, url| {
+                    navigation_guard.allow(url) && html_preview::allow_navigation(url, &booted)
+                })
                 .build(),
         )
-        .register_asynchronous_uri_scheme_protocol("ff-html", |context, request, responder| {
+        .register_asynchronous_uri_scheme_protocol("qf-html", |context, request, responder| {
             let app = context.app_handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
                 responder.respond(
@@ -596,11 +673,41 @@ fn main() {
         .manage(CloseGate::default())
         .manage(open_events::OpenEventQueue::default())
         .manage(fullscreen::FullscreenService::default())
-        .setup(|app| {
+        .setup(move |app| {
+            let budget = fd_budget::initialize_process_fd_budget().map_err(|code| {
+                let locale = settings::messages::resolve_locale(&settings_commands::system_languages());
+                let message = settings::messages::message(locale, "error.fd_budget_unavailable", &[]);
+                rfd::MessageDialog::new().set_title("QuickFile").set_description(format!("{message} ({code})")).show();
+                std::io::Error::other(code)
+            })?;
+            debug_assert!(budget.actual_soft >= fd_budget::MINIMUM_SOFT && budget.actual_soft >= budget.previous_soft.min(fd_budget::MINIMUM_SOFT));
+            let _retained_hard_limit = budget.hard;
             let root = app.path().app_data_dir()?;
-            let salt = session::identity_salt(&root).map_err(std::io::Error::other)?;
-            app.manage(Broker::with_salt(salt));
+            let ready =
+                migration::bootstrap(&root, app.config().identifier == "dev.quickfile.reader");
+            // Keep the startup/data lock for the entire process, including retry recovery.
+            app.manage(ready.lock);
+            let settings = settings::SettingsStore::open_after_migration(root.clone()).map_err(|e| std::io::Error::other(e.code))?;
+            let initial_locale = settings_commands::effective_locale(&settings.read().value);
+            app.manage(settings);
+            let broker = Broker::with_salt(ready.salt);
+            let bulk=broker::bulk_open::BulkOpenRuntime::new(std::sync::Arc::new(broker.clone())).map_err(std::io::Error::other)?;
+            let bulk_wake_app=app.handle().clone();
+            bulk.service.on_worker_available(move||{let _=bulk_wake_app.emit_to("main","quickfile:open-events-available",());}).map_err(std::io::Error::other)?;
+            app.state::<open_events::OpenEventQueue>().bulk.attach(bulk.service.clone()).map_err(std::io::Error::other)?;
+            app.manage(bulk);
+            let watch_app = app.handle().clone();
+            let watch = broker
+                .start_active_watch(move |hint| {
+                    let _ = watch_app.emit_to("main", "quickfile:file-change", hint);
+                })
+                .map_err(std::io::Error::other)?;
+            #[cfg(target_os = "macos")]
+            app.manage(active_document_resume::observe(app.handle(), &watch).map_err(std::io::Error::other)?);
+            app.manage(broker);
+            app.manage(watch);
             app.manage(SessionStore::new(root));
+            app.manage(preview_history::PreviewHistory::new(preview_history::production_root(&app.path().home_dir()?, &app.config().identifier)));
             #[cfg(target_os = "macos")]
             install_native_close_gate(app.handle()).map_err(std::io::Error::other)?;
             {
@@ -614,7 +721,8 @@ fn main() {
             let open = MenuItem::with_id(app, "open", "打开文件…", true, Some("CmdOrCtrl+O"))?;
             let save = MenuItem::with_id(app, "save", "保存", true, Some("CmdOrCtrl+S"))?;
             let close = MenuItem::with_id(app, "close", "关闭文档", true, Some("CmdOrCtrl+W"))?;
-            let quit = MenuItem::with_id(app, "quit", "退出 Fast File", true, Some("CmdOrCtrl+Q"))?;
+            let quit = MenuItem::with_id(app, "quit", "退出 QuickFile", true, Some("CmdOrCtrl+Q"))?;
+            let settings_item = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
             let pin = MenuItem::with_id(
                 app,
                 "pin",
@@ -624,7 +732,7 @@ fn main() {
             )?;
             let application = Submenu::with_items(
                 app,
-                "Fast File",
+                "QuickFile",
                 true,
                 &[
                     &PredefinedMenuItem::about(app, None, None)?,
@@ -632,6 +740,7 @@ fn main() {
                     &PredefinedMenuItem::hide(app, None)?,
                     &PredefinedMenuItem::hide_others(app, None)?,
                     &PredefinedMenuItem::separator(app)?,
+                    &settings_item,
                     &quit,
                 ],
             )?;
@@ -668,6 +777,17 @@ fn main() {
                 app,
                 &[&application, &file, &edit, &window],
             )?)?;
+            let menu_labels = settings_commands::NativeMenuLabels { items: vec![(open, "menu.open"), (save, "common.save"),
+                (close, "menu.close"), (quit, "menu.quit"), (pin, "menu.pin"), (undo, "common.undo"), (redo, "common.redo"), (settings_item, "menu.settings")],
+                submenus: vec![(file, "menu.file"), (edit, "menu.edit"), (window, "menu.window")] };
+            menu_labels.update(&initial_locale); app.manage(menu_labels);
+            if let Some(url) = startup_navigation.finish() {
+                if let Some(window) = app.get_webview_window("main") {
+                    window.navigate(url)?;
+                }
+            }
+            #[cfg(target_os = "macos")]
+            platform_associations::first_launch(&app.config().identifier);
             Ok(())
         })
         .on_menu_event(|app, event| {
@@ -680,7 +800,7 @@ fn main() {
                 }
                 return;
             }
-            if matches!(command, "open" | "close" | "pin" | "save" | "undo" | "redo") {
+            if matches!(command, "open" | "close" | "pin" | "save" | "undo" | "redo" | "settings") {
                 #[derive(Clone, Serialize)]
                 #[serde(rename_all = "camelCase")]
                 struct CommandIntent<'a> {
@@ -689,7 +809,7 @@ fn main() {
                 }
                 let _ = app.emit_to(
                     "main",
-                    "fast-file:command",
+                    "quickfile:command",
                     CommandIntent {
                         command,
                         operation_id: uuid::Uuid::new_v4().to_string(),
@@ -698,8 +818,14 @@ fn main() {
             }
         })
         .on_window_event(|window, event| match event {
+            tauri::WindowEvent::Focused(true) if window.label() == "main" => {
+                if let Some(service) = window.app_handle().try_state::<std::sync::Arc<active_watch::ActiveFileWatchService>>() { service.resume_current_native(); }
+            }
             tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
-                native02::enqueue(window.app_handle(), paths.clone(), "drop");
+                if window.label()=="main" {
+                    let stamp=broker::bulk_open::IntentStamp::capture(broker::bulk_open::Origin::Drop);
+                    native02::enqueue_stamped(window.app_handle(),stamp,paths.clone());
+                }
             }
             tauri::WindowEvent::CloseRequested { api, .. }
                 if !is_preflight(window.app_handle())
@@ -715,10 +841,30 @@ fn main() {
     macro_rules! product_handler {
         ($($test:path),* $(,)?) => {
             tauri::generate_handler![
+                preview_history_commands::next_preview_history,
+                preview_history_commands::claim_preview_history,
+                preview_history_commands::ack_preview_history,
+                settings_commands::read_app_settings,
+                settings_commands::write_app_settings,
+                settings_commands::get_system_languages,
+                settings_commands::show_main_window,
+                bulk_open_commands::get_open_batch_segment,
+                bulk_open_commands::ack_open_batch_segment,
+                bulk_open_commands::cancel_open_batch,
+                bulk_open_commands::get_open_batch_state,
+                bulk_open_commands::retire_open_batch,
                 native02::begin_text_read,
                 native02::retain_text_baseline,
                 native02::release_text_baseline,
-                native02::transfer_text_baseline,
+                active_document_commands::transfer_text_baseline,
+                active_document_commands::set_active_watch,
+                active_document_commands::get_active_watch_state,
+                active_document_commands::probe_active_document,
+                active_document_commands::adopt_document_probe,
+                active_document_commands::release_document_probe,
+                active_document_commands::get_document_probe_result,
+                active_document_commands::get_text_baseline_transfer_result,
+                active_document_commands::get_text_baseline_owner,
                 native02::open_document_resources,
                 native02::close_document_resources,
                 native02::begin_document_save,
@@ -737,11 +883,14 @@ fn main() {
                 claim_drop_batch,
                 reselect_document,
                 release_document,
+                reveal::reveal_document,
                 resolve_resource,
                 read_resource_bytes,
                 html_preview::create_html_preview,
                 html_preview::close_html_preview,
                 restore_session,
+                performance_observer::performance_observer_state,
+                performance_observer::record_performance_observation,
                 save_session,
                 finish_close,
                 restore_window_size,
@@ -771,35 +920,42 @@ fn main() {
     #[cfg(not(feature = "native-test"))]
     let builder = builder.invoke_handler(product_handler![]);
     builder
-        .build(tauri::generate_context!())
-        .expect("Fast File application")
+        .build(context)
+        .unwrap_or_else(|error| {
+            // Setup has already shown the localized resource/recovery error.
+            // Do not turn a known startup refusal into a panic/crash report.
+            eprintln!("QuickFile startup failed: {error}");
+            std::process::exit(1);
+        })
         .run(|app, event| {
             #[cfg(target_os = "macos")]
             match &event {
                 tauri::RunEvent::Opened { urls } => {
+                    let stamp=broker::bulk_open::IntentStamp::capture(broker::bulk_open::Origin::Finder);
                     let mut paths = Vec::new();
                     for url in urls {
                         match open_events::local_file_url(url) {
                             Ok(path) => paths.push(path),
                             Err(_) => {
                                 app.state::<open_events::OpenEventQueue>().reject_input();
-                                let _ = app.emit_to("main", "fast-file:open-events-available", ());
+                                let _ = app.emit_to("main", "quickfile:open-events-available", ());
                             }
                         }
                     }
                     native02::foreground(app);
                     if !paths.is_empty() {
-                        native02::enqueue(app, paths, "system");
+                        native02::enqueue_stamped(app, stamp, paths);
                     }
                 }
                 tauri::RunEvent::Reopen { .. } => native02::foreground(app),
                 _ => {}
             }
-            if let tauri::RunEvent::ExitRequested { api, .. } = event {
+            if let tauri::RunEvent::ExitRequested { ref api, .. } = event {
                 if !app.state::<CloseGate>().allowed.load(Ordering::SeqCst) && !is_preflight(app) {
                     api.prevent_exit();
                     request_close(app);
                 }
             }
+            if let tauri::RunEvent::Exit = event { performance_observer::shutdown(); }
         });
 }

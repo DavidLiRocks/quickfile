@@ -112,11 +112,11 @@ describe('CommonMark, extensions, outlines and safe output', () => {
     expect(a.blocks[0]?.id).not.toBe(a.blocks[1]?.id);
   });
   it('deactivates Markdown and raw HTML URLs and discards active attributes/elements before DOM parsing', () => {
-    const r = parse('![x](https://evil.test/x) [x](./next.md)\n\n<div id="ff-md-evil" style="background:url(https://evil.test)"><img src="https://evil.test/i" srcset="https://evil.test/j 2x" onerror="alert(1)"><iframe src="https://evil.test"></iframe><script>alert(1)</script><a href="javascript:alert(1)">go</a><svg><image href="https://evil.test/s"/></svg></div>');
+    const r = parse('![x](https://evil.test/x) [x](./next.md)\n\n<div id="qf-md-evil" style="background:url(https://evil.test)"><img src="https://evil.test/i" srcset="https://evil.test/j 2x" onerror="alert(1)"><iframe src="https://evil.test"></iframe><script>alert(1)</script><a href="javascript:alert(1)">go</a><svg><image href="https://evil.test/s"/></svg></div>');
     const html = r.chunks.join('');
     expect(html).not.toMatch(/\s(?:href|src|srcset|style|id|onerror)=/i);
     expect(html).not.toMatch(/<(?:script|iframe|svg|image)\b/i); expect(html).not.toContain('alert(1)');
-    expect(r.resources).toHaveLength(4); expect(html).toContain('data-ff-resource=');
+    expect(r.resources).toHaveLength(4); expect(html).toContain('data-qf-resource=');
   });
   it('handles quoted tag delimiters, comments, entity destinations and malformed passive HTML safely', () => {
     const refs: string[] = [];
@@ -150,7 +150,7 @@ describe('CommonMark, extensions, outlines and safe output', () => {
       for (const markdown of [`![embedded](${destination})`, `![embedded][image]\n\n[image]: ${destination}`]) {
         const r = parse(markdown);
         expect(r.resources).toEqual([{ id: 'r0', kind: 'image', destination, label: 'embedded' }]);
-        expect(r.chunks.join('')).toMatch(/<img\b[^>]*data-ff-resource="r0"/);
+        expect(r.chunks.join('')).toMatch(/<img\b[^>]*data-qf-resource="r0"/);
         expect(r.chunks.join('')).not.toMatch(/\s(?:src|href)=/i);
       }
     }

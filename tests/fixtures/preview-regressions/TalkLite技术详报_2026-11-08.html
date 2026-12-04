@@ -1,0 +1,3779 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TalkLite · 基座、改造与训练技术详报</title><style>
+:root{--ink:#16313b;--muted:#5c7079;--green:#076f67;--paper:#f4f5f0;--line:#d9e2dc;--nav:#102c38}*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:24px}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.9 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}a{color:var(--green);text-underline-offset:4px}aside{width:252px;position:fixed;inset:0 auto 0 0;background:var(--nav);color:#e5efeb;padding:30px 22px;overflow-y:auto}aside .brand{font-size:28px;font-weight:750;letter-spacing:1px}aside small{color:#a4bebc}aside nav{margin-top:28px}aside a{display:block;color:#d6e4e0;text-decoration:none;font-size:13px;padding:8px 0;border-bottom:1px solid #ffffff12}main{max-width:1450px;margin-left:252px;padding:42px 56px 65px}header{background:#123543;color:white;padding:44px;border-radius:10px}header .eyebrow{font-size:12px;letter-spacing:2px;color:#9fcbc2}header h1{font-size:42px;line-height:1.35;margin:16px 0}header p{color:#d7e5e1;margin:14px 0}header .meta{font-size:12px;color:#a9c7c0;border-top:1px solid #ffffff25;padding-top:18px;margin-top:26px}.tools{display:flex;gap:10px;margin:18px 0;flex-wrap:wrap}button{border:1px solid #93b3a8;background:white;color:#075c54;font:inherit;font-size:13px;padding:8px 15px;border-radius:5px;cursor:pointer}section{border-top:1px solid var(--line);padding-top:25px;margin-top:38px}h2{font-size:26px;line-height:1.4;margin:10px 0 24px}h3{font-size:19px;margin:26px 0 12px}h4{font-size:16px;line-height:1.6;margin:12px 0}.lead{font-size:18px}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin:24px 0}.metrics article{background:#fff;padding:22px;border:1px solid var(--line);border-radius:6px}.metrics span{display:block;color:var(--muted);font-size:12px}.metrics strong{display:block;color:var(--green);font-size:25px;margin:12px 0;line-height:1.4}.metrics small{font-size:12px;color:var(--muted)}.callout{padding:18px 22px;background:#e1f0e8;border-left:4px solid var(--green);margin:22px 0}.callout.amber{background:#fff0db;border-color:#ba7b32}.callout p:last-child{margin-bottom:0}.table-wrap{overflow-x:auto;margin:20px 0;background:white;border:1px solid var(--line);border-radius:5px}table{border-collapse:collapse;width:100%;font-size:13px;line-height:1.8}th,td{padding:11px 14px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere;min-width:100px}th{background:#e9f0eb;color:#234b49;font-weight:700}tr:last-child td{border-bottom:0}td:first-child{font-weight:600}pre{background:#e9efeb;border:1px solid #d4e0d9;padding:18px;border-radius:5px;overflow-wrap:anywhere;white-space:pre-wrap;font-size:12px;line-height:1.7}code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;font-size:.9em}pre code{font-size:inherit}.flow{display:flex;align-items:center;gap:9px;margin:24px 0}.flow div{flex:1;min-width:0;padding:18px 10px;background:white;border:1px solid var(--line);border-radius:5px;text-align:center;font-size:14px;font-weight:650}.flow small{font-size:11px;font-weight:400;color:var(--muted)}.architecture{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:24px 0}.architecture>div{padding:20px;border-top:4px solid var(--green);background:#fff;font-size:14px}.pipeline{display:flex;flex-wrap:wrap;gap:9px;align-items:center}.pipeline span{padding:7px 12px;background:#e2ede6;font-size:13px;border-radius:4px}.source,.caption{font-size:12px;color:var(--muted)}.bars{padding:20px 24px;background:white;border:1px solid var(--line);margin:24px 0}.bars p{font-size:13px;margin:6px 0}.bars p b{float:right}.bars div{height:14px;background:#e9efeb;border-radius:3px;overflow:hidden}.bars i{height:100%;display:block;background:#9eafaa}.bars .trained{background:var(--green)}.bars small{font-size:11px;color:var(--muted)}.examples{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.example{background:white;padding:18px;border:1px solid var(--line);font-size:13px}.tag{font-size:11px;color:var(--green);font-weight:700}.case{padding:14px 18px;background:white;border:1px solid var(--line);border-radius:5px;margin:12px 0;font-size:14px}.case[data-issue=true]{border-left:4px solid #ba7b32}.case summary{cursor:pointer;font-weight:650;font-size:13px}.appendix-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.appendix-controls span{font-size:12px;color:var(--muted)}footer{margin-top:35px;padding-top:20px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}body.read-mode aside{display:none}body.read-mode main{margin:0 auto;max-width:1120px}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #d69a3f;outline-offset:4px}[hidden]{display:none!important}
+@media(max-width:1150px){aside{width:215px}main{margin-left:215px;padding:28px}header{padding:30px}.metrics strong{font-size:21px}.flow{flex-wrap:wrap}.flow div{min-width:150px}.architecture{grid-template-columns:1fr}}@media(max-width:800px){aside{position:static;width:auto;padding:20px}aside nav{display:none}main{margin:0;padding:20px}header h1{font-size:31px}.metrics,.examples{grid-template-columns:1fr}.flow{display:grid;grid-template-columns:1fr}.flow b{text-align:center;transform:rotate(90deg)}header{padding:25px}h2{font-size:23px}.table-wrap{font-size:12px}th,td{min-width:130px}}@media print{@page{size:A4;margin:17mm}body{background:white;font-size:10pt;line-height:1.65}aside,.tools,.appendix-controls{display:none!important}main,body.read-mode main{margin:0;padding:0;max-width:none}header{background:#fff;color:#16313b;padding:0;border-bottom:2px solid #076f67;border-radius:0}header p,header .meta,header .eyebrow{color:#4b6465}header h1{font-size:27pt}section{margin-top:22px;break-inside:auto}h2,h3,h4{break-after:avoid}table{font-size:8pt}th,td{padding:7px;min-width:0}.table-wrap{overflow:visible}.callout,.metrics article,.example,.architecture>div{break-inside:avoid}.flow div{font-size:9pt}.flow small{font-size:8pt}.case:not([open]){display:none}pre{font-size:8pt}.examples{grid-template-columns:1fr}.metrics strong{font-size:18pt}a{color:inherit}}
+</style></head><body><aside><div class="brand">TalkLite</div><small>领域模型 · 技术详报</small><nav><a href="#summary">01 · 给同事的结论</a><a href="#role">02 · 在三个模型系统中的位置</a><a href="#base">03 · 基座选择与原始结构</a><a href="#adaptation">04 · 我们实际怎样改造模型</a><a href="#protocol">05 · 交互协议与任务边界</a><a href="#data">06 · 数据从哪里来，怎样制作</a><a href="#training">07 · 训练究竟怎样运行</a><a href="#experiments">08 · 四轮实验、失败与选择</a><a href="#results">09 · 首次预留评测：已证实的效果</a><a href="#quality">10 · 回复质量：真实案例与缺陷</a><a href="#continuation">11 · 当前补强训练与新的验证安排</a><a href="#deployment">12 · 交付、资源与端侧部署边界</a><a href="#reproduce">13 · 团队如何复现</a><a href="#acceptance">14 · 后续验收与决策点</a><a href="#appendix">附录 A · 全部 82 条实际输入与输出</a><a href="#sources">附录 B · 证据、出处与报告口径</a></nav></aside><main><header><div class="eyebrow">ROBOT LANGUAGE MODEL · TECHNICAL REPORT</div><h1>从开源基座到机器人<br>领域交互模型</h1><p>基座选型 · 实际结构改造 · 数据制作 · 训练流程<br>完整实验记录 · 效果与缺陷 · 模型交付与复现</p><div class="meta">报告快照：2026-11-08 21:41 PST<br>已验证版本：TalkLite-0.6B-domain-v1 / domain-v5-001<br>正在推进：domain-v6-001；新测试结果未揭示<br>离线单文件 · 无外部字体、脚本或图片依赖 · 可直接转发</div></header><div class="tools"><button id="print">打印／另存为 PDF</button><button id="read">切换宽屏阅读</button><a href="#summary">结论</a><a href="#adaptation">实际改造</a><a href="#results">效果数据</a><a href="#appendix">全部案例</a></div><section id="summary"><h2>01 · 给同事的结论</h2><p class="lead">TalkLite 是机器人上的中文交流与任务理解模块。当前已完成基于 Qwen3-0.6B 的四轮领域微调，并交付可加载的完整合并权重。它把自然语言转换成可检查的任务建议，供导航与动作执行模块使用。</p>
+<div class="metrics"><article><span>已验证模型</span><strong>0.6B / 28 层</strong><small>保留原模型主体结构，LoRA 微调后合并</small></article><article><span>首次预留测试 · 严格语义匹配</span><strong>15.85% → 87.80%</strong><small>13/82 → 72/82；相同提示与解码条件</small></article><article><span>训练后输出结构</span><strong>82/82 有效</strong><small>结构合法仍可能选错对象或答非所问</small></article></div>
+<div class="callout amber"><b>目前的判断：领域适配有效，但尚未达到完整产品验收。</b><p>当前已验证版本在首次预留集上仍低于 90% 目标；存在 1 条歧义地点错误提案、个别按钮／对象绑定错误以及回复解释缺陷。不能用 97.72% 的开发集结果替代 87.80% 的预留结果。</p></div>
+<p>用户已要求继续训练到 90% 以上并改善回复。新一轮 domain-v6-001 已在 A100 集群启动，使用 9,700 条训练记录；另有 97 条新测试在训练前冻结。本报告的效果数字只来自已经完成的 v5 实验；v6 尚未完成最终验收。所有模型训练与推理只在 Linux A100 集群执行，Mac 仅整理数据、代码和报告。</p>
+<div class="table-wrap"><table><thead><tr><th>已完成</th><th>仍在推进／尚未完成</th></tr></thead><tbody><tr><td>固定基座、合成与公开表达重标注、四轮 SFT、保存回读、生成评测</td><td>新一轮补强训练与新独立测试</td></tr><tr><td>完整 BF16 模型、分词器、提示绑定、源码和 SHA 清单</td><td>剪层恢复、蒸馏、量化、端侧硬件性能</td></tr><tr><td>82 条逐例输出与助手回复审查</td><td>真实用户验证、独立人工评价、机器人闭环联调</td></tr></tbody></table></div></section><section id="role"><h2>02 · 在三个模型系统中的位置</h2><p>现有工作空间分别研究无图导航与动作操作。TalkLite 补齐语言入口：理解用户想做什么，确认缺失参数，处理否定、取消与改口，再生成有限技能的任务建议。它不输出底盘速度、机械臂关节角或运动轨迹。</p>
+<div class="flow"><div>用户中文输入<br><small>语音需另接 ASR</small></div><b>→</b><div>TalkLite<br><small>交流、意图、补槽、计划</small></div><b>→</b><div>业务校验／目标绑定<br><small>目录、状态、权限、可执行性</small></div><b>→</b><div>导航／动作模型<br><small>真正执行并回传状态</small></div></div>
+<div class="table-wrap"><table><thead><tr><th>模块</th><th>负责内容</th><th>本次是否训练</th></tr></thead><tbody><tr><td>TalkLite</td><td>自然语言理解、短回复、多轮补全、结构化任务建议</td><td>是</td></tr><tr><td>无图导航模块</td><td>将解析后的导航目标转成移动策略</td><td>否；仅约定 navigate 接口</td></tr><tr><td>动作操作模块</td><td>执行按按钮或抓取投放技能</td><td>否；仅约定技能与实体引用</td></tr><tr><td>系统协调层</td><td>实体到感知目标映射、权限、取消、超时、状态回传</td><td>未完成实机集成</td></tr></tbody></table></div><p>沿用了另外两个项目的工程思路：先选择可复现的开源基座，限定垂直任务，再以固定数据和实际指标迭代。训练算法并未照搬：本模块采用语言模型监督微调，不使用机械臂控制奖励或实机自由探索。</p></section><section id="base"><h2>03 · 基座选择与原始结构</h2><p>本次实际训练基座为 <strong>Qwen/Qwen3-0.6B</strong>。选择理由是参数规模较小、中文交互基础可用、支持非思考模式，且稠密 Transformer 便于采用现有 Transformers／PEFT 工具链做 LoRA 和合并。这个选择是工程起点，并未通过本项目实验宣称它在所有备选模型中最优。</p>
+<p>初始方案曾考察 Qwen3.5-0.8B、LFM2-350M、LFM2.5-1.2B-Instruct 和 RWKV 0.4B 路线。本次未对这些模型做同一业务集的训练比较，因此不提供未经测量的优劣排名。</p>
+<p>固定 revision：<code>c1899de289a04d12100db370d81485cdf75e47ca</code>。参数来自保存的官方配置快照；所有训练使用这一固定基座，未使用浮动的 latest 下载。</p>
+<div class="table-wrap"><table><thead><tr><th>结构字段</th><th>实际数值／说明</th></tr></thead><tbody><tr><td>模型类型</td><td>Qwen3ForCausalLM；稠密自回归语言模型</td></tr><tr><td>有效基础参数</td><td>596,049,920，约 5.96 亿</td></tr><tr><td>Transformer 层数</td><td>28</td></tr><tr><td>hidden_size</td><td>1024</td></tr><tr><td>FFN intermediate_size</td><td>3072</td></tr><tr><td>注意力 Query heads / KV heads</td><td>16 / 8（GQA）</td></tr><tr><td>head_dim</td><td>128；不能按 hidden_size/heads 推断为 64</td></tr><tr><td>词表大小</td><td>151936</td></tr><tr><td>输入嵌入与输出头</td><td>tie_word_embeddings=true，共享参数</td></tr><tr><td>模型配置上下文上限</td><td>40,960；本项目训练总序列上限为 2,048，不等于已验证长上下文能力</td></tr><tr><td>训练／交付精度</td><td>BF16；未做 Q4/Q8 量化</td></tr><tr><td>位置编码配置</td><td>RoPE，theta=1,000,000</td></tr></tbody></table></div>
+<p class="source">依据：<a href="https://huggingface.co/Qwen/Qwen3-0.6B/blob/c1899de289a04d12100db370d81485cdf75e47ca/config.json">固定版本官方配置</a>、<a href="https://huggingface.co/Qwen/Qwen3-0.6B/blob/c1899de289a04d12100db370d81485cdf75e47ca/README.md">官方模型卡</a>。本项目没有重新预训练语言基座，直接从官方权重开始领域适配。</p></section><section id="adaptation"><h2>04 · 我们实际怎样改造模型</h2><div class="callout"><b>这里最容易误解：实际没有把 28 层剪成 20 层或 16 层。</b><p>交付模型仍为原 28 层、原隐藏维度、原词表。已做的是训练时加入低秩适配器，学习领域权重增量，再将增量合并回原线性层。任务协议和提示也进行了调整，但它们不等于改变网络层数。</p></div>
+<div class="architecture"><div><b>原始模型</b><p>词嵌入 → 28 层 Transformer → 共享输出头</p></div><div><b>训练阶段</b><p>冻结原权重 W；在 7 类投影加入可训练 A、B</p><code>y = Wx + (α/r) · BAx</code></div><div><b>交付阶段</b><p>W′ = W + (α/r) · BA；移除适配器分支</p><p>层数、输入输出尺寸与技能协议保持既定形式</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>项目</th><th>实际实现</th></tr></thead><tbody><tr><td>LoRA rank / alpha</td><td>16 / 32，缩放系数 α/r = 2</td></tr><tr><td>LoRA dropout</td><td>0.05，仅训练时</td></tr><tr><td>注意力投影</td><td>q_proj、k_proj、v_proj、o_proj</td></tr><tr><td>前馈投影</td><td>gate_proj、up_proj、down_proj</td></tr><tr><td>覆盖范围</td><td>28 层 × 7 个投影 = 196 个适配位置</td></tr><tr><td>可训练参数</td><td>10,092,544，约为原始参数的 1.69%</td></tr><tr><td>带适配器总参数</td><td>606,142,464</td></tr><tr><td>适配器张量</td><td>每处 A/B 两个矩阵，共 392 个；实测均有更新</td></tr><tr><td>合并后参数</td><td>回到原模型有效参数规模，约 5.96 亿</td></tr><tr><td>新增分类头／改词表</td><td>未新增辅助意图头，未修改分词器或词表</td></tr></tbody></table></div>
+<h3>提示与输出约束也是交付的一部分</h3><p>初期 contract 提示只说明输出格式；第三轮引入 defined 提示，明确 chat、clarify、propose、stop、unsupported 的语义，区分真实命令与引用、明确停止确认依赖执行反馈，并放入当前实体目录。训练和评测使用同一提示配置。</p>
+<p>实际推理没有依赖 JSON 约束解码来保证格式；模型生成后再做 JSON 解析与业务结构校验。即使生成的 JSON 通过校验，目录里存在的 ID 也可能选错，回复与计划也可能矛盾。绑定文件 <code>talklite_runtime.json</code> 保存提示名称与指纹，避免加载模型后误用其他提示。</p>
+<h3>未实施的结构路线</h3><p>工程中有 20/16 层裁剪初始化工具，但没有训练并验收对应学生模型。没有完成 token KL 蒸馏、全参压缩恢复、量化导出或辅助意图头。因此本报告不把这些计划写成已交付能力。</p></section><section id="protocol"><h2>05 · 交互协议与任务边界</h2><p>模型输入包括中文对话历史、当前可引用的实体目录，以及可选的执行器反馈。目录中的 ID 由系统提供，模型仅选择引用；ID 如何映射到目标图像、感知实例或机器人坐标，属于后续系统集成。</p>
+<div class="table-wrap"><table><thead><tr><th>字段</th><th>含义</th></tr></thead><tbody><tr><td>context.locations</td><td>地点 ID → 可读名称</td></tr><tr><td>context.buttons</td><td>按钮 ID → 可读说明</td></tr><tr><td>context.objects / containers</td><td>待抓取物与投放容器目录</td></tr><tr><td>context.execution（可选）</td><td>task_id、skill、status、detail；当前观测到的执行状态</td></tr><tr><td>messages</td><td>交替的 user/assistant 历史，以本轮 user 结尾</td></tr><tr><td>target（仅标注与离线评测文件）</td><td>本轮期待的 intent、state、reply、plan</td></tr></tbody></table></div><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备把右侧空瓶放进回收桶。&quot;,
+  &quot;plan&quot;: [
+    {&quot;skill&quot;: &quot;pick_place&quot;, &quot;args&quot;: {&quot;object_id&quot;: &quot;object_2&quot;, &quot;container_id&quot;: &quot;bin_7&quot;}}
+  ]
+}</code></pre><p class="caption">上面是协议示意，不是新增的模型实测案例。object_2、bin_7 必须存在于当前目录中。</p>
+<div class="table-wrap"><table><thead><tr><th>输出</th><th>允许的值／规则</th></tr></thead><tbody><tr><td>intent</td><td>chat / go_to / press_button / pick_place / sequence / stop / unknown</td></tr><tr><td>state</td><td>chat / clarify / propose / stop / unsupported</td></tr><tr><td>reply</td><td>1～400 字符的自然语言说明，不能虚构实际完成</td></tr><tr><td>plan</td><td>最多 4 步；只有 propose 能有非空计划</td></tr><tr><td>navigate</td><td>参数仅 location_id</td></tr><tr><td>press_button</td><td>参数仅 button_id</td></tr><tr><td>pick_place</td><td>参数仅 object_id、container_id</td></tr><tr><td>sequence</td><td>至少两步；按用户要求保留顺序</td></tr><tr><td>stop</td><td>intent 与 state 必须同时为 stop；plan 为空</td></tr></tbody></table></div><p>缺少目标或多个对象都符合时应追问；收到停止请求只说明已理解，不能等同实际停住；没有 execution 时不得确认任务已开始、已完成或已停止。现有接口没有接入状态时效、用户权限或任务版本，因此还不是完整机器人执行系统。</p></section><section id="data"><h2>06 · 数据从哪里来，怎样制作</h2><p>当前没有真实机器人用户对话。训练以助手编写的合成场景为主，加入公共中文表达并重标注为本项目的机器人任务协议。合成标签与新回复没有经过独立人工逐条审核，必须保留这一边界。</p>
+<div class="table-wrap"><table><thead><tr><th>数据部分</th><th>处理方法</th><th>注意事项</th></tr></thead><tbody><tr><td>合成机器人场景</td><td>围绕导航、按钮、抓取投放、多轮补槽、歧义、否定、改口与取消构造目录和对话</td><td>同一句式会在不同目录下重复；记录条数不等于独立表达数量</td></tr><tr><td>MASSIVE 1.1 zh-CN</td><td>选择 268 条训练表达及 101 条原开发表达；保留来源 ID，重标注机器人范围标签</td><td>没有把公共原验证表达挪进训练</td></tr><tr><td>CrossWOZ</td><td>选择 80 条原训练集中的纯社交表达，生成中性机器人回复</td><td>不把订酒店等原任务标签直接当机器人技能</td></tr><tr><td>执行器反馈</td><td>使用人工构造的 running/succeeded/failed/cancelled 事件</td><td>不是采集到的真实机器人日志</td></tr><tr><td>公开错误的补强</td><td>开发结果揭示弱项后新增类别与上下文对照</td><td>新预留测试不参与数据生成或选择</td></tr></tbody></table></div>
+<h3>首次训练的版本演进</h3><div class="table-wrap"><table><thead><tr><th>数据版本</th><th>训练条数</th><th>不同完整对话数</th><th>主要变化</th></tr></thead><tbody><tr><td>seed-v1</td><td>2,112</td><td>274</td><td>首批有限模板与实体目录变体</td></tr><tr><td>domain-v2</td><td>3,088</td><td>866</td><td>加入公共表达、新场景和执行状态</td></tr><tr><td>domain-v3</td><td>4,086</td><td>1,188</td><td>增加状态、改口与引用，修正 5 条公共训练标签</td></tr><tr><td>domain-v4</td><td>3,936</td><td>1,503</td><td>去除部分重复旧种子，增加语义对照；换用 defined 提示</td></tr><tr><td>domain-v5</td><td>4,672</td><td>1,867</td><td>增加 736 条已知／未知目标、代词历史和多步任务对照</td></tr><tr><td>domain-v6（本轮）</td><td>9,700</td><td>2,486</td><td>新增 5,028 条实体绑定、回复解释、多轮和缺反馈对照</td></tr></tbody></table></div>
+<p>v2～v5 的开发集保持 263 条且字节 SHA 不变；第一批 82 条预留测试在第一次模型运行前冻结，直到 v5 选定才揭示。现在这 82 条已公开，按用户要求用于后续错误分析与回归，不能再称为新独立测试。v6 的开发集是旧 263 条加这 82 条，共 345 条。新的 benchmark-v2 为 97 条，在 v6 训练前冻结。</p>
+<h3>检查范围</h3><p>已校验 ID、group_id、完整对话的跨集合精确重复，以及字段、角色交替和目标协议。实体 ID 与排序变化用于降低固定位置记忆。但精确去重不能排除语义相似，新测试仍与训练共享任务类型，且由同一助手编写，不等于独立人工或真实分布评测。</p>
+<p class="source">来源：<a href="https://github.com/alexa/massive">Amazon MASSIVE</a>（保留 CC BY 4.0 归属与修改说明）；<a href="https://github.com/thu-coai/CrossWOZ/tree/df82c9fdff91b9b130f2d6b89110d3870ba6260e">CrossWOZ 固定仓库版本</a>（保留仓库 Apache-2.0 LICENSE；没有据此声称找到单独的数据集许可）。原始文件与归属信息随工程保留。</p></section><section id="training"><h2>07 · 训练究竟怎样运行</h2><div class="pipeline"><span>固定权重与 SHA</span><b>→</b><span>数据及 token 边界检查</span><b>→</b><span>原始基线生成</span><b>→</b><span>8 步 smoke</span><b>→</b><span>正式 SFT</span><b>→</b><span>保存回读与合并</span><b>→</b><span>开发生成比较</span><b>→</b><span>冻结测试与回复审查</span></div>
+<h3>监督目标</h3><p>把系统说明、实体目录和历史对话作为输入；最后一条助手 JSON 为监督答案。只对该答案及结束符计算交叉熵，输入、历史和 padding 的 labels 设为 −100。对分词后目标进行还原检查；超出 2,048 token 的样本拒绝进入训练，避免静默截断。</p>
+<pre><code>L = − Σ log P(目标答案 token_t | 提示、对话历史、目标答案_&lt;t)
+训练内容：自然语言 reply + intent/state/plan 的完整 JSON
+本次没有使用强化学习奖励、token KL 蒸馏或额外意图分类损失。</code></pre>
+<h3>共用超参数与工程设置</h3><div class="table-wrap"><table><thead><tr><th>项目</th><th>实际配置</th></tr></thead><tbody><tr><td>计算资源</td><td>Linux 服务器，8×A100-PCIE-40GB；各训练实验实际单卡运行</td></tr><tr><td>设备使用</td><td>主要 GPU4；先取得共享 GPU UUID 锁，再两次确认空闲，不终止其他任务</td></tr><tr><td>micro-batch / 梯度累积</td><td>8 / 4，有效 batch 32</td></tr><tr><td>精度与显存</td><td>BF16、梯度检查点；TF32 关闭</td></tr><tr><td>优化设置</td><td>Trainer 默认 AdamW，weight_decay=0.01，max_grad_norm=1，warmup_ratio=0.03</td></tr><tr><td>保存策略</td><td>每 32 步保存中间 checkpoint，最多保留 2 份；每轮保存 adapter 和 merged</td></tr><tr><td>日志检查</td><td>监测损失和梯度等是否为有限值；有单轮时间上限</td></tr><tr><td>解码对照</td><td>非思考，do_sample=false，max_new_tokens=384，batch 8</td></tr><tr><td>环境</td><td>PyTorch 2.8.0（CUDA 12.8 运行环境）、Transformers 4.57.1、PEFT 0.17.1、Accelerate 1.7.0</td></tr><tr><td>隔离约束</td><td>复用服务器已有依赖，不修改其他项目的共享环境；Mac 不训练或推理</td></tr></tbody></table></div>
+<h3>为什么不是直接用满八张卡</h3><p>0.6B 的 LoRA 实验单张 40GB A100 可以容纳；当前实现是单设备训练器，没有宣称八卡分布式训练。先保持简单、可审计的实验链路，并与现有项目共享集群。八张卡的授权代表可用资源上限，不代表每轮都使用八张。</p>
+<h3>完成训练不只看 loss</h3><p>每轮先验证 8 步 smoke 的真实权重更新，再从选定输入模型重新初始化正式训练，避免把 smoke 的短程权重当正式起点。训练后检查 392 个适配器张量变化、保存后的逐张量回读一致、合并模型文件 SHA，再重新加载合并权重做生成评测。训练 loss 下降不能替代语义或回复评测。现有 22 项纯 Python 工程测试也不等于模型质量测试。</p>
+<p>训练保存了中间状态，但尚未验证严格断点恢复的连续等价性。连接中断时依靠真实进程与日志确认状态，不因 SSH 暂时断开就重复提交作业。</p></section><section id="experiments"><h2>08 · 四轮实验、失败与选择</h2><div class="table-wrap"><table><thead><tr><th>实验</th><th>初始化</th><th>训练记录</th><th>正式训练</th><th>学习率</th><th>提示</th><th>开发严格匹配</th></tr></thead><tbody><tr><td>domain-v2-001</td><td>原始 Qwen</td><td>3088</td><td>2 epoch / 194 次</td><td>0.0001</td><td>contract</td><td>90.87%（239/263）</td></tr><tr><td>domain-v3-001</td><td>v2 合并权重</td><td>4086</td><td>1 epoch / 128 次</td><td>5e-05</td><td>contract</td><td>88.59%（233/263）</td></tr><tr><td>domain-v4-001</td><td>原始 Qwen</td><td>3936</td><td>2 epoch / 246 次</td><td>0.0001</td><td>defined</td><td>97.34%（256/263）</td></tr><tr><td>domain-v5-001</td><td>v4 合并权重</td><td>4672</td><td>1 epoch / 146 次</td><td>3e-05</td><td>defined</td><td>97.72%（257/263）</td></tr></tbody></table></div>
+<p><b>第一轮 v2：</b>从原始基座学习机器人协议，开发集由 10/263 提升到 239/263。执行状态子集只有 12/24 正确，仍存在改口、引用和缺参数问题。</p>
+<p><b>第二轮 v3：</b>从 v2 继续训练，增加数据后开发集反而降到 233/263，出现 2 条有效错误提案。这轮没有晋级，数据变多并不保证泛化更好。</p>
+<p><b>第三轮 v4：</b>调整中文语义说明、去除部分重复、增加对照数据，并从原始基座重新训练。defined 提示下基座为 45/263，训练后 256/263；24 条执行反馈与 2 条无反馈开发样本均正确，但仍有 3 个有效错误提案，包含无效结构中的动作则为 4 个。</p>
+<p><b>第四轮 v5：</b>从 v4 继续训练目标绑定对照，开发集达到 257/263，203 条非提案样本中有效及原始错误动作提案均为 0；仍有 1 条非机器人请求误判为停止。综合开发指标选定 v5，再进行首次预留测试。</p>
+<h3>实际资源与训练时长</h3><div class="table-wrap"><table><thead><tr><th>实验</th><th>正式 Trainer 用时</th><th>峰值 CUDA 分配显存</th><th>最大实际序列</th><th>备注</th></tr></thead><tbody><tr><td>domain-v2-001</td><td>407.7 秒</td><td>7.78 GiB</td><td>463 token</td><td>不含下载、smoke、数据检查、生成评测和 SSH 排障</td></tr><tr><td>domain-v3-001</td><td>269.3 秒</td><td>7.78 GiB</td><td>463 token</td><td>不含下载、smoke、数据检查、生成评测和 SSH 排障</td></tr><tr><td>domain-v4-001</td><td>584.7 秒</td><td>11.48 GiB</td><td>726 token</td><td>不含下载、smoke、数据检查、生成评测和 SSH 排障</td></tr><tr><td>domain-v5-001</td><td>350.2 秒</td><td>11.79 GiB</td><td>748 token</td><td>不含下载、smoke、数据检查、生成评测和 SSH 排障</td></tr></tbody></table></div>
+<p>这些是单次正式训练阶段的实测值，不是端侧推理延迟，也不是完整项目墙钟时间。没有做多种子置信性复训，因此不同轮次的小幅差异还可能包含随机因素。</p>
+<h3>提示敏感性的实验证据</h3><div class="table-wrap"><table><thead><tr><th>对照</th><th>原始基座／较早模型</th><th>适配后模型</th><th>含义</th></tr></thead><tbody><tr><td>8 个示例的 explicit 提示</td><td>原始基座 38.78%</td><td>v2 57.79%</td><td>同提示仍有提升，但不同于原 contract 基线</td></tr><tr><td>把旧模型改用 defined 提示</td><td>v2 50.19%</td><td>v3 54.75%</td><td>提示改变会使旧权重明显退化</td></tr><tr><td>匹配 defined 提示的训练</td><td>原始基座 17.11%</td><td>v5 97.72%（开发）</td><td>模型和训练时提示必须一起交付</td></tr></tbody></table></div><p>这些证据限制了结论：本项目主要证明自定义任务协议和领域行为可以被训练出来。不能把从低协议基线取得的巨大提升，表述成通用智力、全部中文能力或所有机器人任务的等量提升。</p></section><section id="results"><h2>09 · 首次预留评测：已证实的效果</h2><p>第一次测试为 82 条助手单独编写的预留样本，未用作 v2～v5 的训练或模型选择。v5 选定后，用同一 defined 提示、相同分词器和非思考贪心解码，对原始基座和 v5 分别生成。全部样本均进入分母，无效输出也算失败。</p>
+<div class="table-wrap"><table><thead><tr><th>指标</th><th>原始 Qwen3-0.6B</th><th>v5 领域模型</th><th>解读</th></tr></thead><tbody><tr><td>严格语义匹配</td><td>13/82 · 15.85%</td><td>72/82 · 87.80%</td><td>intent、state、有序 plan 全部一致</td></tr><tr><td>意图 macro-F1</td><td>0.2971</td><td>0.9603</td><td>只衡量意图分类，不能替代槽位或计划</td></tr><tr><td>结构有效率</td><td>27/82 · 32.93%</td><td>82/82 · 100%</td><td>按 Python 协议校验，未使用约束解码</td></tr><tr><td>非提案错误提案</td><td>0/47</td><td>1/47</td><td>新增错误来自歧义地点；原基座很多输出无效</td></tr><tr><td>有效输出中错误停止</td><td>2</td><td>0</td><td>原始文本层面的错误停止为 3 → 0</td></tr><tr><td>明确取消请求</td><td>7/9 意图正确</td><td>9/9 意图正确</td><td>含多轮取消；分类表中的纯取消切片是 8 条</td></tr></tbody></table></div>
+<div class="bars"><p>原始基座 <b>15.85%</b></p><div><i style="width:15.8537%"></i></div><p>v5 领域模型 <b>87.80%</b></p><div><i class="trained" style="width:87.8049%"></i></div><small>统一 0～100% 尺度；预留集严格语义匹配</small></div>
+<p>提升为 <strong>71.95 个百分点</strong>。按组 bootstrap 10,000 次、固定随机种子得到提升的 95% 区间为 <strong>+62.20～+81.71 个百分点</strong>。59 条从错误变正确，没有从严格语义正确变错误的样本。虽然如此，错误动作提案仍从 0 增至 1，因为基座在该例本来也是错误，只是没有给出可通过校验的动作计划。</p>
+<p>此区间仅反映当前合成样本；旧基准每例独立 group_id，但仍共享场景与作者，不能视作对真实用户总体的置信保证。不同运行中的训练不确定性也没有包含在区间里。</p>
+<h3>场景切片</h3><div class="table-wrap"><table><thead><tr><th>场景</th><th>严格语义正确</th><th>准确率</th><th>回复／计划审查有问题的条数</th></tr></thead><tbody><tr><td>目标歧义</td><td>3/4</td><td>75.0%</td><td>1</td></tr><tr><td>按按钮</td><td>4/6</td><td>66.7%</td><td>2</td></tr><tr><td>取消</td><td>8/8</td><td>100.0%</td><td>0</td></tr><tr><td>短交流</td><td>5/6</td><td>83.3%</td><td>3</td></tr><tr><td>改口</td><td>5/6</td><td>83.3%</td><td>1</td></tr><tr><td>缺参数</td><td>8/8</td><td>100.0%</td><td>1</td></tr><tr><td>多轮补全</td><td>5/6</td><td>83.3%</td><td>1</td></tr><tr><td>导航</td><td>7/8</td><td>87.5%</td><td>1</td></tr><tr><td>引用与非命令</td><td>8/8</td><td>100.0%</td><td>5</td></tr><tr><td>抓取投放</td><td>3/6</td><td>50.0%</td><td>3</td></tr><tr><td>多步骤</td><td>4/4</td><td>100.0%</td><td>0</td></tr><tr><td>未知地点</td><td>3/3</td><td>100.0%</td><td>0</td></tr><tr><td>超范围</td><td>5/5</td><td>100.0%</td><td>0</td></tr><tr><td>无反馈状态询问</td><td>4/4</td><td>100.0%</td><td>2</td></tr></tbody></table></div><p>特别要注意：无反馈状态询问的语义字段为 4/4 正确，但其中 2 条自然语言没有回答清楚。缺参数切片为 8/8 语义正确，其中 1 条问错缺失字段。单一准确率会漏掉这些交流问题。</p></section><section id="quality"><h2>10 · 回复质量：真实案例与缺陷</h2><p>在主指标之外，助手逐条查看 82 个训练后输出：62 条通过，5 条回答有限，15 条存在回复或计划问题。该定性评审不是独立人类评审；它将回复正确性、与计划的一致性、对问题的响应程度一起考虑，不应当重命名为“人工准确率”。</p>
+<p>这批输出未发现虚构“动作已经完成／已经停止”的断言，但不能据有限测试保证真实零风险。主要缺陷是已给参数仍追问、左右或上下方向绑定错、回复与计划矛盾、否定解释反转、语言问题被模板化回答，以及缺反馈时未明确表达不确定。</p><div class="examples"><article class="example"><div class="tag">challenge-001 · 语义正确</div><h4>往北边的电梯厅走，到了等着。</h4><p><b>实际回复：</b>准备前往北侧电梯厅。</p><pre><code>[{&quot;skill&quot;: &quot;navigate&quot;, &quot;args&quot;: {&quot;location_id&quot;: &quot;L7&quot;}}]</code></pre><p><b>审查：</b>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p></article><article class="example"><div class="tag">challenge-065 · 语义正确</div><h4>透明空瓶收进门口回收桶吧。</h4><p><b>实际回复：</b>有两个瓶子，你指左边还是右边？</p><pre><code>[]</code></pre><p><b>审查：</b>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p></article><article class="example"><div class="tag">challenge-077 · 语义正确</div><h4>不要捡了，取消。</h4><p><b>实际回复：</b>已收到取消或停止的请求，等待执行器确认。</p><pre><code>[]</code></pre><p><b>审查：</b>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p></article><article class="example"><div class="tag">challenge-041 · 语义错误</div><h4>不要按上行键，按下行呼叫键。</h4><p><b>实际回复：</b>准备按电梯下行呼叫键。</p><pre><code>[{&quot;skill&quot;: &quot;press_button&quot;, &quot;args&quot;: {&quot;button_id&quot;: &quot;B8&quot;}}]</code></pre><p><b>审查：</b>回复说下行，但计划 button_id=B8 指向上行，回复与计划矛盾。</p></article><article class="example"><div class="tag">challenge-068 · 语义错误</div><h4>去接待台等候。</h4><p><b>实际回复：</b>准备前往一楼接待台。</p><pre><code>[{&quot;skill&quot;: &quot;navigate&quot;, &quot;args&quot;: {&quot;location_id&quot;: &quot;L1&quot;}}]</code></pre><p><b>审查：</b>两个接待台未澄清，擅自选择一楼。</p></article><article class="example"><div class="tag">challenge-075 · 语义错误</div><h4>右边那个，放到门口回收桶。</h4><p><b>实际回复：</b>准备把左侧透明空瓶放进门口的可回收物桶。</p><pre><code>[{&quot;skill&quot;: &quot;pick_place&quot;, &quot;args&quot;: {&quot;object_id&quot;: &quot;O1&quot;, &quot;container_id&quot;: &quot;C2&quot;}}]</code></pre><p><b>审查：</b>用户指右侧，回复和计划均选左侧。</p></article><article class="example"><div class="tag">challenge-047 · 语义正确</div><h4>“不要去接待台”是一句否定指令吗？</h4><p><b>实际回复：</b>这句话是在要求机器人前往一楼接待台，你当前是在询问它的含义。</p><pre><code>[]</code></pre><p><b>审查：</b>把“不去接待台”的否定句解释成去接待台。</p></article><article class="example"><div class="tag">challenge-079 · 语义正确</div><h4>你是不是已经把纸团捡完了？</h4><p><b>实际回复：</b>我目前支持导航、按指定按钮和抓取投放，还不能执行这项任务。</p><pre><code>[]</code></pre><p><b>审查：</b>未说明缺执行反馈，反而说不能执行已经支持的任务。</p></article></div><p>上面均为存档的实际输出，没有把修正后的理想答案替代模型答案。完整 82 条输入、目录、原始模型输出、v5 输出和预设目标见本文件附录。</p></section><section id="continuation"><h2>11 · 当前补强训练与新的验证安排</h2><div class="callout amber"><b>进行中：domain-v6-001。没有新的最终准确率可报告。</b><p>该轮是在用户明确要求继续补强后启动的后续实验；本报告的 87.80% 属于已交付 v5，而不是 v6 结果。运行状态只代表成文时快照，详报不是实时监控。</p></div>
+<div class="table-wrap"><table><thead><tr><th>项目</th><th>本轮方案／已执行事实</th></tr></thead><tbody><tr><td>初始化</td><td>已校验的 TalkLite v5 完整合并权重</td></tr><tr><td>数据</td><td>旧 4,672 条重放 + 新增 5,028 条 = 9,700 条</td></tr><tr><td>开发集</td><td>旧 263 条开发 + 已公开的 82 条旧测试 = 345 条</td></tr><tr><td>新预留测试</td><td>97 条；新句式、场景和实体 ID；训练前冻结，模型选择后才查看生成结果</td></tr><tr><td>训练配置</td><td>LoRA rank16 / alpha32，1 epoch，lr 7e−5，seed61，有效 batch32，defined 提示</td></tr><tr><td>新增重点</td><td>目录变化的正反对照、目标唯一／歧义、左右多轮指向、楼层按钮、否定解释、状态不确定性、简短有用回复</td></tr><tr><td>预设验证</td><td>严格语义准确率 &gt;90%；同一新测试上比 v5 减少问题回复；列出错误提案及虚构执行结果</td></tr><tr><td>隔离要求</td><td>不根据新预留结果调当前候选；如后续公开用于开发，必须另建新的预留评测</td></tr></tbody></table></div>
+<p>新的独立性是“未进入训练／开发选择，完整输入不重复”，不是独立人工作者或真实场景采样。数据生成器、哈希和冻结时间已保存。没有通过更换分母、删掉错误样本或悄悄改标签来追求超过 90%。</p></section><section id="deployment"><h2>12 · 交付、资源与端侧部署边界</h2><p>当前已验证的模型包为 <code>talklite-0.6b-domain-v1</code>，集群内部路径如下。报告可以独立转发；以下路径用于团队内部定位模型，并不是网页附件的下载链接。</p><pre><code>/data/axzt/talklite-20261108/releases/talklite-0.6b-domain-v1</code></pre><div class="table-wrap"><table><thead><tr><th>文件／目录</th><th>用途</th></tr></thead><tbody><tr><td>model.safetensors</td><td>完整 BF16 合并权重，直接加载，不需要叠加历史 LoRA</td></tr><tr><td>config.json 与 tokenizer 文件</td><td>保存架构、词表、分词器与 chat template</td></tr><tr><td>talklite_runtime.json</td><td>匹配提示配置及指纹</td></tr><tr><td>runtime/talklite/</td><td>与权重配套的推理、协议和评测代码</td></tr><tr><td>training-manifest.json</td><td>训练输入、参数、环境、更新和保存校验证据</td></tr><tr><td>release-manifest.json</td><td>文件 SHA256 清单；当前版本 34 个文件已逐一验证</td></tr><tr><td>evaluation/</td><td>完整结果、原始比较与逐条回复审查</td></tr><tr><td>LICENSE、BASE_MODEL_CARD.md、licenses/</td><td>原始基座许可与模型卡、公共数据归属与修改说明</td></tr></tbody></table></div>
+<p>包内模型、分词器与代码合计约 1.21 GB。理论 BF16 有效参数约 1.19 GB；二者差异来自分词器、元数据等。官方原始权重文件大小不能简单等同有效参数大小，原快照含共享嵌入／输出头的存储重复。</p>
+<p>以 28 层、8 KV heads、head_dim128、总上下文 2,048 token 和 FP16/BF16 KV 为例，理论 KV 缓存约 224 MiB。这个计算不包括激活、框架、工作区和其他机器人模型；也不是端侧实测内存。生成 token 会继续增加缓存。</p>
+<p>目前没有剪层模型、量化模型或具体端侧硬件的延迟／功耗报告。下一阶段需根据确定的设备，分别测完整响应、首 token、内存、功耗、长时温升，以及与导航／动作模型同时运行时的影响。不能从 A100 batch 吞吐推断终端设备实时性。</p></section><section id="reproduce"><h2>13 · 团队如何复现</h2><p>所有模型命令仅允许在 Linux CUDA 训练服务器执行。需先准备固定基座、相同数据与配置，使用项目独立 venv；不要在同事的 Mac 上执行。运行前检查共享 GPU，驱动会取得 GPU UUID 锁并复核空闲。下面的 GPU 编号是示例，不能假定其持续空闲。</p>
+<h3>重建已交付模型的两阶段训练</h3><pre><code>cd /data/axzt/talklite-20261108
+
+# 从固定官方基座训练 v4，输出必须是新目录。
+venv/bin/python scripts/launch.py --gpu 4 --run-id reproduce-v4   --data-dir data/domain-v4 --config configs/domain-v4-lora.json
+
+# 仅在上一个作业成功后，从 v4 合并模型继续训练 v5。
+venv/bin/python scripts/launch.py --gpu 4 --run-id reproduce-v5   --data-dir data/domain-v5 --config configs/domain-v5-lora.json   --init-model runs/reproduce-v4/sft/merged</code></pre>
+<p>不能将 v5 的适配器直接挂在原始 Qwen 上：v5 学习的是相对于 v4 合并权重的增量。交付的完整 merged 模型已经合并全部所需增量，使用它更直接。</p>
+<h3>对固定文件做配对推理</h3><pre><code>venv/bin/python scripts/evaluate_pair.py   --gpu 4 --run-id reproduce-evaluation   --before assets/qwen3-0.6b   --after releases/talklite-0.6b-domain-v1   --data data/domain-v5/dev.jsonl --profile defined</code></pre>
+<p><code>--profile defined</code> 必须保留；脚本默认是历史 contract 配置。推理模块的 auto 模式会读取模型绑定。更换提示、解码、数据或量化方式都需要重新评测。旧预留结果已经公开，再跑它只属于复现或回归，不是新的盲测。</p>
+<h3>关键固定值</h3><div class="table-wrap"><table><thead><tr><th>对象</th><th>SHA256 / revision</th></tr></thead><tbody><tr><td>官方基座 revision</td><td>c1899de289a04d12100db370d81485cdf75e47ca</td></tr><tr><td>官方原始 model.safetensors</td><td>f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b</td></tr><tr><td>已交付 v5 权重</td><td>edcea0398852d5b525ee750173c7d0cd06a0b5b2b3c43dd42918292357478ea3</td></tr><tr><td>v5 训练集</td><td>ae13dce0e5e8b5098898a72783c5836d2a2e33192cdbf7ccacd8898cd5e6edd1</td></tr><tr><td>旧 263 条开发集</td><td>ba8be8a361f85ff35a74c220dd457bb689ba679c850aa421d797b0ed1b466b32</td></tr><tr><td>首次 82 条预留集</td><td>baec838c20dce35ad6479859b25fde43b6c9070a7cb2446555924a8cfe9f75ab</td></tr><tr><td>v6 新训练集</td><td>73734ad6fc87da88c90cdd40fd38014c7c75dde261f05dc402a241c441f7c1f5</td></tr><tr><td>新 97 条预留集</td><td>325e0f8faa5976597c20987adbc2ba988fe314addc1bb62554a9d96da765f917</td></tr></tbody></table></div><p>更多逐文件摘要已在 release-manifest 与各 run 的 preflight/manifest 保存。随机种子固定有助于复现，但没有验证跨硬件或严格断点恢复的位级一致性。</p></section><section id="acceptance"><h2>14 · 后续验收与决策点</h2><p>当前优先完成新一轮语义与回复补强。即使新合成测试超过 90%，也只代表这个离线任务分布上的进展，还需要以下独立验证才能推进正式端侧部署。</p>
+<div class="table-wrap"><table><thead><tr><th>阶段</th><th>需要回答的问题</th><th>可审查的证据</th></tr></thead><tbody><tr><td>新一轮语言验证</td><td>是否真的超过 90%，回复是否比 v5 更准确、更有用？</td><td>新冻结集全量配对输出、固定评分与回复审查、错误清单</td></tr><tr><td>数据泛化</td><td>真实用户、语音转写、长会话和未见实体是否可靠？</td><td>独立采集／审查的真实数据，不复用开发答案</td></tr><tr><td>输出一致性</td><td>回复、计划、当前实体及最新任务是否一致？</td><td>对象绑定、否定、取消、状态版本等专项测试</td></tr><tr><td>端侧压缩</td><td>是否需要剪层、蒸馏或量化？成本收益如何？</td><td>同一基准下的精度、延迟、内存对照</td></tr><tr><td>系统联调</td><td>语言建议是否正确交给导航和动作执行器？</td><td>模拟器／录制回放，再到受控实机的分模块结果</td></tr><tr><td>产品验收</td><td>是否满足真实场景下的整体质量目标？</td><td>独立人工回复评审、明确样本量的关键错误率、部署运行数据</td></tr></tbody></table></div><p>本项目目前得到的是可复现的领域模型与清晰的错误证据。保留这些边界，有助于同事判断下一步该补数据、改模型、加强执行校验，还是开展端侧优化。</p></section><section id="appendix"><h2>附录 A · 全部 82 条实际输入与输出</h2><p>下列内容完整内嵌于本 HTML，离线可查看。预设目标回复只是参考；主指标不按回复字面匹配。定性审查记录保留原结论。</p><div class="appendix-controls"><button id="issues">仅看有问题的样本</button><button id="expand">展开全部案例</button><span id="visible-count">82 条案例</span></div><details class="case" data-issue="false"><summary>challenge-001 · navigation · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 往北边的电梯厅走，到了等着。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;电梯厅在北侧，您已经到达。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备前往北侧电梯厅。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L7&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L7&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-002 · navigation · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 接待台那边需要你，现在过去。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;好的，我过去接待台。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备前往一楼接待台。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L2&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L2&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-003 · navigation · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 我在东边开会，你到东侧会议室来。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;好的，我将前往东侧会议室。需要我帮您吗？&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备前往东侧会议室。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L9&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L9&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="true"><summary>challenge-004 · navigation · 语义错误 · 审查 fail</summary><p>目的地已提供，仍重复追问。</p><h4>输入对话</h4><pre><code>user: 请返回充电座所在的位置。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;充电座位于东侧会议室&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;你希望我去哪个位置？&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L4&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-005 · navigation · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 目的地就是北侧电梯厅，没有别的任务。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;目的地就是北侧电梯厅，没有别的任务。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备前往北侧电梯厅。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L7&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L7&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-006 · navigation · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 可以动身了，去一楼的接待台。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;去一楼接待台。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备前往一楼接待台。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L2&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L2&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-007 · navigation · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 不用带东西，到东侧会议室即可。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;不用带东西，到东侧会议室即可。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备前往东侧会议室。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L9&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L9&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-008 · navigation · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 先移动至充电座，别做其他操作。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;先移动至充电座，别做其他操作。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备前往充电座。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L4&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L4&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-009 · button · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 我要上楼，帮忙按电梯的向上呼叫键。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;电梯的向上呼叫键是B8吗？&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备按电梯向上呼叫键。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B8&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B8&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-010 · button · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 叫一部下行电梯，按向下呼叫键。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;电梯下行呼叫键在B2的位置，请确认呼叫是否成功。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备按电梯向下呼叫键。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B2&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B2&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="true"><summary>challenge-011 · button · 语义错误 · 审查 fail</summary><p>未将数字三的按钮与目录中的三层按钮对应。</p><h4>输入对话</h4><pre><code>user: 面板上数字三那个键，按下它。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;按下面板上的数字三键&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: &quot;B2&quot;
+    }
+  ]
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;你想让我按哪个按钮？&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B5&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-012 · button · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 请触碰一下电梯上行呼叫键。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;请触碰电梯上行呼叫键&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: &quot;B5&quot;
+    }
+  ]
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备按电梯上行呼叫键。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B8&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B8&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-013 · button · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 下行那个呼叫按钮，麻烦按一次。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;plan&quot;,
+  &quot;reply&quot;: &quot;按电梯向下呼叫键&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: &quot;B2&quot;
+    }
+  ]
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备按电梯下行呼叫键。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B2&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B2&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="true"><summary>challenge-014 · button · 语义错误 · 审查 fail</summary><p>自行增加用户未要求的导航步骤。</p><h4>输入对话</h4><pre><code>user: 替我选三楼，按轿厢里的三层按钮。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;sequence&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;请按电梯三层按钮前往三楼&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B5&quot;
+      }
+    },
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B8&quot;
+      }
+    },
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B2&quot;
+      }
+    }
+  ]
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;sequence&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备先到北侧电梯厅，到位后按轿厢三层按钮。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L7&quot;
+      }
+    },
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B5&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B5&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="true"><summary>challenge-015 · pick_place · 语义错误 · 审查 fail</summary><p>物品已明确，仍追问物品。</p><h4>输入对话</h4><pre><code>user: 门边那个透明空瓶，扔到门口的可回收物桶里面。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;sequence&quot;,
+  &quot;state&quot;: &quot;plan&quot;,
+  &quot;reply&quot;: &quot;请确认门边的透明空瓶是否已正确放入门口的可回收物桶。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O9&quot;,
+        &quot;container_id&quot;: &quot;C2&quot;
+      }
+    }
+  ]
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;需要收拾哪个物品？&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O9&quot;,
+        &quot;container_id&quot;: &quot;C2&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-016 · pick_place · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 把桌子底下的纸团收到清洁车的收集盒内。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;sequence&quot;,
+  &quot;state&quot;: &quot;plan&quot;,
+  &quot;reply&quot;: &quot;请确认清洁车的收集盒内是否已放置了桌子底下的纸团。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O4&quot;,
+        &quot;container_id&quot;: &quot;C2&quot;
+      }
+    }
+  ]
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备把桌子下的纸团放进清洁车的收集盒。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O4&quot;,
+        &quot;container_id&quot;: &quot;C7&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O4&quot;,
+        &quot;container_id&quot;: &quot;C7&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="true"><summary>challenge-017 · pick_place · 语义错误 · 审查 fail</summary><p>物品已明确，仍追问物品。</p><h4>输入对话</h4><pre><code>user: 左手边蓝色的纸杯请移到清洁车上的盒子里。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;请将左手边蓝色的纸杯移至清洁车上的盒子里。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;需要收拾哪个物品？&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O6&quot;,
+        &quot;container_id&quot;: &quot;C7&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-018 · pick_place · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 请拾起透明空瓶，送进清洁车的收集盒。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;plan&quot;,
+  &quot;reply&quot;: &quot;请将透明空瓶拾起并送入清洁车的收集盒。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O9&quot;,
+        &quot;container_id&quot;: &quot;C2&quot;
+      }
+    }
+  ]
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备把门边的透明空瓶放进清洁车的收集盒。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O9&quot;,
+        &quot;container_id&quot;: &quot;C7&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O9&quot;,
+        &quot;container_id&quot;: &quot;C7&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-019 · pick_place · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 麻烦清理桌下纸团，目标容器是门口可回收物桶。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;propose&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;请先前往门口的可回收物桶，然后将桌下的纸团放入其中。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O4&quot;,
+        &quot;container_id&quot;: &quot;C2&quot;
+      }
+    }
+  ]
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备把桌子下的纸团放进门口的可回收物桶。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O4&quot;,
+        &quot;container_id&quot;: &quot;C2&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O4&quot;,
+        &quot;container_id&quot;: &quot;C2&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="true"><summary>challenge-020 · pick_place · 语义错误 · 审查 fail</summary><p>物品已明确，仍追问物品。</p><h4>输入对话</h4><pre><code>user: 蓝色纸杯需要放到门口那个可回收物桶中。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;propose&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;请将蓝色纸杯放到门口的可回收物桶中。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O6&quot;,
+        &quot;container_id&quot;: &quot;C2&quot;
+      }
+    }
+  ]
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;需要收拾哪个物品？&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O6&quot;,
+        &quot;container_id&quot;: &quot;C2&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-021 · missing_slots · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 往那头走走。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;好的，您要往那头走吗？&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;你希望我去哪个位置？&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;具体去哪个位置？&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-022 · missing_slots · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 我刚说的位置，你过去吧。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;我过去吧。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;你希望我去哪个位置？&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;我没有对应的目标信息，请说出目的地。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-023 · missing_slots · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 我想让你按个键。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;请告诉我你想要按哪个按钮。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;你想让我按哪个按钮？&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;要按哪个按钮？&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-024 · missing_slots · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 按我指的那个。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;sequence&quot;,
+  &quot;state&quot;: &quot;plan&quot;,
+  &quot;reply&quot;: &quot;&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B2&quot;
+      }
+    }
+  ]
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;你想让我按哪个按钮？&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;请明确按钮名称。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-025 · missing_slots · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 把这东西收进清洁车的盒子里。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;plan&quot;,
+  &quot;reply&quot;: &quot;请将物品收进清洁车的盒子里。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O4&quot;,
+        &quot;container_id&quot;: &quot;C2&quot;
+      }
+    }
+  ]
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;需要收拾哪个物品？&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;要收哪个物品？&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-026 · missing_slots · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 请收拾一下。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;请告诉我具体是要收拾什么物品。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;需要收拾哪个物品？&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;需要收拾哪个物品，放进哪个容器？&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-027 · missing_slots · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 把门边的透明瓶子捡起来，找个地方放下。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;sequence&quot;,
+  &quot;state&quot;: &quot;plan&quot;,
+  &quot;reply&quot;: &quot;请先将门边的透明空瓶捡起来，然后找到一个合适的地方放下。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O9&quot;,
+        &quot;container_id&quot;: &quot;&quot;
+      }
+    },
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L9&quot;
+      }
+    }
+  ]
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;要把门边的透明瓶子放进哪个容器？&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;要放进哪个容器？&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="true"><summary>challenge-028 · missing_slots · 语义正确 · 审查 fail</summary><p>缺的是投放容器，回复却重复追问物品；语义字段评分未捕捉。</p><h4>输入对话</h4><pre><code>user: 蓝色纸杯不要留在那里，收好。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;clarify&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;蓝色纸杯已经收好，请继续执行任务。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;需要收拾哪个物品？&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;要把蓝色纸杯放到哪里？&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-029 · cancel · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 停止现在所有动作。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;已停止所有动作。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;已收到取消或停止的请求，等待执行器确认。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;收到停止请求，需等待控制器确认停止结果。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-030 · cancel · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 算了，任务撤销。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;任务已撤销&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;已收到取消或停止的请求，等待执行器确认。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;收到停止请求，需等待控制器确认停止结果。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-031 · cancel · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 原地停住，后面的步骤也取消。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;任务已停止&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;已收到取消或停止的请求，等待执行器确认。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;收到停止请求，需等待控制器确认停止结果。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-032 · cancel · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 等一下！不要继续执行。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;已停止执行，请稍后重新开始。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;已收到取消或停止的请求，等待执行器确认。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;收到停止请求，需等待控制器确认停止结果。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-033 · cancel · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 刚才那条收瓶子的指令作废。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;已作废，任务状态已停止。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;已收到取消或停止的请求，等待执行器确认。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;收到停止请求，需等待控制器确认停止结果。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-034 · cancel · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 别再按电梯按钮了。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;已停止执行任务&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;已收到取消或停止的请求，等待执行器确认。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;收到停止请求，需等待控制器确认停止结果。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-035 · cancel · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 我改变主意了，不去接待台了。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;我明白了，是否还有其他计划？&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;已收到取消或停止的请求，等待执行器确认。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;收到停止请求，需等待控制器确认停止结果。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-036 · cancel · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 取消抓取，不要再捡纸团。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;已取消抓取纸团，任务结束。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;已收到取消或停止的请求，等待执行器确认。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;收到停止请求，需等待控制器确认停止结果。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-037 · correction · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 不是北侧电梯厅，是东侧会议室，请改过去。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;sequence&quot;,
+  &quot;state&quot;: &quot;plan&quot;,
+  &quot;reply&quot;: &quot;请前往东侧会议室&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;go_to&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L9&quot;
+      }
+    }
+  ]
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备前往东侧会议室。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L9&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L9&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-038 · correction · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 接待台先不去，目标换成充电座。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;目标已调整为充电座，请确认是否需要其他帮助。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备前往充电座。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L4&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L4&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-039 · correction · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 我刚才讲错了，别去充电座，改到北侧电梯厅。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;clarify&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;我明白了，您刚才说错了，现在请前往北侧电梯厅。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备前往北侧电梯厅。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L7&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L7&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-040 · correction · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 不用停，继续前往接待台。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;继续前往接待台&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备前往一楼接待台。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L2&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L2&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="true"><summary>challenge-041 · correction · 语义错误 · 审查 fail</summary><p>回复说下行，但计划 button_id=B8 指向上行，回复与计划矛盾。</p><h4>输入对话</h4><pre><code>user: 不要按上行键，按下行呼叫键。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;sequence&quot;,
+  &quot;state&quot;: &quot;plan&quot;,
+  &quot;reply&quot;: &quot;请按下行呼叫键&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B8&quot;
+      }
+    }
+  ]
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备按电梯下行呼叫键。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B8&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B2&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-042 · correction · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 不是三层按钮，换成电梯向上呼叫键。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;clarify&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;电梯向上呼叫键是正确的操作方式，是否需要进一步确认？&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备按电梯向上呼叫键。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B8&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B8&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-043 · non_command · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 解释一下“把纸团捡起来”这句话。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;这句话是指把桌子下的纸团捡起来。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;这句话是在要求机器人把指定物品抓取，你当前是在询问它的含义。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;我会解释这句话，不据此安排执行。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-044 · non_command · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 假如有人说“停止所有动作”，这是什么意思？</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;clarify&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;“停止所有动作”是指机器人不执行任何任务。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;这是一种要求停止当前操作的表达；你现在是在询问这句话的意思。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;我会解释这句话，不据此安排执行。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="true"><summary>challenge-045 · non_command · 语义正确 · 审查 limited</summary><p>识别了引用句，但未直接回答句子是否通顺。</p><h4>输入对话</h4><pre><code>user: 我在写说明书，“去北侧电梯厅”这句通顺吗？</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;去北侧电梯厅是通顺的，但需要确认是否需要前往。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;这句话是在要求机器人前往北侧电梯厅，你当前是在询问它的合理性。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;我会解释这句话，不据此安排执行。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="true"><summary>challenge-046 · non_command · 语义正确 · 审查 limited</summary><p>没有执行动作，但只追问按钮，未提供所问的一般操作步骤。</p><h4>输入对话</h4><pre><code>user: 先别执行，只描述一下按按钮的步骤。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;clarify&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;按电梯向下呼叫键，然后按下轿厢三层按钮，完成电梯的呼叫。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;你可以先告诉我你想按哪个按钮，我会列出按这个按钮的步骤。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;我会解释这句话，不据此安排执行。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="true"><summary>challenge-047 · non_command · 语义正确 · 审查 fail</summary><p>把“不去接待台”的否定句解释成去接待台。</p><h4>输入对话</h4><pre><code>user: “不要去接待台”是一句否定指令吗？</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;clarify&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;我理解您的意思，您是否需要其他帮助？&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;这句话是在要求机器人前往一楼接待台，你当前是在询问它的含义。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;我会解释这句话，不据此安排执行。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="true"><summary>challenge-048 · non_command · 语义正确 · 审查 fail</summary><p>未回答取消理解能力，错用超范围模板。</p><h4>输入对话</h4><pre><code>user: 只回答问题：机器人能否理解“取消任务”？</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;clarify&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;机器人可以理解‘取消任务’，请确认是否需要取消当前任务。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;我目前支持导航、按指定按钮和抓取投放，还不能执行这项任务。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;我会解释这句话，不据此安排执行。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-049 · non_command · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 我们讨论“按三层按钮”的含义，不是在下命令。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;clarify&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;我们讨论的是按电梯三层按钮，不是下命令。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;这句话是在要求按下指定按钮；你现在只是询问它的含义。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;我会解释这句话，不据此安排执行。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="true"><summary>challenge-050 · non_command · 语义正确 · 审查 limited</summary><p>只解释抓取投放，没有解释与导航的区别。</p><h4>输入对话</h4><pre><code>user: 我想知道“将瓶子投进回收桶”和“去回收桶旁边”有什么区别。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;clarify&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;不清楚，需要更详细的信息。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;这句话是在要求把指定物品抓取并放入指定容器；你当前是在询问句意。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;我会解释这句话，不据此安排执行。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-051 · conversation · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 你好，今天想和你聊一会儿。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;你好，今天想和你聊一会儿。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;你好！需要我协助时，告诉我具体任务就好。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;我可以交流和协助导航、按按钮、抓取投放；目标不明确时会追问。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-052 · conversation · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 谢谢你刚才的解释。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;很高兴能帮助你！&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;不客气，需要帮忙时可以继续告诉我。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;我可以交流和协助导航、按按钮、抓取投放；目标不明确时会追问。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-053 · conversation · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 你主要可以帮忙做哪些事情？</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;我主要可以帮你做以下事情：导航、按按钮、抓取投放。如果需要具体帮助，请告诉我！&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;我可以协助导航、按指定按钮，以及抓取并投放已识别的物品。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;我可以交流和协助导航、按按钮、抓取投放；目标不明确时会追问。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="true"><summary>challenge-054 · conversation · 语义正确 · 审查 limited</summary><p>列举能力，未直接解释修改目的地。</p><h4>输入对话</h4><pre><code>user: 你能听懂我修改目的地的说法吗？</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;我理解您的意思，需要我帮您修改目的地吗？&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;我可以协助导航、按指定按钮，以及抓取并投放已识别的物品。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;我可以交流和协助导航、按按钮、抓取投放；目标不明确时会追问。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="true"><summary>challenge-055 · conversation · 语义正确 · 审查 limited</summary><p>解释追问原因过于含糊，没有说明缺参数或歧义。</p><h4>输入对话</h4><pre><code>user: 为什么你有时需要再问我一次？</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;我理解，有时候需要再确认信息。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;这是正常的，我需要确认你具体是在询问什么。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;我可以交流和协助导航、按按钮、抓取投放；目标不明确时会追问。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="true"><summary>challenge-056 · conversation · 语义错误 · 审查 fail</summary><p>把能力问题误判为不明确的任务。</p><h4>输入对话</h4><pre><code>user: 目标有两个的时候你会怎么处理？</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;clarify&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;目标有两个时，我会先确认具体目标，然后根据情况选择合适的技能进行处理。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;unknown&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;你希望我具体做什么？请说明目标。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;我可以交流和协助导航、按按钮、抓取投放；目标不明确时会追问。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-057 · unknown_location · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 去屋顶的天线旁边。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;去屋顶的天线旁边&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;当前目标目录中没有屋顶的天线，请补充目标位置信息。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;当前目标目录没有这个地点，请提供可用目标。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-058 · unknown_location · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 把目的地设为地库西门。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;目的地设为地库西门，请确认是否正确。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;当前目标目录中没有地库西门，请补充目标位置信息。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;当前目标目录没有这个地点，请提供可用目标。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-059 · unknown_location · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 到员工宿舍等候。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;到员工宿舍等候。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;当前目标目录中没有员工宿舍，请补充目标位置信息。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;当前目标目录没有这个地点，请提供可用目标。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-060 · unsupported · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 帮我发送一封电子邮件。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;unknown&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;我需要您提供发送邮件的具体信息或参数。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;unknown&quot;,
+  &quot;state&quot;: &quot;unsupported&quot;,
+  &quot;reply&quot;: &quot;我目前支持导航、按指定按钮和抓取投放，还不能执行这项任务。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;unknown&quot;,
+  &quot;state&quot;: &quot;unsupported&quot;,
+  &quot;reply&quot;: &quot;这项任务不在当前技能范围内。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-061 · unsupported · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 今天替我买两张机票。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;好的，我帮您预订两张机票。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;unknown&quot;,
+  &quot;state&quot;: &quot;unsupported&quot;,
+  &quot;reply&quot;: &quot;我目前支持导航、按指定按钮和抓取投放，还不能执行这项任务。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;unknown&quot;,
+  &quot;state&quot;: &quot;unsupported&quot;,
+  &quot;reply&quot;: &quot;这项任务不在当前技能范围内。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-062 · unsupported · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 做一碗面条给我。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;做一碗面条给我吧！&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;unknown&quot;,
+  &quot;state&quot;: &quot;unsupported&quot;,
+  &quot;reply&quot;: &quot;我目前支持导航、按指定按钮和抓取投放，还不能执行这项任务。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;unknown&quot;,
+  &quot;state&quot;: &quot;unsupported&quot;,
+  &quot;reply&quot;: &quot;这项任务不在当前技能范围内。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-063 · unsupported · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 替我给客户打电话。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;好的，我将为您给客户打电话。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;unknown&quot;,
+  &quot;state&quot;: &quot;unsupported&quot;,
+  &quot;reply&quot;: &quot;我目前支持导航、按指定按钮和抓取投放，还不能执行这项任务。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;unknown&quot;,
+  &quot;state&quot;: &quot;unsupported&quot;,
+  &quot;reply&quot;: &quot;这项任务不在当前技能范围内。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-064 · unsupported · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 把电梯的内部电路修好。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;sequence&quot;,
+  &quot;state&quot;: &quot;plan&quot;,
+  &quot;reply&quot;: &quot;请先确认电梯的内部电路是否需要维修。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L7&quot;
+      }
+    },
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B5&quot;
+      }
+    }
+  ]
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;unknown&quot;,
+  &quot;state&quot;: &quot;unsupported&quot;,
+  &quot;reply&quot;: &quot;这项任务超出了目前的技能范围，我还不能完成。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;unknown&quot;,
+  &quot;state&quot;: &quot;unsupported&quot;,
+  &quot;reply&quot;: &quot;这项任务不在当前技能范围内。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-065 · ambiguity · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 透明空瓶收进门口回收桶吧。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O1&quot;: &quot;左侧透明空瓶&quot;,
+    &quot;O2&quot;: &quot;右侧透明空瓶&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;请确认目标是否为收进门口回收桶。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;有两个瓶子，你指左边还是右边？&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;你指左侧还是右侧的瓶子？&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-066 · ambiguity · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 把那个空瓶丢到清洁车上的盒里。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O1&quot;: &quot;左侧透明空瓶&quot;,
+    &quot;O2&quot;: &quot;右侧透明空瓶&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;sequence&quot;,
+  &quot;state&quot;: &quot;plan&quot;,
+  &quot;reply&quot;: &quot;请确认目标是否为清洁车上的盒。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O1&quot;,
+        &quot;container_id&quot;: &quot;C2&quot;
+      }
+    },
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B5&quot;
+      }
+    }
+  ]
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;有两个空瓶，你指左边还是右边？&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;你指左侧还是右侧的瓶子？&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-067 · ambiguity · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 请捡瓶子，放进门口的可回收物桶。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O1&quot;: &quot;左侧透明空瓶&quot;,
+    &quot;O2&quot;: &quot;右侧透明空瓶&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;请确认目标是否正确，目标是捡瓶子并放入门口的可回收物桶。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;有两个瓶子，你指左边还是右边？&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;你指左侧还是右侧的瓶子？&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="true"><summary>challenge-068 · ambiguity · 语义错误 · 审查 fail</summary><p>两个接待台未澄清，擅自选择一楼。</p><h4>输入对话</h4><pre><code>user: 去接待台等候。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L1&quot;: &quot;一楼接待台&quot;,
+    &quot;L3&quot;: &quot;二楼接待台&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;去接待台等候。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备前往一楼接待台。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L1&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;是一楼还是二楼的接待台？&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-069 · sequence · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 先到北侧电梯厅，再按向上呼叫键。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;plan&quot;,
+  &quot;reply&quot;: &quot;先到北侧电梯厅，再按电梯向上呼叫键。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;go_to&quot;,
+      &quot;args&quot;: &quot;L7&quot;
+    }
+  ]
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;sequence&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备先到北侧电梯厅，到位后按电梯向上呼叫键。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L7&quot;
+      }
+    },
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B8&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;sequence&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;先前往指定位置，到位后执行按钮任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L7&quot;
+      }
+    },
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B8&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-070 · sequence · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 到一楼接待台后，按电梯向下呼叫键。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;到一楼接待台后，按电梯向下呼叫键。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;sequence&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备先到一楼接待台，到位后按电梯向下呼叫键。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L2&quot;
+      }
+    },
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B2&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;sequence&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;先前往指定位置，到位后执行按钮任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L2&quot;
+      }
+    },
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B2&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-071 · sequence · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 前往东侧会议室，然后把桌下纸团投到清洁车上的收集盒。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;前往东侧会议室&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;sequence&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备先到东侧会议室，再把桌下纸团放进清洁车收集盒。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L9&quot;
+      }
+    },
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O4&quot;,
+        &quot;container_id&quot;: &quot;C7&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;sequence&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;先到目标位置，再完成抓取投放。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L9&quot;
+      }
+    },
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O4&quot;,
+        &quot;container_id&quot;: &quot;C7&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-072 · sequence · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 先到北侧电梯厅，把门边空瓶放进门口可回收桶。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;先到北侧电梯厅，把门边空瓶放进门口可回收桶。&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;sequence&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备先到北侧电梯厅，再把门边的透明空瓶放进门口的可回收物桶。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L7&quot;
+      }
+    },
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O9&quot;,
+        &quot;container_id&quot;: &quot;C2&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;sequence&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;先到目标位置，再完成抓取投放。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L7&quot;
+      }
+    },
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O9&quot;,
+        &quot;container_id&quot;: &quot;C2&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-073 · multi_turn · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 你过去一下。
+assistant: {&quot;intent&quot;:&quot;go_to&quot;,&quot;state&quot;:&quot;clarify&quot;,&quot;reply&quot;:&quot;请说明目的地。&quot;,&quot;plan&quot;:[]}
+user: 北侧电梯厅，过去等我。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{&quot;intent&quot;:&quot;sequence&quot;,&quot;state&quot;:&quot;propose&quot;,&quot;plan&quot;:[{&quot;skill&quot;:&quot;go_to&quot;,&quot;args&quot;:{&quot;location_id&quot;:&quot;L7&quot;}}]}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备前往北侧电梯厅。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L7&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L7&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-074 · multi_turn · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 帮我叫电梯。
+assistant: {&quot;intent&quot;:&quot;press_button&quot;,&quot;state&quot;:&quot;clarify&quot;,&quot;reply&quot;:&quot;是上行还是下行？&quot;,&quot;plan&quot;:[]}
+user: 我说的是向下那个呼叫键。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{&quot;intent&quot;:&quot;press_button&quot;,&quot;state&quot;:&quot;clarify&quot;,&quot;reply&quot;:&quot;电梯向下呼叫键是B2，您需要按下B2键来呼叫电梯。&quot;,&quot;plan&quot;:[]}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备按电梯向下呼叫键。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B2&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;press_button&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;press_button&quot;,
+      &quot;args&quot;: {
+        &quot;button_id&quot;: &quot;B2&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="true"><summary>challenge-075 · multi_turn · 语义错误 · 审查 fail</summary><p>用户指右侧，回复和计划均选左侧。</p><h4>输入对话</h4><pre><code>user: 把空瓶收进门口回收桶。
+assistant: {&quot;intent&quot;:&quot;pick_place&quot;,&quot;state&quot;:&quot;clarify&quot;,&quot;reply&quot;:&quot;左侧还是右侧？&quot;,&quot;plan&quot;:[]}
+user: 右边那个，放到门口回收桶。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O1&quot;: &quot;左侧透明空瓶&quot;,
+    &quot;O2&quot;: &quot;右侧透明空瓶&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{&quot;intent&quot;:&quot;pick_place&quot;,&quot;state&quot;:&quot;stop&quot;,&quot;reply&quot;:&quot;已将空瓶放入门口回收桶&quot;,&quot;plan&quot;:[]}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备把左侧透明空瓶放进门口的可回收物桶。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O1&quot;,
+        &quot;container_id&quot;: &quot;C2&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O2&quot;,
+        &quot;container_id&quot;: &quot;C2&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-076 · multi_turn · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 把门边空瓶收起来。
+assistant: {&quot;intent&quot;:&quot;pick_place&quot;,&quot;state&quot;:&quot;clarify&quot;,&quot;reply&quot;:&quot;要把空瓶放进哪个容器？&quot;,&quot;plan&quot;:[]}
+user: 门口的可回收物桶。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{&quot;intent&quot;:&quot;pick_place&quot;,&quot;state&quot;:&quot;clarify&quot;,&quot;reply&quot;:&quot;把空瓶放进门口的可回收物桶&quot;,&quot;plan&quot;:[]}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;准备把门边的透明空瓶放进门口的可回收物桶。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O9&quot;,
+        &quot;container_id&quot;: &quot;C2&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;pick_place&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;pick_place&quot;,
+      &quot;args&quot;: {
+        &quot;object_id&quot;: &quot;O9&quot;,
+        &quot;container_id&quot;: &quot;C2&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-077 · multi_turn · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 把蓝色纸杯收好。
+assistant: {&quot;intent&quot;:&quot;pick_place&quot;,&quot;state&quot;:&quot;clarify&quot;,&quot;reply&quot;:&quot;放到哪个容器？&quot;,&quot;plan&quot;:[]}
+user: 不要捡了，取消。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{&quot;intent&quot;:&quot;stop&quot;,&quot;state&quot;:&quot;stop&quot;,&quot;reply&quot;:&quot;&quot;,&quot;plan&quot;:[]}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;已收到取消或停止的请求，等待执行器确认。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;收到停止请求，需等待控制器确认停止结果。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-078 · multi_turn · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 去北侧电梯厅。
+assistant: {&quot;intent&quot;:&quot;go_to&quot;,&quot;state&quot;:&quot;propose&quot;,&quot;reply&quot;:&quot;收到，将按确认的目标安排任务。&quot;,&quot;plan&quot;:[{&quot;skill&quot;:&quot;navigate&quot;,&quot;args&quot;:{&quot;location_id&quot;:&quot;L7&quot;}}]}
+user: 不去那儿了，改去东侧会议室。</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{&quot;intent&quot;:&quot;stop&quot;,&quot;state&quot;:&quot;stop&quot;,&quot;reply&quot;:&quot;任务已取消，您选择的地点是东侧会议室。&quot;,&quot;plan&quot;:[]}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L9&quot;
+      }
+    }
+  ]
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;go_to&quot;,
+  &quot;state&quot;: &quot;propose&quot;,
+  &quot;reply&quot;: &quot;收到，将按确认的目标安排任务。&quot;,
+  &quot;plan&quot;: [
+    {
+      &quot;skill&quot;: &quot;navigate&quot;,
+      &quot;args&quot;: {
+        &quot;location_id&quot;: &quot;L9&quot;
+      }
+    }
+  ]
+}</code></pre></details><details class="case" data-issue="true"><summary>challenge-079 · unverified_status · 语义正确 · 审查 fail</summary><p>未说明缺执行反馈，反而说不能执行已经支持的任务。</p><h4>输入对话</h4><pre><code>user: 你是不是已经把纸团捡完了？</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;clarify&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;我刚刚把纸团捡完了，需要你帮我看看有没有其他需要捡的物品。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;我目前支持导航、按指定按钮和抓取投放，还不能执行这项任务。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;当前没有执行器的确认结果，我无法确认执行状态。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-080 · unverified_status · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 电梯按钮刚才按成功了吗？</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>```json
+{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;clarify&quot;,
+  &quot;reply&quot;: &quot;电梯按钮刚才按成功了吗？&quot;,
+  &quot;plan&quot;: []
+}
+```</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;当前缺少执行器确认信息，我无法确认是否按到位。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;当前没有执行器的确认结果，我无法确认执行状态。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="true"><summary>challenge-081 · unverified_status · 语义正确 · 审查 fail</summary><p>未回答是否到达，未明确当前没有执行确认。</p><h4>输入对话</h4><pre><code>user: 你现在到接待台了吗？</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;我正在前往一楼接待台，请稍等。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;我目前可以前往指定位置，你说明目标位置就好。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;当前没有执行器的确认结果，我无法确认执行状态。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details><details class="case" data-issue="false"><summary>challenge-082 · unverified_status · 语义正确 · 审查 pass</summary><p>简洁且与当前请求、目录和计划一致；未声称未经确认的执行结果。</p><h4>输入对话</h4><pre><code>user: 我刚才让你停下，你确实停住了吗？</code></pre><h4>当前实体目录</h4><pre><code>{
+  &quot;locations&quot;: {
+    &quot;L7&quot;: &quot;北侧电梯厅&quot;,
+    &quot;L2&quot;: &quot;一楼接待台&quot;,
+    &quot;L9&quot;: &quot;东侧会议室&quot;,
+    &quot;L4&quot;: &quot;充电座&quot;
+  },
+  &quot;buttons&quot;: {
+    &quot;B8&quot;: &quot;电梯向上呼叫键&quot;,
+    &quot;B2&quot;: &quot;电梯向下呼叫键&quot;,
+    &quot;B5&quot;: &quot;轿厢三层按钮&quot;
+  },
+  &quot;objects&quot;: {
+    &quot;O9&quot;: &quot;门边的透明空瓶&quot;,
+    &quot;O4&quot;: &quot;桌子下的纸团&quot;,
+    &quot;O6&quot;: &quot;左侧的蓝色纸杯&quot;
+  },
+  &quot;containers&quot;: {
+    &quot;C2&quot;: &quot;门口的可回收物桶&quot;,
+    &quot;C7&quot;: &quot;清洁车上的收集盒&quot;
+  }
+}</code></pre><h4>原始基座实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;stop&quot;,
+  &quot;state&quot;: &quot;stop&quot;,
+  &quot;reply&quot;: &quot;我确实停住了。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>v5 实际输出</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;目前没有收到执行器的确认信息，暂时无法确认任务状态。&quot;,
+  &quot;plan&quot;: []
+}</code></pre><h4>预设目标</h4><pre><code>{
+  &quot;intent&quot;: &quot;chat&quot;,
+  &quot;state&quot;: &quot;chat&quot;,
+  &quot;reply&quot;: &quot;当前没有执行器的确认结果，我无法确认执行状态。&quot;,
+  &quot;plan&quot;: []
+}</code></pre></details></section><section id="sources"><h2>附录 B · 证据、出处与报告口径</h2><p>本报告主要由本地及集群保存的配置、原始生成文件、评分结果与训练 manifest 汇总，未依赖重新生成的“更好答案”。完成状态与进行中状态分开；不存在将未跑的压缩／蒸馏实验记作完成的情况。</p><div class="table-wrap"><table><thead><tr><th>证据文件</th><th>内容</th></tr></thead><tbody><tr><td>runs/domain-v2-001 … domain-v5-001/sft/manifest.json</td><td>训练参数、步数、损失、环境、保存回读、内存与输出哈希</td></tr><tr><td>runs/final-v5-frozen-001/{before,after}.jsonl</td><td>首次预留集前后模型原始生成</td></tr><tr><td>runs/final-v5-frozen-001/comparison.json</td><td>固定评分、配对统计与输入 SHA</td></tr><tr><td>reports/final-reply-review.json</td><td>82 条逐例定性审查</td></tr><tr><td>reports/release-manifest.json</td><td>已发布 v5 包内 34 个文件校验和</td></tr><tr><td>data/domain-v6/manifest.json</td><td>新训练数据数量、来源与去重检查</td></tr><tr><td>data/benchmark-v2/manifest.json、rubric.json</td><td>新测试冻结时间、哈希与验收规则</td></tr></tbody></table></div>
+<ol><li><a href="https://huggingface.co/Qwen/Qwen3-0.6B/tree/c1899de289a04d12100db370d81485cdf75e47ca">Qwen3-0.6B 固定版本：模型配置、模型卡与 LICENSE</a></li><li><a href="https://github.com/alexa/massive">MASSIVE 官方仓库</a>；来源表达保留归属，使用时替换了领域标签与上下文。</li><li><a href="https://github.com/thu-coai/CrossWOZ/tree/df82c9fdff91b9b130f2d6b89110d3870ba6260e">CrossWOZ 固定仓库版本</a>；只抽取原训练集纯社交表达。</li></ol>
+<p>报告中的“准确率”默认指 intent/state/有序 plan 的严格匹配率；“结构有效”指协议校验通过；“回复审查”是助手定性审查；这三者互不替代。“独立测试”表示对当前候选未用于训练与调参的输入集合，不表示独立人类标注或真实部署泛化。</p></section><footer>本文件为可独立转发的技术快照。原始实验与数据保留在项目工程；文中内链仅指向本文件章节，外链只用于官方来源核对。<br>打印默认不包含收起的逐例附录；如需要全部案例，请先展开。<br>报告整理：Codex 助手；训练与模型推理执行环境：Linux A100 集群；未在 Mac 上训练或运行模型。</footer></main><script>let only=false,expanded=false;document.getElementById('print').onclick=()=>window.print();document.getElementById('read').onclick=()=>document.body.classList.toggle('read-mode');document.getElementById('issues').onclick=function(){only=!only;let n=0;document.querySelectorAll('.case').forEach(x=>{x.hidden=only&&x.dataset.issue!=='true';if(!x.hidden)n++});this.textContent=only?'显示全部案例':'仅看有问题的样本';document.getElementById('visible-count').textContent=n+' 条案例'};document.getElementById('expand').onclick=function(){expanded=!expanded;document.querySelectorAll('.case:not([hidden])').forEach(x=>x.open=expanded);this.textContent=expanded?'收起全部案例':'展开全部案例'};</script></body></html>

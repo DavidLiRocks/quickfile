@@ -8,7 +8,7 @@ struct Fixture {
 }
 impl Fixture {
     fn new(bytes: &[u8]) -> Self {
-        let root = std::env::temp_dir().join(format!("fast-file-native02-{}", Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("quickfile-native02-{}", Uuid::new_v4()));
         fs::create_dir(&root).unwrap();
         fs::write(root.join("source.md"), bytes).unwrap();
         let broker = Broker::default();
@@ -61,7 +61,7 @@ impl Fixture {
                 .filter(|entry| entry
                     .file_name()
                     .to_string_lossy()
-                    .starts_with(".fast-file-save-"))
+                    .starts_with(".quickfile-save-"))
                 .count(),
             0
         );
@@ -309,10 +309,12 @@ fn inode_final_symlink_parent_retarget_and_missing_are_safe() {
             }
             _ => unreachable!(),
         }
-        assert!(matches!(
-            f.broker.commit_document_save(&token).unwrap(),
-            SaveResult::Failed { .. }
-        ));
+        let outcome = f.broker.commit_document_save(&token).unwrap();
+        if variation == "replace" {
+            assert!(matches!(outcome, SaveResult::Conflict { .. }));
+        } else {
+            assert!(matches!(outcome, SaveResult::Failed { .. }));
+        }
         f.no_staging();
         if variation != "missing" {
             assert_eq!(f.bytes(), b"other");
@@ -359,7 +361,7 @@ fn real_macos_mode_owner_xattrs_acl_are_preserved() {
     let path = f.root.join("source.md");
     fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
     assert!(std::process::Command::new("/usr/bin/xattr")
-        .args(["-w", "dev.fast-file.preflight", "metadata-value"])
+        .args(["-w", "dev.quickfile.preflight", "metadata-value"])
         .arg(&path)
         .status()
         .unwrap()
@@ -397,7 +399,7 @@ fn real_macos_mode_owner_xattrs_acl_are_preserved() {
     assert_ne!(meta.ino(), after.ino());
     assert_eq!(
         std::process::Command::new("/usr/bin/xattr")
-            .args(["-p", "dev.fast-file.preflight"])
+            .args(["-p", "dev.quickfile.preflight"])
             .arg(&path)
             .output()
             .unwrap()

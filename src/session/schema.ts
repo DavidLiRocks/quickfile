@@ -22,6 +22,8 @@ export interface SessionDocument {
   readonly viewState: ViewState;
 }
 export interface SessionSnapshot {
+  /** Durable inbox receipts, committed with membership before native deletion. */
+  readonly previewReceipts?: readonly string[];
   readonly schemaVersion: 2;
   readonly revision: number;
   readonly activeDocumentId: string | null;
@@ -145,7 +147,7 @@ export function parseSessionSnapshot(value: unknown, migrationAt?: number): Sess
     if (version === 1) return migrateSessionV1(value, migrationAt);
     if (version !== 2) return invalid('SESSION_VERSION');
   }
-  const data = object(value, ['schemaVersion', 'revision', 'activeDocumentId', 'documents', 'order', 'layout']);
+  const data = object(value, ['schemaVersion', 'revision', 'activeDocumentId', 'documents', 'order', 'layout', 'previewReceipts']);
   if (data.schemaVersion !== 2) return invalid('SESSION_VERSION');
   const revision = integer(data.revision);
   if (!Array.isArray(data.documents)) return invalid();
@@ -184,11 +186,16 @@ export function parseSessionSnapshot(value: unknown, migrationAt?: number): Sess
   const pinnedIds = Object.freeze(order.pinnedIds.map(text));
   const readingIds = Object.freeze(order.readingIds.map(text));
   const ordered = [...pinnedIds, ...readingIds];
+  const pinnedSet = new Set(pinnedIds), readingSet = new Set(readingIds);
   if (ordered.length !== ids.size || new Set(ordered).size !== ordered.length || ordered.some(id => !ids.has(id))
-    || documents.some(doc => !(doc.group === 'pinned' ? pinnedIds : readingIds).includes(doc.id))) return invalid();
+    || documents.some(doc => !(doc.group === 'pinned' ? pinnedSet : readingSet).has(doc.id))) return invalid();
   const layout = object(data.layout, [...LAYOUT_KEYS, 'sidebarWidth', 'outlineWidth']);
   if (number(layout.sidebarWidth) <= 0 || number(layout.outlineWidth) <= 0) return invalid();
+  const receipts = data.previewReceipts;
+  if (receipts !== undefined && (!Array.isArray(receipts) || receipts.length > 128 || new Set(receipts).size !== receipts.length
+    || receipts.some(id => typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id)))) return invalid();
   return Object.freeze({ schemaVersion: 2, revision, activeDocumentId, documents: Object.freeze(documents),
+    ...(receipts?.length ? { previewReceipts: Object.freeze([...receipts] as string[]) } : {}),
     order: Object.freeze({ pinnedIds, readingIds }),
     layout: Object.freeze({ sidebarVisible: boolean(layout.sidebarVisible), outlineVisible: boolean(layout.outlineVisible),
       sidebarWidth: number(layout.sidebarWidth), outlineWidth: number(layout.outlineWidth),

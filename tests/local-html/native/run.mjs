@@ -11,15 +11,15 @@ import os from "node:os";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 const root = path.resolve(import.meta.dirname, "../../..");
-const sample = process.env.FAST_FILE_HTML_SAMPLE;
+const sample = process.env.QUICKFILE_HTML_SAMPLE;
 if (!sample)
   throw new Error(
-    "Set FAST_FILE_HTML_SAMPLE explicitly; the user file is read only.",
+    "Set QUICKFILE_HTML_SAMPLE explicitly; the user file is read only.",
   );
-const temporary = await mkdtemp(path.join(os.tmpdir(), "ff-html-native-")),
-  target = "/tmp/fast-file-m2d-target";
+const temporary = await mkdtemp(path.join(os.tmpdir(), "qf-html-native-")),
+  target = "/tmp/quickfile-m2d-target";
 const frontend = path.join(temporary, "web"),
-  name = "Fast File Preview Probe",
+  name = "QuickFile Preview Probe",
   installed = path.join(temporary, name + ".app");
 const evidence = path.join(
   root,
@@ -83,7 +83,7 @@ try {
     config,
     JSON.stringify({
       productName: name,
-      identifier: "dev.fast-file.preview-probe.p" + Date.now(),
+      identifier: "dev.quickfile.preview-probe.p" + Date.now(),
       build: { beforeBuildCommand: "", frontendDist: frontend },
       bundle: { targets: ["app"] },
     }),
@@ -100,7 +100,7 @@ try {
     path.join(target, "debug/bundle/macos", name + ".app"),
     installed,
   ]);
-  executable = await realpath(path.join(installed, "Contents/MacOS/fast-file"));
+  executable = await realpath(path.join(installed, "Contents/MacOS/quickfile"));
   const probe = path.join(temporary, "probe.html"),
     report = path.join(temporary, "preview-report.json");
   await writeFile(report, "{}");

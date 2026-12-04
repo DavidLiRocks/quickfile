@@ -36,6 +36,8 @@ pub enum SaveResult {
         received_bytes: u64,
     },
     Committed {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        disk_revision: Option<String>,
         document_id: String,
         save_operation_id: String,
         buffer_revision: u64,
@@ -75,7 +77,7 @@ pub(super) struct SaveService {
 #[derive(Default)]
 struct SaveState {
     jobs: HashMap<String, Arc<Mutex<Transaction>>>,
-    operations: HashMap<(String, String, String), String>,
+    operations: HashMap<(String, String), String>,
     conflicts: HashMap<String, ConflictGrant>,
     document_jobs: HashMap<String, String>,
 }
@@ -88,7 +90,6 @@ struct ConflictGrant {
 }
 struct Transaction {
     request: SaveBeginRequest,
-    baseline: Baseline,
     expected: DiskVersion,
     temp: Option<Staging>,
     result: SaveResult,
@@ -192,6 +193,21 @@ impl SaveState {
     }
 }
 impl Broker {
+    pub(super) fn document_save_pending(&self, id: &str) -> Result<bool, String> {
+        let state = self.saves.state.lock().map_err(|_| "INTERNAL")?;
+        let Some(job) = state
+            .document_jobs
+            .get(id)
+            .and_then(|token| state.jobs.get(token))
+        else {
+            return Ok(false);
+        };
+        let pending = match job.try_lock() {
+            Ok(tx) => tx.result.pending(),
+            Err(_) => true,
+        };
+        Ok(pending)
+    }
     fn save_job(&self, token: &str) -> Result<Arc<Mutex<Transaction>>, String> {
         let mut state = self.saves.state.lock().map_err(|_| "INTERNAL")?;
         state.reap();
@@ -211,7 +227,6 @@ impl Broker {
         }
         let key = (
             request.document_id.clone(),
-            request.registration_id.clone(),
             request.save_operation_id.clone(),
         );
         // Fast idempotent retry before touching the filesystem.
@@ -232,6 +247,9 @@ impl Broker {
             self.reconcile_save_owner(&mut tx);
             return Ok(tx.result.clone());
         }
+        // Serialize the save reservation with native adopt/registration CAS.
+        let gate = self.document_gate(&request.document_id)?;
+        let _guard = gate.lock().map_err(|_| "INTERNAL")?;
         let doc = self.authorize(&request.document_id, &request.registration_id)?;
         if doc.kind == "pdf" {
             return Err("FORMAT_READ_ONLY".into());
@@ -241,7 +259,7 @@ impl Broker {
             if !doc.writable(&file) {
                 return Err("FILE_FORBIDDEN".into());
             }
-            let name = format!(".fast-file-save-{}.tmp", Uuid::new_v4());
+            let name = format!(".quickfile-save-{}.tmp", Uuid::new_v4());
             let mut options = OpenOptions::new();
             options
                 .write(true)
@@ -333,7 +351,6 @@ impl Broker {
             };
             let job = Arc::new(Mutex::new(Transaction {
                 request,
-                baseline,
                 expected,
                 temp,
                 result,
@@ -421,7 +438,7 @@ impl Broker {
             state.reap();
             state
                 .operations
-                .get(&(id.into(), owner.into(), operation.into()))
+                .get(&(id.into(), operation.into()))
                 .and_then(|token| state.jobs.get(token))
                 .cloned()
         };
@@ -436,6 +453,9 @@ impl Broker {
         // The exact recorded (document, initiating owner, operation) authorizes
         // observation only. Re-registration cannot hide a committed result or
         // leave a revoked pending transaction permanently uncertain.
+        if tx.request.registration_id != owner {
+            self.authorize(id, owner)?;
+        }
         self.reconcile_save_owner(&mut tx);
         Ok(tx.result.clone())
     }
@@ -519,13 +539,17 @@ impl Broker {
             return Err("SAVE_DIGEST_MISMATCH".into());
         }
         let (source, _, disk) = doc.capture()?;
-        if disk.identity != tx.baseline.version.identity {
-            return Err("FILE_REPLACED".into());
-        }
         if !doc.writable(&source) {
             return Err("FILE_FORBIDDEN".into());
         }
-        if disk != tx.expected {
+        let expected_matches = if tx.request.overwrite_conflict_token.is_some() {
+            disk == tx.expected
+        } else {
+            disk.identity == tx.expected.identity
+                && disk.size == tx.expected.size
+                && disk.sha256 == tx.expected.sha256
+        };
+        if !expected_matches {
             return Ok(SaveResult::Conflict {
                 document_id: doc.id.clone(),
                 save_operation_id: tx.request.save_operation_id.clone(),
@@ -543,11 +567,9 @@ impl Broker {
             return Err("SAVE_FLUSH_FAILED".into());
         }
         temp.file.sync_all().map_err(|_| "SAVE_FLUSH_FAILED")?;
-        // Rehash immediately before rename, after metadata work and flush.
+        temp.verify_bytes(received, &tx.request.sha256)?;
+        // Rehash immediately before rename, after all staging IO and metadata work.
         let (_, _, final_disk) = doc.capture()?;
-        if final_disk.identity != disk.identity {
-            return Err("FILE_REPLACED".into());
-        }
         if final_disk != disk {
             return Ok(SaveResult::Conflict {
                 document_id: doc.id.clone(),
@@ -563,7 +585,6 @@ impl Broker {
         if tx.fault == Some("rename") {
             return Err("SAVE_REPLACE_FAILED".into());
         }
-        temp.verify_bytes(received, &tx.request.sha256)?;
         // Only the short rename + in-memory authorization update holds the registry lock.
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
         if inner
@@ -574,6 +595,23 @@ impl Broker {
             return Err("REGISTRATION_EXPIRED".into());
         }
         temp.verify_name()?;
+        let current = doc.open()?;
+        let current_meta = current.metadata().map_err(|_| "FILE_CHANGED")?;
+        let current_stamp = super::text_read::version(&current_meta, &[]);
+        if current_stamp.identity != final_disk.identity
+            || current_stamp.size != final_disk.size
+            || current_stamp.modified_ns != final_disk.modified_ns
+            || current_stamp.change != final_disk.change
+        {
+            drop(inner);
+            let (_, _, disk) = doc.capture()?;
+            return Ok(SaveResult::Conflict {
+                document_id: doc.id.clone(),
+                save_operation_id: tx.request.save_operation_id.clone(),
+                conflict_token: Uuid::new_v4().to_string(),
+                disk,
+            });
+        }
         temp.parent
             .rename(&temp.name, &temp.parent, &doc.name)
             .map_err(|_| "SAVE_REPLACE_FAILED")?;
@@ -610,6 +648,7 @@ impl Broker {
                 None
             }
         };
+        let mut disk_revision = None;
         inner.leases.retain(|_, lease| lease.document_id != doc.id);
         inner
             .text
@@ -620,6 +659,24 @@ impl Broker {
             .bases
             .retain(|_, base| base.document_id != doc.id);
         if let Some(version) = committed_version {
+            if let Some(document) = inner.documents.get_mut(&doc.id) {
+                document.identity = version.identity;
+            }
+            inner.active.remove_document(&doc.id);
+            if let Ok(meta) = temp.file.metadata() {
+                disk_revision = Some(
+                    inner
+                        .active
+                        .revision(
+                            &doc.id,
+                            crate::immutable_snapshot::SnapshotVersion {
+                                file: crate::immutable_snapshot::FileStamp::of(&meta),
+                                sha256: version.sha256.clone(),
+                            },
+                        )
+                        .0,
+                );
+            }
             inner.text.bases.insert(
                 base_version.clone(),
                 Baseline {
@@ -645,6 +702,7 @@ impl Broker {
             warning = Some("COMMITTED_TEST_ACK_LOSS".into());
         }
         Ok(SaveResult::Committed {
+            disk_revision,
             document_id: doc.id,
             save_operation_id: tx.request.save_operation_id.clone(),
             buffer_revision: tx.request.buffer_revision,

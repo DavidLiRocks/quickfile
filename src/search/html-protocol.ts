@@ -14,7 +14,7 @@ export function validHtmlHighlightGeometry(value: unknown): value is HtmlHighlig
     && (rect.x as number) + (rect.width as number) <= (viewport.width as number) + 0.01 && (rect.y as number) + (rect.height as number) <= (viewport.height as number) + 0.01);
 }
 export interface HtmlSearchEnvelope {
-  channel: 'ff-preview-search'; version: 1; sessionToken: string; generation: number; stamp: PreviewStamp; requestId: string;
+  channel: 'qf-preview-search'; version: 1; sessionToken: string; generation: number; stamp: PreviewStamp; requestId: string;
   type: 'SEARCH' | 'SEARCH_RESULT' | 'NAVIGATE_MATCH' | 'CLEAR_SEARCH'; payload: Record<string, unknown>;
 }
 /** Separate bounded channel: existing HTML navigation/link validation stays unchanged. */
@@ -24,7 +24,7 @@ export function validHtmlSearchEnvelope(value: unknown, direction: 'parent' | 'f
   const id = (v: unknown) => typeof v === 'string' && /^[a-zA-Z0-9-]{1,128}$/.test(v);
   const integer = (v: unknown, maximum: number) => Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) <= maximum;
   if (!object(value) || !exact(value, ['channel', 'version', 'sessionToken', 'generation', 'stamp', 'requestId', 'type', 'payload'])
-    || value.channel !== 'ff-preview-search' || value.version !== 1 || typeof value.sessionToken !== 'string' || !/^[a-zA-Z0-9-]{16,128}$/.test(value.sessionToken)
+    || value.channel !== 'qf-preview-search' || value.version !== 1 || typeof value.sessionToken !== 'string' || !/^[a-zA-Z0-9-]{16,128}$/.test(value.sessionToken)
     || !integer(value.generation, Number.MAX_SAFE_INTEGER) || !id(value.requestId) || !object(value.stamp) || !object(value.payload)) return false;
   const stamp = value.stamp, p = value.payload;
   if (!exact(stamp, ['documentId', 'rendererGeneration', 'bufferRevision', 'requestId']) || typeof stamp.documentId !== 'string' || !stamp.documentId.length || stamp.documentId.length > 256

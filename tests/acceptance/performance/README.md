@@ -25,7 +25,7 @@ node tests/acceptance/performance/report.mjs plan /private/tmp/m7-measurement-pl
 root取得fresh正式release receipt后准备160个未执行job：启动/MD/HTML/PDF/四引擎各20次。下面命令不打开应用：
 
 ```sh
-node tests/acceptance/performance/release-series.mjs prepare /实际/build-receipt.json /实际/manifest.json '/实际/Fast File.app' /private/tmp/m7-release-series
+node tests/acceptance/performance/release-series.mjs prepare /实际/build-receipt.json /实际/manifest.json '/实际/QuickFile.app' /private/tmp/m7-release-series
 ```
 
 `cua-jobs.json`包含同一executionId、环境指纹、fixture hash和明确终点：空壳打开按钮可用；MD双栏及指定标题可读；HTML正文和本地CSS/图片/字体可见；PDF首屏绘制且有必要文本层；首图必须真正解码可见并有“图表已就绪”，不能以围栏占位或解析结束代替。每次fresh进程、空会话前置条件、无提前加载该图表引擎；每样本保留实际CUA步骤/截图或工具项引用、失败、冷热标签。OS缓存不宣称清空。
@@ -35,8 +35,8 @@ root在**同一CUA JS上下文**用performance.now，在getApp/launch之前和�
 ## 非UI进程身份watcher
 
 ```sh
-xcrun clang -std=c11 -Wall -Wextra -Werror tests/acceptance/performance/coalition.c -o /private/tmp/fast-file-coalition
-node tests/acceptance/performance/process-watcher.mjs '/实际/Fast File.app/Contents/MacOS/fast-file' /private/tmp/fast-file-coalition /private/tmp/m7-processes.jsonl 实际executionId
+xcrun clang -std=c11 -Wall -Wextra -Werror tests/acceptance/performance/coalition.c -o /private/tmp/quickfile-coalition
+node tests/acceptance/performance/process-watcher.mjs '/实际/QuickFile.app/Contents/MacOS/quickfile' /private/tmp/quickfile-coalition /private/tmp/m7-processes.jsonl 实际executionId
 ```
 
 watcher只查完整binary路径，先记录baseline已有实例，输出 `watcher-ready` 后root才开始CUA fresh launches。新实例记录PID+内核出生时间、resource coalition、UTC观察包络和exe hash；不会启动、置前、终止任何应用。默认250ms等待，实际间隔还含ps/libproc开销；按Ctrl-C正常停止。`coalition --clock`也可读取外部mach-absolute时间，但不能与CUA的performance时钟直接相减。
@@ -45,7 +45,7 @@ root每个真实观测还记录连续launchSequence、executionId、binaryPath�
 
 ```sh
 node tests/acceptance/performance/associate.mjs /实际/CUA-batch.json /private/tmp/m7-processes.jsonl /private/tmp/m7-associated.json
-node tests/acceptance/performance/release-series.mjs record /实际/build-receipt.json /实际/manifest.json '/实际/Fast File.app' /private/tmp/m7-release-series /private/tmp/m7-associated.json
+node tests/acceptance/performance/release-series.mjs record /实际/build-receipt.json /实际/manifest.json '/实际/QuickFile.app' /private/tmp/m7-release-series /private/tmp/m7-associated.json
 ```
 
 关联要求fresh实例数量、路径、顺序、executionId一致且内核出生UTC包络与CUA启动观察相交；任何歧义直接拒绝，不静默挑子集。record再次核对exe hash，并拒绝缺失CUA真实操作/完成证据。20样本齐全才给nearest-rank P95（排序第19项）与max；少样本、失败、重复样本、跨时钟、首图缺初始化或重复进程身份均不会产生正式通过。
@@ -59,7 +59,7 @@ RSS首选libproc **resource coalition**，不按PPID树累加。C helper核对40
 在正式GUI动作前启动连续采集（不会做任何UI动作）：
 
 ```sh
-node tests/acceptance/performance/coalition-series.mjs --watch /private/tmp/fast-file-coalition 实际rootPID /实际/phase.json /private/tmp/m7-rss.jsonl
+node tests/acceptance/performance/coalition-series.mjs --watch /private/tmp/quickfile-coalition 实际rootPID /实际/phase.json /private/tmp/m7-rss.jsonl
 ```
 
 phase.json按 `phase.example.json` 填真实build/execution/environment/fixture身份。root在CUA动作前原子更新 `{phase:"round-1",stage:"action",changeId:唯一值}`；完成后更新stage=`settled`和新的changeId。采集器从首次观察到settled后计5秒，随后至少3条有效快照才计算该phase稳定中位数；仍保留动作期采样峰值。round-2/3同理，root PID+birth/coalition/epoch必须稳定，helper成员可以变化。`coalitionMembershipReviewed`只在实际归属审查后置true。
@@ -69,7 +69,7 @@ phase.json按 `phase.example.json` 填真实build/execution/environment/fixture�
 ## 安装包、离线资源与许可证
 
 ```sh
-node tests/acceptance/performance/artifact.mjs /实际/dist '/实际/Fast File.app' /实际/installer.dmg /实际/build-receipt.json
+node tests/acceptance/performance/artifact.mjs /实际/dist '/实际/QuickFile.app' /实际/installer.dmg /实际/build-receipt.json
 node tests/acceptance/performance/report.mjs report /实际/timings.jsonl /实际/rss.jsonl /实际/performance-report.json
 ```
 

@@ -10,7 +10,7 @@ export interface DomPreviewSearchOptions {
   root: HTMLElement; stamp: PreviewStamp; signal?: AbortSignal; isCurrent?(): boolean; exclude?: string;
 }
 interface Piece { node: Text; start: number; end: number; value: string }
-export const PREVIEW_TEXT_EXCLUSIONS = 'script,style,title,noscript,template,button,input,textarea,select,[hidden],[inert],[aria-hidden="true"],[role="toolbar"],[data-ff-search-overlay],.cm-gutters,.ff-md-source,.ff-md-controls,[data-ff-diagram],.ff-diagram-source,.ff-diagram-toolbar,.ff-diagram-status,.ff-diagram-surface,svg,canvas';
+export const PREVIEW_TEXT_EXCLUSIONS = 'script,style,title,noscript,template,button,input,textarea,select,[hidden],[inert],[aria-hidden="true"],[role="toolbar"],[data-qf-search-overlay],.cm-gutters,.qf-md-source,.qf-md-controls,[data-qf-diagram],.qf-diagram-source,.qf-diagram-toolbar,.qf-diagram-status,.qf-diagram-surface,svg,canvas';
 /** Index only committed visible body text; no layout reads per match or author DOM rewrites. */
 export function createDomPreviewSearchTarget(options: DomPreviewSearchOptions): PreviewSearchTarget {
   let pieces: Piece[] = [], cachedText: string | undefined, limited = false, indexVersion = 0, resultVersion = -1;

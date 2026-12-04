@@ -4,11 +4,11 @@ import path from 'node:path';
 import { emptySession, invoke, mdReady, register, results } from './native-helpers.mjs';
 
 function snapshot() {
-  const block = document.querySelector('.ff-md-diagram'), image = block?.querySelector('img');
+  const block = document.querySelector('.qf-md-diagram'), image = block?.querySelector('img');
   const probe = window.__acceptanceNativeTheme;
   return { dark: matchMedia('(prefers-color-scheme: dark)').matches, state: block?.dataset.diagramState, theme: block?.dataset.theme,
     src: image?.src, complete: image?.complete, width: image?.naturalWidth, height: image?.naturalHeight,
-    visible: document.visibilityState === 'visible', documentFocused: document.hasFocus(), modal: !!document.querySelector('.ff-diagram-modal'),
+    visible: document.visibilityState === 'visible', documentFocused: document.hasFocus(), modal: !!document.querySelector('.qf-diagram-modal'),
     triggerConnected: !!probe?.trigger?.isConnected, triggerFocused: !!probe?.trigger && document.activeElement === probe.trigger,
     events: probe?.events ?? [] };
 }
@@ -18,7 +18,7 @@ async function decodedImage() {
     return value.state === 'ready' && value.complete && value.width > 0 && value.height > 0 && value.visible && !value.modal;
   }, { timeout: 45000, timeoutMsg: 'Product theme replacement image did not become ready' });
   const decoded = await browser.executeAsync(done => {
-    const image = document.querySelector('.ff-md-diagram img');
+    const image = document.querySelector('.qf-md-diagram img');
     if (!image) { done({ failure: 'No product image to decode' }); return; }
     image.decode().then(() => done({ src: image.src }), cause => done({ failure: String(cause) }));
   });
@@ -30,7 +30,7 @@ async function decodedImage() {
 describe('Dedicated acceptance app native appearance transition', () => {
   before(emptySession);
   it('N19 AC-41 AC-48 native appearance changes media, redraws the diagram and returns modal focus', async () => {
-    const runId = process.env.FAST_FILE_ACCEPTANCE_RUN_ID ?? 'unscoped';
+    const runId = process.env.QUICKFILE_ACCEPTANCE_RUN_ID ?? 'unscoped';
     const report = { runId, phase: 'theme', caseId: 'N19', fullAcVerdict: 'pending-all-required-subcases',
       scope: 'dedicated app NSAppearance via Tauri window API; global OS preference is not changed', transitions: [] };
     let failure;
@@ -54,10 +54,10 @@ describe('Dedicated acceptance app native appearance transition', () => {
         const before = await browser.execute(() => {
           const probe = window.__acceptanceNativeTheme;
           probe.trigger = document.querySelector('[data-diagram-action="expand"]');
-          return { src: document.querySelector('.ff-md-diagram img')?.src, dark: probe.media.matches, eventCount: probe.events.length };
+          return { src: document.querySelector('.qf-md-diagram img')?.src, dark: probe.media.matches, eventCount: probe.events.length };
         });
         const dark = theme === 'dark'; assert.notEqual(before.dark, dark);
-        await browser.$('[data-diagram-action="expand"]').click(); await browser.$('.ff-diagram-modal').waitForDisplayed();
+        await browser.$('[data-diagram-action="expand"]').click(); await browser.$('.qf-diagram-modal').waitForDisplayed();
         await invoke('plugin:window|set_theme', { label: 'main', value: theme });
         await browser.waitUntil(() => browser.execute((dark, count) => {
           const probe = window.__acceptanceNativeTheme;

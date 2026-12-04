@@ -5,10 +5,10 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 const root = path.resolve(import.meta.dirname, '../../..');
-const temporary = await mkdtemp(path.join(os.tmpdir(), 'fast-file-m2d-product-'));
-const target = '/tmp/fast-file-m2d-target', appName = 'Fast File M2D Product Probe';
+const temporary = await mkdtemp(path.join(os.tmpdir(), 'quickfile-m2d-product-'));
+const target = '/tmp/quickfile-m2d-target', appName = 'QuickFile M2D Product Probe';
 const frontend = path.join(temporary, 'web'), installed = path.join(temporary, appName + '.app');
-const evidence = process.env.FAST_FILE_M2D_EVIDENCE_DIR ? path.resolve(process.env.FAST_FILE_M2D_EVIDENCE_DIR) : path.join(root, 'tests/product-editing/native/evidence'); await mkdir(evidence, { recursive: true });
+const evidence = process.env.QUICKFILE_M2D_EVIDENCE_DIR ? path.resolve(process.env.QUICKFILE_M2D_EVIDENCE_DIR) : path.join(root, 'tests/product-editing/native/evidence'); await mkdir(evidence, { recursive: true });
 const env = { ...process.env, CARGO_TARGET_DIR: target, PATH: `${os.homedir()}/.cargo/bin:${process.env.PATH}` };
 const logs = [];
 async function command(cmd, args, timeout, record = true) {
@@ -23,7 +23,7 @@ async function poll(action, timeout = 60000) {
   while (Date.now() - started < timeout) { try { const value = await action(); if (value) return value; } catch (error) { if (error?.name === 'ProductProbeFailed') throw error; cause = error; } await new Promise(resolve => setTimeout(resolve, 100)); }
   throw new Error('Poll timed out: ' + (cause ?? ''));
 }
-const result = { temporary, target, bundleId: 'dev.fast-file.m2d-product-probe.p' + Date.now(), nativeFeatures: 'default only',
+const result = { temporary, target, bundleId: 'dev.quickfile.m2d-product-probe.p' + Date.now(), nativeFeatures: 'default only',
   scope: 'isolated scheduling frontend importing real AppController and full product modules, unchanged default handler/capability',
   unverified: ['physical IME', 'physical native menu/keys', 'Finder manual selection/default association', 'normal final installed entry'], startedAt: new Date().toISOString() };
 const sourceFiles = ['src/app/controller.ts', 'src/ui/document-dialogs.ts', 'src/app/text-session.ts', 'src/app/product-reader.ts', 'src/app/editing-runtime.ts', 'src-tauri/src/main.rs', 'package.json', 'src-tauri/Cargo.toml'];
@@ -36,7 +36,7 @@ try {
   await writeFile(config, JSON.stringify({ productName: appName, identifier: result.bundleId, build: { beforeBuildCommand: '', frontendDist: frontend }, bundle: { targets: ['app'] } }));
   await command(path.join(root, 'node_modules/.bin/tauri'), ['build', '--debug', '--bundles', 'app', '--config', config]);
   await command('/usr/bin/ditto', [path.join(target, 'debug/bundle/macos', appName + '.app'), installed]);
-  executable = await realpath(path.join(installed, 'Contents/MacOS/fast-file'));
+  executable = await realpath(path.join(installed, 'Contents/MacOS/quickfile'));
   result.executableSha256 = createHash('sha256').update(await readFile(executable)).digest('hex');
   const plist = JSON.parse(await command('/usr/bin/plutil', ['-convert', 'json', '-o', '-', path.join(installed, 'Contents/Info.plist')]));
   result.bundleVersion = plist.CFBundleShortVersionString;

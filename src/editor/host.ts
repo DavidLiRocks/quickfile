@@ -5,10 +5,15 @@ import { searchKeymap } from '@codemirror/search';
 import { BufferStore, type ApplyResult, type BufferHandle } from './buffers';
 import { executeSourceCommand, type SourceCommand } from './commands';
 import { SourceEditorViewport } from './source-viewport';
+import { appTheme } from '../settings/environment';
+import { EditorThemeBinding } from '../settings/editor-theme';
+import { appI18n } from '../i18n/app';
 
 const binding = new Compartment();
 const owners = new WeakMap<BufferStore, EditorHost>();
 const presentations = new WeakMap<Readonly<BufferHandle>, { scroll?: ReturnType<EditorView['scrollSnapshot']>; wrap: boolean }>();
+// Mounted style modules live for the document, so reuse the fixed layout rules.
+const sourceEditorLayout = EditorView.theme({ '&': { height: '100%' }, '.cm-scroller': { overflow: 'auto', fontFamily: 'monospace', lineHeight: '1.6' }, '.cm-content': { padding: '16px' } });
 export interface EditorOptions { wrap?: boolean }
 
 /** One active view. Per-buffer state keeps its original language/extensions and history. */
@@ -21,6 +26,8 @@ export class EditorHost {
   private unsubscribe?: () => void;
   private dispatching = false;
   private syncing = false;
+  private themeBinding?: EditorThemeBinding;
+  private untheme?: () => void;
   constructor(private store: BufferStore, documentId?: string, parent?: HTMLElement, private notify: (result: ApplyResult) => void = () => {}) {
     if (documentId && parent) this.mount(parent, documentId);
   }
@@ -47,6 +54,9 @@ export class EditorHost {
         }
       } finally { this.dispatching = false; }
     } });
+    this.themeBinding = new EditorThemeBinding(this.view, () => this.store.isComposing(this.id!));
+    this.themeBinding.set(appTheme.snapshot().effective);
+    this.untheme = appTheme.subscribe(theme => this.themeBinding?.set(theme.effective));
     this.unsubscribe = this.store.subscribe(event => {
       if (event.documentId !== this.id || this.dispatching || this.syncing) return;
       if (event.type === 'close') { this.unmount(); return; }
@@ -57,12 +67,12 @@ export class EditorHost {
   }
   extensions(): Extension[] {
     const readonly = !this.store.get(this.id!).writable;
-    return [lineNumbers(), drawSelection(), EditorView.updateListener.of(update => { if (update.docChanged || update.geometryChanged) this.sourceViewport.layout(); }), EditorView.theme({ '&': { height: '100%' }, '.cm-scroller': { overflow: 'auto', fontFamily: 'monospace', lineHeight: '1.6' }, '.cm-content': { padding: '16px' } }),
+    return [lineNumbers(), drawSelection(), EditorView.updateListener.of(update => { if (update.docChanged || update.geometryChanged) this.sourceViewport.layout(); }), sourceEditorLayout,
       EditorState.readOnly.of(readonly), EditorView.editable.of(!readonly), this.presentation().wrap ? EditorView.lineWrapping : [],
       Prec.highest(keymap.of([{ key: 'Mod-z', run: () => this.undo() }, { key: 'Mod-Shift-z', run: () => this.redo() }, { key: 'Mod-y', run: () => this.redo() }])),
       keymap.of([...defaultKeymap, indentWithTab, ...searchKeymap]),
       EditorView.domEventHandlers({
-        compositionstart: () => { if (this.store.mutationsFrozen) return true; clearTimeout(this.endingComposition); this.store.beginComposition(this.id!); return false; },
+        compositionstart: () => { if (this.store.mutationsFrozen) return true; clearTimeout(this.endingComposition); this.store.beginComposition(this.id!); appI18n.setComposing(true); return false; },
         compositionend: () => { this.endingComposition = setTimeout(() => this.finishComposition(), 0); return false; },
         beforeinput: event => { if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') { this.history(event.inputType === 'historyRedo'); event.preventDefault(); return true; } return false; },
       })];
@@ -78,7 +88,9 @@ export class EditorHost {
   }
   setWrap(wrap: boolean): boolean {
     if (!this.mounted || this.store.isComposing(this.id!)) return false;
-    this.saveScroll(); this.presentation().wrap = this.store.get(this.id!).kind !== 'html' && wrap; this.configure(); this.restoreScroll(); return true;
+    const presentation = this.presentation(), effective = this.store.get(this.id!).kind !== 'html' && wrap;
+    if (presentation.wrap === effective && this.view.state === this.store.get(this.id!).state && binding.get(this.view.state) !== undefined) return true;
+    this.saveScroll(); presentation.wrap = effective; this.configure(); this.restoreScroll(); return true;
   }
   private finishComposition(): void {
     this.endingComposition = undefined;
@@ -88,6 +100,7 @@ export class EditorHost {
     try { result = this.store.endComposition(this.id!); }
     finally { this.dispatching = false; }
     if (this.view.state !== this.store.get(this.id!).state) this.view.setState(this.store.get(this.id!).state);
+    this.themeBinding?.compositionEnded(); appI18n.setComposing(false);
     this.notify(result);
   }
   undo(): boolean { return this.history(false); }
@@ -120,7 +133,7 @@ export class EditorHost {
     if (id === this.id) return true;
     const next = this.store.get(id).state;
     this.unbind(); this.release?.(); this.id = id; this.release = this.store.retain(id);
-    this.view.setState(next); this.configure(); this.restoreScroll(); this.sourceViewport.layout(); return true;
+    this.view.setState(next); this.configure(); this.themeBinding?.set(appTheme.snapshot().effective); this.restoreScroll(); this.sourceViewport.layout(); return true;
   }
   refresh(): void {
     if (!this.mounted || this.store.isComposing(this.id!)) return;
@@ -133,6 +146,7 @@ export class EditorHost {
     if (!this.mounted) return true;
     if (this.store.has(this.id!) && this.store.isComposing(this.id!)) return false;
     clearTimeout(this.endingComposition); this.unbind(); this.unsubscribe?.(); this.release?.();
+    this.untheme?.(); this.untheme = undefined; this.themeBinding = undefined; appI18n.setComposing(false);
     this.sourceViewport.attach(); this.view.destroy(); this.activeView = undefined; this.id = undefined; owners.delete(this.store); return true;
   }
   destroy(): boolean { return this.unmount(); }

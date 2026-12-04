@@ -29,7 +29,7 @@ export function markdownBenchmark(title = 'Performance Markdown') {
   const bytes = Buffer.from(lines.join('\n')); if (bytes.length !== 100 * 1024) throw new Error('MD_STANDARD_SIZE'); return bytes;
 }
 export async function performanceFixtures(parent = tmpdir()) {
-  const root = await mkdtemp(path.join(parent, 'fast-file-performance-')), files = {}, entries = [];
+  const root = await mkdtemp(path.join(parent, 'quickfile-performance-')), files = {}, entries = [];
   async function put(id, name, bytes, description, extra = {}) {
     const file = path.join(root, name); await mkdir(path.dirname(file), { recursive: true }); await writeFile(file, bytes);
     files[id] = file; entries.push({ id, path: name, bytes: bytes.length, sha256: sha256(bytes), description, ...extra }); return file;

@@ -75,9 +75,9 @@ async function run() {
   document.body.append(frame);
   const child=await isolated;frame.remove();
   report.isolatedFrame=child;check('isolatedFrameDenied',!child.allowed);
-  await listen('fast-file:reader-fullscreen-state',event=>report.fullscreenEvents.push(event.payload));
+  await listen('quickfile:reader-fullscreen-state',event=>report.fullscreenEvents.push(event.payload));
   let closeRequests=0;
-  await listen('fast-file:close-requested',event=>{
+  await listen('quickfile:close-requested',event=>{
     (async()=>{
       check('closeGateRequested',typeof event.payload==='string' && !!event.payload);
       if(++closeRequests===1) {
@@ -93,7 +93,7 @@ async function run() {
     const error=await rejected(command,command==='native_test_register'?{paths:[source.displayPath]}:{});
     check(`${command}NotRegistered`,error.includes('not found'));
   }
-  const emitError=await rejected('plugin:event|emit',{event:'fast-file:command',payload:{command:'save',operationId:'forged'}});
+  const emitError=await rejected('plugin:event|emit',{event:'quickfile:command',payload:{command:'save',operationId:'forged'}});
   check('rendererCannotEmitNativeIntent',/not allowed|denied|not permitted/i.test(emitError));
   await rejected('finish_close',{requestId:crypto.randomUUID(),exit:false});
   const read=await snapshot(source);

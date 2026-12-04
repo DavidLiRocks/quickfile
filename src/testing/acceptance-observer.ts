@@ -48,7 +48,7 @@ export function createAcceptanceObserver(): ProductRendererObserver {
       return ()=>{context.signal.removeEventListener('abort',dispose);dispose();};
     },
   };
-  Object.defineProperty(window,'__FAST_FILE_ACCEPTANCE_PROBE__',{configurable:false,enumerable:false,writable:false,
+  Object.defineProperty(window,'__QUICKFILE_ACCEPTANCE_PROBE__',{configurable:false,enumerable:false,writable:false,
     value:Object.freeze({
       output(blockId:string) {
         const active=document.querySelector<HTMLElement>('.doc-row.active')?.dataset.documentId;

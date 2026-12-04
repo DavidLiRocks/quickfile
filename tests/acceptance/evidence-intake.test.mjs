@@ -29,7 +29,7 @@ test('intake: complete phase witness preserves a failed assertion and never crea
   assert.equal(classifyCase(item, environment, witness, { ...marker, runId: 'old' }).phaseValidated, false);
 });
 test('intake: later partial reruns preserve genuine historical witnesses and keep distinct run failures', async t => {
-  const root = await mkdtemp(path.join(tmpdir(), 'fast-file-evidence-intake-')); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await mkdtemp(path.join(tmpdir(), 'quickfile-evidence-intake-')); t.after(() => rm(root, { recursive: true, force: true }));
   const results = path.join(root, 'results'), output = path.join(root, 'owned/intake.json'); await mkdir(results);
   const put = (name, row) => writeFile(path.join(results, name), JSON.stringify(row));
   await put('environment-md.json', environment); await put('webview-md.json', witness);

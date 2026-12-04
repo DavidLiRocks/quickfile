@@ -1,0 +1,13 @@
+import { spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync, createWriteStream } from 'node:fs';
+import path from 'node:path';
+const [label, executable, ...args] = process.argv.slice(2);
+if (!/^[a-z0-9-]+$/.test(label ?? '') || !executable) throw new Error('record-command <label> <executable> [...args]');
+const started = new Date().toISOString();
+const out = path.resolve('docs/0.3/implementation/m03-0-attachments', `${started.replaceAll(/[:.]/g, '-')}-${label}`);
+mkdirSync(out, { recursive: false });
+const log = createWriteStream(path.join(out, 'output.txt'), { flags: 'wx' });
+const child = spawn(executable, args, { cwd: process.cwd(), env: { ...process.env, PATH: `/Users/newmac/.cargo/bin:${process.env.PATH}` } });
+child.stdout.pipe(log, { end: false }); child.stderr.pipe(log, { end: false });
+child.on('error', error => log.write(String(error) + '\n'));
+child.on('close', (code, signal) => { log.end(); const result = { command: [executable, ...args], cwd: process.cwd(), started, finished: new Date().toISOString(), code, signal, output: path.join(out, 'output.txt') }; writeFileSync(path.join(out, 'result.json'), JSON.stringify(result, null, 2) + '\n', { flag: 'wx' }); console.log(JSON.stringify(result)); process.exitCode = code ?? 1; });

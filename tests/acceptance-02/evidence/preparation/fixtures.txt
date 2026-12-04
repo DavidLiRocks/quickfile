@@ -1,8 +1,0 @@
-{
-  "status": "passed",
-  "scope": "synthetic fixture integrity only; no product execution",
-  "files": 119,
-  "extensions": 31,
-  "specialNames": 4,
-  "errors": []
-}

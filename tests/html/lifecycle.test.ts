@@ -32,7 +32,7 @@ describe('authorized adapter lifecycle', () => {
   });
   it('releases a late link lease after cancellation without publishing', async () => {
     let complete!: (lease: { commandId: string; dispose(): void }) => void;
-    const dispose = vi.fn(), ctx = context(), service = { ...parser(), parse: vi.fn(async () => ({ ...result, links: [{ id: 'ff-l-1', reference: 'next.html' }] })) };
+    const dispose = vi.fn(), ctx = context(), service = { ...parser(), parse: vi.fn(async () => ({ ...result, links: [{ id: 'qf-l-1', reference: 'next.html' }] })) };
     const adapter = createHtmlAdapter({ createParser: () => service, links: { register: () => new Promise(resolve => { complete = resolve; }), activate() {} } });
     const task = adapter.prepare(input(), ctx); const rejected = expect(task).rejects.toMatchObject({ name: 'AbortError' });
     await vi.waitFor(() => expect(complete).toBeTypeOf('function'));

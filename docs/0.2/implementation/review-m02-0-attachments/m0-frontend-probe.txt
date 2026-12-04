@@ -1,7 +1,0 @@
-src/editor/buffers.ts sha256=cb827fdd455168544d70e2674c66b7bfeecc4b956395fdeaa1bebce98f6771d7
-src/editor/eol.ts sha256=6e52faccf6ab399084409555dee1a9032a3331136b71ab89b922f4d5926329db
-src/formatters/xml.ts sha256=05c90fc4bdda524319daac0e9ae2722687af7c0c7c4faecb04660cb438afa84c
-save ACK: dirtyBytes=14, limit=10, a.dirty=true, b.dirty=true
-XML input="<r note=\"xml:space='default'\" xml:space=\"preserve\"><a/><b/></r>"
-XML output="<r note=\"xml:space='default'\" xml:space=\"preserve\">\n  <a/>\n  <b/>\n</r>\n"
-Observed defects reproduced; no production files modified.

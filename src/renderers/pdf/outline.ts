@@ -77,7 +77,7 @@ export async function buildPdfOutline(bookmarks: readonly Bookmark[] | null, res
     if (++count > LIMITS.renderedNodes) throw new RangeError('PDF_OUTLINE_NODE_LIMIT');
     const { item, parent, path, level } = stack.pop()!;
     const children: OutlineItem[] = [];
-    parent.push({ id: `pdf-bookmark-${path}`, label: typeof item.title === 'string' && item.title.trim() ? item.title : '未命名书签',
+    parent.push({ id: `pdf-bookmark-${path}`, label: typeof item.title === 'string' && item.title.trim() ? item.title : '',
       level, target: await resolver.resolve(item.dest), children });
     const items = item.items ?? [];
     for (let i = items.length - 1; i >= 0; i--) stack.push({ item: items[i], parent: children, path: `${path}-${i + 1}`, level: level + 1 });

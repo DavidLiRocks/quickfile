@@ -5,7 +5,7 @@ import path from 'node:path';
 import { emptySession, fixture, invoke, oneVisibleReader, register, results } from './native-helpers.mjs';
 
 // Reuse only the already signed, independently named v5 acceptance app. This
-// phase neither builds nor touches dev.fast-file.reader or its restored session.
+// phase neither builds nor touches dev.quickfile.reader or its restored session.
 const v5Sha256 = '35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -26,7 +26,7 @@ async function pixels(format, theme, runId) {
         width: Math.min(r.right, innerWidth) - Math.max(0, r.x) - 4,
         height: Math.min(r.bottom, innerHeight) - Math.max(0, r.y) - 4 };
     };
-    const target = document.querySelector(format === 'pdf' ? '.ff-pdf-page[data-page="1"] canvas' : 'iframe.html-reader');
+    const target = document.querySelector(format === 'pdf' ? '.qf-pdf-page[data-page="1"] canvas' : 'iframe.html-reader');
     const ancestors = [];
     for (let node = target; node; node = node.parentElement) {
       const css = getComputedStyle(node);
@@ -69,7 +69,7 @@ async function pixels(format, theme, runId) {
         if (data[i] < 80 && data[i + 1] < 80 && data[i + 2] < 80) ink++;
       }
       value.canvas = { width: canvas.width, height: canvas.height, whiteFraction: white / (data.length / 4), ink,
-        dataURL: canvas.toDataURL('image/png'), text: document.querySelector('.ff-pdf-page[data-page="1"] .ff-pdf-text')?.textContent };
+        dataURL: canvas.toDataURL('image/png'), text: document.querySelector('.qf-pdf-page[data-page="1"] .qf-pdf-text')?.textContent };
     } else {
       value.sandbox = target.getAttribute('sandbox');
       try { value.opaque = !target.contentDocument; } catch { value.opaque = true; }
@@ -174,7 +174,7 @@ async function pixels(format, theme, runId) {
     geometry.canvas.pngSha256 = hash(Buffer.from(geometry.canvas.dataURL.split(',')[1], 'base64'));
     delete geometry.canvas.dataURL;
     assert.ok(geometry.canvas.whiteFraction > 0.75 && geometry.canvas.ink > 100, 'PDF raw page must contain white paper and actual ink');
-    assert.match(geometry.canvas.text, /Fast File PDF page 1/);
+    assert.match(geometry.canvas.text, /QuickFile PDF page 1/);
   }
   if (viewportAfter.width !== geometry.viewport.width || viewportAfter.height !== geometry.viewport.height)
     composite.observationFailure = 'Viewport changed while the native screenshot was being captured';
@@ -199,9 +199,9 @@ function assertOriginalColors(observed) {
 
 describe('Dedicated v5 native PDF/HTML original-color appearance', () => {
   before(async () => {
-    const app = process.env.FAST_FILE_ACCEPTANCE_APP;
+    const app = process.env.QUICKFILE_ACCEPTANCE_APP;
     const plist = await readFile(path.resolve(path.dirname(app), '../Info.plist'), 'utf8');
-    assert.match(plist, /<key>CFBundleIdentifier<\/key>\s*<string>dev\.fast-file\.acceptance<\/string>/);
+    assert.match(plist, /<key>CFBundleIdentifier<\/key>\s*<string>dev\.quickfile\.acceptance<\/string>/);
     assert.equal(hash(await readFile(app)), v5Sha256, 'This prepared phase is pinned to the existing dedicated v5 app');
     for (const id of ['PDF-PLAIN', 'HTML-A', 'HTML-CSS', 'HTML-CSS-NESTED', 'HTML-IMAGE', 'HTML-FONT', 'HTML-FONT-LICENSE']) {
       const entry = fixture.manifest.find(row => row.id === id); assert.ok(entry?.sha256, `Missing controlled fixture ${id}`);
@@ -211,7 +211,7 @@ describe('Dedicated v5 native PDF/HTML original-color appearance', () => {
   });
   it('N30 AC-34 native light/dark shell changes while PDF paper/ink and opaque HTML authored colors remain original', async function () {
     this.timeout(180000);
-    const runId = (process.env.FAST_FILE_ACCEPTANCE_RUN_ID ?? 'unscoped').replace(/[^a-zA-Z0-9-]/g, '_');
+    const runId = (process.env.QUICKFILE_ACCEPTANCE_RUN_ID ?? 'unscoped').replace(/[^a-zA-Z0-9-]/g, '_');
     const report = { runId, phase: 'appearance', caseId: 'N30', executableSha256: v5Sha256,
       layer: 'actual v5 native-test WKWebView; not69009release/performance', observations: [],
       scope: 'Dedicated NSAppearance only; existing permissions/fixtures/license; no global OS theme, iframe access, production session or product mutation' };
@@ -221,7 +221,7 @@ describe('Dedicated v5 native PDF/HTML original-color appearance', () => {
         await setAppearance('light'); await register([id]);
         await browser.waitUntil(() => browser.execute(format => {
           const errorsHidden = document.querySelector('.load-status')?.hidden && document.querySelector('.document-error')?.hidden;
-          return errorsHidden && (format === 'pdf' ? !!document.querySelector('.ff-pdf-page[data-page="1"][data-state="ready"] canvas') : !!document.querySelector('iframe.html-reader'));
+          return errorsHidden && (format === 'pdf' ? !!document.querySelector('.qf-pdf-page[data-page="1"][data-state="ready"] canvas') : !!document.querySelector('iframe.html-reader'));
         }, format), { timeout: 30000, timeoutMsg: `Actual ${format} reader did not commit` });
         await oneVisibleReader();
         for (const theme of ['light', 'dark']) {

@@ -1,14 +1,16 @@
 # 09 验证策略、性能与发布交付
 
+对齐日期：2026-12-02。本页是验证方法和交付门槛，不是执行结果。最新构建及已有验证见实现现状（历史开发记录已归档）与current-candidate.json（历史开发记录已归档）；本轮文档整理未重新执行产品验收。
+
 ## 1. 证据分层
 
 | 层级 | 负责验证 | 适用工具/现有入口 |
 | --- | --- | --- |
-| TS 纯逻辑 | 顺序、不变量、版本、配额、EOL、历史、迁移、命令去重 | Vitest；延续 `tests/domain`，新增 editor/preview 等测试组 |
+| TS 纯逻辑 | 顺序、不变量、版本、配额、EOL、历史、迁移、命令去重 | Vitest；`tests/domain`、`tests/editor`、`tests/preview` 等已落地测试组 |
 | Rust 逻辑与文件集成 | 文件身份/权限、摘要、分块保存、冲突、原子提交、故障清理 | Cargo tests；临时测试目录与故障注入 |
 | 浏览器组件集成 | DOM 布局、列表命中、拖动、文件名动画、工具与浮层、版本提交 | 现有 Playwright 配置与模块 fixtures |
 | 真实 WKWebView | IME、原生菜单、iframe 焦点、权限/保存、全屏、路径与会话 | 现有 WDIO/native-test 隔离构建与必要人工操作 |
-| 最终安装产物 | Finder/Dock/关联、离线资源、签名状态、全部进程 RSS/计时、发布指纹 | 实际 arm64 `.app` / DMG；现有 acceptance 与 performance 脚本扩展 |
+| 最终安装产物 | Finder/Dock/关联、离线资源、签名状态、全部进程 RSS/计时、发布指纹 | 实际 arm64 `.app` / DMG；`tests/acceptance-02` 与 `scripts/release.mjs`、performance 工具 |
 
 逻辑测试验证确定性不变量；布局和输入法不以模拟 DOM 推断通过。浏览器 WebKit 与实际 WKWebView 的版本/驱动/构建分别记录。正式构建不带 fault injection、注册捷径、自动化驱动或私有文档观测探针。
 
@@ -51,7 +53,7 @@
 
 ## 3. 样本、故障与回归策略
 
-建立拟新增 `tests/fixtures/0.2/manifest.json`，每个样本记录 hash、大小、行数、编码、语言/语法版本及预期。使用合成文件和临时目录；不把用户会话、私有路径或文件正文放入仓库证据。
+合成验收样本由 `tests/acceptance-02/fixtures.mjs` 生成，清单为 `fixtures-manifest.json`，逐样本记录 hash 等元数据；其他模块保留各自固定 fixtures。语言/编码和行为预期与对应测试一起维护。使用合成文件和临时目录；不把用户会话、私有路径或文件正文放入仓库证据。
 
 关键故障点至少覆盖：
 
@@ -84,7 +86,7 @@
 
 ## 5. 构建与离线资产
 
-现有命令可复用；0.2 实施后将新增测试组纳入对应脚本，尤其确认 `test:unit/test:integration/test:native` 的实际配置包含 editor/save/code/search 样本，不能仅因旧脚本退出0就认为新能力被测试。
+以下命令已存在。执行时仍须确认 `test:unit/test:integration/test:native` 的实际配置包含 editor/save/code/search 样本，不能仅因旧脚本退出0就认为新能力被测试。
 
 ```sh
 npm run typecheck
@@ -99,9 +101,9 @@ npm run budget:report
 npm run release
 ```
 
-以上是后续实施验证顺序，本次文档交付不要求运行产品构建。发布前统一 package/Cargo/Tauri 与相关锁文件中的 0.2.0，检查现有 release/performance 脚本里残留的0.1版本、路径和样本假设。
+这些是不同层级的入口，不是一个命令覆盖所有新增用例；`npm run test:experience` 提供多模块聚合，`tests/product-editing`、原生 probe 和物理验收仍须按范围记录。版本已统一为 0.2.0；发布脚本会拒绝版本漂移和构建期间生产输入变化。
 
-离线清单必须包含实际使用的编辑器、语法、formatter parser、PDF/图表字体/WASM、worker、原生格式化工具。记录工具源码版本、构建链、可执行哈希、目标架构、许可与签名状态；原生 sidecar 单独纳入签名和整包校验，不能只校验 dist。
+离线清单必须包含实际使用的编辑器、语法、formatter parser、PDF/图表字体/WASM、worker 和本地格式化 WASM。记录工具源码版本、构建链、可执行哈希、目标架构、许可与签名状态；当前 Python/Go 使用 WASM，没有原生 formatter sidecar；WASM、worker 动态块及嵌入第三方许可均纳入校验，不能只检查主入口。
 
 不在运行时下载语法或语言工具，不依赖开发机 PATH。签名/公证状态按实际证据写明；无凭据不声称已公证。正式 Cargo/features/前端入口不带 native-test 驱动、探针、故障注入或测试样本。
 
@@ -120,12 +122,18 @@ flowchart TB
     Gate -->|"需改代码"| Logic
 ```
 
-最终产物拟输出 `artifacts/0.2.0/<指纹>/`；性能和安装证据必须引用同一候选。任何代码/依赖/资源/配置变化使候选失效，重新构建并重跑受影响功能与完整性能测量；不把旧候选数据改名继承。
+release.mjs 已输出 `artifacts/0.2.0/<指纹>/` 中的 `.app`、DMG、dist、receipt、source-inputs、SHA256SUMS 与日志；性能和安装证据必须引用同一候选。任何代码/依赖/资源/配置变化使候选失效，重新构建并重跑受影响功能与完整性能测量；不把旧候选数据改名继承。
 
 在隔离安装目录/测试会话验证，保留原用户会话备份及恢复摘要。Finder 测试只对明确测试文件设置默认应用，不无条件替换系统默认；源文件保存测试在可恢复副本上进行。
 
 ## 7. 实际记录与完成条件
 
-后续创建 `validation.md`、`preflight-results.md` 与证据索引，当前不预填结果。每条 AC 记录构建指纹、日期、环境、样本、执行方式、子场景、passed/failed/unverified、证据路径和问题ID；性能失败与未测量分别表达。
+validation.md（历史开发记录已归档） 为阶段验证快照，预检和 review 报告已落盘；最新构建另由 current-candidate.json 汇总，旧 final-candidate.json 保留历史指纹。每条 AC 记录构建指纹、日期、环境、样本、执行方式、子场景、passed/failed/unverified、证据路径和问题ID；性能失败与未测量分别表达。
 
 交付必须同时满足：54 条 AC 已执行且功能/数据保护/隔离无未解决失败，旧能力无新增回归，目标安装产物可用，资源与许可完整，当前候选性能有明确结论。35 项开发任务完成或单元测试全部通过，均不能替代最终产品验收。
+
+## 8. 当前结果和本机归档约定
+
+当前 `c9f3cd1937ea` 含 Quick Look，静态预算与嵌套资源/签名已有结果；Quick Look 浏览器 20 项能力、主图表 62/62、单测 554/554 及 Finder 验证见实现现状。历史 `cc782b86f56b` 产品184/Shell74仍保留原范围，不能迁移或相加当成当前 54 AC 全过。最终同一安装构建的完整功能、物理交互、离线网络观察和 P95/RSS 仍需执行。
+
+本机曾将旧同 bundle ID 的 `.app` 逐文件校验后归档 ZIP，避免 LaunchServices 选中备份版；安装目录原位更新，不重置用户会话。该归档不是 release.mjs 自动行为。需要运行安装比对工具读取 app 时，先解压对应候选或从其 DMG 恢复隔离副本，再记录该次比对；原 receipt 的绝对路径不保证一直有可启动 app。

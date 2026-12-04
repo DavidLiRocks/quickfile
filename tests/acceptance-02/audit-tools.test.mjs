@@ -2,7 +2,7 @@
 // product artifacts and never provide acceptance or performance evidence.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdir, mkdtemp, writeFile, readFile, cp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { auditCoverage } from './audit-coverage.mjs';
 import { auditCandidate, inspectOffline, inspectAssociations, inspectPermissionSource, inspectAppBundle, literalAssetReferences, inspectPdfWorkerDistribution, runtimeProbeMarkers } from './audit-release.mjs';
@@ -23,14 +23,14 @@ async function put(root, name, value) {
 async function syntheticCandidate(t) {
   const root = await scratch(t), dist = path.join(root, 'dist'), app = path.join(root, 'Synthetic-audit-only.app'), dmg = path.join(root, 'Synthetic-audit-only.dmg');
   const dependencies = { '@astral-sh/ruff-wasm-web': '0.17.6', '@wasm-fmt/gofmt': '0.7.3' };
-  const lock = { version: '0.2.0', packages: { '': { version: '0.2.0', dependencies }, ...Object.fromEntries(Object.entries(dependencies).map(([name, version]) => [`node_modules/${name}`, { version }])) } };
-  await put(root, 'package.json', { version: '0.2.0', dependencies });
+  const lock = { version: '0.3.0', packages: { '': { version: '0.3.0', dependencies }, ...Object.fromEntries(Object.entries(dependencies).map(([name, version]) => [`node_modules/${name}`, { version }])) } };
+  await put(root, 'package.json', { version: '0.3.0', dependencies });
   await put(root, 'package-lock.json', lock);
-  await put(root, 'src-tauri/Cargo.toml', '[package]\nname = "fast-file"\nversion = "0.2.0"\n');
-  await put(root, 'src-tauri/Cargo.lock', '[[package]]\nname = "fast-file"\nversion = "0.2.0"\n');
-  const config = await json(path.join(repo, 'src-tauri/tauri.conf.json')); config.version = '0.2.0';
+  await put(root, 'src-tauri/Cargo.toml', '[package]\nname = "quickfile"\nversion = "0.3.0"\n');
+  await put(root, 'src-tauri/Cargo.lock', '[[package]]\nname = "quickfile"\nversion = "0.3.0"\n');
+  const config = await json(path.join(repo, 'src-tauri/tauri.conf.json')); config.version = '0.3.0';
   await put(root, 'src-tauri/tauri.conf.json', config);
-  await cp(path.join(repo, 'src-tauri/capabilities'), path.join(root, 'src-tauri/capabilities'), { recursive: true });
+  await put(root, 'src-tauri/capabilities/main.json', await json(new URL('./fixtures/main-capability-0.2.json', import.meta.url)));
   await put(root, 'src/domain/file-types.json', await json(path.join(repo, 'src/domain/file-types.json')));
   await put(root, 'src/main.ts', '// synthetic audit input; not product\n');
   await put(root, 'scripts/release.mjs', '// synthetic audit input; not a build\n');
@@ -61,9 +61,9 @@ async function syntheticCandidate(t) {
   }
   await refreshManifest();
   const executable = Buffer.alloc(64); executable.writeUInt32LE(0xfeedfacf); executable.writeUInt32LE(0x0100000c, 4);
-  await put(app, 'Contents/MacOS/fast-file', executable);
+  await put(app, 'Contents/MacOS/quickfile', executable);
   const container = Buffer.alloc(1024); container.write('koly', 512); await writeFile(dmg, container);
-  const receipt = { version: '0.2.0', target: 'aarch64-apple-darwin', buildMode: 'release', features: ['default', 'custom-protocol'],
+  const receipt = { version: '0.3.0', target: 'aarch64-apple-darwin', buildMode: 'release', features: ['default', 'custom-protocol'],
     sourceFingerprint, buildLog: path.join(root, 'build.log'), executableSha256: sha256(executable),
     packageLockSha256: sha256(await readFile(path.join(root, 'package-lock.json'))), cargoLockSha256: sha256(await readFile(path.join(root, 'src-tauri/Cargo.lock'))),
     frontendManifestSha256: sha256(await readFile(path.join(dist, 'offline-assets.json'))), installerSha256: sha256(container), app, installer: dmg,
@@ -88,13 +88,22 @@ test('checkpoint outcomes require real candidate/hash/installed evidence, not au
   const result = await auditCoverage(plan);
   assert.equal(result.status, 'failed'); assert.match(result.errors.join(' '), /MISSING_RUNTIME_EVIDENCE.*WRONG_CANDIDATE_OR_LEVEL/);
 });
-test('candidate static facts stay separate from full AC and reject a forged evidence hash', async () => {
+test('candidate static facts stay separate from full AC and reject a forged evidence hash', async t => {
   const plan = await json(path.join(repo, 'tests/acceptance-02/coverage-plan.json'));
-  const part = plan.entries.flatMap(entry => entry.checkpoints).flatMap(checkpoint => checkpoint.candidateParts ?? [])[0];
-  assert.ok(part, 'candidate static mapping exists');
+  const directory = await scratch(t), evidence = path.join(directory, 'synthetic-static-report.json');
+  const candidate = 'a'.repeat(64);
+  const report = { syntheticSelfTestOnly: true, candidate: { sourceFingerprint: candidate }, checks: [{ id: 'static-only', status: 'passed' }] };
+  await put(directory, 'synthetic-static-report.json', report);
+  plan.candidateHistory = [{ sourceFingerprint: candidate }];
+  const part = { candidate, status: 'passed', level: 'release-static', scope: 'synthetic hash-validation input only',
+    evidence: { path: evidence, sha256: sha256(await readFile(evidence)), checkId: 'static-only' } };
+  plan.entries[0].checkpoints[0].candidateParts = [part];
+  assert.equal((await auditCoverage(plan)).status, 'passed');
   assert.equal((await auditCoverage(plan)).finalAcStatus, 'unverified');
   part.evidence.sha256 = '0'.repeat(64);
   assert.match((await auditCoverage(plan)).errors.join(' '), /CANDIDATE_PART_HASH_OR_ID_MISMATCH/);
+  await rm(evidence);
+  assert.match((await auditCoverage(plan)).errors.join(' '), /CANDIDATE_PART_EVIDENCE_MISSING/);
 });
 test('fixture generation is repeatable, has exact matrix/boundaries, and detects changed bytes', async t => {
   const root = await scratch(t), a = path.join(root, 'a'), b = path.join(root, 'b');
@@ -135,8 +144,8 @@ test('literal closure ignores dynamic SVG templates and generic bases while reta
   assert.deepEqual(literalAssetReferences('assets/main.js', body), ['assets/python.wasm', 'assets/chunk.js']);
 });
 test('supplement and primary audit share every probe marker, including the legacy samples facade literal', () => {
-  const source = 'samples:()=>invoke("preflight_samples");const marker="__FAST_FILE_ACCEPTANCE_PROBE__";';
-  assert.deepEqual(runtimeProbeMarkers(source).map(item => item.marker), ['preflight_samples', '__FAST_FILE_ACCEPTANCE_PROBE__']);
+  const source = 'samples:()=>invoke("preflight_samples");const marker="__QUICKFILE_ACCEPTANCE_PROBE__";';
+  assert.deepEqual(runtimeProbeMarkers(source).map(item => item.marker), ['preflight_samples', '__QUICKFILE_ACCEPTANCE_PROBE__']);
 });
 test('PDF worker may be an exact bundled raw literal; missing or altered worker content still fails', async t => {
   const root = await scratch(t), dist = path.join(root, 'pdf-dist');
@@ -169,9 +178,9 @@ test('31 associations plus two tags preserve exact special-name and Alternate ro
   plist.CFBundleDocumentTypes[0].CFBundleTypeExtensions.push('*');
   assert.throws(() => inspectAssociations(plist, types), /ASSOCIATION_MATRIX_MISMATCH/);
 });
-test('permission and CSP expansion is rejected instead of inferring safety from a file', async () => {
-  const capability = await json(path.join(repo, 'src-tauri/capabilities/main.json')), config = await json(path.join(repo, 'src-tauri/tauri.conf.json'));
-  assert.equal(inspectPermissionSource(capability, config).permissions, 36);
+test('legacy 0.2 permission and CSP expansion is rejected against its frozen capability contract', async () => {
+  const capability = await json(new URL('./fixtures/main-capability-0.2.json', import.meta.url)), config = await json(path.join(repo, 'src-tauri/tauri.conf.json'));
+  assert.equal(inspectPermissionSource(capability, config).permissions, 37);
   const forged = structuredClone(capability); forged.permissions.push('core:window:default');
   assert.throws(() => inspectPermissionSource(forged, config), /PERMISSION_WIDENED/);
   const unsafe = structuredClone(config); unsafe.app.security.csp += '; connect-src *';
@@ -183,7 +192,7 @@ test('same receipt hashes are checked but synthetic static inputs never become i
   assert.equal(report.status, 'unverified'); assert.equal(report.finalAcStatus, 'unverified');
   assert.equal(report.checks.filter(check => check.status === 'failed').length, 0, JSON.stringify(report.checks));
   for (const id of ['receipt', 'candidate-locks-and-versions', 'source-fingerprint', 'release-build-log', 'frontend-receipt', 'offline-assets-and-notices', 'app-executable', 'dmg-receipt', 'minimum-permission-source']) assert.equal(report.checks.find(check => check.id === id).status, 'passed', id);
-  await writeFile(path.join(candidate.app, 'Contents/MacOS/fast-file'), 'changed');
+  await writeFile(path.join(candidate.app, 'Contents/MacOS/quickfile'), 'changed');
   const modified = await auditCandidate(candidate, { root: candidate.root, systemInspection: false });
   assert.equal(modified.status, 'failed'); assert.match(modified.checks.find(check => check.id === 'app-executable').detail, /EXECUTABLE_MISMATCH/);
 });
@@ -202,7 +211,7 @@ test('wrong release version/features and new source invalidate a candidate', asy
   await put(candidate.root, 'build-receipt.json', candidate.receiptValue);
   let report = await auditCandidate(candidate, { root: candidate.root, systemInspection: false });
   assert.equal(report.checks.find(check => check.id === 'receipt').status, 'failed');
-  candidate.receiptValue.version = '0.2.0';
+  candidate.receiptValue.version = '0.3.0';
   await put(candidate.root, 'build-receipt.json', candidate.receiptValue);
   report = await auditCandidate(candidate, { root: candidate.root, systemInspection: false });
   assert.match(report.checks.find(check => check.id === 'receipt').detail, /DEFAULT_FEATURES_ONLY/);

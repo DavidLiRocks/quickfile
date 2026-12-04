@@ -1,0 +1,67 @@
+{
+  "date": "2026-12-02",
+  "timezone": "Asia/Shanghai",
+  "scope": "Read-only diagnostic probes against the current 0.2 working tree; no product fixes or installed-app acceptance performed.",
+  "runtime": {
+    "node": "26.13.1",
+    "mermaid": "12.4.0",
+    "htmlAndMarkdown": "Vite SSR-loaded production parsers, resource loader rejects external requests",
+    "diagramRender": "headless Chromium, offline, upstream Mermaid directly; application guard intentionally bypassed only for diagnosis"
+  },
+  "sources": {
+    "src/renderers/html/parser.ts": "135ea0a1b276fbeb1b47a3acbb5a2bfa7982f681a48add930aca898225206e93",
+    "src/renderers/html/css.ts": "bb97464e3fa8e39e8bdcd77835e9d59e1e4be89d88c840a5c1cec21bb0016463",
+    "src/renderers/html/resources.ts": "41cca6940c5c2c092197762eeb111f8877b24216431c21ce1655512cd1ccb698",
+    "src/renderers/markdown/parser.ts": "8dfe38341e9cf6bb445d7be8cb2c3f88c73190f20018008edb9dc8cedc95d739",
+    "src/renderers/diagrams/mermaid-policy.ts": "6f7097b19a796bd5be9eedc5e0a5bc7f495f896549988d9b3e64512fdbc76b75",
+    "src/renderers/diagrams/runner.ts": "14b21c952ed3b51153926b39ec586a9de60af8fa840aaa663734065e63c1724c",
+    "src/ui/shell.ts": "08d28bddd600de40cd1d10ce932ca9ca54b2ce7ba88a2e3af1beeca9190837f2"
+  },
+  "observations": [
+    {
+      "fixtureId": "PREVIEW-TALKLITE",
+      "parse": "completed",
+      "nodes": 4211,
+      "diagnostics": [
+        "CSS_UNSUPPORTED"
+      ],
+      "customPropertyDeclarationsClassifiedRaw": 6,
+      "localScripts": 0,
+      "singleDiagnosticElapsedMs": 22
+    },
+    {
+      "fixtureId": "PREVIEW-ARM-LITE",
+      "parse": "completed",
+      "nodes": 2266,
+      "diagnostics": [
+        "CSS_UNSUPPORTED"
+      ],
+      "customPropertyDeclarationsClassifiedRaw": 13,
+      "localScripts": 0,
+      "singleDiagnosticElapsedMs": 31
+    },
+    {
+      "fixtureId": "PREVIEW-CHATKIT",
+      "parse": "completed",
+      "blocks": 75,
+      "headings": 13,
+      "diagrams": 3,
+      "applicationGuard": [
+        "DIAGRAM_ACTIVE_CONTENT",
+        "passed",
+        "passed"
+      ],
+      "upstreamMermaidRender": [
+        "rendered",
+        "rendered",
+        "rendered"
+      ],
+      "singleDiagnosticElapsedMs": 7
+    }
+  ],
+  "limitations": [
+    "Single parser elapsed times are diagnostic observations, not performance benchmark results.",
+    "Direct Mermaid output is not a pass through the product guard, SVG sanitizer, or preview integration.",
+    "Installed WKWebView, actual visual fidelity, Quick Look, and all reported UI errors remain to be reproduced and verified."
+  ]
+}

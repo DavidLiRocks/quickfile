@@ -1,5 +1,7 @@
 # Fast File 0.2 技术设计
 
+对齐日期：2026-12-02。本文约定产品技术边界；真实模块、当前构建和验证范围见[系统架构](../../0.2/implementation/01-system-architecture.md)与实现现状（历史开发记录已归档）。
+
 ## 1. 基线与模块职责
 
 延续 Tauri 2 + Vite + TypeScript 和单活动渲染器。0.2 新增原生保存、系统文件打开事件和文本编辑能力，不引入后端、在线格式化服务或常驻语言服务器。下表是逻辑职责，具体代码拆分可调整。
@@ -8,26 +10,28 @@
 | --- | --- |
 | AppShell | 单行顶栏/工具栏、两侧及源文/预览分隔线、侧栏上下键跨组切换、悬停操作、文件名动画、关联浮层、全屏与焦点恢复 |
 | DocumentStore | 文档身份、分组、显式顺序、活动历史、视图与布局偏好；激活和排序分别处理 |
-| FileTypeRegistry | 统一类型、扩展名、语言、图标、编辑/格式化/检索能力及默认视图 |
-| DocumentBufferStore | 每文档源文、磁盘基线、BOM/换行、修改版本、撤销历史与未保存状态 |
+| file-types manifest / helpers | 统一类型、扩展名、语言、图标、编辑/格式化/检索能力及默认视图 |
+| BufferStore | 每文档源文、磁盘基线、BOM/换行、修改版本、撤销历史与未保存状态 |
 | EditorHost | 轻量编辑器、输入法、选区、标准编辑命令、文档切换时的缓冲区绑定 |
-| RendererHost / PreviewCoordinator | 从当前缓冲区派生预览；按版本提交预览、大纲和诊断；维护单活动阅读器 |
-| FormatterRegistry | 语言路由、随包引擎、异步格式化、取消和超时；区分预览输出与源文改写 |
+| ProductReader / TextPreviewHost / RendererHost | ProductReader 统一入口，文本从快照派生；PDF 使用 RendererHost 授权读取；按版本提交预览、大纲和诊断 |
+| FormatterClient / engine | 语言路由、随包引擎、异步格式化、取消和超时；区分预览输出与源文改写 |
 | DiagnosticStore | 文档/版本/位置/原因/恢复动作归一化、去重与浮层数据 |
 | Native broker | 登记与读取、受限保存、系统文件事件队列、真实路径身份、权限与冲突验证 |
 | SessionStore | schema v2、顺序及布局持久化、v1 迁移与原子提交 |
 
-优先复用现有资源作用域、worker、token/generation、HTML 隔离和 Markdown 映射。无需为了 icon 或拖动引入整套 UI 框架；编辑器选型以中文输入、撤销、虚拟化、可访问性和包体实测决定。
+当前复用资源作用域、worker、token/generation、HTML 隔离和 Markdown 映射；外壳继续使用 DOM/TypeScript，编辑器已采用 CodeMirror 6。物理中文输入和最终安装版性能验收范围见实现现状。
+
+主动点击的本地文档相对链接使用来源资源作用域的根路径作为基址，在消费单次 gesture 后，按普通打开流程规范化真实目标并独立登记，允许父级及相邻目录中的受支持文档。新文档拥有自己的读取与资源授权。图片、CSS、字体等被动资源继续由原作用域固定目录能力解析，不能借文档导航扩大读取范围；协议、文件类型、大小和系统权限检查继续执行。
 
 ## 2. 文档状态与排序
 
-以下为设计契约，不要求实现逐字采用这些字段。
+以下为精简设计模型，不是可直接复制的 TS 公共接口。实际 DocumentState.documents 是只读数组，ViewState 按类型分支；完整定义与方法见[领域状态](../../0.2/implementation/02-domain-and-session.md)和[缓冲区](../../0.2/implementation/03-editor-and-buffer.md)。
 
 ```ts
 type DocumentKind = 'pdf' | 'markdown' | 'html' | 'text' | 'code';
 type ReadingGroup = 'reading' | 'pinned';
 
-interface DocumentEntryV2 {
+interface DocumentEntrySketch {
   id: string;
   fileRef: string | null;
   kind: DocumentKind;
@@ -40,12 +44,12 @@ interface DocumentEntryV2 {
   viewState: FormatViewState;
 }
 
-interface ReadingOrderV2 {
+interface ReadingOrderSketch {
   pinnedIds: string[];             // 数组顺序就是展示顺序
   readingIds: string[];
 }
 
-interface BufferState {
+interface BufferStateSketch {
   documentId: string;
   text: string;
   revision: number;                // 文本变更单调递增；撤销也产生新版本
@@ -67,11 +71,11 @@ interface BufferState {
 ## 3. 会话版本与迁移
 
 - 将会话升级为 `schemaVersion: 2`；原生 DTO、磁盘格式和前端校验必须同步，不能让一侧仍严格拒绝新增字段。
-- 持久化两个顺序数组、文件引用/类型/语言、加入元数据、活动历史、阅读/视图状态及布局偏好。布局包括侧栏与大纲的 preferred width/visible、每文档 splitRatio、viewMode、wrap、codePreviewFormatting 等。
+- 持久化两个顺序数组、文件引用/类型/语言、加入元数据、活动历史、阅读/视图状态及布局偏好。布局包括侧栏与大纲的 preferred width/visible、每文档 splitRatio、mode、wrap、codePreviewFormatting 等；再次进入对照采用本地全局分栏偏好 `fast-file.reading.split-ratio`。
 - 不持久化正文、撤销栈、未保存缓冲区、格式化输出、完整大纲、Blob URL、搜索浮层、动画状态或 fullscreen 状态。磁盘指纹持久化不代表重启后无需重新验证。
 - v1 迁移：固定组按旧 `pinOrder` 升序（缺失时按旧 pin 时间规则回退）；阅读组按旧 `lastActivatedOrder` 倒序及旧规则的稳定平局条件还原用户原来看到的顺序，写入显式数组。
 - v1 没有真实加入时间；迁移时使用一次迁移时间标记存量条目，并按已恢复顺序生成稳定序号，不声称推断出了历史加入时间。此后不按这些补充值重排。
-- 旧显隐、阅读位置和活动项保留；新增宽度取 228/216 px。Markdown 默认仍对照，HTML/PDF 仍预览；不要在升级时把用户带进此前不存在的编辑视图。
+- 旧显隐、阅读位置和活动项保留；新增宽度取 228/216 px。v1 迁移保留旧 Markdown 对照及 HTML/PDF 预览状态；迁移存量与新条目默认值分开处理。新条目一律预览，源文默认不折行，HTML 历史 wrap=true 归一为 false。
 - 首次成功写入 v2 前保留 v1 备份。迁移失败保留源文件并给出恢复摘要，不覆盖唯一可恢复副本；未知未来版本按不兼容处理，不强行当 v1 读取。
 - 拖动排序、固定、移除、宽度调整结束及显隐变更后尽快保存；阅读位置按原有 500 ms 防抖并在切换/退出时刷新。只有合法、完整的快照才能原子替换磁盘会话。
 
@@ -91,7 +95,8 @@ interface BufferState {
 - 预览从缓冲区快照读取；只有第一次加载或明确重载才读磁盘。保存不强制重新读盘或重新挂载整个编辑器。
 - 从 0.1 适配器契约中分离“原生字节读取”与“文本快照输入”，让 Markdown、HTML、泛文本、代码复用编辑内容；PDF 继续使用授权范围读取。不能把待预览的草稿先写临时源文件再读回。
 - 输入事件不自动格式化源文；格式化预览在 worker/可中止任务运行。显式格式化源文捕获 revision，提交前校验仍相等，成功作为一次编辑事务进入撤销栈。
-- DOM 挂载采用准备成功后替换策略，并按当前缓冲区锚点恢复位置；HTML iframe 仍使用应用自有受控桥接。预览及全文检索不得向文档开放 Tauri 能力。
+- DOM 挂载采用准备成功后提交策略，不重新插入已在文档中的候选节点；同文档重建保留锚点并合入最新工作区偏好。HTML 使用应用自有受控桥接，预览及全文检索不得向文档开放 Tauri 能力。普通 HTML 静态清理；空应用壳可在独立 ff-html 源受限运行本地外部脚本，具体隔离规则见类型矩阵 §4。
+- 新文档从文首开始；已有文档恢复锚点。Markdown 在源码隐藏时以可见预览为准，不让零高度源码几何驱动同步。大纲首次导航保留显式目标直到用户主动滚动。
 - Markdown 修改后重建源行/块映射；代码格式化后的展示行不等于源行，按类型矩阵明确能力。不能沿用旧版映射定位到已经删掉的标题。
 - 图表缓存键包含内容、引擎版本、主题及配置，回调再校验所在文档和块的当前版本。文字预览可以先提交，图表按原有窗口化调度异步完成。
 - 切换离开时保留 dirty 缓冲区与受限撤销历史，销毁预览 DOM、canvas、资源 URL 和后台图表任务；未修改文本缓冲区可以按预算回收，重访时按磁盘重新验证。
@@ -142,10 +147,10 @@ interface BufferState {
 - 编辑器和代码行按需呈现，避免 50,000 行 DOM 或高亮 token 同时进入主线程。解析/高亮/格式化任务可取消；一次格式化初始超时 3 s，超时保留源文并允许重试，不能用 Promise 超时伪装底层同步任务已停止。
 - 普通 100 KiB / 约 1000 行文本的输入到预览完成 P95 ≤ 500 ms；格式化预览计入，Markdown 图表最终完成另按原有预算。每种必需语言及 Markdown/HTML/泛文本分别至少测 20 次。
 - 拖动列表、调整两侧宽度、文件名动画和普通编辑期间，不得出现超过 100 ms 的主线程长任务；输入法组合过程不闪烁/丢字。接近容量上限的格式化可以异步等待，但侧栏与取消动作必须可用。
-- 继续以 arm64 完整压缩安装包 ≤ 25 MiB、外壳 gzip JS ≤ 200 KiB、冷启动 P95 ≤ 2 s，以及原有内存与切换预算为目标。新增代码引擎、编辑器、sidecar、WASM 均计入总包体，并单列增量。
+- 继续以 arm64 完整压缩安装包 ≤ 25 MiB、外壳 gzip JS ≤ 200 KiB、冷启动 P95 ≤ 2 s，以及原有内存与切换预算为目标。当前新增代码引擎、编辑器、worker、WASM 均计入总包体（Python/Go 无原生 sidecar），并单列增量。
 - 0.1 尚未通过的内存目标仍是未解决问题；0.2 不将其记为既有通过。若平台基线或必要格式化器使预算不可达，提交实测和规格修订，再明确发布结论，不通过隐藏进程、忽略 sidecar 或改为在线服务规避。
 
-## 8. 建议实施顺序
+## 8. 原实施顺序与出口要求
 
 | 阶段 | 范围 | 退出条件 |
 | --- | --- | --- |
@@ -155,4 +160,4 @@ interface BufferState {
 | M02-3 | 实时预览、格式化/高亮、诊断浮层与版式 | 当前版本一致、代码全矩阵可用、HTML 作者版式与隔离保持 |
 | M02-4 | 系统关联、全屏整合、完整回归与性能测量 | 目标安装产物通过验收，已知问题与预算结论可核验 |
 
-每阶段的具体实现与结果放入后续实施文档；本规格不预设已实现状态或具体引擎版本。
+上述为原实施顺序与出口要求。核心模块与后续修复已落地，阶段过程见实施追踪；不能据开发任务完成推断最终安装版 54 AC、物理输入或性能全部通过。

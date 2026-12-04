@@ -7,8 +7,8 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const output = path.join(root, 'test-results/experience-02');
 await mkdir(output, { recursive: true });
 const env = { ...process.env };
-delete env.FAST_FILE_ACCEPTANCE_BUILD;
-delete env.FAST_FILE_PREFLIGHT;
+delete env.QUICKFILE_ACCEPTANCE_BUILD;
+delete env.QUICKFILE_PREFLIGHT;
 const steps = [
   { name: 'prepare offline browser assets', command: process.execPath, args: ['scripts/prepare-assets.mjs'] },
   // A fixed preview build prevents Vite dependency optimization/HMR from
@@ -24,7 +24,7 @@ const steps = [
     ['preview search and PDF commands', 'tests/search/playwright.config.ts'],
     ['product editing and desktop coordination', 'tests/product-editing/playwright.config.ts'],
   ].map(([name, config]) => ({ name, command: path.join(root, 'node_modules/.bin/playwright'), args: ['test', '--config', config],
-    env: config === 'tests/preview/playwright.config.ts' ? { FAST_FILE_PREVIEW_BUILT: '1' } : {} })),
+    env: config === 'tests/preview/playwright.config.ts' ? { QUICKFILE_PREVIEW_BUILT: '1' } : {} })),
 ];
 const results = [];
 try {

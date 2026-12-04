@@ -1,6 +1,6 @@
 /** Opt-in headless layout probe. Each sample owns a process group with a hard
  * watchdog, so pathological WebKit shaping cannot stall another test or native UI.
- * node tests/html/layout-cost.probe.mjs writes /tmp/fast-file-html-layout-cost.json. */
+ * node tests/html/layout-cost.probe.mjs writes /tmp/quickfile-html-layout-cost.json. */
 import { spawn } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -59,7 +59,7 @@ if (process.argv[2] === '--sample') {
         });
       });
       results.push(result); process.stdout.write(JSON.stringify(result) + '\n');
-      await writeFile(process.env.HTML_LAYOUT_WRAP_ONLY === '1' ? '/tmp/fast-file-html-layout-wrap-cost.json' : '/tmp/fast-file-html-layout-cost.json', JSON.stringify(results, null, 2));
+      await writeFile(process.env.HTML_LAYOUT_WRAP_ONLY === '1' ? '/tmp/quickfile-html-layout-wrap-cost.json' : '/tmp/quickfile-html-layout-cost.json', JSON.stringify(results, null, 2));
       if (result.timedOut) break;
     }
   }

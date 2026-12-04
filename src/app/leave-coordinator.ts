@@ -35,6 +35,26 @@ export class LeaveCoordinator {
   private active?: { intent: LeaveIntent; task: Promise<LeaveResult> };
   constructor(private readonly options: Options) {}
   get isBusy(): boolean { return !!this.active; }
+  /** The external reload path reuses the same save/uncertain and explicit draft
+   * decision boundary, then hands the exact version token to TextSession CAS. */
+  async confirmReloadDiscard(documentId: string): Promise<BufferVersion | null> {
+    if (this.active) return null;
+    const buffers = this.options.buffers;
+    for (;;) {
+      const outcome = await this.options.saves.reconcile(documentId);
+      if (outcome && !['clean', 'committed'].includes(outcome.status)) return null;
+      if (!buffers.has(documentId) || buffers.isComposing(documentId) || buffers.hasPendingSave(documentId)) return null;
+      const version = buffers.captureVersion(documentId);
+      if (!buffers.get(documentId).dirty) return version;
+      const intent: LeaveIntent = { intentId: crypto.randomUUID(), kind: 'reload', targetDocumentIds: [documentId] };
+      const decision = await this.options.decide({ intent, dirty: [{ documentId, revision: version.revision, byteLength: buffers.get(documentId).byteLength, version }] });
+      if (decision === 'cancel') return null;
+      if (!buffers.matches(version)) continue;
+      if (decision === 'discard') return version;
+      const saved = await this.options.saves.save(documentId);
+      if (!['clean', 'committed'].includes(saved.status)) return null;
+    }
+  }
   run(intent: LeaveIntent): Promise<LeaveResult> {
     if (this.active) return this.active.intent.intentId === intent.intentId ? this.active.task : Promise.resolve({ status: 'busy', intentId: intent.intentId });
     const captured = Object.freeze({ ...intent, targetDocumentIds: Object.freeze([...new Set(intent.targetDocumentIds)]) });

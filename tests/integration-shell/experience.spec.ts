@@ -33,7 +33,7 @@ test('arrows synchronously cross groups, clamp, and retain sidebar focus while r
 test('modified arrows and reader/outline keys do not select a sidebar document', async ({ page }) => {
   await start(page, ['md', 'other']); await row(page, 'other').focus(); await page.keyboard.press('Shift+ArrowUp');
   expect(await page.evaluate(() => window.shellTest.snapshot().activeDocumentId)).toBe('other');
-  await page.locator('.ff-md-source').focus(); await page.keyboard.press('ArrowUp');
+  await page.locator('.qf-md-source').focus(); await page.keyboard.press('ArrowUp');
   expect(await page.evaluate(() => window.shellTest.snapshot().activeDocumentId)).toBe('other');
   await row(page, 'other').focus(); await page.keyboard.press('Shift+F10'); await page.keyboard.press('ArrowDown');
   expect(await page.evaluate(() => window.shellTest.snapshot().activeDocumentId)).toBe('other');
@@ -86,13 +86,13 @@ test('pointer reorder uses ID anchors and a six pixel threshold; empty group is 
 });
 
 test('drag cancellation, invalid drop, and same-group insertion preserve active and reader focus', async ({ page }) => {
-  await start(page, ['md', 'other']); await page.locator('.ff-md-source').focus();
+  await start(page, ['md', 'other']); await page.locator('.qf-md-source').focus();
   const box = (await row(page, 'md').boundingBox())!; await page.mouse.move(box.x + 40, box.y + 18); await page.mouse.down(); await page.mouse.move(box.x + 60, box.y + 18); await page.keyboard.press('Escape'); await page.mouse.up();
-  expect(await order(page)).toEqual({ pinnedIds: [], readingIds: ['other', 'md'] }); await expect(page.locator('.ff-md-source')).toBeFocused();
+  expect(await order(page)).toEqual({ pinnedIds: [], readingIds: ['other', 'md'] }); await expect(page.locator('.qf-md-source')).toBeFocused();
   await drag(page, 'md', { x: 700, y: 350 }); expect(await order(page)).toEqual({ pinnedIds: [], readingIds: ['other', 'md'] });
   const source = (await row(page, 'md').boundingBox())!; await page.mouse.move(source.x + 35, source.y + 18); await page.mouse.down(); await page.mouse.move(source.x + 43, source.y + 18);
   const other = (await row(page, 'other').boundingBox())!; await page.mouse.move(other.x + 40, other.y + 2); await page.mouse.up();
-  expect(await order(page)).toEqual({ pinnedIds: [], readingIds: ['md', 'other'] }); await expect(page.locator('.ff-md-source')).toBeFocused();
+  expect(await order(page)).toEqual({ pinnedIds: [], readingIds: ['md', 'other'] }); await expect(page.locator('.qf-md-source')).toBeFocused();
 });
 
 test('menu sorting disables group edges and follows document focus', async ({ page }) => {
@@ -129,7 +129,7 @@ test('narrow windows overlay outline before hiding sidebar and restore preferred
 
 test('Markdown separator occupies 1px with 6px hitbox and supports 2%, cancel, reset, and saved preferences', async ({ page }) => {
   await page.setViewportSize({ width: 1512, height: 855 }); await start(page, ['md']);
-  const divider = page.locator('.ff-md-divider');
+  const divider = page.locator('.qf-md-divider');
   const geometry = await divider.evaluate(el => ({ width: el.getBoundingClientRect().width, hit: getComputedStyle(el, '::after').width }));
   expect(geometry).toEqual({ width: 1, hit: '6px' });
   await divider.focus(); await page.keyboard.press('ArrowRight');
@@ -138,7 +138,7 @@ test('Markdown separator occupies 1px with 6px hitbox and supports 2%, cancel, r
   expect(await page.evaluate(() => window.shellTest.snapshot().documents[0].viewState)).toMatchObject({ splitRatio: 0.52 });
   await divider.dblclick({ force: true }); expect(await page.evaluate(() => window.shellTest.snapshot().documents[0].viewState)).toMatchObject({ splitRatio: 0.5 });
   await page.setViewportSize({ width: 800, height: 560 });
-  const widths = await page.locator('.ff-md-source-wrap,.ff-md-preview').evaluateAll(els => els.map(el => el.getBoundingClientRect().width));
+  const widths = await page.locator('.qf-md-source-wrap,.qf-md-preview').evaluateAll(els => els.map(el => el.getBoundingClientRect().width));
   expect(widths.every(width => width >= 260)).toBe(true);
 });
 
@@ -161,7 +161,7 @@ test('HTML iframe does not interrupt outer width drag; widths, order, and split 
   expect(await page.evaluate(() => window.shellTest.snapshot().layout.sidebarWidth)).toBe(420);
   await page.evaluate(() => window.shellTest.app().move({ documentId: 'html', targetGroup: 'pinned', beforeId: null }));
   await row(page, 'md').click(); await expect(page.locator('.load-status')).toBeHidden();
-  await page.locator('.ff-md-divider').focus(); await page.keyboard.press('ArrowRight');
+  await page.locator('.qf-md-divider').focus(); await page.keyboard.press('ArrowRight');
   const before = await page.evaluate(() => ({ order: window.shellTest.snapshot().order, layout: window.shellTest.snapshot().layout, view: window.shellTest.snapshot().documents.find(entry => entry.id === 'md')!.viewState }));
   await page.evaluate(() => window.shellTest.restart()); await expect(page.locator('.load-status')).toBeHidden();
   const after = await page.evaluate(() => ({ order: window.shellTest.snapshot().order, layout: window.shellTest.snapshot().layout, view: window.shellTest.snapshot().documents.find(entry => entry.id === 'md')!.viewState }));
@@ -173,7 +173,7 @@ test('unregistered text and code kinds stay unavailable without a fake reading s
   for (const kind of ['text', 'code'] as const) {
     await page.evaluate(kind => window.shellTest.app().acceptBatch({ successes: [{ inputIndex: 0, document: { id: kind, fileRef: `ref-${kind}`, kind, displayName: kind === 'code' ? 'main.ts' : 'notes.txt', displayPath: `/fixtures/${kind}`, language: kind === 'code' ? 'typescript' : null } }], failures: [] }), kind);
     await expect(page.locator('.document-error')).toContainText('阅读模块尚未接入');
-    await expect(page.locator('.ff-md,iframe.html-reader,.ff-pdf')).toHaveCount(0);
+    await expect(page.locator('.qf-md,iframe.html-reader,.qf-pdf')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '全屏预览（尚未接入）', exact: true })).toBeDisabled();
   }
 });
@@ -190,13 +190,13 @@ test('a late reselect result adopts registration without reversing newer arrow s
 
 test('constrained split keeps the preferred ratio on cancel and keyboard adjusts the visible ratio', async ({ page }) => {
   await page.setViewportSize({ width: 1512, height: 855 }); await start(page, ['md']);
-  const divider = page.locator('.ff-md-divider'); await divider.focus(); await page.keyboard.press('End');
+  const divider = page.locator('.qf-md-divider'); await divider.focus(); await page.keyboard.press('End');
   const preferred = await page.evaluate(() => (window.shellTest.snapshot().documents[0].viewState as { splitRatio: number }).splitRatio);
   expect(preferred).toBeGreaterThan(0.7); await page.setViewportSize({ width: 800, height: 560 });
   const box = (await divider.boundingBox())!; await page.mouse.move(box.x, box.y + 80); await page.mouse.down(); await page.mouse.move(box.x - 15, box.y + 80); await page.keyboard.press('Escape'); await page.mouse.up();
   expect(await page.evaluate(() => (window.shellTest.snapshot().documents[0].viewState as { splitRatio: number }).splitRatio)).toBe(preferred);
-  const ratio = await page.locator('.ff-md-body').evaluate(el => {
-    const source = el.querySelector('.ff-md-source-wrap')!.getBoundingClientRect().width, preview = el.querySelector('.ff-md-preview')!.getBoundingClientRect().width;
+  const ratio = await page.locator('.qf-md-body').evaluate(el => {
+    const source = el.querySelector('.qf-md-source-wrap')!.getBoundingClientRect().width, preview = el.querySelector('.qf-md-preview')!.getBoundingClientRect().width;
     if (Math.abs(source + preview + 1 - el.getBoundingClientRect().width) > 0.1) throw new Error('Split tracks leave unused space');
     return source / (el.getBoundingClientRect().width - 1);
   });

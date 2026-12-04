@@ -58,7 +58,7 @@ impl HtmlPreviews {
         broker.validate_html_scope(&page.resource_scope_token)?;
         match reference {
             "__document__.html" => Ok(("text/html; charset=utf-8", (*page.html).clone())),
-            "__ff_bridge.js" => Ok((
+            "__qf_bridge.js" => Ok((
                 "text/javascript; charset=utf-8",
                 include_bytes!("../../public/runtime/html-product-bridge.js").to_vec(),
             )),
@@ -107,7 +107,7 @@ impl HtmlPreviews {
         };
         // Response policy is independent of the application's CSP. No network,
         // arbitrary file URLs, nested frames, forms, workers or eval are enabled.
-        let policy = "sandbox allow-scripts; default-src 'none'; script-src ff-html: http://ff-html.localhost; style-src ff-html: http://ff-html.localhost 'unsafe-inline'; img-src ff-html: http://ff-html.localhost data:; font-src ff-html: http://ff-html.localhost data:; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+        let policy = "sandbox allow-scripts; default-src 'none'; script-src qf-html: http://qf-html.localhost; style-src qf-html: http://qf-html.localhost 'unsafe-inline'; img-src qf-html: http://qf-html.localhost data:; font-src qf-html: http://qf-html.localhost data:; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
         Response::builder()
             .status(status)
             .header("Content-Type", mime)
@@ -149,9 +149,9 @@ pub fn allow_navigation(url: &url::Url, booted: &std::sync::atomic::AtomicBool) 
     if url.scheme() == "about" && matches!(url.path(), "blank" | "srcdoc") {
         return true;
     }
-    if (url.scheme() == "ff-html" && url.host_str() == Some("localhost"))
+    if (url.scheme() == "qf-html" && url.host_str() == Some("localhost"))
         || (url.scheme() == "http"
-            && url.host_str() == Some("ff-html.localhost")
+            && url.host_str() == Some("qf-html.localhost")
             && url.port().is_none())
     {
         return true;
@@ -172,7 +172,7 @@ mod tests {
     use super::*;
     #[test]
     fn preview_authority_types_root_and_revocation() {
-        let dir = std::env::temp_dir().join(format!("ff-html-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("qf-html-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(dir.join("assets")).unwrap();
         std::fs::write(dir.join("index.html"), "<div id='root'></div>").unwrap();
         std::fs::write(
@@ -238,12 +238,14 @@ mod tests {
         let allowed = |s| allow_navigation(&url::Url::parse(s).unwrap(), &booted);
         assert!(allowed("tauri://localhost/index.html"));
         assert!(allowed("about:srcdoc"));
-        assert!(allowed("ff-html://localhost/id/__document__.html"));
+        assert!(allowed("qf-html://localhost/id/__document__.html"));
         for url in [
+            "ff-html://localhost/id/__document__.html",
+            "http://ff-html.localhost/id/__document__.html",
             "https://evil.test/?data=secret",
             "file:///etc/passwd",
             "tauri://localhost/index.html",
-            "http://ff-html.localhost.evil.test/",
+            "http://qf-html.localhost.evil.test/",
             "data:text/html,hello",
             "blob:tauri://localhost/id",
         ] {

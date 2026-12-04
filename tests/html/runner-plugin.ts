@@ -9,7 +9,7 @@ export function htmlRunnerPlugin(): Plugin {
   const code = () => pending ??= build({
     configFile: false, publicDir: false, logLevel: 'silent',
     build: { write: false, target: 'safari16', minify: true,
-      lib: { entry: 'src/renderers/html/product-bridge-runner.ts', name: 'FastFileHtmlProductBridge', formats: ['iife'], fileName: () => 'html-product-bridge.js' },
+      lib: { entry: 'src/renderers/html/product-bridge-runner.ts', name: 'QuickFileHtmlProductBridge', formats: ['iife'], fileName: () => 'html-product-bridge.js' },
     },
   }).then(result => {
     if (Array.isArray(result)) {

@@ -1,0 +1,26 @@
+# QuickFile documentation
+
+<img src="assets/brand/logo.png" alt="QuickFile" width="280">
+
+## Using QuickFile
+
+- [Installation and macOS integration](installation.md)
+- [Current release and validation status](release-status.md)
+- [Preview history and automatic reading-list updates](preview-history.md)
+- [Repository and local installation cleanup](cleanup.md)
+- [Changelog](../CHANGELOG.md)
+
+## Contributing
+
+- [Development, checks, and releases](development.md)
+- [Architecture](architecture.md)
+- [Brand assets and usage](branding.md)
+- [Contribution guide](../CONTRIBUTING.md)
+- [Security policy](../SECURITY.md)
+- [Third-party notices](../THIRD_PARTY_NOTICES.md)
+
+The versioned specifications describe product behavior and acceptance boundaries.
+Historical design documents are context, not current installation instructions or
+proof that an unexecuted check passed. Local experiment snapshots and full raw
+validation artifacts are kept outside the source checkout; the cleanup summary
+records what was archived or removed.

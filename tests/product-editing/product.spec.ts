@@ -4,7 +4,7 @@ const source = (page: Page) => page.locator('.rw-source .cm-content');
 async function open(page: Page, ids = ['md']) {
   await page.evaluate(ids => window.productTest.open(ids), ids);
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
-  if (await page.getByRole('button', { name: '源文与预览对照', exact: true }).isVisible()) await page.getByRole('button', { name: '源文与预览对照', exact: true }).click();
+  if (await page.getByRole('button', { name: '双栏视图', exact: true }).isVisible()) await page.getByRole('button', { name: '双栏视图', exact: true }).click();
 }
 async function append(page: Page, text: string) {
   await source(page).click(); await page.keyboard.press('Meta+End'); await page.keyboard.insertText(text);
@@ -169,13 +169,13 @@ test('real preview find and PDF tools use committed capabilities through the laz
   await open(page); await page.getByRole('button', { name: '预览视图', exact: true }).click();
   await page.getByRole('button', { name: '查找', exact: true }).click();
   await page.getByRole('searchbox', { name: '查找预览文字' }).fill('Original');
-  await expect(page.locator('.ff-preview-find output')).toContainText('1');
+  await expect(page.locator('.qf-preview-find output')).toContainText('1');
   await page.getByRole('button', { name: '关闭预览查找', exact: true }).click();
   await open(page, ['pdf']);
   await expect(page.getByRole('button', { name: '跳转 PDF 页码', exact: true })).toContainText('1');
   await page.getByRole('button', { name: '下一页', exact: true }).click();
   await expect(page.getByRole('button', { name: '跳转 PDF 页码', exact: true })).toContainText('2');
-  expect(await page.locator('.ff-pdf-controls').isVisible()).toBe(false);
+  expect(await page.locator('.qf-pdf-controls').isVisible()).toBe(false);
 });
 
 test('failed native finish keeps the closing gate until explicit cancellation and rebuilds the authorized disk buffer', async ({ page }) => {

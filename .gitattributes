@@ -1,3 +1,9 @@
-# Keep original vmmap output byte-for-byte, including its aligned trailing spaces.
-tests/acceptance/evidence/performance/rss/source-directory/native-vmmap.txt -whitespace
-tests/acceptance/evidence/performance/rss/source-directory/webcontent-vmmap.txt -whitespace
+* text=auto eol=lf
+# Keep immutable regression inputs and upstream license supplements byte-for-byte.
+tests/fixtures/preview-regressions/** -text
+scripts/license-fallbacks/** -text
+*.png binary
+*.icns binary
+*.ico binary
+*.pdf binary
+*.wasm binary

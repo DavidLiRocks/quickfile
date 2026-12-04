@@ -48,7 +48,7 @@ mod macos {
             let block = block2::RcBlock::new(move |_: NonNull<NSNotification>| {
                 let _ = app.emit_to(
                     "main",
-                    "fast-file:reader-fullscreen-state",
+                    "quickfile:reader-fullscreen-state",
                     super::FullscreenState {
                         operation_id: String::new(),
                         requested: actual,
@@ -263,7 +263,7 @@ pub async fn set(
             confirmed: true,
         };
         use tauri::Emitter;
-        let _ = window.emit("fast-file:reader-fullscreen-state", &state);
+        let _ = window.emit("quickfile:reader-fullscreen-state", &state);
         Ok(state)
     })
     .await

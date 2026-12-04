@@ -7,19 +7,19 @@ import { AC46_BLOCKS } from '../../src/testing/diagram-limit-inputs.ts';
 const messages = { definition: '图表定义超出', model: '图表模型超出', svg: '图表输出超出' };
 async function observation(index) {
   return browser.execute(index => {
-    const block = document.querySelectorAll('.ff-md-diagram')[index], image = block?.querySelector('img');
-    const preview = document.querySelector('.ff-md-preview');
+    const block = document.querySelectorAll('.qf-md-diagram')[index], image = block?.querySelector('img');
+    const preview = document.querySelector('.qf-md-preview');
     const rect = block?.getBoundingClientRect(), viewport = preview?.getBoundingClientRect();
-    const probe = window.__FAST_FILE_ACCEPTANCE_PROBE__;
+    const probe = window.__QUICKFILE_ACCEPTANCE_PROBE__;
     if (!probe?.snapshot || !probe?.output) throw new Error('EVIDENCE: acceptance-only probe required');
-    const id = block?.dataset.ffDiagram, output = id ? probe.output(id) : null;
+    const id = block?.dataset.qfDiagram, output = id ? probe.output(id) : null;
     return { state: block?.dataset.diagramState, blockId: id,
-      source: block?.querySelector('.ff-diagram-source')?.textContent,
-      message: block?.querySelector('.ff-diagram-status')?.textContent,
+      source: block?.querySelector('.qf-diagram-source')?.textContent,
+      message: block?.querySelector('.qf-diagram-status')?.textContent,
       decoded: !!image?.complete && image.naturalWidth > 0 && image.naturalHeight > 0,
       visible: !!rect && !!viewport && rect.bottom > viewport.top && rect.top < viewport.bottom && getComputedStyle(block).visibility !== 'hidden',
       output: output ? { ...output, svg: undefined, labels: [...new DOMParser().parseFromString(output.svg, 'image/svg+xml').querySelectorAll('text')].map(node => node.textContent).join(' ') } : null,
-      probe: probe.snapshot(), readable: document.querySelector('.ff-md-source pre')?.textContent.includes('Readable text'),
+      probe: probe.snapshot(), readable: document.querySelector('.qf-md-source pre')?.textContent.includes('Readable text'),
     };
   }, index);
 }
@@ -30,7 +30,7 @@ async function waitState(index, state) {
   return observation(index);
 }
 async function save(name, report) {
-  const runId = process.env.FAST_FILE_ACCEPTANCE_RUN_ID ?? 'unscoped';
+  const runId = process.env.QUICKFILE_ACCEPTANCE_RUN_ID ?? 'unscoped';
   await writeFile(path.join(results, `diagram-limits-${name}-${runId}.json`), JSON.stringify({ runId, phase: 'limits',
     fullAcVerdict: 'pending-all-required-subcases', ...report }, null, 2) + '\n');
 }
@@ -41,7 +41,7 @@ describe('AC46 product entry: actual input/model limits and explicitly controlle
     await register(['MD-GRAPH-LIMITS']); await mdReady('Diagram limits AC46'); await outlineOpen();
     const report = { scope: 'actual native file→M2→M3→actual DOT, except two explicitly controlled SVG outputs', observations: [] };
     try {
-      assert.equal((await browser.$$('.ff-md-diagram')).length, AC46_BLOCKS.length);
+      assert.equal((await browser.$$('.qf-md-diagram')).length, AC46_BLOCKS.length);
       for (const [index, item] of AC46_BLOCKS.entries()) {
         await navigate(item.title);
         const actual = await waitState(index, item.healthy ? 'ready' : 'error');
@@ -80,7 +80,7 @@ describe('AC46 product entry: actual input/model limits and explicitly controlle
       assert.match(stalled.outcome, /DOT_HARD_TIMEOUT/);
       assert.ok(stalled.terminatedAt - stalled.postAt >= 2990 && stalled.terminatedAt - stalled.postAt < 6000, JSON.stringify(stalled));
       assert.equal(stalled.itemCount, 2); assert.equal(stalled.edgeCount, 1);
-      const blocks = await browser.$$('.ff-md-diagram'); await blocks[0].$('button[aria-label*="重试图表"]').click();
+      const blocks = await browser.$$('.qf-md-diagram'); await blocks[0].$('button[aria-label*="重试图表"]').click();
       const recovered = await waitState(0, 'ready'); report.observations.push({ stage: 'real-dot-retry', actual: recovered });
       assert.ok(recovered.decoded && recovered.visible); assert.match(recovered.output.labels, /Timeout recovery/);
       assert.ok(recovered.probe.diagramFaults.records.some(row => row.kind === 'actual-dot-recovery' && row.outcome === 'actual-dot-success'));
@@ -98,18 +98,18 @@ describe('AC46 product entry: actual input/model limits and explicitly controlle
     const oldId = registered.successes[0].document.id;
     await mdReady('DOT hard timeout AC46');
     await browser.waitUntil(() => browser.execute(() => {
-      const state = window.__FAST_FILE_ACCEPTANCE_PROBE__.snapshot();
+      const state = window.__QUICKFILE_ACCEPTANCE_PROBE__.snapshot();
       return state.diagramFaults.activeInjectedWorkers === 1 && state.diagramFaults.records.some(row => row.computeStartedAt > 0 && !row.terminatedAt);
     }), { timeout: 5000, interval: 20, timeoutMsg: 'A must actually be computing before switching' });
-    const before = await browser.execute(() => window.__FAST_FILE_ACCEPTANCE_PROBE__.snapshot());
+    const before = await browser.execute(() => window.__QUICKFILE_ACCEPTANCE_PROBE__.snapshot());
     const b = await register(['MD-B']); await mdReady('Acceptance B');
     const c = await register(['MD-A']); await mdReady('Acceptance A');
     await browser.$(`[data-document-id="${oldId}"] .close-document`).click();
     await browser.waitUntil(() => browser.execute(id => document.querySelector('.doc-row.active')?.dataset.documentId === id
-      && !document.querySelector('.ff-md-diagram') && document.querySelector('.document-error')?.hidden, c.successes[0].document.id));
+      && !document.querySelector('.qf-md-diagram') && document.querySelector('.document-error')?.hidden, c.successes[0].document.id));
     // Allow the old 3s deadline to pass; a late failure must not replace C.
     await browser.pause(3200);
-    const after = await browser.execute(() => window.__FAST_FILE_ACCEPTANCE_PROBE__.snapshot());
+    const after = await browser.execute(() => window.__QUICKFILE_ACCEPTANCE_PROBE__.snapshot());
     assert.equal(after.diagramFaults.activeInjectedWorkers, 0);
     assert.equal(after.outputs, 0); assert.equal(after.retainedBytes, 0);
     assert.equal(await browser.$('.doc-row.active').getAttribute('data-document-id'), c.successes[0].document.id);

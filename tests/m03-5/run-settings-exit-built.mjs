@@ -1,0 +1,56 @@
+import {chromium,webkit} from '@playwright/test';import {createServer} from 'node:http';
+import {readFile,writeFile,mkdir} from 'node:fs/promises';import path from 'node:path';import assert from 'node:assert/strict';import {createHash} from 'node:crypto';
+const dist=path.resolve('dist'),hash=b=>createHash('sha256').update(b).digest('hex');
+const out=path.resolve('docs/0.3/implementation/m03-5-attachments',new Date().toISOString().replaceAll(/[:.]/g,'-')+'-settings-exit-built');await mkdir(out);
+const graphBytes=await readFile(path.join(dist,'.vite/manifest.json')),graph=JSON.parse(graphBytes),chunk=graph['src/app/settings-exit-choice.ts']?.file;assert.ok(chunk,'real conditional decision chunk');
+const server=createServer(async(req,res)=>{try{const file=path.resolve(dist,'.'+new URL(req.url,'http://local.invalid').pathname);if(!file.startsWith(dist+path.sep))throw Error('outside');res.setHeader('Content-Type',({'.js':'text/javascript','.html':'text/html','.css':'text/css','.json':'application/json'})[path.extname(file)]??'application/octet-stream');res.end(await readFile(file));}catch{res.statusCode=404;res.end();}});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const origin=`http://127.0.0.1:${server.address().port}`,results=[];
+async function initialize(page){
+ await page.addInitScript(()=>{
+  let serial=0,failWrite=false;const callbacks=new Map(),listeners=new Map(),calls=[],unknown=[];
+  const emit=(event,payload)=>{for(const id of listeners.get(event)??[])callbacks.get(id)?.({event,payload,id});};
+  Object.assign(window,{__TAURI_EVENT_PLUGIN_INTERNALS__:{unregisterListener(){}},__TAURI_INTERNALS__:{metadata:{currentWindow:{label:'main'},currentWebview:{label:'main'}},transformCallback(fn){const id=++serial;callbacks.set(id,fn);return id;},unregisterCallback(id){callbacks.delete(id);},async invoke(command,args){calls.push({command,args});
+   if(command==='performance_observer_state')return{enabled:false};
+   if(command==='read_app_settings')return{value:{schemaVersion:1,revision:0,theme:'auto',locale:'en',split:{mode:'minimum'}},writable:true,diagnostics:[]};
+   if(command==='write_app_settings'){if(failWrite)throw{code:'SETTINGS_WRITE_FAILED',scope:'session',messageKey:'error.settings_write_failed',retryable:true,operationId:args.request.operationId};return{...args.request.value,revision:args.request.expectedRevision+1};}
+   if(command==='get_system_languages')return['en'];
+   if(command==='plugin:event|listen'){const ids=listeners.get(args.event)??[];ids.push(args.handler);listeners.set(args.event,ids);return ++serial;}
+   if(['plugin:event|unlisten','show_main_window','restore_window_size','finish_close'].includes(command))return null;
+   if(command==='list_pending_open_events')return{events:[],failures:[],bulkBatches:[]};
+   if(command==='restore_session')return{snapshot:{schemaVersion:2,revision:0,activeDocumentId:null,documents:[],order:{pinnedIds:[],readingIds:[]},layout:{sidebarVisible:true,outlineVisible:true,sidebarWidth:228,outlineWidth:216,windowWidth:1180,windowHeight:800}},references:[]};
+   if(command==='save_session')return{committedRevision:args.revision};
+   if(command==='get_reader_fullscreen_state')return{operationId:'',requested:false,actual:false,confirmed:true};
+   if(command==='get_active_watch_state')return{activationEpoch:0,snapshot:null};
+   if(command==='set_active_watch')return{operationId:args.request.operationId,status:'applied',control:{activationEpoch:args.request.activationEpoch,snapshot:null}};
+   unknown.push(command);throw Error('Unexpected diagnostic IPC '+command);
+  }},exitDouble:{calls,unknown,failWrite(value){failWrite=value;},close(id){emit('quickfile:close-requested',id);},settings(){emit('quickfile:command',{command:'settings',operationId:crypto.randomUUID()});}}});
+ });
+ await page.goto(origin+'/index.html');await page.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='get_reader_fullscreen_state')&&document.querySelector('.open-primary')?.disabled===false);
+}
+try{for(const[name,driver]of[['chromium',chromium],['webkit',webkit]]){const record={engine:name,checks:[],status:'running',requests:[],pageErrors:[]};results.push(record);const browser=await driver.launch({headless:true});
+try{
+ const fresh=async()=>{const page=await browser.newPage({viewport:{width:1180,height:800}});page.on('request',r=>record.requests.push(r.url()));page.on('pageerror',error=>record.pageErrors.push(String(error)));await initialize(page);return page;};
+ const saved=await fresh();assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);await saved.evaluate(()=>window.exitDouble.close('normal-saved'));
+ await saved.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='finish_close'&&row.args.exit===true));assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);assert.deepEqual(await saved.evaluate(()=>window.exitDouble.unknown),[]);record.checks.push('Exact production main empty startup and normal successful settings flush/native close do not request optional decision chunk');await saved.close();
+ const fail=await fresh();await fail.evaluate(()=>{window.exitDouble.failWrite(true);window.exitDouble.settings();});await fail.locator('dialog.qf-settings[open]').waitFor();await fail.locator('select[id$="-theme"]').selectOption('dark');await fail.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='write_app_settings'));await fail.evaluate(()=>{const dialog=document.querySelector('dialog.qf-settings');dialog.dispatchEvent(new Event('cancel',{cancelable:true}));});await fail.waitForFunction(()=>!document.querySelector('dialog.qf-settings[open]'));
+ let requested=0;await fail.route('**/'+chunk,async route=>{requested++;if(requested===1)await route.abort('failed');else await route.continue();});await fail.evaluate(()=>window.exitDouble.close('failed-write'));
+ await fail.locator('.exit-actions button').filter({hasText:'Retry saving'}).waitFor();assert.equal(await fail.locator('dialog.rw-dialog[open]').count(),0);assert.equal(await fail.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close'&&row.args.exit).length),0);
+ await fail.locator('.exit-actions button').filter({hasText:'Retry saving'}).click();await fail.locator('dialog.rw-dialog[open]').waitFor();assert.equal(requested,2);assert.equal(await fail.locator('dialog.rw-dialog[open]').count(),1);assert.equal(await fail.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close'&&row.args.exit).length),0);
+ await fail.locator('dialog.rw-dialog[open] button').filter({hasText:'Cancel'}).click();await fail.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='finish_close'&&row.args.exit===false));assert.equal(await fail.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close'&&row.args.exit).length),0);
+ await fail.waitForFunction(()=>document.querySelector('.exit-panel')?.hidden===true);await fail.evaluate(()=>window.exitDouble.settings());await fail.locator('dialog.qf-settings[open]').waitFor();assert.equal(await fail.locator('select[id$="-theme"]').inputValue(),'dark');assert.equal(await fail.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='write_app_settings').length),1);
+ record.checks.push({name:'Actual SettingsService failed write + real browser chunk network failure blocks exit, explicit original-context retry shows unchanged real UI once, cancel retains dark unsaved preference and never grants quit',requested,calls:await fail.evaluate(()=>window.exitDouble.calls)});await fail.close();
+ for(const mode of ['dispose','new-attempt','other-modal','choice-modal']){
+  const page=await fresh();await page.evaluate(()=>{window.exitDouble.failWrite(true);window.exitDouble.settings();});await page.locator('dialog.qf-settings[open]').waitFor();await page.locator('select[id$="-theme"]').selectOption('dark');await page.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='write_app_settings'));await page.evaluate(()=>document.querySelector('dialog.qf-settings').dispatchEvent(new Event('cancel',{cancelable:true})));await page.waitForFunction(()=>!document.querySelector('dialog.qf-settings[open]'));
+  let release,seen=0;const held=new Promise(resolve=>{release=resolve;});await page.route('**/'+chunk,async route=>{seen++;await held;await route.continue();});await page.evaluate(()=>{window.exitDouble.close('old');window.exitDouble.close('old');});const deadline=Date.now()+10000;while(!seen&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,10));assert.equal(seen,1);
+  if(mode==='dispose')await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+  if(mode==='new-attempt'){await page.evaluate(()=>window.exitDouble.close('new'));await page.locator('.exit-actions button').filter({hasText:'Retry saving'}).click();}
+  if(mode==='other-modal')await page.evaluate(()=>{const dialog=document.createElement('dialog');dialog.id='other';document.body.append(dialog);dialog.showModal();});
+  release();if(mode==='choice-modal'){await page.locator('dialog.rw-dialog[open]').waitFor();await page.evaluate(()=>{const dialog=document.createElement('dialog');dialog.id='late-other';document.body.append(dialog);dialog.showModal();document.querySelectorAll('dialog.rw-dialog[open] button')[1].click();});await page.locator('.exit-actions button').filter({hasText:'Retry saving'}).waitFor();assert.equal(await page.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close'&&row.args.exit===true).length),0);}
+  else if(mode==='new-attempt'){await page.locator('dialog.rw-dialog[open]').waitFor();assert.equal(await page.locator('dialog.rw-dialog[open]').count(),1);assert.equal(await page.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close'&&row.args.requestId==='old').length),0);await page.locator('dialog.rw-dialog[open] button').filter({hasText:'Cancel'}).click();}
+  else{await page.waitForTimeout(150);assert.equal(await page.locator('dialog.rw-dialog[open]').count(),0);assert.equal(await page.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close'&&row.args.exit===true).length),0);}
+  record.checks.push({name:`Actual pending network chunk + ${mode} invalidates old request; duplicate same-context close has one request/modal and no stale quit`,seen,calls:await page.evaluate(()=>window.exitDouble.calls)});await page.close();
+ }
+ assert.deepEqual(record.pageErrors,[]);record.status='passed';
+}catch(cause){record.status='failed';record.error=String(cause.stack??cause);process.exitCode=1;}finally{await browser.close();await writeFile(path.join(out,'result.json'),JSON.stringify({scope:'Exact production dist/main/controller/settings/UI with native IPC double and actual browser ESM network; no native/ordinary performance claim',graphSha256:hash(graphBytes),offlineSha256:hash(await readFile(path.join(dist,'offline-assets.json'))),chunk,results},null,2)+'\n');}}
+}finally{await new Promise(resolve=>server.close(resolve));}
+console.log(JSON.stringify({out,results:results.map(row=>({engine:row.engine,status:row.status,checks:row.checks.length,error:row.error}))}));

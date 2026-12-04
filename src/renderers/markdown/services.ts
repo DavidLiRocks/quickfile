@@ -1,5 +1,7 @@
 import type { ResourceAuthority } from '../contracts';
 import type { DiagramPlaceholder, MarkdownParseService } from './model';
+import type { I18nService } from '../../i18n/service';
+import type { MarkdownParseResultCache } from './parse-result-cache';
 
 export interface MarkdownImageLease {
   /** Blob minted from locally authorized, validated bytes. Raw document URLs are rejected. */
@@ -36,10 +38,13 @@ export interface MarkdownDiagramService {
   }>): MarkdownDiagramHandle | Promise<MarkdownDiagramHandle>;
 }
 export interface MarkdownAdapterOptions {
+  i18n?: I18nService;
   resources?: MarkdownResourceService;
   diagrams?: MarkdownDiagramService;
   /** A fresh parser is owned and disposed by each adapter; default is a real Worker. */
   createParser?: () => MarkdownParseService;
+  /** Host-owned, bounded plain parser results. No per-run resources or authority. */
+  parseResultCache?: MarkdownParseResultCache;
   onCurrentHeading?: (id: string | null) => void;
 }
 

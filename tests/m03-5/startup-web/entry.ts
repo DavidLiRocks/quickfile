@@ -1,0 +1,25 @@
+// Independent diagnostic host only, never part of the release reader.
+import '../../../src/style.css';
+import {invoke} from '@tauri-apps/api/core';
+import {createNativeClient,type Invoke} from '../../../src/native/client';
+import {createBulkOpenEntry} from '../../../src/native/bulk-open-client';
+import {createDesktopClient} from '../../../src/native/desktop-client';
+import {createActiveDocumentClient} from '../../../src/native/active-document-client';
+import {createTextNativeClient} from '../../../src/native/text-client';
+import {AppController} from '../../../src/app/controller';
+import {RendererRegistry} from '../../../src/app/renderer-registry';
+import {registerProductRenderers} from '../../../src/app/product-renderers';
+import {nativeDocumentSource} from '../../../src/app/native-document-source';
+import {SettingsService} from '../../../src/settings/service';
+import {nativeSettingsPort} from '../../../src/settings/native-port';
+import {bindSettingsEnvironment,readySettingsEnvironment} from '../../../src/settings/environment';
+const send=(label:string,data:unknown)=>void invoke('record_performance_observation',{observation:{event:'failure',data:{diagnosticOnly:true,label,data}}});
+const call:Invoke=async<T>(name:string,args?:Record<string,unknown>):Promise<T>=>{try{const value=await invoke<T>(name,args);if(['list_pending_open_events','save_session','get_reader_fullscreen_state','ack_open_batch_segment'].includes(name))send(name,{revision:args?.revision,value:name==='list_pending_open_events'?value:name==='save_session'?value:name==='ack_open_batch_segment'?value:value});return value;}catch(error){send('native-error',{name,error});throw error;}};
+const settings=await SettingsService.load(nativeSettingsPort(call));bindSettingsEnvironment(settings,['en']);await readySettingsEnvironment();
+const client=createNativeClient(call),desktop=createDesktopClient(call),bulk=createBulkOpenEntry(call),registry=new RendererRegistry();
+const app=new AppController(document.querySelector<HTMLElement>('#app')!,client,registry,nativeDocumentSource(client,error=>send('source-error',error)),{settings,settingsRuntime:settings,bulk,editing:{textClient:createTextNativeClient(),desktop,activeClient:createActiveDocumentClient()}});
+registerProductRenderers(registry,client,nativeDocumentSource(client,error=>send('source-error',error)),app.commands,context=>app.isRendererInteractive(context.documentId,context.generation),{showPdfControls:false});
+const showError=app.shell.showError.bind(app.shell);app.shell.showError=error=>{send('shell-error',error);showError(error);};
+await invoke('show_main_window',{theme:'light'});
+void app.initialize().then(()=>send('initialize-returned',{}),error=>send('initialize-rejected',String(error)));
+setInterval(()=>{const inspect=app as unknown as {systemOpen?:{ready:boolean;paused:boolean;disposed:boolean;running?:Promise<void>;wakeVersion:number;handledWake:number};bulkTasks:Map<string,Promise<void>>;bulkSeen:Set<string>;coordinator?:{hasPendingChanges:boolean;latestRevision:number;committedRevision:number};fullscreen?:{state:unknown}};send('state',{active:app.getSnapshot().activeDocumentId,documents:app.getSnapshot().documents.length,system:inspect.systemOpen?{...inspect.systemOpen,running:!!inspect.systemOpen.running,options:undefined,journal:undefined,eventNavigation:undefined}:null,bulkTasks:[...inspect.bulkTasks.keys()],bulkSeen:[...inspect.bulkSeen],session:inspect.coordinator?{pending:inspect.coordinator.hasPendingChanges,latest:inspect.coordinator.latestRevision,committed:inspect.coordinator.committedRevision}:null,fullscreen:inspect.fullscreen?.state});},2000);

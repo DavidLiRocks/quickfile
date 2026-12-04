@@ -1,1 +1,0 @@
-src/formatters/engine.ts(55,151): error TS2367: This comparison appears to be unintentional because the types '"css"' and '"jsx"' have no overlap.

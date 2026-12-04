@@ -1,9 +1,11 @@
 import type { DiagramTheme } from './cache';
 import { icon, type IconName } from '../../ui/icons';
+import { I18nService } from '../../i18n/service';
 
 export type DiagramState = 'pending' | 'rendering' | 'ready' | 'error' | 'unsupported' | 'cancelled';
 export interface DiagramViewerOptions {
-  label: string;
+  label: string | (() => string);
+  i18n?: I18nService;
   source: string;
   sourceChanged(showing: boolean): void;
   retry(): void;
@@ -30,28 +32,37 @@ export class DiagramViewer {
   private image?: HTMLImageElement;
   private modal?: HTMLDialogElement;
   private closeModal?: (restoreFocus?: boolean) => void;
+  private replaceModalImage?: (image: HTMLImageElement) => void;
+  private relabelModal?: () => void;
+  private readonly i18n: I18nService;
+  private readonly unlocale: () => void;
+  private readonly labelNode: HTMLSpanElement;
   private disposed = false;
   private state: DiagramState = 'pending';
   private sourceMode = false;
 
   constructor(readonly element: HTMLElement, private readonly options: DiagramViewerOptions) {
     this.doc = element.ownerDocument;
-    element.classList.add('ff-diagram');
-    element.setAttribute('role', 'group'); element.setAttribute('aria-label', options.label);
-    this.toolbar = this.doc.createElement('div'); this.toolbar.className = 'ff-diagram-toolbar';
-    const label = this.doc.createElement('span'); label.className = 'ff-diagram-label'; label.textContent = options.label;
-    this.expand = this.button('放大查看', 'fullscreen', () => this.openModal());
+    this.i18n = options.i18n ?? new I18nService({ languages: navigator.languages });
+    element.classList.add('qf-diagram');
+    element.setAttribute('role', 'group'); element.setAttribute('aria-label', this.label);
+    this.toolbar = this.doc.createElement('div'); this.toolbar.className = 'qf-diagram-toolbar';
+    const label = this.labelNode = this.doc.createElement('span'); label.className = 'qf-diagram-label'; label.textContent = this.label;
+    this.expand = this.button(this.i18n.message('diagram.expand'), 'fullscreen', () => this.openModal());
     this.expand.dataset.diagramAction = 'expand';
-    this.sourceButton = this.button('查看源码', 'source', () => this.toggleSource());
-    this.retryButton = this.button('重试图表', 'reload', () => options.retry()); this.retryButton.hidden = true;
+    this.sourceButton = this.button(this.i18n.message('diagram.source'), 'source', () => this.toggleSource());
+    this.sourceButton.dataset.diagramAction = 'source';
+    this.retryButton = this.button(this.i18n.message('common.retry'), 'reload', () => options.retry()); this.retryButton.hidden = true;
     this.toolbar.append(label, this.expand, this.sourceButton, this.retryButton);
-    this.status = this.doc.createElement('div'); this.status.className = 'ff-diagram-status'; this.status.setAttribute('role', 'status');
-    this.surface = this.doc.createElement('div'); this.surface.className = 'ff-diagram-surface';
-    this.code = this.doc.createElement('pre'); this.code.className = 'ff-diagram-source'; this.code.hidden = true;
+    this.status = this.doc.createElement('div'); this.status.className = 'qf-diagram-status'; this.status.setAttribute('role', 'status');
+    this.surface = this.doc.createElement('div'); this.surface.className = 'qf-diagram-surface';
+    this.code = this.doc.createElement('pre'); this.code.className = 'qf-diagram-source'; this.code.hidden = true;
     const code = this.doc.createElement('code'); code.textContent = options.source; this.code.append(code);
     element.replaceChildren(this.toolbar, this.status, this.surface, this.code);
-    this.setState('pending', '进入可见区域后渲染图表');
+    this.setState('pending', this.i18n.message('diagram.visibleHint'));
+    this.unlocale = this.i18n.subscribe(() => { this.refresh(); this.relabelModal?.(); });
   }
+  private get label(): string { return typeof this.options.label === 'function' ? this.options.label() : this.options.label; }
   get showingSource(): boolean { return this.sourceMode; }
   get modalOpen(): boolean { return !!this.modal; }
   get nodeCount(): number { return countDomNodes(this.element); }
@@ -63,14 +74,15 @@ export class DiagramViewer {
     this.element.setAttribute('aria-busy', String(state === 'rendering'));
     this.status.textContent = message;
     this.retryButton.hidden = !['error', 'unsupported'].includes(state);
-    if (state === 'error' || state === 'unsupported') { this.sourceMode = true; this.element.style.minHeight = ''; }
+    if ((state === 'error' || state === 'unsupported') && !this.image) { this.sourceMode = true; this.element.style.minHeight = ''; }
     this.refresh(); this.options.layoutChanged();
   }
   setImage(image: HTMLImageElement): void {
     if (this.disposed) return;
-    this.image = image; image.className = 'ff-diagram-image'; image.alt = this.options.label;
+    this.image = image; image.className = 'qf-diagram-image'; image.alt = this.label;
     this.element.style.minHeight = ''; this.surface.style.minHeight = '';
-    this.surface.replaceChildren(image); this.refresh(); this.options.layoutChanged();
+    if (this.replaceModalImage) this.replaceModalImage(image); else this.surface.replaceChildren(image);
+    this.refresh(); this.options.layoutChanged();
   }
   /** Preserve measured geometry while releasing decoded/offscreen resources. */
   removeImage(restoreFocus = true): void {
@@ -80,8 +92,8 @@ export class DiagramViewer {
   }
   dispose(): void {
     if (this.disposed) return;
-    this.disposed = true; this.closeModal?.(false); this.image?.remove(); this.image = undefined;
-    this.element.replaceChildren(); this.element.classList.remove('ff-diagram');
+    this.disposed = true; this.unlocale(); if (!this.options.i18n) this.i18n.dispose(); this.closeModal?.(false); this.image?.remove(); this.image = undefined;
+    this.element.replaceChildren(); this.element.classList.remove('qf-diagram');
     this.element.removeAttribute('role'); this.element.removeAttribute('aria-label'); this.element.removeAttribute('aria-busy');
     this.element.style.minHeight = ''; delete this.element.dataset.diagramState; delete this.element.dataset.theme;
   }
@@ -90,13 +102,17 @@ export class DiagramViewer {
     button.addEventListener('click', () => { if (!this.disposed) action(); }); return button;
   }
   private buttonIcon(button: HTMLButtonElement, glyph: IconName, label: string): void {
-    button.replaceChildren(icon(glyph)); button.title = label; button.setAttribute('aria-label', `${this.options.label}：${label}`);
+    if (button.dataset.glyph !== glyph) { button.replaceChildren(icon(glyph)); button.dataset.glyph = glyph; }
+    button.title = label; button.setAttribute('aria-label', this.i18n.message('diagram.controls', { diagram: this.label, action: label }));
   }
   private refresh(): void {
+    this.labelNode.textContent = this.label; this.element.setAttribute('aria-label', this.label); if (this.image) this.image.alt = this.label;
+    this.buttonIcon(this.expand, 'fullscreen', this.i18n.message('diagram.expand'));
+    this.buttonIcon(this.retryButton, 'reload', this.i18n.message('common.retry'));
     // Keep the stable trigger focusable while its image is replaced. A native
     // disabled button would eject restored focus to BODY in WebKit.
     this.expand.setAttribute('aria-disabled', String(!this.image || this.sourceMode));
-    this.buttonIcon(this.sourceButton, this.sourceMode ? 'diagram' : 'source', this.sourceMode ? '返回图表' : '查看源码');
+    this.buttonIcon(this.sourceButton, this.sourceMode ? 'diagram' : 'source', this.sourceMode ? this.i18n.message('diagram.rendered') : this.i18n.message('diagram.source'));
     this.sourceButton.setAttribute('aria-pressed', String(this.sourceMode));
     this.code.hidden = !this.sourceMode; this.surface.hidden = this.sourceMode;
   }
@@ -105,23 +121,26 @@ export class DiagramViewer {
     this.refresh(); this.options.sourceChanged(this.sourceMode); this.options.layoutChanged();
   }
   private openModal(): void {
-    const image = this.image;
-    if (!image || this.modal || this.disposed) return;
-    const dialog = this.doc.createElement('dialog'); dialog.className = 'ff-diagram-modal';
-    dialog.setAttribute('aria-label', `${this.options.label}：放大查看`); dialog.dataset.theme = this.element.dataset.theme;
-    const controls = this.doc.createElement('div'); controls.className = 'ff-diagram-modal-controls';
-    const zoomLabel = this.doc.createElement('label'); zoomLabel.className = 'ff-diagram-zoom';
+    const initialImage = this.image;
+    if (!initialImage || this.modal || this.disposed) return;
+    let image: HTMLImageElement = initialImage;
+    const dialog = this.doc.createElement('dialog'); dialog.className = 'qf-diagram-modal';
+    dialog.setAttribute('aria-label', this.i18n.message('diagram.controls', { diagram: this.label, action: this.i18n.message('diagram.expand') })); dialog.dataset.theme = this.element.dataset.theme;
+    const controls = this.doc.createElement('div'); controls.className = 'qf-diagram-modal-controls';
+    const zoomLabel = this.doc.createElement('label'); zoomLabel.className = 'qf-diagram-zoom';
     const range = this.doc.createElement('input'); range.type = 'range'; range.min = '10'; range.max = '400'; range.step = '1'; range.value = '100';
-    range.setAttribute('aria-label', '图表缩放百分比'); const value = this.doc.createElement('output'); value.textContent = '100%';
+    range.setAttribute('aria-label', this.i18n.message('diagram.zoomPercent')); const value = this.doc.createElement('output'); value.textContent = '100%';
     zoomLabel.append(range, value);
-    const viewport = this.doc.createElement('div'); viewport.className = 'ff-diagram-modal-viewport'; viewport.tabIndex = 0; viewport.setAttribute('aria-label', '可滚动的放大图表');
-    const source = this.doc.createElement('pre'); source.className = 'ff-diagram-source'; source.textContent = this.options.source; source.hidden = true;
+    const viewport = this.doc.createElement('div'); viewport.className = 'qf-diagram-modal-viewport'; viewport.tabIndex = 0; viewport.setAttribute('aria-label', this.i18n.message('diagram.viewport'));
+    viewport.setAttribute('aria-description', this.i18n.message('diagram.help'));
+    const source = this.doc.createElement('pre'); source.className = 'qf-diagram-source'; source.textContent = this.options.source; source.hidden = true;
     let fitMode = true; let sourceMode = false; let closed = false, currentScale = 1;
+    let gestureActive = false, gestureScale = 1;
     const applyScale = (ratio: number) => {
       const percent = Math.round(ratio * 1000) / 10;
       currentScale = ratio; range.value = String(Math.min(400, Math.max(10, Math.round(percent))));
-      value.textContent = `${percent}%`; value.title = fitMode ? '适合窗口' : '缩放比例';
-      range.setAttribute('aria-valuetext', fitMode ? `适合窗口，实际缩放 ${percent}%；手动缩放范围 10% 至 400%` : `${percent}%`);
+      value.textContent = this.i18n.number(ratio, { style: 'percent', maximumFractionDigits: 1 }); value.title = fitMode ? this.i18n.message('diagram.fit') : this.i18n.message('diagram.zoomPercent');
+      range.setAttribute('aria-valuetext', fitMode ? this.i18n.message('diagram.fitValue', { percent }) : `${percent}%`);
       fitButton.setAttribute('aria-pressed', String(fitMode));
       image.style.width = `${Math.max(1, image.naturalWidth) * ratio}px`;
       image.style.height = 'auto';
@@ -146,24 +165,40 @@ export class DiagramViewer {
       applyScale(Math.max(0, Math.min(2, width / Math.max(1, image.naturalWidth), height / Math.max(1, image.naturalHeight))));
       viewport.scrollTop = 0; viewport.scrollLeft = 0;
     };
-    const fitButton = this.button('适合窗口', 'fit', fit);
-    const sourceButton = this.button('查看源码', 'source', () => {
+    const fitButton = this.button(this.i18n.message('diagram.fit'), 'fit', fit);
+    const sourceButton = this.button(this.i18n.message('diagram.source'), 'source', () => {
+      gestureActive = false;
       sourceMode = !sourceMode; image.hidden = sourceMode; source.hidden = !sourceMode;
-      this.buttonIcon(sourceButton, sourceMode ? 'diagram' : 'source', sourceMode ? '返回图表' : '查看源码');
+      this.buttonIcon(sourceButton, sourceMode ? 'diagram' : 'source', sourceMode ? this.i18n.message('diagram.rendered') : this.i18n.message('diagram.source'));
       sourceButton.setAttribute('aria-pressed', String(sourceMode));
       if (!sourceMode && fitMode) fit();
     });
-    const close = this.button('关闭放大视图', 'remove', () => cleanup()); close.className = 'ff-diagram-modal-close';
-    const zoomOut = this.button('缩小图表', 'minus', () => scale(currentScale * 100 / 1.2));
-    const zoomIn = this.button('放大图表', 'plus', () => scale(currentScale * 100 * 1.2));
+    const close = this.button(this.i18n.message('diagram.close'), 'remove', () => cleanup()); close.className = 'qf-diagram-modal-close';
+    const zoomOut = this.button(this.i18n.message('diagram.zoomOut'), 'minus', () => scale(currentScale * 100 / 1.2));
+    const zoomIn = this.button(this.i18n.message('diagram.zoomIn'), 'plus', () => scale(currentScale * 100 * 1.2));
+    this.relabelModal = () => {
+      dialog.dir = this.i18n.snapshot().direction;
+      dialog.setAttribute('aria-label', this.i18n.message('diagram.controls', { diagram: this.label, action: this.i18n.message('diagram.expand') }));
+      range.setAttribute('aria-label', this.i18n.message('diagram.zoomPercent')); viewport.setAttribute('aria-label', this.i18n.message('diagram.viewport')); viewport.setAttribute('aria-description', this.i18n.message('diagram.help'));
+      this.buttonIcon(fitButton, 'fit', this.i18n.message('diagram.fit')); this.buttonIcon(close, 'remove', this.i18n.message('diagram.close'));
+      this.buttonIcon(zoomOut, 'minus', this.i18n.message('diagram.zoomOut')); this.buttonIcon(zoomIn, 'plus', this.i18n.message('diagram.zoomIn'));
+      this.buttonIcon(sourceButton, sourceMode ? 'diagram' : 'source', this.i18n.message(sourceMode ? 'diagram.rendered' : 'diagram.source')); applyScale(currentScale);
+    };
     controls.append(zoomOut, zoomLabel, zoomIn, fitButton, sourceButton, close); viewport.append(source); dialog.append(controls, viewport);
     // Moving the same image preserves a single SVG decoded-node reservation.
     if (!this.options.reserveModal(countDomNodes(dialog) + 1)) {
-      this.status.textContent = '文档节点预算不足，无法打开放大视图。'; return;
+      this.status.textContent = this.i18n.message('error.diagram_document_node_limit'); return;
     }
     const height = this.surface.getBoundingClientRect().height; this.surface.style.minHeight = `${height}px`;
     viewport.prepend(image); this.doc.body.append(dialog); this.modal = dialog;
-    const previousStyle = image.getAttribute('style');
+    let previousStyle = image.getAttribute('style');
+    this.replaceModalImage = next => {
+      const old = image!, rect = old.getBoundingClientRect(), box = viewport.getBoundingClientRect();
+      const x = (box.left + viewport.clientWidth / 2 - rect.left) / Math.max(1, rect.width), y = (box.top + viewport.clientHeight / 2 - rect.top) / Math.max(1, rect.height);
+      previousStyle = next.getAttribute('style'); image = next; next.hidden = sourceMode; old.replaceWith(next); applyScale(currentScale);
+      const after = next.getBoundingClientRect(); viewport.scrollLeft += after.left + x * after.width - (box.left + viewport.clientWidth / 2);
+      viewport.scrollTop += after.top + y * after.height - (box.top + viewport.clientHeight / 2);
+    };
     const observer = new ResizeObserver(() => { if (fitMode && !sourceMode) fit(); }); observer.observe(viewport);
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cleanup(); return; }
@@ -176,7 +211,7 @@ export class DiagramViewer {
     const cleanup = (restoreFocus = true) => {
       if (closed) return; closed = true;
       observer.disconnect(); dialog.removeEventListener('keydown', onKey);
-      dialog.close(); dialog.remove(); this.modal = undefined; this.closeModal = undefined;
+      dialog.close(); dialog.remove(); this.modal = undefined; this.closeModal = undefined; this.replaceModalImage = undefined; this.relabelModal = undefined;
       image.hidden = false;
       if (previousStyle === null) image.removeAttribute('style'); else image.setAttribute('style', previousStyle);
       if (!this.disposed && this.image === image) this.surface.append(image);
@@ -187,21 +222,35 @@ export class DiagramViewer {
     this.closeModal = cleanup;
     range.addEventListener('input', () => scale(Number(range.value)));
     viewport.addEventListener('wheel', event => {
-      if (sourceMode || !event.deltaY) return;
+      if (sourceMode) return;
+      // One native pinch can also emit wheel events. The GestureEvent stream
+      // owns that pinch until gestureend, avoiding double zoom and stray pans.
+      if (gestureActive) { event.preventDefault(); return; }
+      // Plain wheel includes two-finger trackpad movement: let the scroll
+      // container pan naturally in both axes, without guessing the device.
+      if (!(event.ctrlKey || event.metaKey) || !event.deltaY) return;
       event.preventDefault(); const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1);
       scale(currentScale * 100 * Math.exp(-Math.max(-500, Math.min(500, pixels)) * .002), event.clientX, event.clientY);
     }, { passive: false });
     // Safari emits GestureEvents for trackpad pinch instead of ctrl+wheel.
-    let gestureScale = 1;
-    viewport.addEventListener('gesturestart', event => { if (!sourceMode) { event.preventDefault(); gestureScale = currentScale; } });
+    viewport.addEventListener('gesturestart', event => {
+      if (sourceMode) return;
+      event.preventDefault(); gestureActive = true; gestureScale = currentScale;
+    }, { passive: false });
     viewport.addEventListener('gesturechange', event => {
       const gesture = event as Event & { scale: number; clientX: number; clientY: number };
-      if (sourceMode || !Number.isFinite(gesture.scale)) return; event.preventDefault(); scale(gestureScale * gesture.scale * 100, gesture.clientX, gesture.clientY);
-    });
+      if (!gestureActive || sourceMode || !Number.isFinite(gesture.scale) || gesture.scale <= 0) return;
+      event.preventDefault(); scale(gestureScale * gesture.scale * 100, gesture.clientX, gesture.clientY);
+    }, { passive: false });
+    // The pointer may have moved over the toolbar when the pinch finishes.
+    dialog.addEventListener('gestureend', event => {
+      if (!gestureActive) return;
+      event.preventDefault(); gestureActive = false;
+    }, { capture: true, passive: false });
     dialog.addEventListener('keydown', onKey);
     dialog.addEventListener('cancel', event => { event.preventDefault(); cleanup(); });
     dialog.addEventListener('close', () => cleanup());
-    try { dialog.showModal(); fit(); close.focus({ preventScroll: true }); }
-    catch { cleanup(); this.status.textContent = '当前环境无法打开放大视图。'; }
+    try { dialog.showModal(); fit(); this.relabelModal(); close.focus({ preventScroll: true }); }
+    catch { cleanup(); this.status.textContent = this.i18n.message('common.failed'); }
   }
 }

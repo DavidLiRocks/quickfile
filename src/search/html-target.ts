@@ -35,7 +35,7 @@ export function createHtmlPreviewSearchTarget(options: HtmlPreviewSearchOptions)
   win.addEventListener('message', receive, { signal: options.signal });
   const post = (type: HtmlSearchEnvelope['type'], payload: Record<string, unknown>, requestId: string) => {
     if (!options.frame.contentWindow || options.signal.aborted) return;
-    options.frame.contentWindow.postMessage({ channel: 'ff-preview-search', version: 1, sessionToken: options.token,
+    options.frame.contentWindow.postMessage({ channel: 'qf-preview-search', version: 1, sessionToken: options.token,
       generation: options.stamp.rendererGeneration, stamp: options.stamp, requestId, type, payload }, '*');
   };
   const send = (type: 'SEARCH' | 'NAVIGATE_MATCH', payload: Record<string, unknown>, requestId: string, signal: AbortSignal): Promise<Record<string, unknown>> => new Promise((resolve, reject) => {

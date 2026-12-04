@@ -1,7 +1,0 @@
-{
-  "finalHandoffCompared": true,
-  "sourceChangesSinceIndependent48Tests": {},
-  "authorHandoffSourceDifferences": {},
-  "independentEvidence": "native-tests.txt: 48 passed, including 6 independent ownership cases",
-  "fullTauriRuntimeRepeatedByThisReview": false
-}

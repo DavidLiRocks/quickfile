@@ -23,7 +23,7 @@
 | D2 | 面向结构和架构的图表语言；官方已有 D2.js 浏览器 WASM [S8] | 本应用将 `d2` 视为候选扩展，非 CommonMark 标准 | `@d2lang/d2` + worker/WASM | **后续候选**；能离线运行，但与现有架构能力重叠，0.1 先控制引擎数量 |
 | nomnoml | 轻量文本 UML，官方提供浏览器 Canvas/SVG 渲染 [S9] | `nomnoml` 为候选扩展标识 | nomnoml + graphre | **后续候选**，UML 基本需求先由 Mermaid 覆盖 |
 | Kroki | GitLab 可配置的多种图表语言渲染服务 [S2] | 按服务配置接入多种语言 | 常规接入依赖远程/自托管服务 | **不接入**，与无服务、离线方向不符 |
-| 图片嵌入 | 各类绘图工具均可预先导出被动图像 | `![说明](./assets/architecture.svg)` 等 | 沿用 Markdown 本地图片能力 | **必须支持**；不等于原生支持图片来源的图表语言 |
+| 图片嵌入 | 各类绘图工具均可预先导出被动图像 | `!说明（历史开发记录已归档）` 等 | 沿用 Markdown 本地图片能力 | **必须支持**；不等于原生支持图片来源的图表语言 |
 
 GeoJSON/TopoJSON、STL 虽见于 GitHub 的 Markdown 扩展，但属于地图/三维模型，不属于本次架构与文档图表范围。Vega/Vega-Lite 等统计可视化暂不引入。draw.io/Excalidraw 的原始工程文件暂不解析，可读取其导出的本地图片。
 

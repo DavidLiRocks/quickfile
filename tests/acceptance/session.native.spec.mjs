@@ -3,12 +3,12 @@ import { writeFile, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { activate, disk, emptySession, fixture, initialized, invoke, mdReady, results, scroll, tops, outlineOpen, outlineItem, setControl, normalExit } from './native-helpers.mjs';
 
-const restore = process.env.FAST_FILE_ACCEPTANCE_PHASE === 'session-restore';
+const restore = process.env.QUICKFILE_ACCEPTANCE_PHASE === 'session-restore';
 const expectedFile = path.join(results, 'session-expected.json');
 describe(`Independent 20-document product session (${restore ? 'restore' : 'create'})`, () => {
   it('N11 AC-22 20 mixed references retain pins, layout and three-format positions across normal exit/restart', async () => {
-    await writeFile(path.join(results, `window-geometry-${process.env.FAST_FILE_ACCEPTANCE_RUN_ID}.json`), JSON.stringify({
-      at: new Date().toISOString(), phase: process.env.FAST_FILE_ACCEPTANCE_PHASE,
+    await writeFile(path.join(results, `window-geometry-${process.env.QUICKFILE_ACCEPTANCE_RUN_ID}.json`), JSON.stringify({
+      at: new Date().toISOString(), phase: process.env.QUICKFILE_ACCEPTANCE_PHASE,
       driverWindowRect: await browser.getWindowRect(),
       css: await browser.execute(() => ({ innerWidth, innerHeight, outerWidth, outerHeight, devicePixelRatio,
         screen: { width: screen.width, height: screen.height, availWidth: screen.availWidth, availHeight: screen.availHeight } })),
@@ -48,7 +48,7 @@ describe(`Independent 20-document product session (${restore ? 'restore' : 'crea
       const position = await tops(); assert.ok(Math.abs(position.source - expected.position.source) <= 32);
       const actual = await disk(value => value.documents.length === 20);
       assert.deepEqual(actual.layout, expected.snapshot.layout);
-      assert.equal((await browser.$$('.ff-pdf,iframe.html-reader')).length, 0, 'Background PDF/HTML body must not be mounted after restoring active Markdown');
+      assert.equal((await browser.$$('.qf-pdf,iframe.html-reader')).length, 0, 'Background PDF/HTML body must not be mounted after restoring active Markdown');
       await activate(expected.pdf);
       await browser.waitUntil(() => browser.$('[data-page="2"][data-state="ready"] canvas').isExisting(), { timeout: 30000 });
       assert.equal(await browser.$('[aria-label="PDF 页码"]').getValue(), '2');

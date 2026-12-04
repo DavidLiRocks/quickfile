@@ -1,8 +1,9 @@
 import type { DocumentKind } from '../domain/document';
 
-export type IconName = 'open' | 'pin' | 'unpin' | 'remove' | 'reload' | 'outline' | 'fullscreen' | 'exit-fullscreen' | 'left' | 'right' | 'warning' | 'source' | 'diagram' | 'fit' | 'minus' | 'plus';
+export type IconName = 'open' | 'reveal' | 'pin' | 'unpin' | 'remove' | 'reload' | 'outline' | 'fullscreen' | 'exit-fullscreen' | 'left' | 'right' | 'warning' | 'source' | 'diagram' | 'fit' | 'minus' | 'plus' | 'appearance' | 'language';
 const paths: Record<IconName, string> = {
   open: 'M3 6h6l2 2h10l-3 11H3z M3 6V4h7l2 2h6v2',
+  reveal: 'M3 7V4h7l2 3h9v13H3z M8 13h8 M13 10l3 3-3 3',
   pin: 'm9 3 6 0-1 6 4 4v2h-5v6l-2-3v-3H6v-2l4-4z',
   unpin: 'M3 3l18 18 M9 3h6l-1 6 4 4v2h-3 M11 15v6l2-3 M6 15v-2l2-2',
   remove: 'm6 6 12 12 M18 6 6 18', reload: 'M20 11a8 8 0 1 0-2 6 M20 4v7h-7',
@@ -13,10 +14,12 @@ const paths: Record<IconName, string> = {
   fit: 'M3 8V3h5 M16 3h5v5 M3 16v5h5 M21 16v5h-5', minus: 'M4 12h16', plus: 'M4 12h16 M12 4v16',
   left: 'm14 6-6 6 6 6', right: 'm10 6 6 6-6 6',
   warning: 'm12 3 10 18H2z M12 9v5 M12 17v1',
+  appearance: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l1.5 1.5 M17.5 17.5 19 19 M5 19l1.5-1.5 M17.5 6.5 19 5',
+  language: 'M3 12h18 M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 3c-5 5-5 13 0 18 M12 3c5 5 5 13 0 18',
 };
 export function icon(name: IconName): SVGSVGElement {
   const node = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  node.setAttribute('viewBox', '0 0 24 24'); node.setAttribute('aria-hidden', 'true'); node.setAttribute('class', 'ff-icon');
+  node.setAttribute('viewBox', '0 0 24 24'); node.setAttribute('aria-hidden', 'true'); node.setAttribute('class', 'qf-icon');
   const path = document.createElementNS(node.namespaceURI, 'path');
   path.setAttribute('d', paths[name]); path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor');
   path.setAttribute('stroke-width', '1.6'); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round'); node.append(path);

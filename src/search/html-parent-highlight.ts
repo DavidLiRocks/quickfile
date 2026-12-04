@@ -33,7 +33,7 @@ export class HtmlParentHighlight {
       if (/(hidden|clip|auto|scroll)/.test(style.overflowX)) { clip.left = Math.max(clip.left, bounds.left); clip.right = Math.min(clip.right, bounds.right); }
       if (/(hidden|clip|auto|scroll)/.test(style.overflowY)) { clip.top = Math.max(clip.top, bounds.top); clip.bottom = Math.min(clip.bottom, bounds.bottom); }
     }
-    const layer = this.layer ??= doc.createElement('div'); layer.dataset.ffHtmlSearchOverlay = 'true'; layer.setAttribute('aria-hidden', 'true');
+    const layer = this.layer ??= doc.createElement('div'); layer.dataset.qfHtmlSearchOverlay = 'true'; layer.setAttribute('aria-hidden', 'true');
     layer.style.cssText = 'all:initial!important;position:fixed!important;inset:0!important;pointer-events:none!important;z-index:2147483000!important;overflow:hidden!important';
     const nodes = doc.createDocumentFragment();
     for (const rect of geometry.rects) {

@@ -22,7 +22,7 @@ export const config = {
       native: !!window.__TAURI_INTERNALS__, preflight: !!window.preflight, visibility: document.visibilityState, focused: document.hasFocus() }));
     if (!identity.native || identity.preflight || !/\/(?:index\.html)?$/.test(new URL(identity.url).pathname || '/')) throw new Error('Real product entry required; preflight cannot satisfy acceptance');
     await writeFile(path.join(settings.results, `webview-${settings.phase}.json`), JSON.stringify({ ...identity,
-      runId: process.env.FAST_FILE_ACCEPTANCE_RUN_ID, executableSha256: settings.executableSha256,
+      runId: process.env.QUICKFILE_ACCEPTANCE_RUN_ID, executableSha256: settings.executableSha256,
       capabilities: browser.capabilities }, null, 2));
   },
   beforeTest: foreground,
@@ -31,7 +31,7 @@ export const config = {
     if (!result.passed) await browser.saveScreenshot(path.join(settings.results, `${settings.phase}-${name}.png`)).catch(() => {});
     await writeFile(path.join(settings.results, `${settings.phase}-${name}.json`), JSON.stringify({
       title: test.title, ac: test.title.match(/AC-\d{2}/g) ?? [], phase: settings.phase,
-      runId: process.env.FAST_FILE_ACCEPTANCE_RUN_ID,
+      runId: process.env.QUICKFILE_ACCEPTANCE_RUN_ID,
       layer: 'product WKWebView native-test', result: result.passed ? 'case-pass' : 'case-fail',
       // A case can cover part of an AC. Never promote it to a full AC pass.
       fullAcVerdict: 'pending-all-required-subcases', durationMs: result.duration,

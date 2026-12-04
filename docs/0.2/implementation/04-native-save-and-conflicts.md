@@ -1,16 +1,18 @@
 # 04 原生文件接口、保存事务与冲突
 
-## 1. 现有边界与新增服务
+对齐日期：2026-12-02。正式实现为 `src/native/text-client.ts`、`src/app/save-coordinator.ts`、`src-tauri/src/text_read.rs`、`src-tauri/src/save.rs`。
 
-现有 Broker 的登记包含规范化路径、目录 capability、最终文件名、fileRef 和 registrationId；读取租约同时持有文件、资源根、链接和资源计数。0.2 保留身份与目录边界，新增 TextReadService 和 SaveService，并解耦“源文件读取”与“预览附属资源”。
+## 1. 文件与资源边界
+
+现有 Broker 的登记包含规范化路径、目录 capability、最终文件名、fileRef 和 registrationId；读取租约同时持有文件、资源根、链接和资源计数。0.2 保留身份与目录边界，已实现文本读取与保存服务，并解耦“源文件读取”与“预览附属资源”。
 
 文本读取必须把返回的原始字节与同一版本的摘要绑定：原生在受限大小内读取到不可变暂存，做前后文件状态检查，计算 SHA-256，再返回元数据与基线。不能先散读文件、随后对另一个版本取摘要作为编辑基线。
 
 资源作用域独立引用已登记文档所在目录；文本缓冲区无需长期占用原始读租约。原子保存废止旧内容租约后，当前预览读取同目录被动资源仍有合法作用域；不能因为保存重命名导致所有图片突然失效。
 
-## 2. 新增 IPC 契约
+## 2. 已实现 IPC 契约
 
-以下名称为拟实施接口；TS、Rust、capabilities、构建权限生成与测试替身必须同批更新。保留现有 PDF 范围读取接口。
+下表命令已在正式 handler/capability 中注册；变更时 TS、Rust、权限生成与测试替身须同批更新。保留现有 PDF 范围读取接口。
 
 | 命令 | 输入 | 输出/职责 |
 | --- | --- | --- |
@@ -23,7 +25,7 @@
 | `write_document_save_chunk` | saveToken、offset、二进制内容 | 确认连续写入位置，限制总量与单段大小 |
 | `commit_document_save` | saveToken | SaveResult；复核磁盘、flush、原子替换并更新登记与基线 |
 | `abort_document_save` | saveToken | 清理尚未提交的暂存；已提交则返回确定结果，不能撤回磁盘变更 |
-| `get_document_save_result` | saveOperationId、documentId、registrationId | pending/committed/failed/unknown；用于 IPC 中断后的确认 |
+| `get_document_save_result` | saveOperationId、documentId、registrationId | 完整 SaveResult 状态；用于 IPC 中断后的确认 |
 
 ```ts
 interface SaveBeginRequest {
@@ -34,22 +36,20 @@ interface SaveBeginRequest {
   baseVersion: string;
   byteLength: number;
   sha256: string;
-  overwriteConflictToken?: string;
+  overwriteConflictToken: string | null;
 }
 
-type SaveResult =
-  | { status: 'committed'; documentId: string; saveOperationId: string;
-      bufferRevision: number; baseVersion: string; sha256: string;
-      durabilityWarning?: string }
-  | { status: 'conflict'; documentId: string; saveOperationId: string;
-      conflictToken: string; disk: DiskVersionSummary }
-  | { status: 'failed'; documentId: string; saveOperationId: string;
-      error: ReaderError };
+// SaveResult 的判别状态；完整字段见 src/native/text-client.ts。
+// 每项都包含 documentId / saveOperationId。
+type SaveStatus = 'pending' | 'committed' | 'conflict' | 'failed' | 'aborted' | 'unknown';
+// pending: saveToken / receivedBytes
+// committed: bufferRevision / baseVersion / sha256 / durabilityWarning
+// conflict: conflictToken / disk；failed: ReaderError
 ```
 
 SaveSnapshot 的 baseVersion 必须来自最近读取/保存的精确磁盘基线。重复打开同路径时新登记的元数据不能替换 dirty 缓冲区的该基线；同 ID 的登记所有权更新需显式转移基线授权，不能让前端任意指定路径。
 
-二进制分块通过 Tauri raw request body 与固定元数据头或经验证的二进制 envelope 传入；不使用 JSON 数字数组或整份 base64。M02-0 锁定实际 API 用法，并测量峰值复制；NativeClient 暴露统一 `saveSnapshot()` 组合方法，UI 不直接编排分块。
+二进制分块通过 Tauri raw request body 与固定元数据头或经验证的二进制 envelope 传入；不使用 JSON 数字数组或整份 base64。`createTextNativeClient` 提供 beginSave/writeSaveChunk/commitSave/abortSave/querySave；`SaveCoordinator` 编排快照、摘要、分块与结果确认，UI 不直接编排上传。
 
 资源迁移同时更新 `resolve_resource` 及链接登记/gesture/打开命令，使文本链路使用 resourceScopeToken。PDF 保留现有 readToken 调用兼容包装，原生内部统一检查对应资源作用域；`read_resource_bytes` 仍使用已解析的 resourceToken。前端 ResourceScope 负责包装差异，不把新 scopeToken 冒充旧内容租约。
 
@@ -146,4 +146,8 @@ ReaderError 继续使用受控 code 与可访问文案；冲突 token/结果摘�
 
 主要覆盖 AC02-35–40、48、51。Rust 测试注入校验前/暂存中/替换前失败、相同大小/mtime 的外部修改、文件身份/符号链接变化、重复提交与取消竞态。安装产物验证实际权限、元数据、BOM/EOL、磁盘满或可控写失败、保存后重载与资源继续可读。
 
-通用文件系统没有跨应用的比较并替换事务；本设计缩小外部同时写入的窗口并明确检测边界，不宣称完全消除任意外部程序的竞争写入。M02-0 必须记录该边界及当前平台原子替换行为，不能用应用内互斥冒充跨应用锁。
+通用文件系统没有跨应用的比较并替换事务；本设计缩小外部同时写入的窗口并明确检测边界，不宣称完全消除任意外部程序的竞争写入。原生实施报告（历史开发记录已归档）记录该边界及平台原子替换行为，不能用应用内互斥冒充跨应用锁。
+
+## 8. 其他相关原生能力
+
+`retain_text_baseline` / `release_text_baseline` / `transfer_text_baseline` 管理跨读取与登记更新的基线所有权。`create_html_preview` / `close_html_preview` 与 `ff-html` 协议提供有限本地脚本网页预览；`reveal_document` 仅接受当前文档身份与 registrationId，由原生执行 Finder 定位。它们不接受 iframe 直接 IPC 或任意前端路径。HTML 分支和主动文档链接边界见 [05](./05-preview-formatters-and-search.md) 与 [07](./07-system-open-and-fullscreen.md)。

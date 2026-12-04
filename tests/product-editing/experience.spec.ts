@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import type {} from './fixture';
-const split = (page: Page) => page.getByRole('button', { name: '源文与预览对照', exact: true });
+const split = (page: Page) => page.getByRole('button', { name: '双栏视图', exact: true });
 const preview = (page: Page) => page.getByRole('button', { name: '预览视图', exact: true });
 const ratio = (page: Page) => page.evaluate(() => (window.productTest.app().editing!.workspace.captureView() as { splitRatio: number }).splitRatio);
 async function open(page: Page, id: string) {
@@ -10,17 +11,116 @@ async function open(page: Page, id: string) {
 }
 test.beforeEach(async ({ page }) => { await page.goto('/tests/product-editing/fixture.html'); await page.waitForFunction(() => !!window.productTest); });
 
-test('all editable file types open in preview and split preferences are global across files and application reloads', async ({ page }) => {
+test('header shows the full path with muted directories and preserves the basename at narrow widths', async ({ page }) => {
+  await open(page, 'md');
+  const path = '/Users/示例/Projects/' + 'long parent directory/'.repeat(12) + 'architecture.md';
+  await page.evaluate(async path => {
+    const app = window.productTest.app(), entry = app.getSnapshot().documents.find(entry => entry.id === 'md')!;
+    await app.acceptBatch({ successes: [{ inputIndex: 0, document: { ...entry, fileRef: entry.fileRef!, displayName: 'architecture.md', displayPath: path } }], failures: [] });
+  }, path);
+  await page.mouse.move(50, 750);
+  const label = page.locator('.document-title .filename-label');
+  await expect(label.locator('.filename-text')).toHaveText(path); await expect(label).toHaveAttribute('title', path);
+  await expect(label.locator('.filename-text > .path-basename')).toHaveText('architecture.md');
+  for (const width of [1180, 800]) {
+    await page.setViewportSize({ width, height: 800 });
+    const style = await label.evaluate(node => {
+      const prefix = node.querySelector<HTMLElement>('.path-prefix')!, name = node.querySelector<HTMLElement>('.path-basename')!;
+      const bounds = node.getBoundingClientRect(), rect = name.getBoundingClientRect();
+      return { muted: getComputedStyle(prefix).color, emphasized: getComputedStyle(name).color,
+        nameFits: name.scrollWidth <= name.clientWidth, visible: rect.left >= bounds.left && rect.right <= bounds.right + 1,
+        prefixTruncated: prefix.scrollWidth > prefix.clientWidth };
+    });
+    expect(style.muted).not.toBe(style.emphasized); expect(style.nameFits).toBe(true); expect(style.visible).toBe(true); expect(style.prefixTruncated).toBe(true);
+  }
+  await label.hover(); await expect.poll(() => label.evaluate(node => node.getAnimations({ subtree: true }).length)).toBe(1);
+  await page.mouse.move(50, 750); await expect(label.locator('.filename-text > .path-basename')).toHaveText('architecture.md');
+  expect(await label.evaluate(node => node.getAnimations({ subtree: true }).length)).toBe(0);
+});
+
+for (const clipped of [false, true]) test(`triple-click copies the entire ${clipped ? 'clipped' : 'visible'} path as one exact line`, async ({ page }) => {
+  await open(page, 'md');
+  const path = '/Users/测试 用户/Project  name/' + (clipped ? 'long parent  directory/'.repeat(12) : '') + 'report  final (draft).md';
+  await page.evaluate(async path => {
+    const app = window.productTest.app(), entry = app.getSnapshot().documents.find(entry => entry.id === 'md')!;
+    await app.acceptBatch({ successes: [{ inputIndex: 0, document: { ...entry, fileRef: entry.fileRef!, displayName: 'report  final (draft).md', displayPath: path } }], failures: [] });
+  }, path);
+  await page.mouse.move(50, 750);
+  const label = page.locator('.document-title .filename-label');
+  const line = await label.locator('.filename-text').evaluate(node => {
+    const prefix = node.querySelector('.path-prefix')!.getBoundingClientRect(), name = node.querySelector('.path-basename')!.getBoundingClientRect();
+    return { prefixTop: prefix.top, nameTop: name.top, prefixBottom: prefix.bottom, nameBottom: name.bottom };
+  });
+  expect(line.prefixTop).toBe(line.nameTop); expect(line.prefixBottom).toBe(line.nameBottom);
+  if (clipped) { await label.hover(); await expect.poll(() => label.evaluate(node => node.getAnimations({ subtree: true }).length)).toBe(1); }
+  await label.click({ clickCount: 3, position: { x: 8, y: 5 } });
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(path);
+  expect(await label.evaluate(node => node.getAnimations({ subtree: true }).length)).toBe(0);
+  await page.keyboard.press('Meta+c');
+  await page.evaluate(() => {
+    const input = document.createElement('textarea'); input.id = 'path-paste-check';
+    input.style.cssText = 'position:fixed;bottom:0;left:0;width:500px;height:40px;z-index:200'; document.body.append(input);
+  });
+  const paste = page.locator('#path-paste-check'); await paste.focus(); await page.keyboard.press('Meta+v');
+  await expect(paste).toHaveValue(path);
+  expect(await paste.inputValue()).not.toMatch(/[\r\n\u2028\u2029]/);
+});
+
+test('Finder action uses the current registration without saving or replacing the editor and reports failures', async ({ page }) => {
+  const reveal = page.getByRole('button', { name: '在 Finder 中打开所在目录', exact: true }); await expect(reveal).toBeDisabled();
+  await open(page, 'md'); await split(page).click();
+  await page.locator('.rw-source .cm-content').click(); await page.keyboard.insertText('Draft ');
+  await page.evaluate(() => { (window as unknown as { retainedEditor: unknown }).retainedEditor = window.productTest.app().editing!.workspace.editor.view; });
+  const before = await page.evaluate(() => window.productTest.counts());
+  await reveal.click();
+  expect(await page.evaluate(() => window.productTest.counts().revealed)).toEqual([{ documentId: 'md', registrationId: 'reg-md-0' }]);
+  await page.evaluate(() => window.productTest.repeat('md')); await reveal.click();
+  const current = await page.evaluate(() => ({ counts: window.productTest.counts(), owner: window.productTest.snapshot().documents.find(entry => entry.id === 'md')!.registrationId,
+    sameEditor: (window as unknown as { retainedEditor: unknown }).retainedEditor === window.productTest.app().editing!.workspace.editor.view, buffer: window.productTest.buffer('md') }));
+  expect(current.counts.revealed.at(-1)).toEqual({ documentId: 'md', registrationId: current.owner });
+  expect(current.counts.textReads).toBe(before.textReads); expect(current.counts.commits).toBe(before.commits);
+  expect(current.sameEditor).toBe(true); expect(current.buffer.dirty).toBe(true); expect(current.buffer.text).toContain('Draft ');
+  await page.evaluate(() => window.productTest.failReveal(true)); await reveal.click();
+  await expect(page.locator('.rw-feedback')).toContainText('无法在 Finder 中打开所在目录');
+});
+
+test('sidebar toggle keeps its original position on the divider when expanded or collapsed', async ({ page }) => {
+  await open(page, 'md');
+  for (const width of [1180, 800]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const expanded of [true, false]) {
+      const toggle = page.getByRole('button', { name: expanded ? '收起侧栏' : '展开侧栏', exact: true });
+      await expect(toggle).toBeVisible();
+      const geometry = await toggle.evaluate(node => {
+        const rect = node.getBoundingClientRect(), toolbar = document.querySelector('.toolbar')!.getBoundingClientRect();
+        const shell = document.querySelector('.app-shell')!, bounds = shell.getBoundingClientRect();
+        return { left: rect.left, center: rect.left + rect.width / 2, top: rect.top, expectedTop: bounds.top + bounds.height * .48,
+          expectedLeft: shell.classList.contains('sidebar-hidden') ? bounds.left : toolbar.left - rect.width / 2 };
+      });
+      expect(geometry.left).toBe(geometry.expectedLeft);
+      if (expanded) expect(geometry.center).toBe(await page.locator('.sidebar').evaluate(node => node.getBoundingClientRect().right));
+      expect(geometry.top).toBeCloseTo(geometry.expectedTop, 1);
+      await toggle.focus(); await page.keyboard.press('Enter');
+      expect(await page.evaluate(() => window.productTest.snapshot().layout.sidebarVisible)).toBe(!expanded);
+    }
+  }
+});
+
+test('all editable types open in preview and process-global split preferences ignore legacy storage on reload', async ({ page }) => {
   for (const id of ['md', 'plain', 'code', 'html']) {
     await open(page, id); await expect(preview(page)).toHaveAttribute('aria-pressed', 'true'); await expect(page.locator('.rw-source')).toBeHidden();
   }
-  await split(page).click(); expect(await ratio(page)).toBe(.5);
+  await split(page).click();
+  const available = await page.locator('.rw-body').evaluate(node => node.clientWidth - 1);
+  expect((await ratio(page)) * available).toBeCloseTo(260);
   const separator = page.getByRole('separator', { name: '调整源文与预览宽度' });
-  await separator.focus(); await page.keyboard.press('ArrowRight'); const remembered = await ratio(page); expect(remembered).toBeCloseTo(.52);
+  await separator.focus(); await page.keyboard.press('ArrowRight'); const remembered = await ratio(page); expect(remembered).toBeCloseTo(260 / available + .02);
   await open(page, 'md'); await split(page).click(); expect(await ratio(page)).toBe(remembered);
   await preview(page).click(); await split(page).click(); expect(await ratio(page)).toBe(remembered);
+  // Native persistence is injected by M4. Old localStorage cannot seed the new policy.
+  await page.evaluate(value => localStorage.setItem('quickfile.reading.split-ratio', String(value)), remembered);
   await page.reload(); await page.waitForFunction(() => !!window.productTest); await open(page, 'plain');
-  await split(page).click(); expect(await ratio(page)).toBe(remembered);
+  await split(page).click(); expect((await page.locator('.rw-source').boundingBox())!.width).toBe(260);
 });
 
 test('source defaults to unwrapped horizontal scrolling and dims only while the preview owns focus', async ({ page }) => {
@@ -29,13 +129,13 @@ test('source defaults to unwrapped horizontal scrolling and dims only while the 
   const source = page.locator('.rw-source'); await expect(source.locator('.cm-content')).not.toHaveClass(/cm-lineWrapping/);
   await expect(source).toHaveCSS('opacity', '0.45');
   expect(await source.locator('.cm-scroller').evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true);
-  await source.locator('.cm-content').click(); await expect(source).toHaveCSS('opacity', '1');
+  await source.locator('.cm-scroller').click({ position: { x: 80, y: 14 } }); await expect(source).toHaveCSS('opacity', '1');
   await preview(page).click(); await split(page).click(); await expect(source).toHaveCSS('opacity', '0.45');
-  await page.locator('.ff-md-preview').click({ position: { x: 30, y: 50 } }); await expect(source).toHaveCSS('opacity', '0.45');
-  await source.locator('.cm-content').click(); await expect(source).toHaveCSS('opacity', '1');
+  await page.locator('.qf-md-preview').click({ position: { x: 30, y: 50 } }); await expect(source).toHaveCSS('opacity', '0.45');
+  await source.locator('.cm-scroller').click({ position: { x: 80, y: 14 } }); await expect(source).toHaveCSS('opacity', '1');
   await open(page, 'html'); await split(page).click();
   await page.frameLocator('.html-reader').locator('body').click(); await expect(source).toHaveCSS('opacity', '0.45');
-  await source.locator('.cm-content').click(); await expect(source).toHaveCSS('opacity', '1');
+  await source.locator('.cm-scroller').click({ position: { x: 80, y: 14 } }); await expect(source).toHaveCSS('opacity', '1');
 });
 
 test('restored HTML wrap=true cannot re-enable wrapping after switching or reload, and split starts dimmed', async ({ page }) => {
@@ -51,7 +151,7 @@ test('restored HTML wrap=true cannot re-enable wrapping after switching or reloa
   await assertUnwrapped(); await expect(source).toHaveCSS('opacity', '0.45');
   await expect(page.locator('button[data-label="软换行"]')).toBeHidden();
   await scroller.evaluate(node => { node.scrollLeft = 500; }); expect(await scroller.evaluate(node => node.scrollLeft)).toBeGreaterThan(0);
-  await content.click(); await expect(source).toHaveCSS('opacity', '1');
+  await scroller.click({ position: { x: 80, y: 14 } }); await expect(source).toHaveCSS('opacity', '1');
   await page.evaluate(() => window.productTest.app().editing!.workspace.editor.setWrap(true)); await assertUnwrapped();
   await open(page, 'other'); await page.evaluate(() => window.productTest.app().activate('html')); await assertUnwrapped();
   await expect(source).toHaveCSS('opacity', '0.45');
@@ -73,15 +173,30 @@ test('selected sidebar rows reveal actions only on hover and recover the full fi
 test('real Markdown link navigation returns through a chain of source files and preserves the source draft', async ({ page }) => {
   await page.evaluate(() => { window.productTest.update('md', '# Source\n\n[Next](other.md)'); window.productTest.update('other', '# Middle\n\n[Next](plain.txt)'); });
   await open(page, 'md'); await split(page).click(); await page.locator('.rw-source .cm-content').click(); await page.keyboard.press('Meta+End'); await page.keyboard.insertText('\n\nDraft retained');
-  await expect(page.locator('.ff-md-preview')).toContainText('Draft retained');
-  await page.locator('.ff-md-preview a').click(); await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('other');
+  await expect(page.locator('.qf-md-preview')).toContainText('Draft retained');
+  await page.locator('.qf-md-preview a').click(); await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('other');
   await expect(page.getByRole('button', { name: '返回来源：md.md（Alt+←）', exact: true })).toBeVisible();
-  await page.locator('.ff-md-preview a').click(); await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('plain');
+  await page.locator('.qf-md-preview a').click(); await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('plain');
   await page.getByRole('button', { name: '返回来源：other.md（Alt+←）', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('other');
   await page.keyboard.press('Alt+ArrowLeft'); await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('md');
   expect(await page.evaluate(() => window.productTest.buffer('md').text)).toContain('Draft retained');
   await expect(page.locator('.link-back')).toBeHidden();
+});
+
+test('a parent-relative Markdown document link opens its target and returns to the source', async ({ page }) => {
+  const [source, target] = await Promise.all([
+    readFile(new URL('../fixtures/documents/parent-relative.md', import.meta.url), 'utf8'),
+    readFile(new URL('../fixtures/documents/linked-reading-log.md', import.meta.url), 'utf8'),
+  ]);
+  await page.evaluate(({ source, target }) => { window.productTest.update('md', source); window.productTest.update('other', target); }, { source, target });
+  await open(page, 'md'); await page.locator('.qf-md-preview').getByRole('link', { name: '实施追踪', exact: true }).last().click();
+  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('other');
+  await expect(page.locator('.qf-md-preview').getByRole('heading', { name: '阅读记录', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.productTest.buffer('other').text)).toBe(target);
+  await page.getByRole('button', { name: '返回来源：md.md（Alt+←）', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('md');
+  await expect(page.locator('.qf-md-preview').getByRole('link', { name: '实施追踪', exact: true }).last()).toBeVisible();
 });
 
 test('document issues retain concrete reason, resource, code and operation details', async ({ page }) => {
@@ -116,7 +231,7 @@ test('HTML reference links offer return and closing the source removes the stale
 
 test('a failed Markdown diagram exposes its rendering reason in document issue details', async ({ page }) => {
   await page.evaluate(() => window.productTest.update('md', '# Broken diagram\n\n```mermaid\nflowchart LR\nA-->B\nclick A "https://example.invalid"\n```'));
-  await open(page, 'md'); await expect(page.locator('.ff-diagram')).toHaveAttribute('data-diagram-state', 'error');
+  await open(page, 'md'); await expect(page.locator('.qf-diagram')).toHaveAttribute('data-diagram-state', 'error');
   await page.getByRole('button', { name: /^文档异常/ }).click(); const panel = page.getByRole('dialog', { name: '文档异常', exact: true });
   await expect(panel).toContainText('DIAGRAM_ACTIVE_CONTENT'); await expect(panel).toContainText('不允许的链接');
   await expect(panel).toContainText('源文第'); await panel.screenshot({ path: test.info().outputPath('diagnostic-details.png') });

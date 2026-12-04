@@ -1,5 +1,7 @@
 node_modules/
+.venv-brand/
 dist/
+dist-quicklook/
 src-tauri/target/
 test-results/
 playwright-report/
@@ -18,3 +20,17 @@ coverage/
 *.log
 artifacts/
 
+
+# Local development and validation outputs (never product source).
+*.trace/
+*.xcresult/
+*.app/
+*.dmg
+*.pkg
+docs/**/root-checkpoints/
+docs/**/*-attachments/
+docs/**/requirement-changes/
+tests/**/evidence/
+tests/**/product-evidence/
+tests/**/results/
+tests/acceptance-02/generated/

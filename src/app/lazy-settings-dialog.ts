@@ -1,0 +1,28 @@
+import type {SettingsDialog,SettingsDialogOptions} from '../settings/dialog';
+/** Settings is needed on explicit invocation only. Its UI keeps sole ownership
+ * of focus/locale/fullscreen behavior once mounted; startup constructs no modal. */
+export class LazySettingsDialog {
+  private dialog?:SettingsDialog;
+  private loading?:Promise<void>;
+  private epoch=0;
+  private disposed=false;
+  constructor(private readonly options:SettingsDialogOptions){}
+  get isOpen():boolean{return !!this.loading||!!this.dialog?.isOpen;}
+  open():Promise<void>{
+    if(this.disposed)return Promise.resolve();if(this.loading)return this.loading;
+    const epoch=++this.epoch;
+    const task=(async()=>{
+      const {SettingsDialog}=await import('../settings/dialog');
+      if(this.disposed||epoch!==this.epoch)return;
+      this.dialog??=new SettingsDialog(this.options);
+      await this.dialog.open();
+    })().finally(()=>{if(this.loading===task)this.loading=undefined;});
+    this.loading=task;return task;
+  }
+  consumeCommand(command:string):boolean{
+    if(this.loading){if(command==='close')this.close();return ['close','undo','redo','save','pin'].includes(command);}
+    return this.dialog?.consumeCommand(command)??false;
+  }
+  close():void{this.epoch++;this.loading=undefined;this.dialog?.close();}
+  dispose():void{this.disposed=true;this.close();this.dialog?.dispose();}
+}

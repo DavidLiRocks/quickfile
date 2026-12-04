@@ -8,6 +8,7 @@ import { nativeDocumentSource } from '../../../src/app/native-document-source';
 import { RendererRegistry } from '../../../src/app/renderer-registry';
 import { registerProductRenderers } from '../../../src/app/product-renderers';
 import type { DocumentEntry } from '../../../src/domain/document';
+import { ReaderFailure } from '../../../src/domain/errors';
 
 const result: { stage: string; checks: string[]; restored?: boolean; coldOwners?: unknown; error?: string } = { stage: 'boot', checks: [] };
 async function until<T>(read: () => T | Promise<T>): Promise<NonNullable<T>> {
@@ -55,12 +56,39 @@ async function ready(document: DocumentEntry): Promise<void> {
   check(!app.editing!.diagnostics.list(document.id).some(issue => issue.code === 'REGISTRATION_EXPIRED'), 'no expired registration: ' + document.displayName);
 }
 async function run() {
-  await app.initialize(); await until(async () => !(await desktopClient.listPendingOpenEvents()).events.length);
+  await app.initialize(); await report('initialized');
+  await until(async () => !(await desktopClient.listPendingOpenEvents()).events.length);
+  await report('queue-accepted');
   check(!!entry('cold-open-report.json'), 'real cold queue accepted and acknowledged');
-  for (const name of ['source.html', 'source.md', 'source.txt', 'source.json']) {
-    const document = entry(name)!; check(!!document, 'registered ' + name); await app.activate(document.id); await ready(document);
+  const markdownName = entry('README.md') ? 'README.md' : 'source.md';
+  for (const name of ['source.html', markdownName, 'source.txt', 'source.json']) {
+    const document = entry(name)!; check(!!document, 'registered ' + name); await app.activate(document.id); await report('activating-' + name); await ready(document);
+    await report('ready-' + name);
     if (name === 'source.html') check(!!document && !!window.document.querySelector('iframe.html-reader'), 'HTML preview mounted through actual renderer');
   }
+  if (markdownName === 'README.md') {
+    await report('preparing-parent-link');
+    const source = entry(markdownName)!;
+    const scope = await textClient.openResources({ documentId: source.id, registrationId: source.registrationId! }, app.getSnapshot().generation);
+    try {
+      const reference = '../../0.2/implementation/execution.md';
+      const link = await nativeClient.registerLink(scope.resourceScopeToken, reference);
+      const gesture = await nativeClient.issueLinkGesture(scope.resourceScopeToken, link.linkId);
+      const target = await nativeClient.resolveDocumentLink(scope.resourceScopeToken, link.linkId, gesture);
+      check(target.displayName === 'execution.md' && target.displayPath.endsWith('/docs/0.2/implementation/execution.md'), 'actual README parent-relative link resolves the supported target');
+      await app.acceptBatch({ successes: [{ inputIndex: 0, document: target }], failures: [] }); await ready(entry('execution.md')!);
+      check(app.editing!.session.buffers.get(target.id).state.doc.toString().includes('实施'), 'parent-relative target has a real text snapshot');
+      let blocked = false;
+      try { await nativeClient.resolveResource(scope.resourceScopeToken, reference); } catch (cause) { blocked = cause instanceof ReaderFailure && cause.error.code === 'RESOURCE_OUTSIDE_ROOT'; }
+      check(blocked, 'passive resource reads remain bounded to the source directory');
+      let replayed = false;
+      try { await nativeClient.resolveDocumentLink(scope.resourceScopeToken, link.linkId, gesture); } catch (cause) { replayed = cause instanceof ReaderFailure && cause.error.code === 'GESTURE_REQUIRED'; }
+      check(replayed, 'parent-relative document gesture is single use');
+    } finally { await textClient.closeResources(scope.resourceScopeToken); }
+  }
+  const reveal = entry(markdownName)!;
+  await nativeClient.revealDocument(reveal.id, reveal.registrationId!);
+  check(true, 'default native Finder reveal accepted the registered Markdown path');
   observingWarm = true; await report('warm-ready');
   await until(() => warmEvents > 0); await until(async () => !(await desktopClient.listPendingOpenEvents()).events.length);
   const html = entry('source.html')!; await until(() => app.getSnapshot().activeDocumentId === html.id); await ready(html);

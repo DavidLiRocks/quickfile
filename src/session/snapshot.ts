@@ -6,6 +6,7 @@ import { parseSessionSnapshot, type SessionContent, type SessionSnapshot } from 
 export function sessionContent(state: DocumentState): SessionContent {
   return Object.freeze({
     schemaVersion: 2, order: state.order, activeDocumentId: state.activeDocumentId, layout: state.layout,
+    ...(state.previewReceipts?.length ? { previewReceipts: state.previewReceipts } : {}),
     documents: Object.freeze(state.documents.map(entry => Object.freeze({
       id: entry.id, fileRef: entry.fileRef, kind: entry.kind, language: entry.language,
       group: entry.group, addedAt: entry.addedAt, addedSequence: entry.addedSequence, groupJoinedAt: entry.groupJoinedAt,
@@ -24,6 +25,7 @@ export interface RestoredReference {
   readonly displayPath: string;
   readonly error?: ReaderError;
   readonly registrationId?: string;
+  readonly pending?:boolean;
 }
 
 export function restoreDocumentState(snapshot: SessionSnapshot, references: readonly RestoredReference[]): DocumentState {
@@ -33,12 +35,13 @@ export function restoreDocumentState(snapshot: SessionSnapshot, references: read
   const entries: DocumentEntry[] = validated.documents.map(doc => {
     const reference = byId.get(doc.id);
     const fileRef = reference?.fileRef ?? null;
-    const error = reference?.error ?? (fileRef === null
+    const error = reference?.error ?? (fileRef === null && !reference?.pending
       ? readerError('FILE_NOT_FOUND', 'session-restore', { retryable: true }) : null);
-    return { ...doc, fileRef, registrationId: reference?.registrationId, displayName: reference?.displayName ?? doc.id,
+    return { ...doc, fileRef, registrationId: reference?.registrationId,...(reference?.pending?{registrationPending:true}:{}), displayName: reference?.displayName ?? doc.id,
       displayPath: reference?.displayPath ?? '', status: error ? 'error' : 'idle',
       lastError: error, reloadError: null, collapsedOutlineIds: immutableIds() };
   });
   // The controller issues RELOAD for the active ID only, without changing restored MRU.
-  return createDocumentState(entries, validated.activeDocumentId, validated.layout, validated.order);
+  return Object.freeze({ ...createDocumentState(entries, validated.activeDocumentId, validated.layout, validated.order),
+    ...(validated.previewReceipts ? { previewReceipts: validated.previewReceipts } : {}) });
 }

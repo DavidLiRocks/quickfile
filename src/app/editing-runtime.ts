@@ -6,9 +6,11 @@ import type { TextNativeClient } from '../native/text-client';
 import type { PreviewSearchTarget } from '../search/contracts';
 import type { PdfWorkspaceCommand } from '../ui/reading-workspace';
 import type { TextPreviewFactory } from '../renderers/contracts';
+import type { SettingsService } from '../ui/reading-preferences';
 import { ReadingWorkspace } from '../ui/reading-workspace';
-import { DocumentDialogs } from '../ui/document-dialogs';
-import { errorMessage } from '../ui/messages';
+import { LazyDocumentDialogs } from './lazy-document-dialogs';
+import { errorMessage, errorMessageRef } from '../ui/messages';
+import { messageRef } from '../i18n/app';
 import { DiagnosticStore } from './diagnostic-store';
 import { domRendererSurface, type HostEvent } from './renderer-host';
 import { TextPreviewHost, type TextPreviewHostEvent } from './text-preview-host';
@@ -16,13 +18,17 @@ import { TextSession } from './text-session';
 import { textResourceSource, type TextResourceLease } from './text-resource-source';
 import type { BufferVersion } from '../editor/buffers';
 import type { SaveOutcome } from './save-coordinator';
+import type { ActiveDocumentClient } from '../native/active-document-client';
 
 interface Activation {
   entry: DocumentEntry; domainGeneration: number; rendererGeneration: number;
   abort: AbortController; revision: number; resources?: TextResourceLease;
 }
 export interface EditingRuntimeOptions {
+  settings?: SettingsService;
   root: HTMLElement; client: NativeClient; textClient: TextNativeClient; factory: TextPreviewFactory;
+  activeClient?: ActiveDocumentClient;
+  onOwnerRecovered?(id: string, previousOwner: string, binding: import('../contracts/v03').WatchHandle): void;
   entryFor(id: string): DocumentEntry | undefined;
   onEvent(event: HostEvent): void;
   onView(view: ViewState, documentId: string): void;
@@ -36,7 +42,7 @@ export interface EditingRuntimeOptions {
 /** Product text lifecycle. The sole editable view lives outside the preview surface. */
 export class EditingRuntime {
   readonly diagnostics = new DiagnosticStore();
-  readonly dialogs = new DocumentDialogs();
+  readonly dialogs = new LazyDocumentDialogs();
   readonly session: TextSession;
   readonly workspace: ReadingWorkspace;
   private readonly preview: TextPreviewHost;
@@ -51,9 +57,12 @@ export class EditingRuntime {
   private readonly waiters = new Set<() => void>();
 
   constructor(private readonly options: EditingRuntimeOptions) {
-    this.session = new TextSession({ client: options.textClient, entryFor: options.entryFor,
+    this.session = new TextSession({ client: options.textClient, activeClient: options.activeClient, entryFor: options.entryFor, onOwnerRecovered: options.onOwnerRecovered,
+      onSettled: () => options.onBuffersChanged?.(),
+      activityBlocked: id => this.workspace?.isFormatting(id) ?? false,
       onOutcome: outcome => this.outcome(outcome), diagnose: error => this.diagnose(error, null) });
-    this.workspace = new ReadingWorkspace(options.root, { buffers: this.session.buffers, diagnostics: this.diagnostics,
+    this.workspace = new ReadingWorkspace(options.root, { buffers: this.session.buffers, diagnostics: this.diagnostics, settings: options.settings,
+      onSourceActivity: () => options.onBuffersChanged?.(),
       actions: { save: id => this.save(id), reload: id => options.reload(id), findPreview: options.findPreview, pdf: options.pdf },
       onView: (view, id) => {
         options.onPreviewChanged?.(); options.onView(view, id);
@@ -76,18 +85,20 @@ export class EditingRuntime {
       const revision = this.session.buffers.get(event.documentId).revision;
       if (revision === run.revision || !run.resources) return;
       options.onPreviewChanged?.(); run.revision = revision; this.readyStamp = undefined;
-      void this.preview.update(this.session.buffers.capturePreview(event.documentId));
+      void this.preview.update(this.session.buffers.capturePreview(event.documentId), { immediate: event.type === 'replace' });
     });
   }
 
   async activate(entry: DocumentEntry, domainGeneration: number): Promise<void> {
     if (this.disposed) return;
+    const releaseIdle = this.preview.holdIdle();
+    try {
     const previous = this.active;
     previous?.abort.abort();
     const run: Activation = { entry, domainGeneration, rendererGeneration: -1, abort: new AbortController(), revision: -1 };
     this.active = run; this.readyStamp = undefined; this.previewFailure = undefined;
     const presentation = this.session.buffers.has(entry.id) ? this.workspace.setDocument(entry)
-      : this.workspace.setDocument(entry, { title: '正在读取源文…' });
+      : this.workspace.setDocument(entry, { title: messageRef('status.readingSource') });
     if (!presentation.accepted) throw new Error(presentation.reason);
     await this.clearPreview(previous);
     if (!this.current(run)) return;
@@ -99,7 +110,7 @@ export class EditingRuntime {
       this.releaseActive?.(); this.releaseActive = this.session.buffers.retain(entry.id);
       run.revision = this.session.buffers.get(entry.id).revision;
       this.diagnostics.clear(entry.id, 'read');
-      this.workspace.setPreviewStatus({ documentId: entry.id, pending: true, stale: true, message: '正在更新预览…' });
+      this.workspace.setPreviewStatus({ documentId: entry.id, pending: true, stale: true, message: messageRef('preview.updating') });
       const lease = await textResourceSource(this.options.client, this.options.textClient, error => this.diagnose(error, entry.id, 'resource')).open(entry, domainGeneration, run.abort.signal);
       if (!this.current(run)) { await lease.dispose(); return; }
       run.resources = lease;
@@ -109,11 +120,12 @@ export class EditingRuntime {
       const error = normalizeError(cause, 'text-activate');
       this.previewFailure = error;
       this.diagnose(error, entry.id, this.session.buffers.has(entry.id) ? 'resource' : 'read');
-      if (!this.session.buffers.has(entry.id)) this.workspace.setDocument(entry, { title: '无法读取源文', message: errorMessage(error) });
-      this.workspace.setPreviewStatus({ documentId: entry.id, pending: false, stale: true, message: errorMessage(error) });
+      if (!this.session.buffers.has(entry.id)) this.workspace.setDocument(entry, { title: messageRef('status.sourceFailed'), message: errorMessageRef(error) });
+      this.workspace.setPreviewStatus({ documentId: entry.id, pending: false, stale: true, message: errorMessageRef(error) });
       this.options.onEvent({ type: 'failed', documentId: entry.id, generation: domainGeneration, error, retainedBody: false });
       this.notify();
     }
+    } finally { releaseIdle(); }
   }
   private async render(run: Activation): Promise<void> {
     if (!this.current(run) || !run.resources || this.session.buffers.isComposing(run.entry.id)) return;
@@ -135,12 +147,15 @@ export class EditingRuntime {
     return this.cleanup;
   }
   async clear(): Promise<void> {
+    const releaseIdle = this.preview.holdIdle();
+    try {
     const previous = this.active; previous?.abort.abort(); this.active = undefined; this.readyStamp = undefined;
     await this.clearPreview(previous); this.releaseActive?.(); this.releaseActive = undefined; this.notify();
+    } finally { releaseIdle(); }
   }
   capture(): ViewState | null {
     const run = this.active;
-    if (!run || !this.current(run) || this.workspace.editor.documentId !== run.entry.id) return null;
+    if (!run || !this.current(run) || this.workspace.documentId !== run.entry.id) return null;
     const view = this.workspace.captureView(this.preview.capture());
     const source = this.workspace.editor.sourceViewport, geometry = source.geometry();
     if (view && 'sourceLine' in view && geometry.clientHeight > 0) {
@@ -189,7 +204,7 @@ export class EditingRuntime {
       this.options.onEvent({ ...stamp, type: 'ready', outline: event.outline }); this.notify();
     } else if (event.type === 'failed') {
       this.previewFailure = event.error;
-      this.workspace.setPreviewStatus({ documentId: run.entry.id, pending: false, stale: true, message: errorMessage(event.error) });
+      this.workspace.setPreviewStatus({ documentId: run.entry.id, pending: false, stale: true, message: errorMessageRef(event.error) });
       this.previewDiagnostic(event.error, event, 'parse');
       this.options.onEvent({ ...stamp, type: 'failed', error: event.error, retainedBody: event.retainedBody }); this.notify();
     } else if (event.type === 'captured') this.options.onEvent({ ...stamp, type: 'captured', viewState: this.workspace.captureView(event.viewState) ?? event.viewState });
@@ -202,7 +217,7 @@ export class EditingRuntime {
   private previewDiagnostic(error: ReaderError, event: TextPreviewHostEvent, category: 'parse' | 'resource'): void {
     const run = this.active; if (!run || error.code === 'CANCELLED') return;
     this.diagnostics.add({ documentId: run.entry.id, category, bufferRevision: event.stamp.bufferRevision, generation: run.domainGeneration,
-      requestId: event.stamp.requestId, code: error.code, severity: 'error', message: errorMessage(error), operationId: error.operationId, detail: error.detail,
+      requestId: event.stamp.requestId, code: error.code, severity: 'error', message: '', messageKey: error.messageKey, operationId: error.operationId, detail: error.detail,
       ...(error.detail?.resourceLabel ? { location: { resourceLabel: error.detail.resourceLabel } } : {}) });
   }
   async save(documentId: string): Promise<SaveOutcome> {
@@ -221,25 +236,25 @@ export class EditingRuntime {
     const id = outcome.documentId;
     if (outcome.status === 'committed') {
       this.diagnostics.clear(id, 'save');
-      if (this.active?.entry.id === id) this.workspace.showFeedback(this.session.buffers.has(id) && this.session.buffers.get(id).dirty ? '已保存该版本，仍有新修改' : '已保存');
-      if (outcome.durabilityWarning) this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_DURABILITY', severity: 'warning', message: outcome.durabilityWarning });
+      if (this.active?.entry.id === id) this.workspace.showFeedback(this.session.buffers.has(id) && this.session.buffers.get(id).dirty ? messageRef('status.savedNewChanges') : messageRef('status.saved'));
+      if (outcome.durabilityWarning) this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_DURABILITY', severity: 'warning', message: outcome.durabilityWarning, messageKey: 'error.save_durability' });
     } else if (outcome.status === 'failed') this.diagnose(outcome.error, id, 'save');
     else if (['unknown', 'uncertain', 'pending'].includes(outcome.status)) this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_UNRESOLVED', severity: 'error',
-      message: '保存结果尚未确认，请先查询或取消事务。', actions: [
-        { label: '查询结果', run: () => this.session.reconcile(id) }, { label: '取消事务并确认', run: () => this.session.cancelSave(id) },
-        { label: '核对磁盘结果', run: async () => {
+      message: '', messageKey: 'error.save_unresolved', actions: [
+        { label: '', labelKey: 'save.query', run: () => this.session.reconcile(id) }, { label: '', labelKey: 'save.cancelTransaction', run: () => this.session.cancelSave(id) },
+        { label: '', labelKey: 'save.checkDisk', run: async () => {
           try {
             const confirmed = await this.session.confirmSaveByDisk(id);
             if (confirmed && ['unknown', 'uncertain', 'pending'].includes(confirmed.status)) this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_DISK_UNMATCHED', severity: 'error',
-              message: '磁盘字节与本次保存快照不一致，结果仍未确认；草稿与保存预约继续保留。' });
+              message: '', messageKey: 'error.save_disk_unmatched' });
           } catch (cause) { this.diagnose(normalizeError(cause, 'confirm-save-disk'), id, 'save'); }
         } },
       ] });
-    else if (outcome.status === 'conflict') this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_CONFLICT', severity: 'warning', message: '磁盘内容已更改，源文修改仍保留。' });
+    else if (outcome.status === 'conflict') this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_CONFLICT', severity: 'warning', message: '', messageKey: 'error.save_conflict' });
     this.options.onBuffersChanged?.();
   }
   diagnose(error: ReaderError, documentId: string | null = this.active?.entry.id ?? null, category: 'read' | 'resource' | 'parse' | 'save' | 'system' = 'system'): void {
-    if (error.code !== 'CANCELLED') this.diagnostics.add({ documentId, category, code: error.code, severity: 'error', message: errorMessage(error), operationId: error.operationId, detail: error.detail });
+    if (error.code !== 'CANCELLED') this.diagnostics.add({ documentId, category, code: error.code, severity: 'error', message: errorMessage(error), messageKey: error.messageKey, operationId: error.operationId, detail: error.detail });
   }
   async dispose(): Promise<void> {
     if (this.disposed) return;

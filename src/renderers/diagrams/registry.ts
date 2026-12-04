@@ -1,13 +1,14 @@
 import type { EngineId } from './contracts';
+import en from '../../i18n/messages/en.json';
 
 export const ENGINE_VERSIONS: Readonly<Record<EngineId, string>> = Object.freeze({
   mermaid: '12.4.0', dot: '3.31.0', flow: '1.18.0', sequence: '2.0.1',
 });
-export const DIAGRAM_CONFIG_VERSION = 'fast-file-fixed-default-simple-v1';
-export const SVG_POLICY_VERSION = 'fast-file-svg-v1';
+export const DIAGRAM_CONFIG_VERSION = 'quickfile-theme-defaults-v2';
+export const SVG_POLICY_VERSION = 'quickfile-svg-v1';
 export type DiagramRoute =
   | { engine: EngineId; language: string }
-  | { engine: null; language: string; reason: string };
+  | { engine: null; language: string; reason: string; reasonKey: string };
 
 /** Only an explicitly marked fence is a diagram. The original source is never rewritten. */
 export function resolveDiagram(language: string, source: string): DiagramRoute {
@@ -18,7 +19,7 @@ export function resolveDiagram(language: string, source: string): DiagramRoute {
   };
   if (Object.hasOwn(aliases, word)) return { engine: aliases[word], language: word };
   if (['plantuml', 'puml', 'd2', 'nomnoml'].includes(word)) {
-    return { engine: null, language: word, reason: '当前版本未内置此图表引擎；源码保留在本地。' };
+    return { engine: null, language: word, reason: en['diagram.engineUnavailable'], reasonKey: 'diagram.engineUnavailable' };
   }
   if (word === 'flowchart') {
     const first = firstStatement(source);
@@ -29,9 +30,9 @@ export function resolveDiagram(language: string, source: string): DiagramRoute {
     if (first !== null && /^\w+\s*=>\s*(?:start|end|operation|condition|inputoutput|subroutine)\s*:/i.test(first)) {
       return { engine: 'flow', language: word };
     }
-    return { engine: null, language: word, reason: '无法确定 flowchart 语法；请使用明确的 mermaid 或 flow 标识。' };
+    return { engine: null, language: word, reason: en['diagram.ambiguous'], reasonKey: 'diagram.ambiguous' };
   }
-  return { engine: null, language: word, reason: word ? '当前版本未支持此图表语言。' : '未标记的代码不自动识别为图表。' };
+  return { engine: null, language: word, reason: en[word ? 'error.diagram_unsupported' : 'diagram.unmarked'], reasonKey: word ? 'error.diagram_unsupported' : 'diagram.unmarked' };
 }
 
 /** Skip leading comment tokens, without searching strings or later statements for a match. */

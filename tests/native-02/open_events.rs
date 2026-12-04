@@ -63,7 +63,7 @@ fn early_cold_event_waits_for_native_setup_and_ack_releases_only_its_owner() {
         queue.mark_ready();
         waiter.join().unwrap().unwrap();
     });
-    let root = std::env::temp_dir().join(format!("fast-file-open02-{}", Uuid::new_v4()));
+    let root = std::env::temp_dir().join(format!("quickfile-open02-{}", Uuid::new_v4()));
     std::fs::create_dir(&root).unwrap();
     let path = root.join("file.md");
     std::fs::write(&path, b"test").unwrap();

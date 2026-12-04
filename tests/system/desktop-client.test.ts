@@ -54,11 +54,11 @@ describe('desktop IPC facade', () => {
     const client = createDesktopClient((async () => {}) as Invoke, subscribe);
     const wake = vi.fn(), state = vi.fn(), error = vi.fn();
     const offWake = await client.onOpenAvailable(wake, error), offState = await client.onFullscreen(state, error);
-    listeners.get('fast-file:open-events-available')!({ payload: null });
-    listeners.get('fast-file:open-events-available')!({ payload: undefined });
-    listeners.get('fast-file:open-events-available')!({ payload: { paths: [] } });
-    listeners.get('fast-file:reader-fullscreen-state')!({ payload: nativeState(false) });
-    listeners.get('fast-file:reader-fullscreen-state')!({ payload: { actual: true } });
+    listeners.get('quickfile:open-events-available')!({ payload: null });
+    listeners.get('quickfile:open-events-available')!({ payload: undefined });
+    listeners.get('quickfile:open-events-available')!({ payload: { paths: [] } });
+    listeners.get('quickfile:reader-fullscreen-state')!({ payload: nativeState(false) });
+    listeners.get('quickfile:reader-fullscreen-state')!({ payload: { actual: true } });
     expect(wake).toHaveBeenCalledTimes(2); expect(state).toHaveBeenCalledExactlyOnceWith(nativeState(false));
     expect(error).toHaveBeenCalledTimes(2);
     offWake(); offState(); expect(unlisten).toHaveBeenCalledTimes(2);

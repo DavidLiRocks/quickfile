@@ -2,10 +2,13 @@
 use crate::broker::{Broker, RegistrationBatch};
 use serde::Serialize;
 use std::{
-    collections::{HashSet, VecDeque},
+    collections::VecDeque,
     path::PathBuf,
     sync::Mutex,
 };
+#[cfg(test)]
+use std::collections::HashSet;
+#[cfg(test)]
 use uuid::Uuid;
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,9 +28,11 @@ struct Slot {
 pub struct OpenEventQueue {
     inner: Mutex<Queue>,
     ready: (Mutex<bool>, std::sync::Condvar),
+    pub bulk: crate::bulk_ingress::BulkIngress,
 }
 #[derive(Default)]
 struct Queue {
+    #[cfg(test)]
     sequence: u64,
     slots: VecDeque<Slot>,
     acked: VecDeque<String>,
@@ -38,6 +43,7 @@ struct Queue {
 pub struct PendingOpens {
     pub events: Vec<OpenEnvelope>,
     pub failures: Vec<String>,
+    pub bulk_batches: Vec<crate::contracts03::bulk::BulkProgress>,
 }
 impl OpenEventQueue {
     pub fn mark_ready(&self) {
@@ -46,6 +52,7 @@ impl OpenEventQueue {
             self.ready.1.notify_all();
         }
     }
+    #[cfg(test)]
     pub fn wait_ready(&self) -> Result<(), String> {
         let ready = self.ready.0.lock().map_err(|_| "INTERNAL")?;
         let (ready, _) = self
@@ -66,6 +73,7 @@ impl OpenEventQueue {
             }
         }
     }
+    #[cfg(test)]
     pub fn reserve(&self, origin: &str, count: usize) -> Result<String, String> {
         let mut q = self.inner.lock().map_err(|_| "INTERNAL")?;
         if !matches!(origin, "system" | "drop") {
@@ -88,6 +96,7 @@ impl OpenEventQueue {
         });
         Ok(id)
     }
+    #[cfg(test)]
     pub fn complete(&self, event_id: &str, batch: RegistrationBatch) -> Result<(), String> {
         let mut q = self.inner.lock().map_err(|_| "INTERNAL")?;
         let slot = q
@@ -102,6 +111,7 @@ impl OpenEventQueue {
         Ok(())
     }
     pub fn list(&self) -> Result<PendingOpens, String> {
+        let (bulk_batches, mut bulk_failures) = self.bulk.discover()?;
         let q = self.inner.lock().map_err(|_| "INTERNAL")?;
         Ok(PendingOpens {
             events: q
@@ -115,7 +125,11 @@ impl OpenEventQueue {
                     batch: s.batch.clone().unwrap(),
                 })
                 .collect(),
-            failures: q.failures.iter().cloned().collect(),
+            failures: {
+                bulk_failures.extend(q.failures.iter().cloned());
+                bulk_failures
+            },
+            bulk_batches,
         })
     }
     pub fn ack(&self, broker: &Broker, event_id: &str, accepted: bool) -> Result<(), String> {
@@ -147,6 +161,7 @@ impl OpenEventQueue {
         }
         Ok(())
     }
+    #[cfg(test)]
     pub fn register_paths(broker: &Broker, paths: &[PathBuf]) -> RegistrationBatch {
         // One canonical document per envelope; repeated OS delivery remains visible
         // as another event, so the consumer must deduplicate by document identity.

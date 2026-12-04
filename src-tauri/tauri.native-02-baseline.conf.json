@@ -1,6 +1,6 @@
 {
-  "productName": "Fast File Native 02 Baseline",
-  "identifier": "dev.fast-file.native02baseline",
+  "productName": "QuickFile Native 02 Baseline",
+  "identifier": "dev.quickfile.native02baseline",
   "build": {
     "beforeBuildCommand": "",
     "frontendDist": "../tests/native-02/web"
@@ -10,7 +10,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Fast File · Native 0.2 Preflight",
+        "title": "QuickFile · Native 0.2 Preflight",
         "url": "index.html",
         "width": 1000,
         "height": 700,

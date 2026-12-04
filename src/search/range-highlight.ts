@@ -18,7 +18,7 @@ export class RangeHighlight {
   show(range: Range): boolean {
     this.clear(); this.range = range;
     const doc = this.root.ownerDocument;
-    const layer = this.layer = doc.createElement('div'); layer.dataset.ffSearchOverlay = 'true'; layer.setAttribute('aria-hidden', 'true');
+    const layer = this.layer = doc.createElement('div'); layer.dataset.qfSearchOverlay = 'true'; layer.setAttribute('aria-hidden', 'true');
     layer.style.cssText = 'all:initial!important;position:fixed!important;inset:0!important;pointer-events:none!important;z-index:2147483000!important;overflow:hidden!important;transition:none!important';
     doc.body.append(layer); return this.draw();
   }

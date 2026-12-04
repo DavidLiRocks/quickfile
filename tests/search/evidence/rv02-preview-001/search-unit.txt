@@ -1,9 +1,0 @@
-
- RUN  v4.1.12 /Users/newmac/Documents/code/fast-file
-
-
- Test Files  3 passed (3)
-      Tests  17 passed (17)
-   Start at  13:10:31
-   Duration  314ms (transform 78ms, setup 0ms, import 113ms, tests 197ms, environment 0ms)
-

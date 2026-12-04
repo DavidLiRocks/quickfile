@@ -75,7 +75,7 @@ it('PDF cancellation stops the serial extraction pipeline before the next page',
   controller.abort(); await expect(task).rejects.toMatchObject({ name: 'AbortError' }); gate.resolve({ items: [{ str: 'one' }] }); await new Promise(r => setTimeout(r, 5)); expect(f.getPage).toHaveBeenCalledTimes(1);
 });
 it('HTML search validates finite schemas and keeps original channel isolation', () => {
-  const envelope = { channel: 'ff-preview-search', version: 1, sessionToken: 'secure-token-123456', generation: 4, stamp, requestId: 'search-1', type: 'SEARCH', payload: { text: 'literal', caseSensitive: true } };
+  const envelope = { channel: 'qf-preview-search', version: 1, sessionToken: 'secure-token-123456', generation: 4, stamp, requestId: 'search-1', type: 'SEARCH', payload: { text: 'literal', caseSensitive: true } };
   expect(validHtmlSearchEnvelope(envelope, 'parent')).toBe(true); expect(validHtmlEnvelope(envelope, 'parent')).toBe(false);
   for (const bad of [{ ...envelope, evil: true }, { ...envelope, generation: 5 }, { ...envelope, payload: { text: 'x'.repeat(1025), caseSensitive: false } }, { ...envelope, payload: { text: 'x', caseSensitive: false, eval: 'alert(1)' } }, { ...envelope, type: 'SEARCH_RESULT' }]) expect(validHtmlSearchEnvelope(bad, 'parent')).toBe(false);
   const response = { ...envelope, type: 'SEARCH_RESULT', payload: { operation: 'search', count: 1, status: 'ok', truncated: false, searchedUnits: 5, totalUnits: 5 } };
@@ -104,7 +104,7 @@ it('HTML parent rejects forged source/token/generation/revision/request IDs and 
 it('HTML geometry is finite, viewport-bound, limited and tied to a valid navigation envelope', () => {
   const stamp = { documentId: 'doc', rendererGeneration: 4, bufferRevision: 9, requestId: 'render-9' };
   const geometry = { mode: 'rects', sequence: 1, viewport: { width: 800, height: 600 }, rects: [{ x: 10, y: 20, width: 30, height: 18 }] };
-  const envelope = { channel: 'ff-preview-search', version: 1, sessionToken: 'secure-token-123456', generation: 4, stamp, requestId: 'html-nav-1', type: 'SEARCH_RESULT', payload: { operation: 'geometry', searchRequestId: 'search-1', index: 0, geometry } };
+  const envelope = { channel: 'qf-preview-search', version: 1, sessionToken: 'secure-token-123456', generation: 4, stamp, requestId: 'html-nav-1', type: 'SEARCH_RESULT', payload: { operation: 'geometry', searchRequestId: 'search-1', index: 0, geometry } };
   expect(validHtmlSearchEnvelope(envelope, 'frame')).toBe(true); expect(validHtmlEnvelope(envelope, 'frame')).toBe(false);
   for (const invalid of [{ ...geometry, rects: Array(201).fill(geometry.rects[0]) }, { ...geometry, rects: [{ x: -1, y: 0, width: 5, height: 5 }] }, { ...geometry, rects: [{ x: 799, y: 0, width: 5, height: 5 }] }, { ...geometry, rects: [{ x: 0, y: Infinity, width: 5, height: 5 }] }, { ...geometry, viewport: { width: 1e9, height: 600 } }, { ...geometry, sequence: 0 }, { ...geometry, html: '<script/>' }]) {
     expect(validHtmlSearchEnvelope({ ...envelope, payload: { ...envelope.payload, geometry: invalid } }, 'frame')).toBe(false);

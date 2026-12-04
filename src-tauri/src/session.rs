@@ -2,7 +2,7 @@ use crate::{broker::Broker, error::ReaderError};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs::{self, File, OpenOptions},
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -140,6 +140,8 @@ pub struct SessionDocument {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionSnapshot {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub preview_receipts: Vec<String>,
     schema_version: u32,
     pub revision: u64,
     #[serde(deserialize_with = "required_option")]
@@ -179,6 +181,8 @@ struct DiskDocument {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct DiskSnapshot {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    preview_receipts: Vec<String>,
     schema_version: u32,
     revision: u64,
     #[serde(deserialize_with = "required_option")]
@@ -218,6 +222,8 @@ pub struct RestoredReference {
     display_path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<ReaderError>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pending: bool,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -226,6 +232,14 @@ pub struct RestoreResult {
     references: Vec<RestoredReference>,
     #[serde(skip_serializing_if = "Option::is_none")]
     warning: Option<ReaderError>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bulk: Option<RestoreBulk>,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RestoreBulk {
+    progress: crate::contracts03::bulk::BulkProgress,
+    document_ids: Vec<String>,
 }
 
 struct Inner {
@@ -233,6 +247,7 @@ struct Inner {
     restored: bool,
     writable: bool,
     last_content: Option<Vec<u8>>,
+    committed_refs: Option<HashMap<String,String>>,
 }
 pub struct SessionStore {
     root: PathBuf,
@@ -242,6 +257,7 @@ pub struct SessionStore {
 impl SessionSnapshot {
     pub fn empty() -> Self {
         Self {
+            preview_receipts: Vec::new(),
             schema_version: 2,
             revision: 0,
             active_document_id: None,
@@ -265,6 +281,11 @@ impl SessionSnapshot {
             return Err("SESSION_VERSION".into());
         }
         if self.revision > MAX_SAFE {
+            return Err("SESSION_CORRUPT".into());
+        }
+        if self.preview_receipts.len() > 128
+            || self.preview_receipts.iter().collect::<HashSet<_>>().len() != self.preview_receipts.len()
+            || self.preview_receipts.iter().any(|id| !crate::preview_history::valid_id(id)) {
             return Err("SESSION_CORRUPT".into());
         }
         let mut ids = HashSet::new();
@@ -418,14 +439,16 @@ impl SessionSnapshot {
             .iter()
             .chain(&self.order.reading_ids)
             .collect();
+        let pinned_ids: HashSet<_> = self.order.pinned_ids.iter().collect();
+        let reading_ids: HashSet<_> = self.order.reading_ids.iter().collect();
         if ordered.len() != ids.len()
             || ordered.iter().copied().collect::<HashSet<_>>().len() != ids.len()
             || ordered.iter().any(|id| !ids.contains(*id))
             || self.documents.iter().any(|doc| {
                 !(if doc.group == "pinned" {
-                    &self.order.pinned_ids
+                    &pinned_ids
                 } else {
-                    &self.order.reading_ids
+                    &reading_ids
                 })
                 .contains(&doc.id)
             })
@@ -457,6 +480,7 @@ fn validate_anchor(anchor: &mut Anchor) -> Result<(), String> {
     ratio(&mut anchor.fallback_ratio)
 }
 
+#[cfg(test)]
 pub fn identity_salt(root: &Path) -> Result<Vec<u8>, String> {
     fs::create_dir_all(root).map_err(|_| "SESSION_WRITE_FAILED")?;
     let path = root.join("identity-salt-v1");
@@ -496,6 +520,7 @@ impl SessionStore {
                 restored: false,
                 writable: true,
                 last_content: None,
+                committed_refs: None,
             }),
         }
     }
@@ -503,7 +528,26 @@ impl SessionStore {
         self.root.join("session-v2.json")
     }
 
+    #[cfg(test)]
     pub fn restore(&self, broker: &Broker) -> Result<RestoreResult, String> {
+        self.restore_inner(broker, None)
+    }
+    pub fn restore_bulk(
+        &self,
+        broker: &Broker,
+        service: &crate::broker::bulk_open::BulkOpenService,
+        stamp: crate::broker::bulk_open::IntentStamp,
+    ) -> Result<RestoreResult, String> {
+        self.restore_inner(broker, Some((service, stamp)))
+    }
+    fn restore_inner(
+        &self,
+        broker: &Broker,
+        bulk: Option<(
+            &crate::broker::bulk_open::BulkOpenService,
+            crate::broker::bulk_open::IntentStamp,
+        )>,
+    ) -> Result<RestoreResult, String> {
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
         if inner.restored {
             return Err("SESSION_ALREADY_RESTORED".into());
@@ -528,6 +572,7 @@ impl SessionStore {
                     snapshot: SessionSnapshot::empty(),
                     references: Vec::new(),
                     warning: Some(ReaderError::new(&code, "session", "session-restore")),
+                    bulk: None,
                 });
             }
         };
@@ -537,6 +582,7 @@ impl SessionStore {
                 snapshot: SessionSnapshot::empty(),
                 references: Vec::new(),
                 warning: None,
+                bulk: None,
             });
         };
         let paths: Vec<_> = disk
@@ -565,6 +611,7 @@ impl SessionStore {
             })
             .collect();
         let mut snapshot = SessionSnapshot {
+            preview_receipts: disk.preview_receipts.clone(),
             schema_version: disk.schema_version,
             revision: disk.revision,
             active_document_id: disk.active_document_id,
@@ -578,6 +625,73 @@ impl SessionStore {
             if broker.identity(path) != *id {
                 return Err("SESSION_CORRUPT".into());
             }
+        }
+        if let Some((service, stamp)) = bulk {
+            let mut ordered = paths;
+            if let Some(active) = &snapshot.active_document_id {
+                if let Some(index) = ordered.iter().position(|(id, _, _)| id == active) {
+                    let item = ordered.remove(index);
+                    ordered.insert(0, item);
+                }
+            }
+            let mut inputs = Vec::new();
+            let mut document_ids = Vec::new();
+            let languages: HashMap<_, _> = snapshot
+                .documents
+                .iter()
+                .map(|doc| (doc.id.as_str(), doc.language.as_deref()))
+                .collect();
+            for (id, path, kind) in &ordered {
+                let language = languages.get(id.as_str()).ok_or("SESSION_CORRUPT")?;
+                if !Broker::path_matches_type(path, kind, *language) {
+                    return Err("SESSION_CORRUPT".into());
+                }
+                inputs.push(path.clone());
+                document_ids.push(id.clone());
+            }
+            let progress = if inputs.is_empty() {
+                None
+            } else {
+                Some(service.begin(stamp, inputs)?)
+            };
+            let mut references = Vec::new();
+            let paths_by_id: HashMap<_, _> = ordered
+                .iter()
+                .map(|(id, path, kind)| (id.as_str(), (path, kind)))
+                .collect();
+            for doc in &mut snapshot.documents {
+                let (path, kind) = paths_by_id.get(doc.id.as_str()).ok_or("SESSION_CORRUPT")?;
+                let existing = broker.reserve_session_metadata(&doc.id, path, kind)?;
+                let (file_ref, registration_id) = match existing {
+                    Some((file_ref, owner)) => (Some(file_ref), Some(owner)),
+                    None => (None, None),
+                };
+                doc.file_ref.clone_from(&file_ref);
+                references.push(RestoredReference {
+                    id: doc.id.clone(),
+                    file_ref,
+                    registration_id,
+                    display_name: path
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned(),
+                    display_path: path.to_string_lossy().into_owned(),
+                    error: None,
+                    pending: true,
+                });
+            }
+            inner.revision = snapshot.revision;
+            inner.restored = true;
+            return Ok(RestoreResult {
+                snapshot,
+                references,
+                warning: None,
+                bulk: progress.map(|progress| RestoreBulk {
+                    progress,
+                    document_ids,
+                }),
+            });
         }
         let mut references = Vec::new();
         for (doc, (_, path, kind)) in snapshot.documents.iter_mut().zip(paths) {
@@ -605,6 +719,7 @@ impl SessionStore {
                     .into_owned(),
                 display_path: path.to_string_lossy().into_owned(),
                 error,
+                pending: false,
             });
         }
         inner.revision = snapshot.revision;
@@ -613,6 +728,7 @@ impl SessionStore {
             snapshot,
             references,
             warning: None,
+            bulk: None,
         })
     }
 
@@ -640,64 +756,7 @@ impl SessionStore {
         if bytes.len() as u64 > MAX_SESSION_BYTES {
             return Err("SESSION_CORRUPT".into());
         }
-        let value: serde_json::Value =
-            serde_json::from_slice(&bytes).map_err(|_| "SESSION_CORRUPT")?;
-        let migrating = match value
-            .get("schemaVersion")
-            .and_then(serde_json::Value::as_u64)
-        {
-            Some(1) => true,
-            Some(2) => false,
-            _ => return Err("SESSION_VERSION".into()),
-        };
-        let value = if migrating {
-            migrate_v1(value, migration_time())?
-        } else {
-            value
-        };
-        let mut disk: DiskSnapshot =
-            serde_json::from_value(value).map_err(|_| "SESSION_CORRUPT")?;
-        for doc in &disk.documents {
-            if !doc.path.is_absolute()
-                || broker.identity(&doc.path) != doc.id
-                || !Broker::path_matches_type(&doc.path, &doc.kind, doc.language.as_deref())
-            {
-                return Err("SESSION_CORRUPT".into());
-            }
-        }
-        // Validate runtime fields here so every malformed file takes the backup path.
-        let mut probe = SessionSnapshot {
-            schema_version: disk.schema_version,
-            revision: disk.revision,
-            active_document_id: disk.active_document_id.clone(),
-            layout: disk.layout.clone(),
-            order: disk.order.clone(),
-            documents: disk
-                .documents
-                .iter()
-                .map(|doc| SessionDocument {
-                    id: doc.id.clone(),
-                    file_ref: None,
-                    kind: doc.kind.clone(),
-                    language: doc.language.clone(),
-                    group: doc.group.clone(),
-                    added_at: doc.added_at,
-                    added_sequence: doc.added_sequence,
-                    group_joined_at: doc.group_joined_at,
-                    pinned_at: doc.pinned_at,
-                    pin_order: doc.pin_order,
-                    last_activated_at: doc.last_activated_at,
-                    last_activated_order: doc.last_activated_order,
-                    fingerprint: doc.fingerprint.clone(),
-                    view_state: doc.view_state.clone(),
-                })
-                .collect(),
-        };
-        probe.validate()?;
-        disk.layout = probe.layout;
-        for (doc, normalized) in disk.documents.iter_mut().zip(probe.documents) {
-            doc.view_state = normalized.view_state;
-        }
+        let (disk, migrating) = decode_disk(&bytes, broker, migration_time())?;
         if migrating {
             let content = serde_json::to_vec(&disk).map_err(|_| "SESSION_WRITE_FAILED")?;
             // A unique create_new backup preserves exact original bytes without overwriting any earlier copy.
@@ -714,7 +773,13 @@ impl SessionStore {
         Ok(Some(disk))
     }
 
-    pub fn save(&self, broker: &Broker, mut snapshot: SessionSnapshot) -> Result<u64, String> {
+    pub fn save(&self, broker:&Broker,snapshot:SessionSnapshot)->Result<u64,String>{self.save_with_publication(broker,snapshot).map(|(revision,_)|revision)}
+    pub fn has_preview_receipt(&self, id: &str) -> bool {
+        self.inner.lock().ok().and_then(|inner| {
+            inner.last_content.as_ref().and_then(|bytes| serde_json::from_slice::<serde_json::Value>(bytes).ok())
+        }).and_then(|value| value.get("previewReceipts").and_then(|v| v.as_array()).map(|ids| ids.iter().any(|v| v.as_str() == Some(id)))).unwrap_or(false)
+    }
+    pub fn save_with_publication(&self, broker: &Broker, mut snapshot: SessionSnapshot) -> Result<(u64,HashMap<String,String>), String> {
         snapshot.validate()?;
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
         if !inner.restored || !inner.writable {
@@ -723,6 +788,7 @@ impl SessionStore {
         if snapshot.revision < inner.revision || snapshot.revision == 0 {
             return Err("SESSION_REVISION".into());
         }
+        let committed_refs:HashMap<String,String> = snapshot.documents.iter().filter_map(|doc|doc.file_ref.clone().map(|reference|(doc.id.clone(),reference))).collect();
         let documents = snapshot
             .documents
             .into_iter()
@@ -750,6 +816,7 @@ impl SessionStore {
             })
             .collect::<Result<Vec<_>, String>>()?;
         let disk = DiskSnapshot {
+            preview_receipts: snapshot.preview_receipts,
             schema_version: 2,
             revision: snapshot.revision,
             active_document_id: snapshot.active_document_id,
@@ -763,7 +830,8 @@ impl SessionStore {
         }
         if disk.revision == inner.revision {
             return if inner.last_content.as_ref() == Some(&content) {
-                Ok(inner.revision)
+                inner.committed_refs = Some(committed_refs.clone());
+                Ok((inner.revision,committed_refs))
             } else {
                 Err("SESSION_REVISION".into())
             };
@@ -771,8 +839,92 @@ impl SessionStore {
         atomic_write(&self.target(), &content)?;
         inner.revision = disk.revision;
         inner.last_content = Some(content);
-        Ok(inner.revision)
+        inner.committed_refs = Some(committed_refs.clone());
+        Ok((inner.revision,committed_refs))
     }
+    /// Only an acknowledged atomic save creates this proof. Restore metadata
+    /// alone is not proof that newly ACKed owners were published and saved.
+    pub fn committed_bulk_publication(&self, required:u64)->Result<(u64,HashMap<String,String>),String>{
+        let inner=self.inner.lock().map_err(|_|"INTERNAL")?;
+        if required==0||!inner.restored||!inner.writable||inner.revision<required{return Err("BULK_SESSION_UNCOMMITTED".into());}
+        Ok((inner.revision,inner.committed_refs.clone().ok_or("BULK_SESSION_UNCOMMITTED")?))
+    }
+}
+
+// Pure validation: migration must never call restore/read_disk on the legacy root,
+// because v1 restore publishes backups and v2 files there.
+#[allow(dead_code)]
+pub(crate) fn validate_migration_session(
+    bytes: &[u8],
+    salt: &[u8],
+    at: f64,
+) -> Result<Vec<u8>, String> {
+    if salt.len() != 32 || bytes.len() as u64 > MAX_SESSION_BYTES || !finite_nonnegative(at) {
+        return Err("SESSION_CORRUPT".into());
+    }
+    let (disk, _) = decode_disk(bytes, &Broker::with_salt(salt.to_vec()), at)?;
+    serde_json::to_vec(&disk).map_err(|_| "SESSION_CORRUPT".into())
+}
+
+fn decode_disk(bytes: &[u8], broker: &Broker, at: f64) -> Result<(DiskSnapshot, bool), String> {
+    let value: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| "SESSION_CORRUPT")?;
+    let migrating = match value
+        .get("schemaVersion")
+        .and_then(serde_json::Value::as_u64)
+    {
+        Some(1) => true,
+        Some(2) => false,
+        _ => return Err("SESSION_VERSION".into()),
+    };
+    let value = if migrating {
+        migrate_v1(value, at)?
+    } else {
+        value
+    };
+    let mut disk: DiskSnapshot = serde_json::from_value(value).map_err(|_| "SESSION_CORRUPT")?;
+    for doc in &disk.documents {
+        if !doc.path.is_absolute()
+            || broker.identity(&doc.path) != doc.id
+            || !Broker::path_matches_type(&doc.path, &doc.kind, doc.language.as_deref())
+        {
+            return Err("SESSION_CORRUPT".into());
+        }
+    }
+    // Validate runtime fields here so every malformed file takes the backup path.
+    let mut probe = SessionSnapshot {
+        preview_receipts: disk.preview_receipts.clone(),
+        schema_version: disk.schema_version,
+        revision: disk.revision,
+        active_document_id: disk.active_document_id.clone(),
+        layout: disk.layout.clone(),
+        order: disk.order.clone(),
+        documents: disk
+            .documents
+            .iter()
+            .map(|doc| SessionDocument {
+                id: doc.id.clone(),
+                file_ref: None,
+                kind: doc.kind.clone(),
+                language: doc.language.clone(),
+                group: doc.group.clone(),
+                added_at: doc.added_at,
+                added_sequence: doc.added_sequence,
+                group_joined_at: doc.group_joined_at,
+                pinned_at: doc.pinned_at,
+                pin_order: doc.pin_order,
+                last_activated_at: doc.last_activated_at,
+                last_activated_order: doc.last_activated_order,
+                fingerprint: doc.fingerprint.clone(),
+                view_state: doc.view_state.clone(),
+            })
+            .collect(),
+    };
+    probe.validate()?;
+    disk.layout = probe.layout;
+    for (doc, normalized) in disk.documents.iter_mut().zip(probe.documents) {
+        doc.view_state = normalized.view_state;
+    }
+    Ok((disk, migrating))
 }
 
 fn migration_time() -> f64 {
@@ -1029,7 +1181,7 @@ mod tests {
     use std::sync::Arc;
 
     fn root() -> PathBuf {
-        let root = std::env::temp_dir().join(format!("fast-file-session-{}", Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("quickfile-session-{}", Uuid::new_v4()));
         fs::create_dir(&root).unwrap();
         root
     }
@@ -1457,6 +1609,45 @@ mod tests {
             .any(|entry| entry.file_name().to_string_lossy().ends_with(".tmp")));
         fs::remove_dir(store.target()).unwrap();
         assert_eq!(store.save(&broker, snapshot).unwrap(), 1);
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn m03_1_ten_thousand_metadata_memberships_are_validated_without_disk_reads() {
+        let root = root();
+        let broker = Broker::with_salt(vec![19; 32]);
+        let mut snapshot = document(&root, &broker);
+        let template = snapshot.documents[0].clone();
+        snapshot.documents.clear();
+        snapshot.order.pinned_ids.clear();
+        snapshot.order.reading_ids.clear();
+        for index in 0..10_000 {
+            let mut entry = template.clone();
+            entry.id = format!("{index:064x}");
+            entry.added_sequence = index + 1;
+            let pinned = index < 1_000;
+            entry.group = if pinned { "pinned" } else { "reading" }.into();
+            entry.pinned_at = pinned.then_some(1.0);
+            entry.pin_order = pinned.then_some(index + 1);
+            if pinned {
+                snapshot.order.pinned_ids.push(entry.id.clone());
+            } else {
+                snapshot.order.reading_ids.push(entry.id.clone());
+            }
+            snapshot.documents.push(entry);
+        }
+        snapshot.active_document_id = Some(snapshot.documents[0].id.clone());
+        let start = std::time::Instant::now();
+        snapshot.validate().unwrap();
+        println!(
+            "M03-1 synthetic Rust 10000 metadata validate: {:?}",
+            start.elapsed()
+        );
+        let mut invalid = snapshot.clone();
+        invalid.order.reading_ids[0] = invalid.order.pinned_ids[0].clone();
+        assert_eq!(invalid.validate().unwrap_err(), "SESSION_CORRUPT");
+        let mut invalid = snapshot.clone();
+        invalid.documents[9_999].id = invalid.documents[9_998].id.clone();
+        assert_eq!(invalid.validate().unwrap_err(), "SESSION_CORRUPT");
         fs::remove_dir_all(root).unwrap();
     }
 }

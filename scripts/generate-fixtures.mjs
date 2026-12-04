@@ -6,7 +6,7 @@ const streams = [];
 for (let page = 1; page <= 200; page++) {
   const id = objects.length; pages.push(`${id} 0 R`);
   objects.push('');
-  const stream = `BT /F1 24 Tf 50 720 Td (Fast File range sample - page ${page}) Tj ET\n%${'p'.repeat(52000)}\n`;
+  const stream = `BT /F1 24 Tf 50 720 Td (QuickFile range sample - page ${page}) Tj ET\n%${'p'.repeat(52000)}\n`;
   streams.push({id, stream});
 }
 // Keep the flat page dictionaries together. Interleaving a large stream after each

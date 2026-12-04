@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { I18nService } from '../../src/i18n/service';
 import { TextPreviewHost } from '../../src/app/text-preview-host';
 import { createTextProductRendererFactory } from '../../src/app/text-product-renderers';
 import { createTextLinePreview } from '../../src/renderers/text-preview';
@@ -34,7 +35,9 @@ it('host preserves factory services through clear and invokes the final disposer
 });
 it('a revision adapter aborts its own task and never disposes a borrowed completed formatter', async () => {
   const dispose = vi.fn(), format = vi.fn(async (request: FormatRequest, _signal?: AbortSignal) => ({ stamp: request.stamp, ok: true as const, text: request.text, durationMs: 0 }));
-  const adapter = createTextLinePreview({ formatter: { format, dispose } as Pick<FormatterClient, 'format'> });
+  const adapter = createTextLinePreview({ formatter: { format, dispose } as Pick<FormatterClient, 'format'>,
+    themeProvider: { snapshot: () => ({ effective: 'light', epoch: 0 }), subscribe: () => () => {} },
+    i18n: new I18nService({ languages: ['en'] }) });
   const run = context(); await adapter.prepareText({ stamp, resourceScopeToken: 'resource', snapshot: { documentId: 'doc', kind: 'code', language: 'json', text: '{"x":1}', bufferRevision: 0 } }, run);
   const taskSignal = format.mock.calls[0][1]!; await adapter.dispose(); expect(taskSignal.aborted).toBe(true); expect(dispose).not.toHaveBeenCalled();
 });

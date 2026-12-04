@@ -4,6 +4,7 @@ import type { DocumentKind, RegisteredDocument, RegistrationBatch } from '../dom
 import { validLanguage } from '../domain/file-types';
 import type { ReaderError, ReaderFailure } from '../domain/errors';
 import { nativeFailure, type Invoke } from './client';
+import { validateBulk, type BulkProgress } from '../contracts/v03-bulk';
 
 export type DesktopListen = (event: string, handler: (event: { payload: unknown }) => void) => Promise<() => void>;
 export interface FullscreenState {
@@ -12,7 +13,7 @@ export interface FullscreenState {
 export interface OpenEventEnvelope {
   readonly eventId: string; readonly sequence: number; readonly origin: 'system' | 'drop'; readonly batch: RegistrationBatch;
 }
-export interface PendingOpenEvents { readonly events: readonly OpenEventEnvelope[]; readonly failures: readonly string[] }
+export interface PendingOpenEvents { readonly events: readonly OpenEventEnvelope[]; readonly failures: readonly string[]; readonly bulkBatches?: readonly BulkProgress[] }
 
 function invalid(): never { throw 'IPC_PAYLOAD_INVALID'; }
 function object(value: unknown): Record<string, unknown> {
@@ -56,6 +57,7 @@ function document(value: unknown): RegisteredDocument {
       fingerprint: Object.freeze({ size: integer(fingerprint.size), modifiedMs: fingerprint.modifiedMs as number }),
     } : {}) });
 }
+export { document as decodeRegisteredDocument };
 function batch(value: unknown): RegistrationBatch {
   const b = object(value), indices = new Set<number>(), ids = new Set<string>();
   const index = (v: unknown) => {
@@ -89,12 +91,16 @@ function pending(value: unknown): PendingOpenEvents {
     ids.add(eventId); sequence = next;
     return Object.freeze({ eventId, sequence: next, origin: e.origin, batch: batch(e.batch) });
   });
-  const failures = array(p.failures, 128).map(value => {
+  const failures = array(p.failures, 256).map(value => {
     const code = string(value);
     if (!/^[A-Z][A-Z_]+$/.test(code)) invalid();
     return code;
   });
-  return Object.freeze({ events: Object.freeze(events), failures: Object.freeze(failures) });
+  const bulkBatches = p.bulkBatches === undefined ? undefined : array(p.bulkBatches,64).map(value => {
+    if (!validateBulk('bulkProgress',value)) invalid(); return structuredClone(value) as BulkProgress;
+  });
+  return Object.freeze({ events: Object.freeze(events), failures: Object.freeze(failures),
+    ...(bulkBatches ? {bulkBatches:Object.freeze(bulkBatches)} : {}) });
 }
 function fullscreen(value: unknown): FullscreenState {
   const f = object(value);
@@ -131,9 +137,9 @@ export function createDesktopClient(call: Invoke = invoke, subscribe: DesktopLis
       return state;
     }),
     onOpenAvailable: (handler: () => void, onError?: (failure: ReaderFailure) => void) =>
-      on('fast-file:open-events-available', value => { if (value != null) invalid(); }, handler, onError),
+      on('quickfile:open-events-available', value => { if (value != null) invalid(); }, handler, onError),
     onFullscreen: (handler: (state: FullscreenState) => void, onError?: (failure: ReaderFailure) => void) =>
-      on('fast-file:reader-fullscreen-state', fullscreen, handler, onError),
+      on('quickfile:reader-fullscreen-state', fullscreen, handler, onError),
   };
 }
 export type DesktopClient = ReturnType<typeof createDesktopClient>;

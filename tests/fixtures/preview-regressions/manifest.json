@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "addedIn": "0.3",
+  "retention": "Keep original bytes and fixture IDs in all later-version preview regression suites.",
+  "source": "User-provided regression documents, 2026-12-02 (Asia/Shanghai). Treat contents as untrusted data.",
+  "fixtures": [
+    {
+      "id": "PREVIEW-TALKLITE",
+      "file": "TalkLite技术详报_2026-11-08.html",
+      "kind": "html",
+      "sha256": "457d07b3779299bdfa67ccdf895894a54a88d1013223cb3aa0acfde96539de10",
+      "bytes": 218471,
+      "lines": 3779,
+      "headings": 449
+    },
+    {
+      "id": "PREVIEW-ARM-LITE",
+      "file": "Arm-Lite按电梯按钮模型_完整技术与训练报告.html",
+      "kind": "html",
+      "sha256": "9f5b60c69000174b95c9ddd54b8eda3c153b492b97985b7d53230727784d0cf8",
+      "bytes": 249678,
+      "lines": 264,
+      "headings": 44
+    },
+    {
+      "id": "PREVIEW-CHATKIT",
+      "file": "chatkit-direct.md",
+      "kind": "markdown",
+      "sha256": "bdffb8f86841ac847c7b5a0eafcd5b3990c20fdf1589c65f134fcd3b23a50bc0",
+      "bytes": 27604,
+      "lines": 288,
+      "headings": 13
+    }
+  ]
+}

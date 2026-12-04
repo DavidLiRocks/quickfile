@@ -4,9 +4,14 @@ import { normalizeError, readerError } from '../domain/errors';
 import type { RegisteredDocument } from '../domain/document';
 import { resourceAuthorityToken, type RenderContext, type TextPreviewFactory } from '../renderers/contracts';
 import type { HtmlWebPageService } from '../renderers/html/services';
+import { appTheme } from '../settings/environment';
+import { appI18n } from '../i18n/app';
+import type {ProductRendererObserver} from './product-renderers';
+import type { MarkdownParseResultCache } from '../renderers/markdown/parse-result-cache';
 
 type LinkClient = Pick<NativeClient, 'registerLink' | 'issueLinkGesture' | 'resolveDocumentLink' | 'openExternalLink'>;
 export interface TextProductRendererOptions {
+  observer?:ProductRendererObserver;
   webPages?: HtmlWebPageService;
   client: Pick<NativeClient, 'resolveResource' | 'readResource'> & LinkClient & Partial<Pick<NativeClient, 'createHtmlPreview' | 'closeHtmlPreview'>>;
   links?: LinkClient | ((context: RenderContext) => LinkClient);
@@ -17,6 +22,7 @@ export interface TextProductRendererOptions {
 /** Lazy product factories; text revisions never access the native document content reader. */
 export function createTextProductRendererFactory(options: TextProductRendererOptions): TextPreviewFactory {
   const formatter = new FormatterClient();
+  let parseResultCache: MarkdownParseResultCache | undefined;
   let claimed = false, disposed = false;
   const check = (context: RenderContext) => { context.signal.throwIfAborted(); if (disposed) throw new DOMException('Text preview factory disposed', 'AbortError'); };
   const factory: TextPreviewFactory = async (kind, context) => {
@@ -29,7 +35,7 @@ export function createTextProductRendererFactory(options: TextProductRendererOpt
     };
     if (kind === 'text' || kind === 'code') {
       const { createTextLinePreview } = await import('../renderers/text-preview'); check(context);
-      return createTextLinePreview({ formatter });
+      return createTextLinePreview({ formatter, themeProvider: appTheme, i18n: appI18n });
     }
     const { createNativeHtmlLinkIntentService } = await import('../renderers/html/services'); check(context);
     const links = createNativeHtmlLinkIntentService(linkClient, options.openDocument ?? (() => {}));
@@ -39,10 +45,12 @@ export function createTextProductRendererFactory(options: TextProductRendererOpt
       options.onLinkIntent?.(); await links.activate(command, signal);
     };
     if (kind === 'markdown') {
-      const [{ createMarkdownAdapter }, { createMarkdownDiagramService }] = await Promise.all([import('../renderers/markdown/adapter'), import('../renderers/diagrams/service')]);
+      const [{ createMarkdownAdapter, MarkdownParseResultCache }, { createMarkdownDiagramService }] = await Promise.all([import('../renderers/markdown/adapter'), import('../renderers/diagrams/service')]);
       check(context);
-      const diagrams = createMarkdownDiagramService({ theme: 'system', onDiagnostic: error => context.publish({ type: 'diagnostic', error }) }); context.resources.own(() => diagrams.dispose());
-      return createMarkdownAdapter({ diagrams, onCurrentHeading: id => context.publish({ type: 'current-heading', id }), resources: {
+      parseResultCache ??= new MarkdownParseResultCache();
+      const diagrams = createMarkdownDiagramService({ theme: 'system', themeProvider: appTheme, i18n: appI18n, onDiagnostic: error => context.publish({ type: 'diagnostic', error }),...options.observer?.diagramOptions }); context.resources.own(() => diagrams.dispose());
+      const releaseObserver=options.observer?.diagramRun?.(diagrams,context);if(releaseObserver)context.resources.own(releaseObserver);
+      return createMarkdownAdapter({ parseResultCache, diagrams, i18n: appI18n, onCurrentHeading: id => context.publish({ type: 'current-heading', id }), resources: {
         async image(_authority, reference, signal) {
           try {
             const resolved = await context.resources.resolve?.(reference, null, signal); signal.throwIfAborted();
@@ -64,6 +72,7 @@ export function createTextProductRendererFactory(options: TextProductRendererOpt
     } }, links: { register: links.register, activate }, onCurrentHeading: id => context.publish({ type: 'current-heading', id }) });
   };
   factory.claimHost = () => { if (claimed || disposed) throw new Error('TEXT_PREVIEW_FACTORY_ALREADY_OWNED'); claimed = true; };
-  factory.dispose = () => { if (disposed) return; disposed = true; formatter.dispose(); };
+  factory.scheduleIdleTrim = (...args) => disposed ? undefined : parseResultCache?.scheduleIdleTrim(...args);
+  factory.dispose = () => { if (disposed) return; disposed = true; formatter.dispose(); parseResultCache?.dispose(); };
   return factory;
 }

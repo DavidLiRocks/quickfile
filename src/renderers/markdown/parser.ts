@@ -66,7 +66,7 @@ export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
   const result: ParsedMarkdown = { ...decoded, chunks: [], blocks: [], headings: [], outline: [], resources: [], diagrams: [] };
   const seen = new Map<string, number>(); const slugs = new Set<string>(); const nextSlug = new Map<string, number>();
   const id = (type: string, content: string): string => {
-    const base = `ff-md-${type}-${fingerprint(content.trim().replace(/\s+/g, ' '))}`;
+    const base = `qf-md-${type}-${fingerprint(content.trim().replace(/\s+/g, ' '))}`;
     const n = seen.get(base) ?? 0; seen.set(base, n + 1); return `${base}-${n}`;
   };
   const reference = (kind: 'image' | 'link', destination: string, label: string): string => {
@@ -104,7 +104,7 @@ export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
         const key = t.type === 'image' ? 'src' : 'href';
         const destination = t.attrGet(key);
         t.attrs = (t.attrs ?? []).filter(([name]) => name !== key);
-        if (destination !== null) t.attrSet('data-ff-resource', reference(t.type === 'image' ? 'image' : 'link', String(destination), t.content));
+        if (destination !== null) t.attrSet('data-qf-resource', reference(t.type === 'image' ? 'image' : 'link', String(destination), t.content));
       }
       if (t.type === 'html_block' || t.type === 'html_inline') {
         // Task plugin produces this exact passive disabled control, never user attrs.
@@ -127,14 +127,13 @@ export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
   md.renderer.rules.fence = (ts, index, options, env, renderer) => {
     const t = ts[index]!; const nodeId = nodeIds.get(t);
     if (diagramTokens.has(t)) {
-      const language = diagramLanguagesById.get(nodeId!)!;
-      return `<div data-ff-node="${nodeId}" data-ff-diagram="${nodeId}" class="ff-md-diagram"><p>${escapeHTML(language)} · 图表待加载</p><pre><code>${escapeHTML(t.content)}</code></pre></div>\n`;
+      return `<div data-qf-node="${nodeId}" data-qf-diagram="${nodeId}" class="qf-md-diagram"><p></p><pre><code>${escapeHTML(t.content)}</code></pre></div>\n`;
     }
     const html = fence(ts, index, options, env, renderer);
-    return nodeId ? html.replace('<pre', `<pre data-ff-node="${nodeId}"`) : html;
+    return nodeId ? html.replace('<pre', `<pre data-qf-node="${nodeId}"`) : html;
   };
   const code = md.renderer.rules.code_block!;
-  md.renderer.rules.code_block = (ts, index, options, env, renderer) => code(ts, index, options, env, renderer).replace('<pre', `<pre data-ff-node="${nodeIds.get(ts[index]!)}"`);
+  md.renderer.rules.code_block = (ts, index, options, env, renderer) => code(ts, index, options, env, renderer).replace('<pre', `<pre data-qf-node="${nodeIds.get(ts[index]!)}"`);
   const makeBlock = (blockId: string, type: BlockKind, start: number, end: number, startNode: string, endNode: string, startEdge: 'top' | 'bottom' = 'top', endEdge: 'top' | 'bottom' = 'bottom'): MarkdownBlock =>
     ({ id: blockId, kind: type, source: { startLine: start, endLineExclusive: end }, start: { nodeId: startNode, edge: startEdge }, end: { nodeId: endNode, edge: endEdge } });
   let nodeEstimate = 0;
@@ -145,7 +144,7 @@ export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
     const group = tokens.slice(i, end);
     if (t.map && !t.hidden) {
       const nodeId = nodeIds.get(t) ?? id(kind(t), sourceContent(t)); nodeIds.set(t, nodeId);
-      if (t.nesting === 1) t.attrSet('data-ff-node', nodeId);
+      if (t.nesting === 1) t.attrSet('data-qf-node', nodeId);
       const nested = group.filter(g => g !== t && diagramTokens.has(g));
       let startLine = t.map[0]; let startNode = nodeId; let startEdge: 'top' | 'bottom' = 'top';
       for (const d of nested) {
@@ -156,10 +155,10 @@ export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
       }
       if (startLine < t.map[1]) result.blocks.push(makeBlock(nested.length ? `${nodeId}-part-${startLine - t.map[0]}` : nodeId,
         diagramTokens.has(t) ? 'diagram' : kind(t), startLine, t.map[1], startNode, nodeId, startEdge));
-      for (const child of group) if (child.type === 'heading_open' && nodeIds.has(child)) child.attrSet('data-ff-node', nodeIds.get(child)!);
+      for (const child of group) if (child.type === 'heading_open' && nodeIds.has(child)) child.attrSet('data-qf-node', nodeIds.get(child)!);
       let html = md.renderer.render(group, md.options, {});
-      if (t.type === 'html_block') html = `<div data-ff-node="${nodeId}">${html}</div>`;
-      if (t.type === 'hr') html = html.replace('<hr', `<hr data-ff-node="${nodeId}"`);
+      if (t.type === 'html_block') html = `<div data-qf-node="${nodeId}">${html}</div>`;
+      if (t.type === 'hr') html = html.replace('<hr', `<hr data-qf-node="${nodeId}"`);
       nodeEstimate += (html.match(/<[^>]*>|[^<]+/g) ?? []).filter(part => !part.startsWith('</')).length;
       if (nodeEstimate > LIMITS.renderedNodes) throw new Error('TOO_MANY_NODES');
       result.chunks.push(html);

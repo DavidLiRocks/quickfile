@@ -1,4 +1,4 @@
-# Fast File 0.1 独立验收入口
+# QuickFile 0.1 独立验收入口
 
 本目录维护验收输入、测试配置与证据工具。产品入口是 `index.html`；原生用例不导入 Store/Controller/Adapter，不替换 IPC、不挂假阅读器、不开放生产权限。当前整条AC复核为 **46passed / 0pending / 3failed**，见 `evidence/ac-review.json` 与 [validation草稿](./validation-draft.md)；AC35/36/49因69009必要RSS预算/无增长条件实测失败明确failed，其他未测子项独立保留；不得计入pending或宣称发布完成。AC34已由成功N30 v5 native-test原色 +69009实际窄窗/长名证据组合关闭，前两observer失败保留。版本与复现命令见 [APPEARANCE-RUN.md](./APPEARANCE-RUN.md)，不是要求继续重跑。整条schema支持passed/pending/failed，failed必须附实际失败条件/来源；status与coverage统计分别计数。
 
@@ -24,15 +24,15 @@ npx playwright test -c tests/acceptance/browser.config.ts
 
 请求协调方在 M1 driver 检查结束、产品候选版本可交付后安排一个独占时段，并提供以下构建：
 
-- `native-test` feature；合并本目录 `tauri.acceptance.conf.json`；独立应用名 `Fast File Acceptance`、标识 `dev.fast-file.acceptance`、产品 `index.html`。不修改 Rust commands，也不将该配置用于正式发布。
-- 嵌入式驱动端口 **4457**（可通过 `FAST_FILE_ACCEPTANCE_PORT` 指定其他已分配端口）。无 Vite/dev/preview/canary 服务。禁止复用 M0 的4445、M1的4446或其 `.app`。
+- `native-test` feature；合并本目录 `tauri.acceptance.conf.json`；独立应用名 `QuickFile Acceptance`、标识 `dev.quickfile.acceptance`、产品 `index.html`。不修改 Rust commands，也不将该配置用于正式发布。
+- 嵌入式驱动端口 **4457**（可通过 `QUICKFILE_ACCEPTANCE_PORT` 指定其他已分配端口）。无 Vite/dev/preview/canary 服务。禁止复用 M0 的4445、M1的4446或其 `.app`。
 - 独立 Cargo target/构建产物目录；协调方构建时串行使用共享 `dist`。本目录运行器只消费已构建的 `.app`，不会触发 build、重写 `dist` 或抢占原生 Cargo 工作。
 - 一并保存构建命令/日志、源版本或完整变更hash、构建当时的 `package-lock.json`/`Cargo.lock` hash。test feature 构建不能用作发布包体积/安装证据。
 
 协调构建命令示例（由拥有共享构建目录的一方在约定时段执行；本轮没有执行）：
 
 ```sh
-CARGO_TARGET_DIR=/private/tmp/fast-file-acceptance-target npm run tauri -- build --debug --bundles app --features native-test --config tests/acceptance/tauri.acceptance.conf.json
+CARGO_TARGET_DIR=/private/tmp/quickfile-acceptance-target npm run tauri -- build --debug --bundles app --features native-test --config tests/acceptance/tauri.acceptance.conf.json
 ```
 
 此命令继承生产 `npm run build`，会重建共享 `dist`。不能和预检/其他chat的构建同时跑；若需另一套frontendDist，由协调方提供完整构建配置后再使用。本目录没有新建构建脚本或调整全局Vite。
@@ -41,14 +41,14 @@ CARGO_TARGET_DIR=/private/tmp/fast-file-acceptance-target npm run tauri -- build
 
 ```sh
 node tests/acceptance/generate-fixtures.mjs
-export FAST_FILE_ACCEPTANCE_APP='/private/tmp/fast-file-acceptance-target/debug/bundle/macos/Fast File Acceptance.app/Contents/MacOS/fast-file'
-export FAST_FILE_ACCEPTANCE_MANIFEST='/实际生成目录/manifest.json'
-export FAST_FILE_ACCEPTANCE_RESULTS='/private/tmp/fast-file-acceptance-evidence'
-export FAST_FILE_ACCEPTANCE_PORT=4457
-FAST_FILE_ACCEPTANCE_PHASE=md node tests/acceptance/run-native.mjs
-FAST_FILE_ACCEPTANCE_PHASE=formats node tests/acceptance/run-native.mjs
-FAST_FILE_ACCEPTANCE_PHASE=session-create node tests/acceptance/run-native.mjs
-FAST_FILE_ACCEPTANCE_PHASE=session-restore node tests/acceptance/run-native.mjs
+export QUICKFILE_ACCEPTANCE_APP='/private/tmp/quickfile-acceptance-target/debug/bundle/macos/QuickFile Acceptance.app/Contents/MacOS/quickfile'
+export QUICKFILE_ACCEPTANCE_MANIFEST='/实际生成目录/manifest.json'
+export QUICKFILE_ACCEPTANCE_RESULTS='/private/tmp/quickfile-acceptance-evidence'
+export QUICKFILE_ACCEPTANCE_PORT=4457
+QUICKFILE_ACCEPTANCE_PHASE=md node tests/acceptance/run-native.mjs
+QUICKFILE_ACCEPTANCE_PHASE=formats node tests/acceptance/run-native.mjs
+QUICKFILE_ACCEPTANCE_PHASE=session-create node tests/acceptance/run-native.mjs
+QUICKFILE_ACCEPTANCE_PHASE=session-restore node tests/acceptance/run-native.mjs
 ```
 
 每个phase独立启动和释放测试应用。运行器校验 `.app` 的bundle标识与路径；spec还拒绝预检页面，检查真实Tauri入口。md/formats会通过UI关闭这个专用验收应用中的既有条目。session两阶段必须使用同一fixture、结果目录和应用标识；不可重生成manifest后直接运行restore。

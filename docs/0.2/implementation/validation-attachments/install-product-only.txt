@@ -1,1 +1,0 @@
-{"output":"/Users/newmac/Documents/code/fast-file/artifacts/0.2.0/6680fc92107a/installation-evidence.json","installedApp":"/var/folders/kk/kz_ttz6j7wg98y63l4lff9240000gn/T/fast-file-install-U5cFUh/installed/Fast File.app","comparedFiles":4}

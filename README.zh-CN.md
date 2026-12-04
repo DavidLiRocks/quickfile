@@ -1,0 +1,63 @@
+# QuickFile
+
+![QuickFile 品牌标识](docs/assets/brand/banner.png)
+
+面向快速阅读、review 大量文档、AI 生成报告和代码的本地 macOS 应用。
+基于 Tauri 2 与系统 WebKit，主要阅读功能离线运行。
+
+[English](README.md) · [贡献指南](CONTRIBUTING.md) · [文档](docs/README.md)
+
+## 功能
+
+- PDF、Markdown、HTML、泛文本与主流代码语言。
+- 阅读/固定列表、层级大纲、列表区域上下键导航。
+- 预览、源文、双栏；显式保存、草稿保护与 Undo/Redo。
+- 只监听当前打开文件，外部修改后自动更新。
+- 离线图表、格式化、预览搜索和源码查找替换。
+- 自动/浅色/深色配色，14 种界面语言。
+- macOS 文件关联与随包 Quick Look 预览扩展。
+
+## 安装
+
+支持 **macOS 13+ / Apple Silicon**。**0.3.0 仍处于开发阶段**；公开版本发布后，
+从项目 Releases 下载 DMG。安装方式、默认打开关联和 Quick Look 排查见
+[安装说明](docs/installation.md)。
+
+DMG 拖拽动作本身没有安装后执行钩子。安装脚本在复制完成后立即配置默认类型；
+拖拽安装则在首次启动时完成设置。Quick Look 的最终提供程序由 macOS 选择。
+各版本须分别说明签名与公证状态，不应通过关闭 SIP 或 Gatekeeper 安装。
+
+## 开发
+
+使用 `.node-version` 和 `package.json` 指定的 Node/npm 版本。
+前端开发不强制安装 Rust：
+
+```sh
+npm ci
+npm run dev
+npm run check
+npm run build:frontend
+```
+
+开发桌面应用还需要 Xcode Command Line Tools 和 `rust-toolchain.toml` 对应的
+Rust 工具链，然后运行 `npm run tauri -- dev`。
+完整构建运行 `npm run release`；它包含原件回归、离线资源与完整依赖许可证检查。
+
+参见[开发说明](docs/development.md)、[贡献指南](CONTRIBUTING.md)和
+[更新记录](CHANGELOG.md)。
+
+## 当前边界
+
+0.3 开发期间新增的导入状态条已移除。Quick Look 预览不会唤醒 QuickFile，
+已打开时会自动更新阅读列表，未打开时在下次启动合并。扩展不直接写主应用会话；
+记录范围和后台持久化边界见[预览自动入列说明](docs/preview-history.md)。
+
+源码仓库保留设计、可维护回归和必要样本，不包含本机中间构建、性能快照或测试安装包。
+实际验证与未验范围见[发布状态](docs/release-status.md)。
+
+## 许可证
+
+QuickFile 原创代码采用 [MIT](LICENSE)。第三方依赖、字体与 vendored 代码保留其各自
+许可证，详见[第三方声明](THIRD_PARTY_NOTICES.md)。
+
+品牌素材的选择、用途与再生成方式见[品牌说明](docs/branding.md)。

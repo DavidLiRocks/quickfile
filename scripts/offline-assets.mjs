@@ -3,13 +3,13 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 const root = 'dist';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const mime = { '.js':'text/javascript', '.mjs':'text/javascript', '.html':'text/html', '.css':'text/css', '.wasm':'application/wasm', '.bcmap':'application/octet-stream', '.ttf':'font/ttf', '.pfb':'application/x-font-type1', '.pdf':'application/pdf', '.json':'application/json' };
+const mime = { '.js':'text/javascript', '.mjs':'text/javascript', '.html':'text/html', '.css':'text/css', '.wasm':'application/wasm', '.bcmap':'application/octet-stream', '.ttf':'font/ttf', '.pfb':'application/x-font-type1', '.pdf':'application/pdf', '.json':'application/json', '.png':'image/png', '.ico':'image/vnd.microsoft.icon' };
 async function walk(dir) { return (await Promise.all((await readdir(dir)).map(async name => { const file=path.join(dir,name); return (await stat(file)).isDirectory() ? walk(file) : [file]; }))).flat(); }
 const files = (await walk(root)).filter(file => !file.endsWith('/offline-assets.json')).sort();
 const pkg = JSON.parse(await readFile('package.json','utf8'));
 const source = file => /(?:^|\/)ruff_wasm_bg[-.]/.test(file) ? `@astral-sh/ruff-wasm-web@${pkg.dependencies['@astral-sh/ruff-wasm-web']}`
   : /(?:^|\/)gofmt[-.].*\.wasm$/.test(file) ? `@wasm-fmt/gofmt@${pkg.dependencies['@wasm-fmt/gofmt']}`
-  : file.startsWith('pdf/') || file.includes('pdf.worker') ? `pdfjs-dist@${pkg.dependencies['pdfjs-dist']}` : file === 'runtime/diagram-runner.js' ? 'locked diagram engines; see third-party-notices.json' : 'Fast File build / package-lock.json';
+  : file.startsWith('pdf/') || file.includes('pdf.worker') ? `pdfjs-dist@${pkg.dependencies['pdfjs-dist']}` : file === 'runtime/diagram-runner.js' ? 'locked diagram engines; see third-party-notices.json' : 'QuickFile build / package-lock.json';
 const assets = await Promise.all(files.map(async file => { const bytes = await readFile(file); const relative = path.relative(root,file).replaceAll(path.sep,'/'); return { path:relative, source:source(relative), purpose: relative.startsWith('samples/') ? 'preflight fixture' : relative.startsWith('pdf/') ? 'PDF offline support' : 'application runtime', mime:mime[path.extname(file)] ?? 'application/octet-stream', bytes:bytes.length, sha256:hash(bytes), required:!relative.startsWith('samples/') }; }));
 // Verify the exact locked WASM bytes, including worker-only dynamic imports that
 // are not necessarily listed in the top-level Vite entry graph.

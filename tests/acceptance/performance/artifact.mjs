@@ -12,7 +12,7 @@ export async function measureArtifact({ dist, app, installer, receipt, packageLo
   if (hash(await readFile(packageLock)) !== receipt.packageLockSha256 || hash(await readFile(cargoLock)) !== receipt.cargoLockSha256) throw new Error('RECEIPT_LOCK_MISMATCH');
   const manifestBytes = await readFile(path.join(dist, 'offline-assets.json'));
   if (hash(manifestBytes) !== receipt.frontendManifestSha256) throw new Error('RECEIPT_MANIFEST_MISMATCH');
-  const binary = await readFile(path.join(app, 'Contents/MacOS/fast-file'));
+  const binary = await readFile(path.join(app, 'Contents/MacOS/quickfile'));
   if (hash(binary) !== receipt.executableSha256) throw new Error('RECEIPT_EXECUTABLE_MISMATCH');
   if (binary.readUInt32LE(0) !== 0xfeedfacf || binary.readUInt32LE(4) !== 0x0100000c) throw new Error('SINGLE_ARM64_MACHO_REQUIRED');
   if (!installer.endsWith('.dmg')) throw new Error('COMPRESSED_DMG_REQUIRED');

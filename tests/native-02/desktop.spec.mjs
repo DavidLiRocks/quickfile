@@ -5,11 +5,11 @@ import {mkdtemp, mkdir, writeFile, readFile, stat, realpath} from 'node:fs/promi
 import path from 'node:path';
 import os from 'node:os';
 import {createHash} from 'node:crypto';
-const target=process.env.FAST_FILE_NATIVE02_TARGET ?? path.join(os.tmpdir(),'fast-file-native02-target');
-const built=path.join(target,'debug/bundle/macos/Fast File Native 02.app');
+const target=process.env.QUICKFILE_NATIVE02_TARGET ?? path.join(os.tmpdir(),'quickfile-native02-target');
+const built=path.join(target,'debug/bundle/macos/QuickFile Native 02.app');
 const evidence=path.resolve('test-results/native-02');
-const temporary=await mkdtemp(path.join(os.tmpdir(),'fast-file-native02-desktop-'));
-const installed=path.join(temporary,'Fast File Native 02.app');
+const temporary=await mkdtemp(path.join(os.tmpdir(),'quickfile-native02-desktop-'));
+const installed=path.join(temporary,'QuickFile Native 02.app');
 const port=4487;
 await mkdir(evidence,{recursive:true});
 const result={date:new Date().toISOString(),platform:os.platform(),arch:os.arch(),release:os.release(),temporary,installed,checks:{},timings:{},limits:{finderUi:'unverified',dockDrag:'unverified',defaultAssociation:'unverified',productIntegration:'unverified',finalReleaseBudget:'unverified'}};
@@ -26,7 +26,7 @@ const ext=new Set(result.associations.flatMap(item=>item.CFBundleTypeExtensions?
 for(const name of ['pdf','md','markdown','html','htm','txt','text','log','ini','conf','cfg','properties','csv','tsv','yaml','yml','toml','json','xml','js','mjs','cjs','jsx','ts','mts','cts','tsx','css','py','pyi','go']) assert.ok(ext.has(name),name);
 result.checks.associationPlist=true;
 let browser,appPid;
-const executable=await realpath(path.join(installed,'Contents/MacOS/fast-file'));
+const executable=await realpath(path.join(installed,'Contents/MacOS/quickfile'));
 async function processSnapshot() {
  const text=await command('/bin/ps',['-axo','pid=,ppid=,rss=,command=']);
  const all=text.trim().split('\n').map(line=>{const m=line.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/);return m?{pid:+m[1],ppid:+m[2],rssKiB:+m[3],command:m[4]}:null;}).filter(Boolean);
@@ -113,7 +113,7 @@ try {
  result.escapeIntentCount=afterEscape.escapeCount-escapesBefore;
  assert.ok(result.escapeIntentCount<=1);result.checks.opaqueIframeSingleEscape=true;
  await poll(()=>browser.execute(()=>!document.body.classList.contains('reader-fullscreen')));
- await browser.execute(()=>window.postMessage({protocol:'fast-file-native02',action:'EXIT_FULLSCREEN',token:'forged',generation:1},'*'));
+ await browser.execute(()=>window.postMessage({protocol:'quickfile-native02',action:'EXIT_FULLSCREEN',token:'forged',generation:1},'*'));
  await poll(async()=>(await info()).rejected>afterEscape.rejected);result.checks.forgedBridgeRejected=true;
  await browser.saveScreenshot(path.join(evidence,'normal.png'));
  result.final=await info();result.status='passed';

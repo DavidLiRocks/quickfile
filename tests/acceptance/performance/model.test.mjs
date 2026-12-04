@@ -56,7 +56,7 @@ test('non-UI watcher association requires exact path, count, sequence and UTC bi
   assert.throws(() => associate([{ ...observations[0], launchSequence: 2 }, observations[1]], records), /continuous/);
   assert.throws(() => associate([{ ...observations[0], readyObservedUTC: new Date(base).toISOString() }, observations[1]], records));
 });
-const text = ' 100 1 20000 Mon Nov 30 12:01:00 2026 /tmp/Fast File.app/Contents/MacOS/fast-file\n 101 100 10000 Mon Nov 30 12:01:01 2026 /System/WebKit WebContent\n 102 1 900000 Mon Nov 30 12:00:00 2026 /System/Shared WebKit\n';
+const text = ' 100 1 20000 Mon Nov 30 12:01:00 2026 /tmp/QuickFile.app/Contents/MacOS/quickfile\n 101 100 10000 Mon Nov 30 12:01:01 2026 /System/WebKit WebContent\n 102 1 900000 Mon Nov 30 12:00:00 2026 /System/Shared WebKit\n';
 const table = parseProcessTable(text);
 const ownership = { rootPid: 100, complete: true, evidence: 'synthetic ownership record', exclusive: table.slice(0, 2).map(row => ({ ...row, role: 'app-exclusive', proof: 'synthetic trace' })), shared: [{ pid: 102, proof: 'synthetic unrelated browser' }] };
 test('measurement tool: RSS converts KiB once, deduplicates membership and excludes shared WebKit', () => {

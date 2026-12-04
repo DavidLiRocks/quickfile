@@ -10,8 +10,8 @@ if (!results || !['prepare', 'restore'].includes(operation)) throw new Error('Us
 const cases = { damaged: '{ definitely invalid JSON', 'unknown-schema': '{"schemaVersion":999}', 'half-write': '{"schemaVersion":1,"revision":' };
 if (!(caseName in cases)) throw new Error('Unknown boundary case');
 const table = await promisify(execFile)('/bin/ps', ['-axo', 'comm=']);
-if (table.stdout.split('\n').some(line => line.includes('/Fast File Acceptance.app/Contents/MacOS/fast-file'))) throw new Error('Stop the dedicated acceptance app before modifying its session');
-const session = path.join(homedir(), 'Library/Application Support/dev.fast-file.acceptance/session-v1.json');
+if (table.stdout.split('\n').some(line => line.includes('/QuickFile Acceptance.app/Contents/MacOS/quickfile'))) throw new Error('Stop the dedicated acceptance app before modifying its session');
+const session = path.join(homedir(), 'Library/Application Support/dev.quickfile.acceptance/session-v1.json');
 await mkdir(results, { recursive: true });
 const backup = path.join(results, 'original-session.backup');
 if (operation === 'restore') { await writeFile(session, await readFile(backup)); }

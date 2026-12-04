@@ -6,6 +6,8 @@ import type { ResourceSource } from './native-document-source';
 import { RendererRegistry } from './renderer-registry';
 import { CommandRouter } from './command-router';
 import type { MarkdownDiagramServiceOptions, MarkdownDiagramServiceController } from '../renderers/diagrams/service';
+import { appTheme } from '../settings/environment';
+import { appI18n } from '../i18n/app';
 
 export interface ProductRendererObserver {
   showPdfControls?: boolean;
@@ -31,7 +33,7 @@ export function registerProductRenderers(registry: RendererRegistry, client: Nat
     context.signal.throwIfAborted();
     // A controller belongs to one adapter run. A reload candidate must never
     // invalidate the diagrams in the still-readable committed body.
-    const diagrams = createMarkdownDiagramService({ theme: 'system', onDiagnostic: error => context.publish({ type: 'diagnostic', error }), ...observer?.diagramOptions });
+    const diagrams = createMarkdownDiagramService({ theme: 'system', themeProvider: appTheme, i18n: appI18n, onDiagnostic: error => context.publish({ type: 'diagnostic', error }), ...observer?.diagramOptions });
     context.resources.own(() => diagrams.dispose());
     const releaseObserver = observer?.diagramRun?.(diagrams, context);
     if (releaseObserver) context.resources.own(releaseObserver);
@@ -39,7 +41,7 @@ export function registerProductRenderers(registry: RendererRegistry, client: Nat
     // facades must not perform a second adoption outside that transaction.
     const resources = markdownResourceService({ ...client, ...commands.links(client, context, () => interactive(context)) }, source, () => {});
     const linkLabels = new Map<string, string>();
-    return createMarkdownAdapter({ diagrams,
+    return createMarkdownAdapter({ diagrams, i18n: appI18n,
       createParser: () => {
         const parser = createMarkdownWorkerParser();
         return { dispose: () => parser.dispose(), async parse(bytes, stamp, signal) {
@@ -97,7 +99,7 @@ export function registerProductRenderers(registry: RendererRegistry, client: Nat
   registry.registerLoader('pdf', async context => {
     const { createPdfAdapter } = await import('../renderers/pdf/adapter');
     const links = commands.links(client, context, () => interactive(context));
-    return createPdfAdapter({ showControls: observer?.showPdfControls,
+    return createPdfAdapter({ showControls: observer?.showPdfControls, i18n: appI18n,
       onCurrentOutline: id => context.publish({ type: 'current-heading', id }),
       async onExternalLinkIntent(intent, signal) {
         signal.throwIfAborted();

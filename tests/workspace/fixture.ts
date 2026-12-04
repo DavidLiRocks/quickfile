@@ -8,6 +8,10 @@ import { DiagnosticStore } from '../../src/app/diagnostic-store';
 import { ReadingWorkspace } from '../../src/ui/reading-workspace';
 import { DocumentDialogs } from '../../src/ui/document-dialogs';
 import { indexSourceMatches } from '../../src/ui/source-search-task';
+import { appI18n } from '../../src/i18n/app';
+
+// This fixture's original assertions use Simplified Chinese labels explicitly.
+await appI18n.configure('zh-Hans', ['zh-Hans']);
 
 const buffers = new BufferStore(), diagnostics = new DiagnosticStore();
 const entries = new Map<string, DocumentEntry>();

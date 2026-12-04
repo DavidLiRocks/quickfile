@@ -42,7 +42,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
   function send(type: 'NAVIGATE' | 'MEASURE', payload: Record<string, unknown>): Promise<void> {
     check();
     if (!mounted || !frame?.contentWindow || !context) return Promise.reject(new Error('HTML_NOT_MOUNTED'));
-    const id = `ff-r-${++requestId}`;
+    const id = `qf-r-${++requestId}`;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { pending.delete(id); reject(new ReaderFailure(readerError('HTML_BRIDGE_TIMEOUT', 'html-position', { retryable: true }))); }, options.bridgeTimeoutMs ?? 8000);
       pending.set(id, { resolve, reject, timer });
@@ -89,8 +89,8 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
         if (source.module) script.type = 'module'; else script.defer = true;
         doc.body.append(script);
       }
-      const bridge = doc.createElement('script'); bridge.src = '__ff_bridge.js'; bridge.defer = true;
-      bridge.dataset.ffToken = token; bridge.dataset.ffGeneration = String(context!.generation); bridge.dataset.ffScripted = 'true';
+      const bridge = doc.createElement('script'); bridge.src = '__qf_bridge.js'; bridge.defer = true;
+      bridge.dataset.qfToken = token; bridge.dataset.qfGeneration = String(context!.generation); bridge.dataset.qfScripted = 'true';
       doc.body.append(bridge);
       // Served from a distinct native origin with a response CSP; no inherited app CSP.
       return '<!doctype html>' + doc.documentElement.outerHTML;
@@ -98,7 +98,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'`;
     const policy = `<meta http-equiv="Content-Security-Policy" content="${csp}"><meta charset="utf-8">`;
     const runner = new URL('/runtime/html-product-bridge.js', location.href).href;
-    const script = `<script nonce="${nonce}" src="${runner}" data-ff-token="${token}" data-ff-generation="${context!.generation}"></script>`;
+    const script = `<script nonce="${nonce}" src="${runner}" data-qf-token="${token}" data-qf-generation="${context!.generation}"></script>`;
     return '<!doctype html>' + safe.replace(/<head[^>]*>/i, match => match + policy).replace(/<\/body>/i, script + '</body>');
   }
   async function prepareBytes(bytes: ArrayBuffer, input: ResourceAuthority, run: RenderContext): Promise<void> {

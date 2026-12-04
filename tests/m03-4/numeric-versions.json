@@ -1,0 +1,15 @@
+[
+  { "version": "1", "supported": true },
+  { "version": "1.0", "supported": true },
+  { "version": "1e0", "supported": true },
+  { "version": "1.0000000000000001", "supported": true },
+  { "version": "2", "supported": false },
+  { "version": "2.0", "supported": false },
+  { "version": "2e0", "supported": false },
+  { "version": "2E+0", "supported": false },
+  { "version": "1.5", "supported": false },
+  { "version": "9007199254740993", "supported": false },
+  { "version": "18446744073709551616", "supported": false },
+  { "version": "1e400", "supported": false },
+  { "version": "2e999999", "supported": false }
+]

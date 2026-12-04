@@ -1,0 +1,4 @@
+{
+  "extends": "../../tsconfig.json",
+  "include": ["../../src/native/bulk-open-client.ts", "../../src/app/bulk-open-coordinator.ts", "./bulk-open-client.test.ts", "./bulk-open-coordinator.test.ts", "./vitest.config.ts"]
+}

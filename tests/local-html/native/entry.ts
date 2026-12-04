@@ -119,7 +119,7 @@ async function run() {
   check(
     document
       .querySelector<HTMLIFrameElement>("iframe.html-reader")
-      ?.src.startsWith("ff-html://localhost/"),
+      ?.src.startsWith("qf-html://localhost/"),
     "actual Keeway rendered through native protocol and product factory",
   );
   check(

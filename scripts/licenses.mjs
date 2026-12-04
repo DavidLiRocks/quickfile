@@ -66,6 +66,7 @@ notices.push({package:'@wasm-fmt/gofmt embedded runtime',version:lock.packages['
   licenses:goRuntimeLicenses,notice:'Bundled Go/TinyGo/LLVM notices supplement the npm wrapper license; no user Go installation is used.'});
 // The final executable includes Rust crates as well as the frontend. Resolve
 // production features for the supported target; the optional test driver is absent.
+if (!process.argv.includes('--frontend-only')) {
 const cargo = process.env.CARGO ?? path.join(homedir(), '.cargo', 'bin', 'cargo');
 const metadata = JSON.parse(execFileSync(cargo, ['metadata', '--manifest-path', 'src-tauri/Cargo.toml', '--locked', '--format-version', '1', '--filter-platform', 'aarch64-apple-darwin'], { encoding:'utf8', maxBuffer:16*1024*1024 }));
 const resolved = new Set(metadata.resolve.nodes.map(node => node.id));
@@ -77,6 +78,7 @@ for (const pkg of metadata.packages.filter(pkg => pkg.source && resolved.has(pkg
     try { licenses.push({name,text:await readFile(path.resolve(directory,name),'utf8')}); } catch { /* License directories are not text files. */ }
   }
   notices.push({package:pkg.name,version:pkg.version,ecosystem:'cargo',license:pkg.license ?? 'SEE LICENSE',source:pkg.repository ?? pkg.source,licenses:await completeLicenses(pkg,'cargo',licenses)});
+}
 }
 await mkdir('public', { recursive:true });
 await writeFile('public/third-party-notices.json',JSON.stringify(notices,null,2)+'\n');

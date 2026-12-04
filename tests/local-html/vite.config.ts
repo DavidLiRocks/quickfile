@@ -9,7 +9,7 @@ const rust = await readFile("src-tauri/src/html_preview.rs", "utf8");
 const policy = /let policy = "([^"]+)"/
   .exec(rust)![1]
   .replaceAll(
-    "ff-html: http://ff-html.localhost",
+    "qf-html: http://qf-html.localhost",
     "http://127.0.0.1:1496/__html-preview/",
   );
 const pages = new Map<string, string>();
@@ -26,8 +26,8 @@ const resources: Record<string, { body: string; type: string }> = {
     type: "image/svg+xml",
   },
 };
-const sampleRoot = process.env.FAST_FILE_HTML_SAMPLE
-  ? await realpath(resolve(process.env.FAST_FILE_HTML_SAMPLE, ".."))
+const sampleRoot = process.env.QUICKFILE_HTML_SAMPLE
+  ? await realpath(resolve(process.env.QUICKFILE_HTML_SAMPLE, ".."))
   : undefined;
 export default defineConfig({
   server: { hmr: false, watch: null },
@@ -79,7 +79,7 @@ export default defineConfig({
             response.end(pages.get(match[1]));
             return;
           }
-          if (reference === "__ff_bridge.js") {
+          if (reference === "__qf_bridge.js") {
             void readFile("public/runtime/html-product-bridge.js").then(
               (bytes) => {
                 response.setHeader(

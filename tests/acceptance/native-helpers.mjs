@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
-export const fixture = JSON.parse(await readFile(process.env.FAST_FILE_ACCEPTANCE_MANIFEST, 'utf8'));
-export const results = process.env.FAST_FILE_ACCEPTANCE_RESULTS;
-export const sessionFile = path.join(homedir(), 'Library/Application Support/dev.fast-file.acceptance/session-v1.json');
+export const fixture = JSON.parse(await readFile(process.env.QUICKFILE_ACCEPTANCE_MANIFEST, 'utf8'));
+export const results = process.env.QUICKFILE_ACCEPTANCE_RESULTS;
+export const sessionFile = path.join(homedir(), 'Library/Application Support/dev.quickfile.acceptance/session-v1.json');
 export async function invoke(command, args = {}) {
   const response = await browser.executeAsync((command, args, done) => {
     window.__TAURI_INTERNALS__.invoke(command, args).then(value => done({ value }), reason => done({ failure: JSON.stringify(reason) }));
@@ -28,7 +28,7 @@ export async function register(ids) {
 }
 export async function mdReady(title) {
   await browser.waitUntil(() => browser.execute(title => {
-    return document.querySelector('.ff-md-source pre')?.textContent.includes(title)
+    return document.querySelector('.qf-md-source pre')?.textContent.includes(title)
       && document.querySelector('.load-status')?.hidden && document.querySelector('.document-error')?.hidden;
   }, title), { timeout: 20000, timeoutMsg: `Product Markdown not ready: ${title}` });
 }
@@ -50,16 +50,16 @@ export async function settled() {
   // Wait on observable geometry, then an animation-frame boundary. This is not a latency measurement.
   let previous = '', same = 0;
   await browser.waitUntil(async () => {
-    const value = JSON.stringify(await browser.execute(() => [...document.querySelectorAll('.ff-md-source,.ff-md-preview')]
+    const value = JSON.stringify(await browser.execute(() => [...document.querySelectorAll('.qf-md-source,.qf-md-preview')]
       .map(node => [node.scrollTop, node.clientWidth, node.scrollHeight])));
     same = value === previous ? same + 1 : 0; previous = value; return same >= 3;
   }, { timeout: 10000, interval: 50 });
 }
-export async function tops() { return browser.execute(() => ({ source: document.querySelector('.ff-md-source').scrollTop, preview: document.querySelector('.ff-md-preview').scrollTop })); }
+export async function tops() { return browser.execute(() => ({ source: document.querySelector('.qf-md-source').scrollTop, preview: document.querySelector('.qf-md-preview').scrollTop })); }
 export async function scroll(pane, top) {
   // Direct scrollTop is an explicit scroll-position probe, not proof of OS wheel/trackpad support.
   await browser.execute((pane, top) => {
-    const node = document.querySelector(`.ff-md-${pane}`);
+    const node = document.querySelector(`.qf-md-${pane}`);
     node.dispatchEvent(new Event('pointerdown', { bubbles: true })); node.scrollTop = top; node.dispatchEvent(new Event('scroll'));
   }, pane, top);
   await settled();
@@ -72,7 +72,7 @@ export async function disk(predicate) {
   return snapshot;
 }
 export async function oneVisibleReader() {
-  const count = await browser.execute(() => [...document.querySelectorAll('.renderer-mount .ff-md,.renderer-mount .ff-pdf,.renderer-mount iframe.html-reader')]
+  const count = await browser.execute(() => [...document.querySelectorAll('.renderer-mount .qf-md,.renderer-mount .qf-pdf,.renderer-mount iframe.html-reader')]
     .filter(node => node.getClientRects().length && !node.closest('[inert]')).length);
   assert.equal(count, 1, 'Exactly one visible committed product reader');
 }
@@ -87,7 +87,7 @@ export async function setControl(selector, value, event = 'change', key = null) 
 }
 export async function normalExit() {
   await invoke('native_test_request_close');
-  const deadline = Date.now() + 15000, port = process.env.FAST_FILE_ACCEPTANCE_PORT ?? '4457';
+  const deadline = Date.now() + 15000, port = process.env.QUICKFILE_ACCEPTANCE_PORT ?? '4457';
   while (Date.now() < deadline) {
     try { await fetch(`http://127.0.0.1:${port}/status`); }
     catch { browser.sessionId = undefined; return; }

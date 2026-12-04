@@ -1,6 +1,7 @@
 import { invoke, type InvokeArgs, type InvokeOptions } from '@tauri-apps/api/core';
 import type { ReaderError } from '../domain/errors';
 import { nativeFailure } from './client';
+import { createActiveDocumentClient } from './active-document-client';
 
 export type TextInvoke = <T>(command: string, args?: InvokeArgs, options?: InvokeOptions) => Promise<T>;
 export interface DocumentBinding { readonly documentId: string; readonly registrationId: string }
@@ -13,6 +14,7 @@ export interface TextReadLease {
   readonly writable: boolean;
   readonly baseVersion: string;
   readonly disk: DiskVersion;
+  readonly diskRevision?: string;
 }
 export interface ResourceLease { readonly documentId: string; readonly resourceScopeToken: string; readonly generation: number }
 export interface SaveBeginRequest extends DocumentBinding {
@@ -26,7 +28,7 @@ export interface SaveBeginRequest extends DocumentBinding {
 interface SaveIdentity { readonly documentId: string; readonly saveOperationId: string }
 export type SaveResult = SaveIdentity & (
   | Readonly<{ status: 'pending'; saveToken: string; receivedBytes: number }>
-  | Readonly<{ status: 'committed'; bufferRevision: number; baseVersion: string; sha256: string; durabilityWarning: string | null }>
+  | Readonly<{ status: 'committed'; bufferRevision: number; baseVersion: string; sha256: string; diskRevision?: string; durabilityWarning: string | null }>
   | Readonly<{ status: 'conflict'; conflictToken: string; disk: DiskVersion }>
   | Readonly<{ status: 'failed'; error: ReaderError }>
   | Readonly<{ status: 'aborted' | 'unknown' }>
@@ -37,6 +39,7 @@ const MAX_TEXT = 5 * MAX_CHUNK;
 
 /** Typed 0.2 IPC facade. Results stay discriminated: conflict/unknown never mean saved. */
 export function createTextNativeClient(call: TextInvoke = invoke) {
+  const active = createActiveDocumentClient(call);
   async function command<T>(name: string, args?: InvokeArgs, options?: InvokeOptions): Promise<T> {
     try { return await call<T>(name, args, options); }
     catch (error) { throw nativeFailure(error, name); }
@@ -55,8 +58,15 @@ export function createTextNativeClient(call: TextInvoke = invoke) {
       command<void>('retain_text_baseline', { ...binding, baseVersion }),
     releaseBaseline: (binding: DocumentBinding, baseVersion: string) =>
       command<void>('release_text_baseline', { ...binding, baseVersion }),
-    transferBaseline: (binding: DocumentBinding, previousRegistrationId: string, baseVersion: string) =>
-      command<void>('transfer_text_baseline', { ...binding, previousRegistrationId, baseVersion }),
+    transferBaseline: async (binding: DocumentBinding, previousRegistrationId: string, baseVersion: string, operationId = crypto.randomUUID()) => {
+      const request = { ...binding, previousRegistrationId, baseVersion, operationId };
+      let result;
+      try { result = await active.transferBaseline(request); }
+      catch { result = await active.queryTransfer({ documentId: binding.documentId, operationId }); }
+      if (result.status === 'failed') throw nativeFailure(result.error, operationId);
+      if (result.status !== 'transferred') throw nativeFailure('BASELINE_UNCERTAIN', operationId);
+      return;
+    },
     openResources: (binding: DocumentBinding, generation: number) =>
       command<ResourceLease>('open_document_resources', { ...binding, generation }),
     closeResources: (resourceScopeToken: string) => command<void>('close_document_resources', { resourceScopeToken }),

@@ -17,9 +17,9 @@ it.each([0, 12])('applies viewport restoration and native minimums to an empty s
     restoreSession: vi.fn(async () => ({ snapshot: { ...sessionContent(store.getSnapshot()), revision, layout }, references: [] })),
     setWindowSize: vi.fn(async () => {}), saveSession: vi.fn(async () => {}),
   };
-  const shell = { setInitialized: vi.fn(), render: vi.fn(), showError: vi.fn() };
+  const shell = { setInitialized: vi.fn(), render: vi.fn(), showError: vi.fn(), showNotice: vi.fn() };
   const app: AppController = Object.assign(Object.create(AppController.prototype), {
-    store, client, shell, cleanups: [], pendingDrops: [], initialized: false,
+    store, client, shell, options: {}, cleanups: [], pendingDrops: [], initialized: false,
   });
   await app.initialize();
   // Fresh sessions use the default layout; saved empty sessions retain the
@@ -51,7 +51,7 @@ it('a window geometry timeout reports WINDOW_FAILED and still restores the activ
   const shell = { setInitialized: vi.fn(), render: vi.fn(), showError: vi.fn(), resetReader: vi.fn(), showNotice: vi.fn() };
   const host = { activate: vi.fn(async () => {}) };
   const app: AppController = Object.assign(Object.create(AppController.prototype), {
-    store, client, shell, host, registry: { has: () => true }, hostGeneration: -1,
+    store, client, shell, host, options: {}, registry: { has: () => true }, hostGeneration: -1,
     cleanups: [], pendingDrops: [], initialized: false,
   });
   await app.initialize();

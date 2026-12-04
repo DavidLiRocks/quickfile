@@ -50,7 +50,7 @@ const api = {
   ready: true,
   async activate(id: string) { await host.activate(entry(id), ++generation); await settled(); },
   async scroll(pane: 'source' | 'preview', top: number) {
-    const node = root.querySelector<HTMLElement>(`.ff-md-${pane}`)!;
+    const node = root.querySelector<HTMLElement>(`.qf-md-${pane}`)!;
     node.dispatchEvent(new Event('pointerdown', { bubbles: true })); node.scrollTop = top; node.dispatchEvent(new Event('scroll'));
     await settled();
   },

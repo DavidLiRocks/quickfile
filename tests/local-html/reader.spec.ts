@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 const shell = '<!doctype html><html><head><meta charset="UTF-8"><link rel="stylesheet" href="./assets/style.css"><script defer src="./assets/app.js"></script></head><body><div id="root"></div></body></html>';
-const sample = process.env.FAST_FILE_HTML_SAMPLE;
+const sample = process.env.QUICKFILE_HTML_SAMPLE;
 test.beforeEach(async ({ page }) => { await page.goto('/tests/local-html/fixture.html'); await page.waitForFunction(() => !!window.localHtml); });
 test.afterEach(async ({ page }) => { await page.evaluate(() => window.localHtml?.clear()); });
 
@@ -54,7 +54,7 @@ test.describe('isolated local applications', () => {
 });
 
 test('the original Keeway index.html renders its actual React page and relative JPG assets', async ({ page }, info) => {
-  test.skip(!sample, 'Set FAST_FILE_HTML_SAMPLE to explicitly verify the local user file.');
+  test.skip(!sample, 'Set QUICKFILE_HTML_SAMPLE to explicitly verify the local user file.');
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   const source = await readFile(sample!, 'utf8'); await page.evaluate(text => window.localHtml.open(text), source);
   const frame = page.frameLocator('iframe'); await expect(frame.locator('#root')).not.toBeEmpty();

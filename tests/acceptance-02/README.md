@@ -1,8 +1,8 @@
 # 0.2 acceptance preparation
 
-This directory contains a coverage plan, reproducible synthetic samples, and read-only release audits. No final candidate has been supplied or run. All 54 final ACs and their 254 checkpoints are `unverified`.
+This directory contains a coverage plan, reproducible synthetic samples, and read-only release audits. The coverage ledger is a historical snapshot for candidate `6680fc92107a`, with all 54 complete ACs and 254 checkpoints still `unverified`. Later builds and scoped regression results are summarized in [current state](../../docs/0.2/current-state.md); this ledger does not grant them final acceptance.
 
-The current plan is expanded in `docs/0.2/implementation/acceptance-coverage-0.2.md`. Test references are source mappings, not execution results. Historical logic/browser/WK/default-native probe results have a separate evidence ledger. The scope and ownership contract is `docs/0.2/implementation/m02-4b-contracts.md`.
+The historical plan is expanded in `docs/0.2/implementation/acceptance-coverage-0.2.md`. Test references are source mappings, not execution results. Historical logic/browser/WK/default-native probe results have a separate evidence ledger. The scope and ownership contract is `docs/0.2/implementation/m02-4b-contracts.md`.
 
 ## Prepare and verify
 
@@ -24,14 +24,14 @@ Readonly, external writes/moves/symlink changes and fault injection are planned 
 
 ## Audit a frozen candidate
 
-Root owns version updates, builds, releases and budgets. After root freezes the product flow and supplies a formal candidate:
+To audit a supplied, frozen candidate, use its actual paths:
 
 ```sh
 node tests/acceptance-02/audit-release.mjs \
   --receipt /absolute/candidate/build-receipt.json \
-  --app '/absolute/candidate/Fast File.app' \
+  --app '/absolute/candidate/QuickFile.app' \
   --dist /absolute/candidate/dist \
-  --dmg /absolute/candidate/Fast-File_0.2.0_aarch64.dmg \
+  --dmg '/absolute/candidate/QuickFile_0.2.0_aarch64.dmg' \
   --out tests/acceptance-02/evidence/CANDIDATE/static-audit.json
 ```
 
@@ -46,3 +46,7 @@ Important limits are reported as `unverified`: embedded Tauri resources versus t
 ## Execution evidence after freeze
 
 Use `evidence/<sourceFingerprint>/AC02-NN/<checkpoint>/result.json`, starting from `result-template.json`. Record the actual candidate hashes, environment, operator/time, fixture manifest hash, operations, observed result and hashed raw attachments. Unexecuted conditions stay `unverified`; missing samples, limitations and real failures remain visible. Each checkpoint needs its own outcome; never promote an entire range from a screenshot or file count. Source/dependency/config/resource changes invalidate the candidate. All retained 0.1 regressions and current-candidate full budgets remain required.
+
+The ledger source now points to `docs/specs/0.2/history/acceptance-2026-12-01.md`, a byte-for-byte copy of the initial specification with its original SHA-256 and row numbers. Current requirements and subsequent experience checks remain in `docs/specs/0.2/acceptance.md`. Only source paths and historical scope labels were migrated; checkpoint statuses and candidate evidence were preserved.
+
+Local historical `.app` copies may be stored in verified ZIP archives to avoid duplicate LaunchServices registrations. Extract the relevant candidate, or use an isolated copy from its DMG, before supplying `--app`; do not infer a running/installed result from archive presence. This archival step is local maintenance, not automatic release-script behavior.

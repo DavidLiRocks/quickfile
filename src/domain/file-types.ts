@@ -42,7 +42,7 @@ export function capabilitiesFor(kind: DocumentKind, language: CodeLanguage | nul
   if (!type) throw new TypeError('Unknown document type/language');
   const editable = kind !== 'pdf';
   return Object.freeze({ editable, save: editable, search: true, replace: editable,
-    wrap: editable, viewModes: Object.freeze(editable ? ['source', 'preview', 'split'] as const : ['preview'] as const),
+    wrap: editable, viewModes: Object.freeze(editable ? ['preview', 'source', 'split'] as const : ['preview'] as const),
     formatSource: type.format, formatPreview: kind === 'code', outline: type.outline,
     defaultMode: type.defaultMode, icon: type.icon });
 }

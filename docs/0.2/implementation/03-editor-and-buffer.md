@@ -1,35 +1,30 @@
 # 03 编辑器、缓冲区与离开保护
 
+对齐日期：2026-12-02。实际入口为 `src/editor/buffers.ts`、`src/editor/host.ts` 与 `src/app/text-session.ts`；验证范围见实现现状（历史开发记录已归档）。
+
 ## 1. 单一文本来源
 
-首选 CodeMirror 6 的 `EditorState` 作为当前缓冲区的权威不可变文本结构；BufferStore 保存它及配套 EOL 映射、磁盘基线、历史和版本。EditorHost 只维护一个活动 `EditorView`，切换文档时 `setState`/重建视图并恢复位置，不把全文复制到第二个响应式 store。
+已采用 CodeMirror 6 的 `EditorState` 作为当前缓冲区的权威不可变文本结构；BufferStore 保存它及配套 EOL 映射、磁盘基线、历史和版本。EditorHost 只维护一个活动 `EditorView`，切换文档时用 `setState` 并恢复位置，不把全文复制到第二个响应式 store。
 
-拟提供的应用接口如下；具体类型由 M02-0 原型后冻结：
+以下是 BufferStore 已提供的核心 API 摘要，不是独立的 BufferService 接口；完整签名以源码为准：
 
 ```ts
-interface BufferHandle {
-  documentId: string;
-  revision: number;
-  state: EditorState;
-  eolMap: EolMap;
-  baseVersion: string;             // 原生内容基线，不随重复打开刷新
-  savedContentIdentity: string;    // 保存快照的内容摘要/等价标识
-  writable: boolean;
-  dirty: boolean;
+// BufferHandle 包含 EditorState、eols、BOM、dominantEol、revision、
+// byteLength、writable、baseVersion、dirty，以及类型和语言。
+interface SaveSnapshot {
+  readonly documentId: string;
+  readonly revision: number;
+  readonly baseVersion: string;
+  readonly bytes: Uint8Array;
 }
-
-interface BufferService {
-  open(input: AuthorizedTextSnapshot): BufferHandle;
-  apply(documentId: string, transaction: EditorTransaction): ApplyResult;
-  capturePreview(documentId: string): TextSnapshot;
-  captureSave(documentId: string): SaveSnapshot;
-  acknowledgeSaved(reply: SaveReply): void;
-  replaceFromDisk(input: AuthorizedTextSnapshot): void;
-  releaseClean(documentId: string): void;
-}
+// BufferStore 的核心方法：
+// open(DiskBufferInput), apply(id, TransactionSpec), undo(id), redo(id)
+// capturePreview(id), captureSave(id), acknowledgeSaved(snapshot, baseVersion)
+// captureVersion(id), prepareFromDisk(DiskBufferInput), replaceFromDisk(...), commitLifecycle(...)
+// freezeMutations() -> releaseFreeze；未知保存结果保留捕获快照。
 ```
 
-EditorState/EolMap/SaveSnapshot 等是应用内部类型，不经会话 JSON 序列化。dirty 依据当前可序列化内容与已保存快照是否相等，不能仅比较 revision；undo 回到已保存内容也产生新 revision，但应清除 dirty。
+EditorState/EOL 映射/SaveSnapshot 等是应用内部类型，不经会话 JSON 序列化。dirty 依据当前可序列化内容与已保存快照是否相等，不能仅比较 revision；undo 回到已保存内容也产生新 revision，但应清除 dirty。
 
 ## 2. 原始字节与换行映射
 
@@ -53,8 +48,8 @@ sequenceDiagram
     participant E as EditorView
     participant B as BufferStore
     participant Q as Quota / EolMap
-    participant H as UndoManager
-    participant P as PreviewCoordinator
+    participant H as BufferStore 内部历史
+    participant P as EditingRuntime / TextPreviewHost
     E->>B: 提议事务（changes + selection）
     B->>Q: 计算字节、行数、换行与草稿总量增量
     alt 合法
@@ -68,11 +63,11 @@ sequenceDiagram
     end
 ```
 
-为使文本、混合换行和跨文档总历史预算一致，首选应用级 UndoManager，记录 CodeMirror ChangeSet / inverted changes、EOL delta 和前后选区；不再同时启用另一套独立 history。禁止读取/改写 CodeMirror 未公开内部历史字段。
+为使文本、混合换行和跨文档总历史预算一致，采用 BufferStore 内部的应用级撤销历史，记录 CodeMirror ChangeSet / inverted changes、EOL delta 和前后选区；不再同时启用另一套独立 history。禁止读取/改写 CodeMirror 未公开内部历史字段。
 
 - 同范围连续输入可按最多 500 ms 间隔合并成一组；IME 一次提交、粘贴、全部替换、格式化、工具插入各为一个原子撤销组。
 - 撤销/重做走同一 `apply` 校验与版本更新，预览随之刷新。新编辑清空 redo；保存不清空可用历史；明确重载替换磁盘内容时重建基线和历史。
-- 若预检证明 CodeMirror 公开 history API 可完整满足 EOL 和总预算，可替换自有历史实现，但须维持上述契约并记录决策，不维护两套事实来源。
+- 当前不启用另一套 CodeMirror history；正逆 ChangeSet、EOL patch 和选区由 BufferStore 一并维护，没有独立的 UndoManager 模块。
 - 原生菜单 Undo/Redo、`beforeinput historyUndo/historyRedo` 与快捷键进入同一编辑命令。只拦截当前编辑器拥有的事件，系统文件对话框仍使用原生标准菜单行为。
 
 ## 4. 输入法与工具命令
@@ -110,7 +105,7 @@ stateDiagram-v2
 - 字节数、行数及 EOL 开销按 ChangeSet 增量维护，仅对变动片段编码；不能每按一个键就在主线程序列化整份 5 MiB 文本。完整序列化/摘要仅在必要快照边界执行并携带版本，具体复制峰值纳入测量。
 - dirty 正文不回收；clean 后台缓冲区优先 LRU 回收。全部历史共享预算，清理最早的已完成撤销组，当前事务不可被清理，UI 可说明历史边界。
 - 历史预算计算包含正向/逆向插入文本与 EOL delta，不把结构共享当成零成本；实际 JS/RSS 另测。行索引、搜索缓存和保存快照也要列入内存分析。
-- 编辑器源行虚拟化；长行不强制折行，软换行超复杂时降级为横向滚动并提示。全文字符串只在必要的 worker/保存边界生成，离开活动预览后释放其副本。
+- 编辑器源行虚拟化；源码默认不折行并允许横向滚动；HTML 在会话解析、工作区和 EditorHost 三层强制 wrap=false，其他文本可显式切换软换行。全文字符串只在必要的 worker/保存边界生成，离开活动预览后释放其副本。
 
 ## 7. 离开保护
 
@@ -123,7 +118,9 @@ stateDiagram-v2
 5. 放弃且重载时先准备新磁盘快照，成功后才替换当前缓冲区；重载失败保留原文及诊断。放弃且移除/退出时才释放对应缓冲区。
 6. 全部内容处理完再 flush 会话、调用原生 finish_close；取消退出必须复位关闭门控并恢复焦点。
 
-已有退出界面只保存阅读位置，并提供会话失败时“直接退出”。0.2 不得让该入口绕过 dirty 保护：只有所有源文修改已保存或明确放弃后，才能决定是否忽略会话写入失败。
+当前关闭保护已由 Controller、LeaveCoordinator、DocumentDialogs 与原生 CloseGate 接通。只有源文修改已保存或明确放弃后，才允许处理会话写入失败；无绕过 dirty 的“直接退出”路径。
+
+关闭期间持有 mutation freeze、登记 gate 和 UI inert。准备、post-commit 清理及 finish_close 均有阶段 fence 和 6 s 有界等待；用户决策等待不计入 IPC deadline。requestId/epoch 隔离迟到结果，超时保留冻结并显示重试/取消。取消先得到原生 false 确定 ACK，再等待动态 operations/reader/preview cleanup 屏障稳定后重建；未完成的权限释放仍由 TextSession 持有。完整交错与独立复查见 M2D 契约（历史开发记录已归档）、产品审查（历史开发记录已归档）。
 
 ## 8. 验证与接口交接
 

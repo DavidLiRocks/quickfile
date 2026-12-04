@@ -291,7 +291,7 @@ mod tests {
 
     #[test]
     fn svg_sniff_allows_multibyte_sequence_across_prefix_boundary_but_rejects_invalid_utf8() {
-        let dir = std::env::temp_dir().join(format!("fast-file-svg-{}", Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("quickfile-svg-{}", Uuid::new_v4()));
         std::fs::create_dir(&dir).unwrap();
         std::fs::write(dir.join("document.md"), b"document").unwrap();
         let start = "<svg xmlns=\"http://www.w3.org/2000/svg\">";
@@ -323,7 +323,7 @@ mod tests {
 
     #[test]
     fn real_resources_enforce_root_base_mime_ranges_and_cancellation() {
-        let dir = std::env::temp_dir().join(format!("fast-file-resources-{}", Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("quickfile-resources-{}", Uuid::new_v4()));
         std::fs::create_dir_all(dir.join("css")).unwrap();
         std::fs::write(dir.join("sample.md"), b"document").unwrap();
         std::fs::write(dir.join("image.png"), b"\x89PNG\r\n\x1a\npayload").unwrap();
@@ -398,7 +398,7 @@ mod tests {
 
     #[test]
     fn resource_budget_is_inclusive_and_counts_same_resource_once() {
-        let dir = std::env::temp_dir().join(format!("fast-file-budget-{}", Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("quickfile-budget-{}", Uuid::new_v4()));
         std::fs::create_dir(&dir).unwrap();
         std::fs::write(dir.join("sample.md"), b"document").unwrap();
         let broker = Broker::default();

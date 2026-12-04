@@ -1,0 +1,36 @@
+import fs from 'node:fs/promises';import path from 'node:path';import assert from 'node:assert/strict';import{createServer}from'vite';import{chromium,webkit}from'@playwright/test';
+const root=path.resolve(import.meta.dirname,'../..'),out=process.env.M034_EVIDENCE_DIR??path.join(root,'docs/0.3/implementation/m03-4-attachments/product-ui-attempt-01');await fs.mkdir(out,{recursive:true});
+const server=await createServer({root,configFile:false,server:{host:'127.0.0.1',port:0,hmr:false,watch:null}});await server.listen();const results=[];
+try{for(const[name,engine]of[['chromium',chromium],['webkit',webkit]]){const result={engine:name,status:'failed',checks:[],errors:[]};results.push(result);let browser;try{
+  browser=await engine.launch({headless:true});const page=await browser.newPage({viewport:{width:1180,height:800}});page.on('pageerror',e=>result.errors.push(String(e)));
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/tests/m03-4/product-ui-fixture.html`);await page.waitForFunction(()=>!!window.m034ui);await page.frameLocator('iframe').locator('body').waitFor();
+  const author=()=>page.frameLocator('iframe').locator('body').evaluate(node=>({text:node.textContent,dir:node.dir,bg:getComputedStyle(node).backgroundColor,color:getComputedStyle(node).color}));const authorBefore=await author();
+  await page.evaluate(()=>{const w=window.m034ui.workspace.editor;w.view.dispatch({changes:{from:w.view.state.doc.length,insert:'draft'},selection:{anchor:4}});});
+  await page.locator('.cm-content').focus();await page.keyboard.press('Meta+f');const input=page.locator('.rw-search input[type=search]');await input.fill('Author');await page.keyboard.press('Enter');await page.waitForTimeout(100);
+  const before=await page.evaluate(()=>window.m034ui.state());const search=await page.locator('.rw-search').elementHandle();
+  const locales=['en','zh-Hans','zh-Hant','ja','ko','de','fr','es','pt-BR','it','ru','ar','hi','id'];
+  for(const locale of locales){await page.evaluate(async locale=>{window.m034ui.settings.setLocale(locale);await window.m034ui.settings.flush();await window.m034ui.i18n.ready();},locale);
+    assert.equal(await input.inputValue(),'Author');assert.equal(await search.evaluate(n=>n.isConnected),true);assert.deepEqual(await page.evaluate(()=>window.m034ui.state()),before);assert.deepEqual(await author(),authorBefore);
+    const geometry=await page.locator('.rw-body').evaluate(node=>{const a=node.querySelector('.rw-source').getBoundingClientRect(),b=node.querySelector('.rw-preview').getBoundingClientRect();return{source:a.width,preview:b.width,order:a.left<b.left,dir:getComputedStyle(node).direction};});
+    assert.equal(geometry.order,true);assert.equal(geometry.dir,'ltr');assert.ok(geometry.source>=259.5&&geometry.preview>=259.5);assert.ok(await page.locator('.doc-row').count()<=200);
+    assert.equal(await page.locator('.outline-item').first().textContent(),'作者 Heading');assert.equal(await page.locator('.filename-text').first().textContent(),'Save.md');
+  }
+  result.checks.push('all 14 locales update actual shell/workspace while preserving search DOM/query, EditorHost draft/version/selection, author iframe content/colors and <=200 virtual rows');
+  await page.evaluate(()=>window.m034ui.previewFind());const previewInput=page.locator('.qf-preview-find input[type=search]');await previewInput.fill('Author');await page.waitForTimeout(180);const searchNode=await page.locator('.qf-preview-find').elementHandle();
+  const priorPreviewCount=await page.locator('.qf-preview-find output').textContent();await page.evaluate(async()=>{window.m034ui.settings.setLocale('fr');await window.m034ui.i18n.ready();});assert.equal(await searchNode.evaluate(n=>n.isConnected),true);assert.equal(await previewInput.inputValue(),'Author');assert.equal(await page.locator('.qf-preview-find output').textContent(),priorPreviewCount);result.checks.push('independently injected preview find relabels without resetting query, result or DOM');
+  await page.keyboard.press('Escape');
+  await page.evaluate(()=>{window.m034ui.settings.setLocale('ar');window.m034ui.settings.setTheme('dark');});await page.evaluate(()=>window.m034ui.i18n.ready());await page.mouse.move(500,790);
+  await page.locator('.sidebar').focus();assert.equal(await page.locator('[data-document-id=d0] .doc-actions').evaluate(n=>getComputedStyle(n).display),'none');result.checks.push('M1 hover-only actions survive keyboard focus and RTL');
+  await page.locator('[data-outline-id=root]').focus();await page.keyboard.press('ArrowRight');assert.equal(await page.locator('[data-outline-id=root]').getAttribute('aria-expanded'),'false');await page.keyboard.press('ArrowLeft');assert.equal(await page.locator('[data-outline-id=root]').getAttribute('aria-expanded'),'true');result.checks.push('RTL outline Left expands and Right collapses without translating author titles');
+  await page.evaluate(()=>window.m034ui.dialog.open());await page.screenshot({path:path.join(out,name+'-ar-modal.png')});await page.keyboard.press('Meta+w');assert.equal(await page.locator('dialog[open]').count(),0);assert.deepEqual(await page.evaluate(()=>window.m034ui.state()),before);result.checks.push('settings modal Cmd+W preserves actual workspace draft');
+  await page.evaluate(()=>{void window.m034ui.documents.conflict({documentId:'d0',displayName:'Save.md'});});const documentDialog=page.locator('dialog[open]');const dialogNode=await documentDialog.elementHandle();const headingBefore=await documentDialog.locator('h2').textContent();await page.evaluate(async()=>{window.m034ui.settings.setLocale('de');await window.m034ui.i18n.ready();});assert.equal(await dialogNode.evaluate(n=>n.isConnected),true);assert.notEqual(await documentDialog.locator('h2').textContent(),headingBefore);await page.keyboard.press('Escape');result.checks.push('open document conflict dialog relabels in place with its human decision pending');
+  for(const outcome of ['success','failure','cancel']){
+    const prior=await page.evaluate(()=>window.m034ui.formatTest.state().activity);await page.evaluate(()=>window.m034ui.formatTest.start());
+    assert.deepEqual(await page.evaluate(()=>window.m034ui.formatTest.state()),{formatting:true,other:false,activity:prior+1});
+    if(outcome==='cancel'){await page.evaluate(()=>window.m034ui.formatTest.cancel());assert.equal(await page.evaluate(()=>window.m034ui.formatTest.state().formatting),false);await page.evaluate(()=>window.m034ui.formatTest.finish());}
+    else await page.evaluate(fail=>window.m034ui.formatTest.finish(fail),outcome==='failure');
+    await page.waitForTimeout(30);assert.deepEqual(await page.evaluate(()=>window.m034ui.formatTest.state()),{formatting:false,other:false,activity:prior+2});
+  }result.checks.push('formatting activity barrier covers in-flight success, failure and cancellation with one begin/end notification');
+  assert.deepEqual(result.errors,[]);result.status='passed';
+}catch(e){result.errors.push(e.stack??String(e));process.exitCode=1;}finally{await browser?.close();await fs.writeFile(path.join(out,'results.json'),JSON.stringify({kind:'actual-ui-component-browser-probe',nativeInstalledAcceptance:false,results},null,2)+'\n');}}}finally{await server.close();}
+console.log(JSON.stringify(results,null,2));

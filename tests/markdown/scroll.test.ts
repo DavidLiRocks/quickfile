@@ -26,7 +26,7 @@ it('handles empty maps and stable block anchors with source fallback after conte
   const next = new BlockMap([block('x', 2, 4, 1040, 100)], 20, 200, 1240);
   expect(next.resolve(old.anchor(90))).toBe(1090);
   expect(next.resolve({ id: 'gone', ratio: 0, fallbackRatio: 0.8 }, 60)).toBe(1090);
-  expect(old.anchor(160).id).toBe('ff-md-gap:x:');
+  expect(old.anchor(160).id).toBe('qf-md-gap:x:');
 });
 it('is monotone and round trips ordinary unequal blocks and gaps in both directions', () => {
   const m = new BlockMap([block('a', 1, 4, 10, 110), block('b', 8, 10, 200, 350), block('c', 12, 18, 600, 140)], 20, 400, 800);
@@ -86,5 +86,5 @@ it('tracks a gap when preceding content reflows, and falls back if its neighbori
   const removed = new BlockMap([block('a', 2, 3, 40, 100)], 20, 200, 300);
   expect(removed.resolve(gap, 100)).toBe(removed.sourceToPreview(100));
   expect(removed.resolve(gap)).toBe(gap.fallbackRatio * removed.previewHeight);
-  expect(removed.resolve({ id: 'ff-md-gap:missing:also:malformed', ratio: 1, fallbackRatio: .5 })).toBe(150);
+  expect(removed.resolve({ id: 'qf-md-gap:missing:also:malformed', ratio: 1, fallbackRatio: .5 })).toBe(150);
 });

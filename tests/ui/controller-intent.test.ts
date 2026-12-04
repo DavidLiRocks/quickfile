@@ -18,7 +18,7 @@ function harness(ids = ['C', 'B', 'A']) {
     pickDocuments: vi.fn(async (): Promise<RegistrationBatch> => batch()),
     releaseDocument: vi.fn(async (id: string, owner?: string) => { if (owners.get(id) === owner) owners.delete(id); }),
   };
-  const shell = { focusDocument: vi.fn(), showError: vi.fn(), showNotice: vi.fn() };
+  const shell = { ensureDocumentVisible: vi.fn(), focusDocument: vi.fn(), showError: vi.fn(), showNotice: vi.fn() };
   const coordinator = { flush: vi.fn(async () => {}) };
   const app = Object.assign(Object.create(AppController.prototype), {
     store, initialized: true, closing: false, pickerPending: false, operations: Promise.resolve(), navigationIntent: 0,
@@ -32,7 +32,8 @@ it('RV02-M1-001: pending picker adopts new registrations without replacing newer
   const h = harness(), picker = deferred<RegistrationBatch>(); h.client.pickDocuments.mockReturnValueOnce(picker.promise);
   const opening = h.app.open(); await ticks(); h.app.navigateAdjacent('next');
   expect(h.app.getSnapshot().activeDocumentId).toBe('B'); h.owners.set('D', 'new-D'); picker.resolve(batch('D')); await opening;
-  expect(h.app.getSnapshot().activeDocumentId).toBe('B'); expect(h.shell.focusDocument).toHaveBeenLastCalledWith('B'); expect(h.focus.focus).not.toHaveBeenCalled();
+  expect(h.app.getSnapshot().activeDocumentId).toBe('B'); expect(h.shell.ensureDocumentVisible).toHaveBeenLastCalledWith('B'); expect(h.shell.focusDocument).not.toHaveBeenCalled(); expect(h.focus.focus).not.toHaveBeenCalled(); expect(document.activeElement).toBe(h.focus);
+  expect(h.shell.ensureDocumentVisible.mock.calls).toEqual([['B']]);
   expect(h.app.getSnapshot().documents.find(entry => entry.id === 'D')?.registrationId).toBe('new-D'); expect(h.client.releaseDocument).not.toHaveBeenCalled();
 });
 
@@ -41,7 +42,7 @@ it('RV02-M1-001: batch waiting behind close/flush preserves newer selection and 
   const closing = h.app.close('C'); await ticks(); expect(h.app.getSnapshot().documents.some(entry => entry.id === 'C')).toBe(false);
   h.owners.set('B', 'new-B'); h.owners.set('D', 'new-D'); const opening = h.app.acceptBatch(batch('B', 'D')); h.app.navigateAdjacent('next');
   expect(h.app.getSnapshot().activeDocumentId).toBe('B'); writer.resolve(); await Promise.all([closing, opening]);
-  expect(h.app.getSnapshot().activeDocumentId).toBe('B'); expect(h.shell.focusDocument).toHaveBeenLastCalledWith('B');
+  expect(h.app.getSnapshot().activeDocumentId).toBe('B'); expect(h.shell.ensureDocumentVisible).toHaveBeenLastCalledWith('B'); expect(h.shell.focusDocument).not.toHaveBeenCalled();
   expect(h.app.getSnapshot().order.readingIds).toEqual(['D', 'A', 'B']);
   expect(h.app.getSnapshot().documents.find(entry => entry.id === 'B')?.registrationId).toBe('new-B');
   expect(h.app.getSnapshot().documents.find(entry => entry.id === 'D')?.registrationId).toBe('new-D');
@@ -94,5 +95,5 @@ it.each([false, true])('a native drop keeps its receipt intent through a stale c
   if (beforeRestore) { receive('drop-1'); restoring.resolve(); }
   await initialization; if (!beforeRestore) receive('drop-1'); await ticks(); expect(client.claimDrop).toHaveBeenCalledWith('drop-1');
   h.app.navigateAdjacent('next'); claimed.resolve(batch('D')); await ticks();
-  expect(h.app.getSnapshot().activeDocumentId).toBe('B'); expect(h.shell.focusDocument).toHaveBeenLastCalledWith('B'); expect(h.app.getSnapshot().documents.find(entry => entry.id === 'D')?.registrationId).toBe('new-D');
+  expect(h.app.getSnapshot().activeDocumentId).toBe('B'); expect(h.shell.ensureDocumentVisible).toHaveBeenLastCalledWith('B'); expect(h.shell.focusDocument).not.toHaveBeenCalled(); expect(h.app.getSnapshot().documents.find(entry => entry.id === 'D')?.registrationId).toBe('new-D');
 });

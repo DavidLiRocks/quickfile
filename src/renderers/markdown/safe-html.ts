@@ -44,7 +44,7 @@ export function passiveHTML(input: string, decode: (s: string) => string, refere
     let safeAttrs = '';
     if (name === 'img' || name === 'a') {
       const url = attrs.get(name === 'img' ? 'src' : 'href');
-      if (url !== undefined) safeAttrs += ` data-ff-resource="${reference(name === 'img' ? 'image' : 'link', url, attrs.get('alt') ?? '')}"`;
+      if (url !== undefined) safeAttrs += ` data-qf-resource="${reference(name === 'img' ? 'image' : 'link', url, attrs.get('alt') ?? '')}"`;
     }
     for (const key of ['title', ...(name === 'img' ? ['alt'] : [])]) {
       if (attrs.has(key)) safeAttrs += ` ${key}="${escapeHTML(attrs.get(key)!)}"`;

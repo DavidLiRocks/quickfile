@@ -1,9 +1,0 @@
-{
-  "command": [
-    "npm",
-    "run",
-    "lint"
-  ],
-  "exitCode": 0,
-  "log": "lint-full.txt"
-}

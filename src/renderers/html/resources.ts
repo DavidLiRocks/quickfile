@@ -49,12 +49,22 @@ export function sanitizeSvg(bytes: Uint8Array): { bytes: Uint8Array<ArrayBuffer>
         if (child.namespaceURI !== 'http://www.w3.org/2000/svg' || !svgTags.has(child.tagName)) {
           parent.childNodes.splice(parent.childNodes.indexOf(child), 1); continue;
         }
+        // SVG2 href takes precedence even when empty or rejected. Never fall
+        // back to a legacy reference after rejecting the preferred target.
+        const preferredHref = child.attrs.find(attr => attr.name === 'href' && !attr.prefix && !attr.namespace)
+          ?? child.attrs.find(attr => attr.name === 'href' && attr.prefix === 'xlink');
         child.attrs = child.attrs.filter(attr => {
+          if (attr.name === 'href') return false;
           if (!svgAttrs.has(attr.name) || attr.prefix && attr.prefix !== 'xlink' || attr.value.length > 8192 || /[<>\u0000-\u001f]/.test(attr.value)) return false;
-          if (attr.name === 'href') return /^#[\w:.-]+$/.test(attr.value);
           if (/url\s*\(/i.test(attr.value)) return /^url\(#[\w:.-]+\)$/.test(attr.value);
           return !/[\\]/.test(attr.value);
         });
+        // HTML parsing assigns the SVG namespace without an xmlns attribute.
+        // Standalone image XML needs it explicitly. Normalize author namespaces
+        // and local xlink:href to SVG2 href, avoiding unbound XML prefixes.
+        child.attrs = child.attrs.filter(attr => attr.name !== 'xmlns');
+        if (preferredHref && /^#[\w:.-]+$/.test(preferredHref.value)) child.attrs.push({ name: 'href', value: preferredHref.value });
+        if (child.tagName === 'svg') child.attrs.push({ name: 'xmlns', value: 'http://www.w3.org/2000/svg' });
         queue.push({ parent: child, depth: depth + 1 });
       } else if (child.nodeName !== '#text') parent.childNodes.splice(parent.childNodes.indexOf(child), 1);
     }
@@ -75,6 +85,7 @@ export class HtmlResources {
       CSS_IMPORT_UNSUPPORTED: 'CSS import 条件语法不受支持', CSS_IMPORT_INVALID: 'CSS import 语法无效',
       CSS_INVALID: 'CSS 语法无效，已降级', CSS_UNSUPPORTED: 'CSS 语法不受支持，已移除对应声明',
       CSS_MEDIA_INVALID: '媒体条件无效，已禁用对应样式', CSS_EXPANSION_BUDGET: 'CSS 递归展开超过预算',
+      CSS_DEPTH: 'CSS 嵌套深度超过 256 层',
       RESOURCE_UNSUPPORTED: '该资源加载形式不受支持', LINK_FORBIDDEN: '链接协议或引用不受支持',
       FILE_CHANGED: '资源读取期间已变化', RESOURCE_UNAVAILABLE: '资源服务不可用或读取失败',
     };

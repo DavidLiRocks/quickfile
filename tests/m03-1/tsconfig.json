@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.json",
+  "include": ["../../src", "../domain", "./*.ts", "../product-editing/fixture.ts", "../product-editing/outline-interaction.spec.ts"],
+  "exclude": ["../m03-r"]
+}

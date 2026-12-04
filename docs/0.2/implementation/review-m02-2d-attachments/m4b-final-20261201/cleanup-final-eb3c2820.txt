@@ -1,4 +1,0 @@
-chromium releaseBaseline passed 
-chromium closeResources passed 
-webkit releaseBaseline passed 
-webkit closeResources passed 

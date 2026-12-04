@@ -73,6 +73,8 @@ export interface DocumentEntry {
   readonly groupJoinedAt: number;
   readonly fingerprint?: Fingerprint;
   readonly registrationId?: string;
+  /** Runtime metadata only: native restore capability has not been ACKed. */
+  readonly registrationPending?:boolean;
   readonly pinnedAt: number | null;
   readonly pinOrder: number | null;
   readonly lastActivatedAt: number;

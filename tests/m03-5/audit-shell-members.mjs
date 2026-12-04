@@ -1,0 +1,13 @@
+import {readFile,writeFile,mkdir} from 'node:fs/promises';import path from 'node:path';import {createHash} from 'node:crypto';
+import {htmlEntries,eagerFiles} from '../../scripts/budget-graph.mjs';
+const sha256=value=>createHash('sha256').update(value).digest('hex');const root=path.resolve('dist');
+const graph=JSON.parse(await readFile(path.join(root,'.vite/manifest.json'))),html=await readFile(path.join(root,'index.html'),'utf8'),keys=htmlEntries(html,graph),eager=eagerFiles(keys,graph);
+const locales=Object.entries(graph).filter(([key])=>/src\/i18n\/messages\/(?!en\.json)[^/]+\.json$/.test(key));
+if(locales.length!==13||locales.some(([,chunk])=>eager.has(chunk.file)))throw Error('DYNAMIC_LOCALE_GRAPH_INVALID');
+const decisions=Object.entries(graph).filter(([key])=>/src\/(?:settings\/dialog|ui\/document-dialogs|search\/panel)\.ts$/.test(key));
+if(decisions.length!==3||decisions.some(([,chunk])=>eager.has(chunk.file)))throw Error('LAZY_DECISION_GRAPH_INVALID');
+const inventory=process.argv[2];if(!inventory)throw Error('audit-shell-members.mjs ACTUAL_MODULE_INVENTORY_JSON');
+const chunks=JSON.parse(await readFile(inventory));const shellModules=chunks.filter(chunk=>eager.has(chunk.file)).flatMap(chunk=>chunk.modules);
+if(shellModules.some(module=>/src\/i18n\/messages\/(?!en\.json)|src\/renderers\/(?:markdown\/adapter|pdf\/adapter)|node_modules\/(?:mermaid|pdfjs-dist|@viz-js\/viz)/.test(module.name)))throw Error('DYNAMIC_MODULE_PULLED_INTO_SHELL');
+const out=path.resolve('docs/0.3/implementation/m03-5-attachments',new Date().toISOString().replaceAll(/[:.]/g,'-')+'-shell-member-audit');await mkdir(out,{recursive:true});
+await writeFile(path.join(out,'result.json'),JSON.stringify({status:'passed-artifact-closure-check',htmlSha256:sha256(html),manifestSha256:sha256(await readFile(path.join(root,'.vite/manifest.json'))),inventorySha256:sha256(await readFile(inventory)),eager:[...eager],shellModules,locales,decisions,rules:'all exact static main.ts importers coalesce;13 locales/3 decisions/renderer engines stay dynamic; no optional preload hint polyfill; actual imports/first interactions still measured'},null,2)+'\n',{flag:'wx'});console.log(out);

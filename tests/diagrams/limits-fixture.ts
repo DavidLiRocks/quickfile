@@ -27,7 +27,7 @@ const client = {
 } as unknown as NativeClient;
 const source = nativeDocumentSource(client, error => app.shell.showError(error));
 const registry = new RendererRegistry(), app = new AppController(document.querySelector<HTMLElement>('#app')!, client, registry, source);
-const observer = __FAST_FILE_ACCEPTANCE__ ? (await import('../../src/testing/acceptance-observer')).createAcceptanceObserver() : undefined;
+const observer = __QUICKFILE_ACCEPTANCE__ ? (await import('../../src/testing/acceptance-observer')).createAcceptanceObserver() : undefined;
 registerProductRenderers(registry, client, source, app.commands, context => app.isInteractive(context.documentId, context.generation), observer);
 await app.initialize();
 window.diagramLimitsFixture = {
@@ -38,7 +38,7 @@ window.diagramLimitsFixture = {
 declare global {
   interface Window {
     diagramLimitsFixture: { ready: boolean; open(id: string): Promise<void>; dispose(): Promise<void> };
-    __FAST_FILE_ACCEPTANCE_PROBE__: {
+    __QUICKFILE_ACCEPTANCE_PROBE__: {
       output(blockId: string): import('../../src/renderers/diagrams/service').DiagramCommittedOutput | null;
       snapshot(): { retainedBytes: number; outputs: number; maxActive: number; runs: { documentId: string; generation: number; active: number; pending: number }[];
         diagramFaults: ReturnType<ReturnType<typeof import('../../src/testing/acceptance-diagram-faults').createAcceptanceDiagramFaults>['snapshot']> };

@@ -14,7 +14,7 @@ const fullscreen = async enabled => {
 };
 window.addEventListener('message', event => {
   const m = event.data;
-  if (event.source !== frame.contentWindow || !m || Object.keys(m).sort().join(',') !== (m.action === 'READY' ? 'action,generation,hasTauri,protocol,token' : 'action,generation,protocol,token') || m.protocol !== 'fast-file-native02' || m.token !== token || m.generation !== generation || !['READY','EXIT_FULLSCREEN','FOCUSED'].includes(m.action)) { rejected++; return; }
+  if (event.source !== frame.contentWindow || !m || Object.keys(m).sort().join(',') !== (m.action === 'READY' ? 'action,generation,hasTauri,protocol,token' : 'action,generation,protocol,token') || m.protocol !== 'quickfile-native02' || m.token !== token || m.generation !== generation || !['READY','EXIT_FULLSCREEN','FOCUSED'].includes(m.action)) { rejected++; return; }
   if (m.action === 'READY') { bridgeReady = true; bridgeHasTauri = m.hasTauri; }
   if (m.action === 'FOCUSED') frameFocused = true;
   if (m.action === 'EXIT_FULLSCREEN') { escapeCount++; fullscreen(false).then(report, error => { status.textContent = String(error); }); }
@@ -48,8 +48,8 @@ window.addEventListener('keydown', event => { if (event.key === 'Escape') fullsc
 document.querySelector('#drain').onclick = drain;
 document.querySelector('#enter').onclick = () => fullscreen(true).then(report);
 document.querySelector('#exit').onclick = () => fullscreen(false).then(report);
-window.native02 = {invoke, drain, fullscreen, info:() => ({records,count:documents.size,bridgeReady,bridgeHasTauri,frameFocused,rejected,escapeCount,userAgent:navigator.userAgent}), markDirty:id => {const doc=documents.get(id);doc.dirty=true;doc.buffer='unsaved prototype buffer';}, document:id=>documents.get(id), frameFocus:()=>{ frameFocused=false;frame.contentWindow.postMessage({protocol:'fast-file-native02',token,generation,action:'FOCUS'},'*'); }};
+window.native02 = {invoke, drain, fullscreen, info:() => ({records,count:documents.size,bridgeReady,bridgeHasTauri,frameFocused,rejected,escapeCount,userAgent:navigator.userAgent}), markDirty:id => {const doc=documents.get(id);doc.dirty=true;doc.buffer='unsaved prototype buffer';}, document:id=>documents.get(id), frameFocus:()=>{ frameFocused=false;frame.contentWindow.postMessage({protocol:'quickfile-native02',token,generation,action:'FOCUS'},'*'); }};
 // A wakeup is only a hint. Initial drain also handles events received before ready.
-window.__TAURI__.event.listen('fast-file:open-events-available', drain).then(drain);
-window.__TAURI__.event.listen('fast-file:reader-fullscreen-state', event => { if(event.payload.confirmed)document.body.classList.toggle('reader-fullscreen', event.payload.actual); });
+window.__TAURI__.event.listen('quickfile:open-events-available', drain).then(drain);
+window.__TAURI__.event.listen('quickfile:reader-fullscreen-state', event => { if(event.payload.confirmed)document.body.classList.toggle('reader-fullscreen', event.payload.actual); });
 report();

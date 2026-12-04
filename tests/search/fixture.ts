@@ -52,7 +52,7 @@ const api = {
     });
     // The trusted runner lives in head with defer, so the exact body > p:last-child
     // review sample starts with one body child and exercises the real opaque bridge.
-    frame.srcdoc = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'"><style>${style}</style><script defer nonce="${nonce}" src="${location.origin}/runtime/html-product-bridge.js" data-ff-token="${token}" data-ff-generation="${generation}"></script></head><body>${body}</body></html>`;
+    frame.srcdoc = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'"><style>${style}</style><script defer nonce="${nonce}" src="${location.origin}/runtime/html-product-bridge.js" data-qf-token="${token}" data-qf-generation="${generation}"></script></head><body>${body}</body></html>`;
     root.replaceChildren(frame); await ready;
     authorTarget = createHtmlPreviewSearchTarget({ frame, token, stamp: { documentId: 'author-fixture', rendererGeneration: generation, bufferRevision: 0, requestId: crypto.randomUUID() }, signal: lifetime.signal, isCurrent: () => !lifetime.signal.aborted });
     target = authorTarget; result = undefined; await settle();
@@ -66,8 +66,8 @@ const api = {
   clear() { target?.clear(); },
   command(command: PdfCommand) { return pdfHost.command(command); },
   status() { return { current: pdfHost.getPreviewStatus(), statuses }; },
-  stats() { return { canvases: [...document.querySelectorAll('.ff-pdf-canvas')].map(node => Number((node.closest('[data-page]') as HTMLElement).dataset.page)),
-    overlays: [...document.querySelectorAll('[data-ff-search-overlay] span')].map(node => { const r = node.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; }), reading: textHost.capture() ?? pdfHost.capture() }; },
+  stats() { return { canvases: [...document.querySelectorAll('.qf-pdf-canvas')].map(node => Number((node.closest('[data-page]') as HTMLElement).dataset.page)),
+    overlays: [...document.querySelectorAll('[data-qf-search-overlay] span')].map(node => { const r = node.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; }), reading: textHost.capture() ?? pdfHost.capture() }; },
   async dispose() { authorTarget?.clear(); authorLifetime?.abort(); panel.dispose(); await textHost.dispose(); await pdfHost.dispose(); },
 };
 window.searchFixture = api;

@@ -21,21 +21,31 @@ mod registry;
 mod resources;
 pub use links::LinkDescriptor;
 pub use registry::{RegisteredDto, RegistrationBatch};
+#[cfg(test)]
 pub use registry::{RegistrationFailure, RegistrationSuccess};
 pub use resources::ResourceDescriptor;
+#[path = "active_document.rs"]
+pub mod active_document;
 #[path = "save.rs"]
 pub mod save;
 #[path = "text_read.rs"]
 pub mod text_read;
+#[path = "bulk_open.rs"]
+pub mod bulk_open;
 
 pub const MAX_RANGE: u64 = 1024 * 1024;
+#[derive(Clone)]
 pub struct Broker {
-    inner: Mutex<Inner>,
+    inner: std::sync::Arc<Mutex<Inner>>,
     salt: Vec<u8>,
-    saves: save::SaveService,
+    saves: std::sync::Arc<save::SaveService>,
+    watch: std::sync::Arc<Mutex<std::sync::Weak<crate::active_watch::ActiveFileWatchService>>>,
+    snapshot_storage:
+        std::sync::Arc<Mutex<Option<crate::immutable_snapshot::ImmutableSnapshotStorage>>>,
 }
 #[derive(Default)]
 struct Inner {
+    active: active_document::ActiveDocumentState,
     documents: HashMap<String, RegisteredDocument>,
     leases: HashMap<String, Lease>,
     missing: HashMap<String, (PathBuf, String)>,
@@ -50,11 +60,10 @@ struct RegisteredDocument {
     kind: &'static str,
     file_ref: String,
     registration_id: String,
+    identity: (u64, u64),
 }
 struct Lease {
-    file: File,
-    size: u64,
-    modified: std::time::SystemTime,
+    snapshot: std::sync::Arc<crate::immutable_snapshot::ImmutableSnapshot>,
     document_id: String,
     scope: ResourceScope,
 }
@@ -76,6 +85,7 @@ pub struct ReadLeaseDto {
     pub kind: String,
     pub size_bytes: u64,
     pub modified_ms: u128,
+    pub disk_revision: String,
     pub resource_root_label: String,
 }
 
@@ -92,7 +102,7 @@ fn open_registered(document: &RegisteredDocument) -> Result<File, String> {
     let file = document
         .parent
         .open_with(&document.name, &options)
-        .map_err(|_| "FILE_FORBIDDEN")?
+        .map_err(|error| crate::error::io_code(&error, "FILE_NOT_FOUND"))?
         .into_std();
     let metadata = file.metadata().map_err(|_| "FILE_FORBIDDEN")?;
     if !metadata.is_file() {
@@ -125,46 +135,61 @@ impl Broker {
         self.register_document(path).map(|document| document.id)
     }
     pub fn begin(&self, id: &str, generation: u64) -> Result<ReadLeaseDto, String> {
+        let owner = self
+            .inner
+            .lock()
+            .map_err(|_| "INTERNAL")?
+            .documents
+            .get(id)
+            .ok_or("DOCUMENT_NOT_REGISTERED")?
+            .registration_id
+            .clone();
+        let doc = self.authorize(id, &owner)?;
+        let source = crate::immutable_snapshot::AuthorizedSnapshotSource::from_authorized_parent(
+            doc.parent.try_clone().map_err(|error| crate::error::io_code(&error, "FILE_FORBIDDEN"))?,
+            doc.path.parent().ok_or("FILE_FORBIDDEN")?.to_owned(),
+            doc.name.clone(),
+            if doc.kind == "pdf" {
+                crate::immutable_snapshot::SnapshotKind::Pdf
+            } else {
+                crate::immutable_snapshot::SnapshotKind::Text
+            },
+        )
+        .map_err(|e| e.0.to_owned())?;
+        let snapshot = std::sync::Arc::new(
+            self.snapshot_storage()?
+                .capture(&source, &std::sync::atomic::AtomicBool::new(false))
+                .map_err(|e| e.0.to_owned())?,
+        );
+        let root = doc.parent.try_clone().map_err(|error| crate::error::io_code(&error, "FILE_FORBIDDEN"))?;
+        let root_path = doc.path.parent().ok_or("FORMAT_INVALID")?.to_owned();
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
-        let document = inner.documents.get(id).ok_or("DOCUMENT_NOT_REGISTERED")?;
-        let file = open_registered(document)?;
-        let meta = file.metadata().map_err(|_| "FILE_FORBIDDEN")?;
-        let kind = document.kind;
-        let limit = if kind == "pdf" {
-            100 * 1024 * 1024
-        } else {
-            5 * 1024 * 1024
-        };
-        if meta.len() > limit {
-            return Err("FILE_TOO_LARGE".into());
+        Self::check_text_owner(&inner, id, &owner)?;
+        if inner.leases.len() >= 128 {
+            return Err("SNAPSHOT_LIMIT".into());
         }
-        let modified = meta.modified().map_err(|_| "FILE_FORBIDDEN")?;
-        let resource_root_label = document
-            .path
-            .parent()
-            .and_then(Path::file_name)
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let root = document.parent.try_clone().map_err(|_| "FILE_FORBIDDEN")?;
-        let root_path = document.path.parent().ok_or("FORMAT_INVALID")?.to_owned();
+        let disk_revision = inner.active.revision(id, snapshot.version().clone()).0;
+        let version = &snapshot.version().file;
+        let modified_ms = (version.modified.0 as i128 * 1000
+            + version.modified.1 as i128 / 1_000_000)
+            .max(0) as u128;
         let dto = ReadLeaseDto {
             read_token: Uuid::new_v4().to_string(),
             document_id: id.into(),
             generation,
-            kind: kind.into(),
-            size_bytes: meta.len(),
-            modified_ms: modified
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_millis(),
-            resource_root_label,
+            kind: doc.kind.into(),
+            size_bytes: snapshot.byte_length(),
+            modified_ms,
+            disk_revision,
+            resource_root_label: root_path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default(),
         };
         inner.leases.insert(
             dto.read_token.clone(),
             Lease {
-                file,
-                size: meta.len(),
-                modified,
+                snapshot,
                 document_id: id.into(),
                 scope: ResourceScope {
                     document_id: id.into(),
@@ -183,41 +208,37 @@ impl Broker {
         if length > MAX_RANGE {
             return Err("RANGE_LIMIT".into());
         }
-        let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
-        if let Some(lease) = inner.text.reads.get(token) {
-            let end = offset.checked_add(length).ok_or("RANGE_INVALID")?;
-            return lease
-                .bytes
-                .get(offset as usize..end as usize)
-                .map(<[u8]>::to_vec)
-                .ok_or("RANGE_INVALID".into());
+        let snapshot = {
+            let inner = self.inner.lock().map_err(|_| "INTERNAL")?;
+            if let Some(lease) = inner.text.reads.get(token) {
+                let end = offset.checked_add(length).ok_or("RANGE_INVALID")?;
+                if end > lease.bytes.len() as u64 {
+                    return Err("RANGE_INVALID".into());
+                }
+                return Ok(lease.bytes[offset as usize..end as usize].to_vec());
+            }
+            if let Some(read) = inner.active.reads.get(token) {
+                read.snapshot.clone()
+            } else {
+                inner
+                    .leases
+                    .get(token)
+                    .ok_or("TOKEN_EXPIRED")?
+                    .snapshot
+                    .clone()
+            }
+        };
+        // No registry lock is held during backing-file IO. Every range is served
+        // by the same sealed snapshot even if the live file is replaced/rewritten.
+        if length == 0 && offset <= snapshot.byte_length() {
+            return Ok(Vec::new());
         }
-        let lease = inner.leases.get_mut(token).ok_or("TOKEN_EXPIRED")?;
-        if offset.checked_add(length).ok_or("RANGE_INVALID")? > lease.size {
-            return Err("RANGE_INVALID".into());
-        }
-        let meta = lease.file.metadata().map_err(|_| "FILE_CHANGED")?;
-        if meta.len() != lease.size || meta.modified().ok() != Some(lease.modified) {
-            return Err("FILE_CHANGED".into());
-        }
-        lease
-            .file
-            .seek(SeekFrom::Start(offset))
-            .map_err(|_| "FILE_CHANGED")?;
-        let mut bytes = vec![0; length as usize];
-        lease
-            .file
-            .read_exact(&mut bytes)
-            .map_err(|_| "FILE_CHANGED")?;
-        let after = lease.file.metadata().map_err(|_| "FILE_CHANGED")?;
-        if after.len() != lease.size || after.modified().ok() != Some(lease.modified) {
-            return Err("FILE_CHANGED".into());
-        }
-        Ok(bytes)
+        snapshot.read_range(offset, length).map_err(|e| e.0.into())
     }
     pub fn end(&self, token: &str) {
         if let Ok(mut inner) = self.inner.lock() {
             inner.leases.remove(token);
+            inner.active.reads.remove(token);
             if let Some(read) = inner.text.reads.remove(token) {
                 if inner
                     .text
@@ -254,10 +275,8 @@ mod tests {
         assert!(broker.read(&lease.read_token, 0, MAX_RANGE + 1).is_err());
         assert_eq!(broker.read(&lease.read_token, 12, 0).unwrap(), b"");
         std::fs::write(&path, b"truncated").unwrap();
-        assert_eq!(
-            broker.read(&lease.read_token, 0, 1).unwrap_err(),
-            "FILE_CHANGED"
-        );
+        // Every range now belongs to the original immutable snapshot.
+        assert_eq!(broker.read(&lease.read_token, 0, 1).unwrap(), b"h");
         broker.end(&lease.read_token);
         broker.end(&lease.read_token);
         assert_eq!(
@@ -269,7 +288,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn registered_name_rejects_non_regular_replacements() {
-        let dir = std::env::temp_dir().join(format!("fast-file-broker-{}", Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("quickfile-broker-{}", Uuid::new_v4()));
         std::fs::create_dir(&dir).unwrap();
         let path = dir.join("sample.md");
         let other = dir.join("other.md");
@@ -288,7 +307,7 @@ mod tests {
 
     #[test]
     fn regular_file_replacement_can_be_reloaded() {
-        let dir = std::env::temp_dir().join(format!("fast-file-broker-{}", Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("quickfile-broker-{}", Uuid::new_v4()));
         std::fs::create_dir(&dir).unwrap();
         let path = dir.join("sample.md");
         let replacement = dir.join("replacement.md");
@@ -306,7 +325,7 @@ mod tests {
 
     #[test]
     fn registration_checks_capacity_and_format() {
-        let dir = std::env::temp_dir().join(format!("fast-file-broker-{}", Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("quickfile-broker-{}", Uuid::new_v4()));
         std::fs::create_dir(&dir).unwrap();
         let huge = dir.join("huge.md");
         File::create(&huge)

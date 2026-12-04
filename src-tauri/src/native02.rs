@@ -42,21 +42,6 @@ pub fn release_text_baseline(
     broker.release_text_baseline(&document_id, &registration_id, &base_version)
 }
 #[tauri::command]
-pub fn transfer_text_baseline(
-    broker: tauri::State<Broker>,
-    document_id: String,
-    previous_registration_id: String,
-    registration_id: String,
-    base_version: String,
-) -> Result<(), String> {
-    broker.transfer_text_baseline(
-        &document_id,
-        &previous_registration_id,
-        &registration_id,
-        &base_version,
-    )
-}
-#[tauri::command]
 pub fn open_document_resources(
     broker: tauri::State<Broker>,
     document_id: String,
@@ -182,34 +167,15 @@ pub async fn set_reader_fullscreen(
 ) -> Result<FullscreenState, String> {
     crate::fullscreen::set(window, &service, operation_id, fullscreen).await
 }
-pub fn enqueue(app: &tauri::AppHandle, paths: Vec<std::path::PathBuf>, origin: &str) {
-    let queue = app.state::<OpenEventQueue>();
-    let Ok(id) = queue.reserve(origin, paths.len()) else {
-        let _ = app.emit_to("main", "fast-file:open-events-available", ());
-        return;
-    };
-    let app = app.clone();
-    // One FIFO worker keeps registration ownership and delivery in receipt order.
-    type Task = Box<dyn FnOnce() + Send>;
-    static WORKER: std::sync::OnceLock<std::sync::mpsc::Sender<Task>> = std::sync::OnceLock::new();
-    let worker = WORKER.get_or_init(|| {
-        let (sender, receiver) = std::sync::mpsc::channel::<Task>();
-        std::thread::spawn(move || {
-            for task in receiver {
-                task();
-            }
-        });
-        sender
-    });
-    let _ = worker.send(Box::new(move || {
-        if app.state::<OpenEventQueue>().wait_ready().is_err() {
-            app.state::<OpenEventQueue>().reject_input();
-            return;
-        }
-        let batch = OpenEventQueue::register_paths(&app.state::<Broker>(), &paths);
-        let _ = app.state::<OpenEventQueue>().complete(&id, batch);
-        let _ = app.emit_to("main", "fast-file:open-events-available", ());
-    }));
+pub fn enqueue_stamped(app:&tauri::AppHandle,stamp:crate::broker::bulk_open::IntentStamp,paths:Vec<std::path::PathBuf>){
+    // The ingress owns ALL <=256 chunks even when migration is not Ready.
+    // Never pass a large count through the old reserve or register_batch path.
+    if let Err(code)=app.state::<OpenEventQueue>().bulk.enqueue(stamp,paths){
+        // Hard admission failures are discoverable and visible to the main
+        // consumer. Soft service capacity keeps the actual paths in ingress.
+        eprintln!("QuickFile open input admission: {code}");
+    }
+    let _ = app.emit_to("main","quickfile:open-events-available",());
 }
 pub fn foreground(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {

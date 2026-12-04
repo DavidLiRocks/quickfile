@@ -16,6 +16,9 @@ import { interaction } from '../../ui/layout';
 import type { PreviewStamp } from '../../formatters/contracts';
 import type { PreviewSearchTarget } from '../../search/contracts';
 import { createDomPreviewSearchTarget } from '../../search/dom-target';
+import { I18nService } from '../../i18n/service';
+import { canonicalParsed, copyDiagram, copyOutline, parseResultKey } from './parse-result-cache';
+export { MarkdownParseResultCache } from './parse-result-cache';
 
 type MarkdownState = Extract<ViewState, { kind: 'markdown' }>;
 type Cleanup = () => void | Promise<void>;
@@ -67,7 +70,22 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private effectiveSplitRatio = 0.5;
   private navigationTarget?: { blockId: string; sourceLine: number; sourceY: number; epoch: number; diagramId?: string };
 
-  constructor(private readonly options: MarkdownAdapterOptions = {}) {}
+  private readonly i18n: I18nService;
+  constructor(private readonly options: MarkdownAdapterOptions = {}) {
+    this.i18n = options.i18n ?? new I18nService({ languages: navigator.languages });
+    this.cleanup.push(this.i18n.subscribe(() => this.refreshLabels()));
+    if (!options.i18n) this.cleanup.push(() => this.i18n.dispose());
+  }
+  private refreshLabels(): void {
+    if (!this.root || this.disposed) return;
+    this.preview?.setAttribute('aria-label', this.i18n.message('quicklook.preview'));
+    this.source?.setAttribute('aria-label', this.i18n.message('markdown.source'));
+    this.divider?.setAttribute('aria-label', this.i18n.message('split.resize'));
+    const title = this.root.querySelector<HTMLElement>('.qf-md-controls>span'); if (title) title.textContent = this.i18n.message('markdown.readonlySplit');
+    const sync = this.root.querySelector<HTMLElement>('.qf-md-controls label>span'); if (sync) sync.textContent = this.i18n.message('preview.sync');
+    for (const node of this.root.querySelectorAll<HTMLElement>('[data-qf-ui-title]')) node.title = this.i18n.message(node.dataset.qfUiTitle!);
+    for (const node of this.root.querySelectorAll<HTMLElement>('.qf-md-diagram:not(.qf-diagram)>p')) node.textContent = this.i18n.message('diagram.pending');
+  }
   async prepare(input: AuthorizedDocument, context: RenderContext): Promise<void> {
     if (this.disposed) throw abortError();
     if (this.context) throw new Error('Markdown adapter is single-use');
@@ -99,7 +117,13 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     this.check();
     const bytes = new TextEncoder().encode(input.snapshot.text);
     assertDocumentSize('markdown', bytes.byteLength, this.operationId());
+    const key = parseResultKey(input.snapshot), cache = this.options.parseResultCache;
+    const cached = key && cache?.lookup(key, input.snapshot.text, this.abort.signal);
+    this.check();
+    if (cached) { this.parsed = cached; return; }
     await this.parse(bytes.buffer);
+    this.check();
+    if (key && this.parsed) cache?.admit(key, input.snapshot.text, this.parsed, this.abort.signal);
   }
   setInteractive(enabled: boolean): void {
     this.interactive = enabled;
@@ -110,7 +134,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     this.parser = (this.options.createParser ?? createMarkdownWorkerParser)();
     try {
       const parsed = await this.parser.parse(bytes, { documentId: this.context!.documentId, generation: this.context!.generation }, this.abort.signal);
-      this.check(); this.parsed = parsed;
+      this.check(); this.parsed = canonicalParsed(parsed, !this.options.createParser);
     } catch (cause) {
       this.check();
       if (cause instanceof MarkdownLayoutFailure) throw new ReaderFailure(readerError('MARKDOWN_LAYOUT_LIMIT', this.operationId(), { detail: cause.detail }));
@@ -123,27 +147,27 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     this.check(); if (!this.parsed || this.root) throw new Error('Markdown prepare/mount order');
     const doc = container.ownerDocument;
     const element = <T extends keyof HTMLElementTagNameMap>(tag: T, className: string) => { const e = doc.createElement(tag); e.className = className; return e; };
-    const root = this.root = element('div', 'ff-md');
+    const root = this.root = element('div', 'qf-md');
     let pre: HTMLPreElement | undefined;
     let content: HTMLElement;
     if (this.previewOnly) {
-      root.classList.add('ff-md-preview-only');
-      const preview = this.preview = element('section', 'ff-md-preview'); preview.tabIndex = 0; preview.setAttribute('aria-label', 'Markdown 预览');
-      content = this.content = element('div', 'ff-md-preview-content'); preview.append(content); root.append(preview); container.append(root);
+      root.classList.add('qf-md-preview-only');
+      const preview = this.preview = element('section', 'qf-md-preview'); preview.tabIndex = 0;
+      content = this.content = element('div', 'qf-md-preview-content'); preview.append(content); root.append(preview); container.append(root);
     } else {
-      const controls = element('div', 'ff-md-controls');
-      const titles = element('span', ''); titles.textContent = '对照 · 只读';
+      const controls = element('div', 'qf-md-controls');
+      const titles = element('span', ''); titles.textContent = this.i18n.message('markdown.readonlySplit');
       const label = element('label', ''); const toggle = this.syncInput = element('input', ''); toggle.type = 'checkbox'; toggle.checked = true;
-      label.append(toggle, doc.createTextNode('同步滚动')); controls.append(titles, label);
-      const body = this.body = element('div', 'ff-md-body');
-      const sourceWrap = element('section', 'ff-md-source-wrap'); sourceWrap.setAttribute('aria-label', '源文');
-      const source = this.source = element('div', 'ff-md-source'); source.tabIndex = 0; source.setAttribute('role', 'region'); source.setAttribute('aria-label', '只读 Markdown 源文');
+      const syncText = element('span', ''); syncText.textContent = this.i18n.message('preview.sync'); label.append(toggle, syncText); controls.append(titles, label);
+      const body = this.body = element('div', 'qf-md-body');
+      const sourceWrap = element('section', 'qf-md-source-wrap'); sourceWrap.setAttribute('aria-label', this.i18n.message('mode.source'));
+      const source = this.source = element('div', 'qf-md-source'); source.tabIndex = 0; source.setAttribute('role', 'region');
       pre = this.sourceText = element('pre', ''); pre.textContent = this.parsed.text;
       pre.setAttribute('aria-readonly', 'true'); source.append(pre);
-      const gutter = this.gutter = element('div', 'ff-md-gutter'); gutter.setAttribute('aria-hidden', 'true'); sourceWrap.append(source, gutter);
-      const divider = this.divider = element('div', 'ff-md-divider'); divider.tabIndex = 0; divider.setAttribute('role', 'separator'); divider.setAttribute('aria-orientation', 'vertical'); divider.setAttribute('aria-label', '调整源文与预览宽度');
-      const preview = this.preview = element('section', 'ff-md-preview'); preview.tabIndex = 0; preview.setAttribute('aria-label', 'Markdown 预览');
-      content = this.content = element('div', 'ff-md-preview-content'); preview.append(content);
+      const gutter = this.gutter = element('div', 'qf-md-gutter'); gutter.setAttribute('aria-hidden', 'true'); sourceWrap.append(source, gutter);
+      const divider = this.divider = element('div', 'qf-md-divider'); divider.tabIndex = 0; divider.setAttribute('role', 'separator'); divider.setAttribute('aria-orientation', 'vertical');
+      const preview = this.preview = element('section', 'qf-md-preview'); preview.tabIndex = 0;
+      content = this.content = element('div', 'qf-md-preview-content'); preview.append(content);
       body.append(sourceWrap, divider, preview); root.append(controls, body); container.append(root);
     }
     // Every chunk is already URL-free; DOMPurify is a separate allowlist boundary.
@@ -154,7 +178,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
       try {
         fragment = DOMPurify.sanitize(html, {
           RETURN_DOM_FRAGMENT: true, ALLOW_DATA_ATTR: false,
-          ADD_ATTR: ['data-ff-node', 'data-ff-resource', 'data-ff-diagram'],
+          ADD_ATTR: ['data-qf-node', 'data-qf-resource', 'data-qf-diagram'],
           FORBID_TAGS: ['style', 'script', 'iframe', 'svg', 'math', 'form', 'object', 'embed', 'link', 'meta', 'base'],
           FORBID_ATTR: ['href', 'src', 'srcset', 'style', 'id', 'name', 'action', 'formaction', 'poster', 'background'],
         });
@@ -176,14 +200,14 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
         if (batch >= 600) { batch = 0; await this.nextFrame(); this.check(); }
       }
     }
-    for (const node of content.querySelectorAll<HTMLElement>('[data-ff-node]')) this.nodes.set(node.dataset.ffNode!, node);
+    for (const node of content.querySelectorAll<HTMLElement>('[data-qf-node]')) this.nodes.set(node.dataset.qfNode!, node);
     for (const h of this.parsed.headings) { const node = this.nodes.get(h.id); if (node) node.id = h.id; }
     if (pre) { this.lineHeight = Number.parseFloat(getComputedStyle(pre).lineHeight) || 20; pre.style.height = `${this.parsed.lineStarts.length * this.lineHeight}px`; }
     this.installEvents(); this.applySplit(this.state.splitRatio, false);
     this.measure(); this.updateState(false); this.check(); this.renderGutter();
-    this.observe(); this.startResources(); this.check(); this.startDiagrams();
+    this.refreshLabels(); this.observe(); this.startResources(); this.check(); this.startDiagrams();
     const empty = !this.parsed.text.trim();
-    this.context!.publish({ type: 'outline', outline: this.parsed.outline });
+    this.context!.publish({ type: 'outline', outline: copyOutline(this.parsed.outline) });
     if (this.alive() && empty) this.context!.publish({ type: 'empty' });
   }
 
@@ -201,7 +225,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     this.updateState(false); this.renderGutter();
   }
   capture(): ViewState { if (!this.disposed && this.preview) { this.reconcileLayout(); this.updateState(false); } return { ...this.state, preview: { ...this.state.preview } }; }
-  getOutline(): readonly OutlineItem[] { return this.parsed?.outline ?? []; }
+  getOutline(): readonly OutlineItem[] { return this.parsed ? copyOutline(this.parsed.outline) : []; }
   getSearchTarget(): PreviewSearchTarget | null {
     if (!this.alive() || !this.interactive || !this.content || !this.preview) return null;
     return this.searchTarget ??= createDomPreviewSearchTarget({ root: this.content,
@@ -257,7 +281,13 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private sourceGeometry(): { scrollTop: number; scrollLeft: number; scrollHeight: number; clientHeight: number } {
     return this.sourceViewport?.geometry() ?? this.source ?? { scrollTop: this.state.sourceLine * this.lineHeight, scrollLeft: this.state.sourceX, scrollHeight: (this.parsed?.lineStarts.length ?? 1) * this.lineHeight, clientHeight: this.preview?.clientHeight ?? 0 };
   }
-  private lineY(line: number): number { return this.sourceViewport?.lineToY(line) ?? line * this.lineHeight; }
+  private sourceVisible(): boolean { return !this.previewOnly || !!this.sourceViewport && this.sourceGeometry().clientHeight > 0; }
+  private readingPane(): Pane {
+    if (!this.sourceVisible()) return 'preview';
+    if (!this.preview?.clientHeight) return 'source';
+    return this.scroll.driver;
+  }
+  private lineY(line: number): number { return this.sourceViewport && this.sourceVisible() ? this.sourceViewport.lineToY(line) : line * this.lineHeight; }
   private operationId(): string { return `markdown:${this.context?.generation ?? 0}`; }
   private alive(): boolean { return !this.disposed && !this.abort.signal.aborted && !!this.context && !this.context.signal.aborted && this.context.documentId === this.input?.documentId; }
   private check(): void { if (!this.alive()) throw abortError(); }
@@ -296,6 +326,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     }
     if (this.sourceViewport) this.cleanup.push(this.sourceViewport.subscribe(event => {
       if (!this.alive() || !this.interactive) return;
+      if (event !== 'layout' && !this.sourceVisible()) return;
       if (event === 'intent') { this.navigationTarget = undefined; this.reconcileLayout(); this.scroll.intent('source'); }
       else if (event === 'layout') this.needMeasure = true;
       else if (this.scroll.onScroll('source', this.sourceGeometry().scrollTop)) this.needSync = true;
@@ -303,8 +334,8 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     }));
     if (this.syncInput) this.listen(this.syncInput, 'change', () => this.setSyncEnabled(this.syncInput!.checked));
     this.listen(this.content!, 'click', event => {
-      const link = (event.target as Element).closest<HTMLElement>('a[data-ff-resource]'); if (!link) return;
-      event.preventDefault(); const id = link.dataset.ffResource!;
+      const link = (event.target as Element).closest<HTMLElement>('a[data-qf-resource]'); if (!link) return;
+      event.preventDefault(); const id = link.dataset.qfResource!;
       const ref = this.parsed!.resources.find(r => r.id === id);
       if (ref?.destination.startsWith('#')) {
         let slug: string; try { slug = decodeURIComponent(ref.destination.slice(1)); } catch { return; }
@@ -312,7 +343,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
         if (heading) void this.navigate({ kind: 'markdown', blockId: heading.id, sourceLine: heading.sourceLine }).catch(() => undefined);
       } else { const command = this.links.get(id); if (command) void Promise.resolve().then(() => this.options.resources?.activate(command, this.abort.signal)).catch(() => { if (this.alive()) this.diagnostic('LINK_FAILED', 'resource'); }); }
     });
-    this.listen(this.content!, 'keydown', event => { const e = event as KeyboardEvent; if ((e.key === 'Enter' || e.key === ' ') && (e.target as Element).matches('a[data-ff-resource]')) { e.preventDefault(); (e.target as HTMLElement).click(); } });
+    this.listen(this.content!, 'keydown', event => { const e = event as KeyboardEvent; if ((e.key === 'Enter' || e.key === ' ') && (e.target as Element).matches('a[data-qf-resource]')) { e.preventDefault(); (e.target as HTMLElement).click(); } });
     const divider = this.divider; if (!divider) return;
     let cancelDrag: (() => void) | undefined;
     this.cleanup.push(() => cancelDrag?.());
@@ -379,6 +410,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private reconcileLayout(): void {
     if (!this.preview || (!this.needMeasure && this.layoutSize === this.sizeSignature())) return;
     this.measure();
+    this.scroll.driver = this.readingPane();
     if (this.applyNavigation()) { this.needSync = false; this.rememberPosition(); return; }
     // Resolve the cached logical reading position; current DOM coordinates may
     // already have been clamped to the new, shorter document's scroll range.
@@ -418,14 +450,15 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
         const top = Math.max(bottom, start); const height = Math.max(0, end - top); bottom = top + height;
         blocks.push({ ...b, previewTop: top, previewHeight: height, measurementRevision: (this.map.blocks[0]?.measurementRevision ?? 0) + 1 });
       }
-      this.map = new BlockMap(blocks, this.lineHeight, this.sourceViewport?.geometry().scrollHeight ?? this.parsed.lineStarts.length * this.lineHeight, this.content.scrollHeight, this.sourceViewport ? line => this.lineY(line) : undefined);
+      const sourceHeight = this.sourceViewport && this.sourceVisible() ? this.sourceGeometry().scrollHeight : this.parsed.lineStarts.length * this.lineHeight;
+      this.map = new BlockMap(blocks, this.lineHeight, sourceHeight, this.content.scrollHeight, line => this.lineY(line));
       this.headingPositions = this.parsed.headings.map(h => ({ id: h.id, source: this.lineY(h.sourceLine), preview: edges.get(h.id)?.top ?? this.map.sourceToPreview(this.lineY(h.sourceLine)) }));
       this.layoutSize = this.sizeSignature(); this.needMeasure = false;
     } finally { this.measuring = false; }
   }
   private write(pane: Pane, y: number): void {
     if (pane === 'source' && this.previewOnly) {
-      if (!this.interactive || !this.sourceViewport) return;
+      if (!this.interactive || !this.sourceViewport || !this.sourceVisible()) return;
       const geometry = this.sourceGeometry(), top = clamp(y, 0, Math.max(0, geometry.scrollHeight - geometry.clientHeight));
       this.scroll.write(pane, top); this.sourceViewport.scrollTo(top); return;
     }
@@ -435,6 +468,9 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   }
   private synchronize(): void {
     if (this.previewOnly && (!this.interactive || !this.sourceViewport)) return;
+    // Hidden CodeMirror has no usable pixel geometry. Its zero-height range
+    // must never drive the visible preview or receive scroll synchronization.
+    if (!this.sourceVisible() || !this.preview?.clientHeight) return;
     if (this.applyNavigation()) return;
     if (this.scroll.driver === 'source') this.write('preview', this.map.sourceToPreview(this.sourceGeometry().scrollTop));
     else this.write('source', this.map.previewToSource(this.preview!.scrollTop));
@@ -452,20 +488,28 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     return true;
   }
   private readState(): MarkdownState {
-    const sourceY = this.sourceViewport ? this.sourceViewport.yToLine(this.sourceGeometry().scrollTop) : this.sourceGeometry().scrollTop / this.lineHeight;
-    return { ...this.state, kind: 'markdown', sourceLine: Math.floor(sourceY), sourceLineRatio: sourceY - Math.floor(sourceY), sourceX: this.sourceGeometry().scrollLeft,
+    const sourceY = !this.sourceVisible() ? (this.scroll.enabled ? this.map.previewToSource(this.preview!.scrollTop) / this.lineHeight : this.state.sourceLine + this.state.sourceLineRatio)
+      : this.sourceViewport ? this.sourceViewport.yToLine(this.sourceGeometry().scrollTop) : this.sourceGeometry().scrollTop / this.lineHeight;
+    return { ...this.state, kind: 'markdown', sourceLine: Math.floor(sourceY), sourceLineRatio: sourceY - Math.floor(sourceY), sourceX: this.sourceVisible() ? this.sourceGeometry().scrollLeft : this.state.sourceX,
       preview: this.map.anchor(this.preview!.scrollTop), previewX: this.preview!.scrollLeft,
-      driver: this.scroll.driver, syncEnabled: this.scroll.enabled, splitRatio: this.state.splitRatio };
+      driver: this.readingPane(), syncEnabled: this.scroll.enabled, splitRatio: this.state.splitRatio };
   }
   private updateState(publish: boolean): void {
     if (!this.preview || !this.alive()) return;
     this.reconcileLayout();
     const next = this.readState(); this.state = next;
     this.rememberPosition();
-    const pane = this.scroll.driver; const y = (pane === 'source' ? this.sourceGeometry().scrollTop : this.preview!.scrollTop) + 1;
+    const pane = this.readingPane(); const y = (pane === 'source' ? this.sourceGeometry().scrollTop : this.preview!.scrollTop) + 1;
     let lo = 0; let hi = this.headingPositions.length;
     while (lo < hi) { const mid = (lo + hi) >>> 1; if (this.headingPositions[mid]![pane] <= y) lo = mid + 1; else hi = mid; }
-    const current = this.headingPositions[lo - 1]?.id ?? null;
+    const target = this.navigationTarget;
+    // Keep an explicit destination selected when EOF clamps it below the top.
+    let requested: string | undefined;
+    if (target && target.epoch === this.scroll.intentEpoch) for (const heading of this.parsed!.headings) {
+      if (heading.sourceLine > target.sourceLine) break;
+      requested = heading.id;
+    }
+    const current = requested ?? this.headingPositions[Math.max(0, lo - 1)]?.id ?? null;
     if (current !== this.currentHeading) { this.currentHeading = current; this.options.onCurrentHeading?.(current); }
     const serialized = JSON.stringify(next);
     if (publish && this.alive() && serialized !== this.publishedState) { this.publishedState = serialized; this.context!.publish({ type: 'view', viewState: next }); }
@@ -488,11 +532,11 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   }
   private startResources(): void {
     const references = new Map(this.parsed!.resources.map(ref => [ref.id, ref]));
-    for (const node of this.content!.querySelectorAll<HTMLElement>('[data-ff-resource]')) {
-      const ref = references.get(node.dataset.ffResource!); if (!ref) continue;
+    for (const node of this.content!.querySelectorAll<HTMLElement>('[data-qf-resource]')) {
+      const ref = references.get(node.dataset.qfResource!); if (!ref) continue;
       if (ref.kind === 'link') { node.tabIndex = 0; node.setAttribute('role', 'link'); if (ref.destination.startsWith('#')) continue; }
       const service = this.options.resources;
-      if (!service || (ref.kind === 'image' && !isImageResourceCandidate(ref.destination))) { node.setAttribute('title', '本地资源服务尚未提供或资源地址不允许'); this.diagnostic('RESOURCE_UNAVAILABLE', 'resource'); continue; }
+      if (!service || (ref.kind === 'image' && !isImageResourceCandidate(ref.destination))) { node.dataset.qfUiTitle = 'error.resource_unavailable'; node.title = this.i18n.message('error.resource_unavailable'); this.diagnostic('RESOURCE_UNAVAILABLE', 'resource'); continue; }
       void Promise.resolve().then(async () => {
         this.check();
         if (ref.kind === 'image') {
@@ -502,7 +546,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
         } else {
           const lease = await service.link(this.input!, ref.destination, this.abort.signal); this.own(() => lease.dispose()); this.check(); this.links.set(ref.id, lease.commandId);
         }
-      }).catch(() => { if (this.alive()) { node.setAttribute('title', '资源未加载'); this.diagnostic('RESOURCE_FAILED', 'resource'); this.invalidateLayout(); } });
+      }).catch(() => { if (this.alive()) { node.dataset.qfUiTitle = 'error.resource_failed'; node.title = this.i18n.message('error.resource_failed'); this.diagnostic('RESOURCE_FAILED', 'resource'); this.invalidateLayout(); } });
     }
   }
   private startDiagrams(): void {
@@ -510,7 +554,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     for (const placeholder of this.parsed!.diagrams) {
       const element = this.nodes.get(placeholder.id); if (!element) continue;
       void Promise.resolve().then(async () => {
-        this.check(); const handle = await service.attach(placeholder, element, {
+        this.check(); const handle = await service.attach(copyDiagram(placeholder), element, {
           documentId: this.context!.documentId, generation: this.context!.generation, signal: this.abort.signal,
           layoutChanged: () => this.invalidateLayout(), reserveDecodedNodes: count => this.reserve(placeholder.id, count),
         });

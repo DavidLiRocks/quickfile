@@ -1,0 +1,37 @@
+{
+  "source": "QuickFile-brand-assets.zip",
+  "providedOn": "2026-12-04",
+  "zipSha256": "36a80f31c8ee0a06392c00fe2d8825c45fbb7a25bc0504d0eed5c3b4344e280c",
+  "files": [
+    {
+      "file": "QuickFile-icon.png",
+      "bytes": 799869,
+      "sha256": "de9f5a6da2a03d55f75d5a2c91e7d7761ebfa6289e32c9eee33fb1fe0f8c6fcb"
+    },
+    {
+      "file": "QuickFile-logo.png",
+      "bytes": 483943,
+      "sha256": "fa7bb960a5e4fb002a85ac9f8b844fb44b241043942c642ca44cc19ed0f56f65"
+    },
+    {
+      "file": "QuickFile-favicon.png",
+      "bytes": 702973,
+      "sha256": "68289038ca2dc51bc289a03234265346776a07592ac3d247b05d5e0df97f2efe"
+    },
+    {
+      "file": "QuickFile-banner.png",
+      "bytes": 1142924,
+      "sha256": "f8c154302c10ead73f15c4d85dcb6c534eda7a674788a9481dcfb38f91c41afd"
+    },
+    {
+      "file": "QuickFile-wordmark.png",
+      "bytes": 395370,
+      "sha256": "bee596b2dd203f8ae6453daa16f3bf555b8c4ac63e5a17353c4c06de57b9b68d"
+    },
+    {
+      "file": "favicon.ico",
+      "bytes": 48691,
+      "sha256": "d58fb0e86cd22f46503fd95b8219d9ad92bf8b057e4ec5a5a1a03659a9cad006"
+    }
+  ]
+}

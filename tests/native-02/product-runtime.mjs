@@ -6,11 +6,11 @@ import path from 'node:path';
 import {build} from 'esbuild';
 import {createHash} from 'node:crypto';
 const root=path.resolve(import.meta.dirname,'../..');
-const temporary=await mkdtemp(path.join(os.tmpdir(),'fast-file-product-runtime-'));
+const temporary=await mkdtemp(path.join(os.tmpdir(),'quickfile-product-runtime-'));
 const frontend=path.join(temporary,'web');
-const target=process.env.FAST_FILE_PRODUCT_TARGET ?? '/tmp/fast-file-native02-target';
+const target=process.env.QUICKFILE_PRODUCT_TARGET ?? '/tmp/quickfile-native02-target';
 const evidence=path.join(root,'tests/native-02/product-evidence');
-const appName='Fast File Product Probe';
+const appName='QuickFile Product Probe';
 const built=path.join(target,'debug/bundle/macos',`${appName}.app`);
 const installed=path.join(temporary,`${appName}.app`);
 const env={...process.env,CARGO_TARGET_DIR:target,PATH:`${os.homedir()}/.cargo/bin:${process.env.PATH}`};
@@ -19,7 +19,7 @@ await copyFile(path.join(root,'tests/native-02/product-web/index.html'),path.joi
 await build({entryPoints:[path.join(root,'tests/native-02/product-web/probe.mjs')],bundle:true,outfile:path.join(frontend,'probe.js'),format:'iife',platform:'browser'});
 await build({entryPoints:[path.join(root,'tests/native-02/product-web/child.mjs')],bundle:true,outfile:path.join(frontend,'child.js'),format:'iife',platform:'browser'});
 const config=path.join(temporary,'product-probe.conf.json');
-await writeFile(config,JSON.stringify({productName:appName,identifier:'dev.fast-file.product-probe',build:{beforeBuildCommand:'',frontendDist:frontend},bundle:{targets:['app']}}));
+await writeFile(config,JSON.stringify({productName:appName,identifier:'dev.quickfile.product-probe',build:{beforeBuildCommand:'',frontendDist:frontend},bundle:{targets:['app']}}));
 const logs=[];
 async function command(cmd,args,{record=false,timeout}={}) {
   return new Promise((resolve,reject)=>{
@@ -34,7 +34,7 @@ let pid;
 try {
   await command(path.join(root,'node_modules/.bin/tauri'),['build','--debug','--bundles','app','--config',config],{record:true});
   await command('/usr/bin/ditto',[built,installed]);
-  const executable=await realpath(path.join(installed,'Contents/MacOS/fast-file'));
+  const executable=await realpath(path.join(installed,'Contents/MacOS/quickfile'));
   result.executableSha256=createHash('sha256').update(await readFile(executable)).digest('hex');
   const plist=JSON.parse(await command('/usr/bin/plutil',['-convert','json','-o','-',path.join(installed,'Contents/Info.plist')]));
   result.associations=plist.CFBundleDocumentTypes;

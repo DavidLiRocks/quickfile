@@ -1,0 +1,103 @@
+import { expect, test, type Page } from '@playwright/test';
+import type {} from './fixture';
+
+test.use({ hasTouch: true });
+const errors = new WeakMap<Page, Error[]>();
+test.beforeEach(async ({ page }) => { const list: Error[] = []; errors.set(page, list); page.on('pageerror', error => list.push(error)); });
+test.afterEach(async ({ page }) => { expect(errors.get(page)).toEqual([]); });
+const markdown = (title: string) => `# ${title}\n\n` + Array.from({ length: 35 }, (_, i) => `## Chapter ${i}\n\n${'Reading paragraph. '.repeat(18)}\n\n`).join('');
+async function open(page: Page, id: string) {
+  await page.evaluate(id => window.productTest.open([id]), id);
+  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
+}
+async function settle(page: Page) {
+  await page.evaluate(async () => { for (let i = 0; i < 8; i++) await new Promise<void>(resolve => requestAnimationFrame(() => resolve())); });
+}
+async function scrollOldDocument(page: Page) {
+  await page.evaluate(() => window.productTest.update('md', '# Previous\n\n' + 'Long reading paragraph.\n\n'.repeat(300)));
+  await open(page, 'md'); const preview = page.locator('.qf-md-preview'); await preview.hover(); await page.mouse.wheel(0, 2200);
+  await expect.poll(() => preview.evaluate(node => node.scrollTop)).toBeGreaterThan(1500); await settle(page);
+}
+test.beforeEach(async ({ page }) => { await page.goto('/tests/product-editing/fixture.html'); await page.waitForFunction(() => !!window.productTest); });
+
+for (const id of ['other', 'html', 'plain', 'code', 'pdf']) test(`new ${id} starts at the document top with a corresponding initial outline`, async ({ page }) => {
+  await page.evaluate(({ text }) => {
+    window.productTest.update('other', text);
+    window.productTest.update('html', '<h1>Fresh HTML</h1>' + '<h2>Section</h2><p>HTML paragraph.</p>'.repeat(60));
+    window.productTest.update('plain', 'Line\n'.repeat(300));
+    window.productTest.update('code', JSON.stringify(Array.from({ length: 200 }, (_, value) => ({ value }))));
+  }, { text: markdown('Fresh Markdown') });
+  await scrollOldDocument(page); await open(page, id); await settle(page);
+  if (id === 'html') expect(await page.frameLocator('.html-reader').locator('body').evaluate(() => scrollY)).toBe(0);
+  else {
+    const selector = id === 'other' ? '.qf-md-preview' : id === 'pdf' ? '.qf-pdf-scroll' : '.qf-line-reading .cm-scroller';
+    expect(await page.locator(selector).evaluate(node => node.scrollTop)).toBeLessThanOrEqual(1);
+  }
+  if (['other', 'html', 'pdf'].includes(id)) {
+    await expect(page.getByRole('treeitem').first()).toHaveAttribute('aria-current', 'location');
+    await expect(page.locator('.outline-item.current-heading')).toHaveCount(1);
+  } else await expect(page.locator('.outline-item')).toHaveCount(0);
+});
+
+for (const input of ['click', 'tap', 'keyboard'] as const) test(`first outline ${input} highlights the requested heading and subsequent preview scrolling tracks the visible chapter`, async ({ page }) => {
+  await page.evaluate(text => window.productTest.update('other', text), markdown('Fresh'));
+  await open(page, 'other'); const chapter = page.getByRole('treeitem', { name: 'Chapter 12', exact: true });
+  if (input === 'keyboard') { await chapter.focus(); await page.keyboard.press('Enter'); }
+  else if (input === 'tap') await chapter.tap(); else await chapter.click();
+  await settle(page);
+  await expect(chapter).toHaveAttribute('aria-current', 'location');
+  await expect(chapter).toHaveClass(/current-heading/); await expect(page.locator('.outline-item.current-heading')).toHaveCount(1);
+  const preview = page.locator('.qf-md-preview'); await preview.hover(); await page.mouse.wheel(0, -20000);
+  await expect.poll(() => preview.evaluate(node => node.scrollTop)).toBe(0);
+  await expect(page.getByRole('treeitem', { name: 'Fresh', exact: true })).toHaveAttribute('aria-current', 'location');
+});
+
+for (const id of ['other', 'html']) test(`first ${id} navigation to the final heading highlights it even when the document bottom clamps scrolling`, async ({ page }) => {
+  await page.evaluate(id => window.productTest.update(id, id === 'html'
+    ? '<h1>Start</h1>' + '<p>Paragraph.</p>'.repeat(70) + '<h2>Last heading</h2><p>End.</p>'
+    : '# Start\n\n' + 'Paragraph.\n\n'.repeat(70) + '## Last heading\n\nEnd.'), id);
+  await open(page, id); const last = page.getByRole('treeitem', { name: 'Last heading', exact: true }); await last.click(); await settle(page);
+  await expect(last).toHaveAttribute('aria-current', 'location');
+});
+
+test('revealing source after preview navigation keeps the chapter and both directions of split scrolling work', async ({ page }) => {
+  await page.evaluate(text => window.productTest.update('other', text), markdown('Fresh'));
+  await open(page, 'other'); const chapter = page.getByRole('treeitem', { name: 'Chapter 12', exact: true });
+  await chapter.click(); await page.getByRole('button', { name: '双栏视图', exact: true }).click(); await settle(page);
+  await expect(chapter).toHaveAttribute('aria-current', 'location');
+  const source = page.locator('.rw-source .cm-scroller');
+  expect(await source.evaluate(node => node.scrollTop)).toBeGreaterThan(100);
+  await source.hover(); await page.mouse.wheel(0, -20000);
+  await expect.poll(() => source.evaluate(node => node.scrollTop)).toBe(0); await settle(page);
+  await expect(page.getByRole('treeitem', { name: 'Fresh', exact: true })).toHaveAttribute('aria-current', 'location');
+  const preview = page.locator('.qf-md-preview'); expect(await preview.evaluate(node => node.scrollTop)).toBeLessThanOrEqual(1);
+  await preview.hover(); await page.mouse.wheel(0, 800); await settle(page);
+  await expect.poll(() => source.evaluate(node => node.scrollTop)).toBeGreaterThan(100);
+});
+
+test('existing list entries keep their reading positions; removed and newly re-added documents start from the top', async ({ page }) => {
+  await page.evaluate(text => window.productTest.update('other', text), markdown('Fresh'));
+  await scrollOldDocument(page); const oldTop = await page.locator('.qf-md-preview').evaluate(node => node.scrollTop);
+  await open(page, 'other'); await page.evaluate(() => window.productTest.app().activate('md')); await settle(page);
+  await expect.poll(() => page.locator('.qf-md-preview').evaluate((node, top) => Math.abs(node.scrollTop - top), oldTop)).toBeLessThan(40);
+  await page.evaluate(() => window.productTest.app().close('md')); await open(page, 'md'); await settle(page);
+  expect(await page.locator('.qf-md-preview').evaluate(node => node.scrollTop)).toBe(0);
+});
+
+test('hiding source with synchronization disabled preserves its independent logical reading position', async ({ page }) => {
+  await page.evaluate(text => window.productTest.update('other', text), markdown('Fresh'));
+  await open(page, 'other'); await page.getByRole('button', { name: '双栏视图', exact: true }).click();
+  await page.getByRole('treeitem', { name: 'Chapter 12', exact: true }).click(); await settle(page);
+  await page.getByRole('button', { name: '同步滚动', exact: true }).click();
+  await expect(page.getByRole('button', { name: '同步滚动', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.rw-preview-status')).toBeHidden(); await settle(page);
+  const sourceLine = await page.evaluate(() => {
+    const viewport = window.productTest.app().editing!.workspace.editor.sourceViewport;
+    return viewport.yToLine(viewport.geometry().scrollTop);
+  });
+  expect(sourceLine).toBeGreaterThan(20);
+  await page.getByRole('button', { name: '预览视图', exact: true }).click();
+  const preview = page.locator('.qf-md-preview'); await preview.hover(); await page.mouse.wheel(0, -20000); await settle(page);
+  const saved = await page.evaluate(() => window.productTest.app().editing!.capture());
+  expect(saved && 'sourceLine' in saved ? saved.sourceLine + saved.sourceLineRatio : null).toBeCloseTo(sourceLine, 0);
+});

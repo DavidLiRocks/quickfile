@@ -1,0 +1,14 @@
+import { homedir } from 'node:os';
+import {spawn} from 'node:child_process';
+import {mkdir,writeFile} from 'node:fs/promises';
+import path from 'node:path';
+const [label,command,...args]=process.argv.slice(2);
+if(!/^[a-z0-9-]+$/.test(label??'')||!command)throw Error('record-integration label command ...args');
+const out=path.resolve('docs/0.3/implementation/m03-5-attachments',`${new Date().toISOString().replaceAll(/[:.]/g,'-')}-${label}`);await mkdir(out,{recursive:true});
+const startedAt=new Date().toISOString();let stdout='',stderr='';
+const child=spawn(command,args,{cwd:process.cwd(),env:{...process.env,PATH:`${path.join(homedir(), '.cargo', 'bin')}${path.delimiter}${process.env.PATH ?? ''}`,CARGO_TARGET_DIR:process.env.QF_M03_5_PRODUCT_TARGET??path.join('/private/tmp','quickfile-m03-5-product-target')},stdio:['ignore','pipe','pipe']});
+child.stdout.on('data',bytes=>{stdout+=bytes;});child.stderr.on('data',bytes=>{stderr+=bytes;});child.on('error',error=>{stderr+=error.message;});
+const code=await new Promise(resolve=>child.on('close',resolve));
+await writeFile(path.join(out,'stdout.txt'),stdout,{flag:'wx'});await writeFile(path.join(out,'stderr.txt'),stderr,{flag:'wx'});
+await writeFile(path.join(out,'result.json'),JSON.stringify({command:[command,...args],cwd:process.cwd(),startedAt,finishedAt:new Date().toISOString(),code},null,2)+'\n',{flag:'wx'});
+console.log(JSON.stringify({out,code}));if(code!==0)process.exitCode=code??1;

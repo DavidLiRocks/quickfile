@@ -2,7 +2,7 @@ import type { RatioAnchor } from '../../domain/document';
 import { clamp, type MeasuredBlock } from './model';
 
 interface Point { source: number; preview: number }
-const GAP_PREFIX = 'ff-md-gap:';
+const GAP_PREFIX = 'qf-md-gap:';
 
 /** A monotone piecewise map, including blank/filtered gaps and document sentinels. */
 export class BlockMap {

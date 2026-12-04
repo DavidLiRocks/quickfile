@@ -51,7 +51,7 @@ describe('non-executing HTML policy', () => {
   it('strips active elements, navigation, arbitrary data attributes and URL loading surfaces', async () => {
     const result = await parse(`<head><base href="https://bad.invalid"><meta http-equiv="refresh" content="0;url=https://bad.invalid"><meta http-equiv="Content-Security-Policy" content="default-src *"></head>
       <body onload="evil()"><script>evil()</script><iframe src="https://bad.invalid"></iframe><object data="a"></object><embed src="a"><form action="a"><button formaction="b">OK</button></form>
-      <div data-ff-anchor="spoof" nonce="known" background="https://bad.invalid" style="color:red;background:url(https://bad.invalid/a)">正文</div>
+      <div data-qf-anchor="spoof" nonce="known" background="https://bad.invalid" style="color:red;background:url(https://bad.invalid/a)">正文</div>
       <img srcset="a 1x,b 2x" src="https://bad.invalid/image" onerror="evil()"><a href="javascript:evil()" ping="https://bad.invalid">link</a>`);
     expect(result.html).not.toMatch(/<script|onload|onerror|<meta|<base|<iframe|<object|<embed|action=|formaction|srcset|background=|ping=|nonce=|spoof|javascript:|https:/);
     expect(result.html).toContain('disabled'); expect(result.html).toContain('color:red'); expect(result.html).toContain('正文');
@@ -63,8 +63,8 @@ describe('non-executing HTML policy', () => {
     expect(result.outline[0].children[1].children[0].level).toBe(6);
     expect(new Set(result.anchors).size).toBe(result.anchors.length);
     expect(result.html.match(/id="same"/g)).toHaveLength(2);
-    expect(result.links.find(l => l.id === 'ff-l-1')?.anchorId).toBe(result.outline[0].id);
-    expect(result.links.find(l => l.id === 'ff-l-2')?.missing).toBe(true);
+    expect(result.links.find(l => l.id === 'qf-l-1')?.anchorId).toBe(result.outline[0].id);
+    expect(result.links.find(l => l.id === 'qf-l-2')?.missing).toBe(true);
   });
   it('keeps no-heading block anchors and does not render Mermaid code', async () => {
     const result = await parse('<p>普通正文</p><pre class="mermaid">graph TD; A-->B</pre>');

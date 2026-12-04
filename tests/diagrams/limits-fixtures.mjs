@@ -10,7 +10,7 @@ export async function addLimitsFixtures(manifestPath) {
   const original = JSON.parse(await readFile(manifestPath, 'utf8'));
   assert.equal(original.schemaVersion, 1); assert.ok(original.files['MD-A']);
   const root = await realpath(original.root);
-  assert.match(path.basename(root), /^fast-file-acceptance-/);
+  assert.match(path.basename(root), /^quickfile-acceptance-/);
   const folder = await mkdtemp(path.join(root, 'ac46-limits-'));
   const files = { ...original.files }, manifest = [...original.manifest];
   for (const [id, name, source, expected] of [

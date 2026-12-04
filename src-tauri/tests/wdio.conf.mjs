@@ -10,6 +10,6 @@ export const config = {
   services: [['@wdio/tauri-service', { driverProvider: 'embedded', embeddedPort: 4446,
     captureBackendLogs: false, captureFrontendLogs: false }]],
   capabilities: [{ browserName: 'tauri', 'tauri:options': {
-    application: path.resolve('src-tauri/target/debug/bundle/macos/Fast File M1 Test.app/Contents/MacOS/fast-file'),
+    application: path.resolve('src-tauri/target/debug/bundle/macos/QuickFile M1 Test.app/Contents/MacOS/quickfile'),
   } }],
 };

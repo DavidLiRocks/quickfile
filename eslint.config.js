@@ -3,7 +3,8 @@ import ts from 'typescript-eslint';
 
 export default ts.config(
   { ignores: ['node_modules/**', 'dist/**', 'public/**', 'src-tauri/**', 'src/vendor/**', 'test-results/**', 'playwright-report/**',
-    'tests/acceptance-02/generated/**', 'tests/acceptance-02/.tmp/**'] },
+    'tests/acceptance-02/generated/**', 'tests/acceptance-02/.tmp/**',
+] },
   js.configs.recommended,
   ...ts.configs.recommended,
   {

@@ -6,13 +6,47 @@ import { rendererRegistry } from './app/renderer-registry';
 import { registerProductRenderers } from './app/product-renderers';
 import { createTextNativeClient } from './native/text-client';
 import { desktopClient } from './native/desktop-client';
+import { invoke } from '@tauri-apps/api/core';
+import { createActiveDocumentClient } from './native/active-document-client';
+import { createBulkOpenEntry } from './native/bulk-open-client';
+import { SettingsService } from './settings/service';
+import { nativeSettingsPort } from './settings/native-port';
+import { messageRef } from './i18n/app';
+import { bindSettingsEnvironment, readySettingsEnvironment, appTheme, refreshSystemLanguages } from './settings/environment';
 
+// Keep module evaluation synchronous: optional local chunks may import the
+// shared shell exports while bootstrap awaits them. All work stays in startup timing.
+async function bootstrap():Promise<void>{
 const root = document.querySelector<HTMLElement>('#app')!;
+const observationEnabled=isNative()&&(await invoke<{enabled:boolean}>('performance_observer_state').catch(()=>({enabled:false}))).enabled;
+const performanceObserver=observationEnabled?(await import('./performance/observer')).createPerformanceObserver(():AppController=>app):undefined;
+const settings = await SettingsService.load(nativeSettingsPort(invoke));
+const languages = async (): Promise<string[]> => {
+  if (!isNative()) return [...navigator.languages];
+  const value = await invoke<unknown>('get_system_languages');
+  if (!Array.isArray(value) || value.length > 64 || value.some(tag => typeof tag !== 'string' || tag.length > 128)) throw new Error('IPC_PAYLOAD_INVALID');
+  return value as string[];
+};
+const unsettings = bindSettingsEnvironment(settings, await languages().catch(() => [...navigator.languages]));
+const localeReadiness=await readySettingsEnvironment();
 const source = nativeDocumentSource(nativeClient, error => app.shell.showError(error));
-const app = new AppController(root, nativeClient, rendererRegistry, source, { editing: { textClient: createTextNativeClient(), desktop: desktopClient } });
-const observer = __FAST_FILE_ACCEPTANCE__ ? (await import('./testing/acceptance-observer')).createAcceptanceObserver() : undefined;
+const app:AppController = new AppController(root, nativeClient, rendererRegistry, source, { settings, settingsRuntime: settings,
+  observation:performanceObserver?.events,rendererObservation:performanceObserver?.renderer,
+  bulk:createBulkOpenEntry(),
+  previewHistory: isNative() ? async () => (await import('./native/preview-history-client')).createPreviewHistoryClient() : undefined,
+  editing: { textClient: createTextNativeClient(), desktop: desktopClient, activeClient: createActiveDocumentClient() } });
+const observer = __QUICKFILE_ACCEPTANCE__ ? (await import('./testing/acceptance-observer')).createAcceptanceObserver() : undefined;
 registerProductRenderers(rendererRegistry, nativeClient, source, app.commands,
-  context => app.isRendererInteractive(context.documentId, context.generation), { ...observer, showPdfControls: false });
-if (isNative()) void app.initialize();
-else app.shell.showNotice('请从 Fast File 桌面应用打开本地文件。浏览器页面仅用于界面开发。');
-window.addEventListener('pagehide', () => { void app.dispose(); }, { once: true });
+  context => app.isRendererInteractive(context.documentId, context.generation), { ...performanceObserver?.renderer,...observer, showPdfControls: false });
+if(localeReadiness.status==='failed')console.warn('QuickFile locale startup',localeReadiness.error);
+if (isNative()) {
+  await invoke('show_main_window', { theme: appTheme.snapshot().effective });
+  void app.initialize();
+}
+else app.shell.showNotice(messageRef('app.desktopOnly'));
+const refreshEnvironment = () => { void languages().then(refreshSystemLanguages).catch(() => {}); };
+window.addEventListener('focus', refreshEnvironment);
+window.addEventListener('pagehide', () => { unsettings(); window.removeEventListener('focus', refreshEnvironment); void app.dispose(); }, { once: true });
+
+}
+void bootstrap().catch(cause=>{console.error('QuickFile startup failed',cause);});

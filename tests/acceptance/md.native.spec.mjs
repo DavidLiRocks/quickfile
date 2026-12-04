@@ -36,13 +36,13 @@ describe('Independent product shell / Markdown acceptance subcases', () => {
   });
   it('N03 AC-04 AC-06 independent real Markdown positions survive switching with source read-only', async () => {
     await activate(a, 'Acceptance A');
-    await browser.$('.ff-md-controls input').click(); // synchronization off
+    await browser.$('.qf-md-controls input').click(); // synchronization off
     await scroll('source', 900); await scroll('preview', 1300); const savedA = await tops();
-    const original = await browser.$('.ff-md-source pre').getText();
-    await browser.$('.ff-md-source').click(); await browser.keys('x');
-    assert.equal(await browser.$('.ff-md-source pre').getText(), original);
+    const original = await browser.$('.qf-md-source pre').getText();
+    await browser.$('.qf-md-source').click(); await browser.keys('x');
+    assert.equal(await browser.$('.qf-md-source pre').getText(), original);
     assert.equal(await browser.execute(() => !!window.ACCEPTANCE_AUTHOR_SCRIPT), false);
-    assert.equal((await browser.$$('.ff-md-preview script')).length, 0);
+    assert.equal((await browser.$$('.qf-md-preview script')).length, 0);
     await activate(b, 'Acceptance B'); await scroll('source', 1800);
     await activate(a, 'Acceptance A'); await settled();
     const restored = await tops();
@@ -67,18 +67,18 @@ describe('Independent product shell / Markdown acceptance subcases', () => {
     // This proves in-session collapse persistence only. Disk persistence is not required by the session schema.
   });
   it('N05 AC-08 AC-09 AC-12 AC-34 synchronization, divider keyboard and narrow/wide product window', async () => {
-    if (await browser.$('.ff-md-controls input').isSelected()) await browser.$('.ff-md-controls input').click();
+    if (await browser.$('.qf-md-controls input').isSelected()) await browser.$('.qf-md-controls input').click();
     await scroll('source', 500); await scroll('preview', 2300);
     const before = await tops(); assert.equal(before.source, 500); assert.equal(before.preview, 2300);
-    await browser.$('.ff-md-controls input').click(); await settled();
+    await browser.$('.qf-md-controls input').click(); await settled();
     const after = await tops(); assert.ok(Math.abs(after.preview - before.preview) <= 32); assert.ok(after.source !== before.source);
-    const oldWidth = await browser.execute(() => document.querySelector('.ff-md-source').clientWidth);
-    await browser.$('.ff-md-divider').click(); await browser.keys('ArrowRight'); await settled();
-    assert.ok(await browser.execute(() => document.querySelector('.ff-md-source').clientWidth) > oldWidth);
+    const oldWidth = await browser.execute(() => document.querySelector('.qf-md-source').clientWidth);
+    await browser.$('.qf-md-divider').click(); await browser.keys('ArrowRight'); await settled();
+    assert.ok(await browser.execute(() => document.querySelector('.qf-md-source').clientWidth) > oldWidth);
     // Actual native window resizing via an existing production command, no browser viewport emulation.
     await invokeResize(800, 560); await outlineOpen(); await (await button('关闭大纲')).click();
     const narrow = await browser.execute(() => {
-      const s = document.querySelector('.ff-md-source').getBoundingClientRect(), p = document.querySelector('.ff-md-preview').getBoundingClientRect();
+      const s = document.querySelector('.qf-md-source').getBoundingClientRect(), p = document.querySelector('.qf-md-preview').getBoundingClientRect();
       return { source: s.width, preview: p.width, sideBySide: s.right <= p.left, height: Math.min(s.height, p.height) };
     });
     assert.ok(narrow.source >= 250 && narrow.preview >= 250 && narrow.sideBySide && narrow.height > 100, JSON.stringify(narrow));
@@ -93,7 +93,7 @@ describe('Independent product shell / Markdown acceptance subcases', () => {
       assert.ok((await tops()).source >= 700);
       await unlink(file); await (await button('重新加载')).click();
       await browser.waitUntil(() => browser.$('.document-error').isDisplayed(), { timeout: 20000 });
-      assert.match(await browser.$('.ff-md-source pre').getText(), /Reload acceptance sentinel/);
+      assert.match(await browser.$('.qf-md-source pre').getText(), /Reload acceptance sentinel/);
       await writeFile(file, original); await (await button('重试')).click(); await mdReady('Acceptance B');
     } finally { await writeFile(file, original); }
   });

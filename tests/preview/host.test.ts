@@ -62,3 +62,14 @@ it('suppresses events from a retained body after a new request before preparatio
   const count = f.events.length; f.contexts[0].publish({ type: 'outline', outline: [] }); expect(f.events).toHaveLength(count);
   await f.host.clear(2); await pending; expect(f.adapters).toHaveLength(1); await f.host.dispose();
 });
+it('keeps captured positions while applying the latest workspace preferences on a same-document rebuild', async () => {
+  const f = fixture(), view = defaultViewState('markdown');
+  const doc = { ...entry, kind: 'markdown', viewState: view } as DocumentEntry;
+  const input = { snapshot: snapshot(0, '# Heading', 'markdown'), resources: f.parent, resourceScopeToken: 'scope' };
+  await f.host.activate(doc, 1, input);
+  f.adapters[0].capture = () => ({ ...view, mode: 'split', sourceLine: 60, preview: { id: 'heading', ratio: .3, fallbackRatio: .4 } });
+  await f.host.activate({ ...doc, viewState: { ...view, mode: 'preview', syncEnabled: false, splitRatio: .65 } }, 2, input);
+  expect(f.adapters[1].restore).toHaveBeenCalledWith({ ...view, mode: 'preview', syncEnabled: false, splitRatio: .65,
+    sourceLine: 60, preview: { id: 'heading', ratio: .3, fallbackRatio: .4 } });
+  await f.host.dispose();
+});

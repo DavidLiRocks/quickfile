@@ -1,4 +1,0 @@
-verification-owner-B-then-register-C-and-double-confirm passed
-cancel-while-authorized-verification-read-is-in-flight passed
-same-size-different-bytes-despite-matching-advertised-digest passed
-confirmed-ACK-survives-old-baseline-cleanup-failure passed

@@ -38,7 +38,7 @@ let currentOutline: string | null = null;
 let phase: 'idle' | 'prepare' | 'mount' | 'restore' | 'ready' = 'idle';
 function flatten(items: readonly OutlineItem[]): OutlineItem[] { return items.flatMap(item => [item, ...flatten(item.children)]); }
 async function dispose() {
-  savedCanvases.push(...document.querySelectorAll<HTMLCanvasElement>('.ff-pdf-canvas')); abort?.abort();
+  savedCanvases.push(...document.querySelectorAll<HTMLCanvasElement>('.qf-pdf-canvas')); abort?.abort();
   await adapter?.dispose(); await adapter?.dispose(); adapter = undefined;
 }
 async function open(kind: SampleKind = 'range', hidden = false, delay = 0, restore?: ViewState) {
@@ -68,7 +68,7 @@ async function open(kind: SampleKind = 'range', hidden = false, delay = 0, resto
   }
 }
 function stats() {
-  const canvas = [...document.querySelectorAll<HTMLCanvasElement>('.ff-pdf-canvas')];
+  const canvas = [...document.querySelectorAll<HTMLCanvasElement>('.qf-pdf-canvas')];
   const view = adapter?.capture(); const first = view?.kind === 'pdf' ? view.page : 1;
   const page = document.querySelector<HTMLElement>(`[data-page="${first}"]`);
   let dark = 0; const currentCanvas = page?.querySelector('canvas');
@@ -78,7 +78,7 @@ function stats() {
   }
   return { view, reads: [...reads], readBytes: reads.reduce((sum, read) => sum + read.length, 0), size: sample('range').byteLength,
     canvases: canvas.map(node => ({ page: Number(node.closest<HTMLElement>('[data-page]')!.dataset.page), pixels: node.width * node.height, state: node.closest<HTMLElement>('[data-page]')!.dataset.state })),
-    text: page?.querySelector('.ff-pdf-text')?.textContent ?? '', dark, events, intents, currentOutline,
+    text: page?.querySelector('.qf-pdf-text')?.textContent ?? '', dark, events, intents, currentOutline,
     outline: flatten(adapter?.getOutline() ?? []).map(item => ({ id: item.id, label: item.label, level: item.level, target: item.target, reason: adapter?.getOutlineDisabledReason(item.id) })),
     workers: activeWorkers.size, urls: urls.size, released: savedCanvases.every(node => node.width === 0 && node.height === 0), error, phase };
 }

@@ -18,6 +18,7 @@ export interface AuthorizedDocument {
   readonly sizeBytes: number;
   readonly modifiedMs: number;
   readonly resourceRootLabel: string;
+  readonly diskRevision?: string;
   readRange(offset: number, length: number, signal: AbortSignal): Promise<ArrayBuffer>;
 }
 
@@ -104,9 +105,12 @@ export interface TextPreviewAdapter extends PreviewCapabilities {
   setInteractive?(enabled: boolean): void;
   dispose(): Promise<void>;
 }
+export type IdleTrimTask = () => void;
 export type TextPreviewFactory = ((kind: import('../editor/buffers').TextSnapshot['kind'], context: RenderContext) => TextPreviewAdapter | Promise<TextPreviewAdapter>) & {
   /** Optional exclusive lifetime claim. A product factory belongs to one host. */
   claimHost?(): void;
+  /** Optional derived-cache task. Returns synchronous cancel; settle names the exact task. */
+  scheduleIdleTrim?(protectedIds: readonly (string | undefined)[], canTrim: () => boolean, settled: (task: IdleTrimTask) => void): IdleTrimTask | undefined;
   /** Host-owned services survive clear/revisions; final host disposal releases them. */
   dispose?(): void | Promise<void>;
 };

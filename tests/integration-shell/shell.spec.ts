@@ -3,7 +3,7 @@ import type {} from './fixture';
 // The fixture import above is type-only at runtime; access is through the page.
 async function ready(page:Page,kind='markdown'){
  await expect(page.locator('.load-status')).toBeHidden();await expect(page.locator('.document-error')).toBeHidden();
- await expect(page.locator(kind==='markdown'?'.ff-md-source':kind==='html'?'iframe.html-reader':'.ff-pdf-page canvas').first()).toBeVisible();
+ await expect(page.locator(kind==='markdown'?'.qf-md-source':kind==='html'?'iframe.html-reader':'.qf-pdf-page canvas').first()).toBeVisible();
 }
 async function open(page:Page,ids:string[]){await page.evaluate(ids=>window.shellTest.open(ids),ids);await ready(page,ids.at(-1)==='html'?'html':ids.at(-1)==='pdf'?'pdf':'markdown');}
 test.beforeEach(async({page})=>{await page.goto('/tests/integration-shell/fixture.html');await page.waitForFunction(()=>!!window.shellTest);});
@@ -37,15 +37,15 @@ for(const viewport of [{width:1512,height:855},{width:800,height:560}])test(`thi
  await page.locator('.document-list').evaluate(node=>{node.scrollTop=0;});
  await last.evaluate(node=>node.scrollIntoView({block:'end'}));await assertFixed('after-bottom-scroll-into-view');
  expect((await geometry()).list.scrollTop).toBeGreaterThan(0);
- const source=page.locator('.ff-md-source');await source.hover();await page.mouse.wheel(0,600);
+ const source=page.locator('.qf-md-source');await source.hover();await page.mouse.wheel(0,600);
  await expect.poll(()=>source.evaluate(node=>node.scrollTop)).toBeGreaterThan(0);await assertFixed('after-markdown-wheel');
- await page.locator('.ff-md-preview h2').last().evaluate(node=>node.scrollIntoView({block:'end'}));
- await expect.poll(()=>page.locator('.ff-md-preview').evaluate(node=>node.scrollTop)).toBeGreaterThan(0);await assertFixed('after-markdown-preview-scroll-into-view');
+ await page.locator('.qf-md-preview h2').last().evaluate(node=>node.scrollIntoView({block:'end'}));
+ await expect.poll(()=>page.locator('.qf-md-preview').evaluate(node=>node.scrollTop)).toBeGreaterThan(0);await assertFixed('after-markdown-preview-scroll-into-view');
  const pdf=page.locator('[data-document-id=sidebar-18] .doc-activate');await pdf.click();await ready(page,'pdf');
  const external=page.getByRole('link',{name:'外部链接：https://example.com/reader',exact:true});
  await expect(external).toHaveCount(1);await external.evaluate(node=>{(node as HTMLElement).focus();node.scrollIntoView({block:'nearest'});});
  await expect(external).toBeFocused();await assertFixed('after-pdf-link-focus');
- const pdfScroll=page.locator('.ff-pdf-scroll');await pdfScroll.hover();await page.mouse.wheel(0,600);
+ const pdfScroll=page.locator('.qf-pdf-scroll');await pdfScroll.hover();await page.mouse.wheel(0,600);
  await expect.poll(()=>pdfScroll.evaluate(node=>node.scrollTop)).toBeGreaterThan(0);await assertFixed('after-pdf-wheel');
  await page.locator('.document-list .doc-activate').first().evaluate(node=>(node as HTMLButtonElement).focus());
  await expect.poll(()=>page.locator('.document-list').evaluate(node=>node.querySelector('.doc-row')!.getBoundingClientRect().top >= node.getBoundingClientRect().top)).toBe(true);await assertFixed('after-top-focus');
@@ -54,8 +54,8 @@ for(const viewport of [{width:1512,height:855},{width:800,height:560}])test(`thi
 test('three product adapters retain independent positions, pin and restart',async({page})=>{
  await open(page,['md','html','pdf','other']);
  await page.locator('[data-document-id=md] .doc-activate').click();await ready(page);
- await expect(page.locator('.ff-diagram-image')).toBeVisible();
- await page.evaluate(()=>{document.querySelector('.ff-md-source')!.scrollTop=700;});
+ await expect(page.locator('.qf-diagram-image')).toBeVisible();
+ await page.evaluate(()=>{document.querySelector('.qf-md-source')!.scrollTop=700;});
  await page.locator('[data-document-id=md]').hover();await page.locator('[data-document-id=md] .doc-action').first().click();
  await page.locator('[data-document-id=html] .doc-activate').click();await ready(page,'html');
  await page.locator('.outline-item').filter({hasText:'HTML Section 20'}).click();
@@ -63,14 +63,14 @@ test('three product adapters retain independent positions, pin and restart',asyn
  await page.locator('[data-document-id=pdf] .doc-activate').click();await ready(page,'pdf');
  const pageInput=page.getByRole('textbox',{name:'PDF 页码'});await pageInput.fill('5');await pageInput.press('Enter');
  await page.locator('[data-document-id=md] .doc-activate').click();await ready(page);
- await expect.poll(()=>page.locator('.ff-md-source').evaluate(el=>el.scrollTop)).toBeGreaterThan(600);
+ await expect.poll(()=>page.locator('.qf-md-source').evaluate(el=>el.scrollTop)).toBeGreaterThan(600);
  await page.locator('[data-document-id=pdf] .doc-activate').click();await ready(page,'pdf');
  await expect(page.getByRole('textbox',{name:'PDF 页码'})).toHaveValue('5');
  await page.locator('[data-document-id=md] .doc-activate').click();await ready(page);
  expect(await page.evaluate(()=>window.shellTest.saved().documents.find(d=>d.id==='pdf')!.viewState)).toMatchObject({kind:'pdf',page:5});
  await page.evaluate(()=>window.shellTest.restart());await ready(page);
  expect(await page.locator('.doc-row').count()).toBe(4);await expect(page.locator('.pinned [data-document-id=md]')).toBeVisible();
- await expect.poll(()=>page.locator('.ff-md-source').evaluate(el=>el.scrollTop)).toBeGreaterThan(600);
+ await expect.poll(()=>page.locator('.qf-md-source').evaluate(el=>el.scrollTop)).toBeGreaterThan(600);
  expect(await page.evaluate(()=>window.shellTest.leases())).toBe(1);
 });
 
@@ -93,7 +93,7 @@ test('context menu, shortcut echo and modal close preserve document and focus',a
  await expect(page.getByRole('menu')).toBeVisible();await page.keyboard.press('Escape');await expect(row).toBeFocused();
  await page.keyboard.press('Shift+F10');await page.getByRole('menuitem',{name:'移至固定阅读',exact:true}).click();
  await expect(page.locator('.pinned [data-document-id=md]')).toBeVisible();await expect(row).toBeFocused();await row.click();await ready(page);
- await expect(page.locator('.ff-diagram-image')).toBeVisible();await page.getByRole('button',{name:/放大/}).click();
+ await expect(page.locator('.qf-diagram-image')).toBeVisible();await page.getByRole('button',{name:/放大/}).click();
  await expect(page.locator('dialog[open]')).toBeVisible();await page.keyboard.press('Meta+w');
  await expect(page.locator('dialog[open]')).toHaveCount(0);expect(await page.locator('.doc-row').count()).toBe(2);
  await page.evaluate(()=>window.shellTest.command('close'));
@@ -103,7 +103,7 @@ test('context menu, shortcut echo and modal close preserve document and focus',a
 
 test('minimum layout overlay closes on outside/Escape and dark theme remains readable',async({page})=>{
  await page.setViewportSize({width:800,height:560});await page.reload();await page.waitForFunction(()=>!!window.shellTest);await open(page,['md']);
- const panes=await page.locator('.ff-md-source,.ff-md-preview').evaluateAll(els=>els.map(el=>({width:el.getBoundingClientRect().width,x:el.getBoundingClientRect().x,y:el.getBoundingClientRect().y})));
+ const panes=await page.locator('.qf-md-source,.qf-md-preview').evaluateAll(els=>els.map(el=>({width:el.getBoundingClientRect().width,x:el.getBoundingClientRect().x,y:el.getBoundingClientRect().y})));
  expect(panes[0].width).toBeGreaterThanOrEqual(260);expect(panes[1].width).toBeGreaterThanOrEqual(260);expect(panes[0].y).toBe(panes[1].y);
  await page.getByRole('button',{name:'大纲',exact:true}).click();await expect(page.locator('.outline-panel')).toBeVisible();
  await page.locator('.document-title').click();await expect(page.locator('.outline-panel')).toBeHidden();
@@ -114,10 +114,10 @@ test('minimum layout overlay closes on outside/Escape and dark theme remains rea
 test('resource details and trusted links, reload failures retain readable body and outline',async({page})=>{
  await open(page,['md']);await expect(page.locator('.resource-diagnostics summary')).toContainText('2');await page.locator('.resource-diagnostics summary').click();
  await expect(page.locator('.resource-diagnostics')).toContainText('missing.png');await expect(page.locator('.resource-diagnostics')).toContainText('https://invalid.example/image.png');
- const link=page.locator('.ff-md-preview a').first();await link.evaluate(el=>(el as HTMLElement).click());expect((await page.evaluate(()=>window.shellTest.counts())).gestures).toBe(0);
+ const link=page.locator('.qf-md-preview a').first();await link.evaluate(el=>(el as HTMLElement).click());expect((await page.evaluate(()=>window.shellTest.counts())).gestures).toBe(0);
  await page.getByRole('link',{name:'Outside',exact:true}).click();await expect(page.locator('.resource-diagnostics')).toContainText('../outside.md');await expect(page.locator('.resource-diagnostics')).toContainText('文件选择器');
  await page.evaluate(()=>window.shellTest.fail('md',true));await page.getByRole('button',{name:'重新加载',exact:true}).click();
- await expect(page.locator('.document-error')).toBeVisible();await expect(page.locator('.ff-md-source')).toBeVisible();await expect(page.locator('.outline-item').first()).toContainText('Root');
+ await expect(page.locator('.document-error')).toBeVisible();await expect(page.locator('.qf-md-source')).toBeVisible();await expect(page.locator('.outline-item').first()).toContainText('Root');
  await link.focus();await page.keyboard.press('Enter');await ready(page,'html');expect((await page.evaluate(()=>window.shellTest.counts())).gestures).toBe(2);
 });
 
@@ -137,13 +137,13 @@ test('HTML READY under the production parent CSP',async({page},testInfo)=>{
 });
 
 test('reselect merges into an existing identity and retains target group and position',async({page})=>{
- await open(page,['md','other']);await page.locator('.ff-md-source').evaluate(el=>{el.scrollTop=650;});await page.locator('[data-document-id=md] .doc-activate').click();await ready(page);
+ await open(page,['md','other']);await page.locator('.qf-md-source').evaluate(el=>{el.scrollTop=650;});await page.locator('[data-document-id=md] .doc-activate').click();await ready(page);
  await page.locator('[data-document-id=md]').hover();await page.locator('[data-document-id=md] .doc-action').first().click();
- await page.locator('.ff-md-source').evaluate(el=>{el.scrollTop=800;});
+ await page.locator('.qf-md-source').evaluate(el=>{el.scrollTop=800;});
  await page.evaluate(()=>window.shellTest.fail('md',true));await page.getByRole('button',{name:'重新加载',exact:true}).click();await expect(page.locator('.document-error')).toBeVisible();
  await page.getByRole('button',{name:'重新选择文件',exact:true}).click();await ready(page);
  await expect(page.locator('.doc-row')).toHaveCount(1);await expect(page.locator('.recent [data-document-id=other]')).toBeVisible();
- await expect.poll(()=>page.locator('.ff-md-source').evaluate(el=>el.scrollTop)).toBeGreaterThan(500);
+ await expect.poll(()=>page.locator('.qf-md-source').evaluate(el=>el.scrollTop)).toBeGreaterThan(500);
  await expect(page.locator('[data-document-id=other] .doc-activate')).toBeFocused();
 });
 
@@ -152,7 +152,7 @@ test('exit save failure can be cancelled and retried while retaining the latest 
  await page.evaluate(()=>window.shellTest.app().requestClose('close-one'));await expect(page.getByRole('button',{name:'取消退出'})).toBeVisible();
  expect(await page.evaluate(()=>window.shellTest.finished())).toEqual([]);
  await page.getByRole('button',{name:'取消退出'}).click();await expect(page.locator('.exit-panel')).toBeHidden();
- await page.evaluate(()=>{window.shellTest.saveFailure(false);document.querySelector('.ff-md-source')!.scrollTop=1100;});
+ await page.evaluate(()=>{window.shellTest.saveFailure(false);document.querySelector('.qf-md-source')!.scrollTop=1100;});
  await page.evaluate(()=>window.shellTest.app().requestClose('close-two'));
  const result=await page.evaluate(()=>({finished:window.shellTest.finished(),saved:window.shellTest.saved()}));
  expect(result.finished).toEqual([{id:'close-one',exit:false},{id:'close-two',exit:true}]);

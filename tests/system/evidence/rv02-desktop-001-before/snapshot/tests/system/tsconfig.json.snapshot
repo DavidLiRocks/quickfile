@@ -1,4 +1,0 @@
-{
-  "extends": "../../tsconfig.json",
-  "include": ["../../src/native/desktop-client.ts", "../../src/app/system-open-coordinator.ts", "../../src/app/fullscreen-coordinator.ts", "./**/*.ts"]
-}

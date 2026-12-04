@@ -1,4 +1,4 @@
-import { DocumentStore, type DocumentAction, type DocumentState } from './document-store';
+import { documentEntry, DocumentStore, type DocumentAction, type DocumentState } from './document-store';
 import type { HostEvent } from './renderer-host';
 import { ProductReader } from './product-reader';
 import { createTextProductRendererFactory } from './text-product-renderers';
@@ -19,13 +19,30 @@ import { AppShell } from '../ui/shell';
 import { nativeDocumentSource } from './native-document-source';
 import type { ResourceSource } from './native-document-source';
 import { CommandRouter } from './command-router';
+import { ExternalUpdateCoordinator, type ExternalStatus } from './external-update-coordinator';
+import type { ActiveDocumentClient } from '../native/active-document-client';
+import type { AdoptProbeResult } from '../contracts/v03';
+import { probeDocumentRead } from './probe-document-read';
+import { LazySettingsDialog } from './lazy-settings-dialog';
+import type { SettingsService as AppSettingsService } from '../settings/service';
+import { appI18n, messageRef, type MessageRef } from '../i18n/app';
+import { flushSettingsForExit,type SettingsExitChoice } from '../settings/exit';
+import { invoke } from '@tauri-apps/api/core';
+import { BulkOpenCoordinator, type BulkPublicationCheckpoint } from './bulk-open-coordinator';
+import type { BulkOpenClient } from '../native/bulk-open-client';
+import type {RetireOpenBatch,RetireReply} from '../native/bulk-retirement';
+import {validateBulk,type BulkProgress,type BulkSegment} from '../contracts/v03-bulk';
+import type {PerformanceObservation} from '../performance-observation';
+import type {ProductRendererObserver} from './product-renderers';
 
-const persisted = new Set<DocumentAction['type']>(['REGISTER_BATCH', 'ACTIVATE', 'TOGGLE_PIN', 'CLOSE',
+const persisted = new Set<DocumentAction['type']>(['REGISTER_BATCH', 'PREVIEW_RECEIVED', 'PREVIEW_ACKED', 'ACTIVATE', 'TOGGLE_PIN', 'CLOSE',
   'RESELECT_MERGE', 'LAYOUT_CHANGED', 'VIEW_CHANGED', 'MOVE_DOCUMENT', 'NAVIGATE_ADJACENT']);
 
-export interface AppControllerOptions { editing?: { textClient: TextNativeClient; desktop?: DesktopClient } }
+import type { SettingsService } from '../ui/reading-preferences';
+export interface AppControllerOptions { previewHistory?: () => Promise<import('../native/preview-history-client').PreviewHistoryClient>; rendererObservation?:ProductRendererObserver; observation?:PerformanceObservation; settings?: SettingsService; settingsRuntime?: AppSettingsService; bulk?:{client:BulkOpenClient;retire?:(request:RetireOpenBatch)=>Promise<RetireReply>;pick():Promise<BulkProgress|null>;link?(readToken:string,linkId:string,gestureId:string):Promise<BulkProgress>}; editing?: { textClient: TextNativeClient; desktop?: DesktopClient; activeClient?: ActiveDocumentClient } }
 
 export class AppController {
+  private previewHistory?: import('./preview-history-coordinator').PreviewHistoryCoordinator;
   readonly shell: AppShell;
   readonly commands: CommandRouter;
   private store = new DocumentStore();
@@ -33,6 +50,8 @@ export class AppController {
   private readonly host: ProductReader;
   readonly editing?: EditingRuntime;
   private leave?: LeaveCoordinator;
+  private external?: ExternalUpdateCoordinator;
+  private settingsDialog?: LazySettingsDialog;
   private reloadDiscard?: BufferVersion;
   private lifecycleCommit?: (intent: LeaveIntent) => void;
   private systemOpen?: SystemOpenCoordinator<number>;
@@ -52,9 +71,21 @@ export class AppController {
   private operations: Promise<void> = Promise.resolve();
   private readonly cleanups: Array<() => void> = [];
   private closing = false;
+  private disposed = false;
   private resizeTimer?: ReturnType<typeof setTimeout>;
   private readonly pendingDrops: { token: string; intent: number }[] = [];
   private navigationIntent = 0;
+  private bulk?:BulkOpenCoordinator;
+  private bulkPublishing=false;
+  private bulkTasks=new Map<string,Promise<void>>();
+  private bulkSeen=new Set<string>();
+  private bulkCheckpoints=new Map<string,BulkPublicationCheckpoint>();
+  private bulkFailures=new Map<string,ReturnType<typeof messageRef>>();
+  private pendingBulkNotice?:{documentId:string;generation:number;navigation:number;closeEpoch:number;message:ReturnType<typeof messageRef>};
+  private restoreBulkDocuments=new Map<string,readonly string[]>();
+  private registrationWaiting:string|null=null;
+  private linkedPublication?:{batchId:string;segment:BulkSegment|null;current:()=>boolean;authorized:boolean;cancel:Promise<BulkProgress>|null};
+  private settingsExit?:{requestId:string;epoch:number;task:Promise<SettingsExitChoice>};
   private readonly linkTrail: { source: string; target: string }[] = [];
 
   constructor(root: HTMLElement, private readonly client: NativeClient, private readonly registry: RendererRegistry,
@@ -67,6 +98,7 @@ export class AppController {
       fullscreen: () => { if (!this.closing) void this.fullscreen?.toggle(); },
       exitFullscreen: () => { if (!this.closing) void this.fullscreen?.exit('button'); },
       backToSource: () => { void this.returnToLinkSource(); },
+      reveal: () => { void this.revealActiveDocument(); },
       layout: layout => { this.store.dispatch({ type: 'LAYOUT_CHANGED', layout }); },
       navigate: target => { void this.host.navigate(target); },
       collapse: ids => {
@@ -77,8 +109,9 @@ export class AppController {
     this.host = new ProductReader({ root: this.shell.rendererRoot,
       source: source ?? nativeDocumentSource(client, error => this.shell.showError(error)), factory: registry.create,
       onEvent: event => this.hostEvent(event), onDiagnostic: error => { if (error.code !== 'CANCELLED') this.shell.showError(error); },
-      editing: options.editing ? { client, textClient: options.editing.textClient,
-        factory: createTextProductRendererFactory({ client,
+      editing: options.editing ? { client, settings: options.settings, textClient: options.editing.textClient, activeClient: options.editing.activeClient,
+        onOwnerRecovered: (id, previousOwner, binding) => this.publishExternalOwner(id, previousOwner, binding.registrationId),
+        factory: createTextProductRendererFactory({ client,observer:options.rendererObservation,
           links: context => this.commands.links(client, context, () => this.host.isRendererInteractive(context.documentId, context.generation)),
           interactive: context => this.host.isRendererInteractive(context.documentId, context.generation), onLinkIntent: () => this.commands.beginLinkIntent() }),
         entryFor: id => this.store.getSnapshot().documents.find(entry => entry.id === id),
@@ -86,7 +119,10 @@ export class AppController {
           this.store.dispatch({ type: 'VIEW_CHANGED', documentId, generation: this.store.getSnapshot().generation, viewState });
           this.shell.render(this.store.getSnapshot());
         }, reload: (id, discardVersion) => this.reloadDocument(id, discardVersion),
-        onBuffersChanged: () => this.shell.setDirty(new Set(this.editing?.session.buffers.listDirty().map(buffer => buffer.documentId) ?? [])),
+        onBuffersChanged: () => {
+          this.shell.setDirty(new Set(this.editing?.session.buffers.listDirty().map(buffer => buffer.documentId) ?? []));
+          const id = this.store.getSnapshot().activeDocumentId; if (id) this.external?.bufferSettled(id);
+        },
       } : undefined });
     this.editing = this.host.editing;
     if (this.editing) {
@@ -107,7 +143,7 @@ export class AppController {
         beforeCommit: async intent => {
           if (intent.kind === 'quit' || intent.kind === 'close-window') {
             this.closeFreeze ??= editing.session.buffers.freezeMutations(); this.shell.setClosing(true);
-            this.shell.showExit('正在保存阅读位置…', []);
+            this.shell.showExit(messageRef('exit.savingPosition'), []);
             const epoch = this.closeEpoch, requestId = this.closeRequestId;
             await this.closeWait(editing.session.flushOwnership(), 'close-precommit-ownership');
             if (!requestId || !this.currentClose(requestId, epoch) || this.closeCancelRequested) throw new DOMException('Superseded close', 'AbortError');
@@ -129,26 +165,68 @@ export class AppController {
         state: () => this.store.getSnapshot(), closeLayers: () => { this.host.closeFind(); while (editing.workspace.closeTopLayer()) { /* Close transient layers before full screen exit. */ } },
         onState: status => { this.shell.setFullscreen(status); if (status.phase === 'normal' && this.initialized && !this.closing) void this.systemOpen?.drain(); }, onError: cause => this.shell.showError(normalizeError(cause, 'fullscreen')) });
     }
+    if (this.editing && options.editing?.activeClient) {
+      this.external = new ExternalUpdateCoordinator({ client: options.editing.activeClient, session: this.editing.session,
+        entryFor: id => documentEntry(this.store.getSnapshot(), id),
+        onAdopt: result => this.adoptExternalRegistration(result), onStatus: (id, status, error) => this.externalStatus(id, status, error),
+        loadDisk: id => this.reloadDocument(id),
+        pdfRevision: () => this.host.pdfDiskRevision(),
+        pdf: async (candidate, sequence, signal, current, adopt) => {
+          const entry = documentEntry(this.store.getSnapshot(), candidate.stamp.documentId);
+          if (!entry || !current(candidate.stamp)) return;
+          const read = await probeDocumentRead(candidate, entry, client, options.editing!.textClient, signal, error => this.shell.showError(error));
+          await this.host.reloadPdfCandidate(entry, read, signal, async () => {
+            signal.throwIfAborted(); if (!current(candidate.stamp)) throw new DOMException('Superseded PDF', 'AbortError');
+            const operationId = crypto.randomUUID();
+            const request = { operationId, expected: candidate.stamp, probeToken: candidate.probeToken, diskRevision: candidate.diskRevision, observedSequence: sequence, transferBaseline: null };
+            let result;
+            try { result = await options.editing!.activeClient!.adopt(request); }
+            catch (cause) {
+              const query = await options.editing!.activeClient!.queryProbe({ operationId, documentId: entry.id });
+              if (query.status !== 'adopted') throw cause; result = query.result;
+            }
+            adopt(result);
+            signal.throwIfAborted(); if (!current(result.binding)) throw new DOMException('Superseded PDF', 'AbortError');
+          });
+        },
+      });
+      const resume = () => { if (document.visibilityState === 'visible') this.external?.resume(); };
+      window.addEventListener('focus', resume); document.addEventListener('visibilitychange', resume);
+      this.cleanups.push(() => { window.removeEventListener('focus', resume); document.removeEventListener('visibilitychange', resume); });
+    }
+    if (options.settingsRuntime) this.settingsDialog = new LazySettingsDialog({ parent: document.body, settings: options.settingsRuntime, i18n: appI18n,
+      beforeOpen: async () => {
+        this.systemOpen?.pause();
+        await invoke('show_main_window');
+        if (this.fullscreen && !await this.fullscreen.exit('settings')) throw new Error('FULLSCREEN_EXIT_FAILED');
+      }, modalChanged: open => { if (open) this.systemOpen?.pause(); else if (!this.closing) void this.systemOpen?.resume(); },
+      fallbackFocus: () => root.querySelector<HTMLElement>('button') });
     this.shell.render(this.store.getSnapshot());
     this.commands = new CommandRouter({
-      open: () => { if (!this.closing) void this.open(); },
+      settings: () => { if (!this.closing) void this.settingsDialog?.open().catch(cause => { this.shell.showError(normalizeError(cause, 'settings-open')); if (!this.closing) void this.systemOpen?.resume(); }); },
+      open: () => { if (!this.closing && !this.settingsDialog?.isOpen) void this.open(); },
       close: () => {
-        if (this.closing || this.shell.closeTopLayer()) return;
+        if (this.closing || this.settingsDialog?.consumeCommand('close') || this.shell.closeTopLayer()) return;
         const active = this.store.getSnapshot().activeDocumentId;
         if (active) void this.close(active);
       },
-      save: () => { const id = this.active()?.id; if (!this.closing && id && this.editing?.session.buffers.has(id)) void this.editing.save(id).catch(cause => this.shell.showError(normalizeError(cause, 'save'))); },
+      save: () => { const id = this.active()?.id; if (!this.settingsDialog?.consumeCommand('save') && !this.closing && id && this.editing?.session.buffers.has(id)) void this.editing.save(id).catch(cause => this.shell.showError(normalizeError(cause, 'save'))); },
       undo: () => this.history(false), redo: () => this.history(true),
       pin: () => {
+        if (this.settingsDialog?.consumeCommand('pin')) return;
         const active = this.store.getSnapshot().activeDocumentId;
         if (!this.closing && active) void this.pin(active);
       },
     });
     this.commands.configureLinks({
-      begin: () => { this.navigationIntent++; },
+      begin: () => { this.beginNavigationIntent(); },
       resolve: (operation, current) => this.resolveLinkedDocument(operation, current),
+      ...(this.options.bulk?.link?{resolveIntent:(readToken:string,linkId:string,gestureId:string,current:()=>boolean)=>this.resolveBulkLinkedDocument(readToken,linkId,gestureId,current)}:{}),
     });
     const keyboard = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key === ',' && !event.defaultPrevented) {
+        event.preventDefault(); this.commands.dispatch({ command: 'settings', operationId: crypto.randomUUID() }, 'keyboard'); return;
+      }
       if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.key === 'ArrowLeft' && !event.defaultPrevented && !document.querySelector('dialog[open]') && this.linkTrail.at(-1)?.target === this.store.getSnapshot().activeDocumentId) {
         event.preventDefault(); void this.returnToLinkSource(); return;
       }
@@ -169,13 +247,13 @@ export class AppController {
     let keyboardLink: Element | null = null;
     const linkKey = (event: KeyboardEvent) => {
       if (!event.isTrusted || !['Enter', ' '].includes(event.key)) return;
-      keyboardLink = event.target instanceof Element ? event.target.closest('.ff-md-preview a[data-ff-resource]') : null;
+      keyboardLink = event.target instanceof Element ? event.target.closest('.qf-md-preview a[data-qf-resource]') : null;
       // Native event dispatch may checkpoint microtasks between capture and the
       // target listener. Keep this one-use proof through that synchronous click.
       setTimeout(() => { keyboardLink = null; }, 0);
     };
     const linkClick = (event: MouseEvent) => {
-      const link = event.target instanceof Element ? event.target.closest('.ff-md-preview a[data-ff-resource]') : null;
+      const link = event.target instanceof Element ? event.target.closest('.qf-md-preview a[data-qf-resource]') : null;
       if (link && !event.isTrusted && keyboardLink !== link) { event.preventDefault(); event.stopImmediatePropagation(); }
       keyboardLink = null;
     };
@@ -227,7 +305,9 @@ export class AppController {
         } }, restored: restoredGate,
           captureNavigationIntent: () => this.navigationIntent, isNavigationCurrent: intent => intent === this.navigationIntent,
           acceptBatch: (batch, acceptance) => this.acceptSystemBatch(batch, acceptance),
-          onFailures: codes => this.shell.showNotice('系统打开失败：' + codes.join('；')), onError: failure => this.shell.showError(failure.error) });
+          acceptBulk: (batch,navigation)=>this.acceptBulk(batch,navigation),
+          onBulkSnapshot:batches=>this.pruneBulkReceipts(batches),
+          onFailures: codes => this.shell.showNotice(messageRef('app.systemOpenFailed', { codes: codes.join('; ') })), onError: failure => this.shell.showError(failure.error) });
         systemStart = this.systemOpen.start(); void systemStart.catch(() => {});
       }
       const listeners = await Promise.allSettled([
@@ -238,7 +318,7 @@ export class AppController {
         }),
         this.client.onClose(id => { void this.requestClose(id); }),
         this.client.onCommand(intent => {
-          if (['open', 'close', 'pin', 'save', 'undo', 'redo'].includes(intent.command) && typeof intent.operationId === 'string') this.commands.dispatch(intent, 'native');
+          if (['open', 'close', 'pin', 'save', 'undo', 'redo', 'settings'].includes(intent.command) && typeof intent.operationId === 'string') this.commands.dispatch(intent, 'native');
         }),
       ]);
       for (const listener of listeners) if (listener.status === 'fulfilled') this.cleanups.push(listener.value);
@@ -251,6 +331,17 @@ export class AppController {
       this.store = new DocumentStore({ ...state, layout: emptyLayout });
       this.coordinator = new SessionCoordinator({ writer: { save: snapshot => this.client.saveSession(snapshot) },
         initialRevision: restored.snapshot.revision, onError: error => this.shell.showError(error) });
+      if(this.options?.bulk){
+        this.bulk=new BulkOpenCoordinator({native:this.options.bulk.client,retire:this.options.bulk.retire,store:this.store,session:this.coordinator,
+          checkpoint:value=>this.saveBulkCheckpoint(value),publishing:active=>{this.bulkPublishing=active;},
+          beforeStep:async()=>{await this.waitComposition();},
+          yieldToUI:()=>new Promise(resolve=>setTimeout(resolve,0)),
+          progress:(progress,publishedThrough)=>this.bulkProgress(progress,publishedThrough),
+          published:(segment,progress)=>this.bulkPublished(segment,progress),
+          settled:id=>this.cleanupRetiredBulk(id),
+        });
+        for(let i=0;i<this.navigationIntent;i++)this.bulk.newNavigationIntent();
+      }
       this.store.subscribe((snapshot, action) => this.changed(snapshot, action));
       this.initialized = true; this.shell.setInitialized(true); this.shell.render(this.store.getSnapshot());
       if (restored.warning) this.shell.showError(restored.warning);
@@ -258,16 +349,45 @@ export class AppController {
       // platform sizing API and applies the same viewport minimum for empty sessions.
       try { await this.client.setWindowSize(emptyLayout.windowWidth, emptyLayout.windowHeight); }
       catch (cause) { this.shell.showError(normalizeError(cause, 'restore-window')); }
+      if(restored.bulk){
+        if(!this.bulk||!validateBulk('bulkProgress',restored.bulk.progress)||restored.bulk.progress.origin!=='session'
+          ||restored.bulk.documentIds.length!==restored.bulk.progress.totalInputs||new Set(restored.bulk.documentIds).size!==restored.bulk.documentIds.length
+          ||restored.bulk.documentIds.some(id=>!documentEntry(this.store.getSnapshot(),id)))throw Error('IPC_PAYLOAD_INVALID');
+        this.restoreBulkDocuments.set(restored.bulk.progress.batchId,restored.bulk.documentIds);
+        const active=this.active();
+        if(active?.registrationPending)this.store.dispatch({type:'RELOAD',documentId:active.id});
+        await this.acceptBulk(restored.bulk.progress,this.navigationIntent);
+      }
       restoredReady?.(); await systemStart; await this.fullscreen?.start();
       const active = this.active();
       if (active && this.store.getSnapshot().generation === 0 && !this.store.getSnapshot().pending) this.store.dispatch({ type: 'RELOAD', documentId: active.id });
       for (const { token, intent } of this.pendingDrops.splice(0)) void this.acceptDrop(token, intent);
+      if (this.options.previewHistory) {
+        const [{ PreviewHistoryCoordinator }, native] = await Promise.all([import('./preview-history-coordinator'), this.options.previewHistory()]);
+        if (!this.disposed && !this.closing) {
+          this.previewHistory = new PreviewHistoryCoordinator({ native, store: this.store, session: this.coordinator,
+            canRun: () => !this.closing && !this.disposed,
+            canPoll: () => this.bulkTasks.size === 0 && !this.pickerPending,
+            releaseUnadopted: document => this.client.releaseDocument(document.id, document.registrationId),
+            enqueue: operation => { const task = this.operations.then(operation); this.operations = task.catch(() => {}); return task; },
+            onError: cause => { console.warn('QuickFile preview history', cause); } });
+          this.previewHistory.start();
+        }
+      }
+      this.options.observation?.ready();
     } catch (cause) {
       this.systemOpen?.dispose(); restoredReady?.();
       this.shell.showError(normalizeError(cause, 'app-restore'));
       // Preserve the native failure instead of overwriting an un-restored disk session.
-      this.shell.showNotice('会话暂时无法恢复。请重新启动应用后重试。');
+      this.shell.showNotice(messageRef('app.sessionUnavailable'));
     }
+  }
+
+  private async revealActiveDocument(): Promise<void> {
+    const entry = this.active();
+    if (!this.initialized || this.closing || !entry?.registrationId) return;
+    try { await this.client.revealDocument(entry.id, entry.registrationId); }
+    catch (cause) { if (this.active()?.id === entry.id) this.shell.showError(normalizeError(cause, 'reveal-document')); }
   }
 
   private pickerPending = false;
@@ -281,9 +401,12 @@ export class AppController {
         // A picker still waiting behind registration work must not open a stale
         // dialog after a newer sidebar selection has already won.
         if (!this.initialized || intent !== this.navigationIntent) return;
-        const batch = await this.client.pickDocuments();
-        accepted = batch.successes.length > 0;
-        await this.commitBatch(batch, intent);
+        if(this.options?.bulk){
+          const progress=await this.options.bulk.pick();accepted=progress!==null;
+          if(progress)await this.acceptBulk(progress,intent,true);
+        }else{
+          const batch = await this.client.pickDocuments();accepted = batch.successes.length > 0;await this.commitBatch(batch, intent);
+        }
       } finally {
         this.pickerPending = false;
         if (!accepted && intent === this.navigationIntent && focus?.isConnected) focus.focus({ preventScroll: true });
@@ -305,6 +428,7 @@ export class AppController {
     this.updateLinkSource();
   }
   private updateLinkSource(): void {
+    if (!this.linkTrail.length) { this.shell.setLinkSource(null); return; }
     const state = this.store.getSnapshot(), ids = new Set(state.documents.map(entry => entry.id));
     for (let i = this.linkTrail.length - 1; i >= 0; i--) if (!ids.has(this.linkTrail[i].source) || !ids.has(this.linkTrail[i].target)) this.linkTrail.splice(i, 1);
     const link = this.linkTrail.at(-1);
@@ -315,7 +439,7 @@ export class AppController {
     const intent = this.beginNavigationIntent();
     void this.navigationReady(intent, () => {
       this.capture(); this.store.dispatch({ type: 'NAVIGATE_ADJACENT', direction, at: Date.now() });
-      this.shell.focusDocument(this.store.getSnapshot().activeDocumentId);
+      this.shell.ensureDocumentVisible(this.store.getSnapshot().activeDocumentId);
     });
   }
   private navigationReady(intent: number, action: () => void): Promise<void> {
@@ -339,6 +463,7 @@ export class AppController {
     });
   }
   private history(redo: boolean): void {
+    if (this.settingsDialog?.consumeCommand(redo ? 'redo' : 'undo')) return;
     const editor = this.editing?.workspace.editor;
     if (this.closing) return;
     if (editor?.mounted && editor.view.hasFocus && editor.view.dom.contains(document.activeElement)) { if (redo) editor.redo(); else editor.undo(); }
@@ -352,7 +477,10 @@ export class AppController {
   }
   close(documentId: string): Promise<void> {
     if (this.closing) return Promise.resolve();
+    this.beginNavigationIntent();
+    const stopped=this.stopBulk();
     return this.queue(async () => {
+      await stopped;
       if (!this.initialized || this.closing) return;
       await this.waitComposition(); if (this.fullscreen && !await this.fullscreen.exit('remove')) return;
       const entry = this.store.getSnapshot().documents.find(entry => entry.id === documentId); if (!entry) return;
@@ -377,7 +505,12 @@ export class AppController {
       if (intent !== this.navigationIntent) return;
       this.capture();
       this.reloadDiscard = discardVersion;
-      try { await this.protect('reload', [target], () => this.store.dispatch({ type: 'RELOAD', documentId: target })); }
+      try {
+        if (this.external && this.editing?.session.buffers.has(target)) {
+          const grant = discardVersion && this.editing.session.buffers.matches(discardVersion) ? discardVersion : await this.leave!.confirmReloadDiscard(target);
+          if (grant) await this.external.loadDisk(target, grant);
+        } else await this.protect('reload', [target], () => this.store.dispatch({ type: 'RELOAD', documentId: target }));
+      }
       finally { this.reloadDiscard = undefined; }
     });
   }
@@ -396,7 +529,7 @@ export class AppController {
   }
   reselect(): Promise<void> {
     if (this.closing) return Promise.resolve();
-    const target = this.store.getSnapshot().activeDocumentId, intent = ++this.navigationIntent;
+    const target = this.store.getSnapshot().activeDocumentId, intent = this.beginNavigationIntent();
     this.commands.invalidateLinks();
     return this.queue(async () => {
       const source = this.active(); if (!source || source.id !== target || intent !== this.navigationIntent || !this.initialized) return;
@@ -419,7 +552,102 @@ export class AppController {
   }
 
   private beginNavigationIntent(): number {
-    this.commands.invalidateLinks(); return ++this.navigationIntent;
+    this.pendingBulkNotice=undefined;
+    this.commands.invalidateLinks();this.bulk?.newNavigationIntent(); return ++this.navigationIntent;
+  }
+
+  private saveBulkCheckpoint(value:BulkPublicationCheckpoint):void {
+    if(!this.bulkCheckpoints.has(value.batchId)&&this.bulkCheckpoints.size>=64)throw new Error('BULK_COORDINATOR_CAPACITY');
+    this.bulkCheckpoints.set(value.batchId,structuredClone(value));
+    // Process/WebView journal only. The real session remains native atomic v2;
+    // its current owner/state must be reconciled before replaying a saved cursor.
+    sessionStorage.setItem('quickfile.bulk-publication.v1',JSON.stringify([...this.bulkCheckpoints.values()]));
+  }
+  private pruneBulkReceipts(batches:readonly BulkProgress[]):void{
+    if(!this.bulk)return;const live=new Set(batches.map(batch=>batch.batchId));let changed=false;
+    for(const id of this.bulkSeen){if(!live.has(id)&&!this.bulkTasks.has(id)){
+      this.bulk.forgetAfterOwnerResync(id);this.bulkSeen.delete(id);this.bulkCheckpoints.delete(id);changed=true;
+    }}
+    if(changed)sessionStorage.setItem('quickfile.bulk-publication.v1',JSON.stringify([...this.bulkCheckpoints.values()]));
+  }
+  private bulkProgress(progress:BulkProgress,publishedThrough:number):void {
+    this.options.observation?.bulk(progress,publishedThrough);
+  }
+  private cleanupRetiredBulk(id:string):void{
+    if(this.bulkTasks.has(id)||!this.bulk?.canForgetRetired(id))return;
+    this.bulk.forgetAfterOwnerResync(id);this.bulkSeen.delete(id);this.bulkCheckpoints.delete(id);
+    sessionStorage.setItem('quickfile.bulk-publication.v1',JSON.stringify([...this.bulkCheckpoints.values()]));
+  }
+  private bulkPublished(segment:BulkSegment,progress:BulkProgress):void{
+    if(segment.failures.length){
+      const notice=messageRef('app.openFailures',{details:segment.failures.map(item=>`${segment.globalInputOffset+item.inputIndex+1}: ${item.error.code}`).join('; ')});
+      this.bulkFailures.set(segment.batchId,notice);if(!this.closing&&!this.disposed)this.shell.showNotice(notice);
+    }
+    const link=this.linkedPublication;
+    if(link?.batchId===segment.batchId){
+      link.segment=structuredClone(segment);link.authorized=link.current();
+      // cancel() synchronously prevents final activation. Its eventual failure
+      // is awaited by the link operation; retain native/journal recovery state.
+      if(!link.authorized){link.cancel=this.bulk!.cancel(segment.batchId);void link.cancel.catch(()=>{});}
+    }
+    const ids=this.restoreBulkDocuments.get(progress.batchId);
+    if(ids)for(const failure of segment.failures){const id=ids[segment.globalInputOffset+failure.inputIndex];if(id)this.store.dispatch({type:'RESTORE_REGISTRATION_FAILED',documentId:id,error:failure.error});}
+    const active=this.active();
+    if(active&&this.registrationWaiting===active.id&&!active.registrationPending){this.registrationWaiting=null;this.store.dispatch({type:'RELOAD',documentId:active.id});}
+  }
+  private acceptBulk(progress:BulkProgress,navigation:number,freshPicker=false,canContinue?:()=>boolean):Promise<void> {
+    if(!this.bulk||this.closing||this.settingsDialog?.isOpen)return Promise.resolve();
+    const existing=this.bulkTasks.get(progress.batchId);if(existing)return existing;
+    if(this.bulkSeen.has(progress.batchId))return Promise.resolve();
+    const task=(async()=>{
+      await this.waitComposition();
+      if(this.fullscreen&&!await this.fullscreen.exit('open'))throw new ReaderFailure(readerError('WINDOW_BUSY','bulk-open'));
+      if(this.closing)return;
+      let checkpoint=this.bulkCheckpoints.get(progress.batchId);
+      if(!checkpoint&&!freshPicker){
+        const stored:unknown=JSON.parse(sessionStorage.getItem('quickfile.bulk-publication.v1')??'[]');
+        if(!Array.isArray(stored)||stored.length>64)throw new Error('BULK_PUBLICATION_RECOVERY');
+        checkpoint=stored.find((row:BulkPublicationCheckpoint)=>row?.batchId===progress.batchId);
+      }
+      if(!checkpoint&&progress.origin==='session')checkpoint={batchId:progress.batchId,publishedThrough:-1,pendingAck:null,cancellation:null};
+      if(checkpoint){
+        // Verify the publication cursor against the ACTUAL restored Store and
+        // native cached owners. A missing item may have been deliberately closed;
+        // never guess that replay should resurrect it after losing local state.
+        for(let index=0;!checkpoint.retirement&&index<=checkpoint.publishedThrough;index++){
+          const segment=await this.options.bulk!.client.getSegment(progress.batchId,index);
+          for(const row of segment.successes){
+            const current=documentEntry(this.store.getSnapshot(),row.document.id);
+            if(!current||current.registrationId!==row.document.registrationId||current.fileRef!==row.document.fileRef)throw new ReaderFailure(readerError('BULK_PUBLICATION_RECOVERY','bulk-recover'));
+          }
+        }
+        this.bulkCheckpoints.set(progress.batchId,checkpoint);
+        await this.bulk!.recover(checkpoint);
+      }else {
+        const running=this.bulk!.open(progress.batchId,navigation);
+        if(canContinue&&!canContinue())await this.bulk!.cancel(progress.batchId);
+        await running;
+      }
+      const restoreIds=this.restoreBulkDocuments.get(progress.batchId);
+      if(restoreIds){for(const id of restoreIds){if(documentEntry(this.store.getSnapshot(),id)?.registrationPending)this.store.dispatch({type:'RESTORE_REGISTRATION_FAILED',documentId:id,error:readerError('CANCELLED','restore-batch',{retryable:true})});}this.restoreBulkDocuments.delete(progress.batchId);}
+      this.bulkSeen.add(progress.batchId);
+      // Notices never hold a batch/close behind renderer work. An existing
+      // host event may restore the latest notice after the reader changes.
+      const failures=this.bulkFailures.get(progress.batchId);
+      if(failures&&!this.closing&&!this.disposed){
+        const state=this.store.getSnapshot();
+        this.pendingBulkNotice=state.pending&&state.activeDocumentId?{documentId:state.activeDocumentId,generation:state.generation,navigation:this.navigationIntent,closeEpoch:this.closeEpoch,message:failures}:undefined;
+        this.shell.showNotice(failures);
+      }
+    })().catch(cause=>{
+      this.shell.showError(normalizeError(cause,'bulk-open'));throw cause;
+    }).finally(()=>{this.bulkFailures.delete(progress.batchId);this.bulkTasks.delete(progress.batchId);this.cleanupRetiredBulk(progress.batchId);});
+    this.bulkTasks.set(progress.batchId,task);return task;
+  }
+  private async stopBulk():Promise<void>{
+    if(!this.bulk)return;
+    await Promise.all([...this.bulkTasks.keys()].map(id=>this.bulk!.cancel(id)));
+    await Promise.all([...this.bulkTasks.values()]);
   }
 
   private acceptDrop(token: string, intent: number): Promise<void> {
@@ -455,9 +683,8 @@ export class AppController {
       }
       if (current) this.shell.focusDocument(this.store.getSnapshot().activeDocumentId);
     }
-    if (batch.failures.length) this.shell.showNotice(batch.failures.length + ' 个文件无法打开：'
-      + batch.failures.map(item => `${item.displayName ?? `第 ${item.inputIndex + 1} 项`}：`
-        + (item.error.code === 'FORMAT_INVALID' ? '不支持的格式或目录' : item.error.code === 'FILE_TOO_LARGE' ? '超过容量限制' : '文件无法读取')).join('；'));
+    if (batch.failures.length) this.shell.showNotice(messageRef('app.openFailures', { details:
+      batch.failures.map(item => `${item.displayName ?? item.inputIndex + 1}: ${item.error.code}`).join('; ') }));
   }
 
   private resolveLinkedDocument(operation: () => Promise<RegisteredDocument>, current: () => boolean): Promise<RegisteredDocument> {
@@ -481,6 +708,29 @@ export class AppController {
     return task;
   }
 
+  private resolveBulkLinkedDocument(readToken:string,linkId:string,gestureId:string,current:()=>boolean):Promise<RegisteredDocument>{
+    const task=this.operations.then(async()=>{
+      if(!this.initialized||!current())throw new DOMException('Superseded link','AbortError');
+      const origin=this.store.getSnapshot().activeDocumentId,intent=this.navigationIntent;
+      const progress=await this.options.bulk!.link!(readToken,linkId,gestureId);
+      // This single queued link observes only the existing post-ACK publication
+      // boundary. Native may retire its segment before acceptBulk returns.
+      const publication={batchId:progress.batchId,segment:null as BulkSegment|null,current,authorized:false,cancel:null as Promise<BulkProgress>|null};this.linkedPublication=publication;
+      try{
+        await this.acceptBulk(progress,intent,true,current);
+        await publication.cancel;
+        if(this.linkedPublication!==publication||!publication.authorized||this.navigationIntent!==intent||this.closing||(origin&&!documentEntry(this.store.getSnapshot(),origin)))throw new DOMException('Superseded link','AbortError');
+        const segment=publication.segment,row=segment?.successes[0];
+        if(!row)throw new ReaderFailure(segment?.failures[0]?.error??readerError('CANCELLED','document-link'));
+        const document=documentEntry(this.store.getSnapshot(),row.document.id);
+        if(!document||document.registrationId!==row.document.registrationId||document.fileRef!==row.document.fileRef)throw new ReaderFailure(readerError('BULK_PUBLICATION_RECOVERY','document-link'));
+        if(origin&&origin!==document.id&&this.store.getSnapshot().activeDocumentId===document.id){this.linkTrail.push({source:origin,target:document.id});if(this.linkTrail.length>100)this.linkTrail.shift();this.updateLinkSource();}
+        return {...row.document,language:row.document.language as RegisteredDocument['language']};
+      }finally{if(this.linkedPublication===publication)this.linkedPublication=undefined;}
+    });
+    this.operations=task.then(()=>undefined,()=>undefined);return task;
+  }
+
   /** Called under the registration queue: a late native result still owns a
    * registration. Existing identities adopt its newest owner without navigation;
    * unknown identities are released before another queued registration proceeds. */
@@ -493,21 +743,24 @@ export class AppController {
     }
   }
 
-  private active() { const state = this.store.getSnapshot(); return state.documents.find(document => document.id === state.activeDocumentId); }
+  private active() { const state = this.store.getSnapshot(); return documentEntry(state, state.activeDocumentId); }
   private capture(): void {
     const state = this.store.getSnapshot(), viewState = this.host.capture();
     if (state.activeDocumentId && viewState) this.store.dispatch({ type: 'VIEW_CHANGED', documentId: state.activeDocumentId, generation: state.generation, viewState });
   }
   private changed(state: DocumentState, action: DocumentAction): void {
+    if(this.pendingBulkNotice&&(this.pendingBulkNotice.documentId!==state.activeDocumentId||this.pendingBulkNotice.generation!==state.generation))this.pendingBulkNotice=undefined;
+    if (!this.closing) this.external?.select(documentEntry(state, state.activeDocumentId));
     if (action.type !== 'VIEW_CHANGED') this.shell.render(state);
     if (this.linkTrail) this.updateLinkSource();
-    if (persisted.has(action.type)) this.coordinator?.update(sessionContent(state), action.type === 'VIEW_CHANGED' ? 'view' : 'immediate');
-    if (['ACTIVATE', 'NAVIGATE_ADJACENT', 'REGISTER_BATCH', 'CLOSE', 'RESELECT_MERGE', 'RELOAD'].includes(action.type)) {
+    if (!this.bulkPublishing && persisted.has(action.type)) this.coordinator?.updateLazy(() => sessionContent(state), action.type === 'VIEW_CHANGED' ? 'view' : 'immediate');
+    if (['ACTIVATE', 'NAVIGATE_ADJACENT', 'REGISTER_BATCH', 'CLOSE', 'RESELECT_MERGE', 'RELOAD', 'PREVIEW_RECEIVED'].includes(action.type)) {
       if (this.closing || state.generation <= this.hostGeneration) return;
       this.hostGeneration = state.generation;
       const active = this.active();
       if (state.pending?.mode !== 'reload') this.shell.resetReader();
       if (!active) { this.readerTask = this.host.clear(state.generation); return; }
+      if(active.registrationPending){this.registrationWaiting=active.id;this.readerTask=this.host.clear(state.generation);return;}
       if ((!this.editing || active.kind === 'pdf') && !this.registry.has(active.kind)) {
         this.host.clear(state.generation);
         this.store.dispatch({ type: 'LOAD_FAILED', documentId: active.id, generation: state.generation,
@@ -519,19 +772,54 @@ export class AppController {
     }
   }
   private hostGeneration = -1;
+  private adoptExternalRegistration(result: AdoptProbeResult): void {
+    this.publishExternalOwner(result.previous.documentId, result.previous.registrationId, result.binding.registrationId);
+  }
+  private publishExternalOwner(id: string, previousOwner: string, nextOwner: string): void {
+    const entry = documentEntry(this.store.getSnapshot(), id);
+    if (!entry || entry.registrationId !== previousOwner || entry.registrationId === nextOwner || !entry.fileRef) return;
+    this.store.dispatch({ type: 'REGISTER_BATCH', at: Date.now(), activate: false, batch: { failures: [], successes: [{ inputIndex: 0,
+      document: { id: entry.id, registrationId: nextOwner, fileRef: entry.fileRef, kind: entry.kind, language: entry.language,
+        displayName: entry.displayName, displayPath: entry.displayPath, fingerprint: entry.fingerprint } }] } });
+  }
+  private externalStatus(id: string, status: ExternalStatus, error?: import('../domain/errors').ReaderError): void {
+    const editing = this.editing; if (!editing) return;
+    editing.diagnostics.remove(id, 'system', 'external-update');
+    if (status === 'ready') return;
+    const identity = editing.diagnostics.currentIdentity(id, 'system') ?? { documentId: id, category: 'system' as const };
+    const uncertain = editing.session.hasUncertainOwnership(id);
+    const key = uncertain ? 'external.ownershipUncertain' : status === 'changed' ? 'external.changed' : status === 'retained' ? 'external.retained' : status === 'checking' ? 'external.checking' : status === 'deferred' ? 'external.deferred' : 'external.unavailable';
+    editing.diagnostics.add({ ...identity, id: 'external-update', code: error?.code ?? `EXTERNAL_${status.toUpperCase()}`,
+      message: '', messageKey: key, severity: status === 'unavailable' ? 'error' : status === 'checking' || status === 'deferred' ? 'info' : 'warning',
+      actions: uncertain ? [{ label: '', labelKey: 'external.recoverOwnership', run: async () => { if (await editing.session.recoverExternalOwnership(id)) this.external?.resume(); } }] : status === 'changed' || status === 'retained' ? [
+        { label: '', labelKey: 'external.load', run: () => this.reloadDocument(id) },
+        { label: '', labelKey: 'external.keep', run: () => this.external?.keep(id) },
+      ] : [{ label: '', labelKey: 'external.retry', run: () => this.external?.resume() }] });
+  }
   private hostEvent(event: HostEvent): void {
+    if(this.disposed)return;
+    const state = this.store.getSnapshot();
+    if (event.documentId !== state.activeDocumentId || event.generation !== state.generation) return;
     if (event.type === 'ready') {
       this.store.dispatch({ type: 'LOAD_READY', documentId: event.documentId, generation: event.generation });
       this.shell.commitDiagnostics();
       this.shell.setOutline(event.outline);
+      this.external?.bufferSettled(event.documentId);
+      const entry=documentEntry(this.store.getSnapshot(),event.documentId);if(entry)this.options.observation?.body(entry,event.generation);
     } else if (event.type === 'failed') {
       this.store.dispatch({ type: 'LOAD_FAILED', documentId: event.documentId, generation: event.generation, error: event.error });
+      this.options.observation?.failed(event.documentId,event.generation,event.error.code);
     } else if (event.type === 'renderer') {
       if (event.event.type === 'view') this.store.dispatch({ type: 'VIEW_CHANGED', documentId: event.documentId, generation: event.generation, viewState: event.event.viewState });
       else if (event.event.type === 'outline') this.shell.setOutline(event.event.outline);
       else if (event.event.type === 'current-heading') this.shell.setCurrentHeading(event.event.id);
       else if (event.event.type === 'diagnostic' && !this.editing) this.shell.addDiagnostic(event.event.error);
       else if (event.event.type === 'empty') this.shell.showNotice('此文档没有可见正文。HTML 文件可能依赖脚本生成内容。');
+    }
+    if(event.type==='ready'||event.type==='failed'){
+      const notice=this.pendingBulkNotice;this.pendingBulkNotice=undefined;
+      const current=this.store.getSnapshot();
+      if(notice&&!this.closing&&notice.documentId===current.activeDocumentId&&notice.generation===current.generation&&notice.navigation===this.navigationIntent&&notice.closeEpoch===this.closeEpoch)this.shell.showNotice(notice.message);
     }
   }
   private queue(operation: () => Promise<void>): Promise<void> {
@@ -560,7 +848,7 @@ export class AppController {
       })]);
     } finally { if (timeout) clearTimeout(timeout); }
   }
-  private async waitCloseOperations(requestId: string, epoch: number, message = '正在准备关闭…'): Promise<void> {
+  private async waitCloseOperations(requestId: string, epoch: number, message: string | MessageRef = messageRef('exit.preparing')): Promise<void> {
     for (;;) {
       if (!this.currentClose(requestId, epoch)) return;
       const dialogs = this.editing!.dialogs;
@@ -582,7 +870,7 @@ export class AppController {
     for (;;) {
       const operations = this.operations;
       // An earlier queued remove/reselect can install a new readerTask after this close began.
-      await this.waitCloseOperations(requestId, epoch, '系统已取消退出，正在等待阅读资源清理…');
+      await this.waitCloseOperations(requestId, epoch, messageRef('exit.waitCleanup'));
       if (!this.currentClose(requestId, epoch)) return;
       const reader = this.readerTask;
       this.closeReaderBarrier = reader;
@@ -592,6 +880,8 @@ export class AppController {
     }
   }
   private async requestEditingClose(requestId: string): Promise<void> {
+    this.pendingBulkNotice=undefined;
+    this.settingsDialog?.close();
     if (this.closing) {
       // A new native gate can follow an executed cancellation whose reply was lost.
       if (this.closeRequestId !== requestId) {
@@ -608,6 +898,7 @@ export class AppController {
     this.closeReaderBarrier = this.readerTask;
     this.closing = true; this.systemOpen?.pause();
     try {
+      await this.stopBulk();
       await this.waitComposition();
       if (!this.currentClose(requestId, epoch)) return;
       await this.waitCloseOperations(requestId, epoch);
@@ -622,17 +913,31 @@ export class AppController {
         await this.editing!.dialogs.whenSettled();
         if (!this.currentClose(requestId, epoch)) return;
       }
+      if (this.options.settingsRuntime && await flushSettingsForExit(this.options.settingsRuntime, ()=>this.chooseSettingsExit(requestId,epoch)) === 'cancel') {
+        await this.cancelEditingClose(requestId); return;
+      }
       const protectedClose = await this.protect('close-window', this.editing!.session.buffers.list(), () => {});
       if (!this.currentClose(requestId, epoch)) return;
       if (!protectedClose) { await this.cancelEditingClose(requestId); return; }
       this.closeCommitted = true;
-      this.shell.showExit('正在关闭…', []);
+      this.shell.showExit(messageRef('exit.closing'), []);
       await this.finishEditingClose(requestId);
     } catch (cause) {
       if (!this.currentClose(requestId, epoch)) return;
       this.shell.showError(normalizeError(cause, 'close-window'));
       this.showCloseFailure(requestId);
     }
+  }
+  private chooseSettingsExit(requestId:string,epoch:number):Promise<SettingsExitChoice>{
+    if(this.settingsExit?.requestId===requestId&&this.settingsExit.epoch===epoch)return this.settingsExit.task;
+    const selection={requestId,epoch,task:Promise.resolve('cancel' as SettingsExitChoice)};this.settingsExit=selection;
+    const current=()=>this.settingsExit===selection&&this.currentClose(requestId,epoch)&&!this.settingsDialog?.isOpen&&!this.editing?.dialogs.pending&&!document.querySelector('dialog[open]');
+    selection.task=import('./settings-exit-choice').then(module=>{
+      if(!current())throw new DOMException('Superseded settings exit','AbortError');
+      return module.chooseSettingsExit();
+    }).then(choice=>{if(!current())throw new DOMException('Superseded settings exit','AbortError');return choice;})
+      .finally(()=>{if(this.settingsExit===selection)this.settingsExit=undefined;});
+    return selection.task;
   }
   private nativeCloseIntent(requestId: string, exit: boolean): Promise<void> {
     return this.closeWait(this.client.finishClose(requestId, exit), 'finish-close');
@@ -646,6 +951,7 @@ export class AppController {
     const epoch = ++this.closeEpoch;
     try {
       await this.closeWait(this.committedCloseCleanup(), 'close-committed-cleanup');
+      await this.external?.dispose();
       if (!this.currentClose(requestId, epoch) || this.closeCancelRequested) return;
       await this.nativeCloseIntent(requestId, true);
       if (this.currentClose(requestId, epoch) && !this.closeCancelRequested) await this.closeWait(this.host.dispose(), 'close-dispose');
@@ -657,22 +963,22 @@ export class AppController {
   }
   private showCloseFailure(requestId: string): void {
     const message = this.closeCancelConfirmed
-      ? '系统已确认取消退出，仍在等待阅读资源清理。清理完成前保持编辑冻结，可以重试恢复。'
-      : '关闭结果尚未确认。可以重试；取消退出会先等待系统确认，再恢复编辑。';
+      ? messageRef('exit.cancelConfirmed')
+      : messageRef('exit.uncertain');
     const cancel = () => {
       const current = this.closeRequestId ?? requestId;
       void this.cancelEditingClose(current);
     };
     this.shell.showExit(message, [
-      { label: this.closeCancelRequested ? (this.closeCancelConfirmed ? '重试恢复' : '重试取消') : this.closeCommitted ? '重试关闭' : '重试保存', action: () => {
+      { label: this.closeCancelRequested ? (this.closeCancelConfirmed ? messageRef('exit.retryResume') : messageRef('exit.retryCancel')) : this.closeCommitted ? messageRef('exit.retryClose') : messageRef('exit.retrySave'), action: () => {
         const current = this.closeRequestId ?? requestId;
         if (this.closeCancelRequested) cancel();
         else if (this.closeCommitted) {
-          this.shell.showExit('正在确认关闭结果…', []);
+          this.shell.showExit(messageRef('exit.checking'), []);
           void this.finishEditingClose(current);
         } else { this.closing = false; void this.requestEditingClose(current); }
       } },
-      { label: '取消退出', action: cancel },
+      { label: messageRef('exit.cancel'), action: cancel },
     ]);
   }
   private async cancelEditingClose(requestId: string): Promise<void> {
@@ -680,7 +986,7 @@ export class AppController {
     const epoch = ++this.closeEpoch;
     this.closeCancelRequested = true;
     this.closeFreeze ??= this.editing!.session.buffers.freezeMutations();
-    this.shell.setClosing(true); this.shell.showExit('正在取消退出…', []);
+    this.shell.setClosing(true); this.shell.showExit(messageRef('exit.cancelling'), []);
     try {
       await this.nativeCloseIntent(requestId, false);
       if (!this.currentClose(requestId, epoch)) return;
@@ -718,10 +1024,11 @@ export class AppController {
     this.capture(); await this.coordinator?.flush();
   }
   async requestClose(requestId: string): Promise<void> {
+    this.pendingBulkNotice=undefined;
     if (this.editing) return this.requestEditingClose(requestId);
     if (this.closing) return;
     this.closing = true;
-    this.shell.showExit('正在保存阅读位置…', []);
+    this.shell.showExit(messageRef('exit.savingPosition'), []);
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([this.operations.then(() => this.flush()), new Promise<never>((_resolve, reject) => {
@@ -730,16 +1037,24 @@ export class AppController {
       await this.client.finishClose(requestId, true);
       await this.host.dispose();
     } catch {
-      this.shell.showExit('会话保存失败或尚未完成。你可以重试，或取消退出以继续阅读。', [
-        { label: '重试保存', action: () => { this.closing = false; void this.requestClose(requestId); } },
-        { label: '取消退出', action: () => { void this.client.finishClose(requestId, false).then(() => {
+      this.shell.showExit(messageRef('exit.sessionFailed'), [
+        { label: messageRef('exit.retrySave'), action: () => { this.closing = false; void this.requestClose(requestId); } },
+        { label: messageRef('exit.cancel'), action: () => { void this.client.finishClose(requestId, false).then(() => {
           this.closing = false; this.shell.hideExit();
         }).catch(cause => this.shell.showError(normalizeError(cause, 'cancel-close'))); } },
-        { label: '直接退出', action: () => { void this.client.finishClose(requestId, true).then(() => this.host.dispose()); } },
+        { label: messageRef('exit.now'), action: () => { void this.client.finishClose(requestId, true).then(() => this.host.dispose()); } },
       ]);
     } finally { if (timeout) clearTimeout(timeout); }
   }
   async dispose(): Promise<void> {
+    this.disposed=true;this.pendingBulkNotice=undefined;this.previewHistory?.dispose();
+    this.linkedPublication=undefined;
+    this.settingsExit=undefined;
+    this.options.observation?.dispose?.();
+    await this.stopBulk();
+    this.bulk?.dispose();
+    this.settingsDialog?.dispose();
+    await this.external?.dispose();
     if (this.resizeTimer) clearTimeout(this.resizeTimer);
     for (const cleanup of this.cleanups.splice(0)) cleanup();
     this.systemOpen?.dispose(); await this.fullscreen?.dispose();

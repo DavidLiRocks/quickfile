@@ -9,7 +9,7 @@ const [mode, receiptFile, manifestFile, app, output, observationFile] = process.
 if (!output || !['prepare', 'record'].includes(mode)) throw new Error('Usage: release-series.mjs prepare|record receipt.json manifest.json app.app output-dir [CUA-observation.json]');
 const receipt = JSON.parse(await readFile(receiptFile, 'utf8')), fixtureBytes = await readFile(manifestFile), manifest = JSON.parse(fixtureBytes);
 if (receipt.buildMode !== 'release' || !Array.isArray(receipt.features) || receipt.features.some(feature => /native-test|wdio/i.test(feature))) throw new Error('Verified production release receipt required');
-if (hash(await readFile(path.join(app, 'Contents/MacOS/fast-file'))) !== receipt.executableSha256) throw new Error('Release executable hash mismatch');
+if (hash(await readFile(path.join(app, 'Contents/MacOS/quickfile'))) !== receipt.executableSha256) throw new Error('Release executable hash mismatch');
 const buildFingerprint = hash(JSON.stringify(receipt)), fixtureManifestSha256 = hash(fixtureBytes);
 await mkdir(output, { recursive: true });
 if (mode === 'prepare') {

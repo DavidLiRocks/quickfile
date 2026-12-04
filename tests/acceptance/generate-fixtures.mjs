@@ -28,7 +28,7 @@ function png(width, height) {
 
 /** Inputs only: no product imports, app state injection or native command mocks. */
 export async function generateFixtures(parent = tmpdir()) {
-  const root = await mkdtemp(path.join(parent, 'fast-file-acceptance-'));
+  const root = await mkdtemp(path.join(parent, 'quickfile-acceptance-'));
   const files = {}, manifest = [];
   async function put(id, relative, bytes, expected, license = 'Generated test input; project test material') {
     const file = path.join(root, relative); await mkdir(path.dirname(file), { recursive: true });

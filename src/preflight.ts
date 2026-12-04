@@ -10,7 +10,7 @@ import { probeDomStress } from './renderers/diagrams/preflight-stress';
 import { probeDocumentLayout } from './renderers/diagrams/document-layout-probe';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
-app.innerHTML = '<h1>Fast File 渲染预检</h1><p>浏览器与 WKWebView 的结果分别记录。此入口仅用于 M0。</p><nav><button id="html">HTML 隔离</button><button id="pdf">PDF range</button><button id="diagrams">四类图表</button></nav><pre id="result" aria-live="polite">就绪</pre><section id="surface"></section>';
+app.innerHTML = '<h1>QuickFile 渲染预检</h1><p>浏览器与 WKWebView 的结果分别记录。此入口仅用于 M0。</p><nav><button id="html">HTML 隔离</button><button id="pdf">PDF range</button><button id="diagrams">四类图表</button></nav><pre id="result" aria-live="polite">就绪</pre><section id="surface"></section>';
 const surface = document.querySelector<HTMLElement>('#surface')!;
 let engine: FrameEngine | undefined;
 let displayedUrl:string | undefined;

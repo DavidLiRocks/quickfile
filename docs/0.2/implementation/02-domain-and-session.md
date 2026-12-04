@@ -1,5 +1,7 @@
 # 02 领域状态、显式顺序与会话迁移
 
+对齐日期：2026-12-02。当前行为见实现现状（历史开发记录已归档）；本页类型摘要对应 `src/app/document-store.ts` 和 `src/domain/document.ts`。
+
 ## 1. 模型与关系
 
 ```mermaid
@@ -18,29 +20,35 @@ erDiagram
 DocumentStore 只管理文档元数据与轻量状态，不存全文、编辑器 DOM 或预览产物。BufferStore 的 dirty 状态通过订阅投影到列表与工具栏，不随会话快照落盘。
 
 ```ts
-interface DocumentStateV2 {
-  documents: ReadonlyMap<string, DocumentEntryV2>;
-  order: { pinnedIds: readonly string[]; readingIds: readonly string[] };
-  activeDocumentId: string | null;
-  activationSequence: number;
+interface DocumentState {
+  documents: readonly DocumentEntry[];
+  order: ReadingOrder; // pinnedIds / readingIds
+  activeDocumentId: DocumentId | null;
+  generation: number;
+  activationOrder: number;
   addedSequence: number;
-  navigationEpoch: number;
-  layout: LayoutPreferences;
+  pinOrder: number;
+  pending: PendingLoad | null;
+  layout: LayoutState;
 }
 
-interface LayoutPreferences {
-  sidebar: { visible: boolean; width: number };
-  outline: { visible: boolean; width: number };
+interface LayoutState {
+  sidebarVisible: boolean;
+  outlineVisible: boolean;
+  sidebarWidth: number;
+  outlineWidth: number;
   windowWidth: number;
   windowHeight: number;
 }
 
+// Markdown / text / code 共用的位置与偏好字段；完整联合类型见 ViewState。
 interface TextViewState {
   mode: 'source' | 'preview' | 'split';
   sourceLine: number;
-  sourceOffset: number;
+  sourceLineRatio: number;
   sourceX: number;
-  previewAnchor: { id: string | null; ratio: number; fallbackRatio: number };
+  preview: RatioAnchor;
+  previewX: number;
   splitRatio: number;
   wrap: boolean;
   codePreviewFormatting: boolean;
@@ -49,7 +57,9 @@ interface TextViewState {
 }
 ```
 
-`DocumentEntryV2` 延续 spec 的 addedAt/addedSequence/groupJoinedAt/group，同时保留 displayName/displayPath、fileRef、registrationId、语言、加载状态及活动历史。文本模式字段按类型校验：HTML 无同步能力，格式化代码无可靠映射时 syncEnabled 不生效；PDF 使用现有专属 ViewState。
+`DocumentEntry` 延续 spec 的 addedAt/addedSequence/groupJoinedAt/group，同时保留 displayName/displayPath、fileRef、registrationId、语言、加载状态及活动历史。文本模式字段按类型校验：HTML 无同步能力，格式化代码无可靠映射时 syncEnabled 不生效；PDF 使用现有专属 ViewState。
+
+新条目一律默认 preview，位置为文首／PDF 第 1 页；已有条目保留 ViewState。分栏比例另有 `src/ui/reading-preferences.ts` 的全局 localStorage 偏好（初值 0.5）；每次进入 split 采用最后全局值，每文档 splitRatio 仍用于捕获/会话兼容。源码默认不折行，HTML 强制不折行。
 
 布局偏好是持久化输入；`effectiveWidth/effectiveVisible/outlineOverlay` 由可用空间派生，不写回偏好。文本全屏临时显示预览，也不覆盖用户的 TextViewState.mode。
 
@@ -58,22 +68,22 @@ interface TextViewState {
 | 动作 | 事务内容 | 不得改变 |
 | --- | --- | --- |
 | REGISTER_BATCH | 按 inputIndex 处理，新条目逐一 unshift 到 reading；登记成功项中的最后一项激活 | 已有项的分组/位置/dirty 缓冲区 |
-| ACTIVATE / NAVIGATE_ADJACENT | 同步更新活动 ID、活动序号、navigationEpoch；另行调度读取 | 两组数组及加入时间 |
+| ACTIVATE / NAVIGATE_ADJACENT | 同步更新活动 ID、活动序号与 generation；另行调度读取 | 两组数组及加入时间 |
 | MOVE_DOCUMENT | 移出源数组后按目标锚点插入，必要时更新 group/groupJoinedAt | 活动项、文本、磁盘 |
 | TOGGLE_PIN | 固定到 pinned 尾部，取消固定到 reading 首部 | 其他条目的相对顺序 |
-| REMOVE_COMMITTED | 离开保护通过后从 map 和数组原子移除，计算 MRU 候选 | 被取消操作对应的所有状态 |
-| RELOAD_ACCEPTED | 新磁盘快照准备完成后替换缓冲区基线，重置旧撤销历史 | 文档 ID、分组和顺序 |
+| CLOSE | 离开保护通过后从 documents 和顺序数组原子移除，计算 MRU 候选 | 被取消操作对应的所有状态 |
+| RELOAD / LOAD_READY / LOAD_FAILED | RELOAD 建立新 generation；正文候选准备及缓冲区原子替换由 TextSession/Runtime 完成，结果动作只提交状态 | 文档 ID、分组和顺序 |
 | VIEW_CHANGED / LAYOUT_CHANGED | 仅存视图或用户布局偏好 | 正文、加入顺序 |
 
 移动意图使用 `{documentId, targetGroup, beforeId: string | null}`，`beforeId=null` 表示目标组末尾。先从源组删除再解析目标锚点，避免同组向下拖时下标偏移；锚点不存在或不属于目标组则拒绝，不猜测新下标。拖到自身原位置为无操作。
 
-每次 reducer 提交必须满足：两组互斥、无重复、无未知 ID，合集与 documents 相同；active 非空时必须存在；非空列表必须有合法 active。所有序号为安全整数，时间戳不承担唯一排序责任。
+每次 reducer 提交必须满足：两组互斥、无重复、无未知 ID，合集与 documents 相同；active 非空时必须存在；非空列表必须有合法 active。generation 与所有序号为安全整数，时间戳不承担唯一排序责任。
 
 失效条目仍保留在顺序数组中，可以通过上下键选中并显示恢复动作。移除活动项的候选继续按活动历史选取，与列表展示顺序分离。
 
 ## 3. 跨组键盘导航与队列拆分
 
-统一序列为 `pinnedIds.concat(readingIds)`，定位 active ID 后取相邻项并钳制首尾。单次按键完成状态与焦点更新后立即返回，不等待会话写入或正文解析。原 Controller 将 activate 放进 operations Promise 并等待 flush；0.2 必须拆开，不能让快速下键的下一步仍从旧 active 计算。
+统一序列为 `pinnedIds.concat(readingIds)`，定位 active ID 后取相邻项并钳制首尾。单次按键完成状态与焦点更新后立即返回，不等待会话写入或正文解析。Controller 已将即时导航与 operations/会话 flush 拆开，下一次按键从同步更新后的 active 计算；`navigationIntent` 由 Controller 持有，不是 DocumentState 的序列字段。
 
 保留三种协调通道：
 
@@ -113,13 +123,13 @@ flowchart TD
 
 原生侧是 v1 磁盘迁移的执行者；前端保留纯迁移函数用于跨语言 fixture 契约验证，不在启动时重复迁移。用实际 `documentGroups/comparePin/compareMru` 的旧行为冻结 golden fixture，包括早期 pinOrder 缺失、相同时间戳和失效路径。
 
-迁移新增值：同次 migrationAt 赋给存量 addedAt/groupJoinedAt，addedSequence 按确定次序生成；顺序数组才是展示事实。宽度为 228/216；旧 Markdown 双栏、同步开关与比例继续使用，HTML/PDF 保持预览。新 codePreviewFormatting 只对未来代码文档默认开启。
+迁移新增值：同次 migrationAt 赋给存量 addedAt/groupJoinedAt，addedSequence 按确定次序生成；顺序数组才是展示事实。宽度为 228/216；迁移保留旧 Markdown 双栏、同步开关与比例，HTML/PDF 保持预览；这是旧会话兼容，新加入文件仍默认 preview。新 codePreviewFormatting 只对未来代码文档默认开启。
 
 备份使用不覆盖的固定迁移记录或唯一名称，记录原文件摘要；备份未成功时不替换唯一 v1 文件。未知未来版本不降级写入空 v2；用户继续打开新会话时使用单独恢复路径，保留原始数据。再次读取已写 v2 不重复生成迁移时间或序号。
 
 ## 6. 恢复、重选与持久化时机
 
-- 恢复先建立条目及顺序，再绑定有效原生引用；丢失项仍保留其位置和恢复动作。系统待打开事件在此后处理，优先级见 07。
+- 恢复先建立条目及顺序，再绑定有效原生引用；恢复与待打开队列冲突时，使用队列中的最新 registration owner，旧 restore 不得覆盖。丢失项仍保留其位置和恢复动作。系统待打开事件在此后处理，优先级见 07。
 - 重新选择命中已有目标时保留目标的组、位置和缓冲区；源 dirty 先经离开保护。仅重绑定无重复身份的目标时才保留源位置并更换引用。
 - 排序、固定、移除、激活、模式/显隐/宽度调整结束使用 immediate 更新；滚动位置使用现有 500 ms 防抖。箭头连按可以合并会话快照，不能丢掉最终顺序与 active。
 - 退出先处理全部 dirty，再 flush 会话，最后确认原生关闭。会话保存失败与源文件保存失败分别表达，不把“阅读位置保存成功”当作“源文已保存”。

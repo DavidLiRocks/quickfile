@@ -1,4 +1,4 @@
-import { EditorState, StateEffect, StateField } from '@codemirror/state';
+import { Compartment, EditorState, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, lineNumbers, type DecorationSet } from '@codemirror/view';
 import { createTextPreviewSearchTarget } from '../search/text-target';
 import type { PreviewSearchTarget } from '../search/contracts';
@@ -9,18 +9,26 @@ import { languageExtensions } from '../editor/languages';
 import { FormatterClient } from '../formatters/client';
 import { assertFormatSize, sameStamp } from '../formatters/contracts';
 import type { RenderContext, TextPreviewAdapter, TextPreviewInput } from './contracts';
+import { ThemeService, type ThemeProvider } from '../settings/theme';
+import { EditorThemeBinding } from '../settings/editor-theme';
+import { I18nService } from '../i18n/service';
 
 /** CM renders only its viewport; the preview has its own immutable, read-only state. */
-export interface TextLinePreviewOptions { readonly formatter?: Pick<FormatterClient, 'format'> }
+export interface TextLinePreviewOptions { readonly formatter?: Pick<FormatterClient, 'format'>; readonly themeProvider?: ThemeProvider; readonly i18n?: I18nService }
 export function createTextLinePreview(options: TextLinePreviewOptions = {}): TextPreviewAdapter {
   let input: TextPreviewInput | undefined, context: RenderContext | undefined, state: EditorState | undefined, view: EditorView | undefined, shell: HTMLElement | undefined;
   let saved: ViewState = defaultViewState('text'), disposed = false, interactive = false, raw = true, driver: 'source' | 'preview' = 'source';
   let searchTarget: PreviewSearchTarget | undefined;
   const matchEffect = StateEffect.define<{from:number;to:number}|null>();
-  const matchField = StateField.define<DecorationSet>({ create: () => Decoration.none, update(value, transaction) { for (const effect of transaction.effects) if (effect.is(matchEffect)) return effect.value ? Decoration.set([Decoration.mark({class: 'ff-reading-match'}).range(effect.value.from, effect.value.to)]) : Decoration.none; return value.map(transaction.changes); }, provide: field => EditorView.decorations.from(field) });
+  const matchField = StateField.define<DecorationSet>({ create: () => Decoration.none, update(value, transaction) { for (const effect of transaction.effects) if (effect.is(matchEffect)) return effect.value ? Decoration.set([Decoration.mark({class: 'qf-reading-match'}).range(effect.value.from, effect.value.to)]) : Decoration.none; return value.map(transaction.changes); }, provide: field => EditorView.decorations.from(field) });
   let syncing = false, detach: (() => void) | undefined;
   const ownedFormatter = options.formatter ? undefined : new FormatterClient();
   const formatter = options.formatter ?? ownedFormatter!, formatTask = new AbortController(), cleanup: (() => void)[] = [];
+  const theme = options.themeProvider ?? new ThemeService('auto', matchMedia('(prefers-color-scheme: dark)'));
+  const i18n = options.i18n ?? new I18nService({ languages: navigator.languages }), labelCompartment = new Compartment();
+  if (!options.themeProvider) cleanup.push(() => (theme as ThemeService).dispose());
+  if (!options.i18n) cleanup.push(() => i18n.dispose());
+  const label = () => EditorView.contentAttributes.of({ 'aria-label': i18n.message(input?.snapshot.kind === 'code' ? 'preview.code' : 'preview.text'), 'aria-readonly': 'true', dir: 'ltr' });
   const check = () => { if (disposed) throw new DOMException('Cancelled', 'AbortError'); context!.signal.throwIfAborted(); };
   const lineY = (line: number) => {
     const n = Math.max(0, Math.min(view!.state.doc.lines - 1, Math.floor(line))), block = view!.lineBlockAt(view!.state.doc.line(n + 1).from);
@@ -58,16 +66,18 @@ export function createTextLinePreview(options: TextLinePreviewOptions = {}): Tex
         clear() { if (view && !disposed) view.dispatch({ effects: matchEffect.of(null) }); } });
       const extensions = await languageExtensions(next.snapshot.kind === 'code' && next.snapshot.language ? next.snapshot.language : 'text'); check();
       state = EditorState.create({ doc: text, extensions: [extensions, matchField, lineNumbers(), EditorState.readOnly.of(true), EditorView.editable.of(false),
-        EditorView.contentAttributes.of({ 'aria-label': next.snapshot.kind === 'code' ? '只读代码预览' : '只读文本预览', 'aria-readonly': 'true' }),
+        labelCompartment.of(label()),
         ...(next.wrap ?? next.snapshot.kind === 'text' ? [EditorView.lineWrapping] : []),
-        EditorView.theme({ '.ff-reading-match': { backgroundColor: '#ffbd2780', outline: '1px solid #b66b00' }, '&': { height: '100%', minHeight: '0', minWidth: '0', boxSizing: 'border-box', overflow: 'hidden', padding: next.snapshot.kind === 'text' ? '20px' : '16px' }, '@container (max-width: 480px)': { '&': { padding: '16px' } }, '.cm-scroller': { overflow: 'auto', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '13px', lineHeight: '1.6', overscrollBehavior: 'contain' }, '.cm-content': { padding: '0' }, '.cm-gutters': { background: 'transparent', border: 'none' } }),
+        EditorView.theme({ '.qf-reading-match': { backgroundColor: '#ffbd2780', outline: '1px solid #b66b00' }, '&': { height: '100%', minHeight: '0', minWidth: '0', boxSizing: 'border-box', overflow: 'hidden', padding: next.snapshot.kind === 'text' ? '20px' : '16px' }, '@container (max-width: 480px)': { '&': { padding: '16px' } }, '.cm-scroller': { overflow: 'auto', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '13px', lineHeight: '1.6', overscrollBehavior: 'contain' }, '.cm-content': { padding: '0' }, '.cm-gutters': { background: 'transparent', border: 'none' } }),
       ] });
     },
     async mount(container) {
       check(); if (!state || view) throw new Error('TEXT_PREVIEW_MOUNT_ORDER');
-      shell = container.ownerDocument.createElement('section'); shell.className = 'ff-line-reading';
+      shell = container.ownerDocument.createElement('section'); shell.className = 'qf-line-reading';
       shell.style.cssText = 'height:100%;min-height:0;min-width:0;container-type:inline-size;overflow:hidden'; container.append(shell);
       view = new EditorView({ state, parent: shell });
+      const themeBinding = new EditorThemeBinding(view); themeBinding.set(theme.snapshot().effective);
+      cleanup.push(theme.subscribe(value => { if (view && !disposed) themeBinding.set(value.effective); }), i18n.subscribe(() => { if (view && !disposed) view.dispatch({ effects: labelCompartment.reconfigure(label()) }); }));
       const intent = () => { if (interactive) driver = 'preview'; };
       for (const type of ['wheel', 'touchstart', 'pointerdown']) { view.scrollDOM.addEventListener(type, intent, { passive: true }); cleanup.push(() => view?.scrollDOM.removeEventListener(type, intent)); }
       const key = (event: KeyboardEvent) => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey) intent(); };

@@ -8,12 +8,12 @@ export interface HtmlFrameEnvelope {
 export function validHtmlEnvelope(value: unknown, direction: 'parent' | 'frame'): value is HtmlFrameEnvelope {
   const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
   const exact = (v: Record<string, unknown>, keys: string[]) => Object.keys(v).length === keys.length && Object.keys(v).every(key => keys.includes(key));
-  const id = (v: unknown) => typeof v === 'string' && /^ff-[abl]-[a-z0-9-]{1,96}$/.test(v);
+  const id = (v: unknown) => typeof v === 'string' && /^qf-[abl]-[a-z0-9-]{1,96}$/.test(v);
   const ratio = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
   if (!object(value) || !Object.keys(value).every(k => ['version', 'sessionToken', 'generation', 'requestId', 'type', 'payload'].includes(k))
     || value.version !== 1 || typeof value.sessionToken !== 'string' || !/^[a-zA-Z0-9-]{16,128}$/.test(value.sessionToken)
     || !Number.isSafeInteger(value.generation) || (value.generation as number) < 0 || !object(value.payload)) return false;
-  if (value.requestId !== undefined && (typeof value.requestId !== 'string' || !/^ff-r-\d{1,12}$/.test(value.requestId))) return false;
+  if (value.requestId !== undefined && (typeof value.requestId !== 'string' || !/^qf-r-\d{1,12}$/.test(value.requestId))) return false;
   const p = value.payload;
   const anchor = () => (p.anchorId === null || id(p.anchorId)) && ratio(p.ratio) && ratio(p.fallbackRatio);
   if (direction === 'parent') {
@@ -31,7 +31,7 @@ export function acceptHtmlMessage(event: Pick<MessageEvent, 'source' | 'data'>, 
 }
 export function normalizeHtmlAnchor(anchor: RatioAnchor): RatioAnchor {
   const ratio = (n: number) => Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
-  return Object.freeze({ id: typeof anchor.id === 'string' && /^ff-[ab]-[a-z0-9-]{1,96}$/.test(anchor.id) ? anchor.id : null,
+  return Object.freeze({ id: typeof anchor.id === 'string' && /^qf-[ab]-[a-z0-9-]{1,96}$/.test(anchor.id) ? anchor.id : null,
     ratio: ratio(anchor.ratio), fallbackRatio: ratio(anchor.fallbackRatio) });
 }
 /** Per-message limits prevent untrusted floods from invoking application services. */

@@ -10,7 +10,7 @@ export interface SessionWriter {
 export class SessionCoordinator {
   private revision: number;
   private committed: number;
-  private latest: SessionSnapshot | null = null;
+  private latest: { revision: number; snapshot?: SessionSnapshot; content?: () => SessionContent } | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private requested = false;
   private running: Promise<void> | null = null;
@@ -36,20 +36,20 @@ export class SessionCoordinator {
     const revision = this.revision + 1;
     // Validate and copy before queuing; caller mutations cannot alter an in-flight write.
     const snapshot = parseSessionSnapshot({ ...content, revision });
-    this.latest = snapshot;
-    this.revision = revision;
+    return this.enqueue({ revision, snapshot }, urgency);
+  }
+
+  /** Internal immutable Store capture only. External callers must use update(content). */
+  updateLazy(content: () => SessionContent, urgency: 'immediate' | 'view' = 'immediate'): number {
+    if (this.revision === Number.MAX_SAFE_INTEGER) throw new RangeError('Session revision exhausted');
+    return this.enqueue({ revision: this.revision + 1, content }, urgency);
+  }
+  private enqueue(pending: NonNullable<SessionCoordinator['latest']>, urgency: 'immediate' | 'view'): number {
+    this.latest = pending; this.revision = pending.revision;
     this.cancelTimer();
-    if (urgency === 'immediate' || this.flushers > 0) {
-      this.requested = true;
-      this.start();
-    } else {
-      this.timer = setTimeout(() => {
-        this.timer = undefined;
-        this.requested = true;
-        this.start();
-      }, LIMITS.sessionDebounceMs);
-    }
-    return revision;
+    if (urgency === 'immediate' || this.flushers > 0) { this.requested = true; void this.start(); }
+    else this.timer = setTimeout(() => { this.timer = undefined; this.requested = true; void this.start(); }, LIMITS.sessionDebounceMs);
+    return pending.revision;
   }
 
   async flush(): Promise<void> {
@@ -88,10 +88,19 @@ export class SessionCoordinator {
   private async drain(): Promise<void> {
     while (this.latest && (this.requested || this.flushers > 0)) {
       this.requested = false;
-      const snapshot = this.latest;
+      const pending = this.latest;
+      const snapshot = pending.snapshot ??= parseSessionSnapshot({ ...pending.content!(), revision: pending.revision });
+      pending.content = undefined;
       let reply: Readonly<{ committedRevision: number }>;
       try { reply = await this.options.writer.save(snapshot); }
-      catch { throw this.writeFailure(); }
+      catch {
+        // A native bulk ACK may invalidate references in an older snapshot
+        // while a newer, fully published snapshot is already queued. An
+        // explicit flush drains that newer intent; it never retries the same
+        // failed snapshot or suppresses a failure of the current revision.
+        if (this.flushers > 0 && this.latest !== pending) continue;
+        throw this.writeFailure();
+      }
       // A lower acknowledgement is not success. A higher one indicates another writer,
       // which is also a protocol failure; do not claim that our snapshot was committed.
       if (!reply || reply.committedRevision !== snapshot.revision) {

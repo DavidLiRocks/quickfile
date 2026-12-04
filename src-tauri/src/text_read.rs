@@ -45,6 +45,7 @@ pub struct DiskVersion {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TextReadDto {
+    pub disk_revision: String,
     pub read_token: String,
     pub document_id: String,
     pub generation: u64,
@@ -107,7 +108,7 @@ pub(super) fn identity(meta: &std::fs::Metadata) -> (u64, u64) {
 pub(super) fn identity(_: &std::fs::Metadata) -> (u64, u64) {
     (0, 0)
 }
-fn version(meta: &std::fs::Metadata, bytes: &[u8]) -> DiskVersion {
+pub(super) fn version(meta: &std::fs::Metadata, bytes: &[u8]) -> DiskVersion {
     #[cfg(unix)]
     let change = {
         use std::os::unix::fs::MetadataExt;
@@ -146,11 +147,11 @@ impl AuthorizedDocument {
         }
         let current = parent_options
             .open(self.path.parent().ok_or("FILE_FORBIDDEN")?)
-            .map_err(|_| "FILE_FORBIDDEN")?;
+            .map_err(|error| crate::error::io_code(&error, "FILE_FORBIDDEN"))?;
         let fixed = self
             .parent
             .try_clone()
-            .map_err(|_| "FILE_FORBIDDEN")?
+            .map_err(|error| crate::error::io_code(&error, "FILE_FORBIDDEN"))?
             .into_std_file();
         if identity(&current.metadata().map_err(|_| "FILE_FORBIDDEN")?)
             != identity(&fixed.metadata().map_err(|_| "FILE_FORBIDDEN")?)
@@ -171,7 +172,7 @@ impl AuthorizedDocument {
         let file = self
             .parent
             .open_with(&self.name, &options)
-            .map_err(|_| "FILE_FORBIDDEN")?
+            .map_err(|error| crate::error::io_code(&error, "FILE_FORBIDDEN"))?
             .into_std();
         let meta = file.metadata().map_err(|_| "FILE_FORBIDDEN")?;
         if !meta.is_file() {
@@ -245,7 +246,7 @@ impl AuthorizedDocument {
     }
 }
 impl Broker {
-    fn check_text_owner(inner: &Inner, id: &str, owner: &str) -> Result<(), String> {
+    pub(super) fn check_text_owner(inner: &Inner, id: &str, owner: &str) -> Result<(), String> {
         let doc = inner.documents.get(id).ok_or("DOCUMENT_NOT_REGISTERED")?;
         if doc.registration_id != owner {
             return Err("REGISTRATION_EXPIRED".into());
@@ -262,7 +263,7 @@ impl Broker {
             id: id.into(),
             owner: owner.into(),
             path: doc.path.clone(),
-            parent: doc.parent.try_clone().map_err(|_| "FILE_FORBIDDEN")?,
+            parent: doc.parent.try_clone().map_err(|error| crate::error::io_code(&error, "FILE_NOT_FOUND"))?,
             name: doc.name.clone(),
             kind: doc.kind,
         })
@@ -291,7 +292,9 @@ impl Broker {
             return Err("FORMAT_READ_ONLY".into());
         }
         let (file, bytes, disk) = doc.capture()?;
+        let disk_revision = self.record_revision(id, &file, &disk)?.0;
         let dto = TextReadDto {
+            disk_revision,
             read_token: Uuid::new_v4().to_string(),
             document_id: id.into(),
             generation,
@@ -380,6 +383,7 @@ impl Broker {
         }
         Ok(())
     }
+    #[cfg(test)]
     pub fn transfer_text_baseline(
         &self,
         id: &str,

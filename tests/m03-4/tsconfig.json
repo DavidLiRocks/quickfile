@@ -1,0 +1,4 @@
+{
+  "extends": "../../tsconfig.json",
+  "include": ["../../src/settings/**/*.ts", "../../src/i18n/**/*.ts", "./*.test.ts", "./browser-fixture.ts"]
+}

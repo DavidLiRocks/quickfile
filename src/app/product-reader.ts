@@ -1,12 +1,14 @@
 import type { DocumentEntry, ViewState } from '../domain/document';
 import type { OutlineTarget } from '../domain/outline';
 import type { ReaderError } from '../domain/errors';
-import type { DocumentSource, RendererFactory } from '../renderers/contracts';
+import type { AuthorizedRead, DocumentSource, RendererFactory } from '../renderers/contracts';
 import { domRendererSurface, RendererHost, type HostEvent } from './renderer-host';
-import { PreviewFindPanel } from '../search/panel';
+import { LazyPreviewFindPanel } from './lazy-preview-find';
+import { normalizeError } from '../domain/errors';
 import type { PreviewSearchTarget } from '../search/contracts';
 import type { PdfWorkspaceCommand } from '../ui/reading-workspace';
 import { EditingRuntime, type EditingRuntimeOptions } from './editing-runtime';
+import { appI18n } from '../i18n/app';
 
 export interface ProductReaderOptions {
   root: HTMLElement; source: DocumentSource; factory: RendererFactory;
@@ -23,10 +25,10 @@ export class ProductReader {
   private ready = false;
   private readonly waiters = new Set<() => void>();
   private failure?: ReaderError;
-  private readonly find?: PreviewFindPanel;
+  private readonly find?: LazyPreviewFindPanel;
   constructor(private readonly options: ProductReaderOptions) {
     if (options.editing) {
-      this.find = new PreviewFindPanel(document.body);
+      this.find = new LazyPreviewFindPanel(document.body,appI18n,cause=>options.onDiagnostic(normalizeError(cause,'preview-find')));
       this.editing = new EditingRuntime({ ...options.editing, root: options.root, onEvent: event => options.onEvent(event),
         onPreviewChanged: () => this.find?.close(false), findPreview: id => this.findPreview(id), pdf: (id, command, value) => this.pdfCommand(id, command, value) });
     }
@@ -35,8 +37,8 @@ export class ProductReader {
       onDiagnostic: options.onDiagnostic, onEvent: event => {
         const active = this.active;
         if (!active || active.binaryGeneration !== event.generation || active.entry.id !== event.documentId) return;
-        if (event.type === 'ready') { this.ready = true; this.failure = undefined; this.notify(); }
-        if (event.type === 'failed') { this.failure = event.error; this.notify(); }
+        if (event.type === 'ready') { this.find?.close(false); this.ready = true; this.failure = undefined; this.notify(); }
+        if (event.type === 'failed') { this.ready = event.retainedBody && this.binary.isInteractive(event.documentId, event.generation); this.failure = event.error; this.notify(); }
         options.onEvent({ ...event, generation: active.domainGeneration });
       } });
     this.binary.subscribePreviewStatus(status => {
@@ -45,6 +47,13 @@ export class ProductReader {
   }
   async activate(entry: DocumentEntry, generation: number): Promise<void> { return this.load(entry, generation, false); }
   async reload(entry: DocumentEntry, generation: number): Promise<void> { return this.load(entry, generation, true); }
+  async reloadPdfCandidate(entry: DocumentEntry, read: AuthorizedRead, signal: AbortSignal, beforeCommit: () => Promise<void>): Promise<void> {
+    const active = this.active;
+    if (!active || active.entry.id !== entry.id || entry.kind !== 'pdf') { await read.dispose(); throw new DOMException('Superseded PDF', 'AbortError'); }
+    this.ready = this.binary.isInteractive(entry.id, active.binaryGeneration);
+    active.binaryGeneration = ++this.binaryGeneration;
+    await this.binary.reloadCandidate(entry, active.binaryGeneration, read, beforeCommit, signal);
+  }
   private async load(entry: DocumentEntry, generation: number, reload: boolean): Promise<void> {
     this.find?.close(false);
     const intent = ++this.intent;
@@ -70,6 +79,7 @@ export class ProductReader {
     return this.editing ? this.active.entry.kind === 'pdf'
       ? this.editing.workspace.captureView(this.binary.capture()) : this.editing.capture() : this.binary.capture();
   }
+  pdfDiskRevision(): string | null { return this.active?.entry.kind === 'pdf' ? this.binary.diskRevision() : null; }
   navigate(target: OutlineTarget): Promise<void> {
     return this.editing && this.active?.entry.kind !== 'pdf' ? this.editing.navigate(target) : this.binary.navigate(target);
   }
@@ -97,7 +107,7 @@ export class ProductReader {
   /** Legacy renderer contexts have their own generation, as do text preview contexts. */
   isRendererInteractive(documentId: string, generation: number): boolean {
     return this.editing && this.active?.entry.kind !== 'pdf' ? this.editing.isPreviewInteractive(documentId, generation)
-      : this.binary.isInteractive(documentId, generation);
+      : this.binary.isRendererInteractive(documentId, generation);
   }
   async waitReady(signal: AbortSignal): Promise<void> {
     if (this.editing && this.active?.entry.kind !== 'pdf') return this.editing.waitReady(signal);

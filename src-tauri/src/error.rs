@@ -18,7 +18,12 @@ impl ReaderError {
             message_key: format!("error.{}", code.to_ascii_lowercase()),
             retryable: matches!(
                 code,
-                "FILE_NOT_FOUND" | "FILE_FORBIDDEN" | "FILE_CHANGED" | "SESSION_WRITE_FAILED"
+                "FILE_NOT_FOUND"
+                    | "FILE_FORBIDDEN"
+                    | "FILE_CHANGED"
+                    | "SESSION_WRITE_FAILED"
+                    | "FILE_HANDLE_LIMIT"
+                    | "FD_BUDGET_UNAVAILABLE"
             ),
             operation_id: operation.into(),
         }
@@ -26,6 +31,12 @@ impl ReaderError {
 }
 
 pub fn io_code(error: &std::io::Error, missing: &'static str) -> String {
+    if matches!(
+        error.raw_os_error(),
+        Some(libc::EMFILE) | Some(libc::ENFILE)
+    ) {
+        return "FILE_HANDLE_LIMIT".into();
+    }
     match error.kind() {
         std::io::ErrorKind::NotFound => missing.into(),
         std::io::ErrorKind::PermissionDenied => "FILE_FORBIDDEN".into(),

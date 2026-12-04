@@ -7,7 +7,7 @@ export const samples: Record<FormatLanguage, string> = {
   typescript: 'interface Item{id:number;name:string};const x:Item={id:1,name:"中文"};',
   tsx: 'const Card=(p:{name:string})=><main>{p.name}</main>;',
   css: '/* 中文 */ .card{--color: red;color:var(--color);color:blue;background:url(https://example.invalid/trap)}',
-  python: '# 中文注释\nimport os\nclass Box[T]:\n def get(self,x:T)->T:\n  return x\nos.system("touch /tmp/fast-file-user-code-must-not-run")\n',
+  python: '# 中文注释\nimport os\nclass Box[T]:\n def get(self,x:T)->T:\n  return x\nos.system("touch /tmp/quickfile-user-code-must-not-run")\n',
   go: 'package sample\nimport ("strings";"fmt")\n// 中文注释\nfunc Identity[T any](value T)T{return value}\nfunc main(){fmt.Println(strings.TrimSpace(" 中文 "))}\n',
   html: '<!doctype html><html><head><style> .card{color:red} </style><script>globalThis.__user_code_ran__=true</script></head><body><div   z=" a  b " a="中文" >Hello <b>😀</b> !</div><pre> x\n  y </pre><textarea> keep\n  me </textarea></body></html>',
 };

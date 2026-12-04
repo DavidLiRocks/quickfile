@@ -86,6 +86,14 @@ export class RendererHost {
     if (!retained) this.releaseCommitted();
     return this.start(entry, generation, viewState);
   }
+  /** Prepare from an existing immutable candidate. Adopt only after full adapter
+   * prepare/mount/restore succeeds; recheck selection again before surface swap. */
+  reloadCandidate(entry: DocumentEntry, generation: number, read: AuthorizedRead, beforeCommit: () => Promise<void>, signal: AbortSignal): Promise<void> {
+    const retained = this.committed?.entry.id === entry.id ? this.committed : null;
+    const view = retained ? this.captureRun(retained) ?? entry.viewState : entry.viewState;
+    this.advance(generation, entry.id); this.cancelPending(); if (!retained) this.releaseCommitted();
+    return this.start(entry, generation, view, { read, beforeCommit, signal });
+  }
 
   clear(generation: number): void {
     this.advance(generation, null);
@@ -96,10 +104,16 @@ export class RendererHost {
   capture(): ViewState | null {
     return this.committed ? this.captureRun(this.committed) : null;
   }
+  diskRevision(): string | null { return this.committed?.read?.document.diskRevision ?? null; }
 
   isInteractive(documentId: string, generation: number): boolean {
-    return !this.disposed && this.committed?.entry.id === documentId
-      && this.committed.generation === generation && !this.committed.abort.signal.aborted;
+    return !!this.committed && this.generation === generation && this.committed.entry.id === documentId
+      && this.capabilitiesCurrent(this.committed);
+  }
+  /** Adapter authority belongs to the committed body, not an in-flight reload. */
+  isRendererInteractive(documentId: string, generation: number): boolean {
+    return !!this.committed && this.committed.generation === generation && this.committed.entry.id === documentId
+      && this.capabilitiesCurrent(this.committed);
   }
 
   async navigate(target: OutlineTarget): Promise<void> {
@@ -131,16 +145,17 @@ export class RendererHost {
   }
   getPreviewStatus(): PdfPreviewStatus | null {
     const run = this.committed;
-    return run && this.capabilitiesCurrent(run) ? this.capabilities(run).getPreviewStatus?.() ?? null : null;
+    const status = run && this.capabilitiesCurrent(run) ? this.capabilities(run).getPreviewStatus?.() ?? null : null;
+    return status ? { ...status, generation: this.generation } : null;
   }
   subscribePreviewStatus(listener: (status: PdfPreviewStatus | null) => void): () => void {
     this.statusListeners.add(listener); try { listener(this.getPreviewStatus()); } catch { /* Subscriber errors do not own renderer state. */ } return () => this.statusListeners.delete(listener);
   }
   private capabilities(run: RenderRun): PreviewCapabilities & { setInteractive?(enabled: boolean): void } { return run.adapter as RendererAdapter & PreviewCapabilities; }
   private capabilitiesCurrent(run: RenderRun): boolean {
-    return !this.disposed && this.committed === run && run.generation === this.generation && run.entry.id === this.activeDocumentId && !run.abort.signal.aborted && !run.capabilitiesAbort.signal.aborted;
+    return !this.disposed && this.committed === run && run.entry.id === this.activeDocumentId && !run.abort.signal.aborted && !run.capabilitiesAbort.signal.aborted;
   }
-  private publishStatus(status: PdfPreviewStatus | null): void { for (const listener of this.statusListeners) { try { listener(status); } catch { /* Subscribers cannot interrupt renderer ownership. */ } } }
+  private publishStatus(status: PdfPreviewStatus | null): void { for (const listener of this.statusListeners) { try { listener(status ? { ...status, generation: this.generation } : null); } catch { /* Subscribers cannot interrupt renderer ownership. */ } } }
 
   dispose(): Promise<void> {
     if (this.disposal) return this.disposal;
@@ -159,22 +174,27 @@ export class RendererHost {
     if (!Number.isSafeInteger(generation) || generation < 0 || generation <= this.generation) {
       throw new RangeError('Renderer generation must increase');
     }
-    if (this.committed) {
+    if (this.committed && this.committed.entry.id !== id) {
       this.committed.capabilitiesAbort.abort(); this.committed.releaseStatus?.(); this.committed.releaseStatus = undefined;
       this.capabilities(this.committed).setInteractive?.(false);
     }
-    this.publishStatus(null);
     this.generation = generation;
     this.activeDocumentId = id;
+    // Same-document staging leaves the committed body's real capabilities and
+    // their cancellation lifetime intact until a replacement actually commits.
+    this.publishStatus(this.getPreviewStatus());
   }
 
-  private async start(entry: DocumentEntry, generation: number, viewState: ViewState): Promise<void> {
+  private async start(entry: DocumentEntry, generation: number, viewState: ViewState, candidate?: { read: AuthorizedRead; beforeCommit(): Promise<void>; signal: AbortSignal }): Promise<void> {
     const run: RenderRun = { entry, generation, abort: new AbortController(), capabilitiesAbort: new AbortController(), restoreState: copyViewState(viewState),
       viewRevision: 0, notices: [] };
     this.pending = run;
+    const cancel = () => run.abort.abort();
+    candidate?.signal.addEventListener('abort', cancel, { once: true });
+    if (candidate?.signal.aborted) run.abort.abort();
     try {
       if (entry.fileRef === null) throw new ReaderFailure(entry.lastError ?? readerError('FILE_NOT_FOUND', this.operationId(run), { retryable: true }));
-      const read = await this.options.source.open(entry, { generation, signal: run.abort.signal });
+      const read = candidate?.read ?? await this.options.source.open(entry, { generation, signal: run.abort.signal });
       if (!this.current(run)) {
         await this.cleanupRead(read, run);
         return;
@@ -205,6 +225,7 @@ export class RendererHost {
         if (!this.current(run)) return;
       } while (retained && retained === this.committed && retained.viewRevision !== viewRevision);
       const outline = run.adapter.getOutline();
+      if (candidate) { await candidate.beforeCommit(); if (!this.current(run) || candidate.signal.aborted) return; }
       const old = this.committed;
       this.options.surface.commit(run.container);
       this.committed = run;
@@ -223,7 +244,9 @@ export class RendererHost {
         this.emit({ type: 'failed', documentId: entry.id, generation,
           error, retainedBody: this.committed?.entry.id === entry.id });
       }
+      if (candidate) throw cause;
     } finally {
+      candidate?.signal.removeEventListener('abort', cancel);
       if (this.committed !== run) this.disposeRun(run);
     }
   }

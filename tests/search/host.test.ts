@@ -22,24 +22,43 @@ it('lazy registry preserves absence of optional methods and forwards actual load
   const next = new RendererRegistry(); next.registerLoader('pdf', async () => capable); const loaded = next.create('pdf'); await loaded.prepare(read.document, context);
   expect(await loaded.command?.({ type: 'next-page' })).toEqual({ accepted: true }); expect(loaded.getPreviewStatus?.()?.pageCount).toBe(3); await loaded.dispose(); expect(loaded.command).toBeUndefined();
 });
-it('PDF host forwards commands/search/status only for the committed generation, and invalidates old targets immediately on reload', async () => {
+it.each(['commit', 'failure', 'dispose'] as const)('PDF reload retains committed commands/search/status while pending, then handles %s without stale authority', async outcome => {
   const command = vi.fn(async () => ({ accepted: true as const })), locate = vi.fn(), observers: Array<(status: PdfPreviewStatus | null) => void> = [];
-  let ordinal = 0;
+  let ordinal = 0, finishPrepare!: () => void;
+  const pendingPrepare = new Promise<void>(resolve => { finishPrepare = resolve; });
   const host = new RendererHost({ source: { open: async () => read }, surface: surface(), onEvent() {}, factory() {
     const currentGeneration = ++ordinal;
     const target = createTextPreviewSearchTarget({ stamp: { documentId: 'doc', rendererGeneration: currentGeneration, bufferRevision: 0, requestId: `pdf-${currentGeneration}` }, text: 'needle', navigate: locate, clear() {} });
-    return { ...baseAdapter(), command, getSearchTarget: () => target,
+    return { ...baseAdapter(), async prepare() {
+      if (currentGeneration === 2) { await pendingPrepare; if (outcome === 'failure') throw Error('bad replacement PDF'); }
+    }, command, getSearchTarget: () => target,
       getPreviewStatus: () => ({ documentId: 'doc', generation: currentGeneration, page: 2, pageCount: 3 }),
       subscribePreviewStatus(callback) { observers.push(callback); return () => {}; } };
   } });
   const statuses: Array<PdfPreviewStatus | null> = []; host.subscribePreviewStatus(status => statuses.push(status));
   expect(await host.command({ type: 'next-page' })).toMatchObject({ accepted: false }); await host.activate(entry, 1);
   const target = host.getSearchTarget()!, result = await target.search({ text: 'needle', caseSensitive: false, requestId: 'find-1' });
-  expect(await host.command({ type: 'next-page' })).toEqual({ accepted: true }); expect(host.getPreviewStatus()?.pageCount).toBe(3);
-  const reload = host.reload(entry, 2); expect(host.getSearchTarget()).toBeNull(); expect(host.getPreviewStatus()).toBeNull();
-  expect(await target.navigate(result, 0)).toMatchObject({ accepted: false, reason: 'STALE_RESULT' }); expect(locate).not.toHaveBeenCalled();
-  await reload; const oldCount = statuses.length; observers[0]({ documentId: 'doc', generation: 1, page: 3, pageCount: 3 }); expect(statuses).toHaveLength(oldCount);
+  const reload = host.reload(entry, 2);
+  await vi.waitFor(() => expect(ordinal).toBe(2));
+  // A same-document candidate cannot revoke the readable committed PDF.
+  expect(host.getSearchTarget()).toBe(target);
+  expect(host.getPreviewStatus()).toMatchObject({ generation: 2, pageCount: 3 });
+  expect(await host.command({ type: 'next-page' })).toEqual({ accepted: true });
+  expect(await target.navigate(result, 0)).toMatchObject({ accepted: true }); expect(locate).toHaveBeenCalledOnce();
+  if (outcome === 'dispose') await host.dispose();
+  finishPrepare(); await reload;
+  if (outcome === 'failure') {
+    expect(host.getSearchTarget()).toBe(target); expect(host.getPreviewStatus()?.pageCount).toBe(3);
+    expect(await host.command({ type: 'next-page' })).toEqual({ accepted: true });
+    expect(await target.navigate(result, 0)).toMatchObject({ accepted: true });
+  } else {
+    expect(await target.navigate(result, 0)).toMatchObject({ accepted: false, reason: 'STALE_RESULT' });
+    if (outcome === 'commit') expect(host.getSearchTarget()?.stamp.rendererGeneration).toBe(2);
+    else expect(host.getSearchTarget()).toBeNull();
+    const oldCount = statuses.length; observers[0]({ documentId: 'doc', generation: 1, page: 3, pageCount: 3 }); expect(statuses).toHaveLength(oldCount);
+  }
   await host.dispose(); expect(host.getPreviewStatus()).toBeNull();
+  expect(await target.navigate(result, 0)).toMatchObject({ accepted: false, reason: 'STALE_RESULT' });
 });
 it('text host binds all four preview stamp fields and prevents searching retained stale DOM', async () => {
   const textEntry = { ...entry, kind: 'text', viewState: defaultViewState('text') } as DocumentEntry;

@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 
 const phase = process.env.M1_NATIVE_PHASE ?? 'create';
 const evidence = path.resolve('test-results/m1-native');
-const sessionFile = path.join(homedir(), 'Library/Application Support/dev.fast-file.m1-test/session-v1.json');
+const sessionFile = path.join(homedir(), 'Library/Application Support/dev.quickfile.m1-test/session-v1.json');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jfLkAAAAASUVORK5CYII=', 'base64');
 
 async function invoke(command, args = {}) {
@@ -17,7 +17,7 @@ async function invoke(command, args = {}) {
 }
 async function waitReady(name) {
   await browser.waitUntil(() => browser.execute(name => {
-    const source = document.querySelector('.ff-md-source pre');
+    const source = document.querySelector('.qf-md-source pre');
     return !!source?.textContent.includes(name) && document.querySelector('.load-status')?.hidden;
   }, name), { timeout: 20000, timeoutMsg: 'Real Markdown did not become ready: ' + name });
 }
@@ -59,7 +59,7 @@ describe('M1 product shell on real macOS WKWebView (' + phase + ')', () => {
         await row.$('.doc-activate').click(); await row.$('.close-document').click();
         await browser.waitUntil(async () => (await browser.$$('.doc-row')).length < count);
       }
-      const root = path.join(tmpdir(), 'fast-file-m1-' + Date.now());
+      const root = path.join(tmpdir(), 'quickfile-m1-' + Date.now());
       await mkdir(path.join(root, 'a'), { recursive: true }); await mkdir(path.join(root, 'b'));
       const a = path.join(root, 'a/readme.md'), b = path.join(root, 'b/readme.md'), alias = path.join(root, 'alias.md');
       const text = Array.from({ length: 180 }, (_, index) => '## Section ' + index + '\n\n中文正文 ' + index + '\n').join('\n');
@@ -76,7 +76,7 @@ describe('M1 product shell on real macOS WKWebView (' + phase + ')', () => {
       await waitReady('Native B');
       assert.equal((await browser.$$('.doc-row')).length, 2);
       await browser.waitUntil(() => browser.execute(() => {
-        const images = [...document.querySelectorAll('.ff-md-preview img')];
+        const images = [...document.querySelectorAll('.qf-md-preview img')];
         return images.length === 2 && images.every(image => image.complete && image.naturalWidth > 0 && image.src.startsWith('blob:'));
       }), { timeout: 15000, timeoutMsg: 'Native local/data images did not decode' });
       const labels = await browser.$$('.doc-path').map(node => node.getText());
@@ -84,19 +84,19 @@ describe('M1 product shell on real macOS WKWebView (' + phase + ')', () => {
     });
 
     it('routes a local link and keeps pin order, positions and close fallback', async () => {
-      await browser.$('.ff-md-preview a').click(); await waitReady('Native Next');
+      await browser.$('.qf-md-preview a').click(); await waitReady('Native Next');
       assert.equal((await browser.$$('.doc-row')).length, 3);
       const next = await browser.$('.doc-row.active');
       await next.$('.close-document').click(); await waitReady('Native B');
       await activate(fixture.aId, 'Native A');
       await browser.$('[data-document-id="' + fixture.aId + '"] .doc-action').click();
-      await browser.execute(() => { const source = document.querySelector('.ff-md-source'); source.scrollTop = 900; source.dispatchEvent(new Event('scroll')); });
+      await browser.execute(() => { const source = document.querySelector('.qf-md-source'); source.scrollTop = 900; source.dispatchEvent(new Event('scroll')); });
       await activate(fixture.bId, 'Native B');
       await browser.$('[data-document-id="' + fixture.bId + '"] .doc-action').click();
       const pins = await browser.$$('.pinned .doc-row').map(row => row.getAttribute('data-document-id'));
       assert.deepEqual(pins, [fixture.aId, fixture.bId]);
       await activate(fixture.aId, 'Native A');
-      const top = await browser.execute(() => document.querySelector('.ff-md-source').scrollTop);
+      const top = await browser.execute(() => document.querySelector('.qf-md-source').scrollTop);
       assert.ok(top > 700, 'Restored source position: ' + top);
       const saved = await disk(value => value.documents.length === 2 && value.documents.every(doc => doc.pinnedAt !== null));
       assert.equal(saved.activeDocumentId, fixture.aId);
@@ -111,7 +111,7 @@ describe('M1 product shell on real macOS WKWebView (' + phase + ')', () => {
       await rm(fixture.b);
       await browser.$('.toolbar-end button').click();
       await browser.waitUntil(() => browser.execute(() => !document.querySelector('.document-error').hidden), { timeout: 15000 });
-      assert.ok(await browser.execute(() => document.querySelector('.ff-md-source pre').textContent.includes('Reloaded Native B')));
+      assert.ok(await browser.execute(() => document.querySelector('.qf-md-source pre').textContent.includes('Reloaded Native B')));
       await writeFile(fixture.b, fixture.bText);
       await browser.$('.toolbar-end button').click(); await waitReady('Native B');
       const { pdfSample } = await import('../../tests/pdf/samples.ts');
@@ -132,7 +132,7 @@ describe('M1 product shell on real macOS WKWebView (' + phase + ')', () => {
       const saved = await disk(value => value.documents.length === 1 && value.documents[0].id === fixture.aId);
       assert.equal(saved.documents[0].pinnedAt !== null, true);
       const userAgent = await browser.execute(() => navigator.userAgent);
-      await browser.execute(() => { document.querySelector('.ff-md-source').scrollTop = 1300; });
+      await browser.execute(() => { document.querySelector('.qf-md-source').scrollTop = 1300; });
       await invoke('native_test_request_close');
       const flushed = await closedDisk(value => value.documents[0]?.viewState.sourceLine >= 60);
       const deadline = Date.now() + 5000;
@@ -153,7 +153,7 @@ describe('M1 product shell on real macOS WKWebView (' + phase + ')', () => {
       await waitReady('Native A');
       assert.equal((await browser.$$('.doc-row')).length, 1);
       assert.equal(await browser.$('.pinned .doc-row').getAttribute('data-document-id'), fixture.aId);
-      assert.ok(await browser.execute(() => document.querySelector('.ff-md-source').scrollTop > 1100));
+      assert.ok(await browser.execute(() => document.querySelector('.qf-md-source').scrollTop > 1100));
       await browser.saveScreenshot(path.join(evidence, 'restored.png'));
       await browser.$('.doc-row.active .doc-activate').click(); await browser.$('.doc-row.active .close-document').click();
       await disk(value => value.documents.length === 0 && value.activeDocumentId === null);

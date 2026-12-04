@@ -2,7 +2,7 @@ import type { ReaderError } from '../domain/errors';
 export type DiagnosticCategory = 'read' | 'edit' | 'parse' | 'format' | 'resource' | 'save' | 'system';
 export type DiagnosticSeverity = 'info' | 'warning' | 'error';
 export interface DiagnosticLocation { readonly line?: number; readonly column?: number; readonly resourceLabel?: string }
-export interface DiagnosticAction { readonly label: string; readonly run: () => void | Promise<unknown> }
+export interface DiagnosticAction { readonly label: string; readonly labelKey?: string; readonly labelParams?: Record<string, string | number>; readonly run: () => void | Promise<unknown> }
 export interface DiagnosticIdentity {
   readonly documentId: string | null;
   readonly category: DiagnosticCategory;
@@ -14,6 +14,8 @@ export interface Diagnostic extends DiagnosticIdentity {
   readonly id?: string;
   readonly code: string;
   readonly message: string;
+  readonly messageKey?: string;
+  readonly messageParams?: Record<string, string | number>;
   readonly severity: DiagnosticSeverity;
   readonly operationId?: string;
   readonly detail?: ReaderError['detail'];

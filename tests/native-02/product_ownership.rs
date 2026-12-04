@@ -9,7 +9,7 @@ struct ProductFixture {
 }
 impl ProductFixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!("fast-file-product-{}", Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("quickfile-product-{}", Uuid::new_v4()));
         std::fs::create_dir(&root).unwrap();
         std::fs::write(root.join("source.md"), b"original\r\n").unwrap();
         let broker = Broker::default();

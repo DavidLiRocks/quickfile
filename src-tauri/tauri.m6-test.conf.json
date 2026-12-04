@@ -1,9 +1,9 @@
 {
-  "productName": "Fast File M6 Test",
-  "identifier": "dev.fast-file.m6-test",
+  "productName": "QuickFile M6 Test",
+  "identifier": "dev.quickfile.m6-test",
   "app": {
     "withGlobalTauri": true,
-    "windows": [{ "label": "main", "title": "Fast File M6 Test", "url": "index.html", "width": 1180, "height": 800, "minWidth": 800, "minHeight": 560 }],
+    "windows": [{ "label": "main", "title": "QuickFile M6 Test", "url": "index.html", "width": 1180, "height": 800, "minWidth": 800, "minHeight": 560 }],
     "security": { "capabilities": ["main", { "identifier": "m6-native-test", "webviews": ["main"], "permissions": ["wdio-webdriver:default", "allow-native-test-register", "allow-native-test-request-close", "allow-native-test-focus"] }] }
   }
 }

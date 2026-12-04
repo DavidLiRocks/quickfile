@@ -2,16 +2,17 @@ import { readFile, writeFile, mkdir, realpath, readdir, lstat, readlink } from '
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inspectQuickLook } from '../../scripts/quicklook-bundle.mjs';
 import { auditRelease as auditExistingOffline } from '../acceptance/audit-release.mjs';
 import { repo, json, sha256, sameSet, safeRelative, filesUnder, aggregate } from './common.mjs';
 
-const forbiddenRuntime = /__FAST_FILE_ACCEPTANCE_PROBE__|FAST_FILE_AC46_|AC46_ACCEPTANCE_BUILD_REQUIRED|acceptance-dot-stall|native_test_(?:register|request_close|focus|html_escape)|tauri-plugin-wdio-webdriver|wdio-webdriver|preflight_samples/;
+const forbiddenRuntime = /__QUICKFILE_ACCEPTANCE_PROBE__|QUICKFILE_AC46_|AC46_ACCEPTANCE_BUILD_REQUIRED|acceptance-dot-stall|native_test_(?:register|request_close|focus|html_escape)|tauri-plugin-wdio-webdriver|wdio-webdriver|preflight_samples/;
 export function runtimeProbeMarkers(source) {
   return [...source.matchAll(new RegExp(forbiddenRuntime.source, 'g'))].map(match => ({ marker: match[0], offset: match.index }));
 }
 const permissions = [
   'begin-document-read', 'read-document-bytes', 'end-document-read', 'pick-documents', 'claim-drop-batch',
-  'reselect-document', 'release-document', 'resolve-resource', 'read-resource-bytes', 'create-html-preview', 'close-html-preview', 'restore-session', 'save-session',
+  'reselect-document', 'release-document', 'reveal-document', 'resolve-resource', 'read-resource-bytes', 'create-html-preview', 'close-html-preview', 'restore-session', 'save-session',
   'finish-close', 'restore-window-size', 'register-link', 'issue-link-gesture', 'resolve-document-link', 'open-external-link',
   'begin-text-read', 'retain-text-baseline', 'release-text-baseline', 'transfer-text-baseline', 'open-document-resources',
   'close-document-resources', 'begin-document-save', 'write-document-save-chunk', 'commit-document-save', 'abort-document-save',
@@ -145,7 +146,7 @@ export function inspectPermissionSource(capability, config) {
   const rows = csp.split(';').map(value => value.trim().split(/\s+/)).filter(row => row[0]);
   const directives = Object.fromEntries(rows.map(([key, ...values]) => [key, values]));
   if (rows.length !== Object.keys(directives).length) throw new Error('DUPLICATE_CSP_DIRECTIVE');
-  const expected = { 'default-src': ["'self'"], 'script-src': ["'self'", "'wasm-unsafe-eval'"], 'style-src': ["'self'", "'unsafe-inline'", 'blob:'], 'img-src': ["'self'", 'blob:', 'data:'], 'font-src': ["'self'", 'blob:', 'data:'], 'connect-src': ["'self'", 'ipc:', 'http://ipc.localhost'], 'worker-src': ["'self'", 'blob:'], 'frame-src': ["'self'", 'blob:', 'ff-html:', 'http://ff-html.localhost'], 'object-src': ["'none'"], 'base-uri': ["'self'"], 'form-action': ["'none'"] };
+  const expected = { 'default-src': ["'self'"], 'script-src': ["'self'", "'wasm-unsafe-eval'"], 'style-src': ["'self'", "'unsafe-inline'", 'blob:'], 'img-src': ["'self'", 'blob:', 'data:'], 'font-src': ["'self'", 'blob:', 'data:'], 'connect-src': ["'self'", 'ipc:', 'http://ipc.localhost'], 'worker-src': ["'self'", 'blob:'], 'frame-src': ["'self'", 'blob:', 'qf-html:', 'http://qf-html.localhost'], 'object-src': ["'none'"], 'base-uri': ["'self'"], 'form-action': ["'none'"] };
   if (!sameSet(Object.keys(directives), Object.keys(expected)) || Object.entries(expected).some(([key, values]) => !sameSet(directives[key] ?? [], values))) throw new Error('PRODUCTION_CSP_CHANGED_REVIEW_REQUIRED');
   return { permissions: permissions.length, webviews: ['main'], scope: 'fingerprinted build input only; effective bundled ACL/IPC denial requires installed test' };
 }
@@ -188,7 +189,7 @@ export async function auditCandidate(input = {}, options = {}) {
   let receipt;
   await check('receipt', async () => {
     receipt = await json(input.receipt);
-    if (receipt.version !== '0.2.0' || receipt.buildMode !== 'release' || receipt.target !== 'aarch64-apple-darwin') throw new Error('VERSION_0_2_0_ARM64_RELEASE_REQUIRED');
+    if (receipt.version !== '0.3.0' || receipt.buildMode !== 'release' || receipt.target !== 'aarch64-apple-darwin') throw new Error('VERSION_0_3_0_ARM64_RELEASE_REQUIRED');
     if (!Array.isArray(receipt.features) || !receipt.features.includes('custom-protocol') || receipt.features.some(feature => !['default', 'custom-protocol'].includes(feature))) throw new Error('DEFAULT_FEATURES_ONLY');
     if (!/^[0-9a-f]{64}$/.test(receipt.sourceFingerprint ?? '')) throw new Error('SOURCE_FINGERPRINT_REQUIRED');
     return { version: receipt.version, sourceFingerprint: receipt.sourceFingerprint, features: receipt.features };
@@ -200,11 +201,11 @@ export async function auditCandidate(input = {}, options = {}) {
     const cargo = await readFile(path.join(root, 'src-tauri/Cargo.toml'), 'utf8');
     const cargoVersion = cargo.match(/\[package\][\s\S]*?^version\s*=\s*"([^"]+)"/m)?.[1];
     const cargoLockText = await readFile(cargoLock, 'utf8');
-    const cargoLockVersion = cargoLockText.match(/\[\[package\]\]\s*\nname = "fast-file"\s*\nversion = "([^"]+)"/)?.[1];
-    if ([pkg.version, config.version, lock.version, lock.packages?.['']?.version, cargoVersion, cargoLockVersion].some(version => version !== '0.2.0')) throw new Error('SOURCE_VERSION_MISMATCH');
+    const cargoLockVersion = cargoLockText.match(/\[\[package\]\]\s*\nname = "quickfile"\s*\nversion = "([^"]+)"/)?.[1];
+    if ([pkg.version, config.version, lock.version, lock.packages?.['']?.version, cargoVersion, cargoLockVersion].some(version => version !== '0.3.0')) throw new Error('SOURCE_VERSION_MISMATCH');
     requiredHash(sha256(await readFile(lockFile)), receipt.packageLockSha256, 'RECEIPT_NPM_LOCK_MISMATCH');
     requiredHash(sha256(await readFile(cargoLock)), receipt.cargoLockSha256, 'RECEIPT_CARGO_LOCK_MISMATCH');
-    return { version: '0.2.0', lockHashesMatchReceipt: true };
+    return { version: '0.3.0', lockHashesMatchReceipt: true };
   });
   await check('source-fingerprint', async () => {
     const frozen = await json(path.join(path.dirname(input.receipt), 'source-inputs.json'));
@@ -219,7 +220,7 @@ export async function auditCandidate(input = {}, options = {}) {
   if (root === repo) await check('source-input-inventory', async () => {
     const tracked = run('git', ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard']);
     if (tracked.exitCode !== 0) throw new Error('GIT_INPUT_INVENTORY_UNAVAILABLE');
-    const expected = [...new Set(tracked.stdout.split('\0').filter(name => /^(src\/|src-tauri\/|scripts\/|public\/)|^(index\.html|runner\.html|package(?:-lock)?\.json|rust-toolchain\.toml|vite\.config\.ts|tsconfig\.json)$/.test(name) && !/^src-tauri\/(target|gen|permissions\/autogenerated)\//.test(name)))];
+    const expected = [...new Set(tracked.stdout.split('\0').filter(name => /^(src\/|src-tauri\/|scripts\/|public\/|quicklook\/)|^(index\.html|runner\.html|package(?:-lock)?\.json|rust-toolchain\.toml|vite\.config\.ts|tsconfig\.json)$/.test(name) && !/^src-tauri\/(target|gen|permissions\/autogenerated)\//.test(name)))];
     const frozen = await json(path.join(path.dirname(input.receipt), 'source-inputs.json'));
     if (!sameSet(frozen.files.map(row => row.path), expected)) throw new Error('RECEIPT_SOURCE_INVENTORY_INCOMPLETE_OR_CHANGED');
     return { files: expected.length, scope: 'same release.mjs production input selection, including non-ignored untracked sources' };
@@ -228,7 +229,7 @@ export async function auditCandidate(input = {}, options = {}) {
   await check('release-build-log', async () => {
     if (!receipt.buildLog) throw new Error('BUILD_LOG_REQUIRED');
     const log = await readFile(path.resolve(root, receipt.buildLog), 'utf8');
-    if (!/tauri(?: --)? build[^\n]*--target aarch64-apple-darwin[^\n]*--ci/.test(log) || /--features[^\n]*(?:native-test|native-02)|FAST_FILE_ACCEPTANCE_BUILD=1|FAST_FILE_PREFLIGHT=1/.test(log)) throw new Error('PRODUCTION_BUILD_COMMAND_NOT_ESTABLISHED');
+    if (!/tauri(?: --)? build[^\n]*--target aarch64-apple-darwin[^\n]*--ci/.test(log) || /--features[^\n]*(?:native-test|native-02)|QUICKFILE_ACCEPTANCE_BUILD=1|QUICKFILE_PREFLIGHT=1/.test(log)) throw new Error('PRODUCTION_BUILD_COMMAND_NOT_ESTABLISHED');
     return { path: receipt.buildLog, sha256: sha256(log), limitation: 'log and receipt record build invocation; runtime isolation tested separately' };
   });
   await check('frontend-receipt', async () => {
@@ -238,7 +239,7 @@ export async function auditCandidate(input = {}, options = {}) {
   await check('offline-assets-and-notices', () => inspectOffline(input.dist, lockFile));
   let binary;
   await check('app-executable', async () => {
-    binary = await readFile(path.join(input.app, 'Contents/MacOS/fast-file'));
+    binary = await readFile(path.join(input.app, 'Contents/MacOS/quickfile'));
     requiredHash(sha256(binary), receipt.executableSha256, 'RECEIPT_EXECUTABLE_MISMATCH');
     if (binary.length < 32 || binary.readUInt32LE(0) !== 0xfeedfacf || binary.readUInt32LE(4) !== 0x0100000c) throw new Error('THIN_ARM64_MACHO_REQUIRED');
     if (forbiddenRuntime.test(binary.toString('latin1'))) throw new Error('TEST_DRIVER_OR_PROBE_IN_EXECUTABLE');
@@ -246,7 +247,13 @@ export async function auditCandidate(input = {}, options = {}) {
   });
   let appInventory;
   await check('app-bundle-inventory', async () => { appInventory = await inspectAppBundle(input.app); return appInventory; });
-  if (appInventory?.nativeExecutables.some(row => row.path !== 'Contents/MacOS/fast-file')) add('additional-native-signing-and-receipt', 'unverified', 'Additional bundled executables inventoried; require per-tool build/license/signature receipt before release.');
+  if (receipt.quickLook) await check('quicklook-extension', async () => {
+    const actual = await inspectQuickLook(input.app, receipt.version);
+    if (JSON.stringify(actual) !== JSON.stringify(receipt.quickLook)) throw new Error('QUICKLOOK_RECEIPT_MISMATCH');
+    return actual;
+  });
+  const knownExecutables = ['Contents/MacOS/quickfile', ...(receipt.quickLook ? ['Contents/PlugIns/QuickFileQuickLook.appex/Contents/MacOS/QuickFileQuickLook'] : [])];
+  if (appInventory?.nativeExecutables.some(row => !knownExecutables.includes(row.path))) add('additional-native-signing-and-receipt', 'unverified', 'Additional bundled executables inventoried; require per-tool build/license/signature receipt before release.');
   await check('dmg-receipt', async () => {
     const bytes = await readFile(input.dmg);
     requiredHash(sha256(bytes), receipt.installerSha256, 'RECEIPT_DMG_MISMATCH');
@@ -265,7 +272,7 @@ export async function auditCandidate(input = {}, options = {}) {
       const parsed = run('/usr/bin/plutil', ['-convert', 'json', '-o', '-', path.join(input.app, 'Contents/Info.plist')]);
       if (parsed.exitCode !== 0) throw new Error(JSON.stringify(parsed));
       const plist = JSON.parse(parsed.stdout), config = await json(path.join(root, 'src-tauri/tauri.conf.json'));
-      if (plist.CFBundleShortVersionString !== '0.2.0' || plist.CFBundleVersion !== '0.2.0' || plist.CFBundleIdentifier !== config.identifier || plist.CFBundleExecutable !== 'fast-file') throw new Error('PLIST_ID_VERSION_OR_EXECUTABLE');
+      if (plist.CFBundleShortVersionString !== '0.3.0' || plist.CFBundleVersion !== '0.3.0' || plist.CFBundleIdentifier !== config.identifier || plist.CFBundleExecutable !== 'quickfile') throw new Error('PLIST_ID_VERSION_OR_EXECUTABLE');
       if (plist.LSMinimumSystemVersion !== '13.0' || plist.NSAppleEventsUsageDescription || plist.NSAccessibilityUsageDescription) throw new Error('MIN_OS_OR_PRIVACY_SCOPE_CHANGED');
       return inspectAssociations(plist, await json(path.join(root, 'src/domain/file-types.json')));
     });

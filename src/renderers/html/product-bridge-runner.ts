@@ -6,12 +6,12 @@ import { validHtmlEnvelope } from './product-protocol';
  * Only app-generated script attributes carry the bounded bridge configuration. */
 const script = document.currentScript;
 if (script instanceof HTMLScriptElement) {
-  const token = script.getAttribute('data-ff-token') ?? '';
-  const generationText = script.getAttribute('data-ff-generation') ?? '';
+  const token = script.getAttribute('data-qf-token') ?? '';
+  const generationText = script.getAttribute('data-qf-generation') ?? '';
   const generation = Number(generationText);
   if (/^[a-zA-Z0-9-]{16,128}$/.test(token) && /^\d{1,16}$/.test(generationText) && Number.isSafeInteger(generation)) {
     const start = () => { runHtmlBridge({ token, generation }, validHtmlEnvelope); runHtmlSearchBridge({ token, generation }); };
-    if (script.dataset.ffScripted === 'true') {
+    if (script.dataset.qfScripted === 'true') {
       // React can commit after its deferred entry returns. Observe actual content,
       // independent of animation frames (the host may be staging offscreen).
       let started = false;

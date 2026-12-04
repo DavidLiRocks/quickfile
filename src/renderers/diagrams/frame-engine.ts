@@ -11,8 +11,8 @@ export class FrameEngine {
   private disposed = false;
   private rejectReady?: (error: Error) => void;
   private ready: Promise<void>;
-  constructor(container: HTMLElement) {
-    this.frame.title = 'Isolated diagram measurement'; this.frame.name = this.token;
+  constructor(container: HTMLElement, options: { scriptUrl?: string; title?: string } = {}) {
+    this.frame.title = options.title ?? 'Diagram'; this.frame.name = this.token;
     this.frame.sandbox.add('allow-scripts');
     this.frame.className = 'measurement-frame';
     this.ready = new Promise((resolve, reject) => {
@@ -32,7 +32,7 @@ export class FrameEngine {
     });
     void this.ready.catch(() => undefined);
     const nonce = crypto.randomUUID();
-    const script = new URL('/runtime/diagram-runner.js', location.href).href;
+    const script = options.scriptUrl ?? new URL('/runtime/diagram-runner.js', location.href).href;
     this.frame.srcdoc = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data: blob:; font-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'"></head><body><div id="measurement"></div><script nonce="${nonce}" src="${script}"></script></body></html>`;
     container.append(this.frame); this.scope.own(() => this.frame.remove());
   }
@@ -55,12 +55,12 @@ export class FrameEngine {
     this.scope.dispose();
   }
 }
-export async function renderDot(source: string, signal?: AbortSignal, timeoutMs = 3000): Promise<DiagramOutput> {
+export async function renderDot(source: string, signal?: AbortSignal, timeoutMs = 3000, theme: 'light' | 'dark' = 'light'): Promise<DiagramOutput> {
   signal?.throwIfAborted();
   const worker = new Worker(new URL('./dot.worker.ts', import.meta.url), { type: 'module' });
-  return renderDotWithWorker(worker,source,signal,timeoutMs);
+  return renderDotWithWorker(worker,source,signal,timeoutMs,theme);
 }
-export function renderDotWithWorker(worker: Worker, source: string, signal?: AbortSignal, timeoutMs = 3000): Promise<DiagramOutput> {
+export function renderDotWithWorker(worker: Worker, source: string, signal?: AbortSignal, timeoutMs = 3000, theme: 'light' | 'dark' = 'light'): Promise<DiagramOutput> {
   return new Promise((resolve, reject) => {
     const cleanup = () => { clearTimeout(timer); worker.terminate(); signal?.removeEventListener('abort', abort); };
     const abort = () => { cleanup(); reject(new Error('CANCELLED')); };
@@ -71,7 +71,7 @@ export function renderDotWithWorker(worker: Worker, source: string, signal?: Abo
     worker.onmessage = event => {
       if(event.data.type === 'READY') {
         clearTimeout(timer); timer=window.setTimeout(()=>{cleanup();reject(new Error('DOT_HARD_TIMEOUT'));},timeoutMs);
-        worker.postMessage({source}); return;
+        worker.postMessage({source,theme}); return;
       }
       cleanup();
       if(event.data.error) { reject(new Error(event.data.error)); return; }

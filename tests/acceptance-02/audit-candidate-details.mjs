@@ -17,7 +17,7 @@ async function check(id, action) {
 }
 await check('candidate-hashes', async () => {
   const hashes = {
-    executableSha256: sha256(await readFile(path.join(receipt.app, 'Contents/MacOS/fast-file'))),
+    executableSha256: sha256(await readFile(path.join(receipt.app, 'Contents/MacOS/quickfile'))),
     installerSha256: sha256(await readFile(receipt.installer)),
     frontendManifestSha256: sha256(await readFile(path.join(dist, 'offline-assets.json'))),
   };

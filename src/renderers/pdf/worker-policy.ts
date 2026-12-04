@@ -9,12 +9,12 @@ import workerSource from 'pdfjs-dist/build/pdf.worker.mjs?raw';
 export function passiveWorkerSource(source = workerSource): string {
   const marker = 'const actionName = actionType.name;';
   if (source.split(marker).length !== 2) throw new Error('PDF_WORKER_POLICY_VERSION');
-  return source.replace(marker, `${marker}\n      if (actionName !== "URI" && actionName !== "GoTo") { return; }\n      resultObj.ffActionType = actionName;`);
+  return source.replace(marker, `${marker}\n      if (actionName !== "URI" && actionName !== "GoTo") { return; }\n      resultObj.qfActionType = actionName;`);
 }
 export function createPassivePdfWorker(): { worker: Worker; dispose(): void } {
   const url = URL.createObjectURL(new Blob([passiveWorkerSource()], { type: 'text/javascript' }));
   let worker: Worker;
-  try { worker = new Worker(url, { type: 'module', name: 'fast-file-pdf' }); }
+  try { worker = new Worker(url, { type: 'module', name: 'quickfile-pdf' }); }
   catch (error) { URL.revokeObjectURL(url); throw error; }
   let disposed = false;
   return { worker, dispose() { if (disposed) return; disposed = true; worker.terminate(); URL.revokeObjectURL(url); } };

@@ -33,7 +33,7 @@ export function createNativeHtmlWebPageService(client: Pick<NativeClient, 'creat
   return { async create(document, html) {
     const id = await client.createHtmlPreview(resourceAuthorityToken(document), html);
     // The URL contains only a revocable preview ID, never a native read/resource token.
-    const origin = /Windows|Android/.test(navigator.userAgent) ? 'http://ff-html.localhost' : 'ff-html://localhost';
+    const origin = /Windows|Android/.test(navigator.userAgent) ? 'http://qf-html.localhost' : 'qf-html://localhost';
     return { url: `${origin}/${id}/__document__.html`, dispose: () => client.closeHtmlPreview(id) };
   } };
 }

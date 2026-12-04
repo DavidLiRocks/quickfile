@@ -71,8 +71,8 @@ test('has useful empty/hidden-body notices and block plus ratio fallbacks withou
   await call(page, 'open', 'hidden'); await expect(page.frameLocator('#host iframe').getByRole('status')).toBeVisible();
   await call(page, 'open', 'plain'); expect(await call(page, 'outline')).toEqual([]);
   await call(page, 'restore', { kind: 'html', anchor: { id: null, ratio: 0, fallbackRatio: .65 } });
-  const saved = await call<Extract<ViewState, { kind: 'html' }>>(page, 'capture'); expect(saved.anchor.fallbackRatio).toBeCloseTo(.65, 2); expect(saved.anchor.id).toMatch(/^ff-/);
-  await call(page, 'restore', { kind: 'html', anchor: { id: 'ff-a-missing-1', ratio: .2, fallbackRatio: .4 } });
+  const saved = await call<Extract<ViewState, { kind: 'html' }>>(page, 'capture'); expect(saved.anchor.fallbackRatio).toBeCloseTo(.65, 2); expect(saved.anchor.id).toMatch(/^qf-/);
+  await call(page, 'restore', { kind: 'html', anchor: { id: 'qf-a-missing-1', ratio: .2, fallbackRatio: .4 } });
   expect((await call<Extract<ViewState, { kind: 'html' }>>(page, 'capture')).anchor.fallbackRatio).toBeCloseTo(.4, 2);
 });
 
@@ -84,11 +84,11 @@ test('ignores stale, wrong-source, wrong-token and malformed bridge messages', a
   await call(page, 'open'); const before = await call(page, 'capture');
   await page.evaluate(() => {
     const frame = document.querySelector('iframe')!, doc = frame.srcdoc;
-    const token = /data-ff-token="([a-z0-9-]+)"/.exec(doc)![1], generation = /data-ff-generation="(\d+)"/.exec(doc)![1];
+    const token = /data-qf-token="([a-z0-9-]+)"/.exec(doc)![1], generation = /data-qf-generation="(\d+)"/.exec(doc)![1];
     const valid = { version: 1, sessionToken: token, generation: Number(generation), type: 'POSITION', payload: { anchorId: null, ratio: 0, fallbackRatio: .9, headingId: null } };
     for (const event of [ { source: window, data: valid }, { source: frame.contentWindow, data: { ...valid, sessionToken: 'x'.repeat(32) } },
       { source: frame.contentWindow, data: { ...valid, generation: 0 } }, { source: frame.contentWindow, data: { ...valid, payload: { ...valid.payload, path: '/tmp/private' } } } ]) window.dispatchEvent(new MessageEvent('message', event));
-    frame.contentWindow!.postMessage({ ...valid, type: 'NAVIGATE', requestId: 'ff-r-123', payload: { anchorId: null, ratio: 0, fallbackRatio: .9, url: 'https://blocked.invalid' } }, '*');
+    frame.contentWindow!.postMessage({ ...valid, type: 'NAVIGATE', requestId: 'qf-r-123', payload: { anchorId: null, ratio: 0, fallbackRatio: .9, url: 'https://blocked.invalid' } }, '*');
   });
   expect(await call(page, 'capture')).toEqual(before);
 });

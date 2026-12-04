@@ -14,10 +14,10 @@ describe('Actual product capacity and resource recovery', () => {
       await assert.rejects(invoke('resolve_resource', { readToken: 'forged-read-reference', relativeUrl: 'assets/good.png', baseResourceId: null }));
     } finally { await invoke('end_document_read', { readToken: lease.readToken }); }
     await browser.waitUntil(() => browser.execute(() => {
-      const image = document.querySelector('.ff-md-preview img'); return image?.complete && image.naturalWidth === 8;
+      const image = document.querySelector('.qf-md-preview img'); return image?.complete && image.naturalWidth === 8;
     }), { timeout: 15000 });
-    assert.match(await browser.$('.ff-md-preview').getText(), /Readable body remains/);
-    const loaded = await browser.execute(() => [...document.querySelectorAll('.ff-md-preview img')].filter(image => image.src && image.naturalWidth > 0).length);
+    assert.match(await browser.$('.qf-md-preview').getText(), /Readable body remains/);
+    const loaded = await browser.execute(() => [...document.querySelectorAll('.qf-md-preview img')].filter(image => image.src && image.naturalWidth > 0).length);
     assert.equal(loaded, 1, 'Only the root-contained resource decodes; failure placeholders remain local');
   });
   it('N17 AC-02 AC-11 AC-37 invalid encoding/over-lines retain actionable entries; over-size registration reports failure', async () => {
@@ -31,13 +31,13 @@ describe('Actual product capacity and resource recovery', () => {
     const over = await register(['MD-OVER-BYTES']); assert.equal(over.successes.length, 0); assert.equal(over.failures.length, 1);
     await register(['MD-EMPTY']); await mdReady(''); assert.equal(await browser.$('.outline-empty').isExisting(), true);
     await register(['MD-PLAIN']); await mdReady('No heading');
-    assert.ok(await browser.execute(() => document.querySelector('.ff-md-source').scrollWidth > document.querySelector('.ff-md-source').clientWidth));
+    assert.ok(await browser.execute(() => document.querySelector('.qf-md-source').scrollWidth > document.querySelector('.qf-md-source').clientWidth));
   });
   it('N18 AC-37 exact byte/line capacities have determined results while close/switch still works', async () => {
     await register(['MD-MAX-LINES']); await mdReady('Line limit');
-    assert.equal(await browser.execute(() => document.querySelector('.ff-md-source pre').textContent.split('\n').length), 50000);
+    assert.equal(await browser.execute(() => document.querySelector('.qf-md-source pre').textContent.split('\n').length), 50000);
     await register(['MD-MAX-BYTES-SAFE']); await mdReady('Safe byte limit');
-    assert.equal(await browser.execute(() => new TextEncoder().encode(document.querySelector('.ff-md-source pre').textContent).length), 5 * 1024 * 1024);
+    assert.equal(await browser.execute(() => new TextEncoder().encode(document.querySelector('.qf-md-source pre').textContent).length), 5 * 1024 * 1024);
     for (const sample of ['MD-MAX-BYTES','HTML-LAYOUT-LIMIT']) {
       await register([sample]);
       await browser.waitUntil(() => browser.$('.document-error').isDisplayed(), {timeout:15000});

@@ -46,7 +46,7 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
   const outlines: MutableOutline[] = [], outlineStack: MutableOutline[] = [];
   const anchors: string[] = [], originals = new Map<string, string>(), occurrences = new Map<string, number>();
   const links: HtmlLink[] = [], fragments: Array<{ id: string; fragment: string }> = [];
-  let blockIndex = 0;
+  let blockIndex = 0, styleIndex = 0;
   const html = document.childNodes.find((n): n is P.Element => 'tagName' in n && n.tagName === 'html')!;
   const body = html.childNodes.find((n): n is P.Element => 'tagName' in n && n.tagName === 'body')!;
   const scripts: Array<{ reference: string; module: boolean }> = [];
@@ -81,7 +81,12 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
     if (dropTags.has(tag)) { remove(parent, node); continue; }
     if (tag === 'svg') {
       const url = await resources.passive(`data:image/svg+xml,${encodeURIComponent(serializeOuter(node))}`, null, 'image');
-      const image = tree.createElement('img', htmlNames.NS.HTML, url ? [{ name: 'src', value: url }, { name: 'alt', value: 'SVG 图片' }] : [{ name: 'alt', value: '图片未加载' }]);
+      const attributes = node.attrs.filter(a => !a.namespace && !a.prefix && safeAttrs.has(a.name) && a.value.length <= 8192);
+      attributes.push({ name: 'data-qf-inline-svg', value: '' }, { name: 'alt', value: url ? attr(node, 'aria-label').slice(0, 8192) : '' });
+      if (url) attributes.push({ name: 'src', value: url });
+      const inline = attr(node, 'style');
+      if (inline) { const style = await rewriteCss(inline, resources, null, 0, new Set(), true, `svg style[${++styleIndex}]`); if (style) attributes.push({ name: 'style', value: style }); }
+      const image = tree.createElement('img', htmlNames.NS.HTML, attributes);
       image.parentNode = parent; parent.childNodes[parent.childNodes.indexOf(node)] = image; continue;
     }
     if (tag === 'link') {
@@ -111,43 +116,43 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
     const inlineStyle = attr(node, 'style');
     const media = tag === 'style' ? sanitizeMediaCondition(attr(node, 'media'), resources) : null;
     node.attrs = node.attrs.filter(a => !a.namespace && !a.prefix && safeAttrs.has(a.name) && a.value.length <= 8192);
-    if (inlineStyle) { const style = localScripts ? inlineStyle : await rewriteCss(inlineStyle, resources, null, 0, new Set(), true); if (style) put(node, 'style', style); }
+    if (inlineStyle) { const style = localScripts ? inlineStyle : await rewriteCss(inlineStyle, resources, null, 0, new Set(), true, `${tag} style[${++styleIndex}]`); if (style) put(node, 'style', style); }
     if (tag === 'style') {
       if (media) put(node, 'media', media);
-      const style = localScripts ? textStyle(node) : await rewriteCss(textStyle(node), resources); node.childNodes = []; tree.insertText(node, style); continue;
+      const style = localScripts ? textStyle(node) : await rewriteCss(textStyle(node), resources, null, 0, new Set(), false, `style[${++styleIndex}]`); node.childNodes = []; tree.insertText(node, style); continue;
     }
     if (tag === 'form') node.tagName = node.nodeName = 'div';
     if (['input', 'select', 'button', 'textarea', 'fieldset', 'option', 'optgroup'].includes(tag)) { put(node, 'disabled', ''); put(node, 'tabindex', '-1'); }
     if (tag === 'img') {
       const url = imageReference ? await resources.passive(imageReference, null, 'image') : '';
-      if (url) put(node, 'src', url); else { put(node, 'data-ff-missing-image', ''); if (!attr(node, 'alt')) put(node, 'alt', '图片未加载'); }
+      if (url) put(node, 'src', url); else { put(node, 'data-qf-missing-image', ''); if (!attr(node, 'alt')) put(node, 'alt', ''); }
     }
     const heading = inBody && /^h[1-6]$/.test(tag);
     let anchorId: string | undefined;
     if (inBody && (heading || originalId || originalName || blockTags.has(tag))) {
       const label = heading ? text(node) : '';
       const basis = originalId || originalName || (heading ? label : '');
-      const key = basis ? `ff-a-${hash(basis)}` : `ff-b-${++blockIndex}`;
+      const key = basis ? `qf-a-${hash(basis)}` : `qf-b-${++blockIndex}`;
       const occurrence = (occurrences.get(key) ?? 0) + 1; occurrences.set(key, occurrence);
-      anchorId = `${key}-${occurrence}`; anchors.push(anchorId); put(node, 'data-ff-anchor', anchorId);
+      anchorId = `${key}-${occurrence}`; anchors.push(anchorId); put(node, 'data-qf-anchor', anchorId);
       if (originalId && !originals.has(originalId)) originals.set(originalId, anchorId);
       if (originalName && !originals.has(originalName)) originals.set(originalName, anchorId);
       if (heading) {
-        put(node, 'data-ff-heading', ''); const level = Number(tag[1]);
-        const item: MutableOutline = { id: anchorId, label: label || '未命名标题', level, target: { kind: 'html', anchorId }, children: [] };
+        put(node, 'data-qf-heading', ''); const level = Number(tag[1]);
+        const item: MutableOutline = { id: anchorId, label, level, target: { kind: 'html', anchorId }, children: [] };
         while (outlineStack.length && outlineStack.at(-1)!.level >= level) outlineStack.pop();
         (outlineStack.at(-1)?.children ?? outlines).push(item); outlineStack.push(item);
       }
     }
     if (tag === 'a' && href) {
-      const id = `ff-l-${links.length + fragments.length + 1}`; let registered = false;
+      const id = `qf-l-${links.length + fragments.length + 1}`; let registered = false;
       if (href.startsWith('#')) {
         let fragment = ''; try { fragment = decodeURIComponent(href.slice(1)); } catch { /* Missing target below. */ }
         fragments.push({ id, fragment }); registered = true;
       } else if (linkReference(href)) { links.push({ id, reference: href }); registered = true; }
       else { resources.report('LINK_FORBIDDEN', href); }
       if (registered) {
-        put(node, 'data-ff-link', id); put(node, 'href', '#');
+        put(node, 'data-qf-link', id); put(node, 'href', '#');
       }
     }
     for (let i = node.childNodes.length - 1; i >= 0; i--) work.push({ node: node.childNodes[i], parent: node, body: inBody });

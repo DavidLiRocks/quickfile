@@ -1,0 +1,4 @@
+{
+  "extends": "../../tsconfig.json",
+  "include": ["../../src/native/active-document-client.ts", "./*.test.ts", "./vitest.config.ts"]
+}

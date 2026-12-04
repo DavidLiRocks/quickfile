@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createRecoveryInputs } from './recovery-inputs.mjs';
 import { activate, disk, emptySession, initialized, invoke, normalExit, oneVisibleReader, results, scroll, tops } from './native-helpers.mjs';
-const restore = process.env.FAST_FILE_ACCEPTANCE_PHASE === 'recovery-restore';
+const restore = process.env.QUICKFILE_ACCEPTANCE_PHASE === 'recovery-restore';
 const expectedFile = path.join(results, 'recovery-expected.json');
 describe(`Actual controlled missing/moved/permission recovery (${restore ? 'restore' : 'create'})`, () => {
   if (!restore) it('N25 AC-23 AC-24 prepare four actual references and pinned failed-source candidate; normal close before controlled filesystem changes', async () => {
@@ -29,7 +29,7 @@ describe(`Actual controlled missing/moved/permission recovery (${restore ? 'rest
     assert.equal(mutation.root, expected.inputs.root); assert.equal(mutation.revoked.actualOpenDenied, true);
     await initialized(); assert.equal((await browser.$$('.doc-row')).length, 4);
     assert.equal(await browser.$('.doc-row.active').getAttribute('data-document-id'), expected.ids.deleted);
-    const report = { runId: process.env.FAST_FILE_ACCEPTANCE_RUN_ID, phase: 'recovery-restore', caseId: 'N26',
+    const report = { runId: process.env.QUICKFILE_ACCEPTANCE_RUN_ID, phase: 'recovery-restore', caseId: 'N26',
       mutation, failures: [], reselectMerge: 'pending-root-CUA', fullAcVerdict: 'pending-all-required-subcases' };
     try {
       for (const name of ['deleted', 'moved', 'revoked']) {
@@ -51,6 +51,6 @@ describe(`Actual controlled missing/moved/permission recovery (${restore ? 'rest
       await disk(value => value.documents.length === 3 && !value.documents.some(doc => doc.id === expected.ids.moved));
       await normalExit();
     } catch (cause) { report.failure = String(cause); throw cause; }
-    finally { await writeFile(path.join(results, `recovery-observations-${process.env.FAST_FILE_ACCEPTANCE_RUN_ID}.json`), JSON.stringify(report, null, 2) + '\n'); }
+    finally { await writeFile(path.join(results, `recovery-observations-${process.env.QUICKFILE_ACCEPTANCE_RUN_ID}.json`), JSON.stringify(report, null, 2) + '\n'); }
   });
 });

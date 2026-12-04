@@ -95,32 +95,29 @@ impl Broker {
         link_id: &str,
         gesture: &str,
     ) -> Result<RegisteredDto, String> {
+        let path = self.resolve_document_link_path(read_token, link_id, gesture)?;
+        self.register_document(&path)
+    }
+
+    /// Native-only consumed navigation authority. Bulk staging performs the
+    /// filesystem checks, and ACK acquires ownership; passive scope is unchanged.
+    pub fn resolve_document_link_path(
+        &self,
+        read_token: &str,
+        link_id: &str,
+        gesture: &str,
+    ) -> Result<PathBuf, String> {
         let LinkTarget::Local(relative) = self.consume_link(read_token, link_id, gesture)? else {
             return Err("LINK_REJECTED".into());
         };
-        let document = {
+        let path = {
             let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
             let lease = inner.scope_mut(read_token)?;
-            let path =
-                resources::passive_path(&lease.root, &relative).map_err(|_| "LINK_REJECTED")?;
-            let parent = lease
-                .root
-                .open_dir(
-                    path.parent()
-                        .filter(|parent| !parent.as_os_str().is_empty())
-                        .unwrap_or(Path::new(".")),
-                )
-                .map_err(|_| "LINK_REJECTED")?;
-            RegisteredDocument {
-                kind: registry::kind(&path)?,
-                name: path.file_name().ok_or("FORMAT_INVALID")?.to_owned(),
-                path: lease.root_path.join(&path),
-                parent,
-                file_ref: Uuid::new_v4().to_string(),
-                registration_id: Uuid::new_v4().to_string(),
-            }
+            lease.root_path.join(relative)
         };
-        self.finish_registration(document)
+        // An explicit, single-use navigation opens a new document with its own
+        // authority. Passive resources still resolve beneath the original Dir.
+        Ok(path)
     }
 }
 
@@ -128,8 +125,85 @@ impl Broker {
 mod tests {
     use super::*;
     #[test]
-    fn registered_links_require_single_use_gesture_and_local_root() {
-        let dir = std::env::temp_dir().join(format!("fast-file-links-{}", Uuid::new_v4()));
+    fn parent_document_navigation_registers_a_new_document_without_expanding_passive_resources() {
+        let root = std::env::temp_dir().join(format!("quickfile-parent-links-{}", Uuid::new_v4()));
+        let source = root.join("docs/specs/0.2/README.md");
+        let target = root.join("docs/0.2/implementation/execution.md");
+        std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::write(&source, "# Spec").unwrap();
+        std::fs::write(&target, "# Execution").unwrap();
+        let broker = Broker::default();
+        let original = broker.register_document(&source).unwrap();
+        let lease = broker.begin(&original.id, 1).unwrap();
+        let reference = "../../0.2/implementation/execution.md";
+        let link = broker.register_link(&lease.read_token, reference).unwrap();
+        let expected_id = broker.identity(&target.canonicalize().unwrap());
+        assert!(!broker.contains(&expected_id));
+        assert!(broker
+            .resolve_document_link(&lease.read_token, &link.link_id, "forged")
+            .is_err());
+        let gesture = broker
+            .link_gesture(&lease.read_token, &link.link_id)
+            .unwrap();
+        let opened = broker
+            .resolve_document_link(&lease.read_token, &link.link_id, &gesture)
+            .unwrap();
+        assert_eq!(opened.id, expected_id);
+        assert_eq!(
+            opened.display_path,
+            target.canonicalize().unwrap().to_string_lossy()
+        );
+        let read = broker.begin(&opened.id, 2).unwrap();
+        assert_eq!(
+            broker.read(&read.read_token, 0, read.size_bytes).unwrap(),
+            b"# Execution"
+        );
+        assert!(broker
+            .resolve_document_link(&lease.read_token, &link.link_id, &gesture)
+            .is_err());
+        assert_eq!(
+            broker
+                .resolve_resource(&lease.read_token, None, reference)
+                .unwrap_err(),
+            "RESOURCE_OUTSIDE_ROOT"
+        );
+        broker.end(&read.read_token);
+        broker.end(&lease.read_token);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn parent_document_navigation_rejects_missing_and_unsupported_files() {
+        let root = std::env::temp_dir().join(format!("quickfile-parent-links-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(root.join("child")).unwrap();
+        std::fs::write(root.join("child/source.md"), "source").unwrap();
+        std::fs::write(root.join("script.sh"), "do not execute").unwrap();
+        let broker = Broker::default();
+        let id = broker.register(&root.join("child/source.md")).unwrap();
+        let lease = broker.begin(&id, 1).unwrap();
+        for (reference, expected) in [
+            ("../missing.md", "FILE_NOT_FOUND"),
+            ("../script.sh", "FORMAT_INVALID"),
+        ] {
+            let link = broker.register_link(&lease.read_token, reference).unwrap();
+            let gesture = broker
+                .link_gesture(&lease.read_token, &link.link_id)
+                .unwrap();
+            assert_eq!(
+                broker
+                    .resolve_document_link(&lease.read_token, &link.link_id, &gesture)
+                    .unwrap_err(),
+                expected
+            );
+        }
+        broker.end(&lease.read_token);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn registered_links_require_single_use_gesture_and_supported_relative_paths() {
+        let dir = std::env::temp_dir().join(format!("quickfile-links-{}", Uuid::new_v4()));
         std::fs::create_dir(&dir).unwrap();
         std::fs::write(dir.join("a.md"), b"document").unwrap();
         std::fs::write(dir.join("b.md"), b"target").unwrap();

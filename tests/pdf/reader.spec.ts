@@ -13,11 +13,11 @@ test('200-page range input prepares hidden staging, copies selectable text, and 
   expect(stats.size).toBeGreaterThan(9.5 * 1024 * 1024); expect(stats.readBytes).toBeLessThan(stats.size / 3);
   expect(Math.max(...stats.reads.map(read => read.length))).toBeLessThanOrEqual(1024 * 1024);
   await page.evaluate(() => window.pdfTest.commit());
-  const text = page.locator('[data-page="1"] .ff-pdf-text span').first(); await expect(text).toBeVisible();
+  const text = page.locator('[data-page="1"] .qf-pdf-text span').first(); await expect(text).toBeVisible();
   const rect = await text.boundingBox(); expect(rect!.width).toBeGreaterThan(100);
   await page.mouse.move(rect!.x + 1, rect!.y + rect!.height / 2); await page.mouse.down();
   await page.mouse.move(rect!.x + rect!.width - 1, rect!.y + rect!.height / 2, { steps: 12 }); await page.mouse.up();
-  expect(await page.evaluate(() => window.getSelection()?.toString())).toContain('Fast File');
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toContain('QuickFile');
   await page.evaluate(() => window.pdfTest.navigate({ kind: 'pdf', page: 150, x: null, y: null }));
   await expect.poll(async () => (await page.evaluate(() => window.pdfTest.stats())).view?.page).toBe(150);
   await expect(page.locator('[data-page="150"]')).toHaveAttribute('data-state', 'ready');
@@ -41,7 +41,7 @@ test('page controls, mixed and rotated pages, zoom, repeated restore and resize 
     await page.evaluate(value => window.pdfTest.zoom(value), value);
     const stats = await page.evaluate(() => window.pdfTest.stats()); expect(stats.view?.page).toBe(10); expect(stats.view?.pageRatio).toBeCloseTo(.35, 2);
     expect(stats.text).toContain('Selectable offline text 10'); expect(stats.canvases.every(canvas => canvas.pixels <= 8_000_000)).toBe(true);
-    const bounds = await page.locator('[data-page="10"] .ff-pdf-text span').first().boundingBox();
+    const bounds = await page.locator('[data-page="10"] .qf-pdf-text span').first().boundingBox();
     const pageBounds = await page.locator('[data-page="10"]').boundingBox();
     expect(bounds!.x).toBeGreaterThanOrEqual(pageBounds!.x); expect(bounds!.y).toBeGreaterThanOrEqual(pageBounds!.y);
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(pageBounds!.x + pageBounds!.width + 2);
@@ -58,7 +58,7 @@ test('native bookmarks, internal links and trusted external intent ignore active
   expect(stats.outline.map(item => item.label)).toEqual(['Start', 'Start duplicate', 'Middle', 'Broken bookmark']);
   expect(stats.outline[1].level).toBe(2); expect(stats.outline[3].target).toBeNull(); expect(stats.outline[3].reason).toContain('没有有效');
   expect(stats.currentOutline).toBe(stats.outline[0].id);
-  expect(await page.locator('[data-page="1"] .ff-pdf-link').count()).toBe(2);
+  expect(await page.locator('[data-page="1"] .qf-pdf-link').count()).toBe(2);
   expect(await page.evaluate(() => window.PDF_ACTIVE_EXECUTED)).toBeUndefined();
   await page.getByRole('link', { name: '外部链接：https://example.com/reader' }).click();
   expect((await page.evaluate(() => window.pdfTest.stats())).intents).toEqual(['https://example.com/reader']);
@@ -118,11 +118,11 @@ test('rotated FitH destinations scroll their mapped horizontal axis and preserve
     if (scenario.sample !== 'range') await page.evaluate(sample => window.pdfTest.open(sample), scenario.sample);
     await page.evaluate(async pdfY => {
       await window.pdfTest.zoom(2);
-      document.querySelector<HTMLElement>('.ff-pdf-scroll')!.scrollLeft = 0;
+      document.querySelector<HTMLElement>('.qf-pdf-scroll')!.scrollLeft = 0;
       await window.pdfTest.navigate({ kind: 'pdf', page: 10, x: null, y: pdfY });
     }, scenario.pdfY);
     const result = await page.evaluate(() => {
-      const scroller = document.querySelector<HTMLElement>('.ff-pdf-scroll')!;
+      const scroller = document.querySelector<HTMLElement>('.qf-pdf-scroll')!;
       const sheet = document.querySelector<HTMLElement>('[data-page="10"]')!;
       const box = scroller.getBoundingClientRect();
       // For the original /Rotate 90 page, PDF y=732 maps to CSS x=732 at
@@ -139,7 +139,7 @@ test('rotated FitH destinations scroll their mapped horizontal axis and preserve
     // On a quarter-turned page, a PDF x-only target specifies the vertical
     // viewport axis. It must not reset an existing horizontal reading position.
     const before = await page.evaluate(async () => {
-      const scroller = document.querySelector<HTMLElement>('.ff-pdf-scroll')!;
+      const scroller = document.querySelector<HTMLElement>('.qf-pdf-scroll')!;
       scroller.scrollLeft = (scroller.scrollWidth - scroller.clientWidth) * .4;
       const left = scroller.scrollLeft;
       await window.pdfTest.navigate({ kind: 'pdf', page: 10, x: 300, y: null });
@@ -152,10 +152,10 @@ test('zoom keeps the horizontal page coordinate at the viewport center without c
   await ready(page);
   await page.evaluate(async () => {
     await window.pdfTest.restore({ kind: 'pdf', page: 10, pageRatio: .35, zoom: { mode: 'fixed', value: 2 } });
-    document.querySelector<HTMLElement>('.ff-pdf-scroll')!.scrollLeft = 300;
+    document.querySelector<HTMLElement>('.qf-pdf-scroll')!.scrollLeft = 300;
   });
   const center = (zoom: number) => page.evaluate(value => {
-    const scroller = document.querySelector<HTMLElement>('.ff-pdf-scroll')!;
+    const scroller = document.querySelector<HTMLElement>('.qf-pdf-scroll')!;
     const sheet = document.querySelector<HTMLElement>('[data-page="10"]')!;
     return (scroller.getBoundingClientRect().left + scroller.clientWidth / 2 - sheet.getBoundingClientRect().left) / (value * 96 / 72);
   }, zoom);
@@ -168,7 +168,7 @@ test('zoom keeps the horizontal page coordinate at the viewport center without c
     expect(Object.keys(state).sort()).toEqual(['kind', 'page', 'pageRatio', 'zoom']);
   }
   await page.evaluate(() => window.pdfTest.zoom('fit-width'));
-  expect(await page.locator('.ff-pdf-scroll').evaluate(node => node.scrollLeft)).toBe(0);
+  expect(await page.locator('.qf-pdf-scroll').evaluate(node => node.scrollLeft)).toBe(0);
   const state = await page.evaluate(() => window.pdfTest.capture());
   await page.evaluate(saved => window.pdfTest.restore(saved), state);
   expect((await page.evaluate(() => window.pdfTest.capture())).pageRatio).toBeCloseTo(.35, 2);

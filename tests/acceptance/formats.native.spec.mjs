@@ -9,14 +9,14 @@ describe('Independent product PDF / HTML adaptation subcases (run after M6 deliv
     await browser.waitUntil(() => browser.$('[data-page="1"][data-state="ready"] canvas').isExisting(), { timeout: 30000 });
     const input = await browser.$('[aria-label="PDF 页码"]');
     await setControl('[aria-label="PDF 页码"]', '0', 'input', 'Enter');
-    assert.equal(await input.getValue(), '1'); assert.match(await browser.$('.ff-pdf-status').getText(), /整数/);
+    assert.equal(await input.getValue(), '1'); assert.match(await browser.$('.qf-pdf-status').getText(), /整数/);
     await setControl('[aria-label="PDF 页码"]', '150', 'input', 'Enter');
     await browser.waitUntil(() => browser.$('[data-page="150"][data-state="ready"]').isExisting(), { timeout: 30000 });
     for (const zoom of ['0.5', '2', 'fit-width']) {
       await setControl('[aria-label="PDF 缩放"]', zoom);
       await browser.waitUntil(async () => await input.getValue() === '150' && await browser.$('[data-page="150"][data-state="ready"] canvas').isExisting());
     }
-    const canvasPages = await browser.execute(() => [...document.querySelectorAll('.ff-pdf-page canvas')].map(canvas => Number(canvas.closest('[data-page]').dataset.page)));
+    const canvasPages = await browser.execute(() => [...document.querySelectorAll('.qf-pdf-page canvas')].map(canvas => Number(canvas.closest('[data-page]').dataset.page)));
     assert.ok(canvasPages.length > 0 && canvasPages.every(page => page >= 148 && page <= 153), JSON.stringify(canvasPages));
     await outlineOpen(); const bad = await outlineItem('Broken bookmark'); await bad.click();
     assert.equal(await input.getValue(), '150');

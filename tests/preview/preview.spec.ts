@@ -4,13 +4,13 @@ const markdown = Array.from({ length: 24 }, (_, i) => `## Heading ${i}\n\n${'lon
 test.beforeEach(async ({ page }) => { await page.goto('/tests/preview/fixture.html'); await page.waitForFunction(() => window.previewFixture?.ready); });
 test('Markdown owns only preview and uses the actual external wrapped EditorHost block geometry both ways', async ({ page }) => {
   await page.evaluate(text => window.previewFixture.reset('markdown', text), markdown);
-  expect(await page.locator('#preview .ff-md-source, #preview .ff-md-controls, #preview .ff-md-divider').count()).toBe(0);
+  expect(await page.locator('#preview .qf-md-source, #preview .qf-md-controls, #preview .qf-md-divider').count()).toBe(0);
   const heading = page.locator('#preview h2').nth(8);
   await page.locator('#source .cm-scroller').hover(); await page.mouse.wheel(0, 1);
   await page.evaluate(() => window.previewFixture.sourceTo(8 * 12)); await page.evaluate(() => window.previewFixture.settled());
   await page.evaluate(() => window.previewFixture.sourceTo(8 * 12)); await page.evaluate(() => window.previewFixture.settled());
-  expect(Math.abs(await heading.evaluate(node => node.getBoundingClientRect().top - document.querySelector('.ff-md-preview')!.getBoundingClientRect().top))).toBeLessThanOrEqual(32);
-  await page.locator('.ff-md-preview').evaluate(node => { node.dispatchEvent(new WheelEvent('wheel', { deltaY: 1, bubbles: true })); const heading = node.querySelectorAll('h2')[12]!; node.scrollTop += heading.getBoundingClientRect().top - node.getBoundingClientRect().top; });
+  expect(Math.abs(await heading.evaluate(node => node.getBoundingClientRect().top - document.querySelector('.qf-md-preview')!.getBoundingClientRect().top))).toBeLessThanOrEqual(32);
+  await page.locator('.qf-md-preview').evaluate(node => { node.dispatchEvent(new WheelEvent('wheel', { deltaY: 1, bubbles: true })); const heading = node.querySelectorAll('h2')[12]!; node.scrollTop += heading.getBoundingClientRect().top - node.getBoundingClientRect().top; });
   await page.evaluate(() => window.previewFixture.settled());
   const delta = await page.evaluate(() => window.previewFixture.geometry().scrollTop - window.previewFixture.sourceLineY(12 * 12));
   expect(Math.abs(delta)).toBeLessThanOrEqual(32);

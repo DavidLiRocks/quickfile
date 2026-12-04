@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "seed": 50339878,
+  "generatorVersion": 2,
+  "status": "fixture-inputs-only-no-product-performance",
+  "templates": {
+    "markdown": {
+      "bytes": 102400,
+      "sha256": "805293ef02affb16aa28601e3e9bb26f8a2de5c22593e71ce7e4fcccb33315f5"
+    },
+    "text": {
+      "bytes": 102400,
+      "sha256": "ee3e4868c6f5578c9cb5394788b1d85e231887312db3689fc493cd632827020c"
+    },
+    "html": {
+      "bytes": 102400,
+      "sha256": "563eb66a6acdba79ffd9ace86cda6662886f2d344cdb2d74d1c5da8d206b83c0"
+    },
+    "pdf": {
+      "bytes": 2709,
+      "sha256": "b0fc5d46c60c81330052b6ada374352787b1f8af96a40708e044a65f87168726"
+    },
+    "markdown-10-diagrams": {
+      "bytes": 1682,
+      "sha256": "78aa07ddf75617fd4936cb119116d2f97cbfa9314f48e7a01ab5fc815a42eb19"
+    },
+    "json": {
+      "bytes": 102400,
+      "sha256": "9fca2398e8b0e0f5602c2e38cdaa0b2e84ca8ed74e11bcdd888f93c52112a37f"
+    },
+    "xml": {
+      "bytes": 102400,
+      "sha256": "841a8e4ce5ab0ae3ee8b58aebfc957a201fd115d5e0ade37102859ad6a0ce1ca"
+    },
+    "javascript": {
+      "bytes": 102400,
+      "sha256": "8d3186c2bda4037ac0fea15a1e4062f30dca963f4ade97551ab3ff3f670b2471"
+    },
+    "jsx": {
+      "bytes": 102400,
+      "sha256": "762be865973c01efca732d41a0798684d6186561af871f9d44c0767347718966"
+    },
+    "typescript": {
+      "bytes": 102400,
+      "sha256": "77c233a5a0babea1b3e5367b2624817d5a06d09ed78665c2d276da531e7e81fa"
+    },
+    "tsx": {
+      "bytes": 102400,
+      "sha256": "cc032f9100bfa092cebf7d7bf452bb08ebfa29627c7bca40cefe3b25c5e475e3"
+    },
+    "css": {
+      "bytes": 102400,
+      "sha256": "b30ff69b0f09a3512a16bcf99f65f8a7688f23eedde35c266e1079c0006c3556"
+    },
+    "python": {
+      "bytes": 102400,
+      "sha256": "39222d11ee86f394a51a7dfec94fa0ea31ade35174999ad83d4f431a1db8d083"
+    },
+    "go": {
+      "bytes": 102400,
+      "sha256": "51313c58d2d67da061396e9d1b88d0f614135301e63f5aa89da3e09fd94cd896"
+    }
+  },
+  "groups": [
+    {
+      "id": "SCALE-20",
+      "manifestSha256": "f59b74582d9f37fe1a953ed517001d2c4d21a196a0cacd441bba1db7307c6d8b",
+      "entries": 20,
+      "pinned": 2,
+      "reading": 18,
+      "missing": 2
+    },
+    {
+      "id": "SCALE-1000",
+      "manifestSha256": "a6f984e97a25096f5792078e2a8d8da2a6d7b200ea78f5a96341d0c7f6974649",
+      "entries": 1000,
+      "pinned": 100,
+      "reading": 900,
+      "missing": 100
+    },
+    {
+      "id": "SCALE-10000",
+      "manifestSha256": "02e7622e98157c8ce85e01edb1e5d00473e4644f0f84336f0c809d203b7f8f52",
+      "entries": 10000,
+      "pinned": 1000,
+      "reading": 9000,
+      "missing": 1000
+    }
+  ],
+  "standardText": {
+    "markdown": "100 KiB / 1000 lines; reused 0.2 benchmark bytes",
+    "textAndNineCodeLanguages": "100 KiB each",
+    "standardHTMLAndPDF": "use existing tests/acceptance/performance/fixtures.mjs: HTML 500 KiB + local resources 2 MiB; PDF ~10 MiB / 200 pages"
+  },
+  "changeReason": "Version 2 updates the deterministic PDF label from Fast File to QuickFile; all other template bytes and the seed are unchanged. Version 1 measurements retain their original manifests."
+}

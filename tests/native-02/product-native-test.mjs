@@ -4,9 +4,9 @@ import {copyFile, mkdir, writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 const root=path.resolve(import.meta.dirname,'../..');
-const target=process.env.FAST_FILE_PRODUCT_TARGET ?? '/tmp/fast-file-native02-target';
+const target=process.env.QUICKFILE_PRODUCT_TARGET ?? '/tmp/quickfile-native02-target';
 const evidence=path.join(root,'tests/native-02/product-evidence');
-const env={...process.env,CARGO_TARGET_DIR:target,FAST_FILE_NATIVE02_TARGET:target,PATH:`${os.homedir()}/.cargo/bin:${process.env.PATH}`};
+const env={...process.env,CARGO_TARGET_DIR:target,QUICKFILE_NATIVE02_TARGET:target,PATH:`${os.homedir()}/.cargo/bin:${process.env.PATH}`};
 const logs=[];
 await mkdir(evidence,{recursive:true});
 async function run(command,args) {

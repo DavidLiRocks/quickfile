@@ -16,7 +16,7 @@ interface FaultRecord {
  * No mutable global API: fixed exact source markers are the sole fault selectors.
  */
 export function createAcceptanceDiagramFaults() {
-  if (!__FAST_FILE_ACCEPTANCE__) throw new Error('AC46_ACCEPTANCE_BUILD_REQUIRED');
+  if (!__QUICKFILE_ACCEPTANCE__) throw new Error('AC46_ACCEPTANCE_BUILD_REQUIRED');
   const records: FaultRecord[] = [];
   let nextId = 0, activeInjectedWorkers = 0, stallConsumed = false;
   const record = (source: string, kind: FaultRecord['kind'], injected = true): FaultRecord => {

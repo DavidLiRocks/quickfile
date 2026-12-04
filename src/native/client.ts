@@ -9,11 +9,13 @@ import type { CommandIntent } from '../app/command-router';
 export interface ReadLease {
   readToken: string; documentId: string; generation: number;
   kind: DocumentKind; sizeBytes: number; modifiedMs: number; resourceRootLabel: string;
+  diskRevision?: string;
 }
 export interface RestoreResult {
   readonly snapshot: SessionSnapshot;
   readonly references: readonly RestoredReference[];
   readonly warning?: ReaderError;
+  readonly bulk?:{readonly progress:import('../contracts/v03-bulk').BulkProgress;readonly documentIds:readonly string[]};
 }
 export type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 
@@ -54,6 +56,7 @@ export function createNativeClient(call: Invoke = invoke) {
   reselectDocument: (documentId: string) => command<RegisteredDocument | null>('reselect_document', { documentId }),
   /** Missing ownership clears a missing placeholder only; live registrations require their UUID. */
   releaseDocument: (documentId: string, registrationId?: string) => command<void>('release_document', { documentId, registrationId }),
+  revealDocument: (documentId: string, registrationId: string) => command<void>('reveal_document', { documentId, registrationId }),
   restoreSession: () => command<RestoreResult>('restore_session'),
   saveSession: (snapshot: SessionSnapshot) => command<{ committedRevision: number }>('save_session', { revision: snapshot.revision, snapshot }),
   resolveResource: (readToken: string, relativeUrl: string, baseResourceId: string | null = null) =>
@@ -70,9 +73,9 @@ export function createNativeClient(call: Invoke = invoke) {
     command<RegisteredDocument>('resolve_document_link', { readToken, linkId, gestureId }),
   openExternalLink: (readToken: string, linkId: string, gestureId: string) =>
     command<void>('open_external_link', { readToken, linkId, gestureId }),
-  onDrop: (handler: (token: string) => void) => listen<string>('fast-file:drop-batch', event => handler(event.payload)),
-  onClose: (handler: (requestId: string) => void) => listen<string>('fast-file:close-requested', event => handler(event.payload)),
-  onCommand: (handler: (intent: CommandIntent) => void) => listen<CommandIntent>('fast-file:command', event => handler(event.payload)),
+  onDrop: (handler: (token: string) => void) => listen<string>('quickfile:drop-batch', event => handler(event.payload)),
+  onClose: (handler: (requestId: string) => void) => listen<string>('quickfile:close-requested', event => handler(event.payload)),
+  onCommand: (handler: (intent: CommandIntent) => void) => listen<CommandIntent>('quickfile:command', event => handler(event.payload)),
   };
 }
 export type NativeClient = ReturnType<typeof createNativeClient>;

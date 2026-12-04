@@ -1,8 +1,10 @@
 [package]
-name = "fast-file"
-version = "0.2.0"
+name = "quickfile"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.100"
+license = "MIT"
+description = "Fast local document reading and review on macOS."
 
 [build-dependencies]
 tauri-build = { version = "=2.6.3", features = [] }
@@ -21,6 +23,7 @@ percent-encoding = "2"
 url = "2"
 rfd = "0.15"
 libc = "0.2"
+notify = { version = "=9.0.0", default-features = false, features = ["macos_fsevent"] }
 tauri-plugin-wdio-webdriver = { version = "=1.5.1", optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]

@@ -3,7 +3,7 @@ import { readerError, ReaderFailure } from '../domain/errors';
 import type { RenderContext } from '../renderers/contracts';
 import type { RegisteredDocument } from '../domain/document';
 
-export type AppCommand = 'open' | 'close' | 'pin' | 'save' | 'undo' | 'redo';
+export type AppCommand = 'open' | 'close' | 'pin' | 'save' | 'undo' | 'redo' | 'settings';
 export interface CommandIntent { command: AppCommand; operationId: string }
 type Origin = 'keyboard' | 'native' | 'ui';
 
@@ -13,7 +13,8 @@ export class CommandRouter {
   private readonly seen = new Set<string>();
   private previous?: { command: AppCommand; origin: Origin; at: number };
   private linkEpoch = 0;
-  private linkLifecycle?: { begin(): void; resolve(operation: () => Promise<RegisteredDocument>, current: () => boolean): Promise<RegisteredDocument> };
+  private linkLifecycle?: { begin(): void; resolve(operation: () => Promise<RegisteredDocument>, current: () => boolean): Promise<RegisteredDocument>;
+    resolveIntent?(readToken:string,linkId:string,gestureId:string,current:()=>boolean):Promise<RegisteredDocument> };
   constructor(private readonly actions: Pick<Record<AppCommand, () => void>, 'open' | 'close' | 'pin'> & Partial<Record<AppCommand, () => void>>, private readonly now = () => performance.now()) {}
 
   dispatch(intent: CommandIntent, origin: Origin): void {
@@ -52,6 +53,8 @@ export class CommandRouter {
         check();
         if (epoch !== this.linkEpoch) throw new DOMException('Superseded link', 'AbortError');
         if (!this.linkLifecycle) throw new Error('LINK_TRANSACTION_REQUIRED');
+        if(this.linkLifecycle.resolveIntent)return this.linkLifecycle.resolveIntent(readToken,linkId,gestureId,
+          ()=>!context.signal.aborted&&interactive()&&epoch===this.linkEpoch);
         return this.linkLifecycle.resolve(() => client.resolveDocumentLink(readToken, linkId, gestureId),
           () => !context.signal.aborted && interactive() && epoch === this.linkEpoch);
       },

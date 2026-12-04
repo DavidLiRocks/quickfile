@@ -1,7 +1,7 @@
 // Acceptance-only exact fixtures. These markers have no meaning to release engines.
-export const AC46_STALL_SOURCE = '// FAST_FILE_AC46_STALL_ONCE_V1\ndigraph AcceptanceStall { a[label="Timeout recovery"]; a -> b; }';
-export const AC46_SVG_BYTES_SOURCE = '// FAST_FILE_AC46_CONTROLLED_SVG_BYTES_V1\ndigraph AcceptanceSvgBytes { a -> b; }';
-export const AC46_SVG_NODES_SOURCE = '// FAST_FILE_AC46_CONTROLLED_SVG_NODES_V1\ndigraph AcceptanceSvgNodes { a -> b; }';
+export const AC46_STALL_SOURCE = '// QUICKFILE_AC46_STALL_ONCE_V1\ndigraph AcceptanceStall { a[label="Timeout recovery"]; a -> b; }';
+export const AC46_SVG_BYTES_SOURCE = '// QUICKFILE_AC46_CONTROLLED_SVG_BYTES_V1\ndigraph AcceptanceSvgBytes { a -> b; }';
+export const AC46_SVG_NODES_SOURCE = '// QUICKFILE_AC46_CONTROLLED_SVG_NODES_V1\ndigraph AcceptanceSvgNodes { a -> b; }';
 
 const healthy = (label: string) => `digraph { a[label="${label}"]; a -> b; }`;
 export const AC46_LIMIT_CASES = [

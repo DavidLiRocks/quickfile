@@ -18,7 +18,9 @@ export interface ReadingOrder {
 }
 
 export interface DocumentState {
+  readonly previewReceipts?: readonly string[];
   readonly order: ReadingOrder;
+  readonly orderRevision: number;
   readonly addedSequence: number;
   readonly documents: readonly DocumentEntry[];
   readonly activeDocumentId: DocumentId | null;
@@ -31,7 +33,10 @@ export interface DocumentState {
 
 type LoadStamp = Readonly<{ documentId: DocumentId; generation: number }>;
 export type DocumentAction =
+  | Readonly<{ type: 'PREVIEW_RECEIVED'; eventId: string; document?: RegisteredDocument; at: number }>
+  | Readonly<{ type: 'PREVIEW_ACKED'; eventId: string }>
   | Readonly<{ type: 'REGISTER_BATCH'; batch: RegistrationBatch; at: number; activate?: boolean }>
+  | Readonly<{type:'RESTORE_REGISTRATION_FAILED';documentId:string;error:ReaderError}>
   | Readonly<{ type: 'ACTIVATE'; documentId: DocumentId; at: number }>
   | Readonly<{ type: 'NAVIGATE_ADJACENT'; direction: 'previous' | 'next'; at: number }>
   | Readonly<{ type: 'MOVE_DOCUMENT'; documentId: DocumentId; targetGroup: ReadingGroup; beforeId: DocumentId | null; at: number }>
@@ -72,7 +77,7 @@ export function createDocumentState(
   const explicitOrder = order ?? { pinnedIds: documents.filter(entry => entry.group === 'pinned').map(entry => entry.id),
     readingIds: documents.filter(entry => entry.group === 'reading').map(entry => entry.id) };
   assertReadingOrder(documents, explicitOrder);
-  return Object.freeze({ order: freezeOrder(explicitOrder),
+  return Object.freeze({ order: freezeOrder(explicitOrder), orderRevision: 0,
     addedSequence: documents.reduce((sequence, entry) => Math.max(sequence, entry.addedSequence), 0),
     documents: Object.freeze(documents.map(entry => freezeEntry({ ...entry,
     status: entry.lastError ? 'error' : 'idle', reloadError: null }))),
@@ -86,35 +91,63 @@ function freezeOrder(order: ReadingOrder): ReadingOrder {
   return Object.freeze({ pinnedIds: Object.freeze([...order.pinnedIds]), readingIds: Object.freeze([...order.readingIds]) });
 }
 
+const documentIndexes = new WeakMap<readonly DocumentEntry[], ReadonlyMap<string, number>>();
+const orderIndexes = new WeakMap<ReadingOrder, { ids: readonly string[]; positions: ReadonlyMap<string, number> }>();
+function documentIndex(documents: readonly DocumentEntry[]): ReadonlyMap<string, number> {
+  let index = documentIndexes.get(documents);
+  if (!index) { index = new Map(documents.map((entry, i) => [entry.id, i])); documentIndexes.set(documents, index); }
+  return index;
+}
+export function documentEntry(state: DocumentState, id: string | null): DocumentEntry | undefined {
+  const index = id === null ? undefined : documentIndex(state.documents).get(id);
+  return index === undefined ? undefined : state.documents[index];
+}
+function orderIndex(order: ReadingOrder) {
+  let index = orderIndexes.get(order);
+  if (!index) {
+    const ids = Object.freeze([...order.pinnedIds, ...order.readingIds]);
+    index = { ids, positions: new Map(ids.map((id, i) => [id, i])) }; orderIndexes.set(order, index);
+  }
+  return index;
+}
 export function assertReadingOrder(documents: readonly DocumentEntry[], order: ReadingOrder): void {
-  const ids = [...order.pinnedIds, ...order.readingIds];
-  if (ids.length !== documents.length || new Set(ids).size !== ids.length
-    || documents.some(entry => !(entry.group === 'pinned' ? order.pinnedIds : order.readingIds).includes(entry.id)
-      || (entry.group === 'pinned') !== (entry.pinnedAt !== null))) throw new TypeError('Invalid reading order');
+  const pinned = new Set(order.pinnedIds), reading = new Set(order.readingIds), seen = new Set<string>();
+  if (pinned.size !== order.pinnedIds.length || reading.size !== order.readingIds.length
+    || pinned.size + reading.size !== documents.length) throw new TypeError('Invalid reading order');
+  for (const entry of documents) {
+    if (seen.has(entry.id) || pinned.has(entry.id) === reading.has(entry.id)
+      || !(entry.group === 'pinned' ? pinned : reading).has(entry.id)
+      || (entry.group === 'pinned') !== (entry.pinnedAt !== null)) throw new TypeError('Invalid reading order');
+    seen.add(entry.id);
+  }
 }
-
 function replace(state: DocumentState, patch: Partial<DocumentState>, documents = state.documents): DocumentState {
-  const next = { ...state, ...patch, documents: Object.freeze([...documents]) };
-  assertReadingOrder(next.documents, next.order);
-  return Object.freeze({ ...next, order: patch.order ? freezeOrder(patch.order) : state.order });
+  // All membership/group mutations supply order. Non-order actions update validated entries only.
+  if (patch.order) assertReadingOrder(documents, patch.order);
+  const next = Object.freeze({ ...state, ...patch,
+    documents: documents === state.documents ? documents : Object.freeze(documents),
+    order: patch.order ? freezeOrder(patch.order) : state.order,
+    orderRevision: patch.order ? nextOrder(state.orderRevision) : state.orderRevision });
+  return next;
 }
-
 function updateEntry(state: DocumentState, id: DocumentId, update: (entry: DocumentEntry) => DocumentEntry): DocumentState {
-  return replace(state, {}, state.documents.map(entry => entry.id === id ? freezeEntry(update(entry)) : entry));
+  const index = documentIndex(state.documents).get(id); if (index === undefined) return state;
+  const previous = state.documents[index], updated = update(previous); if (updated === previous) return state;
+  const documents = [...state.documents]; documents[index] = freezeEntry(updated);
+  documentIndexes.set(documents, documentIndex(state.documents));
+  return replace(state, {}, documents);
 }
-
 function activate(state: DocumentState, id: DocumentId, at: number): DocumentState {
-  if (!state.documents.some(entry => entry.id === id)) return state;
-  const generation = nextOrder(state.generation);
-  const order = nextOrder(state.activationOrder);
-  const documents = state.documents.map(entry => {
-    if (entry.id === id) return freezeEntry({ ...entry, lastActivatedAt: at, lastActivatedOrder: order,
-      status: 'loading', lastError: entry.fileRef === null ? entry.lastError : null, reloadError: null });
-    return entry.status === 'loading' || entry.status === 'ready'
-      ? freezeEntry({ ...entry, status: 'idle', reloadError: null }) : entry;
-  });
-  return replace(state, { activeDocumentId: id, generation, activationOrder: order,
-    pending: Object.freeze({ documentId: id, generation, mode: 'initial' }) }, documents);
+  const entry = documentEntry(state, id); if (!entry) return state;
+  const generation = nextOrder(state.generation), order = nextOrder(state.activationOrder);
+  let next = state;
+  const previous = documentEntry(state, state.activeDocumentId);
+  if (previous && previous.id !== id && (previous.status === 'loading' || previous.status === 'ready'))
+    next = updateEntry(next, previous.id, item => ({ ...item, status: 'idle', reloadError: null }));
+  next = updateEntry(next, id, item => ({ ...item, lastActivatedAt: at, lastActivatedOrder: order,
+    status: 'loading', lastError: item.fileRef === null ? item.lastError : null, reloadError: null }));
+  return replace(next, { activeDocumentId: id, generation, activationOrder: order,
+    pending: Object.freeze({ documentId: id, generation, mode: 'initial' }) });
 }
 
 function registeredEntry(document: RegisteredDocument, at: number, sequence: number): DocumentEntry {
@@ -128,7 +161,7 @@ function registeredEntry(document: RegisteredDocument, at: number, sequence: num
 
 function moveDocument(state: DocumentState, documentId: string, targetGroup: ReadingGroup,
   beforeId: string | null, at: number): DocumentState {
-  const entry = state.documents.find(item => item.id === documentId);
+  const entry = documentEntry(state, documentId);
   const target = targetGroup === 'pinned' ? state.order.pinnedIds : state.order.readingIds;
   if (!entry || beforeId === documentId || (beforeId !== null && !target.includes(beforeId))) return state;
   const pinnedIds = state.order.pinnedIds.filter(id => id !== documentId);
@@ -145,7 +178,7 @@ function moveDocument(state: DocumentState, documentId: string, targetGroup: Rea
 }
 
 export function displayedDocumentIds(state: DocumentState): readonly DocumentId[] {
-  return Object.freeze([...state.order.pinnedIds, ...state.order.readingIds]);
+  return orderIndex(state.order).ids;
 }
 
 export function isCurrent(state: DocumentState, stamp: LoadStamp): boolean {
@@ -154,62 +187,80 @@ export function isCurrent(state: DocumentState, stamp: LoadStamp): boolean {
 
 export function reduceDocumentState(state: DocumentState, action: DocumentAction): DocumentState {
   switch (action.type) {
+    case 'PREVIEW_RECEIVED': {
+      const receipts = state.previewReceipts ?? [];
+      if (receipts.includes(action.eventId)) return state;
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(action.eventId) || receipts.length >= 128) throw new TypeError('Invalid preview receipt');
+      // Existing entries, owners and view/Undo state are deliberately untouched.
+      const next = action.document && !documentEntry(state, action.document.id)
+        ? reduceDocumentState(state, { type: 'REGISTER_BATCH', batch: { successes: [{ inputIndex: 0, document: action.document }], failures: [] },
+          at: action.at, activate: state.activeDocumentId === null }) : state;
+      return replace(next, { previewReceipts: Object.freeze([...receipts, action.eventId]) });
+    }
+    case 'PREVIEW_ACKED': return replace(state, { previewReceipts: Object.freeze((state.previewReceipts ?? []).filter(id => id !== action.eventId)) });
     case 'REGISTER_BATCH': {
       if (!action.batch.successes.length) return state;
       const documents = [...state.documents];
       const readingIds = [...state.order.readingIds];
+      const indexes = new Map(documentIndex(state.documents));
+      const newIds: string[] = [];
       let activationOrder = state.activationOrder;
       let addedSequence = state.addedSequence;
       let lastId = '';
       for (const item of [...action.batch.successes].sort((a, b) => a.inputIndex - b.inputIndex)) {
         lastId = item.document.id;
-        const index = documents.findIndex(entry => entry.id === lastId);
-        if (index < 0) {
+        const index = indexes.get(lastId);
+        if (index === undefined) {
+          indexes.set(lastId, documents.length);
           activationOrder = nextOrder(activationOrder);
           addedSequence = nextOrder(addedSequence);
           documents.push(freezeEntry({ ...registeredEntry(item.document, action.at, addedSequence), lastActivatedOrder: activationOrder }));
-          readingIds.unshift(lastId);
+          newIds.push(lastId);
         } else {
           const old = documents[index];
           if (old.kind !== item.document.kind) throw new TypeError('Registration kind changed');
           // Renew ownership, but a fresh disk fingerprint must never replace a dirty buffer's baseline.
           documents[index] = freezeEntry({ ...old, fileRef: item.document.fileRef,
             registrationId: item.document.registrationId, displayName: item.document.displayName,
-            displayPath: item.document.displayPath });
+            displayPath: item.document.displayPath,
+            ...(old.registrationPending?{registrationPending:false,status:'idle' as const,lastError:null,reloadError:null}:{}),
+          });
         }
       }
+      documentIndexes.set(documents, indexes);
       const registered = replace(state, { activationOrder, addedSequence,
-        order: { pinnedIds: state.order.pinnedIds, readingIds } }, documents);
+        order: newIds.length ? { pinnedIds: state.order.pinnedIds, readingIds: [...newIds.reverse(), ...readingIds] } : undefined }, documents);
       return action.activate === false ? registered : activate(registered, lastId, action.at);
     }
+    case 'RESTORE_REGISTRATION_FAILED':return updateEntry(state,action.documentId,item=>item.registrationPending?({...item,registrationPending:false,status:'error',lastError:action.error}):item);
     case 'ACTIVATE': return activate(state, action.documentId, action.at);
     case 'NAVIGATE_ADJACENT': {
       const ids = displayedDocumentIds(state);
-      const current = state.activeDocumentId === null ? -1 : ids.indexOf(state.activeDocumentId);
+      const current = state.activeDocumentId === null ? -1 : (orderIndex(state.order).positions.get(state.activeDocumentId) ?? -1);
       const index = current < 0 ? (action.direction === 'next' ? 0 : ids.length - 1)
         : current + (action.direction === 'next' ? 1 : -1);
       return index >= 0 && index < ids.length ? activate(state, ids[index], action.at) : state;
     }
     case 'MOVE_DOCUMENT': return moveDocument(state, action.documentId, action.targetGroup, action.beforeId, action.at);
     case 'TOGGLE_PIN': {
-      const entry = state.documents.find(item => item.id === action.documentId);
+      const entry = documentEntry(state, action.documentId);
       if (!entry) return state;
       return entry.group === 'reading' ? moveDocument(state, entry.id, 'pinned', null, action.at)
         : moveDocument(state, entry.id, 'reading', state.order.readingIds[0] ?? null, action.at);
     }
     case 'CLOSE': {
-      if (!state.documents.some(entry => entry.id === action.documentId)) return state;
+      if (!documentEntry(state, action.documentId)) return state;
       const remaining = state.documents.filter(entry => entry.id !== action.documentId);
       const closed = replace(state, { order: { pinnedIds: state.order.pinnedIds.filter(id => id !== action.documentId),
         readingIds: state.order.readingIds.filter(id => id !== action.documentId) } }, remaining);
       if (state.activeDocumentId !== action.documentId) return closed;
-      const fallback = [...remaining].sort(compareMru)[0];
+      const fallback = remaining.reduce<DocumentEntry | undefined>((best, entry) => !best || compareMru(entry, best) < 0 ? entry : best, undefined);
       if (fallback) return activate(closed, fallback.id, action.at);
       return replace(closed, { activeDocumentId: null, generation: nextOrder(state.generation), pending: null });
     }
     case 'RELOAD': {
       if (state.activeDocumentId !== action.documentId) return state;
-      const entry = state.documents.find(item => item.id === action.documentId)!;
+      const entry = documentEntry(state, action.documentId)!;
       const generation = nextOrder(state.generation);
       const mode = entry.status === 'ready' ? 'reload' : 'initial';
       const updated = updateEntry(state, entry.id, item => ({ ...item, status: mode === 'reload' ? 'ready' : 'loading',
@@ -233,9 +284,9 @@ export function reduceDocumentState(state: DocumentState, action: DocumentAction
     case 'OUTLINE_COLLAPSED':
       return updateEntry(state, action.documentId, entry => ({ ...entry, collapsedOutlineIds: action.ids }));
     case 'RESELECT_MERGE': {
-      const source = state.documents.find(entry => entry.id === action.sourceId);
+      const source = documentEntry(state, action.sourceId);
       if (!source) return state;
-      const target = state.documents.find(entry => entry.id === action.document.id);
+      const target = documentEntry(state, action.document.id);
       const existingTarget = target && target !== source ? target : null;
       const base = existingTarget ?? source;
       const merged = freezeEntry({ ...base, ...action.document,
@@ -266,7 +317,7 @@ function compareId(a: DocumentEntry, b: DocumentEntry): number {
 export function documentGroups(state: DocumentState): Readonly<{
   pinned: readonly DocumentEntry[]; reading: readonly DocumentEntry[]; recent: readonly DocumentEntry[];
 }> {
-  const byId = new Map(state.documents.map(entry => [entry.id, entry]));
+  const byId = { get: (id: string) => documentEntry(state, id) };
   const pinned = Object.freeze(state.order.pinnedIds.map(id => byId.get(id)!));
   const reading = Object.freeze(state.order.readingIds.map(id => byId.get(id)!));
   return Object.freeze({ pinned, reading, recent: reading });

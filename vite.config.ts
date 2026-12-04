@@ -1,16 +1,21 @@
 import { defineConfig } from 'vitest/config';
 import { rm } from 'node:fs/promises';
+import {shellChunk} from './scripts/shell-chunk';
+import {minifyShell} from './scripts/minify-shell';
 
-const includePreflight = process.env.FAST_FILE_PREFLIGHT === '1';
+const includePreflight = process.env.QUICKFILE_PREFLIGHT === '1';
 
 export default defineConfig({
   clearScreen: false,
-  define: { __FAST_FILE_ACCEPTANCE__: JSON.stringify(process.env.FAST_FILE_ACCEPTANCE_BUILD === '1') },
+  define: { __QUICKFILE_ACCEPTANCE__: JSON.stringify(process.env.QUICKFILE_ACCEPTANCE_BUILD === '1') },
   server: { port: 1420, strictPort: true },
-  build: { target: 'safari16', manifest: true, rollupOptions: { input: includePreflight
+  build: { target: 'safari16', manifest: true,minify:'oxc',
+    // Native ESM/dynamic imports work without this preload-hint polyfill on
+    // supported WK. Timing still includes every actual startup import.
+    modulePreload:{polyfill:false},rollupOptions: { output:{manualChunks:shellChunk,minify:{compress:{target:'safari16',treeshake:{propertyReadSideEffects:'always'}},mangle:true}},input: includePreflight
     ? { main:'index.html', preflight: 'scripts/preflight.html' }
     : { main:'index.html' } } },
-  plugins: [{ name: 'exclude-preflight-fixtures-from-release', async closeBundle() {
+  plugins: [minifyShell(),{ name: 'exclude-preflight-fixtures-from-release', async closeBundle() {
     if (!includePreflight) await rm('dist/samples', { recursive: true, force: true });
   } }],
   worker: { format: 'es' },

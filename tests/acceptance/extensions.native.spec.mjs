@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { activate, button, disk, emptySession, fixture, invoke, mdReady, oneVisibleReader, outlineItem, outlineOpen, results, setControl } from './native-helpers.mjs';
 
-const runId = process.env.FAST_FILE_ACCEPTANCE_RUN_ID ?? 'unscoped';
+const runId = process.env.QUICKFILE_ACCEPTANCE_RUN_ID ?? 'unscoped';
 async function htmlReady(expectedId = null) {
   await browser.waitUntil(() => browser.execute(id => !!document.querySelector('.renderer-mount iframe.html-reader')
     && (!id || document.querySelector('.doc-row.active')?.dataset.documentId === id)
@@ -22,7 +22,7 @@ async function frameStructure() {
       forbiddenTags: [...parsed.querySelectorAll('form,iframe,frame,object,embed,base')].map(n => n.localName),
       refresh: !!parsed.querySelector('meta[http-equiv="refresh" i]'), downloads: parsed.querySelectorAll('[download],[action],[formaction],[srcdoc]').length,
       disabledControls: [...parsed.querySelectorAll('input,select,textarea,button')].map(n => n.disabled),
-      images: [...parsed.images].map(n => ({ src: n.getAttribute('src'), missing: n.hasAttribute('data-ff-missing-image') })),
+      images: [...parsed.images].map(n => ({ src: n.getAttribute('src'), missing: n.hasAttribute('data-qf-missing-image') })),
       text: parsed.body.textContent, shellColor: getComputedStyle(document.querySelector('.app-shell')).color };
   });
 }
@@ -34,7 +34,7 @@ async function captureHtml(id) {
 describe('Additional real-file product isolation and reload acceptance', () => {
   before(emptySession);
   it('N23 AC-17 AC-28 AC-30 AC-31 actual HTML remains opaque and passive; controlled endpoints see no document requests; forged messages cannot move state', async () => {
-    const root = await mkdtemp(path.join(tmpdir(), 'fast-file-isolation-')), requests = [];
+    const root = await mkdtemp(path.join(tmpdir(), 'quickfile-isolation-')), requests = [];
     const server = createServer((request, response) => {
       requests.push({ url: request.url, method: request.method, at: new Date().toISOString() });
       response.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); response.end('controlled acceptance endpoint');
@@ -81,8 +81,8 @@ describe('Additional real-file product isolation and reload acceptance', () => {
       report.initialNavigation = { label: 'Isolation middle', targetId: middleId, saved: initial };
       report.messages = await browser.execute(() => {
         const frame = document.querySelector('iframe.html-reader'), parsed = new DOMParser().parseFromString(frame.srcdoc, 'text/html');
-        const script = parsed.querySelector('script[data-ff-token]'), token = script.dataset.ffToken, generation = Number(script.dataset.ffGeneration);
-        const anchors = [...parsed.querySelectorAll('[data-ff-anchor]')].map(n => n.dataset.ffAnchor), target = anchors.at(-1);
+        const script = parsed.querySelector('script[data-qf-token]'), token = script.dataset.qfToken, generation = Number(script.dataset.qfGeneration);
+        const anchors = [...parsed.querySelectorAll('[data-qf-anchor]')].map(n => n.dataset.qfAnchor), target = anchors.at(-1);
         const data = { version: 1, sessionToken: token, generation, type: 'POSITION', payload: { anchorId: target, ratio: 0.9, fallbackRatio: 0.9, headingId: target } };
         for (const variant of [
           { source: window, data },
@@ -107,11 +107,11 @@ describe('Additional real-file product isolation and reload acceptance', () => {
         const frames = [...document.querySelectorAll('.renderer-mount iframe.html-reader')].filter(frame => frame.getClientRects().length && !frame.closest('[inert]'));
         if (frames.length !== 1) throw new Error(`EVIDENCE: expected one visible committed HTML frame, got ${frames.length}`);
         const frame = frames[0], parsed = new DOMParser().parseFromString(frame.srcdoc, 'text/html');
-        const script = parsed.querySelector('script[data-ff-token]'), target = [...parsed.querySelectorAll('[data-ff-anchor]')].at(-1)?.dataset.ffAnchor;
+        const script = parsed.querySelector('script[data-qf-token]'), target = [...parsed.querySelectorAll('[data-qf-anchor]')].at(-1)?.dataset.qfAnchor;
         if (!script || !target) throw new Error('EVIDENCE: remounted frame lacks actual product bridge or anchors');
-        const old = window.__acceptanceOldHtmlConfig, generation = Number(script.dataset.ffGeneration);
+        const old = window.__acceptanceOldHtmlConfig, generation = Number(script.dataset.qfGeneration);
         stage = 'compare-proxy';
-        if (!old || generation <= old.generation || script.dataset.ffToken === old.token || window.__acceptanceOldHtmlWindow === frame.contentWindow) {
+        if (!old || generation <= old.generation || script.dataset.qfToken === old.token || window.__acceptanceOldHtmlWindow === frame.contentWindow) {
           throw new Error('EVIDENCE: fresh frame/token/generation not established after real document switch');
         }
         const observation = { oldGeneration: old.generation, currentGeneration: generation, freshToken: true, differentWindow: true, target };
@@ -119,7 +119,7 @@ describe('Additional real-file product isolation and reload acceptance', () => {
         try {
           stage = 'construct';
           event = new MessageEvent('message', { source: window.__acceptanceOldHtmlWindow, origin: 'null', data: {
-            version: 1, sessionToken: script.dataset.ffToken, generation, type: 'POSITION',
+            version: 1, sessionToken: script.dataset.qfToken, generation, type: 'POSITION',
             payload: { anchorId: target, ratio: 0.9, fallbackRatio: 0.9, headingId: target },
           } });
         } catch (cause) {
@@ -165,8 +165,8 @@ describe('Additional real-file product isolation and reload acceptance', () => {
       await writeFile(markdown, `# Markdown passive injection\n\nReadable Markdown remains.\n\n<script>parent.document.documentElement.dataset.acceptanceEscape='executed';fetch('${base}/md-script')</script>\n\n<img src="${base}/md-image" onerror="fetch('${base}/md-event')">\n\n<svg xmlns="http://www.w3.org/2000/svg" onload="fetch('${base}/md-svg')"><script>fetch('${base}/md-svg-script')</script><text>Passive SVG label</text></svg>\n\n[Dangerous protocol](javascript:alert(1))\n\n\`\`\`javascript\nwindow.__TAURI_INTERNALS__.invoke('do-not-execute-user-code')\n\`\`\`\n`);
       await invoke('native_test_register', { paths: [markdown] }); await mdReady('Markdown passive injection');
       report.markdown = await browser.execute(() => {
-        const preview = document.querySelector('.ff-md-preview');
-        return { rawSourcePreserved: document.querySelector('.ff-md-source pre').textContent.includes('do-not-execute-user-code'),
+        const preview = document.querySelector('.qf-md-preview');
+        return { rawSourcePreserved: document.querySelector('.qf-md-source pre').textContent.includes('do-not-execute-user-code'),
           scripts: preview.querySelectorAll('script,iframe,object,embed').length,
           activeAttributes: [...preview.querySelectorAll('*')].flatMap(n => [...n.attributes].filter(a => /^on/i.test(a.name)).map(a => a.name)),
           parentCanary: document.documentElement.dataset.acceptanceEscape ?? null };
@@ -188,7 +188,7 @@ describe('Additional real-file product isolation and reload acceptance', () => {
     }
   });
   it('N24 AC-25 actual PDF and HTML changed-file reloads and parse failures preserve prior body before retry', async () => {
-    const root = await mkdtemp(path.join(tmpdir(), 'fast-file-reload-'));
+    const root = await mkdtemp(path.join(tmpdir(), 'quickfile-reload-'));
     const pdf = path.join(root, 'reload.pdf'), html = path.join(root, 'reload.html');
     const pdfOriginal = await readFile(fixture.files['PDF-PLAIN']); await writeFile(pdf, pdfOriginal);
     const htmlBody = title => `<!doctype html><h1>${title}</h1>${Array.from({ length: 60 }, (_, i) => `<p>Reload paragraph ${i}</p>`).join('')}<h2>Reload end</h2><p>Tail</p>`;

@@ -1,6 +1,6 @@
 {
-  "name": "fast-file",
-  "version": "0.2.0",
+  "name": "quickfile",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "packageManager": "npm@11.20.0",
@@ -9,13 +9,14 @@
     "npm": "11.20.0"
   },
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
+    "dev": "node scripts/prepare-assets.mjs --frontend-only && vite --host 127.0.0.1",
     "build": "node scripts/prepare-assets.mjs && vite build && node scripts/offline-assets.mjs",
     "build:preflight": "node scripts/build-preflight.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests *.config.ts",
     "test:unit": "vitest run",
+    "test:preview-regressions": "node tests/m03-r/run.mjs",
     "test:integration": "npm run build:preflight && playwright test",
     "test:experience": "node scripts/test-experience.mjs",
     "test:native": "node scripts/native-test.mjs",
@@ -23,12 +24,19 @@
     "budget:report": "node scripts/budget-report.mjs",
     "release": "node scripts/release.mjs",
     "tauri": "tauri",
-    "postinstall": "node scripts/prepare-assets.mjs",
     "dev:frontend-preflight": "vite --config tests/editor/vite.config.ts",
     "build:frontend-preflight": "vite build --config tests/editor/vite.config.ts",
     "test:frontend": "vitest run --config tests/editor/vitest.config.ts",
     "test:frontend:browser": "node tests/editor/run-browser.mjs",
-    "budget:frontend-preflight": "node tests/editor/measure.mjs"
+    "budget:frontend-preflight": "node tests/editor/measure.mjs",
+    "build:quicklook": "node scripts/build-quicklook.mjs",
+    "test:quicklook": "node tests/quicklook/browser.mjs",
+    "setup:frontend": "node scripts/prepare-assets.mjs --frontend-only",
+    "build:frontend": "npm run setup:frontend && vite build && node scripts/offline-assets.mjs",
+    "test:node": "node scripts/test-node.mjs",
+    "test:rust": "node scripts/test-rust.mjs",
+    "check": "npm run typecheck && npm run lint && npm run test:unit && npm run test:node",
+    "clean": "node scripts/clean.mjs"
   },
   "dependencies": {
     "@astral-sh/ruff-wasm-web": "0.17.6",
@@ -74,9 +82,20 @@
     "@wdio/spec-reporter": "9.33.1",
     "@wdio/tauri-service": "1.5.1",
     "eslint": "10.16.0",
+    "terser": "5.51.4",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
     "vite": "8.4.0",
     "vitest": "4.1.12"
-  }
+  },
+  "description": "Fast local reading and review of documents, reports, and code on macOS.",
+  "license": "MIT",
+  "keywords": [
+    "quickfile",
+    "markdown",
+    "pdf",
+    "quick-look",
+    "document-review",
+    "tauri"
+  ]
 }

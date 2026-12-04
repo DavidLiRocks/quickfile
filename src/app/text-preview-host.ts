@@ -5,7 +5,7 @@ import type { TextSnapshot } from '../editor/buffers';
 import { sameStamp, type PreviewStamp } from '../formatters/contracts';
 import type { PreviewSearchTarget } from '../search/contracts';
 import { guardPreviewSearchTarget } from '../search/target';
-import type { RendererEvent, RendererSurface, ResourceScope, SourceViewport, TextPreviewAdapter, TextPreviewFactory } from '../renderers/contracts';
+import type { IdleTrimTask, RendererEvent, RendererSurface, ResourceScope, SourceViewport, TextPreviewAdapter, TextPreviewFactory } from '../renderers/contracts';
 
 export interface TextPreviewActivation {
   readonly snapshot: TextSnapshot;
@@ -50,7 +50,22 @@ export class TextPreviewHost {
   private readonly cleanups = new Set<Promise<void>>();
   private disposed = false;
   private disposal?: Promise<void>;
+  private idleTask?: IdleTrimTask;
+  private idleHolds = 0;
+  private preparing = 0;
   constructor(private readonly options: { surface: RendererSurface; factory: TextPreviewFactory; onEvent(event: TextPreviewHostEvent): void; debounceMs?: number }) { options.factory.claimHost?.(); }
+  /** Covers caller-owned navigation/read scopes before a new preview request exists. */
+  holdIdle(): () => void {
+    this.cancelIdle(); this.idleHolds++; let released = false;
+    return () => { if (!released) { released = true; this.idleHolds--; this.armIdle(); } };
+  }
+  private cancelIdle(): void { const task = this.idleTask; this.idleTask = undefined; task?.(); }
+  private canTrim(): boolean { return !this.disposed && !this.idleHolds && !this.preparing && !this.pending && this.timer === undefined && !this.cleanups.size; }
+  private armIdle(): void {
+    if (!this.canTrim() || this.idleTask) return;
+    this.idleTask = this.options.factory.scheduleIdleTrim?.([this.entry?.id, this.committed?.stamp.documentId],
+      () => this.canTrim(), task => { if (this.idleTask === task) this.idleTask = undefined; });
+  }
   activate(entry: DocumentEntry, generation: number, input: TextPreviewActivation): Promise<void> {
     this.validate(input.snapshot, entry); this.advance(generation);
     this.cancel();
@@ -58,12 +73,12 @@ export class TextPreviewHost {
     this.entry = entry; this.input = { ...input, snapshot: Object.freeze({ ...input.snapshot }) };
     return this.request(false);
   }
-  update(snapshot: TextSnapshot): Promise<void> {
+  update(snapshot: TextSnapshot, options?: { immediate?: boolean }): Promise<void> {
     if (!this.entry || !this.input || this.disposed) return Promise.resolve();
     this.validate(snapshot, this.entry);
     if (snapshot.bufferRevision < this.input.snapshot.bufferRevision) return Promise.resolve();
     this.input = { ...this.input, snapshot: Object.freeze({ ...snapshot }) };
-    return this.request(true);
+    return this.request(!options?.immediate);
   }
   reload(generation?: number): Promise<void> {
     if (!this.entry || !this.input || this.disposed) return Promise.resolve();
@@ -94,6 +109,7 @@ export class TextPreviewHost {
   async clear(generation: number): Promise<void> {
     this.advance(generation); this.cancel(); this.release(); this.entry = undefined; this.input = undefined; this.requested = undefined;
     await Promise.all([...this.cleanups]);
+    this.armIdle();
   }
   dispose(): Promise<void> {
     if (this.disposal) return this.disposal;
@@ -110,8 +126,10 @@ export class TextPreviewHost {
     if (this.disposed) throw new Error('TextPreviewHost disposed');
     if (!Number.isSafeInteger(generation) || generation < 0 || generation <= this.generation) throw new RangeError('Renderer generation must increase');
     this.generation = generation;
+    this.cancelIdle();
   }
   private request(debounce: boolean): Promise<void> {
+    this.cancelIdle();
     this.cancel();
     const stamp = this.requested = Object.freeze({ documentId: this.entry!.id, rendererGeneration: this.generation, bufferRevision: this.input!.snapshot.bufferRevision, requestId: crypto.randomUUID() });
     this.committed?.searchAbort.abort();
@@ -128,6 +146,7 @@ export class TextPreviewHost {
   private async start(stamp: PreviewStamp, input: TextPreviewActivation): Promise<void> {
     if (!this.requested || !sameStamp(stamp, this.requested) || this.disposed) return;
     const run: Run = { stamp, abort: new AbortController(), searchAbort: new AbortController(), scope: childScope(input.resources), notices: [], viewRevision: 0 };
+    this.preparing++;
     this.pending = run;
     try {
       const context = { documentId: stamp.documentId, generation: stamp.rendererGeneration, signal: run.abort.signal, resources: run.scope, publish: (event: RendererEvent) => this.publish(run, event) };
@@ -143,7 +162,12 @@ export class TextPreviewHost {
       let revision: number;
       do {
         revision = this.committed?.viewRevision ?? 0;
-        await adapter.restore(this.capture() ?? this.entry!.viewState);
+        const saved = this.capture(), view = this.entry!.viewState;
+        // Retain the live reading position, but apply the latest workspace
+        // preferences when a mode/synchronization change rebuilds this body.
+        await adapter.restore(saved && saved.kind === view.kind && saved.kind !== 'pdf' && view.kind !== 'pdf'
+          ? { ...saved, mode: view.mode, wrap: view.wrap, splitRatio: view.splitRatio, codePreviewFormatting: view.codePreviewFormatting,
+            ...('syncEnabled' in view ? { syncEnabled: view.syncEnabled } : {}) } : view);
         if (!this.current(run)) return;
       } while (revision !== (this.committed?.viewRevision ?? 0));
       const outline = adapter.getOutline(), old = this.committed;
@@ -158,7 +182,7 @@ export class TextPreviewHost {
         this.pending = undefined;
         this.emit({ type: 'failed', stamp, error: normalizeError(cause, stamp.requestId), retainedBody: !!this.committed, renderedRevision: this.committed?.stamp.bufferRevision ?? null });
       }
-    } finally { if (this.committed !== run) void this.disposeRun(run); }
+    } finally { if (this.committed !== run) void this.disposeRun(run); this.preparing--; this.armIdle(); }
   }
   private publish(run: Run, event: RendererEvent): void {
     if (!this.current(run)) return;
@@ -172,6 +196,7 @@ export class TextPreviewHost {
     this.committed = undefined; void this.disposeRun(run);
   }
   private cancel(): void {
+    this.cancelIdle();
     clearTimeout(this.timer); this.timer = undefined; this.settleTimer?.(); this.settleTimer = undefined;
     const run = this.pending; this.pending = undefined; if (run) void this.disposeRun(run);
   }
@@ -180,7 +205,7 @@ export class TextPreviewHost {
     run.searchAbort.abort(); run.abort.abort();
     if (run.container) { try { this.options.surface.remove(run.container); } catch { /* Continue releasing other owners. */ } }
     run.disposal = Promise.resolve().then(async () => { try { await run.adapter?.dispose(); } finally { await run.scope.dispose(); } }).catch(() => {});
-    this.cleanups.add(run.disposal); void run.disposal.then(() => this.cleanups.delete(run.disposal!)); return run.disposal;
+    this.cleanups.add(run.disposal); void run.disposal.then(() => { this.cleanups.delete(run.disposal!); this.armIdle(); }); return run.disposal;
   }
   private emit(event: TextPreviewHostEvent): void { try { this.options.onEvent(event); } catch { /* Subscribers cannot interrupt ownership transitions. */ } }
 }

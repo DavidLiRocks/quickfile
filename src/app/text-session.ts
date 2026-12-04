@@ -4,8 +4,15 @@ import type { DocumentEntry } from '../domain/document';
 import { normalizeError, type ReaderError } from '../domain/errors';
 import type { DocumentBinding, TextNativeClient } from '../native/text-client';
 import { SaveCoordinator, type SaveOutcome } from './save-coordinator';
+import { type AdoptProbeResult, type ProbeResult, type WatchHandle } from '../contracts/v03';
+import type { ActiveDocumentClient } from '../native/active-document-client';
 
 interface OwnedBaseline { binding: DocumentBinding; baseVersion: string }
+interface UncertainOwnership {
+  operationId: string; baseVersion: string; expectedOwner: string;
+  candidate?: { baseVersion: string; readToken: string };
+  onAdopt?(result: AdoptProbeResult): void;
+}
 
 /** Runtime text and native baseline ownership. Ordinary activation never refreshes disk text. */
 export class TextSession {
@@ -15,19 +22,28 @@ export class TextSession {
   private readonly lanes = new Map<string, Promise<unknown>>();
   private readonly prepared = new WeakMap<DiskBufferInput, OwnedBaseline>();
   private readonly cleanups = new Set<Promise<void>>();
+  private readonly diskRevisions = new Map<string, string>();
+  private readonly preparedRevisions = new WeakMap<DiskBufferInput, string>();
+  private readonly ownershipUncertain = new Map<string, UncertainOwnership>();
 
   constructor(private readonly options: {
     client: TextNativeClient;
     entryFor(documentId: string): DocumentEntry | undefined;
     onOutcome?(outcome: SaveOutcome): void;
     diagnose?(error: ReaderError): void;
+    activeClient?: ActiveDocumentClient;
+    onOwnerRecovered?(id: string, previousOwner: string, binding: WatchHandle): void;
+    activityBlocked?(id: string): boolean;
+    onSettled?(id: string): void;
   }) {
     this.saves = new SaveCoordinator({ buffers: this.buffers, client: options.client,
+      onSettled: id => options.onSettled?.(id),
       bindingFor: id => this.owner(id).binding,
       onOutcome: outcome => {
         if (outcome.status === 'committed') {
           const owner = this.baselines.get(outcome.documentId);
           if (owner) owner.baseVersion = outcome.baseVersion;
+          if (outcome.diskRevision) this.diskRevisions.set(outcome.documentId, outcome.diskRevision); else this.diskRevisions.delete(outcome.documentId);
         }
         options.onOutcome?.(outcome);
       },
@@ -46,6 +62,7 @@ export class TextSession {
         signal?.throwIfAborted();
         if (this.options.entryFor(entry.id)?.registrationId !== entry.registrationId) throw new DOMException('Superseded registration', 'AbortError');
         this.buffers.open(input);
+        const diskRevision = this.preparedRevisions.get(input); if (diskRevision) this.diskRevisions.set(entry.id, diskRevision);
         this.baselines.set(entry.id, this.prepared.get(input)!); this.prepared.delete(input);
       } catch (cause) { this.releasePrepared(input); throw cause; }
     });
@@ -56,14 +73,29 @@ export class TextSession {
     return this.serial(entry.id, () => this.adoptNow(entry));
   }
   private async adoptNow(entry: DocumentEntry): Promise<void> {
+    // A later ordinary registration must not replace the only record of an
+    // uncertain adoption and its unused candidate resources.
+    if (this.ownershipUncertain.has(entry.id)) throw new Error('BASELINE_UNCERTAIN');
     const owner = this.baselines.get(entry.id);
     if (!owner || owner.binding.registrationId === entry.registrationId) return;
     const binding = this.binding(entry);
-    await this.options.client.transferBaseline(binding, owner.binding.registrationId, owner.baseVersion);
+    if (this.options.activeClient) {
+        const operationId = crypto.randomUUID();
+        const request = { ...binding, previousRegistrationId: owner.binding.registrationId, baseVersion: owner.baseVersion, operationId };
+        let result;
+        try { result = await this.options.activeClient.transferBaseline(request); }
+        catch { result = await this.options.activeClient.queryTransfer({ documentId: entry.id, operationId }).catch(() => null); }
+        if (result?.status !== 'transferred') {
+          if (result?.status !== 'failed') this.ownershipUncertain.set(entry.id, { operationId, baseVersion: owner.baseVersion, expectedOwner: binding.registrationId });
+          throw new Error(result?.status === 'failed' ? result.error.code : 'BASELINE_UNCERTAIN');
+        }
+    } else await this.options.client.transferBaseline(binding, owner.binding.registrationId, owner.baseVersion);
+    this.ownershipUncertain.delete(entry.id);
     owner.binding = binding;
   }
 
   save(documentId: string, overwriteConflictToken: string | null = null): Promise<SaveOutcome> {
+    if (this.ownershipUncertain.has(documentId)) return Promise.reject(new Error('BASELINE_UNCERTAIN'));
     // A repeated shortcut joins the existing actor and requests the latest snapshot after it.
     if (this.saves.isSaving(documentId)) return this.saves.save(documentId, overwriteConflictToken);
     return this.serial(documentId, async () => {
@@ -122,7 +154,128 @@ export class TextSession {
     const input: DiskBufferInput = { documentId: entry.id, bytes: read.bytes, baseVersion: read.lease.baseVersion,
       writable: read.lease.writable, kind: entry.kind, language: entry.language, extensions };
     this.prepared.set(input, { binding, baseVersion: input.baseVersion });
+    if (read.lease.diskRevision) this.preparedRevisions.set(input, read.lease.diskRevision);
     return input;
+  }
+
+  displayedDiskRevision(id: string): string | null { return this.diskRevisions.get(id) ?? null; }
+  observeUnchangedRevision(id: string, revision: string): void { if (this.buffers.has(id)) this.diskRevisions.set(id, revision); }
+  hasUncertainOwnership(id: string): boolean { return this.ownershipUncertain.has(id); }
+  externalBlocked(id: string): boolean {
+    return this.ownershipUncertain.has(id) || !this.buffers.has(id) || this.buffers.isComposing(id)
+      || this.buffers.hasPendingSave(id) || this.saves.isSaving(id) || this.saves.hasUncertainResult(id) || this.buffers.mutationsFrozen || !!this.options.activityBlocked?.(id);
+  }
+  /** Native owner recovery never upgrades dirty bytes/baseVersion. A missing or
+   * third owner stays blocked; no guessed release/transfer is attempted. */
+  recoverExternalOwnership(id: string): Promise<boolean> {
+    return this.serial(id, async () => {
+      const uncertain = this.ownershipUncertain.get(id), active = this.options.activeClient;
+      if (!uncertain || !active) return !uncertain;
+      const owner = this.owner(id);
+      const terminal = await active.queryProbe({ documentId: id, operationId: uncertain.operationId }).catch(() => null);
+      // A terminal receipt describes the commit, while ownership may have moved
+      // again since then. Confirm the retained old baseline's present owner too.
+      const result = await active.getBaselineOwner({ documentId: id, baseVersion: uncertain.baseVersion });
+      if (!result.ownerRegistrationId) return false;
+      if (terminal?.status === 'adopted' && terminal.result.binding.registrationId === result.ownerRegistrationId) {
+        uncertain.onAdopt?.(terminal.result);
+        delete uncertain.onAdopt;
+      } else if (this.options.entryFor(id)?.registrationId !== result.ownerRegistrationId) {
+        const current = (await active.getActiveWatchState()).snapshot?.binding;
+        if (current?.documentId === id && current.registrationId === result.ownerRegistrationId) {
+          this.options.onOwnerRecovered?.(id, owner.binding.registrationId, current);
+        }
+      }
+      const entry = this.options.entryFor(id);
+      if (!entry || entry.registrationId !== result.ownerRegistrationId) return false;
+      owner.binding = { documentId: id, registrationId: result.ownerRegistrationId };
+      await this.releaseUncertainCandidate(id, uncertain, active);
+      this.ownershipUncertain.delete(id); return true;
+    });
+  }
+  private async releaseUncertainCandidate(id: string, uncertain: UncertainOwnership, active: ActiveDocumentClient): Promise<void> {
+    const candidate = uncertain.candidate;
+    if (!candidate) return; // A transfer-only uncertainty allocated no candidate.
+    // The old baseline's recovered owner need not own this distinct baseline.
+    // Query its exact owner; null means there is no adopted baseline to release,
+    // not that the unknown operation failed. A failed query retains the record.
+    const actual = await active.getBaselineOwner({ documentId: id, baseVersion: candidate.baseVersion });
+    const used = candidate.baseVersion === uncertain.baseVersion || this.baselines.get(id)?.baseVersion === candidate.baseVersion
+      || this.buffers.has(id) && this.buffers.get(id).baseVersion === candidate.baseVersion;
+    const tasks = [this.options.client.endRead(candidate.readToken)];
+    if (!used && actual.ownerRegistrationId) tasks.push(this.options.client.releaseBaseline(
+      { documentId: id, registrationId: actual.ownerRegistrationId }, candidate.baseVersion));
+    const settled = await Promise.allSettled(tasks);
+    const failures = settled.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
+    if (failures.length) throw new AggregateError(failures.map(result => result.reason), 'BASELINE_UNCERTAIN');
+    // Both native cleanup operations are idempotent. Keep the token on any lost
+    // ACK so an explicit retry can finish cleanup before uncertainty is cleared.
+    delete uncertain.candidate;
+  }
+  /** Executes on the same lane as saves/manual reloads. No independent writable
+   * text store exists in the external-update coordinator. */
+  commitExternal(options: {
+    candidate: Extract<ProbeResult, { status: 'candidate' }>; observedSequence: number;
+    signal: AbortSignal; isCurrent(handle: WatchHandle): boolean; discard?: BufferVersion;
+    onAdopt(result: AdoptProbeResult): void;
+  }): Promise<'committed' | 'changed' | 'deferred' | 'conflict'> {
+    const id = options.candidate.stamp.documentId;
+    return this.serial(id, async () => {
+      const active = this.options.activeClient;
+      if (!active || this.externalBlocked(id)) return 'deferred';
+      options.signal.throwIfAborted();
+      if (!options.isCurrent(options.candidate.stamp)) return 'changed';
+      const entry = this.options.entryFor(id); if (!entry || entry.kind === 'pdf') throw new Error('FORMAT_READ_ONLY');
+      const expected = this.buffers.captureVersion(id), owner = this.owner(id);
+      if (this.buffers.get(id).dirty && (!options.discard || !this.buffers.matches(options.discard))) return 'conflict';
+      const candidate = options.candidate;
+      if (!candidate.lease.baseVersion || candidate.lease.kind !== 'text') throw new Error('PROBE_STALE');
+      const bytes = new Uint8Array(candidate.lease.byteLength);
+      for (let offset = 0; offset < bytes.length; offset += 1024 * 1024) {
+        options.signal.throwIfAborted();
+        const part = await this.options.client.readRange(candidate.lease.readToken, offset, Math.min(1024 * 1024, bytes.length-offset));
+        bytes.set(new Uint8Array(part), offset);
+      }
+      const extensions = await languageExtensions(entry.kind === 'html' ? 'html' : entry.language ?? 'text');
+      const input: DiskBufferInput = { documentId: id, bytes, baseVersion: candidate.lease.baseVersion, writable: this.buffers.get(id).writable,
+        kind: entry.kind, language: entry.language, extensions };
+      const prepared = this.buffers.prepareFromDisk(input);
+      if (!this.buffers.matches(expected) || this.externalBlocked(id) || !options.isCurrent(candidate.stamp)) return 'changed';
+      options.signal.throwIfAborted();
+      const operationId = crypto.randomUUID();
+      const request = { operationId, expected: candidate.stamp, probeToken: candidate.probeToken, diskRevision: candidate.diskRevision,
+        observedSequence: options.observedSequence, transferBaseline: { baseVersion: owner.baseVersion, previousRegistrationId: owner.binding.registrationId } };
+      let adopted: AdoptProbeResult;
+      try { adopted = await active.adopt(request); }
+      catch (cause) {
+        const query = await active.queryProbe({ operationId, documentId: id }).catch(() => null);
+        if (query?.status === 'adopted') adopted = query.result;
+        else if (query?.status === 'failed') throw cause;
+        else {
+          this.ownershipUncertain.set(id, { operationId, baseVersion: owner.baseVersion, expectedOwner: candidate.stamp.registrationId,
+            candidate: { baseVersion: input.baseVersion, readToken: candidate.lease.readToken }, onAdopt: options.onAdopt });
+          throw new Error('BASELINE_UNCERTAIN', { cause });
+        }
+      }
+      // Native CAS is already committed. Always restore owner before observing
+      // UI/selection guards; input after the await must retain its old baseline.
+      const previous = { binding: { ...owner.binding }, baseVersion: owner.baseVersion };
+      owner.binding = { documentId: id, registrationId: adopted.binding.registrationId };
+      options.onAdopt(adopted);
+      let committed = false;
+      try {
+        if (options.signal.aborted || !options.isCurrent(adopted.binding) || !this.buffers.matches(expected) || this.externalBlocked(id)) return 'changed';
+        const result = this.buffers.commitLifecycle([{ expected, discard: options.discard, replacement: prepared }], () => {
+          this.baselines.set(id, { binding: owner.binding, baseVersion: input.baseVersion });
+          this.diskRevisions.set(id, adopted.diskRevision); return true;
+        });
+        if (!result.accepted) return 'changed';
+        committed = true; this.release(previous); return 'committed';
+      } finally {
+        if (!committed) this.release({ binding: owner.binding, baseVersion: input.baseVersion });
+        await this.options.client.endRead(candidate.lease.readToken);
+      }
+    });
   }
 
   releasePrepared(input: DiskBufferInput): void {
@@ -134,6 +287,7 @@ export class TextSession {
     if (!next) throw new Error('RELOAD_BASELINE_UNOWNED');
     const old = this.baselines.get(previous.documentId);
     this.baselines.set(previous.documentId, next); this.prepared.delete(input);
+    const revision = this.preparedRevisions.get(input); if (revision) this.diskRevisions.set(previous.documentId, revision);
     if (old && old.baseVersion !== next.baseVersion) this.release(old);
   }
   closed(previous: BufferVersion): void {

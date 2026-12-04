@@ -30,6 +30,7 @@ export class SaveCoordinator {
     client: SaveClient;
     bindingFor(documentId: string): DocumentBinding;
     onOutcome?(outcome: SaveOutcome): void;
+    onSettled?(documentId: string): void;
     hash?: (bytes: Uint8Array) => Promise<string>;
     operationId?: () => string;
     requestTimeoutMs?: number;
@@ -52,7 +53,7 @@ export class SaveCoordinator {
         overwriteConflictToken = null; // A grant authorizes only its captured disk version.
       } while (result.status === 'committed' && job.repeat && !job.cancel && this.options.buffers.get(documentId).dirty);
       return result;
-    }).finally(() => { if (this.jobs.get(documentId) === job) this.jobs.delete(documentId); });
+    }).finally(() => { if (this.jobs.get(documentId) === job) { this.jobs.delete(documentId); this.settled(documentId); } });
     this.jobs.set(documentId, job);
     return job.task;
   }
@@ -193,7 +194,7 @@ export class SaveCoordinator {
         result = await this.attempt(documentId, job, null);
       }
       return result;
-    }).finally(() => { if (this.jobs.get(documentId) === job) this.jobs.delete(documentId); });
+    }).finally(() => { if (this.jobs.get(documentId) === job) { this.jobs.delete(documentId); this.settled(documentId); } });
     this.jobs.set(documentId, job);
     return job.task;
   }
@@ -204,7 +205,7 @@ export class SaveCoordinator {
       try { return this.finish(attempt, await this.request(() => this.options.client.abortSave(attempt.token!))); }
       catch (cause) { return this.uncertain(attempt, cause); }
     }).finally(() => {
-      if (attempt.terminal && this.jobs.get(attempt.binding.documentId) === job) this.jobs.delete(attempt.binding.documentId);
+      if (attempt.terminal && this.jobs.get(attempt.binding.documentId) === job) { this.jobs.delete(attempt.binding.documentId); this.settled(attempt.binding.documentId); }
     });
     return job.cancelTask;
   }
@@ -212,6 +213,10 @@ export class SaveCoordinator {
   private prepareFailed(documentId: string, operationId: string): SaveOutcome {
     return this.report({ status: 'failed', documentId, saveOperationId: operationId,
       error: { code: 'SAVE_PREPARE_FAILED', scope: 'document', messageKey: 'error.save_prepare_failed', retryable: true, operationId } });
+  }
+
+  private settled(id: string): void {
+    try { this.options.onSettled?.(id); } catch { /* A presentation observer cannot alter a determined save result. */ }
   }
 
   private report<T extends SaveOutcome>(outcome: T): T {

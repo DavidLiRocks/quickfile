@@ -21,7 +21,7 @@ async function tree(root, relative = '') {
   }
   return rows;
 }
-const temporary = await mkdtemp(path.join(tmpdir(), 'fast-file-install-'));
+const temporary = await mkdtemp(path.join(tmpdir(), 'quickfile-install-'));
 const mount = path.join(temporary, 'volume'), install = path.join(temporary, 'installed');
 await mkdir(mount); await mkdir(install);
 let mounted = false;

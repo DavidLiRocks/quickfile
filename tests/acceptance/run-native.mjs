@@ -29,7 +29,7 @@ await writeFile(path.join(settings.results, `environment-${settings.phase}.json`
 }, null, 2) + '\n');
 const code = await new Promise((resolve, reject) => {
   const child = spawn(path.join(repo, 'node_modules/.bin/wdio'), ['run', 'tests/acceptance/wdio.conf.mjs'], {
-    cwd: repo, stdio: 'inherit', env: {...process.env, FAST_FILE_ACCEPTANCE_RUN_ID:runId},
+    cwd: repo, stdio: 'inherit', env: {...process.env, QUICKFILE_ACCEPTANCE_RUN_ID:runId},
   });
   child.on('error', reject); child.on('close', resolve);
 });

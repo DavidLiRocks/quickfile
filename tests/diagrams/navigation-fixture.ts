@@ -51,17 +51,17 @@ window.diagramNavigationFixture = {
     handles[index]?.prioritize?.();
   },
   snapshot() {
-    const preview = document.querySelector<HTMLElement>('.ff-md-preview')!, sourcePane = document.querySelector<HTMLElement>('.ff-md-source')!;
+    const preview = document.querySelector<HTMLElement>('.qf-md-preview')!, sourcePane = document.querySelector<HTMLElement>('.qf-md-source')!;
     const viewport = preview.getBoundingClientRect();
     return { navigations, priorities: [...priorities], controller: service.snapshot(), outputCount: outputs.size,
       current: document.querySelector('.outline-item.current-heading')?.textContent,
       focus: document.activeElement?.textContent, source: { top: sourcePane.scrollTop, max: sourcePane.scrollHeight - sourcePane.clientHeight, height: sourcePane.clientHeight },
       preview: { top: preview.scrollTop, max: preview.scrollHeight - preview.clientHeight, height: preview.clientHeight },
-      blocks: [...document.querySelectorAll<HTMLElement>('.ff-md-diagram')].map((block, index) => {
+      blocks: [...document.querySelectorAll<HTMLElement>('.qf-md-diagram')].map((block, index) => {
         const rect = block.getBoundingClientRect(); const image = block.querySelector('img');
-        return { label: matrix[index].id, id: block.dataset.ffDiagram, state: block.dataset.diagramState,
+        return { label: matrix[index].id, id: block.dataset.qfDiagram, state: block.dataset.diagramState,
           top: rect.top - viewport.top, bottom: rect.bottom - viewport.top, visible: rect.bottom > viewport.top && rect.top < viewport.bottom,
-          decoded: !!image?.naturalWidth, started: events.filter(event => event.blockId === block.dataset.ffDiagram && event.state === 'rendering').length };
+          decoded: !!image?.naturalWidth, started: events.filter(event => event.blockId === block.dataset.qfDiagram && event.state === 'rendering').length };
       }),
     };
   },

@@ -2,6 +2,7 @@ import type { RegisteredDocument, RegistrationBatch } from '../domain/document';
 import { ReaderFailure } from '../domain/errors';
 import { nativeFailure } from '../native/client';
 import type { DesktopClient, OpenEventEnvelope } from '../native/desktop-client';
+import type { BulkProgress } from '../contracts/v03-bulk';
 
 export type OpenDisposition =
   | { readonly status: 'accepted'; readonly ownership: 'caller' }
@@ -18,6 +19,8 @@ interface Options<Navigation> {
   captureNavigationIntent(): Navigation;
   isNavigationCurrent(navigation: Navigation): boolean;
   acceptBatch(batch: RegistrationBatch, options: OpenAcceptance<Navigation>): Promise<OpenDisposition>;
+  acceptBulk?(batch:BulkProgress,navigation:Navigation):Promise<void>;
+  onBulkSnapshot?(batches:readonly BulkProgress[]):void;
   onFailures?(codes: readonly string[]): void;
   onError?(failure: ReaderFailure): void;
   listTimeoutMs?: number;
@@ -122,7 +125,15 @@ export class SystemOpenCoordinator<Navigation> {
         this.failureSummary = summary;
         if (pending.failures.length) this.observe(() => this.options.onFailures?.(pending.failures));
       }
+      if(pending.bulkBatches)this.options.onBulkSnapshot?.(pending.bulkBatches);
+      for(const batch of pending.bulkBatches??[]){
+        if(!this.canRun())return;
+        await this.options.acceptBulk?.(batch,navigation);
+      }
       if (!pending.events.length) {
+        // Completing these native batches can free queued path budgets. Query
+        // again instead of depending on a second OS wake that may be coalesced.
+        if(this.options.acceptBulk&&pending.bulkBatches?.some(batch=>batch.status==='active'))continue;
         if (version !== this.wakeVersion) continue;
         return;
       }

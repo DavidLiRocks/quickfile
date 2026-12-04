@@ -16,6 +16,7 @@ import { createPdfDomResources, type PdfDomResources } from './dom-resources';
 import { createPdfSearchTarget } from './search';
 import { RangeHighlight } from '../../search/range-highlight';
 import type { PdfCommand, PdfPreviewStatus, PreviewMatchLocation, PreviewNavigationResult, PreviewSearchTarget } from '../../search/contracts';
+import { I18nService, type MessageParams } from '../../i18n/service';
 
 type PdfState = Extract<ViewState, { kind: 'pdf' }>;
 export interface PdfExternalLinkIntent {
@@ -27,6 +28,7 @@ export interface PdfExternalLinkIntent {
   readonly event: MouseEvent | KeyboardEvent;
 }
 export interface PdfAdapterOptions {
+  readonly i18n?: I18nService;
   readonly showControls?: boolean;
   readonly onStatus?: (status: PdfPreviewStatus | null) => void;
   /** Application-owned callback: register/validate URL and gesture, then route to native. */
@@ -99,7 +101,24 @@ export class PdfAdapter implements RendererAdapter {
   private searchPage?: number;
   private readonly statusListeners = new Set<(status: PdfPreviewStatus | null) => void>();
   private lastStatus = '';
-  constructor(private readonly options: PdfAdapterOptions = {}) {}
+  private readonly i18n: I18nService;
+  constructor(private readonly options: PdfAdapterOptions = {}) {
+    this.i18n = options.i18n ?? new I18nService({ languages: typeof navigator === 'undefined' ? ['en'] : navigator.languages });
+    this.cleanup.push(this.i18n.subscribe(() => this.refreshLabels()));
+  }
+  private label(node: HTMLElement, key: string, params: MessageParams = {}, attribute = 'textContent'): void {
+    const labels = JSON.parse(node.dataset.qfLabels ?? '{}') as Record<string, { key: string; params: MessageParams }>;
+    labels[attribute] = { key, params }; node.dataset.qfLabels = JSON.stringify(labels);
+    const text = this.i18n.message(key, params);
+    if (attribute === 'textContent') node.textContent = text; else node.setAttribute(attribute, text);
+  }
+  private refreshLabels(): void {
+    if (!this.root) return;
+    for (const node of [this.root, ...this.root.querySelectorAll<HTMLElement>('[data-qf-labels]')]) {
+      const labels = JSON.parse(node.dataset.qfLabels ?? '{}') as Record<string, { key: string; params: MessageParams }>;
+      for (const [attribute, value] of Object.entries(labels)) this.label(node, value.key, value.params, attribute);
+    }
+  }
 
   async prepare(input: AuthorizedDocument, context: RenderContext): Promise<void> {
     if (this.context || this.disposed) throw abortError();
@@ -171,30 +190,31 @@ export class PdfAdapter implements RendererAdapter {
     const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] => {
       const node = doc.createElement(tag); node.className = className; return node;
     };
-    const root = this.root = make('section', 'ff-pdf'); root.setAttribute('aria-label', 'PDF 阅读器');
-    const controls = make('div', 'ff-pdf-controls'); controls.hidden = this.options.showControls === false; controls.setAttribute('role', 'toolbar'); controls.setAttribute('aria-label', 'PDF 页码与缩放');
+    const root = this.root = make('section', 'qf-pdf'); this.label(root, 'pdf.reader', {}, 'aria-label');
+    const controls = make('div', 'qf-pdf-controls'); controls.hidden = this.options.showControls === false; controls.setAttribute('role', 'toolbar'); this.label(controls, 'pdf.controls', {}, 'aria-label');
     const button = (text: string, name: string) => { const node = make('button', ''); node.type = 'button'; node.textContent = text; node.setAttribute('aria-label', name); return node; };
-    this.previous = button('上一页', 'PDF 上一页'); this.next = button('下一页', 'PDF 下一页');
-    const label = make('label', 'ff-pdf-page-label'); label.append('页码 ');
-    const pageInput = this.pageInput = make('input', 'ff-pdf-page-input'); pageInput.type = 'text'; pageInput.inputMode = 'numeric';
-    pageInput.setAttribute('aria-label', 'PDF 页码'); pageInput.setAttribute('autocomplete', 'off');
+    this.previous = button('', ''); this.next = button('', ''); this.label(this.previous, 'pdf.previous'); this.label(this.previous, 'pdf.previous', {}, 'aria-label'); this.label(this.next, 'pdf.next'); this.label(this.next, 'pdf.next', {}, 'aria-label');
+    const label = make('label', 'qf-pdf-page-label'), pageCaption = make('span', ''); this.label(pageCaption, 'pdf.pageNumber'); label.append(pageCaption);
+    const pageInput = this.pageInput = make('input', 'qf-pdf-page-input'); pageInput.type = 'text'; pageInput.inputMode = 'numeric';
+    this.label(pageInput, 'pdf.pageNumber', {}, 'aria-label'); pageInput.setAttribute('autocomplete', 'off');
     label.append(pageInput, ` / ${this.pdf!.numPages}`);
-    const zoom = this.zoomSelect = make('select', ''); zoom.setAttribute('aria-label', 'PDF 缩放');
+    const zoom = this.zoomSelect = make('select', ''); this.label(zoom, 'pdf.zoom', {}, 'aria-label');
     for (const [value, text] of [['fit-width', '适合宽度'], ['0.5', '50%'], ['0.75', '75%'], ['1', '100%'], ['1.25', '125%'], ['1.5', '150%'], ['2', '200%']]) {
       const option = doc.createElement('option'); option.value = value; option.textContent = text; zoom.append(option);
     }
-    const zoomOut = button('−', 'PDF 缩小'); const zoomIn = button('+', 'PDF 放大');
+    const fitOption = zoom.querySelector<HTMLOptionElement>('option[value="fit-width"]'); if (fitOption) this.label(fitOption, 'pdf.fitWidth');
+    const zoomOut = button('−', ''); const zoomIn = button('+', ''); this.label(zoomOut, 'diagram.zoomOut', {}, 'aria-label'); this.label(zoomIn, 'diagram.zoomIn', {}, 'aria-label');
     controls.append(this.previous, label, this.next, zoomOut, zoom, zoomIn);
-    const status = this.status = make('div', 'ff-pdf-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); status.hidden = true;
-    const scroller = this.scroller = make('div', 'ff-pdf-scroll'); scroller.tabIndex = 0; scroller.setAttribute('role', 'region'); scroller.setAttribute('aria-label', 'PDF 连续页面');
+    const status = this.status = make('div', 'qf-pdf-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); status.hidden = true;
+    const scroller = this.scroller = make('div', 'qf-pdf-scroll'); scroller.tabIndex = 0; scroller.setAttribute('role', 'region'); this.label(scroller, 'pdf.continuous', {}, 'aria-label');
     this.searchHighlight = new RangeHighlight(scroller);
     this.searchTarget = createPdfSearchTarget({ pdf: this.pdf!, stamp: { documentId: this.input!.documentId, rendererGeneration: this.context!.generation, bufferRevision: 0, requestId: `pdf-${this.context!.generation}` },
       signal: this.lifetime.signal, isCurrent: () => this.alive() && this.interactive && !!this.scroller,
       releasePage: (page, number) => { if (!this.layers.has(number)) page.cleanup(); },
       navigate: (location, signal) => this.navigateMatch(location, signal), clear: () => { this.activeSearchLocation = undefined; this.searchHighlight?.clear(); } });
-    const pages = this.pages = make('div', 'ff-pdf-pages'); scroller.append(pages);
+    const pages = this.pages = make('div', 'qf-pdf-pages'); scroller.append(pages);
     for (let page = 1; page <= this.pdf!.numPages; page++) {
-      const placeholder = make('section', 'ff-pdf-page'); placeholder.dataset.page = String(page); placeholder.setAttribute('aria-label', `第 ${page} 页`);
+      const placeholder = make('section', 'qf-pdf-page'); placeholder.dataset.page = String(page); this.label(placeholder, 'pdf.pageLabel', { page }, 'aria-label');
       pages.append(placeholder); this.placeholders.push(placeholder);
     }
     root.append(controls, status, scroller); container.append(root);
@@ -209,7 +229,7 @@ export class PdfAdapter implements RendererAdapter {
       if (!pageDirty) return;
       pageDirty = false;
       const page = validPageInput(pageInput.value, this.pdf!.numPages);
-      if (page === null) { pageInput.value = String(this.state.page); this.notice(`请输入 1–${this.pdf!.numPages} 的整数页码。`); return; }
+      if (page === null) { pageInput.value = String(this.state.page); this.notice('pdf.pageRange', { total: this.pdf!.numPages }); return; }
       this.runAction(() => this.goToPage(page));
     };
     this.listen(pageInput, 'keydown', event => { if ((event as KeyboardEvent).key === 'Enter') { event.preventDefault(); submitPage(); } });
@@ -252,7 +272,7 @@ export class PdfAdapter implements RendererAdapter {
   getCurrentOutlineId(): string | null { return this.currentOutline; }
   getOutlineDisabledReason(id: string): string | null {
     const stack = [...this.outline];
-    while (stack.length) { const item = stack.pop()!; if (item.id === id) return item.target ? null : '书签没有有效的文档内目标'; stack.push(...item.children); }
+    while (stack.length) { const item = stack.pop()!; if (item.id === id) return item.target ? null : this.i18n.message('pdf.noTarget'); stack.push(...item.children); }
     return null;
   }
   async navigate(target: OutlineTarget): Promise<void> {
@@ -398,10 +418,10 @@ export class PdfAdapter implements RendererAdapter {
       if (this.alive() && !(error instanceof Error && error.name === 'AbortError')) this.diagnostic('PDF_NAVIGATION_FAILED', '无法定位到该页，可重新加载后重试。');
     });
   }
-  private notice(message: string): void { if (this.status) { this.status.textContent = message; this.status.hidden = false; } }
-  private diagnostic(code: string, message: string): void {
+  private notice(key: string, params: MessageParams = {}): void { if (this.status) { this.label(this.status, key, params); this.status.hidden = false; } }
+  private diagnostic(code: string, _message?: string): void {
     if (!this.alive() || this.seenDiagnostics.has(code)) return;
-    this.seenDiagnostics.add(code); this.notice(message);
+    this.seenDiagnostics.add(code); this.notice(`error.${code.toLowerCase()}`);
     const error: ReaderError = readerError(code, this.operationId(), { scope: 'resource', retryable: true });
     this.context!.publish({ type: 'diagnostic', error });
   }
@@ -513,9 +533,9 @@ export class PdfAdapter implements RendererAdapter {
       check(); const page = proxy = await abortable(this.pdf!.getPage(pageNumber), signal); check(); this.recordSize(pageNumber, page);
       const viewport = page.getViewport({ scale: this.index!.scale(pageNumber) });
       const node = this.placeholders[pageNumber - 1]; const doc = node.ownerDocument;
-      const canvas = doc.createElement('canvas'); canvas.className = 'ff-pdf-canvas'; canvas.setAttribute('aria-hidden', 'true');
-      const text = doc.createElement('div'); text.className = 'ff-pdf-text';
-      const links = doc.createElement('div'); links.className = 'ff-pdf-links';
+      const canvas = doc.createElement('canvas'); canvas.className = 'qf-pdf-canvas'; canvas.setAttribute('aria-hidden', 'true');
+      const text = doc.createElement('div'); text.className = 'qf-pdf-text';
+      const links = doc.createElement('div'); links.className = 'qf-pdf-links';
       layers = { node, canvas, text, links, page, listeners: new AbortController(), nodeCount: 3 }; this.layers.set(pageNumber, layers); this.layerNodes += 3;
       const release = () => this.releasePage(pageNumber);
       signal.addEventListener('abort', release, { once: true });
@@ -539,10 +559,10 @@ export class PdfAdapter implements RendererAdapter {
           // PDF.js 6 emits CSS round() sizes. Explicit pixels also support the deployed WKWebView.
           const unrotated = page.getViewport({ scale: viewport.scale, rotation: 0 });
           text.style.width = `${unrotated.width}px`; text.style.height = `${unrotated.height}px`;
-        } else { this.pageNotice(layers, '本页文字过多，已保留页面图像并停用文字选择。'); this.diagnostic('PDF_TEXT_LIMIT', '部分页面的文字层超过容量限制，页面图像仍可阅读。'); }
+        } else { this.pageNotice(layers, 'error.pdf_text_limit'); this.diagnostic('PDF_TEXT_LIMIT', '部分页面的文字层超过容量限制，页面图像仍可阅读。'); }
       } catch {
         check(); layers.textTask?.cancel(); text.replaceChildren();
-        this.pageNotice(layers, '本页文字层无法读取，页面图像仍可阅读。'); this.diagnostic('PDF_TEXT_FAILED', '部分页面的文字层无法读取，页面图像仍可阅读。');
+        this.pageNotice(layers, 'error.pdf_text_failed'); this.diagnostic('PDF_TEXT_FAILED', '部分页面的文字层无法读取，页面图像仍可阅读。');
       }
       try {
         const annotations = await abortable(page.getAnnotations({ intent: 'display' }), signal); check();
@@ -556,8 +576,9 @@ export class PdfAdapter implements RendererAdapter {
             if (!target && !url) continue;
             if (!this.reserveNodes(layers, 1)) { this.diagnostic('PDF_LINK_LIMIT', '链接层超过容量限制，部分链接已停用。'); break; }
             const rect = [...viewport.convertToViewportPoint(annotation.rect[0], annotation.rect[1]), ...viewport.convertToViewportPoint(annotation.rect[2], annotation.rect[3])];
-            const link = doc.createElement('a'); link.className = 'ff-pdf-link'; link.tabIndex = 0; link.setAttribute('role', 'link');
-            link.setAttribute('aria-label', target ? `跳转到第 ${target.page} 页` : `外部链接：${url}`); link.title = target ? `第 ${target.page} 页` : url!;
+            const link = doc.createElement('a'); link.className = 'qf-pdf-link'; link.tabIndex = 0; link.setAttribute('role', 'link');
+            this.label(link, target ? 'pdf.pageLink' : 'pdf.externalLink', target ? { page: target.page } : { url: url! }, 'aria-label');
+            if (target) this.label(link, 'pdf.pageLabel', { page: target.page }, 'title'); else link.title = url!;
             link.style.left = `${Math.max(0, Math.min(rect[0], rect[2]))}px`; link.style.top = `${Math.max(0, Math.min(rect[1], rect[3]))}px`;
             link.style.width = `${Math.min(viewport.width, Math.abs(rect[2] - rect[0]))}px`; link.style.height = `${Math.min(viewport.height, Math.abs(rect[3] - rect[1]))}px`;
             // No href: neither the browser nor a synthetic click can navigate the app itself.
@@ -581,19 +602,19 @@ export class PdfAdapter implements RendererAdapter {
       if (this.activeSearchLocation?.page === pageNumber) this.highlightMatch(this.activeSearchLocation, false);
     } catch (error) {
       if (layers && this.layers.get(pageNumber) === layers && !signal.aborted && this.alive()) {
-        this.pageNotice(layers, `第 ${pageNumber} 页无法完整读取，可重新加载。`); this.diagnostic('PDF_PAGE_FAILED', '部分页面无法完整读取，可重新加载或重新选择文件。');
+        this.pageNotice(layers, 'error.pdf_page_failed'); this.diagnostic('PDF_PAGE_FAILED', '部分页面无法完整读取，可重新加载或重新选择文件。');
       }
       throw error;
     } finally {
       if (proxy && (!layers || this.layers.get(pageNumber) !== layers)) proxy.cleanup();
     }
   }
-  private pageNotice(layers: PageLayers, message: string): void {
-    const note = layers.node.ownerDocument.createElement('div'); note.className = 'ff-pdf-page-notice'; note.textContent = message; layers.node.append(note);
+  private pageNotice(layers: PageLayers, key: string): void {
+    const note = layers.node.ownerDocument.createElement('div'); note.className = 'qf-pdf-page-notice'; this.label(note, key); layers.node.append(note);
   }
   private activateExternal(url: string, event: MouseEvent | KeyboardEvent, signal: AbortSignal): void {
     if (!event.isTrusted || !this.alive() || signal.aborted) return;
-    if (!this.options.onExternalLinkIntent) { this.notice('外部链接需要应用提供链接路由服务。'); return; }
+    if (!this.options.onExternalLinkIntent) { this.notice('error.pdf_link_failed'); return; }
     void Promise.resolve().then(() => {
       this.check(); signal.throwIfAborted();
       return this.options.onExternalLinkIntent!({ documentId: this.input!.documentId, generation: this.context!.generation,

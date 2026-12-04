@@ -1,5 +1,0 @@
-{
-  "at": "2026-11-30T10:49:24.471Z",
-  "command": "FAST_FILE_ACCEPTANCE_BUILD=1 npm run tauri -- build --debug --bundles app --features native-test --config tests/acceptance/tauri.acceptance.conf.json",
-  "executableSha256": "35d2bd22840eeda99239b0bcc4fd612b94aecd25f55b12e5e1d24a6d2acd1c03"
-}

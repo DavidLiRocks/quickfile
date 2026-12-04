@@ -42,7 +42,7 @@ test('T-02: real PDF worker reads bounded ranges and renders text', async ({ pag
   page.on('request', req => { requests.push(req.url()); });
   const result = await page.evaluate(() => window.preflight.pdf());
   await info.attach('pdf', { body: JSON.stringify(result, null, 2), contentType: 'application/json' });
-  expect(result.pages).toBe(200); expect(result.text).toContain('Fast File range sample - page 1');
+  expect(result.pages).toBe(200); expect(result.text).toContain('QuickFile range sample - page 1');
   expect(result.darkPixels).toBeGreaterThan(50); expect(result.requests).toBeGreaterThan(0);
   expect(result.bytes as number).toBeLessThan((result.size as number) / 2);
   expect(result.maxInflightBytes as number).toBeLessThanOrEqual(2 * 1024 * 1024);

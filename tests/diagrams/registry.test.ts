@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveDiagram } from '../../src/renderers/diagrams/registry';
+import en from '../../src/i18n/messages/en.json';
 
 describe('explicit diagram routing', () => {
   it.each([
@@ -25,6 +26,7 @@ describe('explicit diagram routing', () => {
   });
   it.each(['plantuml', 'puml', 'd2', 'nomnoml'])('%s stays local source', language => {
     const route = resolveDiagram(language.toUpperCase(), 'flowchart LR\n A-->B');
-    expect(route.engine).toBeNull(); if (!route.engine) expect(route.reason).toContain('未内置');
+    expect(route.engine).toBeNull();
+    if (!route.engine) { expect(route.reasonKey).toBe('diagram.engineUnavailable'); expect(route.reason).toBe(en['diagram.engineUnavailable']); }
   });
 });

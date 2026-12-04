@@ -129,16 +129,19 @@ describe('0.2 text native client', () => {
   });
 
   it('owns resources independently from content reads and transfers the original baseline explicitly', async () => {
+    const transferBinding = { documentId: 'a'.repeat(64), registrationId: crypto.randomUUID() };
+    const previous = crypto.randomUUID(), base = crypto.randomUUID(), operationId = crypto.randomUUID();
     const { call, client } = setup(async name => name === 'open_document_resources'
-      ? { documentId: 'A', resourceScopeToken: 'resources', generation: 7 } : undefined);
+      ? { documentId: 'A', resourceScopeToken: 'resources', generation: 7 } : name === 'transfer_text_baseline'
+        ? { ...transferBinding, operationId, previousRegistrationId: previous, baseVersion: base, status: 'transferred' } : undefined);
     const resources = await client.openResources(binding, 7);
     await client.endRead('read');
-    await client.transferBaseline(binding, 'previous-owner', 'old-dirty-base');
+    await client.transferBaseline(transferBinding, previous, base, operationId);
     await client.closeResources(resources.resourceScopeToken);
     expect(call.mock.calls).toEqual([
       ['open_document_resources', { ...binding, generation: 7 }, undefined],
       ['end_document_read', { readToken: 'read' }, undefined],
-      ['transfer_text_baseline', { ...binding, previousRegistrationId: 'previous-owner', baseVersion: 'old-dirty-base' }, undefined],
+      ['transfer_text_baseline', { request: { ...transferBinding, previousRegistrationId: previous, baseVersion: base, operationId } }],
       ['close_document_resources', { resourceScopeToken: 'resources' }, undefined],
     ]);
   });

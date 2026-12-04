@@ -1,5 +1,5 @@
 export type EngineId = 'mermaid' | 'dot' | 'flow' | 'sequence';
-export interface DiagramInput { source: string; engine: EngineId }
+export interface DiagramInput { source: string; engine: EngineId; theme?: 'light' | 'dark' }
 export interface DiagramModel { diagramType: string; itemCount: number; edgeCount: number; warnings: string[] }
 export interface DiagramOutput { model: DiagramModel; svg: string; parseMs: number; layoutMs: number; svgNodes: number }
 export function validateInput(source: string): void {

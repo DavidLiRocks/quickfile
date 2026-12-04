@@ -1,0 +1,35 @@
+# Architecture
+
+QuickFile separates the desktop shell, editing state, untrusted document
+rendering, and native filesystem ownership.
+
+```mermaid
+flowchart LR
+  OS[Finder / system open] --> Native[Native registration and bounded file IO]
+  Native --> Controller[Application coordinators]
+  Controller --> Store[Document list / session]
+  Controller --> Editor[BufferStore / CodeMirror / explicit save]
+  Controller --> Host[Preview lifecycle and resource scopes]
+  Host --> Workers[Markdown / HTML / code / PDF workers]
+  Workers --> Surface[Isolated rendered surface]
+  Native --> Save[Atomic save / conflict checks]
+  QL[Quick Look extension] --> Read[Read-only granted file]
+  Read --> QLView[Markdown WebKit / PDFKit]
+```
+
+- The main webview receives capability-scoped operations. Document HTML and
+  diagrams do not get the native command API.
+- Registration owner, baseline, revision, and cancellation guards keep stale work
+  from publishing over a newer document or releasing a newer owner.
+- BufferStore owns text, draft state, selection, and Undo history. Preview adapters
+  own only their run's DOM, workers, and resource leases. Source editors are
+  created on demand.
+- A file watcher is active only for the current document. Saves use native atomic
+  writes and version/conflict checks.
+- The reading list and session persist through the main application coordinator.
+  A preview extension must not write that session file independently.
+- Quick Look is a separate read-only sandboxed process. File association setup
+  belongs to native installation/initial application setup, not document scripts.
+
+See the [0.3 specification](specs/0.3/README.md) for detailed behavior and the
+[preview-history assessment](preview-history.md) for the shared-storage boundary.

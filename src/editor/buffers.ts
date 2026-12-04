@@ -24,7 +24,7 @@ export interface BufferHandle {
 interface BufferRecord extends BufferHandle { writable: boolean; identity: object; used: number; retained: number; saved: Baseline; pendingSaves: Set<Baseline>; undo: Group[]; redo: Group[]; composition?: { state: EditorState; eols: readonly Eol[]; bytes: number; steps: Step[] } }
 interface SaveCapture { record: BufferRecord; saved: Baseline }
 export interface SaveSnapshot { readonly documentId: string; readonly revision: number; readonly baseVersion: string; readonly bytes: Uint8Array }
-export interface TextSnapshot { readonly documentId: string; readonly bufferRevision: number; readonly kind: BufferHandle['kind']; readonly language: FormatLanguage | null; readonly text: string }
+export interface TextSnapshot { readonly documentId: string; readonly bufferRevision: number; readonly baseVersion?: string; readonly kind: BufferHandle['kind']; readonly language: FormatLanguage | null; readonly text: string }
 export interface DiskBufferInput { documentId: string; bytes: Uint8Array; writable: boolean; baseVersion: string; kind?: BufferHandle['kind']; language?: FormatLanguage | null; extensions?: Extension[] }
 /** Opaque, process-local credentials; only objects issued by this store are accepted. */
 export interface BufferVersion { readonly documentId: string; readonly revision: number; readonly baseVersion: string }
@@ -203,7 +203,7 @@ export class BufferStore {
   }
   capturePreview(id: string): TextSnapshot {
     const r = this.record(id); if (r.composition) throw new Error('COMPOSING');
-    return Object.freeze({ documentId: id, bufferRevision: r.revision, kind: r.kind, language: r.language, text: r.state.doc.toString() });
+    return Object.freeze({ documentId: id, bufferRevision: r.revision, baseVersion: r.baseVersion, kind: r.kind, language: r.language, text: r.state.doc.toString() });
   }
   /** Reserve a possible saved baseline until ACK or explicit releaseSave, even before native I/O begins. */
   captureSave(id: string): SaveSnapshot {
@@ -246,6 +246,14 @@ export class BufferStore {
   prepareFromDisk(input: DiskBufferInput): PreparedBuffer {
     if (this.disposed) throw new Error('BUFFER_STORE_DISPOSED');
     const candidate = this.createRecord(input), prepared = Object.freeze({ documentId: input.documentId });
+    const previous = this.records.get(input.documentId);
+    if (previous) {
+      const selection = previous.state.selection;
+      candidate.state = candidate.state.update({ selection: {
+        anchor: Math.min(selection.main.anchor, candidate.state.doc.length),
+        head: Math.min(selection.main.head, candidate.state.doc.length),
+      } }).state;
+    }
     this.prepared.set(prepared, candidate); return prepared;
   }
   replaceFromDisk(prepared: PreparedBuffer, options: { expected: BufferVersion; discard?: BufferVersion }): ApplyResult {

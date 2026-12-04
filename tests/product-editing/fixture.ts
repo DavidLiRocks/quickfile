@@ -11,6 +11,8 @@ import type { CommandIntent } from '../../src/app/command-router';
 import type { DesktopClient, OpenEventEnvelope } from '../../src/native/desktop-client';
 import { defaultLayout, defaultViewState, type RegisteredDocument, type RegistrationBatch } from '../../src/domain/document';
 import type { SessionSnapshot } from '../../src/session/schema';
+import type { OutlineItem, OutlineTarget } from '../../src/domain/outline';
+import type { ProductReader } from '../../src/app/product-reader';
 import { readerError, ReaderFailure } from '../../src/domain/errors';
 import { pdfSample } from '../pdf/samples';
 import type { InvokeArgs } from '@tauri-apps/api/core';
@@ -20,7 +22,10 @@ const disk = new Map<string, Uint8Array>([['md', encode('# Alpha\n\nOriginal tex
   ['plain', encode('Plain text\r\nsecond line\rthird line\n')], ['pdf', new Uint8Array(pdfSample({ pages: 3, outline: true }))]]);
 const docs = new Map<string, RegisteredDocument>([...disk.keys()].map(id => [id, { id, fileRef: `ref-${id}`, displayName: `${id}.${id === 'md' || id === 'other' ? 'md' : id === 'code' ? 'json' : id === 'plain' ? 'txt' : id}`,
   displayPath: `/fixtures/${id}`, kind: id === 'md' || id === 'other' ? 'markdown' : id === 'code' ? 'code' : id === 'plain' ? 'text' : id as 'html' | 'pdf', language: id === 'code' ? 'json' : null, registrationId: `reg-${id}-0` }]));
-const counts = { textReads: 0, binaryReads: 0, transfers: 0, commits: 0, resourcesOpened: 0, resourcesClosed: 0, baselineReleaseCalls: 0, resourceCloseCalls: 0, readerClearCalls: 0, ownershipFlushCalls: 0, controllerFlushCalls: 0, released: [] as string[], finish: [] as boolean[] };
+const boot: { disk?: Record<string, string>; previous?: string; coldOpen?: string[]; restoreDelayMs?: number } = JSON.parse(sessionStorage.getItem('reading-entrypaths') ?? '{}');
+for (const [id, text] of Object.entries(boot.disk ?? {})) disk.set(id, encode(text));
+const counts = { textReads: 0, binaryReads: 0, transfers: 0, commits: 0, resourcesOpened: 0, resourcesClosed: 0, baselineReleaseCalls: 0, resourceCloseCalls: 0, readerClearCalls: 0, ownershipFlushCalls: 0, controllerFlushCalls: 0, released: [] as string[], finish: [] as boolean[], revealed: [] as { documentId: string; registrationId: string }[], navigations: [] as OutlineTarget[] };
+let failReveal = false;
 let saved: SessionSnapshot = { schemaVersion: 2, revision: 0, documents: [], activeDocumentId: null, order: { pinnedIds: [], readingIds: [] }, layout: defaultLayout() };
 const reads = new Map<string, { id: string; bytes: Uint8Array }>(), baselines = new Map<string, { owner: string; bytes: Uint8Array }>();
 const attempts = new Map<string, { request: Record<string, unknown>; chunks: Uint8Array[]; token: string; result?: unknown }>();
@@ -93,7 +98,12 @@ const client = {
   async readRange(token: string, offset: number, length: number) { return reads.get(token)!.bytes.slice(offset, offset + length).buffer; },
   async endRead(token: string) { reads.delete(token); }, async pickDocuments() { const result = picker; picker = { successes: [], failures: [] }; return result; },
   async reselectDocument() { return reselected; }, async releaseDocument(id: string) { counts.released.push(id); },
-  async restoreSession() { return { snapshot: saved, references: saved.documents.map(document => docs.get(document.id)!) }; },
+  async revealDocument(documentId: string, registrationId: string) {
+    if (failReveal) throw new ReaderFailure(readerError('FINDER_OPEN_FAILED', 'reveal-document'));
+    if (docs.get(documentId)?.registrationId !== registrationId) throw new Error('REGISTRATION_EXPIRED');
+    counts.revealed.push({ documentId, registrationId });
+  },
+  async restoreSession() { if (boot.restoreDelayMs) await new Promise(resolve => setTimeout(resolve, boot.restoreDelayMs)); return { snapshot: saved, references: saved.documents.map(document => docs.get(document.id)!) }; },
   async saveSession(snapshot: SessionSnapshot) { await holdSession; if (failSession) throw 'SESSION_WRITE_FAILED'; saved = structuredClone(snapshot); return { committedRevision: snapshot.revision }; },
   async setWindowSize() {}, async finishClose(id: string, exit: boolean) {
     if (failFinish) throw 'WINDOW_BUSY';
@@ -130,8 +140,23 @@ if (new URLSearchParams(location.search).has('restore-html-wrap')) {
   restored.dispatch({ type: 'VIEW_CHANGED', documentId: 'html', generation: state.generation, viewState: { ...defaultViewState('html'), mode: 'split', wrap: true } });
   saved = { ...sessionContent(restored.getSnapshot()), revision: 1 };
 }
+if (boot.previous) {
+  const restored = new DocumentStore();
+  restored.dispatch({ type: 'REGISTER_BATCH', batch: { successes: [{ inputIndex: 0, document: docs.get(boot.previous)! }], failures: [] }, at: 1 });
+  const view = defaultViewState('markdown');
+  restored.dispatch({ type: 'VIEW_CHANGED', documentId: boot.previous, generation: restored.getSnapshot().generation,
+    viewState: { ...view, sourceLine: 80, driver: 'preview', preview: { id: null, ratio: 0, fallbackRatio: .65 } } });
+  saved = { ...sessionContent(restored.getSnapshot()), revision: 5 };
+}
+if (boot.coldOpen?.length) queue.push({ eventId: crypto.randomUUID(), sequence: ++eventSequence, origin: 'system',
+  batch: { successes: boot.coldOpen.map((id, inputIndex) => ({ inputIndex, document: docs.get(id)! })), failures: [] } });
 await app.initialize();
-const reader = (app as unknown as { host: { clear(generation: number): Promise<void> } }).host;
+const reader = (app as unknown as { host: ProductReader }).host;
+const navigateReader = reader.navigate.bind(reader);
+reader.navigate = async target => { counts.navigations.push(target); return navigateReader(target); };
+let latestOutline: readonly OutlineItem[] = [];
+const setOutline = app.shell.setOutline.bind(app.shell);
+app.shell.setOutline = items => { latestOutline = items; setOutline(items); };
 const clearReader = reader.clear.bind(reader);
 reader.clear = async generation => { counts.readerClearCalls++; await readerClearGate; return clearReader(generation); };
 const flushOwnership = app.editing!.session.flushOwnership.bind(app.editing!.session);
@@ -141,6 +166,8 @@ app.flush = async () => { counts.controllerFlushCalls++; return flushController(
 const batch = (ids: string[]) => ({ successes: ids.map((id, inputIndex) => ({ inputIndex, document: docs.get(id)! })), failures: [] });
 const testing = {
   app: () => app, snapshot: () => app.getSnapshot(), counts: () => structuredClone(counts), disk: (id: string) => [...disk.get(id)!],
+  outline: () => structuredClone(latestOutline),
+  failReveal: (fail: boolean) => { failReveal = fail; },
   open: (ids: string[]) => app.acceptBatch(batch(ids)), picker: (ids: string[]) => { picker = batch(ids); },
   command: (command: CommandIntent['command']) => commandHandler({ command, operationId: crypto.randomUUID() }),
   repeat: (id: string) => { const old = docs.get(id)!; docs.set(id, { ...old, registrationId: crypto.randomUUID() }); return app.acceptBatch(batch([id])); },

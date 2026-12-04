@@ -1,3 +1,4 @@
+import { appI18n, uiText, displayMessage, type MessageRef } from '../i18n/app';
 import type { DirtyDocument, LeaveDecision, LeaveIntent } from '../app/leave-coordinator';
 import './reading-workspace.css';
 
@@ -8,7 +9,8 @@ export interface LeaveDialogRequest {
   readonly saveState?: 'unknown' | 'uncertain' | 'pending';
 }
 export type ConflictDecision = 'reload' | 'overwrite' | 'cancel';
-interface Choice<T extends string> { label: string; value: T; dangerous?: boolean }
+type LiveText = string | (() => string);
+interface Choice<T extends string> { label: LiveText; value: T; dangerous?: boolean }
 let dialogSequence = 0;
 
 /** Decisions only. The caller keeps all version credentials and executes data actions. */
@@ -21,46 +23,49 @@ export class DocumentDialogs {
   /** Observe the current human decision without closing it or interpreting the choice. */
   whenSettled(): Promise<void> { return this.settlement; }
   leave(request: LeaveDialogRequest): Promise<LeaveDecision> {
-    if (request.saveState) return this.unresolved({ message: '保存结果尚未确定。请先核对保存结果，再继续此操作。' });
+    if (request.saveState) return this.unresolved();
     const names = request.dirty.map(item => request.names?.(item.documentId) ?? item.documentId);
     const plural = names.length > 1;
-    const action = request.intent.kind === 'reload' ? '重新加载' : request.intent.kind === 'remove' || request.intent.kind === 'reselect-merge' ? '移除' : '关闭';
-    return this.present('保留未保存的修改？', `${names.join('、')} 有未保存的修改。${action}前请选择如何处理。`, [
-      { label: plural ? '全部保存并继续' : '保存并继续', value: 'save' },
-      { label: plural ? '放弃全部修改' : '放弃修改', value: 'discard', dangerous: true }, { label: '取消', value: 'cancel' },
+    return this.present(() => uiText('dialog.dirtyTitle'), () => uiText('dialog.dirtyMessage', { names: appI18n.list(names) }), [
+      { label: () => uiText(plural ? 'dialog.saveAll' : 'dialog.saveContinue'), value: 'save' },
+      { label: () => uiText(plural ? 'dialog.discardAll' : 'dialog.discard'), value: 'discard', dangerous: true }, { label: () => uiText('common.cancel'), value: 'cancel' },
     ]);
   }
   conflict(request: { readonly documentId: string; readonly displayName?: string }): Promise<ConflictDecision> {
-    return this.present('磁盘文件已变化', `${request.displayName ?? request.documentId} 在外部发生了变化。重新加载将丢弃当前修改；覆盖将用当前源文替换磁盘版本。`, [
-      { label: '重新加载', value: 'reload', dangerous: true }, { label: '覆盖磁盘文件', value: 'overwrite', dangerous: true }, { label: '取消', value: 'cancel' },
+    return this.present(() => uiText('dialog.conflictTitle'), () => uiText('dialog.conflictMessage', { name: request.displayName ?? request.documentId }), [
+      { label: () => uiText('common.reload'), value: 'reload', dangerous: true }, { label: () => uiText('dialog.overwrite'), value: 'overwrite', dangerous: true }, { label: () => uiText('common.cancel'), value: 'cancel' },
     ]);
   }
-  unresolved(request: { readonly displayName?: string; readonly message?: string } = {}): Promise<'cancel'> {
-    return this.present('保存结果尚未确定', request.message ?? `${request.displayName ?? '文件'}的保存结果尚未确认。请先核对结果，再继续。`, [{ label: '取消', value: 'cancel' }]);
+  unresolved(request: { readonly displayName?: string; readonly message?: string | MessageRef } = {}): Promise<'cancel'> {
+    return this.present(() => uiText('dialog.uncertainTitle'), () => request.message ? displayMessage(request.message) : uiText('dialog.uncertainMessage'), [{ label: () => uiText('common.cancel'), value: 'cancel' }]);
   }
   close(): void { this.cancel?.(); }
   dispose(): void { this.disposed = true; this.close(); }
-  private present<T extends string>(title: string, message: string, choices: readonly Choice<T>[]): Promise<T | 'cancel'> {
+  private present<T extends string>(title: LiveText, message: LiveText, choices: readonly Choice<T>[]): Promise<T | 'cancel'> {
     this.close(); if (this.disposed) return Promise.resolve('cancel');
     const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const dialog = document.createElement('dialog'); dialog.className = 'rw-dialog';
     const heading = document.createElement('h2'), description = document.createElement('p'), actions = document.createElement('div');
     const id = `rw-dialog-${++dialogSequence}`;
-    heading.id = `${id}-title`; heading.textContent = title; description.id = `${id}-message`; description.textContent = message;
+    const text = (value: LiveText) => typeof value === 'function' ? value() : value;
+    heading.id = `${id}-title`; heading.textContent = text(title); description.id = `${id}-message`; description.textContent = text(message);
     dialog.setAttribute('aria-labelledby', heading.id); dialog.setAttribute('aria-describedby', description.id); actions.className = 'rw-dialog-actions';
     dialog.append(heading, description, actions); this.parent.append(dialog);
+    const relabel = () => { heading.textContent = text(title); description.textContent = text(message); dialog.dir = appI18n.snapshot().direction;
+      [...actions.querySelectorAll('button')].forEach((button, index) => { button.textContent = text(choices[index].label); }); };
+    const unlocale = appI18n.subscribe(relabel);
     const decision = new Promise<T | 'cancel'>(resolve => {
       let settled = false;
       const finish = (value: T | 'cancel') => {
         if (settled) return; settled = true;
-        if (this.cancel === cancel) this.cancel = undefined;
+        if (this.cancel === cancel) this.cancel = undefined; unlocale();
         if (dialog.open) dialog.close(); dialog.remove();
         if (returnFocus?.isConnected && !returnFocus.closest('[inert]')) returnFocus.focus({ preventScroll: true });
         resolve(value);
       };
       const cancel = () => finish('cancel'); this.cancel = cancel;
       for (const choice of choices) {
-        const button = document.createElement('button'); button.type = 'button'; button.textContent = choice.label;
+        const button = document.createElement('button'); button.type = 'button'; button.textContent = text(choice.label);
         if (choice.dangerous) button.classList.add('rw-danger');
         if (choice.value === 'cancel') button.autofocus = true;
         button.addEventListener('click', () => finish(choice.value)); actions.append(button);
@@ -74,7 +79,7 @@ export class DocumentDialogs {
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
       });
-      try { dialog.showModal(); } catch { cancel(); }
+      relabel(); try { dialog.showModal(); } catch { cancel(); }
     });
     this.settlement = decision.then(() => {});
     return decision;

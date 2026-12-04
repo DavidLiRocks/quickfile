@@ -22,7 +22,7 @@ test('harness: deterministic real files include identity aliases, nested resourc
   assert.match(await readFile(fixtures.files['HTML-CSS-NESTED'], 'utf8'), /\.\.\/\.\.\/assets\/local\.ttf/);
 });
 async function artifact() {
-  const dir = await mkdtemp(path.join(tmpdir(), 'fast-file-release-audit-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'quickfile-release-audit-'));
   const lock = path.join(dir, 'lock.json'), dist = path.join(dir, 'dist'); await mkdir(dist);
   await writeFile(lock, '{}');
   const files = { 'index.html': '<div id="app"></div>', 'assets/app.js': '/* product */',

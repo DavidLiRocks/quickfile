@@ -35,7 +35,7 @@ export class HtmlRangeHighlight {
     const doc = this.root.ownerDocument, runtime = doc.defaultView as Window & typeof globalThis;
     try {
       if (runtime.CSS?.highlights && typeof runtime.Highlight === 'function' && typeof runtime.CSSStyleSheet === 'function' && 'adoptedStyleSheets' in doc) {
-        const name = `ff-preview-find-${crypto.randomUUID()}`, sheet = new runtime.CSSStyleSheet();
+        const name = `qf-preview-find-${crypto.randomUUID()}`, sheet = new runtime.CSSStyleSheet();
         sheet.replaceSync(`::highlight(${name}) { background-color: #ffbd2780; }`);
         if (sheet.cssRules.length !== 1) throw new Error('CSS_HIGHLIGHT_STYLE_UNSUPPORTED');
         this.sheet = sheet; doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];

@@ -1,0 +1,14 @@
+[package]
+name = "quickfile-m03-4-settings-probe"
+version = "0.0.0"
+edition = "2021"
+
+[lib]
+path = "probe.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+uuid = { version = "1", features = ["v4"] }
+libc = "0.2"
