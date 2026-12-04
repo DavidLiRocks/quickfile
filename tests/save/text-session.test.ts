@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { LeaveCoordinator } from '../../src/app/leave-coordinator';
 import { TextSession } from '../../src/app/text-session';
 import type { DocumentEntry } from '../../src/domain/document';
 import type { DocumentBinding, SaveBeginRequest, SaveResult, TextNativeClient, TextReadLease } from '../../src/native/text-client';
@@ -38,6 +39,85 @@ function setup() {
   const ensure = (id = 'a') => session.ensure(entries.get(id)!, 1);
   return { session, client, entries, ensure, diagnose, outcomes };
 }
+
+function leaveWithSession(session: TextSession) {
+  const reconcile = vi.spyOn(session, 'reconcile');
+  const decide = vi.fn(async () => 'discard' as const);
+  const commit = vi.fn(() => true as const);
+  const leave = new LeaveCoordinator({
+    buffers: session.buffers,
+    saves: { reconcile: id => session.reconcile(id), save: id => session.save(id), end: id => session.cancelSave(id) },
+    decide, commit, onClosed: previous => session.closed(previous),
+  });
+  const close = (intentId: string) => leave.run({ intentId, kind: 'close-window', targetDocumentIds: ['a'] });
+  return { close, reload: () => leave.confirmReloadDiscard('a'), reconcile, decide, commit };
+}
+
+function stoppingReceipt(status: 'failed' | 'aborted' | 'conflict', operationId: string): SaveResult {
+  const identity = { documentId: 'a', saveOperationId: operationId };
+  if (status === 'failed') return { ...identity, status, error: {
+    code: 'SAVE_REPLACE_FAILED', scope: 'document', messageKey: 'error.save_replace_failed', retryable: true, operationId,
+  } };
+  if (status === 'conflict') return { ...identity, status, conflictToken: 'external',
+    disk: { size: 5, modifiedNs: '2', sha256: 'a'.repeat(64) } };
+  return { ...identity, status };
+}
+
+describe('leave waiting for a real text save', () => {
+  describe.each(['close', 'reload'] as const)('%s', action => {
+    it.each(['failed', 'aborted', 'conflict'] as const)('blocks on %s, then allows an independent request', async status => {
+      const h = setup(); await h.ensure();
+      const flow = leaveWithSession(h.session), receipt = deferred<SaveResult>();
+      h.client.commitSave.mockReturnValueOnce(receipt.promise);
+      h.session.buffers.apply('a', { changes: { from: 0, insert: 'draft ' } });
+      const saving = h.session.save('a');
+      await vi.waitFor(() => expect(h.client.commitSave).toHaveBeenCalledTimes(1));
+      const leaving = action === 'close' ? flow.close('first') : flow.reload();
+      await vi.waitFor(() => expect(flow.reconcile).toHaveBeenCalledWith('a'));
+      expect(h.session.buffers.hasPendingSave('a')).toBe(true);
+      expect(h.session.buffers.undo('a').accepted).toBe(true);
+      expect(h.session.buffers.get('a').dirty).toBe(false);
+      const [operationId] = h.client.commitSave.mock.calls[0];
+      const result = stoppingReceipt(status, operationId);
+      receipt.resolve(result);
+      await expect(saving).resolves.toEqual(result);
+      if (action === 'close') {
+        await expect(leaving).resolves.toMatchObject({ status: 'blocked', reason: 'SAVE_FAILED', documentId: 'a', cause: result });
+      } else await expect(leaving).resolves.toBeNull();
+      expect(flow.commit).not.toHaveBeenCalled();
+      expect(flow.decide).not.toHaveBeenCalled();
+      expect(h.session.buffers.redo('a').accepted).toBe(true);
+      expect(h.session.buffers.get('a').state.doc.toString()).toBe('draft disk\n文');
+      h.session.buffers.undo('a');
+      if (action === 'close') await expect(flow.close('independent')).resolves.toMatchObject({ status: 'completed' });
+      else await expect(flow.reload()).resolves.toMatchObject({ documentId: 'a', baseVersion: 'base-1' });
+      expect(h.client.querySave).not.toHaveBeenCalled();
+    });
+  });
+
+  it('waits for a save already queued behind registration transfer', async () => {
+    const h = setup(); await h.ensure();
+    const flow = leaveWithSession(h.session), transfer = deferred<void>(), receipt = deferred<SaveResult>();
+    h.client.transferBaseline.mockReturnValueOnce(transfer.promise);
+    h.client.commitSave.mockReturnValueOnce(receipt.promise);
+    h.entries.set('a', { ...h.entries.get('a')!, registrationId: 'new-owner' });
+    h.session.buffers.apply('a', { changes: { from: 0, insert: 'draft ' } });
+    const saving = h.session.save('a');
+    await vi.waitFor(() => expect(h.client.transferBaseline).toHaveBeenCalledTimes(1));
+    expect(h.session.saves.isSaving('a')).toBe(false);
+    const closing = flow.close('queued-save');
+    await vi.waitFor(() => expect(flow.reconcile).toHaveBeenCalledWith('a'));
+    transfer.resolve();
+    await vi.waitFor(() => expect(h.client.commitSave).toHaveBeenCalledTimes(1));
+    h.session.buffers.undo('a');
+    const [operationId] = h.client.commitSave.mock.calls[0];
+    const result = stoppingReceipt('failed', operationId);
+    receipt.resolve(result);
+    await expect(saving).resolves.toEqual(result);
+    await expect(closing).resolves.toMatchObject({ status: 'blocked', reason: 'SAVE_FAILED', cause: result });
+    expect(h.session.buffers.redo('a').accepted).toBe(true);
+  });
+});
 
 describe('native text session ownership', () => {
   it('reuses a dirty buffer and transfers its original baseline on repeated registration', async () => {

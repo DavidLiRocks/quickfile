@@ -50,7 +50,8 @@ export class LeaveCoordinator {
     const buffers = this.options.buffers;
     for (;;) {
       const outcome = await this.options.saves.reconcile(documentId);
-      if (outcome && (outcome.documentId !== documentId || outcome.status === 'failed' || outcome.status === 'aborted')) return null;
+      if (outcome && (outcome.documentId !== documentId || outcome.status === 'failed'
+        || outcome.status === 'aborted' || outcome.status === 'conflict')) return null;
       if (!buffers.has(documentId) || buffers.isComposing(documentId)) return null;
       const unresolvedSave = !!outcome && saveResultPending(outcome.status) && buffers.hasPendingSave(documentId);
       if (buffers.hasPendingSave(documentId) && !unresolvedSave) return null;
@@ -104,7 +105,7 @@ export class LeaveCoordinator {
         for (const id of ids) {
           const outcome = await this.options.saves.reconcile(id);
           if (outcome && outcome.documentId !== id) return this.blocked(intent, 'SAVE_REPLY_INVALID', id);
-          if (outcome?.status === 'failed' || outcome?.status === 'aborted') {
+          if (outcome?.status === 'failed' || outcome?.status === 'aborted' || outcome?.status === 'conflict') {
             return this.blocked(intent, 'SAVE_FAILED', id, outcome);
           }
           if (!buffers.has(id)) continue;

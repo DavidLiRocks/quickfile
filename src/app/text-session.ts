@@ -20,6 +20,7 @@ export class TextSession {
   readonly saves: SaveCoordinator;
   private readonly baselines = new Map<string, OwnedBaseline>();
   private readonly lanes = new Map<string, Promise<unknown>>();
+  private readonly saveTasks = new Map<string, Promise<SaveOutcome>>();
   private readonly prepared = new WeakMap<DiskBufferInput, OwnedBaseline>();
   private readonly cleanups = new Set<Promise<void>>();
   private readonly diskRevisions = new Map<string, string>();
@@ -100,7 +101,7 @@ export class TextSession {
     if (this.saves.isSaving(documentId) && !this.saves.hasUncertainResult(documentId)) {
       return this.saves.save(documentId, overwriteConflictToken);
     }
-    return this.serial(documentId, async () => {
+    const task = this.serial(documentId, async () => {
       if (this.saves.hasUncertainResult(documentId)) {
         const outcome = await this.saves.reconcile(documentId);
         if (outcome && (saveResultPending(outcome.status) || outcome.status === 'conflict'
@@ -110,10 +111,22 @@ export class TextSession {
       if (!entry || !this.buffers.has(documentId)) throw new Error('UNKNOWN_BUFFER');
       await this.adoptNow(entry);
       return this.saves.save(documentId, overwriteConflictToken);
+    }).finally(() => {
+      if (this.saveTasks.get(documentId) === task) this.saveTasks.delete(documentId);
     });
+    this.saveTasks.set(documentId, task);
+    return task;
   }
   reconcile(documentId: string): Promise<SaveOutcome | null> {
-    return this.serial(documentId, () => this.saves.reconcile(documentId));
+    // Capture the save already on the lane before it settles and drops its task.
+    const waiting = this.saveTasks.get(documentId);
+    if (!waiting && this.saves.isSaving(documentId)) return this.saves.reconcile(documentId);
+    return this.serial(documentId, async () => {
+      if (!waiting) return this.saves.reconcile(documentId);
+      const outcome = await waiting;
+      if (!saveResultPending(outcome.status)) return outcome;
+      return (await this.saves.reconcile(documentId)) ?? outcome;
+    });
   }
   cancelSave(documentId: string): Promise<SaveOutcome | null> { return this.saves.cancel(documentId); }
 
