@@ -13,6 +13,7 @@ try {
     $tree = git rev-parse 'HEAD^{tree}'
     $target = 'x86_64-pc-windows-msvc'
     $config = Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json
+    $windows = Get-Content -Raw src-tauri/tauri.windows.conf.json | ConvertFrom-Json
     $metadata = cargo metadata --locked --no-deps --format-version 1 --manifest-path src-tauri/Cargo.toml
     if ($LASTEXITCODE -ne 0) { throw 'Could not locate the Cargo target directory.' }
     $releaseDir = Join-Path ($metadata | ConvertFrom-Json).target_directory "$target/release"
@@ -27,7 +28,7 @@ try {
     }
 
     $installer = Get-Item -LiteralPath (Join-Path $releaseDir "bundle/nsis/$filename")
-    $exe = Get-Item -LiteralPath (Join-Path $releaseDir 'quickfile.exe')
+    $exe = Get-Item -LiteralPath (Join-Path $releaseDir "$($windows.mainBinaryName).exe")
     $sha = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
     $out = Join-Path 'artifacts/windows' "$($commit.Substring(0, 12))-$($sha.Substring(0, 12))"
     New-Item -ItemType Directory -Force -Path $out | Out-Null
