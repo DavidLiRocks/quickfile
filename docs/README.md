@@ -15,12 +15,13 @@
 
 - [Development, checks, and releases](development.md)
 - [Architecture](architecture.md)
+- [Windows x64 support specification (draft)](specs/windows/README.md)
 - [Brand assets and usage](branding.md)
 - [Contribution guide](../CONTRIBUTING.md)
 - [Security policy](../SECURITY.md)
 - [Third-party notices](../THIRD_PARTY_NOTICES.md)
 
-The versioned specifications describe product behavior and acceptance boundaries.
+The specifications describe product behavior and acceptance boundaries.
 Historical design documents are context, not current installation instructions or
 proof that an unexecuted check passed. Local experiment snapshots and full raw
 validation artifacts are kept outside the source checkout; the cleanup summary
