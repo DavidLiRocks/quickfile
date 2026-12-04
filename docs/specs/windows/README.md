@@ -13,6 +13,7 @@ Windows 用户需要能直接打开和编辑本地文档。该版本的 Tauri �
 | [行为要求](requirements.md) | 开发启动、文件读写、系统集成和发布范围 |
 | [技术设计](architecture.md) | 平台构建、原生文件访问、启动和保存事务、系统打开 |
 | [验收标准](acceptance.md) | 用例、执行入口、同包验证与发布条件 |
+| [安装说明](installation.md) | Windows 安装、升级、卸载与构建回执 |
 | [阶段 2 验证记录](stage-2-validation.md) | Windows NTFS 写回、活动文件监视和生产 WebView2 重启实测 |
 
 | 需求 | 交付行为 | 主要位置 |

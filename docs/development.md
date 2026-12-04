@@ -27,7 +27,7 @@ npm ci
 npm run setup:frontend
 npm run check
 npm run tauri -- dev
-npm run tauri -- build --target x86_64-pc-windows-msvc --no-bundle
+npm run tauri -- build --target x86_64-pc-windows-msvc --no-bundle -- --locked
 npm run test:rust -- --target x86_64-pc-windows-msvc
 ```
 
@@ -37,6 +37,12 @@ test, pass `--config` with a JSON override containing a unique `identifier`.
 The x64 build collects Rust notices for its Tauri build target. When invoking
 the license collector directly, use `node scripts/licenses.mjs --target <triple>`
 to select a non-host target.
+
+The Windows CI job builds the x64 NSIS installer and checks the offline asset
+manifest. To archive the build from a clean, committed checkout with the same
+installer command, run `.\scripts\windows-candidate.ps1`. The installer, SHA-256,
+and source and payload receipt go under `artifacts/windows/`. Use the archived
+installer for local acceptance. See the [Windows installation guide](specs/windows/installation.md).
 
 ## Maintained checks
 
@@ -93,7 +99,7 @@ npm run release
 ```
 
 `build:frontend` omits the native license graph and is for frontend work.
-`release` runs the complete regression gate, builds the application and extension,
+On Apple Silicon, `release` runs the complete regression gate, builds the application and extension,
 checks offline assets and budgets, and writes versioned artifacts, hashes, and
 receipts below `artifacts/`. It does not by itself perform Developer ID signing or
 notarization. Public release notes must state the actual distribution status.

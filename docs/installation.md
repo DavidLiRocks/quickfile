@@ -1,5 +1,7 @@
 # Installing QuickFile on macOS
 
+For the Windows 11 x64 candidate, see the [Windows installation guide](specs/windows/installation.md).
+
 QuickFile targets macOS 13+ on Apple Silicon. Use the current release's published
 DMG and verify its checksum. Local development builds may be ad-hoc signed;
 strict signature validation does not imply Developer ID notarization.

@@ -45,3 +45,24 @@ jobs:
           name: macos-test-results
           path: test-results/
           retention-days: 7
+  windows:
+    runs-on: windows-2025
+    env:
+      CARGO: cargo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+          targets: x86_64-pc-windows-msvc
+      - run: npm install --global (node -p "require('./package.json').packageManager")
+      - run: npm ci
+      - run: npm run setup:frontend
+      - run: npm run check
+      - run: npm run test:rust -- --target x86_64-pc-windows-msvc
+      - run: npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis --ci -- --locked
+      - run: npm run assets:verify

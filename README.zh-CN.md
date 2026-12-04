@@ -2,8 +2,8 @@
 
 ![QuickFile 品牌标识](docs/assets/brand/banner.png)
 
-面向快速阅读、review 大量文档、AI 生成报告和代码的本地 macOS 应用。
-基于 Tauri 2 与系统 WebKit，主要阅读功能离线运行。
+面向快速阅读、review 大量文档、AI 生成报告和代码的桌面应用。
+基于 Tauri 2，主要阅读功能离线运行。
 
 [English](README.md) · [贡献指南](CONTRIBUTING.md) · [文档](docs/README.md)
 
@@ -27,6 +27,8 @@
 DMG 拖拽动作本身没有安装后执行钩子。安装脚本在复制完成后立即配置默认类型；
 拖拽安装则在首次启动时完成设置。Quick Look 的最终提供程序由 macOS 选择。
 各版本须分别说明签名与公证状态，不应通过关闭 SIP 或 Gatekeeper 安装。
+
+Windows 11 x64 已提供本地安装候选。参见 [Windows 安装与构建说明](docs/specs/windows/installation.md)。
 
 ## 开发
 
