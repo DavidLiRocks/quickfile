@@ -107,3 +107,18 @@ Chromium 与 WebKit 各通过 6 项应用测试，使用真实应用界面和受
 运行记录位于 `test-results/windows-stage2-receipts/`，原生、前端与浏览器证据分别是
 `native-final.log`、`check.log`、`browser-final.log` 和 `browser-webkit.log`。生产构建
 与运行回执为 `production-final.log`、`webview2-receipt.json` 和 `assets-verify.log`。
+
+## 保存回执边界复核
+
+从 `8f048ddfd3b120c30dafe6f2cae79cb8bdac01c2` 起修正以下边界。定向验证的源码为
+`731043822af624dda452c296f47c2c9149083a1e`，环境仍为 Windows 11 Pro 25H2 x64
+（26200.9974）及 E 盘本地 NTFS。
+
+- 等待保存时撤销到干净状态，随后返回 `failed` 或 `aborted`，关闭和活动文档重载均停止。缓冲区保留原撤销历史，可重做刚才撤销的草稿。仍待核实的保存可沿用显式结束和放弃流程。
+- 重登记指向已保存的同一文件身份和 SHA-256 时，核实旧提交会返回当前 `diskRevision`，并保留新登记和读租约。再次探测返回 `unchanged`。前端测试覆盖干净缓冲区和后续草稿。异身份的同字节替换及同身份的外部改写仍返回候选，后续保存进入冲突。
+- 128 个受保留基线保护的提交回执和 64 个普通终态占满 192 个槽时，新操作优先清理最旧的普通终态。定向测试核对了保留回执、正在进行的操作及被回收回执的索引。
+
+Windows NTFS 保存测试 23 项通过。Vitest 的关闭协调、文本会话和活动文档会话共
+66 项通过，TypeScript 类型检查通过。日志为
+`test-results/windows-stage2-receipt-boundaries/` 下的 `native.log`、`vitest.log`
+和 `typecheck.log`。生产构建、实机冒烟及浏览器矩阵沿用上轮验证记录。
