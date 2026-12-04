@@ -22,6 +22,9 @@ jobs:
       - run: npm run build:frontend
   macos:
     runs-on: macos-15
+    env:
+      # The runner's Rust installation need not live under ~/.cargo/bin.
+      CARGO: cargo
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
