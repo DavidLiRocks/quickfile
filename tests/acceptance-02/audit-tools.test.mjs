@@ -178,6 +178,17 @@ test('31 associations plus two tags preserve exact special-name and Alternate ro
   plist.CFBundleDocumentTypes[0].CFBundleTypeExtensions.push('*');
   assert.throws(() => inspectAssociations(plist, types), /ASSOCIATION_MATRIX_MISMATCH/);
 });
+test('the shipping macOS config groups .htm and .html under the same HTML association', async () => {
+  const { bundle } = await json(path.join(repo, 'src-tauri/tauri.conf.json'));
+  const associations = bundle.fileAssociations.filter(entry => entry.ext.includes('htm') || entry.ext.includes('html'));
+  assert.equal(associations.length, 1);
+  const [html] = associations;
+  assert.ok(html.ext.includes('htm'));
+  assert.ok(html.ext.includes('html'));
+  assert.ok(html.contentTypes.includes('public.html'));
+  assert.equal(html.role, 'Editor');
+  assert.equal(html.rank, 'Alternate');
+});
 test('legacy 0.2 permission and CSP expansion is rejected against its frozen capability contract', async () => {
   const capability = await json(new URL('./fixtures/main-capability-0.2.json', import.meta.url)), config = await json(path.join(repo, 'src-tauri/tauri.conf.json'));
   assert.equal(inspectPermissionSource(capability, config).permissions, 37);
