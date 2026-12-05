@@ -80,3 +80,19 @@ npx playwright test --config tests/product-editing/playwright.config.ts html-scr
   在编辑后撤销修改，原内容也保持静态。
 - 验证外部更新会关闭当前版本的待确认对话框。启用失败或准备过程中离开
   文件时，清除授权并释放迟到的租约。
+
+## 7. macOS WKWebView HTML 脚本预览
+
+在可启动图形应用的 macOS 会话中运行隔离宿主。宿主与浏览器组件共用合成报告。
+
+```sh
+npm run setup:frontend
+node tests/local-html/native/run.mjs
+```
+
+- 默认和取消确认均保持静态。确认后经典及模块脚本按顺序执行，点击脚本生成的
+  按钮会更新预览正文。撤销后恢复静态。
+- 脚本页为 opaque iframe。父窗 DOM 和主应用 IPC 不可访问。回环探针只收到
+  正向对照请求，预览发起的网络请求和导航均被拒绝。
+- 同目录资源可解码，指向目录外的符号链接资源被拒绝。在撤销、切换文件及关闭
+  文件后，从独立作用域重读先前可用的虚拟脚本 URL 均失败。
