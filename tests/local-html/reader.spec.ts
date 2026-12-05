@@ -1,28 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { report } from './report';
 const shell = '<!doctype html><html><head><meta charset="UTF-8"><link rel="stylesheet" href="./assets/style.css"><script defer src="./assets/app.js"></script></head><body><div id="root"></div></body></html>';
-const report = `<!doctype html><html><head>
-<script>window.steps = [document.body ? 'misplaced head' : 'head'];</script>
-<script defer src="./assets/deferred.js"></script></head>
-<body onload="document.body.dataset.eventRan='yes'">
-<h1>Static report</h1><div id="result"></div>
-<script defer>
-  window.steps.push(document.getElementById('result') && !document.getElementById('later') ? 'body' : 'misplaced body');
-  const button = document.createElement('button');
-  button.textContent = 'Count 0';
-  button.addEventListener('click', () => { button.textContent = 'Count 1'; });
-  document.getElementById('result').append(button);
-</script>
-<script src="./assets/sequence.js"></script>
-<select><script>window.steps.push(document.currentScript.parentNode.tagName === 'SELECT' ? 'select' : 'misplaced select');</script><option>One</option></select>
-<p id="later" onclick="document.body.dataset.eventRan='yes'">Static paragraph</p>
-<a id="forbidden" href="javascript:document.body.dataset.eventRan='yes'">Link</a>
-<p id="order"></p><script type="application/json">{"data":1}</script>
-<script type="module">
-  import { label } from './assets/module-value.js';
-  window.steps.push(label);
-  document.getElementById('order').textContent = window.steps.join(', ');
-</script></body></html>`;
 const sample = process.env.QUICKFILE_HTML_SAMPLE;
 test.beforeEach(async ({ page }) => { await page.goto('/tests/local-html/fixture.html'); await page.waitForFunction(() => !!window.localHtml); });
 test.afterEach(async ({ page }) => { await page.evaluate(() => window.localHtml?.clear()); });

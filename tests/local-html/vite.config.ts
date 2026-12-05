@@ -3,6 +3,7 @@ import { readFile, realpath } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { randomUUID } from "node:crypto";
 import { htmlRunnerPlugin } from "../html/runner-plugin";
+import { reportScripts } from "./report";
 const product = JSON.parse(await readFile("src-tauri/tauri.conf.json", "utf8"))
   .app.security.csp as string;
 const rust = await readFile("src-tauri/src/html_preview.rs", "utf8");
@@ -17,9 +18,7 @@ const script = `const base=document.currentScript.src; const root=document.getEl
 setTimeout(()=>{root.innerHTML='<h1>Local application</h1><button>Count 0</button><img alt="local">'; root.querySelector('img').src=new URL('pixel.svg',base).href;let n=0;root.querySelector('button').onclick=e=>e.target.textContent='Count '+(++n); root.dataset.origin=self.origin;try{parent.document.body.dataset.pwn='yes'}catch{root.dataset.isolated='yes'};root.dataset.ipc=String('__TAURI_INTERNALS__' in window);fetch('https://blocked.invalid/fetch').catch(()=>root.dataset.network='blocked')},10)`;
 const resources: Record<string, { body: string; type: string }> = {
   "assets/app.js": { body: script, type: "text/javascript" },
-  "assets/sequence.js": { body: "window.steps.push('external');", type: "text/javascript" },
-  "assets/deferred.js": { body: "window.steps.push('deferred');", type: "text/javascript" },
-  "assets/module-value.js": { body: "export const label = 'module';", type: "text/javascript" },
+  ...Object.fromEntries(Object.entries(reportScripts).map(([name, body]) => [name, { body, type: "text/javascript" }])),
   "assets/style.css": {
     body: "body{margin:19px;background:rgb(237,247,235)}h1{color:rgb(20,90,30)}",
     type: "text/css",
