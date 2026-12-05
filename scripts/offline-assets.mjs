@@ -5,7 +5,7 @@ const root = 'dist';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const mime = { '.js':'text/javascript', '.mjs':'text/javascript', '.html':'text/html', '.css':'text/css', '.wasm':'application/wasm', '.bcmap':'application/octet-stream', '.ttf':'font/ttf', '.woff':'font/woff', '.woff2':'font/woff2', '.pfb':'application/x-font-type1', '.pdf':'application/pdf', '.json':'application/json', '.png':'image/png', '.ico':'image/vnd.microsoft.icon' };
 async function walk(dir) { return (await Promise.all((await readdir(dir)).map(async name => { const file=path.join(dir,name); return (await stat(file)).isDirectory() ? walk(file) : [file]; }))).flat(); }
-const files = (await walk(root)).filter(file => !file.endsWith('/offline-assets.json')).sort();
+const files = (await walk(root)).filter(file => !file.endsWith(`${path.sep}offline-assets.json`)).sort();
 const pkg = JSON.parse(await readFile('package.json','utf8'));
 const source = file => /(?:^|\/)ruff_wasm_bg[-.]/.test(file) ? `@astral-sh/ruff-wasm-web@${pkg.dependencies['@astral-sh/ruff-wasm-web']}`
   : /(?:^|\/)gofmt[-.].*\.wasm$/.test(file) ? `@wasm-fmt/gofmt@${pkg.dependencies['@wasm-fmt/gofmt']}`

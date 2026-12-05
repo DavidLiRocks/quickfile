@@ -21,9 +21,9 @@ export interface SetActiveWatchRequest { operationId: string; activationEpoch: n
 export interface WatchControlState { activationEpoch: number; snapshot: WatchSnapshot | null }
 export interface SetWatchResult { operationId: string; status: 'applied' | 'stale'; control: WatchControlState }
 /** Immutable candidate reads use existing read_document_bytes/end_document_read; resource authority is separate. */
-export interface ProbeLease { kind: 'text' | 'pdf'; readToken: string; baseVersion: string | null; generation: number; byteLength: number }
+export interface ProbeLease { kind: 'text' | 'pdf'; readToken: string; baseVersion: string | null; generation: number; byteLength: number; writable?: boolean }
 export type ProbeResult =
-  | { status: 'unchanged'; stamp: WatchHandle; diskRevision: string }
+  | { status: 'unchanged'; stamp: WatchHandle; diskRevision: string; writable?: boolean }
   | { status: 'candidate'; stamp: WatchHandle; probeToken: string; diskRevision: string; identityChanged: boolean; contentSha256: string; expiresInMs: number; lease: ProbeLease }
   | { status: 'unavailable'; stamp: WatchHandle; error: ReaderError };
 export interface ProbeRequest { handle: WatchHandle; requestId: string; generation: number; displayedDiskRevision: string | null; forceCandidate: boolean }
@@ -109,8 +109,8 @@ const boundedText: Check = v => typeof v === 'string' && v.length > 0 && v.lengt
 const error: Check = v => object(v, { code: boundedText, scope: choices('document', 'resource', 'diagram', 'session'), messageKey: boundedText, retryable: bool, operationId: boundedText }, {
   detail: x => object(x, {}, { limit: counter, actual: counter, resourceLabel: boundedText, resourceReason: boundedText, resourceBase: boundedText }),
 });
-const lease: Check = v => object(v, { kind: choices('text', 'pdf'), readToken: uuid, baseVersion: nullable(uuid), generation: counter, byteLength: counter })
-  && ((v as ProbeLease).kind === 'text' ? uuid((v as ProbeLease).baseVersion) && (v as ProbeLease).byteLength <= 5 * 1024 * 1024 : (v as ProbeLease).baseVersion === null && (v as ProbeLease).byteLength <= 100 * 1024 * 1024);
+const lease: Check = v => object(v, { kind: choices('text', 'pdf'), readToken: uuid, baseVersion: nullable(uuid), generation: counter, byteLength: counter }, { writable: bool })
+  && ((v as ProbeLease).kind === 'text' ? uuid((v as ProbeLease).baseVersion) && (v as ProbeLease).byteLength <= 5 * 1024 * 1024 : (v as ProbeLease).baseVersion === null && (v as ProbeLease).writable === undefined && (v as ProbeLease).byteLength <= 100 * 1024 * 1024);
 const transfer: Check = v => object(v, { baseVersion: uuid, previousRegistrationId: uuid });
 const buffer: Check = v => object(v, { documentId: hash, revision: counter, baseVersion: uuid });
 const validators: Record<keyof ContractValues, Check> = {
@@ -126,7 +126,7 @@ const validators: Record<keyof ContractValues, Check> = {
   watchControl: v => object(v, { activationEpoch: counter, snapshot: nullable(x => validators.watch(x)) }),
   setWatchResult: v => object(v, { operationId: uuid, status: choices('applied', 'stale'), control: x => validators.watchControl(x) }),
   probeRequest: v => object(v, { handle, requestId: uuid, generation: counter, displayedDiskRevision: nullable(uuid), forceCandidate: bool }),
-  probe: v => object(v, { status: choices('unchanged'), stamp: handle, diskRevision: uuid })
+  probe: v => object(v, { status: choices('unchanged'), stamp: handle, diskRevision: uuid }, { writable: bool })
     || object(v, { status: choices('candidate'), stamp: handle, probeToken: uuid, diskRevision: uuid, identityChanged: bool, contentSha256: hash, expiresInMs: x => counter(x) && (x as number) <= PROBE_TTL_MS, lease })
     || object(v, { status: choices('unavailable'), stamp: handle, error }),
   adopt: v => object(v, { operationId: uuid, expected: handle, probeToken: uuid, diskRevision: uuid, observedSequence: counter, transferBaseline: nullable(transfer) })

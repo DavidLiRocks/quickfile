@@ -4,10 +4,11 @@
 pub mod messages;
 use crate::contracts03::{AppSettingsV1, Contract, ContractError, Counter, SettingsReadResult,
     SettingsValue, WriteSettingsRequest};
+use crate::native_fs;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::{collections::HashMap, fs::{self, File, OpenOptions}, io::{Read, Write},
-    os::{fd::AsRawFd, unix::fs::OpenOptionsExt}, path::{Path, PathBuf},
+use std::{collections::HashMap, fs::{self, File}, io::{Read, Write},
+    path::{Path, PathBuf},
     sync::Mutex, time::{Duration, Instant}};
 
 const NAME: &str = "settings-v1.json";
@@ -36,24 +37,42 @@ enum Outcome { Complete(Result<AppSettingsV1>), Uncertain(AppSettingsV1) }
 struct State { receipts: HashMap<String, Receipt> }
 pub struct SettingsStore { root: PathBuf, state: Mutex<State>, #[cfg(test)] fault: Mutex<Option<&'static str>> }
 
-struct DiskLock(File);
-impl Drop for DiskLock { fn drop(&mut self) { unsafe { libc::flock(self.0.as_raw_fd(), libc::LOCK_UN); } } }
+fn lock_settings(file: &File) -> std::io::Result<()> {
+    #[cfg(unix)]
+    return file.lock();
+    #[cfg(windows)]
+    {
+        use std::fs::TryLockError;
+        // An external handle must not stall the native startup thread.
+        let deadline = Instant::now() + Duration::from_secs(1);
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Ok(()),
+                Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(TryLockError::WouldBlock) => return Err(std::io::ErrorKind::WouldBlock.into()),
+                Err(TryLockError::Error(error)) => return Err(error),
+            }
+        }
+    }
+}
+
 impl SettingsStore {
     /// `root` is the private new-bundle app-data directory returned by the startup owner.
     /// The caller must hold migration Ready; this service never initializes migration/session data.
     pub fn open_after_migration(root: PathBuf) -> Result<Self> {
         let meta = fs::symlink_metadata(&root).map_err(|_| error("SETTINGS_READ_FAILED", "settings-open"))?;
-        if !meta.is_dir() || meta.file_type().is_symlink() { return Err(error("SETTINGS_READ_FAILED", "settings-open")); }
+        if !meta.is_dir() || native_fs::is_reparse_point(&meta) { return Err(error("SETTINGS_READ_FAILED", "settings-open")); }
         Ok(Self { root, state: Mutex::new(State::default()), #[cfg(test)] fault: Mutex::new(None) })
     }
-    fn lock_disk(&self) -> Result<DiskLock> {
-        let f = OpenOptions::new().read(true).write(true).create(true).truncate(false)
-            .mode(0o600).custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK)
+    fn lock_disk(&self) -> Result<File> {
+        let f = native_fs::private_lock_options()
             .open(self.root.join(".settings-v1.lock")).map_err(|_| error("SETTINGS_WRITE_FAILED", "settings-lock"))?;
-        if !f.metadata().map(|m| m.is_file()).unwrap_or(false) || unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX) } != 0 {
+        if !f.metadata().is_ok_and(|meta| native_fs::regular_file(&meta)) || lock_settings(&f).is_err() {
             return Err(error("SETTINGS_WRITE_FAILED", "settings-lock"));
         }
-        Ok(DiskLock(f))
+        Ok(f)
     }
     pub fn read(&self) -> SettingsReadResult {
         let Ok(mut state) = self.state.lock() else { return unavailable("SETTINGS_READ_FAILED"); };
@@ -70,13 +89,11 @@ impl SettingsStore {
     }
     fn load(&self) -> SettingsReadResult {
         let path = self.root.join(NAME);
-        let mut f = match OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK).open(&path) {
+        let mut f = match native_fs::open_private_file(&path) {
             Ok(f) => f,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return SettingsReadResult { value: defaults(), writable: true, diagnostics: vec![] },
             Err(_) => return unavailable("SETTINGS_READ_FAILED"),
         };
-        let Ok(meta) = f.metadata() else { return unavailable("SETTINGS_READ_FAILED"); };
-        if !meta.is_file() { return unavailable("SETTINGS_READ_FAILED"); }
         let mut bytes = Vec::new();
         if (&mut f).take(LIMIT + 1).read_to_end(&mut bytes).is_err() { return unavailable("SETTINGS_READ_FAILED"); }
         if bytes.len() as u64 > LIMIT { return unavailable("SETTINGS_TOO_LARGE"); }
@@ -187,7 +204,7 @@ impl SettingsStore {
         state.receipts.insert(operation, Receipt { request: identity, at: Instant::now(), outcome: Outcome::Complete(result.clone()) });
         result
     }
-    fn sync_dir(&self) -> std::io::Result<()> { File::open(&self.root)?.sync_all() }
+    fn sync_dir(&self) -> std::io::Result<()> { native_fs::sync_directory(&self.root) }
     fn step(&self, _name: &'static str) -> std::io::Result<()> {
         #[cfg(test)] { let mut fault = self.fault.lock().unwrap(); if *fault == Some(_name) { *fault = None; return Err(std::io::Error::other("injected settings failure")); } }
         Ok(())
@@ -200,7 +217,8 @@ impl SettingsStore {
             let mut f = private_new(&temp)?;
             self.step("write")?; f.write_all(&serde_json::to_vec(next)?)?;
             self.step("flush")?; f.sync_all()?;
-            self.step("rename")?; fs::rename(&temp, self.root.join(NAME))?; renamed = true;
+            drop(f);
+            self.step("rename")?; native_fs::replace_private_file(&temp, &self.root.join(NAME))?; renamed = true;
             self.step("directory-sync")?; self.sync_dir()
         })();
         if !renamed { let _ = fs::remove_file(&temp); }
@@ -208,12 +226,10 @@ impl SettingsStore {
     }
 }
 fn private_new(path: &Path) -> std::io::Result<File> {
-    OpenOptions::new().write(true).create_new(true).mode(0o600)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC).open(path)
+    native_fs::private_options().write(true).create_new(true).open(path)
 }
 fn read_private(path: &Path) -> std::io::Result<Vec<u8>> {
-    let mut f = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK).open(path)?;
-    if !f.metadata()?.is_file() { return Err(std::io::Error::other("not a file")); }
+    let mut f = native_fs::open_private_file(path)?;
     let mut bytes = Vec::new(); (&mut f).take(LIMIT + 1).read_to_end(&mut bytes)?; Ok(bytes)
 }
 fn unavailable(code: &str) -> SettingsReadResult {
@@ -275,6 +291,38 @@ mod tests {
         assert_eq!(json(&f.store().read().value)["theme"],"dark");
         let before = f.bytes(); assert_eq!(s.write(request(1,"dark")).unwrap().revision.0,1); assert_eq!(before,f.bytes());
     }
+    #[test]
+    #[cfg(windows)]
+    fn sharing_conflict_preserves_committed_settings_and_allows_a_later_write() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+
+        let fixture = Fixture::new();
+        let store = fixture.store();
+        store.write(request(0, "dark")).unwrap();
+        let original = fixture.bytes();
+        let shared = File::options().read(true).share_mode(FILE_SHARE_READ)
+            .open(fixture.0.join(NAME)).unwrap();
+        assert_eq!(store.write(request(1, "light")).unwrap_err().code, "SETTINGS_WRITE_FAILED");
+        assert_eq!(fixture.bytes(), original);
+        drop(shared);
+        assert_eq!(store.write(request(1, "light")).unwrap().revision.0, 2);
+        assert_eq!(json(&fixture.store().read().value)["theme"], "light");
+    }
+    #[test]
+    #[cfg(windows)]
+    fn external_byte_lock_reports_unavailable_then_allows_reading() {
+        let fixture = Fixture::new();
+        let store = fixture.store();
+        store.write(request(0, "dark")).unwrap();
+        let held = native_fs::private_lock_options().open(fixture.0.join(".settings-v1.lock")).unwrap();
+        held.try_lock().unwrap();
+        let reading = store.read();
+        assert!(!reading.writable);
+        assert_eq!(reading.diagnostics[0].code, "SETTINGS_READ_FAILED");
+        drop(held);
+        assert_eq!(json(&store.read().value)["theme"], "dark");
+    }
     #[test] fn exact_ack_retry_and_reuse_after_later_write() {
         let f=Fixture::new(); let s=f.store(); let a=request(0,"dark"); let result=s.write(a.clone()).unwrap();
         s.write(request(1,"light")).unwrap(); assert_eq!(json(&s.write(a.clone()).unwrap()),json(&result));
@@ -331,6 +379,7 @@ mod tests {
         let f=Fixture::new(); f.put(b"broken\xff\n"); let s=f.store(); assert!(s.read().writable); assert_eq!(s.read().value.revision.0,0);
         s.write(request(0,"dark")).unwrap(); assert!(fs::read_dir(&f.0).unwrap().filter_map(|e|e.ok()).any(|e|fs::read(e.path()).ok().as_deref()==Some(b"broken\xff\n")));
     }
+    #[cfg(unix)]
     #[test] fn symlink_is_never_followed_or_replaced() {
         let f=Fixture::new(); let outside=f.0.join("outside"); fs::write(&outside,b"keep").unwrap();
         std::os::unix::fs::symlink(&outside,f.0.join(NAME)).unwrap(); let s=f.store(); assert!(!s.read().writable);

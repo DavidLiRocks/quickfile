@@ -87,6 +87,7 @@ fn adopt() -> (AdoptProbeRequest, AdoptProbeResult) {
             base_version: Some(id()),
             generation: Counter(8),
             byte_length: Counter(0),
+            writable: None,
         },
         transferred_baseline: request
             .transfer_baseline

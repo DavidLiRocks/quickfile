@@ -254,6 +254,8 @@ pub struct ProbeLease {
     pub base_version: Option<Id>,
     pub generation: Counter,
     pub byte_length: Counter,
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub writable: Option<bool>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -326,6 +328,8 @@ pub enum ProbeResult {
         stamp: WatchHandle,
         #[serde(rename = "diskRevision")]
         disk_revision: Id,
+        #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+        writable: Option<bool>,
     },
     Candidate {
         stamp: WatchHandle,
@@ -588,7 +592,7 @@ fn settings_valid(v: &AppSettingsV1) -> bool {
 fn lease_valid(v: &ProbeLease) -> bool {
     match v.kind {
         LeaseKind::Text => v.base_version.is_some() && v.byte_length.0 <= 5 * 1024 * 1024,
-        LeaseKind::Pdf => v.base_version.is_none() && v.byte_length.0 <= 100 * 1024 * 1024,
+        LeaseKind::Pdf => v.base_version.is_none() && v.writable.is_none() && v.byte_length.0 <= 100 * 1024 * 1024,
     }
 }
 fn text_valid(v: &str) -> bool {

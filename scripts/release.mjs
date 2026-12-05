@@ -5,6 +5,7 @@ import { createWriteStream } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { validateReleaseBudget } from './budget-graph.mjs';
+import { macosReleaseConfig } from './macos-release-config.mjs';
 import { inspectQuickLook } from './quicklook-bundle.mjs';
 import { verifyPreviewInputs } from '../tests/m03-r/fixtures.mjs';
 import { validateBrowserReport, gateVersion } from '../tests/m03-r/result-contract.mjs';
@@ -15,10 +16,11 @@ const env = { ...process.env, PATH: `${path.join(homedir(), '.cargo', 'bin')}${p
 delete env.QUICKFILE_PREFLIGHT;
 delete env.QUICKFILE_ACCEPTANCE_BUILD;
 const pkg = JSON.parse(await readFile('package.json', 'utf8'));
-const config = JSON.parse(await readFile('src-tauri/tauri.conf.json', 'utf8'));
 if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('The release target is macOS arm64.');
-if (config.app?.withGlobalTauri || JSON.stringify(config).includes('native-test')) throw new Error('Production configuration required.');
-const cargoGraph = JSON.parse(execFileSync(path.join(homedir(), '.cargo', 'bin', 'cargo'),
+const [base, overlay] = await Promise.all(['src-tauri/tauri.conf.json', 'src-tauri/tauri.macos.conf.json']
+  .map(async file => JSON.parse(await readFile(file, 'utf8'))));
+const config = macosReleaseConfig(base, overlay);
+const cargoGraph = JSON.parse(execFileSync(process.env.CARGO ?? 'cargo',
   ['metadata','--manifest-path','src-tauri/Cargo.toml','--locked','--format-version','1','--filter-platform','aarch64-apple-darwin'],
   { encoding:'utf8',env,maxBuffer:16*1024*1024 }));
 const productionFeatures = cargoGraph.resolve.nodes.find(node => node.id === cargoGraph.resolve.root)?.features;

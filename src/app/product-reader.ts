@@ -124,8 +124,12 @@ export class ProductReader {
   }
   private notify(): void { for (const waiter of [...this.waiters]) waiter(); }
   async clear(_generation: number): Promise<void> {
-    this.find?.close(false); this.intent++; this.active = undefined; this.ready = false; this.binary.clear(++this.binaryGeneration);
-    await this.editing?.clear(); this.editing?.workspace.setDocument(null); this.notify();
+    this.find?.close(false);
+    const intent = ++this.intent;
+    this.active = undefined; this.ready = false; this.binary.clear(++this.binaryGeneration);
+    await this.editing?.clear();
+    if (intent !== this.intent) return;
+    this.editing?.workspace.setDocument(null); this.notify();
   }
   async dispose(): Promise<void> {
     this.find?.dispose(); this.intent++; this.active = undefined; await this.binary.dispose(); await this.editing?.dispose(); this.notify();

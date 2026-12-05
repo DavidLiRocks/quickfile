@@ -11,11 +11,34 @@ const dataPng = 'data:image/png;base64,' + Buffer.from(png).toString('base64');
 const lease: ReadLease = { readToken: 'read', documentId: 'A', generation: 1, kind: 'markdown', sizeBytes: 12, modifiedMs: 0, resourceRootLabel: 'sample' };
 
 describe('native client and authorized source lifecycle', () => {
-  it('keeps binary IPC and rejects nonbinary replies', async () => {
-    const invoke = vi.fn(async () => [1, 2, 3]);
+  it('keeps raw document reads and accepts JSON bytes for a resource read', async () => {
+    const raw = new Uint8Array([1, 2, 3]).buffer;
+    const invoke = vi.fn().mockResolvedValueOnce(raw).mockResolvedValueOnce([0, 128, 255]);
     const client = createNativeClient(invoke as Invoke);
-    await expect(client.readRange('read', 0, 3)).rejects.toThrow('IPC_BINARY_REQUIRED');
-    expect(invoke).toHaveBeenCalledWith('read_document_bytes', { readToken: 'read', offset: 0, length: 3 });
+    await expect(client.readRange('read', 0, 3)).resolves.toBe(raw);
+    expect(new Uint8Array(await client.readResource('resource', 5, 3))).toEqual(new Uint8Array([0, 128, 255]));
+    expect(invoke.mock.calls).toEqual([
+      ['read_document_bytes', { readToken: 'read', offset: 0, length: 3 }],
+      ['read_resource_bytes', { resourceToken: 'resource', offset: 5, length: 3 }],
+    ]);
+  });
+
+  it('rejects malformed replies and oversized ranges before producing a buffer', async () => {
+    const invoke = vi.fn();
+    const client = createNativeClient(invoke as Invoke);
+    for (const invalid of ['0', -1, 256, 1.5, null]) {
+      invoke.mockResolvedValueOnce([invalid]);
+      await expect(client.readRange('read', 0, 1)).rejects.toThrow('IPC_BINARY_REQUIRED');
+    }
+    invoke.mockResolvedValueOnce(Array(1)).mockResolvedValueOnce(new Uint8Array([1]));
+    await expect(client.readRange('read', 0, 1)).rejects.toThrow('IPC_BINARY_REQUIRED');
+    await expect(client.readRange('read', 0, 1)).rejects.toThrow('IPC_BINARY_REQUIRED');
+    invoke.mockResolvedValueOnce([1, 2]).mockResolvedValueOnce(new ArrayBuffer(0)).mockResolvedValueOnce([]);
+    await expect(client.readResource('resource', 0, 1)).rejects.toThrow('FILE_CHANGED');
+    await expect(client.readRange('read', 0, 1)).rejects.toThrow('FILE_CHANGED');
+    await expect(client.readRange('read', 0, 0)).resolves.toEqual(new ArrayBuffer(0));
+    invoke.mockResolvedValueOnce(new ArrayBuffer(LIMITS.readRangeBytes + 1));
+    await expect(client.readRange('read', 0, LIMITS.readRangeBytes + 1)).rejects.toThrow('FILE_CHANGED');
   });
 
   it('releases a lease returned after its open was cancelled', async () => {

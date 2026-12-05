@@ -34,7 +34,10 @@ type Result<T> = std::result::Result<T, String>;
 #[derive(Clone, Copy, Debug)]
 pub enum Origin {
     Picker,
+    #[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
     Finder,
+    #[cfg(windows)]
+    Explorer,
     Drop,
     #[allow(dead_code)] // Reserved frozen native origin; restore metadata stays separate.
     Session,
@@ -46,6 +49,8 @@ impl Origin {
         match self {
             Self::Picker => "picker",
             Self::Finder => "finder",
+            #[cfg(windows)]
+            Self::Explorer => "explorer",
             Self::Drop => "drop",
             Self::Session => "session",
             Self::Link => "link",
@@ -88,6 +93,8 @@ pub struct IntentStamp {
     origin: Origin,
     clock_id: String,
     started_ns: u64,
+    #[cfg(windows)]
+    pub delivery: Option<crate::windows_instance::Delivery>,
 }
 impl IntentStamp {
     /// Available before application state/JS recovery is ready, so cold Finder
@@ -98,6 +105,8 @@ impl IntentStamp {
             origin,
             clock_id: clock.id().into(),
             started_ns: clock.now_ns(),
+            #[cfg(windows)]
+            delivery: None,
         }
     }
 }
@@ -180,13 +189,10 @@ impl BrokerRegistrationPort {
         }
         // No service/registry/main Broker lock spans filesystem IO.
         let staging = Broker::with_salt(self.broker.salt.clone());
-        let dto = staging.register_document(path)?;
+        let dto = staging.register_path(path, restoring)?;
         // Session paths are persisted real paths, not a new user symlink grant.
         // Check the path actually registered by the isolated Broker, before it
         // can enter any pending map or acquire a main-session owner.
-        if restoring && Path::new(&dto.display_path) != path {
-            return Err("FILE_FORBIDDEN".into());
-        }
         let raw = staging
             .inner
             .lock()
@@ -194,6 +200,9 @@ impl BrokerRegistrationPort {
             .documents
             .remove(&dto.id)
             .ok_or("INTERNAL")?;
+        if restoring && raw.path != path {
+            return Err("FILE_FORBIDDEN".into());
+        }
         let mut batches = self.batches.lock().map_err(|_| "INTERNAL")?;
         let state = batches
             .get_mut(batch)
@@ -354,7 +363,9 @@ struct Batch {
     paths: VecDeque<PathBuf>,
     path_bytes: usize,
     pending: Option<Pending>,
-    last_activity: u64,
+    last_activity: Option<u64>,
+    #[cfg(windows)]
+    delivery: Option<crate::windows_instance::Delivery>,
     terminal_at: Option<u64>,
     acknowledgements: HashMap<u64, BulkProgress>,
     replay: HashMap<u64, BulkSegment>,
@@ -435,9 +446,17 @@ impl BulkOpenService {
             origin,
             clock_id: self.clock.id().into(),
             started_ns: self.clock.now_ns(),
+            #[cfg(windows)]
+            delivery: None,
         }
     }
     pub fn begin(&self, stamp: IntentStamp, paths: Vec<PathBuf>) -> Result<BulkProgress> {
+        self.reserve(stamp, paths, false)
+    }
+    pub fn defer(&self, stamp: IntentStamp, paths: Vec<PathBuf>) -> Result<BulkProgress> {
+        self.reserve(stamp, paths, true)
+    }
+    fn reserve(&self, stamp: IntentStamp, paths: Vec<PathBuf>, deferred: bool) -> Result<BulkProgress> {
         if stamp.clock_id != self.clock.id() || stamp.started_ns > self.clock.now_ns() {
             return Err("CLOCK_MISMATCH".into());
         }
@@ -505,7 +524,9 @@ impl BulkOpenService {
                 paths: paths.into(),
                 path_bytes,
                 pending: None,
-                last_activity: self.clock.now_ns(),
+                last_activity: (!deferred).then(|| self.clock.now_ns()),
+                #[cfg(windows)]
+                delivery: stamp.delivery,
                 terminal_at: None,
                 acknowledgements: HashMap::new(),
                 replay: HashMap::new(),
@@ -575,17 +596,12 @@ impl BulkOpenService {
             let paths: Vec<_> = batch.paths.iter().take(SEGMENT_SIZE).cloned().collect();
             let total = batch.progress.total_inputs.0;
             state.worker = Some(id.into());
-            state
-                .batches
-                .get_mut(id)
-                .ok_or("INTERNAL")?
-                .progress
-                .sequence
-                .0 += 1;
-            let restoring = state
-                .batches
-                .get(id)
-                .is_some_and(|batch| batch.progress.origin == "session");
+            let batch = state.batches.get_mut(id).ok_or("INTERNAL")?;
+            // An OS intent can remain listed through restore or a modal. Its
+            // worker lease starts when a consumer obtains the first segment.
+            batch.last_activity.get_or_insert_with(|| self.clock.now_ns());
+            batch.progress.sequence.0 += 1;
+            let restoring = batch.progress.origin == "session";
             (paths, total, restoring)
         };
         let _worker = WorkerSlot { service: self, id };
@@ -641,7 +657,7 @@ impl BulkOpenService {
                 .get_mut(id)
                 .filter(|batch| batch.progress.status == "active")
             {
-                batch.last_activity = self.clock.now_ns();
+                batch.last_activity = Some(self.clock.now_ns());
             }
         }
         let metadata_bytes =
@@ -658,12 +674,12 @@ impl BulkOpenService {
         }
         if !segment.validate() {
             self.port.abort(id)?;
-            terminal(batch, self.clock.now_ns(), "cancelled");
+            terminal(batch, self.clock.now_ns(), BatchEnd::Failed);
             return Err("IPC_PAYLOAD_INVALID".into());
         }
         if retained_bytes.saturating_add(metadata_bytes) > MAX_REPLAY_BYTES {
             self.port.abort(id)?;
-            terminal(batch, self.clock.now_ns(), "cancelled");
+            terminal(batch, self.clock.now_ns(), BatchEnd::Failed);
             return Err("BATCH_REPLAY_CAPACITY".into());
         }
         batch.pending = Some(Pending {
@@ -672,7 +688,7 @@ impl BulkOpenService {
             bytes: metadata_bytes,
         });
         batch.metadata_bytes += metadata_bytes;
-        batch.last_activity = self.clock.now_ns();
+        batch.last_activity = Some(self.clock.now_ns());
         batch.progress.sequence.0 += 1;
         Ok(segment)
     }
@@ -686,15 +702,23 @@ impl BulkOpenService {
         self.operation(
             request.operation_id.0,
             Operation::Ack(request.batch_id.0, request.segment_index.0),
+            None,
         )
     }
     pub fn cancel(&self, request: CancelBatch) -> Result<BulkProgress> {
+        self.cancel_with_close(request, None)
+    }
+    pub fn cancel_for_close(&self, request: CancelBatch, close: Uuid) -> Result<BulkProgress> {
+        self.cancel_with_close(request, Some(close))
+    }
+    fn cancel_with_close(&self, request: CancelBatch, close: Option<Uuid>) -> Result<BulkProgress> {
         if !valid_id(&request.batch_id.0) || !valid_id(&request.operation_id.0) {
             return Err("IPC_PAYLOAD_INVALID".into());
         }
         self.operation(
             request.operation_id.0,
             Operation::Cancel(request.batch_id.0),
+            close,
         )
     }
     /// Exact native atomic-save result, never a renderer-supplied revision.
@@ -726,13 +750,19 @@ impl BulkOpenService {
             // Only staging/replay bookkeeping: accepted registry capabilities
             // and dirty baselines remain owned by the already published Store.
             self.port.forget(&request.batch_id.0)?;
+            #[cfg(windows)]
+            if batch.progress.status == "completed" {
+                if let Some(delivery) = &batch.delivery {
+                    delivery.delivered();
+                }
+            }
             state.batches.remove(&request.batch_id.0);
             state.operations.retain(|_,receipt|receipt.request.batch()!=request.batch_id.0);
         }
         if !state.retired.iter().any(|old|old.operation_id==request.operation_id){state.retired.push_back(request.clone());if state.retired.len()>MAX_BATCHES{state.retired.pop_front();}}
         Ok(RetireReply{batch_id:request.batch_id,operation_id:request.operation_id,retired:true})
     }
-    fn operation(&self, operation: String, request: Operation) -> Result<BulkProgress> {
+    fn operation(&self, operation: String, request: Operation, close: Option<Uuid>) -> Result<BulkProgress> {
         let mut state = self.state.lock().map_err(|_| "INTERNAL")?;
         self.reap_locked(&mut state)?;
         if state.retired.iter().any(|receipt|receipt.operation_id.0==operation){return Err("OPERATION_REUSED".into());}
@@ -760,7 +790,7 @@ impl BulkOpenService {
             match &request {
                 Operation::Cancel(id) => {
                     self.port.abort(id)?;
-                    terminal(batch, self.clock.now_ns(), "cancelled");
+                    terminal(batch, self.clock.now_ns(), BatchEnd::Cancelled(close));
                 }
                 Operation::Ack(id, index) => {
                     if let Some(previous) = batch.acknowledgements.get(index) {
@@ -771,6 +801,10 @@ impl BulkOpenService {
                     }
                     let pending = batch.pending.as_ref().ok_or("SEGMENT_NOT_READY")?;
                     self.port.commit(id, &pending.tickets)?;
+                    #[cfg(windows)]
+                    if let Some(delivery) = &batch.delivery {
+                        delivery.acknowledged_segment();
+                    }
                     let pending = batch.pending.take().ok_or("INTERNAL")?;
                     batch.progress.accepted_count.0 += pending.segment.successes.len() as u64;
                     batch.progress.failed_count.0 += pending.segment.failures.len() as u64;
@@ -781,11 +815,11 @@ impl BulkOpenService {
                             batch.path_bytes -= path.as_os_str().as_encoded_bytes().len();
                         }
                     }
-                    batch.last_activity = self.clock.now_ns();
+                    batch.last_activity = Some(self.clock.now_ns());
                     let done = pending.segment.done;
                     batch.replay.insert(*index, pending.segment);
                     if done {
-                        terminal(batch, self.clock.now_ns(), "completed");
+                        terminal(batch, self.clock.now_ns(), BatchEnd::Completed);
                     }
                     batch
                         .acknowledgements
@@ -807,10 +841,10 @@ impl BulkOpenService {
         let now = self.clock.now_ns();
         for (id, batch) in &mut state.batches {
             if batch.progress.status == "active"
-                && now.saturating_sub(batch.last_activity) >= IDLE_NS
+                && batch.last_activity.is_some_and(|last| now.saturating_sub(last) >= IDLE_NS)
             {
                 self.port.abort(id)?;
-                terminal(batch, now, "cancelled");
+                terminal(batch, now, BatchEnd::Failed);
             }
         }
         let expired: Vec<_> = state
@@ -921,7 +955,32 @@ impl Drop for Reaper {
         }
     }
 }
-fn terminal(batch: &mut Batch, now: u64, status: &str) {
+enum BatchEnd {
+    Completed,
+    Failed,
+    Cancelled(Option<Uuid>),
+}
+
+fn terminal(batch: &mut Batch, now: u64, end: BatchEnd) {
+    let status = match end {
+        BatchEnd::Completed => "completed",
+        BatchEnd::Failed => {
+            #[cfg(windows)]
+            if let Some(delivery) = &batch.delivery {
+                delivery.failed();
+            }
+            "cancelled"
+        }
+        BatchEnd::Cancelled(close) => {
+            #[cfg(windows)]
+            if let Some(delivery) = &batch.delivery {
+                delivery.cancelled(close);
+            }
+            #[cfg(not(windows))]
+            let _ = close;
+            "cancelled"
+        }
+    };
     batch.progress.status = status.into();
     batch.progress.sequence.0 += 1;
     if let Some(pending) = batch.pending.take() {

@@ -30,6 +30,7 @@ fn main() {
         "issue_link_gesture",
         "resolve_document_link",
         "open_external_link",
+        "read_preview_runtime",
     ];
     const PRODUCT_TEXT: &[&str] = &[
         "begin_text_read",
@@ -67,6 +68,9 @@ fn main() {
         "preflight_samples",
     ];
     let native_test = std::env::var_os("CARGO_FEATURE_NATIVE_TEST").is_some();
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        windows_preview_hashes();
+    }
     commands.extend_from_slice(PRODUCT_TEXT);
     if native_test {
         commands.extend_from_slice(NATIVE_TEST);
@@ -97,4 +101,30 @@ fn main() {
         tauri_build::AppManifest::new().commands(Box::leak(commands.into_boxed_slice())),
     ))
     .expect("Tauri build metadata");
+}
+
+fn windows_preview_hashes() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use sha2::{Digest, Sha256};
+
+    for (file, variable) in [
+        ("diagram-runner.js", "QF_DIAGRAM_RUNNER_CSP"),
+        ("html-product-bridge.js", "QF_STATIC_HTML_BRIDGE_CSP"),
+    ] {
+        let path = format!("../public/runtime/{file}");
+        println!("cargo:rerun-if-changed={path}");
+        let script = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
+        // The HTML parser must present the exact same script text to CSP.
+        let ascii = script.to_ascii_lowercase();
+        assert!(
+            !script.is_empty()
+                && !script.starts_with('\u{feff}')
+                && !script.contains(['\r', '\0'])
+                && !ascii.contains("<script")
+                && !ascii.contains("</script"),
+            "{path} cannot be embedded as an HTML script without changing its bytes"
+        );
+        let digest = STANDARD.encode(Sha256::digest(script.as_bytes()));
+        println!("cargo:rustc-env={variable}='sha256-{digest}'");
+    }
 }

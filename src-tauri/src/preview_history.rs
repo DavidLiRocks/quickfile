@@ -1,8 +1,9 @@
 //! Passive, bounded Quick Look inbox. Paths only originate in the extension's
 //! private container and confer no authority: normal Broker checks still apply.
 use crate::broker::{Broker, RegisteredDto};
+use crate::{preview_history_commands::PreviewEvent, session::valid_preview_event_id as valid_id};
 use cap_std::{ambient_authority, fs::Dir};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::{fs::File, io::Read, os::{fd::{AsRawFd, FromRawFd}, unix::fs::MetadataExt}, path::{Path, PathBuf}};
 use uuid::Uuid;
 const LIMIT: usize = 128;
@@ -11,12 +12,6 @@ pub struct PreviewHistory { root: Option<PathBuf> }
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase", deny_unknown_fields)]
 struct Record { schema_version: u32, event_id: String, path: PathBuf, device: String, inode: String, created_at: u64 }
-#[derive(Serialize)]
-#[serde(rename_all="camelCase")]
-pub struct PreviewEvent { event_id: String, document_id: Option<String> }
-pub fn valid_id(id: &str) -> bool {
-    Uuid::parse_str(id).is_ok_and(|v| v.get_version_num() == 4 && v.to_string() == id)
-}
 fn open_file(dir: &Dir, name: &str, create: bool) -> Result<File, String> {
     let name = std::ffi::CString::new(name).map_err(|_| "IPC_PAYLOAD_INVALID")?;
     let flags = if create { libc::O_RDWR | libc::O_CREAT } else { libc::O_RDONLY };

@@ -18,6 +18,8 @@ export interface BulkPublicationCheckpoint {
 interface Batch {
   id: string; intent: number | null; fresh: boolean; published: number; progress: BulkProgress | null;
   pending: BulkSegment | null; ack: BulkAck | null; cancellation: CancelBatch | null;
+  // The first cancellation owns its cause. Recovery from a saved operation has no new close intent.
+  cancellationClose?: string;
   cancelRequested: boolean; needsPersistence: boolean; lastSuccess: string | null; activated: boolean;
   running: Promise<BulkProgress> | null; cancelling: Promise<BulkProgress> | null;
   busyWait:{timer:ReturnType<typeof setTimeout>;wake():void}|null;
@@ -240,13 +242,16 @@ export class BulkOpenCoordinator {
       await (this.options.yieldToUI ?? (() => Promise.resolve()))();
     }
   }
-  cancel(batchId: string): Promise<BulkProgress> {
+  cancel(batchId: string, closeRequestId?: string): Promise<BulkProgress> {
     const batch = this.batches.get(batchId); if (!batch) failure('BULK_PUBLICATION_CHECKPOINT_REQUIRED');
     batch.cancelRequested = true;this.wakeBusy(batch);
     if (!batch.cancelling) batch.cancelling = Promise.resolve().then(async () => {
-      batch.cancellation ??= { batchId, operationId: (this.options.operationId ?? (() => crypto.randomUUID()))() };
+      if (!batch.cancellation) {
+        batch.cancellation = { batchId, operationId: (this.options.operationId ?? (() => crypto.randomUUID()))() };
+        batch.cancellationClose = closeRequestId;
+      }
       this.emitCheckpoint(batch);
-      try { this.update(batch, await this.options.native.cancel(batch.cancellation)); }
+      try { this.update(batch, await this.options.native.cancel(batch.cancellation, batch.cancellationClose)); }
       catch (cause) { if ((await this.query(batch)).status === 'active') throw cause; }
       await this.publishAcknowledged(batch); await this.options.session.flush();
       if (batch.progress!.status !== 'active') batch.pending = null;

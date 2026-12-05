@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BufferStore, EDITOR_LIMITS } from '../../src/editor/buffers';
 import { SaveCoordinator } from '../../src/app/save-coordinator';
-import type { SaveBeginRequest, SaveResult, TextReadLease } from '../../src/native/text-client';
+import type { SaveBeginRequest, SaveResult } from '../../src/native/text-client';
 import { deferred, ticks } from '../domain/helpers';
 
 const bytes = (value: string) => new TextEncoder().encode(value);
@@ -25,7 +25,7 @@ function harness(limits = EDITOR_LIMITS) {
     })),
     commitSave: vi.fn(async (token: string): Promise<SaveResult> => committed(byToken.get(token)!)),
     abortSave: vi.fn(async (token: string): Promise<SaveResult> => ({ ...identity(byToken.get(token)!), status: 'aborted' })),
-    querySave: vi.fn(async (binding: { documentId: string }, saveOperationId: string): Promise<SaveResult> => ({
+    querySave: vi.fn(async (binding: { documentId: string }, saveOperationId: string, _endUnconfirmed?: true): Promise<SaveResult> => ({
       status: 'unknown', documentId: binding.documentId, saveOperationId,
     })),
   };
@@ -134,14 +134,14 @@ describe('per-document save coordination', () => {
     expect(h.buffers.get('a').dirty).toBe(true); expect(h.coordinator.hasUncertainResult('a')).toBe(true);
   });
 
-  it('confirms an evicted result only from an authorized byte-exact read', async () => {
+  it('accepts a native conflict even when the disk digest matches the draft', async () => {
     const h = harness(); h.edit('a', 'draft'); h.client.commitSave.mockRejectedValueOnce(new Error('lost reply'));
     await h.coordinator.save('a');
-    const lease: TextReadLease = { documentId: 'a', readToken: 'new-read', generation: 10, sizeBytes: 5, writable: true,
-      baseVersion: 'read-base', disk: { size: 5, modifiedNs: '2', sha256: h.requests[0].sha256 } };
-    expect(h.coordinator.confirmByDisk('a', { lease, bytes: bytes('other') })).toMatchObject({ status: 'uncertain' });
-    expect(h.coordinator.confirmByDisk('a', { lease, bytes: bytes('draft') })).toMatchObject({ status: 'committed', baseVersion: 'read-base' });
-    expect(h.buffers.get('a')).toMatchObject({ dirty: false, baseVersion: 'read-base' });
+    h.client.querySave.mockImplementationOnce(async () => ({ ...identity(h.requests[0]), status: 'conflict',
+      conflictToken: 'external', disk: { size: 5, modifiedNs: '2', sha256: h.requests[0].sha256 } }));
+    expect(await h.coordinator.reconcile('a')).toMatchObject({ status: 'conflict', conflictToken: 'external' });
+    expect(h.buffers.get('a')).toMatchObject({ dirty: true, baseVersion: 'base-a' });
+    expect(h.buffers.hasPendingSave('a')).toBe(false);
   });
 
   it('keeps saved state correct when a presentation callback fails', async () => {
@@ -186,16 +186,29 @@ describe('per-document save coordination', () => {
     h.buffers.undo('a'); expect(h.buffers.dirtyBudgetBytes).toBe(0); expect(h.buffers.releaseClean('a')).toBe(true);
   });
 
-  it('does not let disk confirmation race an active reconciliation', async () => {
-    const h = harness(); h.edit('a', 'draft'); h.client.commitSave.mockRejectedValueOnce(new Error('lost reply'));
-    await h.coordinator.save('a');
-    const waiting = deferred<SaveResult>(); h.client.querySave.mockImplementationOnce(() => waiting.promise);
-    const query = h.coordinator.reconcile('a'); await ticks();
-    const lease: TextReadLease = { documentId: 'a', readToken: 'read', generation: 9, sizeBytes: 5, writable: true,
-      baseVersion: 'read-base', disk: { size: 5, modifiedNs: '9', sha256: h.requests[0].sha256 } };
-    expect(h.coordinator.confirmByDisk('a', { lease, bytes: bytes('draft') })).toMatchObject({ status: 'uncertain' });
-    expect(h.buffers.get('a').baseVersion).toBe('base-a');
-    waiting.resolve(committed(h.requests[0])); await query;
-    expect(h.buffers.get('a').baseVersion).toBe('saved-op-1'); expect(h.coordinator.hasUncertainResult('a')).toBe(false);
+  it('can end an operation by its original binding when the begin token never arrived', async () => {
+    const h = harness(); h.edit('a', 'draft'); h.client.beginSave.mockRejectedValueOnce(new Error('lost begin'));
+    expect(await h.coordinator.save('a')).toMatchObject({ status: 'uncertain' });
+    h.client.querySave.mockImplementationOnce(async (binding, operationId) => ({
+      documentId: binding.documentId, saveOperationId: operationId, status: 'unconfirmed',
+    }));
+    expect(await h.coordinator.cancel('a')).toMatchObject({ status: 'unconfirmed' });
+    expect(h.client.querySave).toHaveBeenLastCalledWith({ documentId: 'a', registrationId: 'owner-a' }, 'op-1', true);
+    expect(h.buffers.get('a')).toMatchObject({ dirty: true, baseVersion: 'base-a' });
+    expect(h.buffers.hasPendingSave('a')).toBe(false);
+    expect(await h.coordinator.save('a')).toMatchObject({ status: 'committed', saveOperationId: 'op-2' });
+  });
+
+  it('can end an unresolved operation after the save token expires', async () => {
+    const h = harness(); h.edit('a', 'draft'); h.client.commitSave.mockRejectedValueOnce(new Error('lost commit'));
+    expect(await h.coordinator.save('a')).toMatchObject({ status: 'uncertain' });
+    h.client.abortSave.mockRejectedValueOnce(new Error('TOKEN_EXPIRED'));
+    h.client.querySave.mockImplementationOnce(async (binding, operationId) => ({
+      documentId: binding.documentId, saveOperationId: operationId, status: 'unconfirmed',
+    }));
+    expect(await h.coordinator.cancel('a')).toMatchObject({ status: 'unconfirmed' });
+    expect(h.client.querySave).toHaveBeenLastCalledWith({ documentId: 'a', registrationId: 'owner-a' }, 'op-1', true);
+    expect(h.buffers.get('a')).toMatchObject({ dirty: true, baseVersion: 'base-a' });
+    expect(h.buffers.hasPendingSave('a')).toBe(false);
   });
 });

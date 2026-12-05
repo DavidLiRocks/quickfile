@@ -16,7 +16,7 @@ export interface CancelBatch { batchId: string; operationId: string }
 export interface BulkProgress {
   batchId: string; sequence: number; totalInputs: number; acceptedCount: number; failedCount: number;
   nextSegmentIndex: number; status: 'active' | 'completed' | 'cancelled';
-  origin: 'picker' | 'finder' | 'drop' | 'session' | 'link'; timing: { clockId: string; startedNs: string };
+  origin: 'picker' | 'finder' | 'explorer' | 'drop' | 'session' | 'link'; timing: { clockId: string; startedNs: string };
 }
 export interface BulkContractValues { bulkSegment: BulkSegment; bulkAck: BulkAck; cancelBatch: CancelBatch; bulkProgress: BulkProgress }
 const counter = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
@@ -50,7 +50,7 @@ export function validateBulk(kind: keyof BulkContractValues, value: unknown): bo
     const v = value as unknown as BulkProgress;
     return uuid(v.batchId) && [v.sequence,v.totalInputs,v.acceptedCount,v.failedCount,v.nextSegmentIndex].every(counter) && v.totalInputs <= 10000 && v.acceptedCount+v.failedCount <= v.totalInputs && v.nextSegmentIndex <= Math.ceil(v.totalInputs/256)
       && ['active','completed','cancelled'].includes(v.status) && (v.status !== 'completed' || v.acceptedCount+v.failedCount===v.totalInputs)
-      && ['picker','finder','drop','session','link'].includes(v.origin) && shape(v.timing,['clockId','startedNs']) && text(v.timing.clockId,512) && typeof v.timing.startedNs === 'string' && /^\d{1,24}$/.test(v.timing.startedNs);
+      && ['picker','finder','explorer','drop','session','link'].includes(v.origin) && shape(v.timing,['clockId','startedNs']) && text(v.timing.clockId,512) && typeof v.timing.startedNs === 'string' && /^\d{1,24}$/.test(v.timing.startedNs);
   }
   return false;
 }

@@ -1,6 +1,7 @@
 //! Per-document, bounded save transactions; rename is the irreversible commit point.
 use super::{text_read::*, *};
 use crate::error::ReaderError;
+use crate::immutable_snapshot::SnapshotVersion;
 use serde::{Deserialize, Serialize};
 use std::{
     io::Write,
@@ -8,8 +9,15 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(windows)]
+#[path = "save_windows.rs"]
+mod windows;
+#[cfg(windows)]
+pub(super) use windows::check_write_access;
+
 const IDLE: Duration = Duration::from_secs(60);
 const RESULT_TTL: Duration = Duration::from_secs(15 * 60);
+const SAVE_JOB_LIMIT: usize = 192;
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SaveBeginRequest {
@@ -64,6 +72,10 @@ pub enum SaveResult {
         document_id: String,
         save_operation_id: String,
     },
+    Unconfirmed {
+        document_id: String,
+        save_operation_id: String,
+    },
 }
 impl SaveResult {
     fn pending(&self) -> bool {
@@ -80,6 +92,7 @@ struct SaveState {
     operations: HashMap<(String, String), String>,
     conflicts: HashMap<String, ConflictGrant>,
     document_jobs: HashMap<String, String>,
+    ended_before_begin: HashMap<(String, String), (String, Instant)>,
 }
 struct ConflictGrant {
     document_id: String,
@@ -94,32 +107,57 @@ struct Transaction {
     temp: Option<Staging>,
     result: SaveResult,
     touched: Instant,
+    #[cfg(windows)]
+    publication: Option<UnsettledSave>,
     #[cfg(test)]
     fault: Option<&'static str>,
+    #[cfg(all(test, windows))]
+    before_commit: Option<Box<dyn FnOnce() + Send>>,
+    #[cfg(all(test, windows))]
+    after_commit: Option<Box<dyn FnOnce() + Send>>,
+    #[cfg(all(test, windows))]
+    before_verification: Option<Box<dyn FnOnce() + Send>>,
+}
+#[cfg(windows)]
+struct UnsettledSave {
+    publication: windows::UnconfirmedPublication,
+    original: DiskVersion,
 }
 struct Staging {
+    #[cfg(unix)]
     parent: Dir,
+    #[cfg(unix)]
     name: String,
     file: File,
+    #[cfg(unix)]
     remove: bool,
+    #[cfg(windows)]
+    path: PathBuf,
+    // Close the staged file before closing its transaction on early returns.
+    #[cfg(windows)]
+    transaction: windows::SaveTransaction,
 }
 impl Staging {
+    #[cfg(windows)]
     fn verify_name(&self) -> Result<(), String> {
-        let mut options = OpenOptions::new();
-        options.read(true).follow(FollowSymlinks::No);
-        #[cfg(unix)]
-        {
+        self.transaction.verify_name(&self.path, &self.file)
+    }
+    #[cfg(unix)]
+    fn verify_name(&self) -> Result<(), String> {
+        let named = {
             use cap_std::fs::OpenOptionsExt;
+            let mut options = OpenOptions::new();
+            options.read(true).follow(FollowSymlinks::No);
             options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
-        }
-        let named = self
-            .parent
-            .open_with(&self.name, &options)
-            .map_err(|_| "SAVE_STAGING_REPLACED")?
-            .into_std();
-        let named = named.metadata().map_err(|_| "SAVE_STAGING_REPLACED")?;
-        let held = self.file.metadata().map_err(|_| "SAVE_STAGING_REPLACED")?;
-        if !named.is_file() || identity(&named) != identity(&held) {
+            self.parent
+                .open_with(&self.name, &options)
+                .map_err(|_| "SAVE_STAGING_REPLACED")?
+                .into_std()
+        };
+        if !native_fs::regular_file(&named.metadata().map_err(|_| "SAVE_STAGING_REPLACED")?)
+            || native_fs::identity(&named).map_err(|_| "SAVE_STAGING_REPLACED")?
+                != native_fs::identity(&self.file).map_err(|_| "SAVE_STAGING_REPLACED")?
+        {
             return Err("SAVE_STAGING_REPLACED".into());
         }
         Ok(())
@@ -140,6 +178,7 @@ impl Staging {
         self.verify_name()
     }
 }
+#[cfg(unix)]
 impl Drop for Staging {
     fn drop(&mut self) {
         if self.remove && self.verify_name().is_ok() {
@@ -155,45 +194,151 @@ fn failed(request: &SaveBeginRequest, code: &str) -> SaveResult {
         error: ReaderError::new(code, "document", &request.save_operation_id),
     }
 }
+fn conflict(request: &SaveBeginRequest, disk: DiskVersion) -> SaveResult {
+    SaveResult::Conflict {
+        document_id: request.document_id.clone(),
+        save_operation_id: request.save_operation_id.clone(),
+        conflict_token: Uuid::new_v4().to_string(),
+        disk,
+    }
+}
+fn unconfirmed(id: &str, operation: &str) -> SaveResult {
+    SaveResult::Unconfirmed {
+        document_id: id.into(),
+        save_operation_id: operation.into(),
+    }
+}
+
+fn same_bytes_and_file(first: &DiskVersion, second: &DiskVersion) -> bool {
+    first.identity == second.identity && first.size == second.size && first.sha256 == second.sha256
+}
+
+fn retains_save_baseline(inner: &Inner, request: &SaveBeginRequest) -> bool {
+    inner
+        .text
+        .bases
+        .get(&request.base_version)
+        .is_some_and(|base| {
+            base.document_id == request.document_id
+                && base.owner == request.registration_id
+                && base.retained
+        })
+}
+fn save_read_error(code: String) -> String {
+    #[cfg(windows)]
+    if code == "FILE_IN_USE" {
+        return "SAVE_SHARING_VIOLATION".into();
+    }
+    code
+}
 impl Transaction {
+    fn blocks_document(&self) -> bool {
+        #[cfg(windows)]
+        if self.publication.is_some() {
+            return true;
+        }
+        self.result.pending()
+    }
+
     fn finish(&mut self, result: SaveResult) -> SaveResult {
         self.temp.take();
-        self.touched = Instant::now();
+        if !matches!(
+            (&self.result, &result),
+            (SaveResult::Unknown { .. }, SaveResult::Unknown { .. })
+        ) {
+            self.touched = Instant::now();
+        }
         self.result = result.clone();
         result
     }
-    fn expire(&mut self) {
+
+    fn expire_upload(&mut self) -> Option<Staging> {
         if self.result.pending() && self.touched.elapsed() >= IDLE {
-            self.finish(failed(&self.request, "SAVE_EXPIRED"));
+            self.touched = Instant::now();
+            self.result = failed(&self.request, "SAVE_EXPIRED");
+            return self.temp.take();
         }
+        None
     }
 }
+
+#[derive(Default)]
+struct RetiredSaves {
+    staging: Vec<Staging>,
+    jobs: Vec<Arc<Mutex<Transaction>>>,
+    #[cfg(windows)]
+    publications: Vec<UnsettledSave>,
+}
+
+#[derive(Clone, Copy)]
+enum SaveAction {
+    Observe,
+    Commit,
+    End,
+}
+
 impl SaveState {
-    fn reap(&mut self) {
+    fn reap(&mut self, inner: &Inner, admitting: bool) -> RetiredSaves {
+        let mut retired = RetiredSaves::default();
+        self.ended_before_begin
+            .retain(|_, (_, at)| at.elapsed() < RESULT_TTL);
         self.conflicts
             .retain(|_, grant| grant.created.elapsed() < IDLE);
         let mut terminal = Vec::new();
         for (token, job) in &self.jobs {
             if let Ok(mut tx) = job.try_lock() {
-                tx.expire();
-                if !tx.result.pending() {
+                if let Some(stage) = tx.expire_upload() {
+                    retired.staging.push(stage);
+                }
+                #[cfg(windows)]
+                if tx.touched.elapsed() >= RESULT_TTL {
+                    if let Some(publication) = tx.publication.take() {
+                        tx.result =
+                            unconfirmed(&tx.request.document_id, &tx.request.save_operation_id);
+                        tx.touched = Instant::now();
+                        retired.publications.push(publication);
+                    }
+                }
+                // The live baseline is the native proof of a successful save.
+                // Keep its receipt usable even after the ordinary replay TTL.
+                let live_receipt = matches!(&tx.result, SaveResult::Committed { base_version, .. }
+                    if inner.text.bases.get(base_version).is_some_and(|base| base.retained));
+                if !tx.blocks_document() && !live_receipt {
                     terminal.push((token.clone(), tx.touched));
                 }
             }
         }
         terminal.sort_by_key(|(_, at)| *at);
-        let overflow = terminal.len().saturating_sub(64);
+        let mut overflow = terminal.len().saturating_sub(64);
+        if admitting {
+            overflow = overflow.max(self.jobs.len().saturating_sub(SAVE_JOB_LIMIT - 1));
+        }
         for (index, (token, at)) in terminal.into_iter().enumerate() {
             if index < overflow || at.elapsed() >= RESULT_TTL {
-                self.jobs.remove(&token);
+                if let Some(job) = self.jobs.remove(&token) {
+                    retired.jobs.push(job);
+                }
                 self.operations.retain(|_, saved| saved != &token);
                 self.document_jobs.retain(|_, saved| saved != &token);
             }
         }
+        retired
     }
 }
 impl Broker {
+    fn reap_saves(&self) -> Result<(), String> {
+        let retired = {
+            let mut state = self.saves.state.lock().map_err(|_| "INTERNAL")?;
+            let inner = self.inner.lock().map_err(|_| "INTERNAL")?;
+            state.reap(&inner, false)
+        };
+        // Closing a staged file or a KTM handle can do filesystem work.
+        drop(retired);
+        Ok(())
+    }
+
     pub(super) fn document_save_pending(&self, id: &str) -> Result<bool, String> {
+        self.reap_saves()?;
         let state = self.saves.state.lock().map_err(|_| "INTERNAL")?;
         let Some(job) = state
             .document_jobs
@@ -203,14 +348,14 @@ impl Broker {
             return Ok(false);
         };
         let pending = match job.try_lock() {
-            Ok(tx) => tx.result.pending(),
+            Ok(tx) => tx.blocks_document(),
             Err(_) => true,
         };
         Ok(pending)
     }
     fn save_job(&self, token: &str) -> Result<Arc<Mutex<Transaction>>, String> {
-        let mut state = self.saves.state.lock().map_err(|_| "INTERNAL")?;
-        state.reap();
+        self.reap_saves()?;
+        let state = self.saves.state.lock().map_err(|_| "INTERNAL")?;
         state.jobs.get(token).cloned().ok_or("TOKEN_EXPIRED".into())
     }
     pub fn begin_document_save(&self, request: SaveBeginRequest) -> Result<SaveResult, String> {
@@ -229,10 +374,23 @@ impl Broker {
             request.document_id.clone(),
             request.save_operation_id.clone(),
         );
-        // Fast idempotent retry before touching the filesystem.
+        // Recovery, registration and publication share this document's lane.
+        let gate = self.document_gate(&request.document_id)?;
+        let _guard = gate.lock().map_err(|_| "INTERNAL")?;
+        self.reap_saves()?;
+        // Fast idempotent retry before creating a new staging file.
         let existing = {
-            let mut state = self.saves.state.lock().map_err(|_| "INTERNAL")?;
-            state.reap();
+            let state = self.saves.state.lock().map_err(|_| "INTERNAL")?;
+            if let Some((owner, _)) = state.ended_before_begin.get(&key) {
+                return if *owner == request.registration_id {
+                    Ok(unconfirmed(
+                        &request.document_id,
+                        &request.save_operation_id,
+                    ))
+                } else {
+                    Err("OPERATION_REUSED".into())
+                };
+            }
             state
                 .operations
                 .get(&key)
@@ -244,65 +402,73 @@ impl Broker {
             if tx.request != request {
                 return Err("OPERATION_REUSED".into());
             }
-            self.reconcile_save_owner(&mut tx);
-            return Ok(tx.result.clone());
+            return self.settle_save(&mut tx, SaveAction::Observe);
         }
-        // Serialize the save reservation with native adopt/registration CAS.
-        let gate = self.document_gate(&request.document_id)?;
-        let _guard = gate.lock().map_err(|_| "INTERNAL")?;
         let doc = self.authorize(&request.document_id, &request.registration_id)?;
         if doc.kind == "pdf" {
             return Err("FORMAT_READ_ONLY".into());
         }
         let prepared = (|| -> Result<Staging, String> {
-            let file = doc.open()?;
-            if !doc.writable(&file) {
+            let source = doc.open().map_err(save_read_error)?;
+            #[cfg(unix)]
+            if !doc.writable(&source) {
                 return Err("FILE_FORBIDDEN".into());
             }
+            #[cfg(windows)]
+            windows::check_write_access(&doc, &source)?;
             let name = format!(".quickfile-save-{}.tmp", Uuid::new_v4());
-            let mut options = OpenOptions::new();
-            options
-                .write(true)
-                .read(true)
-                .create_new(true)
-                .follow(FollowSymlinks::No);
+            #[cfg(windows)]
+            {
+                let path = doc.path.with_file_name(name);
+                let transaction = windows::SaveTransaction::new(&source)?;
+                let file = transaction.create_staging(&doc, &path)?;
+                Ok(Staging {
+                    file,
+                    path,
+                    transaction,
+                })
+            }
             #[cfg(unix)]
             {
                 use cap_std::fs::OpenOptionsExt;
-                options.mode(0o600);
+                let parent = doc.parent.try_clone().map_err(|_| "SAVE_CREATE_FAILED")?;
+                let mut options = OpenOptions::new();
+                options
+                    .write(true)
+                    .read(true)
+                    .create_new(true)
+                    .mode(0o600)
+                    .follow(FollowSymlinks::No);
+                let file = parent
+                    .open_with(&name, &options)
+                    .map_err(|_| "SAVE_CREATE_FAILED")?
+                    .into_std();
+                Ok(Staging {
+                    parent,
+                    name,
+                    file,
+                    remove: true,
+                })
             }
-            let parent = doc.parent.try_clone().map_err(|_| "SAVE_CREATE_FAILED")?;
-            let file = parent
-                .open_with(&name, &options)
-                .map_err(|_| "SAVE_CREATE_FAILED")?
-                .into_std();
-            Ok(Staging {
-                parent,
-                name,
-                file,
-                remove: true,
-            })
         })();
+        let retired;
         let job = {
             let mut state = self.saves.state.lock().map_err(|_| "INTERNAL")?;
-            state.reap();
-            if let Some(token) = state.operations.get(&key) {
-                let job = state.jobs.get(token).ok_or("INTERNAL")?.clone();
-                drop(state);
-                let mut tx = job.lock().map_err(|_| "INTERNAL")?;
-                if tx.request != request {
-                    return Err("OPERATION_REUSED".into());
-                }
-                self.reconcile_save_owner(&mut tx);
-                return Ok(tx.result.clone());
-            }
-            if state.jobs.len() >= 192 {
+            // Admission and eviction share the lock so other documents cannot
+            // take the slot between pruning and inserting this operation.
+            retired = if state.jobs.len() >= SAVE_JOB_LIMIT {
+                let inner = self.inner.lock().map_err(|_| "INTERNAL")?;
+                Some(state.reap(&inner, true))
+            } else {
+                None
+            };
+            if state.jobs.len() >= SAVE_JOB_LIMIT {
                 return Err("SAVE_LIMIT".into());
             }
             if let Some(token) = state.document_jobs.get(&request.document_id) {
                 let previous = state.jobs.get(token).ok_or("INTERNAL")?;
                 match previous.try_lock() {
-                    Ok(tx) if tx.result.pending() => return Err("SAVE_BUSY".into()),
+                    Ok(tx) if tx.blocks_document() => return Err("SAVE_BUSY".into()),
                     Err(_) => return Err("SAVE_BUSY".into()),
                     _ => {}
                 }
@@ -355,14 +521,23 @@ impl Broker {
                 temp,
                 result,
                 touched: Instant::now(),
+                #[cfg(windows)]
+                publication: None,
                 #[cfg(test)]
                 fault: None,
+                #[cfg(all(test, windows))]
+                before_commit: None,
+                #[cfg(all(test, windows))]
+                after_commit: None,
+                #[cfg(all(test, windows))]
+                before_verification: None,
             }));
             state.document_jobs.insert(key.0.clone(), token.clone());
             state.operations.insert(key, token.clone());
             state.jobs.insert(token, job.clone());
             job
         };
+        drop(retired);
         let tx = job.lock().map_err(|_| "INTERNAL")?;
         Ok(tx.result.clone())
     }
@@ -413,19 +588,7 @@ impl Broker {
         Ok(tx.result.clone())
     }
     pub fn abort_document_save(&self, token: &str) -> Result<SaveResult, String> {
-        let job = self.save_job(token)?;
-        let mut tx = job.lock().map_err(|_| "INTERNAL")?;
-        // A save token may always abort its own uncommitted staging, even if a
-        // later native registration superseded the initiating owner.
-        tx.expire();
-        if tx.result.pending() {
-            let result = SaveResult::Aborted {
-                document_id: tx.request.document_id.clone(),
-                save_operation_id: tx.request.save_operation_id.clone(),
-            };
-            return Ok(tx.finish(result));
-        }
-        Ok(tx.result.clone())
+        self.save_action_for_token(token, SaveAction::End)
     }
     pub fn get_document_save_result(
         &self,
@@ -433,87 +596,187 @@ impl Broker {
         owner: &str,
         operation: &str,
     ) -> Result<SaveResult, String> {
+        self.save_result_for_operation(id, owner, operation, SaveAction::Observe)
+    }
+
+    pub fn end_document_save(
+        &self,
+        id: &str,
+        owner: &str,
+        operation: &str,
+    ) -> Result<SaveResult, String> {
+        if operation.is_empty() || operation.len() > 128 {
+            return Err("SAVE_INVALID".into());
+        }
+        self.save_result_for_operation(id, owner, operation, SaveAction::End)
+    }
+
+    fn save_result_for_operation(
+        &self,
+        id: &str,
+        owner: &str,
+        operation: &str,
+        action: SaveAction,
+    ) -> Result<SaveResult, String> {
+        let gate = self.document_gate(id)?;
+        let _guard = gate.lock().map_err(|_| "INTERNAL")?;
+        self.reap_saves()?;
+        let key = (id.into(), operation.into());
         let job = {
-            let mut state = self.saves.state.lock().map_err(|_| "INTERNAL")?;
-            state.reap();
+            let state = self.saves.state.lock().map_err(|_| "INTERNAL")?;
+            if state
+                .ended_before_begin
+                .get(&key)
+                .is_some_and(|(saved, _)| saved == owner)
+            {
+                return Ok(unconfirmed(id, operation));
+            }
             state
                 .operations
-                .get(&(id.into(), operation.into()))
+                .get(&key)
                 .and_then(|token| state.jobs.get(token))
                 .cloned()
         };
         let Some(job) = job else {
-            self.authorize(id, owner)?;
+            {
+                let inner = self.inner.lock().map_err(|_| "INTERNAL")?;
+                if let Err(code) = Self::check_text_owner(&inner, id, owner) {
+                    // An old buffer still owning an exact retained baseline can
+                    // end a forgotten operation without reading the new owner.
+                    if !inner.documents.contains_key(id)
+                        || !inner.text.bases.values().any(|base| {
+                            base.document_id == id && base.owner == owner && base.retained
+                        })
+                    {
+                        return Err(code);
+                    }
+                }
+            }
+            if matches!(action, SaveAction::End) {
+                // An end request can arrive before a delayed begin IPC.
+                let mut state = self.saves.state.lock().map_err(|_| "INTERNAL")?;
+                let ended = &mut state.ended_before_begin;
+                if !ended.contains_key(&key) && ended.len() >= 64 {
+                    if let Some(oldest) = ended
+                        .iter()
+                        .min_by_key(|(_, (_, at))| *at)
+                        .map(|(key, _)| key.clone())
+                    {
+                        ended.remove(&oldest);
+                    }
+                }
+                ended
+                    .entry(key)
+                    .or_insert_with(|| (owner.into(), Instant::now()));
+                return Ok(unconfirmed(id, operation));
+            }
             return Ok(SaveResult::Unknown {
                 document_id: id.into(),
                 save_operation_id: operation.into(),
             });
         };
         let mut tx = job.lock().map_err(|_| "INTERNAL")?;
-        // The exact recorded (document, initiating owner, operation) authorizes
-        // observation only. Re-registration cannot hide a committed result or
-        // leave a revoked pending transaction permanently uncertain.
+        // Observing a receipt is allowed for the current registration too.
+        // Ending an old attempt requires its initiating owner or save token.
         if tx.request.registration_id != owner {
+            if matches!(action, SaveAction::End) {
+                return Err("REGISTRATION_EXPIRED".into());
+            }
             self.authorize(id, owner)?;
         }
-        self.reconcile_save_owner(&mut tx);
-        Ok(tx.result.clone())
+        self.settle_save(&mut tx, action)
     }
+
     fn reconcile_save_owner(&self, tx: &mut Transaction) {
-        tx.expire();
+        drop(tx.expire_upload());
         if tx.result.pending() {
-            if let Err(code) = self.authorize(&tx.request.document_id, &tx.request.registration_id)
-            {
+            let owner = self
+                .inner
+                .lock()
+                .map_err(|_| "INTERNAL".to_owned())
+                .and_then(|inner| {
+                    Self::check_text_owner(
+                        &inner,
+                        &tx.request.document_id,
+                        &tx.request.registration_id,
+                    )
+                });
+            if let Err(code) = owner {
                 let result = failed(&tx.request, &code);
                 tx.finish(result);
             }
         }
     }
     pub fn commit_document_save(&self, token: &str) -> Result<SaveResult, String> {
+        self.save_action_for_token(token, SaveAction::Commit)
+    }
+
+    fn save_action_for_token(&self, token: &str, action: SaveAction) -> Result<SaveResult, String> {
         let job = self.save_job(token)?;
-        let mut tx = job.lock().map_err(|_| "INTERNAL")?;
-        self.reconcile_save_owner(&mut tx);
-        if !tx.result.pending() {
-            return Ok(tx.result.clone());
-        }
-        let gate = self.document_gate(&tx.request.document_id)?;
+        let document_id = job
+            .lock()
+            .map_err(|_| "INTERNAL")?
+            .request
+            .document_id
+            .clone();
+        let gate = self.document_gate(&document_id)?;
         let _guard = gate.lock().map_err(|_| "INTERNAL")?;
-        let outcome = self.commit_transaction(&mut tx);
-        let result = match outcome {
-            Ok(result) => result,
-            Err(code) => failed(&tx.request, &code),
+        let mut tx = job.lock().map_err(|_| "INTERNAL")?;
+        self.settle_save(&mut tx, action)
+    }
+
+    fn settle_save(&self, tx: &mut Transaction, action: SaveAction) -> Result<SaveResult, String> {
+        let ending = matches!(action, SaveAction::End);
+        // The bearer may still abort its own private upload after re-registration.
+        if ending {
+            drop(tx.expire_upload());
+            if tx.result.pending() {
+                return Ok(tx.finish(SaveResult::Aborted {
+                    document_id: tx.request.document_id.clone(),
+                    save_operation_id: tx.request.save_operation_id.clone(),
+                }));
+            }
+        } else {
+            self.reconcile_save_owner(tx);
+        }
+        let result = if matches!(action, SaveAction::Commit) && tx.result.pending() {
+            self.commit_transaction(tx)
+                .unwrap_or_else(|code| failed(&tx.request, &code))
+        } else {
+            #[cfg(windows)]
+            if tx.publication.is_some() {
+                let result = self.verify_publication(tx, ending);
+                return self.finish_save(tx, result);
+            }
+            return Ok(tx.result.clone());
         };
-        // Release the transaction lock before recording conflict grants (state.reap uses try_lock).
-        let result = tx.finish(result);
-        let grant = if let SaveResult::Conflict {
+        self.finish_save(tx, result)
+    }
+
+    fn finish_save(&self, tx: &mut Transaction, result: SaveResult) -> Result<SaveResult, String> {
+        if let SaveResult::Conflict {
             conflict_token,
             disk,
             ..
         } = &result
         {
-            Some((
-                conflict_token.clone(),
-                ConflictGrant {
-                    document_id: tx.request.document_id.clone(),
-                    owner: tx.request.registration_id.clone(),
-                    base: tx.request.base_version.clone(),
-                    disk: disk.clone(),
-                    created: Instant::now(),
-                },
-            ))
-        } else {
-            None
-        };
-        drop(tx);
-        if let Some((token, grant)) = grant {
+            // State only try-locks transactions. Publish the grant before
+            // query/replay can hand its token to the caller.
+            let grant = ConflictGrant {
+                document_id: tx.request.document_id.clone(),
+                owner: tx.request.registration_id.clone(),
+                base: tx.request.base_version.clone(),
+                disk: disk.clone(),
+                created: Instant::now(),
+            };
             self.saves
                 .state
                 .lock()
                 .map_err(|_| "INTERNAL")?
                 .conflicts
-                .insert(token, grant);
+                .insert(conflict_token.clone(), grant);
         }
-        Ok(result)
+        Ok(tx.finish(result))
     }
     fn commit_transaction(&self, tx: &mut Transaction) -> Result<SaveResult, String> {
         let doc = self.authorize(&tx.request.document_id, &tx.request.registration_id)?;
@@ -538,30 +801,29 @@ impl Broker {
         if bytes.len() as u64 != received || sha256(&bytes) != tx.request.sha256 {
             return Err("SAVE_DIGEST_MISMATCH".into());
         }
-        let (source, _, disk) = doc.capture()?;
+        let (source, _, disk) = doc.capture().map_err(save_read_error)?;
+        #[cfg(unix)]
         if !doc.writable(&source) {
             return Err("FILE_FORBIDDEN".into());
         }
         let expected_matches = if tx.request.overwrite_conflict_token.is_some() {
             disk == tx.expected
         } else {
-            disk.identity == tx.expected.identity
-                && disk.size == tx.expected.size
-                && disk.sha256 == tx.expected.sha256
+            same_bytes_and_file(&disk, &tx.expected)
         };
         if !expected_matches {
-            return Ok(SaveResult::Conflict {
-                document_id: doc.id.clone(),
-                save_operation_id: tx.request.save_operation_id.clone(),
-                conflict_token: Uuid::new_v4().to_string(),
-                disk,
-            });
+            return Ok(conflict(&tx.request, disk));
         }
+        #[cfg(windows)]
+        let source = temp.transaction.lock_source(&doc, &source)?;
         #[cfg(test)]
         if tx.fault == Some("metadata") {
             return Err("SAVE_METADATA_FAILED".into());
         }
+        #[cfg(unix)]
         preserve_metadata(&source, &temp.file)?;
+        #[cfg(windows)]
+        windows::preserve_metadata(&source, temp)?;
         #[cfg(test)]
         if tx.fault == Some("flush") {
             return Err("SAVE_FLUSH_FAILED".into());
@@ -569,15 +831,15 @@ impl Broker {
         temp.file.sync_all().map_err(|_| "SAVE_FLUSH_FAILED")?;
         temp.verify_bytes(received, &tx.request.sha256)?;
         // Rehash immediately before rename, after all staging IO and metadata work.
-        let (_, _, final_disk) = doc.capture()?;
+        let (_, _, final_disk) = doc.capture().map_err(save_read_error)?;
         if final_disk != disk {
-            return Ok(SaveResult::Conflict {
-                document_id: doc.id.clone(),
-                save_operation_id: tx.request.save_operation_id.clone(),
-                conflict_token: Uuid::new_v4().to_string(),
-                disk: final_disk,
-            });
+            return Ok(conflict(&tx.request, final_disk));
         }
+        #[cfg(windows)]
+        if native_fs::identity(&source).map_err(|_| "FILE_CHANGED")? != final_disk.identity {
+            return Err("FILE_CHANGED".into());
+        }
+        #[cfg(unix)]
         if !doc.writable(&source) {
             return Err("FILE_FORBIDDEN".into());
         }
@@ -585,131 +847,306 @@ impl Broker {
         if tx.fault == Some("rename") {
             return Err("SAVE_REPLACE_FAILED".into());
         }
-        // Only the short rename + in-memory authorization update holds the registry lock.
-        let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
-        if inner
-            .documents
-            .get(&doc.id)
-            .is_none_or(|d| d.registration_id != doc.owner)
         {
-            return Err("REGISTRATION_EXPIRED".into());
+            let inner = self.inner.lock().map_err(|_| "INTERNAL")?;
+            Self::check_text_owner(&inner, &doc.id, &doc.owner)?;
         }
+        // The document gate, not the registry lock, spans publication and IO.
         temp.verify_name()?;
-        let current = doc.open()?;
-        let current_meta = current.metadata().map_err(|_| "FILE_CHANGED")?;
-        let current_stamp = super::text_read::version(&current_meta, &[]);
+        let current = doc.open().map_err(save_read_error)?;
+        let current_stamp = super::active_document::disk_version(&SnapshotVersion {
+            file: native_fs::FileStamp::of(&current).map_err(|_| "FILE_CHANGED")?,
+            sha256: String::new(),
+        });
         if current_stamp.identity != final_disk.identity
             || current_stamp.size != final_disk.size
             || current_stamp.modified_ns != final_disk.modified_ns
             || current_stamp.change != final_disk.change
         {
-            drop(inner);
-            let (_, _, disk) = doc.capture()?;
-            return Ok(SaveResult::Conflict {
-                document_id: doc.id.clone(),
-                save_operation_id: tx.request.save_operation_id.clone(),
-                conflict_token: Uuid::new_v4().to_string(),
-                disk,
-            });
+            let (_, _, disk) = doc.capture().map_err(save_read_error)?;
+            return Ok(conflict(&tx.request, disk));
         }
-        temp.parent
-            .rename(&temp.name, &temp.parent, &doc.name)
-            .map_err(|_| "SAVE_REPLACE_FAILED")?;
-        temp.remove = false;
-        let base_version = Uuid::new_v4().to_string();
-        // Metadata/read failures after rename must never turn this into failed/aborted.
-        let mut warning = None;
-        let committed_version = match temp.file.metadata() {
-            Ok(meta) => {
-                use std::time::UNIX_EPOCH;
-                #[cfg(unix)]
-                let change = {
-                    use std::os::unix::fs::MetadataExt;
-                    (meta.ctime(), meta.ctime_nsec())
-                };
-                #[cfg(not(unix))]
-                let change = (0, 0);
-                Some(DiskVersion {
-                    size: received,
-                    modified_ns: meta
-                        .modified()
-                        .unwrap_or(UNIX_EPOCH)
-                        .duration_since(UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_nanos()
-                        .to_string(),
+        #[cfg(unix)]
+        let (committed, warning) = {
+            temp.parent
+                .rename(&temp.name, &temp.parent, &doc.name)
+                .map_err(|_| "SAVE_REPLACE_FAILED")?;
+            temp.remove = false;
+            let committed = native_fs::FileStamp::of(&temp.file)
+                .ok()
+                .map(|file| SnapshotVersion {
+                    file,
                     sha256: tx.request.sha256.clone(),
-                    identity: identity(&meta),
-                    change,
-                })
+                });
+            let mut warning = committed
+                .is_none()
+                .then_some("COMMITTED_BASELINE_UNAVAILABLE_RELOAD_REQUIRED");
+            if temp
+                .parent
+                .try_clone()
+                .map(Dir::into_std_file)
+                .and_then(|dir| dir.sync_all())
+                .is_err()
+            {
+                warning = Some("COMMITTED_DIRECTORY_SYNC_FAILED");
             }
-            Err(_) => {
-                warning = Some("COMMITTED_BASELINE_UNAVAILABLE_RELOAD_REQUIRED".into());
-                None
+            (committed, warning)
+        };
+        #[cfg(windows)]
+        let (committed, warning) = match windows::publish(
+            &doc,
+            tx.temp.take().ok_or("INTERNAL")?,
+            source,
+            || {
+                #[cfg(test)]
+                {
+                    if let Some(before_commit) = tx.before_commit.take() {
+                        before_commit();
+                    }
+                    if matches!(tx.fault, Some("publish" | "publish-rollback-unavailable")) {
+                        return Err(std::io::Error::other("injected publish failure"));
+                    }
+                    if tx.fault == Some("atomic-unavailable") {
+                        return Err(std::io::Error::from_raw_os_error(
+                            windows_sys::Win32::Foundation::ERROR_RM_NOT_ACTIVE as i32,
+                        ));
+                    }
+                }
+                Ok(())
+            },
+            || {
+                #[cfg(test)]
+                {
+                    if let Some(after_commit) = tx.after_commit.take() {
+                        after_commit();
+                    }
+                    if matches!(
+                        tx.fault,
+                        Some("publish-ack" | "publish-unknown" | "publish-commit-unavailable")
+                    ) {
+                        return Err(std::io::Error::other(
+                            "injected publication acknowledgement loss",
+                        ));
+                    }
+                }
+                Ok(())
+            },
+        )? {
+            windows::Publication::Committed(file) => {
+                let observed = doc.capture_version().ok().map(|(_, _, version)| version);
+                (
+                    Some(Self::committed_windows_version(&tx.request, file, observed)),
+                    None,
+                )
+            }
+            windows::Publication::Unconfirmed(publication) => {
+                tx.publication = Some(UnsettledSave {
+                    publication,
+                    original: final_disk,
+                });
+                return Ok(self.verify_publication(tx, false));
             }
         };
-        let mut disk_revision = None;
-        inner.leases.retain(|_, lease| lease.document_id != doc.id);
-        inner
-            .text
-            .reads
-            .retain(|_, read| read.document_id != doc.id);
-        inner
-            .text
-            .bases
-            .retain(|_, base| base.document_id != doc.id);
-        if let Some(version) = committed_version {
-            if let Some(document) = inner.documents.get_mut(&doc.id) {
-                document.identity = version.identity;
+        #[cfg(test)]
+        let warning = if tx.fault == Some("after-rename") {
+            Some("COMMITTED_TEST_ACK_LOSS")
+        } else {
+            warning
+        };
+        Ok(self.install_committed_save(&tx.request, committed, None, warning))
+    }
+
+    #[cfg(windows)]
+    fn verify_publication(&self, tx: &mut Transaction, ending: bool) -> SaveResult {
+        use windows::TransactionOutcome::{Committed, RolledBack};
+        let pending = tx.publication.take().expect("publication to verify");
+        let outcome = pending.publication.disposition();
+        #[cfg(test)]
+        let outcome = {
+            if let Some(before_verification) = tx.before_verification.take() {
+                before_verification();
             }
-            inner.active.remove_document(&doc.id);
-            if let Ok(meta) = temp.file.metadata() {
-                disk_revision = Some(
-                    inner
-                        .active
-                        .revision(
-                            &doc.id,
-                            crate::immutable_snapshot::SnapshotVersion {
-                                file: crate::immutable_snapshot::FileStamp::of(&meta),
-                                sha256: version.sha256.clone(),
-                            },
-                        )
-                        .0,
+            let first_unavailable = tx.result.pending()
+                && matches!(
+                    tx.fault,
+                    Some("publish-rollback-unavailable" | "publish-commit-unavailable")
                 );
+            if first_unavailable || tx.fault == Some("publish-unknown") {
+                windows::TransactionOutcome::Unknown
+            } else {
+                outcome
             }
-            inner.text.bases.insert(
-                base_version.clone(),
-                Baseline {
-                    document_id: doc.id.clone(),
-                    owner: doc.owner,
-                    version,
-                    retained: true,
-                },
+        };
+        if matches!(outcome, RolledBack) {
+            return failed(&tx.request, pending.publication.error);
+        }
+        let observed = self
+            .authorize(&tx.request.document_id, &tx.request.registration_id)
+            .ok()
+            .and_then(|doc| doc.capture_version().ok())
+            .map(|(_, _, version)| version);
+        let reregistered = if observed.is_none() {
+            self.observe_reregistered_candidate(&tx.request, &pending.publication.file)
+        } else {
+            None
+        };
+        let (matching_registration, observed) = match reregistered {
+            Some((owner, version)) => (Some(owner), Some(version)),
+            None => (None, observed),
+        };
+        let exact = observed.as_ref().is_some_and(|version| {
+            Self::is_published_candidate(&tx.request, &pending.publication.file, version)
+        });
+        if matches!(outcome, Committed) || exact {
+            let version =
+                Self::committed_windows_version(&tx.request, pending.publication.file, observed);
+            return self.install_committed_save(
+                &tx.request,
+                Some(version),
+                matching_registration.as_deref(),
+                Some("COMMITTED_VERIFIED_AFTER_REPLACE_ERROR"),
             );
         }
-        drop(inner);
-        if temp
-            .parent
-            .try_clone()
-            .map(Dir::into_std_file)
-            .and_then(|dir| dir.sync_all())
-            .is_err()
-        {
-            warning = Some("COMMITTED_DIRECTORY_SYNC_FAILED".into());
+        if let Some(version) = observed {
+            let disk = super::active_document::disk_version(&version);
+            if !same_bytes_and_file(&disk, &pending.original) {
+                return conflict(&tx.request, disk);
+            }
         }
-        #[cfg(test)]
-        if tx.fault == Some("after-rename") {
-            warning = Some("COMMITTED_TEST_ACK_LOSS".into());
+        if ending {
+            // Release the transaction handle. This operation will never submit
+            // another replacement, even though its earlier result is unknown.
+            return unconfirmed(&tx.request.document_id, &tx.request.save_operation_id);
         }
-        Ok(SaveResult::Committed {
-            disk_revision,
-            document_id: doc.id,
+        tx.publication = Some(pending);
+        SaveResult::Unknown {
+            document_id: tx.request.document_id.clone(),
             save_operation_id: tx.request.save_operation_id.clone(),
-            buffer_revision: tx.request.buffer_revision,
+        }
+    }
+
+    #[cfg(windows)]
+    fn observe_reregistered_candidate(
+        &self,
+        request: &SaveBeginRequest,
+        file: &native_fs::FileStamp,
+    ) -> Option<(String, SnapshotVersion)> {
+        let owner = {
+            let inner = self.inner.lock().ok()?;
+            let registered = inner.documents.get(&request.document_id)?;
+            if registered.registration_id == request.registration_id
+                || registered.identity != file.identity
+                || !retains_save_baseline(&inner, request)
+            {
+                return None;
+            }
+            registered.registration_id.clone()
+        };
+        let doc = self.authorize(&request.document_id, &owner).ok()?;
+        let (_, _, version) = doc.capture_version().ok()?;
+        Self::is_published_candidate(request, file, &version).then_some((owner, version))
+    }
+
+    #[cfg(windows)]
+    fn is_published_candidate(
+        request: &SaveBeginRequest,
+        file: &native_fs::FileStamp,
+        version: &SnapshotVersion,
+    ) -> bool {
+        version.file.identity == file.identity && version.sha256 == request.sha256
+    }
+
+    #[cfg(windows)]
+    fn committed_windows_version(
+        request: &SaveBeginRequest,
+        file: native_fs::FileStamp,
+        observed: Option<SnapshotVersion>,
+    ) -> SnapshotVersion {
+        // A later outside write can already be at the original path. Retain
+        // the committed candidate's own baseline so that write stays visible.
+        observed
+            .filter(|version| Self::is_published_candidate(request, &file, version))
+            .unwrap_or(SnapshotVersion {
+                file,
+                sha256: request.sha256.clone(),
+            })
+    }
+
+    fn install_committed_save(
+        &self,
+        request: &SaveBeginRequest,
+        committed: Option<SnapshotVersion>,
+        matching_registration: Option<&str>,
+        mut warning: Option<&'static str>,
+    ) -> SaveResult {
+        let base_version = Uuid::new_v4().to_string();
+        let mut disk_revision = None;
+        let mut retired_leases = Vec::new();
+        let mut retired_snapshots = Vec::new();
+        let mut installed = false;
+        if let Ok(mut inner) = self.inner.lock() {
+            let id = &request.document_id;
+            let owner = &request.registration_id;
+            let same_owner = Self::check_text_owner(&inner, id, owner).is_ok();
+            // A re-registration can land between an unknown result and its
+            // recovery. Keep the newer registration and its leases intact.
+            // The old buffer can transfer its exact retained baseline later.
+            let transferable =
+                inner.documents.contains_key(id) && retains_save_baseline(&inner, request);
+            if same_owner {
+                retired_leases.extend(
+                    inner
+                        .leases
+                        .extract_if(|_, lease| lease.document_id == *id)
+                        .map(|(_, lease)| lease),
+                );
+                inner.text.reads.retain(|_, read| read.document_id != *id);
+                inner.text.bases.retain(|_, base| base.document_id != *id);
+            }
+            if let Some(committed) = committed.filter(|_| same_owner || transferable) {
+                let version = super::active_document::disk_version(&committed);
+                if same_owner {
+                    inner
+                        .documents
+                        .get_mut(id)
+                        .expect("validated owner")
+                        .identity = version.identity;
+                    retired_snapshots = inner.active.detach_document(id);
+                    disk_revision = Some(inner.active.revision(id, committed).0);
+                } else {
+                    inner.text.bases.remove(&request.base_version);
+                    if inner.documents.get(id).is_some_and(|doc| {
+                        matching_registration == Some(doc.registration_id.as_str())
+                            && doc.identity == version.identity
+                    }) {
+                        disk_revision = Some(inner.active.revision(id, committed).0);
+                    }
+                }
+                inner.text.bases.insert(
+                    base_version.clone(),
+                    Baseline {
+                        document_id: id.clone(),
+                        owner: owner.clone(),
+                        version,
+                        retained: true,
+                    },
+                );
+                installed = true;
+            }
+        }
+        if !installed {
+            warning = Some("COMMITTED_BASELINE_UNAVAILABLE_RELOAD_REQUIRED");
+        }
+        drop((retired_leases, retired_snapshots));
+        SaveResult::Committed {
+            disk_revision,
+            document_id: request.document_id.clone(),
+            save_operation_id: request.save_operation_id.clone(),
+            buffer_revision: request.buffer_revision,
             base_version,
-            sha256: tx.request.sha256.clone(),
-            durability_warning: warning,
-        })
+            sha256: request.sha256.clone(),
+            durability_warning: warning.map(str::to_owned),
+        }
     }
 }
 #[cfg(target_os = "macos")]
@@ -737,13 +1174,16 @@ fn preserve_metadata(source: &File, target: &File) -> Result<(), String> {
     }
     Ok(())
 }
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn preserve_metadata(_: &File, _: &File) -> Result<(), String> {
     Err("SAVE_METADATA_UNSUPPORTED".into())
 }
 #[cfg(test)]
 #[path = "../../tests/native-02/product_ownership.rs"]
 mod product_tests;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "../../tests/native-02/save.rs"]
 mod tests;
+#[cfg(all(test, windows))]
+#[path = "../../tests/platform/windows-save.rs"]
+mod windows_tests;

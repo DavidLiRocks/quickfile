@@ -39,7 +39,21 @@ const persisted = new Set<DocumentAction['type']>(['REGISTER_BATCH', 'PREVIEW_RE
   'RESELECT_MERGE', 'LAYOUT_CHANGED', 'VIEW_CHANGED', 'MOVE_DOCUMENT', 'NAVIGATE_ADJACENT']);
 
 import type { SettingsService } from '../ui/reading-preferences';
-export interface AppControllerOptions { previewHistory?: () => Promise<import('../native/preview-history-client').PreviewHistoryClient>; rendererObservation?:ProductRendererObserver; observation?:PerformanceObservation; settings?: SettingsService; settingsRuntime?: AppSettingsService; bulk?:{client:BulkOpenClient;retire?:(request:RetireOpenBatch)=>Promise<RetireReply>;pick():Promise<BulkProgress|null>;link?(readToken:string,linkId:string,gestureId:string):Promise<BulkProgress>}; editing?: { textClient: TextNativeClient; desktop?: DesktopClient; activeClient?: ActiveDocumentClient } }
+export interface AppControllerOptions {
+  previewHistory?: () => Promise<import('../native/preview-history-client').PreviewHistoryClient>;
+  rendererObservation?: ProductRendererObserver;
+  observation?: PerformanceObservation;
+  settings?: SettingsService;
+  settingsRuntime?: AppSettingsService;
+  requestWindowClose?: () => Promise<void>;
+  bulk?: {
+    client: BulkOpenClient;
+    retire?(request: RetireOpenBatch): Promise<RetireReply>;
+    pick(): Promise<BulkProgress | null>;
+    link?(readToken: string, linkId: string, gestureId: string): Promise<BulkProgress>;
+  };
+  editing?: { textClient: TextNativeClient; desktop?: DesktopClient; activeClient?: ActiveDocumentClient };
+}
 
 export class AppController {
   private previewHistory?: import('./preview-history-coordinator').PreviewHistoryCoordinator;
@@ -131,7 +145,7 @@ export class AppController {
         diagnostic: error => editing.diagnose(error, this.store.getSnapshot().activeDocumentId, error.scope === 'resource' ? 'resource' : 'system'),
         closeLayer: () => editing.workspace.closeTopLayer() });
       this.leave = new LeaveCoordinator({ buffers: editing.session.buffers,
-        saves: { reconcile: id => editing.session.reconcile(id), save: id => editing.save(id) },
+        saves: { reconcile: id => editing.session.reconcile(id), save: id => editing.save(id), end: id => editing.session.cancelSave(id) },
         decide: request => {
           const grant = this.reloadDiscard;
           if (request.intent.kind === 'reload' && grant && request.dirty.length === 1 && request.dirty[0].documentId === grant.documentId && editing.session.buffers.matches(grant)) return Promise.resolve('discard');
@@ -232,6 +246,13 @@ export class AppController {
       }
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.defaultPrevented || this.closing) return;
       const key = event.key.toLowerCase();
+      // WebView2 can deliver Ctrl+Q to the page instead of the native menu.
+      // Closing the window still goes through the native close request gate.
+      if (key === 'q' && event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing && this.options.requestWindowClose) {
+        event.preventDefault();
+        if (!event.repeat) void this.options.requestWindowClose().catch(cause => this.shell.showError(normalizeError(cause, 'quit-shortcut')));
+        return;
+      }
       if (key === 'f' && this.fullscreen?.state.active) { event.preventDefault(); const id = this.active()?.id; if (id) this.host.findPreview(id); return; }
       const editor = this.editing?.workspace.editor;
       const sourceHistory = editor?.mounted && editor.view.hasFocus && editor.view.dom.contains(document.activeElement) && !this.composing();
@@ -644,9 +665,9 @@ export class AppController {
     }).finally(()=>{this.bulkFailures.delete(progress.batchId);this.bulkTasks.delete(progress.batchId);this.cleanupRetiredBulk(progress.batchId);});
     this.bulkTasks.set(progress.batchId,task);return task;
   }
-  private async stopBulk():Promise<void>{
+  private async stopBulk(closeRequestId?: string):Promise<void>{
     if(!this.bulk)return;
-    await Promise.all([...this.bulkTasks.keys()].map(id=>this.bulk!.cancel(id)));
+    await Promise.all([...this.bulkTasks.keys()].map(id=>this.bulk!.cancel(id,closeRequestId)));
     await Promise.all([...this.bulkTasks.values()]);
   }
 
@@ -898,7 +919,7 @@ export class AppController {
     this.closeReaderBarrier = this.readerTask;
     this.closing = true; this.systemOpen?.pause();
     try {
-      await this.stopBulk();
+      await this.stopBulk(requestId);
       await this.waitComposition();
       if (!this.currentClose(requestId, epoch)) return;
       await this.waitCloseOperations(requestId, epoch);

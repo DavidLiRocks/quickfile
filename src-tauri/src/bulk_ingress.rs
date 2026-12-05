@@ -15,6 +15,7 @@ struct Queued {
     stamp: IntentStamp,
     chunks: Vec<Vec<PathBuf>>,
     bytes: usize,
+    held: bool,
 }
 #[derive(Default)]
 struct State {
@@ -29,6 +30,9 @@ pub struct BulkIngress {
 }
 impl BulkIngress {
     pub fn enqueue(&self, stamp: IntentStamp, paths: Vec<PathBuf>) -> Result<(), String> {
+        self.enqueue_with_hold(stamp, paths, false)
+    }
+    pub fn enqueue_with_hold(&self, stamp: IntentStamp, paths: Vec<PathBuf>, held: bool) -> Result<(), String> {
         if paths.is_empty() || paths.len() > MAX_INPUTS {
             return self.reject("BATCH_INPUT_LIMIT");
         }
@@ -81,13 +85,26 @@ impl BulkIngress {
             stamp,
             chunks,
             bytes,
+            held,
         });
+        Self::drain(&mut state)
+    }
+    #[cfg(windows)]
+    pub fn release_held(&self) -> Result<(), String> {
+        let mut state = self.state.lock().map_err(|_| "INTERNAL")?;
+        for queued in &mut state.pending {
+            queued.held = false;
+        }
         Self::drain(&mut state)
     }
     pub fn attach(&self, service: Arc<BulkOpenService>) -> Result<(), String> {
         let mut state = self.state.lock().map_err(|_| "INTERNAL")?;
-        if state.service.is_some() {
-            return Err("BULK_ALREADY_READY".into());
+        if let Some(attached) = &state.service {
+            return if Arc::ptr_eq(attached, &service) {
+                Ok(())
+            } else {
+                Err("BULK_ALREADY_READY".into())
+            };
         }
         state.service = Some(service);
         Self::drain(&mut state)
@@ -97,10 +114,13 @@ impl BulkIngress {
             return Ok(());
         };
         while let Some(queued) = state.pending.front() {
+            if queued.held {
+                break;
+            }
             // begin only reserves bounded metadata, never reads disk. Keep ALL
             // chunks and the original clock stamp if service capacity is busy.
             let paths = queued.chunks.iter().flatten().cloned().collect();
-            match service.begin(queued.stamp.clone(), paths) {
+            match service.defer(queued.stamp.clone(), paths) {
                 Ok(_) => {
                     let queued = state.pending.pop_front().ok_or("INTERNAL")?;
                     state.bytes -= queued.bytes;
@@ -109,6 +129,10 @@ impl BulkIngress {
                 Err(code) => {
                     let queued = state.pending.pop_front().ok_or("INTERNAL")?;
                     state.bytes -= queued.bytes;
+                    #[cfg(windows)]
+                    if let Some(delivery) = &queued.stamp.delivery {
+                        delivery.rejected();
+                    }
                     if state.failures.len() < 128 {
                         state.failures.push_back(code);
                     }

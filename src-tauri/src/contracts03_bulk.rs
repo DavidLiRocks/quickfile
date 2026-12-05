@@ -139,7 +139,7 @@ impl BulkProgress {
             && ["active", "completed", "cancelled"].contains(&self.status.as_str())
             && (self.status != "completed"
                 || self.accepted_count.0 + self.failed_count.0 == self.total_inputs.0)
-            && ["picker", "finder", "drop", "session", "link"].contains(&self.origin.as_str())
+            && ["picker", "finder", "explorer", "drop", "session", "link"].contains(&self.origin.as_str())
             && text_valid(&self.timing.clock_id)
             && !self.timing.started_ns.is_empty()
             && self.timing.started_ns.len() <= 24

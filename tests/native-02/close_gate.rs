@@ -2,6 +2,25 @@
 use super::{CloseGate, CANCELLED_CLOSE_LIMIT};
 use std::sync::atomic::Ordering;
 
+#[cfg(windows)]
+#[test]
+fn windows_close_gate_holds_open_requests_and_prevents_exit_until_handoff_drains() {
+    let gate = CloseGate::default();
+    assert_eq!(gate.with_open_admission(|held| held), Some(false));
+    let pending = gate.request().unwrap();
+    assert_eq!(gate.with_open_admission(|held| held), Some(true));
+    gate.finish(&pending, false).unwrap();
+    assert_eq!(gate.with_open_admission(|held| held), Some(false));
+    let pending = gate.request().unwrap();
+    gate.finish(&pending, true).unwrap();
+    assert_eq!(gate.with_open_admission(|_| unreachable!()), None::<()>);
+    assert_eq!(gate.request(), Err("CLOSE_ALREADY_COMMITTED"));
+    assert_eq!(gate.finish(&pending, false), Err("TOKEN_EXPIRED"));
+    assert!(!gate.allowed.load(Ordering::SeqCst));
+    gate.allow_exit();
+    assert!(gate.allowed.load(Ordering::SeqCst));
+}
+
 #[test]
 fn lost_cancel_ack_can_be_retried_without_reopening_or_allowing_exit() {
     let gate = CloseGate::default();
@@ -39,7 +58,7 @@ fn old_cancel_replay_never_consumes_or_authorizes_a_new_pending_close() {
     assert_eq!(gate.request().unwrap(), current);
     assert!(!gate.allowed.load(Ordering::SeqCst));
     gate.finish(&current, true).unwrap();
-    assert!(gate.allowed.load(Ordering::SeqCst));
+    assert_eq!(gate.allowed.load(Ordering::SeqCst), !cfg!(windows));
 }
 
 #[test]

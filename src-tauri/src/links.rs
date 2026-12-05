@@ -152,7 +152,7 @@ mod tests {
         assert_eq!(opened.id, expected_id);
         assert_eq!(
             opened.display_path,
-            target.canonicalize().unwrap().to_string_lossy()
+            native_fs::display_path(&target.canonicalize().unwrap())
         );
         let read = broker.begin(&opened.id, 2).unwrap();
         assert_eq!(
@@ -170,6 +170,7 @@ mod tests {
         );
         broker.end(&read.read_token);
         broker.end(&lease.read_token);
+        drop(broker);
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -198,6 +199,7 @@ mod tests {
             );
         }
         broker.end(&lease.read_token);
+        drop(broker);
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -261,6 +263,7 @@ mod tests {
         assert!(broker
             .link_gesture(&lease.read_token, &external.link_id)
             .is_err());
+        drop(broker);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

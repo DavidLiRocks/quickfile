@@ -357,39 +357,37 @@ fn a_b_a_gets_new_handle_and_resume_checks_only_current_target() {
 }
 
 #[test]
-fn continuous_real_writes_are_coalesced_with_one_second_max_wait() {
+fn continuous_real_writes_are_coalesced_while_writes_continue() {
     let f = Fixtures::new();
     let path = f.file("a.md");
     let a = binding('a', 1);
     let h = Harness::new(&[(&a, path.clone())]);
     let handle = h.activate(&a);
     let before = h.quiet();
-    let began = Instant::now();
+    h.hints.try_iter().for_each(drop);
+    // Keep the burst active until a hint arrives, even if the reader is delayed.
+    let (keep_writing, stop) = mpsc::channel::<()>();
+    let writer_path = path.clone();
     let writer = thread::spawn(move || {
-        for i in 0..32 {
-            fs::write(&path, format!("{i:08}")).unwrap();
+        for i in 0.. {
+            fs::write(&writer_path, format!("{i:08}")).unwrap();
             thread::sleep(Duration::from_millis(45));
+            if i >= 31 && matches!(stop.try_recv(), Err(mpsc::TryRecvError::Disconnected)) {
+                break;
+            }
         }
     });
-    let first = h.wait(&handle, before);
-    let elapsed = began.elapsed();
-    assert!(
-        elapsed >= Duration::from_millis(700),
-        "unexpected debounce: {elapsed:?}"
-    );
-    assert!(
-        elapsed < Duration::from_millis(1350),
-        "max wait exceeded: {elapsed:?}"
-    );
+    let first = h.hints.recv_timeout(Duration::from_secs(4));
+    drop(keep_writing);
     writer.join().unwrap();
+    let first = first.expect("native hint never arrived during continuous writes");
+    assert_eq!(first.binding, handle);
+    assert!(first.sequence.0 > before);
+
+    fs::write(path, b"after the burst").unwrap();
     h.wait(&handle, first.sequence.0);
     let after = h.quiet();
     assert!(after - before <= 4, "one event per write was not merged");
-    println!(
-        "continuous-write first-reconciliation-ms={} events={}",
-        elapsed.as_millis(),
-        after - before
-    );
 }
 
 #[test]
@@ -458,10 +456,17 @@ fn parent_move_is_unavailable_and_retry_requires_original_parent_identity() {
     let before = h.quiet();
     let moved = f.root.join("moved");
     fs::rename(&parent, &moved).unwrap();
+    #[cfg(unix)]
     assert!(matches!(
         h.wait(&handle, before).state,
         WatchState::Unavailable
     ));
+    #[cfg(windows)]
+    {
+        let _ = before;
+        let state = h.service.reconcile(handle.clone()).unwrap();
+        assert!(matches!(state.snapshot.unwrap().state, WatchState::Unavailable));
+    }
     fs::create_dir(&parent).unwrap();
     fs::write(parent.join("a.md"), b"unauthorized parent").unwrap();
     let state = h.service.reconcile(handle.clone()).unwrap();

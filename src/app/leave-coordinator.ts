@@ -1,14 +1,22 @@
 import { BufferStore, type BufferVersion, type DiskBufferInput, type LifecycleOperation, type PreparedBuffer } from '../editor/buffers';
+import { saveResultPending } from './save-coordinator';
 
 export type LeaveKind = 'remove' | 'reload' | 'quit' | 'close-window' | 'reselect-merge';
 export interface LeaveIntent { readonly intentId: string; readonly kind: LeaveKind; readonly targetDocumentIds: readonly string[] }
-export interface DirtyDocument { readonly documentId: string; readonly revision: number; readonly byteLength: number; readonly version: BufferVersion }
+export interface DirtyDocument {
+  readonly documentId: string;
+  readonly revision: number;
+  readonly byteLength: number;
+  readonly version: BufferVersion;
+  readonly unresolvedSave?: boolean;
+}
 export type LeaveDecision = 'save' | 'discard' | 'cancel';
 export interface LeaveSaveResult { readonly status: string; readonly documentId: string }
 export interface LeaveSaveBoundary {
   /** Wait for an existing job / reconcile an uncertain job; null means no job. Never starts a new save. */
   reconcile(documentId: string): Promise<LeaveSaveResult | null>;
   save(documentId: string): Promise<LeaveSaveResult>;
+  end(documentId: string): Promise<LeaveSaveResult | null>;
 }
 export type LeaveResult =
   | { readonly status: 'completed' | 'cancelled' | 'busy'; readonly intentId: string }
@@ -42,15 +50,22 @@ export class LeaveCoordinator {
     const buffers = this.options.buffers;
     for (;;) {
       const outcome = await this.options.saves.reconcile(documentId);
-      if (outcome && !['clean', 'committed'].includes(outcome.status)) return null;
-      if (!buffers.has(documentId) || buffers.isComposing(documentId) || buffers.hasPendingSave(documentId)) return null;
+      if (outcome && (outcome.documentId !== documentId || outcome.status === 'failed'
+        || outcome.status === 'aborted' || outcome.status === 'conflict')) return null;
+      if (!buffers.has(documentId) || buffers.isComposing(documentId)) return null;
+      const unresolvedSave = !!outcome && saveResultPending(outcome.status) && buffers.hasPendingSave(documentId);
+      if (buffers.hasPendingSave(documentId) && !unresolvedSave) return null;
       const version = buffers.captureVersion(documentId);
-      if (!buffers.get(documentId).dirty) return version;
+      if (!buffers.get(documentId).dirty && !unresolvedSave) return version;
       const intent: LeaveIntent = { intentId: crypto.randomUUID(), kind: 'reload', targetDocumentIds: [documentId] };
-      const decision = await this.options.decide({ intent, dirty: [{ documentId, revision: version.revision, byteLength: buffers.get(documentId).byteLength, version }] });
+      const decision = await this.options.decide({ intent, dirty: [{ documentId, revision: version.revision, byteLength: buffers.get(documentId).byteLength, version, unresolvedSave }] });
       if (decision === 'cancel') return null;
       if (!buffers.matches(version)) continue;
-      if (decision === 'discard') return version;
+      if (decision === 'discard') {
+        if (unresolvedSave && !await this.endSave(documentId)) return null;
+        if (buffers.matches(version)) return version;
+        continue;
+      }
       const saved = await this.options.saves.save(documentId);
       if (!['clean', 'committed'].includes(saved.status)) return null;
     }
@@ -72,7 +87,12 @@ export class LeaveCoordinator {
     if (!outcome) return null;
     if (outcome.documentId !== id) return this.blocked(intent, 'SAVE_REPLY_INVALID', id);
     if (outcome.status === 'clean' || outcome.status === 'committed') return null;
-    return this.blocked(intent, ['unknown', 'uncertain', 'pending'].includes(outcome.status) ? 'SAVE_UNRESOLVED' : 'SAVE_FAILED', id, outcome);
+    return this.blocked(intent, saveResultPending(outcome.status) ? 'SAVE_UNRESOLVED' : 'SAVE_FAILED', id, outcome);
+  }
+  private async endSave(id: string): Promise<boolean> {
+    const result = await this.options.saves.end(id);
+    return (!result || (result.documentId === id && !saveResultPending(result.status)))
+      && !this.options.buffers.hasPendingSave(id);
   }
   private async perform(intent: LeaveIntent): Promise<LeaveResult> {
     if (!intent.intentId || !['remove', 'reload', 'quit', 'close-window', 'reselect-merge'].includes(intent.kind)) return this.blocked(intent, 'INVALID_INTENT');
@@ -81,22 +101,39 @@ export class LeaveCoordinator {
       let prepared: PreparedReload[] = [];
       try {
         const ids = this.targets(intent);
+        const unresolved = new Set<string>();
         for (const id of ids) {
-          const failure = this.failure(intent, id, await this.options.saves.reconcile(id));
-          if (failure) return failure;
+          const outcome = await this.options.saves.reconcile(id);
+          if (outcome && outcome.documentId !== id) return this.blocked(intent, 'SAVE_REPLY_INVALID', id);
+          if (outcome?.status === 'failed' || outcome?.status === 'aborted' || outcome?.status === 'conflict') {
+            return this.blocked(intent, 'SAVE_FAILED', id, outcome);
+          }
           if (!buffers.has(id)) continue;
-          if (buffers.hasPendingSave(id)) return this.blocked(intent, 'SAVE_UNRESOLVED', id);
+          if (buffers.hasPendingSave(id)) {
+            if (!outcome || !saveResultPending(outcome.status)) return this.blocked(intent, 'SAVE_UNRESOLVED', id);
+            unresolved.add(id);
+          }
           if (buffers.isComposing(id)) return this.blocked(intent, 'COMPOSING', id);
         }
         // Re-enumerate after awaits, including newly opened buffers on application exit.
         if (!this.sameIds(ids, this.targets(intent))) continue;
         const versions = ids.map(id => buffers.captureVersion(id));
-        const dirty = versions.filter(v => buffers.get(v.documentId).dirty && (!grants.has(v.documentId) || !buffers.matches(grants.get(v.documentId)!)))
-          .map(version => ({ documentId: version.documentId, revision: version.revision, byteLength: buffers.get(version.documentId).byteLength, version }));
+        const dirty = versions.filter(v => unresolved.has(v.documentId) || (buffers.get(v.documentId).dirty
+          && (!grants.has(v.documentId) || !buffers.matches(grants.get(v.documentId)!))))
+          .map(version => ({ documentId: version.documentId, revision: version.revision, byteLength: buffers.get(version.documentId).byteLength,
+            version, unresolvedSave: unresolved.has(version.documentId) }));
         if (dirty.length) {
           const decision = await this.options.decide({ intent, dirty: Object.freeze(dirty) });
           if (decision === 'cancel') return { status: 'cancelled', intentId: intent.intentId };
-          if (decision === 'discard') for (const item of dirty) grants.set(item.documentId, item.version);
+          if (decision === 'discard') {
+            for (const item of dirty) {
+              if (!buffers.matches(item.version)) continue;
+              if (item.unresolvedSave && !await this.endSave(item.documentId)) {
+                return this.blocked(intent, 'SAVE_UNRESOLVED', item.documentId);
+              }
+              if (buffers.matches(item.version)) grants.set(item.documentId, item.version);
+            }
+          }
           else if (decision === 'save') {
             for (const item of dirty) {
               if (!buffers.has(item.documentId)) continue;

@@ -230,6 +230,7 @@ mod tests {
             .read(&broker, &format!("/{id}/__document__.html"))
             .is_err());
         pages.close(&id);
+        drop(broker);
         std::fs::remove_dir_all(dir).unwrap();
     }
     #[test]

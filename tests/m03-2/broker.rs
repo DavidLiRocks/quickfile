@@ -1,10 +1,5 @@
-use crate::{
-    broker::{
-        save::{SaveBeginRequest, SaveResult},
-        Broker,
-    },
-    contracts03::*,
-};
+use crate::{broker::Broker, contracts03::*};
+use crate::broker::save::{SaveBeginRequest, SaveResult};
 use std::{fs, path::PathBuf, time::Duration};
 use uuid::Uuid;
 struct Fixture {
@@ -269,6 +264,29 @@ fn ordinary_inode_replacement_conflicts_and_one_version_grant_reconflicts() {
         fs::read(f.root.join("sample.md")).unwrap(),
         b"changed again"
     );
+}
+
+#[cfg(windows)]
+#[test]
+fn watched_write_access_changes_without_replacing_the_text_baseline() {
+    let f = Fixture::new();
+    let name = "active 权限.md";
+    let doc = f.file(name, b"unchanged text");
+    let path = f.root.join(name);
+    let read = f.broker.begin_text_read(&doc.id, &doc.registration_id, 1).unwrap();
+    assert!(read.writable);
+    let handle = f.bind(&doc, 1);
+    let restore = path.metadata().unwrap().permissions();
+    let mut readonly = restore.clone();
+    readonly.set_readonly(true);
+    fs::set_permissions(&path, readonly).unwrap();
+    let unavailable = f.probe(&handle, Some(read.disk_revision));
+    fs::set_permissions(&path, restore).unwrap();
+    let ProbeResult::Unchanged { writable: Some(false), disk_revision, .. } = unavailable else {
+        panic!("{unavailable:?}");
+    };
+    assert!(matches!(f.probe(&handle, Some(disk_revision.0)), ProbeResult::Unchanged { writable: Some(true), .. }));
+    assert_eq!(f.broker.read(&read.read_token, 0, 14).unwrap(), b"unchanged text");
 }
 
 #[test]

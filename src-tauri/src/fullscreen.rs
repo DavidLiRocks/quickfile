@@ -4,6 +4,7 @@ use std::sync::Mutex;
 #[derive(Default)]
 pub struct FullscreenService {
     pending: Mutex<bool>,
+    #[cfg(target_os = "macos")]
     observers: Mutex<Vec<usize>>,
 }
 #[derive(Clone, Serialize)]
@@ -251,20 +252,29 @@ pub async fn set(
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(target_os = "macos")]
         let actual = macos::transition(&window, fullscreen)?;
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
         let actual = {
-            let _ = window;
-            return Err("WINDOW_PLATFORM_UNVERIFIED".into());
+            window.set_fullscreen(fullscreen).map_err(|_| "WINDOW_FAILED")?;
+            let actual = window.is_fullscreen().map_err(|_| "WINDOW_FAILED")?;
+            if actual != fullscreen {
+                return Err("WINDOW_STATE_MISMATCH".into());
+            }
+            actual
         };
-        let state = FullscreenState {
-            operation_id,
-            requested: fullscreen,
-            actual,
-            confirmed: true,
-        };
-        use tauri::Emitter;
-        let _ = window.emit("quickfile:reader-fullscreen-state", &state);
-        Ok(state)
+        #[cfg(not(any(windows, target_os = "macos")))]
+        return Err("WINDOW_PLATFORM_UNVERIFIED".into());
+        #[cfg(any(windows, target_os = "macos"))]
+        {
+            let state = FullscreenState {
+                operation_id,
+                requested: fullscreen,
+                actual,
+                confirmed: true,
+            };
+            use tauri::Emitter;
+            let _ = window.emit("quickfile:reader-fullscreen-state", &state);
+            Ok(state)
+        }
     })
     .await
     .map_err(|_| "INTERNAL".to_string())?

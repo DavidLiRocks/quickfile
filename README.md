@@ -3,7 +3,7 @@
 ![QuickFile — fast local reading and review](docs/assets/brand/banner.png)
 
 Fast local reading and review of documents, AI-generated reports, and code.
-QuickFile is a macOS application built with Tauri 2 and system WebKit.
+QuickFile is a desktop application built with Tauri 2.
 
 [简体中文](README.zh-CN.md) · [Contributing](CONTRIBUTING.md) · [Documentation](docs/README.md)
 
@@ -29,6 +29,9 @@ script configures supported default types immediately; a normal drag install
 completes setup on first launch. macOS controls Quick Look provider selection.
 Build and signing status are stated with each release. Do not disable SIP or
 Gatekeeper to install the application.
+
+Windows 11 x64 is available as a local installation candidate. See the
+[Windows installation and build guide](docs/specs/windows/installation.md).
 
 ## Develop
 

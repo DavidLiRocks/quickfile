@@ -4,7 +4,10 @@ const source = (page: Page) => page.locator('.rw-source .cm-content');
 async function open(page: Page, ids = ['md']) {
   await page.evaluate(ids => window.productTest.open(ids), ids);
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
-  if (await page.getByRole('button', { name: '双栏视图', exact: true }).isVisible()) await page.getByRole('button', { name: '双栏视图', exact: true }).click();
+  if (ids[0] === 'pdf') return;
+  const split = page.locator('.rw-modes').getByRole('button', { name: '双栏', exact: true });
+  await split.waitFor({ state: 'visible' });
+  if (await split.getAttribute('aria-pressed') !== 'true') await split.click();
 }
 async function append(page: Page, text: string) {
   await source(page).click(); await page.keyboard.press('Meta+End'); await page.keyboard.insertText(text);
@@ -67,7 +70,7 @@ test('conflict requires a current overwrite choice and then commits the draft', 
   expect(await page.evaluate(() => new TextDecoder().decode(new Uint8Array(window.productTest.disk('md'))))).toContain('DRAFT');
 });
 
-test('unknown save cannot be discarded through remove or close', async ({ page }) => {
+test('unconfirmed save preserves drafts on cancel and permits explicitly discarding on exit', async ({ page }) => {
   await open(page); await append(page, ' DRAFT');
   await page.evaluate(() => { window.productTest.unknownSave(true); window.productTest.command('save'); });
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.hasUncertainResult('md'))).toBe(true);
@@ -79,6 +82,10 @@ test('unknown save cannot be discarded through remove or close', async ({ page }
   await page.evaluate(() => { void window.productTest.app().requestClose('unknown-close'); });
   await expect(page.getByRole('dialog')).toContainText('保存结果尚未确定');
   expect(await page.evaluate(() => window.productTest.counts().finish)).not.toContain(true);
+  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().finish)).toEqual([true]);
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.has('md'))).toBe(false);
+  expect(await page.evaluate(() => new TextDecoder().decode(new Uint8Array(window.productTest.disk('md'))))).not.toContain('DRAFT');
 });
 
 test('reselect merge protects only removed source and preserves target draft and history', async ({ page }) => {
@@ -166,7 +173,7 @@ test('controller defers switching until synthetic composition completes and pres
 });
 
 test('real preview find and PDF tools use committed capabilities through the lazy registry', async ({ page }) => {
-  await open(page); await page.getByRole('button', { name: '预览视图', exact: true }).click();
+  await open(page); await page.locator('.rw-modes').getByRole('button', { name: '预览', exact: true }).click();
   await page.getByRole('button', { name: '查找', exact: true }).click();
   await page.getByRole('searchbox', { name: '查找预览文字' }).fill('Original');
   await expect(page.locator('.qf-preview-find output')).toContainText('1');
@@ -308,7 +315,7 @@ test('a new native gate after a lost cancellation ACK replaces the stale recover
   expect(await page.evaluate(() => window.productTest.closeGate()!.canceled)).toEqual(['old-cancel', 'new-cancel']);
 });
 
-test('authorized disk confirmation resolves an evicted commit result and retains newer edits', async ({ page }) => {
+test('disk check recovers a native commit receipt and retains newer edits', async ({ page }) => {
   await open(page); await append(page, ' SAVED');
   await page.evaluate(() => { window.productTest.loseCommitResult(true); window.productTest.command('save'); });
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.hasUncertainResult('md'))).toBe(true);
@@ -318,6 +325,10 @@ test('authorized disk confirmation resolves an evicted commit result and retains
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.hasUncertainResult('md'))).toBe(false);
   expect((await buffer(page)).dirty).toBe(true); expect((await buffer(page)).text).toContain('NEWER');
   expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.hasPendingSave('md'))).toBe(false);
+  expect(await page.evaluate(() => window.productTest.counts().textReads)).toBe(1);
+  await page.evaluate(() => { window.productTest.loseCommitResult(false); window.productTest.command('save'); });
+  await expect.poll(async () => (await buffer(page)).dirty).toBe(false);
+  expect(await page.evaluate(() => new TextDecoder().decode(new Uint8Array(window.productTest.disk('md'))))).toContain('NEWER');
 });
 
 test('a late no-reply cancellation timeout cannot reopen a newer gate that was already canceled', async ({ page }) => {
@@ -333,15 +344,31 @@ test('a late no-reply cancellation timeout cannot reopen a newer gate that was a
   expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(false);
 });
 
-test('disk bytes that differ from an unresolved save keep its reservation and explain the mismatch', async ({ page }) => {
-  await open(page); await append(page, ' NOT-COMMITTED');
+test('disk check honours a native conflict for an external file with the same bytes', async ({ page }) => {
+  await open(page); const initial = await buffer(page); await append(page, ' SAME-BYTES');
   await page.evaluate(() => { window.productTest.unknownSave(true); window.productTest.command('save'); });
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.hasUncertainResult('md'))).toBe(true);
+  await page.evaluate(() => window.productTest.externalReplacementOfPendingSave('md'));
   await page.getByRole('button', { name: /文档异常/ }).click();
   await page.getByRole('button', { name: '核对磁盘结果', exact: true }).click();
-  await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.diagnostics.list('md').some(item => item.code === 'SAVE_DISK_UNMATCHED'))).toBe(true);
-  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.hasPendingSave('md'))).toBe(true);
-  expect((await buffer(page)).dirty).toBe(true);
+  await expect(page.getByRole('dialog')).toContainText('磁盘文件已变化');
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.hasPendingSave('md'))).toBe(false);
+  expect(await buffer(page)).toMatchObject({ dirty: true, baseVersion: initial.baseVersion });
+  await page.getByRole('dialog').getByRole('button', { name: '重新加载', exact: true }).click();
+  await expect.poll(async () => (await buffer(page)).dirty).toBe(false);
+  expect((await buffer(page)).text).toContain('SAME-BYTES');
+  expect((await buffer(page)).baseVersion).not.toBe(initial.baseVersion);
+});
+
+test('reload can end an unconfirmed save after explicit discard', async ({ page }) => {
+  await open(page); const initial = await buffer(page); await append(page, ' DRAFT');
+  await page.evaluate(() => { window.productTest.unknownSave(true); window.productTest.command('save'); });
+  await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.hasUncertainResult('md'))).toBe(true);
+  await page.evaluate(() => { void window.productTest.app().reload(); });
+  await expect(page.getByRole('dialog')).toContainText('保存结果尚未确定');
+  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await expect.poll(async () => (await buffer(page)).dirty).toBe(false);
+  expect((await buffer(page)).text).toBe(initial.text);
 });
 
 test('PRODUCT-004: post-commit baseline release has a bounded retry state and late cleanup cannot exit after cancellation', async ({ page }) => {

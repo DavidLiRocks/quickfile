@@ -27,6 +27,12 @@ async function boot(page: Page, previous?: string, coldOpen?: string[]) {
   await page.addInitScript(input => { if (window === top) sessionStorage.setItem('reading-entrypaths', JSON.stringify(input)); }, { disk: samples, previous, coldOpen, restoreDelayMs: 150 });
   await page.goto('/tests/product-editing/fixture.html'); await page.waitForFunction(() => !!window.productTest);
 }
+test('the first queued PDF stays visible after the empty reader clears', async ({ page }) => {
+  await boot(page);
+  await page.evaluate(() => window.productTest.publishFirstBatch('pdf'));
+  await ready(page, 'pdf');
+  await expect(page.locator('.qf-pdf-canvas').first()).toBeVisible();
+});
 for (const id of ['other', 'html', 'plain', 'code', 'pdf']) {
   for (const previous of [undefined, 'md']) test(`cold system open ${id} starts at top ${previous ? 'while recovering a previous scrolled session' : 'with an empty session'}`, async ({ page }) => {
     await boot(page, previous, [id]); await ready(page, id); await atTop(page, id);

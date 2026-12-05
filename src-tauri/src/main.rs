@@ -14,9 +14,11 @@ mod bulk_open_commands;
 mod contracts03;
 mod error;
 mod fullscreen;
+#[cfg(unix)]
 mod fd_budget;
 mod html_preview;
 mod immutable_snapshot;
+mod native_fs;
 // M03-0 limitation reproductions are preserved as historical evidence. M03-2
 // now asserts corrected production behavior, rather than rerunning mixed bytes.
 #[cfg(test)]
@@ -31,7 +33,7 @@ mod m03_snapshot_tests;
 #[cfg(test)]
 #[path = "../../tests/m03-2/receipts.rs"]
 mod m03_receipt_tests;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "../../tests/m03-2/fd-budget.rs"]
 mod m03_fd_budget_tests;
 #[cfg(test)]
@@ -40,12 +42,16 @@ mod m03_bulk_tests;
 #[cfg(test)]
 #[path = "../../tests/m03-5/session-bulk-native.rs"]
 mod m03_bulk_session_tests;
+#[cfg(all(test, windows))]
+#[path = "../../tests/platform/windows.rs"]
+mod windows_tests;
 mod migration;
 mod native02;
 mod open_events;
 mod probe_receipts;
 mod reveal;
 mod session;
+#[cfg(target_os = "macos")]
 mod preview_history;
 mod preview_history_commands;
 mod performance_observer;
@@ -56,6 +62,14 @@ mod settings;
 #[allow(clippy::result_large_err)]
 mod settings_commands;
 mod window_geometry;
+#[cfg(windows)]
+mod windows_identity;
+#[cfg(windows)]
+mod windows_instance;
+#[cfg(windows)]
+mod windows_preview_runtimes;
+#[cfg(windows)]
+mod windows_shell;
 use broker::{Broker, ReadLeaseDto};
 use error::ReaderError;
 use serde::Serialize;
@@ -63,7 +77,7 @@ use session::{RestoreResult, SessionSnapshot, SessionStore};
 use std::collections::VecDeque;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Mutex,
+    Arc, Mutex,
 };
 use tauri::{Emitter, Manager};
 
@@ -205,12 +219,16 @@ async fn reselect_document(
 }
 
 #[tauri::command]
-fn release_document(
-    broker: tauri::State<Broker>,
+async fn release_document(
+    app: tauri::AppHandle,
     document_id: String,
     registration_id: Option<String>,
-) {
-    broker.release_owned(&document_id, registration_id.as_deref());
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Broker>().release_owned(&document_id, registration_id.as_deref());
+    })
+    .await
+    .map_err(|_| "INTERNAL".into())
 }
 
 #[tauri::command]
@@ -298,11 +316,47 @@ const CANCELLED_CLOSE_LIMIT: usize = 64;
 struct CloseRequests {
     pending: Option<String>,
     cancelled: VecDeque<String>,
+    #[cfg(windows)]
+    draining: bool,
 }
 
 impl CloseGate {
+    fn with_pending_close<T>(
+        &self,
+        request_id: &str,
+        action: impl FnOnce(uuid::Uuid) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let requests = self.requests.lock().map_err(|_| "INTERNAL")?;
+        if requests.pending.as_deref() != Some(request_id) {
+            return Err("TOKEN_EXPIRED".into());
+        }
+        // Mark the batch before this native close can be resolved.
+        action(uuid::Uuid::parse_str(request_id).map_err(|_| "TOKEN_EXPIRED")?)
+    }
+
+    #[cfg(windows)]
+    fn can_reopen_after_cancel(&self, request_id: uuid::Uuid) -> bool {
+        let request_id = request_id.to_string();
+        self.requests.lock().is_ok_and(|requests| {
+            !requests.draining && requests.pending.is_none() && requests.cancelled.contains(&request_id)
+        })
+    }
+
+    #[cfg(windows)]
+    fn with_open_admission<T>(&self, admit: impl FnOnce(bool) -> T) -> Option<T> {
+        let requests = self.requests.lock().ok()?;
+        if requests.draining || self.allowed.load(Ordering::SeqCst) {
+            return None;
+        }
+        Some(admit(requests.pending.is_some()))
+    }
+
     fn request(&self) -> Result<String, &'static str> {
         let mut requests = self.requests.lock().map_err(|_| "INTERNAL")?;
+        #[cfg(windows)]
+        if requests.draining {
+            return Err("CLOSE_ALREADY_COMMITTED");
+        }
         Ok(requests
             .pending
             .get_or_insert_with(|| uuid::Uuid::new_v4().to_string())
@@ -321,7 +375,12 @@ impl CloseGate {
         }
         requests.pending = None;
         if exit {
-            self.allowed.store(true, Ordering::SeqCst);
+            #[cfg(windows)]
+            {
+                requests.draining = true;
+            }
+            #[cfg(not(windows))]
+            self.allow_exit();
         } else {
             requests.cancelled.push_back(request_id.into());
             if requests.cancelled.len() > CANCELLED_CLOSE_LIMIT {
@@ -329,6 +388,10 @@ impl CloseGate {
             }
         }
         Ok(())
+    }
+
+    fn allow_exit(&self) {
+        self.allowed.store(true, Ordering::SeqCst);
     }
 }
 
@@ -350,7 +413,7 @@ fn is_preflight(app: &tauri::AppHandle) -> bool {
     }
 }
 fn request_close(app: &tauri::AppHandle) {
-    let state = app.state::<CloseGate>();
+    let state = app.state::<Arc<CloseGate>>();
     if let Ok(id) = state.request() {
         let _ = app.emit_to("main", "quickfile:close-requested", id);
     };
@@ -369,7 +432,7 @@ fn install_native_close_gate(app: &tauri::AppHandle) -> Result<(), String> {
         let Some(app) = APPLICATION.get() else {
             return 0; // NSTerminateCancel: never exit before the gate exists.
         };
-        if is_preflight(app) || app.state::<CloseGate>().allowed.load(Ordering::SeqCst) {
+        if is_preflight(app) || app.state::<Arc<CloseGate>>().allowed.load(Ordering::SeqCst) {
             1 // NSTerminateNow
         } else {
             request_close(app);
@@ -411,12 +474,30 @@ fn install_native_close_gate(app: &tauri::AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 fn finish_close(app: tauri::AppHandle, request_id: String, exit: bool) -> Result<(), ReaderError> {
-    let state = app.state::<CloseGate>();
+    let state = app.state::<Arc<CloseGate>>();
     state
         .finish(&request_id, exit)
         .map_err(|code| failure(code.into(), "finish-close"))?;
     if exit {
+        #[cfg(windows)]
+        {
+            let forwarding = app.state::<Arc<windows_instance::Forwarding>>().inner().clone();
+            tauri::async_runtime::spawn(async move {
+                forwarding.finish_exit().await;
+                let exit = app.clone();
+                let _ = app.run_on_main_thread(move || {
+                    exit.state::<Arc<CloseGate>>().allow_exit();
+                    exit.exit(0);
+                });
+            });
+        }
+        #[cfg(not(windows))]
         app.exit(0);
+    } else {
+        #[cfg(windows)]
+        app.state::<Arc<windows_instance::Forwarding>>()
+            .resume_after_cancel()
+            .map_err(|code| failure(code, "finish-close"))?;
     }
     Ok(())
 }
@@ -491,6 +572,15 @@ async fn restore_window_size(
     let window_failure = || failure("WINDOW_FAILED".into(), "restore-window");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
     let fit_screen = fit_screen == Some(true);
+    #[cfg(windows)]
+    if fit_screen {
+        // Win32 places a maximized window in the monitor work area. A hidden
+        // WebView has no settled CSS viewport for the resize loop below.
+        if !window.is_maximized().map_err(|_| window_failure())? {
+            window.maximize().map_err(|_| window_failure())?;
+        }
+        return Ok(());
+    }
     if !fit_screen && window.is_maximized().map_err(|_| window_failure())? {
         window.unmaximize().map_err(|_| window_failure())?;
     }
@@ -647,7 +737,11 @@ async fn open_external_link(
                 Err("EXTERNAL_OPEN_FAILED".into())
             }
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        {
+            windows_shell::open_external(&url).map_err(|_| "EXTERNAL_OPEN_FAILED".into())
+        }
+        #[cfg(not(any(windows, target_os = "macos")))]
         {
             let _ = url;
             Err("EXTERNAL_UNSUPPORTED".into())
@@ -659,6 +753,9 @@ async fn open_external_link(
 }
 
 fn main() {
+    #[cfg(windows)]
+    struct StartupDataRoot(std::path::PathBuf);
+
     let context = tauri::generate_context!();
     #[cfg(target_os = "macos")]
     {
@@ -667,6 +764,25 @@ fn main() {
             std::process::exit(platform_associations::cli(&args, &context.config().identifier));
         }
     }
+    let open_events = open_events::OpenEventQueue::default();
+    let close_gate = Arc::new(CloseGate::default());
+    #[cfg(windows)]
+    let instance = match windows_instance::start(&context.config().identifier, open_events.bulk.clone(), close_gate.clone()) {
+        Ok(Some(instance)) => instance,
+        Ok(None) => return,
+        Err(error) if error.raw_os_error() == Some(windows_sys::Win32::Foundation::ERROR_CANCELLED as i32) => {
+            std::process::exit(windows_sys::Win32::Foundation::ERROR_CANCELLED as i32);
+        }
+        Err(error) => {
+            rfd::MessageDialog::new()
+                .set_title("QuickFile")
+                .set_description(format!("Could not start QuickFile or forward the files to its open window. {error}"))
+                .show();
+            std::process::exit(1);
+        }
+    };
+    #[cfg(windows)]
+    let context = windows_preview_runtimes::with_csp_hashes(context);
     let booted = AtomicBool::new(false);
     let startup_navigation = migration::StartupNavigation::default();
     let navigation_guard = startup_navigation.clone();
@@ -688,21 +804,27 @@ fn main() {
                 )
             });
         })
-        .manage(CloseGate::default())
-        .manage(open_events::OpenEventQueue::default())
+        .manage(close_gate)
+        .manage(open_events)
         .manage(fullscreen::FullscreenService::default())
         .setup(move |app| {
-            let budget = fd_budget::initialize_process_fd_budget().map_err(|code| {
-                let locale = settings::messages::resolve_locale(&settings_commands::system_languages());
-                let message = settings::messages::message(locale, "error.fd_budget_unavailable", &[]);
-                rfd::MessageDialog::new().set_title("QuickFile").set_description(format!("{message} ({code})")).show();
-                std::io::Error::other(code)
-            })?;
-            debug_assert!(budget.actual_soft >= fd_budget::MINIMUM_SOFT && budget.actual_soft >= budget.previous_soft.min(fd_budget::MINIMUM_SOFT));
-            let _retained_hard_limit = budget.hard;
+            #[cfg(unix)]
+            {
+                let budget = fd_budget::initialize_process_fd_budget().map_err(|code| {
+                    let locale = settings::messages::resolve_locale(&settings_commands::system_languages());
+                    let message = settings::messages::message(locale, "error.fd_budget_unavailable", &[]);
+                    rfd::MessageDialog::new().set_title("QuickFile").set_description(format!("{message} ({code})")).show();
+                    std::io::Error::other(code)
+                })?;
+                debug_assert!(budget.actual_soft >= fd_budget::MINIMUM_SOFT && budget.actual_soft >= budget.previous_soft.min(fd_budget::MINIMUM_SOFT));
+                let _retained_hard_limit = budget.hard;
+            }
+            #[cfg(windows)]
+            let root = app.state::<StartupDataRoot>().inner().0.clone();
+            #[cfg(not(windows))]
             let root = app.path().app_data_dir()?;
             let ready =
-                migration::bootstrap(&root, app.config().identifier == "dev.quickfile.reader");
+                migration::bootstrap(&root, cfg!(target_os = "macos") && app.config().identifier == "dev.quickfile.reader");
             // Keep the startup/data lock for the entire process, including retry recovery.
             app.manage(ready.lock);
             let settings = settings::SettingsStore::open_after_migration(root.clone()).map_err(|e| std::io::Error::other(e.code))?;
@@ -712,6 +834,7 @@ fn main() {
             let bulk=broker::bulk_open::BulkOpenRuntime::new(std::sync::Arc::new(broker.clone())).map_err(std::io::Error::other)?;
             let bulk_wake_app=app.handle().clone();
             bulk.service.on_worker_available(move||{let _=bulk_wake_app.emit_to("main","quickfile:open-events-available",());}).map_err(std::io::Error::other)?;
+            #[cfg(not(windows))]
             app.state::<open_events::OpenEventQueue>().bulk.attach(bulk.service.clone()).map_err(std::io::Error::other)?;
             app.manage(bulk);
             let watch_app = app.handle().clone();
@@ -725,6 +848,7 @@ fn main() {
             app.manage(broker);
             app.manage(watch);
             app.manage(SessionStore::new(root));
+            #[cfg(target_os = "macos")]
             app.manage(preview_history::PreviewHistory::new(preview_history::production_root(&app.path().home_dir()?, &app.config().identifier)));
             #[cfg(target_os = "macos")]
             install_native_close_gate(app.handle()).map_err(std::io::Error::other)?;
@@ -847,7 +971,7 @@ fn main() {
             }
             tauri::WindowEvent::CloseRequested { api, .. }
                 if !is_preflight(window.app_handle())
-                    && !window.state::<CloseGate>().allowed.load(Ordering::SeqCst) =>
+                    && !window.state::<Arc<CloseGate>>().allowed.load(Ordering::SeqCst) =>
             {
                 api.prevent_close();
                 request_close(window.app_handle());
@@ -906,6 +1030,8 @@ fn main() {
                 read_resource_bytes,
                 html_preview::create_html_preview,
                 html_preview::close_html_preview,
+                #[cfg(windows)]
+                windows_preview_runtimes::read_preview_runtime,
                 restore_session,
                 performance_observer::performance_observer_state,
                 performance_observer::record_performance_observation,
@@ -937,43 +1063,47 @@ fn main() {
     ]);
     #[cfg(not(feature = "native-test"))]
     let builder = builder.invoke_handler(product_handler![]);
-    builder
-        .build(context)
-        .unwrap_or_else(|error| {
-            // Setup has already shown the localized resource/recovery error.
-            // Do not turn a known startup refusal into a panic/crash report.
-            eprintln!("QuickFile startup failed: {error}");
-            std::process::exit(1);
-        })
-        .run(|app, event| {
-            #[cfg(target_os = "macos")]
-            match &event {
-                tauri::RunEvent::Opened { urls } => {
-                    let stamp=broker::bulk_open::IntentStamp::capture(broker::bulk_open::Origin::Finder);
-                    let mut paths = Vec::new();
-                    for url in urls {
-                        match open_events::local_file_url(url) {
-                            Ok(path) => paths.push(path),
-                            Err(_) => {
-                                app.state::<open_events::OpenEventQueue>().reject_input();
-                                let _ = app.emit_to("main", "quickfile:open-events-available", ());
-                            }
+    let app = builder.build(context).unwrap_or_else(|error| {
+        eprintln!("QuickFile startup failed: {error}");
+        std::process::exit(1);
+    });
+    #[cfg(windows)]
+    {
+        // Tauri creates configured WebViews before invoking setup. Diagnose
+        // a missing Local AppData before WebView2 can try a fallback profile.
+        let root = migration::resolve_startup_root(|| app.path().app_local_data_dir());
+        app.manage(StartupDataRoot(root));
+        instance.bind(app.handle());
+    }
+    app.run(|app, event| {
+        #[cfg(target_os = "macos")]
+        match &event {
+            tauri::RunEvent::Opened { urls } => {
+                let stamp=broker::bulk_open::IntentStamp::capture(broker::bulk_open::Origin::Finder);
+                let mut paths = Vec::new();
+                for url in urls {
+                    match open_events::local_file_url(url) {
+                        Ok(path) => paths.push(path),
+                        Err(_) => {
+                            app.state::<open_events::OpenEventQueue>().reject_input();
+                            let _ = app.emit_to("main", "quickfile:open-events-available", ());
                         }
                     }
-                    native02::foreground(app);
-                    if !paths.is_empty() {
-                        native02::enqueue_stamped(app, stamp, paths);
-                    }
                 }
-                tauri::RunEvent::Reopen { .. } => native02::foreground(app),
-                _ => {}
-            }
-            if let tauri::RunEvent::ExitRequested { ref api, .. } = event {
-                if !app.state::<CloseGate>().allowed.load(Ordering::SeqCst) && !is_preflight(app) {
-                    api.prevent_exit();
-                    request_close(app);
+                native02::foreground(app);
+                if !paths.is_empty() {
+                    native02::enqueue_stamped(app, stamp, paths);
                 }
             }
-            if let tauri::RunEvent::Exit = event { performance_observer::shutdown(); }
-        });
+            tauri::RunEvent::Reopen { .. } => native02::foreground(app),
+            _ => {}
+        }
+        if let tauri::RunEvent::ExitRequested { ref api, .. } = event {
+            if !app.state::<Arc<CloseGate>>().allowed.load(Ordering::SeqCst) && !is_preflight(app) {
+                api.prevent_exit();
+                request_close(app);
+            }
+        }
+        if let tauri::RunEvent::Exit = event { performance_observer::shutdown(); }
+    });
 }

@@ -36,7 +36,10 @@ fn queue_is_ordered_replayable_acknowledged_and_bounded() {
 }
 #[test]
 fn url_decodes_once_and_rejects_nonlocal_inputs() {
+    #[cfg(unix)]
     let original = std::path::Path::new("/tmp/中文 %25 😀.md");
+    #[cfg(windows)]
+    let original = std::path::Path::new(r"C:\Temp\中文 %25 😀.md");
     assert_eq!(
         local_file_url(&url::Url::from_file_path(original).unwrap()).unwrap(),
         original
@@ -47,6 +50,9 @@ fn url_decodes_once_and_rejects_nonlocal_inputs() {
         "file:///tmp/x.md?x=1",
         "file:///tmp/x.md#x",
         "file:///tmp/%00.md",
+        "file:///C:/Temp/x.md?x=1",
+        "file:///C:/Temp/x.md#x",
+        "file:///C:/Temp/%00.md",
     ] {
         assert!(
             local_file_url(&url::Url::parse(input).unwrap()).is_err(),
@@ -80,6 +86,7 @@ fn early_cold_event_waits_for_native_setup_and_ack_releases_only_its_owner() {
     assert!(broker
         .begin_text_read(&current.id, &current.registration_id, 1)
         .is_ok());
+    drop(broker);
     std::fs::remove_dir_all(root).unwrap();
 }
 

@@ -4,10 +4,11 @@ use cap_std::{ambient_authority, fs::Dir};
 use std::{
     fs::{self, File, FileTimes},
     io::{Seek, SeekFrom, Write},
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 struct Fixture {
     root: PathBuf,
 }
@@ -193,6 +194,7 @@ fn text_validation_handles_empty_chunked_utf8_crlf_controls_and_limits() {
 }
 
 #[test]
+#[cfg(unix)]
 fn symlink_directory_permission_and_changed_parent_never_produce_snapshot() {
     let f = Fixture::new();
     let outside = Fixture::new();
@@ -253,6 +255,7 @@ fn empty_candidates_use_slots_ranges_are_bounded_and_private_names_hold_no_body(
                 .starts_with("qf-snapshot-")
         })
         .unwrap();
+    #[cfg(unix)]
     assert_eq!(
         fs::metadata(&private).unwrap().permissions().mode() & 0o777,
         0o700
