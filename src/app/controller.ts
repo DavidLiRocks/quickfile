@@ -34,12 +34,13 @@ import type {RetireOpenBatch,RetireReply} from '../native/bulk-retirement';
 import {validateBulk,type BulkProgress,type BulkSegment} from '../contracts/v03-bulk';
 import type {PerformanceObservation} from '../performance-observation';
 import type {ProductRendererObserver} from './product-renderers';
+import type { HtmlWebPageService } from '../renderers/html/services';
 
 const persisted = new Set<DocumentAction['type']>(['REGISTER_BATCH', 'PREVIEW_RECEIVED', 'PREVIEW_ACKED', 'ACTIVATE', 'TOGGLE_PIN', 'CLOSE',
   'RESELECT_MERGE', 'LAYOUT_CHANGED', 'VIEW_CHANGED', 'MOVE_DOCUMENT', 'NAVIGATE_ADJACENT']);
 
 import type { SettingsService } from '../ui/reading-preferences';
-export interface AppControllerOptions { previewHistory?: () => Promise<import('../native/preview-history-client').PreviewHistoryClient>; rendererObservation?:ProductRendererObserver; observation?:PerformanceObservation; settings?: SettingsService; settingsRuntime?: AppSettingsService; bulk?:{client:BulkOpenClient;retire?:(request:RetireOpenBatch)=>Promise<RetireReply>;pick():Promise<BulkProgress|null>;link?(readToken:string,linkId:string,gestureId:string):Promise<BulkProgress>}; editing?: { textClient: TextNativeClient; desktop?: DesktopClient; activeClient?: ActiveDocumentClient } }
+export interface AppControllerOptions { previewHistory?: () => Promise<import('../native/preview-history-client').PreviewHistoryClient>; rendererObservation?:ProductRendererObserver; observation?:PerformanceObservation; settings?: SettingsService; settingsRuntime?: AppSettingsService; bulk?:{client:BulkOpenClient;retire?:(request:RetireOpenBatch)=>Promise<RetireReply>;pick():Promise<BulkProgress|null>;link?(readToken:string,linkId:string,gestureId:string):Promise<BulkProgress>}; editing?: { textClient: TextNativeClient; desktop?: DesktopClient; activeClient?: ActiveDocumentClient; webPages?: HtmlWebPageService } }
 
 export class AppController {
   private previewHistory?: import('./preview-history-coordinator').PreviewHistoryCoordinator;
@@ -110,8 +111,9 @@ export class AppController {
       source: source ?? nativeDocumentSource(client, error => this.shell.showError(error)), factory: registry.create,
       onEvent: event => this.hostEvent(event), onDiagnostic: error => { if (error.code !== 'CANCELLED') this.shell.showError(error); },
       editing: options.editing ? { client, settings: options.settings, textClient: options.editing.textClient, activeClient: options.editing.activeClient,
+        htmlScriptsAvailable: !!options.editing.webPages || typeof client.createHtmlPreview === 'function' && typeof client.closeHtmlPreview === 'function',
         onOwnerRecovered: (id, previousOwner, binding) => this.publishExternalOwner(id, previousOwner, binding.registrationId),
-        factory: createTextProductRendererFactory({ client,observer:options.rendererObservation,
+        factory: createTextProductRendererFactory({ client, observer:options.rendererObservation, webPages: options.editing.webPages,
           links: context => this.commands.links(client, context, () => this.host.isRendererInteractive(context.documentId, context.generation)),
           interactive: context => this.host.isRendererInteractive(context.documentId, context.generation), onLinkIntent: () => this.commands.beginLinkIntent() }),
         entryFor: id => this.store.getSnapshot().documents.find(entry => entry.id === id),
@@ -901,6 +903,7 @@ export class AppController {
       await this.stopBulk();
       await this.waitComposition();
       if (!this.currentClose(requestId, epoch)) return;
+      this.editing!.disableHtmlScripts();
       await this.waitCloseOperations(requestId, epoch);
       if (!this.currentClose(requestId, epoch)) return;
       this.closeReaderBarrier = this.readerTask;

@@ -22,10 +22,11 @@ import type { ActiveDocumentClient } from '../native/active-document-client';
 
 interface Activation {
   entry: DocumentEntry; domainGeneration: number; rendererGeneration: number;
-  abort: AbortController; revision: number; resources?: TextResourceLease;
+  abort: AbortController; revision: number; resources?: TextResourceLease; htmlScriptRevision?: number;
 }
 export interface EditingRuntimeOptions {
   settings?: SettingsService;
+  htmlScriptsAvailable?: boolean;
   root: HTMLElement; client: NativeClient; textClient: TextNativeClient; factory: TextPreviewFactory;
   activeClient?: ActiveDocumentClient;
   onOwnerRecovered?(id: string, previousOwner: string, binding: import('../contracts/v03').WatchHandle): void;
@@ -46,6 +47,9 @@ export class EditingRuntime {
   readonly session: TextSession;
   readonly workspace: ReadingWorkspace;
   private readonly preview: TextPreviewHost;
+  private readonly htmlScriptDialogs = new LazyDocumentDialogs();
+  private readonly staticHtmlDocuments = new Set<string>();
+  private htmlScriptPrompt?: BufferVersion;
   private active?: Activation;
   private generation = 0;
   private cleanup: Promise<void> = Promise.resolve();
@@ -63,14 +67,18 @@ export class EditingRuntime {
       onOutcome: outcome => this.outcome(outcome), diagnose: error => this.diagnose(error, null) });
     this.workspace = new ReadingWorkspace(options.root, { buffers: this.session.buffers, diagnostics: this.diagnostics, settings: options.settings,
       onSourceActivity: () => options.onBuffersChanged?.(),
-      actions: { save: id => this.save(id), reload: id => options.reload(id), findPreview: options.findPreview, pdf: options.pdf },
+      actions: { save: id => this.save(id), reload: id => options.reload(id), findPreview: options.findPreview, pdf: options.pdf,
+        toggleHtmlScripts: options.htmlScriptsAvailable ? id => this.toggleHtmlScripts(id) : undefined },
       onView: (view, id) => {
         options.onPreviewChanged?.(); options.onView(view, id);
         const run = this.active;
         if (!run || run.entry.id !== id || run.abort.signal.aborted) return;
         const previous = run.entry.viewState;
         run.entry = { ...run.entry, viewState: view };
-        if (view.kind !== 'pdf' && previous.kind !== 'pdf' && (view.wrap !== previous.wrap || view.codePreviewFormatting !== previous.codePreviewFormatting || ('syncEnabled' in view && 'syncEnabled' in previous && view.syncEnabled !== previous.syncEnabled))) {
+        if (view.kind === 'html' && view.mode === 'source' && this.resetHtmlScripts(run)) void this.render(run);
+        else if (view.kind === 'html' && previous.kind === 'html' && previous.mode === 'source' &&
+          view.mode !== 'source' && this.enableDefaultHtmlScripts(run)) void this.render(run);
+        else if (view.kind !== 'pdf' && previous.kind !== 'pdf' && (view.wrap !== previous.wrap || view.codePreviewFormatting !== previous.codePreviewFormatting || ('syncEnabled' in view && 'syncEnabled' in previous && view.syncEnabled !== previous.syncEnabled))) {
           void this.render(run);
         }
       },
@@ -80,10 +88,13 @@ export class EditingRuntime {
     this.unsubscribe = this.session.buffers.subscribe(event => {
       options.onBuffersChanged?.();
       const run = this.active;
-      if (!run || run.entry.id !== event.documentId || run.abort.signal.aborted || !this.session.buffers.has(event.documentId)
-        || this.session.buffers.isComposing(event.documentId)) return;
+      if (!run || run.entry.id !== event.documentId || !this.current(run)) return;
+      if (event.type === 'close') { this.resetHtmlScripts(run); return; }
+      if (!this.session.buffers.has(event.documentId)) return;
+      if (this.session.buffers.isComposing(event.documentId)) { this.disableHtmlScripts(); return; }
       const revision = this.session.buffers.get(event.documentId).revision;
       if (revision === run.revision || !run.resources) return;
+      this.resetHtmlScripts(run);
       options.onPreviewChanged?.(); run.revision = revision; this.readyStamp = undefined;
       void this.preview.update(this.session.buffers.capturePreview(event.documentId), { immediate: event.type === 'replace' });
     });
@@ -95,6 +106,7 @@ export class EditingRuntime {
     try {
     const previous = this.active;
     previous?.abort.abort();
+    this.resetHtmlScripts(previous);
     const run: Activation = { entry, domainGeneration, rendererGeneration: -1, abort: new AbortController(), revision: -1 };
     this.active = run; this.readyStamp = undefined; this.previewFailure = undefined;
     const presentation = this.session.buffers.has(entry.id) ? this.workspace.setDocument(entry)
@@ -114,6 +126,7 @@ export class EditingRuntime {
       const lease = await textResourceSource(this.options.client, this.options.textClient, error => this.diagnose(error, entry.id, 'resource')).open(entry, domainGeneration, run.abort.signal);
       if (!this.current(run)) { await lease.dispose(); return; }
       run.resources = lease;
+      this.enableDefaultHtmlScripts(run);
       await this.render(run);
     } catch (cause) {
       if (!this.current(run)) return;
@@ -134,7 +147,68 @@ export class EditingRuntime {
     const view = run.entry.viewState;
     await this.preview.activate(run.entry, run.rendererGeneration, { snapshot, resources: run.resources.resources,
       resourceScopeToken: run.resources.resourceScopeToken, sourceViewport: this.workspace.editor.sourceViewport,
-      formatting: view.kind !== 'pdf' && view.codePreviewFormatting, wrap: view.kind !== 'pdf' && view.wrap });
+      formatting: view.kind !== 'pdf' && view.codePreviewFormatting, wrap: view.kind !== 'pdf' && view.wrap,
+      allowHtmlScripts: view.kind === 'html' ? run.htmlScriptRevision === snapshot.bufferRevision : undefined });
+  }
+  private enableDefaultHtmlScripts(run: Activation): boolean {
+    const view = run.entry.viewState, buffers = this.session.buffers;
+    if (!this.options.htmlScriptsAvailable || view.kind !== 'html' || view.mode === 'source' ||
+      !run.resources || this.staticHtmlDocuments.has(run.entry.id) ||
+      !buffers.has(run.entry.id) || buffers.isComposing(run.entry.id)) return false;
+    run.htmlScriptRevision = buffers.get(run.entry.id).revision;
+    this.workspace.setHtmlScriptsEnabled(true);
+    return true;
+  }
+  private async toggleHtmlScripts(id: string): Promise<void> {
+    const run = this.active, buffers = this.session.buffers;
+    if (!run || !this.current(run) || run.entry.id !== id || run.entry.viewState.kind !== 'html' ||
+      run.entry.viewState.mode === 'source' || !run.resources || !buffers.has(id) || buffers.isComposing(id)) return;
+    if (this.resetHtmlScripts(run)) {
+      this.staticHtmlDocuments.add(id);
+      this.options.onPreviewChanged?.();
+      await this.render(run);
+      return;
+    }
+    const version = buffers.captureVersion(id);
+    this.htmlScriptPrompt = version;
+    try {
+      const choice = await this.htmlScriptDialogs.enableHtmlScripts(run.entry.displayName);
+      if (choice !== 'enable' || this.htmlScriptPrompt !== version || !this.current(run) || !buffers.matches(version)) return;
+      this.htmlScriptPrompt = undefined;
+      this.staticHtmlDocuments.delete(id);
+      run.htmlScriptRevision = version.revision;
+      this.workspace.setHtmlScriptsEnabled(true);
+      this.options.onPreviewChanged?.();
+      await this.render(run);
+    } catch (cause) {
+      if (this.current(run)) {
+        const revoked = this.resetHtmlScripts(run);
+        this.workspace.showFeedback(errorMessageRef(normalizeError(cause, 'html-script-preview')));
+        if (revoked) await this.render(run);
+      }
+    } finally {
+      if (this.htmlScriptPrompt === version) this.htmlScriptPrompt = undefined;
+    }
+  }
+  private resetHtmlScripts(run?: Activation): boolean {
+    if (!run) return false;
+    if (this.htmlScriptPrompt?.documentId === run.entry.id) {
+      this.htmlScriptPrompt = undefined;
+      this.htmlScriptDialogs.close();
+    }
+    if (run.htmlScriptRevision === undefined) return false;
+    run.htmlScriptRevision = undefined;
+    this.preview.revokeHtmlScripts();
+    this.workspace.setHtmlScriptsEnabled(false);
+    return true;
+  }
+  disableHtmlScripts(): void {
+    const run = this.active;
+    if (!run || !this.resetHtmlScripts(run)) return;
+    this.options.onPreviewChanged?.();
+    // During IME composition, rebuild the last committed snapshot already held by the host.
+    if (this.session.buffers.isComposing(run.entry.id)) void this.preview.reload();
+    else void this.render(run);
   }
   private current(run: Activation): boolean { return !this.disposed && this.active === run && !run.abort.signal.aborted; }
   private clearPreview(previous?: Activation): Promise<void> {
@@ -149,7 +223,7 @@ export class EditingRuntime {
   async clear(): Promise<void> {
     const releaseIdle = this.preview.holdIdle();
     try {
-    const previous = this.active; previous?.abort.abort(); this.active = undefined; this.readyStamp = undefined;
+    const previous = this.active; previous?.abort.abort(); this.resetHtmlScripts(previous); this.active = undefined; this.readyStamp = undefined;
     await this.clearPreview(previous); this.releaseActive?.(); this.releaseActive = undefined; this.notify();
     } finally { releaseIdle(); }
   }
@@ -203,6 +277,11 @@ export class EditingRuntime {
       this.workspace.setPreviewStatus({ documentId: run.entry.id, pending: false, stale: false });
       this.options.onEvent({ ...stamp, type: 'ready', outline: event.outline }); this.notify();
     } else if (event.type === 'failed') {
+      if (this.resetHtmlScripts(run)) {
+        this.workspace.showFeedback(errorMessageRef(event.error));
+        void this.render(run);
+        return;
+      }
       this.previewFailure = event.error;
       this.workspace.setPreviewStatus({ documentId: run.entry.id, pending: false, stale: true, message: errorMessageRef(event.error) });
       this.previewDiagnostic(event.error, event, 'parse');
@@ -258,7 +337,7 @@ export class EditingRuntime {
   }
   async dispose(): Promise<void> {
     if (this.disposed) return;
-    await this.clear(); this.disposed = true; this.unsubscribe(); this.dialogs.dispose();
+    await this.clear(); this.disposed = true; this.unsubscribe(); this.dialogs.dispose(); this.htmlScriptDialogs.dispose();
     await this.preview.dispose(); this.workspace.dispose(); await this.session.flushOwnership(); this.notify();
   }
 }

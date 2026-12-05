@@ -74,7 +74,7 @@ const api = {
   },
   async actualHost() {
     await adapter?.dispose(); host.replaceChildren();
-    const root = document.createElement('div'); root.style.cssText = 'position:relative;width:900px;height:650px'; host.append(root);
+    const root = document.createElement('div'); root.className = 'renderer-mount'; root.style.cssText = 'position:relative;width:900px;height:650px'; host.append(root);
     let fail = false; let headingId: string | undefined;
     const entry: DocumentEntry = { id: 'html-fixture', fileRef: 'authorized-fixture', displayName: 'doc.html', displayPath: 'fixture', kind: 'html',
       language: null, group: 'reading', addedAt: 0, addedSequence: 1, groupJoinedAt: 0, pinnedAt: null, pinOrder: null, lastActivatedAt: 0, lastActivatedOrder: 0, status: 'ready', lastError: null, reloadError: null,

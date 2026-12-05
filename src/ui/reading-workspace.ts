@@ -36,6 +36,7 @@ export interface ReadingWorkspaceOptions {
     save(documentId: string): void | Promise<unknown>;
     reload(documentId: string): void | Promise<unknown>;
     findPreview?(documentId: string): void | Promise<unknown>;
+    toggleHtmlScripts?(documentId: string): void | Promise<unknown>;
     pdf?(documentId: string, command: PdfWorkspaceCommand, value?: number): void | Promise<unknown>;
   };
   readonly onView: (viewState: ViewState, documentId: string) => void;
@@ -44,8 +45,9 @@ export interface ReadingWorkspaceOptions {
   readonly onSourceActivity?: () => void;
 }
 type TextView = Exclude<ViewState, { kind: 'pdf' }>;
-type Glyph = 'source' | 'preview' | 'split' | 'save' | 'undo' | 'redo' | 'search' | 'replace' | 'wrap' | 'indent' | 'outdent' | 'format' | 'format-preview' | 'heading' | 'bold' | 'italic' | 'link' | 'list' | 'ordered' | 'task' | 'code' | 'fence' | 'quote' | 'sync' | 'tag' | 'image' | 'line' | 'more' | 'warning' | 'previous' | 'next' | 'minus' | 'plus' | 'fit';
+type Glyph = 'source' | 'preview' | 'split' | 'save' | 'undo' | 'redo' | 'search' | 'replace' | 'wrap' | 'indent' | 'outdent' | 'format' | 'format-preview' | 'heading' | 'bold' | 'italic' | 'link' | 'list' | 'ordered' | 'task' | 'code' | 'fence' | 'quote' | 'sync' | 'tag' | 'image' | 'line' | 'more' | 'warning' | 'previous' | 'next' | 'minus' | 'plus' | 'fit' | 'play';
 const paths: Record<Glyph, string> = {
+  play: 'M7 4l14 8-14 8z',
   source: 'm8 5-6 7 6 7 M16 5l6 7-6 7', preview: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12 M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0', split: 'M3 4h18v16H3z M12 4v16',
   save: 'M4 3h13l4 4v14H3V3z M7 3v6h10V3 M7 21v-8h10v8', undo: 'M9 5 3 10l6 5 M3 10h11a6 6 0 0 1 0 12', redo: 'm15 5 6 5-6 5 M21 10H10a6 6 0 0 0 0 12',
   search: 'M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0 m-2 4 7 7', replace: 'M4 5h8 M8 2v6 M3 12h18 M13 17h8 m-3-3 3 3-3 3 M3 21l4-7 4 7 M4 19h6', wrap: 'M3 5h18 M3 10h13a4 4 0 0 1 0 8h-4 m3-3-3 3 3 3 M3 15h5',
@@ -67,7 +69,7 @@ function place(parent: HTMLElement, children: readonly HTMLElement[]): void {
   const keep = new Set(children); for (const child of [...parent.children]) if (!keep.has(child as HTMLElement)) child.remove();
   children.forEach((child, index) => { if (parent.children[index] !== child) parent.insertBefore(child, parent.children[index] ?? null); });
 }
-interface Tool { readonly button: HTMLButtonElement; readonly supported: () => boolean; readonly blocked: () => string | null; readonly pressed?: () => boolean }
+interface Tool { readonly button: HTMLButtonElement; readonly supported: () => boolean; readonly blocked: () => string | null; readonly pressed?: () => boolean; readonly label?: () => string }
 let workspaceSequence = 0;
 
 /** Owns layout and exactly one active source editor. File permissions remain in the caller. */
@@ -113,6 +115,7 @@ export class ReadingWorkspace {
   private popupLocaleCleanup?: () => void;
   private generation = 0;
   private status: WorkspacePreviewStatus | null = null;
+  private htmlScriptsEnabled = false;
   private feedbackTimer?: ReturnType<typeof setTimeout>;
   private feedbackMessage?: string | MessageRef;
   private feedbackDocumentName?: string;
@@ -235,6 +238,10 @@ export class ReadingWorkspace {
     if (status && status.documentId !== this.entry?.id) return;
     this.status = status; this.renderPreviewStatus(); this.updateControls();
   }
+  setHtmlScriptsEnabled(enabled: boolean): void {
+    this.htmlScriptsEnabled = enabled;
+    this.updateControls();
+  }
   private renderPreviewStatus(): void {
     const status = this.status, message = status?.message ? displayMessage(status.message) : (status?.stale ? uiText("preview.stale") : status?.pending ? uiText("preview.updating") : '');
     this.previewStatus.textContent = message; this.previewStatus.hidden = !message;
@@ -302,13 +309,18 @@ export class ReadingWorkspace {
   private buildTools(): void {
     const text = () => this.text, md = () => this.text && this.entry?.kind === 'markdown', html = () => this.text && this.entry?.kind === 'html';
     const sourceBlocked = () => this.sourceBlocked();
-    const add = (glyph: Glyph, label: string, run: (button: HTMLButtonElement) => void, supported = text, blocked: () => string | null = sourceBlocked, pressed?: () => boolean) => {
-      const button = iconButton(glyph, label, () => {
+    const add = (glyph: Glyph, label: string | (() => string), run: (button: HTMLButtonElement) => void, supported = text, blocked: () => string | null = sourceBlocked, pressed?: () => boolean) => {
+      const button = iconButton(glyph, typeof label === 'function' ? label() : label, () => {
         const overflow = this.moreMenu.contains(button), trigger = overflow ? this.moreButton : button;
         // Direct commands keep a visible owner; a new layer may then take focus.
         this.closeMore(overflow); run(trigger);
-      }); this.tools.push({ button, supported, blocked, pressed });
+      }); this.tools.push({ button, supported, blocked, pressed, label: typeof label === 'function' ? label : undefined });
     };
+    add('play', () => uiText(this.htmlScriptsEnabled ? 'preview.disableHtmlScripts' : 'preview.enableHtmlScripts'),
+      () => { void this.options.actions.toggleHtmlScripts?.(this.entry!.id); },
+      () => html() && this.textView()?.mode !== 'source' && !!this.options.actions.toggleHtmlScripts,
+      () => this.htmlScriptsEnabled ? null : this.composing ? uiText('editor.composing') : this.status?.pending ? uiText('preview.updating') : null,
+      () => this.htmlScriptsEnabled);
     add('undo', uiText("common.undo"), () => { if (this.ensureEditor()) this.editor.undo(); }, text, () => this.editBlocked()); add('redo', uiText("common.redo"), () => { if (this.ensureEditor()) this.editor.redo(); }, text, () => this.editBlocked());
     add('search', uiText("search.find"), button => this.find(button), () => !!this.entry && !this.unavailable, () => this.composing ? uiText("editor.composing") : this.entry?.kind === 'pdf' || this.textView()?.mode === 'preview' ? this.options.actions.findPreview ? null : uiText("error.adapter_unavailable") : this.text ? null : uiText("editor.notReady"));
     add('replace', uiText("search.replace"), button => this.openSearch(button, true), text, () => this.composing ? uiText("editor.composing") : this.options.buffers.get(this.entry!.id).writable ? null : uiText("editor.readonly"));
@@ -340,6 +352,10 @@ export class ReadingWorkspace {
     this.pdfPageButton.title = this.options.actions.pdf ? uiText("pdf.goTo") : uiText("error.adapter_unavailable");
     for (const tool of this.tools) {
       const supported = tool.supported(); tool.button.hidden = !supported;
+      if (tool.label) {
+        const label = tool.label();
+        tool.button.dataset.label = label; tool.button.setAttribute('aria-label', label);
+      }
       const reason = supported ? tool.blocked() : null; tool.button.disabled = !!reason; tool.button.title = reason ? `${tool.button.dataset.label}：${reason}` : tool.button.dataset.label!;
       if (tool.pressed) tool.button.setAttribute('aria-pressed', String(tool.pressed()));
     }

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { report } from './report';
 const shell = '<!doctype html><html><head><meta charset="UTF-8"><link rel="stylesheet" href="./assets/style.css"><script defer src="./assets/app.js"></script></head><body><div id="root"></div></body></html>';
 const sample = process.env.QUICKFILE_HTML_SAMPLE;
 test.beforeEach(async ({ page }) => { await page.goto('/tests/local-html/fixture.html'); await page.waitForFunction(() => !!window.localHtml); });
@@ -35,6 +36,60 @@ test.describe('isolated local applications', () => {
     await expect(page.frameLocator('iframe').getByRole('heading')).toHaveText('Static text');
     expect(await page.locator('iframe').getAttribute('srcdoc')).toBeTruthy();
     expect((await (await request.get('/__html-preview-stats')).json()).active).toBe(0);
+  });
+  test('a report only runs its scripts for an explicitly authorized render, in their original order and type', async ({ page, request }) => {
+    await page.evaluate(text => window.localHtml.open(text), report);
+    const frame = page.frameLocator('iframe');
+    await expect(frame.getByRole('heading')).toHaveText('Static report');
+    await expect(frame.locator('#later')).toHaveText('Static paragraph');
+    await expect(frame.locator('#order')).toBeEmpty();
+    await expect(frame.locator('#result button')).toHaveCount(0);
+    await expect(frame.locator('#static-action')).toBeDisabled();
+    expect(await frame.locator('#static-action').getAttribute('onclick')).toBeNull();
+    expect(await page.locator('iframe').getAttribute('srcdoc')).toBeTruthy();
+    expect((await (await request.get('/__html-preview-stats')).json()).active).toBe(0);
+
+    await page.evaluate(text => window.localHtml.open(text, true), report);
+    await expect(frame.getByRole('heading')).toHaveText('Static report');
+    await expect(frame.locator('#order')).toHaveText('head, body, external, select, deferred, module');
+    await expect(frame.locator('#result button')).toHaveText('Count 0');
+    await frame.locator('#result button').click();
+    await expect(frame.locator('#result button')).toHaveText('Count 1');
+    await frame.locator('#static-action').click();
+    await expect(frame.locator('#handler-status')).toHaveText('Authored click worked');
+    expect(await frame.locator('#forbidden').getAttribute('href')).toBeNull();
+    await expect(frame.locator('body')).toHaveAttribute('data-event-ran', 'yes');
+    await expect(page.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts');
+    expect(await page.frames()[1].evaluate(() => self.origin)).toBe('null');
+    expect(await frame.locator('script').evaluateAll(scripts => scripts.every(script => !!(script as HTMLScriptElement).src && !script.textContent))).toBe(true);
+    expect(await page.evaluate(() => window.localHtml.events.filter(e => e.type === 'failed'))).toEqual([]);
+
+    const old = (await page.locator('iframe').getAttribute('src'))!;
+    const oldScript = new URL('__qf_inline_0.js', old).href;
+    expect((await request.get(oldScript)).ok()).toBe(true);
+    await page.evaluate(text => window.localHtml.update(text), report.replace('Static report', 'Updated report'));
+    await expect(frame.getByRole('heading')).toHaveText('Updated report');
+    await expect(frame.locator('#order')).toHaveText('head, body, external, select, deferred, module');
+    expect(await page.locator('iframe').getAttribute('src')).not.toBe(old);
+    expect((await request.get(oldScript)).status()).toBe(404);
+    expect((await (await request.get('/__html-preview-stats')).json()).active).toBe(1);
+    await page.evaluate(text => window.localHtml.open(text), report);
+    await expect(frame.locator('#order')).toBeEmpty();
+    expect((await (await request.get('/__html-preview-stats')).json()).active).toBe(0);
+  });
+  test('a report with only event attributes can interact without extracted script elements', async ({ page }) => {
+    const source = '<button onclick="this.textContent = &quot;Clicked&quot;">Click</button>';
+    await page.evaluate(text => window.localHtml.open(text, true), source);
+    const frame = page.frameLocator('iframe');
+    await frame.getByRole('button', { name: 'Click' }).click();
+    await expect(frame.getByRole('button', { name: 'Clicked' })).toBeVisible();
+  });
+  test('cancelling an authorized report releases a late page lease', async ({ page, request }) => {
+    await page.evaluate(text => { window.localHtml.holdCreate(); void window.localHtml.open(text, true); }, report);
+    await expect.poll(async () => (await (await request.get('/__html-preview-stats')).json()).active).toBe(1);
+    await page.evaluate(() => { void window.localHtml.clear(); window.localHtml.releaseCreate(); });
+    await expect.poll(async () => (await (await request.get('/__html-preview-stats')).json()).active).toBe(0);
+    await expect(page.locator('iframe')).toHaveCount(0);
   });
   test('late native creates are awaited and revoked when a staged application is cancelled', async ({ page, request }) => {
     await page.evaluate(text => { window.localHtml.holdCreate(); void window.localHtml.open(text); }, shell);
