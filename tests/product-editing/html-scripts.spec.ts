@@ -11,7 +11,6 @@ const report = (title: string) => `<h1>${title}</h1><button id="count">Static</b
   <script>
     const button = document.querySelector('#count');
     let count = 0;
-    button.disabled = false;
     button.textContent = 'Count 0';
     button.addEventListener('click', () => button.textContent = 'Count ' + ++count);
   </script>`;
@@ -29,7 +28,7 @@ async function runScripts(page: Page) {
 }
 async function expectStatic(page: Page, heading = 'Report') {
   await expect(frame(page).getByRole('heading', { name: heading, exact: true })).toBeVisible();
-  await expect(frame(page).getByRole('button', { name: 'Static' })).toBeVisible();
+  await expect(frame(page).getByRole('button', { name: 'Static' })).toBeDisabled();
   await expect(scriptFrame(page)).toHaveCount(0);
   await expect.poll(() => activeLeases(page)).toBe(0);
   await expect(toolbarAction(page, enable)).toBeEnabled();

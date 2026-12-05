@@ -47,7 +47,7 @@ describe('non-executing HTML policy', () => {
   });
   it('retains DOM cleanup and excludes non-JavaScript, forbidden sources and scripts in discarded subtrees', async () => {
     const source = '<body onload="ignored()"><p data-qf-script="0" onclick="ignored()">Report</p>'
-      + '<a href="javascript:ignored()">Link</a><button onclick="ignored()">Button</button>'
+      + '<a href="javascript:ignored()">Link</a><button disabled onclick="ignored()">Button</button>'
       + '<script type="application/json">{"data":1}</script><script type="importmap">{}</script>'
       + '<script src="https://blocked.invalid/script.js">ignored()</script><script src="">ignored()</script>'
       + '<script src="javascript:ignored()">ignored()</script><template><script>ignored()</script></template>'
@@ -61,6 +61,22 @@ describe('non-executing HTML policy', () => {
     expect(result.html).not.toMatch(/onload|onclick|javascript:|ignored\(|<script/);
     expect(result.html).not.toMatch(/<object|importmap|blocked\.invalid/);
     expect(result.html).toContain('disabled');
+  });
+  it('makes report controls interactive only when the preview is authorized and contains a runnable script', async () => {
+    const form = '<form action="submit"><button id="update">Update</button>'
+      + '<button id="locked" disabled>Locked</button><input id="file" type="file"></form>';
+    const script = '<script>document.querySelector("#update").addEventListener("click", () => { document.body.dataset.clicked = "yes"; });</script>';
+    const result = await parseHtmlBytes(bytes(form + script), noLoad, signal(), { allowScripts: true });
+    expect(result.html).toMatch(/<button id="update"[^>]*>Update<\/button>/);
+    expect(result.html).not.toMatch(/<button id="update"[^>]*(?:disabled|tabindex)/);
+    expect(result.html).toMatch(/<button id="locked"[^>]* disabled=""/);
+    expect(result.html).toMatch(/<input id="file"[^>]* disabled=""/);
+    expect(result.html).not.toMatch(/<form| action=/);
+    const staticResult = await parse(form + script);
+    const noScript = await parseHtmlBytes(bytes(form), noLoad, signal(), { allowScripts: true });
+    for (const preview of [staticResult, noScript]) {
+      expect(preview.html).toMatch(/<button id="update"[^>]* disabled="" tabindex="-1"/);
+    }
   });
   it('bounds actual text flow before DOM, aggregating inline spans and preserving ordinary byte capacity', async () => {
     await expect(parse('<p>'+'x'.repeat(8192)+'</p>')).resolves.toBeDefined();

@@ -11,6 +11,7 @@ const allowedTags = new Set(('html head body title style a abbr address article 
 const dropTags = new Set(['script', 'noscript', 'iframe', 'frame', 'frameset', 'object', 'embed', 'template', 'base', 'meta', 'audio', 'video', 'source', 'track', 'canvas']);
 const safeAttrs = new Set(('id class title lang dir hidden role aria-label aria-labelledby aria-describedby aria-hidden width height alt colspan rowspan scope headers start reversed value type checked selected multiple size rows cols wrap open datetime cite align valign border cellpadding cellspacing color bgcolor face name').split(' '));
 const blockTags = new Set(('p div section article main li pre blockquote table figure dd dt header footer').split(' '));
+const formControls = new Set(['input', 'select', 'button', 'textarea', 'fieldset', 'option', 'optgroup']);
 const shellScriptTypes = new Set(['', 'text/javascript', 'application/javascript', 'module']);
 const scriptTypes = new Set([...shellScriptTypes, 'application/ecmascript', 'application/x-ecmascript', 'application/x-javascript',
   'text/ecmascript', 'text/javascript1.0', 'text/javascript1.1', 'text/javascript1.2', 'text/javascript1.3', 'text/javascript1.4',
@@ -80,6 +81,7 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
   }
   const localShell = options.allowLocalScripts === true && shell && shellScripts > 0;
   const allowScripts = options.allowScripts === true;
+  const controls: { node: P.Element; disabled: boolean }[] = [];
   const work: Array<{ node: P.ChildNode; parent: P.ParentNode; body: boolean }> = [{ node: html, parent: document, body: false }];
   while (work.length) {
     signal.throwIfAborted();
@@ -147,6 +149,10 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
     const imageReference = tag === 'img' ? attr(node, 'src').trim() : '';
     const inlineStyle = attr(node, 'style');
     const media = tag === 'style' ? sanitizeMediaCondition(attr(node, 'media'), resources) : null;
+    if (formControls.has(tag)) {
+      const filePicker = tag === 'input' && attr(node, 'type').toLowerCase() === 'file';
+      controls.push({ node, disabled: filePicker || hasAttr(node, 'disabled') });
+    }
     node.attrs = node.attrs.filter(a => !a.namespace && !a.prefix && safeAttrs.has(a.name) && a.value.length <= 8192);
     if (inlineStyle) { const style = localShell ? inlineStyle : await rewriteCss(inlineStyle, resources, null, 0, new Set(), true, `${tag} style[${++styleIndex}]`); if (style) put(node, 'style', style); }
     if (tag === 'style') {
@@ -154,7 +160,6 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
       const style = localShell ? rawText(node) : await rewriteCss(rawText(node), resources, null, 0, new Set(), false, `style[${++styleIndex}]`); node.childNodes = []; tree.insertText(node, style); continue;
     }
     if (tag === 'form') node.tagName = node.nodeName = 'div';
-    if (['input', 'select', 'button', 'textarea', 'fieldset', 'option', 'optgroup'].includes(tag)) { put(node, 'disabled', ''); put(node, 'tabindex', '-1'); }
     if (tag === 'img') {
       const url = imageReference ? await resources.passive(imageReference, null, 'image') : '';
       if (url) put(node, 'src', url); else { put(node, 'data-qf-missing-image', ''); if (!attr(node, 'alt')) put(node, 'alt', ''); }
@@ -188,6 +193,11 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
       }
     }
     for (let i = node.childNodes.length - 1; i >= 0; i--) work.push({ node: node.childNodes[i], parent: node, body: inBody });
+  }
+  const interactive = allowScripts && scripts.length > 0;
+  for (const { node, disabled } of controls) {
+    if (!interactive || disabled) put(node, 'disabled', '');
+    if (!interactive) put(node, 'tabindex', '-1');
   }
   for (const { id, fragment } of fragments) {
     const target = fragment ? originals.get(fragment) : anchors[0];
