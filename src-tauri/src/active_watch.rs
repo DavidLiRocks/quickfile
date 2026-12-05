@@ -618,6 +618,21 @@ mod supplemental_boundary_tests {
         AuthorizedWatchTarget::from_authorized_path(root.join("active-�.md")).unwrap()
     }
     #[test]
+    fn continuous_notifications_are_due_within_one_second() {
+        let start = Instant::now();
+        let mut mailbox = NativeMailbox::default();
+        mailbox.signal(start, false, false);
+        assert_eq!(mailbox.due(), Some(start + Duration::from_millis(200)));
+
+        mailbox.signal(start + Duration::from_millis(150), false, false);
+        assert_eq!(mailbox.due(), Some(start + Duration::from_millis(350)));
+
+        for elapsed in (300..=900).step_by(150) {
+            mailbox.signal(start + Duration::from_millis(elapsed), false, false);
+        }
+        assert_eq!(mailbox.due(), Some(start + Duration::from_secs(1)));
+    }
+    #[test]
     fn rescan_retains_one_slot_when_control_queue_is_full() {
         let target = target();
         let (tx, rx) = mpsc::sync_channel(COMMAND_CAPACITY);
