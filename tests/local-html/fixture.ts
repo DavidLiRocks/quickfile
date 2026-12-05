@@ -9,9 +9,9 @@ import type { HtmlWebPageService } from '../../src/renderers/html/services';
 
 let generation = 0, store = new BufferStore(); const events: TextPreviewHostEvent[] = [], links: string[] = [];
 let releaseCreate: (() => void) | undefined, hold = false, allowScripts = false;
-const webPages: HtmlWebPageService = { async create(authority, html, inlineScripts = []) {
+const webPages: HtmlWebPageService = { async create(authority, html, inlineScripts = [], allowEventHandlers = false) {
   if (resourceAuthorityToken(authority) !== 'private-resource-authority') throw new Error('TOKEN_EXPIRED');
-  const response = await fetch('/__html-preview-create', { method: 'POST', body: JSON.stringify({ html, inlineScripts }) });
+  const response = await fetch('/__html-preview-create', { method: 'POST', body: JSON.stringify({ html, inlineScripts, allowEventHandlers }) });
   if (!response.ok) throw new Error('HTML_PREVIEW_FAILED');
   const id = await response.text();
   if (hold) await new Promise<void>(resolve => { releaseCreate = resolve; });

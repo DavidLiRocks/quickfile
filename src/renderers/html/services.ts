@@ -32,11 +32,11 @@ export interface HtmlWebPageService {
   /** The trusted host may pass extracted scripts as UTF-8 sources. In the HTML,
    * reference each as `__qf_inline_<zero-based index>.js` relative to the page.
    * The HTML and script sources share the native 5 MiB budget. */
-  create(document: ResourceAuthority, html: string, inlineScripts?: readonly string[]): Promise<HtmlWebPageLease>;
+  create(document: ResourceAuthority, html: string, inlineScripts?: readonly string[], allowEventHandlers?: boolean): Promise<HtmlWebPageLease>;
 }
 export function createNativeHtmlWebPageService(client: Pick<NativeClient, 'createHtmlPreview' | 'closeHtmlPreview'>): HtmlWebPageService {
-  return { async create(document, html, inlineScripts) {
-    const id = await client.createHtmlPreview(resourceAuthorityToken(document), html, inlineScripts);
+  return { async create(document, html, inlineScripts, allowEventHandlers) {
+    const id = await client.createHtmlPreview(resourceAuthorityToken(document), html, inlineScripts, allowEventHandlers);
     // The URL contains only a revocable preview ID, never a native read/resource token.
     const origin = /Windows|Android/.test(navigator.userAgent) ? 'http://qf-html.localhost' : 'qf-html://localhost';
     return { url: `${origin}/${id}/__document__.html`, dispose: () => client.closeHtmlPreview(id) };

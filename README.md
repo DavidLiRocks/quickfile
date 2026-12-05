@@ -19,14 +19,11 @@ QuickFile is a macOS application built with Tauri 2 and system WebKit.
 
 ## Interactive HTML previews
 
-QuickFile opens HTML in static preview. For a file you trust, choose **Enable HTML
-scripts** in the preview toolbar and confirm to run its scripts in an isolated
-preview. Choose **Return to static preview** to stop the scripts immediately.
-
-Permission applies only to the current content version while you are viewing
-that file. Switching files, entering source-only view, closing or reopening the
-file, editing the source, or loading an external update clears it. QuickFile
-never saves this permission.
+QuickFile opens local HTML with scripts enabled in an isolated preview. Choose
+**Return to static preview** in the toolbar to stop scripts for that file for the
+rest of the app session. To resume, choose **Enable HTML scripts** and confirm.
+Editing the source or loading an external change switches the current preview
+to static mode.
 
 ## Install
 

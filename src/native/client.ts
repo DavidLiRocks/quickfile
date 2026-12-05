@@ -63,8 +63,8 @@ export function createNativeClient(call: Invoke = invoke) {
     command<ResourceDescriptor>('resolve_resource', { readToken, relativeUrl, baseResourceId }),
   readResource: (resourceToken: string, offset: number, length: number, signal?: AbortSignal) =>
     binary('read_resource_bytes', { resourceToken, offset, length }, signal),
-  createHtmlPreview: (resourceScopeToken: string, html: string, inlineScripts?: readonly string[]) =>
-    command<string>('create_html_preview', { resourceScopeToken, html, ...(inlineScripts ? { inlineScripts } : {}) }),
+  createHtmlPreview: (resourceScopeToken: string, html: string, inlineScripts?: readonly string[], allowEventHandlers?: boolean) =>
+    command<string>('create_html_preview', { resourceScopeToken, html, ...(inlineScripts ? { inlineScripts } : {}), ...(allowEventHandlers ? { allowEventHandlers } : {}) }),
   closeHtmlPreview: (previewId: string) => command<void>('close_html_preview', { previewId }),
   finishClose: (requestId: string, exit: boolean) => command<void>('finish_close', { requestId, exit }),
   setWindowSize: (width: number, height: number, fitScreen = false) => command<void>('restore_window_size', { width, height, fitScreen }),

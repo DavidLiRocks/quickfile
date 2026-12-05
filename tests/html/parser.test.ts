@@ -58,9 +58,24 @@ describe('non-executing HTML policy', () => {
     expect(result.localScripts).toEqual([{ reference: '__qf_inline_0.js', module: false }]);
     expect(result.html.match(/data-qf-script=/g)).toHaveLength(1);
     expect(result.html.match(/<template\b/g)).toHaveLength(1);
-    expect(result.html).not.toMatch(/onload|onclick|javascript:|ignored\(|<script/);
+    expect(result.html).not.toMatch(/\son(?:load|click)=|javascript:|<script/);
+    expect(result.hasEventHandlers).toBe(true);
+    expect(result.html).toMatch(/data-qf-html-events="[^"]*onclick/);
     expect(result.html).not.toMatch(/<object|importmap|blocked\.invalid/);
     expect(result.html).toContain('disabled');
+  });
+  it('preserves bounded handler-only reports through inert markers only for interactive rendering', async () => {
+    const html = '<button onclick="this.textContent = &quot;Clicked&quot;" data-qf-html-events="spoof">Click</button>'
+      + '<input oninput="document.title = this.value">';
+    const interactive = await parseHtmlBytes(bytes(html), noLoad, signal(), { allowScripts: true });
+    expect(interactive.hasEventHandlers).toBe(true);
+    expect(interactive.localScripts).toBeUndefined();
+    expect(interactive.html).toContain('data-qf-html-events=');
+    expect(interactive.html).not.toMatch(/spoof| disabled=| onclick=| oninput=/);
+    const staticResult = await parse(html);
+    expect(staticResult.hasEventHandlers).toBeUndefined();
+    expect(staticResult.html).not.toMatch(/data-qf-html-events|onclick|oninput/);
+    expect(staticResult.html).toContain('disabled');
   });
   it('makes report controls interactive only when the preview is authorized and contains a runnable script', async () => {
     const form = '<form action="submit"><button id="update">Update</button>'

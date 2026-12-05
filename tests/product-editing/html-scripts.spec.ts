@@ -7,12 +7,17 @@ const scriptFrame = (page: Page) => page.locator('iframe[src*="/__product-html/"
 const toolbarAction = (page: Page, name: string) => page.getByRole('toolbar').getByRole('button', { name, exact: true });
 const activeLeases = (page: Page) => page.evaluate(() => window.productTest.htmlPreviews.active());
 const row = (page: Page, name: string) => page.getByRole('listitem').filter({ hasText: name });
-const report = (title: string) => `<h1>${title}</h1><button id="count">Static</button>
+const report = (title: string) => `<h1>${title}</h1>
+  <button id="count" onclick="increment()">Static</button>
+  <input aria-label="Filter report" oninput="document.getElementById('filter').textContent = this.value">
+  <p id="filter"></p><div id="generated"></div>
   <script>
     const button = document.querySelector('#count');
     let count = 0;
     button.textContent = 'Count 0';
-    button.addEventListener('click', () => button.textContent = 'Count ' + ++count);
+    function increment() { button.textContent = 'Count ' + ++count; }
+    document.getElementById('generated').innerHTML =
+      '<button onclick="this.textContent = &quot;Generated click worked&quot;">Generated control</button>';
   </script>`;
 
 async function openReport(page: Page, withNotes = false) {
@@ -47,8 +52,9 @@ test.beforeEach(async ({ page }) => {
     const htmlPage = await page.evaluate(id => window.productTest.htmlPreviews.page(id), id);
     if (!htmlPage) { await route.fulfill({ status: 404 }); return; }
     if (name === '__document__.html') {
+      const events = htmlPage.allowEventHandlers ? "; script-src-attr 'unsafe-inline'" : '';
       await route.fulfill({ contentType: 'text/html; charset=utf-8', body: htmlPage.html,
-        headers: { 'content-security-policy': `default-src 'none'; script-src ${url.origin}/__product-html/; style-src 'unsafe-inline'` } });
+        headers: { 'content-security-policy': `default-src 'none'; script-src ${url.origin}/__product-html/; style-src 'unsafe-inline'${events}` } });
     } else if (name === '__qf_bridge.js') {
       await route.fulfill({ response: await route.fetch({ url: new URL('/runtime/html-product-bridge.js', url).href }) });
     } else {
@@ -63,8 +69,14 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(text => window.productTest.update(window.productTest.htmlPreviews.reportId, text), report('Report'));
 });
 
-test('HTML starts static, asks for confirmation and releases the lease on revocation', async ({ page }) => {
+test('local HTML runs authored and generated event attributes by default and can return to static', async ({ page }) => {
   await openReport(page);
+  await expectInteractive(page);
+  await frame(page).getByRole('textbox', { name: 'Filter report' }).fill('Filtered results');
+  await expect(frame(page).getByText('Filtered results', { exact: true })).toBeVisible();
+  await frame(page).getByRole('button', { name: 'Generated control' }).click();
+  await expect(frame(page).getByRole('button', { name: 'Generated click worked' })).toBeVisible();
+  await toolbarAction(page, disable).click();
   await expectStatic(page);
   await toolbarAction(page, enable).click();
   const dialog = page.getByRole('dialog');
@@ -77,13 +89,16 @@ test('HTML starts static, asks for confirmation and releases the lease on revoca
   await expectStatic(page);
 });
 
-test('switching, closing, reopening and session restore drop HTML authorization for identical content', async ({ page }) => {
+test('switching and closing revoke the old lease while new previews follow the session choice', async ({ page }) => {
   await openReport(page, true);
-  await runScripts(page);
   await expectInteractive(page);
   await row(page, 'notes.md').locator('.doc-activate').click();
   await expect(page.locator('.rw-preview-root').getByRole('heading', { name: 'Other' })).toBeVisible();
   await expect.poll(() => activeLeases(page)).toBe(0);
+  await row(page, 'report.html').locator('.doc-activate').click();
+  await expectInteractive(page);
+  await toolbarAction(page, disable).click();
+  await row(page, 'notes.md').locator('.doc-activate').click();
   await row(page, 'report.html').locator('.doc-activate').click();
   await expectStatic(page);
   await runScripts(page);
@@ -94,8 +109,6 @@ test('switching, closing, reopening and session restore drop HTML authorization 
   await expect(reportRow).toHaveCount(0);
   await expect.poll(() => activeLeases(page)).toBe(0);
   await openReport(page);
-  await expectStatic(page);
-  await runScripts(page);
   await expectInteractive(page);
   await page.evaluate(async text => {
     const { reportId } = window.productTest.htmlPreviews;
@@ -103,17 +116,12 @@ test('switching, closing, reopening and session restore drop HTML authorization 
     await window.productTest.app().flush();
   }, report('Report'));
   await page.reload();
-  await expectStatic(page);
-  await runScripts(page);
   await expectInteractive(page);
-  await openReport(page);
-  await expectStatic(page);
 });
 
 test('editing in split view immediately drops the running preview and Undo stays static', async ({ page }) => {
   await openReport(page);
   await toolbarAction(page, 'Split view').click();
-  await runScripts(page);
   await expectInteractive(page);
   await page.locator('.rw-source .cm-content').click();
   await page.keyboard.insertText('edited');
@@ -125,7 +133,6 @@ test('editing in split view immediately drops the running preview and Undo stays
 
 test('watch replacement revokes running scripts and invalidates a pending confirmation', async ({ page }) => {
   await openReport(page);
-  await runScripts(page);
   await expectInteractive(page);
   await page.evaluate(text => window.productTest.htmlPreviews.externalUpdate(text), report('External report'));
   await expectStatic(page, 'External report');
@@ -137,9 +144,8 @@ test('watch replacement revokes running scripts and invalidates a pending confir
 });
 
 test('failed or superseded activation returns to static and revokes a late lease', async ({ page }) => {
-  await openReport(page, true);
   await page.evaluate(() => window.productTest.htmlPreviews.fail(true));
-  await runScripts(page);
+  await openReport(page, true);
   await expect(page.getByText(/Local page scripts did not produce content/)).toBeVisible();
   await expectStatic(page);
   await page.evaluate(() => {
@@ -153,5 +159,5 @@ test('failed or superseded activation returns to static and revokes a late lease
   await page.evaluate(() => window.productTest.htmlPreviews.hold(false));
   await expect.poll(() => activeLeases(page)).toBe(0);
   await row(page, 'report.html').locator('.doc-activate').click();
-  await expectStatic(page);
+  await expectInteractive(page);
 });

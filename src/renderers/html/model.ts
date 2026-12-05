@@ -22,6 +22,7 @@ export interface HtmlDocument {
   readonly localScripts?: readonly HtmlLocalScript[];
   /** UTF-8 sources served by the page lease as __qf_inline_<index>.js. */
   readonly inlineScripts?: readonly string[];
+  readonly hasEventHandlers?: true;
   readonly html: string;
   readonly outline: readonly OutlineItem[];
   readonly links: readonly HtmlLink[];

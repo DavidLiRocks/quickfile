@@ -13,7 +13,7 @@ const policy = /let policy = "([^"]+)"/
     "qf-html: http://qf-html.localhost",
     "http://127.0.0.1:1496/__html-preview/",
   );
-const pages = new Map<string, { html: string; inlineScripts: string[] }>();
+const pages = new Map<string, { html: string; inlineScripts: string[]; allowEventHandlers: boolean }>();
 const script = `const base=document.currentScript.src; const root=document.getElementById('root');
 setTimeout(()=>{root.innerHTML='<h1>Local application</h1><button>Count 0</button><img alt="local">'; root.querySelector('img').src=new URL('pixel.svg',base).href;let n=0;root.querySelector('button').onclick=e=>e.target.textContent='Count '+(++n); root.dataset.origin=self.origin;try{parent.document.body.dataset.pwn='yes'}catch{root.dataset.isolated='yes'};root.dataset.ipc=String('__TAURI_INTERNALS__' in window);fetch('https://blocked.invalid/fetch').catch(()=>root.dataset.network='blocked')},10)`;
 const resources: Record<string, { body: string; type: string }> = {
@@ -79,11 +79,12 @@ export default defineConfig({
             response.end("missing");
             return;
           }
-          response.setHeader("Content-Security-Policy", policy);
+          const reference = decodeURIComponent(match[2]);
+          response.setHeader("Content-Security-Policy", reference === "__document__.html" && page.allowEventHandlers
+            ? policy + "; script-src-attr 'unsafe-inline'" : policy);
           response.setHeader("Cache-Control", "no-store");
           response.setHeader("X-Content-Type-Options", "nosniff");
           response.setHeader("Access-Control-Allow-Origin", "*");
-          const reference = decodeURIComponent(match[2]);
           if (reference === "__document__.html") {
             response.setHeader("Content-Type", "text/html; charset=utf-8");
             response.end(page.html);

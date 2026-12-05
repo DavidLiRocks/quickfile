@@ -85,8 +85,8 @@ describe('landed NativeClient adapters', () => {
     const client = { createHtmlPreview: vi.fn(async () => 'preview-id'), closeHtmlPreview: vi.fn(async () => {}) };
     const service = createNativeHtmlWebPageService(client), html = '<script src="__qf_inline_0.js"></script>';
     const scripts = ['document.title = "报告";'];
-    const lease = await service.create({ documentId: 'a', resourceScopeToken: 'scope' }, html, scripts);
-    expect(client.createHtmlPreview).toHaveBeenCalledWith('scope', html, scripts);
+    const lease = await service.create({ documentId: 'a', resourceScopeToken: 'scope' }, html, scripts, true);
+    expect(client.createHtmlPreview).toHaveBeenCalledWith('scope', html, scripts, true);
     expect(lease.url).toMatch(/\/preview-id\/__document__\.html$/);
     expect(lease.url).not.toContain('scope');
     await lease.dispose(); expect(client.closeHtmlPreview).toHaveBeenCalledWith('preview-id');

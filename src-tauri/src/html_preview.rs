@@ -17,6 +17,7 @@ struct Page {
     resource_scope_token: String,
     html: String,
     inline_scripts: Vec<String>,
+    allow_event_handlers: bool,
 }
 #[derive(Default)]
 pub struct HtmlPreviews {
@@ -29,6 +30,7 @@ impl HtmlPreviews {
         token: String,
         html: String,
         inline_scripts: Vec<String>,
+        allow_event_handlers: bool,
     ) -> Result<String, String> {
         if inline_scripts.len() > MAX_INLINE_SCRIPTS {
             return Err("RESOURCE_BUDGET".into());
@@ -51,6 +53,7 @@ impl HtmlPreviews {
                 resource_scope_token: token,
                 html,
                 inline_scripts,
+                allow_event_handlers,
             }),
         );
         Ok(id)
@@ -60,7 +63,7 @@ impl HtmlPreviews {
             pages.remove(id);
         }
     }
-    fn read(&self, broker: &Broker, path: &str) -> Result<(&'static str, Vec<u8>), String> {
+    fn read(&self, broker: &Broker, path: &str) -> Result<(&'static str, Vec<u8>, bool), String> {
         let (id, reference) = path
             .strip_prefix('/')
             .and_then(|p| p.split_once('/'))
@@ -74,10 +77,15 @@ impl HtmlPreviews {
             .ok_or("TOKEN_EXPIRED")?;
         broker.validate_html_scope(&page.resource_scope_token)?;
         match reference {
-            "__document__.html" => Ok(("text/html; charset=utf-8", page.html.as_bytes().to_vec())),
+            "__document__.html" => Ok((
+                "text/html; charset=utf-8",
+                page.html.as_bytes().to_vec(),
+                page.allow_event_handlers,
+            )),
             "__qf_bridge.js" => Ok((
                 "text/javascript; charset=utf-8",
                 include_bytes!("../../public/runtime/html-product-bridge.js").to_vec(),
+                false,
             )),
             _ => {
                 // Keep the virtual script next to the document so module imports
@@ -91,7 +99,11 @@ impl HtmlPreviews {
                     })
                     .and_then(|index| page.inline_scripts.get(index));
                 if let Some(source) = inline_script {
-                    return Ok(("text/javascript; charset=utf-8", source.as_bytes().to_vec()));
+                    return Ok((
+                        "text/javascript; charset=utf-8",
+                        source.as_bytes().to_vec(),
+                        false,
+                    ));
                 }
                 let resource =
                     broker.resolve_resource(&page.resource_scope_token, None, reference)?;
@@ -117,7 +129,7 @@ impl HtmlPreviews {
                     "font/otf" => "font/otf",
                     _ => return Err("RESOURCE_TYPE".into()),
                 };
-                Ok((mime, bytes))
+                Ok((mime, bytes, false))
             }
         }
     }
@@ -127,17 +139,25 @@ impl HtmlPreviews {
         } else {
             Err("RESOURCE_FORBIDDEN".into())
         };
-        let (status, mime, bytes) = match result {
-            Ok((mime, bytes)) => (200, mime, bytes),
+        let (status, mime, bytes, allow_event_handlers) = match result {
+            Ok((mime, bytes, allow_event_handlers)) => (200, mime, bytes, allow_event_handlers),
             Err(_) => (
                 404,
                 "text/plain",
                 b"Local preview resource unavailable".to_vec(),
+                false,
             ),
         };
         // Response policy is independent of the application's CSP. No network,
         // arbitrary file URLs, nested frames, forms, workers or eval are enabled.
         let policy = "sandbox allow-scripts; default-src 'none'; script-src qf-html: http://qf-html.localhost; style-src qf-html: http://qf-html.localhost 'unsafe-inline'; img-src qf-html: http://qf-html.localhost data:; font-src qf-html: http://qf-html.localhost data:; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+        // Only the isolated document can run handler attributes. Inline script
+        // elements and eval still fall under script-src.
+        let policy = if allow_event_handlers {
+            format!("{policy}; script-src-attr 'unsafe-inline'")
+        } else {
+            policy.to_owned()
+        };
         Response::builder()
             .status(status)
             .header("Content-Type", mime)
@@ -160,6 +180,7 @@ pub async fn create_html_preview(
     resource_scope_token: String,
     html: String,
     inline_scripts: Option<Vec<String>>,
+    allow_event_handlers: Option<bool>,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<HtmlPreviews>().create(
@@ -167,6 +188,7 @@ pub async fn create_html_preview(
             resource_scope_token,
             html,
             inline_scripts.unwrap_or_default(),
+            allow_event_handlers.unwrap_or(false),
         )
     })
     .await
@@ -250,10 +272,16 @@ mod tests {
         let doc = broker.register(&dir.join("index.html")).unwrap();
         let lease = broker.begin(&doc, 1).unwrap();
         assert!(pages
-            .create(&broker, "forged".into(), "html".into(), vec![])
+            .create(&broker, "forged".into(), "html".into(), vec![], false)
             .is_err());
         let id = pages
-            .create(&broker, lease.read_token.clone(), html.into(), vec![])
+            .create(
+                &broker,
+                lease.read_token.clone(),
+                html.into(),
+                vec![],
+                false,
+            )
             .unwrap();
         for (reference, mime, bytes) in [
             (
@@ -291,7 +319,13 @@ mod tests {
             .read(&broker, &format!("/{id}/assets/app.js"))
             .is_err());
         let id = pages
-            .create(&broker, lease.read_token.clone(), "html".into(), vec![])
+            .create(
+                &broker,
+                lease.read_token.clone(),
+                "html".into(),
+                vec![],
+                false,
+            )
             .unwrap();
         broker.end(&lease.read_token);
         assert!(pages
@@ -319,6 +353,7 @@ mod tests {
                 token.clone(),
                 html.into(),
                 vec![first_source.into(), "console.log('first preview')".into()],
+                true,
             )
             .unwrap();
         let second = pages
@@ -327,10 +362,23 @@ mod tests {
                 token.clone(),
                 html.into(),
                 vec![second_source.into()],
+                false,
             )
             .unwrap();
         let reference = "__qf_inline_0.js";
         let read = |id: &str, reference| respond(&pages, &broker, id, reference);
+        assert!(
+            read(&first, "__document__.html").headers()["Content-Security-Policy"]
+                .to_str()
+                .unwrap()
+                .contains("script-src-attr 'unsafe-inline'")
+        );
+        assert!(
+            !read(&second, "__document__.html").headers()["Content-Security-Policy"]
+                .to_str()
+                .unwrap()
+                .contains("script-src-attr")
+        );
         for (id, source) in [(&first, first_source), (&second, second_source)] {
             let response = read(id, reference);
             assert_eq!(response.status(), 200);
@@ -340,6 +388,10 @@ mod tests {
             );
             assert_eq!(response.headers()["X-Content-Type-Options"], "nosniff");
             assert_eq!(response.headers()["Cache-Control"], "no-store");
+            assert!(!response.headers()["Content-Security-Policy"]
+                .to_str()
+                .unwrap()
+                .contains("script-src-attr"));
             assert_eq!(response.body().as_slice(), source.as_bytes());
         }
         assert_eq!(read(&first, "__qf_inline_1.js").status(), 200);
@@ -372,7 +424,7 @@ mod tests {
         ] {
             assert_eq!(
                 pages
-                    .create(&broker, token.into(), "".into(), vec![script.into()])
+                    .create(&broker, token.into(), "".into(), vec![script.into()], true)
                     .unwrap_err(),
                 code
             );
@@ -384,7 +436,8 @@ mod tests {
                     &broker,
                     token.clone(),
                     html.clone(),
-                    vec![script.into(), ";;".into()]
+                    vec![script.into(), ";;".into()],
+                    true,
                 )
                 .unwrap_err(),
             "FILE_TOO_LARGE"
@@ -395,6 +448,7 @@ mod tests {
                 token.clone(),
                 html,
                 vec![script.into(), ";".into()],
+                true,
             )
             .unwrap();
         assert_eq!(
@@ -407,7 +461,8 @@ mod tests {
                     &broker,
                     token,
                     "".into(),
-                    vec![String::new(); MAX_INLINE_SCRIPTS + 1]
+                    vec![String::new(); MAX_INLINE_SCRIPTS + 1],
+                    true,
                 )
                 .unwrap_err(),
             "RESOURCE_BUDGET"

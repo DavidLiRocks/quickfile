@@ -39,10 +39,8 @@ async function observe() {
     outsideWidth,
     fetchRejected,
     connectBlocked: await connectBlocked,
-    authorAttributesRemoved: !document.body.hasAttribute('onload') &&
-      !document.querySelector('#later').hasAttribute('onclick') &&
-      !document.querySelector('#forbidden').hasAttribute('href') &&
-      !document.body.dataset.eventRan,
+    bodyHandlerRan: document.body.dataset.eventRan === 'yes',
+    scriptUrlRemoved: !document.querySelector('#forbidden').hasAttribute('href'),
   };
 }
 
@@ -57,6 +55,10 @@ addEventListener('message', async event => {
     case 'click':
       probeButton.click();
       port.postMessage(probeButton.textContent);
+      break;
+    case 'authored-click':
+      document.querySelector('#static-action').click();
+      port.postMessage(document.querySelector('#handler-status').textContent);
       break;
     case 'navigate':
       try { location.href = `${canary}/frame`; } catch { /* The sandbox may reject synchronously. */ }

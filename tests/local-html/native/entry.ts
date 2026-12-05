@@ -115,8 +115,7 @@ async function expectStatic(label: string): Promise<void> {
   check(count?.matches.length === 0 && !!toolbar(false), label);
 }
 
-async function enableScripts(): Promise<HTMLIFrameElement> {
-  await confirmScripts(true);
+async function expectScripted(): Promise<HTMLIFrameElement> {
   const frame = await until("native script frame", async () => {
     const frame = activeFrame();
     return frame?.src.startsWith("qf-html://localhost/") ? frame : undefined;
@@ -184,10 +183,6 @@ async function run() {
   await until("native IPC and open queue", async () => !(await desktopClient.listPendingOpenEvents()).events.length);
   const reportId = entry("report.html")!.id, otherId = entry("other.html")!.id;
   await app.activate(reportId);
-  await expectStatic("default preview shows static content without running scripts");
-  await confirmScripts(false);
-  await expectStatic("cancelling confirmation keeps the preview static");
-
   const observer = await createObserver();
   async function leasedScript(frame: HTMLIFrameElement): Promise<string> {
     const url = new URL("__qf_inline_0.js", frame.src).href;
@@ -199,19 +194,21 @@ async function run() {
     check(true, label);
   }
   try {
-    const frame = await enableScripts();
+    const frame = await expectScripted();
+    check(!!toolbar(true), "HTML runs in the isolated preview by default");
     const url = await leasedScript(frame);
     await until("classic and module script order", () => hasText("head, body, external, select, deferred, module"));
     check(true, "classic and module scripts ran in report order");
     const interact = <T>(action: string) => ask<T>(frame, { type: "quickfile-native-report", action, appUrl: location.href });
-    check(await interact("click") === "Count 1" && await hasText("Count 1"), "script-generated button click updates the preview DOM");
+    check(await interact("click") === "Count 1" && await hasText("Count 1"), "generated onclick handler updates the preview DOM");
+    check(await interact("authored-click") === "Authored click worked", "authored onclick handler updates the preview DOM");
     const proof = await interact<Record<string, unknown>>("observe");
     result.proof = proof;
     check(proof.origin === "null" && proof.parentDomBlocked && proof.parentIpcBlocked && proof.ownIpcAbsent,
       "preview cannot read the parent DOM or use the main application IPC");
     check(proof.fetchRejected && proof.connectBlocked, "response CSP blocked a fetch to the loopback canary");
     check(proof.localWidth === 80 && proof.outsideWidth === 0, "local asset decoded and out-of-directory symlink was denied");
-    check(proof.authorAttributesRemoved, "author event attributes and javascript URL remained filtered");
+    check(proof.bodyHandlerRan && proof.scriptUrlRemoved, "body load handler ran and javascript URL remained filtered");
     const appUrl = location.href;
     for (const action of ["navigate", "navigate-to-app", "navigate-top"]) {
       check(await interact(action) === "Count 1" && location.href === appUrl && activeFrame() === frame && await hasText("Count 1"),
@@ -220,15 +217,17 @@ async function run() {
     (await until("return to static toolbar action", () => toolbar(true))).click();
     await expectStatic("explicit revocation returns to static preview");
     await expectExpired(url, "revocation invalidates the previous virtual script URL");
+    await confirmScripts(false);
+    await expectStatic("cancelling confirmation keeps the preview static");
 
-    const switchUrl = await leasedScript(await enableScripts());
+    await confirmScripts(true);
+    const switchUrl = await leasedScript(await expectScripted());
     await app.activate(otherId);
     await until("other document", () => hasText("Other report"));
     await expectExpired(switchUrl, "switching documents invalidates the previous virtual script URL");
     await app.activate(reportId);
-    await expectStatic("switching back requires another confirmation");
 
-    const closeUrl = await leasedScript(await enableScripts());
+    const closeUrl = await leasedScript(await expectScripted());
     await app.close(reportId);
     check(!entry("report.html"), "product close removes the report");
     await expectExpired(closeUrl, "closing the report invalidates the previous virtual script URL");

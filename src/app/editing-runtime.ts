@@ -48,6 +48,7 @@ export class EditingRuntime {
   readonly workspace: ReadingWorkspace;
   private readonly preview: TextPreviewHost;
   private readonly htmlScriptDialogs = new LazyDocumentDialogs();
+  private readonly staticHtmlDocuments = new Set<string>();
   private htmlScriptPrompt?: BufferVersion;
   private active?: Activation;
   private generation = 0;
@@ -75,6 +76,8 @@ export class EditingRuntime {
         const previous = run.entry.viewState;
         run.entry = { ...run.entry, viewState: view };
         if (view.kind === 'html' && view.mode === 'source' && this.resetHtmlScripts(run)) void this.render(run);
+        else if (view.kind === 'html' && previous.kind === 'html' && previous.mode === 'source' &&
+          view.mode !== 'source' && this.enableDefaultHtmlScripts(run)) void this.render(run);
         else if (view.kind !== 'pdf' && previous.kind !== 'pdf' && (view.wrap !== previous.wrap || view.codePreviewFormatting !== previous.codePreviewFormatting || ('syncEnabled' in view && 'syncEnabled' in previous && view.syncEnabled !== previous.syncEnabled))) {
           void this.render(run);
         }
@@ -123,6 +126,7 @@ export class EditingRuntime {
       const lease = await textResourceSource(this.options.client, this.options.textClient, error => this.diagnose(error, entry.id, 'resource')).open(entry, domainGeneration, run.abort.signal);
       if (!this.current(run)) { await lease.dispose(); return; }
       run.resources = lease;
+      this.enableDefaultHtmlScripts(run);
       await this.render(run);
     } catch (cause) {
       if (!this.current(run)) return;
@@ -146,17 +150,32 @@ export class EditingRuntime {
       formatting: view.kind !== 'pdf' && view.codePreviewFormatting, wrap: view.kind !== 'pdf' && view.wrap,
       allowHtmlScripts: view.kind === 'html' ? run.htmlScriptRevision === snapshot.bufferRevision : undefined });
   }
+  private enableDefaultHtmlScripts(run: Activation): boolean {
+    const view = run.entry.viewState, buffers = this.session.buffers;
+    if (!this.options.htmlScriptsAvailable || view.kind !== 'html' || view.mode === 'source' ||
+      !run.resources || this.staticHtmlDocuments.has(run.entry.id) ||
+      !buffers.has(run.entry.id) || buffers.isComposing(run.entry.id)) return false;
+    run.htmlScriptRevision = buffers.get(run.entry.id).revision;
+    this.workspace.setHtmlScriptsEnabled(true);
+    return true;
+  }
   private async toggleHtmlScripts(id: string): Promise<void> {
     const run = this.active, buffers = this.session.buffers;
     if (!run || !this.current(run) || run.entry.id !== id || run.entry.viewState.kind !== 'html' ||
       run.entry.viewState.mode === 'source' || !run.resources || !buffers.has(id) || buffers.isComposing(id)) return;
-    if (this.resetHtmlScripts(run)) { this.options.onPreviewChanged?.(); await this.render(run); return; }
+    if (this.resetHtmlScripts(run)) {
+      this.staticHtmlDocuments.add(id);
+      this.options.onPreviewChanged?.();
+      await this.render(run);
+      return;
+    }
     const version = buffers.captureVersion(id);
     this.htmlScriptPrompt = version;
     try {
       const choice = await this.htmlScriptDialogs.enableHtmlScripts(run.entry.displayName);
       if (choice !== 'enable' || this.htmlScriptPrompt !== version || !this.current(run) || !buffers.matches(version)) return;
       this.htmlScriptPrompt = undefined;
+      this.staticHtmlDocuments.delete(id);
       run.htmlScriptRevision = version.revision;
       this.workspace.setHtmlScriptsEnabled(true);
       this.options.onPreviewChanged?.();

@@ -5,6 +5,7 @@ import { htmlFailure, linkReference, relativeReference, type HtmlDocument, type 
 import { HtmlResources } from './resources';
 import { rewriteCss, sanitizeMediaCondition } from './css';
 import { assertHtmlLayout } from './layout-budget';
+import { htmlEventMarker, isHtmlEventAttribute } from './event-attributes';
 
 type MutableOutline = { id: string; label: string; level: number; target: { kind: 'html'; anchorId: string }; children: MutableOutline[] };
 const allowedTags = new Set(('html head body title style a abbr address article aside b bdi bdo blockquote br caption center cite code col colgroup dd del details dfn div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header hgroup hr i img input ins kbd label legend li main mark nav ol optgroup option p pre q rp rt ruby s samp section select small span strong sub summary sup table tbody td textarea tfoot th thead time tr u ul var wbr button fieldset form').split(' '));
@@ -81,6 +82,7 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
   }
   const localShell = options.allowLocalScripts === true && shell && shellScripts > 0;
   const allowScripts = options.allowScripts === true;
+  let hasEventHandlers = false;
   const controls: { node: P.Element; disabled: boolean }[] = [];
   const work: Array<{ node: P.ChildNode; parent: P.ParentNode; body: boolean }> = [{ node: html, parent: document, body: false }];
   while (work.length) {
@@ -153,7 +155,16 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
       const filePicker = tag === 'input' && attr(node, 'type').toLowerCase() === 'file';
       controls.push({ node, disabled: filePicker || hasAttr(node, 'disabled') });
     }
-    node.attrs = node.attrs.filter(a => !a.namespace && !a.prefix && safeAttrs.has(a.name) && a.value.length <= 8192);
+    const handlers: [string, string][] = [];
+    node.attrs = node.attrs.filter(a => {
+      if (a.namespace || a.prefix || a.value.length > 8192) return false;
+      if (allowScripts && isHtmlEventAttribute(a.name)) handlers.push([a.name, a.value]);
+      return safeAttrs.has(a.name);
+    });
+    if (handlers.length) {
+      hasEventHandlers = true;
+      put(node, htmlEventMarker, JSON.stringify(handlers));
+    }
     if (inlineStyle) { const style = localShell ? inlineStyle : await rewriteCss(inlineStyle, resources, null, 0, new Set(), true, `${tag} style[${++styleIndex}]`); if (style) put(node, 'style', style); }
     if (tag === 'style') {
       if (media) put(node, 'media', media);
@@ -194,7 +205,7 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
     }
     for (let i = node.childNodes.length - 1; i >= 0; i--) work.push({ node: node.childNodes[i], parent: node, body: inBody });
   }
-  const interactive = allowScripts && scripts.length > 0;
+  const interactive = allowScripts && (scripts.length > 0 || hasEventHandlers);
   for (const { node, disabled } of controls) {
     if (!interactive || disabled) put(node, 'disabled', '');
     if (!interactive) put(node, 'tabindex', '-1');
@@ -204,7 +215,8 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
     links.push({ id, ...(target ? { anchorId: target } : { missing: true }) });
   }
   assertHtmlLayout(document, signal);
-  return { html: serializeOuter(html), ...(scripts.length ? { localScripts: scripts } : {}), ...(inlineScripts.length ? { inlineScripts } : {}), outline: outlines as readonly OutlineItem[], links, anchors,
+  return { html: serializeOuter(html), ...(scripts.length ? { localScripts: scripts } : {}), ...(inlineScripts.length ? { inlineScripts } : {}),
+    ...(hasEventHandlers ? { hasEventHandlers: true as const } : {}), outline: outlines as readonly OutlineItem[], links, anchors,
     diagnostics: [...resources.diagnostics], resourceDiagnostics: [...resources.resourceDiagnostics.values()], nodes: resources.nodes, resourceBytes: resources.bytes };
 }
 function rawText(element: P.Element): string { return element.childNodes.filter((n): n is P.TextNode => n.nodeName === '#text').map(n => n.value).join(''); }
