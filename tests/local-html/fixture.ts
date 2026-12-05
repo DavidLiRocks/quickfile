@@ -3,14 +3,17 @@ import { createTextProductRendererFactory } from '../../src/app/text-product-ren
 import { domRendererSurface } from '../../src/app/renderer-host';
 import { BufferStore } from '../../src/editor/buffers';
 import { defaultViewState, type DocumentEntry } from '../../src/domain/document';
-import { resourceAuthorityToken } from '../../src/renderers/contracts';
+import { resourceAuthorityToken, type TextPreviewFactory } from '../../src/renderers/contracts';
+import { createHtmlAdapter } from '../../src/renderers/html';
 import type { HtmlWebPageService } from '../../src/renderers/html/services';
 
 let generation = 0, store = new BufferStore(); const events: TextPreviewHostEvent[] = [], links: string[] = [];
-let releaseCreate: (() => void) | undefined, hold = false;
-const webPages: HtmlWebPageService = { async create(authority, html) {
+let releaseCreate: (() => void) | undefined, hold = false, allowScripts = false;
+const webPages: HtmlWebPageService = { async create(authority, html, inlineScripts = []) {
   if (resourceAuthorityToken(authority) !== 'private-resource-authority') throw new Error('TOKEN_EXPIRED');
-  const id = await (await fetch('/__html-preview-create', { method: 'POST', body: html })).text();
+  const response = await fetch('/__html-preview-create', { method: 'POST', body: JSON.stringify({ html, inlineScripts }) });
+  if (!response.ok) throw new Error('HTML_PREVIEW_FAILED');
+  const id = await response.text();
   if (hold) await new Promise<void>(resolve => { releaseCreate = resolve; });
   return { url: `${location.origin}/__html-preview/${id}/__document__.html`, async dispose() { await fetch(`/__html-preview-close/${id}`, { method: 'POST' }); } };
 } };
@@ -19,11 +22,18 @@ const client = {
   async registerLink(_token: string, reference: string) { links.push(reference); return { linkId: 'link', kind: 'external' as const }; },
   async issueLinkGesture() { links.push('gesture'); return 'gesture'; }, async resolveDocumentLink(): Promise<never> { throw new Error('NO_LINK'); }, async openExternalLink() { links.push('activate'); },
 };
-const host = new TextPreviewHost({ factory: createTextProductRendererFactory({ client, webPages }), surface: domRendererSurface(document.querySelector('#preview')!), onEvent: event => events.push(event) });
+const productFactory = createTextProductRendererFactory({ client, webPages });
+const factory: TextPreviewFactory = (kind, context) => allowScripts ? createHtmlAdapter({ webPages, allowScripts: true }) : productFactory(kind, context);
+Object.assign(factory, productFactory);
+const host = new TextPreviewHost({
+  factory,
+  surface: domRendererSurface(document.querySelector('#preview')!), onEvent: event => events.push(event),
+});
 const api = {
   events, links,
-  async open(text: string) {
+  async open(text: string, grantScripts = false) {
     await host.clear(++generation); store = new BufferStore();
+    allowScripts = grantScripts;
     store.open({ documentId: 'local-html', bytes: new TextEncoder().encode(text), baseVersion: 'baseline', kind: 'html', language: null, writable: true });
     await host.activate({ id: 'local-html', kind: 'html', viewState: defaultViewState('html') } as DocumentEntry, ++generation,
       { snapshot: store.capturePreview('local-html'), resources: { own() {}, async dispose() {} }, resourceScopeToken: 'private-resource-authority' });

@@ -1,6 +1,28 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 const shell = '<!doctype html><html><head><meta charset="UTF-8"><link rel="stylesheet" href="./assets/style.css"><script defer src="./assets/app.js"></script></head><body><div id="root"></div></body></html>';
+const report = `<!doctype html><html><head>
+<script>window.steps = [document.body ? 'misplaced head' : 'head'];</script>
+<script defer src="./assets/deferred.js"></script></head>
+<body onload="document.body.dataset.eventRan='yes'">
+<h1>Static report</h1><div id="result"></div>
+<script defer>
+  window.steps.push(document.getElementById('result') && !document.getElementById('later') ? 'body' : 'misplaced body');
+  const button = document.createElement('button');
+  button.textContent = 'Count 0';
+  button.addEventListener('click', () => { button.textContent = 'Count 1'; });
+  document.getElementById('result').append(button);
+</script>
+<script src="./assets/sequence.js"></script>
+<select><script>window.steps.push(document.currentScript.parentNode.tagName === 'SELECT' ? 'select' : 'misplaced select');</script><option>One</option></select>
+<p id="later" onclick="document.body.dataset.eventRan='yes'">Static paragraph</p>
+<a id="forbidden" href="javascript:document.body.dataset.eventRan='yes'">Link</a>
+<p id="order"></p><script type="application/json">{"data":1}</script>
+<script type="module">
+  import { label } from './assets/module-value.js';
+  window.steps.push(label);
+  document.getElementById('order').textContent = window.steps.join(', ');
+</script></body></html>`;
 const sample = process.env.QUICKFILE_HTML_SAMPLE;
 test.beforeEach(async ({ page }) => { await page.goto('/tests/local-html/fixture.html'); await page.waitForFunction(() => !!window.localHtml); });
 test.afterEach(async ({ page }) => { await page.evaluate(() => window.localHtml?.clear()); });
@@ -35,6 +57,51 @@ test.describe('isolated local applications', () => {
     await expect(page.frameLocator('iframe').getByRole('heading')).toHaveText('Static text');
     expect(await page.locator('iframe').getAttribute('srcdoc')).toBeTruthy();
     expect((await (await request.get('/__html-preview-stats')).json()).active).toBe(0);
+  });
+  test('a report only runs its scripts for an explicitly authorized render, in their original order and type', async ({ page, request }) => {
+    await page.evaluate(text => window.localHtml.open(text), report);
+    const frame = page.frameLocator('iframe');
+    await expect(frame.getByRole('heading')).toHaveText('Static report');
+    await expect(frame.locator('#later')).toHaveText('Static paragraph');
+    await expect(frame.locator('#order')).toBeEmpty();
+    await expect(frame.getByRole('button')).toHaveCount(0);
+    expect(await page.locator('iframe').getAttribute('srcdoc')).toBeTruthy();
+    expect((await (await request.get('/__html-preview-stats')).json()).active).toBe(0);
+
+    await page.evaluate(text => window.localHtml.open(text, true), report);
+    await expect(frame.getByRole('heading')).toHaveText('Static report');
+    await expect(frame.locator('#order')).toHaveText('head, body, external, select, deferred, module');
+    await expect(frame.getByRole('button')).toHaveText('Count 0');
+    await frame.getByRole('button').click();
+    await expect(frame.getByRole('button')).toHaveText('Count 1');
+    expect(await frame.locator('body').getAttribute('onload')).toBeNull();
+    expect(await frame.locator('#later').getAttribute('onclick')).toBeNull();
+    expect(await frame.locator('#forbidden').getAttribute('href')).toBeNull();
+    expect(await frame.locator('body').getAttribute('data-event-ran')).toBeNull();
+    await expect(page.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts');
+    expect(await page.frames()[1].evaluate(() => self.origin)).toBe('null');
+    expect(await frame.locator('script').evaluateAll(scripts => scripts.every(script => !!(script as HTMLScriptElement).src && !script.textContent))).toBe(true);
+    expect(await page.evaluate(() => window.localHtml.events.filter(e => e.type === 'failed'))).toEqual([]);
+
+    const old = (await page.locator('iframe').getAttribute('src'))!;
+    const oldScript = new URL('__qf_inline_0.js', old).href;
+    expect((await request.get(oldScript)).ok()).toBe(true);
+    await page.evaluate(text => window.localHtml.update(text), report.replace('Static report', 'Updated report'));
+    await expect(frame.getByRole('heading')).toHaveText('Updated report');
+    await expect(frame.locator('#order')).toHaveText('head, body, external, select, deferred, module');
+    expect(await page.locator('iframe').getAttribute('src')).not.toBe(old);
+    expect((await request.get(oldScript)).status()).toBe(404);
+    expect((await (await request.get('/__html-preview-stats')).json()).active).toBe(1);
+    await page.evaluate(text => window.localHtml.open(text), report);
+    await expect(frame.locator('#order')).toBeEmpty();
+    expect((await (await request.get('/__html-preview-stats')).json()).active).toBe(0);
+  });
+  test('cancelling an authorized report releases a late page lease', async ({ page, request }) => {
+    await page.evaluate(text => { window.localHtml.holdCreate(); void window.localHtml.open(text, true); }, report);
+    await expect.poll(async () => (await (await request.get('/__html-preview-stats')).json()).active).toBe(1);
+    await page.evaluate(() => { void window.localHtml.clear(); window.localHtml.releaseCreate(); });
+    await expect.poll(async () => (await (await request.get('/__html-preview-stats')).json()).active).toBe(0);
+    await expect(page.locator('iframe')).toHaveCount(0);
   });
   test('late native creates are awaited and revoked when a staged application is cancelled', async ({ page, request }) => {
     await page.evaluate(text => { window.localHtml.holdCreate(); void window.localHtml.open(text); }, shell);

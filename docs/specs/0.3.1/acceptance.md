@@ -56,3 +56,12 @@
 验证命令与外部目录模式还见 [document-preview 回归说明](../../../tests/document-preview/README.md)
 和 [Quick Look 检查](../../../tests/quicklook/README.md)。物理 Finder 点击/空格输入、
 其他硬件/系统、Developer ID 公证及系统实际 PDF 选中若未测，保持 unverified。
+
+## 5. HTML 脚本预览组件
+
+使用小型合成报告，在 Chromium/WebKit 运行 `tests/html` 和 `tests/local-html`
+组件回归，并运行 `tests/html/vitest.config.ts` 对应的 Vitest。
+
+- 默认显示静态报告；单次显式授权后，经典与模块脚本按文档位置和加载类型执行，
+  生成可见内容并响应点击。事件属性、`javascript:` URL 和原有 DOM 清理仍生效。
+- 替换报告时旧虚拟资源失效；取消期间迟到的网页租约也被释放；现有空应用壳可运行。

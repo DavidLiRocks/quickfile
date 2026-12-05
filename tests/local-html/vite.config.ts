@@ -12,11 +12,14 @@ const policy = /let policy = "([^"]+)"/
     "qf-html: http://qf-html.localhost",
     "http://127.0.0.1:1496/__html-preview/",
   );
-const pages = new Map<string, string>();
+const pages = new Map<string, { html: string; inlineScripts: string[] }>();
 const script = `const base=document.currentScript.src; const root=document.getElementById('root');
 setTimeout(()=>{root.innerHTML='<h1>Local application</h1><button>Count 0</button><img alt="local">'; root.querySelector('img').src=new URL('pixel.svg',base).href;let n=0;root.querySelector('button').onclick=e=>e.target.textContent='Count '+(++n); root.dataset.origin=self.origin;try{parent.document.body.dataset.pwn='yes'}catch{root.dataset.isolated='yes'};root.dataset.ipc=String('__TAURI_INTERNALS__' in window);fetch('https://blocked.invalid/fetch').catch(()=>root.dataset.network='blocked')},10)`;
 const resources: Record<string, { body: string; type: string }> = {
   "assets/app.js": { body: script, type: "text/javascript" },
+  "assets/sequence.js": { body: "window.steps.push('external');", type: "text/javascript" },
+  "assets/deferred.js": { body: "window.steps.push('deferred');", type: "text/javascript" },
+  "assets/module-value.js": { body: "export const label = 'module';", type: "text/javascript" },
   "assets/style.css": {
     body: "body{margin:19px;background:rgb(237,247,235)}h1{color:rgb(20,90,30)}",
     type: "text/css",
@@ -30,6 +33,8 @@ const sampleRoot = process.env.QUICKFILE_HTML_SAMPLE
   ? await realpath(resolve(process.env.QUICKFILE_HTML_SAMPLE, ".."))
   : undefined;
 export default defineConfig({
+  cacheDir: "node_modules/.cache/quickfile-local-html-vite",
+  optimizeDeps: { entries: ["tests/local-html/fixture.html"], include: ["parse5", "css-tree"] },
   server: { hmr: false, watch: null },
   worker: { format: "es" },
   plugins: [
@@ -49,7 +54,7 @@ export default defineConfig({
             });
             request.on("end", () => {
               const id = randomUUID();
-              pages.set(id, body);
+              pages.set(id, JSON.parse(body));
               response.end(id);
             });
             return;
@@ -65,8 +70,14 @@ export default defineConfig({
             return;
           }
           const match = /^\/__html-preview\/([^/]+)\/(.*)$/.exec(path);
-          if (!match || !pages.has(match[1])) {
+          if (!match) {
             next();
+            return;
+          }
+          const page = pages.get(match[1]);
+          if (!page) {
+            response.statusCode = 404;
+            response.end("missing");
             return;
           }
           response.setHeader("Content-Security-Policy", policy);
@@ -76,7 +87,15 @@ export default defineConfig({
           const reference = decodeURIComponent(match[2]);
           if (reference === "__document__.html") {
             response.setHeader("Content-Type", "text/html; charset=utf-8");
-            response.end(pages.get(match[1]));
+            response.end(page.html);
+            return;
+          }
+          const inline = /^__qf_inline_(0|[1-9]\d*)\.js$/.exec(reference);
+          if (inline) {
+            const source = page.inlineScripts[Number(inline[1])];
+            response.statusCode = source === undefined ? 404 : 200;
+            response.setHeader("Content-Type", "text/javascript; charset=utf-8");
+            response.end(source ?? "missing");
             return;
           }
           if (reference === "__qf_bridge.js") {

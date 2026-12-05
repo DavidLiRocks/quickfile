@@ -84,10 +84,17 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     }
     if (parsed!.localScripts) {
       const doc = new DOMParser().parseFromString(safe, 'text/html');
-      for (const source of parsed!.localScripts) {
+      const markers = doc.querySelectorAll('template[data-qf-script]');
+      if (markers.length !== parsed!.localScripts.length) throw new Error('HTML_SCRIPT_FAILED');
+      for (const [index, source] of parsed!.localScripts.entries()) {
+        const marker = markers[index];
+        if (marker.getAttribute('data-qf-script') !== String(index)) throw new Error('HTML_SCRIPT_FAILED');
         const script = doc.createElement('script'); script.src = source.reference;
-        if (source.module) script.type = 'module'; else script.defer = true;
-        doc.body.append(script);
+        if (source.module) script.type = 'module';
+        if (source.defer) script.defer = true;
+        if (source.async) script.async = true;
+        if (source.noModule) script.noModule = true;
+        marker.replaceWith(script);
       }
       const bridge = doc.createElement('script'); bridge.src = '__qf_bridge.js'; bridge.defer = true;
       bridge.dataset.qfToken = token; bridge.dataset.qfGeneration = String(context!.generation); bridge.dataset.qfScripted = 'true';
@@ -106,7 +113,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     parser = (options.createParser ?? createHtmlWorkerParser)(async (reference, base, readSignal) => {
       check(); if (!options.resources) throw new Error('RESOURCE_UNAVAILABLE');
       const result = await options.resources.read(input, reference, base, readSignal); check(); return result;
-    }, { allowLocalScripts: !!options.webPages });
+    }, { allowLocalScripts: !!options.webPages, allowScripts: !!options.webPages && options.allowScripts === true });
     parsed = await abortable(parser.parse(bytes, signal), signal); check(); parser.dispose(); parser = undefined;
     if (options.links && !parsed.localScripts) for (const link of parsed.links) if (link.reference) {
       const task = options.links.register(input, link.reference, signal).then(async lease => {
@@ -152,13 +159,13 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     },
     async mount(container) {
       check(); if (!prepared || frame) throw new Error('HTML_NOT_PREPARED');
-      const srcdoc = buildDocument(); check();
-      const current = document.createElement('iframe'); frame = current;
-      current.title = parsed!.localScripts ? 'HTML 本地网页' : 'HTML 静态文档'; current.className = 'html-reader'; current.sandbox.add('allow-scripts');
-      current.referrerPolicy = 'no-referrer'; current.style.cssText = 'display:block;border:0;width:100%;height:100%;min-height:120px;background:white';
       try {
+        const srcdoc = buildDocument(); check();
+        const current = document.createElement('iframe'); frame = current;
+        current.title = parsed!.localScripts ? 'HTML 本地网页' : 'HTML 静态文档'; current.className = 'html-reader'; current.sandbox.add('allow-scripts');
+        current.referrerPolicy = 'no-referrer'; current.style.cssText = 'display:block;border:0;width:100%;height:100%;min-height:120px;background:white';
         if (parsed!.localScripts) {
-          pageTask = options.webPages!.create(authority!, srcdoc).then(async lease => {
+          pageTask = options.webPages!.create(authority!, srcdoc, parsed!.inlineScripts).then(async lease => {
             if (disposed || signal.aborted) { await lease.dispose(); throw abortHtml(); }
             webPage = lease; return lease;
           });

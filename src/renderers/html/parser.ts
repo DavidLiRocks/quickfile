@@ -1,7 +1,7 @@
 import { parse, serializeOuter, defaultTreeAdapter as tree, html as htmlNames, type DefaultTreeAdapterTypes as P } from 'parse5';
 import type { OutlineItem } from '../../domain/outline';
 import { LIMITS } from '../../domain/limits';
-import { htmlFailure, linkReference, relativeReference, type HtmlDocument, type HtmlLink, type ResourceLoader, type HtmlParseOptions } from './model';
+import { htmlFailure, linkReference, relativeReference, type HtmlDocument, type HtmlLink, type HtmlLocalScript, type ResourceLoader, type HtmlParseOptions } from './model';
 import { HtmlResources } from './resources';
 import { rewriteCss, sanitizeMediaCondition } from './css';
 import { assertHtmlLayout } from './layout-budget';
@@ -11,7 +11,12 @@ const allowedTags = new Set(('html head body title style a abbr address article 
 const dropTags = new Set(['script', 'noscript', 'iframe', 'frame', 'frameset', 'object', 'embed', 'template', 'base', 'meta', 'audio', 'video', 'source', 'track', 'canvas']);
 const safeAttrs = new Set(('id class title lang dir hidden role aria-label aria-labelledby aria-describedby aria-hidden width height alt colspan rowspan scope headers start reversed value type checked selected multiple size rows cols wrap open datetime cite align valign border cellpadding cellspacing color bgcolor face name').split(' '));
 const blockTags = new Set(('p div section article main li pre blockquote table figure dd dt header footer').split(' '));
+const shellScriptTypes = new Set(['', 'text/javascript', 'application/javascript', 'module']);
+const scriptTypes = new Set([...shellScriptTypes, 'application/ecmascript', 'application/x-ecmascript', 'application/x-javascript',
+  'text/ecmascript', 'text/javascript1.0', 'text/javascript1.1', 'text/javascript1.2', 'text/javascript1.3', 'text/javascript1.4',
+  'text/javascript1.5', 'text/jscript', 'text/livescript', 'text/x-ecmascript', 'text/x-javascript']);
 function attr(element: P.Element, name: string): string { return element.attrs.find(a => a.name === name)?.value ?? ''; }
+function hasAttr(element: P.Element, name: string): boolean { return element.attrs.some(a => a.name === name); }
 function put(element: P.Element, name: string, value: string): void { element.attrs.push({ name, value }); }
 function text(element: P.Element): string {
   const output: string[] = []; const pending: P.ChildNode[] = [...element.childNodes].reverse();
@@ -49,19 +54,21 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
   let blockIndex = 0, styleIndex = 0;
   const html = document.childNodes.find((n): n is P.Element => 'tagName' in n && n.tagName === 'html')!;
   const body = html.childNodes.find((n): n is P.Element => 'tagName' in n && n.tagName === 'body')!;
-  const scripts: Array<{ reference: string; module: boolean }> = [];
-  const scan: P.Node[] = [html];
-  let shell = true;
+  const scripts: HtmlLocalScript[] = [], inlineScripts: string[] = [];
+  const scan: Array<{ node: P.Node; retained: boolean }> = [{ node: html, retained: true }];
+  let shell = true, shellScripts = 0;
   while (scan.length) {
-    const node = scan.pop()!;
+    const { node, retained } = scan.pop()!;
     if ('tagName' in node && node.tagName === 'script') {
       const reference = attr(node, 'src').trim(), type = attr(node, 'type').trim().toLowerCase();
-      if (relativeReference(reference) && ['', 'text/javascript', 'application/javascript', 'module'].includes(type)) scripts.unshift({ reference, module: type === 'module' });
+      if (retained && node.namespaceURI === htmlNames.NS.HTML && relativeReference(reference) && shellScriptTypes.has(type)) shellScripts++;
       else shell = false;
+      continue;
     }
-    if ('childNodes' in node) scan.push(...node.childNodes);
+    const keepChildren = retained && (!('tagName' in node) || allowedTags.has(node.tagName) && node.namespaceURI === htmlNames.NS.HTML);
+    if ('childNodes' in node) for (const child of node.childNodes) scan.push({ node: child, retained: keepChildren });
   }
-  // Only empty application shells opt in. Ordinary documents retain static rendering.
+  // Keep the existing empty-shell exception independent of explicit script authorization.
   const content: P.Node[] = [...body.childNodes];
   while (content.length) {
     const node = content.pop()!;
@@ -71,13 +78,38 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
       content.push(...node.childNodes);
     }
   }
-  const localScripts = options.allowLocalScripts && shell && scripts.length ? scripts : undefined;
+  const localShell = options.allowLocalScripts === true && shell && shellScripts > 0;
+  const allowScripts = options.allowScripts === true;
   const work: Array<{ node: P.ChildNode; parent: P.ParentNode; body: boolean }> = [{ node: html, parent: document, body: false }];
   while (work.length) {
     signal.throwIfAborted();
     const { node, parent, body } = work.pop()!;
     if (!('tagName' in node)) { if (node.nodeName !== '#text') remove(parent, node); continue; }
     const tag = node.tagName; const inBody = body || tag === 'body';
+    if (tag === 'script' && (localShell || allowScripts) && node.namespaceURI === htmlNames.NS.HTML) {
+      const type = attr(node, 'type').trim().toLowerCase();
+      const external = hasAttr(node, 'src');
+      const module = type === 'module';
+      let reference = attr(node, 'src').trim();
+      if (!scriptTypes.has(type) || (external ? !relativeReference(reference) : !allowScripts)) {
+        remove(parent, node); continue;
+      }
+      if (!external) {
+        reference = `__qf_inline_${inlineScripts.length}.js`;
+        inlineScripts.push(rawText(node));
+      }
+      // An empty template is inert and valid wherever a script can appear
+      // (including the head, tables and select elements).
+      const marker = tree.createElement('template', htmlNames.NS.HTML, [{ name: 'data-qf-script', value: String(scripts.length) }]) as P.Template;
+      tree.setTemplateContent(marker, tree.createDocumentFragment());
+      marker.parentNode = parent; parent.childNodes[parent.childNodes.indexOf(node)] = marker;
+      scripts.push({ reference, module,
+        ...(!module && external && (!allowScripts || hasAttr(node, 'defer')) ? { defer: true } : {}),
+        ...(allowScripts && (external || module) && hasAttr(node, 'async') ? { async: true } : {}),
+        ...(allowScripts && !module && hasAttr(node, 'nomodule') ? { noModule: true } : {}),
+      });
+      continue;
+    }
     if (dropTags.has(tag)) { remove(parent, node); continue; }
     if (tag === 'svg') {
       const url = await resources.passive(`data:image/svg+xml,${encodeURIComponent(serializeOuter(node))}`, null, 'image');
@@ -92,7 +124,7 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
     if (tag === 'link') {
       const reference = attr(node, 'href').trim();
       if (attr(node, 'rel').toLowerCase().split(/\s+/).includes('stylesheet') && reference) {
-        if (localScripts) {
+        if (localShell) {
           if (relativeReference(reference)) node.attrs = [{ name: 'rel', value: 'stylesheet' }, { name: 'href', value: reference }];
           else { resources.report('RESOURCE_REMOTE', reference); remove(parent, node); }
           continue;
@@ -116,10 +148,10 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
     const inlineStyle = attr(node, 'style');
     const media = tag === 'style' ? sanitizeMediaCondition(attr(node, 'media'), resources) : null;
     node.attrs = node.attrs.filter(a => !a.namespace && !a.prefix && safeAttrs.has(a.name) && a.value.length <= 8192);
-    if (inlineStyle) { const style = localScripts ? inlineStyle : await rewriteCss(inlineStyle, resources, null, 0, new Set(), true, `${tag} style[${++styleIndex}]`); if (style) put(node, 'style', style); }
+    if (inlineStyle) { const style = localShell ? inlineStyle : await rewriteCss(inlineStyle, resources, null, 0, new Set(), true, `${tag} style[${++styleIndex}]`); if (style) put(node, 'style', style); }
     if (tag === 'style') {
       if (media) put(node, 'media', media);
-      const style = localScripts ? textStyle(node) : await rewriteCss(textStyle(node), resources, null, 0, new Set(), false, `style[${++styleIndex}]`); node.childNodes = []; tree.insertText(node, style); continue;
+      const style = localShell ? rawText(node) : await rewriteCss(rawText(node), resources, null, 0, new Set(), false, `style[${++styleIndex}]`); node.childNodes = []; tree.insertText(node, style); continue;
     }
     if (tag === 'form') node.tagName = node.nodeName = 'div';
     if (['input', 'select', 'button', 'textarea', 'fieldset', 'option', 'optgroup'].includes(tag)) { put(node, 'disabled', ''); put(node, 'tabindex', '-1'); }
@@ -162,7 +194,7 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
     links.push({ id, ...(target ? { anchorId: target } : { missing: true }) });
   }
   assertHtmlLayout(document, signal);
-  return { html: serializeOuter(html), ...(localScripts ? { localScripts } : {}), outline: outlines as readonly OutlineItem[], links, anchors,
+  return { html: serializeOuter(html), ...(scripts.length ? { localScripts: scripts } : {}), ...(inlineScripts.length ? { inlineScripts } : {}), outline: outlines as readonly OutlineItem[], links, anchors,
     diagnostics: [...resources.diagnostics], resourceDiagnostics: [...resources.resourceDiagnostics.values()], nodes: resources.nodes, resourceBytes: resources.bytes };
 }
-function textStyle(element: P.Element): string { return element.childNodes.filter((n): n is P.TextNode => n.nodeName === '#text').map(n => n.value).join(''); }
+function rawText(element: P.Element): string { return element.childNodes.filter((n): n is P.TextNode => n.nodeName === '#text').map(n => n.value).join(''); }
