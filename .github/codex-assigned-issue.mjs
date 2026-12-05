@@ -250,7 +250,11 @@ async function issueReport(codex, threadId, worktree, prompt, stage, canSplit = 
         typeof task.scope !== 'string' || !task.scope.trim()))) {
       throw new Error('Codex plan requires at least two named tasks with a scope');
     }
-    return report;
+    const { status, change, validation } = report;
+    if (status === 'split') {
+      return { status, change, validation, tasks: report.tasks.map(({ title, scope }) => ({ title, scope })) };
+    }
+    return { status, change, validation };
   } finally {
     codex.startedTurns.delete(`${threadId}:${stage}`);
     if (await realpath(join(worktree, reportFolder)).catch(() => null) === join(worktree, reportFolder)) {
@@ -294,7 +298,7 @@ function openQueue(directory) {
   return db;
 }
 
-function writeChatIndex({ db, directory, repo }) {
+function writeChatIndex({ db, directory, repo, active }) {
   const rows = db.prepare(`
     SELECT issues.number, issues.status, issues.thread_id, issues.pr_url, issue_plans.plan FROM issues
     LEFT JOIN issue_plans USING (number) WHERE issues.thread_id IS NOT NULL ORDER BY issues.number DESC
@@ -302,7 +306,8 @@ function writeChatIndex({ db, directory, repo }) {
   const lines = [`# ${repo} Issue chats`, ''];
   for (const row of rows) {
     const items = row.plan ? JSON.parse(row.plan).tasks : [];
-    lines.push(`- [Issue #${row.number}](https://github.com/${repo}/issues/${row.number}) · [Codex chat](codex://threads/${row.thread_id}) · ${row.status}${row.pr_url ? ` · [Draft PR](${row.pr_url})` : ''}`);
+    const status = row.status === 'queued' && active.has(row.number) ? 'running' : row.status;
+    lines.push(`- [Issue #${row.number}](https://github.com/${repo}/issues/${row.number}) · [Codex chat](codex://threads/${row.thread_id}) · ${status}${row.pr_url ? ` · [Draft PR](${row.pr_url})` : ''}`);
     for (const [index, task] of items.entries()) {
       if (task.threadId) lines.push(`  - [Task ${index + 1}](codex://threads/${task.threadId})`);
     }
@@ -546,9 +551,9 @@ async function processIssue(context, job) {
   if (!threadId) {
     threadId = await startThread(codex, worktree, projectId);
     db.prepare('UPDATE issues SET thread_id=? WHERE number=?').run(threadId, number);
-    writeChatIndex(context);
   }
   await codex.call('thread/name/set', { threadId, name: `QuickFile #${number} ${issue.title}`.slice(0, 240) });
+  writeChatIndex(context);
   console.log(`#${number} Codex thread ${threadId}`);
 
   let report;
@@ -646,7 +651,7 @@ async function run() {
     await ignorePermissionConfig(repository);
     const active = new Map();
     let lastError;
-    const context = { db, codex, repo, branch, assignee, repository, directory, projectId, worktreeRoot, filesystem };
+    const context = { db, codex, repo, branch, assignee, repository, directory, projectId, worktreeRoot, filesystem, active };
     await repairPermissionConfigs(context);
     writeChatIndex(context);
     console.log(`Listening for assignments to ${assignee} in ${repo}`);
