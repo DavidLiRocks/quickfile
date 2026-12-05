@@ -1,8 +1,7 @@
 # Windows x64 安装说明
 
 目前交付 Windows 11 x64 验收候选。候选沿用仓库的应用版本。下载或收到
-`QuickFile_<版本>_x64-setup.exe` 后，用随包的 `.sha256` 文件核对安装包，
-并在 `build-receipt.json` 查看源码提交、目标架构、安装包和应用程序的签名状态。
+`QuickFile_<版本>_x64-setup.exe` 后，用随包的 `.sha256` 文件核对安装包。
 最新版候选的构建和实测结果见[候选验证记录](validation.md)。
 
 ```powershell
@@ -34,13 +33,23 @@ QuickFile 已运行时，文件会转交当前窗口。也可以从 PowerShell �
 
 ## 生成候选并验证
 
-按[开发说明](../../development.md)准备锁定工具链。在已提交的工作区执行以下命令，
-构建回执中包含 Git 源码提交和树、锁文件摘要、目标、功能、字节数、SHA-256 和签名状态。
+按[开发说明](../../development.md)准备锁定工具链。在 Windows 上从干净的已提交工作区执行以下命令。
 
 ```powershell
 npm ci
 .\scripts\windows-candidate.ps1
 ```
 
-从 `artifacts/windows/` 安装回执对应的那一份包，按[验收标准](acceptance.md)记录
-Windows 版本、WebView2 版本和实际结果。正式发布时使用同一文件及其校验文件。
+安装包、`.sha256` 校验文件和 `build-receipt.json` 生成在
+`artifacts/windows/<提交哈希前 12 位>-<安装包 SHA-256 前 12 位>/`，整个 `artifacts/` 目录由 Git 忽略，在本地保留。
+构建回执记录源码提交、源码树、锁文件摘要、构建目标、功能、文件字节数、SHA-256 和签名状态。
+从该目录安装候选包，按[验收标准](acceptance.md)记录 Windows 版本、WebView2 版本和实际结果。
+
+## 发布到 GitHub Release
+
+1. 同一份候选通过[发布验收](acceptance.md#同包发布记录)后，将源码及对应的 `v<版本>` 标签推送到 GitHub。
+   标签应指向 `build-receipt.json` 中的 `source.commit`。若已发布的同名标签指向其他提交，使用新版本重新构建和验收。
+2. 在该标签对应的 GitHub Release 上传验收时使用的 `QuickFile_<版本>_x64-setup.exe` 和同目录下的
+   `QuickFile_<版本>_x64-setup.exe.sha256`。
+3. 上传后从 Release 下载这两个文件，用 `Get-FileHash -Algorithm SHA256` 核对安装包与校验文件的摘要，
+   并与本地构建回执核对安装包的字节数和 SHA-256。
