@@ -6,6 +6,9 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const bytes = (value: string) => new TextEncoder().encode(value).byteLength;
 export function isRequestId(value: unknown): value is string { return typeof value === 'string' && uuid.test(value); }
+export function isPreviewReply(value: unknown, requestId: string): value is { status: string; dataURL?: unknown } {
+  return record(value) && value.requestId === requestId && typeof value.status === 'string';
+}
 export function isEnvironment(value: unknown): value is EnvironmentInput {
   return record(value) && isRequestId(value.requestId) && (value.systemAppearance === 'light' || value.systemAppearance === 'dark')
     && Array.isArray(value.preferredLanguages) && value.preferredLanguages.length <= 16

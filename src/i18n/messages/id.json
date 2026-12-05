@@ -370,6 +370,7 @@
   "diagram.engineUnavailable": "Mesin diagram ini tidak disertakan. Sumber tetap lokal.",
   "diagram.ambiguous": "Sintaks flowchart tidak dapat dikenali. Nyatakan mermaid atau flow.",
   "diagram.unmarked": "Kode tanpa penanda tidak otomatis dianggap diagram.",
+  "quicklook.chooseImageFolder": "Pilih folder untuk memuat gambar lokal…",
   "quicklook.preview": "Pratinjau Markdown",
   "quicklook.externalLink": "Gunakan tombol Buka di atas Quick Look untuk mengikuti tautan di aplikasi lengkap.",
   "quicklook.failure": "Markdown ini tidak dapat dipratinjau. Buka di QuickFile untuk detail.",

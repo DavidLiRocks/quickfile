@@ -371,6 +371,7 @@
   "diagram.engineUnavailable": "यह आरेख इंजन शामिल नहीं है। स्रोत स्थानीय रहेगा।",
   "diagram.ambiguous": "flowchart की भाषा स्पष्ट नहीं है। mermaid या flow स्पष्ट लिखें।",
   "diagram.unmarked": "बिना चिह्न के कोड को आरेख नहीं माना जाता।",
+  "quicklook.chooseImageFolder": "स्थानीय चित्र लोड करने के लिए फ़ोल्डर चुनें…",
   "quicklook.preview": "Markdown पूर्वावलोकन",
   "quicklook.externalLink": "दस्तावेज़ या बाहरी लिंक खोलने के लिए Quick Look के ऊपर Open बटन से पूरा ऐप खोलें।",
   "quicklook.failure": "इस Markdown का पूर्वावलोकन नहीं हुआ। विवरण के लिए QuickFile में खोलें।",

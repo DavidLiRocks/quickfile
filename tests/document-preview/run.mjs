@@ -38,7 +38,13 @@ try {
         page.on('request', request => { if (!request.url().startsWith(origin) && !/^(blob:|data:|about:)/.test(request.url())) outbound.push(request.url()); });
         await page.addInitScript(() => {
           window.qlMessages = []; window.qlImages = {};
-          window.webkit = { messageHandlers: { quickLook: { postMessage(message) { window.qlMessages.push(message); if (message.type === 'image') { const image = window.qlImages[message.reference]; return image ? Promise.resolve('data:image/png;base64,' + image) : Promise.reject(Error('RESOURCE_MISSING')); } return Promise.resolve(true); } } } };
+          window.webkit = { messageHandlers: { quickLook: { async postMessage(message) {
+            window.qlMessages.push(message);
+            if (message.type !== 'imageResult') return true;
+            const { requestId, reference } = message;
+            const image = window.qlImages[reference];
+            return image ? { requestId, status: 'loaded', dataURL: 'data:image/png;base64,' + image } : { requestId, status: 'unavailable' };
+          } } } };
         });
         await page.goto(surface === 'product' ? origin + '/tests/document-preview/fixture.html' : origin + '/index.html');
         await page.waitForFunction(surface === 'product' ? () => !!window.documentPreview : () => !!window.quickFileQuickLook);

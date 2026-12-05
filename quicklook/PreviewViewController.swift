@@ -5,7 +5,7 @@ import OSLog
 import Darwin
 import PDFKit
 
-enum PreviewFailure: Error { case invalidFile, tooLarge, invalidEncoding, forbiddenResource, cancelled, renderer }
+enum PreviewFailure: Error { case invalidFile, tooLarge, invalidEncoding, forbiddenResource, accessDenied, cancelled, renderer }
 
 
 // Only system environment enters this bridge. Main-app preferences are never read.
@@ -30,9 +30,6 @@ private final class PreviewLifetime {
     var active: Bool { lock.lock(); defer { lock.unlock() }; return !cancelled }
 }
 
-// File IO has a strict upper bound and never retains a descriptor while reading.
-// A file grant does not imply a grant to siblings: sandbox denial is surfaced as
-// an image diagnostic, not bypassed by expanding access to the user's home folder.
 struct PreviewHistorySource {
     let path: String
     let device: String
@@ -54,6 +51,75 @@ struct PreviewHistoryAdmission {
         recorded = true; return source
     }
 }
+
+struct PreviewImageResult {
+    enum Status: String { case loaded, accessDenied, unavailable, outsideScope, budgetExceeded, busy, stale }
+
+    let requestId: String
+    let status: Status
+    var dataURL: String? = nil
+
+    var payload: [String: String] {
+        var result = ["requestId": requestId, "status": status.rawValue]
+        result["dataURL"] = dataURL
+        return result
+    }
+}
+
+struct PreviewImageFolder {
+    fileprivate let selection: URL
+    fileprivate let root: URL
+    fileprivate let relativeComponents: [String]
+}
+
+struct PreviewImageSession {
+    enum Authorization: String { case granted, cancelled, rejected, accessDenied, busy, stale }
+
+    let requestId: String
+    let document: URL
+    private var folder: PreviewImageFolder?
+    private var lifetime = PreviewLifetime()
+
+    init(requestId: String, document: URL) {
+        self.requestId = requestId
+        self.document = document
+    }
+
+    var active: Bool { lifetime.active }
+    var hasFolder: Bool { folder != nil }
+    func cancel() { lifetime.cancel() }
+
+    mutating func authorize(requestId stamp: String, selection: URL?) -> Authorization {
+        guard active, stamp == requestId else { return .stale }
+        guard let selection else { return .cancelled }
+        do {
+            let selectedFolder = try PreviewFiles.imageFolder(selection, document: document)
+            lifetime.cancel()
+            lifetime = PreviewLifetime()
+            folder = selectedFolder
+            return .granted
+        } catch PreviewFailure.accessDenied {
+            return .accessDenied
+        } catch {
+            return .rejected
+        }
+    }
+
+    func read(_ reference: String) -> PreviewImageResult {
+        guard active else { return PreviewImageResult(requestId: requestId, status: .stale) }
+        do {
+            let image = try PreviewFiles.image(reference, document: document, folder: folder)
+            return PreviewImageResult(requestId: requestId, status: .loaded, dataURL: image)
+        } catch PreviewFailure.accessDenied {
+            return PreviewImageResult(requestId: requestId, status: .accessDenied)
+        } catch PreviewFailure.forbiddenResource {
+            return PreviewImageResult(requestId: requestId, status: .outsideScope)
+        } catch {
+            return PreviewImageResult(requestId: requestId, status: .unavailable)
+        }
+    }
+}
+
 enum PreviewFiles {
     static func read(_ url: URL, limit: Int) throws -> Data {
         let fd = url.withUnsafeFileSystemRepresentation { Darwin.open($0!, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK) }
@@ -95,7 +161,41 @@ enum PreviewFiles {
         return try readStamped(url, limit: 64 * 1024 * 1024)
     }
     static func pdf(_ url: URL) throws -> Data { try pdfStamped(url).data }
-    static func image(_ reference: String, document: URL) throws -> String {
+    private static func imageRoot(_ document: URL) -> URL {
+        document.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
+    }
+
+    fileprivate static func imageFolder(_ selection: URL, document: URL) throws -> PreviewImageFolder {
+        guard selection.isFileURL else { throw PreviewFailure.forbiddenResource }
+        let scoped = selection.startAccessingSecurityScopedResource()
+        defer { if scoped { selection.stopAccessingSecurityScopedResource() } }
+        let documentRoot = imageRoot(document).pathComponents
+        let root = selection.resolvingSymlinksInPath().standardizedFileURL
+        guard root.pathComponents.starts(with: documentRoot) else { throw PreviewFailure.forbiddenResource }
+        let directory = try openImageDirectory(root)
+        Darwin.close(directory)
+        return PreviewImageFolder(selection: selection, root: root,
+                                  relativeComponents: Array(root.pathComponents.dropFirst(documentRoot.count)))
+    }
+
+    private static func imageOpenFailure(_ code: Int32) -> PreviewFailure {
+        switch code {
+        case EACCES, EPERM: return .accessDenied
+        case ELOOP: return .forbiddenResource
+        default: return .invalidFile
+        }
+    }
+
+    private static func openImageDirectory(_ url: URL) throws -> Int32 {
+        // Protect the canonical anchor and its ancestors from replacement links.
+        let directory = url.withUnsafeFileSystemRepresentation {
+            Darwin.open($0!, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW_ANY)
+        }
+        guard directory >= 0 else { throw imageOpenFailure(errno) }
+        return directory
+    }
+
+    static func image(_ reference: String, document: URL, folder: PreviewImageFolder? = nil) throws -> String {
         guard reference.utf8.count <= 4096, !reference.isEmpty,
               !reference.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
               !reference.contains("\\"), !reference.hasPrefix("/"),
@@ -103,33 +203,48 @@ enum PreviewFiles {
               parts.query == nil, let relative = parts.percentEncodedPath.removingPercentEncoding,
               !relative.hasPrefix("/"), !relative.contains("\\"), !relative.contains("\0")
         else { throw PreviewFailure.forbiddenResource }
-        let root = document.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
-        let target = root.appendingPathComponent(relative).resolvingSymlinksInPath().standardizedFileURL
-        guard target.path.hasPrefix(root.path + "/") else { throw PreviewFailure.forbiddenResource }
-        let scoped = document.startAccessingSecurityScopedResource()
-        defer { if scoped { document.stopAccessingSecurityScopedResource() } }
-        // Open every relative component through a directory descriptor. A link
-        // changed after canonicalization cannot redirect an image outside root.
-        var directory = root.withUnsafeFileSystemRepresentation { Darwin.open($0!, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW) }
-        guard directory >= 0 else { throw PreviewFailure.forbiddenResource }
+        let components = relative.split(separator: "/").filter { $0 != "." }.map(String.init)
+        let prefix = folder?.relativeComponents ?? []
+        guard components.count > prefix.count, !components.contains(".."), components.starts(with: prefix)
+        else { throw PreviewFailure.forbiddenResource }
+        let authority = folder?.selection ?? document
+        let scoped = authority.startAccessingSecurityScopedResource()
+        defer { if scoped { authority.stopAccessingSecurityScopedResource() } }
+        let root = folder?.root ?? imageRoot(document)
+        let rootComponents = root.pathComponents
+        let relativePath = components.dropFirst(prefix.count).joined(separator: "/")
+        let target = root.appendingPathComponent(relativePath).resolvingSymlinksInPath().standardizedFileURL
+        guard target.pathComponents.starts(with: rootComponents),
+              target.pathComponents.count > rootComponents.count else { throw PreviewFailure.forbiddenResource }
+        // Each canonical component is then opened without following replacement links.
+        var directory = try openImageDirectory(root)
         defer { Darwin.close(directory) }
-        var components = target.path.dropFirst(root.path.count + 1).split(separator: "/").map(String.init)
-        guard let filename = components.popLast() else { throw PreviewFailure.forbiddenResource }
-        for component in components {
+        let targetComponents = target.pathComponents.dropFirst(rootComponents.count)
+        for component in targetComponents.dropLast() {
             let next = openat(directory, component, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)
-            guard next >= 0 else { throw PreviewFailure.forbiddenResource }
+            guard next >= 0 else { throw imageOpenFailure(errno) }
             Darwin.close(directory); directory = next
         }
-        let fd = openat(directory, filename, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
-        guard fd >= 0 else { throw PreviewFailure.forbiddenResource }
-        let data = try readDescriptor(fd, limit: 8 * 1024 * 1024)
+        let fd = openat(directory, target.lastPathComponent, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        guard fd >= 0 else { throw imageOpenFailure(errno) }
+        let data: Data
+        do {
+            data = try readDescriptor(fd, limit: 8 * 1024 * 1024)
+        } catch {
+            let failure = error as NSError
+            let posix = (failure.userInfo[NSUnderlyingErrorKey] as? NSError) ?? failure
+            if posix.domain == NSPOSIXErrorDomain, posix.code == Int(EACCES) || posix.code == Int(EPERM) {
+                throw PreviewFailure.accessDenied
+            }
+            throw error
+        }
         let mime: String
         if data.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]) { mime = "image/png" }
         else if data.starts(with: [255, 216, 255]) { mime = "image/jpeg" }
         else if data.starts(with: Array("GIF87a".utf8)) || data.starts(with: Array("GIF89a".utf8)) { mime = "image/gif" }
         else if data.starts(with: Array("RIFF".utf8)), data.count >= 12, data[8..<12] == Data("WEBP".utf8) { mime = "image/webp" }
         else if target.pathExtension.lowercased() == "svg", String(data: data, encoding: .utf8) != nil { mime = "image/svg+xml" }
-        else { throw PreviewFailure.forbiddenResource }
+        else { throw PreviewFailure.invalidFile }
         // SVG is sanitized again by the shared JS SVG policy before becoming a Blob.
         return "data:\(mime);base64,\(data.base64EncodedString())"
     }
@@ -198,8 +313,15 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
     private var watchdog: DispatchWorkItem?
     private var resourceBytes = 0
     private var pendingImages = 0
-    private let imageQueue = DispatchQueue(label: "dev.quickfile.quicklook.images", qos: .userInitiated)
+    // The panel grants process-wide access until its implicit scope is ended.
+    // Serialize image reads across controllers and drain them before showing it.
+    private static let imageQueue = DispatchQueue(label: "dev.quickfile.quicklook.images", qos: .userInitiated)
+    private static var activeImagePicker: NSOpenPanel?
+    private static weak var imageAuthorizationOwner: PreviewViewController?
+    private weak var imagePicker: NSOpenPanel?
+    private var imageAccessDenied = false
     private var imageCache = [String: String]()
+    private var imageSession: PreviewImageSession?
     private var lifetime = PreviewLifetime()
     private var appearanceObservation: NSKeyValueObservation?
     private var environmentObservers = [NSObjectProtocol]()
@@ -236,7 +358,10 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
     }
     private func discardPDF() { let old = pdf; pdf = nil; old?.dispose(); old?.removeFromSuperview() }
     deinit {
-        lifetime.cancel(); watchdog?.cancel(); historyWork?.cancel(); appearanceObservation?.invalidate()
+        lifetime.cancel(); imageSession?.cancel(); watchdog?.cancel(); historyWork?.cancel(); appearanceObservation?.invalidate()
+        if let panel = imagePicker {
+            DispatchQueue.main.async { [weak panel] in panel?.cancel(nil) }
+        }
         environmentObservers.forEach { NotificationCenter.default.removeObserver($0) }
     }
     // Release assets always belong to this extension bundle, never a source folder.
@@ -248,6 +373,12 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
     }
     override func viewDidAppear() {
         super.viewDidAppear(); presented = true; historyAdmission.presented = true; scheduleHistory()
+        // Finder can present a replacement controller while retaining the
+        // previous one and its open panel.
+        if let owner = Self.imageAuthorizationOwner, owner !== self,
+           let source, owner.source?.path != source.path {
+            owner.revokeFolderAccess()
+        }
     }
     override func viewDidLayout() { super.viewDidLayout(); scheduleHistory() }
     private func scheduleHistory() {
@@ -271,12 +402,13 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
         logger.info("Preparing file preview")
         _ = view; observeEnvironment()
         lifetime.cancel()
+        discardImageSession()
         requestId = UUID().uuidString; let stamp = requestId
         finish(PreviewFailure.cancelled)
         // A host completion may re-enter prepare. Its later intent owns the view.
         guard requestId == stamp else { completionHandler(PreviewFailure.cancelled); return }
         lifetime = PreviewLifetime()
-        source = url; historySource = nil; historyAdmission = PreviewHistoryAdmission(presented: presented); text = nil; ready = false; lastEnvironment = nil; resourceBytes = 0; pendingImages = 0; imageCache.removeAll()
+        source = url; historySource = nil; historyAdmission = PreviewHistoryAdmission(presented: presented); text = nil; ready = false; lastEnvironment = nil; resourceBytes = 0; pendingImages = 0
         completion = completionHandler
         discardWeb(); discardPDF()
         let timeout = DispatchWorkItem { [weak self] in
@@ -306,6 +438,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
             }
             return
         }
+        imageSession = PreviewImageSession(requestId: stamp, document: url)
         let config = WKWebViewConfiguration(); config.websiteDataStore = .nonPersistent()
         config.userContentController.addUserScript(WKUserScript(source: "window.quickFileQuickLookRequestId = \"\(stamp)\";", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.setURLSchemeHandler(PreviewAssets(root: assetsRoot), forURLScheme: "qf-quicklook")
@@ -346,9 +479,103 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
             if case .failure(let error) = result { self.finish(error) }
         }
     }
+
+    private func authorizeImages(requestId stamp: String, reply: @escaping (Any?, String?) -> Void) {
+        func respond(_ status: PreviewImageSession.Authorization) {
+            reply(["requestId": stamp, "status": status.rawValue], nil)
+        }
+        guard let images = imageSession, imageAccessDenied, presented, let window = view.window, window.isKeyWindow else {
+            respond(.rejected); return
+        }
+        guard Self.activeImagePicker == nil else { respond(.busy); return }
+        if let owner = Self.imageAuthorizationOwner, owner !== self { owner.revokeFolderAccess() }
+        Self.imageAuthorizationOwner = self
+        let panel = NSOpenPanel()
+        panel.directoryURL = images.document.deletingLastPathComponent()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.resolvesAliases = false
+        Self.activeImagePicker = panel
+        Self.imageQueue.async { [weak self, panel, window] in
+            DispatchQueue.main.async { [weak self, panel, window] in
+                guard let self, self.requestId == stamp, images.active, self.presented,
+                      self.view.window === window, window.isKeyWindow else {
+                    Self.activeImagePicker = nil
+                    if images.active { self?.revokeFolderAccess() }
+                    respond(.stale); return
+                }
+                self.imagePicker = panel
+                panel.begin { [weak self, weak panel, weak window] response in
+                    let selection = response == .OK ? panel?.url : nil
+                    if let selection {
+                        // Activate the returned URL once while the panel's implicit
+                        // access is still live so later reads can restart its scope.
+                        if images.active, self?.view.window === window, selection.startAccessingSecurityScopedResource() {
+                            selection.stopAccessingSecurityScopedResource()
+                        }
+                        // End the panel's own access even for rejected or stale results.
+                        selection.stopAccessingSecurityScopedResource()
+                    }
+                    self?.imagePicker = nil
+                    let complete = { [weak self, weak window] in
+                        let status: PreviewImageSession.Authorization
+                        if let self, let window, images.active, self.view.window === window,
+                           selection == nil || window.isKeyWindow {
+                            status = self.imageSession?.authorize(requestId: stamp, selection: selection) ?? .stale
+                        } else {
+                            if images.active { self?.revokeFolderAccess() }
+                            status = .stale
+                        }
+                        if status == .granted {
+                            self?.imageCache.removeAll()
+                            self?.imageAccessDenied = false
+                        }
+                        if self?.imageSession?.hasFolder != true, Self.imageAuthorizationOwner === self {
+                            Self.imageAuthorizationOwner = nil
+                        }
+                        Self.activeImagePicker = nil
+                        respond(status)
+                    }
+                    if selection != nil, images.active, window?.isKeyWindow == false {
+                        // AppKit can restore the preview's key status after the panel callback.
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: complete)
+                    } else { complete() }
+                }
+            }
+        }
+    }
+
+    private func revokeFolderAccess() {
+        guard let images = imageSession else { return }
+        let canRetry = imageAccessDenied || images.hasFolder
+        discardImageSession()
+        imageSession = PreviewImageSession(requestId: images.requestId, document: images.document)
+        imageAccessDenied = canRetry
+    }
+
+    private func discardImageSession() {
+        if Self.imageAuthorizationOwner === self { Self.imageAuthorizationOwner = nil }
+        imageSession?.cancel()
+        imageSession = nil
+        imageCache.removeAll()
+        imageAccessDenied = false
+        imagePicker?.cancel(nil)
+    }
+
     fileprivate func receive(_ body: Any, reply: @escaping (Any?, String?) -> Void) {
         guard let body = body as? [String: Any], let type = body["type"] as? String else { reply(nil, "INVALID_MESSAGE"); return }
-        guard lifetime.active, body.count <= 4, type.utf8.count <= 16, body["requestId"] as? String == requestId, let source else { reply(nil, "STALE_PREVIEW"); return }
+        guard body.count <= 4, type.utf8.count <= 16,
+              let stamp = body["requestId"] as? String, stamp.utf8.count == 36 else {
+            reply(nil, "INVALID_MESSAGE"); return
+        }
+        guard lifetime.active, stamp == requestId, source != nil else {
+            if type == "imageResult" || type == "authorizeImages" {
+                reply(["requestId": stamp, "status": "stale"], nil)
+            } else { reply(nil, "STALE_PREVIEW") }
+            return
+        }
         switch type {
         case "ready":
             guard !ready else { reply(nil, "INVALID_MESSAGE"); return }
@@ -360,26 +587,53 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
                 logger.error("Markdown renderer failed: \(code, privacy: .public)")
             }
             reply(true, nil); finish(PreviewFailure.renderer)
-        case "image":
-            guard let reference = body["reference"] as? String, reference.utf8.count <= 4096,
-                  resourceBytes < 32 * 1024 * 1024, pendingImages < 64 else { reply(nil, "RESOURCE_BUDGET"); return }
-            if let cached = imageCache[reference] { reply(cached, nil); return }
-            pendingImages += 1; let stamp = requestId; let lifetime = lifetime
-            imageQueue.async { [weak self] in
-                let result = Result { () throws -> String in
-                    guard lifetime.active else { throw PreviewFailure.cancelled }
-                    return try PreviewFiles.image(reference, document: source)
+        case "authorizeImages":
+            guard body.count == 2 else { reply(nil, "INVALID_MESSAGE"); return }
+            authorizeImages(requestId: stamp, reply: reply)
+        case "image", "imageResult":
+            if imageSession?.hasFolder == true, view.window?.isKeyWindow != true { revokeFolderAccess() }
+            guard let images = imageSession else { reply(nil, "STALE_PREVIEW"); return }
+            func respond(_ result: PreviewImageResult) {
+                if type == "imageResult" { reply(result.payload, nil); return }
+                if let image = result.dataURL { reply(image, nil); return }
+                switch result.status {
+                case .budgetExceeded: reply(nil, "RESOURCE_BUDGET")
+                case .stale: reply(nil, "STALE_PREVIEW")
+                default: reply(nil, "RESOURCE_UNAVAILABLE")
                 }
+            }
+            guard let reference = body["reference"] as? String, reference.utf8.count <= 4096,
+                  resourceBytes < 32 * 1024 * 1024, pendingImages < 64 else {
+                respond(PreviewImageResult(requestId: stamp, status: .budgetExceeded)); return
+            }
+            if let cached = imageCache[reference] {
+                respond(PreviewImageResult(requestId: stamp, status: .loaded, dataURL: cached)); return
+            }
+            guard Self.activeImagePicker == nil else {
+                respond(PreviewImageResult(requestId: stamp, status: .busy)); return
+            }
+            pendingImages += 1
+            Self.imageQueue.async { [weak self] in
+                let result = images.read(reference)
                 DispatchQueue.main.async { [weak self] in
-                    guard let self, self.requestId == stamp, lifetime.active else { reply(nil, "STALE_PREVIEW"); return }
-                    self.pendingImages -= 1
-                    switch result {
-                    case .success(let image):
-                        // Count serialized bytes conservatively, including base64 overhead.
-                        guard self.resourceBytes + image.utf8.count <= 32 * 1024 * 1024 else { reply(nil, "RESOURCE_BUDGET"); return }
-                        self.resourceBytes += image.utf8.count; self.imageCache[reference] = image; reply(image, nil)
-                    case .failure: reply(nil, "RESOURCE_UNAVAILABLE")
+                    guard let self, self.requestId == stamp, self.lifetime.active else {
+                        respond(PreviewImageResult(requestId: stamp, status: .stale)); return
                     }
+                    self.pendingImages -= 1
+                    guard images.active, !images.hasFolder || self.view.window?.isKeyWindow == true else {
+                        if images.active { self.revokeFolderAccess() }
+                        respond(PreviewImageResult(requestId: stamp, status: .stale)); return
+                    }
+                    if result.status == .accessDenied { self.imageAccessDenied = true }
+                    if let image = result.dataURL {
+                        // Count serialized bytes conservatively, including base64 overhead.
+                        guard self.resourceBytes + image.utf8.count <= 32 * 1024 * 1024 else {
+                            respond(PreviewImageResult(requestId: stamp, status: .budgetExceeded)); return
+                        }
+                        self.resourceBytes += image.utf8.count
+                        self.imageCache[reference] = image
+                    }
+                    respond(result)
                 }
             }
         default: reply(nil, "INVALID_MESSAGE")
@@ -390,10 +644,11 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
         let callback = completion; completion = nil
         if callback != nil, error == nil { historyAdmission.committed = true; scheduleHistory() }
         if error != nil { historyWork?.cancel(); historyWork = nil; historyAdmission.committed = false; historySource = nil }
+        if error != nil { discardImageSession() }
         if callback != nil, error != nil {
             logger.error("File preview did not complete")
             lifetime.cancel(); historyWork?.cancel(); historyWork = nil; historySource = nil; historyAdmission = PreviewHistoryAdmission(presented: presented)
-            discardWeb(); discardPDF(); ready = false; text = nil; source = nil; imageCache.removeAll()
+            discardWeb(); discardPDF(); ready = false; text = nil; source = nil
         }
         // Every terminal cleanup is complete before this synchronous host call.
         // The callback may immediately prepare a new request on this controller.
@@ -417,7 +672,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
         // Detach the old view and observations before notifying the host. A
         // reentrant prepare from its completion must own all replacement state.
         discardWeb(); discardPDF(); stopObservingEnvironment(); ready = false; source = nil; historySource = nil; text = nil
-        imageCache.removeAll(); resourceBytes = 0; pendingImages = 0
+        discardImageSession(); resourceBytes = 0; pendingImages = 0
         finish(PreviewFailure.cancelled)
     }
 }

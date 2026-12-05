@@ -370,6 +370,7 @@
   "diagram.engineUnavailable": "目前版本未內建此圖表引擎；原始碼保留在本機。",
   "diagram.ambiguous": "無法確定 flowchart 語法；請使用明確的 mermaid 或 flow 標記。",
   "diagram.unmarked": "未標記的程式碼不會自動識別為圖表。",
+  "quicklook.chooseImageFolder": "選擇資料夾以載入本機圖片…",
   "quicklook.preview": "Markdown 預覽",
   "quicklook.externalLink": "請使用快速查看頂端的「開啟」按鈕，在完整應用程式中使用文件及外部連結。",
   "quicklook.failure": "無法預覽此 Markdown，請在 QuickFile 中開啟查看詳細資訊。",
