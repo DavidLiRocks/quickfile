@@ -3,8 +3,7 @@
 目前交付 Windows 11 x64 验收候选。候选沿用仓库的应用版本。下载或收到
 `QuickFile_<版本>_x64-setup.exe` 后，用随包的 `.sha256` 文件核对安装包，
 并在 `build-receipt.json` 查看源码提交、目标架构、安装包和应用程序的签名状态。
-最新版候选的构建、Explorer 与默认浏览器实测见
-[阶段 3 取消与系统入口复验](stage-3-cancel-scope-validation.md)。
+最新版候选的构建和实测结果见[候选验证记录](validation.md)。
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\QuickFile_0.3.1_x64-setup.exe
@@ -31,8 +30,7 @@ QuickFile 已运行时，文件会转交当前窗口。也可以从 PowerShell �
 让卸载界面的「删除应用数据」复选框保持未选中。
 
 原子保存实测范围为 Windows 11 x64 的本地 NTFS，依赖事务 NTFS（TxF）。当系统或卷
-无法提供该事务时，QuickFile 报告保存失败并保留原件和编辑器草稿。实际保存场景和
-故障回执见[阶段 2 验证记录](stage-2-validation.md)。
+无法提供该事务时，QuickFile 报告保存失败并保留原件和编辑器草稿。
 
 ## 生成候选并验证
 

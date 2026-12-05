@@ -1,12 +1,7 @@
 # QuickFile Windows x64 支持规格
 
-2026-12-04 草案，基线为 [QuickFile 0.3.1](../0.3.1/README.md)（`9cdbb98`）。
-Windows 用户需要能直接打开和编辑本地文档。该版本的 Tauri 构建、启动锁、
-文件快照和保存依赖 macOS 或 Unix 接口，需逐项适配。
-
-首批目标为 Windows 11 x64（`x86_64-pc-windows-msvc`）和本地 NTFS 卷。
-先使桌面应用能构建、启动和阅读，再验收保存与恢复，最后交付 NSIS 安装包。
-发布版本号待定。此处记录计划交付的行为，实际结果由候选包的验证记录给出。
+本目录记录 QuickFile 在 Windows 11 x64（`x86_64-pc-windows-msvc`）和本地 NTFS 卷上的
+支持范围。当前交付本地 NSIS 安装候选，正式发布仍待验收。
 
 | 文档 | 内容 |
 | --- | --- |
@@ -14,13 +9,7 @@ Windows 用户需要能直接打开和编辑本地文档。该版本的 Tauri �
 | [技术设计](architecture.md) | 平台构建、原生文件访问、启动和保存事务、系统打开 |
 | [验收标准](acceptance.md) | 用例、执行入口、同包验证与发布条件 |
 | [安装说明](installation.md) | Windows 安装、升级、卸载与构建回执 |
-| [阶段 2 验证记录](stage-2-validation.md) | Windows NTFS 写回、活动文件监视和生产 WebView2 重启实测 |
-| [阶段 3 验证记录](stage-3-validation.md) | NSIS 同包验收、Explorer 系统入口及本地与托管验证状态 |
-| [阶段 3 评审复验](stage-3-review-validation.md) | 新候选、运行中安装保护、退出交接、便携版共存及预览诊断 |
-| [阶段 3 预览复验](stage-3-preview-validation.md) | Windows 内置脚本加载故障、同包复测与体积核对 |
-| [阶段 3 最终候选复验](stage-3-final-review-validation.md) | 最终包摘要、真实旧版升级、安装完成页、顺序交接及 IPC 回退 |
-| [阶段 3 安装回滚与交接复验](stage-3-handoff-recheck.md) | 升级失败回滚、三批次交接及离线首个 PDF |
-| [阶段 3 取消与系统入口复验](stage-3-cancel-scope-validation.md) | 最新候选、取消语义与真实 Windows Shell 路径 |
+| [候选验证记录](validation.md) | 最终安装包摘要、已验证行为和发布待验项 |
 
 | 需求 | 交付行为 | 主要位置 |
 | --- | --- | --- |
