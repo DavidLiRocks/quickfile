@@ -119,7 +119,9 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 (${codexFixture})({ appendFileSync, readFileSync, writeFileSync, createInterface, join, assert });\n`, { mode: 0o755 });
   git('init', '-b', 'main');
-  git('commit', '--allow-empty', '-m', 'Baseline');
+  await writeFile(join(repository, '.gitignore'), '.cache/\n');
+  git('add', '.gitignore');
+  git('commit', '-m', 'Baseline');
   git('clone', '--bare', repository, remote);
   git('remote', 'add', 'origin', remote);
 
@@ -148,5 +150,5 @@ import assert from 'node:assert/strict';
   const head = 'refs/heads/codex/assigned-issue-17';
   assert.equal(git('--git-dir', remote, 'show', `${head}:first.txt`), 'first\n');
   assert.equal(git('--git-dir', remote, 'show', `${head}:second.txt`), 'second\n');
-  assert.equal(git('--git-dir', remote, 'ls-tree', '-r', '--name-only', head), 'first.txt\nsecond.txt\n');
+  assert.equal(git('--git-dir', remote, 'ls-tree', '-r', '--name-only', head), '.gitignore\nfirst.txt\nsecond.txt\n');
 });

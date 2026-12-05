@@ -284,7 +284,10 @@ async function prepareWorktree(repository, worktree, revision, ...options) {
 }
 
 async function commitChanges(worktree, message) {
-  await git(worktree, 'add', '--all', '--', '.', `:(exclude,top)${inputFolder}/**`);
+  if (await git(worktree, 'ls-files', '--cached', '--others', '--exclude-standard', '--', inputFolder)) {
+    throw new Error(`Git would include local issue inputs from ${inputFolder}`);
+  }
+  await git(worktree, 'add', '--all');
   if (await git(worktree, 'diff', '--cached', '--name-only')) {
     await git(worktree, 'commit', '-m', message);
   }
@@ -395,7 +398,7 @@ async function processIssue(context, job) {
       const details = JSON.stringify({ url: issue.html_url, title: issue.title, body: issue.body, attachments });
       const stage = `work:${job.run_id}`;
       report = JSON.parse(await finishTurn(codex, threadId,
-        `Resolve this GitHub issue. If resuming, inspect the worktree first. For a large issue spanning multiple areas or substantial implementation and validation, return status split with at least two ordered tasks instead of implementing it in this turn. Give each task a non-overlapping scope, its acceptance checks, and enough context to work in a separate chat. Split the plan into pieces small enough for one chat each. For a focused issue, implement and validate it here and return an empty tasks array.\n\n${details}`,
+        `Resolve this GitHub issue. If resuming, inspect the worktree and re-evaluate earlier conclusions with any new evidence. Check for local reproduction notes next to the attachments. For a bug report, distinguish reproduced failures from documented product behavior. Keep any fix or plan within the reported behavior and repository's documented trust boundaries. If evidence is insufficient, report the specific missing information. For a large issue spanning multiple areas or substantial implementation and validation, return status split with at least two ordered tasks. Give each task a non-overlapping scope, its acceptance checks, and enough context to work in a separate chat. Split the plan into pieces small enough for one chat each. For a focused issue, implement and validate it here and return an empty tasks array.\n\n${details}`,
         issueSchema, stage));
       if (report.status === 'split') {
         if (report.tasks.length < 2 || report.tasks.some(({ title, scope }) => !title.trim() || !scope.trim())) {
