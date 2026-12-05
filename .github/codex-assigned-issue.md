@@ -25,11 +25,11 @@ Chats reply in readable Markdown. The receiver reads a separate, ignored result
 file for task plans and PR creation. The receiver prepares npm dependencies from
 the local cache so chats can run checks in new worktrees.
 
-The receiver saves the `assigned-issue` permission profile in each worktree's
-local `.codex/config.toml` so Codex can reopen that chat. The profile limits writes
-to the issue worktree and disables shell networking. The receiver excludes the
-generated file through the repository's local Git ignore rules and relinquishes
-its connection to each chat when it finishes processing it.
+New Issue and task chats use Codex's built-in Full Access profile so native tests
+can use desktop applications, local servers, and installed toolchains. Codex
+saves the profile with the chat. Older chats retain their original profile in
+the worktree's ignored `.codex/config.toml`. The receiver relinquishes its
+connection to each chat when it finishes processing it.
 
 GitHub file attachments are downloaded into the worktree's ignored
 `.cache/issue-inputs` directory for reproduction. Assigning a blocked Issue again

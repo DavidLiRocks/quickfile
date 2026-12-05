@@ -62,7 +62,7 @@ const runtime = new QuickLookRuntime(host, { native, createServices(context) {
     createFrameEngine: container => new FrameEngine(container, { scriptUrl: new URL('./runtime/diagram-runner.js', location.href).href, title: i18n.message('diagram.measurement') }),
     renderDot: (source, abort, timeout = 3000, effective = theme.snapshot().effective) => renderDotWithWorker(new DotWorker(), source, abort, timeout, effective),
   });
-  const adapter = new MarkdownAdapter({ diagrams, i18n, onCurrentHeading: id => context.publish({ type: 'current-heading', id }), createParser: () => createMarkdownWorkerParser(() => new MarkdownWorker()),
+  const adapter = new MarkdownAdapter({ diagrams, i18n, smoothNavigation: true, onCurrentHeading: id => context.publish({ type: 'current-heading', id }), createParser: () => createMarkdownWorkerParser(() => new MarkdownWorker()),
     resources: {
       async image(_authority, reference, abort) {
         abort.throwIfAborted(); signal.throwIfAborted();

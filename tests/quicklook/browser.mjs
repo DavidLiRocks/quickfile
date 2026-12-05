@@ -168,12 +168,99 @@ try {
       await page.keyboard.press('Escape');
       assert.equal(await page.locator('#open,header').count(), 0);
       assert.equal(await page.evaluate(() => window.qlMessages.filter(message => message.type === 'open').length), 0);
+      // Exercise the production outline click path on a long, settled Markdown
+      // preview. The first click must move through intermediate scroll positions
+      // without rebuilding the full block map before or during the animation.
+      await page.setViewportSize({ width: 900, height: 700 });
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      const paragraphs = Array.from({ length: 100 }, (_, i) => `Paragraph ${i} of the section.\n\n`).join('');
+      await page.evaluate(({ text, requestId }) => window.quickFileQuickLook.render({ requestId, name: 'navigation.md', text,
+        systemAppearance: 'light', preferredLanguages: ['en'] }), {
+        text: `# Start\n\n${paragraphs}# Middle\n\n${paragraphs}# Far\n\n${paragraphs}# End\n\nTail`, requestId: randomUUID(),
+      });
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        for (let i = 0; i < 3; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+        const preview = document.querySelector('.qf-md-preview'), first = preview.querySelector('h1');
+        const rect = first.getBoundingClientRect.bind(first);
+        window.qlHeadingMeasurements = 0;
+        first.getBoundingClientRect = () => { window.qlHeadingMeasurements++; return rect(); };
+        window.qlScrollSamples = [];
+        document.querySelector('.ql-tree').addEventListener('click', () => {
+          const start = performance.now();
+          function sample() {
+            window.qlScrollSamples.push(preview.scrollTop);
+            if (preview.isConnected && performance.now() - start < 1500) requestAnimationFrame(sample);
+          }
+          sample();
+        }, { capture: true, once: true });
+      });
+      const outlineItem = label => page.locator('.outline-item').filter({ hasText: new RegExp(`^${label}$`) });
+      const preview = page.locator('.qf-md-preview');
+      const waitForHeading = async label => {
+        await page.waitForFunction(label => {
+          const preview = document.querySelector('.qf-md-preview');
+          const content = preview.querySelector('.qf-md-preview-content');
+          const heading = [...content.querySelectorAll('h1')].find(node => node.textContent === label);
+          const top = Math.min(heading.getBoundingClientRect().top - content.getBoundingClientRect().top, preview.scrollHeight - preview.clientHeight);
+          return Math.abs(preview.scrollTop - top) <= 1;
+        }, label);
+        assert.equal(await page.locator('.outline-item.current-heading').textContent(), label);
+      };
+      await outlineItem('Far').click();
+      await waitForHeading('Far');
+      const farTop = await preview.evaluate(node => node.scrollTop);
+      assert((await page.evaluate(() => window.qlScrollSamples)).some(top => top > 1 && top < farTop - 1), 'outline navigation must animate');
+      assert.equal(await page.evaluate(() => window.qlHeadingMeasurements), 0, 'stable navigation must reuse the measured block map');
+      // A newer click wins, including a destination clamped at the document end.
+      await outlineItem('Start').click();
+      await outlineItem('End').click();
+      // Delayed content growth both during and after navigation preserves the
+      // requested destination.
+      await preview.locator('p').first().evaluate(node => { node.style.paddingBottom = '400px'; });
+      await waitForHeading('End');
+      await preview.locator('p').first().evaluate(node => { node.style.paddingBottom = '600px'; });
+      await waitForHeading('End');
+      // Manual input interrupts an active scroll before it reaches its target.
+      await page.evaluate(() => {
+        const preview = document.querySelector('.qf-md-preview');
+        window.qlInterruptedTop = undefined;
+        document.querySelector('.ql-tree').addEventListener('click', () => {
+          const startTop = preview.scrollTop, start = performance.now();
+          function interrupt() {
+            if (preview.scrollTop > 1 && preview.scrollTop < startTop - 1) {
+              preview.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+              window.qlInterruptedTop = preview.scrollTop;
+            } else if (performance.now() - start < 1500) requestAnimationFrame(interrupt);
+          }
+          requestAnimationFrame(interrupt);
+        }, { once: true, capture: true });
+      });
+      await outlineItem('Start').click();
+      await page.waitForFunction(() => window.qlInterruptedTop !== undefined);
+      const interrupted = await page.evaluate(() => window.qlInterruptedTop);
+      await page.waitForTimeout(750);
+      assert(Math.abs(await preview.evaluate(node => node.scrollTop) - interrupted) <= 1, 'manual input must cancel the animation');
+      // Keyboard navigation respects the system reduced-motion preference.
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.locator('[role=treeitem][aria-label="Middle"]').focus();
+      await page.evaluate(() => {
+        document.addEventListener('keydown', () => {
+          window.qlTopAfterKey = document.querySelector('.qf-md-preview').scrollTop;
+        }, { once: true });
+      });
+      await page.keyboard.press('Enter');
+      await waitForHeading('Middle');
+      assert(Math.abs(await preview.evaluate(node => node.scrollTop) - await page.evaluate(() => window.qlTopAfterKey)) <= 1, 'reduced motion must locate immediately');
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await outlineItem('Far').click();
       // Compact host views are content-only. Test initial sizing, both dimensions,
       // fractional boundaries, promotion and preserving an explicit full-panel toggle.
       await page.setViewportSize({ width: 320, height: 600 });
       await page.evaluate(requestId => window.quickFileQuickLook.render({ requestId, name: 'compact.md', text: '# Compact\n\n## Child\n\nBody',
         systemAppearance: 'light', preferredLanguages: ['en'] }), randomUUID());
       await page.waitForFunction(() => document.querySelector('.ql-run')?.getAttribute('data-preview') === 'compact');
+      assert.equal(await preview.evaluate(node => node.scrollTop), 0);
       assert(!await page.locator('.ql-outline').isVisible()); assert(!await page.locator('.ql-toggle').isVisible());
       await page.locator('.ql-toggle').evaluate(button => button.dispatchEvent(new Event('click')));
       assert(!await page.locator('.ql-outline').isVisible());
@@ -205,7 +292,7 @@ try {
       await page.evaluate(() => window.quickFileQuickLook.dispose());
       assert.equal(await page.locator('.ql-run,#preview').count(), 0);
       assert.deepEqual(errors, []); assert.deepEqual(outbound, []);
-      reports.push({ browser: name, passed: ['Markdown/table', 'four-real-diagram-engines', 'diagram-modal', 'system-owned-open-control', 'compact-content-only', 'width-height-boundaries', 'resize-promotion-and-user-toggle', 'replace-and-release', 'passive-markdown', 'no-editor', 'local-image-permission-cancel-grant-and-stale', 'dispose', 'no-pageerror', 'no-outbound-requests'] });
+      reports.push({ browser: name, passed: ['Markdown/table', 'four-real-diagram-engines', 'diagram-modal', 'system-owned-open-control', 'smooth-outline-navigation', 'navigation-map-reuse', 'latest-target-and-reflow', 'manual-takeover', 'keyboard-and-reduced-motion-navigation', 'compact-content-only', 'width-height-boundaries', 'resize-promotion-and-user-toggle', 'replace-and-release', 'passive-markdown', 'no-editor', 'local-image-permission-cancel-grant-and-stale', 'dispose', 'no-pageerror', 'no-outbound-requests'] });
     } finally { await browser.close(); }
   }
 } finally { await new Promise(resolve => server.close(resolve)); }

@@ -5,6 +5,7 @@ import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -34,9 +35,10 @@ function codexFixture({ appendFileSync, readFileSync, writeFileSync, createInter
     if (method === 'initialized') return;
     if (method === 'thread/start') {
       assert.equal(params.projectId, 'fixture-project');
+      assert.equal(params.permissions, ':danger-full-access');
       const threadId = params.cwd.match(/assigned-fixture--quickfile-(issue-17(?:-task-\d+)?)\/repository$/)?.[1];
       assert.equal(params.cwd, join(process.env.CODEX_HOME, 'worktrees', `assigned-fixture--quickfile-${threadId}`, 'repository'));
-      assert.match(readFileSync(join(params.cwd, '.codex/config.toml'), 'utf8'), /\[permissions\.assigned-issue\]/);
+      assert.throws(() => readFileSync(join(params.cwd, '.codex/config.toml')), { code: 'ENOENT' });
       appendFileSync(events, `start ${threadId}\n`);
       reply({ thread: { id: threadId } });
     } else if (method === 'project/list') {
@@ -81,7 +83,10 @@ function codexFixture({ appendFileSync, readFileSync, writeFileSync, createInter
     } else if (method === 'thread/unsubscribe') {
       appendFileSync(events, `release ${params.threadId}\n`);
       reply({ status: 'unsubscribed' });
-    } else if (['initialize', 'thread/name/set', 'thread/resume'].includes(method)) reply();
+    } else if (method === 'thread/resume') {
+      assert.equal(params.permissions, undefined);
+      reply();
+    } else if (['initialize', 'thread/name/set'].includes(method)) reply();
     else throw new Error(`Unexpected Codex method ${method}`);
   });
 }
@@ -151,12 +156,18 @@ import assert from 'node:assert/strict';
   const first = run('pause');
   await waitFor(first, async () => (await readFile(events, 'utf8')).includes('turn issue-17-task-2'));
   await stop(first.child);
-  const taskConfig = join(env.CODEX_HOME, 'worktrees', 'assigned-fixture--quickfile-issue-17-task-2', 'repository', '.codex/config.toml');
-  await rm(taskConfig);
+  const queue = new DatabaseSync(join(state, 'issues.sqlite'));
+  const plan = JSON.parse(queue.prepare('SELECT plan FROM issue_plans WHERE number=17').get().plan);
+  assert.equal(queue.prepare('SELECT permission_profile FROM issues WHERE number=17').get().permission_profile, ':danger-full-access');
+  assert.equal(plan.tasks[1].permissionProfile, ':danger-full-access');
+  queue.exec('UPDATE issues SET permission_profile=NULL WHERE number=17');
+  queue.close();
+  const configPath = (suffix) => join(env.CODEX_HOME, 'worktrees', `assigned-fixture--quickfile-issue-17${suffix}`, 'repository', '.codex/config.toml');
   const second = run('block');
   await waitFor(second, async () => (await readFile(events, 'utf8')).includes('release issue-17\n'));
   assert.match(second.output.text, /needs review in Codex/);
-  assert.match(await readFile(taskConfig, 'utf8'), /default_permissions = "assigned-issue"/);
+  assert.match(await readFile(configPath(''), 'utf8'), /default_permissions = "assigned-issue"/);
+  await assert.rejects(readFile(configPath('-task-2')), { code: 'ENOENT' });
   await stop(second.child);
   const third = run('finish', '43');
   await waitFor(third, () => third.output.text.includes('draft pull request'));
