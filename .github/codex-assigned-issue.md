@@ -16,8 +16,14 @@ task's committed result. The main chat reviews and verifies the combined changes
 The receiver pushes completed changes to a topic branch and opens a draft PR
 that links the Issue. Incomplete work stays in its Codex chat
 and worktree for review. New chats use worktrees under Codex's local worktree
-directory and appear in the repository's Codex project. SQLite stores the plan,
-chat IDs, and task results so the receiver can resume across restarts.
+directory and are associated with the repository's Codex project. The receiver
+updates a local `chats.md` with direct links to Issue and task chats, including
+when the desktop sidebar has not refreshed. SQLite stores the plan, chat IDs,
+and task results so the receiver can resume across restarts.
+
+Chats reply in readable Markdown. The receiver reads a separate, ignored result
+file for task plans and PR creation. The receiver prepares npm dependencies from
+the local cache so chats can run checks in new worktrees.
 
 The receiver saves the `assigned-issue` permission profile in each worktree's
 local `.codex/config.toml` so Codex can reopen that chat. The profile limits writes

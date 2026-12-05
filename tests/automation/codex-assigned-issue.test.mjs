@@ -45,6 +45,9 @@ function codexFixture({ appendFileSync, readFileSync, writeFileSync, createInter
       reply({ thread: { status: { type: 'notLoaded' } } });
     } else if (method === 'turn/start') {
       const { threadId, input } = params;
+      assert.equal(params.outputSchema, undefined);
+      const reportPath = input[0].text.match(/to (\.cache\/issue-reports\/[\w-]+\.json) with/)?.[1];
+      assert.ok(reportPath);
       const cwd = join(process.env.CODEX_HOME, 'worktrees', `assigned-fixture--quickfile-${threadId}`, 'repository');
       assert.equal(readFileSync(join(cwd, '.cache/issue-inputs/123-input.txt'), 'utf8'), 'Issue input\n');
       const integration = input[0].text.includes('commits are in this worktree');
@@ -71,8 +74,9 @@ function codexFixture({ appendFileSync, readFileSync, writeFileSync, createInter
         report.status = 'split';
         report.tasks = [{ title: 'First document', scope: 'Update first.txt' }, { title: 'Second document', scope: 'Update second.txt' }];
       }
+      writeFileSync(join(cwd, reportPath), JSON.stringify(report));
       send({ method: 'item/completed', params: { threadId, turnId: turn.id,
-        item: { type: 'agentMessage', phase: 'final_answer', text: JSON.stringify(report) } } });
+        item: { type: 'agentMessage', phase: 'final_answer', text: 'The issue work is ready for review.' } } });
       send({ method: 'turn/completed', params: { threadId, turn: { ...turn, status: 'completed' } } });
     } else if (method === 'thread/unsubscribe') {
       appendFileSync(events, `release ${params.threadId}\n`);
@@ -167,4 +171,9 @@ import assert from 'node:assert/strict';
   assert.equal(git('--git-dir', remote, 'show', `${head}:first.txt`), 'first\n');
   assert.equal(git('--git-dir', remote, 'show', `${head}:second.txt`), 'second\n');
   assert.equal(git('--git-dir', remote, 'ls-tree', '-r', '--name-only', head), '.gitignore\nfirst.txt\nsecond.txt\n');
+  await waitFor(third, async () => (await readFile(join(state, 'chats.md'), 'utf8')).includes('Draft PR'));
+  const index = await readFile(join(state, 'chats.md'), 'utf8');
+  assert.match(index, /codex:\/\/threads\/issue-17\)/);
+  assert.match(index, /codex:\/\/threads\/issue-17-task-1\)/);
+  assert.match(index, /codex:\/\/threads\/issue-17-task-2\)/);
 });
