@@ -1,0 +1,39 @@
+# Assigned Issue automation
+
+GitHub Actions records each assignment to the repository owner as a run named
+`Codex issue #N`, including Issues opened with the owner already assigned. Set
+the repository variable `CODEX_ISSUE_ASSIGNEE` and the receiver's environment
+variable of the same name to use a different account.
+The workflow runs on GitHub-hosted infrastructure and needs no repository secrets.
+
+The macOS receiver checks those runs every 15 seconds while the Mac is awake.
+It confirms the Issue is open and assigned to the configured account, then opens
+a dedicated local Codex chat and Git worktree based on the default branch. The
+chat works through acceptance criteria, implementation, and validation. For a
+large Issue, it delegates independent work to Codex subagents and verifies the
+combined changes. The receiver pushes completed changes to a topic branch and
+opens a draft PR that links the Issue. Incomplete work stays in its Codex chat
+and worktree for review. SQLite stores the Issue-to-chat mapping across restarts.
+
+## Run the receiver
+
+Use a macOS account with the repository cloned, GitHub CLI and Git push access
+configured, a working local Codex CLI, and the Node version in `.node-version`.
+Run one receiver per repository. Pass the checkout and a private state directory
+as absolute paths. A macOS LaunchAgent can keep this command running after login.
+Set `CODEX_BIN` if `codex` is unavailable on the LaunchAgent's `PATH`.
+
+```sh
+node .github/codex-assigned-issue.mjs "$PWD" "$HOME/Library/Application Support/QuickFile Issue Receiver"
+```
+
+The health check opens a temporary Codex chat and archives it when it finishes.
+
+```sh
+CODEX_ISSUE_PROBE=1 node .github/codex-assigned-issue.mjs "$PWD" "${TMPDIR:-/tmp}/quickfile-issue-probe"
+```
+
+The receiver logs the Codex chat ID, errors, and resulting PR URL. Its state
+directory holds the SQLite queue and isolated worktrees. GitHub retains recent
+workflow runs while the Mac is offline. A new state directory looks back 24 hours
+on its first scan and subsequent scans resume from the saved cursor.
