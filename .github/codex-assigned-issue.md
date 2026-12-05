@@ -10,10 +10,13 @@ The macOS receiver checks those runs every 15 seconds while the Mac is awake.
 It confirms the Issue is open and assigned to the configured account, then opens
 a dedicated local Codex chat and Git worktree based on the default branch. The
 chat works through acceptance criteria, implementation, and validation. For a
-large Issue, it delegates independent work to Codex subagents and verifies the
-combined changes. The receiver pushes completed changes to a topic branch and
-opens a draft PR that links the Issue. Incomplete work stays in its Codex chat
-and worktree for review. SQLite stores the Issue-to-chat mapping across restarts.
+large Issue, the main chat creates an ordered plan. The receiver opens a separate
+Codex chat and Git worktree for each task. Later tasks start from the previous
+task's committed result. The main chat reviews and verifies the combined changes.
+The receiver pushes completed changes to a topic branch and opens a draft PR
+that links the Issue. Incomplete work stays in its Codex chat
+and worktree for review. SQLite stores the plan, chat IDs, and task results so the
+receiver can resume across restarts.
 
 ## Run the receiver
 
@@ -33,7 +36,7 @@ The health check opens a temporary Codex chat and archives it when it finishes.
 CODEX_ISSUE_PROBE=1 node .github/codex-assigned-issue.mjs "$PWD" "${TMPDIR:-/tmp}/quickfile-issue-probe"
 ```
 
-The receiver logs the Codex chat ID, errors, and resulting PR URL. Its state
+The receiver logs the Issue and task chat IDs, errors, and resulting PR URL. Its state
 directory holds the SQLite queue and isolated worktrees. GitHub retains recent
 workflow runs while the Mac is offline. A new state directory looks back 24 hours
 on its first scan and subsequent scans resume from the saved cursor.
