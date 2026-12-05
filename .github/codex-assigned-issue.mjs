@@ -30,8 +30,10 @@ normal entry point. If it already works, identify the actual gap or report the e
 Work in this chat only. The receiver starts a separate chat for each item of an issue plan.
 The receiver handles Git commits and draft pull requests. Leave changes in the worktree.
 Continue with reasonable, reversible assumptions when possible. Ask for user input only
-when the missing information prevents further useful work. Reply in readable Markdown
-in the language of the issue, with changes, actual checks, and any concrete blocker.`;
+when the missing information prevents further useful work. Run the feasible checks and
+report unrun checks explicitly. An unavailable optional check alone does not block a draft
+PR. Reply in readable Markdown in the language of the issue, with changes, actual checks,
+and any concrete blocker.`;
 
 async function command(file, args, cwd) {
   const { stdout } = await exec(file, args, { cwd, timeout: 90_000, maxBuffer: 16 * 1024 ** 2 });
@@ -488,7 +490,7 @@ async function executePlan(receiver, issue, worktree, parentId, plan, runId) {
       const context = JSON.stringify({ issue: issue.html_url, title: issue.title, task: task.scope, attachments,
         dependencies: await prepareDependencies(taskWorktree) });
       task.report = await issueReport(codex, task.threadId, taskWorktree,
-        `Implement only this task, including its acceptance checks. Earlier task changes are already in your starting revision. If resuming, inspect your worktree first.\n\n${context}`,
+        `Implement only this task, including its acceptance checks. Earlier task changes are already in your starting revision. If resuming, inspect your worktree first and read any local maintainer or verification notes in .cache/issue-inputs.\n\n${context}`,
         `work:${runId}`).finally(() => releaseThread(codex, task.threadId));
       task.runId = runId;
       savePlan();
