@@ -46,6 +46,8 @@ export interface MarkdownAdapterOptions {
   /** Host-owned, bounded plain parser results. No per-run resources or authority. */
   parseResultCache?: MarkdownParseResultCache;
   onCurrentHeading?: (id: string | null) => void;
+  /** Smooth explicit navigation in a standalone, source-free preview. */
+  smoothNavigation?: boolean;
 }
 
 export function isRelativeImageReference(reference: string): boolean {
