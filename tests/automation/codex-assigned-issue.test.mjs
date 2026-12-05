@@ -11,11 +11,12 @@ import { fileURLToPath } from 'node:url';
 function githubFixture() {
   const [command, path] = process.argv.slice(2);
   const repo = 'fixture/quickfile';
-  const issue = { number: 17, state: 'open', title: 'Update both documents', body: 'Update first.txt and second.txt',
+  const issue = { number: 17, state: 'open', title: 'Update both documents',
+    body: 'Update first.txt and second.txt using [input](https://github.com/user-attachments/files/123/input.txt)',
     html_url: `https://github.example/${repo}/issues/17`, assignees: [{ login: 'fixture' }] };
   if (command === 'repo') console.log(JSON.stringify({ nameWithOwner: repo, defaultBranchRef: { name: 'main' } }));
   else if (path.includes('/actions/workflows/')) {
-    console.log(JSON.stringify([{ workflow_runs: [{ id: 42, display_title: 'Codex issue #17', event: 'issues',
+    console.log(JSON.stringify([{ workflow_runs: [{ id: Number(process.env.FIXTURE_RUN_ID), display_title: 'Codex issue #17', event: 'issues',
       head_branch: 'main', path: '.github/workflows/codex-assigned-issue.yml', head_repository: { full_name: repo } }] }]));
   } else if (path.endsWith('/issues/17')) console.log(JSON.stringify(issue));
   else if (path.endsWith('/pulls')) console.log('[]');
@@ -39,6 +40,7 @@ function codexFixture({ appendFileSync, readFileSync, writeFileSync, createInter
     } else if (method === 'turn/start') {
       const { threadId, input } = params;
       const cwd = join(process.env.FIXTURE_STATE, 'worktrees', threadId);
+      assert.equal(readFileSync(join(cwd, '.cache/issue-inputs/123-input.txt'), 'utf8'), 'Issue input\n');
       const integration = input[0].text.includes('commits are in this worktree');
       appendFileSync(events, `turn ${threadId}${integration ? ' integration' : ''}\n`);
       const turn = { id: `turn-${id}`, status: 'inProgress' };
@@ -48,9 +50,14 @@ function codexFixture({ appendFileSync, readFileSync, writeFileSync, createInter
       if (threadId.endsWith('task-1')) {
         writeFileSync(join(cwd, 'first.txt'), 'first\n');
       } else if (threadId.endsWith('task-2')) {
-        if (process.env.FIXTURE_PAUSE === '1') return;
+        if (process.env.FIXTURE_TASK === 'pause') return;
         assert.equal(readFileSync(join(cwd, 'first.txt'), 'utf8'), 'first\n');
-        writeFileSync(join(cwd, 'second.txt'), 'second\n');
+        if (process.env.FIXTURE_TASK === 'block') {
+          report.status = 'blocked';
+          report.change = 'Task needs another assignment';
+        } else {
+          writeFileSync(join(cwd, 'second.txt'), 'second\n');
+        }
       } else if (integration) {
         assert.equal(readFileSync(join(cwd, 'first.txt'), 'utf8'), 'first\n');
         assert.equal(readFileSync(join(cwd, 'second.txt'), 'utf8'), 'second\n');
@@ -66,7 +73,7 @@ function codexFixture({ appendFileSync, readFileSync, writeFileSync, createInter
   });
 }
 
-test('resumes a split issue in separate chats and integrates both tasks in the original chat', { timeout: 30_000 }, async (t) => {
+test('resumes reassigned tasks in their existing chats and integrates the issue without attachments in the PR', { timeout: 30_000 }, async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'quickfile-issue-test-'));
   const repository = join(directory, 'repository');
   const remote = join(directory, 'remote.git');
@@ -89,8 +96,8 @@ test('resumes a split issue in separate chats and integrates both tasks in the o
   });
 
   const receiver = fileURLToPath(new URL('../../.github/codex-assigned-issue.mjs', import.meta.url));
-  const run = (pause) => {
-    const child = spawn(process.execPath, [receiver, repository, state], { env: { ...env, FIXTURE_PAUSE: pause } });
+  const run = (task, runId = '42') => {
+    const child = spawn(process.execPath, [receiver, repository, state], { env: { ...env, FIXTURE_TASK: task, FIXTURE_RUN_ID: runId } });
     children.push(child);
     const output = { text: '' };
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => { output.text += chunk; });
@@ -100,6 +107,11 @@ test('resumes a split issue in separate chats and integrates both tasks in the o
   await mkdir(repository);
   await writeFile(events, '');
   await writeFile(join(directory, 'gh'), `#!/usr/bin/env node\n(${githubFixture})();\n`, { mode: 0o755 });
+  await writeFile(join(directory, 'curl'), `#!/usr/bin/env node
+import { writeFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+assert.equal(process.argv.at(-1), 'https://github.com/user-attachments/files/123/input.txt');
+writeFileSync(process.argv[process.argv.indexOf('--output') + 1], 'Issue input\\n');\n`, { mode: 0o755 });
   await writeFile(env.CODEX_BIN, `#!/usr/bin/env node
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
@@ -120,17 +132,21 @@ import assert from 'node:assert/strict';
     assert.fail(`Receiver did not reach the expected stage.\n${run.output.text}`);
   }
 
-  const first = run('1');
+  const first = run('pause');
   await waitFor(first, async () => (await readFile(events, 'utf8')).includes('turn issue-17-task-2'));
   await stop(first.child);
-  const second = run('0');
-  await waitFor(second, () => second.output.text.includes('draft pull request'));
+  const second = run('block');
+  await waitFor(second, () => second.output.text.includes('needs review in Codex'));
+  await stop(second.child);
+  const third = run('finish', '43');
+  await waitFor(third, () => third.output.text.includes('draft pull request'));
 
   assert.deepEqual((await readFile(events, 'utf8')).trim().split('\n'), [
     'start issue-17', 'turn issue-17', 'start issue-17-task-1', 'turn issue-17-task-1',
-    'start issue-17-task-2', 'turn issue-17-task-2', 'turn issue-17-task-2', 'turn issue-17 integration',
+    'start issue-17-task-2', 'turn issue-17-task-2', 'turn issue-17-task-2', 'turn issue-17-task-2', 'turn issue-17 integration',
   ]);
   const head = 'refs/heads/codex/assigned-issue-17';
   assert.equal(git('--git-dir', remote, 'show', `${head}:first.txt`), 'first\n');
   assert.equal(git('--git-dir', remote, 'show', `${head}:second.txt`), 'second\n');
+  assert.equal(git('--git-dir', remote, 'ls-tree', '-r', '--name-only', head), 'first.txt\nsecond.txt\n');
 });

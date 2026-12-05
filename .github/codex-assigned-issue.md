@@ -18,6 +18,10 @@ that links the Issue. Incomplete work stays in its Codex chat
 and worktree for review. SQLite stores the plan, chat IDs, and task results so the
 receiver can resume across restarts.
 
+GitHub file attachments are downloaded into the worktree's ignored
+`.cache/issue-inputs` directory for reproduction. Assigning a blocked Issue again
+resumes its existing chat and any unfinished task chats.
+
 ## Run the receiver
 
 Use a macOS account with the repository cloned, GitHub CLI and Git push access
