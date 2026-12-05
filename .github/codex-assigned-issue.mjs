@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { lstat, mkdir, mkdtemp, realpath, rename, rm } from 'node:fs/promises';
+import { appendFile, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 const exec = promisify(execFile);
 const workflow = 'codex-assigned-issue.yml';
 const profile = 'assigned-issue';
+const projectConfig = '.codex/config.toml';
 const pollInterval = 15_000;
 const inputFolder = '.cache/issue-inputs';
 const outputSchema = {
@@ -65,7 +66,7 @@ async function github(...args) {
   return JSON.parse(await command('gh', ['api', ...args]));
 }
 
-function openCodex(repository) {
+function permissionFilesystem(repository) {
   const filesystem = {
     ':minimal': 'read',
     ':workspace_roots': { '.': 'write', '.git': 'read', '.codex': 'read', '.agents': 'read' },
@@ -77,6 +78,43 @@ function openCodex(repository) {
   const tomlObject = (entries) => `{ ${Object.entries(entries).map(([key, value]) =>
     `${JSON.stringify(key)} = ${typeof value === 'object' ? tomlObject(value) : JSON.stringify(value)}`
   ).join(', ')} }`;
+  return tomlObject(filesystem);
+}
+
+async function ignorePermissionConfig(repository) {
+  const exclude = await git(repository, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude');
+  const rule = `/${projectConfig}`;
+  const current = await readFile(exclude, 'utf8').catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+    return '';
+  });
+  if (!current.split(/\r?\n/).includes(rule)) {
+    await appendFile(exclude, `${current && !current.endsWith('\n') ? '\n' : ''}${rule}\n`);
+  }
+}
+
+async function savePermissionConfig(worktree, filesystem) {
+  const directory = join(worktree, '.codex');
+  if (await git(worktree, 'ls-files', '--', projectConfig)) {
+    throw new Error(`Cannot install an isolated Codex profile over a tracked configuration in ${worktree}`);
+  }
+  await mkdir(directory, { recursive: true });
+  if (!(await lstat(directory)).isDirectory()) {
+    throw new Error(`Cannot install an isolated Codex profile in ${worktree}`);
+  }
+  const path = join(worktree, projectConfig);
+  const expected = `# Managed by the QuickFile issue receiver.\ndefault_permissions = "${profile}"\n\n[permissions.${profile}]\nfilesystem = ${filesystem}\nnetwork = { enabled = false }\n`;
+  try {
+    await writeFile(path, expected, { mode: 0o600, flag: 'wx' });
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    if (!(await lstat(path)).isFile() || await readFile(path, 'utf8') !== expected) {
+      throw new Error(`Existing Codex configuration differs from the issue receiver profile: ${path}`);
+    }
+  }
+}
+
+function openCodex(filesystem) {
   const child = spawn(process.env.CODEX_BIN || 'codex', [
     'app-server',
     '--disable', 'multi_agent',
@@ -87,9 +125,10 @@ function openCodex(repository) {
     '--disable', 'shell_snapshot',
     '-c', 'mcp_servers={}',
     '-c', 'web_search="disabled"',
+    '-c', 'thread_unload_delay_secs=1',
     '-c', 'shell_environment_policy.inherit="none"',
     '-c', `shell_environment_policy.set.PATH=${JSON.stringify(process.env.PATH)}`,
-    '-c', `permissions.${profile}.filesystem=${tomlObject(filesystem)}`,
+    '-c', `permissions.${profile}.filesystem=${filesystem}`,
     '-c', `permissions.${profile}.network.enabled=false`,
     '-c', `default_permissions=${JSON.stringify(profile)}`,
   ], { stdio: ['pipe', 'pipe', 'inherit'] });
@@ -167,6 +206,15 @@ async function startThread(codex, cwd, projectId) {
     developerInstructions: instructions,
   });
   return thread.id;
+}
+
+async function releaseThread(codex, threadId) {
+  if (!threadId) return;
+  try {
+    await codex.call('thread/unsubscribe', { threadId });
+  } catch (error) {
+    console.warn(`Could not release Codex chat ${threadId}: ${error.message}`);
+  }
 }
 
 async function finishTurn(codex, threadId, text, schema, stage = 'work') {
@@ -313,9 +361,33 @@ async function issueWorktree({ directory, repository, repo, worktreeRoot }, numb
   return worktree;
 }
 
+async function repairPermissionConfigs(receiver) {
+  const { db, filesystem } = receiver;
+  const jobs = db.prepare(`
+    SELECT issues.number, issue_plans.plan FROM issues
+    LEFT JOIN issue_plans USING (number) WHERE issues.thread_id IS NOT NULL
+  `).all();
+  for (const { number, plan } of jobs) {
+    const ordinals = [null];
+    if (plan) {
+      JSON.parse(plan).tasks.forEach((task, index) => {
+        if (task.threadId) ordinals.push(index + 1);
+      });
+    }
+    for (const ordinal of ordinals) {
+      try {
+        const worktree = await issueWorktree(receiver, number, ordinal, true);
+        if ((await lstat(join(worktree, '.git'))).isFile()) await savePermissionConfig(worktree, filesystem);
+      } catch (error) {
+        if (error.code !== 'ENOENT') console.warn(`#${number} Codex config: ${error.message}`);
+      }
+    }
+  }
+}
+
 async function commitChanges(worktree, message) {
-  if (await git(worktree, 'ls-files', '--cached', '--others', '--exclude-standard', '--', inputFolder)) {
-    throw new Error(`Git would include local issue inputs from ${inputFolder}`);
+  if (await git(worktree, 'ls-files', '--cached', '--others', '--exclude-standard', '--', inputFolder, projectConfig)) {
+    throw new Error('Git would include local issue inputs or Codex configuration');
   }
   await git(worktree, 'add', '--all');
   if (await git(worktree, 'diff', '--cached', '--name-only')) {
@@ -325,7 +397,7 @@ async function commitChanges(worktree, message) {
 }
 
 async function executePlan(receiver, issue, worktree, parentId, plan, runId) {
-  const { db, codex, repo, assignee, repository, projectId } = receiver;
+  const { db, codex, repo, assignee, repository, projectId, filesystem } = receiver;
   const { number } = issue;
   const savePlan = () => db.prepare('INSERT OR REPLACE INTO issue_plans VALUES (?, ?)').run(number, JSON.stringify(plan));
   if (!plan.base) {
@@ -339,6 +411,7 @@ async function executePlan(receiver, issue, worktree, parentId, plan, runId) {
     if (!task.report || (task.report.status === 'blocked' && (task.runId ?? 0) < runId)) {
       if (!(await assignedIssue(repo, number, assignee))) return null;
       await prepareWorktree(repository, taskWorktree, base, '--detach');
+      await savePermissionConfig(taskWorktree, filesystem);
       if (!task.threadId) {
         task.threadId = await startThread(codex, taskWorktree, projectId);
         savePlan();
@@ -352,7 +425,7 @@ async function executePlan(receiver, issue, worktree, parentId, plan, runId) {
       const context = JSON.stringify({ issue: issue.html_url, title: issue.title, task: task.scope, attachments });
       task.report = JSON.parse(await finishTurn(codex, task.threadId,
         `Implement only this task, including its acceptance checks. Earlier task changes are already in your starting revision. If resuming, inspect your worktree first.\n\n${context}`,
-        outputSchema, `work:${runId}`));
+        outputSchema, `work:${runId}`).finally(() => releaseThread(codex, task.threadId)));
       task.runId = runId;
       savePlan();
     }
@@ -392,7 +465,7 @@ async function publish({ repo, branch, base, worktree, number, title, report }) 
 }
 
 async function processIssue(context, job) {
-  const { db, codex, repo, branch, assignee, repository, projectId } = context;
+  const { db, codex, repo, branch, assignee, repository, projectId, filesystem } = context;
   const { number } = job;
   const issue = await assignedIssue(repo, number, assignee);
   if (!issue) {
@@ -409,6 +482,7 @@ async function processIssue(context, job) {
     base = await git(worktree, 'rev-parse', 'HEAD');
     db.prepare('UPDATE issues SET base=? WHERE number=?').run(base, number);
   }
+  await savePermissionConfig(worktree, filesystem);
   let threadId = job.thread_id;
   if (!threadId) {
     threadId = await startThread(codex, worktree, projectId);
@@ -474,7 +548,8 @@ async function run() {
     ['repo', 'view', '--json', 'nameWithOwner,defaultBranchRef'], repository));
   const branch = defaultBranchRef.name;
   const assignee = process.env.CODEX_ISSUE_ASSIGNEE || repo.split('/')[0];
-  const codex = openCodex(repository);
+  const filesystem = permissionFilesystem(repository);
+  const codex = openCodex(filesystem);
   try {
     await codex.ready;
     if (process.env.CODEX_ISSUE_PROBE === '1') {
@@ -502,9 +577,11 @@ async function run() {
       return null;
     });
     const db = openQueue(directory);
+    await ignorePermissionConfig(repository);
     const active = new Map();
     let lastError;
-    const context = { db, codex, repo, branch, assignee, repository, directory, projectId, worktreeRoot };
+    const context = { db, codex, repo, branch, assignee, repository, directory, projectId, worktreeRoot, filesystem };
+    await repairPermissionConfigs(context);
     console.log(`Listening for assignments to ${assignee} in ${repo}`);
     for (;;) {
       if (codex.error()) throw codex.error();
@@ -521,7 +598,11 @@ async function run() {
         const task = processIssue(context, job).catch((error) => {
           db.prepare('UPDATE issues SET error=?, retry_at=? WHERE number=?').run(error.message, Date.now() + 5 * 60_000, job.number);
           console.error(`#${job.number} ${error.message}`);
-        }).finally(() => active.delete(job.number));
+        }).finally(async () => {
+          const current = db.prepare('SELECT thread_id FROM issues WHERE number=?').get(job.number);
+          await releaseThread(codex, current?.thread_id);
+          active.delete(job.number);
+        });
         active.set(job.number, task);
       }
       await delay(pollInterval);

@@ -19,6 +19,12 @@ and worktree for review. New chats use worktrees under Codex's local worktree
 directory and appear in the repository's Codex project. SQLite stores the plan,
 chat IDs, and task results so the receiver can resume across restarts.
 
+The receiver saves the `assigned-issue` permission profile in each worktree's
+local `.codex/config.toml` so Codex can reopen that chat. The profile limits writes
+to the issue worktree and disables shell networking. The receiver excludes the
+generated file through the repository's local Git ignore rules and relinquishes
+its connection to each chat when it finishes processing it.
+
 GitHub file attachments are downloaded into the worktree's ignored
 `.cache/issue-inputs` directory for reproduction. Assigning a blocked Issue again
 resumes its existing chat and any unfinished task chats. A maintainer can also

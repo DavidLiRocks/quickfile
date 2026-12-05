@@ -36,6 +36,7 @@ function codexFixture({ appendFileSync, readFileSync, writeFileSync, createInter
       assert.equal(params.projectId, 'fixture-project');
       const threadId = params.cwd.match(/assigned-fixture--quickfile-(issue-17(?:-task-\d+)?)\/repository$/)?.[1];
       assert.equal(params.cwd, join(process.env.CODEX_HOME, 'worktrees', `assigned-fixture--quickfile-${threadId}`, 'repository'));
+      assert.match(readFileSync(join(params.cwd, '.codex/config.toml'), 'utf8'), /\[permissions\.assigned-issue\]/);
       appendFileSync(events, `start ${threadId}\n`);
       reply({ thread: { id: threadId } });
     } else if (method === 'project/list') {
@@ -73,6 +74,9 @@ function codexFixture({ appendFileSync, readFileSync, writeFileSync, createInter
       send({ method: 'item/completed', params: { threadId, turnId: turn.id,
         item: { type: 'agentMessage', phase: 'final_answer', text: JSON.stringify(report) } } });
       send({ method: 'turn/completed', params: { threadId, turn: { ...turn, status: 'completed' } } });
+    } else if (method === 'thread/unsubscribe') {
+      appendFileSync(events, `release ${params.threadId}\n`);
+      reply({ status: 'unsubscribed' });
     } else if (['initialize', 'thread/name/set', 'thread/resume'].includes(method)) reply();
     else throw new Error(`Unexpected Codex method ${method}`);
   });
@@ -143,15 +147,21 @@ import assert from 'node:assert/strict';
   const first = run('pause');
   await waitFor(first, async () => (await readFile(events, 'utf8')).includes('turn issue-17-task-2'));
   await stop(first.child);
+  const taskConfig = join(env.CODEX_HOME, 'worktrees', 'assigned-fixture--quickfile-issue-17-task-2', 'repository', '.codex/config.toml');
+  await rm(taskConfig);
   const second = run('block');
-  await waitFor(second, () => second.output.text.includes('needs review in Codex'));
+  await waitFor(second, async () => (await readFile(events, 'utf8')).includes('release issue-17\n'));
+  assert.match(second.output.text, /needs review in Codex/);
+  assert.match(await readFile(taskConfig, 'utf8'), /default_permissions = "assigned-issue"/);
   await stop(second.child);
   const third = run('finish', '43');
   await waitFor(third, () => third.output.text.includes('draft pull request'));
+  await waitFor(third, async () => (await readFile(events, 'utf8')).split('release issue-17\n').length === 3);
 
   assert.deepEqual((await readFile(events, 'utf8')).trim().split('\n'), [
-    'start issue-17', 'turn issue-17', 'start issue-17-task-1', 'turn issue-17-task-1',
-    'start issue-17-task-2', 'turn issue-17-task-2', 'turn issue-17-task-2', 'turn issue-17-task-2', 'turn issue-17 integration',
+    'start issue-17', 'turn issue-17', 'start issue-17-task-1', 'turn issue-17-task-1', 'release issue-17-task-1',
+    'start issue-17-task-2', 'turn issue-17-task-2', 'turn issue-17-task-2', 'release issue-17-task-2', 'release issue-17',
+    'turn issue-17-task-2', 'release issue-17-task-2', 'turn issue-17 integration', 'release issue-17',
   ]);
   const head = 'refs/heads/codex/assigned-issue-17';
   assert.equal(git('--git-dir', remote, 'show', `${head}:first.txt`), 'first\n');
