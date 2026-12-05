@@ -55,6 +55,7 @@ function openCodex(repository) {
     ':workspace_roots': { '.': 'write', '.git': 'read', '.codex': 'read', '.agents': 'read' },
     [join(repository, '.git')]: 'read',
     '/opt/homebrew': 'read',
+    [join(homedir(), '.cargo', 'bin')]: 'read',
     [join(homedir(), '.rustup')]: 'read',
   };
   const tomlObject = (entries) => `{ ${Object.entries(entries).map(([key, value]) =>
@@ -96,9 +97,11 @@ function openCodex(repository) {
     if (message.method && message.id !== undefined) {
       send({ id: message.id, error: { code: -32000, message: 'Unattended session' } });
     } else if (message.method === 'turn/started' || message.method === 'turn/completed') {
-      turns.set(threadId, { ...turns.get(threadId), ...turn });
-    } else if (message.method === 'item/completed' && item.type === 'agentMessage') {
-      turns.set(threadId, { ...turns.get(threadId), id: turnId, text: item.text });
+      const previous = turns.get(threadId);
+      turns.set(threadId, previous?.id === turn.id ? { ...previous, ...turn } : turn);
+    } else if (message.method === 'item/completed' && item.type === 'agentMessage' && item.phase !== 'commentary') {
+      const current = turns.get(threadId);
+      if (current?.id === turnId) turns.set(threadId, { ...current, text: item.text });
     } else {
       pending.get(message.id)?.(message);
     }
@@ -150,12 +153,11 @@ async function finishTurn(codex, threadId, text, schema) {
     }));
   }
 
-  const stopAt = Date.now() + 60 * 60_000;
-  while (!turn || turn.status === 'inProgress') {
+  while (turn.status === 'inProgress') {
     if (codex.error()) throw codex.error();
-    if (Date.now() >= stopAt) throw new Error('Codex turn is still running after one hour');
     await delay(1_000);
-    turn = codex.turn(threadId) ?? turn;
+    const current = codex.turn(threadId);
+    if (current?.id === turn.id) turn = current;
   }
   if (turn.status !== 'completed') throw new Error(turn.error?.message || `Codex turn ${turn.status}`);
   return turn.text;
