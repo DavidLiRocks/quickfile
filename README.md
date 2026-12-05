@@ -17,6 +17,17 @@ QuickFile is a macOS application built with Tauri 2 and system WebKit.
 - Automatic/light/dark appearance and 14 interface languages.
 - macOS file associations and a bundled Quick Look preview extension.
 
+## Interactive HTML previews
+
+QuickFile opens HTML in static preview. For a file you trust, choose **Enable HTML
+scripts** in the preview toolbar and confirm to run its scripts in an isolated
+preview. Choose **Return to static preview** to stop the scripts immediately.
+
+Permission applies only to the current content version while you are viewing
+that file. Switching files, entering source-only view, closing or reopening the
+file, editing the source, or loading an external update clears it. QuickFile
+never saves this permission.
+
 ## Install
 
 The supported release target is **macOS 13+ on Apple Silicon**. Download the

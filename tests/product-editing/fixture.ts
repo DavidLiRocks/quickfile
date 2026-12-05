@@ -14,6 +14,10 @@ import type { SessionSnapshot } from '../../src/session/schema';
 import type { OutlineItem, OutlineTarget } from '../../src/domain/outline';
 import type { ProductReader } from '../../src/app/product-reader';
 import { readerError, ReaderFailure } from '../../src/domain/errors';
+import type { AdoptProbeResult, FileChangeHint, ProbeResult, WatchControlState } from '../../src/contracts/v03';
+import type { ActiveDocumentClient } from '../../src/native/active-document-client';
+import { resourceAuthorityToken } from '../../src/renderers/contracts';
+import type { HtmlWebPageService } from '../../src/renderers/html/services';
 import { pdfSample } from '../pdf/samples';
 import type { InvokeArgs } from '@tauri-apps/api/core';
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -24,9 +28,13 @@ const docs = new Map<string, RegisteredDocument>([...disk.keys()].map(id => [id,
   displayPath: `/fixtures/${id}`, kind: id === 'md' || id === 'other' ? 'markdown' : id === 'code' ? 'code' : id === 'plain' ? 'text' : id as 'html' | 'pdf', language: id === 'code' ? 'json' : null, registrationId: `reg-${id}-0` }]));
 const boot: { disk?: Record<string, string>; previous?: string; coldOpen?: string[]; restoreDelayMs?: number } = JSON.parse(sessionStorage.getItem('reading-entrypaths') ?? '{}');
 for (const [id, text] of Object.entries(boot.disk ?? {})) disk.set(id, encode(text));
+const htmlScriptTests = new URLSearchParams(location.search).has('html-scripts');
+const htmlSessionKey = 'product-html-test-session';
 const counts = { textReads: 0, binaryReads: 0, transfers: 0, commits: 0, resourcesOpened: 0, resourcesClosed: 0, baselineReleaseCalls: 0, resourceCloseCalls: 0, readerClearCalls: 0, ownershipFlushCalls: 0, controllerFlushCalls: 0, released: [] as string[], finish: [] as boolean[], revealed: [] as { documentId: string; registrationId: string }[], navigations: [] as OutlineTarget[] };
 let failReveal = false;
 let saved: SessionSnapshot = { schemaVersion: 2, revision: 0, documents: [], activeDocumentId: null, order: { pinnedIds: [], readingIds: [] }, layout: defaultLayout() };
+const savedHtmlSession = htmlScriptTests ? sessionStorage.getItem(htmlSessionKey) : null;
+if (savedHtmlSession) saved = JSON.parse(savedHtmlSession);
 const reads = new Map<string, { id: string; bytes: Uint8Array }>(), baselines = new Map<string, { owner: string; bytes: Uint8Array }>();
 const attempts = new Map<string, { request: Record<string, unknown>; chunks: Uint8Array[]; token: string; result?: unknown }>();
 let holdCommit: Promise<void> | undefined, releaseCommit: (() => void) | undefined;
@@ -47,6 +55,55 @@ let failRead = '', failSession = false, failFinish = false, unknownSave = false;
 let picker: RegistrationBatch = { successes: [], failures: [] }, reselected: RegisteredDocument | null = null;
 let commandHandler: (intent: CommandIntent) => void = () => {};
 const hash = async (bytes: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes.slice()))].map(x => x.toString(16).padStart(2, '0')).join('');
+const reportId = 'a'.repeat(64), notesId = 'b'.repeat(64);
+if (htmlScriptTests) {
+  for (const [id, source, displayName] of [[reportId, 'html', 'report.html'], [notesId, 'other', 'notes.md']]) {
+    docs.set(id, { ...docs.get(source)!, id, fileRef: `ref-${id}`, displayName, registrationId: crypto.randomUUID() });
+    if (!disk.has(id)) disk.set(id, disk.get(source)!);
+  }
+}
+const htmlPages = new Map<string, { html: string; inlineScripts: readonly string[] }>();
+let failHtmlPreview = false, htmlCreateGate: Promise<void> | undefined, releaseHtmlCreate: (() => void) | undefined;
+const webPages: HtmlWebPageService = {
+  async create(authority, html, inlineScripts = []) {
+    if (!resourceTokens.has(resourceAuthorityToken(authority))) throw new Error('TOKEN_EXPIRED');
+    if (failHtmlPreview) throw new ReaderFailure(readerError('HTML_SCRIPT_FAILED', 'fixture-html'));
+    const id = crypto.randomUUID();
+    htmlPages.set(id, { html, inlineScripts });
+    await htmlCreateGate;
+    return { url: `${location.origin}/__product-html/${id}/__document__.html`, async dispose() { htmlPages.delete(id); } };
+  },
+};
+let watch: WatchControlState = { activationEpoch: 0, snapshot: null };
+let watchWake: ((hint: FileChangeHint) => void) | undefined;
+let changedHtml = false, diskRevision = crypto.randomUUID();
+let candidate: Extract<ProbeResult, { status: 'candidate' }> | undefined;
+const activeClient: Pick<ActiveDocumentClient, 'setActiveWatch' | 'getActiveWatchState' | 'onWake' | 'probe' | 'adopt' | 'release'> = {
+  async setActiveWatch({ operationId, binding, activationEpoch }) {
+    watch = { activationEpoch, snapshot: binding ? { binding: { ...binding, watchId: crypto.randomUUID() }, sequence: 0, state: 'watching', latestHint: null } : null };
+    return { operationId, status: 'applied', control: watch };
+  },
+  async getActiveWatchState() { return watch; },
+  async onWake(handler) { watchWake = handler; return () => { watchWake = undefined; }; },
+  async probe({ handle, generation }) {
+    if (handle.documentId !== reportId || !changedHtml) return { status: 'unchanged', stamp: handle, diskRevision };
+    const bytes = disk.get(reportId)!.slice(), readToken = crypto.randomUUID(), baseVersion = crypto.randomUUID();
+    reads.set(readToken, { id: reportId, bytes });
+    candidate = { status: 'candidate', stamp: handle, probeToken: crypto.randomUUID(), diskRevision, identityChanged: false,
+      contentSha256: await hash(bytes), expiresInMs: 30_000, lease: { kind: 'text', readToken, baseVersion, generation, byteLength: bytes.length } };
+    return candidate;
+  },
+  async adopt({ expected, probeToken, transferBaseline }): Promise<AdoptProbeResult> {
+    if (candidate?.probeToken !== probeToken) throw new Error('PROBE_STALE');
+    baselines.set(candidate.lease.baseVersion!, { owner: expected.registrationId, bytes: reads.get(candidate.lease.readToken)!.bytes });
+    changedHtml = false;
+    return { previous: expected, binding: expected, probeToken, diskRevision, lease: candidate.lease, transferredBaseline: transferBaseline?.baseVersion ?? null };
+  },
+  async release({ operationId, documentId, probeToken }) {
+    if (candidate?.probeToken === probeToken) reads.delete(candidate.lease.readToken);
+    return { status: 'released', operationId, documentId, probeToken };
+  },
+};
 const textClient = createTextNativeClient(async <T>(command: string, args?: InvokeArgs): Promise<T> => {
   const a = args as Record<string, unknown>;
   let result: unknown;
@@ -104,7 +161,12 @@ const client = {
     counts.revealed.push({ documentId, registrationId });
   },
   async restoreSession() { if (boot.restoreDelayMs) await new Promise(resolve => setTimeout(resolve, boot.restoreDelayMs)); return { snapshot: saved, references: saved.documents.map(document => docs.get(document.id)!) }; },
-  async saveSession(snapshot: SessionSnapshot) { await holdSession; if (failSession) throw 'SESSION_WRITE_FAILED'; saved = structuredClone(snapshot); return { committedRevision: snapshot.revision }; },
+  async saveSession(snapshot: SessionSnapshot) {
+    await holdSession; if (failSession) throw 'SESSION_WRITE_FAILED';
+    saved = structuredClone(snapshot);
+    if (htmlScriptTests) sessionStorage.setItem(htmlSessionKey, JSON.stringify(saved));
+    return { committedRevision: snapshot.revision };
+  },
   async setWindowSize() {}, async finishClose(id: string, exit: boolean) {
     if (failFinish) throw 'WINDOW_BUSY';
     if (gate) {
@@ -130,7 +192,8 @@ const desktop: DesktopClient = {
   async onFullscreen(handler) { fullscreenHandler = handler; return () => {}; },
 };
 const registry = new RendererRegistry(), source = nativeDocumentSource(client, error => app.shell.showError(error));
-const app = new AppController(document.querySelector('#app')!, client, registry, source, { editing: { textClient, desktop } });
+const app = new AppController(document.querySelector('#app')!, client, registry, source, { editing: { textClient, desktop,
+  ...(htmlScriptTests ? { webPages, activeClient: activeClient as ActiveDocumentClient } : {}) } });
 registerProductRenderers(registry, client, source, app.commands, context => app.isRendererInteractive(context.documentId, context.generation), { showPdfControls: false });
 if (new URLSearchParams(location.search).has('restore-html-wrap')) {
   disk.set('html', encode(`<p title="${'long attribute '.repeat(400)}">Restored HTML</p>`));
@@ -172,6 +235,24 @@ const testing = {
   command: (command: CommandIntent['command']) => commandHandler({ command, operationId: crypto.randomUUID() }),
   repeat: (id: string) => { const old = docs.get(id)!; docs.set(id, { ...old, registrationId: crypto.randomUUID() }); return app.acceptBatch(batch([id])); },
   update: (id: string, text: string) => disk.set(id, encode(text)),
+  htmlPreviews: {
+    reportId, notesId,
+    page: (id: string) => htmlPages.get(id),
+    active: () => htmlPages.size,
+    fail: (fail: boolean) => { failHtmlPreview = fail; },
+    hold: (hold: boolean) => {
+      if (hold) htmlCreateGate = new Promise(resolve => { releaseHtmlCreate = resolve; });
+      else { releaseHtmlCreate?.(); htmlCreateGate = undefined; }
+    },
+    externalUpdate: (text: string) => {
+      const snapshot = watch.snapshot;
+      if (snapshot?.binding.documentId !== reportId || !watchWake) throw new Error('Report watch not ready');
+      disk.set(reportId, encode(text)); changedHtml = true; diskRevision = crypto.randomUUID();
+      const sequence = snapshot.sequence + 1;
+      watch = { ...watch, snapshot: { ...snapshot, sequence, latestHint: 'changed' } };
+      watchWake({ binding: snapshot.binding, sequence });
+    },
+  },
   buffer: (id: string) => { const buffer = app.editing!.session.buffers.get(id); return { text: buffer.state.doc.toString(), revision: buffer.revision, dirty: buffer.dirty, baseVersion: buffer.baseVersion }; },
   holdCommit: (hold: boolean) => { if (hold) holdCommit = new Promise(resolve => { releaseCommit = resolve; }); else { releaseCommit?.(); holdCommit = undefined; } },
   holdSession: (hold: boolean) => { if (hold) holdSession = new Promise(resolve => { releaseSession = resolve; }); else { releaseSession?.(); holdSession = undefined; } },

@@ -14,6 +14,7 @@ export interface TextPreviewActivation {
   readonly sourceViewport?: SourceViewport;
   readonly formatting?: boolean;
   readonly wrap?: boolean;
+  readonly allowHtmlScripts?: boolean;
 }
 export type TextPreviewHostEvent = Readonly<{ stamp: PreviewStamp }> & (
   | { type: 'pending'; renderedRevision: number | null }
@@ -24,7 +25,7 @@ export type TextPreviewHostEvent = Readonly<{ stamp: PreviewStamp }> & (
 );
 interface Run {
   stamp: PreviewStamp; abort: AbortController; searchAbort: AbortController; search?: PreviewSearchTarget; scope: ResourceScope; adapter?: TextPreviewAdapter;
-  container?: HTMLElement; notices: RendererEvent[]; disposal?: Promise<void>; viewRevision: number;
+  container?: HTMLElement; notices: RendererEvent[]; disposal?: Promise<void>; viewRevision: number; allowHtmlScripts?: boolean;
 }
 /** Owns only run-local resources. The activation's independent native scope belongs to its caller. */
 function childScope(parent: ResourceScope): ResourceScope {
@@ -68,7 +69,7 @@ export class TextPreviewHost {
   }
   activate(entry: DocumentEntry, generation: number, input: TextPreviewActivation): Promise<void> {
     this.validate(input.snapshot, entry); this.advance(generation);
-    this.cancel();
+    this.revokeHtmlScripts(); this.cancel();
     if (this.entry?.id !== entry.id) this.release();
     this.entry = entry; this.input = { ...input, snapshot: Object.freeze({ ...input.snapshot }) };
     return this.request(false);
@@ -77,13 +78,24 @@ export class TextPreviewHost {
     if (!this.entry || !this.input || this.disposed) return Promise.resolve();
     this.validate(snapshot, this.entry);
     if (snapshot.bufferRevision < this.input.snapshot.bufferRevision) return Promise.resolve();
+    this.revokeHtmlScripts();
     this.input = { ...this.input, snapshot: Object.freeze({ ...snapshot }) };
     return this.request(!options?.immediate);
   }
   reload(generation?: number): Promise<void> {
     if (!this.entry || !this.input || this.disposed) return Promise.resolve();
     if (generation !== undefined) this.advance(generation);
+    this.revokeHtmlScripts();
     return this.request(false);
+  }
+  /** Remove both staged and visible author-script pages before scheduling their replacement. */
+  revokeHtmlScripts(): void {
+    if (this.input?.allowHtmlScripts) {
+      this.input = { ...this.input, allowHtmlScripts: false };
+      this.requested = undefined;
+      this.cancel();
+    }
+    if (this.committed?.allowHtmlScripts) this.release();
   }
   capture(): ViewState | null {
     if (!this.committed?.adapter) return null;
@@ -145,12 +157,12 @@ export class TextPreviewHost {
   private currentBody(run: Run): boolean { return this.committed === run && this.current(run); }
   private async start(stamp: PreviewStamp, input: TextPreviewActivation): Promise<void> {
     if (!this.requested || !sameStamp(stamp, this.requested) || this.disposed) return;
-    const run: Run = { stamp, abort: new AbortController(), searchAbort: new AbortController(), scope: childScope(input.resources), notices: [], viewRevision: 0 };
+    const run: Run = { stamp, abort: new AbortController(), searchAbort: new AbortController(), scope: childScope(input.resources), notices: [], viewRevision: 0, allowHtmlScripts: input.allowHtmlScripts };
     this.preparing++;
     this.pending = run;
     try {
       const context = { documentId: stamp.documentId, generation: stamp.rendererGeneration, signal: run.abort.signal, resources: run.scope, publish: (event: RendererEvent) => this.publish(run, event) };
-      const adapter = await this.options.factory(input.snapshot.kind, context);
+      const adapter = await this.options.factory(input.snapshot.kind, context, { allowHtmlScripts: input.allowHtmlScripts });
       // A loader may ignore cancellation; dispose its late allocation explicitly.
       if (!this.current(run)) { await adapter.dispose(); return; }
       run.adapter = adapter; adapter.setInteractive?.(false);
@@ -180,6 +192,7 @@ export class TextPreviewHost {
     } catch (cause) {
       if (this.current(run)) {
         this.pending = undefined;
+        if (run.allowHtmlScripts) void this.disposeRun(run);
         this.emit({ type: 'failed', stamp, error: normalizeError(cause, stamp.requestId), retainedBody: !!this.committed, renderedRevision: this.committed?.stamp.bufferRevision ?? null });
       }
     } finally { if (this.committed !== run) void this.disposeRun(run); this.preparing--; this.armIdle(); }
