@@ -21,6 +21,116 @@ const text = '# Quick Look\n\n| A | B |\n| --- | --- |\n| 文本 | 123 |\n\n' + 
   ['flow', 'st=>start: Start\ne=>end: End\nst->e'], ['sequence', 'Alice->Bob: hello'],
 ].map(([lang, source]) => '```' + lang + '\n' + source + '\n```').join('\n\n');
 const reports = [];
+const nestedImage = 'assets/brand/logo.png';
+const secondImage = 'assets/brand/mark.png';
+const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMQDVgAAAGDAQYNb2tdAAAAAElFTkSuQmCC';
+async function checkImageAuthorization(page) {
+  const imageText = [
+    '# Images',
+    `<img src="${nestedImage}" alt="Logo" width="220">`,
+    `<img src="${secondImage}" alt="Mark" width="100">`,
+    '![Available](available.png) ![Missing](missing.png) ![Unsafe](../outside.png) ![Remote](https://example.com/no.png) ![Budget](budget.png) ![Stale](stale.png)',
+    '## Reading position',
+    ...Array(65).fill('More text below the image.'),
+  ].join('\n\n');
+  const renderImages = async (text = imageText) => {
+    const requestId = randomUUID();
+    await page.evaluate(input => window.quickFileQuickLook.render(input), {
+      requestId, name: 'images.md', text, systemAppearance: 'light', preferredLanguages: ['zh-Hans', 'en'],
+    });
+    return requestId;
+  };
+  const messages = requestId => page.evaluate(id => window.qlMessages.filter(message => message.requestId === id), requestId);
+  const reply = (requestId, status, grant = false) => page.evaluate(({ requestId, status, grant }) => {
+    if (grant) window.qlImageGrant = requestId;
+    window.qlAuthorizationReplies.shift()({ requestId, status });
+  }, { requestId, status, grant });
+  const action = page.locator('.ql-image-access');
+  const logo = page.getByAltText('Logo', { exact: true });
+  const unavailable = async () => assert.equal(await logo.getAttribute('src'), null);
+  const activate = async () => {
+    await action.click();
+    await page.waitForFunction(() => window.qlAuthorizationReplies.length === 1 && document.querySelector('.ql-image-access').disabled);
+  };
+  const waitForAction = () => action.waitFor({ state: 'visible' });
+  const waitForReply = () => page.waitForFunction(() => !document.querySelector('.ql-image-access').disabled);
+
+  const failedId = await renderImages('![Missing](missing.png) ![Unsafe](../outside.png) ![Remote](https://example.com/no.png)');
+  await page.waitForFunction(() => document.querySelectorAll('#issues li').length === 3);
+  assert(!await action.isVisible());
+  assert.deepEqual((await messages(failedId)).filter(message => message.type === 'imageResult').map(message => message.reference).sort(),
+    ['../outside.png', 'missing.png']);
+
+  const requestId = await renderImages();
+  await waitForAction();
+  await page.waitForFunction(() => document.querySelectorAll('#issues li').length === 5);
+  const rendered = await page.locator('.qf-md-preview-content').elementHandle();
+  assert.equal(await action.textContent(), '选择文件夹以加载本地图片…');
+  assert(await page.evaluate(requestId => window.quickFileQuickLook.updateEnvironment({
+    requestId, systemAppearance: 'dark', preferredLanguages: ['en'],
+  }), requestId));
+  await page.evaluate(() => window.quickFileQuickLook.ready());
+  assert.equal(await action.textContent(), 'Choose a folder to load local images…');
+  await unavailable();
+  await action.evaluate(button => button.click());
+  const original = await messages(requestId);
+  assert.equal(original.filter(message => message.type === 'authorizeImages').length, 0);
+  assert.equal(original.filter(message => message.type === 'rendered').length, 1);
+
+  await activate();
+  await reply(requestId, 'cancelled');
+  await waitForReply();
+  await unavailable();
+  assert(await action.isVisible());
+  assert.deepEqual((await messages(requestId)).filter(message => message.type !== 'authorizeImages'), original);
+
+  await activate();
+  await reply(randomUUID(), 'granted');
+  await waitForReply();
+  await unavailable();
+  assert(await action.isVisible());
+  assert.deepEqual((await messages(requestId)).filter(message => message.type !== 'authorizeImages'), original);
+
+  const headingOffset = () => page.getByRole('heading', { name: 'Reading position' }).evaluate(heading =>
+    heading.getBoundingClientRect().top - heading.closest('.qf-md-preview').getBoundingClientRect().top);
+  await page.getByRole('heading', { name: 'Reading position' }).evaluate(heading => heading.scrollIntoView());
+  await page.waitForFunction(() => document.querySelector('.qf-md-preview').scrollTop > 0);
+  await activate();
+  const offset = await headingOffset();
+  await reply(requestId, 'granted', true);
+  await action.waitFor({ state: 'hidden' });
+  for (const alt of ['Logo', 'Mark', 'Available']) {
+    assert.equal(await page.getByAltText(alt, { exact: true }).evaluate(async image => {
+      await image.decode();
+      return image.naturalWidth;
+    }), 1);
+  }
+  await page.waitForFunction(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
+  assert(Math.abs((await headingOffset()) - offset) < 2);
+  assert.equal(await rendered.evaluate(node => node.isConnected), true);
+  const after = (await messages(requestId)).filter(message => message.type !== 'authorizeImages');
+  assert.deepEqual(after.slice(0, original.length), original);
+  assert.deepEqual(after.slice(original.length), [nestedImage, secondImage].map(reference => ({ type: 'imageResult', requestId, reference })));
+  for (const alt of ['Missing', 'Unsafe', 'Remote', 'Budget', 'Stale']) {
+    assert.equal(await page.getByAltText(alt, { exact: true }).getAttribute('src'), null);
+  }
+
+  await page.setViewportSize({ width: 320, height: 600 });
+  const oldRequest = await renderImages();
+  await waitForAction();
+  assert(!await page.locator('.ql-toolbar').isVisible());
+  await unavailable();
+  assert.equal((await messages(oldRequest)).filter(message => message.type === 'authorizeImages').length, 0);
+  await activate();
+  const newRequest = await renderImages();
+  await waitForAction();
+  const newMessages = await messages(newRequest);
+  await reply(oldRequest, 'granted', true);
+  await unavailable();
+  assert(await action.isVisible());
+  assert.deepEqual(await messages(newRequest), newMessages);
+  assert.equal((await messages(oldRequest)).filter(message => message.type === 'imageResult' && message.reference === nestedImage).length, 1);
+}
 try {
   for (const [name, driver] of [['chromium', chromium], ['webkit', webkit]]) {
     const browser = await driver.launch();
@@ -29,10 +139,24 @@ try {
       const errors = [], outbound = [];
       page.on('pageerror', error => errors.push(error.message));
       page.on('request', request => { if (!request.url().startsWith(origin) && !/^(blob:|data:|about:)/.test(request.url())) outbound.push(request.url()); });
-      await page.addInitScript(() => {
+      await page.addInitScript(({ nestedImage, secondImage, png }) => {
         window.qlMessages = [];
-        window.webkit = { messageHandlers: { quickLook: { postMessage(message) { window.qlMessages.push(message); return Promise.resolve(true); } } } };
-      });
+        window.qlAuthorizationReplies = [];
+        window.webkit = { messageHandlers: { quickLook: { async postMessage(message) {
+          window.qlMessages.push(message);
+          const { type, requestId, reference } = message;
+          if (type === 'authorizeImages') return new Promise(resolve => window.qlAuthorizationReplies.push(resolve));
+          if (type !== 'imageResult') return true;
+          if (reference === 'available.png' || (window.qlImageGrant === requestId && [nestedImage, secondImage].includes(reference))) {
+            return { requestId, status: 'loaded', dataURL: png };
+          }
+          if ([nestedImage, secondImage].includes(reference)) return { requestId, status: 'accessDenied' };
+          if (reference === '../outside.png') return { requestId, status: 'outsideScope' };
+          if (reference === 'budget.png') return { requestId, status: 'budgetExceeded' };
+          if (reference === 'stale.png') return { requestId: 'old request', status: 'loaded', dataURL: png };
+          return { requestId, status: 'unavailable' };
+        } } } };
+      }, { nestedImage, secondImage, png });
       await page.goto(origin + '/index.html');
       await page.waitForFunction(() => window.quickFileQuickLook && window.qlMessages.some(message => message.type === 'ready'));
       await page.evaluate(({ text, requestId }) => window.quickFileQuickLook.render({ requestId, name: 'demo.md', text,
@@ -77,10 +201,11 @@ try {
       assert.equal(await page.locator('h1').textContent(), '下一篇'); assert.equal(await page.locator('.qf-diagram-modal').count(), 0);
       assert.equal(await page.evaluate(() => window.compromised), undefined);
       assert.equal(await page.locator('.qf-md-controls,.qf-md-source,.cm-editor').count(), 0);
+      await checkImageAuthorization(page);
       await page.evaluate(() => window.quickFileQuickLook.dispose());
       assert.equal(await page.locator('.ql-run,#preview').count(), 0);
       assert.deepEqual(errors, []); assert.deepEqual(outbound, []);
-      reports.push({ browser: name, passed: ['Markdown/table', 'four-real-diagram-engines', 'diagram-modal', 'system-owned-open-control', 'compact-content-only', 'width-height-boundaries', 'resize-promotion-and-user-toggle', 'replace-and-release', 'passive-markdown', 'no-editor', 'dispose', 'no-pageerror', 'no-outbound-requests'] });
+      reports.push({ browser: name, passed: ['Markdown/table', 'four-real-diagram-engines', 'diagram-modal', 'system-owned-open-control', 'compact-content-only', 'width-height-boundaries', 'resize-promotion-and-user-toggle', 'replace-and-release', 'passive-markdown', 'no-editor', 'local-image-permission-cancel-grant-and-stale', 'dispose', 'no-pageerror', 'no-outbound-requests'] });
     } finally { await browser.close(); }
   }
 } finally { await new Promise(resolve => server.close(resolve)); }

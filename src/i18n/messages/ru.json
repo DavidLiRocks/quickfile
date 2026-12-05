@@ -373,6 +373,7 @@
   "diagram.engineUnavailable": "Этот движок не включён. Исходник остаётся локально.",
   "diagram.ambiguous": "Не удалось определить синтаксис flowchart. Явно укажите mermaid или flow.",
   "diagram.unmarked": "Код без метки не распознаётся как диаграмма автоматически.",
+  "quicklook.chooseImageFolder": "Выбрать папку для загрузки локальных изображений…",
   "quicklook.preview": "Предпросмотр Markdown",
   "quicklook.externalLink": "Используйте кнопку открытия вверху Quick Look для перехода по ссылкам в приложении.",
   "quicklook.failure": "Не удалось показать Markdown. Откройте в QuickFile для подробностей.",

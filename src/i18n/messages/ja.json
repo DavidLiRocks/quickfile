@@ -370,6 +370,7 @@
   "diagram.engineUnavailable": "この図のエンジンは内蔵されていません。ソースはローカルに保持します。",
   "diagram.ambiguous": "flowchart の構文を識別できません。mermaid または flow を明示してください。",
   "diagram.unmarked": "言語未指定のコードは自動で図と認識しません。",
+  "quicklook.chooseImageFolder": "ローカル画像を読み込むフォルダを選択…",
   "quicklook.preview": "Markdown プレビュー",
   "quicklook.externalLink": "Quick Look 上部の「開く」からアプリを開くと、文書や外部リンクを利用できます。",
   "quicklook.failure": "この Markdown をプレビューできません。QuickFile で開いて詳細を確認してください。",

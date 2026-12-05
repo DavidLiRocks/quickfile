@@ -372,6 +372,7 @@
   "diagram.engineUnavailable": "Este mecanismo não está incluído. O código permanece local.",
   "diagram.ambiguous": "Sintaxe flowchart indeterminada. Indique mermaid ou flow explicitamente.",
   "diagram.unmarked": "Código sem identificação não é tratado automaticamente como diagrama.",
+  "quicklook.chooseImageFolder": "Escolher uma pasta para carregar as imagens locais…",
   "quicklook.preview": "Prévia Markdown",
   "quicklook.externalLink": "Use Abrir no topo do Quick Look para seguir links no app completo.",
   "quicklook.failure": "Não foi possível exibir este Markdown. Abra no QuickFile para ver detalhes.",

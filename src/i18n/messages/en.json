@@ -371,6 +371,7 @@
   "diagram.engineUnavailable": "This diagram engine is not included. Its source stays local.",
   "diagram.ambiguous": "Cannot identify flowchart syntax. Use an explicit mermaid or flow language label.",
   "diagram.unmarked": "Unmarked code is not automatically treated as a diagram.",
+  "quicklook.chooseImageFolder": "Choose a folder to load local images…",
   "quicklook.preview": "Markdown preview",
   "quicklook.externalLink": "Use the Open button at the top of Quick Look to follow document or external links in the full app.",
   "quicklook.failure": "This Markdown could not be previewed. Open it in QuickFile for details.",

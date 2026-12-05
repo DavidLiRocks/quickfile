@@ -370,6 +370,7 @@
   "diagram.engineUnavailable": "이 다이어그램 엔진은 포함되지 않습니다. 소스는 로컬에 유지됩니다.",
   "diagram.ambiguous": "flowchart 구문을 확인할 수 없습니다. mermaid 또는 flow를 명시하세요.",
   "diagram.unmarked": "표시되지 않은 코드는 자동으로 다이어그램으로 인식하지 않습니다.",
+  "quicklook.chooseImageFolder": "로컬 이미지를 불러올 폴더 선택…",
   "quicklook.preview": "Markdown 미리보기",
   "quicklook.externalLink": "Quick Look 상단의 열기 버튼으로 전체 앱에서 문서 및 외부 링크를 사용하세요.",
   "quicklook.failure": "이 Markdown을 미리 볼 수 없습니다. QuickFile에서 열어 자세히 확인하세요.",

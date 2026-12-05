@@ -375,6 +375,7 @@
   "diagram.engineUnavailable": "محرك المخطط غير مضمّن. يبقى المصدر محليًا.",
   "diagram.ambiguous": "تعذر تحديد صياغة flowchart. استخدم mermaid أو flow صراحةً.",
   "diagram.unmarked": "لا تُعامل الشيفرة غير الموسومة كمخطط تلقائيًا.",
+  "quicklook.chooseImageFolder": "اختيار مجلد لتحميل الصور المحلية…",
   "quicklook.preview": "معاينة Markdown",
   "quicklook.externalLink": "استخدم زر الفتح أعلى Quick Look لاتباع الروابط في التطبيق الكامل.",
   "quicklook.failure": "تعذرت معاينة Markdown. افتحه في QuickFile للتفاصيل.",
