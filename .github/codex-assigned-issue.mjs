@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { lstat, mkdir, mkdtemp, realpath, rename, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -146,9 +146,21 @@ function openCodex(repository) {
   return { call, ready, turn: (id) => turns.get(id), startedTurns, error: () => closed, close: () => child.kill() };
 }
 
-async function startThread(codex, cwd) {
+async function findProject(codex, repository) {
+  let cursor;
+  do {
+    const page = await codex.call('project/list', { cursor });
+    const project = page.data.find(({ roots }) => roots.some(({ path }) => path === repository));
+    if (project) return project.id;
+    cursor = page.nextCursor;
+  } while (cursor);
+  return null;
+}
+
+async function startThread(codex, cwd, projectId) {
   const { thread } = await codex.call('thread/start', {
     cwd,
+    projectId,
     runtimeWorkspaceRoots: [cwd],
     permissions: profile,
     approvalPolicy: 'never',
@@ -200,7 +212,7 @@ async function ingest(db, repo, branch) {
   const scannedAt = db.prepare('SELECT scanned_at FROM cursor WHERE id = 1').get()?.scanned_at;
   const since = new Date((scannedAt ?? now - 24 * 60 * 60_000) - 5 * 60_000).toISOString();
   const pages = await github(`repos/${repo}/actions/workflows/${workflow}/runs`, '--method', 'GET',
-    '-f', 'event=issues', '-f', `branch=${branch}`, '-f', `created=>=${since}`,
+    '-f', `branch=${branch}`, '-f', `created=>=${since}`,
     '-F', 'per_page=100', '--paginate', '--slurp');
   const enqueue = db.prepare(`
     INSERT INTO issues (number, run_id) VALUES (?, ?)
@@ -215,7 +227,7 @@ async function ingest(db, repo, branch) {
   for (const { workflow_runs: runs } of pages) {
     for (const run of runs) {
       const issue = /^Codex issue #([1-9]\d*)$/.exec(run.display_title);
-      if (issue && run.event === 'issues' && run.head_branch === branch &&
+      if (issue && ['issues', 'workflow_dispatch'].includes(run.event) && run.head_branch === branch &&
           run.path === `.github/workflows/${workflow}` && run.head_repository?.full_name === repo) {
         enqueue.run(Number(issue[1]), run.id);
       }
@@ -277,10 +289,28 @@ async function issueInputs(worktree, issue) {
 }
 
 async function prepareWorktree(repository, worktree, revision, ...options) {
+  await mkdir(join(worktree, '..'), { recursive: true });
   const existing = await git(repository, 'worktree', 'list', '--porcelain', '-z');
   if (!existing.split('\0').includes(`worktree ${worktree}`)) {
     await git(repository, 'worktree', 'add', ...options, worktree, revision);
   }
+}
+
+async function issueWorktree({ directory, repository, repo, worktreeRoot }, number, task, existing) {
+  const suffix = task ? `-task-${task}` : '';
+  const slug = repo.toLowerCase().replace('/', '--');
+  const worktree = join(worktreeRoot, `assigned-${slug}-issue-${number}${suffix}`, basename(repository));
+  if (existing) {
+    const legacy = join(directory, 'worktrees', `issue-${number}${suffix}`);
+    for (const path of [worktree, legacy]) {
+      try {
+        if ((await lstat(path)).isDirectory()) return path;
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+    }
+  }
+  return worktree;
 }
 
 async function commitChanges(worktree, message) {
@@ -294,7 +324,8 @@ async function commitChanges(worktree, message) {
   return git(worktree, 'rev-parse', 'HEAD');
 }
 
-async function executePlan({ db, codex, repo, assignee, repository }, issue, worktree, parentId, plan, runId) {
+async function executePlan(receiver, issue, worktree, parentId, plan, runId) {
+  const { db, codex, repo, assignee, repository, projectId } = receiver;
   const { number } = issue;
   const savePlan = () => db.prepare('INSERT OR REPLACE INTO issue_plans VALUES (?, ?)').run(number, JSON.stringify(plan));
   if (!plan.base) {
@@ -304,12 +335,12 @@ async function executePlan({ db, codex, repo, assignee, repository }, issue, wor
   let base = plan.base;
   for (const [index, task] of plan.tasks.entries()) {
     const ordinal = index + 1;
-    const taskWorktree = `${worktree}-task-${ordinal}`;
+    const taskWorktree = await issueWorktree(receiver, number, ordinal, task.threadId);
     if (!task.report || (task.report.status === 'blocked' && (task.runId ?? 0) < runId)) {
       if (!(await assignedIssue(repo, number, assignee))) return null;
       await prepareWorktree(repository, taskWorktree, base, '--detach');
       if (!task.threadId) {
-        task.threadId = await startThread(codex, taskWorktree);
+        task.threadId = await startThread(codex, taskWorktree, projectId);
         savePlan();
       }
       await codex.call('thread/name/set', {
@@ -361,27 +392,26 @@ async function publish({ repo, branch, base, worktree, number, title, report }) 
 }
 
 async function processIssue(context, job) {
-  const { db, codex, repo, branch, assignee, repository, directory } = context;
+  const { db, codex, repo, branch, assignee, repository, projectId } = context;
   const { number } = job;
   const issue = await assignedIssue(repo, number, assignee);
   if (!issue) {
     stopIssue(db, job, 'skipped');
     return;
   }
-  const worktree = join(directory, 'worktrees', `issue-${number}`);
+  const worktree = await issueWorktree(context, number, null, job.base);
   const head = `codex/assigned-issue-${number}`;
   let base = job.base;
   if (!base) {
     const ref = `refs/remotes/origin/${branch}`;
     await git(repository, 'fetch', '--no-tags', 'origin', `refs/heads/${branch}:${ref}`);
-    await mkdir(join(directory, 'worktrees'), { recursive: true });
     await prepareWorktree(repository, worktree, ref, '-b', head);
     base = await git(worktree, 'rev-parse', 'HEAD');
     db.prepare('UPDATE issues SET base=? WHERE number=?').run(base, number);
   }
   let threadId = job.thread_id;
   if (!threadId) {
-    threadId = await startThread(codex, worktree);
+    threadId = await startThread(codex, worktree, projectId);
     db.prepare('UPDATE issues SET thread_id=? WHERE number=?').run(threadId, number);
   }
   await codex.call('thread/name/set', { threadId, name: `QuickFile #${number} ${issue.title}`.slice(0, 240) });
@@ -464,10 +494,17 @@ async function run() {
 
     await mkdir(resolve(directoryArg), { recursive: true, mode: 0o700 });
     const directory = await realpath(directoryArg);
+    const worktreePath = join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'worktrees');
+    await mkdir(worktreePath, { recursive: true });
+    const worktreeRoot = await realpath(worktreePath);
+    const projectId = await findProject(codex, repository).catch((error) => {
+      console.warn(`Codex project lookup: ${error.message}`);
+      return null;
+    });
     const db = openQueue(directory);
     const active = new Map();
     let lastError;
-    const context = { db, codex, repo, branch, assignee, repository, directory };
+    const context = { db, codex, repo, branch, assignee, repository, directory, projectId, worktreeRoot };
     console.log(`Listening for assignments to ${assignee} in ${repo}`);
     for (;;) {
       if (codex.error()) throw codex.error();

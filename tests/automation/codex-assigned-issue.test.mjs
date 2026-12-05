@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -16,7 +16,8 @@ function githubFixture() {
     html_url: `https://github.example/${repo}/issues/17`, assignees: [{ login: 'fixture' }] };
   if (command === 'repo') console.log(JSON.stringify({ nameWithOwner: repo, defaultBranchRef: { name: 'main' } }));
   else if (path.includes('/actions/workflows/')) {
-    console.log(JSON.stringify([{ workflow_runs: [{ id: Number(process.env.FIXTURE_RUN_ID), display_title: 'Codex issue #17', event: 'issues',
+    const id = Number(process.env.FIXTURE_RUN_ID);
+    console.log(JSON.stringify([{ workflow_runs: [{ id, display_title: 'Codex issue #17', event: id === 42 ? 'issues' : 'workflow_dispatch',
       head_branch: 'main', path: '.github/workflows/codex-assigned-issue.yml', head_repository: { full_name: repo } }] }]));
   } else if (path.endsWith('/issues/17')) console.log(JSON.stringify(issue));
   else if (path.endsWith('/pulls')) console.log('[]');
@@ -32,14 +33,18 @@ function codexFixture({ appendFileSync, readFileSync, writeFileSync, createInter
     const reply = (result = {}) => send({ id, result });
     if (method === 'initialized') return;
     if (method === 'thread/start') {
-      const threadId = params.cwd.split('/').at(-1);
+      assert.equal(params.projectId, 'fixture-project');
+      const threadId = params.cwd.match(/assigned-fixture--quickfile-(issue-17(?:-task-\d+)?)\/repository$/)?.[1];
+      assert.equal(params.cwd, join(process.env.CODEX_HOME, 'worktrees', `assigned-fixture--quickfile-${threadId}`, 'repository'));
       appendFileSync(events, `start ${threadId}\n`);
       reply({ thread: { id: threadId } });
+    } else if (method === 'project/list') {
+      reply({ data: [{ id: 'fixture-project', roots: [{ path: process.env.FIXTURE_REPOSITORY }] }] });
     } else if (method === 'thread/read') {
       reply({ thread: { status: { type: 'notLoaded' } } });
     } else if (method === 'turn/start') {
       const { threadId, input } = params;
-      const cwd = join(process.env.FIXTURE_STATE, 'worktrees', threadId);
+      const cwd = join(process.env.CODEX_HOME, 'worktrees', `assigned-fixture--quickfile-${threadId}`, 'repository');
       assert.equal(readFileSync(join(cwd, '.cache/issue-inputs/123-input.txt'), 'utf8'), 'Issue input\n');
       const integration = input[0].text.includes('commits are in this worktree');
       appendFileSync(events, `turn ${threadId}${integration ? ' integration' : ''}\n`);
@@ -74,13 +79,14 @@ function codexFixture({ appendFileSync, readFileSync, writeFileSync, createInter
 }
 
 test('resumes reassigned tasks in their existing chats and integrates the issue without attachments in the PR', { timeout: 30_000 }, async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), 'quickfile-issue-test-'));
+  const directory = await mkdtemp(join(await realpath(tmpdir()), 'quickfile-issue-test-'));
   const repository = join(directory, 'repository');
   const remote = join(directory, 'remote.git');
   const state = join(directory, 'state');
   const events = join(directory, 'events');
   const env = { ...process.env, PATH: `${directory}:${process.env.PATH}`, CODEX_BIN: join(directory, 'codex'),
-    CODEX_ISSUE_ASSIGNEE: 'fixture', CODEX_ISSUE_PROBE: '', FIXTURE_STATE: state, FIXTURE_EVENTS: events,
+    CODEX_HOME: join(directory, 'codex-home'), CODEX_ISSUE_ASSIGNEE: 'fixture', CODEX_ISSUE_PROBE: '',
+    FIXTURE_REPOSITORY: repository, FIXTURE_EVENTS: events,
     GIT_AUTHOR_NAME: 'Fixture', GIT_COMMITTER_NAME: 'Fixture',
     GIT_AUTHOR_EMAIL: 'fixture@example.test', GIT_COMMITTER_EMAIL: 'fixture@example.test' };
   const children = [];

@@ -15,12 +15,15 @@ Codex chat and Git worktree for each task. Later tasks start from the previous
 task's committed result. The main chat reviews and verifies the combined changes.
 The receiver pushes completed changes to a topic branch and opens a draft PR
 that links the Issue. Incomplete work stays in its Codex chat
-and worktree for review. SQLite stores the plan, chat IDs, and task results so the
-receiver can resume across restarts.
+and worktree for review. New chats use worktrees under Codex's local worktree
+directory and appear in the repository's Codex project. SQLite stores the plan,
+chat IDs, and task results so the receiver can resume across restarts.
 
 GitHub file attachments are downloaded into the worktree's ignored
 `.cache/issue-inputs` directory for reproduction. Assigning a blocked Issue again
-resumes its existing chat and any unfinished task chats.
+resumes its existing chat and any unfinished task chats. A maintainer can also
+run the **Codex assigned issue** workflow from the default branch with the Issue
+number to retry it. The Issue must be open and assigned to the configured account.
 
 ## Run the receiver
 
@@ -41,6 +44,6 @@ CODEX_ISSUE_PROBE=1 node .github/codex-assigned-issue.mjs "$PWD" "${TMPDIR:-/tmp
 ```
 
 The receiver logs the Issue and task chat IDs, errors, and resulting PR URL. Its state
-directory holds the SQLite queue and isolated worktrees. GitHub retains recent
+directory holds the SQLite queue and worktrees from older installations. GitHub retains recent
 workflow runs while the Mac is offline. A new state directory looks back 24 hours
 on its first scan and subsequent scans resume from the saved cursor.
