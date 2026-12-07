@@ -27,6 +27,17 @@ struct Plan: Decodable {
 }
 struct ObserverError: Error { let message: String }
 
+struct InstalledPlan: Decodable {
+    let profile: String
+    let controlPath: String
+    let endpoints: [InstalledEndpoint]
+    let timeoutMs: Int
+    struct InstalledEndpoint: Decodable {
+        let metric: String
+        let paths: [String]?
+    }
+}
+
 struct AXRow {
     let depth: Int
     let fields: [String]
@@ -88,6 +99,56 @@ struct Snapshot {
             expression.firstMatch(in: text, range: range).flatMap { Range($0.range, in: text) }.map { String(text[$0]) }
         }
         return rows.count == expressions.count ? rows : nil
+    }
+}
+
+struct InstalledObservation {
+    let snapshot: Snapshot
+    var value: String? { snapshot.focusedSearchValue }
+
+    var statuses: Set<String> {
+        Set(snapshot.rows.flatMap { row -> [String] in
+            guard ["AXStaticText", "AXApplicationStatus", "AXStatus"].contains(row.fields[0]) else { return [] }
+            return row.fields.dropFirst().filter {
+                $0 == "Searching…" || $0 == "No matches" || $0.hasPrefix("Results (")
+            }
+        })
+    }
+
+    func document(_ path: String) -> AXRow? {
+        let name = URL(fileURLWithPath: path).lastPathComponent
+        // QuickFile isolates each string parameter in its localized AX label.
+        let localizedPrefix = "\u{2068}\(name)\u{2069}, \u{2068}\(path)\u{2069},"
+        return snapshot.rows.first { row in
+            row.fields[0] == "AXButton" && row.fields.dropFirst().contains {
+                $0.hasPrefix(localizedPrefix) || $0.hasPrefix("\(name), \(path),") || $0 == "\(name)\n\(path)"
+            }
+        }
+    }
+
+    func ready(control: String) -> [String: Any]? {
+        guard !snapshot.truncated, value == "", statuses.isEmpty, let control = document(control) else { return nil }
+        return ["focusedSearchValue": "", "restoredControlRow": control.text]
+    }
+
+    func hit(_ endpoint: InstalledPlan.InstalledEndpoint) -> AXRow? {
+        (endpoint.paths ?? []).lazy.compactMap({ document($0) }).first
+    }
+
+    func result(_ endpoint: InstalledPlan.InstalledEndpoint, query: String, control: String,
+                expectedCount: Int) -> [String: Any]? {
+        guard !snapshot.truncated, value == query, statuses.count == 1, let status = statuses.first else { return nil }
+        let count = expectedCount.formatted(.number.locale(Locale(identifier: "en-US")))
+        let terminal = expectedCount == 0 ? "No matches" : "Results (\(count))"
+        if endpoint.metric == "input-feedback" {
+            return ["focusedSearchValue": query, "sidebarStatus": status]
+        }
+        if endpoint.metric == "complete" {
+            guard status == terminal else { return nil }
+            return ["focusedSearchValue": query, "sidebarStatus": status, "resultCount": expectedCount]
+        }
+        guard status == "Searching…" || status == terminal, document(control) == nil, let row = hit(endpoint) else { return nil }
+        return ["focusedSearchValue": query, "sidebarStatus": status, "matched": [row.text], "unmatchedControlAbsent": true]
     }
 }
 
@@ -190,6 +251,10 @@ if arguments.count == 2 && arguments[1] == "self-test" {
     try testCheckpoints(plan)
     exit(0)
 }
+if arguments.count == 2 && arguments[1] == "installed-self-test" {
+    try testInstalledObservation()
+    exit(0)
+}
 var modelLength = 0
 guard sysctlbyname("hw.model", nil, &modelLength, nil, 0) == 0, modelLength > 0 else {
     fputs("Cannot identify the macOS guest\n", stderr)
@@ -209,6 +274,13 @@ guard matching.count == 1, let app = matching.first,
 let epoch = String(launchDate.timeIntervalSince1970)
 if arguments.count == 2 && arguments[1] == "identify" {
     try emit(["pid": Int(app.processIdentifier), "launchEpoch": epoch, "executable": executable])
+    exit(0)
+}
+if arguments.count == 2 && arguments[1] == "quit" {
+    guard app.terminate() else { throw ObserverError(message: "QuickFile refused the quit request") }
+    let deadline = Date().addingTimeInterval(30)
+    while !app.isTerminated && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+    guard app.isTerminated else { throw ObserverError(message: "QuickFile did not quit normally") }
     exit(0)
 }
 guard AXIsProcessTrusted(), CGPreflightPostEventAccess() else {
@@ -265,7 +337,7 @@ func emit(_ row: [String: Any]) throws {
     fflush(stdout)
 }
 
-func key(_ code: CGKeyCode, text: String? = nil) throws -> UInt64 {
+func key(_ code: CGKeyCode, text: String? = nil, flags: CGEventFlags = []) throws -> UInt64 {
     guard app.isActive, let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
           let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false) else {
         throw ObserverError(message: "Cannot post to the active QuickFile")
@@ -274,10 +346,195 @@ func key(_ code: CGKeyCode, text: String? = nil) throws -> UInt64 {
         let units = Array(text.utf16)
         down.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
     }
+    down.flags = flags
+    up.flags = flags
     let start = DispatchTime.now().uptimeNanoseconds
     down.postToPid(app.processIdentifier)
     up.postToPid(app.processIdentifier)
     return start
+}
+
+func axElement(_ value: CFTypeRef?) -> AXUIElement? {
+    guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+    return (value as! AXUIElement)
+}
+
+func isInstalledSearchField(_ field: AXUIElement) -> Bool {
+    let role = attribute(field, kAXRoleAttribute) as? String ?? ""
+    return ["AXTextField", "AXSearchField"].contains(role) &&
+        [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute].contains {
+            attribute(field, $0) as? String == "Search reading list"
+        }
+}
+
+func installedSearchField() -> AXUIElement? {
+    guard app.isActive, let field = axElement(attribute(element, kAXFocusedUIElementAttribute)),
+          isInstalledSearchField(field) else { return nil }
+    return field
+}
+
+func installedSidebar(_ field: AXUIElement) -> AXUIElement? {
+    var node = field
+    for _ in 0..<24 {
+        guard let parent = axElement(attribute(node, kAXParentAttribute)) else { return nil }
+        if ["AXLandmarkComplementary", "AXGroup"].contains(attribute(parent, kAXRoleAttribute) as? String ?? ""),
+           [kAXTitleAttribute, kAXDescriptionAttribute].contains(where: { attribute(parent, $0) as? String == "Open documents" }) {
+            return parent
+        }
+        node = parent
+    }
+    return nil
+}
+
+func installedSnapshot(field: AXUIElement, sidebar: AXUIElement) throws -> Snapshot {
+    guard !app.isTerminated, app.isActive else { throw ObserverError(message: "QuickFile stopped or lost foreground focus") }
+    func focusedValue() -> String? {
+        guard let focused = attribute(element, kAXFocusedUIElementAttribute), CFEqual(focused, field) else { return nil }
+        return attribute(field, kAXValueAttribute) as? String
+    }
+    let attributes = [kAXRoleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, kAXChildrenAttribute] as CFArray
+    var rows = [AXRow]()
+    var truncated = false
+    func walk(_ node: AXUIElement, depth: Int) {
+        guard depth < 24, rows.count < 600 else { truncated = true; return }
+        var raw: CFArray?
+        guard AXUIElementCopyMultipleAttributeValues(node, attributes, [], &raw) == .success,
+              let values = raw as? [Any], values.count == 5 else { truncated = true; return }
+        rows.append(AXRow(depth: depth, fields: values.prefix(4).map { $0 as? String ?? "" }))
+        for child in values[4] as? [AXUIElement] ?? [] {
+            walk(child, depth: depth + 1)
+        }
+    }
+    let before = focusedValue()
+    walk(sidebar, depth: 0)
+    let after = focusedValue()
+    return Snapshot(rows: rows, focusedSearchValue: before == after ? after : nil, truncated: truncated)
+}
+
+func focusInstalledSearch() throws -> AXUIElement {
+    if let field = installedSearchField() { return field }
+    if !app.isActive {
+        app.activate()
+        let deadline = Date().addingTimeInterval(3)
+        while !app.isActive && Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
+    }
+    guard app.isActive else { throw ObserverError(message: "Activate the installed QuickFile window before focusing search") }
+    _ = try key(3, flags: [.maskCommand, .maskShift])
+    let deadline = Date().addingTimeInterval(8)
+    repeat {
+        if let field = installedSearchField() { return field }
+        Thread.sleep(forTimeInterval: 0.05)
+    } while Date() < deadline
+    // Some runner sessions do not dispatch an app-menu shortcut posted to a PID.
+    if let window = axElement(attribute(element, kAXFocusedWindowAttribute)) {
+        var pending = [window]
+        for _ in 0..<150 {
+            guard let node = pending.popLast() else { break }
+            if isInstalledSearchField(node), installedSidebar(node) != nil,
+               AXUIElementSetAttributeValue(node, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success {
+                let deadline = Date().addingTimeInterval(2)
+                repeat {
+                    if let field = installedSearchField() { return field }
+                    Thread.sleep(forTimeInterval: 0.05)
+                } while Date() < deadline
+                break
+            }
+            pending.append(contentsOf: (attribute(node, kAXChildrenAttribute) as? [AXUIElement] ?? []).reversed())
+        }
+    }
+    throw ObserverError(message: "Cmd-Shift-F did not focus the English Search reading list field")
+}
+
+func observeInstalled(_ endpoints: [InstalledPlan.InstalledEndpoint], plan: InstalledPlan, query: String,
+                      expectedCount: Int, field: AXUIElement, sidebar: AXUIElement, start: UInt64, sample: Int,
+                      visibleBefore: Set<String> = []) throws {
+    var pending = endpoints
+    let clearing = endpoints.first?.metric == "clear-feedback"
+    var observedFrame = false
+    var absentAt: [String: UInt64] = [:]
+    repeat {
+        let snapshot = try installedSnapshot(field: field, sidebar: sidebar)
+        let end = DispatchTime.now().uptimeNanoseconds
+        let current = InstalledObservation(snapshot: snapshot)
+        let expired = end - start >= UInt64(plan.timeoutMs) * 1_000_000
+        if sample == 1 && !clearing && !observedFrame && current.value == query && !current.statuses.isEmpty {
+            try emit(["event": "query-sidebar", "tree": snapshot.tree, "truncated": snapshot.truncated])
+            observedFrame = true
+        }
+        pending = try pending.filter { endpoint in
+            if visibleBefore.contains(endpoint.metric), absentAt[endpoint.metric] == nil, !snapshot.truncated,
+               current.value == query, current.statuses == ["Searching…"], current.hit(endpoint) == nil {
+                absentAt[endpoint.metric] = end
+            }
+            var evidence = endpoint.metric == "clear-feedback" ? current.ready(control: plan.controlPath)
+                : current.result(endpoint, query: query, control: plan.controlPath, expectedCount: expectedCount)
+            if visibleBefore.contains(endpoint.metric) {
+                if let absent = absentAt[endpoint.metric] { evidence?["endpointAbsentObservedAtNs"] = String(absent) }
+                else { evidence = nil }
+            }
+            var row: [String: Any] = ["sample": sample, "metric": endpoint.metric, "startNs": String(start)]
+            if !expired, let evidence {
+                if sample == 1 && endpoint.metric == "complete" {
+                    try emit(["event": "terminal-sidebar", "tree": snapshot.tree, "truncated": snapshot.truncated])
+                }
+                if sample == 1 && clearing {
+                    try emit(["event": "cleared-sidebar", "tree": snapshot.tree, "truncated": snapshot.truncated])
+                }
+                row["status"] = "complete"
+                row["endNs"] = String(end)
+                try emit(row.merging(evidence) { _, value in value })
+                return false
+            }
+            if expired {
+                row["status"] = "timeout"
+                row["lastObservationNs"] = String(end)
+                row["treeTruncated"] = snapshot.truncated
+                row["sidebarStatuses"] = current.statuses.sorted()
+                row["focusedSearchValue"] = current.value as Any? ?? NSNull()
+                row["treePrefix"] = Array(snapshot.tree.prefix(36))
+                try emit(row)
+                return false
+            }
+            return true
+        }
+        if !pending.isEmpty { Thread.sleep(forTimeInterval: 0.016) }
+    } while !pending.isEmpty
+}
+
+func measureInstalled(_ plan: InstalledPlan, query: String, count: Int, expectedCount: Int) throws {
+    guard plan.profile == "installed-english", (500...30000).contains(plan.timeoutMs), !query.isEmpty else {
+        throw ObserverError(message: "Invalid installed search plan")
+    }
+    let field = try focusInstalledSearch()
+    guard let sidebar = installedSidebar(field) else {
+        try emit(["event": "unrecognized-sidebar", "tree": try snapshot().tree])
+        throw ObserverError(message: "Could not scope the focused search field to the Open documents AX ancestor")
+    }
+    for sample in 1...count {
+        let baseline = try installedSnapshot(field: field, sidebar: sidebar)
+        let before = InstalledObservation(snapshot: baseline)
+        if sample == 1 {
+            try emit(["event": "baseline-sidebar", "tree": baseline.tree, "truncated": baseline.truncated,
+                      "focusedSearchValue": before.value as Any? ?? NSNull(), "sidebarStatuses": before.statuses.sorted(),
+                      "controlObserved": before.document(plan.controlPath) != nil])
+        }
+        guard before.ready(control: plan.controlPath) != nil else {
+            throw ObserverError(message: "Expected an empty search field, no search status, and the unfiltered control row in the sidebar")
+        }
+        let feedback = InstalledPlan.InstalledEndpoint(metric: "input-feedback", paths: nil)
+        let visibleBefore = Set(plan.endpoints.filter { before.hit($0) != nil }.map(\.metric))
+        // Start before posting. The 250 ms product debounce stays inside every result interval.
+        let start = try key(0, text: query)
+        try observeInstalled([feedback] + plan.endpoints, plan: plan, query: query, expectedCount: expectedCount,
+                             field: field, sidebar: sidebar, start: start, sample: sample, visibleBefore: visibleBefore)
+        guard attribute(field, kAXValueAttribute) as? String == query else {
+            throw ObserverError(message: "The search field did not receive the complete query")
+        }
+        let clear = InstalledPlan.InstalledEndpoint(metric: "clear-feedback", paths: nil)
+        let clearStart = try key(53)
+        try observeInstalled([clear], plan: plan, query: query, expectedCount: expectedCount, field: field, sidebar: sidebar,
+                             start: clearStart, sample: sample)
+    }
 }
 
 func regexes(_ strings: [String]) throws -> [NSRegularExpression] {
@@ -341,6 +598,52 @@ func testCheckpoints(_ plan: Plan) throws {
     print("Search endpoint transition checks passed")
 }
 
+func testInstalledObservation() throws {
+    // macOS 15.8.2, Actions 47747117725, installed-mixed path.pilot.json.
+    let root = "/private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/qf040-mixed-KW5w65/documents"
+    let control = "\(root)/00000-e7989724/same-name.txt"
+    let hit = "\(root)/00001-5af1deda/qfpathsignal/Path match display.txt"
+    let query = "qfpathsignal"
+    let first = InstalledPlan.InstalledEndpoint(metric: "first-path", paths: [hit])
+    let complete = InstalledPlan.InstalledEndpoint(metric: "complete", paths: nil)
+    func row(_ role: String, _ value: String) -> AXRow { AXRow(depth: 1, fields: [role, "", "", value]) }
+    let controlLabel = "\u{2068}same-name.txt\u{2069}, \u{2068}\(control)\u{2069}, \u{2068}\u{2069}"
+    let hitLabel = "\u{2068}Path match display.txt\u{2069}, \u{2068}\(hit)\u{2069}, \u{2068}\u{2069}"
+    let controlRow = AXRow(depth: 3, fields: ["AXButton", controlLabel, controlLabel, ""])
+    let differentControl = row("AXButton", "\u{2068}same-name.txt\u{2069}, \u{2068}\(root)/00003-b9d0aeaa/same-name.txt\u{2069}, \u{2068}\u{2069}")
+    let pathWithIsolate = "\(root)/\u{2068}directory/same-name.txt"
+    let isolateInPath = row("AXButton", "\u{2068}same-name.txt\u{2069}, \u{2068}\(pathWithIsolate)\u{2069}, \u{2068}\u{2069}")
+    let hitRow = row("AXButton", "Path match display.txt, \(hit), ")
+    let localizedHit = AXRow(depth: 3, fields: ["AXButton", hitLabel, hitLabel, ""])
+    func frame(_ value: String, _ rows: [AXRow], truncated: Bool = false) -> InstalledObservation {
+        InstalledObservation(snapshot: Snapshot(rows: rows, focusedSearchValue: value, truncated: truncated))
+    }
+    func observed(_ observation: InstalledObservation, _ endpoint: InstalledPlan.InstalledEndpoint, count: Int = 1) -> Bool {
+        observation.result(endpoint, query: query, control: control, expectedCount: count) != nil
+    }
+    let searching = row("AXStaticText", "Searching…"), one = row("AXStaticText", "Results (1)")
+    precondition(frame("", [controlRow, hitRow]).ready(control: control) != nil)
+    precondition(frame("", [differentControl, hitRow]).ready(control: control) == nil)
+    precondition(frame("", [isolateInPath]).document(pathWithIsolate) != nil)
+    precondition(frame("", [isolateInPath]).document("\(root)/directory/same-name.txt") == nil)
+    precondition(frame("", [controlRow, one]).ready(control: control) == nil)
+    precondition(frame("", [hitRow]).ready(control: control) == nil)
+    precondition(!observed(frame(query, [searching, controlRow, hitRow]), first))
+    precondition(!observed(frame(query, [hitRow]), first))
+    precondition(!observed(frame(query, [one, hitRow], truncated: true), first))
+    precondition(!observed(frame("different", [searching, hitRow]), first))
+    precondition(observed(frame(query, [searching, hitRow]), first))
+    precondition(observed(frame(query, [searching, localizedHit]), first))
+    precondition(!observed(frame(query, [searching, one, hitRow]), complete))
+    precondition(!observed(frame(query, [row("AXStaticText", "Results (51)")]), complete))
+    precondition(!observed(frame(query, [row("AXStaticText", "Results (1) · Could not search 2 files fully")]), complete))
+    precondition(observed(frame(query, [one, hitRow]), complete))
+    precondition(observed(frame(query, [row("AXStaticText", "Results (1,000)")]), complete, count: 1000))
+    precondition(!observed(frame(query, [row("AXStaticText", "Results (11,000)")]), complete, count: 1000))
+    precondition(observed(frame(query, [row("AXStaticText", "No matches")]), complete, count: 0))
+    print("Installed search AX checks passed")
+}
+
 func observe(_ checkpoints: [Checkpoint], searchField: NSRegularExpression, start: UInt64, timeoutMs: Int, sample: Int) throws {
     var waiting = checkpoints
     repeat {
@@ -370,7 +673,9 @@ func observe(_ checkpoints: [Checkpoint], searchField: NSRegularExpression, star
     } while !waiting.isEmpty
 }
 
-if arguments.count == 2 && arguments[1] == "inspect" {
+if arguments.count == 2 && arguments[1] == "focus" {
+    _ = try focusInstalledSearch()
+} else if arguments.count == 2 && arguments[1] == "inspect" {
     let sample = try snapshot()
     try emit(["tree": sample.tree, "truncated": sample.truncated])
 } else {
@@ -381,6 +686,12 @@ if arguments.count == 2 && arguments[1] == "inspect" {
     }
     let planBytes = arguments[1] == "-" ? FileHandle.standardInput.readDataToEndOfFile()
         : try Data(contentsOf: URL(fileURLWithPath: arguments[1]))
+    struct Profile: Decodable { let profile: String? }
+    if try JSONDecoder().decode(Profile.self, from: planBytes).profile == "installed-english" {
+        try measureInstalled(JSONDecoder().decode(InstalledPlan.self, from: planBytes), query: arguments[2],
+                             count: count, expectedCount: expectedCount)
+        exit(0)
+    }
     let plan = try JSONDecoder().decode(Plan.self, from: planBytes)
     let query = arguments[2]
     guard (500...30000).contains(plan.timeoutMs), !query.isEmpty else {

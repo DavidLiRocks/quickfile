@@ -1,0 +1,147 @@
+name: PDF Search fixed DMG on macOS 15
+on:
+  push:
+    branches: [codex/0.4-pdf-vm-probe]
+    paths: [.github/workflows/pdf-search-installed.yml]
+permissions:
+  contents: read
+concurrency:
+  group: quickfile-pdf-search-fixed-dmg-${{ github.sha }}
+  cancel-in-progress: true
+env:
+  QF_SUBJECT: a1aea0402d37ed5cf526557c8b0ebae9b966d282
+  CARGO: cargo
+jobs:
+  candidate-dmg:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.QF_SUBJECT }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: qf-release-cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - name: Build and verify the release package with a disposable updater key
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$QF_SUBJECT"
+          npm ci
+          npx playwright install chromium webkit
+          qf_key="$(mktemp -d)"
+          trap 'rm -rf "$qf_key"' EXIT
+          node_modules/.bin/tauri signer generate --ci -p '' -w "$qf_key/test.key" >/dev/null 2>&1
+          export QUICKFILE_UPDATE_PUBLIC_KEY="$(cat "$qf_key/test.key.pub")"
+          export TAURI_SIGNING_PRIVATE_KEY_PATH="$qf_key/test.key"
+          export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=''
+          export QUICKFILE_UPDATE_NOTES_FILE="$PWD/docs/specs/0.4.0/release-notes.md"
+          export APPLE_SIGNING_IDENTITY=-
+          npm run release
+          qf_candidates=(artifacts/0.4.0/*/build-receipt.json)
+          test "${#qf_candidates[@]}" -eq 1 && test -f "${qf_candidates[0]}"
+          qf_candidate="${qf_candidates[0]}"
+          qf_asset="$(dirname "$qf_candidate")"
+          mkdir -p "$RUNNER_TEMP/qf-release"
+          node scripts/verify-release-install.mjs "$qf_candidate" \
+            --updater-archive "$qf_asset/QuickFile_aarch64.app.tar.gz" \
+            --updater-signature "$qf_asset/QuickFile_aarch64.app.tar.gz.sig" \
+            --updater-manifest "$qf_asset/latest.json" \
+            --updater-public-key "$qf_key/test.key.pub" \
+            --updater-asset-url https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.0/QuickFile_aarch64.app.tar.gz \
+            --output "$RUNNER_TEMP/qf-release/installation-evidence.json"
+          cp "$qf_asset/QuickFile_0.4.0_aarch64.dmg" "$qf_candidate" "$qf_asset/SHA256SUMS" "$qf_asset/budget.json" "$RUNNER_TEMP/qf-release/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isolated-macos-release
+          path: ${{ runner.temp }}/qf-release/
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: isolated-macos-build-logs
+          path: test-results/release-build/
+          retention-days: 7
+  migration-and-finder:
+    runs-on: macos-15
+    needs: candidate-dmg
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@v4
+        with:
+          name: isolated-macos-release
+          path: ${{ runner.temp }}/qf-release
+      - name: Exercise same-ID migration and system Quick Look
+        id: migrate
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/qf-subject" "$QF_SUBJECT"
+          cd "$RUNNER_TEMP/qf-subject"
+          qf_dmg="$RUNNER_TEMP/qf-release/QuickFile_0.4.0_aarch64.dmg"
+          shasum -a 256 "$qf_dmg"
+          bash "$GITHUB_WORKSPACE/.github/acceptance/mac-install.sh" "$qf_dmg" "$RUNNER_TEMP/qf-release/installation-evidence.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-macos-candidate-evidence
+          path: ${{ runner.temp }}/qf-subject/test-results/isolated-install/
+          retention-days: 7
+  installed-search:
+    runs-on: macos-15
+    needs: candidate-dmg
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [text, mixed]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@v4
+        with:
+          name: isolated-macos-release
+          path: ${{ runner.temp }}/qf-release
+      - name: Install and measure the release-build search interface
+        env:
+          QF_FIXTURE: ${{ matrix.fixture }}
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/qf-subject" "$QF_SUBJECT"
+          cd "$RUNNER_TEMP/qf-subject"
+          node tests/acceptance-04/guest.mjs check
+          test ! -e /Applications/QuickFile.app
+          mkdir -p test-results/0.4-validation
+          for qf_file in SearchObserver.swift installed-search-plans.mjs measure-search.mjs run-installed-search.mjs; do
+            cp "$GITHUB_WORKSPACE/tests/acceptance-04/$qf_file" tests/acceptance-04/
+          done
+          test "$(git rev-parse HEAD)" = "$QF_SUBJECT"
+          bash "$GITHUB_WORKSPACE/.github/acceptance/install-search-candidate.sh" \
+            "$RUNNER_TEMP/qf-release" test-results/0.4-validation
+          node tests/acceptance-04/run-installed-search.mjs \
+            "$RUNNER_TEMP/qf-release/installation-evidence.json" "$QF_FIXTURE" "test-results/0.4-validation/installed-$QF_FIXTURE" 20
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-macos-search-${{ matrix.fixture }}
+          path: ${{ runner.temp }}/qf-subject/test-results/0.4-validation/
+          retention-days: 7

@@ -2,6 +2,7 @@ name: PDF Search WebKit VM probe
 on:
   push:
     branches: [codex/0.4-pdf-vm-probe]
+    paths: [.github/workflows/pdf-search-vm-probe.yml, .github/pdf-probe/**]
 permissions:
   contents: read
 jobs:
