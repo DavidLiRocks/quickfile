@@ -67,7 +67,7 @@ stateDiagram-v2
 
 Tauri Updater 用于稳定版发现和签名验证。macOS 最终落位用上述应用自有事务满足替换后验证和恢复要求，避免把标准安装 API 的返回视作项目级回滚凭据。锁、目录同步、进程中止和新旧 bundle 归属判定列为首阶段探针。应用数据目录从不参与 bundle 交换。
 
-更新后读取 QuickFile 自有扩展的注册位置和启用状态。缺失时复用现有公开注册路径。保留已知的系统预览选择和用户显式禁用。注册修复的结果单独报告，并在安装验收中用真实 Markdown Quick Look 请求核对。 [现有安装与 Quick Look 集成](../../platform/macos-file-integration.md)
+更新后按安装路径和版本查询 QuickFile 自有扩展。缺失时只对该安装路径调用 `pluginkit -a`；首次添加成功但两次查询仍未确认时，最多再添加一次。每次命令和整轮刷新都有时限。刷新保留系统预览选择及用户显式禁用，失败时可在本次会话从「检查更新」重试。实际预览由安装验收中的 Markdown Quick Look 请求核对。 [现有安装与 Quick Look 集成](../../platform/macos-file-integration.md)
 
 ## 4. 退出与安装的交接
 

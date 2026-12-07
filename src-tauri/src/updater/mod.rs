@@ -111,6 +111,7 @@ struct State {
     total: Option<u64>,
     error: Option<&'static str>,
     startup_notice: Option<&'static str>,
+    extension_retrying: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -237,6 +238,7 @@ impl Service {
                 total: None,
                 error: None,
                 startup_notice: None,
+                extension_retrying: false,
             }),
         }
     }
@@ -309,7 +311,33 @@ impl Service {
 
     pub fn schedule_check(app: &AppHandle, manual: bool) {
         let app = app.clone();
-        tauri::async_runtime::spawn_blocking(move || Self::check(&app, manual));
+        tauri::async_runtime::spawn_blocking(move || {
+            Self::check(&app, manual);
+            if manual {
+                Self::retry_extension(&app);
+            }
+        });
+    }
+
+    fn retry_extension(app: &AppHandle) {
+        let service = app.state::<Self>();
+        let Ok(location) = &service.location else {
+            return;
+        };
+        {
+            let mut state = service.state.lock().unwrap();
+            if state.startup_notice != Some(install::EXTENSION_REGISTRATION_ERROR)
+                || state.extension_retrying
+            {
+                return;
+            }
+            state.extension_retrying = true;
+        }
+        let notice = install::refresh_extension(location).err();
+        let mut state = service.state.lock().unwrap();
+        state.extension_retrying = false;
+        state.startup_notice = notice;
+        service.changed(app, &mut state);
     }
 
     fn check(app: &AppHandle, manual: bool) {
