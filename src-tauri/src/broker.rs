@@ -30,6 +30,8 @@ pub mod active_document;
 pub mod save;
 #[path = "text_read.rs"]
 pub mod text_read;
+#[path = "list_search.rs"]
+pub mod list_search;
 #[path = "bulk_open.rs"]
 pub mod bulk_open;
 

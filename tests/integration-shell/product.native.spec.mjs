@@ -21,7 +21,7 @@ async function closedDisk(predicate){const deadline=Date.now()+15000;while(Date.
 async function exit(){await invoke('native_test_request_close');const deadline=Date.now()+10000;while(Date.now()<deadline){try{await fetch('http://127.0.0.1:4466/status');}catch{browser.sessionId=undefined;return;}await new Promise(resolve=>setTimeout(resolve,100));}throw new Error('Test app did not exit');}
 let fixture;
 describe('M6 actual product WKWebView ('+phase+')',()=>{
- before(async()=>{await mkdir(evidence,{recursive:true});await invoke('native_test_focus');await browser.waitUntil(()=>browser.execute(()=>document.visibilityState==='visible'),{timeout:10000,timeoutMsg:'Native test window must be visible before layout assertions'});await browser.waitUntil(()=>browser.execute(()=>[...document.querySelectorAll('.open-primary')].some(node=>!node.disabled)),{timeout:20000});
+ before(async()=>{await mkdir(evidence,{recursive:true});await invoke('native_test_focus');await browser.waitUntil(()=>browser.execute(()=>document.visibilityState==='visible'),{timeout:10000,timeoutMsg:'Native test window must be visible before layout assertions'});await browser.waitUntil(()=>browser.execute(()=>!!document.querySelector('.sidebar [role=searchbox]:not(:disabled)')),{timeout:20000});
   if(phase==='restore')fixture=JSON.parse(await readFile(path.join(evidence,'fixture.json'),'utf8'));
  });
  if(phase==='create'){

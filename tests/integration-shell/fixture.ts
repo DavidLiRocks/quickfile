@@ -10,6 +10,7 @@ import {defaultLayout,type DocumentKind,type RegisteredDocument,type Registratio
 import {readerError,ReaderFailure} from '../../src/domain/errors';
 import type {SessionSnapshot} from '../../src/session/schema';
 import {pdfSample} from '../pdf/samples';
+import type { ListSearchOutcome, ListSearchRun } from '../../src/app/reading-list-search';
 import type {CommandIntent} from '../../src/app/command-router';
 const text=Array.from({length:80},(_,i)=>`## Section ${i}\n\nReading paragraph ${i}.\n`).join('\n');
 const docs:RegisteredDocument[]=[
@@ -72,10 +73,18 @@ class LegacySplitRegistry extends RendererRegistry {
   });
  }
 }
-function create(){const registry=new LegacySplitRegistry();app=new AppController(document.querySelector('#app')!,client,registry,source);registerProductRenderers(registry,client,source,app.commands,context=>app.isInteractive(context.documentId,context.generation));return app;}
+const searches: { terms: readonly string[]; targets: readonly string[]; signal: AbortSignal; complete(rows: ListSearchOutcome[]): void }[] = [];
+const listSearch: ListSearchRun = (terms, targets, signal, results) => new Promise(resolve => {
+ searches.push({ terms, targets: targets.map(target => target.documentId), signal,
+  complete: rows => { results(rows); resolve(); } });
+});
+function create(){const registry=new LegacySplitRegistry();app=new AppController(document.querySelector('#app')!,client,registry,source,{listSearch:async()=>listSearch});registerProductRenderers(registry,client,source,app.commands,context=>app.isInteractive(context.documentId,context.generation));return app;}
 create();
 await app.initialize();
 const testing={
+ searches:()=>searches.map(({terms,targets,signal})=>({terms,targets,aborted:signal.aborted})),
+ finishSearch:(index:number,rows:ListSearchOutcome[])=>searches[index].complete(rows),
+
  picker:(ids:string[])=>{pickerResult=registrationBatch(ids);},
  holdPicker:(hold:boolean)=>{if(hold)pickerGate=new Promise(resolve=>{releasePicker=resolve;});else{releasePicker?.();pickerGate=undefined;}},
  holdDrops:(hold:boolean)=>{if(hold)dropGate=new Promise(resolve=>{releaseDrop=resolve;});else{releaseDrop?.();dropGate=undefined;}},

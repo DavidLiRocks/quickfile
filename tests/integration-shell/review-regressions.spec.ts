@@ -46,7 +46,7 @@ test('the current native drop activates its final success and focuses that row',
 test('the current picker activates its success and canceled pickers restore only the current opener', async ({ page }) => {
   await start(page); await page.evaluate(async () => { window.shellTest.picker(['pdf']); await window.shellTest.app().open(); });
   await expect(row(page, 'pdf')).toBeFocused(); expect(await page.evaluate(() => window.shellTest.snapshot().activeDocumentId)).toBe('pdf');
-  const opener = page.locator('.open-slot button'); await opener.focus(); await page.evaluate(async () => { window.shellTest.picker([]); await window.shellTest.app().open(); });
+  const opener = page.getByRole('searchbox'); await opener.focus(); await page.evaluate(async () => { window.shellTest.picker([]); await window.shellTest.app().open(); });
   await expect(opener).toBeFocused();
   await row(page, 'html').click(); await opener.focus();
   await page.evaluate(() => { window.shellTest.picker([]); window.shellTest.holdPicker(true); void window.shellTest.app().open(); }); await newerArrow(page);

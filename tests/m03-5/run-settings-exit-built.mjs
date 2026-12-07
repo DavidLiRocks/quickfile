@@ -25,7 +25,7 @@ async function initialize(page){
    unknown.push(command);throw Error('Unexpected diagnostic IPC '+command);
   }},exitDouble:{calls,unknown,failWrite(value){failWrite=value;},close(id){emit('quickfile:close-requested',id);},settings(){emit('quickfile:command',{command:'settings',operationId:crypto.randomUUID()});}}});
  });
- await page.goto(origin+'/index.html');await page.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='get_reader_fullscreen_state')&&document.querySelector('.open-primary')?.disabled===false);
+ await page.goto(origin+'/index.html');await page.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='get_reader_fullscreen_state')&&document.querySelector('.sidebar [role=searchbox]')?.disabled===false);
 }
 try{for(const[name,driver]of[['chromium',chromium],['webkit',webkit]]){const record={engine:name,checks:[],status:'running',requests:[],pageErrors:[]};results.push(record);const browser=await driver.launch({headless:true});
 try{
