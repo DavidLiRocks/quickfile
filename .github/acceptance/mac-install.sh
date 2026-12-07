@@ -4,7 +4,8 @@ set -euo pipefail
 qf_tools="$(cd "$(dirname "$0")" && pwd)"
 qf_target=/Applications/QuickFile.app
 qf_out="$PWD/test-results/isolated-install"
-qf_session="$HOME/Library/Application Support/dev.quickfile.reader/session-v2.json"
+qf_data="$HOME/Library/Application Support/dev.quickfile.reader"
+qf_session="$qf_data/session-v2.json"
 mkdir -p "$qf_out"
 node tests/acceptance-04/guest.mjs check > "$qf_out/guest.json"
 test -w /Applications && test ! -e "$qf_target"
@@ -49,6 +50,33 @@ quit_quickfile() {
 "$RUNNER_TEMP/qf-open" "$qf_target" "$qf_out/migration-inputs.json" > "$qf_out/baseline-open.json"
 wait_for_session
 quit_quickfile
+# Add distinct state to the app-generated synthetic library before the DMG swap.
+node --input-type=module - "$qf_session" "$qf_data/settings-v1.json" <<'JS'
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const [file, settings] = process.argv.slice(2);
+const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+assert.equal(state.documents.length, 3);
+const order = state.order.readingIds.filter(id => id !== state.activeDocumentId);
+assert.equal(order.length, 2);
+state.order = { pinnedIds: order, readingIds: [state.activeDocumentId] };
+for (const [index, id] of order.entries()) {
+  const doc = state.documents.find(row => row.id === id);
+  doc.group = 'pinned';
+  doc.pinnedAt = Date.now();
+  doc.pinOrder = index + 1;
+}
+state.documents.find(row => row.id === state.activeDocumentId).viewState = {
+  kind: 'pdf', page: 2, pageRatio: 0, zoom: { mode: 'fit-width' },
+};
+fs.writeFileSync(file + '.qf-probe', JSON.stringify(state) + '\n', { flag: 'wx' });
+fs.renameSync(file + '.qf-probe', file);
+const prefs = JSON.parse(fs.readFileSync(settings, 'utf8'));
+Object.assign(prefs, { theme: 'light', locale: 'en' });
+fs.writeFileSync(settings + '.qf-probe', JSON.stringify(prefs) + '\n', { flag: 'wx' });
+fs.renameSync(settings + '.qf-probe', settings);
+JS
+cp "$qf_data/settings-v1.json" "$qf_out/baseline-settings.json"
 node tests/acceptance-04/guest.mjs snapshot > "$qf_out/baseline.json"
 cp "$qf_session" "$qf_out/baseline-session.json"
 
@@ -71,6 +99,7 @@ xcrun swiftc "$qf_tools/InstalledUI.swift" -o "$RUNNER_TEMP/qf-installed-ui"
 "$RUNNER_TEMP/qf-installed-ui" settings > "$qf_out/installed-settings-ax.txt" || true
 quit_quickfile
 cp "$qf_session" "$qf_out/candidate-session.json"
+cp "$qf_data/settings-v1.json" "$qf_out/candidate-settings.json"
 
 node --input-type=module - "$qf_out" <<'JS'
 import assert from 'node:assert/strict';
@@ -89,12 +118,18 @@ assert.equal(installed.executableSha256, launched.executableSha256);
 assert.equal(baseline.sessionSha256, installed.sessionSha256);
 assert.deepEqual(baseline.handlers, installed.handlers);
 assert.deepEqual(baseline.handlers, launched.handlers);
+assert.deepEqual(read('candidate-settings.json'), read('baseline-settings.json'));
 assert.deepEqual(after.order, before.order);
 assert.equal(after.activeDocumentId, before.activeDocumentId);
 const state = ({ documents }) => documents.map(({ id, path, group, viewState }) => ({ id, path, group, viewState }));
-assert.deepEqual(state(after), state(before));
+const asById = session => state(session).sort((a, b) => a.id.localeCompare(b.id));
+assert.deepEqual(asById(after).map(({ viewState, ...document }) => document),
+  asById(before).map(({ viewState, ...document }) => document));
+const active = after.documents.find(row => row.id === after.activeDocumentId);
+assert.equal(active.viewState.page, 2);
 fs.writeFileSync(path.join(out, 'migration-comparison.json'), JSON.stringify({ baseline: baseline.version, candidate: launched.version,
-    sessionItems: after.documents.length, associationReadbacks: launched.handlers.length,
+    sessionItems: after.documents.length, pinned: after.order.pinnedIds.length, restoredPdfPage: active.viewState.page,
+    associationReadbacks: launched.handlers.length,
     candidateExecutableSha256: launched.executableSha256, provider: launched.plugInKit }, null, 2));
 JS
 
