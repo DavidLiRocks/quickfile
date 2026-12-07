@@ -12,7 +12,7 @@
 | 检索 | 逐文件语义、中文组合输入事件、原列表组序和 native 释放由浏览器及 Rust 回归覆盖。优化 WKWebView 的性能与已安装包的 AX 批次分别记录。最终 DMG 的真实系统简体拼音确认了候选期间保持原列表、上屏后才过滤和清空恢复。 [检索证据](reading-list-search-evidence.md) |
 | 基线回归 | 现行的原始文档发布检查通过。更旧的 M0 预检在当前 Chromium 和 WebKit 上对 0.4 候选及主分支 `4ba476f` 均为 10 通过、14 失败。 [基线缺陷 #46](https://github.com/DavidLiRocks/quickfile/issues/46) |
 
-## 最终集成候选
+## 首轮集成候选
 
 产品提交为 `4724d27ea7ee04891df2621fcb04f557cd17dd15`。本机通过 TypeScript、ESLint、1,130 项 Vitest、176 项 Node、274 项 Rust（3 项可选探针跳过）、两种浏览器各 14 项的设置退出、8 项原始预览回归及 25 项 Quick Look 浏览器检查。macOS 15 runner 的首屏为 204,409 / 204,800 B gzip，测试签名 DMG 为 20,156,545 B。验包核对 DMG、独立 app、版本绑定的更新归档及 30 个文件。 [构建、验包与安装检索](https://github.com/DavidLiRocks/quickfile/actions/runs/47752930299)
 
@@ -21,3 +21,15 @@
 检索中最慢的纯文本全量和混合全量 AX P95 分别为 1.05 秒和 2.31 秒，其他指标及统计边界见检索证据。 [同包结果](reading-list-search-evidence.md#已安装的兼容候选)
 
 测试更新密钥只签发隔离候选。Apple 应用包为 ad-hoc 签名。稳定 GitHub Release 所需的生产更新签名密钥、公开资产和公开地址的最终核对由 #17 跟踪。 [发布验收](https://github.com/DavidLiRocks/quickfile/issues/17)
+
+## 本机体验优化
+
+本机安装的体验候选采用产品提交 `83d013c`，包含设置布局及配色、文件绑定筛选、About、更新浮层与更新偏好默认值的后续改动。测试签名 DMG 安装后核对了应用签名、运行版本和 Finder 默认应用。 [体验优化跟踪](https://github.com/DavidLiRocks/quickfile/issues/51)
+
+| 范围 | 验证结果 |
+| --- | --- |
+| 设置及绑定 | Chromium 和 WebKit 各通过 10 项文件绑定用例，覆盖实用候选筛选、当前应用预选、刷新、焦点和待确认状态。本机回读同一安装版显示 9 行，Markdown 位于首行 |
+| 更新 | Chromium 和 WebKit 各通过 14 项设置退出及更新场景，覆盖安装版本和目标版本、关闭自动更新后的重读与写入确认。Rust 通过 274 项检查，跳过 3 项可选探针，覆盖缺少偏好、已保存的关闭选择及写入恢复。本机已安装版本显示自动更新开启 |
+| About 与渲染 | 已安装应用的原生 About 暴露 GitHub 地址与可点击链接。主应用链接系统 WebKit，主窗口有嵌入式 Web Area。Quick Look 扩展链接系统 WebKit 和 PDFKit |
+
+首轮 VM 迁移、系统 Quick Look、拼音和性能数字对应 `4724d27`。发布验收需使用包含体验优化的同一正式候选包重新核对这些场景及公开更新通道。 [正式发布任务](https://github.com/DavidLiRocks/quickfile/issues/17)

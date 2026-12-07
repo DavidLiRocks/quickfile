@@ -19,14 +19,14 @@
 
 | 命令或事件 | 请求 | 应答与归属 |
 | --- | --- | --- |
-| `read_update_state` / `update-state` | 主窗口订阅及重读 | 单调 `stateRevision`，状态、候选版本、来源、进度和错误。先订阅再重读，用版本消解乱序 |
+| `read_update_state` / `quickfile:update-state` | 主窗口订阅及重读 | 单调 `stateRevision`，已安装 `currentVersion`、候选版本、来源、进度和错误。先订阅再重读，用修订号消解乱序 |
 | `check_app_update` | `operationId` | 复用当前检查。按版本与目标平台返回候选的本地 ID |
 | `download_app_update` | `candidateId`、`operationId` | 请求进入单一下载任务。用户发起后归为手动，同一下载可从自动转为手动 |
 | `read_update_preferences` | 无 | 返回已确认的 `schemaVersion`、`revision`、`autoUpdate`，或结构化读取错误 |
 | `write_update_preferences` | `{ request: { expectedRevision, operationId, autoUpdate } }` | 返回同形状的已确认设置，或结构化拒绝。写入入口由更新协调器接入自动任务代次 |
 | `request_update_restart` | `candidateId`、`operationId` | 核对已校验候选并发出 CloseGate 请求。返回关闭请求 ID |
 | `list_file_associations` | `refreshId` | 返回平台生成的类型行、当前 handler、影响范围和可用操作 |
-| `list_association_handlers` | `rowId` | 返回能打开该 UTType 的系统应用及短期 `handlerId`，每项绑定本次枚举版本 |
+| `list_association_handlers` | `rowId`、`catalogRevision` | 返回能打开该 UTType 的系统应用及短期 `handlerId`，标记已安装的 QuickFile 和当前默认应用，每项绑定本次枚举版本 |
 | `set_file_association` | `operationId`、`rowId`、`catalogRevision`、`expectedHandler`、`target` | 回读报告关联状态。目标为 QuickFile、先前 handler 或本次候选 ID |
 | `start_list_search` / 搜索 Channel | `requestId`、关键词、目标总数和首批文档身份 | 启动查询。Channel 发送目标分段请求、结果、PDF 任务、文本队列终态和查询终态 |
 | `append_list_search_targets` | 查询 ID、所请求的偏移和文档身份 | 只接受当前查询请求的一个分段，每段最多 8,192 项 |
