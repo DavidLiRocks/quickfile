@@ -8,7 +8,7 @@ concurrency:
   group: quickfile-isolated-install-acceptance-${{ github.sha }}
   cancel-in-progress: true
 env:
-  QF_SUBJECT: 0a8592d203d059411451bc3b6fb6301edee5224c
+  QF_SUBJECT: 4724d27ea7ee04891df2621fcb04f557cd17dd15
   CARGO: cargo
 jobs:
   candidate-dmg:
