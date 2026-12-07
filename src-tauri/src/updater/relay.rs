@@ -48,6 +48,15 @@ enum Storage {
     Fallback,
 }
 
+impl Storage {
+    fn receipt(self) -> &'static str {
+        match self {
+            Self::Primary => "published-primary",
+            Self::Fallback => "published-fallback",
+        }
+    }
+}
+
 struct HeldEvent {
     key: RecordKey,
     paths: Vec<PathBuf>,
@@ -69,18 +78,26 @@ struct ReceivedOrder {
 struct RecordKey {
     id: Uuid,
     order: Option<ReceivedOrder>,
+    tracked_storage: bool,
 }
 
 impl RecordKey {
     fn filename(self) -> String {
         match self.order {
-            Some(order) => format!("{}-{}-{}.json", order.epoch, order.index, self.id),
+            Some(order) => {
+                let prefix = if self.tracked_storage { "r2-" } else { "" };
+                format!("{prefix}{}-{}-{}.json", order.epoch, order.index, self.id)
+            }
             None => format!("{}.json", self.id),
         }
     }
 
     fn parse(filename: &str) -> Option<Self> {
         let stem = filename.strip_suffix(".json")?;
+        let (stem, tracked_storage) = match stem.strip_prefix("r2-") {
+            Some(stem) => (stem, true),
+            None => (stem, false),
+        };
         let (id, order) = if let Ok(id) = Uuid::parse_str(stem) {
             (id, None)
         } else {
@@ -92,7 +109,11 @@ impl RecordKey {
             };
             (Uuid::parse_str(id).ok()?, Some(order))
         };
-        let key = Self { id, order };
+        let key = Self {
+            id,
+            order,
+            tracked_storage,
+        };
         (id.get_version_num() == 4 && key.filename() == filename).then_some(key)
     }
 }
@@ -216,13 +237,13 @@ impl FinderRelay {
         RecordKey {
             id,
             order: Some(order),
+            tracked_storage: true,
         }
     }
 
     fn start_epoch(&self) -> u64 {
         // The startup lock gives this process sole ownership of the receipt
         // directory. Reserve a durable epoch before taking the first event.
-        let _ = Self::ensure(&self.fallback);
         let last_epoch = Self::check_directory(&self.receipts)
             .ok()
             .and_then(|()| {
@@ -291,6 +312,9 @@ impl FinderRelay {
         match directory.join(&name).symlink_metadata() {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             _ => return Err(ERROR),
+        }
+        if key.tracked_storage {
+            self.record_storage(storage).map_err(|_| ERROR)?;
         }
         replace_private(directory, &name, &data).map_err(|_| ERROR)
     }
@@ -377,20 +401,30 @@ impl FinderRelay {
         mut admit: impl FnMut(Uuid, Vec<PathBuf>) -> std::result::Result<(), String>,
     ) -> bool {
         let mut state = self.replay.lock().unwrap();
-        let Ok(retired) = self.reap_retired() else {
-            return failure_changed(&mut state, true);
-        };
-        let mut failed = false;
+        let retired = self.reap_retired();
+        let receipts_available = retired.is_ok();
+        let mut failed = !receipts_available;
+        let retired = retired.unwrap_or_default();
         let mut pending = Vec::new();
-        for storage in [Storage::Primary, Storage::Fallback] {
-            match Self::records(self.directory(storage)) {
-                Ok(rows) => {
-                    pending.extend(rows.into_iter().map(|(key, path)| Pending::Disk(key, path)))
+        if receipts_available {
+            for storage in [Storage::Primary, Storage::Fallback] {
+                match Self::records(self.directory(storage)) {
+                    Ok(rows) => {
+                        pending.extend(rows.into_iter().map(|(key, path)| Pending::Disk(key, path)))
+                    }
+                    Err(_) => failed = true,
                 }
-                Err(_) => failed = true,
             }
         }
-        pending.extend(state.held.iter().map(|event| Pending::Memory(event.key)));
+        // When completion receipts cannot be checked, wait to replay disk
+        // records. A never-published event from this process can still retire.
+        pending.extend(
+            state
+                .held
+                .iter()
+                .filter(|event| receipts_available || event.publication == Publication::InMemory)
+                .map(|event| Pending::Memory(event.key)),
+        );
         // Durable copies sort before their own in-memory copy. Separate events
         // follow the receipt order, even when they were written out of order.
         pending.sort_by_cached_key(Pending::sort_key);
@@ -505,6 +539,23 @@ impl FinderRelay {
         File::open(&self.receipts)?.sync_all()
     }
 
+    fn storage_used(&self, storage: Storage) -> io::Result<bool> {
+        Self::check_directory(&self.receipts)?;
+        match self.receipts.join(storage.receipt()).symlink_metadata() {
+            Ok(_) => Ok(true),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn record_storage(&self, storage: Storage) -> io::Result<()> {
+        Self::ensure(&self.receipts)?;
+        if !self.storage_used(storage)? {
+            replace_private(&self.receipts, storage.receipt(), b"published")?;
+        }
+        File::open(&self.receipts)?.sync_all()
+    }
+
     fn clear_retired(&self, key: RecordKey) {
         if fs::remove_file(self.receipts.join(key.filename())).is_ok() {
             let _ = File::open(&self.receipts).and_then(|directory| directory.sync_all());
@@ -515,6 +566,11 @@ impl FinderRelay {
         let name = key.filename();
         let mut removed = true;
         for storage in [Storage::Primary, Storage::Fallback] {
+            // New-format records require a durable lane marker before any
+            // publication. Legacy records cannot make this distinction.
+            if key.tracked_storage && matches!(self.storage_used(storage), Ok(false)) {
+                continue;
+            }
             let directory = self.directory(storage);
             let result = (|| {
                 Self::check_directory(directory)?;
@@ -818,6 +874,7 @@ mod tests {
                 RecordKey {
                     id: legacy,
                     order: None,
+                    tracked_storage: false,
                 },
                 &paths,
             )
@@ -909,6 +966,67 @@ mod tests {
         fs::rename(&relay.receipts, root.path().join("withheld-receipts")).unwrap();
         fs::write(&relay.receipts, b"receipts unavailable").unwrap();
         assert_eq!(relay.retire(&id.to_string()), Err(ERROR));
+        assert_eq!(FinderRelay::records(&relay.directory).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn repeated_primary_only_retirements_leave_no_receipts_across_launches() {
+        let root = tempfile::tempdir().unwrap();
+        let paths = [PathBuf::from("/synthetic/primary-only.md")];
+        for _ in 0..3 {
+            let relay = FinderRelay::new(root.path());
+            let id = Uuid::new_v4();
+            assert!(FinderRelay::records(&relay.receipts).unwrap().is_empty());
+            relay
+                .persist_or_hold(id, &paths, ExitStage::Pending)
+                .unwrap();
+            let replacement = FinderRelay::new(root.path());
+            let mut admitted = Vec::new();
+            replacement.replay_into(|id, _| {
+                admitted.push(id);
+                Ok(())
+            });
+            assert_eq!(admitted, [id]);
+            replacement.retire(&id.to_string()).unwrap();
+            replacement.retire(&id.to_string()).unwrap();
+            assert!(!replacement.fallback.exists());
+            assert!(FinderRelay::records(&replacement.directory)
+                .unwrap()
+                .is_empty());
+            assert!(FinderRelay::records(&replacement.receipts)
+                .unwrap()
+                .is_empty());
+        }
+    }
+
+    #[test]
+    fn unreadable_completion_receipts_do_not_strand_pure_memory_events() {
+        let root = tempfile::tempdir().unwrap();
+        let relay = FinderRelay::new(root.path());
+        let durable = Uuid::new_v4();
+        let memory_only = Uuid::new_v4();
+        let paths = [PathBuf::from("/synthetic/held.md")];
+        relay
+            .persist_or_hold(durable, &paths, ExitStage::Pending)
+            .unwrap();
+        fs::rename(&relay.receipts, root.path().join("withheld-receipts")).unwrap();
+        fs::write(&relay.receipts, b"receipts unavailable").unwrap();
+        fs::rename(&relay.directory, root.path().join("withheld-primary")).unwrap();
+        fs::write(&relay.directory, b"primary unavailable").unwrap();
+        assert_eq!(
+            relay.persist_or_hold(memory_only, &paths, ExitStage::Pending),
+            Err(ERROR)
+        );
+        fs::remove_file(&relay.directory).unwrap();
+        fs::rename(root.path().join("withheld-primary"), &relay.directory).unwrap();
+        let mut admitted = Vec::new();
+        assert!(relay.replay_into(|id, _| {
+            admitted.push(id);
+            Ok(())
+        }));
+        assert_eq!(admitted, [memory_only]);
+        relay.retire(&memory_only.to_string()).unwrap();
+        assert!(!relay.has_volatile_events());
         assert_eq!(FinderRelay::records(&relay.directory).unwrap().len(), 1);
     }
 }
