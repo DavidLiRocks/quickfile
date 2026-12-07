@@ -123,3 +123,19 @@ macOS 15 的系统 WKWebView 探针使用生产 CSP、自定义 `tauri://localho
 macOS 15.8.2 的自定义协议扩展探针在 legacy 的两种 `useWorkerFetch` 设置下均提取了日文样本，并按预期渲染 JPX 样本的 8,192 个暗色像素，无 CSP 违规。单独从 Blob Worker 直接 fetch 探针字形 URL 仍返回 `Load failed`。Chromium 和 WebKit 的 HTTP 预检 6/6，通过标准字体、CJK packed CMap 及 JPX OpenJPEG WASM 检查；阅读器和搜索浏览器测试 18/18，覆盖第 2 页、范围读取、被动动作策略和资源释放。 [自定义协议资源探针](https://github.com/DavidLiRocks/quickfile/actions/runs/47751755950)
 
 正式前端构建的 `npm run budget:report` 首屏 JS 为 204,144 / 204,800 字节（gzip）。`audit-tools` 17/17，正式 `dist` 的 `inspectOffline` 逐一核对 357 个资源、135 个字面引用和 177 项许可证记录。审计以发布 HTML 解析 Vite 打包入口，再求阅读器和列表检索的静态依赖交集。`assets/dom-resources-CG4uHuZw.js` 的已解码 Worker 与锁定 legacy 文件逐字节一致，为 2,436,164 字节，SHA-256 `8336aabf764cb08c818555a2fd2545e4fed10837146de927564875c93b3c4f83`。
+
+### macOS 15.8.2 已安装的修复版
+
+GitHub Actions 用 `a1aea0402d37ed5cf526557c8b0ebae9b966d282` 构建、校验并安装 arm64 DMG。DMG SHA-256 为 `0e5401565cf8e1d855dbdeb4ccf569a4b20a5fe918e7bd631e2ba045d45477a6`。CI 首屏 JS 为 204,409 / 204,800 字节（gzip），DMG 为 20,156,536 / 26,214,400 字节。CI 清单中的首屏 JS、Vite manifest 和 PDF 共享 chunk 与上文审计的对应文件 SHA-256 相同。 [构建、安装和测量原始证据](https://github.com/DavidLiRocks/quickfile/actions/runs/47751547265)
+
+每个场景采集 20 次，以下 P95 为从投递键盘事件前到系统 AX 观察到端点的上界，包含轮询及搜索去抖。纯文本的路径、首正文、末尾、零命中和密集场景均达到预期终态。混合库由 950 份文本与 50 份 PDF 构成，混合查询每次都显示 `Results (51)`，PDF-only 每次都显示 `Results (50)`，均无文件未搜索完成的提示。
+
+| 安装版场景 | 首路径 | 首文本正文 | 首 PDF | 全量 |
+| --- | ---: | ---: | ---: | ---: |
+| 千份纯文本 | 349.9 ms | 370.2 ms | — | 743.5 ms（最慢场景） |
+| 混合库，混合查询 | — | 455.2 ms | 646.9 ms | 2,036.0 ms |
+| 混合库，PDF-only 查询 | — | — | 643.3 ms | 1,752.9 ms |
+
+两组库所有场景的输入反馈 P95 最高为 91.2 ms。清空反馈的 AX 上界在纯文本路径场景为 103.5 ms，混合库各场景为 106.7–135.4 ms，高于 100 ms，实际界面反馈仍需精确计时。这一轮 AX 核对终态计数和可见首命中。逐 ID、文本队列单独终态、并发滚动编辑切换以及取消资源的验证见上文分层记录。
+
+同一 DMG 从 0.3.1 替换安装后保留三份文档、两份固定项和 PDF 第 2 页的持久视图状态。系统 Quick Look 验收截图覆盖 Markdown。PDF Quick Look 的解析、动作和资源清理由 Swift PDFKit 组件探针核对。
