@@ -19,12 +19,17 @@ installer retains both the unknown destination and the prior tree for recovery.
 The records and backup live in
 `~/Library/Application Support/QuickFile Installer Backups/`.
 
-The installer also registers the exact installed Quick Look extension once
-with `pluginkit`. It checks the path, provider identifier, and active version
-against the signed extension’s bundle metadata before electing `use`. It checks
-those fields again along with the enabled state. Another physical
-copy with that identifier blocks election. The receipt records registration,
-election, and `actualDispatch=unverified`.
+The installer unmounts its source DMG after staging and verifies the exact
+installed Quick Look extension. PlugInKit may retain a record for the detached
+copy at the installer’s private mount path. The receipt counts any such
+current-version records separately. Election requires an active, current
+record at the verified installation path and rejects other physical copies.
+
+After a successful `pluginkit -a`, the installer allows one delayed retry
+when PlugInKit still finds no matches or only reports the verified previous
+version at the same path. It checks the installed version, path, and provider
+before enabling it, then reads them back with the enabled state. The receipt
+records registration, election, and `actualDispatch=unverified`.
 
 ## File Associations in QuickFile Settings
 
