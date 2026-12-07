@@ -27,6 +27,8 @@ interface Options {
   beforeCommit?(intent: LeaveIntent): Promise<void>;
   /** Synchronous final handoff; return true after accepting the domain/native close transition. */
   commit(intent: LeaveIntent): true;
+  /** Native exit still needs to accept this exact versioned discard plan. */
+  deferExit?(finish: () => void): void;
   onStopped?(intent: LeaveIntent, result: LeaveResult): void;
 }
 
@@ -119,16 +121,24 @@ export class LeaveCoordinator {
         await this.options.beforeCommit?.(intent);
         if (!this.sameIds(ids, this.targets(intent)) || versions.some(v => !buffers.matches(v))) continue;
         const operations: LifecycleOperation[] = versions.map(expected => ({ expected, discard: grants.get(expected.documentId), replacement: prepared.find(p => p.version.documentId === expected.documentId)?.prepared }));
-        const result = buffers.commitLifecycle(operations, () => this.options.commit(intent), intent.kind === 'quit' || intent.kind === 'close-window');
+        const exiting = intent.kind === 'quit' || intent.kind === 'close-window';
+        const defer = exiting ? this.options.deferExit : undefined;
+        const result = buffers.commitLifecycle(operations, () => this.options.commit(intent), exiting, !defer);
         if (!result.accepted) {
           if (result.reason === 'CONTENT_CHANGED' || result.reason === 'DISCARD_REQUIRED') continue;
           return this.blocked(intent, result.reason);
         }
         const adopted = prepared; prepared = [];
-        for (const version of versions) {
-          const reload = adopted.find(p => p.version.documentId === version.documentId);
-          this.observe(() => reload ? this.options.onReplaced?.(version, reload.input) : this.options.onClosed?.(version));
-        }
+        const publishClosed = () => {
+          for (const version of versions) {
+            const reload = adopted.find(p => p.version.documentId === version.documentId);
+            this.observe(() => reload ? this.options.onReplaced?.(version, reload.input) : this.options.onClosed?.(version));
+          }
+        };
+        if (defer) defer(() => {
+          if (buffers.commitLifecycle(operations, undefined, true).accepted) publishClosed();
+        });
+        else publishClosed();
         return { status: 'completed', intentId: intent.intentId };
       } catch (cause) { return this.blocked(intent, 'LEAVE_FAILED', undefined, cause); }
       finally { for (const reload of prepared) this.observe(() => this.options.releasePrepared?.(reload.input)); }

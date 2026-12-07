@@ -459,6 +459,10 @@ impl BulkOpenService {
             .ok_or("BATCH_CAPACITY")?;
         let mut state = self.state.lock().map_err(|_| "INTERNAL")?;
         self.reap_locked(&mut state)?;
+        let id = stamp.event_id.unwrap_or_else(Uuid::new_v4).to_string();
+        if let Some(batch) = state.batches.get(&id) {
+            return Ok(batch.progress.clone());
+        }
         if state.batches.len() >= MAX_BATCHES
             || state
                 .batches
@@ -488,10 +492,6 @@ impl BulkOpenService {
                 > MAX_QUEUED_PATH_BYTES
         {
             return Err("BATCH_CAPACITY".into());
-        }
-        let id = stamp.event_id.unwrap_or_else(Uuid::new_v4).to_string();
-        if let Some(batch) = state.batches.get(&id) {
-            return Ok(batch.progress.clone());
         }
         self.port.open_batch(&id)?;
         let progress = BulkProgress {

@@ -13,6 +13,8 @@ export interface UpdateCloseProof {
 
 interface UpdateState {
   stateRevision: number;
+  manualCheckGeneration: number;
+  downloadId: string | null;
   phase: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'verifying' | 'ready' | 'installing' | 'error';
   candidate: { id: string; version: string; notes: string } | null;
   preferences: { revision: number; autoUpdate: boolean } | null;
@@ -42,6 +44,7 @@ const messageFor = (code: string) => {
     case 'UPDATE_DESTINATION_UNSUPPORTED': return 'update.destination';
     case 'UPDATE_CANCELLED':
     case 'UPDATE_FINDER_PENDING':
+    case 'UPDATE_FINDER_HANDOFF':
     case 'UPDATE_CLOSE_UNSAVED':
     case 'UPDATE_CANDIDATE_EXPIRED': return 'update.deferred';
     default: return 'update.failed';
@@ -85,17 +88,9 @@ export class AppUpdate {
   }
 
   async start(): Promise<void> {
-    const listeners = await Promise.allSettled([
-      listen<UpdateState>('quickfile:update-state', event => this.receive(event.payload)),
-      listen('quickfile:show-update', () => { this.visible = true; this.actionError = undefined; this.render(); }),
-    ]);
-    for (const result of listeners) {
-      if (result.status === 'fulfilled') {
-        if (this.disposed) result.value();
-        else this.cleanups.push(result.value);
-      }
-    }
-    if (this.disposed) return;
+    const unlisten = await listen<UpdateState>('quickfile:update-state', event => this.receive(event.payload));
+    if (this.disposed) { unlisten(); return; }
+    this.cleanups.push(unlisten);
     this.receive(await invoke<UpdateState>('read_update_state'));
     await invoke('start_app_updater');
   }
@@ -128,6 +123,10 @@ export class AppUpdate {
     if (this.disposed || this.state && next.stateRevision <= this.state.stateRevision) return;
     const previous = this.state;
     this.state = next;
+    if (next.manualCheckGeneration > (previous?.manualCheckGeneration ?? 0)) {
+      this.visible = true;
+      this.actionError = undefined;
+    }
     if ((next.candidate && next.candidate.id !== previous?.candidate?.id) || next.startupNotice && next.startupNotice !== previous?.startupNotice) {
       this.visible = true;
     }
@@ -178,18 +177,18 @@ export class AppUpdate {
     const keys = [
       candidate && (['available', 'error'].includes(state.phase)
         || state.automaticDownload && ['downloading', 'verifying'].includes(state.phase)) ? 'download' : '',
-      candidate && state.phase === 'ready' ? 'restart' : '',
+      candidate && state.phase === 'ready' && state.downloadId ? 'restart' : '',
       !working && (state.phase === 'error' || !state.candidate) ? 'check' : '',
       candidate || code || state.startupNotice ? 'release' : '',
       'later',
     ].filter(Boolean);
     // Progress events must preserve focus and selectable release notes.
-    const signature = JSON.stringify([keys, candidate?.id, this.busy, appI18n.snapshot().locale]);
+    const signature = JSON.stringify([keys, candidate?.id, state.downloadId, this.busy, appI18n.snapshot().locale]);
     if (this.actions.dataset.signature === signature) return;
     this.actions.dataset.signature = signature;
     const commands: Record<string, () => void> = {
       download: () => this.run('download_app_update', { ...operation(), candidateId: candidate?.id }),
-      restart: () => this.run('request_update_restart', { ...operation(), candidateId: candidate?.id }),
+      restart: () => this.run('request_update_restart', { ...operation(), candidateId: candidate?.id, downloadId: state.downloadId }),
       check: () => this.run('check_app_update', operation()),
       release: () => this.run('open_update_release'),
       later: () => { this.visible = false; this.render(); },

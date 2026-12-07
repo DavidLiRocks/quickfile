@@ -119,3 +119,16 @@ Tauri Rust 使用 `2.12.7`，Updater 使用 `2.14.1`。原生层对 GitHub 请�
 同批产出 DMG、`QuickFile_aarch64.app.tar.gz`、`.sig`、`latest.json` 和 `SHA256SUMS`。用 `node scripts/verify-release-install.mjs <build-receipt.json>` 挂载 DMG 并比较 DMG、归档和独立 app 的文件、签名及内嵌 Quick Look 扩展。GitHub 资产 URL 使用对应版本的 `v<version>` 标签。
 
 `npm run test:rust -- updater::` 在 Apple Silicon 上运行本地 HTTP、临时 Tauri 签名密钥、合成 Mach-O 和真实 `codesign` 测试。事务夹具在其私有安装目录中验证交换前后进程中止、原 inode 回滚及外部替换冲突。安装版的系统默认应用、实际 Finder 打开和 Markdown Quick Look 请求仍需在隔离 macOS 用户中验证。
+
+### AC040-06 隔离构建
+
+在隔离的 macOS 测试用户中，从干净的候选源码运行以下命令。
+
+```sh
+node scripts/updater-fixture.mjs build 49265
+node scripts/updater-fixture.mjs serve <fixture-directory>
+```
+
+构建回执 `fixture.json` 给出可启动的基础版本路径、候选版本和端口。基础版本取当前源码版本，默认将修订号加一作为候选版本，可用第三个命令参数指定更高的稳定版本。两份 app 保持正式 Bundle ID 和真实 Quick Look 扩展，使用临时签名密钥和仅监听 `127.0.0.1` 的清单服务器。开发构建的应用数据限制在该夹具目录；保留回执可核对实际启动版本和会话。使用同 Bundle ID 测试 Finder 和 Quick Look 时，应在隔离用户中执行。
+
+测试入口由独立的 `updater-fixture` Cargo feature 编译。正式发布脚本拒绝此 feature，正式二进制只使用固定 GitHub 端点与编译时发布公钥。

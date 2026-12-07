@@ -10,6 +10,8 @@ use tokio_util::sync::CancellationToken;
 use url::Url;
 
 const RELEASES: &str = "https://github.com/DavidLiRocks/quickfile/releases";
+const ENDPOINT: &str =
+    "https://github.com/DavidLiRocks/quickfile/releases/latest/download/latest.json";
 const ASSET_PREFIX: &str = "/DavidLiRocks/quickfile/releases/download/";
 pub const TARGET: &str = "darwin-aarch64";
 pub const ARCHIVE: &str = "QuickFile_aarch64.app.tar.gz";
@@ -20,7 +22,7 @@ const NOTES_LIMIT: usize = 8 * 1024;
 pub struct Source {
     client: Client,
     endpoint: Url,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "updater-fixture"))]
     test_origin: Option<Url>,
 }
 
@@ -41,7 +43,12 @@ pub fn release_page(version: Option<&str>) -> String {
     }
 }
 
+pub fn updater_endpoint() -> Url {
+    ENDPOINT.parse().unwrap()
+}
+
 impl Source {
+    #[cfg(not(feature = "updater-fixture"))]
     pub fn production() -> Result<Self> {
         let client = Self::client();
         let client = client
@@ -69,14 +76,13 @@ impl Source {
             .map_err(|_| "UPDATE_NETWORK")?;
         Ok(Self {
             client,
-            endpoint: format!("{RELEASES}/latest/download/latest.json")
-                .parse()
-                .unwrap(),
+            endpoint: updater_endpoint(),
             #[cfg(test)]
             test_origin: None,
         })
     }
 
+    #[cfg(test)]
     pub fn endpoint(&self) -> Url {
         self.endpoint.clone()
     }
@@ -170,13 +176,14 @@ impl Source {
 
     fn asset_url(&self, url: &Url, version: &Version) -> bool {
         let path = format!("{ASSET_PREFIX}v{version}/{ARCHIVE}");
-        #[cfg(test)]
-        if self
-            .test_origin
-            .as_ref()
-            .is_some_and(|origin| origin.origin() == url.origin())
-        {
-            return url.path() == path;
+        #[cfg(any(test, feature = "updater-fixture"))]
+        if let Some(origin) = &self.test_origin {
+            return origin.origin() == url.origin()
+                && url.path() == path
+                && url.query().is_none()
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.fragment().is_none();
         }
         clean_https(url)
             && url.host_str() == Some("github.com")
@@ -215,17 +222,30 @@ impl Source {
         }
     }
 
-    #[cfg(test)]
-    pub fn local(origin: Url) -> Self {
-        Self {
-            endpoint: origin.join("latest.json").unwrap(),
+    #[cfg(any(test, feature = "updater-fixture"))]
+    pub fn loopback(origin: Url) -> Result<Self> {
+        if origin.scheme() != "http"
+            || origin.host_str() != Some("127.0.0.1")
+            || origin.port().is_none()
+            || origin.path() != "/"
+            || origin.query().is_some()
+            || origin.fragment().is_some()
+            || !origin.username().is_empty()
+            || origin.password().is_some()
+        {
+            return Err("UPDATE_UNAVAILABLE");
+        }
+        Ok(Self {
+            endpoint: origin
+                .join("latest.json")
+                .map_err(|_| "UPDATE_UNAVAILABLE")?,
             client: Self::client()
                 .no_proxy()
                 .redirect(reqwest::redirect::Policy::none())
                 .build()
-                .unwrap(),
+                .map_err(|_| "UPDATE_NETWORK")?,
             test_origin: Some(origin),
-        }
+        })
     }
 }
 
@@ -293,7 +313,7 @@ mod tests {
                 )
                 .unwrap();
             });
-            let source = Source::local(origin);
+            let source = Source::loopback(origin).unwrap();
             assert!(matches!(
                 tauri::async_runtime::block_on(source.response(source.endpoint(), Duration::from_secs(3))),
                 Err(code) if code == error

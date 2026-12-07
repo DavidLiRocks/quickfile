@@ -36,7 +36,7 @@ if (config.version !== pkg.version || nativePackage?.version !== pkg.version
   || npmLock.version !== pkg.version || npmLock.packages['']?.version !== pkg.version) {
   throw new Error('Release versions must match in package.json, package-lock.json, Cargo.toml and tauri.conf.json.');
 }
-if (!productionFeatures || productionFeatures.includes('native-test') || cargoGraph.packages.some(item => item.name === 'tauri-plugin-wdio-webdriver')) {
+if (!productionFeatures || productionFeatures.some(feature => ['native-test', 'updater-fixture'].includes(feature)) || cargoGraph.packages.some(item => item.name === 'tauri-plugin-wdio-webdriver')) {
   throw new Error('The production Cargo graph must exclude the native test driver.');
 }
 

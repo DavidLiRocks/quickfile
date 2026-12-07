@@ -77,7 +77,7 @@ export class AppController {
   private closeCleanup?: Promise<void>;
   private closeCancelRequested = false;
   private closeCancelConfirmed = false;
-  private closeCommitFence?: { requestId: string; epoch: number };
+  private closeCommitFence?: { requestId: string; epoch: number; publish?: () => void };
   private initialized = false;
   private operations: Promise<void> = Promise.resolve();
   private readonly cleanups: Array<() => void> = [];
@@ -171,6 +171,7 @@ export class AppController {
           }
           this.lifecycleCommit?.(intent); return true;
         },
+        deferExit: publish => { this.closeCommitFence!.publish = publish; },
         onStopped: () => { if (!this.closing && !this.closeCommitted) { this.closeFreeze?.(); this.closeFreeze = undefined; } },
       });
       if (options.editing?.desktop) this.fullscreen = createReadingFullscreen({ root, reader: this.host, client: options.editing.desktop,
@@ -909,6 +910,7 @@ export class AppController {
       // A new native gate can follow an executed cancellation whose reply was lost.
       if (this.closeRequestId !== requestId) {
         this.closeRequestId = requestId; this.closeEpoch++;
+        this.closeCommitted = false;
         this.closeCancelRequested = false; this.closeCancelConfirmed = false; this.closeCommitFence = undefined;
         this.showCloseFailure(requestId);
       }
@@ -1006,6 +1008,7 @@ export class AppController {
       if (!this.currentClose(requestId, epoch) || this.closeCancelRequested) return;
       await this.nativeCloseIntent(requestId, true);
       if (this.currentClose(requestId, epoch) && !this.closeCancelRequested) {
+        this.closeCommitFence?.publish?.();
         await this.external?.dispose();
         await this.closeWait(this.host.dispose(), 'close-dispose');
       }
@@ -1057,7 +1060,7 @@ export class AppController {
       this.closeFreeze?.(); this.closeFreeze = undefined;
       this.closing = false; this.appUpdate?.setClosing(false); this.shell.setClosing(false); this.shell.hideExit();
       const active = this.active();
-      const refresh = this.closeCommitted || this.hostGeneration < this.store.getSnapshot().generation
+      const refresh = !!this.closePreviewCleanup || this.hostGeneration < this.store.getSnapshot().generation
         || !!active && active.kind !== 'pdf' && !this.editing!.session.buffers.has(active.id);
       this.closeCommitted = false; this.closeRequestId = undefined;
       this.closeCancelRequested = false; this.closeCancelConfirmed = false; this.closeCommitFence = undefined;

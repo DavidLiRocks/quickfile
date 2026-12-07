@@ -1,4 +1,6 @@
 mod bundle;
+#[cfg(feature = "updater-fixture")]
+pub mod fixture;
 mod install;
 pub mod relay;
 mod release;
@@ -64,6 +66,8 @@ struct CandidateView<'a> {
 #[serde(rename_all = "camelCase")]
 struct View<'a> {
     state_revision: u64,
+    manual_check_generation: u64,
+    download_id: Option<&'a str>,
     phase: Phase,
     candidate: Option<CandidateView<'a>>,
     preferences: Option<UpdatePreferencesV1>,
@@ -83,6 +87,7 @@ struct Artifact {
 
 struct Download {
     id: String,
+    candidate_id: String,
     automatic: bool,
     cancel: CancellationToken,
     staging_path: Option<PathBuf>,
@@ -94,7 +99,11 @@ struct State {
     phase: Phase,
     preferences: std::result::Result<UpdatePreferencesV1, ContractError>,
     automatic: bool,
+    automatic_generation: u64,
+    manual_check_generation: u64,
+    manual_pending: bool,
     checked: Option<Instant>,
+    starting: bool,
     started: bool,
     candidate: Option<Candidate>,
     download: Option<Download>,
@@ -104,9 +113,17 @@ struct State {
     startup_notice: Option<&'static str>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InstallIntent {
+    pub candidate_id: String,
+    pub download_id: String,
+    pub(crate) automatic_generation: Option<u64>,
+}
+
 impl State {
     fn stop_automatic(&mut self) {
         self.automatic = false;
+        self.automatic_generation += 1;
         if let Some(job) = self.download.as_ref().filter(|job| job.automatic) {
             job.cancel.cancel();
             if self.phase == Phase::Ready {
@@ -115,6 +132,47 @@ impl State {
                 self.error = None;
             }
         }
+    }
+    fn ready_install(&self) -> Option<InstallIntent> {
+        if self.phase != Phase::Ready {
+            return None;
+        }
+        let candidate = self.candidate.as_ref()?;
+        let job = self.download.as_ref()?;
+        if job.candidate_id != candidate.id
+            || job.cancel.is_cancelled()
+            || job.artifact.is_none()
+            || job.automatic && !self.automatic
+        {
+            return None;
+        }
+        Some(InstallIntent {
+            candidate_id: candidate.id.clone(),
+            download_id: job.id.clone(),
+            automatic_generation: job.automatic.then_some(self.automatic_generation),
+        })
+    }
+
+    fn matches_install(&self, intent: &InstallIntent, preference_revision: u64) -> bool {
+        self.candidate
+            .as_ref()
+            .is_some_and(|row| row.id == intent.candidate_id)
+            && self.download.as_ref().is_some_and(|job| {
+                job.id == intent.download_id
+                    && job.candidate_id == intent.candidate_id
+                    && !job.cancel.is_cancelled()
+                    && job.artifact.is_some()
+                    && job.automatic.then_some(self.automatic_generation)
+                        == intent.automatic_generation
+                    && (!job.automatic || self.automatic)
+            })
+            && self.preferences.as_ref().ok().map(|value| value.revision)
+                == Some(preference_revision)
+    }
+
+    fn mark_manual_check(&mut self) {
+        self.manual_check_generation += 1;
+        self.manual_pending = !self.started;
     }
 }
 
@@ -130,26 +188,44 @@ impl Service {
         app: &AppHandle,
         preferences: std::result::Result<UpdatePreferencesV1, ContractError>,
     ) -> Self {
-        let production = app.config().identifier == bundle::APP_ID
-            && cfg!(target_arch = "aarch64")
-            && !cfg!(debug_assertions);
-        let key =
-            option_env!("QUICKFILE_UPDATE_PUBLIC_KEY").filter(|key| production && !key.is_empty());
-        let location = app
-            .path()
-            .home_dir()
-            .map_err(|_| "UPDATE_DESTINATION_UNSUPPORTED")
-            .and_then(|home| Location::running(&home, &app.package_info().version.to_string()));
+        #[cfg(not(feature = "updater-fixture"))]
+        let (source, key, location) = {
+            let production = app.config().identifier == bundle::APP_ID
+                && cfg!(target_arch = "aarch64")
+                && !cfg!(debug_assertions);
+            let key = option_env!("QUICKFILE_UPDATE_PUBLIC_KEY")
+                .filter(|key| production && !key.is_empty());
+            let location = app
+                .path()
+                .home_dir()
+                .map_err(|_| "UPDATE_DESTINATION_UNSUPPORTED")
+                .and_then(|home| {
+                    Location::running(&home, &app.package_info().version.to_string(), false)
+                });
+            (key.and_then(|_| Source::production().ok()), key, location)
+        };
+        #[cfg(feature = "updater-fixture")]
+        let (source, key, location) = (
+            fixture::source().ok(),
+            option_env!("QUICKFILE_FIXTURE_PUBLIC_KEY").filter(|value| !value.is_empty()),
+            fixture::root().and_then(|root| {
+                Location::running(&root, &app.package_info().version.to_string(), true)
+            }),
+        );
         Self {
-            source: key.and_then(|_| Source::production().ok()),
+            source,
             key,
             location,
             state: Mutex::new(State {
                 revision: 0,
                 phase: Phase::Idle,
                 automatic: preferences.as_ref().is_ok_and(|value| value.auto_update),
+                automatic_generation: 0,
+                manual_check_generation: 0,
+                manual_pending: false,
                 preferences,
                 checked: None,
+                starting: false,
                 started: false,
                 candidate: None,
                 download: None,
@@ -164,6 +240,8 @@ impl Service {
     fn view<'a>(&self, state: &'a State) -> View<'a> {
         View {
             state_revision: state.revision,
+            manual_check_generation: state.manual_check_generation,
+            download_id: state.download.as_ref().map(|job| job.id.as_str()),
             phase: state.phase,
             candidate: state.candidate.as_ref().map(|item| CandidateView {
                 id: &item.id,
@@ -192,10 +270,10 @@ impl Service {
     fn start(app: &AppHandle) {
         let service = app.state::<Self>();
         let mut state = service.state.lock().unwrap();
-        if state.started {
+        if state.starting || state.started {
             return;
         }
-        state.started = true;
+        state.starting = true;
         let app = app.clone();
         tauri::async_runtime::spawn_blocking(move || {
             let service = app.state::<Self>();
@@ -211,6 +289,14 @@ impl Service {
                     service.changed(&app, &mut state);
                 }
             }
+            {
+                let mut state = service.state.lock().unwrap();
+                if !state.starting {
+                    return;
+                }
+                state.starting = false;
+                state.started = true;
+            }
             Self::check(&app, false);
         });
     }
@@ -219,9 +305,16 @@ impl Service {
         let service = app.state::<Self>();
         {
             let mut state = service.state.lock().unwrap();
+            if manual {
+                state.mark_manual_check();
+            }
             if !state.started {
+                if manual {
+                    service.changed(app, &mut state);
+                }
                 return;
             }
+            let requested = std::mem::take(&mut state.manual_pending) || manual;
             if matches!(
                 state.phase,
                 Phase::Checking
@@ -230,9 +323,12 @@ impl Service {
                     | Phase::Ready
                     | Phase::Installing
             ) {
+                if requested {
+                    service.changed(app, &mut state);
+                }
                 return;
             }
-            if !manual
+            if !requested
                 && (service.source.is_none()
                     || state
                         .checked
@@ -270,6 +366,13 @@ impl Service {
                             })
                             .map(|old| old.id.clone())
                             .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+                        if state
+                            .download
+                            .as_ref()
+                            .is_some_and(|job| job.candidate_id != id)
+                        {
+                            state.download = None;
+                        }
                         state.candidate = Some(Candidate {
                             id: id.clone(),
                             update,
@@ -281,6 +384,7 @@ impl Service {
                     }
                     Ok(None) => {
                         state.candidate = None;
+                        state.download = None;
                         state.phase = Phase::Current;
                         service.changed(&app, &mut state);
                         None
@@ -318,7 +422,7 @@ impl Service {
             .updater_builder()
             .pubkey(self.key.ok_or("UPDATE_UNAVAILABLE")?)
             .target(release::TARGET)
-            .endpoints(vec![source.endpoint()])
+            .endpoints(vec![release::updater_endpoint()])
             .map_err(|_| "UPDATE_UNAVAILABLE")?
             .build()
             .map_err(|_| "UPDATE_UNAVAILABLE")?;
@@ -363,6 +467,7 @@ impl Service {
             let id = uuid::Uuid::new_v4().to_string();
             state.download = Some(Download {
                 id: id.clone(),
+                candidate_id: candidate.id.clone(),
                 automatic,
                 cancel: cancel.clone(),
                 staging_path: None,
@@ -486,6 +591,7 @@ impl Service {
         let work = {
             let mut state = self.state.lock().unwrap();
             state.started = false;
+            state.starting = false;
             state.download.take()
         };
         if let Some(work) = work {
@@ -496,50 +602,35 @@ impl Service {
         }
     }
 
-    pub fn ready_candidate(&self) -> Option<String> {
-        let state = self.state.lock().unwrap();
-        (state.phase == Phase::Ready)
-            .then(|| {
-                state
-                    .candidate
-                    .as_ref()
-                    .map(|candidate| candidate.id.clone())
-            })
-            .flatten()
+    pub fn ready_install(&self) -> Option<InstallIntent> {
+        self.state.lock().unwrap().ready_install()
     }
 
     pub fn install(
         &self,
         app: &AppHandle,
-        id: &str,
+        intent: &InstallIntent,
         preference_revision: u64,
-        permit: impl FnOnce() -> Result<()>,
-        finalize: impl FnOnce() -> Result<()>,
+        commit_swap: impl FnOnce(&mut dyn FnMut() -> Result<()>) -> Result<()>,
+        finalize: impl FnOnce(&std::path::Path) -> Result<()>,
     ) -> Result<()> {
-        let (candidate, artifact, cancel) = {
+        let (candidate, artifact) = {
             let mut state = self.state.lock().unwrap();
-            if state.phase != Phase::Ready
-                || state.preferences.as_ref().ok().map(|value| value.revision)
-                    != Some(preference_revision)
-            {
+            if state.phase != Phase::Ready || !state.matches_install(intent, preference_revision) {
                 return Err("UPDATE_CANDIDATE_EXPIRED");
             }
-            let candidate = state
-                .candidate
-                .as_ref()
-                .filter(|item| item.id == id)
-                .ok_or("UPDATE_CANDIDATE_EXPIRED")?
-                .clone();
-            let job = state
+            let candidate = state.candidate.as_ref().unwrap().clone();
+            let artifact = state
                 .download
                 .as_ref()
-                .filter(|job| !job.cancel.is_cancelled())
-                .ok_or("UPDATE_CANDIDATE_EXPIRED")?;
-            let artifact = job.artifact.clone().ok_or("UPDATE_CANDIDATE_EXPIRED")?;
-            let cancel = job.cancel.clone();
+                .unwrap()
+                .artifact
+                .as_ref()
+                .unwrap()
+                .clone();
             state.phase = Phase::Installing;
             self.changed(app, &mut state);
-            (candidate, artifact, cancel)
+            (candidate, artifact)
         };
         let result = self
             .location
@@ -551,23 +642,25 @@ impl Service {
                     &artifact.cdhash,
                     &candidate.update.version,
                     &candidate.minimum,
-                    || {
-                        // Serialize opt out with the CloseGate transition into the swap.
+                    |swap| {
+                        // Settings writes take this same lock. Holding it through the
+                        // syscall orders opt-out and the directory exchange.
                         let state = self.state.lock().unwrap();
-                        if cancel.is_cancelled()
-                            || state.preferences.as_ref().ok().map(|value| value.revision)
-                                != Some(preference_revision)
-                        {
+                        if !state.matches_install(intent, preference_revision) {
                             return Err("UPDATE_CANCELLED");
                         }
-                        permit()
+                        commit_swap(swap)
                     },
                     finalize,
                 )
             });
         let mut state = self.state.lock().unwrap();
         if let Err(code) = result {
-            if cancel.is_cancelled() {
+            if state
+                .download
+                .as_ref()
+                .is_some_and(|job| job.cancel.is_cancelled())
+            {
                 state.phase = Phase::Available;
                 state.download = None;
             } else {
@@ -605,11 +698,14 @@ impl Service {
         let result = store.write_update_preferences(request);
         state.preferences = store.read_update_preferences();
         if state.preferences.is_err() {
-            state.automatic = false;
+            state.stop_automatic();
         }
         if let Ok(value) = &result {
             // A durable operation receipt may predate a newer preference write.
             if state.preferences.as_ref().ok() == Some(value) && (fresh_intent || !auto) {
+                if value.auto_update && !state.automatic {
+                    state.automatic_generation += 1;
+                }
                 state.automatic = value.auto_update;
             }
         }
@@ -709,12 +805,9 @@ pub fn request_update_restart(
     window: WebviewWindow,
     app: AppHandle,
     candidate_id: String,
+    download_id: String,
     operation_id: uuid::Uuid,
 ) -> Result<String> {
     main_window(&window)?;
-    let _ = operation_id;
-    if app.state::<Service>().ready_candidate().as_deref() != Some(&candidate_id) {
-        return Err("UPDATE_CANDIDATE_EXPIRED");
-    }
-    crate::request_update_close(&app, candidate_id)
+    crate::close_gate::request_update_close(&app, &candidate_id, &download_id, operation_id)
 }

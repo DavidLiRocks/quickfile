@@ -28,7 +28,8 @@ pub async fn retire_open_batch(window:tauri::WebviewWindow,app:tauri::AppHandle,
         if let Some(relay) = app.try_state::<crate::updater::relay::FinderRelay>() {
             relay.retire(&reply.batch_id.0).map_err(|code|ReaderError::new(code,"document","bulk-retire"))?;
         }
-        // Free capacity pumps retained native paths without another OS event.
+        // Free capacity pumps both the durable Finder handoff and native ingress.
+        crate::updater::relay::pump(&app);
         app.state::<crate::open_events::OpenEventQueue>().bulk.discover().map_err(|code|ReaderError::new(&code,"document","bulk-retire"))?;
         let _=app.emit_to("main","quickfile:open-events-available",());
         Ok(reply)

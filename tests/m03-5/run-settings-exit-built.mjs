@@ -10,10 +10,10 @@ const shellEntries = htmlEntries(await readFile(path.join(dist, 'index.html'), '
 assert.ok(!eagerFiles(shellEntries, graph).has(updateEntry.file), 'Updater and its catalogs must stay out of the eager shell');
 const server=createServer(async(req,res)=>{try{const file=path.resolve(dist,'.'+new URL(req.url,'http://local.invalid').pathname);if(!file.startsWith(dist+path.sep))throw Error('outside');res.setHeader('Content-Type',({'.js':'text/javascript','.html':'text/html','.css':'text/css','.json':'application/json'})[path.extname(file)]??'application/octet-stream');res.end(await readFile(file));}catch{res.statusCode=404;res.end();}});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin=`http://127.0.0.1:${server.address().port}`,results=[];
-async function initialize(page){
- await page.addInitScript(()=>{
+async function initialize(page, earlyMenu = false){
+ await page.addInitScript(earlyMenu=>{
   let serial=0,failWrite=false,updatePreferences={schemaVersion:1,revision:0,autoUpdate:false};
-  let updateState={stateRevision:0,phase:'idle',candidate:null,preferences:updatePreferences,startupNotice:null,error:null,received:0,total:null,automaticDownload:false};
+  let updateState={stateRevision:earlyMenu?1:0,manualCheckGeneration:earlyMenu?1:0,downloadId:null,phase:'idle',candidate:null,preferences:updatePreferences,startupNotice:null,error:null,received:0,total:null,automaticDownload:false};
   const callbacks=new Map(),listeners=new Map(),calls=[],unknown=[];
   let heldUpdate, releaseUpdate, rejectUpdate=false;
   const emit=(event,payload)=>{for(const id of listeners.get(event)??[])callbacks.get(id)?.({event,payload,id});};
@@ -42,14 +42,14 @@ async function initialize(page){
    if(command==='set_active_watch')return{operationId:args.request.operationId,status:'applied',control:{activationEpoch:args.request.activationEpoch,snapshot:null}};
    unknown.push(command);throw Error('Unexpected diagnostic IPC '+command);
   }},exitDouble:{calls,unknown,failWrite(value){failWrite=value;},close(id){emit('quickfile:close-requested',id);},settings(){emit('quickfile:command',{command:'settings',operationId:crypto.randomUUID()});},
-    showUpdate(){emit('quickfile:show-update');},
+    showUpdate(){updateState={...updateState,stateRevision:updateState.stateRevision+1,manualCheckGeneration:updateState.manualCheckGeneration+1};emit('quickfile:update-state',updateState);},
     update(phase, error = null){
-      updateState={...updateState,stateRevision:updateState.stateRevision+1,phase,error,candidate:{id:'candidate',version:'0.4.10',notes:'<b>Release text</b>'}};
+      updateState={...updateState,stateRevision:updateState.stateRevision+1,phase,error,downloadId:'download',candidate:{id:'candidate',version:'0.4.10',notes:'<b>Release text</b>'}};
       emit('quickfile:update-state',updateState);
     },
    holdUpdate(){heldUpdate=new Promise(resolve=>{releaseUpdate=resolve;});},releaseUpdate(){releaseUpdate();},
    rejectUpdate(value){rejectUpdate=value;},updateSaved(){return updatePreferences.autoUpdate;}}});
- });
+ }, earlyMenu);
  await page.goto(origin+'/index.html');await page.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='start_app_updater')&&document.querySelector('.open-primary')?.disabled===false);
 }
 async function checkUpdateLanguages(page) {
@@ -86,7 +86,7 @@ async function checkUpdateLanguages(page) {
 
 try{for(const[name,driver]of[['chromium',chromium],['webkit',webkit]]){const record={engine:name,checks:[],status:'running',requests:[],pageErrors:[]};results.push(record);const browser=await driver.launch({headless:true});
 try{
- const fresh=async()=>{const page=await browser.newPage({viewport:{width:1180,height:800}});page.on('request',r=>record.requests.push(r.url()));page.on('pageerror',error=>record.pageErrors.push(String(error)));await initialize(page);return page;};
+ const fresh=async earlyMenu=>{const page=await browser.newPage({viewport:{width:1180,height:800}});page.on('request',r=>record.requests.push(r.url()));page.on('pageerror',error=>record.pageErrors.push(String(error)));await initialize(page,earlyMenu);return page;};
  const saved=await fresh();assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);await saved.evaluate(()=>window.exitDouble.close('normal-saved'));
  await saved.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='finish_close'&&row.args.exit===true));
  const committedExit=await saved.evaluate(()=>window.exitDouble.calls.find(row=>row.command==='finish_close'&&row.args.exit).args);
@@ -108,6 +108,19 @@ assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);asse
  record.checks.push('Empty product window opens settings through the native menu intent, confirms a preference write and rereads it on reopen');
  await update.close();
 
+ const early=await fresh(true);
+ await early.getByRole('heading',{name:'QuickFile Updates'}).waitFor();
+ await early.getByRole('button',{name:'Later'}).click();
+ await early.evaluate(()=>window.exitDouble.update('available'));
+ await early.locator('.qf-app-update:visible').waitFor();
+ await early.getByRole('button',{name:'Later'}).click();
+ await early.evaluate(()=>window.exitDouble.update('downloading'));
+ assert.equal(await early.locator('.qf-app-update:visible').count(),0);
+ await early.evaluate(()=>window.exitDouble.showUpdate());
+ await early.locator('.qf-app-update:visible').waitFor();
+ await early.close();
+ record.checks.push('The updater reads early manual intent from native state, progress respects Later, and a new menu check reopens it');
+
  const notice=await fresh();
  await notice.evaluate(()=>window.exitDouble.update('available'));
  await notice.getByRole('heading',{name:/QuickFile .*0\.4\.10.* is available/}).waitFor();
@@ -119,7 +132,7 @@ assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);asse
  await notice.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='download_app_update'&&row.args.candidateId==='candidate'));
  await notice.evaluate(()=>window.exitDouble.update('ready'));
  await notice.getByRole('button',{name:'Restart and Update'}).click();
- await notice.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='request_update_restart'&&row.args.candidateId==='candidate'));
+ await notice.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='request_update_restart'&&row.args.candidateId==='candidate'&&row.args.downloadId==='download'));
  await notice.close();
  record.checks.push('An update appears with plain-text notes; Later keeps the candidate available from the menu, and download/restart use the same candidate ID');
  const localized=await fresh();
@@ -172,7 +185,7 @@ assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);asse
  await retryPreference.click();
  await holdRetry.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='finish_close'&&row.args.exit===true));
  assert.deepEqual(await holdRetry.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close').map(row=>row.args)),
-   [{requestId:'retry-pending-preference',exit:true}]);
+   [{requestId:'retry-pending-preference',exit:true,updateProof:{sessionRevision:0,settingsRevision:0,preferenceRevision:1}}]);
  assert.equal(await holdRetry.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='write_update_preferences').length),1);
  record.checks.push('A held reply reaches Retry/Cancel, and completion after the deadline requires explicit retry without repeating the write');
  await holdRetry.close();
@@ -199,7 +212,10 @@ assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);asse
  await choiceRetry.close();
  const fail=await fresh();await fail.evaluate(()=>{window.exitDouble.failWrite(true);window.exitDouble.settings();});await fail.locator('dialog.qf-settings[open]').waitFor();await fail.locator('select[id$="-theme"]').selectOption('dark');await fail.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='write_app_settings'));await fail.evaluate(()=>{const dialog=document.querySelector('dialog.qf-settings');dialog.dispatchEvent(new Event('cancel',{cancelable:true}));});await fail.waitForFunction(()=>!document.querySelector('dialog.qf-settings[open]'));
  let requested=0;await fail.route('**/'+chunk,async route=>{requested++;if(requested===1)await route.abort('failed');else await route.continue();});await fail.evaluate(()=>window.exitDouble.close('failed-write'));
- await fail.locator('.exit-actions button').filter({hasText:'Retry saving'}).waitFor();assert.equal(await fail.locator('dialog.rw-dialog[open]').count(),0);assert.equal(await fail.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close'&&row.args.exit).length),0);
+ await fail.locator('.exit-actions button').filter({hasText:'Retry saving'}).waitFor({timeout:8000}).catch(async cause=>{
+  const state=await fail.evaluate(()=>({exit:document.querySelector('.exit-panel')?.innerText, dialogs:[...document.querySelectorAll('dialog[open]')].map(dialog=>dialog.innerText), calls:window.exitDouble.calls.slice(-8)}));
+  throw new Error(JSON.stringify({requested, state}),{cause});
+ });assert.equal(await fail.locator('dialog.rw-dialog[open]').count(),0);assert.equal(await fail.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close'&&row.args.exit).length),0);
  await fail.locator('.exit-actions button').filter({hasText:'Retry saving'}).click();await fail.locator('dialog.rw-dialog[open]').waitFor();assert.equal(requested,2);assert.equal(await fail.locator('dialog.rw-dialog[open]').count(),1);assert.equal(await fail.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close'&&row.args.exit).length),0);
  await fail.locator('dialog.rw-dialog[open] button').filter({hasText:'Cancel'}).click();await fail.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='finish_close'&&row.args.exit===false));assert.equal(await fail.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close'&&row.args.exit).length),0);
  await fail.waitForFunction(()=>document.querySelector('.exit-panel')?.hidden===true);await fail.evaluate(()=>window.exitDouble.settings());await fail.locator('dialog.qf-settings[open]').waitFor();assert.equal(await fail.locator('select[id$="-theme"]').inputValue(),'dark');assert.equal(await fail.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='write_app_settings').length),1);

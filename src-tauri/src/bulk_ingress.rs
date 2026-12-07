@@ -84,6 +84,14 @@ impl BulkIngress {
         });
         Self::drain(&mut state)
     }
+    /// The relay retains its own durable input while capacity is busy.
+    pub fn admit_relay(&self, stamp: IntentStamp, paths: Vec<PathBuf>) -> Result<(), String> {
+        let mut state = self.state.lock().map_err(|_| "INTERNAL")?;
+        Self::drain(&mut state)?;
+        let Some(service) = &state.service else { return Err("BATCH_CAPACITY".into()); };
+        if !state.pending.is_empty() { return Err("BATCH_CAPACITY".into()); }
+        service.begin(stamp, paths).map(|_| ())
+    }
     pub fn attach(&self, service: Arc<BulkOpenService>) -> Result<(), String> {
         let mut state = self.state.lock().map_err(|_| "INTERNAL")?;
         if state.service.is_some() {

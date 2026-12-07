@@ -60,7 +60,7 @@ impl Location {
         }
     }
 
-    pub fn running(home: &Path, current: &str) -> Result<Self> {
+    pub fn running(home: &Path, current: &str, fixture: bool) -> Result<Self> {
         let exe = std::env::current_exe().map_err(|_| "UPDATE_DESTINATION_UNSUPPORTED")?;
         let macos = exe.parent().ok_or("UPDATE_DESTINATION_UNSUPPORTED")?;
         let target = macos
@@ -70,7 +70,8 @@ impl Location {
         let parent = target.parent().ok_or("UPDATE_DESTINATION_UNSUPPORTED")?;
         if exe != target.join(bundle::EXECUTABLE)
             || target.file_name() != Some(bundle::APP.as_ref())
-            || (parent != Path::new("/Applications") && parent != home.join("Applications"))
+            || (parent != home.join("Applications")
+                && (fixture || parent != Path::new("/Applications")))
             || target.canonicalize().ok().as_deref() != Some(target)
         {
             return Err("UPDATE_DESTINATION_UNSUPPORTED");
@@ -113,8 +114,8 @@ impl Location {
         expected: &str,
         version: &str,
         minimum: &str,
-        permit: impl FnOnce() -> Result<()>,
-        finalize: impl FnOnce() -> Result<()>,
+        commit_swap: impl FnOnce(&mut dyn FnMut() -> Result<()>) -> Result<()>,
+        finalize: impl FnOnce(&Path) -> Result<()>,
     ) -> Result<PathBuf> {
         let _lock = self.lock()?;
         let directory = self.directory();
@@ -164,12 +165,38 @@ impl Location {
         let mut swapped = false;
         let result = (|| {
             sync_dir(self.parent()).map_err(|_| "UPDATE_STAGING_FAILED")?;
-            if !matches_pair(self, &backup, &record, false)? {
-                return Err("UPDATE_DESTINATION_CHANGED");
+            commit_swap(&mut || {
+                // Recheck content and names after the close permit. The final
+                // inode checks sit immediately next to the exchange syscall.
+                if !matches_pair(self, &backup, &record, false).unwrap_or(false)
+                    || !fast_pair(&self.target, &backup, &record.old, &record.new)
+                {
+                    return Err("UPDATE_DESTINATION_CHANGED");
+                }
+                rename(&self.target, &backup, libc::RENAME_SWAP)
+                    .map_err(|_| "UPDATE_SWAP_FAILED")?;
+                swapped = true;
+                // renameatx_np has no compare-and-swap variant. If an outside
+                // installer won the small check/syscall race, put its displaced
+                // inode back only while our staged inode still owns the target.
+                if let Ok(displaced) = stat(&backup) {
+                    if displaced != (record.old.device, record.old.inode)
+                        && stat(&self.target) == Ok((record.new.device, record.new.inode))
+                        && stat(&backup) == Ok(displaced)
+                    {
+                        rename(&self.target, &backup, libc::RENAME_SWAP)
+                            .map_err(|_| "UPDATE_RECOVERY_REQUIRED")?;
+                        swapped = false;
+                        sync_pair(self.parent(), &directory)
+                            .map_err(|_| "UPDATE_RECOVERY_REQUIRED")?;
+                        return Err("UPDATE_DESTINATION_CHANGED");
+                    }
+                }
+                Ok(())
+            })?;
+            if !swapped {
+                return Err("UPDATE_SWAP_FAILED");
             }
-            permit()?;
-            rename(&self.target, &backup, libc::RENAME_SWAP).map_err(|_| "UPDATE_SWAP_FAILED")?;
-            swapped = true;
             sync_pair(self.parent(), &directory).map_err(|_| "UPDATE_SWAP_FAILED")?;
             record.phase = Phase::Swapped;
             persist(&directory, &record).map_err(|_| "UPDATE_SWAP_FAILED")?;
@@ -178,13 +205,15 @@ impl Location {
             }
             record.phase = Phase::Verified;
             persist(&directory, &record).map_err(|_| "UPDATE_SWAP_FAILED")?;
-            finalize()?;
+            finalize(&self.target)?;
             Ok(self.target.clone())
         })();
         if result.is_err() {
             if swapped {
                 self.rollback(&directory, &record)?;
-            } else if fast_pair(&self.target, &backup, &record.old, &record.new) {
+            } else if stat(&backup) == Ok((record.new.device, record.new.inode)) {
+                // No exchange took place. The private slot still contains our
+                // staged copy, even if an external installer changed the target.
                 self.clean(&directory)?;
             }
         }
@@ -195,8 +224,8 @@ impl Location {
         let backup = directory.join(bundle::APP);
         // The incoming bundle may have failed verification. Identify its inode
         // without trusting its contents, and verify the rollback source fully.
-        if !fast_pair(&self.target, &backup, &record.new, &record.old)
-            || identify(&backup, &record.old_version, None).ok().as_ref() != Some(&record.old)
+        if identify(&backup, &record.old_version, None).ok().as_ref() != Some(&record.old)
+            || !fast_pair(&self.target, &backup, &record.new, &record.old)
         {
             return Err("UPDATE_RECOVERY_REQUIRED");
         }
@@ -227,7 +256,15 @@ impl Location {
         let _lock = self.lock()?;
         let record = read_record(&directory).map_err(|_| "UPDATE_RECOVERY_REQUIRED")?;
         let backup = directory.join(bundle::APP);
-        if matches_pair(self, &backup, &record, false).unwrap_or(false) {
+        // Both a prepared transaction and an interrupted rollback can leave
+        // the original in place. Require its full identity and the known staged
+        // inode. The discarded copy may be damaged, which is why we rolled back.
+        if identify(&self.target, &record.old_version, None)
+            .ok()
+            .as_ref()
+            == Some(&record.old)
+            && fast_pair(&self.target, &backup, &record.old, &record.new)
+        {
             self.clean(&directory)?;
             return Ok(false);
         }
@@ -344,7 +381,7 @@ fn persist(directory: &Path, record: &Record) -> io::Result<()> {
     publish_private(directory, JOURNAL, &serde_json::to_vec(record)?)
 }
 
-fn rename(from: &Path, to: &Path, flags: u32) -> io::Result<()> {
+pub(super) fn rename(from: &Path, to: &Path, flags: u32) -> io::Result<()> {
     let from = CString::new(from.as_os_str().as_bytes())?;
     let to = CString::new(to.as_os_str().as_bytes())?;
     match unsafe {

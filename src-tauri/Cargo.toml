@@ -46,6 +46,7 @@ custom-protocol = ["tauri/custom-protocol"]
 # Compatibility marker for the isolated 0.2 preflight shell.
 native-02 = []
 native-test = ["dep:tauri-plugin-wdio-webdriver"]
+updater-fixture = []
 
 [profile.release]
 strip = true

@@ -154,7 +154,7 @@ fn signed_loopback_release_rejects_tampering_wrong_key_and_bundle_version() {
             .unwrap()
     };
     let updater = updater_for(&public_key);
-    let source = release::Source::local(origin);
+    let source = release::Source::loopback(origin).unwrap();
     let cancel = CancellationToken::new();
     let file = root.join("download.tar.gz");
     let update = tauri::async_runtime::block_on(async {
@@ -182,6 +182,43 @@ fn signed_loopback_release_rejects_tampering_wrong_key_and_bundle_version() {
         update
     });
     server.join().unwrap();
+    let mut state = fixture_state();
+    state.started = false;
+    state.mark_manual_check();
+    assert!(state.manual_pending);
+    state.started = true;
+    assert!(std::mem::take(&mut state.manual_pending));
+    assert_eq!(state.manual_check_generation, 1);
+    let (_prepared_dir, prepared_path) = temporary();
+    let artifact = std::sync::Arc::new(super::Artifact {
+        _directory: _prepared_dir,
+        bundle: prepared_path,
+        cdhash: String::new(),
+    });
+    state.phase = super::Phase::Ready;
+    state.candidate = Some(super::Candidate {
+        id: "candidate".into(),
+        update: update.clone(),
+        minimum: "13.0".into(),
+    });
+    state.download = Some(super::Download {
+        id: "first".into(),
+        candidate_id: "candidate".into(),
+        automatic: true,
+        cancel: CancellationToken::new(),
+        staging_path: None,
+        artifact: Some(artifact),
+    });
+    let original_intent = state.ready_install().unwrap();
+    assert!(state.matches_install(&original_intent, 0));
+    state.automatic_generation += 1; // Same durable revision, new runtime epoch.
+    assert!(!state.matches_install(&original_intent, 0));
+    let current_intent = state.ready_install().unwrap();
+    state.download.as_mut().unwrap().id = "second".into();
+    assert!(!state.matches_install(&current_intent, 0));
+    state.download.as_mut().unwrap().candidate_id = "older candidate".into();
+    assert!(state.ready_install().is_none());
+
     let mut bytes = fs::read(file).unwrap();
     update.verify(&bytes).unwrap();
     let signed_for_other_version = json!({
@@ -252,8 +289,8 @@ fn swap_recovery_restores_signed_old_binary_or_confirms_new_launch() {
                 &new_cdhash,
                 "0.4.10",
                 "13.0",
-                || Ok(()),
-                || Err("UPDATE_TEST"),
+                |swap| swap(),
+                |_| Err("UPDATE_TEST"),
             );
             assert_eq!(result, Err("UPDATE_TEST"));
             use std::os::unix::fs::MetadataExt;
@@ -269,8 +306,8 @@ fn swap_recovery_restores_signed_old_binary_or_confirms_new_launch() {
                 &new_cdhash,
                 "0.4.10",
                 "13.0",
-                || Ok(()),
-                || {
+                |swap| swap(),
+                |_| {
                     fs::rename(&old, installed.join("moved.app")).unwrap();
                     fs::create_dir(&old).unwrap();
                     Err("UPDATE_TEST")
@@ -284,6 +321,70 @@ fn swap_recovery_restores_signed_old_binary_or_confirms_new_launch() {
 }
 
 #[test]
+fn external_install_during_permit_keeps_the_third_party_target() {
+    use std::os::unix::fs::MetadataExt;
+    let (_dir, root) = temporary();
+    let installed = root.join("Applications");
+    let old = app(&installed, "0.4.9");
+    let new = app(&root.join("candidate"), "0.4.10");
+    let other = app(&root.join("external"), "0.9.0");
+    let other_inode = fs::metadata(&other).unwrap().ino();
+    let hash = bundle::validate(&new, "0.4.10", Some("13.0")).unwrap();
+    let preserved = installed.join("previous.app");
+    let result = install::Location::fixture(old.clone(), "0.4.9").install(
+        &new,
+        &hash,
+        "0.4.10",
+        "13.0",
+        |swap| {
+            fs::rename(&old, &preserved).unwrap();
+            fs::rename(&other, &old).unwrap();
+            swap()
+        },
+        |_| unreachable!("permit must not exchange an unrelated app"),
+    );
+    assert_eq!(result, Err("UPDATE_DESTINATION_CHANGED"));
+    assert_eq!(fs::metadata(&old).unwrap().ino(), other_inode);
+    bundle::validate(&old, "0.9.0", Some("13.0")).unwrap();
+    bundle::validate(&preserved, "0.4.9", Some("13.0")).unwrap();
+    assert!(!installed.join(".QuickFile.update-transaction").exists());
+}
+
+#[test]
+fn startup_cleans_an_interrupted_rollback_with_a_damaged_candidate() {
+    let (_dir, root) = temporary();
+    let installed = root.join("Applications");
+    let old = app(&installed, "0.4.9");
+    let candidate = app(&root.join("candidate"), "0.4.10");
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "updater::tests::transaction_child"])
+        .env("QF_UPDATE_TEST_ROOT", &root)
+        .env("QF_UPDATE_TEST_ACTION", "rollback-interrupted")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(42));
+    let restored = install::Location::fixture(old.clone(), "0.4.9");
+    assert_eq!(restored.acknowledge_startup(), Ok(false));
+    assert_eq!(
+        run(&mut Command::new(old.join(bundle::EXECUTABLE))).stdout,
+        b"0.4.9\n"
+    );
+    assert!(!installed.join(".QuickFile.update-transaction").exists());
+    let hash = bundle::validate(&candidate, "0.4.10", Some("13.0")).unwrap();
+    assert_eq!(
+        restored.install(
+            &candidate,
+            &hash,
+            "0.4.10",
+            "13.0",
+            |swap| swap(),
+            |_| Ok(())
+        ),
+        Ok(old)
+    );
+}
+
+#[test]
 fn transaction_child() {
     let Some(root) = std::env::var_os("QF_UPDATE_TEST_ROOT").map(PathBuf::from) else {
         return;
@@ -291,38 +392,51 @@ fn transaction_child() {
     let action = std::env::var("QF_UPDATE_TEST_ACTION").unwrap();
     let target = root.join("Applications").join(bundle::APP);
     let candidate = root.join("candidate").join(bundle::APP);
-    let location = install::Location::fixture(target, "0.4.9");
+    let location = install::Location::fixture(target.clone(), "0.4.9");
     let hash = bundle::validate(&candidate, "0.4.10", Some("13.0")).unwrap();
     let result = location.install(
         &candidate,
         &hash,
         "0.4.10",
         "13.0",
-        || {
+        |swap| {
             if action == "prepared" {
+                std::process::exit(42);
+            }
+            swap()?;
+            if action == "swapped" {
                 std::process::exit(42);
             }
             Ok(())
         },
-        || {
+        |_| {
+            if action == "rollback-interrupted" {
+                fs::write(target.join(bundle::EXECUTABLE), b"damaged signed candidate").unwrap();
+                let staged = root
+                    .join("Applications/.QuickFile.update-transaction")
+                    .join(bundle::APP);
+                install::rename(&target, &staged, libc::RENAME_SWAP).unwrap();
+            }
             std::process::exit(42);
         },
     );
     panic!("checkpoint not reached: {result:?}");
 }
 
-#[test]
-fn opt_out_revokes_automatic_work_and_preserves_manual_ownership() {
-    use super::{Download, Phase, State};
-    let mut state = State {
+fn fixture_state() -> super::State {
+    super::State {
         revision: 0,
-        phase: Phase::Downloading,
+        phase: super::Phase::Downloading,
         preferences: Ok(serde_json::from_value(
             json!({"schemaVersion":1,"revision":0,"autoUpdate":true}),
         )
         .unwrap()),
         automatic: true,
+        automatic_generation: 0,
+        manual_check_generation: 0,
+        manual_pending: false,
         checked: None,
+        starting: false,
         started: true,
         candidate: None,
         download: None,
@@ -330,10 +444,17 @@ fn opt_out_revokes_automatic_work_and_preserves_manual_ownership() {
         total: None,
         error: None,
         startup_notice: None,
-    };
+    }
+}
+
+#[test]
+fn opt_out_revokes_automatic_work_and_preserves_manual_ownership() {
+    use super::{Download, Phase};
+    let mut state = fixture_state();
     let cancel = CancellationToken::new();
     state.download = Some(Download {
         id: "automatic".into(),
+        candidate_id: "candidate".into(),
         automatic: true,
         cancel: cancel.clone(),
         staging_path: None,
@@ -354,6 +475,7 @@ fn opt_out_revokes_automatic_work_and_preserves_manual_ownership() {
     let cancel = CancellationToken::new();
     state.download = Some(Download {
         id: "manual".into(),
+        candidate_id: "candidate".into(),
         automatic: false,
         cancel: cancel.clone(),
         staging_path: None,

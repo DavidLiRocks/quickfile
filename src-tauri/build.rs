@@ -1,5 +1,10 @@
 fn main() {
     println!("cargo:rerun-if-env-changed=QUICKFILE_UPDATE_PUBLIC_KEY");
+    if std::env::var_os("CARGO_FEATURE_UPDATER_FIXTURE").is_some() {
+        for name in ["QUICKFILE_FIXTURE_ROOT", "QUICKFILE_FIXTURE_ORIGIN", "QUICKFILE_FIXTURE_PUBLIC_KEY"] {
+            println!("cargo:rerun-if-env-changed={name}");
+        }
+    }
     let mut commands = vec![
         "next_preview_history",
         "claim_preview_history",
