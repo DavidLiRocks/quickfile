@@ -4,6 +4,9 @@ on:
     branches: [codex/0.4-install-acceptance]
 permissions:
   contents: read
+concurrency:
+  group: quickfile-isolated-install-probe
+  cancel-in-progress: true
 jobs:
   installed-baseline:
     runs-on: macos-15
@@ -94,6 +97,10 @@ jobs:
           cd "$RUNNER_TEMP/qf-subject"
           shasum -a 256 "$RUNNER_TEMP/QuickFile_0.4.0_aarch64.dmg"
           bash "$GITHUB_WORKSPACE/.github/acceptance/mac-install.sh" "$RUNNER_TEMP/QuickFile_0.4.0_aarch64.dmg"
+      - name: Exercise the Settings association and Finder dispatch
+        run: |
+          cd "$RUNNER_TEMP/qf-subject"
+          bash "$GITHUB_WORKSPACE/.github/acceptance/installed-associations.sh"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

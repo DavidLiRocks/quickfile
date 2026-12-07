@@ -1,6 +1,7 @@
 #!/bin/bash
 # An isolated GitHub runner owns /Applications and the synthetic account.
 set -euo pipefail
+qf_tools="$(cd "$(dirname "$0")" && pwd)"
 qf_target=/Applications/QuickFile.app
 qf_out="$PWD/test-results/isolated-install"
 qf_session="$HOME/Library/Application Support/dev.quickfile.reader/session-v2.json"
@@ -56,6 +57,8 @@ node tests/acceptance-04/guest.mjs snapshot > "$qf_out/after-install.json"
 "$RUNNER_TEMP/qf-open" "$qf_target" "$qf_out/no-inputs.json" > "$qf_out/candidate-open.json"
 wait_for_session
 node tests/acceptance-04/guest.mjs snapshot > "$qf_out/after-launch.json"
+xcrun swiftc "$qf_tools/InstalledUI.swift" -o "$RUNNER_TEMP/qf-installed-ui"
+"$RUNNER_TEMP/qf-installed-ui" settings > "$qf_out/installed-settings-ax.txt" || true
 quit_quickfile
 cp "$qf_session" "$qf_out/candidate-session.json"
 
@@ -92,3 +95,5 @@ sed 's/\.now() + 3/.now() + 12/' tests/document-preview/SystemPreviewHost.swift 
 xcrun swiftc -parse-as-library "$qf_host" -framework AppKit -framework Quartz -o "$RUNNER_TEMP/qf-preview-host"
 mkdir -p "$qf_out/quicklook"
 "$RUNNER_TEMP/qf-preview-host" "$qf_inputs" "$qf_out/quicklook"
+
+xcrun swift "$qf_tools/PreviewText.swift" "$qf_out/quicklook"
