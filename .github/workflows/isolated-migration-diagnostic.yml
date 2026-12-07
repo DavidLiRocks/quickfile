@@ -1,0 +1,48 @@
+name: QuickFile installed migration and Finder diagnostic
+on:
+  push:
+    branches: [codex/0.4-migration-diagnostic]
+permissions:
+  actions: read
+  contents: read
+env:
+  QF_SUBJECT: 6aeb94012598b77f0a419aa19cfc443352cb6f2e
+  QF_PACKAGE_RUN: 47748430145
+  QF_DMG_SHA256: b4767063a69ebc913bfdb987fd407d8af8f9eaf8ae1ee3264e4f499ec3b746d0
+jobs:
+  installed-migration:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@v4
+        with:
+          name: isolated-macos-release
+          run-id: ${{ env.QF_PACKAGE_RUN }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/qf-release
+      - name: Install the original verified candidate and render both Markdown files
+        id: migrate
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/qf-subject" "$QF_SUBJECT"
+          cd "$RUNNER_TEMP/qf-subject"
+          qf_dmg="$RUNNER_TEMP/qf-release/QuickFile_0.4.0_aarch64.dmg"
+          printf '%s  %s\n' "$QF_DMG_SHA256" "$qf_dmg" | shasum -a 256 -c -
+          bash "$GITHUB_WORKSPACE/.github/acceptance/mac-install.sh" "$qf_dmg" "$RUNNER_TEMP/qf-release/installation-evidence.json"
+      - name: Use the Settings panel and exercise real Finder dispatch
+        if: always() && steps.migrate.outcome != 'skipped'
+        run: |
+          cd "$RUNNER_TEMP/qf-subject"
+          bash "$GITHUB_WORKSPACE/.github/acceptance/installed-associations.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-macos-migration-diagnostic
+          path: ${{ runner.temp }}/qf-subject/test-results/isolated-install/
+          retention-days: 7
