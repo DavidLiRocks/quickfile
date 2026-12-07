@@ -161,6 +161,7 @@ function summarize(metric, attempts, mode) {
   const budgetMs = metric === 'complete' ? mode.startsWith('mixed') ? 10_000 : mode === 'text' ? 2000 : null : budgets[metric];
   return { metric, expected: count, observed: rows.length, completed: samples.length, missing: count - rows.length,
     timedOut: rows.filter(row => row.status === 'timeout').length, partial: rows.filter(row => row.status === 'partial').length,
+    unverified: rows.filter(row => row.status === 'unverified').length,
     medianMs: samples.length ? nearestRank(samples, .5) : null, p95Ms, maxMs: samples.length ? Math.max(...samples) : null, budgetMs,
     status: !complete || p95Ms === null ? 'incomplete' : 'diagnostic', upperBoundWithinBudget: complete && p95Ms !== null && budgetMs !== null ? p95Ms <= budgetMs : null };
 }
