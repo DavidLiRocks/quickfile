@@ -48,11 +48,6 @@ test('inline dropdown displays the current app and shows scope only for a change
   await expect(html.getByText('Applies to all files', { exact: false })).toHaveCount(0);
   await expect(html.getByRole('button', { name: /^Apply/ })).toHaveCount(0);
 
-  const plain = page.getByRole('listitem', { name: '.text · .txt' });
-  await expect(plain.getByRole('combobox')).toBeDisabled();
-  await expect(plain.locator('option:checked')).toHaveText('Fixture Editor');
-  await expect(plain).toContainText('Control-click');
-
   await select.focus();
   await select.selectOption('quickfile');
   await expect(select).toBeFocused();
@@ -63,6 +58,18 @@ test('inline dropdown displays the current app and shows scope only for a change
   expect(await page.evaluate(() => window.associationFixture.requests())).toEqual([]);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Open Settings' })).toBeFocused();
+});
+
+test('file bindings show only QuickFile candidates and types already bound to QuickFile', async ({ page }) => {
+  const rows = page.getByRole('listitem');
+  // YAML has eligible third-party apps only, and plain text and filenames cannot be bound.
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toHaveAccessibleName('.md · .markdown');
+  await expect(rows.nth(1)).toHaveAccessibleName('.htm · .html');
+  await expect(rows.nth(2)).toHaveAccessibleName('.json');
+  const existing = rows.nth(2).getByRole('combobox');
+  await expect(existing.locator('option:checked')).toHaveText('QuickFile');
+  await expect(existing).toBeEnabled();
 });
 
 test('Markdown comes first and the refresh icon reloads file types', async ({ page }) => {
@@ -168,11 +175,12 @@ test('an authoritative catalog clears waiting when the completion receipt is abs
 });
 
 test('delayed candidates show the current app and leave navigation focus alone', async ({ page }) => {
+  const markdown = page.getByRole('listitem', { name: '.md · .markdown' });
+  const select = markdown.getByRole('combobox');
+  await expect(select).toBeEnabled();
   await page.getByRole('tab', { name: 'General' }).click();
   await page.evaluate(() => window.associationFixture.holdChoices());
   await page.getByRole('tab', { name: 'File Associations' }).click();
-  const markdown = page.getByRole('listitem', { name: '.md · .markdown' });
-  const select = markdown.getByRole('combobox');
   await expect(select.locator('option:checked')).toHaveText('Fixture Editor');
   const tab = page.getByRole('tab', { name: 'File Associations' });
   await expect(tab).toBeFocused();

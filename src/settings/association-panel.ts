@@ -10,6 +10,8 @@ interface Choice {
   handlerId: string;
 }
 
+const unsupportedTypes = new Set<AssociationRow['restriction']>(['unknownType', 'broadType', 'differentFormat', 'filenameOnly']);
+
 export class AssociationPanel {
   private readonly root: HTMLElement;
   private readonly list: HTMLElement;
@@ -23,6 +25,7 @@ export class AssociationPanel {
   private readonly localReports = new Map<string, AssociationReport & { catalogRevision: string }>();
   private readonly announcements = new Map<string, string>();
   private handlers = new Map<string, readonly AssociationHandler[] | null>();
+  private readonly quickFileTypes = new Set<string>();
   private choice?: Choice;
   private scope?: AbortSignal;
   private disposed = false;
@@ -94,10 +97,9 @@ export class AssociationPanel {
         this.handlers.clear();
       }
       this.catalog = catalog;
-      this.loading = false;
       this.render();
-      const editable = catalog.rows.filter(row => !row.restriction && !row.pending);
-      const handlers = await Promise.all(editable.map(async ({ rowId }) => {
+      const bindable = catalog.rows.filter(row => !row.restriction && (!row.pending || !this.quickFileTypes.has(row.rowId)));
+      const handlers = await Promise.all(bindable.map(async ({ rowId }) => {
         try {
           return [rowId, await this.port.handlers(rowId, catalog.catalogRevision)] as const;
         } catch {
@@ -106,6 +108,11 @@ export class AssociationPanel {
       }));
       if (!current()) return;
       this.handlers = new Map(handlers);
+      for (const [rowId, options] of handlers) {
+        if (options?.some(handler => handler.quickFile)) this.quickFileTypes.add(rowId);
+        else if (options) this.quickFileTypes.delete(rowId);
+      }
+      this.loading = false;
       if (this.choice && !this.selectedHandler(this.choice)) this.choice = undefined;
       this.render();
     }, () => {
@@ -176,13 +183,20 @@ export class AssociationPanel {
     const t = associationMessages(locale);
     this.root.lang = locale.startsWith('zh') ? locale : 'en';
     if (this.refreshButton.title !== t.refresh) setButtonIcon(this.refreshButton, 'reload', t.refresh);
-    this.notice.textContent = this.failed ? t.loadFailed : this.loading && !this.catalog ? t.loading : '';
-    this.notice.hidden = !this.notice.textContent;
-    this.list.hidden = !this.catalog?.rows.length;
     const items: HTMLElement[] = [];
     let announced = '';
     const markdownFirst = (row: AssociationRow) => row.extensions.includes('md') || row.extensions.includes('markdown') ? 0 : 1;
-    const rows = [...(this.catalog?.rows ?? [])].sort((a, b) => markdownFirst(a) - markdownFirst(b));
+    const catalogRows = this.catalog?.rows ?? [];
+    const rows = catalogRows.filter(row => !unsupportedTypes.has(row.restriction)
+      && (row.current?.quickFile || this.quickFileTypes.has(row.rowId)))
+      .sort((a, b) => markdownFirst(a) - markdownFirst(b));
+    this.notice.textContent = this.failed ? t.loadFailed : this.loading && !rows.length ? t.loading : '';
+    if (this.catalog && !this.loading && !this.failed && !rows.length) {
+      this.notice.textContent = catalogRows.some(row => row.restriction === 'installedReleaseRequired')
+        ? t.installedReleaseRequired : [...this.handlers.values()].includes(null) ? t.candidateFailed : t.noQuickFileTypes;
+    }
+    this.notice.hidden = !this.notice.textContent;
+    this.list.hidden = !rows.length;
     for (const [index, row] of rows.entries()) {
       const item = doc.createElement('li');
       item.dataset.associationRow = row.rowId;

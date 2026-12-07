@@ -23,6 +23,15 @@ const rows: AssociationRow[] = [{
 }, {
   rowId: 'public.plain-text', name: 'Plain text', extensions: ['text', 'txt'], systemExtensions: ['text', 'txt'],
   contentType: 'public.plain-text', current: editor, restriction: 'broadType', filenames: [], rolesDiffer: false, pending: false, activity: null,
+}, {
+  rowId: 'filenames', name: '', extensions: [], systemExtensions: [], contentType: null,
+  current: null, restriction: 'filenameOnly', filenames: ['README', 'LICENSE'], rolesDiffer: false, pending: false, activity: null,
+}, {
+  rowId: 'public.yaml', name: 'YAML', extensions: ['yaml', 'yml'], systemExtensions: ['yaml', 'yml'],
+  contentType: 'public.yaml', current: editor, restriction: null, filenames: [], rolesDiffer: false, pending: false, activity: null,
+}, {
+  rowId: 'public.json', name: 'JSON', extensions: ['json'], systemExtensions: ['json'],
+  contentType: 'public.json', current: { ...quickFile, current: true }, restriction: null, filenames: [], rolesDiffer: false, pending: false, activity: null,
 }];
 let revision = 1;
 let reads = 0;
@@ -38,6 +47,7 @@ const createPanel = (host: HTMLElement) => new AssociationPanel(host, appI18n, {
     return structuredClone({ catalogRevision: String(revision), rows });
   },
   handlers: async rowId => {
+    if (rowId === 'public.yaml' || rowId === 'public.json') return [editor, alternative];
     if (holdNextChoices) {
       holdNextChoices = false;
       await new Promise<void>(resolve => { releaseChoices = resolve; });
