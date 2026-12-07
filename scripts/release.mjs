@@ -26,7 +26,8 @@ if (!env.TAURI_SIGNING_PRIVATE_KEY && !env.TAURI_SIGNING_PRIVATE_KEY_PATH) throw
 if (!env.QUICKFILE_UPDATE_NOTES_FILE) throw new Error('Set QUICKFILE_UPDATE_NOTES_FILE to a UTF-8 release notes file.');
 const releaseNotes = (await readFile(env.QUICKFILE_UPDATE_NOTES_FILE, 'utf8')).trim();
 if (!releaseNotes || Buffer.byteLength(releaseNotes) > 8192) throw new Error('Release notes must contain 1–8192 UTF-8 bytes.');
-const cargoGraph = JSON.parse(execFileSync(path.join(homedir(), '.cargo', 'bin', 'cargo'),
+const cargo = env.CARGO ?? path.join(homedir(), '.cargo', 'bin', 'cargo');
+const cargoGraph = JSON.parse(execFileSync(cargo,
   ['metadata','--manifest-path','src-tauri/Cargo.toml','--locked','--format-version','1','--filter-platform','aarch64-apple-darwin'],
   { encoding:'utf8',env,maxBuffer:16*1024*1024 }));
 const productionFeatures = cargoGraph.resolve.nodes.find(node => node.id === cargoGraph.resolve.root)?.features;
