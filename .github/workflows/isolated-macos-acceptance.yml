@@ -4,148 +4,17 @@ on:
     branches: [codex/0.4-installed-search-diagnostic]
 permissions:
   contents: read
+  actions: read
 concurrency:
-  group: quickfile-installed-search-diagnostic
+  group: quickfile-installed-search-diagnostic-replay
   cancel-in-progress: true
 env:
   QF_SUBJECT: 551785e98c83e7dcb698e8a322025397b4be6bf0
-  CARGO: cargo
+  QF_RELEASE_RUN: 47747117725
+  QF_DMG_SHA256: 5e5bc697b5e5f42133c236f4c5e7cd666847e0b22dd7cd032ee70fc2c322c596
 jobs:
-  candidate-dmg:
-    runs-on: macos-15
-    timeout-minutes: 35
-    outputs:
-      budget: ${{ steps.release.outputs.budget }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.QF_SUBJECT }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .node-version
-          cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.100.1
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            src-tauri/target
-          key: qf-release-cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}
-      - name: Build and verify the release package with a disposable updater key
-        id: release
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$QF_SUBJECT"
-          npm ci
-          npx playwright install chromium webkit
-          qf_key="$(mktemp -d)"
-          trap 'rm -rf "$qf_key"' EXIT
-          node_modules/.bin/tauri signer generate --ci -p '' -w "$qf_key/test.key" >/dev/null 2>&1
-          export QUICKFILE_UPDATE_PUBLIC_KEY="$(cat "$qf_key/test.key.pub")"
-          export TAURI_SIGNING_PRIVATE_KEY_PATH="$qf_key/test.key"
-          export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=''
-          export QUICKFILE_UPDATE_NOTES_FILE="$PWD/docs/specs/0.4.0/release-notes.md"
-          export APPLE_SIGNING_IDENTITY=-
-          test ! -e test-results/budget.json
-          qf_release_exit=0
-          npm run release || qf_release_exit=$?
-          qf_candidates=(artifacts/0.4.0/*/build-receipt.json)
-          test "${#qf_candidates[@]}" -eq 1 && test -f "${qf_candidates[0]}"
-          qf_candidate="${qf_candidates[0]}"
-          qf_asset="$(dirname "$qf_candidate")"
-          qf_budget="$(node --input-type=module - "$qf_candidate" "$qf_release_exit" <<'JS'
-          import assert from 'node:assert/strict';
-          import { readFileSync, statSync } from 'node:fs';
-          import path from 'node:path';
-          const [receiptFile, exitCode] = process.argv.slice(2);
-          const receipt = JSON.parse(readFileSync(receiptFile));
-          const report = JSON.parse(readFileSync('test-results/budget.json'));
-          assert.equal(receipt.gitHead, process.env.QF_SUBJECT);
-          assert.equal(report.lockSha256, receipt.packageLockSha256);
-          assert.equal(path.resolve(report.installer.path), path.resolve(receipt.installer));
-          assert.equal(report.installer.bytes, statSync(receipt.installer).size);
-          assert(report.installer.pass === true && report.diagrams.pass === true);
-          assert.equal(report.shell.budgetBytes, 200 * 1024);
-          assert(Number.isSafeInteger(report.shell.gzipBytes) && report.shell.gzipBytes > 0);
-          assert.equal(report.shell.pass, report.shell.gzipBytes <= report.shell.budgetBytes);
-          assert.equal(exitCode, report.shell.pass ? '0' : '1');
-          console.error(`Shell budget: ${report.shell.gzipBytes} / ${report.shell.budgetBytes} bytes gzip`);
-          console.log(report.shell.pass ? 'pass' : 'fail');
-          JS
-          )"
-          mkdir -p "$RUNNER_TEMP/qf-release"
-          node scripts/verify-release-install.mjs "$qf_candidate" \
-            --updater-archive "$qf_asset/QuickFile_aarch64.app.tar.gz" \
-            --updater-signature "$qf_asset/QuickFile_aarch64.app.tar.gz.sig" \
-            --updater-manifest "$qf_asset/latest.json" \
-            --updater-public-key "$qf_key/test.key.pub" \
-            --updater-asset-url https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.0/QuickFile_aarch64.app.tar.gz \
-            --output "$RUNNER_TEMP/qf-release/installation-evidence.json"
-          cp "$qf_asset/QuickFile_0.4.0_aarch64.dmg" "$qf_candidate" "$qf_asset/SHA256SUMS" test-results/budget.json "$RUNNER_TEMP/qf-release/"
-          printf 'shell-budget=%s\n' "$qf_budget" > "$RUNNER_TEMP/qf-release/budget-verdict.txt"
-          printf 'budget=%s\n' "$qf_budget" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: isolated-macos-release
-          path: ${{ runner.temp }}/qf-release/
-          retention-days: 7
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: isolated-macos-build-logs
-          path: test-results/release-build/
-          retention-days: 7
-  release-budget:
-    runs-on: ubuntu-latest
-    needs: candidate-dmg
-    if: needs.candidate-dmg.outputs.budget == 'fail'
-    steps:
-      - name: Preserve the release budget failure
-        run: |
-          echo '::error::The shell exceeds the 200 KiB gzip budget. Search output is diagnostic evidence for this candidate.'
-          exit 1
-  migration-and-finder:
-    runs-on: macos-15
-    needs: candidate-dmg
-    if: false
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .node-version
-      - uses: actions/download-artifact@v4
-        with:
-          name: isolated-macos-release
-          path: ${{ runner.temp }}/qf-release
-      - name: Exercise same-ID migration and system Quick Look
-        id: migrate
-        run: |
-          set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/qf-subject" "$QF_SUBJECT"
-          cd "$RUNNER_TEMP/qf-subject"
-          qf_dmg="$RUNNER_TEMP/qf-release/QuickFile_0.4.0_aarch64.dmg"
-          shasum -a 256 "$qf_dmg"
-          bash "$GITHUB_WORKSPACE/.github/acceptance/mac-install.sh" "$qf_dmg"
-      - name: Exercise Settings association and Finder dispatch
-        if: always() && steps.migrate.outcome != 'skipped'
-        run: |
-          cd "$RUNNER_TEMP/qf-subject"
-          bash "$GITHUB_WORKSPACE/.github/acceptance/installed-associations.sh"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: isolated-macos-candidate-evidence
-          path: ${{ runner.temp }}/qf-subject/test-results/isolated-install/
-          retention-days: 7
   installed-search:
     runs-on: macos-15
-    needs: candidate-dmg
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -161,6 +30,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: isolated-macos-release
+          run-id: ${{ env.QF_RELEASE_RUN }}
+          github-token: ${{ github.token }}
           path: ${{ runner.temp }}/qf-release
       - name: Install and measure the release-build search interface
         env:
@@ -176,6 +47,10 @@ jobs:
             cp "$GITHUB_WORKSPACE/tests/acceptance-04/$qf_file" tests/acceptance-04/
           done
           test "$(git rev-parse HEAD)" = "$QF_SUBJECT"
+          qf_release="$RUNNER_TEMP/qf-release"
+          printf '%s  %s\n' "$QF_DMG_SHA256" "$qf_release/QuickFile_0.4.0_aarch64.dmg" | shasum -a 256 -c -
+          test "$(node -p 'require(process.argv[1]).gitHead' "$qf_release/build-receipt.json")" = "$QF_SUBJECT"
+          test "$(cat "$qf_release/budget-verdict.txt")" = shell-budget=fail
           bash "$GITHUB_WORKSPACE/.github/acceptance/install-search-candidate.sh" \
             "$RUNNER_TEMP/qf-release" test-results/0.4-validation
           cp "$RUNNER_TEMP/qf-release/budget-verdict.txt" test-results/0.4-validation/
