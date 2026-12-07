@@ -76,7 +76,6 @@
     "allow-list-file-associations",
     "allow-list-association-handlers",
     "allow-set-file-association",
-    "allow-bind-local-html-file",
     "allow-read-app-settings",
     "allow-write-app-settings",
     "allow-read-update-preferences",

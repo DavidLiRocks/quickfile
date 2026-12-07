@@ -55,26 +55,6 @@ fn url_decodes_once_and_rejects_nonlocal_inputs() {
     }
 }
 #[test]
-fn system_document_events_ignore_web_urls_with_html_extensions() {
-    let urls = [
-        "https://example.com/index.html",
-        "file:///tmp/example.htm",
-        "http://example.com/index.htm",
-        "file://example.com/tmp/example.html",
-        "file:///tmp/%E4%B8%AD%E6%96%87.HTML",
-    ]
-    .map(|value| url::Url::parse(value).unwrap());
-    assert!(system_document_urls(&urls[..1]).next().is_none());
-    assert_eq!(
-        system_document_urls(&urls).collect::<Vec<_>>(),
-        [
-            Ok(PathBuf::from("/tmp/example.htm")),
-            Err("OPEN_URL_REJECTED".into()),
-            Ok(PathBuf::from("/tmp/中文.HTML")),
-        ],
-    );
-}
-#[test]
 fn early_cold_event_waits_for_native_setup_and_ack_releases_only_its_owner() {
     let queue = OpenEventQueue::default();
     let event = queue.reserve("system", 1).unwrap();

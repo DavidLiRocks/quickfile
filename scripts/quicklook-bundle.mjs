@@ -14,7 +14,7 @@ export async function inspectQuickLook(app, version) {
     || info.CFBundleVersion !== plist(path.join(app, 'Contents/Info.plist')).CFBundleVersion
     || ns?.NSExtensionPointIdentifier !== 'com.apple.quicklook.preview' || ns.NSExtensionPrincipalClass !== 'QuickFileQuickLook.PreviewViewController'
     || ns.NSExtensionAttributes?.QLIsDataBasedPreview !== false
-    || JSON.stringify(ns.NSExtensionAttributes?.QLSupportedContentTypes) !== '["net.daringfireball.markdown","com.adobe.pdf","public.html"]') throw new Error('QUICKLOOK_BUNDLE_CONTRACT');
+    || JSON.stringify(ns.NSExtensionAttributes?.QLSupportedContentTypes) !== '["net.daringfireball.markdown","com.adobe.pdf"]') throw new Error('QUICKLOOK_BUNDLE_CONTRACT');
   execFileSync('/usr/bin/codesign', ['--verify', '--strict', extension]);
   const entitlementsXml = execFileSync('/usr/bin/codesign', ['-d', '--entitlements', '-', '--xml', extension], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   const rights = JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', '-'], { input: entitlementsXml, encoding: 'utf8' }));

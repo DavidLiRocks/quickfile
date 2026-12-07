@@ -79,7 +79,6 @@ fn main() {
         "list_file_associations",
         "list_association_handlers",
         "set_file_association",
-        "bind_local_html_file",
         "read_app_settings",
         "write_app_settings",
         "read_update_preferences",

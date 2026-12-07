@@ -15,7 +15,7 @@
   <key>NSExtensionPrincipalClass</key><string>QuickFileQuickLook.PreviewViewController</string>
   <key>NSExtensionAttributes</key><dict>
     <key>QLIsDataBasedPreview</key><false/>
-    <key>QLSupportedContentTypes</key><array><string>net.daringfireball.markdown</string><string>com.adobe.pdf</string><string>public.html</string></array>
+    <key>QLSupportedContentTypes</key><array><string>net.daringfireball.markdown</string><string>com.adobe.pdf</string></array>
     <key>QLSupportsSearchableItems</key><false/>
   </dict>
 </dict>

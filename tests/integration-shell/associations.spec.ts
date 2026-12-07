@@ -40,46 +40,27 @@ test('the Settings dialog and file binding controls follow the app theme', async
 });
 
 test('inline dropdown displays the current app and shows scope only for a change', async ({ page }) => {
-  const markdown = page.getByRole('listitem', { name: '.md · .markdown' });
-  const select = markdown.getByRole('combobox', { name: 'Finder default .md · .markdown' });
+  const html = page.getByRole('listitem', { name: '.htm · .html' });
+  const select = html.getByRole('combobox', { name: 'Finder default .htm · .html' });
   await expect(select).toBeEnabled();
   await expect(select.locator('option:checked')).toHaveText('Fixture Editor');
-  await expect(markdown.getByText('Markdown', { exact: true })).toHaveCount(0);
-  await expect(markdown.getByText('Applies to all files', { exact: false })).toHaveCount(0);
-  await expect(markdown.getByRole('button', { name: /^Apply/ })).toHaveCount(0);
+  await expect(html.getByText('HTML', { exact: true })).toHaveCount(0);
+  await expect(html.getByText('Applies to all files', { exact: false })).toHaveCount(0);
+  await expect(html.getByRole('button', { name: /^Apply/ })).toHaveCount(0);
 
   await select.focus();
   await select.selectOption('quickfile');
   await expect(select).toBeFocused();
-  await expect(markdown.getByRole('button', { name: /^Apply/ })).toBeEnabled();
-  await expect(select).toHaveAccessibleDescription(/all files.*\.mdown/);
+  await expect(html.getByRole('button', { name: /^Apply/ })).toBeEnabled();
+  await expect(select).toHaveAccessibleDescription(/all files.*\.shtml/);
   await select.selectOption({ label: 'Fixture Editor' });
-  await expect(markdown.getByRole('button', { name: /^Apply/ })).toHaveCount(0);
+  await expect(html.getByRole('button', { name: /^Apply/ })).toHaveCount(0);
   expect(await page.evaluate(() => window.associationFixture.requests())).toEqual([]);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Open Settings' })).toBeFocused();
 });
 
-test('HTML shows the current application and explains why the browser default is protected', async ({ page }) => {
-  const html = page.getByRole('listitem', { name: '.htm · .html' });
-  const select = html.getByRole('combobox');
-  await expect(select.locator('option:checked')).toHaveText('Fixture Editor');
-  await expect(select).toBeDisabled();
-  await expect(select).toHaveAccessibleDescription(/also changes the default web browser/);
-  await expect(html.getByRole('button', { name: /^Apply/ })).toHaveCount(0);
-  const bind = html.getByRole('button', { name: 'Set QuickFile for One HTML File…' });
-  await bind.click();
-  await expect(bind).toBeDisabled();
-  await page.evaluate(() => window.associationFixture.completeHtmlBinding(false));
-  await expect(bind).toBeEnabled();
-  await bind.click();
-  await page.evaluate(() => window.associationFixture.completeHtmlBinding(true));
-  await expect(html.getByText('QuickFile is the default app for the selected file.')).toBeVisible();
-  await expect(select.locator('option:checked')).toHaveText('Fixture Editor');
-  expect(await page.evaluate(() => window.associationFixture.requests())).toEqual([]);
-});
-
-test('file bindings show the QuickFile candidates, current bindings and protected HTML type', async ({ page }) => {
+test('file bindings show only QuickFile candidates and types already bound to QuickFile', async ({ page }) => {
   const rows = page.getByRole('listitem');
   // YAML has eligible third-party apps only, and plain text and filenames cannot be bound.
   await expect(rows).toHaveCount(3);

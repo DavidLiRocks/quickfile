@@ -1,6 +1,6 @@
 # Platform checks
 
-`node tests/platform/metadata.mjs` checks the Quick Look content types, local HTML document association, user-selected association policy, sandbox and 14 shared native PDF label catalogs. `bash -n scripts/install-macos.sh` parses the installer.
+`node tests/platform/metadata.mjs` checks the two QL content types, user-selected association policy, unchanged sandbox and 14 shared native PDF label catalogs. `bash -n scripts/install-macos.sh` only parses the installer; it does not install or set defaults.
 
 `npm run test:rust -- platform_associations` runs the type grouping, private history,
 callback state and dispatch-permit tests with a synthetic handler catalog. The

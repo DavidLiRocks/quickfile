@@ -16,9 +16,9 @@ const quickFile = handler('quickfile', 'QuickFile', { quickFile: true });
 const alternative = handler('alternate', 'Fixture Alternate');
 const rows: AssociationRow[] = [{
   rowId: 'public.html', name: 'HTML', extensions: ['htm', 'html'], systemExtensions: ['htm', 'html', 'shtml'],
-  contentType: 'public.html', current: editor, restriction: 'browserDefault', filenames: [], rolesDiffer: false, pending: false, activity: null,
+  contentType: 'public.html', current: editor, restriction: null, filenames: [], rolesDiffer: true, pending: false, activity: null,
 }, {
-  rowId: 'net.daringfireball.markdown', name: 'Markdown', extensions: ['md', 'markdown'], systemExtensions: ['md', 'markdown', 'mdown'],
+  rowId: 'net.daringfireball.markdown', name: 'Markdown', extensions: ['md', 'markdown'], systemExtensions: ['md', 'markdown'],
   contentType: 'net.daringfireball.markdown', current: editor, restriction: null, filenames: [], rolesDiffer: false, pending: false, activity: null,
 }, {
   rowId: 'public.plain-text', name: 'Plain text', extensions: ['text', 'txt'], systemExtensions: ['text', 'txt'],
@@ -38,7 +38,6 @@ let reads = 0;
 let notify: () => void = () => {};
 const calls: AssociationRequest[] = [];
 let releaseSet: (() => void) | undefined;
-let finishHtmlBinding: ((applied: boolean) => void) | undefined;
 let holdNextChoices = false;
 let releaseChoices: (() => void) | undefined;
 const findRow = (rowId: string): AssociationRow => rows.find(row => row.rowId === rowId)!;
@@ -61,7 +60,6 @@ const createPanel = (host: HTMLElement) => new AssociationPanel(host, appI18n, {
       releaseSet = () => resolve({ operationId: request.operationId, status: 'waiting' });
     });
   },
-  bindHtmlFile: () => new Promise(resolve => { finishHtmlBinding = resolve; }),
   subscribe: refresh => { notify = refresh; return Promise.resolve(() => { notify = () => {}; }); },
 });
 
@@ -69,7 +67,6 @@ interface AssociationFixture {
   requests(): AssociationRequest[];
   reads(): number;
   release(): void;
-  completeHtmlBinding(applied: boolean): void;
   holdChoices(): void;
   releaseChoices(): void;
   complete(status: AssociationStatus): void;
@@ -80,7 +77,6 @@ window.associationFixture = {
   requests: () => calls,
   reads: () => reads,
   release: () => releaseSet?.(),
-  completeHtmlBinding: applied => finishHtmlBinding?.(applied),
   holdChoices: () => { holdNextChoices = true; },
   releaseChoices: () => releaseChoices?.(),
   complete: status => {

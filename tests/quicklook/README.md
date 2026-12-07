@@ -8,8 +8,6 @@ Swift 边界检查（macOS CLT）：
 mkdir -p test-results/quicklook
 xcrun swiftc -parse-as-library -O -target arm64-apple-macosx13.0 -module-name QuickFileQuickLook -framework AppKit -framework Quartz -framework WebKit -framework PDFKit quicklook/PreviewViewController.swift tests/quicklook/FileTests.swift -o test-results/quicklook/file-tests
 ./test-results/quicklook/file-tests
-xcrun swiftc -parse-as-library -O -target arm64-apple-macosx13.0 -module-name QuickFileQuickLook -framework AppKit -framework Quartz -framework WebKit -framework PDFKit quicklook/PreviewViewController.swift tests/quicklook/HTMLPreviewTests.swift -o test-results/quicklook/html-preview-tests
-./test-results/quicklook/html-preview-tests
 xcrun swiftc -parse-as-library -O -target arm64-apple-macosx13.0 -module-name QuickFileQuickLook -framework AppKit -framework Quartz -framework WebKit -framework PDFKit quicklook/PreviewViewController.swift tests/quicklook/PresentationTests.swift -o test-results/quicklook/presentation-tests
 ./test-results/quicklook/presentation-tests
 ```

@@ -27,7 +27,6 @@ export class AssociationPanel {
   private handlers = new Map<string, readonly AssociationHandler[] | null>();
   private readonly quickFileTypes = new Set<string>();
   private choice?: Choice;
-  private htmlFileStatus?: 'waiting' | 'htmlFileBound' | 'installedReleaseRequired' | 'failed';
   private scope?: AbortSignal;
   private disposed = false;
   private loading = false;
@@ -138,22 +137,6 @@ export class AssociationPanel {
     return this.handlers.get(choice.rowId)?.find(handler => !handler.current && handler.handlerId === choice.handlerId);
   }
 
-  private readonly bindHtmlFile = async (): Promise<void> => {
-    if (!this.active || this.htmlFileStatus === 'waiting') return;
-    this.htmlFileStatus = 'waiting';
-    this.render('bind-html', 'public.html');
-    try {
-      this.htmlFileStatus = await this.port.bindHtmlFile() ? 'htmlFileBound' : undefined;
-    } catch (error) {
-      this.htmlFileStatus = error === 'INSTALLED_RELEASE_REQUIRED' ? 'installedReleaseRequired' : 'failed';
-    }
-    if (this.disposed) return;
-    if (this.active && this.htmlFileStatus) {
-      this.live.textContent = associationMessages(this.i18n.snapshot().locale)[this.htmlFileStatus];
-    }
-    this.render('bind-html', 'public.html');
-  };
-
   private apply(row: AssociationRow, choice: Choice): void {
     if (!this.active || this.choice !== choice || !this.catalog || !this.selectedHandler(choice)) return;
     const request = { rowId: row.rowId, catalogRevision: this.catalog.catalogRevision, handlerId: choice.handlerId,
@@ -205,7 +188,7 @@ export class AssociationPanel {
     const markdownFirst = (row: AssociationRow) => row.extensions.includes('md') || row.extensions.includes('markdown') ? 0 : 1;
     const catalogRows = this.catalog?.rows ?? [];
     const rows = catalogRows.filter(row => !unsupportedTypes.has(row.restriction)
-      && (row.restriction === 'browserDefault' || row.current?.quickFile || this.quickFileTypes.has(row.rowId)))
+      && (row.current?.quickFile || this.quickFileTypes.has(row.rowId)))
       .sort((a, b) => markdownFirst(a) - markdownFirst(b));
     this.notice.textContent = this.failed ? t.loadFailed : this.loading && !rows.length ? t.loading : '';
     if (this.catalog && !this.loading && !this.failed && !rows.length) {
@@ -266,17 +249,7 @@ export class AssociationPanel {
         this.appendDetail(item, t[report.status]);
       }
       if (row.restriction) {
-        if (row.restriction === 'browserDefault') {
-          const detail = this.appendDetail(item, t.browserDefault, title.id);
-          select.setAttribute('aria-describedby', detail.id);
-          if (this.htmlFileStatus) this.appendDetail(item, t[this.htmlFileStatus]);
-          const bind = this.button(t.bindHtmlFile, 'bind-html', () => void this.bindHtmlFile());
-          bind.disabled = this.htmlFileStatus === 'waiting' || this.failed;
-          bind.setAttribute('aria-describedby', detail.id);
-          item.append(bind);
-        } else {
-          select.setAttribute('aria-describedby', this.appendDetail(item, `${t[row.restriction]} ${t.finderHelp}`, title.id).id);
-        }
+        select.setAttribute('aria-describedby', this.appendDetail(item, `${t[row.restriction]} ${t.finderHelp}`, title.id).id);
       } else if (!locked && !alternates.length) {
         const status = handlers === null ? t.candidateFailed : handlers ? t.noCandidates : t.candidateLoading;
         select.setAttribute('aria-describedby', this.appendDetail(item, status, title.id).id);

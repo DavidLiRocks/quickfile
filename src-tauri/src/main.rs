@@ -837,8 +837,6 @@ fn main() {
                 platform_associations::macos::list_association_handlers,
                 #[cfg(target_os = "macos")]
                 platform_associations::macos::set_file_association,
-                #[cfg(target_os = "macos")]
-                platform_associations::macos::bind_local_html_file,
                 settings_commands::read_app_settings,
                 settings_commands::write_app_settings,
                 settings_commands::read_update_preferences,
@@ -949,8 +947,8 @@ fn main() {
                     let id = uuid::Uuid::new_v4();
                     let stamp = broker::bulk_open::IntentStamp::capture_with_id(broker::bulk_open::Origin::Finder, id);
                     let mut paths = Vec::new();
-                    for document in open_events::system_document_urls(urls) {
-                        match document {
+                    for url in urls {
+                        match open_events::local_file_url(url) {
                             Ok(path) => paths.push(path),
                             Err(_) => {
                                 app.state::<open_events::OpenEventQueue>().reject_input();
@@ -958,8 +956,8 @@ fn main() {
                             }
                         }
                     }
+                    native02::foreground(app);
                     if !paths.is_empty() {
-                        native02::foreground(app);
                         if !app.state::<CloseGate>().finder_event(|stage| {
                             let result = app.state::<updater::relay::FinderRelay>().persist_or_hold(id, &paths, stage);
                             if let Err(code @ ("BATCH_CAPACITY" | "BATCH_INPUT_LIMIT")) = result {
