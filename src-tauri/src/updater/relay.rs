@@ -1,4 +1,4 @@
-use super::{install::publish_private, Result};
+use super::{install::replace_private, Result};
 use crate::{
     broker::bulk_open::{
         IntentStamp, Origin, MAX_INPUTS, MAX_QUEUED_PATH_BYTES, MAX_RETAINED_INPUTS,
@@ -7,7 +7,7 @@ use crate::{
     open_events::OpenEventQueue,
 };
 use std::{
-    collections::{HashSet, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     fs::{self, File, OpenOptions},
     io::{self, Read},
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
@@ -24,9 +24,27 @@ const ERROR: &str = "UPDATE_FINDER_HANDOFF";
 #[derive(Default)]
 struct ReplayState {
     admitted: HashSet<Uuid>,
-    volatile: HashSet<Uuid>,
-    held: VecDeque<(Uuid, Vec<PathBuf>)>,
+    volatile: HashMap<Uuid, Publication>,
+    held: VecDeque<HeldEvent>,
     reported_error: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Publication {
+    InMemory,
+    OnDisk,
+}
+
+struct HeldEvent {
+    id: Uuid,
+    paths: Vec<PathBuf>,
+    publication: Publication,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ExitStage {
+    Pending,
+    Committed,
 }
 
 pub struct FinderRelay {
@@ -95,7 +113,7 @@ impl FinderRelay {
         Ok(rows)
     }
 
-    fn persist(&self, id: Uuid, paths: &[PathBuf]) -> Result<()> {
+    fn publish(&self, id: Uuid, paths: &[PathBuf]) -> Result<()> {
         self.ensure().map_err(|_| ERROR)?;
         let rows = self.records().map_err(|_| ERROR)?;
         let encoded_bytes = rows
@@ -104,50 +122,68 @@ impl FinderRelay {
                 Ok::<_, io::Error>(total + path.symlink_metadata()?.len())
             })
             .map_err(|_| ERROR)?;
-        if rows.len() >= MAX_EVENTS {
-            return Err(ERROR);
-        }
         let urls: Vec<url::Url> = paths
             .iter()
             .map(url::Url::from_file_path)
             .collect::<std::result::Result<_, _>>()
             .map_err(|_| ERROR)?;
         let data = serde_json::to_vec(&urls).map_err(|_| ERROR)?;
-        if encoded_bytes + data.len() as u64 > MAX_EVENT_BYTES {
+        if rows.len() >= MAX_EVENTS
+            || encoded_bytes + data.len() as u64 > MAX_EVENT_BYTES
+            || rows.iter().any(|(record_id, _)| *record_id == id)
+        {
             return Err(ERROR);
         }
-        publish_private(&self.directory, &format!("{id}.json"), &data).map_err(|_| ERROR)
+        replace_private(&self.directory, &format!("{id}.json"), &data).map_err(|_| ERROR)
     }
 
-    /// Called with the close gate held. Err vetoes the update exit. Until
-    /// rollback finishes, the relay owns the input even if bulk ingress is full.
-    pub fn persist_or_hold(&self, id: Uuid, paths: &[PathBuf]) -> Result<()> {
+    fn sync_directory(&self) -> io::Result<()> {
+        File::open(&self.directory)?.sync_all()
+    }
+
+    /// Called with the close gate held. A failed write vetoes a pending exit.
+    pub fn persist_or_hold(&self, id: Uuid, paths: &[PathBuf], stage: ExitStage) -> Result<()> {
         let mut state = self.replay.lock().unwrap();
         let bytes = path_bytes(paths);
         if paths.is_empty() || paths.len() > MAX_INPUTS || bytes > MAX_QUEUED_PATH_BYTES {
             return Err("BATCH_INPUT_LIMIT");
         }
-        if self.persist(id, paths).is_ok() {
-            return Ok(());
-        }
-        let inputs = state
-            .held
-            .iter()
-            .map(|(_, paths)| paths.len())
-            .sum::<usize>();
-        let occupied = state
-            .held
-            .iter()
-            .map(|(_, paths)| path_bytes(paths))
-            .sum::<usize>();
-        if state.held.len() < MAX_EVENTS
-            && inputs + paths.len() <= MAX_RETAINED_INPUTS
-            && occupied + bytes <= MAX_QUEUED_PATH_BYTES
-        {
-            state.held.push_back((id, paths.to_vec()));
-            Err(ERROR)
+        let publication = if self.publish(id, paths).is_ok() {
+            if self.sync_directory().is_ok() {
+                return Ok(());
+            }
+            Publication::OnDisk
         } else {
-            Err("BATCH_CAPACITY")
+            Publication::InMemory
+        };
+        // Once exit is committed, every valid delivery can be drained through
+        // LaunchServices. The pending queue's capacity cannot veto that exit.
+        if stage == ExitStage::Pending {
+            let inputs = state
+                .held
+                .iter()
+                .map(|event| event.paths.len())
+                .sum::<usize>();
+            let occupied = state
+                .held
+                .iter()
+                .map(|event| path_bytes(&event.paths))
+                .sum::<usize>();
+            if state.held.len() >= MAX_EVENTS
+                || inputs + paths.len() > MAX_RETAINED_INPUTS
+                || occupied + bytes > MAX_QUEUED_PATH_BYTES
+            {
+                return Err("BATCH_CAPACITY");
+            }
+        }
+        state.held.push_back(HeldEvent {
+            id,
+            paths: paths.to_vec(),
+            publication,
+        });
+        match stage {
+            ExitStage::Pending => Err(ERROR),
+            ExitStage::Committed => Ok(()),
         }
     }
 
@@ -197,10 +233,10 @@ impl FinderRelay {
             match admit(id, paths) {
                 Ok(()) => {
                     state.admitted.insert(id);
-                    if state.held.iter().any(|(held_id, _)| *held_id == id) {
-                        state.volatile.insert(id);
+                    if let Some(index) = state.held.iter().position(|event| event.id == id) {
+                        state.held.remove(index);
+                        state.volatile.insert(id, Publication::OnDisk);
                     }
-                    state.held.retain(|(held_id, _)| *held_id != id);
                 }
                 Err(code) if code == "BATCH_CAPACITY" => {
                     return failure_changed(&mut state, failed)
@@ -208,14 +244,13 @@ impl FinderRelay {
                 Err(_) => failed = true,
             }
         }
-        while let Some((id, paths)) = state.held.front() {
-            let id = *id;
-            if admit(id, paths.clone()).is_err() {
+        while let Some(event) = state.held.front() {
+            if admit(event.id, event.paths.clone()).is_err() {
                 break;
             }
-            state.admitted.insert(id);
-            state.volatile.insert(id);
-            state.held.pop_front();
+            let event = state.held.pop_front().unwrap();
+            state.admitted.insert(event.id);
+            state.volatile.insert(event.id, event.publication);
         }
         failure_changed(&mut state, failed)
     }
@@ -223,6 +258,33 @@ impl FinderRelay {
     pub fn has_volatile_events(&self) -> bool {
         let state = self.replay.lock().unwrap();
         !state.held.is_empty() || !state.volatile.is_empty()
+    }
+
+    /// The quit has already been accepted. Retry any late volatile write,
+    /// then return only undelivered paths for LaunchServices to hand over.
+    pub fn finish_exit(&self) -> Vec<Vec<PathBuf>> {
+        let mut state = self.replay.lock().unwrap();
+        state
+            .held
+            .drain(..)
+            .filter_map(|event| {
+                let record = self.directory.join(format!("{}.json", event.id));
+                if event.publication == Publication::InMemory {
+                    let _ = self.publish(event.id, &event.paths);
+                }
+                if self.ensure().is_ok() && Self::read_paths(&record).as_deref() == Ok(&event.paths)
+                {
+                    // A published record is visible to the next process even
+                    // if it still cannot be made durable against power loss.
+                    if self.sync_directory().is_err() {
+                        eprintln!("QuickFile {ERROR}: directory sync failed");
+                    }
+                    None
+                } else {
+                    Some(event.paths)
+                }
+            })
+            .collect()
     }
 
     pub fn retire(&self, id: &str) -> Result<()> {
@@ -233,15 +295,17 @@ impl FinderRelay {
         if !state.admitted.contains(&id) {
             return Ok(());
         }
-        match fs::remove_file(self.directory.join(format!("{id}.json"))) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(_) => return Err(ERROR),
-        }
-        match File::open(&self.directory).and_then(|file| file.sync_all()) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(_) => return Err(ERROR),
+        if state.volatile.get(&id) != Some(&Publication::InMemory) {
+            match fs::remove_file(self.directory.join(format!("{id}.json"))) {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(_) => return Err(ERROR),
+            }
+            match self.sync_directory() {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(_) => return Err(ERROR),
+            }
         }
         state.admitted.remove(&id);
         state.volatile.remove(&id);
@@ -280,7 +344,7 @@ mod tests {
         ];
         for (id, path) in &inputs {
             relay
-                .persist_or_hold(*id, std::slice::from_ref(path))
+                .persist_or_hold(*id, std::slice::from_ref(path), ExitStage::Pending)
                 .unwrap();
         }
         let relay = FinderRelay::new(root.path()); // Replacement process.
@@ -313,7 +377,7 @@ mod tests {
         let id = Uuid::new_v4();
         let path = PathBuf::from("/synthetic/retained.md");
         assert_eq!(
-            relay.persist_or_hold(id, std::slice::from_ref(&path)),
+            relay.persist_or_hold(id, std::slice::from_ref(&path), ExitStage::Pending),
             Err(ERROR)
         );
         let mut received = Vec::new();
@@ -329,5 +393,70 @@ mod tests {
         assert!(relay.has_volatile_events());
         relay.retire(&id.to_string()).unwrap();
         assert!(!relay.has_volatile_events());
+    }
+
+    #[test]
+    fn retiring_a_volatile_event_does_not_require_a_directory_sync() {
+        let root = tempfile::tempdir().unwrap();
+        let relay = FinderRelay::new(root.path());
+        fs::write(&relay.directory, b"directory unavailable").unwrap();
+        let id = Uuid::new_v4();
+        let path = PathBuf::from("/synthetic/retained.md");
+        assert_eq!(
+            relay.persist_or_hold(id, std::slice::from_ref(&path), ExitStage::Pending),
+            Err(ERROR)
+        );
+        let mut admitted = false;
+        relay.replay_into(|received, received_paths| {
+            assert_eq!(received, id);
+            assert_eq!(received_paths, [path.clone()]);
+            admitted = true;
+            Ok(())
+        });
+        assert!(admitted);
+        relay.retire(&id.to_string()).unwrap();
+        assert!(!relay.has_volatile_events());
+    }
+
+    #[test]
+    fn late_memory_event_retries_with_the_same_id_after_exit_commit() {
+        let root = tempfile::tempdir().unwrap();
+        let relay = FinderRelay::new(root.path());
+        fs::write(&relay.directory, b"directory unavailable").unwrap();
+        let id = Uuid::new_v4();
+        let path = PathBuf::from("/synthetic/late.md");
+        assert_eq!(
+            relay.persist_or_hold(id, std::slice::from_ref(&path), ExitStage::Committed),
+            Ok(())
+        );
+        fs::remove_file(&relay.directory).unwrap();
+        assert!(relay.finish_exit().is_empty());
+        assert!(relay.finish_exit().is_empty());
+        let replacement = FinderRelay::new(root.path());
+        let mut received = Vec::new();
+        replacement.replay_into(|received_id, paths| {
+            received.push((received_id, paths[0].clone()));
+            Ok(())
+        });
+        assert_eq!(received, [(id, path)]);
+        replacement.retire(&id.to_string()).unwrap();
+        assert!(replacement.records().unwrap().is_empty());
+    }
+
+    #[test]
+    fn late_event_after_exit_can_be_forwarded_when_disk_stays_unavailable() {
+        let root = tempfile::tempdir().unwrap();
+        let relay = FinderRelay::new(root.path());
+        fs::write(&relay.directory, b"directory unavailable").unwrap();
+        let batches: Vec<_> = (0..MAX_EVENTS + 1)
+            .map(|index| vec![PathBuf::from(format!("/synthetic/forward-{index}.md"))])
+            .collect();
+        for paths in &batches {
+            relay
+                .persist_or_hold(Uuid::new_v4(), paths, ExitStage::Committed)
+                .unwrap();
+        }
+        assert_eq!(relay.finish_exit(), batches);
+        assert!(relay.finish_exit().is_empty());
     }
 }

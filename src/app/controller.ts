@@ -4,7 +4,7 @@ import { ProductReader } from './product-reader';
 import { createTextProductRendererFactory } from './text-product-renderers';
 import type { TextNativeClient } from '../native/text-client';
 import type { DesktopClient } from '../native/desktop-client';
-import type { LeaveCoordinator, LeaveIntent, LeaveResult } from './leave-coordinator';
+import type { LeaveCoordinator, LeaveIntent, protectDocument, reselectDocument } from './leave-coordinator';
 import { SystemOpenCoordinator, type OpenAcceptance } from './system-open-coordinator';
 import { createReadingFullscreen } from './reading-fullscreen';
 import type { BufferVersion } from '../editor/buffers';
@@ -40,6 +40,7 @@ import type { HtmlWebPageService } from '../renderers/html/services';
 
 const persisted = new Set<DocumentAction['type']>(['REGISTER_BATCH', 'PREVIEW_RECEIVED', 'PREVIEW_ACKED', 'ACTIVATE', 'TOGGLE_PIN', 'CLOSE',
   'RESELECT_MERGE', 'LAYOUT_CHANGED', 'VIEW_CHANGED', 'MOVE_DOCUMENT', 'NAVIGATE_ADJACENT']);
+type DocumentLifecycle = { leave: LeaveCoordinator; protectDocument: typeof protectDocument; reselectDocument: typeof reselectDocument };
 
 import type { ListSearchRun } from './reading-list-search';
 import type { SettingsService } from '../ui/reading-preferences';
@@ -60,13 +61,12 @@ export class AppController {
   private coordinator?: SessionCoordinator;
   private readonly host: ProductReader;
   readonly editing?: EditingRuntime;
-  private loadLeave?: () => Promise<LeaveCoordinator>;
+  private loadLeave?: () => Promise<DocumentLifecycle>;
   private external?: ExternalUpdateCoordinator;
   private settingsDialog?: LazySettingsDialog;
   private appUpdate?: AppUpdate;
   private settingsSessionOnly = false;
   private reloadDiscard?: BufferVersion;
-  private lifecycleCommit?: (intent: LeaveIntent) => void;
   private systemOpen?: SystemOpenCoordinator<number>;
   private fullscreen?: ReturnType<typeof createReadingFullscreen>;
   private readerTask: Promise<void> = Promise.resolve();
@@ -145,40 +145,42 @@ export class AppController {
       this.shell.setReaderFeedback({ notice: message => editing.workspace.showFeedback(message),
         diagnostic: error => editing.diagnose(error, this.store.getSnapshot().activeDocumentId, error.scope === 'resource' ? 'resource' : 'system'),
         closeLayer: () => editing.workspace.closeTopLayer() });
-      let leave: Promise<LeaveCoordinator> | undefined;
-      this.loadLeave = () => leave ??= import('./leave-coordinator').then(({ LeaveCoordinator }) => new LeaveCoordinator({
-        buffers: editing.session.buffers,
-        saves: { reconcile: id => editing.session.reconcile(id), save: id => editing.save(id) },
-        decide: request => {
-          const grant = this.reloadDiscard;
-          if (request.intent.kind === 'reload' && grant && request.dirty.length === 1 && request.dirty[0].documentId === grant.documentId && editing.session.buffers.matches(grant)) return Promise.resolve('discard');
-          return editing.dialogs.leave({ ...request, names: id => this.store.getSnapshot().documents.find(entry => entry.id === id)?.displayName ?? id });
-        },
-        prepareReload: id => editing.session.prepareReload(id, this.store.getSnapshot().generation + 1),
-        releasePrepared: input => editing.session.releasePrepared(input),
-        onReplaced: (previous, input) => editing.session.replaced(previous, input), onClosed: previous => editing.session.closed(previous),
-        beforeCommit: async intent => {
-          if (intent.kind === 'quit' || intent.kind === 'close-window') {
-            this.closeFreeze ??= editing.session.buffers.freezeMutations(); this.shell.setClosing(true);
-            this.shell.showExit(messageRef('exit.savingPosition'), []);
-            const epoch = this.closeEpoch, requestId = this.closeRequestId;
-            await this.closeWait(editing.session.flushOwnership(), 'close-precommit-ownership');
-            if (!requestId || !this.currentClose(requestId, epoch) || this.closeCancelRequested) throw new DOMException('Superseded close', 'AbortError');
-            await this.closeWait(this.flush(), 'close-precommit-session');
-            if (!this.currentClose(requestId, epoch) || this.closeCancelRequested) throw new DOMException('Superseded close', 'AbortError');
-            this.closeCommitFence = { requestId, epoch };
-          }
-        },
-        commit: intent => {
-          if (intent.kind === 'quit' || intent.kind === 'close-window') {
-            const fence = this.closeCommitFence;
-            if (!fence || !this.currentClose(fence.requestId, fence.epoch) || this.closeCancelRequested) throw new DOMException('Superseded close', 'AbortError');
-          }
-          this.lifecycleCommit?.(intent); return true;
-        },
-        deferExit: publish => { this.closeCommitFence!.publish = publish; },
-        onStopped: () => { if (!this.closing && !this.closeCommitted) { this.closeFreeze?.(); this.closeFreeze = undefined; } },
-      })).catch(error => { leave = undefined; throw error; });
+      let lifecycle: Promise<DocumentLifecycle> | undefined;
+      this.loadLeave = () => lifecycle ??= import('./leave-coordinator').then(({ LeaveCoordinator, protectDocument, reselectDocument }) => ({
+        protectDocument, reselectDocument, leave: new LeaveCoordinator({
+          buffers: editing.session.buffers,
+          saves: { reconcile: id => editing.session.reconcile(id), save: id => editing.save(id) },
+          decide: request => {
+            const grant = this.reloadDiscard;
+            if (request.intent.kind === 'reload' && grant && request.dirty.length === 1 && request.dirty[0].documentId === grant.documentId && editing.session.buffers.matches(grant)) return Promise.resolve('discard');
+            return editing.dialogs.leave({ ...request, names: id => this.store.getSnapshot().documents.find(entry => entry.id === id)?.displayName ?? id });
+          },
+          prepareReload: id => editing.session.prepareReload(id, this.store.getSnapshot().generation + 1),
+          releasePrepared: input => editing.session.releasePrepared(input),
+          onReplaced: (previous, input) => editing.session.replaced(previous, input), onClosed: previous => editing.session.closed(previous),
+          beforeCommit: async intent => {
+            if (intent.kind === 'quit' || intent.kind === 'close-window') {
+              this.closeFreeze ??= editing.session.buffers.freezeMutations(); this.shell.setClosing(true);
+              this.shell.showExit(messageRef('exit.savingPosition'), []);
+              const epoch = this.closeEpoch, requestId = this.closeRequestId;
+              await this.closeWait(editing.session.flushOwnership(), 'close-precommit-ownership');
+              if (!requestId || !this.currentClose(requestId, epoch) || this.closeCancelRequested) throw new DOMException('Superseded close', 'AbortError');
+              await this.closeWait(this.flush(), 'close-precommit-session');
+              if (!this.currentClose(requestId, epoch) || this.closeCancelRequested) throw new DOMException('Superseded close', 'AbortError');
+              this.closeCommitFence = { requestId, epoch };
+            }
+          },
+          commit: intent => {
+            if (intent.kind === 'quit' || intent.kind === 'close-window') {
+              const fence = this.closeCommitFence;
+              if (!fence || !this.currentClose(fence.requestId, fence.epoch) || this.closeCancelRequested) throw new DOMException('Superseded close', 'AbortError');
+            }
+            return true;
+          },
+          deferExit: publish => { this.closeCommitFence!.publish = publish; },
+          onStopped: () => { if (!this.closing && !this.closeCommitted) { this.closeFreeze?.(); this.closeFreeze = undefined; } },
+        }),
+      })).catch(error => { lifecycle = undefined; throw error; });
       if (options.editing?.desktop) this.fullscreen = createReadingFullscreen({ root, reader: this.host, client: options.editing.desktop,
         state: () => this.store.getSnapshot(), closeLayers: () => { this.host.closeFind(); while (editing.workspace.closeTopLayer()) { /* Close transient layers before full screen exit. */ } },
         onState: status => { this.shell.setFullscreen(status); if (status.phase === 'normal' && this.initialized && !this.closing) void this.systemOpen?.drain(); }, onError: cause => this.shell.showError(normalizeError(cause, 'fullscreen')) });
@@ -535,7 +537,7 @@ export class AppController {
       if (!await this.protect('remove', [documentId], commit)) return;
       if (wasActive || focusedRow === documentId) this.shell.focusDocument(this.store.getSnapshot().activeDocumentId);
       if (wasActive && this.closing) this.readerTask = this.host.clear(this.store.getSnapshot().generation);
-      try { await this.readerTask; await this.editing?.session.flushOwnership(); await this.coordinator?.flush(); }
+      try { await this.flushReaderOwnership(); await this.coordinator?.flush(); }
       finally { await this.client.releaseDocument(documentId, entry.registrationId); }
     });
   }
@@ -552,50 +554,51 @@ export class AppController {
       try {
         if (this.external && this.editing?.session.buffers.has(target)) {
           const grant = discardVersion && this.editing.session.buffers.matches(discardVersion)
-            ? discardVersion : await (await this.loadLeave!()).confirmReloadDiscard(target);
+            ? discardVersion : await (await this.loadLeave!()).leave.confirmReloadDiscard(target);
           if (grant) await this.external.loadDisk(target, grant);
         } else await this.protect('reload', [target], () => this.store.dispatch({ type: 'RELOAD', documentId: target }));
       }
       finally { this.reloadDiscard = undefined; }
     });
   }
-  private async protect(kind: LeaveIntent['kind'], ids: readonly string[], commit: () => void): Promise<boolean> {
+  private async protect(kind: LeaveIntent['kind'], ids: readonly string[], commit: () => void,
+    current?: () => boolean): Promise<boolean> {
     if (!this.loadLeave) { commit(); return true; }
-    const leave = await this.loadLeave();
-    if (leave.isBusy) return false;
-    this.lifecycleCommit = commit;
-    let result: LeaveResult;
-    try { result = await leave.run({ intentId: crypto.randomUUID(), kind, targetDocumentIds: ids }); }
-    finally { this.lifecycleCommit = undefined; }
-    if (result.status === 'blocked') {
-      if ((kind === 'quit' || kind === 'close-window') && result.reason === 'LEAVE_FAILED') throw result.cause ?? new Error(result.reason);
-      if (result.reason === 'SAVE_UNRESOLVED') await this.editing!.dialogs.unresolved();
-      else this.editing!.diagnose(normalizeError(result.cause ?? new Error(result.reason), 'leave'), result.documentId ?? ids[0] ?? null, kind === 'reload' ? 'read' : 'save');
-    }
-    return result.status === 'completed';
+    const { leave, protectDocument } = await this.loadLeave();
+    return protectDocument(leave, this.editing!, kind, ids, commit, current);
   }
   reselect(): Promise<void> {
-    if (this.closing) return Promise.resolve();
-    const target = this.store.getSnapshot().activeDocumentId, intent = this.beginNavigationIntent();
-    this.commands.invalidateLinks();
+    const source = this.active();
+    if (!source || !this.initialized || this.closing || this.disposed) return Promise.resolve();
+    const intent = this.beginNavigationIntent();
+    const live = () => !this.closing && !this.disposed && intent === this.navigationIntent;
     return this.queue(async () => {
-      const source = this.active(); if (!source || source.id !== target || intent !== this.navigationIntent || !this.initialized) return;
-      await this.waitComposition(); if (this.fullscreen && !await this.fullscreen.exit('reselect')) return;
-      const document = await this.client.reselectDocument(source.id);
-      if (!document) return;
-      if (intent !== this.navigationIntent || this.store.getSnapshot().activeDocumentId !== target) {
-        await this.reclaimRegistration(document); return;
-      }
-      this.capture();
-      if (!await this.protect('reselect-merge', source.id === document.id ? [] : [source.id], () => this.store.dispatch({ type: 'RESELECT_MERGE', sourceId: source.id, document, at: Date.now() }))) {
-        await this.reclaimRegistration(document); return;
-      }
-      if (this.closing) this.readerTask = this.host.clear(this.store.getSnapshot().generation);
-      await this.readerTask; await this.editing?.session.flushOwnership();
-      this.shell.focusDocument(document.id);
-      try { await this.coordinator?.flush(); }
-      finally { if (source.id !== document.id) await this.client.releaseDocument(source.id, source.registrationId); }
+      if (!live()) return;
+      const lifecycle = await this.loadLeave?.();
+      if (!live()) return;
+      const { reselectDocument } = lifecycle ?? await import('./leave-coordinator');
+      await reselectDocument(source, {
+        client: this.client, store: this.store, live, fullscreen: this.fullscreen,
+        waitComposition: () => this.waitComposition(),
+        protect: (ids, commit, current) => {
+          this.capture();
+          return this.protect('reselect-merge', ids, commit, current);
+        },
+        reclaim: document => this.reclaimRegistration(document),
+        settle: async id => {
+          if (this.disposed) return;
+          if (this.closing) this.readerTask = this.host.clear(this.store.getSnapshot().generation);
+          await this.flushReaderOwnership();
+          if (live() && this.active()?.id === id) this.shell.focusDocument(id);
+          if (!this.disposed) await this.coordinator?.flush();
+        },
+      });
     });
+  }
+
+  private async flushReaderOwnership(): Promise<void> {
+    await this.readerTask;
+    if (!this.disposed) await this.editing?.session.flushOwnership();
   }
 
   private beginNavigationIntent(): number {
@@ -782,10 +785,10 @@ export class AppController {
    * registration. Existing identities adopt its newest owner without navigation;
    * unknown identities are released before another queued registration proceeds. */
   private async reclaimRegistration(document: RegisteredDocument): Promise<void> {
-    if (!this.store.getSnapshot().documents.some(entry => entry.id === document.id)) await this.client.releaseDocument(document.id, document.registrationId);
+    if (this.disposed || !documentEntry(this.store.getSnapshot(), document.id)) await this.client.releaseDocument(document.id, document.registrationId);
     else {
       this.store.dispatch({ type: 'REGISTER_BATCH', batch: { successes: [{ inputIndex: 0, document }], failures: [] }, at: Date.now(), activate: false });
-      const entry = this.store.getSnapshot().documents.find(entry => entry.id === document.id);
+      const entry = documentEntry(this.store.getSnapshot(), document.id);
       if (entry) await this.editing?.session.adopt(entry);
     }
   }

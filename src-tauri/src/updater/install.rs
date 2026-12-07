@@ -214,13 +214,24 @@ impl Location {
             } else if stat(&backup) == Ok((record.new.device, record.new.inode)) {
                 // No exchange took place. The private slot still contains our
                 // staged copy, even if an external installer changed the target.
-                self.clean(&directory)?;
+                self.clean(&directory, &record.new)?;
             }
         }
         result
     }
 
     fn rollback(&self, directory: &Path, record: &Record) -> Result<()> {
+        self.rollback_with_exchange(directory, record, |from, to| {
+            rename(from, to, libc::RENAME_SWAP)
+        })
+    }
+
+    fn rollback_with_exchange(
+        &self,
+        directory: &Path,
+        record: &Record,
+        exchange: impl FnOnce(&Path, &Path) -> io::Result<()>,
+    ) -> Result<()> {
         let backup = directory.join(bundle::APP);
         // The incoming bundle may have failed verification. Identify its inode
         // without trusting its contents, and verify the rollback source fully.
@@ -229,16 +240,17 @@ impl Location {
         {
             return Err("UPDATE_RECOVERY_REQUIRED");
         }
-        rename(&self.target, &backup, libc::RENAME_SWAP).map_err(|_| "UPDATE_RECOVERY_REQUIRED")?;
+        exchange(&self.target, &backup).map_err(|_| "UPDATE_RECOVERY_REQUIRED")?;
         sync_pair(self.parent(), directory).map_err(|_| "UPDATE_RECOVERY_REQUIRED")?;
         if identify(&self.target, &record.old_version, None)
             .ok()
             .as_ref()
             != Some(&record.old)
+            || !fast_pair(&self.target, &backup, &record.old, &record.new)
         {
             return Err("UPDATE_RECOVERY_REQUIRED");
         }
-        self.clean(directory)
+        self.clean(directory, &record.new)
     }
 
     /// Called after native/session startup. Keep the original until the expected
@@ -265,14 +277,14 @@ impl Location {
             == Some(&record.old)
             && fast_pair(&self.target, &backup, &record.old, &record.new)
         {
-            self.clean(&directory)?;
+            self.clean(&directory, &record.new)?;
             return Ok(false);
         }
         if matches_pair(self, &backup, &record, true).unwrap_or(false) {
             if self.current != record.new_version {
                 return Err("UPDATE_RECOVERY_REQUIRED");
             }
-            self.clean(&directory)?;
+            self.clean(&directory, &record.old)?;
             return Ok(true);
         }
         if fast_pair(&self.target, &backup, &record.new, &record.old) {
@@ -282,12 +294,21 @@ impl Location {
         Err("UPDATE_RECOVERY_REQUIRED")
     }
 
-    fn clean(&self, directory: &Path) -> Result<()> {
+    fn clean(&self, directory: &Path, expected: &Identity) -> Result<()> {
+        let owns_slot =
+            |root: &Path| stat(&root.join(bundle::APP)) == Ok((expected.device, expected.inode));
+        if !owns_slot(directory) {
+            return Err("UPDATE_RECOVERY_REQUIRED");
+        }
         let cleanup = self
             .parent()
             .join(format!(".QuickFile.update-clean-{}", uuid::Uuid::new_v4()));
         rename(directory, &cleanup, libc::RENAME_EXCL).map_err(|_| "UPDATE_RECOVERY_REQUIRED")?;
-        sync_dir(self.parent()).map_err(|_| "UPDATE_RECOVERY_REQUIRED")?;
+        if sync_dir(self.parent()).is_err() || !owns_slot(&cleanup) {
+            let _ = rename(&cleanup, directory, libc::RENAME_EXCL);
+            let _ = sync_dir(self.parent());
+            return Err("UPDATE_RECOVERY_REQUIRED");
+        }
         fs::remove_dir_all(cleanup).map_err(|_| "UPDATE_RECOVERY_REQUIRED")
     }
 }
@@ -358,7 +379,7 @@ fn read_record(directory: &Path) -> io::Result<Record> {
     Ok(record)
 }
 
-pub(super) fn publish_private(directory: &Path, name: &str, data: &[u8]) -> io::Result<()> {
+pub(super) fn replace_private(directory: &Path, name: &str, data: &[u8]) -> io::Result<()> {
     let temp = directory.join(format!(".tmp-{}", uuid::Uuid::new_v4()));
     let result = (|| {
         let mut file = OpenOptions::new()
@@ -368,8 +389,7 @@ pub(super) fn publish_private(directory: &Path, name: &str, data: &[u8]) -> io::
             .open(&temp)?;
         file.write_all(data)?;
         file.sync_all()?;
-        fs::rename(&temp, directory.join(name))?;
-        sync_dir(directory)
+        fs::rename(&temp, directory.join(name))
     })();
     if result.is_err() {
         let _ = fs::remove_file(temp);
@@ -378,7 +398,8 @@ pub(super) fn publish_private(directory: &Path, name: &str, data: &[u8]) -> io::
 }
 
 fn persist(directory: &Path, record: &Record) -> io::Result<()> {
-    publish_private(directory, JOURNAL, &serde_json::to_vec(record)?)
+    replace_private(directory, JOURNAL, &serde_json::to_vec(record)?)?;
+    sync_dir(directory)
 }
 
 pub(super) fn rename(from: &Path, to: &Path, flags: u32) -> io::Result<()> {
@@ -452,5 +473,61 @@ pub fn refresh_extension(location: &Location) -> Result<()> {
         Ok(())
     } else {
         Err("UPDATE_QUICK_LOOK_REGISTRATION")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::updater::tests::app;
+
+    #[test]
+    fn rollback_preserves_an_unknown_signed_bundle_that_wins_the_exchange_race() {
+        let temporary = tempfile::tempdir().unwrap();
+        let root = temporary.path().canonicalize().unwrap();
+        let installed = root.join("Applications");
+        let target = app(&installed, "0.4.9");
+        let candidate = app(&root.join("candidate"), "0.4.10");
+        let external = app(&root.join("external"), "0.4.11");
+        let external_identity = identify(&external, "0.4.11", Some("13.0")).unwrap();
+        let location = Location::fixture(target.clone(), "0.4.9");
+        let cdhash = bundle::validate(&candidate, "0.4.10", Some("13.0")).unwrap();
+        assert_eq!(
+            location.install(
+                &candidate,
+                &cdhash,
+                "0.4.10",
+                "13.0",
+                |swap| swap(),
+                |_| Ok(())
+            ),
+            Ok(target.clone())
+        );
+        let directory = location.directory();
+        let backup = directory.join(bundle::APP);
+        let record = read_record(&directory).unwrap();
+        let journal = fs::read(directory.join(JOURNAL)).unwrap();
+        let displaced = installed.join("moved-candidate.app");
+
+        let result = location.rollback_with_exchange(&directory, &record, |from, to| {
+            fs::rename(from, &displaced).unwrap();
+            fs::rename(&external, from).unwrap();
+            rename(from, to, libc::RENAME_SWAP)
+        });
+        assert_eq!(result, Err("UPDATE_RECOVERY_REQUIRED"));
+        assert_eq!(identify(&target, "0.4.9", None).unwrap(), record.old);
+        assert_eq!(
+            identify(&backup, "0.4.11", Some("13.0")).unwrap(),
+            external_identity
+        );
+        assert_eq!(
+            identify(&displaced, "0.4.10", Some("13.0")).unwrap(),
+            record.new
+        );
+        assert_eq!(
+            location.acknowledge_startup(),
+            Err("UPDATE_RECOVERY_REQUIRED")
+        );
+        assert_eq!(fs::read(directory.join(JOURNAL)).unwrap(), journal);
     }
 }
