@@ -1,4 +1,5 @@
 import { BufferStore, type BufferVersion, type DiskBufferInput, type LifecycleOperation, type PreparedBuffer } from '../editor/buffers';
+export { protectDocument, reselectDocument } from './document-lifecycle';
 
 export type LeaveKind = 'remove' | 'reload' | 'quit' | 'close-window' | 'reselect-merge';
 export interface LeaveIntent { readonly intentId: string; readonly kind: LeaveKind; readonly targetDocumentIds: readonly string[] }
@@ -57,10 +58,10 @@ export class LeaveCoordinator {
       if (!['clean', 'committed'].includes(saved.status)) return null;
     }
   }
-  run(intent: LeaveIntent): Promise<LeaveResult> {
+  run(intent: LeaveIntent, current?: () => boolean, publish?: () => void): Promise<LeaveResult> {
     if (this.active) return this.active.intent.intentId === intent.intentId ? this.active.task : Promise.resolve({ status: 'busy', intentId: intent.intentId });
     const captured = Object.freeze({ ...intent, targetDocumentIds: Object.freeze([...new Set(intent.targetDocumentIds)]) });
-    const task = Promise.resolve().then(() => this.perform(captured)).then(result => {
+    const task = Promise.resolve().then(() => this.perform(captured, current, publish)).then(result => {
       if (result.status !== 'completed') this.observe(() => this.options.onStopped?.(captured, result));
       return result;
     }).finally(() => { this.active = undefined; });
@@ -76,15 +77,18 @@ export class LeaveCoordinator {
     if (outcome.status === 'clean' || outcome.status === 'committed') return null;
     return this.blocked(intent, ['unknown', 'uncertain', 'pending'].includes(outcome.status) ? 'SAVE_UNRESOLVED' : 'SAVE_FAILED', id, outcome);
   }
-  private async perform(intent: LeaveIntent): Promise<LeaveResult> {
+  private async perform(intent: LeaveIntent, current?: () => boolean, publish?: () => void): Promise<LeaveResult> {
     if (!intent.intentId || !['remove', 'reload', 'quit', 'close-window', 'reselect-merge'].includes(intent.kind)) return this.blocked(intent, 'INVALID_INTENT');
     const buffers = this.options.buffers, grants = new Map<string, BufferVersion>();
+    const cancelled = { status: 'cancelled', intentId: intent.intentId } as const;
     for (;;) {
       let prepared: PreparedReload[] = [];
       try {
+        if (current?.() === false) return cancelled;
         const ids = this.targets(intent);
         for (const id of ids) {
           const failure = this.failure(intent, id, await this.options.saves.reconcile(id));
+          if (current?.() === false) return cancelled;
           if (failure) return failure;
           if (!buffers.has(id)) continue;
           if (buffers.hasPendingSave(id)) return this.blocked(intent, 'SAVE_UNRESOLVED', id);
@@ -97,12 +101,13 @@ export class LeaveCoordinator {
           .map(version => ({ documentId: version.documentId, revision: version.revision, byteLength: buffers.get(version.documentId).byteLength, version }));
         if (dirty.length) {
           const decision = await this.options.decide({ intent, dirty: Object.freeze(dirty) });
-          if (decision === 'cancel') return { status: 'cancelled', intentId: intent.intentId };
+          if (decision === 'cancel' || current?.() === false) return cancelled;
           if (decision === 'discard') for (const item of dirty) grants.set(item.documentId, item.version);
           else if (decision === 'save') {
             for (const item of dirty) {
               if (!buffers.has(item.documentId)) continue;
               const failure = this.failure(intent, item.documentId, await this.options.saves.save(item.documentId));
+              if (current?.() === false) return cancelled;
               if (failure) return failure;
             }
           } else return this.blocked(intent, 'INVALID_DECISION');
@@ -116,14 +121,21 @@ export class LeaveCoordinator {
               if (input.documentId !== version.documentId) throw new Error('RELOAD_ID_MISMATCH');
               prepared.push({ version, input, prepared: buffers.prepareFromDisk(input) });
             } catch (cause) { this.observe(() => this.options.releasePrepared?.(input)); throw cause; }
+            if (current?.() === false) return cancelled;
           }
         }
         await this.options.beforeCommit?.(intent);
+        if (current?.() === false) return cancelled;
         if (!this.sameIds(ids, this.targets(intent)) || versions.some(v => !buffers.matches(v))) continue;
         const operations: LifecycleOperation[] = versions.map(expected => ({ expected, discard: grants.get(expected.documentId), replacement: prepared.find(p => p.version.documentId === expected.documentId)?.prepared }));
         const exiting = intent.kind === 'quit' || intent.kind === 'close-window';
         const defer = exiting ? this.options.deferExit : undefined;
-        const result = buffers.commitLifecycle(operations, () => this.options.commit(intent), exiting, !defer);
+        const result = buffers.commitLifecycle(operations, () => {
+          if (current?.() === false) throw new DOMException('Superseded leave', 'AbortError');
+          const accepted = this.options.commit(intent);
+          if (accepted === true) publish?.();
+          return accepted;
+        }, exiting, !defer);
         if (!result.accepted) {
           if (result.reason === 'CONTENT_CHANGED' || result.reason === 'DISCARD_REQUIRED') continue;
           return this.blocked(intent, result.reason);
@@ -140,7 +152,9 @@ export class LeaveCoordinator {
         });
         else publishClosed();
         return { status: 'completed', intentId: intent.intentId };
-      } catch (cause) { return this.blocked(intent, 'LEAVE_FAILED', undefined, cause); }
+      } catch (cause) {
+        return current?.() === false ? cancelled : this.blocked(intent, 'LEAVE_FAILED', undefined, cause);
+      }
       finally { for (const reload of prepared) this.observe(() => this.options.releasePrepared?.(reload.input)); }
     }
   }

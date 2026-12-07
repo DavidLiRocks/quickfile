@@ -31,6 +31,7 @@ for (const [id, text] of Object.entries(boot.disk ?? {})) disk.set(id, encode(te
 const htmlScriptTests = new URLSearchParams(location.search).has('html-scripts');
 const htmlSessionKey = 'product-html-test-session';
 const counts = { textReads: 0, binaryReads: 0, transfers: 0, commits: 0, resourcesOpened: 0, resourcesClosed: 0, baselineReleaseCalls: 0, resourceCloseCalls: 0, readerClearCalls: 0, ownershipFlushCalls: 0, controllerFlushCalls: 0, released: [] as string[], finish: [] as boolean[], revealed: [] as { documentId: string; registrationId: string }[], navigations: [] as OutlineTarget[] };
+const reselection = { picked: [] as string[], released: [] as { id: string; registrationId?: string | null }[] };
 let failReveal = false;
 let saved: SessionSnapshot = { schemaVersion: 2, revision: 0, documents: [], activeDocumentId: null, order: { pinnedIds: [], readingIds: [] }, layout: defaultLayout() };
 const savedHtmlSession = htmlScriptTests ? sessionStorage.getItem(htmlSessionKey) : null;
@@ -52,7 +53,8 @@ let cancelReply: 'normal' | 'reject' | 'hang' = 'normal', holdNativeCommit = fal
 const heldNativeCommits: { id: string; resolve(): void; reject(cause: unknown): void }[] = [];
 let lostAfterCommit = false;
 let failRead = '', failSession = false, failFinish = false, unknownSave = false;
-let picker: RegistrationBatch = { successes: [], failures: [] }, reselected: RegisteredDocument | null = null;
+let picker: RegistrationBatch = { successes: [], failures: [] }, reselected: string | null = null;
+let reselectGate: Promise<void> | undefined, releaseReselect: (() => void) | undefined;
 let commandHandler: (intent: CommandIntent) => void = () => {};
 const hash = async (bytes: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes.slice()))].map(x => x.toString(16).padStart(2, '0')).join('');
 const reportId = 'a'.repeat(64), notesId = 'b'.repeat(64);
@@ -154,7 +156,18 @@ const client = {
   async beginRead(documentId: string, generation: number): Promise<ReadLease> { counts.binaryReads++; const readToken = crypto.randomUUID(), bytes = disk.get(documentId)!; reads.set(readToken, { id: documentId, bytes }); return { documentId, generation, readToken, kind: docs.get(documentId)!.kind, sizeBytes: bytes.length, modifiedMs: 0, resourceRootLabel: 'fixture' }; },
   async readRange(token: string, offset: number, length: number) { return reads.get(token)!.bytes.slice(offset, offset + length).buffer; },
   async endRead(token: string) { reads.delete(token); }, async pickDocuments() { const result = picker; picker = { successes: [], failures: [] }; return result; },
-  async reselectDocument() { return reselected; }, async releaseDocument(id: string) { counts.released.push(id); },
+  async reselectDocument(source: string) {
+    reselection.picked.push(source);
+    await reselectGate;
+    if (!reselected) return null;
+    const document = { ...docs.get(reselected)!, registrationId: crypto.randomUUID() };
+    docs.set(reselected, document);
+    return document;
+  },
+  async releaseDocument(id: string, registrationId?: string | null) {
+    counts.released.push(id);
+    reselection.released.push({ id, registrationId });
+  },
   async revealDocument(documentId: string, registrationId: string) {
     if (failReveal) throw new ReaderFailure(readerError('FINDER_OPEN_FAILED', 'reveal-document'));
     if (docs.get(documentId)?.registrationId !== registrationId) throw new Error('REGISTRATION_EXPIRED');
@@ -276,7 +289,12 @@ const testing = {
   holdOwnershipFlush: (hold: boolean) => { if (hold) ownershipFlushGate = new Promise(resolve => { releaseOwnershipFlush = resolve; }); else { releaseOwnershipFlush?.(); ownershipFlushGate = undefined; } },
   hasBaseline: (baseVersion: string) => baselines.has(baseVersion), resourceTokens: () => [...resourceTokens],
   failRead: (id: string) => { failRead = id; }, failSession: (fail: boolean) => { failSession = fail; }, failFinish: (fail: boolean) => { failFinish = fail; }, unknownSave: (unknown: boolean) => { unknownSave = unknown; },
-  reselect: (id: string) => { reselected = { ...docs.get(id)!, registrationId: crypto.randomUUID() }; docs.set(id, reselected); return app.reselect(); },
+  reselect: (id: string) => { reselected = id; return app.reselect(); },
+  reselection: () => reselection,
+  holdReselect: (hold: boolean) => {
+    if (hold) reselectGate = new Promise(resolve => { releaseReselect = resolve; });
+    else { releaseReselect?.(); reselectGate = undefined; }
+  },
   holdTransfer: (hold: boolean) => { if (hold) transferGate = new Promise(resolve => { releaseTransfer = resolve; }); else { releaseTransfer?.(); transferGate = undefined; } },
   holdSystemList: (hold: boolean) => { if (hold) listGate = new Promise(resolve => { releaseList = resolve; }); else { releaseList?.(); listGate = undefined; } },
   systemOpen: (ids: string[]) => { for (const id of ids) docs.set(id, { ...docs.get(id)!, registrationId: crypto.randomUUID() }); queue.push({ eventId: crypto.randomUUID(), sequence: ++eventSequence, origin: 'system', batch: batch(ids) }); wake(); },
