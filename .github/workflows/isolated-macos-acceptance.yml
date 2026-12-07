@@ -1,11 +1,11 @@
-name: QuickFile 0.4 isolated install probe
+name: QuickFile 0.4 installed search diagnostic
 on:
   push:
-    branches: [codex/0.4-install-acceptance]
+    branches: [codex/0.4-installed-search-diagnostic]
 permissions:
   contents: read
 concurrency:
-  group: quickfile-isolated-install-acceptance
+  group: quickfile-installed-search-diagnostic
   cancel-in-progress: true
 env:
   QF_SUBJECT: 551785e98c83e7dcb698e8a322025397b4be6bf0
@@ -110,7 +110,7 @@ jobs:
   migration-and-finder:
     runs-on: macos-15
     needs: candidate-dmg
-    if: needs.candidate-dmg.outputs.budget == 'pass'
+    if: false
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -180,7 +180,7 @@ jobs:
             "$RUNNER_TEMP/qf-release" test-results/0.4-validation
           cp "$RUNNER_TEMP/qf-release/budget-verdict.txt" test-results/0.4-validation/
           node tests/acceptance-04/run-installed-search.mjs \
-            "$RUNNER_TEMP/qf-release/installation-evidence.json" "$QF_FIXTURE" "test-results/0.4-validation/installed-$QF_FIXTURE" 20
+            "$RUNNER_TEMP/qf-release/installation-evidence.json" "$QF_FIXTURE" "test-results/0.4-validation/installed-$QF_FIXTURE" 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

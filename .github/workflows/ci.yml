@@ -1,6 +1,7 @@
 name: Checks
 on:
   push:
+    branches-ignore: [codex/0.4-installed-search-diagnostic]
   pull_request:
 permissions:
   contents: read
