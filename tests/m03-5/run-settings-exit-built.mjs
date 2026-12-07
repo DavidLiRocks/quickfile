@@ -1,8 +1,13 @@
 import {chromium,webkit} from '@playwright/test';import {createServer} from 'node:http';
-import {readFile,writeFile,mkdir} from 'node:fs/promises';import path from 'node:path';import assert from 'node:assert/strict';import {createHash} from 'node:crypto';
+import {readFile,writeFile,mkdir} from 'node:fs/promises';
+import { eagerFiles, htmlEntries } from '../../scripts/budget-graph.mjs';import path from 'node:path';import assert from 'node:assert/strict';import {createHash} from 'node:crypto';
 const dist=path.resolve('dist'),hash=b=>createHash('sha256').update(b).digest('hex');
 const out=path.resolve('docs/0.3/implementation/m03-5-attachments',new Date().toISOString().replaceAll(/[:.]/g,'-')+'-settings-exit-built');await mkdir(out,{recursive:true});
 const graphBytes=await readFile(path.join(dist,'.vite/manifest.json')),graph=JSON.parse(graphBytes),chunk=graph['src/app/settings-exit-choice.ts']?.file;assert.ok(chunk,'real conditional decision chunk');
+const updateEntry = graph['src/app/app-update.ts'];
+assert.ok(updateEntry?.isDynamicEntry, 'Updater must be an async entry');
+const shellEntries = htmlEntries(await readFile(path.join(dist, 'index.html'), 'utf8'), graph);
+assert.ok(!eagerFiles(shellEntries, graph).has(updateEntry.file), 'Updater and its catalogs must stay out of the eager shell');
 const server=createServer(async(req,res)=>{try{const file=path.resolve(dist,'.'+new URL(req.url,'http://local.invalid').pathname);if(!file.startsWith(dist+path.sep))throw Error('outside');res.setHeader('Content-Type',({'.js':'text/javascript','.html':'text/html','.css':'text/css','.json':'application/json'})[path.extname(file)]??'application/octet-stream');res.end(await readFile(file));}catch{res.statusCode=404;res.end();}});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin=`http://127.0.0.1:${server.address().port}`,results=[];
 async function initialize(page){
@@ -35,13 +40,45 @@ async function initialize(page){
    unknown.push(command);throw Error('Unexpected diagnostic IPC '+command);
   }},exitDouble:{calls,unknown,failWrite(value){failWrite=value;},close(id){emit('quickfile:close-requested',id);},settings(){emit('quickfile:command',{command:'settings',operationId:crypto.randomUUID()});},
     showUpdate(){emit('quickfile:show-update');},
-    update(phase){
-      updateState={...updateState,stateRevision:updateState.stateRevision+1,phase,candidate:{id:'candidate',version:'0.4.10',notes:'<b>Release text</b>'}};
+    update(phase, error = null){
+      updateState={...updateState,stateRevision:updateState.stateRevision+1,phase,error,candidate:{id:'candidate',version:'0.4.10',notes:'<b>Release text</b>'}};
       emit('quickfile:update-state',updateState);
     }}});
  });
  await page.goto(origin+'/index.html');await page.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='start_app_updater')&&document.querySelector('.open-primary')?.disabled===false);
 }
+async function checkUpdateLanguages(page) {
+  await page.evaluate(() => window.exitDouble.update('ready'));
+  const panel = page.locator('.qf-app-update');
+  await panel.waitFor();
+  await page.evaluate(() => window.exitDouble.settings());
+  const picker = page.locator('dialog.qf-settings[open] select[id$="-locale"]');
+  await picker.waitFor();
+  const languages = await picker.locator('option').evaluateAll(options => options.map(option => option.value).filter(value => value !== 'auto'));
+  assert.equal(languages.length, 14);
+  const readCatalog = async locale => JSON.parse(await readFile(new URL(`../../src/app/update-messages/${locale}.json`, import.meta.url), 'utf8'));
+  const base = await readCatalog('en');
+  for (const locale of languages) {
+    const catalog = await readCatalog(locale);
+    assert.deepEqual(Object.keys(catalog).sort(), Object.keys(base).sort(), locale);
+    await picker.selectOption(locale);
+    await page.waitForFunction(wanted => document.documentElement.lang === wanted, locale);
+    assert.equal(await page.locator('html').getAttribute('dir'), locale === 'ar' ? 'rtl' : 'ltr');
+    assert.equal(await panel.locator('h2').textContent(), catalog['update.version'].replace('{version}', '\u20680.4.10\u2069'), locale);
+    assert.equal(await panel.locator('[role=status]').textContent(), catalog['update.ready'], locale);
+    assert.ok((await panel.locator('button').allTextContents()).includes(catalog['update.restart']), locale);
+    await page.evaluate(() => window.exitDouble.update('error', 'UPDATE_SIGNATURE_INVALID'));
+    assert.equal(await panel.locator('[role=status]').textContent(), catalog['update.validation'], locale);
+    const actions = await panel.locator('button').allTextContents();
+    for (const key of ['update.download', 'update.release', 'update.later']) {
+      assert.ok(actions.includes(catalog[key]), `${locale} ${key}`);
+    }
+    assert.equal(await panel.locator('.qf-app-update-notes').textContent(), '<b>Release text</b>', locale);
+    await page.evaluate(() => window.exitDouble.update('ready'));
+  }
+  return languages;
+}
+
 try{for(const[name,driver]of[['chromium',chromium],['webkit',webkit]]){const record={engine:name,checks:[],status:'running',requests:[],pageErrors:[]};results.push(record);const browser=await driver.launch({headless:true});
 try{
  const fresh=async()=>{const page=await browser.newPage({viewport:{width:1180,height:800}});page.on('request',r=>record.requests.push(r.url()));page.on('pageerror',error=>record.pageErrors.push(String(error)));await initialize(page);return page;};
@@ -80,6 +117,10 @@ assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);asse
  await notice.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='request_update_restart'&&row.args.candidateId==='candidate'));
  await notice.close();
  record.checks.push('An update appears with plain-text notes; Later keeps the candidate available from the menu, and download/restart use the same candidate ID');
+ const localized=await fresh();
+ const updateLocales=await checkUpdateLanguages(localized);
+ record.checks.push({ name: 'Open updater follows all live Settings language changes, including RTL, status, validation errors and actions', updateLocales });
+ await localized.close();
  const deferred=await fresh();
  await deferred.evaluate(()=>{window.exitDouble.failWrite(true);window.exitDouble.settings();});
  await deferred.locator('dialog.qf-settings[open]').waitFor();

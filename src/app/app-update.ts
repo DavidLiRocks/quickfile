@@ -2,12 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { appI18n } from '../i18n/app';
 import { I18nService, type MessageParams } from '../i18n/service';
-import en from './update-messages/en.json';
-import zhHans from './update-messages/zh-Hans.json';
-import zhHant from './update-messages/zh-Hant.json';
+import { updateCatalogs } from './update-messages';
 import './app-update.css';
-
-const updateCatalogs = { en, 'zh-Hans': zhHans, 'zh-Hant': zhHant };
 
 export interface UpdateCloseProof {
   sessionRevision: number;
@@ -81,7 +77,7 @@ export class AppUpdate {
     parent.append(this.panel);
     const localize = () => {
       const { locale } = appI18n.snapshot();
-      void this.i18n.setPreference(Object.hasOwn(updateCatalogs, locale) ? locale : 'en');
+      void this.i18n.setPreference(locale);
       this.render();
     };
     this.cleanups.push(appI18n.subscribe(localize));
