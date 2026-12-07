@@ -168,6 +168,28 @@ async fn pick_documents(
 }
 
 #[tauri::command]
+async fn open_document_path(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    path: String,
+) -> Result<contracts03::bulk::BulkProgress, ReaderError> {
+    const OPERATION: &str = "open-document-path";
+    use broker::bulk_open::{BulkOpenRuntime, IntentStamp, Origin};
+    if window.label() != "main" {
+        return Err(failure("WINDOW_FORBIDDEN".into(), OPERATION));
+    }
+    let stamp = IntentStamp::capture(Origin::Picker);
+    let service = app.state::<BulkOpenRuntime>().service.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let validated = open_events::document_path(&path)?;
+        service.begin(stamp, vec![validated])
+    })
+    .await
+    .map_err(|_| failure("INTERNAL".into(), OPERATION))?
+    .map_err(|code| failure(code, OPERATION))
+}
+
+#[tauri::command]
 fn claim_drop_batch(
     broker: tauri::State<Broker>,
     batch_token: String,
@@ -900,6 +922,7 @@ fn main() {
                 read_document_bytes,
                 end_document_read,
                 pick_documents,
+                open_document_path,
                 recent_generated_commands::list_recent_generated,
                 recent_generated_commands::choose_recent_generated_directory,
                 recent_generated_commands::open_recent_generated,

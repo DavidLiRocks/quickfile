@@ -2,7 +2,7 @@ import { appI18n, uiText, displayMessage, type MessageRef } from '../i18n/app';
 import { chromeLabel, refreshChrome } from '../i18n/dom';
 import { documentEntry, type DocumentState } from '../app/document-store';
 import type { LayoutState } from '../domain/document';
-import type { ReaderError } from '../domain/errors';
+import { normalizeError, type ReaderError } from '../domain/errors';
 import type { OutlineItem, OutlineTarget } from '../domain/outline';
 import type { ReaderFullscreenStatus } from '../app/fullscreen-coordinator';
 import { errorMessage, errorMessageRef } from './messages';
@@ -18,6 +18,7 @@ import emptyBrandMark from '../assets/brand/mark-192.png';
 
 export interface ShellActions {
   open(): void; activate(id: string): void; adjacent(direction: 'previous' | 'next'): void;
+  openPath?(path: string): Promise<boolean>;
   move(target: MoveTarget): void; pin(id: string): void; close(id: string): void;
   reload(): void; reselect(): void; fullscreen?(): void; layout(layout: LayoutState): void;
   backToSource?(): void; exitFullscreen?(): void; reveal?(): void;
@@ -26,6 +27,113 @@ export interface ShellActions {
 function button(label: string, action: () => void, className = ''): HTMLButtonElement {
   const node = document.createElement('button'); node.type = 'button'; node.textContent = label; node.className = className;
   node.addEventListener('click', action); chromeLabel(node, label); return node;
+}
+
+let pathFormSequence = 0;
+
+function mountOpenPath(slot: HTMLElement, openPath: NonNullable<ShellActions['openPath']>) {
+  const toggle = button('', () => {
+    if (!toggle.disabled && !openPending && !submitting) setExpanded(form.hasAttribute('hidden'));
+  }, 'open-path-toggle');
+  const form = document.createElement('form');
+  form.className = 'open-path-form';
+  form.id = `open-path-form-${++pathFormSequence}`;
+  form.hidden = true;
+  toggle.setAttribute('aria-controls', form.id);
+  toggle.setAttribute('aria-expanded', 'false');
+
+  const input = document.createElement('input');
+  input.id = `${form.id}-input`;
+  input.dir = 'ltr';
+  input.required = true;
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  input.setAttribute('autocapitalize', 'off');
+  const label = document.createElement('label');
+  label.htmlFor = input.id;
+  const hint = document.createElement('p');
+  hint.id = `${form.id}-hint`;
+  const alert = document.createElement('p');
+  alert.id = `${form.id}-error`;
+  alert.setAttribute('role', 'alert');
+  const status = document.createElement('p');
+  status.setAttribute('role', 'status');
+  const submit = document.createElement('button');
+  submit.type = 'submit';
+  form.append(label, input, hint, submit, alert, status);
+  slot.append(toggle, form);
+
+  let openPending = false, submitting = false;
+  let failure: ReaderError | null = null;
+  const setExpanded = (expanded: boolean) => {
+    const formHadFocus = form.contains(document.activeElement);
+    form.hidden = !expanded;
+    toggle.setAttribute('aria-expanded', String(expanded));
+    if (expanded) input.focus({ preventScroll: true });
+    else if (formHadFocus && !form.closest('[inert]')) toggle.focus({ preventScroll: true });
+  };
+  const updateControls = () => {
+    const busy = openPending || submitting;
+    if (busy) {
+      toggle.setAttribute('aria-disabled', 'true');
+      submit.setAttribute('aria-disabled', 'true');
+    } else {
+      toggle.removeAttribute('aria-disabled');
+      submit.removeAttribute('aria-disabled');
+    }
+    input.readOnly = submitting;
+    status.textContent = submitting ? uiText('recentGenerated.openingPath') : '';
+  };
+  const updateError = () => {
+    const invalidPath = failure?.code === 'OPEN_URL_REJECTED';
+    hint.hidden = invalidPath;
+    input.setAttribute('aria-describedby', invalidPath ? alert.id : `${hint.id} ${alert.id}`);
+    input.setAttribute('aria-invalid', String(failure !== null));
+    alert.textContent = invalidPath ? uiText('recentGenerated.pathHint') : failure ? errorMessage(failure) : '';
+  };
+  const refreshLabels = () => {
+    toggle.textContent = uiText('recentGenerated.openByPath');
+    label.textContent = uiText('recentGenerated.pathLabel');
+    hint.textContent = uiText('recentGenerated.pathHint');
+    submit.textContent = uiText('recentGenerated.openPath');
+    updateControls();
+    updateError();
+  };
+  const open = async () => {
+    if (form.hidden || toggle.disabled || openPending || submitting) return;
+    failure = null;
+    submitting = true;
+    updateControls();
+    updateError();
+    try {
+      if (await openPath(input.value)) {
+        input.value = '';
+        setExpanded(false);
+      }
+    } catch (cause) {
+      failure = normalizeError(cause, 'open-document-path');
+      if (form.contains(document.activeElement) && !form.closest('[inert]')) input.focus({ preventScroll: true });
+    } finally {
+      submitting = false;
+      updateControls();
+      updateError();
+    }
+  };
+
+  toggle.disabled = true;
+  form.addEventListener('submit', event => { event.preventDefault(); void open(); });
+  input.addEventListener('input', () => { if (failure) { failure = null; updateError(); } });
+  form.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented || submitting) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setExpanded(false);
+  });
+  return {
+    refreshLabels,
+    setInitialized(value: boolean) { toggle.disabled = !value; },
+    setOpenPending(value: boolean) { openPending = value; updateControls(); },
+  };
 }
 function place(parent: HTMLElement, children: readonly HTMLElement[]): void {
   const keep = new Set(children);
@@ -48,6 +156,7 @@ export class AppShell {
   private readonly status: HTMLElement;
   private readonly openButton: HTMLButtonElement;
   private readonly emptyOpenButton: HTMLButtonElement;
+  private readonly pathOpen?: ReturnType<typeof mountOpenPath>;
   private readonly reloadButton: HTMLButtonElement;
   private readonly revealButton: HTMLButtonElement;
   private readonly sidebarButton: HTMLButtonElement;
@@ -103,7 +212,7 @@ export class AppShell {
     text('.empty-state h2', 'home.title'); text('.empty-state p', 'home.hint');
     text('.outline-panel h2', 'outline.title'); label('.outline-panel', 'outline.title');
     label('.sidebar-separator', 'sidebar.resize'); label('.outline-separator', 'outline.resize'); text('#exit-title', 'exit.title');
-    refreshChrome(this.root); this.setLinkSource(this.linkSource);
+    refreshChrome(this.root); this.pathOpen?.refreshLabels(); this.setLinkSource(this.linkSource);
     setButtonIcon(this.revealButton, 'reveal', uiText('toolbar.reveal')); setButtonIcon(this.reloadButton, 'reload', uiText('common.reload'));
     setButtonIcon(this.outlineButton, 'outline', uiText('outline.title')); setButtonIcon(this.exitFullscreenButton, 'exit-fullscreen', uiText('toolbar.exitFullscreen'));
     if (this.state) this.render(this.state);
@@ -136,7 +245,9 @@ export class AppShell {
     this.diagnosticPanel = document.createElement('details'); this.diagnosticPanel.className = 'resource-diagnostics'; this.diagnosticPanel.hidden = true;
     this.workspace.insertBefore(this.diagnosticPanel, this.error);
     this.menu = document.createElement('div'); this.menu.className = 'document-menu'; this.menu.setAttribute('role', 'menu'); this.menu.hidden = true; root.append(this.menu);
-    this.openButton = button(uiText("common.open"), actions.open, 'open-primary'); find('.open-slot').append(this.openButton);
+    const openSlot = find('.open-slot');
+    this.openButton = button(uiText("common.open"), actions.open, 'open-primary'); openSlot.append(this.openButton);
+    if (actions.openPath) this.pathOpen = mountOpenPath(openSlot, actions.openPath);
     this.emptyOpenButton = button(uiText("common.open"), actions.open, 'open-primary');
     find('.empty-state > div:last-child').append(this.emptyOpenButton);
     this.sidebarButton = button('', () => this.changeLayout({ sidebarVisible: !this.effective.sidebar }), 'sidebar-toggle icon-button');
@@ -164,7 +275,7 @@ export class AppShell {
     this.cleanup.push(() => { list.removeEventListener('scroll', scroll); listObserver.disconnect(); cancelAnimationFrame(this.listFrame); });
     this.sidebar.addEventListener('click', event => {
       const target = event.target as Element;
-      if (target.closest('button,a,input,textarea,select,[contenteditable],[role=separator],[role=menu],[role=dialog]') || this.drag.active || document.documentElement.classList.contains('qf-interacting')) return;
+      if (target.closest('button,a,input,textarea,select,.open-path-form,[contenteditable],[role=separator],[role=menu],[role=dialog]') || this.drag.active || document.documentElement.classList.contains('qf-interacting')) return;
       const selection = document.getSelection(); if (selection && !selection.isCollapsed) return;
       this.sidebar.focus({ preventScroll: true });
     });
@@ -203,7 +314,7 @@ export class AppShell {
     window.addEventListener('pointerdown', outside); window.addEventListener('keydown', escape); window.addEventListener('resize', resize);
     this.cleanup.push(() => window.removeEventListener('pointerdown', outside), () => window.removeEventListener('keydown', escape), () => window.removeEventListener('resize', resize));
   }
-  setInitialized(value: boolean): void { this.initialized = value; if (this.state) this.render(this.state); }
+  setInitialized(value: boolean): void { this.initialized = value; this.pathOpen?.setInitialized(value); if (this.state) this.render(this.state); }
   setOpenPending(pending: boolean): void {
     // Keep the opener focusable so opening or cancelling the native sheet
     // does not disrupt keyboard navigation.
@@ -211,6 +322,7 @@ export class AppShell {
       if (pending) control.setAttribute('aria-disabled', 'true');
       else control.removeAttribute('aria-disabled');
     }
+    this.pathOpen?.setOpenPending(pending);
   }
   render(state: DocumentState): void {
     this.state = state;

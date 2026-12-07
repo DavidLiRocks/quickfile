@@ -54,6 +54,56 @@ fn url_decodes_once_and_rejects_nonlocal_inputs() {
         );
     }
 }
+
+#[test]
+fn explicit_document_paths_accept_local_input_and_reject_invalid_targets() {
+    struct TempRoot(PathBuf);
+    impl Drop for TempRoot {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    let root = TempRoot(std::env::temp_dir().join(format!("quickfile-open-path-{}", Uuid::new_v4())));
+    std::fs::create_dir(&root.0).unwrap();
+    let path = root.0.join("中文 %25 #?.md");
+    std::fs::write(&path, b"document").unwrap();
+    let canonical = path.canonicalize().unwrap();
+    let url = url::Url::from_file_path(&path).unwrap();
+    assert_eq!(document_path(path.to_str().unwrap()).unwrap(), canonical);
+    assert_eq!(document_path(url.as_str()).unwrap(), canonical);
+    let localhost = url.as_str().replacen("file://", "FILE://localhost", 1);
+    assert_eq!(document_path(&localhost).unwrap(), canonical);
+
+    for input in [
+        "",
+        "relative/file.md",
+        "~/file.md",
+        "file:/tmp/file.md",
+        "file://example.invalid/tmp/file.md",
+        "file://localhost:99/tmp/file.md",
+        "file://user@localhost/tmp/file.md",
+        "file:///tmp/file.md?query",
+        "file:///tmp/file.md#fragment",
+        "file:///tmp/%00.md",
+        "https://localhost/tmp/file.md",
+        "/tmp/null\0.md",
+    ] {
+        assert_eq!(document_path(input).unwrap_err(), "OPEN_URL_REJECTED", "{input:?}");
+    }
+    let missing = root.0.join("missing.md");
+    assert_eq!(document_path(missing.to_str().unwrap()).unwrap_err(), "FILE_NOT_FOUND");
+    let unsupported = root.0.join("file.bin");
+    std::fs::write(&unsupported, b"document").unwrap();
+    assert_eq!(document_path(unsupported.to_str().unwrap()).unwrap_err(), "FORMAT_INVALID");
+    let directory = root.0.join("directory.md");
+    std::fs::create_dir(&directory).unwrap();
+    assert_eq!(document_path(directory.to_str().unwrap()).unwrap_err(), "FORMAT_INVALID");
+    let oversized = root.0.join("oversized.md");
+    std::fs::File::create(&oversized).unwrap().set_len(5 * 1024 * 1024 + 1).unwrap();
+    assert_eq!(document_path(oversized.to_str().unwrap()).unwrap_err(), "FILE_TOO_LARGE");
+}
+
 #[test]
 fn early_cold_event_waits_for_native_setup_and_ack_releases_only_its_owner() {
     let queue = OpenEventQueue::default();

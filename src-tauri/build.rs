@@ -7,6 +7,7 @@ fn main() {
         "read_document_bytes",
         "end_document_read",
         "pick_documents",
+        "open_document_path",
         "list_recent_generated",
         "choose_recent_generated_directory",
         "open_recent_generated",

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type {} from './fixture';
+import { generatedDocument } from './recent-generated-native';
 
 test('Open files lists the selected output folder and opens a generated report', async ({ page }) => {
   await page.goto('/tests/integration-shell/fixture.html?recent-generated=unconfigured');
@@ -41,4 +42,35 @@ test('an unavailable recent list preserves the current reader and still offers B
   await expect(dialog).toBeHidden();
   await expect.poll(() => page.evaluate(() => window.shellTest.counts().pickerCalls)).toBe(1);
   expect(await page.evaluate(() => window.shellTest.snapshot().activeDocumentId)).toBe('other');
+});
+
+test('sidebar Open by path reports a missing file and opens Markdown on retry', async ({ page }) => {
+  await page.goto('/tests/integration-shell/fixture.html?recent-generated=unconfigured');
+  const fileActions = page.locator('.open-slot');
+  const openByPath = fileActions.getByRole('button', { name: 'Open by path…' });
+  await openByPath.click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  const input = fileActions.getByRole('textbox', { name: 'File path or file URL' });
+  const missing = '/fixtures/ai-output/missing.md';
+  await expect(input).toBeFocused();
+  await input.press('Escape');
+  await expect(input).toBeHidden();
+  await expect(openByPath).toBeFocused();
+  await openByPath.click();
+  await input.fill(missing);
+  await fileActions.getByRole('button', { name: 'Open file', exact: true }).click();
+  await expect(fileActions.getByRole('alert')).toHaveText('The file was moved or is missing. Choose it again.');
+  await expect(input).toHaveValue(missing);
+  await expect(page.locator('.doc-row')).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await input.fill(`file://${generatedDocument.displayPath}`);
+  await input.press('Enter');
+  await expect(input).toBeHidden();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('.doc-row')).toContainText('report.md');
+  await expect(page.getByRole('heading', { name: 'Generated report', exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.shellTest.saved().activeDocumentId)).toBe(generatedDocument.id);
+  expect(await page.evaluate(() => window.shellTest.counts().pickerCalls)).toBe(0);
 });

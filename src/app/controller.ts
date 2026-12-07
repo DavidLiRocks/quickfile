@@ -96,6 +96,7 @@ export class AppController {
     source?: ResourceSource, private readonly options: AppControllerOptions = {}) {
     this.shell = new AppShell(root, {
       open: () => { void this.open(); }, activate: id => { void this.activate(id); },
+      openPath: options.bulk && options.recentGenerated ? path => this.openPath(path) : undefined,
       adjacent: direction => this.navigateAdjacent(direction), move: target => this.move(target),
       pin: id => { void this.pin(id); }, close: id => { void this.close(id); },
       reload: () => { void this.reload(); }, reselect: () => { void this.reselect(); },
@@ -433,6 +434,29 @@ export class AppController {
           && intent === this.navigationIntent && focus?.isConnected) focus.focus({ preventScroll: true });
       }
     });
+  }
+  private openPath(path: string): Promise<boolean> {
+    const { bulk, recentGenerated } = this.options;
+    const canOpen = () => this.initialized && !this.closing && !this.disposed && !this.settingsDialog?.isOpen;
+    if (!bulk || !recentGenerated || this.pickerPending || !canOpen()) return Promise.resolve(false);
+    const intent = this.beginNavigationIntent();
+    this.pickerPending = true;
+    this.shell.setOpenPending(true);
+    const task = this.operations.then(async () => {
+      if (!canOpen() || intent !== this.navigationIntent) return false;
+      const progress = await recentGenerated.openPath(path);
+      if (!canOpen()) {
+        await bulk.client.cancel({ batchId: progress.batchId, operationId: crypto.randomUUID() });
+        return false;
+      }
+      await this.acceptBulk(progress, intent, true);
+      return !this.closing && !this.disposed;
+    }).finally(() => {
+      this.pickerPending = false;
+      if (!this.disposed) this.shell.setOpenPending(false);
+    });
+    this.operations = task.then(() => undefined, () => undefined);
+    return task;
   }
   activate(documentId: string): Promise<void> {
     if (!this.initialized || this.closing) return Promise.resolve();
