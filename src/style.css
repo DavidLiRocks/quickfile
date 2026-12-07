@@ -47,3 +47,9 @@
 .list-search-slot input::placeholder{color:var(--muted);opacity:1}
 .list-search-clear{position:absolute;inset-block-start:11px;inset-inline-end:7px;width:24px;height:24px}
 .list-search-status{margin:7px 0 0;padding-inline:2px;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+
+.open-primary[aria-disabled="true"] {
+  background: var(--accent);
+  cursor: default;
+  opacity: .5;
+}

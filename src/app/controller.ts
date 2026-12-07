@@ -32,6 +32,8 @@ import type { SettingsExitChoice } from '../settings/exit';
 import { invoke } from '@tauri-apps/api/core';
 import { BulkOpenCoordinator, type BulkPublicationCheckpoint } from './bulk-open-coordinator';
 import type { BulkOpenClient } from '../native/bulk-open-client';
+import type { RecentGeneratedClient } from '../native/recent-generated-client';
+import type { RecentGeneratedDialog } from '../ui/recent-generated-dialog';
 import type {RetireOpenBatch,RetireReply} from '../native/bulk-retirement';
 import {validateBulk,type BulkProgress,type BulkSegment} from '../contracts/v03-bulk';
 import type {PerformanceObservation} from '../performance-observation';
@@ -50,6 +52,7 @@ export interface AppControllerOptions {
   createFileAssociationsPanel?: CreateFileAssociationsPanel;
   listSearch?: () => Promise<ListSearchRun>;
   loadFileAssociationsPanel?: () => Promise<CreateFileAssociationsPanel>;
+  recentGenerated?: () => Promise<RecentGeneratedClient>;
   previewHistory?: () => Promise<import('../native/preview-history-client').PreviewHistoryClient>; rendererObservation?:ProductRendererObserver; observation?:PerformanceObservation; settings?: SettingsService; settingsRuntime?: AppSettingsService; bulk?:{client:BulkOpenClient;retire?:(request:RetireOpenBatch)=>Promise<RetireReply>;pick():Promise<BulkProgress|null>;link?(readToken:string,linkId:string,gestureId:string):Promise<BulkProgress>}; editing?: { textClient: TextNativeClient; desktop?: DesktopClient; activeClient?: ActiveDocumentClient; webPages?: HtmlWebPageService }
 }
 
@@ -66,6 +69,7 @@ export class AppController {
   private settingsDialog?: LazySettingsDialog;
   private appUpdate?: AppUpdate;
   private settingsSessionOnly = false;
+  private recentGeneratedDialog?: RecentGeneratedDialog;
   private reloadDiscard?: BufferVersion;
   private systemOpen?: SystemOpenCoordinator<number>;
   private fullscreen?: ReturnType<typeof createReadingFullscreen>;
@@ -232,21 +236,22 @@ export class AppController {
         if (this.closing || this.disposed || this.settingsDialog?.isOpen || document.querySelector('dialog[open]')) return;
         void this.navigationReady(this.navigationIntent, () => this.shell.focusSearch());
       },
-      settings: () => { if (!this.closing && !this.disposed) void this.settingsDialog?.open().catch(cause => {
+      settings: () => { if (!this.closing && !this.disposed && !this.recentGeneratedDialog?.isOpen) void this.settingsDialog?.open().catch(cause => {
         if (this.disposed) return;
         this.shell.showError(normalizeError(cause, 'settings-open'));
         if (!this.closing) void this.systemOpen?.resume();
       }); },
-      open: () => { if (!this.closing && !this.settingsDialog?.isOpen) void this.open(); },
+      open: () => { void this.open(); },
       close: () => {
+        if (this.recentGeneratedDialog?.isOpen) { this.recentGeneratedDialog.close(); return; }
         if (this.closing || this.settingsDialog?.consumeCommand('close') || this.shell.closeTopLayer()) return;
         const active = this.store.getSnapshot().activeDocumentId;
         if (active) void this.close(active);
       },
-      save: () => { const id = this.active()?.id; if (!this.settingsDialog?.consumeCommand('save') && !this.closing && id && this.editing?.session.buffers.has(id)) void this.editing.save(id).catch(cause => this.shell.showError(normalizeError(cause, 'save'))); },
+      save: () => { const id = this.active()?.id; if (!this.recentGeneratedDialog?.isOpen && !this.settingsDialog?.consumeCommand('save') && !this.closing && id && this.editing?.session.buffers.has(id)) void this.editing.save(id).catch(cause => this.shell.showError(normalizeError(cause, 'save'))); },
       undo: () => this.history(false), redo: () => this.history(true),
       pin: () => {
-        if (this.settingsDialog?.consumeCommand('pin')) return;
+        if (this.recentGeneratedDialog?.isOpen || this.settingsDialog?.consumeCommand('pin')) return;
         const active = this.store.getSnapshot().activeDocumentId;
         if (!this.closing && active) void this.pin(active);
       },
@@ -430,24 +435,40 @@ export class AppController {
 
   private pickerPending = false;
   open(): Promise<void> {
-    if (this.pickerPending || this.closing) return this.operations;
-    this.pickerPending = true;
+    if (this.pickerPending || !this.initialized || this.closing || this.disposed || this.settingsDialog?.isOpen) return this.operations;
     const intent = this.beginNavigationIntent(), focus = document.activeElement as HTMLElement | null;
+    this.pickerPending = true;
+    this.shell.setOpenPending(true);
     let accepted = false;
     return this.queue(async () => {
       try {
         // A picker still waiting behind registration work must not open a stale
         // dialog after a newer sidebar selection has already won.
-        if (!this.initialized || intent !== this.navigationIntent) return;
-        if(this.options?.bulk){
-          const progress=await this.options.bulk.pick();accepted=progress!==null;
-          if(progress)await this.acceptBulk(progress,intent,true);
-        }else{
+        if (this.closing || this.disposed || this.settingsDialog?.isOpen || intent !== this.navigationIntent) return;
+        const bulk = this.options?.bulk;
+        if (bulk) {
+          let progress: BulkProgress | null;
+          const loadRecent = this.options.recentGenerated;
+          if (loadRecent) {
+            const [{ RecentGeneratedDialog }, recent] = await Promise.all([import('../ui/recent-generated-dialog'), loadRecent()]);
+            if (this.closing || this.disposed || this.settingsDialog?.isOpen || intent !== this.navigationIntent) return;
+            this.recentGeneratedDialog ??= new RecentGeneratedDialog(recent);
+            const selected = await this.recentGeneratedDialog.open();
+            if (!selected || this.closing || this.disposed || this.settingsDialog?.isOpen) return;
+            progress = selected.kind === 'browse' ? await bulk.pick() : await recent.open(selected.id);
+          } else {
+            progress = await bulk.pick();
+          }
+          accepted = progress !== null;
+          if (progress) await this.acceptBulk(progress, intent, true);
+        } else {
           const batch = await this.client.pickDocuments();accepted = batch.successes.length > 0;await this.commitBatch(batch, intent);
         }
       } finally {
         this.pickerPending = false;
-        if (!accepted && intent === this.navigationIntent && focus?.isConnected) focus.focus({ preventScroll: true });
+        if (!this.disposed) this.shell.setOpenPending(false);
+        if (!accepted && !this.closing && !this.disposed && !this.settingsDialog?.isOpen
+          && intent === this.navigationIntent && focus?.isConnected) focus.focus({ preventScroll: true });
       }
     });
   }
@@ -505,7 +526,7 @@ export class AppController {
     });
   }
   private history(redo: boolean): void {
-    if (this.settingsDialog?.consumeCommand(redo ? 'redo' : 'undo')) return;
+    if (this.recentGeneratedDialog?.isOpen || this.settingsDialog?.consumeCommand(redo ? 'redo' : 'undo')) return;
     const editor = this.editing?.workspace.editor;
     if (this.closing) return;
     if (editor?.mounted && editor.view.hasFocus && editor.view.dom.contains(document.activeElement)) { if (redo) editor.redo(); else editor.undo(); }
@@ -1114,6 +1135,7 @@ export class AppController {
     this.capture(); await this.coordinator?.flush();
   }
   async requestClose(requestId: string): Promise<void> {
+    this.recentGeneratedDialog?.close();
     this.pendingBulkNotice=undefined;
     if (this.editing) return this.requestEditingClose(requestId);
     if (this.closing) return;
@@ -1138,6 +1160,7 @@ export class AppController {
   }
   async dispose(): Promise<void> {
     this.disposed=true;this.shell.stopSearch();this.pendingBulkNotice=undefined;this.previewHistory?.dispose();
+    this.recentGeneratedDialog?.close();
     this.linkedPublication=undefined;
     this.settingsExit=undefined;
     this.options.observation?.dispose?.();

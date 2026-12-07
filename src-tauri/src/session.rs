@@ -1154,7 +1154,7 @@ fn migrate_v1(mut value: serde_json::Value, at: f64) -> Result<serde_json::Value
     Ok(value)
 }
 
-fn atomic_write(target: &Path, content: &[u8]) -> Result<(), String> {
+pub(crate) fn atomic_write(target: &Path, content: &[u8]) -> Result<(), String> {
     let root = target.parent().ok_or("SESSION_WRITE_FAILED")?;
     fs::create_dir_all(root).map_err(|_| "SESSION_WRITE_FAILED")?;
     let temporary = root.join(format!(".session-{}.tmp", Uuid::new_v4()));
