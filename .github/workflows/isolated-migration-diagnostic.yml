@@ -1,7 +1,7 @@
 name: QuickFile installed migration and Finder diagnostic
 on:
   push:
-    branches: [codex/0.4-migration-diagnostic]
+    branches: [codex/0.4-finder-acceptance]
 permissions:
   actions: read
   contents: read
