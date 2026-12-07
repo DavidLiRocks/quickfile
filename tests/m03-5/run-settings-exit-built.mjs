@@ -15,6 +15,7 @@ async function initialize(page){
   let serial=0,failWrite=false,updatePreferences={schemaVersion:1,revision:0,autoUpdate:false};
   let updateState={stateRevision:0,phase:'idle',candidate:null,preferences:updatePreferences,startupNotice:null,error:null,received:0,total:null,automaticDownload:false};
   const callbacks=new Map(),listeners=new Map(),calls=[],unknown=[];
+  let heldUpdate, releaseUpdate, rejectUpdate=false;
   const emit=(event,payload)=>{for(const id of listeners.get(event)??[])callbacks.get(id)?.({event,payload,id});};
   Object.assign(window,{__TAURI_EVENT_PLUGIN_INTERNALS__:{unregisterListener(){}},__TAURI_INTERNALS__:{metadata:{currentWindow:{label:'main'},currentWebview:{label:'main'}},transformCallback(fn){const id=++serial;callbacks.set(id,fn);return id;},unregisterCallback(id){callbacks.delete(id);},async invoke(command,args){calls.push({command,args});
    if(command==='performance_observer_state')return{enabled:false};
@@ -24,6 +25,8 @@ async function initialize(page){
    if(command==='read_update_state')return updateState;
    if(command==='start_app_updater')return null;
    if(command==='write_update_preferences'){
+    await heldUpdate;
+    if(rejectUpdate)throw{code:'SETTINGS_WRITE_FAILED',scope:'session',messageKey:'error.settings_write_failed',retryable:true,operationId:args.request.operationId};
     if(args.request.expectedRevision!==updatePreferences.revision)throw Error('Unexpected update preferences revision');
     return updatePreferences={...updatePreferences,revision:updatePreferences.revision+1,autoUpdate:args.request.autoUpdate};
    }
@@ -43,7 +46,9 @@ async function initialize(page){
     update(phase, error = null){
       updateState={...updateState,stateRevision:updateState.stateRevision+1,phase,error,candidate:{id:'candidate',version:'0.4.10',notes:'<b>Release text</b>'}};
       emit('quickfile:update-state',updateState);
-    }}});
+    },
+   holdUpdate(){heldUpdate=new Promise(resolve=>{releaseUpdate=resolve;});},releaseUpdate(){releaseUpdate();},
+   rejectUpdate(value){rejectUpdate=value;},updateSaved(){return updatePreferences.autoUpdate;}}});
  });
  await page.goto(origin+'/index.html');await page.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='start_app_updater')&&document.querySelector('.open-primary')?.disabled===false);
 }
@@ -134,6 +139,64 @@ assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);asse
  assert.equal(deferredExit.updateProof,undefined);
  await deferred.close();
  record.checks.push('A session-only settings choice grants ordinary exit without native update proof');
+ const withPendingPreference=async()=>{
+  const page=await fresh();
+  await page.evaluate(()=>{window.exitDouble.holdUpdate();window.exitDouble.settings();});
+  await page.getByRole('switch',{name:'Automatic updates'}).click();
+  await page.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='write_update_preferences'));
+  return page;
+ };
+ const holdCancel=await withPendingPreference();
+ await holdCancel.evaluate(()=>window.exitDouble.close('cancel-pending-preference'));
+ await holdCancel.locator('.exit-panel').getByText('Saving settings…').waitFor({timeout:3000});
+ await holdCancel.locator('.exit-actions button').filter({hasText:'Cancel'}).click({timeout:7500});
+ await holdCancel.waitForFunction(()=>document.querySelector('.exit-panel')?.hidden===true
+    && window.exitDouble.calls.some(row=>row.command==='finish_close'&&row.args.exit===false));
+ assert.equal(await holdCancel.evaluate(()=>window.exitDouble.updateSaved()),false);
+ await holdCancel.evaluate(()=>{window.exitDouble.releaseUpdate();window.exitDouble.settings();});
+ await holdCancel.waitForFunction(()=>document.querySelector('dialog[open] input[role=switch]')?.checked);
+ assert.deepEqual(await holdCancel.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close').map(row=>row.args)),
+   [{requestId:'cancel-pending-preference',exit:false}]);
+ await holdCancel.keyboard.press('Escape');
+ await holdCancel.evaluate(()=>window.exitDouble.close('after-preference-cancel'));
+ await holdCancel.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='finish_close'&&row.args.requestId==='after-preference-cancel'&&row.args.exit===true));
+ record.checks.push('Cancel during a held preference reply resumes the workspace immediately and a late reply cannot grant the cancelled quit');
+ await holdCancel.close();
+ const holdRetry=await withPendingPreference();
+ await holdRetry.evaluate(()=>{window.exitDouble.close('retry-pending-preference');window.exitDouble.close('retry-pending-preference');});
+ const retryPreference=holdRetry.locator('.exit-actions button').filter({hasText:'Retry saving'});
+ await retryPreference.waitFor({timeout:8000});
+ await holdRetry.evaluate(()=>{window.exitDouble.close('retry-pending-preference');window.exitDouble.releaseUpdate();});
+ await holdRetry.waitForFunction(()=>window.exitDouble.updateSaved());
+ assert.deepEqual(await holdRetry.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close')),[]);
+ await retryPreference.click();
+ await holdRetry.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='finish_close'&&row.args.exit===true));
+ assert.deepEqual(await holdRetry.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close').map(row=>row.args)),
+   [{requestId:'retry-pending-preference',exit:true}]);
+ assert.equal(await holdRetry.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='write_update_preferences').length),1);
+ record.checks.push('A held reply reaches Retry/Cancel, and completion after the deadline requires explicit retry without repeating the write');
+ await holdRetry.close();
+ const choiceRetry=await fresh();
+ await choiceRetry.evaluate(()=>{window.exitDouble.rejectUpdate(true);window.exitDouble.settings();});
+ await choiceRetry.getByRole('switch',{name:'Automatic updates'}).click();
+ await choiceRetry.getByText('Couldn’t confirm the change',{exact:false}).waitFor();
+ await choiceRetry.evaluate(()=>window.exitDouble.close('cancel-preference-retry'));
+ const choice=choiceRetry.locator('dialog.rw-dialog[open]');
+ await choice.waitFor();
+ await choiceRetry.evaluate(()=>window.exitDouble.holdUpdate());
+ await choice.getByRole('button',{name:'Retry',exact:true}).click();
+ await choiceRetry.waitForFunction(()=>window.exitDouble.calls.filter(row=>row.command==='write_update_preferences').length===2);
+ await choiceRetry.locator('.exit-panel').getByText('Saving settings…').waitFor({timeout:3000});
+ await choiceRetry.locator('.exit-actions button').filter({hasText:'Cancel'}).click();
+ await choiceRetry.waitForFunction(()=>document.querySelector('.exit-panel')?.hidden===true
+    && window.exitDouble.calls.some(row=>row.command==='finish_close'&&row.args.exit===false));
+ await choiceRetry.evaluate(()=>{window.exitDouble.releaseUpdate();window.exitDouble.settings();});
+ await choiceRetry.getByText('Couldn’t confirm the change',{exact:false}).waitFor();
+ assert.equal(await choice.count(),0);
+ assert.deepEqual(await choiceRetry.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close').map(row=>row.args)),
+   [{requestId:'cancel-preference-retry',exit:false}]);
+ record.checks.push('Retry after a write rejection has the same cancellable wait, and a late rejection cannot reopen the exit decision');
+ await choiceRetry.close();
  const fail=await fresh();await fail.evaluate(()=>{window.exitDouble.failWrite(true);window.exitDouble.settings();});await fail.locator('dialog.qf-settings[open]').waitFor();await fail.locator('select[id$="-theme"]').selectOption('dark');await fail.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='write_app_settings'));await fail.evaluate(()=>{const dialog=document.querySelector('dialog.qf-settings');dialog.dispatchEvent(new Event('cancel',{cancelable:true}));});await fail.waitForFunction(()=>!document.querySelector('dialog.qf-settings[open]'));
  let requested=0;await fail.route('**/'+chunk,async route=>{requested++;if(requested===1)await route.abort('failed');else await route.continue();});await fail.evaluate(()=>window.exitDouble.close('failed-write'));
  await fail.locator('.exit-actions button').filter({hasText:'Retry saving'}).waitFor();assert.equal(await fail.locator('dialog.rw-dialog[open]').count(),0);assert.equal(await fail.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close'&&row.args.exit).length),0);

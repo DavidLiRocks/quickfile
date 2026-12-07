@@ -861,7 +861,7 @@ export class AppController {
     this.operations = task.then(() => undefined, () => undefined); return task;
   }
   private currentClose(requestId: string, epoch: number): boolean {
-    return this.closing && requestId === this.closeRequestId && epoch === this.closeEpoch;
+    return !this.disposed && this.closing && requestId === this.closeRequestId && epoch === this.closeEpoch;
   }
   private async closeWait<T>(task: Promise<T>, operationId: string): Promise<T> {
     let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -938,12 +938,14 @@ export class AppController {
         await this.editing!.dialogs.whenSettled();
         if (!this.currentClose(requestId, epoch)) return;
       }
-      if (this.options.settingsRuntime && await flushSettingsForExit(this.options.settingsRuntime, async () => {
-        const choice = await this.chooseSettingsExit(requestId, epoch);
-        this.settingsSessionOnly = choice === 'session';
-        return choice;
-      }, this.settingsDialog?.updatePreferences) === 'cancel') {
-        await this.cancelEditingClose(requestId); return;
+      if (this.options.settingsRuntime) {
+        const decision = await flushSettingsForExit(this.options.settingsRuntime, async () => {
+          const choice = await this.chooseSettingsExit(requestId, epoch);
+          this.settingsSessionOnly = choice === 'session';
+          return choice;
+        }, this.settingsDialog?.updatePreferences, run => this.waitCloseSettings(requestId, epoch, run));
+        if (!this.currentClose(requestId, epoch)) return;
+        if (decision === 'cancel') { await this.cancelEditingClose(requestId); return; }
       }
       const protectedClose = await this.protect('close-window', this.editing!.session.buffers.list(), () => {});
       if (!this.currentClose(requestId, epoch)) return;
@@ -956,6 +958,18 @@ export class AppController {
       this.shell.showError(normalizeError(cause, 'close-window'));
       this.showCloseFailure(requestId);
     }
+  }
+  private async waitCloseSettings<T>(requestId: string, epoch: number, run: () => Promise<T>): Promise<T> {
+    if (!this.currentClose(requestId, epoch)) throw new DOMException('Superseded settings exit', 'AbortError');
+    this.shell.showExit(messageRef('settings.pending'), [{
+      label: messageRef('exit.cancel'),
+      action: () => { if (this.currentClose(requestId, epoch)) void this.cancelEditingClose(requestId); },
+    }]);
+    // The write belongs to SettingsService/UpdatePreferences. The deadline and epoch belong to this quit.
+    const result = await this.closeWait(run(), 'close-preparation-settings');
+    if (!this.currentClose(requestId, epoch)) throw new DOMException('Superseded settings exit', 'AbortError');
+    this.shell.hideExit();
+    return result;
   }
   private chooseSettingsExit(requestId:string,epoch:number):Promise<SettingsExitChoice>{
     if(this.settingsExit?.requestId===requestId&&this.settingsExit.epoch===epoch)return this.settingsExit.task;
