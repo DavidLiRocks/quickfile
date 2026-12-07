@@ -2,7 +2,7 @@
 
 ## 版本和追踪
 
-0.4.0 按设置基础、更新、文件类型绑定、阅读列表搜索、验证工具和集成拆分工作。功能与 review 修复的提交及状态见集成 PR 和里程碑。 [PR #18](https://github.com/DavidLiRocks/quickfile/pull/18) · [0.4.0 里程碑](https://github.com/DavidLiRocks/quickfile/milestone/1)
+0.4.0 按设置基础、更新、文件类型绑定、阅读列表搜索、最近生成的文件、验证工具和集成拆分工作。功能与 review 修复的提交及状态见集成 PR 和里程碑。 [PR #18](https://github.com/DavidLiRocks/quickfile/pull/18) · [0.4.0 里程碑](https://github.com/DavidLiRocks/quickfile/milestone/1)
 
 | 范围 | 独立复审及系统证据 |
 | --- | --- |
@@ -33,3 +33,15 @@
 | About 与渲染 | 已安装应用的原生 About 暴露 GitHub 地址与可点击链接。主应用链接系统 WebKit，主窗口有嵌入式 Web Area。Quick Look 扩展链接系统 WebKit 和 PDFKit |
 
 首轮 VM 迁移、系统 Quick Look、拼音和性能数字对应 `4724d27`。发布验收需使用包含体验优化的同一正式候选包重新核对这些场景及公开更新通道。 [正式发布任务](https://github.com/DavidLiRocks/quickfile/issues/17)
+
+## 最近生成的文件
+
+2026-12-07，PR #56 合入 `codex/0.4-integration`。原始功能提交为 `7c1ddc3`，冲突处理和按需加载原生客户端的提交为 `0d41fd0`，合并提交为 `45ae344`。 [PR #56](https://github.com/DavidLiRocks/quickfile/pull/56) · [合并提交](https://github.com/DavidLiRocks/quickfile/commit/45ae3447a268eb5cd62d90db5c4c9ecd10a20a51)
+
+| 测试层 | 验证结果 |
+| --- | --- |
+| 集成构建与单测 | `npm run check` 通过，含 1,134 项 Vitest 和 176 项 Node 检查。Rust 283 项通过、3 项跳过，覆盖目录记忆、排序、50 条上限及过期候选。前端构建通过，首屏 JavaScript 为 204,664 / 204,800 B gzip |
+| 集成浏览器 | Chromium 和 WebKit 各通过 6 项相关用例，覆盖最近文件选择、取消后焦点、选取器回退及阅读列表搜索入口。浏览器使用模拟原生传输。`shell.spec.ts` 另有 18 项失败，同一组用例在合并前的集成基线 `2204e80` 复现 |
+| 原生桌面 | PR 作者在合并前报告了原生目录选择、创建时间排序、Markdown 和 HTML 预览及系统文件选取器回退的冒烟验证。合并后，本机 ad-hoc 签名的 0.4.0 安装包通过应用与扩展验签、Quick Look 注册回读和应用启动检查。正式候选的完整交互验收及端到端打开时延仍待测量 |
+
+后续安装候选按 AC040-23–26 逐项留存产品证据。 [最近生成验收项](../../specs/0.4.0/acceptance.md#5-打开最近生成的文件)
