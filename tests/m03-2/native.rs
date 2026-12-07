@@ -36,6 +36,30 @@ fn request(binding: &ActiveBinding) -> SetActiveWatchRequest {
 fn same_value<T: serde::Serialize>(a: &T, b: &T) -> bool {
     serde_json::to_value(a).unwrap() == serde_json::to_value(b).unwrap()
 }
+
+fn run_isolated_watch_test(name: &str, sample: &str) -> bool {
+    const CHILD: &str = "QF_M03_2_WATCH_CHILD";
+    if std::env::var(CHILD).as_deref() == Ok(name) {
+        return false;
+    }
+    // Sample in a dedicated process so these measurements do not share native
+    // notification streams or descriptor counts with the rest of the test suite.
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", &format!("m03_watch_tests::{name}"), "--nocapture"])
+        .env(CHILD, name)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success() && stdout.contains(sample),
+        "isolated watch test did not pass: {}\n{stdout}\n{stderr}",
+        output.status
+    );
+    print!("{stdout}");
+    true
+}
+
 struct Fixtures {
     root: PathBuf,
 }
@@ -358,6 +382,12 @@ fn a_b_a_gets_new_handle_and_resume_checks_only_current_target() {
 
 #[test]
 fn continuous_real_writes_are_coalesced_with_one_second_max_wait() {
+    if run_isolated_watch_test(
+        "continuous_real_writes_are_coalesced_with_one_second_max_wait",
+        "continuous-write first-reconciliation-ms=",
+    ) {
+        return;
+    }
     let f = Fixtures::new();
     let path = f.file("a.md");
     let a = binding('a', 1);
@@ -565,6 +595,12 @@ fn bounded_control_queue_refuses_excess_work_and_completes_accepted_queries() {
 #[cfg(unix)]
 #[test]
 fn repeated_switch_stop_and_service_drop_release_native_descriptors() {
+    if run_isolated_watch_test(
+        "repeated_switch_stop_and_service_drop_release_native_descriptors",
+        "fd-before=",
+    ) {
+        return;
+    }
     let f = Fixtures::new();
     let a = binding('a', 1);
     let p = f.file("a.md");
