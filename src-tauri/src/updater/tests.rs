@@ -444,6 +444,7 @@ fn fixture_state() -> super::State {
         total: None,
         error: None,
         startup_notice: None,
+        extension_retrying: false,
     }
 }
 

@@ -178,7 +178,7 @@ export class AppUpdate {
       candidate && (['available', 'error'].includes(state.phase)
         || state.automaticDownload && ['downloading', 'verifying'].includes(state.phase)) ? 'download' : '',
       candidate && state.phase === 'ready' && state.downloadId ? 'restart' : '',
-      !working && (state.phase === 'error' || !state.candidate) ? 'check' : '',
+      !working && (state.phase === 'error' || !state.candidate || state.startupNotice === 'UPDATE_QUICK_LOOK_REGISTRATION') ? 'check' : '',
       candidate || code || state.startupNotice ? 'release' : '',
       'later',
     ].filter(Boolean);
