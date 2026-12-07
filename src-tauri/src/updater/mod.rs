@@ -181,6 +181,7 @@ pub struct Service {
     key: Option<&'static str>,
     location: Result<Location>,
     state: Mutex<State>,
+    close_intent: Mutex<Option<InstallIntent>>,
 }
 
 impl Service {
@@ -216,6 +217,7 @@ impl Service {
             source,
             key,
             location,
+            close_intent: Mutex::new(None),
             state: Mutex::new(State {
                 revision: 0,
                 phase: Phase::Idle,
@@ -263,6 +265,7 @@ impl Service {
     }
 
     fn changed(&self, app: &AppHandle, state: &mut State) {
+        self.cache_close_intent(state);
         state.revision += 1;
         let _ = app.emit_to("main", EVENT, self.view(state));
     }
@@ -592,7 +595,9 @@ impl Service {
             let mut state = self.state.lock().unwrap();
             state.started = false;
             state.starting = false;
-            state.download.take()
+            let work = state.download.take();
+            self.cache_close_intent(&state);
+            work
         };
         if let Some(work) = work {
             work.cancel.cancel();
@@ -602,8 +607,21 @@ impl Service {
         }
     }
 
-    pub fn ready_install(&self) -> Option<InstallIntent> {
-        self.state.lock().unwrap().ready_install()
+    pub fn automatic_install_revoked(&self, intent: &InstallIntent) -> bool {
+        let state = self.state.lock().unwrap();
+        intent
+            .automatic_generation
+            .is_some_and(|generation| !state.automatic || state.automatic_generation != generation)
+    }
+
+    fn cache_close_intent(&self, state: &State) {
+        *self.close_intent.lock().unwrap() = state.ready_install();
+    }
+
+    /// Only samples the ready download. The install worker validates the
+    /// current job and persisted revisions before it can exchange bundles.
+    pub fn close_intent(&self) -> Option<InstallIntent> {
+        self.close_intent.lock().unwrap().clone()
     }
 
     pub fn install(
@@ -693,6 +711,7 @@ impl Service {
             .is_none_or(|value| value.revision == expected);
         if !auto && fresh_intent {
             state.stop_automatic();
+            service.cache_close_intent(&state);
         }
         let store = app.state::<SettingsStore>();
         let result = store.write_update_preferences(request);

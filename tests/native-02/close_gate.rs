@@ -1,6 +1,9 @@
 //! Exercise the same gate methods used by the native IPC handler and OS events.
 use super::{CloseGate, Finish, UpdateExit, CANCELLED_CLOSE_LIMIT};
-use crate::updater::InstallIntent;
+use crate::updater::{
+    relay::{ExitStage, FinderRelay},
+    InstallIntent,
+};
 use std::sync::atomic::Ordering;
 use std::{path::PathBuf, sync::mpsc};
 use uuid::Uuid;
@@ -150,7 +153,7 @@ fn intent(candidate: &str, download: &str) -> InstallIntent {
 fn finder_input_and_cancellation_revoke_swap_permission() {
     let gate = CloseGate::default();
     let id = gate.request(Some(intent("candidate", "download"))).unwrap();
-    assert!(!gate.finder_event(|| unreachable!("swap has not begun")));
+    assert!(!gate.finder_event(|_| unreachable!("swap has not begun")));
     assert_eq!(
         gate.commit_swap(&id, &mut || unreachable!()),
         Err("UPDATE_FINDER_PENDING")
@@ -212,10 +215,11 @@ fn a_failed_late_finder_write_vetoes_the_queued_exit() {
         decision: Some(response),
         attempt_armed: false,
         drained,
-        restart_path: None,
+        target: PathBuf::from("/synthetic/QuickFile.app"),
+        restart: false,
     });
     assert!(gate.is_verified_exit_queued());
-    assert!(gate.finder_event(|| Err("UPDATE_FINDER_HANDOFF")));
+    assert!(gate.finder_event(|_| Err("UPDATE_FINDER_HANDOFF")));
     assert!(gate.arm_exit_attempt());
     assert_eq!(
         gate.decide_exit_attempt(),
@@ -247,9 +251,10 @@ fn a_completed_restart_retry_never_dispatches_ordinary_exit() {
         decision: Some(response),
         attempt_armed: false,
         drained,
-        restart_path: Some(target.clone()),
+        target: target.clone(),
+        restart: true,
     });
-    assert!(gate.finder_event(|| Ok(())));
+    assert!(gate.finder_event(|_| Ok(())));
     assert_eq!(gate.decide_exit_attempt(), None);
     assert!(gate.arm_exit_attempt());
     assert_eq!(gate.decide_exit_attempt(), Some(Ok(())));
@@ -264,5 +269,88 @@ fn a_completed_restart_retry_never_dispatches_ordinary_exit() {
         Ok(Finish::Done)
     ));
     worker.send(()).unwrap();
-    assert_eq!(gate.drain_verified_exit(), Some(target));
+    let finished = gate.drain_verified_exit().unwrap();
+    assert_eq!(finished.target, target);
+    assert!(finished.restart);
+}
+
+#[test]
+fn a_finder_event_after_exit_acceptance_survives_a_failed_disk_handoff() {
+    let gate = CloseGate::default();
+    let id = gate.request(Some(intent("candidate", "download"))).unwrap();
+    gate.commit_swap(&id, &mut || Ok(())).unwrap();
+    let (response, decision) = mpsc::sync_channel(1);
+    let (worker, drained) = mpsc::channel();
+    gate.requests.lock().unwrap().exit = Some(UpdateExit {
+        decision: Some(response),
+        attempt_armed: false,
+        drained,
+        target: PathBuf::from("/synthetic/QuickFile.app"),
+        restart: false,
+    });
+    assert!(gate.arm_exit_attempt());
+    assert_eq!(gate.decide_exit_attempt(), Some(Ok(())));
+    assert_eq!(decision.recv().unwrap(), Ok(()));
+
+    let temporary = tempfile::tempdir().unwrap();
+    let relay = FinderRelay::new(temporary.path());
+    std::fs::write(temporary.path().join("update-finder-v1"), b"unavailable").unwrap();
+    let paths = vec![PathBuf::from("/synthetic/late.md")];
+    assert!(gate.finder_event(|stage| {
+        assert!(stage == ExitStage::Committed);
+        relay.persist_or_hold(Uuid::new_v4(), &paths, stage)
+    }));
+    worker.send(()).unwrap();
+    assert!(!gate.drain_verified_exit().unwrap().restart);
+    assert_eq!(relay.finish_exit(), [paths]);
+}
+
+#[test]
+fn revoked_automatic_plain_quit_is_completed_once() {
+    let gate = CloseGate::default();
+    let id = gate.request(Some(intent("candidate", "download"))).unwrap();
+    assert!(matches!(
+        gate.finish(&id, true, true, false),
+        Ok(Finish::Install(..))
+    ));
+    assert!(!gate.complete_revoked_auto_quit(&id, || true));
+    assert!(gate.complete_revoked_auto_quit(&id, || false));
+    assert!(gate.allowed.load(Ordering::SeqCst));
+    assert!(matches!(
+        gate.finish(&id, true, false, false),
+        Ok(Finish::Done)
+    ));
+    assert!(!gate.complete_revoked_auto_quit(&id, || false));
+}
+
+#[test]
+fn revoked_automatic_never_completes_explicit_restart() {
+    let gate = CloseGate::default();
+    let (id, _) = gate
+        .restart(
+            "candidate",
+            "download",
+            Uuid::new_v4(),
+            Some(intent("candidate", "download")),
+        )
+        .unwrap();
+    assert!(matches!(
+        gate.finish(&id, true, true, false),
+        Ok(Finish::Install(..))
+    ));
+    assert!(!gate.complete_revoked_auto_quit(&id, || false));
+    assert!(!gate.allowed.load(Ordering::SeqCst));
+}
+
+#[test]
+fn revoked_automatic_requires_the_original_finder_generation() {
+    let gate = CloseGate::default();
+    let id = gate.request(Some(intent("candidate", "download"))).unwrap();
+    assert!(matches!(
+        gate.finish(&id, true, true, false),
+        Ok(Finish::Install(..))
+    ));
+    assert!(!gate.finder_event(|_| Ok(())));
+    assert!(!gate.complete_revoked_auto_quit(&id, || false));
+    assert!(!gate.allowed.load(Ordering::SeqCst));
 }
