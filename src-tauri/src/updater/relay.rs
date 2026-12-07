@@ -7,7 +7,7 @@ use crate::{
     open_events::OpenEventQueue,
 };
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashMap, VecDeque},
     fs::{self, File, OpenOptions},
     io::{self, Read},
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
@@ -23,8 +23,7 @@ const ERROR: &str = "UPDATE_FINDER_HANDOFF";
 
 #[derive(Default)]
 struct ReplayState {
-    admitted: HashSet<Uuid>,
-    volatile: HashMap<Uuid, Publication>,
+    admitted: HashMap<Uuid, Admission>,
     held: VecDeque<HeldEvent>,
     reported_error: bool,
 }
@@ -33,6 +32,18 @@ struct ReplayState {
 enum Publication {
     InMemory,
     OnDisk,
+}
+
+#[derive(Clone, Copy)]
+enum Admission {
+    Durable(Storage),
+    Volatile(Publication),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Storage {
+    Primary,
+    Fallback,
 }
 
 struct HeldEvent {
@@ -49,6 +60,7 @@ pub enum ExitStage {
 
 pub struct FinderRelay {
     directory: PathBuf,
+    fallback: PathBuf,
     replay: Mutex<ReplayState>,
 }
 
@@ -63,17 +75,29 @@ impl FinderRelay {
     pub fn new(root: &Path) -> Self {
         Self {
             directory: root.join("update-finder-v1"),
+            fallback: root.join("update-finder-fallback-v1"),
             replay: Mutex::new(ReplayState::default()),
         }
     }
 
-    fn ensure(&self) -> io::Result<()> {
-        match fs::DirBuilder::new().mode(0o700).create(&self.directory) {
-            Ok(()) => File::open(self.directory.parent().unwrap())?.sync_all()?,
+    fn directory(&self, storage: Storage) -> &Path {
+        match storage {
+            Storage::Primary => &self.directory,
+            Storage::Fallback => &self.fallback,
+        }
+    }
+
+    fn ensure(directory: &Path) -> io::Result<()> {
+        match fs::DirBuilder::new().mode(0o700).create(directory) {
+            Ok(()) => File::open(directory.parent().unwrap())?.sync_all()?,
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
         }
-        let meta = fs::symlink_metadata(&self.directory)?;
+        Self::check_directory(directory)
+    }
+
+    fn check_directory(directory: &Path) -> io::Result<()> {
+        let meta = fs::symlink_metadata(directory)?;
         if !meta.is_dir()
             || meta.uid() != unsafe { libc::geteuid() }
             || meta.permissions().mode() & 0o077 != 0
@@ -83,12 +107,12 @@ impl FinderRelay {
         Ok(())
     }
 
-    fn records(&self) -> io::Result<Vec<(Uuid, PathBuf)>> {
-        let iter = match fs::read_dir(&self.directory) {
+    fn records(directory: &Path) -> io::Result<Vec<(Uuid, PathBuf)>> {
+        let iter = match fs::read_dir(directory) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
             result => result?,
         };
-        self.ensure()?;
+        Self::check_directory(directory)?;
         let mut rows = Vec::new();
         for file in iter {
             let file = file?;
@@ -103,42 +127,44 @@ impl FinderRelay {
                 }
             }
         }
-        // The native event loop publishes serially. Retain that order on replay.
-        rows.sort_by_cached_key(|(id, path)| {
-            (
-                path.symlink_metadata().and_then(|meta| meta.created()).ok(),
-                *id,
-            )
-        });
         Ok(rows)
     }
 
-    fn publish(&self, id: Uuid, paths: &[PathBuf]) -> Result<()> {
-        self.ensure().map_err(|_| ERROR)?;
-        let rows = self.records().map_err(|_| ERROR)?;
-        let encoded_bytes = rows
-            .iter()
-            .try_fold(0, |total, (_, path)| {
-                Ok::<_, io::Error>(total + path.symlink_metadata()?.len())
-            })
-            .map_err(|_| ERROR)?;
+    fn publish(&self, storage: Storage, id: Uuid, paths: &[PathBuf]) -> Result<()> {
+        let directory = self.directory(storage);
+        Self::ensure(directory).map_err(|_| ERROR)?;
         let urls: Vec<url::Url> = paths
             .iter()
             .map(url::Url::from_file_path)
             .collect::<std::result::Result<_, _>>()
             .map_err(|_| ERROR)?;
         let data = serde_json::to_vec(&urls).map_err(|_| ERROR)?;
-        if rows.len() >= MAX_EVENTS
-            || encoded_bytes + data.len() as u64 > MAX_EVENT_BYTES
-            || rows.iter().any(|(record_id, _)| *record_id == id)
-        {
+        if data.len() as u64 > MAX_EVENT_BYTES {
             return Err(ERROR);
         }
-        replace_private(&self.directory, &format!("{id}.json"), &data).map_err(|_| ERROR)
+        if storage == Storage::Primary {
+            let rows = Self::records(directory).map_err(|_| ERROR)?;
+            let encoded_bytes = rows
+                .iter()
+                .try_fold(0, |total, (_, path)| {
+                    Ok::<_, io::Error>(total + path.symlink_metadata()?.len())
+                })
+                .map_err(|_| ERROR)?;
+            if rows.len() >= MAX_EVENTS || encoded_bytes + data.len() as u64 > MAX_EVENT_BYTES {
+                return Err(ERROR);
+            }
+        }
+        let name = format!("{id}.json");
+        // A previous rename may have published this ID even if its sync failed.
+        match directory.join(&name).symlink_metadata() {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            _ => return Err(ERROR),
+        }
+        replace_private(directory, &name, &data).map_err(|_| ERROR)
     }
 
-    fn sync_directory(&self) -> io::Result<()> {
-        File::open(&self.directory)?.sync_all()
+    fn sync_directory(&self, storage: Storage) -> io::Result<()> {
+        File::open(self.directory(storage))?.sync_all()
     }
 
     /// Called with the close gate held. A failed write vetoes a pending exit.
@@ -148,8 +174,8 @@ impl FinderRelay {
         if paths.is_empty() || paths.len() > MAX_INPUTS || bytes > MAX_QUEUED_PATH_BYTES {
             return Err("BATCH_INPUT_LIMIT");
         }
-        let publication = if self.publish(id, paths).is_ok() {
-            if self.sync_directory().is_ok() {
+        let publication = if self.publish(Storage::Primary, id, paths).is_ok() {
+            if self.sync_directory(Storage::Primary).is_ok() {
                 return Ok(());
             }
             Publication::OnDisk
@@ -218,12 +244,23 @@ impl FinderRelay {
         mut admit: impl FnMut(Uuid, Vec<PathBuf>) -> std::result::Result<(), String>,
     ) -> bool {
         let mut state = self.replay.lock().unwrap();
-        let (records, mut failed) = match self.records() {
-            Ok(records) => (records, false),
-            Err(_) => (vec![], true),
-        };
-        for (id, path) in records {
-            if state.admitted.contains(&id) {
+        let mut failed = false;
+        let mut records = Vec::new();
+        for storage in [Storage::Primary, Storage::Fallback] {
+            match Self::records(self.directory(storage)) {
+                Ok(rows) => records.extend(rows.into_iter().map(|(id, path)| (id, path, storage))),
+                Err(_) => failed = true,
+            }
+        }
+        // Preserve publication order across both stores.
+        records.sort_by_cached_key(|(id, path, _)| {
+            (
+                path.symlink_metadata().and_then(|meta| meta.created()).ok(),
+                *id,
+            )
+        });
+        for (id, path, storage) in records {
+            if state.admitted.contains_key(&id) {
                 continue;
             }
             let Ok(paths) = Self::read_paths(&path) else {
@@ -232,11 +269,14 @@ impl FinderRelay {
             };
             match admit(id, paths) {
                 Ok(()) => {
-                    state.admitted.insert(id);
-                    if let Some(index) = state.held.iter().position(|event| event.id == id) {
-                        state.held.remove(index);
-                        state.volatile.insert(id, Publication::OnDisk);
-                    }
+                    let admission =
+                        if let Some(index) = state.held.iter().position(|event| event.id == id) {
+                            state.held.remove(index);
+                            Admission::Volatile(Publication::OnDisk)
+                        } else {
+                            Admission::Durable(storage)
+                        };
+                    state.admitted.insert(id, admission);
                 }
                 Err(code) if code == "BATCH_CAPACITY" => {
                     return failure_changed(&mut state, failed)
@@ -249,40 +289,49 @@ impl FinderRelay {
                 break;
             }
             let event = state.held.pop_front().unwrap();
-            state.admitted.insert(event.id);
-            state.volatile.insert(event.id, event.publication);
+            state
+                .admitted
+                .insert(event.id, Admission::Volatile(event.publication));
         }
         failure_changed(&mut state, failed)
     }
 
     pub fn has_volatile_events(&self) -> bool {
         let state = self.replay.lock().unwrap();
-        !state.held.is_empty() || !state.volatile.is_empty()
+        !state.held.is_empty()
+            || state
+                .admitted
+                .values()
+                .any(|source| matches!(source, Admission::Volatile(_)))
     }
 
-    /// The quit has already been accepted. Retry any late volatile write,
-    /// then return only undelivered paths for LaunchServices to hand over.
+    /// Retry the primary and then the independent private spool. Only paths
+    /// unavailable in both stores need a LaunchServices delivery.
     pub fn finish_exit(&self) -> Vec<Vec<PathBuf>> {
         let mut state = self.replay.lock().unwrap();
         state
             .held
             .drain(..)
             .filter_map(|event| {
-                let record = self.directory.join(format!("{}.json", event.id));
-                if event.publication == Publication::InMemory {
-                    let _ = self.publish(event.id, &event.paths);
-                }
-                if self.ensure().is_ok() && Self::read_paths(&record).as_deref() == Ok(&event.paths)
-                {
-                    // A published record is visible to the next process even
-                    // if it still cannot be made durable against power loss.
-                    if self.sync_directory().is_err() {
-                        eprintln!("QuickFile {ERROR}: directory sync failed");
+                for storage in [Storage::Primary, Storage::Fallback] {
+                    let directory = self.directory(storage);
+                    let record = directory.join(format!("{}.json", event.id));
+                    if storage == Storage::Fallback || event.publication == Publication::InMemory {
+                        let _ = self.publish(storage, event.id, &event.paths);
                     }
-                    None
-                } else {
-                    Some(event.paths)
+                    if Self::ensure(directory).is_ok()
+                        && Self::read_paths(&record).as_deref() == Ok(&event.paths)
+                    {
+                        // Keep a visible record under its original ID even if
+                        // directory sync cannot guarantee it against power loss.
+                        if self.sync_directory(storage).is_err() {
+                            eprintln!("QuickFile {ERROR}: directory sync failed");
+                        }
+                        return None;
+                    }
                 }
+                eprintln!("QuickFile {ERROR}: relay stores unavailable, using LaunchServices");
+                Some(event.paths)
             })
             .collect()
     }
@@ -292,23 +341,38 @@ impl FinderRelay {
             return Ok(());
         };
         let mut state = self.replay.lock().unwrap();
-        if !state.admitted.contains(&id) {
-            return Ok(());
-        }
-        if state.volatile.get(&id) != Some(&Publication::InMemory) {
-            match fs::remove_file(self.directory.join(format!("{id}.json"))) {
-                Ok(()) => {}
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                Err(_) => return Err(ERROR),
-            }
-            match self.sync_directory() {
-                Ok(()) => {}
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                Err(_) => return Err(ERROR),
+        let storage = match state.admitted.get(&id) {
+            None => return Ok(()),
+            Some(Admission::Volatile(Publication::InMemory)) => None,
+            Some(Admission::Volatile(Publication::OnDisk)) => Some(Storage::Primary),
+            Some(Admission::Durable(storage)) => Some(*storage),
+        };
+        if let Some(source) = storage {
+            let name = format!("{id}.json");
+            for storage in [Storage::Primary, Storage::Fallback] {
+                let directory = self.directory(storage);
+                let path = directory.join(&name);
+                // A primary record with uncertain publication may reappear
+                // after fallback. Retire both copies under the same receipt.
+                if storage != source
+                    && (Self::check_directory(directory).is_err()
+                        || path.symlink_metadata().is_err())
+                {
+                    continue;
+                }
+                match fs::remove_file(path) {
+                    Ok(()) => {}
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                    Err(_) => return Err(ERROR),
+                }
+                match self.sync_directory(storage) {
+                    Ok(()) => {}
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                    Err(_) => return Err(ERROR),
+                }
             }
         }
         state.admitted.remove(&id);
-        state.volatile.remove(&id);
         Ok(())
     }
 }
@@ -366,7 +430,7 @@ mod tests {
         }
         assert_eq!(admitted, inputs);
         relay.retire(&admitted[1].0.to_string()).unwrap();
-        assert!(relay.records().unwrap().is_empty());
+        assert!(FinderRelay::records(&relay.directory).unwrap().is_empty());
     }
 
     #[test]
@@ -440,7 +504,9 @@ mod tests {
         });
         assert_eq!(received, [(id, path)]);
         replacement.retire(&id.to_string()).unwrap();
-        assert!(replacement.records().unwrap().is_empty());
+        assert!(FinderRelay::records(&replacement.directory)
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
@@ -448,6 +514,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let relay = FinderRelay::new(root.path());
         fs::write(&relay.directory, b"directory unavailable").unwrap();
+        fs::write(&relay.fallback, b"fallback unavailable").unwrap();
         let batches: Vec<_> = (0..MAX_EVENTS + 1)
             .map(|index| vec![PathBuf::from(format!("/synthetic/forward-{index}.md"))])
             .collect();
@@ -458,5 +525,70 @@ mod tests {
         }
         assert_eq!(relay.finish_exit(), batches);
         assert!(relay.finish_exit().is_empty());
+    }
+
+    #[test]
+    fn fallback_keeps_a_large_delivery_whole_until_queue_capacity_returns() {
+        let root = tempfile::tempdir().unwrap();
+        let relay = FinderRelay::new(root.path());
+        fs::write(&relay.directory, b"primary unavailable").unwrap();
+        let id = Uuid::new_v4();
+        let prefix = "a".repeat(100);
+        let paths: Vec<_> = (0..MAX_INPUTS)
+            .map(|index| PathBuf::from(format!("/synthetic/{prefix}/{index}.md")))
+            .collect();
+        assert!(path_bytes(&paths) > 8 * 64 * 1024);
+        relay
+            .persist_or_hold(id, &paths, ExitStage::Committed)
+            .unwrap();
+        assert!(relay.finish_exit().is_empty());
+
+        let replacement = FinderRelay::new(root.path());
+        replacement.replay_into(|received, batch| {
+            assert_eq!(received, id);
+            assert_eq!(batch, paths);
+            Err("BATCH_CAPACITY".into())
+        });
+        assert_eq!(
+            FinderRelay::records(&replacement.fallback).unwrap().len(),
+            1
+        );
+        let mut admitted = 0;
+        for _ in 0..2 {
+            replacement.replay_into(|received, batch| {
+                assert_eq!(received, id);
+                assert_eq!(batch, paths);
+                admitted += 1;
+                Ok(())
+            });
+        }
+        assert_eq!(admitted, 1);
+        replacement.retire(&id.to_string()).unwrap();
+        assert!(FinderRelay::records(&replacement.fallback)
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn a_record_visible_in_both_stores_is_admitted_and_retired_once() {
+        let root = tempfile::tempdir().unwrap();
+        let relay = FinderRelay::new(root.path());
+        let id = Uuid::new_v4();
+        let paths = vec![PathBuf::from("/synthetic/retained.md")];
+        for storage in [Storage::Primary, Storage::Fallback] {
+            relay.publish(storage, id, &paths).unwrap();
+        }
+        let mut admissions = Vec::new();
+        relay.replay_into(|id, paths| {
+            admissions.push((id, paths));
+            Ok(())
+        });
+        assert_eq!(admissions, [(id, paths)]);
+        relay.retire(&id.to_string()).unwrap();
+        for storage in [Storage::Primary, Storage::Fallback] {
+            assert!(FinderRelay::records(relay.directory(storage))
+                .unwrap()
+                .is_empty());
+        }
     }
 }

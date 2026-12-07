@@ -442,6 +442,8 @@ fn launch_after_exit(
                     pipe.write_all(&[0])?;
                 }
             }
+            // An empty record ends one Finder delivery. File paths are nonempty.
+            pipe.write_all(&[0])?;
         }
         Ok(())
     })();
