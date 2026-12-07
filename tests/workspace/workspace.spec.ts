@@ -107,7 +107,7 @@ test('preview search forwards to root, replacement changes to source and readonl
 test('format source CAS refuses late output and formatting preview never edits source', async ({ page }) => {
   await page.evaluate(() => window.workspaceTest.set('code'));
   const original = await page.evaluate(() => window.workspaceTest.buffers.get('code').state.doc.toString());
-  await clickTool(page, '格式化预览'); expect(await page.evaluate(() => window.workspaceTest.buffers.get('code').state.doc.toString())).toBe(original);
+  await clickTool(page, '格式化代码预览'); expect(await page.evaluate(() => window.workspaceTest.buffers.get('code').state.doc.toString())).toBe(original);
   expect(await page.evaluate(() => window.workspaceTest.buffers.get('code').dirty)).toBe(false);
   await clickTool(page, '格式化源文'); await expect.poll(() => page.evaluate(() => window.workspaceTest.buffers.get('code').dirty)).toBe(true);
   expect(await page.evaluate(() => window.workspaceTest.buffers.get('code').state.doc.toString())).toContain('\n  "b": 2');
@@ -179,6 +179,28 @@ test('Markdown/HTML tools use the same buffer history and HTML formatter rejecti
   await clickTool(page, '格式化源文'); await expect(page.locator('.rw-feedback')).toContainText('protected HTML structure');
   expect(await page.evaluate(() => window.workspaceTest.buffers.get('html').state.doc.toString())).toBe(original);
   expect(await page.evaluate(() => window.workspaceTest.buffers.get('html').dirty)).toBe(false);
+});
+
+test('a delayed HTML tool does not reopen its form after switching documents', async ({ page }) => {
+  let release!: () => void;
+  let requested = false;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/src/ui/html-edit-tool.ts*', async route => {
+    requested = true;
+    await held;
+    await route.continue();
+  });
+  await page.evaluate(() => window.workspaceTest.set('html', { mode: 'source' }));
+  await clickTool(page, '包裹 HTML 标签');
+  await expect.poll(() => requested).toBe(true);
+  try {
+    await expect(page.getByRole('dialog', { name: '包裹 HTML 标签' })).toHaveAttribute('aria-busy', 'true');
+    await page.evaluate(() => window.workspaceTest.set('md'));
+  } finally { release(); }
+  await expect(page.getByRole('dialog', { name: '包裹 HTML 标签' })).toBeHidden();
+  await page.evaluate(() => window.workspaceTest.set('html', { mode: 'source' }));
+  await clickTool(page, '包裹 HTML 标签');
+  await expect(page.getByRole('textbox', { name: '标签名' })).toBeFocused();
 });
 
 test('diagnostics remain document scoped, do not focus on arrival, and occupy no body space', async ({ page }) => {

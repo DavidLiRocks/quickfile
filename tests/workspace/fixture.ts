@@ -3,6 +3,7 @@ import { SearchQuery } from '@codemirror/search';
 import { defaultViewState, type DocumentEntry, type DocumentKind, type ViewState } from '../../src/domain/document';
 import { BufferStore } from '../../src/editor/buffers';
 import { FormatterClient, type FormatterWorker } from '../../src/formatters/client';
+import { LazyFormatterClient } from '../../src/formatters/lazy-client';
 import type { FormatRequest } from '../../src/formatters/contracts';
 import { DiagnosticStore } from '../../src/app/diagnostic-store';
 import { ReadingWorkspace } from '../../src/ui/reading-workspace';
@@ -41,7 +42,7 @@ const formatter = new FormatterClient(() => {
   }; return worker;
 });
 let useRealFormatter = false;
-const realFormatter = new FormatterClient();
+const realFormatter = new LazyFormatterClient();
 const root = document.querySelector<HTMLElement>('#root')!;
 const workspace = new ReadingWorkspace(root, { buffers, diagnostics, formatter: { format: (request, signal) => (useRealFormatter ? realFormatter : formatter).format(request, signal) },
   actions: { save: id => { calls.push(`save:${id}`); }, reload: id => { calls.push(`reload:${id}`); }, findPreview: id => { calls.push(`find:${id}`); }, pdf: (id, command, value) => { calls.push(`pdf:${id}:${command}:${value ?? ''}`); } },
