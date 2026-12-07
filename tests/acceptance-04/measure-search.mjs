@@ -64,7 +64,7 @@ if (compile) {
     report.candidate.processBefore = await verifyRunningCandidate(driver, candidate);
     const { pid, launchEpoch } = report.candidate.processBefore;
     report.startedAt = new Date().toISOString();
-    const observation = observe(driver, ['-', testCase.query, String(count), String(pid), launchEpoch],
+    const observation = observe(driver, ['-', testCase.query, String(count), String(pid), launchEpoch, String(testCase.matches.length)],
       (2 * plan.timeoutMs + 1000) * count, planBytes);
     report.driverStatus = observation.status;
     report.driverSignal = observation.signal;

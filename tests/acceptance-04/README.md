@@ -83,7 +83,9 @@ node scripts/verify-release-install.mjs /path/build-receipt.json \
 )
 ```
 
-Plan 使用逐行正则，下面的状态文本是形状示例，需用实际候选替换并保留对应截图或 AX 行。`searchField` 匹配具有焦点的搜索框的 AX 角色、标题和描述。结果端点要求该框的值等于本次查询，且同一快照符合 `queryState`。`queryState` 在按键前必须缺席，查询期间需要覆盖正在搜索和终态。每个端点都要根据结果投影自身取证。若按键前已匹配，其选择器须在当前查询状态下观察到先失配、后匹配。一直可见的行只有在其结果上下文发生可观察变化时才能提供首批证据。首个常规文本位于固定组第 5 条，末尾纯文本位于整个列表最后。每个模式的样本和文件缓存状态分别记录。同一进程循环属于热批次。
+下面的 plan 使用示例 AX 文本。用 `inspect` 检查候选的树层级，以及每行以 tab 分隔的角色、标题、描述和值，再替换选择器并保留对应截图或 AX 行。`searchField` 匹配焦点控件的角色、标题和描述。结果端点要求焦点搜索框的值和过滤容器内的查询标记都等于本次查询。容器选择器须唯一匹配完整 AX 行，端点正则只匹配其后代的完整行。若按键前同一容器内已有相同端点，采集器须观察到端点在当前过滤容器内先消失后出现。
+
+`complete` 使用容器内唯一的明确终态，以及容器内与夹具预期值精确一致的十进制结果计数。从所选 AX 字段移除字面前缀和后缀后比较完整值。界面缺少明确查询、终态或精确计数时，相应结果保持 `unverified`。首个常规文本位于固定组第 5 条，末尾纯文本位于整个列表最后。每个模式的样本和缓存状态分别记录。同一进程循环属于热批次。
 
 ```json
 {
@@ -93,10 +95,18 @@ Plan 使用逐行正则，下面的状态文本是形状示例，需用实际候
   "searchField": "^AX(?:SearchField|TextField)\\t[^\\n]*Reading list search",
   "ready": ["AXStaticText.*Full list"],
   "feedback": ["AX(?:SearchField|TextField).*Reading list search"],
-  "queryState": ["AXStaticText.*(?:Searching the reading list|Results for qfpathsignal)"],
+  "results": {
+    "container": "AXGroup\\tFiltered reading list\\t\\t",
+    "query": { "role": "AXStaticText", "field": "title", "prefix": "Results for ", "suffixes": [""] },
+    "completion": {
+      "status": { "role": "AXStaticText", "field": "title", "prefix": "Search state: ", "suffixes": [""] },
+      "terminal": "Complete",
+      "count": { "role": "AXStaticText", "field": "title", "prefix": "", "suffixes": [" result", " results"] }
+    }
+  },
   "endpoints": [
-    { "metric": "first-path", "matches": ["AXRow.*Path match display", "AXGroup.*Filtered reading list"] },
-    { "metric": "complete", "matches": ["AXStaticText.*1 result"] }
+    { "metric": "first-path", "matches": ["AXRow\\tPath match display\\t\\t"] },
+    { "metric": "complete" }
   ]
 }
 ```
@@ -104,9 +114,7 @@ Plan 使用逐行正则，下面的状态文本是形状示例，需用实际候
 观察逻辑的确定性自测可在没有图形权限的环境运行。
 
 ```sh
-mkdir -p test-results/0.4-validation
-xcrun swiftc -O tests/acceptance-04/SearchObserver.swift -o test-results/0.4-validation/search-observer
-test-results/0.4-validation/search-observer self-test
+node --test tests/acceptance-04/search-observer.test.mjs
 ```
 
 ## 搜索分词边界复查
