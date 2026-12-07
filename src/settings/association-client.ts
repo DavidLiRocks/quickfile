@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
 export type AssociationRestriction = 'unknownType' | 'broadType' | 'differentFormat' | 'filenameOnly'
-  | 'conflictingDefaults' | 'installedReleaseRequired' | 'historyUnavailable';
+  | 'browserDefault' | 'conflictingDefaults' | 'installedReleaseRequired' | 'historyUnavailable';
 
 export type AssociationStatus = 'waiting' | 'pending' | 'confirmed' | 'alreadyCurrent' | 'observed'
   | 'unconfirmed' | 'cancelled' | 'denied' | 'failed' | 'targetUnavailable' | 'notSent' | 'changed' | 'busy' | 'historyUnavailable';
@@ -52,6 +52,7 @@ export interface AssociationPort {
   list(): Promise<AssociationCatalog>;
   handlers(rowId: string, catalogRevision: string): Promise<readonly AssociationHandler[]>;
   set(request: AssociationRequest): Promise<AssociationReport>;
+  bindHtmlFile(): Promise<boolean>;
   subscribe(refresh: () => void): Promise<() => void>;
 }
 
@@ -59,5 +60,6 @@ export const nativeAssociationPort: AssociationPort = {
   list: () => invoke('list_file_associations'),
   handlers: (rowId, catalogRevision) => invoke('list_association_handlers', { rowId, catalogRevision }),
   set: request => invoke('set_file_association', { request }),
+  bindHtmlFile: () => invoke('bind_local_html_file'),
   subscribe: refresh => listen('quickfile:file-associations-changed', refresh),
 };

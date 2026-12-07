@@ -837,6 +837,8 @@ fn main() {
                 platform_associations::macos::list_association_handlers,
                 #[cfg(target_os = "macos")]
                 platform_associations::macos::set_file_association,
+                #[cfg(target_os = "macos")]
+                platform_associations::macos::bind_local_html_file,
                 settings_commands::read_app_settings,
                 settings_commands::write_app_settings,
                 settings_commands::read_update_preferences,

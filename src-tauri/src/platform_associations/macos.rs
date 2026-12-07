@@ -351,19 +351,6 @@ fn schedule(app: tauri::AppHandle, change: Change) {
         finish(&app, &change, Completion::NotSent);
         return;
     }
-    // Use AppKit's file-type selector for HTML. Its contract excludes non-file
-    // URLs, whereas changing the abstract HTML type can set the default browser.
-    let html_sample = if change.row.id == "public.html" {
-        match tempfile::Builder::new().prefix("quickfile-association-").suffix(".html").tempfile() {
-            Ok(file) => Some(file),
-            Err(_) => {
-                finish(&app, &change, Completion::NotSent);
-                return;
-            }
-        }
-    } else {
-        None
-    };
     let permit = Arc::new(IssuePermit::default());
     let (complete, wait) = mpsc::channel::<()>();
     let main_permit = Arc::clone(&permit);
@@ -389,12 +376,7 @@ fn schedule(app: tauri::AppHandle, change: Change) {
         }
         let Some(ty) = type_with_id(&main_change.row.id) else { return };
         let url = file_url(&main_change.target.identity.path);
-        let sample_url = html_sample.as_ref().map(|sample| file_url(&sample.path().to_string_lossy()));
-        // Keep the sample alive through asynchronous consent and remove it when
-        // AppKit calls or discards the completion block.
-        let html_sample = std::cell::RefCell::new(html_sample);
         let callback = block2::RcBlock::new(move |error: *mut AnyObject| {
-            drop(html_sample.borrow_mut().take());
             let _ = complete.send(());
             let app = main_app.clone();
             let change = main_change.clone();
@@ -408,11 +390,7 @@ fn schedule(app: tauri::AppHandle, change: Change) {
         });
         let workspace = workspace();
         main_permit.issue(deadline, || unsafe {
-            if let Some(sample) = sample_url {
-                let _: () = msg_send![&*workspace, setDefaultApplicationAtURL: &*url, toOpenContentTypeOfFileAtURL: &*sample, completionHandler: &*callback];
-            } else {
-                let _: () = msg_send![&*workspace, setDefaultApplicationAtURL: &*url, toOpenContentType: &*ty, completionHandler: &*callback];
-            }
+            let _: () = msg_send![&*workspace, setDefaultApplicationAtURL: &*url, toOpenContentType: &*ty, completionHandler: &*callback];
         });
     });
     if dispatch.is_err() {
@@ -524,6 +502,73 @@ pub async fn set_file_association(
                 Err(report) => Ok(report),
             }
         })
+    })
+    .await
+    .map_err(|_| "ASSOCIATION_UNAVAILABLE")?
+}
+
+#[tauri::command]
+pub async fn bind_local_html_file(window: tauri::WebviewWindow, app: tauri::AppHandle) -> Result<bool> {
+    main_only(&window)?;
+    let installation = autoreleasepool(|_| installed(&app)).ok_or("INSTALLED_RELEASE_REQUIRED")?;
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .add_filter("HTML", &["html", "htm"])
+        .set_parent(&window)
+        .pick_file()
+        .await
+    else {
+        return Ok(false);
+    };
+    let path = file.path().to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        let is_html = |path: &Path| {
+            path.extension()
+                .and_then(|value| value.to_str())
+                .is_some_and(|value| value.eq_ignore_ascii_case("html") || value.eq_ignore_ascii_case("htm"))
+        };
+        let canonical = path.canonicalize().map_err(|_| "ASSOCIATION_FILE_UNAVAILABLE")?;
+        if !is_html(&path) || !is_html(&canonical) || !canonical.is_file() {
+            return Err("ASSOCIATION_FILE_UNAVAILABLE");
+        }
+        let path = canonical.into_os_string().into_string().map_err(|_| "ASSOCIATION_FILE_UNAVAILABLE")?;
+        let (complete, wait) = mpsc::channel();
+        let request_path = path.clone();
+        let request_app = app.clone();
+        let target = installation.clone();
+        app.run_on_main_thread(move || {
+            if installed(&request_app).as_ref() != Some(&target) {
+                let _ = complete.send(Completion::Changed);
+                return;
+            }
+            let app_url = file_url(&target.path);
+            let document = file_url(&request_path);
+            let callback = block2::RcBlock::new(move |error: *mut AnyObject| {
+                let _ = complete.send(callback_outcome(error));
+            });
+            // AppKit limits this selector to the chosen file. Its type-wide
+            // setters treat HTML as part of the default web browser choice.
+            unsafe {
+                let _: () = msg_send![&*workspace(), setDefaultApplicationAtURL: &*app_url, toOpenFileAtURL: &*document, completionHandler: &*callback];
+            }
+        })
+        .map_err(|_| "ASSOCIATION_UNAVAILABLE")?;
+        match wait.recv_timeout(TIMEOUT) {
+            Ok(Completion::Unconfirmed) => {}
+            Ok(Completion::Cancelled) => return Ok(false),
+            _ => return Err("ASSOCIATION_UNAVAILABLE"),
+        }
+        for delay in [0, 75, 150, 300, 600] {
+            std::thread::sleep(Duration::from_millis(delay));
+            let matches = autoreleasepool(|_| {
+                let document = file_url(&path);
+                let url: Option<Object> = unsafe { msg_send![&*workspace(), URLForApplicationToOpenURL: &*document] };
+                url.and_then(|url| app_at(&url)).is_some_and(|app| app.identity == installation)
+            });
+            if matches {
+                return Ok(true);
+            }
+        }
+        Err("ASSOCIATION_UNAVAILABLE")
     })
     .await
     .map_err(|_| "ASSOCIATION_UNAVAILABLE")?
