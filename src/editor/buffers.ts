@@ -319,7 +319,7 @@ export class BufferStore {
   }
   evictClean(count: number, excludeIds: readonly string[] = []): string[] {
     const evicted: string[] = [];
-    if (!Number.isFinite(count) || count <= 0) return evicted;
+    if (this.mutationsFrozen || !Number.isFinite(count) || count <= 0) return evicted;
     const candidates = [...this.records.values()].filter(r => !r.retained && !excludeIds.includes(r.documentId)).sort((a, b) => a.used - b.used);
     for (const r of candidates) { if (evicted.length >= Math.max(0, Math.floor(count))) break; if (this.releaseClean(r.documentId)) evicted.push(r.documentId); } return evicted;
   }
