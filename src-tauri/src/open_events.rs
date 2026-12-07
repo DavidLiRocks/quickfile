@@ -1,9 +1,12 @@
 //! Acknowledged, ordered OS-open envelopes. Wakeups carry no authoritative data.
-use crate::broker::{Broker, RegistrationBatch};
+use crate::{
+    broker::{Broker, RegistrationBatch},
+    error::io_code,
+};
 use serde::Serialize;
 use std::{
     collections::VecDeque,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Mutex,
 };
 #[cfg(test)]
@@ -205,6 +208,28 @@ pub fn local_file_url(url: &url::Url) -> Result<PathBuf, String> {
         return Err("OPEN_URL_REJECTED".into());
     }
     Ok(path)
+}
+
+pub fn document_path(input: &str) -> Result<PathBuf, String> {
+    if input.contains('\0') {
+        return Err("OPEN_URL_REJECTED".into());
+    }
+    let path = Path::new(input);
+    let path = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        let (scheme, rest) = input.split_once("://").ok_or("OPEN_URL_REJECTED")?;
+        let (authority, _) = rest.split_once('/').ok_or("OPEN_URL_REJECTED")?;
+        if !scheme.eq_ignore_ascii_case("file")
+            || !(authority.is_empty() || authority.eq_ignore_ascii_case("localhost"))
+        {
+            return Err("OPEN_URL_REJECTED".into());
+        }
+        local_file_url(&url::Url::parse(input).map_err(|_| "OPEN_URL_REJECTED")?)?
+    };
+    let real = path.canonicalize().map_err(|error| io_code(&error, "FILE_NOT_FOUND"))?;
+    Broker::validate_explicit_document_path(&real)?;
+    Ok(real)
 }
 #[cfg(test)]
 #[path = "../../tests/native-02/open_events.rs"]

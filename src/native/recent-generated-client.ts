@@ -42,6 +42,12 @@ function readList(value: unknown): RecentGeneratedFiles {
   return { directory: list.directory, files, incomplete: list.incomplete };
 }
 
+function readSingleFileBatch(value: unknown): BulkProgress {
+  const batch = parsePickerBatch(value);
+  if (batch.totalInputs !== 1) throw 'IPC_PAYLOAD_INVALID';
+  return batch;
+}
+
 export function createRecentGeneratedClient(call: Invoke = invoke) {
   async function command<T>(name: string, parse: (value: unknown) => T, args?: Record<string, unknown>): Promise<T> {
     try { return parse(await call<unknown>(name, args)); }
@@ -57,11 +63,10 @@ export function createRecentGeneratedClient(call: Invoke = invoke) {
     }),
     async open(id: string): Promise<BulkProgress> {
       if (!validId(id)) throw nativeFailure('IPC_PAYLOAD_INVALID', 'open_recent_generated');
-      return command('open_recent_generated', value => {
-        const batch = parsePickerBatch(value);
-        if (batch.totalInputs !== 1) throw 'IPC_PAYLOAD_INVALID';
-        return batch;
-      }, { id });
+      return command('open_recent_generated', readSingleFileBatch, { id });
+    },
+    openPath(path: string): Promise<BulkProgress> {
+      return command('open_document_path', readSingleFileBatch, { path });
     },
   };
 }

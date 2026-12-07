@@ -45,3 +45,41 @@
   cursor: default;
   opacity: .5;
 }
+
+.open-path-toggle {
+  width: 100%;
+  margin-block-start: 6px;
+  font-size: 13px;
+}
+
+.open-path-form {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin-block-start: 10px;
+  font-size: 12px;
+}
+
+.open-path-form label {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.open-path-form input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.open-path-form input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.open-path-form p { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+.open-path-form p:empty { display: none; }
+.open-path-form [role="alert"] { color: var(--text); }
+.open-path-form button { justify-self: start; }
+.open-path-toggle[aria-disabled="true"],
+.open-path-form button[aria-disabled="true"] { cursor: default; opacity: .5; }

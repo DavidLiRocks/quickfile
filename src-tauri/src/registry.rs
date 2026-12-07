@@ -102,6 +102,12 @@ pub(crate) fn valid_language(kind: &str, language: Option<&str>) -> bool {
 }
 
 impl Broker {
+    pub(crate) fn validate_explicit_document_path(path: &Path) -> Result<(), String> {
+        let document_kind = kind(path)?;
+        let metadata = path.metadata().map_err(|error| io_code(&error, "FILE_NOT_FOUND"))?;
+        validate_document_metadata(metadata.is_file(), metadata.len(), document_kind)
+    }
+
     pub fn picker_extensions() -> Vec<&'static str> {
         file_types()
             .iter()

@@ -1,12 +1,35 @@
 import { expect, test } from '@playwright/test';
 import type {} from './fixture';
+import { generatedDocument } from './recent-generated-native';
 
-test('Open files lists the selected output folder and opens a generated report', async ({ page }) => {
+test('Open files and Cmd+O use the native picker with a configured recent folder', async ({ page }) => {
   await page.goto('/tests/integration-shell/fixture.html?recent-generated=unconfigured');
+  await page.waitForFunction(() => !!window.shellTest);
   const opener = page.locator('.open-slot').getByRole('button', { name: 'Open files' });
-  const dialog = page.getByRole('dialog', { name: 'Recently generated' });
+
+  await page.evaluate(() => window.shellTest.command('recent-generated'));
+  const recent = page.getByRole('dialog', { name: 'Recently generated' });
+  await recent.getByRole('button', { name: 'Choose folder…' }).click();
+  await expect(recent.getByText('/fixtures/ai-output', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(recent).toBeHidden();
 
   await opener.click();
+  await expect.poll(() => page.evaluate(() => window.shellTest.counts().pickerCalls)).toBe(1);
+  await expect(opener).toBeEnabled();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.keyboard.press('Meta+o');
+  await expect.poll(() => page.evaluate(() => window.shellTest.counts().pickerCalls)).toBe(2);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('the Recently generated command lists the selected folder and opens a report', async ({ page }) => {
+  await page.goto('/tests/integration-shell/fixture.html?recent-generated=unconfigured');
+  await page.waitForFunction(() => !!window.shellTest);
+  const dialog = page.getByRole('dialog', { name: 'Recently generated' });
+
+  await page.evaluate(() => window.shellTest.command('recent-generated'));
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Choose folder…' }).click();
   await expect(dialog.getByText('/fixtures/ai-output', { exact: true })).toBeVisible();
@@ -28,7 +51,7 @@ test('an unavailable recent list preserves the current reader and still offers B
   const dialog = page.getByRole('dialog', { name: 'Recently generated' });
 
   await opener.focus();
-  await page.keyboard.press('Enter');
+  await page.evaluate(() => window.shellTest.command('recent-generated'));
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText('Could not list recent files. Refresh or choose another folder.')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -36,9 +59,40 @@ test('an unavailable recent list preserves the current reader and still offers B
   await expect(opener).toBeFocused();
   expect(await page.evaluate(() => window.shellTest.snapshot().activeDocumentId)).toBe('other');
 
-  await opener.click();
+  await page.evaluate(() => window.shellTest.command('recent-generated'));
   await dialog.getByRole('button', { name: 'Browse files…' }).click();
   await expect(dialog).toBeHidden();
   await expect.poll(() => page.evaluate(() => window.shellTest.counts().pickerCalls)).toBe(1);
   expect(await page.evaluate(() => window.shellTest.snapshot().activeDocumentId)).toBe('other');
+});
+
+test('sidebar Open by path reports a missing file and opens Markdown on retry', async ({ page }) => {
+  await page.goto('/tests/integration-shell/fixture.html?recent-generated=unconfigured');
+  const fileActions = page.locator('.open-slot');
+  const openByPath = fileActions.getByRole('button', { name: 'Open by path…' });
+  await openByPath.click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  const input = fileActions.getByRole('textbox', { name: 'File path or file URL' });
+  const missing = '/fixtures/ai-output/missing.md';
+  await expect(input).toBeFocused();
+  await input.press('Escape');
+  await expect(input).toBeHidden();
+  await expect(openByPath).toBeFocused();
+  await openByPath.click();
+  await input.fill(missing);
+  await fileActions.getByRole('button', { name: 'Open file', exact: true }).click();
+  await expect(fileActions.getByRole('alert')).toHaveText('The file was moved or is missing. Choose it again.');
+  await expect(input).toHaveValue(missing);
+  await expect(page.locator('.doc-row')).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await input.fill(`file://${generatedDocument.displayPath}`);
+  await input.press('Enter');
+  await expect(input).toBeHidden();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('.doc-row')).toContainText('report.md');
+  await expect(page.getByRole('heading', { name: 'Generated report', exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.shellTest.saved().activeDocumentId)).toBe(generatedDocument.id);
+  expect(await page.evaluate(() => window.shellTest.counts().pickerCalls)).toBe(0);
 });

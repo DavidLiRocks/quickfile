@@ -44,6 +44,11 @@ export function recentGeneratedFixture(mode: 'unconfigured' | 'unavailable', bro
         if (!chosen || args?.id !== id) throw 'FILE_NOT_FOUND';
         opened.push(id);
         return progress as T;
+      case 'open_document_path':
+        if (args?.path !== generatedDocument.displayPath && args?.path !== `file://${generatedDocument.displayPath}`) {
+          throw 'FILE_NOT_FOUND';
+        }
+        return progress as T;
       case 'get_open_batch_state':
         return progress as T;
       case 'get_open_batch_segment':

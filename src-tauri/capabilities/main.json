@@ -10,6 +10,7 @@
     "allow-read-document-bytes",
     "allow-end-document-read",
     "allow-pick-documents",
+    "allow-open-document-path",
     "allow-list-recent-generated",
     "allow-choose-recent-generated-directory",
     "allow-open-recent-generated",

@@ -107,18 +107,23 @@ fn open_registered(document: &RegisteredDocument) -> Result<File, String> {
         .map_err(|error| crate::error::io_code(&error, "FILE_NOT_FOUND"))?
         .into_std();
     let metadata = file.metadata().map_err(|_| "FILE_FORBIDDEN")?;
-    if !metadata.is_file() {
+    validate_document_metadata(metadata.is_file(), metadata.len(), document.kind)?;
+    Ok(file)
+}
+
+fn validate_document_metadata(is_file: bool, size: u64, kind: &str) -> Result<(), String> {
+    if !is_file {
         return Err("FORMAT_INVALID".into());
     }
-    let limit = if document.kind == "pdf" {
+    let limit = if kind == "pdf" {
         100 * 1024 * 1024
     } else {
         5 * 1024 * 1024
     };
-    if metadata.len() > limit {
+    if size > limit {
         return Err("FILE_TOO_LARGE".into());
     }
-    Ok(file)
+    Ok(())
 }
 impl Inner {
     fn scope_mut(&mut self, token: &str) -> Result<&mut ResourceScope, String> {
