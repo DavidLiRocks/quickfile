@@ -1,0 +1,51 @@
+name: QuickFile 0.4 isolated install probe
+on:
+  push:
+    branches: [codex/0.4-install-acceptance]
+permissions:
+  contents: read
+jobs:
+  installed-baseline:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Verify disposable GUI environment
+        run: |
+          mkdir -p test-results/isolated-install
+          sw_vers
+          /usr/sbin/sysctl -n hw.model
+          stat -f '%u %Su' /dev/console
+          id
+          git rev-parse HEAD
+          node tests/acceptance-04/guest.mjs check | tee test-results/isolated-install/guest.json
+          test -w /Applications
+          test ! -e /Applications/QuickFile.app
+      - name: Install and exercise the published baseline
+        run: |
+          set -euo pipefail
+          qf_out="$PWD/test-results/isolated-install"
+          qf_dmg="$RUNNER_TEMP/QuickFile_0.3.1_aarch64.dmg"
+          curl --fail --location --retry 3 --output "$qf_dmg" https://github.com/DavidLiRocks/quickfile/releases/download/v0.3.1/QuickFile_0.3.1_aarch64.dmg
+          printf '%s  %s\n' f7ebb5d01c2298a1118c54da2e1e93c9187e76ed5aa02beba608287b7e4b5cf3 "$qf_dmg" | shasum -a 256 -c -
+          qf_volume="$(mktemp -d)"
+          hdiutil attach -readonly -nobrowse -mountpoint "$qf_volume" "$qf_dmg"
+          trap 'hdiutil detach "$qf_volume"' EXIT
+          ditto "$qf_volume/QuickFile.app" /Applications/QuickFile.app
+          codesign --verify --deep --strict /Applications/QuickFile.app
+          pluginkit -a /Applications/QuickFile.app/Contents/PlugIns/QuickFileQuickLook.appex
+          pluginkit -e use -i dev.quickfile.reader.quicklook.markdown -p com.apple.quicklook.preview
+          node tests/acceptance-04/guest.mjs snapshot > "$qf_out/baseline.json"
+          node tests/acceptance-04/install-fixtures.mjs > "$qf_out/fixtures.json"
+          qf_inputs="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1])).quickLookInputs' "$qf_out/fixtures.json")"
+          node tests/acceptance-04/guest.mjs quicklook "$qf_inputs" "$qf_out/quicklook"
+          cat "$qf_out/quicklook/report.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-macos-install-probe
+          path: test-results/isolated-install/
+          retention-days: 7
