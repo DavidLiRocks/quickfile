@@ -61,6 +61,7 @@ export class SidebarSearch {
   }
 
   inputEvent(event: Event): void {
+    if (this.options.input.disabled) return;
     if (event.type === 'compositionstart') this.composing = true;
     if (event.type === 'compositionend') this.composing = false;
     if (!this.composing && (event.type === 'compositionend' || event.type === 'input' && !(event as InputEvent).isComposing)) this.submit();

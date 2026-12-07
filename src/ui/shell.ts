@@ -257,7 +257,7 @@ export class AppShell {
     this.searchInput.focus({ preventScroll: true });
   }
   searchDiskChanged(id: string): void { this.search?.query?.diskChanged(id); }
-  stopSearch(): void { this.search?.query?.dispose(); }
+  stopSearch(): void { this.searchInput.disabled = true; this.search?.query?.dispose(); }
   searchMembershipChanged(action: DocumentAction['type']): void { this.search?.membershipChanged(action); }
   private renderRows(scroll?: number): void {
     const state = this.state; if (!state) return;

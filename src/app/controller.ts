@@ -204,7 +204,7 @@ export class AppController {
         await invoke('show_main_window');
         if (this.fullscreen && !await this.fullscreen.exit('settings')) throw new Error('FULLSCREEN_EXIT_FAILED');
       }, modalChanged: open => { if (open) this.systemOpen?.pause(); else if (!this.closing) void this.systemOpen?.resume(); },
-      fallbackFocus: () => root.querySelector<HTMLElement>('button') });
+      fallbackFocus: () => root.querySelector<HTMLElement>('.sidebar-toggle') });
     this.shell.render(this.store.getSnapshot());
     this.commands = new CommandRouter({
       listSearch: () => {
