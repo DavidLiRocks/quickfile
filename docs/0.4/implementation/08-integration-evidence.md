@@ -8,8 +8,8 @@
 | --- | --- |
 | 更新 | PR #29 和 #42 验证签名、退出、回滚、Finder 转交、偏好竞争和更新后扩展。隔离 WKWebView 从 `6aeb940` 生成测试签名 0.4.0 与 0.4.1。安装目录只读时草稿和磁盘原文保留，取消退出也保留草稿。保存后重启到 0.4.1 并恢复会话。安装 app 和扩展哈希与候选相同，临时安装位置读回一条 0.4.1 扩展记录。 [功能记录](https://github.com/DavidLiRocks/quickfile/issues/13) |
 | DMG 迁移和 Quick Look | 公共 0.3.1 更新至 `6aeb940` 的 0.4.0 DMG，实际路径为 `/Applications/QuickFile.app`。保留 3 个文档、2 个固定项、PDF 第 2 页和偏好，实看 .md/.markdown 的系统面板截图中有各自的标题、正文和表格。安装期间记录了 4 个由 QuickFile 处理的类型的临时回读，首次启动后回到原值，其他应用的回读始终相同。 [虚拟机报告](https://github.com/DavidLiRocks/quickfile/actions/runs/47752765796) |
-| 设置文件类型与 Finder | 上述 VirtualMac2,1 / macOS 15.8.2，从实际设置将 PDF、JSON 分别切换到 Preview、Xcode，再切回 QuickFile。系统读回了四次新值。随后 Finder 的 ⌘O 冷启动 QuickFile 并打开两份合成文件，另外 14 种类型的默认值及原阅读项顺序保持一致。该次未出现独立系统确认弹窗。授权取消、迟到回调、同类型和多安装目录由平台测试覆盖。 [Finder 证据](https://github.com/DavidLiRocks/quickfile/actions/runs/47752765796) |
-| 检索 | 逐文件语义、中文组合输入事件、原列表组序和 native 释放由浏览器及 Rust 回归覆盖。优化 WKWebView 的性能与已安装包的 AX 批次分别记录。 [检索证据](reading-list-search-evidence.md) |
+| 设置文件类型与 Finder | 上述 VirtualMac2,1 / macOS 15.8.2，从实际设置将 PDF、JSON 分别切换到 Preview、Xcode，再切回 QuickFile。系统读回了四次新值。随后 Finder 的 ⌘O 冷启动 QuickFile 并打开两份合成文件，另外 14 种类型的默认值及原阅读项顺序保持一致。同一最终 0.4.0 DMG 也通过上述迁移、两种 Markdown 和 Finder 改绑的复跑。两次报告均未出现独立系统确认弹窗。授权取消、迟到回调、同类型和多安装目录由平台测试覆盖。 [最终 DMG 的 Finder 与 Quick Look](https://github.com/DavidLiRocks/quickfile/actions/runs/47754572835) |
+| 检索 | 逐文件语义、中文组合输入事件、原列表组序和 native 释放由浏览器及 Rust 回归覆盖。优化 WKWebView 的性能与已安装包的 AX 批次分别记录。最终 DMG 的真实系统简体拼音确认了候选期间保持原列表、上屏后才过滤和清空恢复。 [检索证据](reading-list-search-evidence.md) |
 | 基线回归 | 现行的原始文档发布检查通过。更旧的 M0 预检在当前 Chromium 和 WebKit 上对 0.4 候选及主分支 `4ba476f` 均为 10 通过、14 失败。 [基线缺陷 #46](https://github.com/DavidLiRocks/quickfile/issues/46) |
 
 ## 最终集成候选
