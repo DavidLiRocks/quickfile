@@ -10,7 +10,7 @@ type Access={chooseSettingsExit(id:string,epoch:number):Promise<SettingsExitChoi
 function harness(){
  let fail=false;const writes:unknown[]=[];
  const settings=new SettingsService({read:async()=>({value:DEFAULT_SETTINGS,writable:true,diagnostics:[]}),write:async request=>{writes.push(request);if(fail)throw Error('disk unavailable');return{...request.value,revision:request.expectedRevision+1};}},{value:DEFAULT_SETTINGS,writable:true,diagnostics:[]});
- const app=Object.assign(Object.create(Controller.prototype),{closing:true,closeRequestId:'close-a',closeEpoch:1,options:{},cleanups:[],host:{dispose:async()=>{}},shell:{dispose(){}},editing:{dialogs:{pending:false},session:{},workspace:{editor:{}}},stopBulk:async()=>{}})as AppController;
+ const app=Object.assign(Object.create(Controller.prototype),{closing:true,closeRequestId:'close-a',closeEpoch:1,options:{},cleanups:[],host:{dispose:async()=>{}},shell:{stopSearch(){},dispose(){}},editing:{dialogs:{pending:false},session:{},workspace:{editor:{}}},stopBulk:async()=>{}})as AppController;
  const access=app as unknown as Access;
  return{app,access,settings,writes,fail:()=>{fail=true;},choose:()=>access.chooseSettingsExit('close-a',1)};
 }

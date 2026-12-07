@@ -192,7 +192,19 @@ const desktop: DesktopClient = {
   async onFullscreen(handler) { fullscreenHandler = handler; return () => {}; },
 };
 const registry = new RendererRegistry(), source = nativeDocumentSource(client, error => app.shell.showError(error));
-const app = new AppController(document.querySelector('#app')!, client, registry, source, { editing: { textClient, desktop,
+const searched: string[][] = [];
+const app = new AppController(document.querySelector('#app')!, client, registry, source, {
+  listSearch: async () => async (terms, targets, signal, report) => {
+    signal.throwIfAborted();
+    searched.push(targets.map(target => target.documentId));
+    report(targets.map(({ documentId }) => {
+      const source = new TextDecoder().decode(disk.get(documentId));
+      return terms.some(term => source.toLowerCase().includes(term.toLowerCase()))
+        ? { documentId, status: 'matched', source: 'content' }
+        : { documentId, status: 'unmatched' };
+    }));
+  },
+  editing: { textClient, desktop,
   ...(htmlScriptTests ? { webPages, activeClient: activeClient as ActiveDocumentClient } : {}) } });
 registerProductRenderers(registry, client, source, app.commands, context => app.isRendererInteractive(context.documentId, context.generation), { showPdfControls: false });
 if (new URLSearchParams(location.search).has('restore-html-wrap')) {
@@ -228,6 +240,7 @@ const flushController = app.flush.bind(app);
 app.flush = async () => { counts.controllerFlushCalls++; return flushController(); };
 const batch = (ids: string[]) => ({ successes: ids.map((id, inputIndex) => ({ inputIndex, document: docs.get(id)! })), failures: [] });
 const testing = {
+  searched: () => searched,
   app: () => app, snapshot: () => app.getSnapshot(), counts: () => structuredClone(counts), disk: (id: string) => [...disk.get(id)!],
   outline: () => structuredClone(latestOutline),
   failReveal: (fail: boolean) => { failReveal = fail; },

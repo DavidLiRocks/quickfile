@@ -38,6 +38,7 @@ const app:AppController = new AppController(root, nativeClient, rendererRegistry
   loadUpdatePreferences,
   observation:performanceObserver?.events,rendererObservation:performanceObserver?.renderer,
   bulk:createBulkOpenEntry(),
+  listSearch: isNative() ? async () => (await import('./native/list-search-client')).createListSearchClient() : undefined,
   previewHistory: isNative() ? async () => (await import('./native/preview-history-client')).createPreviewHistoryClient() : undefined,
   editing: { textClient: createTextNativeClient(), desktop: desktopClient, activeClient: createActiveDocumentClient() } });
 const observer = __QUICKFILE_ACCEPTANCE__ ? (await import('./testing/acceptance-observer')).createAcceptanceObserver() : undefined;

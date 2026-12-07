@@ -6,6 +6,12 @@
     "main"
   ],
   "permissions": [
+    "allow-start-list-search",
+    "allow-append-list-search-targets",
+    "allow-cancel-list-search",
+    "allow-read-list-search-pdf",
+    "allow-push-list-search-pdf-text",
+    "allow-finish-list-search-pdf",
     "allow-begin-document-read",
     "allow-read-document-bytes",
     "allow-end-document-read",

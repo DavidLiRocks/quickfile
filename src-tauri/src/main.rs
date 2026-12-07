@@ -17,6 +17,7 @@ mod fullscreen;
 mod fd_budget;
 mod html_preview;
 mod immutable_snapshot;
+mod list_search_commands;
 // M03-0 limitation reproductions are preserved as historical evidence. M03-2
 // now asserts corrected production behavior, rather than rerunning mixed bytes.
 #[cfg(test)]
@@ -689,6 +690,7 @@ fn main() {
             });
         })
         .manage(CloseGate::default())
+        .manage(broker::list_search::SearchService::default())
         .manage(open_events::OpenEventQueue::default())
         .manage(fullscreen::FullscreenService::default())
         .setup(move |app| {
@@ -762,7 +764,8 @@ fn main() {
                     &quit,
                 ],
             )?;
-            let file = Submenu::with_items(app, "文件", true, &[&open, &save, &close, &pin])?;
+            let list_search = MenuItem::with_id(app, "listSearch", "搜索阅读列表", true, Some("CmdOrCtrl+Shift+F"))?;
+            let file = Submenu::with_items(app, "文件", true, &[&open, &save, &close, &pin, &list_search])?;
             // Custom history items dispatch one intent to CodeMirror. AppKit's
             // predefined Undo/Redo would also invoke the WebView undo manager.
             let undo = MenuItem::with_id(app, "undo", "撤销", true, Some("CmdOrCtrl+Z"))?;
@@ -796,7 +799,7 @@ fn main() {
                 &[&application, &file, &edit, &window],
             )?)?;
             let menu_labels = settings_commands::NativeMenuLabels { items: vec![(open, "menu.open"), (save, "common.save"),
-                (close, "menu.close"), (quit, "menu.quit"), (pin, "menu.pin"), (undo, "common.undo"), (redo, "common.redo"), (settings_item, "menu.settings")],
+                (close, "menu.close"), (quit, "menu.quit"), (pin, "menu.pin"), (undo, "common.undo"), (redo, "common.redo"), (settings_item, "menu.settings"), (list_search, "sidebar.search")],
                 submenus: vec![(file, "menu.file"), (edit, "menu.edit"), (window, "menu.window")] };
             menu_labels.update(&initial_locale); app.manage(menu_labels);
             if let Some(url) = startup_navigation.finish() {
@@ -818,7 +821,7 @@ fn main() {
                 }
                 return;
             }
-            if matches!(command, "open" | "close" | "pin" | "save" | "undo" | "redo" | "settings") {
+            if matches!(command, "open" | "close" | "pin" | "save" | "undo" | "redo" | "settings" | "listSearch") {
                 #[derive(Clone, Serialize)]
                 #[serde(rename_all = "camelCase")]
                 struct CommandIntent<'a> {
@@ -836,6 +839,9 @@ fn main() {
             }
         })
         .on_window_event(|window, event| match event {
+            tauri::WindowEvent::Destroyed if window.label() == "main" => {
+                window.state::<broker::list_search::SearchService>().cancel(None);
+            }
             tauri::WindowEvent::Focused(true) if window.label() == "main" => {
                 if let Some(service) = window.app_handle().try_state::<std::sync::Arc<active_watch::ActiveFileWatchService>>() { service.resume_current_native(); }
             }
@@ -896,6 +902,12 @@ fn main() {
                 native02::ack_open_event,
                 native02::get_reader_fullscreen_state,
                 native02::set_reader_fullscreen,
+                list_search_commands::start_list_search,
+                list_search_commands::append_list_search_targets,
+                list_search_commands::cancel_list_search,
+                list_search_commands::read_list_search_pdf,
+                list_search_commands::push_list_search_pdf_text,
+                list_search_commands::finish_list_search_pdf,
                 begin_document_read,
                 read_document_bytes,
                 end_document_read,
@@ -976,6 +988,9 @@ fn main() {
                     request_close(app);
                 }
             }
-            if let tauri::RunEvent::Exit = event { performance_observer::shutdown(); }
+            if let tauri::RunEvent::Exit = event {
+                app.state::<broker::list_search::SearchService>().shutdown(std::time::Duration::from_millis(500));
+                performance_observer::shutdown();
+            }
         });
 }

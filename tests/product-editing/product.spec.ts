@@ -165,6 +165,25 @@ test('controller defers switching until synthetic composition completes and pres
   await expect(source(page)).toContainText('中文'); expect((await buffer(page)).dirty).toBe(true);
 });
 
+test('reading-list search refreshes confirmed disk saves while Cmd+F still searches the active source', async ({ page }) => {
+  await page.evaluate(() => window.productTest.open(['other', 'md']));
+  await page.getByRole('button', { name: 'Split view', exact: true }).click();
+  await append(page, ' UNIQUE_DRAFT_MARKER');
+  const search = page.getByRole('searchbox', { name: 'Search reading list' });
+  const status = page.locator('.list-search-status');
+  await search.fill('UNIQUE_DRAFT_MARKER');
+  await expect.poll(() => page.evaluate(() => window.productTest.searched())).toEqual([['md', 'other']]);
+  await expect(page.locator('.doc-row')).toHaveCount(0);
+  await expect(source(page)).toContainText('UNIQUE_DRAFT_MARKER');
+  await search.press('Meta+f');
+  await expect(search).not.toBeFocused();
+  await expect(page.locator('.rw-search input').first()).toBeFocused();
+  await page.evaluate(async () => { await window.productTest.app().editing!.save('md'); });
+  await expect(status).toHaveText('Results (1)');
+  await expect(page.locator('.doc-row')).toHaveAttribute('data-document-id', 'md');
+  expect(await page.evaluate(() => window.productTest.searched().at(-1))).toEqual(['md']);
+});
+
 test('real preview find and PDF tools use committed capabilities through the lazy registry', async ({ page }) => {
   await open(page); await page.getByRole('button', { name: '预览视图', exact: true }).click();
   await page.getByRole('button', { name: '查找', exact: true }).click();

@@ -445,6 +445,11 @@ export class ReadingWorkspace {
       if (!task.abort.signal.aborted) this.showFeedback(cause instanceof Error ? messageRef('editor.formatFailed', { detail: cause.message }) : messageRef('common.failed'));
     } finally { if (this.formatTask === task) { this.formatTask = undefined; this.updateControls(); this.sourceActivity(); } }
   }
+  findCurrent(): void {
+    if (this.composing) return;
+    const trigger = this.tools.find(tool => tool.button.dataset.label === uiText('search.find'))?.button;
+    if (trigger) this.find(trigger);
+  }
   private find(trigger: HTMLButtonElement): void {
     if (!this.entry) return;
     if (this.entry.kind === 'pdf' || this.textView()?.mode === 'preview') {
@@ -587,10 +592,11 @@ export class ReadingWorkspace {
   }
   private readonly key = (event: KeyboardEvent) => {
     if (event.key === 'Escape' && this.closeTopLayer()) { event.preventDefault(); event.stopPropagation(); return; }
-    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.isComposing && (event.key.toLowerCase() === 'f' || event.key.toLowerCase() === 'h')) {
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && !event.isComposing && (event.key.toLowerCase() === 'f' || event.key.toLowerCase() === 'h')) {
       event.preventDefault(); event.stopPropagation(); if (this.composing) return;
-      const replace = event.key.toLowerCase() === 'h'; const trigger = this.tools.find(tool => tool.button.dataset.label === (replace ? uiText("search.replace") : uiText("search.find")))?.button;
-      if (trigger) { if (replace) this.openSearch(trigger, true); else this.find(trigger); }
+      if (event.key.toLowerCase() === 'f') { this.findCurrent(); return; }
+      const trigger = this.tools.find(tool => tool.button.dataset.label === uiText("search.replace"))?.button;
+      if (trigger) this.openSearch(trigger, true);
     }
   };
   private readonly outside = (event: PointerEvent) => {
