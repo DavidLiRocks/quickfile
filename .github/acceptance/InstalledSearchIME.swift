@@ -29,11 +29,17 @@ func describe(_ source: TISInputSource) -> [String: Any] {
         "name": property(source, kTISPropertyLocalizedName) as String? ?? "",
         "languages": property(source, kTISPropertyInputSourceLanguages) as [String]? ?? [],
         "enabled": property(source, kTISPropertyInputSourceIsEnabled) as Bool? ?? false,
+        "enableCapable": property(source, kTISPropertyInputSourceIsEnableCapable) as Bool? ?? false,
         "selectable": property(source, kTISPropertyInputSourceIsSelectCapable) as Bool? ?? false,
     ]
 }
 
 func currentInput() -> TISInputSource? { TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() }
+
+func inputSources(includeDisabled: Bool) -> [TISInputSource] {
+    let sources = TISCreateInputSourceList(nil, includeDisabled).takeRetainedValue() as NSArray
+    return sources.map { $0 as! TISInputSource }
+}
 
 func tick(_ seconds: Double) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
 
@@ -219,23 +225,39 @@ func run() throws {
     let probe = try Probe(target: commandLine[1], control: commandLine[2], output: commandLine[3])
     let (field, sidebar) = try probe.prepareField()
     let previous = currentInput()
-    let all = TISCreateInputSourceList(nil, true).takeRetainedValue() as NSArray
-    let sources = all.map { item in item as! TISInputSource }
+    let sources = inputSources(includeDisabled: true)
     emit(["event": "input-sources", "current": previous.map(describe) ?? [:],
           "chinese": sources.filter { sourceID($0).contains("SCIM") }.map(describe)])
-    guard let pinyin = sources.first(where: { sourceID($0) == expectedSource }) else {
+    guard sources.contains(where: { sourceID($0) == expectedSource }) else {
         throw ProbeFailure("System Simplified Pinyin input source com.apple.inputmethod.SCIM.ITABC was not enumerated")
     }
-    let wasEnabled = property(pinyin, kTISPropertyInputSourceIsEnabled) as Bool? ?? false
+    var enabledForProbe = [TISInputSource]()
     defer {
         if let previous { emit(["event": "restore-input-source", "status": TISSelectInputSource(previous)]) }
-        if !wasEnabled { emit(["event": "disable-probe-input-source", "status": TISDisableInputSource(pinyin)]) }
+        for source in enabledForProbe.reversed() {
+            emit(["event": "disable-probe-input-source", "id": sourceID(source), "status": TISDisableInputSource(source)])
+        }
     }
-    if !wasEnabled {
-        let enable = TISEnableInputSource(pinyin)
-        emit(["event": "enable-input-source", "status": enable])
-        guard enable == noErr else { throw ProbeFailure("TISEnableInputSource refused Simplified Pinyin (\(enable))") }
+    func enable(_ id: String) throws -> TISInputSource {
+        guard let source = inputSources(includeDisabled: true).first(where: { sourceID($0) == id }) else {
+            throw ProbeFailure("Carbon did not enumerate \(id)")
+        }
+        if property(source, kTISPropertyInputSourceIsEnabled) == true { return source }
+        let status = TISEnableInputSource(source)
+        emit(["event": "enable-input-source", "id": id, "status": status])
+        guard status == noErr else { throw ProbeFailure("TISEnableInputSource refused \(id) (\(status))") }
+        enabledForProbe.append(source)
+        for _ in 0..<50 {
+            if let fresh = inputSources(includeDisabled: false).first(where: { sourceID($0) == id }),
+               property(fresh, kTISPropertyInputSourceIsEnabled) == true { return fresh }
+            tick(0.10)
+        }
+        throw ProbeFailure("Carbon did not report \(id) enabled after TISEnableInputSource")
     }
+
+    // An input mode cannot be enabled or selected while its parent is disabled.
+    _ = try enable("com.apple.inputmethod.SCIM")
+    let pinyin = try enable(expectedSource)
     let selection = TISSelectInputSource(pinyin)
     emit(["event": "select-input-source", "status": selection, "requested": describe(pinyin)])
     guard selection == noErr else { throw ProbeFailure("TISSelectInputSource refused Simplified Pinyin (\(selection))") }
@@ -257,9 +279,6 @@ func run() throws {
         throw ProbeFailure("Baseline did not contain an empty field and both fixture rows")
     }
     let baselineOCR = try probe.capture("baseline")
-    guard !baselineOCR.contains(where: { $0.contains("季度") }) else {
-        throw ProbeFailure("Candidate marker was already visible before key input")
-    }
 
     for key in [kVK_ANSI_J, kVK_ANSI_I, kVK_ANSI_D, kVK_ANSI_U] {
         try probe.post(CGKeyCode(key))
@@ -281,7 +300,7 @@ func run() throws {
     let ocr = try probe.capture("composition")
     let marked = held.contains { !($0.marked ?? "").isEmpty }
     let phonetic = held.contains { $0.focusValue.lowercased().filter { $0.isASCII && $0.isLetter } == "jidu" }
-    let candidateVisible = ocr.contains { $0.contains("季度") }
+    let candidateVisible = !baselineOCR.contains { $0.contains("季度") } && ocr.contains { $0.contains("季度") }
     guard holdMs >= 500, marked || phonetic || candidateVisible else {
         throw ProbeFailure("No verifiable preedit text or Pinyin candidate appeared after the hardware virtual keys")
     }
