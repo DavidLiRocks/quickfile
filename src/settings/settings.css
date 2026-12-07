@@ -37,6 +37,30 @@
 
 .qf-settings .qf-settings-close { flex-shrink: 0; color: var(--muted); }
 .qf-settings .qf-settings-close:hover { color: var(--text); }
+
+.qf-settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+  padding-inline: 1.25rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.qf-settings-tabs button {
+  padding: .625rem .5rem;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  border-radius: 0;
+  color: var(--muted);
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+}
+
+.qf-settings-tabs button:hover { color: var(--text); background: var(--hover); }
+.qf-settings-tabs button[aria-selected=true] { color: var(--text); border-block-end-color: var(--accent); }
+.qf-settings-tabs button:focus-visible { outline-offset: -2px; }
+
 .qf-settings-body { padding: 1.5rem; }
 
 .qf-settings-group {
@@ -100,6 +124,50 @@
 
 .qf-settings select:hover { border-color: var(--muted); background: var(--hover); }
 
+.qf-settings-update {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem .75rem;
+  align-items: center;
+  margin-block-start: .875rem;
+}
+
+.qf-settings-switch {
+  appearance: none;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  inline-size: 2.5rem;
+  block-size: 1.375rem;
+  margin: 0;
+  padding-inline: .1875rem;
+  border: 1px solid var(--muted);
+  border-radius: 1rem;
+  color: var(--muted);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.qf-settings-switch::before {
+  content: '';
+  inline-size: .8125rem;
+  block-size: .8125rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.qf-settings-switch:checked {
+  justify-content: flex-end;
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--active);
+}
+
+.qf-settings-switch[aria-disabled=true] { opacity: .65; cursor: default; }
+.qf-settings-update button[aria-disabled=true] { opacity: .65; cursor: default; }
+.qf-settings .qf-settings-update-status:not(:empty) { margin-block-start: .5rem; }
+
 .qf-settings-select > .qf-icon {
   position: absolute;
   inset-inline-end: .625rem;
@@ -143,6 +211,7 @@
 }
 
 .qf-settings output[data-state=saved]::before { background: var(--accent); }
+.qf-settings-update-feedback output[data-state=saved] { visibility: hidden; }
 .qf-settings output:not([data-state=saved]):not([data-state=pending]) { color: var(--text); }
 .qf-settings-feedback p { margin-block-start: .375rem; }
 
