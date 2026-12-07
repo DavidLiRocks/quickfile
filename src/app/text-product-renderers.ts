@@ -1,4 +1,4 @@
-import { FormatterClient } from '../formatters/client';
+import { LazyFormatterClient } from '../formatters/lazy-client';
 import type { NativeClient } from '../native/client';
 import { normalizeError, readerError } from '../domain/errors';
 import type { RegisteredDocument } from '../domain/document';
@@ -21,7 +21,7 @@ export interface TextProductRendererOptions {
 }
 /** Lazy product factories; text revisions never access the native document content reader. */
 export function createTextProductRendererFactory(options: TextProductRendererOptions): TextPreviewFactory {
-  const formatter = new FormatterClient();
+  const formatter = new LazyFormatterClient();
   let parseResultCache: MarkdownParseResultCache | undefined;
   let claimed = false, disposed = false;
   const check = (context: RenderContext) => { context.signal.throwIfAborted(); if (disposed) throw new DOMException('Text preview factory disposed', 'AbortError'); };
