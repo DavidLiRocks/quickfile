@@ -36,7 +36,8 @@
 | `notes.md TODO` | 路径含 `notes.md`，或已保存的源文含 `TODO` |
 | `a.b -draft` | 含字面量 `a.b` 或 `-draft`，例如 `aXb` 本身不匹配 |
 
-## 4. 关于与 macOS 渲染
+## 4. 窗口、关于与 macOS 渲染
 
 - “关于 QuickFile”原生弹窗显示 GitHub 仓库的完整地址，点击可打开仓库。 [QuickFile 仓库](https://github.com/DavidLiRocks/quickfile)
 - macOS 应用内渲染使用系统 WebKit，独立于默认浏览器设置。Finder 快速预览使用系统 WebKit 渲染 Markdown，使用 PDFKit 渲染 PDF。
+- 首次打开时，普通窗口按 14 英寸 MacBook Pro 标准缩放下的可用工作区尺寸（1512 × 886 点）居中。屏幕可用空间更小时，窗口收进可用范围。正常退出并再次启动时恢复上次普通窗口的大小和位置。原显示器不可用时，将窗口移到当前可用屏幕。

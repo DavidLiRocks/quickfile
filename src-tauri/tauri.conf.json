@@ -15,7 +15,7 @@
         "label": "main",
         "title": "QuickFile",
         "center": true,
-        "maximized": true,
+        "maximized": false,
         "width": 1180,
         "height": 800,
         "minWidth": 800,
