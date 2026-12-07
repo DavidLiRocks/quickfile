@@ -6,10 +6,7 @@ import './association-panel.css';
 
 interface Choice {
   rowId: string;
-  revision: string;
-  selected: string;
-  handlers?: readonly AssociationHandler[];
-  failed?: boolean;
+  handlerId: string;
 }
 
 export class AssociationPanel {
@@ -24,6 +21,7 @@ export class AssociationPanel {
   private catalog?: AssociationCatalog;
   private readonly localReports = new Map<string, AssociationReport & { catalogRevision: string }>();
   private readonly announcements = new Map<string, string>();
+  private handlers = new Map<string, readonly AssociationHandler[] | null>();
   private choice?: Choice;
   private scope?: AbortSignal;
   private disposed = false;
@@ -36,15 +34,20 @@ export class AssociationPanel {
     this.root = doc.createElement('div');
     this.root.className = 'qf-associations';
     this.notice = doc.createElement('p');
+    this.notice.className = 'qf-associations-notice';
     this.notice.setAttribute('role', 'status');
     this.live = doc.createElement('span');
     this.live.className = 'qf-associations-live';
     this.live.setAttribute('aria-live', 'polite');
     this.live.setAttribute('aria-atomic', 'true');
     this.refreshButton = this.button('', 'refresh', this.readCatalog);
+    const toolbar = doc.createElement('div');
+    toolbar.className = 'qf-associations-toolbar';
+    toolbar.append(this.notice, this.refreshButton);
     this.list = doc.createElement('ul');
+    this.list.className = 'qf-settings-group';
     this.list.setAttribute('role', 'list');
-    this.root.append(this.refreshButton, this.notice, this.live, this.list);
+    this.root.append(toolbar, this.live, this.list);
     parent.append(this.root);
     this.cleanLocale = i18n.subscribe(() => this.render());
     void port.subscribe(this.readCatalog).then(unlisten => {
@@ -81,16 +84,30 @@ export class AssociationPanel {
     this.loading = true;
     this.failed = false;
     if (!this.catalog) this.render();
-    void this.port.list().then(catalog => {
-      if (signal.aborted || this.disposed || refreshId !== this.refreshId) return;
-      const choice = this.choice;
-      if (choice && (choice.revision !== catalog.catalogRevision
-        || !catalog.rows.some(row => row.rowId === choice.rowId && !row.restriction && !row.pending))) this.choice = undefined;
+    const current = () => !signal.aborted && !this.disposed && refreshId === this.refreshId;
+    void this.port.list().then(async catalog => {
+      if (!current()) return;
+      if (this.catalog?.catalogRevision !== catalog.catalogRevision) {
+        this.choice = undefined;
+        this.handlers.clear();
+      }
       this.catalog = catalog;
       this.loading = false;
       this.render();
+      const editable = catalog.rows.filter(row => !row.restriction && !row.pending);
+      const handlers = await Promise.all(editable.map(async ({ rowId }) => {
+        try {
+          return [rowId, await this.port.handlers(rowId, catalog.catalogRevision)] as const;
+        } catch {
+          return [rowId, null] as const;
+        }
+      }));
+      if (!current()) return;
+      this.handlers = new Map(handlers);
+      if (this.choice && !this.selectedHandler(this.choice)) this.choice = undefined;
+      this.render();
     }, () => {
-      if (signal.aborted || this.disposed || refreshId !== this.refreshId) return;
+      if (!current()) return;
       this.loading = false;
       this.failed = true;
       this.choice = undefined;
@@ -107,33 +124,13 @@ export class AssociationPanel {
     return button;
   }
 
-  private openChoice(row: AssociationRow): void {
-    if (!this.catalog || !this.active) return;
-    const choice: Choice = { rowId: row.rowId, revision: this.catalog.catalogRevision, selected: '' };
-    this.choice = choice;
-    this.render('choices-close', row.rowId);
-    void this.port.handlers(choice.rowId, choice.revision).then(handlers => {
-      if (!this.active || this.choice !== choice) return;
-      choice.handlers = handlers;
-      const active = this.root.ownerDocument.activeElement;
-      if (active instanceof HTMLElement && active.dataset.associationControl === 'choices-close'
-        && active.closest<HTMLElement>('[data-association-row]')?.dataset.associationRow === choice.rowId) {
-        this.render('select', choice.rowId);
-      } else {
-        this.render();
-      }
-    }, () => {
-      if (!this.active || this.choice !== choice) return;
-      choice.failed = true;
-      this.render();
-      this.readCatalog();
-    });
+  private selectedHandler(choice: Choice): AssociationHandler | undefined {
+    return this.handlers.get(choice.rowId)?.find(handler => !handler.current && handler.handlerId === choice.handlerId);
   }
 
   private apply(row: AssociationRow, choice: Choice): void {
-    if (!this.active || this.choice !== choice || this.catalog?.catalogRevision !== choice.revision
-      || !choice.handlers?.some(handler => handler.handlerId === choice.selected)) return;
-    const request = { rowId: row.rowId, catalogRevision: choice.revision, handlerId: choice.selected,
+    if (!this.active || this.choice !== choice || !this.catalog || !this.selectedHandler(choice)) return;
+    const request = { rowId: row.rowId, catalogRevision: this.catalog.catalogRevision, handlerId: choice.handlerId,
       operationId: crypto.randomUUID(), expectedHandler: row.current?.handlerId ?? null };
     this.choice = undefined;
     this.localReports.set(row.rowId, { operationId: request.operationId, status: 'waiting',
@@ -179,6 +176,7 @@ export class AssociationPanel {
     this.refreshButton.textContent = t.refresh;
     this.notice.textContent = this.failed ? t.loadFailed : this.loading && !this.catalog ? t.loading : '';
     this.notice.hidden = !this.notice.textContent;
+    this.list.hidden = !this.catalog?.rows.length;
     const items: HTMLElement[] = [];
     let announced = '';
     for (const [index, row] of (this.catalog?.rows ?? []).entries()) {
@@ -186,55 +184,67 @@ export class AssociationPanel {
       item.dataset.associationRow = row.rowId;
       item.dataset.associationControl = 'row';
       item.tabIndex = -1;
-      const title = doc.createElement('h3');
+      const title = doc.createElement('span');
+      title.className = 'qf-association-type';
+      title.dir = 'auto';
       title.id = `${this.prefix}-${index}-title`;
       item.setAttribute('aria-labelledby', title.id);
       const extensions = row.extensions.map(extension => `.${extension}`);
       title.textContent = row.filenames.length ? row.filenames.join(' · ') : extensions.join(' · ');
-      const description = doc.createElement('p');
-      description.textContent = row.name;
-      const current = doc.createElement('p');
-      const currentApp = doc.createElement('bdi');
-      currentApp.textContent = row.current ? this.label(row.current, false) : t.noDefault;
-      current.append(`${t.defaultApp} · `, currentApp);
-      item.append(title);
-      if (row.name) item.append(description);
-      if (!row.filenames.length) item.append(current);
-      if (row.rolesDiffer && !row.restriction) {
-        const roles = doc.createElement('p');
-        roles.textContent = t.roles;
-        item.append(roles);
-      }
-      const scope = doc.createElement('p');
-      scope.id = `${title.id}-scope`;
-      if (row.restriction) {
-        scope.textContent = `${t[row.restriction]} ${t.finderHelp}`;
-      } else {
-        const tags = [...new Set([...row.systemExtensions.map(extension => `.${extension}`), ...extensions])];
-        scope.textContent = t.scope.replace('{extensions}', tags.join(', '));
-      }
-      item.append(scope);
       const report = this.report(row);
+      const locked = !!row.restriction || row.pending || this.failed
+        || report?.status === 'waiting' || report?.status === 'pending';
+      const handlers = this.handlers.get(row.rowId);
+      const choice = !locked && this.choice?.rowId === row.rowId && this.selectedHandler(this.choice) ? this.choice : undefined;
+      const select = doc.createElement('select');
+      select.dataset.associationControl = 'select';
+      select.setAttribute('aria-label', `${t.defaultApp} ${title.textContent}`);
+      select.dir = 'auto';
+      const option = (value: string, label: string) => {
+        const node = doc.createElement('option');
+        node.value = value;
+        node.textContent = label;
+        return node;
+      };
+      select.append(option('', row.current ? this.label(row.current) : t.noDefault));
+      const priority = (handler: AssociationHandler): number => handler.quickFile ? 0 : handler.previous ? 1 : 2;
+      const alternates = (handlers ?? []).filter(handler => !handler.current)
+        .sort((a, b) => priority(a) - priority(b) || a.name.localeCompare(b.name, locale));
+      for (const handler of alternates) select.append(option(handler.handlerId, this.label(handler)));
+      select.disabled = locked || !alternates.length;
+      select.value = choice?.handlerId ?? '';
+      select.title = select.selectedOptions[0].textContent ?? '';
+      select.addEventListener('change', () => {
+        this.choice = select.value ? { rowId: row.rowId, handlerId: select.value } : undefined;
+        this.render('select', row.rowId);
+      });
+      const control = doc.createElement('div');
+      control.className = 'qf-settings-select';
+      control.append(select);
+      item.append(title, control);
       if (report) {
         const key = `${report.operationId}:${report.status}`;
         if (this.active && this.announcements.get(row.rowId) !== key) {
           this.announcements.set(row.rowId, key);
           announced += `${title.textContent}. ${t[report.status]} `;
         }
-        const status = doc.createElement('p');
-        status.textContent = t[report.status];
-        item.append(status);
+        this.appendDetail(item, t[report.status]);
       }
-      if (!row.restriction && !row.pending && !this.failed && report?.status !== 'waiting' && report?.status !== 'pending') {
-        if (this.choice?.rowId === row.rowId) {
-          item.append(this.renderChoice(row, this.choice, title.id, scope.id));
-        } else {
-          const choose = this.button(t.chooser, 'choose', () => this.openChoice(row));
-          choose.id = `${title.id}-choose`;
-          choose.setAttribute('aria-labelledby', `${choose.id} ${title.id}`);
-          choose.setAttribute('aria-describedby', scope.id);
-          item.append(choose);
-        }
+      if (row.restriction) {
+        select.setAttribute('aria-describedby', this.appendDetail(item, `${t[row.restriction]} ${t.finderHelp}`, title.id).id);
+      } else if (!locked && !alternates.length) {
+        const status = handlers === null ? t.candidateFailed : handlers ? t.noCandidates : t.candidateLoading;
+        select.setAttribute('aria-describedby', this.appendDetail(item, status, title.id).id);
+      } else if (choice) {
+        const tags = [...new Set([...row.systemExtensions.map(extension => `.${extension}`), ...extensions])];
+        const details = [t.scope.replace('{extensions}', tags.join(', '))];
+        if (row.rolesDiffer) details.push(t.roles);
+        const scope = this.appendDetail(item, details.join(' '), title.id);
+        const apply = this.button(t.apply, 'apply', () => this.apply(row, choice));
+        apply.setAttribute('aria-label', `${t.apply} ${title.textContent}`);
+        apply.setAttribute('aria-describedby', scope.id);
+        select.setAttribute('aria-describedby', scope.id);
+        item.append(apply);
       }
       items.push(item);
     }
@@ -244,73 +254,21 @@ export class AssociationPanel {
       const row = items.find(item => item.dataset.associationRow === focusedRow);
       const control = row?.querySelector<HTMLElement>(`[data-association-control="${focusedControl}"]`);
       const target = control && !control.hasAttribute('disabled') ? control
-        : (focusControl === 'select' ? row?.querySelector<HTMLElement>('[data-association-control="choices-close"]') : undefined)
-          ?? row?.querySelector<HTMLElement>('[data-association-control="choose"]') ?? row ?? this.refreshButton;
+        : row?.querySelector<HTMLElement>('select:not(:disabled)') ?? row ?? this.refreshButton;
       target.focus({ preventScroll: true });
     }
   }
 
-  private renderChoice(row: AssociationRow, choice: Choice, title: string, scope: string): HTMLElement {
-    const doc = this.root.ownerDocument;
-    const t = associationMessages(this.i18n.snapshot().locale);
-    const controls = doc.createElement('div');
-    controls.className = 'qf-association-choices';
-    const close = this.button(t.closeChooser, 'choices-close', () => {
-      this.choice = undefined;
-      this.render('choose', row.rowId);
-    });
-    if (choice.handlers?.some(handler => !handler.current)) {
-      const label = doc.createElement('label');
-      label.id = `${title}-label`;
-      const select = doc.createElement('select');
-      select.id = `${title}-select`;
-      select.dataset.associationControl = 'select';
-      select.setAttribute('aria-labelledby', `${label.id} ${title}`);
-      select.setAttribute('aria-describedby', scope);
-      label.htmlFor = select.id;
-      label.textContent = t.application;
-      const placeholder = doc.createElement('option');
-      placeholder.value = '';
-      placeholder.textContent = t.placeholder;
-      select.append(placeholder);
-      const priority = (handler: AssociationHandler): number => handler.quickFile ? 0 : handler.previous ? 1 : 2;
-      for (const handler of [...choice.handlers].sort((a, b) => priority(a) - priority(b))) {
-        const option = doc.createElement('option');
-        option.value = handler.handlerId;
-        option.disabled = handler.current;
-        option.textContent = this.label(handler, true);
-        select.append(option);
-      }
-      select.value = choice.selected;
-      const apply = this.button(t.apply, 'apply', () => this.apply(row, choice));
-      apply.id = `${title}-apply`;
-      apply.setAttribute('aria-labelledby', `${apply.id} ${title}`);
-      apply.setAttribute('aria-describedby', scope);
-      apply.disabled = !choice.selected;
-      select.addEventListener('change', () => { choice.selected = select.value; apply.disabled = !select.value; });
-      controls.append(label, select, apply);
-      if (!choice.handlers.some(handler => handler.quickFile)) {
-        const note = doc.createElement('p');
-        note.textContent = t.quickFileUnavailable;
-        controls.append(note);
-      }
-    } else {
-      const status = doc.createElement('p');
-      status.setAttribute('role', 'status');
-      status.textContent = choice.failed ? t.candidateFailed : choice.handlers ? t.noCandidates : t.candidateLoading;
-      controls.append(status);
-    }
-    controls.append(close);
-    return controls;
+  private appendDetail(item: HTMLElement, text: string, title?: string): HTMLParagraphElement {
+    const detail = item.ownerDocument.createElement('p');
+    if (title) detail.id = `${title}-detail`;
+    detail.textContent = text;
+    item.append(detail);
+    return detail;
   }
 
-  private label(handler: AssociationHandler, showRole: boolean): string {
-    const t = associationMessages(this.i18n.snapshot().locale);
-    const description = [handler.name, handler.location];
-    if (handler.quickFile) description.push(t.installed);
-    if (showRole && handler.previous) description.push(t.previous);
-    if (showRole && handler.current) description.push(t.current);
-    return description.filter(Boolean).join(' · ');
+  private label(handler: AssociationHandler): string {
+    return [handler.name, handler.location].filter(Boolean).join(' · ');
   }
 }
 
