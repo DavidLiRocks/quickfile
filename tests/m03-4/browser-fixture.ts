@@ -22,7 +22,7 @@ const editor = new EditorHost(buffers, 'draft', document.querySelector<HTMLEleme
 const binding = new EditorThemeBinding(editor.view, () => buffers.isComposing('draft'));
 binding.set(theme.snapshot().effective); theme.subscribe(state => binding.set(state.effective));
 settings.subscribe(() => { theme.setPreference(settings.get().theme); i18n.setPreference(settings.get().locale); });
-let updateDisk: UpdatePreferencesV1 = { schemaVersion: 1, revision: 0, autoUpdate: false };
+let updateDisk: UpdatePreferencesV1 = { schemaVersion: 1, revision: 0, autoUpdate: true };
 let failUpdate = false, associationDisposals = 0;
 let releaseWrite: (() => void) | undefined;
 let heldWrite: Promise<void> | undefined;

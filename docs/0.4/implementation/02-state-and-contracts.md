@@ -2,7 +2,7 @@
 
 ## 1. 持久化与升级兼容
 
-0.3.1 的 `AppSettingsV1` 会校验字段集合。直接向 `settings-v1.json` 写新字段会影响回退。更新偏好由现有 Rust SettingsStore 管理单独的 `update-preferences-v1.json`，复用私有目录、文件锁、完整校验、条件写入与临时文件原子发布机制。通用设置页组合两个设置快照。首次缺失等价于 `revision: 0, autoUpdate: false`。读取损坏或未来版本时暂停自动安装，通过设置反馈提供重读或明确重置。 [现有设置规格](../../specs/0.3/settings.md)
+0.3.1 的 `AppSettingsV1` 会校验字段集合。直接向 `settings-v1.json` 写新字段会影响回退。更新偏好由现有 Rust SettingsStore 管理单独的 `update-preferences-v1.json`，复用私有目录、文件锁、完整校验、条件写入与临时文件原子发布机制。通用设置页组合两个设置快照。缺少更新偏好文件时返回 `revision: 0, autoUpdate: true`。读取损坏或未来版本时暂停自动安装，通过设置反馈提供重读或明确重置。 [现有设置规格](../../specs/0.3/settings.md)
 
 | 存储对象 | 结构与写入 |
 | --- | --- |

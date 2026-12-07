@@ -28,23 +28,24 @@ try {
       const associations = modal.getByRole('tab', { name: 'File Associations' });
       const switchControl = modal.getByRole('switch', { name: 'Automatic updates' });
       await expect(switchControl).toBeEnabled();
-      await expect(switchControl).not.toBeChecked();
+      await expect(switchControl).toBeChecked();
       await page.evaluate(() => { window.m034.update.fail(true); window.m034.update.hold(); });
       await switchControl.focus();
       await page.keyboard.press('Space');
-      await expect(switchControl).not.toBeChecked();
+      await expect(switchControl).toBeChecked();
       await expect(switchControl).toBeDisabled();
       await expect(switchControl).toBeFocused();
       await page.evaluate(() => window.m034.update.release());
-      await expect(modal.getByText('Couldn’t confirm the change', { exact: false })).toBeVisible();
-      await expect(modal.locator('output')).toBeHidden();
-      await expect(switchControl).not.toBeChecked();
+      const updateFailure = modal.getByText('Couldn’t confirm the change', { exact: false });
+      await expect(updateFailure).toBeVisible();
+      await expect(modal.locator('output')).toHaveCSS('clip-path', 'inset(50%)');
+      await expect(switchControl).toBeChecked();
       await page.evaluate(() => window.m034.update.fail(false));
       await modal.getByRole('button', { name: 'Retry' }).click();
-      await expect(switchControl).toBeChecked();
+      await expect(switchControl).not.toBeChecked();
       await expect(switchControl).toBeEnabled();
-      await expect(modal.locator('output')).toBeVisible();
-      attempt.checks.push('automatic updates default off and retain confirmed value and focus pending write; retry confirms');
+      await expect(updateFailure).toBeHidden();
+      attempt.checks.push('automatic updates default on and retain confirmed value and focus pending write; retry confirms opt-out');
 
       await general.focus();
       await page.keyboard.press('ArrowRight');
@@ -69,11 +70,11 @@ try {
       await page.keyboard.press('Escape');
       await expect(page.locator('#open')).toBeFocused();
       assert.equal((await page.evaluate(() => window.m034.associations())).reads.at(-1).aborted, true);
-      await page.evaluate(() => window.m034.update.external(false));
+      await page.evaluate(() => window.m034.update.external(true));
       await page.locator('#open').click();
       await expect(general).toHaveAttribute('aria-selected', 'true');
       await expect(switchControl).toBeEnabled();
-      await expect(switchControl).not.toBeChecked();
+      await expect(switchControl).toBeChecked();
       attempt.checks.push('keyboard tabs, injected panel controls, focus restoration, activation readback and cancellation');
       const locales=['en','zh-Hans','zh-Hant','ja','ko','de','fr','es','pt-BR','it','ru','ar','hi','id'];
       for(let i=0;i<20;i++) {

@@ -72,21 +72,21 @@ fn preferences_are_independent_of_031_settings_and_session() {
     fs::write(&session_path, &session).unwrap();
 
     let initial = store.read_update_preferences().unwrap();
-    assert!(!initial.auto_update);
+    assert!(initial.auto_update);
     assert_eq!(
-        store.write_update_preferences(request(0, false)).unwrap(),
+        store.write_update_preferences(request(0, true)).unwrap(),
         initial
     );
     assert!(!fixture.0.join(NAME).exists());
     assert_eq!(
         store
-            .write_update_preferences(request(0, true))
+            .write_update_preferences(request(0, false))
             .unwrap()
             .revision,
         1
     );
     assert!(
-        fixture
+        !fixture
             .store()
             .read_update_preferences()
             .unwrap()
@@ -165,9 +165,9 @@ fn concurrent_writers_and_operation_replay() {
     let fixture = Fixture::new();
     let first = fixture.store();
     let second = fixture.store();
-    let a = request(0, true);
+    let a = request(0, false);
     let replay: WriteUpdatePreferencesRequest = serde_json::from_value(json(&a)).unwrap();
-    let b = request(0, true);
+    let b = request(0, false);
     let (a, b) = std::thread::scope(|scope| {
         let writer1 = scope.spawn(|| first.write_update_preferences(a));
         let writer2 = scope.spawn(|| second.write_update_preferences(b));
@@ -180,9 +180,9 @@ fn concurrent_writers_and_operation_replay() {
         }
     }
     assert_ne!(a.is_ok(), b.is_ok());
-    second.write_update_preferences(request(1, false)).unwrap();
+    second.write_update_preferences(request(1, true)).unwrap();
     let replacement = WriteUpdatePreferencesRequest {
-        auto_update: false,
+        auto_update: true,
         ..serde_json::from_value(json(&replay)).unwrap()
     };
     let raced = first.write_update_preferences(replay);
@@ -205,7 +205,7 @@ fn precommit_failure_and_postrename_uncertainty_can_recover() {
     *store.fault.lock().unwrap() = Some("rename");
     assert_eq!(
         store
-            .write_update_preferences(request(0, true))
+            .write_update_preferences(request(0, false))
             .unwrap_err()
             .code,
         "SETTINGS_WRITE_FAILED"
@@ -216,7 +216,7 @@ fn precommit_failure_and_postrename_uncertainty_can_recover() {
         .flatten()
         .any(|entry| entry.path().extension().is_some_and(|ext| ext == "tmp")));
 
-    let operation = request(0, true);
+    let operation = request(0, false);
     let replay = serde_json::from_value(json(&operation)).unwrap();
     *store.fault.lock().unwrap() = Some("directory-sync");
     assert_eq!(
@@ -225,17 +225,17 @@ fn precommit_failure_and_postrename_uncertainty_can_recover() {
     );
     assert_eq!(
         store
-            .write_update_preferences(request(1, false))
+            .write_update_preferences(request(1, true))
             .unwrap_err()
             .code,
         "SETTINGS_UNCERTAIN"
     );
     let read = store.read_update_preferences().unwrap();
-    assert!(read.auto_update);
+    assert!(!read.auto_update);
     assert_eq!(store.write_update_preferences(replay).unwrap(), read);
     assert_eq!(
         store
-            .write_update_preferences(request(1, false))
+            .write_update_preferences(request(1, true))
             .unwrap()
             .revision,
         2
