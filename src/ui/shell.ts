@@ -47,6 +47,7 @@ export class AppShell {
   private readonly kind: HTMLElement;
   private readonly status: HTMLElement;
   private readonly openButton: HTMLButtonElement;
+  private readonly emptyOpenButton: HTMLButtonElement;
   private readonly reloadButton: HTMLButtonElement;
   private readonly revealButton: HTMLButtonElement;
   private readonly sidebarButton: HTMLButtonElement;
@@ -136,7 +137,8 @@ export class AppShell {
     this.workspace.insertBefore(this.diagnosticPanel, this.error);
     this.menu = document.createElement('div'); this.menu.className = 'document-menu'; this.menu.setAttribute('role', 'menu'); this.menu.hidden = true; root.append(this.menu);
     this.openButton = button(uiText("common.open"), actions.open, 'open-primary'); find('.open-slot').append(this.openButton);
-    find('.empty-state > div:last-child').append(button(uiText("common.open"), actions.open, 'open-primary'));
+    this.emptyOpenButton = button(uiText("common.open"), actions.open, 'open-primary');
+    find('.empty-state > div:last-child').append(this.emptyOpenButton);
     this.sidebarButton = button('', () => this.changeLayout({ sidebarVisible: !this.effective.sidebar }), 'sidebar-toggle icon-button');
     this.outlineButton = button('', () => this.changeLayout({ outlineVisible: !this.state?.layout.outlineVisible }), 'toolbar-button icon-button');
     this.reloadButton = button('', actions.reload, 'toolbar-button icon-button');
@@ -202,6 +204,14 @@ export class AppShell {
     this.cleanup.push(() => window.removeEventListener('pointerdown', outside), () => window.removeEventListener('keydown', escape), () => window.removeEventListener('resize', resize));
   }
   setInitialized(value: boolean): void { this.initialized = value; if (this.state) this.render(this.state); }
+  setOpenPending(pending: boolean): void {
+    // Keep the opener focusable so opening or cancelling the native sheet
+    // does not disrupt keyboard navigation.
+    for (const control of [this.openButton, this.emptyOpenButton]) {
+      if (pending) control.setAttribute('aria-disabled', 'true');
+      else control.removeAttribute('aria-disabled');
+    }
+  }
   render(state: DocumentState): void {
     this.state = state;
     this.renderRows();
@@ -210,7 +220,7 @@ export class AppShell {
     if (active) setTypeIcon(this.kind, active.kind, active.language);
     this.reloadButton.disabled = !active || !!state.pending || !this.initialized; this.outlineButton.disabled = !active;
     this.revealButton.disabled = !active?.registrationId || !this.initialized || !this.actions.reveal;
-    this.openButton.disabled = !this.initialized; for (const control of this.empty.querySelectorAll('button')) control.disabled = !this.initialized;
+    this.openButton.disabled = this.emptyOpenButton.disabled = !this.initialized;
     this.status.textContent = !this.initialized ? uiText("status.restoring") : state.pending?.mode === 'reload' ? uiText("status.reloading") : state.pending ? uiText("status.loading") : ''; this.status.hidden = !this.status.textContent;
     this.empty.hidden = !!active; const error = active?.reloadError ?? active?.lastError;
     this.error.hidden = !!this.readerFeedback || !error; this.errorText.textContent = error ? errorMessage(error) : ''; this.rendererRoot.hidden = !active;

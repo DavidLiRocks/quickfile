@@ -40,3 +40,8 @@
 .sidebar{border-right:0;border-inline-end:1px solid var(--line)}
 .outline-panel{border-left:0;border-inline-start:1px solid var(--line)}
 .doc-activate{text-align:start}:root[dir=rtl] .rw-empty{direction:rtl}
+.open-primary[aria-disabled="true"] {
+  background: var(--accent);
+  cursor: default;
+  opacity: .5;
+}

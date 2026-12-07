@@ -9,6 +9,7 @@ import { desktopClient } from './native/desktop-client';
 import { invoke } from '@tauri-apps/api/core';
 import { createActiveDocumentClient } from './native/active-document-client';
 import { createBulkOpenEntry } from './native/bulk-open-client';
+import { createRecentGeneratedClient } from './native/recent-generated-client';
 import { SettingsService } from './settings/service';
 import { nativeSettingsPort } from './settings/native-port';
 import { messageRef } from './i18n/app';
@@ -33,6 +34,7 @@ const source = nativeDocumentSource(nativeClient, error => app.shell.showError(e
 const app:AppController = new AppController(root, nativeClient, rendererRegistry, source, { settings, settingsRuntime: settings,
   observation:performanceObserver?.events,rendererObservation:performanceObserver?.renderer,
   bulk:createBulkOpenEntry(),
+  recentGenerated: isNative() ? createRecentGeneratedClient() : undefined,
   previewHistory: isNative() ? async () => (await import('./native/preview-history-client')).createPreviewHistoryClient() : undefined,
   editing: { textClient: createTextNativeClient(), desktop: desktopClient, activeClient: createActiveDocumentClient() } });
 const observer = __QUICKFILE_ACCEPTANCE__ ? (await import('./testing/acceptance-observer')).createAcceptanceObserver() : undefined;

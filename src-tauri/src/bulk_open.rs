@@ -1,7 +1,7 @@
 //! Mount as `broker::bulk_open` (one declaration owned by the Broker integrator).
 //! Provisional registrations live outside Broker.documents. Only an ACK may
 //! install them, after an all-or-nothing CAS under the actual Broker lock.
-use super::{Broker, RegisteredDocument};
+use super::{recent_generated::RecentFile, Broker, RegisteredDocument, RegisteredDto};
 use crate::contracts03::{
     bulk::{
         BatchTiming, BulkAck, BulkDocument, BulkFailure, BulkFingerprint, BulkProgress,
@@ -116,6 +116,9 @@ pub trait RegistrationPort: Send + Sync {
     fn stage_session(&self, _batch: &str, _path: &Path) -> Result<StageTicket> {
         Err("SESSION_STAGE_UNSUPPORTED".into())
     }
+    fn stage_recent(&self, _batch: &str, _file: &RecentFile) -> Result<StageTicket> {
+        Err("OPERATION_FORBIDDEN".into())
+    }
     fn commit(&self, batch: &str, tickets: &[StageTicket]) -> Result<()>;
     fn abort(&self, batch: &str) -> Result<()>;
     fn forget(&self, batch: &str) -> Result<()>;
@@ -172,21 +175,31 @@ impl BrokerRegistrationPort {
 }
 impl BrokerRegistrationPort {
     fn stage_path(&self, batch: &str, path: &Path, restoring: bool) -> Result<StageTicket> {
+        self.stage_with(batch, None, |staging| {
+            let dto = staging.register_document(path)?;
+            // Session paths are persisted real paths, not a new symlink grant.
+            if restoring && Path::new(&dto.display_path) != path {
+                return Err("FILE_FORBIDDEN".into());
+            }
+            Ok(dto)
+        })
+    }
+
+    fn stage_with(
+        &self,
+        batch: &str,
+        recent: Option<&RecentFile>,
+        prepare: impl FnOnce(&Broker) -> Result<RegisteredDto>,
+    ) -> Result<StageTicket> {
         {
             let batches = self.batches.lock().map_err(|_| "INTERNAL")?;
             if batches.get(batch).is_none_or(|b| b.closed) {
                 return Err("BATCH_CANCELLED".into());
             }
         }
-        // No service/registry/main Broker lock spans filesystem IO.
+        // No service/registry/main Broker lock spans path resolution.
         let staging = Broker::with_salt(self.broker.salt.clone());
-        let dto = staging.register_document(path)?;
-        // Session paths are persisted real paths, not a new user symlink grant.
-        // Check the path actually registered by the isolated Broker, before it
-        // can enter any pending map or acquire a main-session owner.
-        if restoring && Path::new(&dto.display_path) != path {
-            return Err("FILE_FORBIDDEN".into());
-        }
+        let dto = prepare(&staging)?;
         let raw = staging
             .inner
             .lock()
@@ -209,10 +222,16 @@ impl BrokerRegistrationPort {
             return Err("SEGMENT_CAPACITY".into());
         }
         let main = self.broker.inner.lock().map_err(|_| "INTERNAL")?;
-        let existing = main.documents.iter().find(|(_, doc)| doc.path == raw.path);
-        let (id, owner, file_ref, expected) = match existing {
-            Some((id, saved)) => (
-                id.clone(),
+        // Live registrations are keyed by the canonical path hash. Staging
+        // uses the same salt, and owner reuse still requires an exact path match.
+        let existing = main.documents.get(&dto.id).filter(|saved| saved.path == raw.path);
+        if let Some((saved, file)) = existing.zip(recent) {
+            if !file.parent_matches(&saved.parent)? {
+                return Err("FILE_CHANGED".into());
+            }
+        }
+        let (owner, file_ref, expected) = match existing {
+            Some(saved) => (
                 saved.registration_id.clone(),
                 saved.file_ref.clone(),
                 Expected::Existing {
@@ -221,16 +240,15 @@ impl BrokerRegistrationPort {
                 },
             ),
             None => (
-                dto.id.clone(),
-                dto.registration_id.clone(),
-                dto.file_ref.clone(),
+                dto.registration_id,
+                dto.file_ref,
                 Expected::Absent {
                     missing: main.missing.get(&dto.id).cloned(),
                 },
             ),
         };
         let document = BulkDocument {
-            id: Hash(id),
+            id: Hash(dto.id),
             registration_id: Id(owner),
             file_ref: Id(file_ref),
             display_name: dto.display_name,
@@ -281,6 +299,9 @@ impl RegistrationPort for BrokerRegistrationPort {
     fn stage_session(&self, batch: &str, path: &Path) -> Result<StageTicket> {
         self.stage_path(batch, path, true)
     }
+    fn stage_recent(&self, batch: &str, file: &RecentFile) -> Result<StageTicket> {
+        self.stage_with(batch, Some(file), |staging| staging.register_recent_document(file))
+    }
     fn commit(&self, batch: &str, tickets: &[StageTicket]) -> Result<()> {
         let mut batches = self.batches.lock().map_err(|_| "INTERNAL")?;
         let state = batches
@@ -304,10 +325,6 @@ impl RegistrationPort for BrokerRegistrationPort {
                 }),
                 Expected::Absent { missing } => {
                     current.is_none()
-                        && !main
-                            .documents
-                            .values()
-                            .any(|saved| saved.path == staged.raw.path)
                         && main.missing.get(&staged.document.id.0) == missing.as_ref()
                 }
             };
@@ -349,9 +366,24 @@ struct Pending {
     tickets: Vec<StageTicket>,
     bytes: usize,
 }
+#[derive(Clone)]
+enum BulkInput {
+    Path(PathBuf),
+    Recent(Box<RecentFile>),
+}
+
+impl BulkInput {
+    fn path_bytes(&self) -> usize {
+        match self {
+            Self::Path(path) => path.as_os_str().as_encoded_bytes().len(),
+            Self::Recent(file) => file.path_bytes(),
+        }
+    }
+}
+
 struct Batch {
     progress: BulkProgress,
-    paths: VecDeque<PathBuf>,
+    paths: VecDeque<BulkInput>,
     path_bytes: usize,
     pending: Option<Pending>,
     last_activity: u64,
@@ -438,6 +470,14 @@ impl BulkOpenService {
         }
     }
     pub fn begin(&self, stamp: IntentStamp, paths: Vec<PathBuf>) -> Result<BulkProgress> {
+        self.begin_inputs(stamp, paths.into_iter().map(BulkInput::Path).collect())
+    }
+
+    pub fn begin_recent(&self, stamp: IntentStamp, file: RecentFile) -> Result<BulkProgress> {
+        self.begin_inputs(stamp, vec![BulkInput::Recent(Box::new(file))])
+    }
+
+    fn begin_inputs(&self, stamp: IntentStamp, paths: Vec<BulkInput>) -> Result<BulkProgress> {
         if stamp.clock_id != self.clock.id() || stamp.started_ns > self.clock.now_ns() {
             return Err("CLOCK_MISMATCH".into());
         }
@@ -447,7 +487,7 @@ impl BulkOpenService {
         let path_bytes = paths
             .iter()
             .try_fold(0usize, |total, path| {
-                total.checked_add(path.as_os_str().as_encoded_bytes().len())
+                total.checked_add(path.path_bytes())
             })
             .ok_or("BATCH_CAPACITY")?;
         let mut state = self.state.lock().map_err(|_| "INTERNAL")?;
@@ -604,10 +644,10 @@ impl BulkOpenService {
             if self.get_state(id)?.status != "active" {
                 break;
             }
-            let staged = if restoring {
-                self.port.stage_session(id, path)
-            } else {
-                self.port.stage(id, path)
+            let staged = match path {
+                BulkInput::Recent(file) => self.port.stage_recent(id, file),
+                BulkInput::Path(path) if restoring => self.port.stage_session(id, path),
+                BulkInput::Path(path) => self.port.stage(id, path),
             };
             match staged {
                 Ok(ticket) => {
@@ -778,7 +818,7 @@ impl BulkOpenService {
                     batch.progress.sequence.0 += 1;
                     for _ in 0..pending.segment.input_count.0 {
                         if let Some(path) = batch.paths.pop_front() {
-                            batch.path_bytes -= path.as_os_str().as_encoded_bytes().len();
+                            batch.path_bytes -= path.path_bytes();
                         }
                     }
                     batch.last_activity = self.clock.now_ns();

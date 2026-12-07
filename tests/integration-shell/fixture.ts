@@ -11,6 +11,7 @@ import {readerError,ReaderFailure} from '../../src/domain/errors';
 import type {SessionSnapshot} from '../../src/session/schema';
 import {pdfSample} from '../pdf/samples';
 import type {CommandIntent} from '../../src/app/command-router';
+import {generatedBody,generatedDocument,recentGeneratedFixture} from './recent-generated-native';
 const text=Array.from({length:80},(_,i)=>`## Section ${i}\n\nReading paragraph ${i}.\n`).join('\n');
 const docs:RegisteredDocument[]=[
  {id:'md',fileRef:'ref-md',kind:'markdown',displayName:'readme.md',displayPath:'/fixtures/a/readme.md'},
@@ -53,6 +54,14 @@ const client={
  async issueLinkGesture(){gestures++;return 'gesture';},async resolveDocumentLink(_readToken:string,linkId:string){if(linkTargets.get(linkId)?.startsWith('../'))throw new ReaderFailure(readerError('LINK_REJECTED','local-link'));return docs[1];},async openExternalLink(){},
  async onDrop(handler:typeof dropHandler){dropHandler=handler;return ()=>{if(dropHandler===handler)dropHandler=()=>{};};},async onClose(){return ()=>{};},async onCommand(handler:typeof commandHandler){commandHandler=handler;return ()=>{};},
 } as unknown as NativeClient;
+const recentMode = new URLSearchParams(location.search).get('recent-generated');
+const recent = recentMode === 'unconfigured' || recentMode === 'unavailable'
+  ? recentGeneratedFixture(recentMode, () => client.pickDocuments())
+  : undefined;
+if (recent) {
+ docs.push(generatedDocument);
+ bodies.set(generatedDocument.id, new TextEncoder().encode(generatedBody));
+}
 const source=nativeDocumentSource(client,error=>app.shell.showError(error));
 // This fixture intentionally exercises the legacy read-only split surface.
 // Real default-preview behavior lives in product-editing/experience.spec.ts.
@@ -72,7 +81,7 @@ class LegacySplitRegistry extends RendererRegistry {
   });
  }
 }
-function create(){const registry=new LegacySplitRegistry();app=new AppController(document.querySelector('#app')!,client,registry,source);registerProductRenderers(registry,client,source,app.commands,context=>app.isInteractive(context.documentId,context.generation));return app;}
+function create(){const registry=new LegacySplitRegistry();app=new AppController(document.querySelector('#app')!,client,registry,source,recent?.options);registerProductRenderers(registry,client,source,app.commands,context=>app.isInteractive(context.documentId,context.generation));return app;}
 create();
 await app.initialize();
 const testing={
@@ -88,6 +97,7 @@ const testing={
  finished:()=>finished,snapshot:()=>app.getSnapshot(),saved:()=>saved,leases:()=>leases.size,ended:()=>ended.length,
  fail:(id:string,on:boolean)=>on?failed.add(id):failed.delete(id),saveFailure:(on:boolean)=>{saveFailure=on;},
  command:(command:CommandIntent['command'],operationId:string=crypto.randomUUID())=>commandHandler({command,operationId}),counts:()=>({pickerCalls,gestures,dropClaims}),
+ recentOpens:()=>recent?.opened.slice()??[],
  async restart(){await app.flush();await app.dispose();create();await app.initialize();},
  update:(id:string,text:string)=>bodies.set(id,new TextEncoder().encode(text)),
 };
