@@ -22,6 +22,7 @@ jobs:
           id
           git rev-parse HEAD
           node tests/acceptance-04/guest.mjs check | tee test-results/isolated-install/guest.json
+          swift -e 'import ApplicationServices; print("AXIsProcessTrusted=\(AXIsProcessTrusted())"); print("CGPreflightPostEventAccess=\(CGPreflightPostEventAccess())"); print("CGPreflightScreenCaptureAccess=\(CGPreflightScreenCaptureAccess())")' | tee test-results/isolated-install/gui-access.txt
           test -w /Applications
           test ! -e /Applications/QuickFile.app
       - name: Install and exercise the published baseline
@@ -40,7 +41,7 @@ jobs:
           pluginkit -e use -i dev.quickfile.reader.quicklook.markdown -p com.apple.quicklook.preview
           node tests/acceptance-04/guest.mjs snapshot > "$qf_out/baseline.json"
           node tests/acceptance-04/install-fixtures.mjs > "$qf_out/fixtures.json"
-          qf_inputs="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1])).quickLookInputs' "$qf_out/fixtures.json")"
+          qf_inputs="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1])).quicklookInputs' "$qf_out/fixtures.json")"
           node tests/acceptance-04/guest.mjs quicklook "$qf_inputs" "$qf_out/quicklook"
           cat "$qf_out/quicklook/report.json"
       - uses: actions/upload-artifact@v4
