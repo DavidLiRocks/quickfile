@@ -1,4 +1,9 @@
 import type {SettingsDialog,SettingsDialogOptions} from '../settings/dialog';
+import type {UpdatePreferences} from '../settings/update-preferences';
+
+interface LazySettingsDialogOptions extends Omit<SettingsDialogOptions, 'updatePreferences'> {
+  loadUpdatePreferences?: () => Promise<UpdatePreferences>;
+}
 /** Settings is needed on explicit invocation only. Its UI keeps sole ownership
  * of focus/locale/fullscreen behavior once mounted; startup constructs no modal. */
 export class LazySettingsDialog {
@@ -6,15 +11,22 @@ export class LazySettingsDialog {
   private loading?:Promise<void>;
   private epoch=0;
   private disposed=false;
-  constructor(private readonly options:SettingsDialogOptions){}
+  private preferences?: UpdatePreferences;
+  constructor(private readonly options:LazySettingsDialogOptions){}
   get isOpen():boolean{return !!this.loading||!!this.dialog?.isOpen;}
+  get updatePreferences(): UpdatePreferences | undefined { return this.preferences; }
   open():Promise<void>{
     if(this.disposed)return Promise.resolve();if(this.loading)return this.loading;
     const epoch=++this.epoch;
     const task=(async()=>{
-      const {SettingsDialog}=await import('../settings/dialog');
-      if(this.disposed||epoch!==this.epoch)return;
-      this.dialog??=new SettingsDialog(this.options);
+      if (!this.dialog) {
+        const [{SettingsDialog}, preferences] = await Promise.all([
+          import('../settings/dialog'), this.options.loadUpdatePreferences?.(),
+        ]);
+        if (this.disposed || epoch !== this.epoch) return;
+        this.dialog = new SettingsDialog({ ...this.options, updatePreferences: preferences });
+        this.preferences = preferences;
+      }
       await this.dialog.open();
     })().finally(()=>{if(this.loading===task)this.loading=undefined;});
     this.loading=task;return task;

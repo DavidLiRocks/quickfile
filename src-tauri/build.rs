@@ -57,6 +57,8 @@ fn main() {
         "get_text_baseline_owner",
         "read_app_settings",
         "write_app_settings",
+        "read_update_preferences",
+        "write_update_preferences",
         "get_system_languages",
         "show_main_window",
     ];

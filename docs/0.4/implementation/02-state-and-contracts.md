@@ -15,14 +15,15 @@
 
 ## 2. 跨边界调用
 
-下列为建议命令名，实施时同步 Rust 注册、Tauri ACL、TypeScript 客户端和契约夹具。主窗口专用命令校验窗口身份，设置页的候选标识与搜索租约均由 Rust 签发。
+更新偏好命令已实现，准确形状和重试行为见[设置框架交接](settings-foundation.md)。其余为建议命令名，实施时同步 Rust 注册、Tauri ACL、TypeScript 客户端和契约夹具。主窗口专用命令校验窗口身份，设置页的候选标识与搜索租约均由 Rust 签发。
 
 | 命令或事件 | 请求 | 应答与归属 |
 | --- | --- | --- |
 | `read_update_state` / `update-state` | 主窗口订阅及重读 | 单调 `stateRevision`，状态、候选版本、来源、进度和错误。先订阅再重读，用版本消解乱序 |
 | `check_app_update` | `operationId` | 复用当前检查。按版本与目标平台返回候选的本地 ID |
 | `download_app_update` | `candidateId`、`operationId` | 请求进入单一下载任务。用户发起后归为手动，同一下载可从自动转为手动 |
-| `write_update_preferences` | `expectedRevision`、`operationId`、`autoUpdate` | 返回已确认设置或需重读。Rust 在关闭意图生效时递增自动任务代次 |
+| `read_update_preferences` | 无 | 返回已确认的 `schemaVersion`、`revision`、`autoUpdate`，或结构化读取错误 |
+| `write_update_preferences` | `{ request: { expectedRevision, operationId, autoUpdate } }` | 返回同形状的已确认设置，或结构化拒绝。写入入口由更新协调器接入自动任务代次 |
 | `request_update_restart` | `candidateId`、`operationId` | 核对已校验候选并发出 CloseGate 请求。返回关闭请求 ID |
 | `list_file_associations` | `refreshId` | 返回平台生成的类型行、当前 handler、影响范围和可用操作 |
 | `list_association_handlers` | `rowId` | 返回能打开该 UTType 的系统应用及短期 `handlerId`，每项绑定本次枚举版本 |

@@ -24,7 +24,9 @@ import type { ActiveDocumentClient } from '../native/active-document-client';
 import type { AdoptProbeResult } from '../contracts/v03';
 import { probeDocumentRead } from './probe-document-read';
 import { LazySettingsDialog } from './lazy-settings-dialog';
+import type { CreateFileAssociationsPanel } from '../settings/dialog';
 import type { SettingsService as AppSettingsService } from '../settings/service';
+import type { UpdatePreferences } from '../settings/update-preferences';
 import { appI18n, messageRef, type MessageRef } from '../i18n/app';
 import { flushSettingsForExit,type SettingsExitChoice } from '../settings/exit';
 import { invoke } from '@tauri-apps/api/core';
@@ -40,7 +42,11 @@ const persisted = new Set<DocumentAction['type']>(['REGISTER_BATCH', 'PREVIEW_RE
   'RESELECT_MERGE', 'LAYOUT_CHANGED', 'VIEW_CHANGED', 'MOVE_DOCUMENT', 'NAVIGATE_ADJACENT']);
 
 import type { SettingsService } from '../ui/reading-preferences';
-export interface AppControllerOptions { previewHistory?: () => Promise<import('../native/preview-history-client').PreviewHistoryClient>; rendererObservation?:ProductRendererObserver; observation?:PerformanceObservation; settings?: SettingsService; settingsRuntime?: AppSettingsService; bulk?:{client:BulkOpenClient;retire?:(request:RetireOpenBatch)=>Promise<RetireReply>;pick():Promise<BulkProgress|null>;link?(readToken:string,linkId:string,gestureId:string):Promise<BulkProgress>}; editing?: { textClient: TextNativeClient; desktop?: DesktopClient; activeClient?: ActiveDocumentClient; webPages?: HtmlWebPageService } }
+export interface AppControllerOptions {
+  loadUpdatePreferences?: () => Promise<UpdatePreferences>;
+  createFileAssociationsPanel?: CreateFileAssociationsPanel;
+  previewHistory?: () => Promise<import('../native/preview-history-client').PreviewHistoryClient>; rendererObservation?:ProductRendererObserver; observation?:PerformanceObservation; settings?: SettingsService; settingsRuntime?: AppSettingsService; bulk?:{client:BulkOpenClient;retire?:(request:RetireOpenBatch)=>Promise<RetireReply>;pick():Promise<BulkProgress|null>;link?(readToken:string,linkId:string,gestureId:string):Promise<BulkProgress>}; editing?: { textClient: TextNativeClient; desktop?: DesktopClient; activeClient?: ActiveDocumentClient; webPages?: HtmlWebPageService }
+}
 
 export class AppController {
   private previewHistory?: import('./preview-history-coordinator').PreviewHistoryCoordinator;
@@ -197,15 +203,20 @@ export class AppController {
       this.cleanups.push(() => { window.removeEventListener('focus', resume); document.removeEventListener('visibilitychange', resume); });
     }
     if (options.settingsRuntime) this.settingsDialog = new LazySettingsDialog({ parent: document.body, settings: options.settingsRuntime, i18n: appI18n,
+      loadUpdatePreferences: options.loadUpdatePreferences, createFileAssociationsPanel: options.createFileAssociationsPanel,
       beforeOpen: async () => {
         this.systemOpen?.pause();
         await invoke('show_main_window');
         if (this.fullscreen && !await this.fullscreen.exit('settings')) throw new Error('FULLSCREEN_EXIT_FAILED');
-      }, modalChanged: open => { if (open) this.systemOpen?.pause(); else if (!this.closing) void this.systemOpen?.resume(); },
+      }, modalChanged: open => { if (open) this.systemOpen?.pause(); else if (!this.closing && !this.disposed) void this.systemOpen?.resume(); },
       fallbackFocus: () => root.querySelector<HTMLElement>('button') });
     this.shell.render(this.store.getSnapshot());
     this.commands = new CommandRouter({
-      settings: () => { if (!this.closing) void this.settingsDialog?.open().catch(cause => { this.shell.showError(normalizeError(cause, 'settings-open')); if (!this.closing) void this.systemOpen?.resume(); }); },
+      settings: () => { if (!this.closing && !this.disposed) void this.settingsDialog?.open().catch(cause => {
+        if (this.disposed) return;
+        this.shell.showError(normalizeError(cause, 'settings-open'));
+        if (!this.closing) void this.systemOpen?.resume();
+      }); },
       open: () => { if (!this.closing && !this.settingsDialog?.isOpen) void this.open(); },
       close: () => {
         if (this.closing || this.settingsDialog?.consumeCommand('close') || this.shell.closeTopLayer()) return;
@@ -840,7 +851,7 @@ export class AppController {
     this.operations = task.then(() => undefined, () => undefined); return task;
   }
   private currentClose(requestId: string, epoch: number): boolean {
-    return this.closing && requestId === this.closeRequestId && epoch === this.closeEpoch;
+    return !this.disposed && this.closing && requestId === this.closeRequestId && epoch === this.closeEpoch;
   }
   private async closeWait<T>(task: Promise<T>, operationId: string): Promise<T> {
     let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -916,8 +927,12 @@ export class AppController {
         await this.editing!.dialogs.whenSettled();
         if (!this.currentClose(requestId, epoch)) return;
       }
-      if (this.options.settingsRuntime && await flushSettingsForExit(this.options.settingsRuntime, ()=>this.chooseSettingsExit(requestId,epoch)) === 'cancel') {
-        await this.cancelEditingClose(requestId); return;
+      if (this.options.settingsRuntime) {
+        const decision = await flushSettingsForExit(this.options.settingsRuntime,
+          () => this.chooseSettingsExit(requestId, epoch), this.settingsDialog?.updatePreferences,
+          run => this.waitCloseSettings(requestId, epoch, run));
+        if (!this.currentClose(requestId, epoch)) return;
+        if (decision === 'cancel') { await this.cancelEditingClose(requestId); return; }
       }
       const protectedClose = await this.protect('close-window', this.editing!.session.buffers.list(), () => {});
       if (!this.currentClose(requestId, epoch)) return;
@@ -930,6 +945,18 @@ export class AppController {
       this.shell.showError(normalizeError(cause, 'close-window'));
       this.showCloseFailure(requestId);
     }
+  }
+  private async waitCloseSettings<T>(requestId: string, epoch: number, run: () => Promise<T>): Promise<T> {
+    if (!this.currentClose(requestId, epoch)) throw new DOMException('Superseded settings exit', 'AbortError');
+    this.shell.showExit(messageRef('settings.pending'), [{
+      label: messageRef('exit.cancel'),
+      action: () => { if (this.currentClose(requestId, epoch)) void this.cancelEditingClose(requestId); },
+    }]);
+    // The write belongs to SettingsService/UpdatePreferences. The deadline and epoch belong to this quit.
+    const result = await this.closeWait(run(), 'close-preparation-settings');
+    if (!this.currentClose(requestId, epoch)) throw new DOMException('Superseded settings exit', 'AbortError');
+    this.shell.hideExit();
+    return result;
   }
   private chooseSettingsExit(requestId:string,epoch:number):Promise<SettingsExitChoice>{
     if(this.settingsExit?.requestId===requestId&&this.settingsExit.epoch===epoch)return this.settingsExit.task;
