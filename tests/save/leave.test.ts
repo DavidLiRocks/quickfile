@@ -35,6 +35,22 @@ describe('leave coordination over real BufferStore', () => {
     const h = harness(); h.edit('a', 'source'); h.edit('b', 'target'); expect(await h.run('reselect-merge')).toMatchObject({ status: 'completed' });
     expect(h.buffers.has('a')).toBe(false); expect(h.buffers.get('b').state.doc.toString()).toBe('target'); expect(h.buffers.get('b').dirty).toBe(true);
   });
+  it('retains the source buffer when the reselect intent changes after an explicit discard', async () => {
+    const h = harness();
+    h.edit();
+    const prepared = deferred<void>();
+    h.beforeCommit.mockReturnValueOnce(prepared.promise);
+    let current = true;
+    const result = h.coordinator.run({ kind: 'reselect-merge', targetDocumentIds: ['a'], intentId: 'reselect' }, () => current);
+    await vi.waitFor(() => expect(h.beforeCommit).toHaveBeenCalledOnce());
+    current = false;
+    prepared.resolve();
+    await expect(result).resolves.toMatchObject({ status: 'cancelled' });
+    expect(h.commit).not.toHaveBeenCalled();
+    expect(h.onClosed).not.toHaveBeenCalled();
+    expect(h.buffers.get('a').state.doc.toString()).toBe('draft');
+    expect(h.buffers.get('a').dirty).toBe(true);
+  });
   it('batch save stops on failure; prior successes remain clean with their history', async () => {
     const h = harness(); h.edit('a', 'A'); h.edit('b', 'B'); h.decide.mockResolvedValue('save');
     const save = h.saves.save.getMockImplementation()!;

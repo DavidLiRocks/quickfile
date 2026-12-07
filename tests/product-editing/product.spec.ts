@@ -4,7 +4,8 @@ const source = (page: Page) => page.locator('.rw-source .cm-content');
 async function open(page: Page, ids = ['md']) {
   await page.evaluate(ids => window.productTest.open(ids), ids);
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
-  if (await page.getByRole('button', { name: '双栏视图', exact: true }).isVisible()) await page.getByRole('button', { name: '双栏视图', exact: true }).click();
+  const split = page.getByRole('button', { name: /^(双栏视图|Split view)$/ });
+  if (await split.isVisible()) await split.click();
 }
 async function append(page: Page, text: string) {
   await source(page).click(); await page.keyboard.press('Meta+End'); await page.keyboard.insertText(text);
@@ -86,7 +87,7 @@ test('reselect merge protects only removed source and preserves target draft and
   await open(page, ['other']); await append(page, ' SOURCE');
   await page.evaluate(() => { void window.productTest.reselect('md'); });
   await expect(page.getByRole('dialog')).toContainText('other.md');
-  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await page.getByRole('button', { name: /^(放弃修改|Discard changes)$/ }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('md');
   await expect(source(page)).toContainText('TARGET'); expect(await buffer(page)).toEqual(target);
 });
