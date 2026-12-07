@@ -1,4 +1,4 @@
-name: QuickFile 0.4 installed search diagnostic
+name: QuickFile 0.4 installed text search replay
 on:
   push:
     branches: [codex/0.4-installed-search-diagnostic]
@@ -9,9 +9,9 @@ concurrency:
   group: quickfile-installed-search-diagnostic-replay
   cancel-in-progress: true
 env:
-  QF_SUBJECT: 551785e98c83e7dcb698e8a322025397b4be6bf0
-  QF_RELEASE_RUN: 47747117725
-  QF_DMG_SHA256: 5e5bc697b5e5f42133c236f4c5e7cd666847e0b22dd7cd032ee70fc2c322c596
+  QF_SUBJECT: 6aeb94012598b77f0a419aa19cfc443352cb6f2e
+  QF_RELEASE_RUN: 47748430145
+  QF_DMG_SHA256: b4767063a69ebc913bfdb987fd407d8af8f9eaf8ae1ee3264e4f499ec3b746d0
 jobs:
   installed-search:
     runs-on: macos-15
@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fixture: [text, mixed]
+        fixture: [text]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,12 +50,12 @@ jobs:
           qf_release="$RUNNER_TEMP/qf-release"
           printf '%s  %s\n' "$QF_DMG_SHA256" "$qf_release/QuickFile_0.4.0_aarch64.dmg" | shasum -a 256 -c -
           test "$(node -p 'require(process.argv[1]).gitHead' "$qf_release/build-receipt.json")" = "$QF_SUBJECT"
-          test "$(cat "$qf_release/budget-verdict.txt")" = shell-budget=fail
+          node -e 'const b=require(process.argv[1]); if (![b.shell,b.diagrams,b.installer].every(g=>g.pass===true)) process.exit(1)' "$qf_release/budget.json"
           bash "$GITHUB_WORKSPACE/.github/acceptance/install-search-candidate.sh" \
             "$RUNNER_TEMP/qf-release" test-results/0.4-validation
-          cp "$RUNNER_TEMP/qf-release/budget-verdict.txt" test-results/0.4-validation/
+          cp "$qf_release/budget.json" test-results/0.4-validation/
           node tests/acceptance-04/run-installed-search.mjs \
-            "$RUNNER_TEMP/qf-release/installation-evidence.json" "$QF_FIXTURE" "test-results/0.4-validation/installed-$QF_FIXTURE" 1
+            "$RUNNER_TEMP/qf-release/installation-evidence.json" "$QF_FIXTURE" "test-results/0.4-validation/installed-$QF_FIXTURE" 20
       - uses: actions/upload-artifact@v4
         if: always()
         with:
