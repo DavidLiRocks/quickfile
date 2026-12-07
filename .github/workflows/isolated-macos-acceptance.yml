@@ -138,7 +138,9 @@ jobs:
           for qf_file in SearchObserver.swift installed-search-plans.mjs measure-search.mjs run-installed-search.mjs; do
             cp "$GITHUB_WORKSPACE/tests/acceptance-04/$qf_file" tests/acceptance-04/
           done
-          bash scripts/install-macos.sh --dmg "$RUNNER_TEMP/qf-release/QuickFile_0.4.0_aarch64.dmg"
+          test "$(git rev-parse HEAD)" = "$QF_SUBJECT"
+          bash "$GITHUB_WORKSPACE/.github/acceptance/install-search-candidate.sh" \
+            "$RUNNER_TEMP/qf-release" test-results/0.4-validation
           node tests/acceptance-04/run-installed-search.mjs \
             "$RUNNER_TEMP/qf-release/installation-evidence.json" "$QF_FIXTURE" "test-results/0.4-validation/installed-$QF_FIXTURE" 20
       - uses: actions/upload-artifact@v4
