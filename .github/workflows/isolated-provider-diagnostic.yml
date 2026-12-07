@@ -76,6 +76,7 @@ jobs:
           pluginkit -a "$qf_target/$qf_suffix" > "$qf_out/add-exact-path.log" 2>&1 || true
           record after-add-exact-path
           cat "$qf_out"/after-*.txt
+          test "$qf_installer_status" -eq 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
