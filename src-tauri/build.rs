@@ -1,4 +1,10 @@
 fn main() {
+    println!("cargo:rerun-if-env-changed=QUICKFILE_UPDATE_PUBLIC_KEY");
+    if std::env::var_os("CARGO_FEATURE_UPDATER_FIXTURE").is_some() {
+        for name in ["QUICKFILE_FIXTURE_ROOT", "QUICKFILE_FIXTURE_ORIGIN", "QUICKFILE_FIXTURE_PUBLIC_KEY"] {
+            println!("cargo:rerun-if-env-changed={name}");
+        }
+    }
     let mut commands = vec![
         "next_preview_history",
         "claim_preview_history",
@@ -31,6 +37,12 @@ fn main() {
         "restore_session",
         "save_session",
         "finish_close",
+        "start_app_updater",
+        "read_update_state",
+        "check_app_update",
+        "download_app_update",
+        "open_update_release",
+        "request_update_restart",
         "restore_window_size",
         "register_link",
         "issue_link_gesture",

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { inspectQuickLook } from './quicklook-bundle.mjs';
 import { packageAppDirectory, verifyUpdateArchive } from './verify-update-archive.mjs';
+import { verifyUpdateArtifacts } from './update-artifact.mjs';
 
 const { values: options, positionals } = parseArgs({ allowPositionals: true, options: {
   'published-dmg': { type: 'string' }, checksum: { type: 'string' }, version: { type: 'string' },
@@ -101,6 +102,13 @@ try {
     verifySignature(archivedApp);
     compare(await tree(archivedApp), installedTree, 'Signed updater archive app');
     await rm(archiveRoot, { recursive: true });
+  }
+  if (receipt?.updater) {
+    const verified = await verifyUpdateArtifacts(receipt, path.dirname(path.resolve(receiptFile)));
+    if (updater && updater.archiveSha256 !== verified.archiveSha256) throw new Error('Explicit updater archive differs from release receipt');
+    updater = verified;
+  } else if (receipt && /^(?:[1-9]\d*\.|0\.(?:[4-9]|\d{2,})\.)/.test(version)) {
+    throw new Error('Missing updater artifacts for the release');
   }
   const signing = spawnSync('/usr/bin/codesign', ['-dvv', installedApp], { encoding: 'utf8' });
   if (signing.status !== 0) throw new Error('Signature display failed');

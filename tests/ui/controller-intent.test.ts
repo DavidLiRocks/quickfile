@@ -21,7 +21,7 @@ function harness(ids = ['C', 'B', 'A']) {
   const shell = { searchMembershipChanged: vi.fn(), ensureDocumentVisible: vi.fn(), focusDocument: vi.fn(), showError: vi.fn(), showNotice: vi.fn() };
   const coordinator = { flush: vi.fn(async () => {}) };
   const app = Object.assign(Object.create(AppController.prototype), {
-    store, initialized: true, closing: false, pickerPending: false, operations: Promise.resolve(), navigationIntent: 0,
+    store, options: {}, initialized: true, closing: false, pickerPending: false, operations: Promise.resolve(), navigationIntent: 0,
     host: { capture: () => null }, shell, client, coordinator,
     commands: new CommandRouter({ open() {}, close() {}, pin() {} }),
   }) as AppController;

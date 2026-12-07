@@ -10,6 +10,7 @@ mod broker;
 mod bulk_ingress;
 mod bulk_retirement;
 mod bulk_open_commands;
+mod close_gate;
 #[allow(dead_code)]
 mod contracts03;
 mod error;
@@ -57,11 +58,12 @@ mod settings;
 #[allow(clippy::result_large_err)]
 mod settings_commands;
 mod window_geometry;
+mod updater;
 use broker::{Broker, ReadLeaseDto};
+use close_gate::{request_close, CloseGate};
 use error::ReaderError;
 use serde::Serialize;
 use session::{RestoreResult, SessionSnapshot, SessionStore};
-use std::collections::VecDeque;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Mutex,
@@ -287,56 +289,6 @@ async fn save_session(
     .map_err(|code| failure(code, "save-session"))
 }
 
-#[derive(Default)]
-struct CloseGate {
-    allowed: AtomicBool,
-    requests: Mutex<CloseRequests>,
-}
-
-const CANCELLED_CLOSE_LIMIT: usize = 64;
-
-#[derive(Default)]
-struct CloseRequests {
-    pending: Option<String>,
-    cancelled: VecDeque<String>,
-}
-
-impl CloseGate {
-    fn request(&self) -> Result<String, &'static str> {
-        let mut requests = self.requests.lock().map_err(|_| "INTERNAL")?;
-        Ok(requests
-            .pending
-            .get_or_insert_with(|| uuid::Uuid::new_v4().to_string())
-            .clone())
-    }
-
-    fn finish(&self, request_id: &str, exit: bool) -> Result<(), &'static str> {
-        let mut requests = self.requests.lock().map_err(|_| "INTERNAL")?;
-        // Only an explicitly recorded cancellation is replayable. It never
-        // authorizes exit or consumes a newer pending close request.
-        if requests.cancelled.iter().any(|id| id == request_id) {
-            return if exit { Err("TOKEN_EXPIRED") } else { Ok(()) };
-        }
-        if requests.pending.as_deref() != Some(request_id) {
-            return Err("TOKEN_EXPIRED");
-        }
-        requests.pending = None;
-        if exit {
-            self.allowed.store(true, Ordering::SeqCst);
-        } else {
-            requests.cancelled.push_back(request_id.into());
-            if requests.cancelled.len() > CANCELLED_CLOSE_LIMIT {
-                requests.cancelled.pop_front();
-            }
-        }
-        Ok(())
-    }
-}
-
-#[cfg(test)]
-#[path = "../../tests/native-02/close_gate.rs"]
-mod close_gate_tests;
-
 fn is_preflight(app: &tauri::AppHandle) -> bool {
     // A compatibility feature must never disable the product's dirty-close gate.
     #[cfg(feature = "native-test")]
@@ -350,13 +302,6 @@ fn is_preflight(app: &tauri::AppHandle) -> bool {
         false
     }
 }
-fn request_close(app: &tauri::AppHandle) {
-    let state = app.state::<CloseGate>();
-    if let Ok(id) = state.request() {
-        let _ = app.emit_to("main", "quickfile:close-requested", id);
-    };
-}
-
 #[cfg(target_os = "macos")]
 fn install_native_close_gate(app: &tauri::AppHandle) -> Result<(), String> {
     use objc2::{class, msg_send, runtime::AnyObject, sel};
@@ -406,18 +351,6 @@ fn install_native_close_gate(app: &tauri::AppHandle) -> Result<(), String> {
     };
     if !installed.as_bool() {
         return Err("CLOSE_GATE_UNAVAILABLE".into());
-    }
-    Ok(())
-}
-
-#[tauri::command]
-fn finish_close(app: tauri::AppHandle, request_id: String, exit: bool) -> Result<(), ReaderError> {
-    let state = app.state::<CloseGate>();
-    state
-        .finish(&request_id, exit)
-        .map_err(|code| failure(code.into(), "finish-close"))?;
-    if exit {
-        app.exit(0);
     }
     Ok(())
 }
@@ -670,6 +603,7 @@ fn main() {
     let startup_navigation = migration::StartupNavigation::default();
     let navigation_guard = startup_navigation.clone();
     let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(html_preview::HtmlPreviews::default())
         .plugin(
             tauri::plugin::Builder::<tauri::Wry, ()>::new("preview-navigation")
@@ -700,14 +634,20 @@ fn main() {
             })?;
             debug_assert!(budget.actual_soft >= fd_budget::MINIMUM_SOFT && budget.actual_soft >= budget.previous_soft.min(fd_budget::MINIMUM_SOFT));
             let _retained_hard_limit = budget.hard;
+            #[cfg(not(feature = "updater-fixture"))]
             let root = app.path().app_data_dir()?;
-            let ready =
-                migration::bootstrap(&root, app.config().identifier == "dev.quickfile.reader");
+            #[cfg(feature = "updater-fixture")]
+            let root = updater::fixture::root().map_err(std::io::Error::other)?.join("data");
+            let production = app.config().identifier == "dev.quickfile.reader" && !cfg!(feature = "updater-fixture");
+            let ready = migration::bootstrap(&root, production);
             // Keep the startup/data lock for the entire process, including retry recovery.
-            app.manage(ready.lock);
+            app.manage(Mutex::new(Some(ready.lock)));
             let settings = settings::SettingsStore::open_after_migration(root.clone()).map_err(|e| std::io::Error::other(e.code))?;
             let initial_locale = settings_commands::effective_locale(&settings.read().value);
+            let updates = updater::Service::new(app.handle(), settings.read_update_preferences());
             app.manage(settings);
+            app.manage(updates);
+            app.manage(updater::relay::FinderRelay::new(&root));
             let broker = Broker::with_salt(ready.salt);
             let bulk=broker::bulk_open::BulkOpenRuntime::new(std::sync::Arc::new(broker.clone())).map_err(std::io::Error::other)?;
             let bulk_wake_app=app.handle().clone();
@@ -727,10 +667,15 @@ fn main() {
             #[cfg(target_os = "macos")]
             app.manage(platform_associations::FileAssociations::new(root.clone()));
             app.manage(SessionStore::new(root));
-            app.manage(preview_history::PreviewHistory::new(preview_history::production_root(&app.path().home_dir()?, &app.config().identifier)));
+            #[cfg(not(feature = "updater-fixture"))]
+            let preview_root = preview_history::production_root(&app.path().home_dir()?, &app.config().identifier);
+            #[cfg(feature = "updater-fixture")]
+            let preview_root = None;
+            app.manage(preview_history::PreviewHistory::new(preview_root));
             #[cfg(target_os = "macos")]
             install_native_close_gate(app.handle()).map_err(std::io::Error::other)?;
             {
+                updater::relay::pump(app.handle());
                 app.state::<open_events::OpenEventQueue>().mark_ready();
                 if let Some(window) = app.get_webview_window("main") {
                     fullscreen::observe(&window, &app.state::<fullscreen::FullscreenService>())
@@ -743,6 +688,7 @@ fn main() {
             let close = MenuItem::with_id(app, "close", "关闭文档", true, Some("CmdOrCtrl+W"))?;
             let quit = MenuItem::with_id(app, "quit", "退出 QuickFile", true, Some("CmdOrCtrl+Q"))?;
             let settings_item = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
+            let check_update = MenuItem::with_id(app, "check-update", "Check for Updates…", true, None::<&str>)?;
             let pin = MenuItem::with_id(
                 app,
                 "pin",
@@ -761,6 +707,7 @@ fn main() {
                     &PredefinedMenuItem::hide_others(app, None)?,
                     &PredefinedMenuItem::separator(app)?,
                     &settings_item,
+                    &check_update,
                     &quit,
                 ],
             )?;
@@ -799,7 +746,8 @@ fn main() {
                 &[&application, &file, &edit, &window],
             )?)?;
             let menu_labels = settings_commands::NativeMenuLabels { items: vec![(open, "menu.open"), (save, "common.save"),
-                (close, "menu.close"), (quit, "menu.quit"), (pin, "menu.pin"), (undo, "common.undo"), (redo, "common.redo"), (settings_item, "menu.settings"), (list_search, "sidebar.search")],
+                (close, "menu.close"), (quit, "menu.quit"), (pin, "menu.pin"), (undo, "common.undo"), (redo, "common.redo"),
+                (settings_item, "menu.settings"), (list_search, "sidebar.search"), (check_update, "update.check")],
                 submenus: vec![(file, "menu.file"), (edit, "menu.edit"), (window, "menu.window")] };
             menu_labels.update(&initial_locale); app.manage(menu_labels);
             if let Some(url) = startup_navigation.finish() {
@@ -817,6 +765,11 @@ fn main() {
                 } else {
                     request_close(app);
                 }
+                return;
+            }
+            if command == "check-update" && !is_preflight(app) {
+                native02::foreground(app);
+                updater::Service::check(app, true);
                 return;
             }
             if matches!(command, "open" | "close" | "pin" | "save" | "undo" | "redo" | "settings" | "listSearch") {
@@ -842,6 +795,7 @@ fn main() {
             }
             tauri::WindowEvent::Focused(true) if window.label() == "main" => {
                 if let Some(service) = window.app_handle().try_state::<std::sync::Arc<active_watch::ActiveFileWatchService>>() { service.resume_current_native(); }
+                if window.app_handle().try_state::<updater::Service>().is_some() { updater::Service::check(window.app_handle(), false); }
             }
             tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
                 if window.label()=="main" {
@@ -928,7 +882,13 @@ fn main() {
                 performance_observer::performance_observer_state,
                 performance_observer::record_performance_observation,
                 save_session,
-                finish_close,
+                close_gate::finish_close,
+                updater::start_app_updater,
+                updater::read_update_state,
+                updater::check_app_update,
+                updater::download_app_update,
+                updater::open_update_release,
+                updater::request_update_restart,
                 restore_window_size,
                 register_link,
                 issue_link_gesture,
@@ -955,7 +915,10 @@ fn main() {
     ]);
     #[cfg(not(feature = "native-test"))]
     let builder = builder.invoke_handler(product_handler![]);
-    builder
+    let restart_path = std::sync::Arc::new(Mutex::new(None));
+    let exit_restart_path = restart_path.clone();
+    let mut check_verified_exit = false;
+    let exit_code = builder
         .build(context)
         .unwrap_or_else(|error| {
             // Setup has already shown the localized resource/recovery error.
@@ -963,11 +926,12 @@ fn main() {
             eprintln!("QuickFile startup failed: {error}");
             std::process::exit(1);
         })
-        .run(|app, event| {
+        .run_return(move |app, event| {
             #[cfg(target_os = "macos")]
             match &event {
                 tauri::RunEvent::Opened { urls } => {
-                    let stamp=broker::bulk_open::IntentStamp::capture(broker::bulk_open::Origin::Finder);
+                    let id = uuid::Uuid::new_v4();
+                    let stamp = broker::bulk_open::IntentStamp::capture_with_id(broker::bulk_open::Origin::Finder, id);
                     let mut paths = Vec::new();
                     for url in urls {
                         match open_events::local_file_url(url) {
@@ -980,21 +944,57 @@ fn main() {
                     }
                     native02::foreground(app);
                     if !paths.is_empty() {
-                        native02::enqueue_stamped(app, stamp, paths);
+                        if !app.state::<CloseGate>().finder_event(|| {
+                            let result = app.state::<updater::relay::FinderRelay>().persist_or_hold(id, &paths);
+                            if let Err(code @ ("BATCH_CAPACITY" | "BATCH_INPUT_LIMIT")) = result {
+                                let _ = app.state::<open_events::OpenEventQueue>().bulk.reject(code);
+                            }
+                            result
+                        }) {
+                            native02::enqueue_stamped(app, stamp, paths);
+                        }
                     }
                 }
                 tauri::RunEvent::Reopen { .. } => native02::foreground(app),
                 _ => {}
             }
-            if let tauri::RunEvent::ExitRequested { ref api, .. } = event {
-                if !app.state::<CloseGate>().allowed.load(Ordering::SeqCst) && !is_preflight(app) {
+            if let tauri::RunEvent::ExitRequested { code, ref api, .. } = event {
+                let gate = app.state::<CloseGate>();
+                if code == Some(close_gate::UPDATE_EXIT_CODE) {
+                    match gate.decide_exit_attempt() {
+                        Some(Ok(())) => {}
+                        Some(Err(_)) => api.prevent_exit(),
+                        None if !gate.allowed.load(Ordering::SeqCst) => {
+                            api.prevent_exit();
+                            check_verified_exit |= gate.is_verified_exit_queued();
+                        }
+                        None => {}
+                    }                } else if !gate.allowed.load(Ordering::SeqCst) && !is_preflight(app) {
                     api.prevent_exit();
                     request_close(app);
+                }
+            }
+            if matches!(&event, tauri::RunEvent::MainEventsCleared) && std::mem::take(&mut check_verified_exit) {
+                if app.state::<CloseGate>().arm_exit_attempt() {
+                    app.exit(close_gate::UPDATE_EXIT_CODE);
                 }
             }
             if let tauri::RunEvent::Exit = event {
                 app.state::<broker::list_search::SearchService>().shutdown(std::time::Duration::from_millis(500));
                 performance_observer::shutdown();
+                if let Some(path) = app.state::<CloseGate>().drain_verified_exit() {
+                    app.state::<Mutex<Option<migration::StartupLock>>>().lock().unwrap().take();
+                    *exit_restart_path.lock().unwrap() = Some(path);
+                }
+                if let Some(updates) = app.try_state::<updater::Service>() { updates.shutdown(); }
             }
         });
+    if let Some(path) = restart_path.lock().unwrap().take() {
+        // The verified exit has released the startup and installation locks.
+        let reopened = std::process::Command::new("/usr/bin/open").arg("-n").arg(path).status();
+        if !reopened.is_ok_and(|status| status.success()) {
+            eprintln!("QuickFile UPDATE_RESTART_FAILED");
+        }
+    }
+    std::process::exit(if exit_code == close_gate::UPDATE_EXIT_CODE { 0 } else { exit_code });
 }

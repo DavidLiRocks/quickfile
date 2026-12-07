@@ -134,7 +134,7 @@ export async function verifyUpdateArchive(options, { version, minimumSystemVersi
   const hash = bytes => createHash('sha256').update(bytes).digest('hex');
   return {
     assetUrl, archiveSha256: hash(archive), manifestSha256: hash(manifestBytes),
-    signatureSha256: hash(signatureText.trim()), publicKeySha256: hash(publicKeyText.trim()),
+    signatureSha256: hash(signatureText), publicKeySha256: hash(publicKeyText.trim()),
     signature: 'verified against supplied public key; candidate version bound by signed comment',
   };
 }

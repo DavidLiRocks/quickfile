@@ -35,7 +35,7 @@ const unsettings = bindSettingsEnvironment(settings, await languages().catch(() 
 const localeReadiness=await readySettingsEnvironment();
 const source = nativeDocumentSource(nativeClient, error => app.shell.showError(error));
 const app:AppController = new AppController(root, nativeClient, rendererRegistry, source, { settings, settingsRuntime: settings,
-  loadUpdatePreferences,
+  appUpdater: isNative(), loadUpdatePreferences,
   loadFileAssociationsPanel: isNative() ? async () =>
     (await import('./settings/association-panel')).createFileAssociationsPanel : undefined,
   observation:performanceObserver?.events,rendererObservation:performanceObserver?.renderer,

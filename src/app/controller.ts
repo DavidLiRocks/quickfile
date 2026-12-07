@@ -22,13 +22,13 @@ import { CommandRouter } from './command-router';
 import { ExternalUpdateCoordinator, type ExternalStatus } from './external-update-coordinator';
 import type { ActiveDocumentClient } from '../native/active-document-client';
 import type { AdoptProbeResult } from '../contracts/v03';
-import { probeDocumentRead } from './probe-document-read';
+import type { AppUpdate, UpdateCloseProof } from './app-update';
 import { LazySettingsDialog } from './lazy-settings-dialog';
 import type { CreateFileAssociationsPanel } from '../settings/dialog';
 import type { SettingsService as AppSettingsService } from '../settings/service';
 import type { UpdatePreferences } from '../settings/update-preferences';
 import { appI18n, messageRef, type MessageRef } from '../i18n/app';
-import { flushSettingsForExit,type SettingsExitChoice } from '../settings/exit';
+import type { SettingsExitChoice } from '../settings/exit';
 import { invoke } from '@tauri-apps/api/core';
 import { BulkOpenCoordinator, type BulkPublicationCheckpoint } from './bulk-open-coordinator';
 import type { BulkOpenClient } from '../native/bulk-open-client';
@@ -44,6 +44,7 @@ const persisted = new Set<DocumentAction['type']>(['REGISTER_BATCH', 'PREVIEW_RE
 import type { ListSearchRun } from './reading-list-search';
 import type { SettingsService } from '../ui/reading-preferences';
 export interface AppControllerOptions {
+  appUpdater?: boolean;
   loadUpdatePreferences?: () => Promise<UpdatePreferences>;
   createFileAssociationsPanel?: CreateFileAssociationsPanel;
   listSearch?: () => Promise<ListSearchRun>;
@@ -62,6 +63,8 @@ export class AppController {
   private loadLeave?: () => Promise<LeaveCoordinator>;
   private external?: ExternalUpdateCoordinator;
   private settingsDialog?: LazySettingsDialog;
+  private appUpdate?: AppUpdate;
+  private settingsSessionOnly = false;
   private reloadDiscard?: BufferVersion;
   private lifecycleCommit?: (intent: LeaveIntent) => void;
   private systemOpen?: SystemOpenCoordinator<number>;
@@ -76,7 +79,7 @@ export class AppController {
   private closeCleanup?: Promise<void>;
   private closeCancelRequested = false;
   private closeCancelConfirmed = false;
-  private closeCommitFence?: { requestId: string; epoch: number };
+  private closeCommitFence?: { requestId: string; epoch: number; publish?: () => void };
   private initialized = false;
   private operations: Promise<void> = Promise.resolve();
   private readonly cleanups: Array<() => void> = [];
@@ -98,7 +101,7 @@ export class AppController {
   private settingsExit?:{requestId:string;epoch:number;task:Promise<SettingsExitChoice>};
   private readonly linkTrail: { source: string; target: string }[] = [];
 
-  constructor(root: HTMLElement, private readonly client: NativeClient, private readonly registry: RendererRegistry,
+  constructor(private readonly root: HTMLElement, private readonly client: NativeClient, private readonly registry: RendererRegistry,
     source?: ResourceSource, private readonly options: AppControllerOptions = {}) {
     this.shell = new AppShell(root, {
       open: () => { void this.open(); }, listSearch: options.listSearch, activate: id => { void this.activate(id); },
@@ -173,6 +176,7 @@ export class AppController {
           }
           this.lifecycleCommit?.(intent); return true;
         },
+        deferExit: publish => { this.closeCommitFence!.publish = publish; },
         onStopped: () => { if (!this.closing && !this.closeCommitted) { this.closeFreeze?.(); this.closeFreeze = undefined; } },
       })).catch(error => { leave = undefined; throw error; });
       if (options.editing?.desktop) this.fullscreen = createReadingFullscreen({ root, reader: this.host, client: options.editing.desktop,
@@ -188,6 +192,9 @@ export class AppController {
         pdf: async (candidate, sequence, signal, current, adopt) => {
           const entry = documentEntry(this.store.getSnapshot(), candidate.stamp.documentId);
           if (!entry || !current(candidate.stamp)) return;
+          const { probeDocumentRead } = await import('./probe-document-read');
+          signal.throwIfAborted();
+          if (!current(candidate.stamp)) return;
           const read = await probeDocumentRead(candidate, entry, client, options.editing!.textClient, signal, error => this.shell.showError(error));
           await this.host.reloadPdfCandidate(entry, read, signal, async () => {
             signal.throwIfAborted(); if (!current(candidate.stamp)) throw new DOMException('Superseded PDF', 'AbortError');
@@ -385,6 +392,12 @@ export class AppController {
         if(active?.registrationPending)this.store.dispatch({type:'RELOAD',documentId:active.id});
         await this.acceptBulk(restored.bulk.progress,this.navigationIntent);
       }
+      if (this.options.appUpdater) void import('./app-update').then(({ AppUpdate }) => {
+        if (this.disposed) return;
+        this.appUpdate = new AppUpdate(this.root);
+        this.appUpdate.setClosing(this.closing);
+        return this.appUpdate.start();
+      }).catch(cause => console.error('QuickFile update initialization', cause));
       restoredReady?.(); await systemStart; await this.fullscreen?.start();
       const active = this.active();
       if (active && this.store.getSnapshot().generation === 0 && !this.store.getSnapshot().pending) this.store.dispatch({ type: 'RELOAD', documentId: active.id });
@@ -923,6 +936,7 @@ export class AppController {
       // A new native gate can follow an executed cancellation whose reply was lost.
       if (this.closeRequestId !== requestId) {
         this.closeRequestId = requestId; this.closeEpoch++;
+        this.closeCommitted = false;
         this.closeCancelRequested = false; this.closeCancelConfirmed = false; this.closeCommitFence = undefined;
         this.showCloseFailure(requestId);
       }
@@ -933,7 +947,8 @@ export class AppController {
     this.closeCancelRequested = false; this.closeCancelConfirmed = false; this.closeCommitFence = undefined;
     this.closePreviewCleanup = undefined; this.closeCleanup = undefined;
     this.closeReaderBarrier = this.readerTask;
-    this.closing = true; this.systemOpen?.pause();
+    this.settingsSessionOnly = false;
+    this.closing = true; this.appUpdate?.setClosing(true); this.systemOpen?.pause();
     try {
       await this.stopBulk();
       await this.waitComposition();
@@ -952,9 +967,13 @@ export class AppController {
         if (!this.currentClose(requestId, epoch)) return;
       }
       if (this.options.settingsRuntime) {
-        const decision = await flushSettingsForExit(this.options.settingsRuntime,
-          () => this.chooseSettingsExit(requestId, epoch), this.settingsDialog?.updatePreferences,
-          run => this.waitCloseSettings(requestId, epoch, run));
+        const { flushSettingsForExit } = await import('../settings/exit');
+        if (!this.currentClose(requestId, epoch)) return;
+        const decision = await flushSettingsForExit(this.options.settingsRuntime, async () => {
+          const choice = await this.chooseSettingsExit(requestId, epoch);
+          this.settingsSessionOnly = choice === 'session';
+          return choice;
+        }, this.settingsDialog?.updatePreferences, run => this.waitCloseSettings(requestId, epoch, run));
         if (!this.currentClose(requestId, epoch)) return;
         if (decision === 'cancel') { await this.cancelEditingClose(requestId); return; }
       }
@@ -994,7 +1013,16 @@ export class AppController {
     return selection.task;
   }
   private nativeCloseIntent(requestId: string, exit: boolean): Promise<void> {
-    return this.closeWait(this.client.finishClose(requestId, exit), 'finish-close');
+    const sessionRevision = this.coordinator?.committedRevision;
+    const settings = this.options.settingsRuntime?.snapshot();
+    const preferenceRevision = this.settingsDialog?.updatePreferences?.snapshot().confirmed?.revision
+      ?? this.appUpdate?.preferenceRevision;
+    let proof: UpdateCloseProof | undefined;
+    if (exit && this.closeCommitFence?.requestId === requestId && !this.settingsSessionOnly
+      && settings?.status === 'saved' && sessionRevision !== undefined && preferenceRevision !== undefined) {
+      proof = { sessionRevision, settingsRevision: settings.committed.revision, preferenceRevision };
+    }
+    return this.closeWait(this.client.finishClose(requestId, exit, proof, exit && this.settingsSessionOnly), 'finish-close');
   }
   private committedCloseCleanup(): Promise<void> {
     // Retain the actual work across deadlines/retries. A timeout never acknowledges cleanup.
@@ -1005,13 +1033,22 @@ export class AppController {
     const epoch = ++this.closeEpoch;
     try {
       await this.closeWait(this.committedCloseCleanup(), 'close-committed-cleanup');
-      await this.external?.dispose();
       if (!this.currentClose(requestId, epoch) || this.closeCancelRequested) return;
       await this.nativeCloseIntent(requestId, true);
-      if (this.currentClose(requestId, epoch) && !this.closeCancelRequested) await this.closeWait(this.host.dispose(), 'close-dispose');
+      if (this.currentClose(requestId, epoch) && !this.closeCancelRequested) {
+        this.closeCommitFence?.publish?.();
+        await this.external?.dispose();
+        await this.closeWait(this.host.dispose(), 'close-dispose');
+      }
     } catch (cause) {
       if (!this.currentClose(requestId, epoch)) return;
-      this.shell.showError(normalizeError(cause, 'close-window'));
+      const error = normalizeError(cause, 'close-window');
+      if (this.appUpdate && error.code.startsWith('UPDATE_') && error.code !== 'UPDATE_IN_PROGRESS') {
+        this.appUpdate.closeFailed(error.code);
+        await this.cancelEditingClose(requestId);
+        return;
+      }
+      this.shell.showError(error);
       this.showCloseFailure(requestId);
     }
   }
@@ -1049,9 +1086,9 @@ export class AppController {
       await this.waitCancelledWorkspace(requestId, epoch);
       if (!this.currentClose(requestId, epoch)) return;
       this.closeFreeze?.(); this.closeFreeze = undefined;
-      this.closing = false; this.shell.setClosing(false); this.shell.hideExit();
+      this.closing = false; this.appUpdate?.setClosing(false); this.shell.setClosing(false); this.shell.hideExit();
       const active = this.active();
-      const refresh = this.closeCommitted || this.hostGeneration < this.store.getSnapshot().generation
+      const refresh = !!this.closePreviewCleanup || this.hostGeneration < this.store.getSnapshot().generation
         || !!active && active.kind !== 'pdf' && !this.editing!.session.buffers.has(active.id);
       this.closeCommitted = false; this.closeRequestId = undefined;
       this.closeCancelRequested = false; this.closeCancelConfirmed = false; this.closeCommitFence = undefined;
@@ -1108,6 +1145,7 @@ export class AppController {
     await this.stopBulk();
     this.bulk?.dispose();
     this.settingsDialog?.dispose();
+    this.appUpdate?.dispose();
     await this.external?.dispose();
     if (this.resizeTimer) clearTimeout(this.resizeTimer);
     for (const cleanup of this.cleanups.splice(0)) cleanup();

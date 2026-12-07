@@ -105,3 +105,30 @@ sequenceDiagram
 3. 从现有 `closeCommitFence` 接入资源收尾。原生收到准备信号后，重新核对同一个 close request、待安装候选、自动更新代次及新到的系统打开事件。取消和安装提交争用同一个门控状态。提交前撤销走原工作区恢复路径，提交后由安装事务负责收尾。安装准备信号还须绑定会话和设置已持久化的版本，分别覆盖两类设置存储。
 4. 安装失败时撤销关闭意图，使用现有取消关闭路径恢复编辑/预览所有权、焦点与系统打开队列。已完成的正常文档保存继续有效。成功后由原生开启退出门控。普通退出等待用户下次启动，“重启并更新”仅启动已验证的同一安装路径。
 5. 已进入替换阶段后，从旧进程收到的 Finder 打开意图按现有入口的大小和条数限制追加到私有临时记录，保留原事件 ID。新进程在常规队列接手，可靠提交后清理。回滚时由旧进程接手。对暂存失败保留可见反馈和原队列，安装流程留在可恢复路径。
+
+## 5. 构建和隔离验证
+
+Tauri Rust 使用 `2.12.7`，Updater 使用 `2.14.1`。原生层对 GitHub 请求施加来源、跳转、超时和字节限制，然后把清单交给 `restore_update`，用 `Update::verify` 验证带版本的签名。发行脚本通过锁定的 Tauri CLI 用 `signer sign --app-version` 生成该签名。最终落位由 QuickFile 执行同卷交换。
+
+`npm run release` 从发布环境读取以下输入。
+
+- `QUICKFILE_UPDATE_PUBLIC_KEY` 为 Tauri signer 的 `.pub` 文件全文。它会编入应用并用于核对产物。
+- `TAURI_SIGNING_PRIVATE_KEY` 或 `TAURI_SIGNING_PRIVATE_KEY_PATH` 提供与公钥配对的私钥。若密钥受密码保护，同时提供 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。
+- `QUICKFILE_UPDATE_NOTES_FILE` 指向用于 `latest.json` 的 UTF-8 纯文本发布说明。
+
+同批产出 DMG、`QuickFile_aarch64.app.tar.gz`、`.sig`、`latest.json` 和 `SHA256SUMS`。用 `node scripts/verify-release-install.mjs <build-receipt.json>` 挂载 DMG 并比较 DMG、归档和独立 app 的文件、签名及内嵌 Quick Look 扩展。GitHub 资产 URL 使用对应版本的 `v<version>` 标签。
+
+`npm run test:rust -- updater::` 在 Apple Silicon 上运行本地 HTTP、临时 Tauri 签名密钥、合成 Mach-O 和真实 `codesign` 测试。事务夹具在其私有安装目录中验证交换前后进程中止、原 inode 回滚及外部替换冲突。安装版的系统默认应用、实际 Finder 打开和 Markdown Quick Look 请求仍需在隔离 macOS 用户中验证。
+
+### AC040-06 隔离构建
+
+在隔离的 macOS 测试用户中，从干净的候选源码运行以下命令。
+
+```sh
+node scripts/updater-fixture.mjs build 49265
+node scripts/updater-fixture.mjs serve <fixture-directory>
+```
+
+构建回执 `fixture.json` 给出可启动的基础版本路径、候选版本和端口。基础版本取当前源码版本，默认将修订号加一作为候选版本，可用第三个命令参数指定更高的稳定版本。两份 app 保持正式 Bundle ID 和真实 Quick Look 扩展，使用临时签名密钥和仅监听 `127.0.0.1` 的清单服务器。开发构建的应用数据限制在该夹具目录；保留回执可核对实际启动版本和会话。使用同 Bundle ID 测试 Finder 和 Quick Look 时，应在隔离用户中执行。
+
+测试入口由独立的 `updater-fixture` Cargo feature 编译。正式发布脚本拒绝此 feature，正式二进制只使用固定 GitHub 端点与编译时发布公钥。

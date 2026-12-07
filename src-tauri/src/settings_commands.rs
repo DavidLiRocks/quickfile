@@ -145,7 +145,7 @@ pub async fn write_update_preferences(
     main_only(&window)?;
     let request: WriteUpdatePreferencesRequest = serde_json::from_value(request)
         .map_err(|_| error("IPC_PAYLOAD_INVALID", "update-preferences-write"))?;
-    tauri::async_runtime::spawn_blocking(move || app.state::<SettingsStore>().write_update_preferences(request))
+    tauri::async_runtime::spawn_blocking(move || crate::updater::Service::preferences(&app, request))
         .await
         .map_err(|_| error("SETTINGS_UNCERTAIN", "update-preferences-write"))?
 }
