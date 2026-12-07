@@ -13,6 +13,8 @@ use std::{collections::HashMap, fs::{self, File, OpenOptions}, io::{Read, Write}
     sync::Mutex, time::{Duration, Instant}};
 
 const NAME: &str = "settings-v1.json";
+#[cfg(target_os = "macos")]
+const WINDOW_FRAME: &str = "window-frame-v1.json";
 const LIMIT: u64 = 64 * 1024;
 const RECEIPT_TTL: Duration = Duration::from_secs(300);
 const RECEIPT_CAPACITY: usize = 512;
@@ -53,6 +55,18 @@ impl SettingsStore {
         let meta = fs::symlink_metadata(&root).map_err(|_| error("SETTINGS_READ_FAILED", "settings-open"))?;
         if !meta.is_dir() || meta.file_type().is_symlink() { return Err(error("SETTINGS_READ_FAILED", "settings-open")); }
         Ok(Self { root, state: Mutex::new(State::default()), update_receipts: Mutex::default(), #[cfg(test)] fault: Mutex::new(None) })
+    }
+    #[cfg(target_os = "macos")]
+    pub(crate) fn read_window_frame(&self) -> Option<crate::window_placement::Frame> {
+        let bytes = read_private(&self.root.join(WINDOW_FRAME)).ok()?;
+        if bytes.len() as u64 > LIMIT { return None; }
+        serde_json::from_slice::<crate::window_placement::Frame>(&bytes).ok().filter(|frame| frame.valid())
+    }
+    #[cfg(target_os = "macos")]
+    pub(crate) fn save_window_frame(&self, frame: crate::window_placement::Frame) {
+        if frame.valid() && self.read_window_frame() != Some(frame) && self.publish(WINDOW_FRAME, &frame).is_err() {
+            eprintln!("QuickFile could not save the main window frame");
+        }
     }
     fn lock_disk(&self) -> Result<DiskLock> {
         let f = OpenOptions::new().read(true).write(true).create(true).truncate(false)

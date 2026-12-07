@@ -4,5 +4,6 @@
 - 设置采用 macOS 系统设置风格，并沿用 QuickFile 主题。“文件类型绑定”列出当前可绑定到 QuickFile 或已有 QuickFile 绑定的类型，Markdown 排在首位。下拉框显示 Finder 当前应用，可用刷新图标更新列表。常规安装和更新保留已有默认应用。
 - 搜索框覆盖固定阅读和阅读列表中的文件。用空格分隔关键词，任意词命中路径或已保存源文即可找到文件。PDF 搜索可提取的文本层。`⌘O` 打开文件，`⌘F` 查找当前文档。
 - “关于 QuickFile”提供项目仓库链接。 [GitHub](https://github.com/DavidLiRocks/quickfile)
+- 主窗口首开按 14 英寸 MacBook Pro 的可用尺寸居中，后续启动恢复上次的大小和位置。
 
 适用于 macOS 13+ 和 Apple Silicon。0.3.1 用户可从本发布页下载 `QuickFile_0.4.0_aarch64.dmg` 升级，此后在应用内接收更新。

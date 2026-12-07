@@ -6,6 +6,7 @@ import { activate, disk, emptySession, fixture, initialized, invoke, mdReady, re
 const restore = process.env.QUICKFILE_ACCEPTANCE_PHASE === 'session-restore';
 const expectedFile = path.join(results, 'session-expected.json');
 const layoutPreferences = layout => Object.fromEntries(Object.entries(layout).filter(([key]) => key !== 'windowWidth' && key !== 'windowHeight'));
+const sameFrame = (a, b) => ['x', 'y', 'width', 'height'].every(field => Math.abs(a[field] - b[field]) <= 1);
 describe(`Independent 20-document product session (${restore ? 'restore' : 'create'})`, () => {
   it('N11 AC-22 20 mixed references retain pins, layout and three-format positions across normal exit/restart', async () => {
     await writeFile(path.join(results, `window-geometry-${process.env.QUICKFILE_ACCEPTANCE_RUN_ID}.json`), JSON.stringify({
@@ -16,10 +17,13 @@ describe(`Independent 20-document product session (${restore ? 'restore' : 'crea
     }, null, 2));
     if (!restore) {
       await emptySession();
-      // Exercise a user-resized window; next startup must fill the work area
-      // while restoring the remaining reading/layout preferences.
+      // Exercise size and a separate move before normal exit.
       await invoke('restore_window_size', { width: 1180, height: 704, fitScreen: false });
       await browser.waitUntil(() => browser.execute(() => innerWidth === 1180 && innerHeight > 650));
+      const resized = await browser.getWindowRect();
+      const moved = { ...resized, x: resized.x + 24, y: resized.y + 16 };
+      await browser.setWindowRect(moved.x, moved.y, moved.width, moved.height);
+      await browser.waitUntil(async () => sameFrame(await browser.getWindowRect(), moved));
       const batch = await invoke('native_test_register', { paths: fixture.mixed }); assert.equal(batch.successes.length, 20);
       const ids = batch.successes.map(item => item.document.id);
       const active = ids[18], pdf = ids[1], html = ids[2];
@@ -38,7 +42,7 @@ describe(`Independent 20-document product session (${restore ? 'restore' : 'crea
       await browser.$(`[data-document-id="${ids[5]}"] .doc-action`).click();
       await scroll('source', 900); const position = await tops();
       const snapshot = await disk(value => value.documents.length === 20 && value.activeDocumentId === active && value.documents.filter(doc => doc.pinnedAt !== null).length === 2 && value.documents.find(doc => doc.id === active)?.viewState.sourceLine > 0);
-      await writeFile(expectedFile, JSON.stringify({ snapshot, position, pdf, html }, null, 2));
+      await writeFile(expectedFile, JSON.stringify({ snapshot, position, pdf, html, windowFrame: await browser.getWindowRect() }, null, 2));
       await normalExit();
     } else {
       const expected = JSON.parse(await readFile(expectedFile, 'utf8')); await initialized(); await mdReady('MIX-19');
@@ -49,7 +53,7 @@ describe(`Independent 20-document product session (${restore ? 'restore' : 'crea
       const position = await tops(); assert.ok(Math.abs(position.source - expected.position.source) <= 32);
       const actual = await disk(value => value.documents.length === 20);
       assert.deepEqual(layoutPreferences(actual.layout), layoutPreferences(expected.snapshot.layout));
-      assert.ok(await browser.execute(() => Math.abs(outerWidth - screen.availWidth) <= 2 && Math.abs(outerHeight - screen.availHeight) <= 2), 'Startup must fill the usable screen after a smaller saved window');
+      assert.ok(sameFrame(await browser.getWindowRect(), expected.windowFrame), 'Startup must restore the last window size and position');
       assert.equal((await browser.$$('.qf-pdf,iframe.html-reader')).length, 0, 'Background PDF/HTML body must not be mounted after restoring active Markdown');
       await activate(expected.pdf);
       await browser.waitUntil(() => browser.$('[data-page="2"][data-state="ready"] canvas').isExisting(), { timeout: 30000 });

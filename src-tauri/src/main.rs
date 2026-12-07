@@ -58,6 +58,8 @@ mod settings;
 #[allow(clippy::result_large_err)]
 mod settings_commands;
 mod window_geometry;
+#[cfg(target_os = "macos")]
+mod window_placement;
 mod updater;
 use broker::{Broker, ReadLeaseDto};
 use close_gate::{request_close, CloseGate};
@@ -643,6 +645,13 @@ fn main() {
             // Keep the startup/data lock for the entire process, including retry recovery.
             app.manage(Mutex::new(Some(ready.lock)));
             let settings = settings::SettingsStore::open_after_migration(root.clone()).map_err(|e| std::io::Error::other(e.code))?;
+            #[cfg(target_os = "macos")]
+            if let Some(window) = app.get_webview_window("main") {
+                match window_placement::Placement::install(&window, settings.read_window_frame()) {
+                    Ok(placement) => { app.manage(placement); }
+                    Err(error) => eprintln!("QuickFile could not restore the main window frame: {error}"),
+                }
+            }
             let initial_locale = settings_commands::effective_locale(&settings.read().value);
             let updates = updater::Service::new(app.handle(), settings.read_update_preferences());
             app.manage(settings);
@@ -980,6 +989,10 @@ fn main() {
                 }
             }
             if let tauri::RunEvent::Exit = event {
+                #[cfg(target_os = "macos")]
+                if let Some(frame) = app.try_state::<window_placement::Placement>().and_then(|placement| placement.frame()) {
+                    app.state::<settings::SettingsStore>().save_window_frame(frame);
+                }
                 app.state::<broker::list_search::SearchService>().shutdown(std::time::Duration::from_millis(500));
                 performance_observer::shutdown();
                 if let Some(update) = app.state::<CloseGate>().drain_verified_exit() {

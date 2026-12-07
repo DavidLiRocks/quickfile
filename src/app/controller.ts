@@ -381,10 +381,6 @@ export class AppController {
       this.store.subscribe((snapshot, action) => this.changed(snapshot, action));
       this.initialized = true; this.shell.setInitialized(true); this.shell.render(this.store.getSnapshot());
       if (restored.warning) this.shell.showError(restored.warning);
-      // Start centered across the current screen's work area. Saved viewport
-      // dimensions remain a fallback when no monitor is available.
-      try { await this.client.setWindowSize(emptyLayout.windowWidth, emptyLayout.windowHeight, true); }
-      catch (cause) { this.shell.showError(normalizeError(cause, 'restore-window')); }
       if(restored.bulk){
         if(!this.bulk||!validateBulk('bulkProgress',restored.bulk.progress)||restored.bulk.progress.origin!=='session'
           ||restored.bulk.documentIds.length!==restored.bulk.progress.totalInputs||new Set(restored.bulk.documentIds).size!==restored.bulk.documentIds.length
