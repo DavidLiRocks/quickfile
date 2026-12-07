@@ -129,8 +129,13 @@ assert.equal(installed.version, '0.4.0');
 assert.equal(installed.executableSha256, read('package-evidence.json').executableSha256);
 assert.equal(installed.executableSha256, launched.executableSha256);
 assert.equal(baseline.sessionSha256, installed.sessionSha256);
-assert.deepEqual(baseline.handlers, installed.handlers);
+const ownId = 'dev.quickfile.reader';
+const controls = new Set(baseline.handlers.filter(row => row.appID !== ownId).map(row => row.extension));
+assert.deepEqual(baseline.handlers.filter(row => controls.has(row.extension)),
+  installed.handlers.filter(row => controls.has(row.extension)));
 assert.deepEqual(baseline.handlers, launched.handlers);
+const transientOwnReadback = installed.handlers.flatMap((row, index) =>
+  row.appID !== baseline.handlers[index].appID ? [{ extension: row.extension, observedDuringReplacement: row.appID }] : []);
 assert.deepEqual(read('candidate-settings.json'), read('baseline-settings.json'));
 assert.deepEqual(after.order, before.order);
 assert.equal(after.activeDocumentId, before.activeDocumentId);
@@ -142,7 +147,7 @@ const active = after.documents.find(row => row.id === after.activeDocumentId);
 assert.equal(active.viewState.page, 2);
 fs.writeFileSync(path.join(out, 'migration-comparison.json'), JSON.stringify({ baseline: baseline.version, candidate: launched.version,
     sessionItems: after.documents.length, pinned: after.order.pinnedIds.length, restoredPdfPage: active.viewState.page,
-    associationReadbacks: launched.handlers.length,
+    associationReadbacks: launched.handlers.length, transientOwnReadback,
     candidateExecutableSha256: launched.executableSha256, provider: launched.plugInKit }, null, 2));
 JS
 

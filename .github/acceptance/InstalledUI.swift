@@ -106,14 +106,30 @@ func selectAssociation(_ root: AXUIElement, _ ext: String) throws {
         let role = attribute($0, "AXRole") as? String
         return (role == "AXPopUpButton" || role == "AXComboBox") && name.contains("Application") && name.contains(ext)
     }
+    let wasQuickFile = before == target
     try press(select)
-    // QuickFile is the first non-placeholder option. It is disabled when it
-    // is already the default, so Down selects the first available alternate.
-    try key(125)
-    try key(36)
+    let popup = try waitElement(root, "applications populated in the system pop-up") {
+        (attribute($0, "AXRole") as? String) == "AXMenuItem"
+            && label($0).contains("QuickFile")
+    }
+    let menu = attribute(popup, "AXParent").map { $0 as! AXUIElement }
+    let options = menu.flatMap { attribute($0, "AXChildren") as? [AXUIElement] } ?? []
+    let candidate = options.first {
+        let title = label($0)
+        return (attribute($0, "AXRole") as? String) == "AXMenuItem"
+            && (attribute($0, "AXEnabled") as? Bool) == true
+            && !title.contains("Select an application")
+            && (wasQuickFile ? !title.contains("QuickFile") : title.contains("QuickFile"))
+    }
+    if let candidate {
+        try press(candidate)
+    } else {
+        dump(root)
+        throw ProbeError(description: "No alternate application exposed for " + ext)
+    }
     let apply = try waitElement(root, "enabled Apply") {
         (attribute($0, "AXRole") as? String) == "AXButton"
-            && label($0).trimmingCharacters(in: .whitespaces) == "Apply"
+            && label($0).hasPrefix("Apply " + ext)
             && (attribute($0, "AXEnabled") as? Bool) == true
     }
     print("Selection for \(ext) = \(label(select))")
