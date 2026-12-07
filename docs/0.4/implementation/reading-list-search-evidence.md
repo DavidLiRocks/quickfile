@@ -123,3 +123,18 @@ macOS 15 的系统 WKWebView 探针使用生产 CSP、自定义 `tauri://localho
 macOS 15.8.2 的自定义协议扩展探针在 legacy 的两种 `useWorkerFetch` 设置下均提取了日文样本，并按预期渲染 JPX 样本的 8,192 个暗色像素，无 CSP 违规。单独从 Blob Worker 直接 fetch 探针字形 URL 仍返回 `Load failed`。Chromium 和 WebKit 的 HTTP 预检 6/6，通过标准字体、CJK packed CMap 及 JPX OpenJPEG WASM 检查；阅读器和搜索浏览器测试 18/18，覆盖第 2 页、范围读取、被动动作策略和资源释放。 [自定义协议资源探针](https://github.com/DavidLiRocks/quickfile/actions/runs/47751755950)
 
 正式前端构建的 `npm run budget:report` 首屏 JS 为 204,144 / 204,800 字节（gzip）。`audit-tools` 17/17，正式 `dist` 的 `inspectOffline` 逐一核对 357 个资源、135 个字面引用和 177 项许可证记录。审计以发布 HTML 解析 Vite 打包入口，再求阅读器和列表检索的静态依赖交集。`assets/dom-resources-CG4uHuZw.js` 的已解码 Worker 与锁定 legacy 文件逐字节一致，为 2,436,164 字节，SHA-256 `8336aabf764cb08c818555a2fd2545e4fed10837146de927564875c93b3c4f83`。
+
+## 已安装的兼容候选
+
+在 macOS 15.8.2 VirtualMac2,1 用 arm64 测试签名 DMG 安装 `4724d27ea7ee04891df2621fcb04f557cd17dd15`。实际进程的二进制 SHA-256 为 `f0cbd76ca9b0debb435506f1e79e3687b683aa9c6c897d9b9897f57b19537c70`。测量从投递键盘事件前开始，包含 250 ms 搜索去抖。AX 读取首项或明确终态后记录时间，因此表中数值为外部观测上界。每个场景 20 轮，保留夹具和完整基线，纯文本及混合共 180 轮。样本清单 SHA-256 分别为 `5e20a943b97b3d1a6aed6ca5a611ce23e6cdb8012baa0acbb60d079afaaea2ac` 与 `9bdbc62930b6d72e58b7721e1d23d0d44cfc3a36a397da73a09aaf835bb2a427`。 [同包构建与两组原始样本](https://github.com/DavidLiRocks/quickfile/actions/runs/47752930299)
+
+| P95 指标 | 1,000 纯文本 | 950 文本与 50 份四页 PDF |
+| --- | ---: | ---: |
+| 输入反馈，最慢场景 | 47.3 ms | 43.2 ms |
+| 清空反馈，最慢场景 | 79.8 ms | 60.0 ms |
+| 首路径 | 365.4 ms | 386.6 ms |
+| 首正文 | 410.4 ms | 442.6 ms |
+| 首 PDF | — | 748.0 ms |
+| 全量，最慢场景 | 1,052.2 ms | 2,309.5 ms |
+
+纯文本各场景达到验收阈值。两个混合场景完整返回预期的 51 和 50 项，无未完成文件。AX 提供当前结果的首项和完整计数，完整 ID 及原组序的逐项对照由 Rust、浏览器和隔离 WK 测试独立覆盖。隔离 WK 测试使用与候选相同的 PDF 代码，161 轮搜索全部通过，混合与并发编辑／滚动／切换 PDF 的全量 P95 分别为 714、762 ms，20 次原生取消回收 P95 为 9.84 ms。中文输入法组合事件已在浏览器验证，系统中文输入法手工实测仍待记录。

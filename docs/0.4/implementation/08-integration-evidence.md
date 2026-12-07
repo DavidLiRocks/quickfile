@@ -1,0 +1,23 @@
+# 08 集成与发布验收记录
+
+## 版本和追踪
+
+0.4.0 按设置基础、更新、文件类型绑定、阅读列表搜索、验证工具和集成拆分工作。功能与 review 修复的提交及状态见集成 PR 和里程碑。 [PR #18](https://github.com/DavidLiRocks/quickfile/pull/18) · [0.4.0 里程碑](https://github.com/DavidLiRocks/quickfile/milestone/1)
+
+| 范围 | 独立复审及系统证据 |
+| --- | --- |
+| 更新 | PR #29 和 #42 验证签名、退出、回滚、Finder 转交、偏好竞争和更新后扩展。隔离 WKWebView 从 `6aeb940` 生成测试签名 0.4.0 与 0.4.1。安装目录只读时草稿和磁盘原文保留，取消退出也保留草稿。保存后重启到 0.4.1 并恢复会话。安装 app 和扩展哈希与候选相同，临时安装位置读回一条 0.4.1 扩展记录。 [功能记录](https://github.com/DavidLiRocks/quickfile/issues/13) |
+| DMG 迁移和 Quick Look | 公共 0.3.1 更新至 `6aeb940` 的 0.4.0 DMG，实际路径为 `/Applications/QuickFile.app`。保留 3 个文档、2 个固定项、PDF 第 2 页和偏好，实看 .md/.markdown 的系统面板截图中有各自的标题、正文和表格。安装期间记录了 4 个由 QuickFile 处理的类型的临时回读，首次启动后回到原值，其他应用的回读始终相同。 [虚拟机报告](https://github.com/DavidLiRocks/quickfile/actions/runs/47752765796) |
+| 设置文件类型与 Finder | 上述 VirtualMac2,1 / macOS 15.8.2，从实际设置将 PDF、JSON 分别切换到 Preview、Xcode，再切回 QuickFile。系统读回了四次新值。随后 Finder 的 ⌘O 冷启动 QuickFile 并打开两份合成文件，另外 14 种类型的默认值及原阅读项顺序保持一致。该次未出现独立系统确认弹窗。授权取消、迟到回调、同类型和多安装目录由平台测试覆盖。 [Finder 证据](https://github.com/DavidLiRocks/quickfile/actions/runs/47752765796) |
+| 检索 | 逐文件语义、中文组合输入事件、原列表组序和 native 释放由浏览器及 Rust 回归覆盖。优化 WKWebView 的性能与已安装包的 AX 批次分别记录。 [检索证据](reading-list-search-evidence.md) |
+| 基线回归 | 现行的原始文档发布检查通过。更旧的 M0 预检在当前 Chromium 和 WebKit 上对 0.4 候选及主分支 `4ba476f` 均为 10 通过、14 失败。 [基线缺陷 #46](https://github.com/DavidLiRocks/quickfile/issues/46) |
+
+## 最终集成候选
+
+产品提交为 `4724d27ea7ee04891df2621fcb04f557cd17dd15`。本机通过 TypeScript、ESLint、1,130 项 Vitest、176 项 Node、274 项 Rust（3 项可选探针跳过）、两种浏览器各 14 项的设置退出、8 项原始预览回归及 25 项 Quick Look 浏览器检查。macOS 15 runner 的首屏为 204,409 / 204,800 B gzip，测试签名 DMG 为 20,156,545 B。验包核对 DMG、独立 app、版本绑定的更新归档及 30 个文件。 [构建、验包与安装检索](https://github.com/DavidLiRocks/quickfile/actions/runs/47752930299)
+
+测试签名 DMG 的 SHA-256 为 `e81de41929d144bb5ef7acc76a8eb3774b6ee3323e4bbb050e1cec1e1da5f11e`。可重跑的 macOS VM 工作流与聚焦 AX 采集器保存在独立验收分支。 [VM 工作流](https://github.com/DavidLiRocks/quickfile/blob/d81e90c094b324f8a6407853e36eae3e20b729a3/.github/workflows/isolated-macos-acceptance.yml) · [AX 采集](https://github.com/DavidLiRocks/quickfile/blob/d81e90c094b324f8a6407853e36eae3e20b729a3/tests/acceptance-04/SearchObserver.swift)
+
+检索中最慢的纯文本全量和混合全量 AX P95 分别为 1.05 秒和 2.31 秒，其他指标及统计边界见检索证据。 [同包结果](reading-list-search-evidence.md#已安装的兼容候选)
+
+测试更新密钥只签发隔离候选。Apple 应用包为 ad-hoc 签名。稳定 GitHub Release 所需的生产更新签名密钥、公开资产和公开地址的最终核对由 #17 跟踪。 [发布验收](https://github.com/DavidLiRocks/quickfile/issues/17)

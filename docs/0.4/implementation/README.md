@@ -11,6 +11,7 @@
 | [05 阅读列表搜索](05-reading-list-search.md) | 搜索界面、查询调度、Broker、grep、PDF 和性能 |
 | [06 实施计划](06-delivery-plan.md) | 任务依赖、改造入口、交付物和退出条件 |
 | [07 验证与发布](07-validation-and-release.md) | AC 对照、验证命令、故障注入、发布顺序和证据 |
+| [08 集成与发布验收记录](08-integration-evidence.md) | 独立复审、已安装验证、性能来源与发布状态 |
 | [设置框架交接](settings-foundation.md) | 0.3.1 基线、已实现设置端口、兼容与验证结果 |
 | [图示索引](diagrams/README.md) | 架构图、状态图、时序图、界面布局和交付流程 |
 
