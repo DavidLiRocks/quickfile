@@ -7,9 +7,21 @@ qf_out="$PWD/test-results/isolated-install"
 qf_data="$HOME/Library/Application Support/dev.quickfile.reader"
 qf_session="$qf_data/session-v2.json"
 mkdir -p "$qf_out"
+qf_candidate_dmg="$1"
+qf_candidate_evidence="$2"
 node tests/acceptance-04/guest.mjs check > "$qf_out/guest.json"
 test -w /Applications && test ! -e "$qf_target"
 git rev-parse HEAD > "$qf_out/subject.txt"
+node --input-type=module - "$qf_candidate_dmg" "$qf_candidate_evidence" <<'JS'
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createHash } from 'node:crypto';
+const [dmg, evidence] = process.argv.slice(2);
+const verified = JSON.parse(fs.readFileSync(evidence, 'utf8'));
+assert.equal(verified.layer, 'release-package-static');
+assert.equal(verified.installerSha256, createHash('sha256').update(fs.readFileSync(dmg)).digest('hex'));
+JS
+cp "$qf_candidate_evidence" "$qf_out/package-evidence.json"
 sw_vers > "$qf_out/os.txt"
 swift -e 'import ApplicationServices; print("AXIsProcessTrusted=\(AXIsProcessTrusted())"); print("CGPreflightPostEventAccess=\(CGPreflightPostEventAccess())"); print("CGPreflightScreenCaptureAccess=\(CGPreflightScreenCaptureAccess())")' > "$qf_out/gui-access.txt"
 
@@ -81,7 +93,7 @@ node tests/acceptance-04/guest.mjs snapshot > "$qf_out/baseline.json"
 cp "$qf_session" "$qf_out/baseline-session.json"
 
 qf_install_status=0
-bash scripts/install-macos.sh --dmg "$1" 2>&1 | tee "$qf_out/installer.log" || qf_install_status=$?
+bash scripts/install-macos.sh --dmg "$qf_candidate_dmg" 2>&1 | tee "$qf_out/installer.log" || qf_install_status=$?
 printf '%s\n' "$qf_install_status" > "$qf_out/installer-exit.txt"
 qf_installer_records="$HOME/Library/Application Support/QuickFile Installer Backups"
 if [[ -d "$qf_installer_records" ]]; then
@@ -114,6 +126,7 @@ const before = read('baseline-session.json');
 const after = read('candidate-session.json');
 assert.equal(baseline.version, '0.3.1');
 assert.equal(installed.version, '0.4.0');
+assert.equal(installed.executableSha256, read('package-evidence.json').executableSha256);
 assert.equal(installed.executableSha256, launched.executableSha256);
 assert.equal(baseline.sessionSha256, installed.sessionSha256);
 assert.deepEqual(baseline.handlers, installed.handlers);

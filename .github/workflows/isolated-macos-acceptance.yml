@@ -94,7 +94,7 @@ jobs:
           cd "$RUNNER_TEMP/qf-subject"
           qf_dmg="$RUNNER_TEMP/qf-release/QuickFile_0.4.0_aarch64.dmg"
           shasum -a 256 "$qf_dmg"
-          bash "$GITHUB_WORKSPACE/.github/acceptance/mac-install.sh" "$qf_dmg"
+          bash "$GITHUB_WORKSPACE/.github/acceptance/mac-install.sh" "$qf_dmg" "$RUNNER_TEMP/qf-release/installation-evidence.json"
       - name: Exercise Settings association and Finder dispatch
         if: always() && steps.migrate.outcome != 'skipped'
         run: |
