@@ -31,7 +31,7 @@ F040-02 / AC040-07–11。用户操作的是 Finder 双击所用的系统默认�
 | 动态、无法稳定解析、过宽类型或仅精确文件名 | 显示原因及 Finder“打开方式”说明。按文件名支持的条目无需合成新系统类型 |
 | 默认 handler 与候选 app | 通过公开系统查询获取应用 URL。结合 Bundle ID、规范路径和可打开此 UTType 的能力。旧 app 已不存在时提供选项列表 |
 
-枚举时通过有效 UTType 和已安装 app 的 `CFBundleDocumentTypes` 交叉核查。系统枚举候选用公开 Launch Services 的类型能力查询，再由 NSWorkspace 解析有效应用 URL。相同 bundle ID 的其他物理副本应与当前 QuickFile 安装路径区分。出现角色回读不一致或系统范围不明确时，界面提示并避免猜测。以不同 macOS 版本的实测输出建立支持矩阵。 [既有类型声明](../../../src-tauri/tauri.conf.json)
+枚举时通过有效 UTType 和已安装 app 的 `CFBundleDocumentTypes` 交叉核查。系统候选由 NSWorkspace 的公开内容类型查询返回有效应用 URL。相同 bundle ID 的其他物理副本应与当前 QuickFile 安装路径区分。当 Finder 默认与 Launch Services 的综合角色回读冲突时，行进入只读状态。查看和编辑角色可以各自有不同默认应用，界面会提示。以不同 macOS 版本的实测输出建立支持矩阵。 [既有类型声明](../../../src-tauri/tauri.conf.json)
 
 ## 3. 请求、回调与回读
 
@@ -66,3 +66,32 @@ sequenceDiagram
 - 移除正常启动对旧 `first_launch` 自动调用的依赖。保留已安装 0.3.1 用户的系统设置，旧 marker 可随安装继续存在。读取和决策都依据当前 macOS handler。
 - 改造 `scripts/install-macos.sh`。标准模式安装、验证签名并处理自有 appex 注册，不调用默认 handler CLI。若向旧包保留可选的默认应用入口，须由显式参数单次选择。签名元数据检查、旧 CLI 参数及安装回执同步验证。0.4.0 的日常绑定从设置页执行。
 - 回执分开记录 app 置换、默认 handler 变更与扩展注册。Finder 双击和 Quick Look 真实请求分别测量，同时确认应用更新路径也不会触发设置 setter。 [现有安装流程](../../../scripts/install-macos.sh)
+
+## 5. T040-03 只读实测
+
+Apple Silicon / macOS 27.2.1（26B7131），用产品原生查询执行
+`npm run test:rust -- probe_current_types -- --ignored --nocapture`。公开 API
+读取了当前 Launch Services 记录，全程只读。下表的“本机 QuickFile 声明”指
+候选中至少有一个 QuickFile 物理副本声明该类型。写入时仍以正在运行的正式安装为准。
+
+| 共享清单扩展名 | 系统 UTType | 本机 QuickFile 声明或只读条件 |
+| --- | --- | --- |
+| pdf | `com.adobe.pdf` | 有声明 |
+| md、markdown | `net.daringfireball.markdown` | 有声明，一行处理两个扩展名 |
+| htm、html | `public.html` | 有声明，系统另列 shtm、shtml |
+| txt、text | `public.plain-text` | 只读，类型覆盖范围较广 |
+| log | `com.apple.log` | 有 Finder 默认和替代候选，当前包未声明此具体类型 |
+| ini | `com.microsoft.ini` | 有 Finder 默认和替代候选，当前包未声明此具体类型 |
+| cfg、toml | `public.toml` | 有 Finder 默认和替代候选，当前包未声明此具体类型，系统另列 config |
+| csv、tsv | `public.comma-separated-values-text`、`public.tab-separated-values-text` | 各自有替代候选，当前包未声明这两个具体类型 |
+| yaml、yml | `public.yaml` | 有替代候选，当前包未声明此具体类型 |
+| json、xml、css、py | `public.json`、`public.xml`、`public.css`、`public.python-script` | 各自独立，有声明 |
+| js、mjs | `com.netscape.javascript-source` | 有声明，系统另列 javascript、jscript |
+| tsx | `com.microsoft.typescript` | 有声明，系统标签还列 ts，ts 的首选扩展名查询返回视频类型 |
+| ts、mts | `public.mpeg-2-transport-stream`、`public.avchd-mpeg-2-transport-stream` | 只读，分别映射为视频 |
+| conf、properties、cjs、jsx、cts、pyi、go | 动态标识符 | 只读，系统无稳定类型 |
+| README、LICENSE、.gitignore、.env | 逐文件名 | 只读 |
+
+已查询到默认应用的类型中，Finder 查询和 Launch Services 综合角色回读一致；
+部分查看和编辑角色不同。macOS 13 上的矩阵、系统同意和真实 Finder 双击待隔离
+macOS 环境验证。Quick Look 的组件测试和安装器仿真已执行，实际提供程序分发单列验收。

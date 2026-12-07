@@ -659,14 +659,12 @@ async fn open_external_link(
 }
 
 fn main() {
-    let context = tauri::generate_context!();
     #[cfg(target_os = "macos")]
-    {
-        let args: Vec<_> = std::env::args_os().skip(1).collect();
-        if platform_associations::cli_requested(&args) {
-            std::process::exit(platform_associations::cli(&args, &context.config().identifier));
-        }
+    if platform_associations::retired_cli(std::env::args_os().skip(1)) {
+        eprintln!("Manage default applications in QuickFile Settings.");
+        std::process::exit(2);
     }
+    let context = tauri::generate_context!();
     let booted = AtomicBool::new(false);
     let startup_navigation = migration::StartupNavigation::default();
     let navigation_guard = startup_navigation.clone();
@@ -724,6 +722,8 @@ fn main() {
             app.manage(active_document_resume::observe(app.handle(), &watch).map_err(std::io::Error::other)?);
             app.manage(broker);
             app.manage(watch);
+            #[cfg(target_os = "macos")]
+            app.manage(platform_associations::FileAssociations::new(root.clone()));
             app.manage(SessionStore::new(root));
             app.manage(preview_history::PreviewHistory::new(preview_history::production_root(&app.path().home_dir()?, &app.config().identifier)));
             #[cfg(target_os = "macos")]
@@ -804,8 +804,6 @@ fn main() {
                     window.navigate(url)?;
                 }
             }
-            #[cfg(target_os = "macos")]
-            platform_associations::first_launch(&app.config().identifier);
             Ok(())
         })
         .on_menu_event(|app, event| {
@@ -862,6 +860,12 @@ fn main() {
                 preview_history_commands::next_preview_history,
                 preview_history_commands::claim_preview_history,
                 preview_history_commands::ack_preview_history,
+                #[cfg(target_os = "macos")]
+                platform_associations::macos::list_file_associations,
+                #[cfg(target_os = "macos")]
+                platform_associations::macos::list_association_handlers,
+                #[cfg(target_os = "macos")]
+                platform_associations::macos::set_file_association,
                 settings_commands::read_app_settings,
                 settings_commands::write_app_settings,
                 settings_commands::get_system_languages,

@@ -19,7 +19,7 @@ mount_path="$task_temp/volume"
 stage="/Applications/.quickfile-install-stage-${task_temp##*.}.app"
 retired="$task_temp/previous-QuickFile.app"
 mounted=0; staged=0; moved_old=0; placed=0; destination_verified=0; committed=0
-roles_configured=0; provider_registered=0; provider_enabled=0
+provider_registered=0; provider_enabled=0
 stage_identity=''; new_identity=''; old_identity=''
 backup_root="$HOME/Library/Application Support/QuickFile Installer Backups"
 record_dir="$backup_root/$(/bin/date -u '+%Y%m%dT%H%M%SZ')-${task_temp##*.}"
@@ -68,7 +68,7 @@ cleanup() {
   fi
   # Keep any unknown/unrecovered previous tree. Otherwise remove only this temp.
   if [[ ! -e "$retired" && "$mounted" -eq 0 ]]; then /bin/rm -rf "$task_temp"; fi
-  printf 'installerExitCode=%s\ndestinationVerified=%s\nassociationSetupComplete=%s\nrolesConfigured=%s\nproviderRegistered=%s\nproviderEnabled=%s\nactualDispatch=unverified\nrecordDirectory=%s\n' "$code" "$destination_verified" "$roles_configured" "$roles_configured" "$provider_registered" "$provider_enabled" "$record_dir" >"$record_dir/install-status.txt"
+  printf 'installerExitCode=%s\ndestinationVerified=%s\ndefaultHandlerChange=not-requested\nproviderRegistered=%s\nproviderEnabled=%s\nactualDispatch=unverified\nrecordDirectory=%s\n' "$code" "$destination_verified" "$provider_registered" "$provider_enabled" "$record_dir" >"$record_dir/install-status.txt"
   echo "Installation records: $record_dir" >&2
   exit "$code"
 }
@@ -93,11 +93,13 @@ verify_app() {
   [[ -f "$app/Contents/MacOS/quickfile" && ! -L "$app/Contents/MacOS/quickfile" ]] || return 1
   /usr/bin/codesign --verify --deep --strict "$app" >>"$record_dir/verify.stdout" 2>>"$record_dir/verify.stderr"
 }
-require_setup_mode() {
+verify_install_metadata() {
   local app="$1"
-  # Refuse older executables before ever invoking the new flag: an old binary
-  # could otherwise interpret it as normal launch and restore the user's session.
-  [[ "$(/usr/bin/plutil -extract QFFileAssociationSetupVersion raw -o - "$app/Contents/Info.plist")" == 1 ]] || return 1
+  # Older bundles can assign defaults on their next launch.
+  if [[ "$(/usr/bin/plutil -extract QFFileAssociationPolicy raw -o - "$app/Contents/Info.plist")" != user-selected ]]; then
+    echo 'Expected a QuickFile package with user-selected default applications.' >&2
+    return 1
+  fi
   local info="$app/Contents/PlugIns/QuickFileQuickLook.appex/Contents/Info.plist"
   [[ "$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$info")" == dev.quickfile.reader.quicklook.markdown ]] || return 1
   [[ "$(/usr/bin/plutil -extract NSExtension.NSExtensionPointIdentifier raw -o - "$info")" == com.apple.quicklook.preview ]] || return 1
@@ -105,7 +107,7 @@ require_setup_mode() {
   [[ "$(/usr/bin/plutil -extract NSExtension.NSExtensionAttributes.QLSupportedContentTypes.1 raw -o - "$info")" == com.adobe.pdf ]] || return 1
 }
 verify_app "$source_app"
-require_setup_mode "$source_app"
+verify_install_metadata "$source_app"
 if /usr/bin/pgrep -f '^/Applications/QuickFile[.]app/Contents/MacOS/quickfile($| )' >"$record_dir/running-pids.txt"; then
   echo 'Quit the installed QuickFile before replacing it; no process was terminated.' >&2; exit 1
 fi
@@ -116,7 +118,7 @@ fi
 stage_identity="$(identity "$stage")"; staged=1
 /usr/bin/ditto "$source_app" "$stage"
 verify_app "$stage"
-require_setup_mode "$stage"
+verify_install_metadata "$stage"
 if [[ -e "$destination" ]]; then
   verify_app "$destination"
   old_identity="$(identity "$destination")"
@@ -130,28 +132,9 @@ fi
 new_identity="$stage_identity"; placed=1
 /bin/mv "$stage" "$destination"
 verify_app "$destination"
-require_setup_mode "$destination"
+verify_install_metadata "$destination"
 matches_identity "$destination" "$new_identity"
 destination_verified=1
-
-# The formal executable validates its compiled config and actual bundle/path.
-# This branch exits before migration, WebView creation, or document ingress.
-set +e
-"$destination/Contents/MacOS/quickfile" --quickfile-setup-file-associations-only >"$record_dir/file-associations.json" 2>"$record_dir/file-associations.stderr"
-setup_status=$?
-set -e
-[[ "$setup_status" -eq 0 ]] || { echo "App copied, but default-open setup failed (exit $setup_status); see JSON and backup. Installation is incomplete." >&2; exit 1; }
-[[ "$(/usr/bin/plutil -extract complete raw -o - "$record_dir/file-associations.json")" == true ]] || { echo 'Default-open readback incomplete.' >&2; exit 1; }
-for index in 0 1 2; do
-  [[ "$(/usr/bin/plutil -extract "readback.$index.verified" raw -o - "$record_dir/file-associations.json")" == true ]] || { echo 'Extension/path verification incomplete.' >&2; exit 1; }
-  for role in viewer editor all; do
-    [[ "$(/usr/bin/plutil -extract "readback.$index.$role" raw -o - "$record_dir/file-associations.json")" == dev.quickfile.reader ]] || { echo 'Handler readback mismatch.' >&2; exit 1; }
-  done
-  for role_index in 0 1 2; do
-    [[ "$(/usr/bin/plutil -extract "readback.$index.applicationPaths.$role_index" raw -o - "$record_dir/file-associations.json")" == "$destination" ]] || { echo 'Default handler resolves to another app path.' >&2; exit 1; }
-  done
-done
-roles_configured=1
 
 # Explicit install maintenance only. Each tool has its own original monotonic
 # deadline and exact unreaped fork child; there is no detached timer/PID-name kill.
@@ -205,7 +188,7 @@ provider_record() {
 }
 appex="$destination/Contents/PlugIns/QuickFileQuickLook.appex"
 /usr/bin/codesign --verify --strict "$appex" >>"$record_dir/verify.stdout" 2>>"$record_dir/verify.stderr"
-provider_command provider-add /usr/bin/pluginkit -a "$appex" || { echo 'Default opening configured, but provider registration failed; installation incomplete.' >&2; exit 1; }
+provider_command provider-add /usr/bin/pluginkit -a "$appex" || { echo 'Quick Look provider registration failed; installation incomplete.' >&2; exit 1; }
 query=0
 for attempt in 1 2; do
   query=$((query + 1))
@@ -224,4 +207,4 @@ provider_command "provider-query-$query" /usr/bin/pluginkit -m -A -D -v -v -i de
 provider_record "$record_dir/provider-query-$query.stdout" 1 >"$record_dir/provider-query-$query.parsed" || { echo 'Own-provider use state/path not verified; installation incomplete.' >&2; exit 1; }
 provider_enabled=1
 committed=1
-echo 'Installed QuickFile: default opening verified; own Quick Look provider registered and enabled. Actual system preview dispatch remains unverified. No main window was opened.'
+echo 'Installed QuickFile. Quick Look provider registered and enabled. Manage default applications in QuickFile Settings. Actual system preview dispatch remains unverified. No main window was opened.'
