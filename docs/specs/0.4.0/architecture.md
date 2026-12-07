@@ -30,3 +30,10 @@
 - macOS 原生 About 面板从应用包内签名覆盖的 `Contents/Resources/Credits.rtf` 加载 GitHub 链接。
 - 主窗口由 Tauri/Wry 承载在系统 WKWebView 内。HTML 沙箱通过内部 `qf-html` 协议加载，应用内 PDF.js 阅读器也运行在同一 WebKit 宿主中。Quick Look 扩展的 Markdown 使用独立 WKWebView，PDF 使用 PDFKit。用户主动打开外部链接时由 macOS 路由。
 - 在主窗口首次显示前用 AppKit 计算并应用外框。采用全局逻辑点坐标，在有效屏幕工作区内恢复。移动和缩放通知只记录普通窗口，退出时原子写入独立的 `window-frame-v1.json`。现有会话格式继续保存布局和 CSS viewport 尺寸。
+
+## 5. 目录扫描与文件登记
+
+1. `AppController` 将打开命令接到 `RecentGeneratedDialog`，在首次打开时加载对话框代码，并按需加载 `RecentGeneratedClient`。对话框使用 `list_recent_generated`、`choose_recent_generated_directory` 和 `open_recent_generated` 三条主窗口 IPC。「浏览文件…」复用 `pick_documents`。
+2. Rust 通过原生目录选择器获取用户选定的规范路径，在应用数据目录原子保存 `recent-generated-directory.json`，记录目录路径及身份。列表按需扫描至多 16 层子目录、每目录 4,096 个条目、总计 20,000 个条目。扫描跳过隐藏项、符号链接和常见依赖目录。界面收到路径显示信息和本轮候选 ID，扫描结果与候选 ID 保留在内存。
+3. 打开时原生层按候选 ID 再检查根目录、父目录和文件身份。Broker 在批量登记阶段从经校验的父目录打开文件并再次核对身份。批量登记按文档 ID 直接查找，复用既有登记还需匹配规范路径。
+4. 来自文件选取器的已完成批次在登记确认发布后即可按当前导航意图激活文档，预览可与会话写入并行启动。会话写入完成后才回收批次。 [PR #56 合并提交](https://github.com/DavidLiRocks/quickfile/commit/45ae3447a268eb5cd62d90db5c4c9ecd10a20a51)

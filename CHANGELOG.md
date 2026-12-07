@@ -8,7 +8,9 @@
   and updating preserve the user's existing default applications.
 - Search both reading-list groups by filename, directory, and saved source.
   Space-separated keywords match with OR. Searchable PDFs use their text layer.
-  Open Files remains available with Command-O.
+- Open Files (Command-O) shows up to 50 recent Markdown and HTML files from a
+  remembered folder, newest first by creation time. Browse Files opens the
+  macOS file picker. [PR #56](https://github.com/DavidLiRocks/quickfile/pull/56)
 
 ## 0.3.1 — 2026-12-04
 
