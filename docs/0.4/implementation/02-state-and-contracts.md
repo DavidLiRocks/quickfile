@@ -27,7 +27,8 @@
 | `list_file_associations` | `refreshId` | 返回平台生成的类型行、当前 handler、影响范围和可用操作 |
 | `list_association_handlers` | `rowId` | 返回能打开该 UTType 的系统应用及短期 `handlerId`，每项绑定本次枚举版本 |
 | `set_file_association` | `operationId`、`rowId`、`catalogRevision`、`expectedHandler`、`target` | 回读报告关联状态。目标为 QuickFile、先前 handler 或本次候选 ID |
-| `start_list_search` / 搜索 Channel | `requestId`、关键词和文档身份快照 | 返回被接受的查询 ID。Channel 发送分批结果、PDF 任务描述和终态 |
+| `start_list_search` / 搜索 Channel | `requestId`、关键词、目标总数和首批文档身份 | 启动查询。Channel 发送目标分段请求、结果、PDF 任务、文本队列终态和查询终态 |
+| `append_list_search_targets` | 查询 ID、所请求的偏移和文档身份 | 只接受当前查询请求的一个分段，每段最多 8,192 项 |
 | `read_list_search_pdf` / `push_list_search_pdf_text` | 查询 ID、PDF lease、范围或提取批次 | 对照原生任务及文档所有权。限制范围与批次大小，回传匹配或继续处理 |
 | `finish_list_search_pdf` / `cancel_list_search` | 查询 ID，PDF 完成状态或取消意图 | 释放对应的任务、租约与子进程。取消可重放 |
 | `finish_close` | 既有请求 ID 和退出意图。扩展应答携带完成结果 | 核对关闭请求及设置/会话准备结果。安装许可只在原生 CloseGate 内生成 |
@@ -37,28 +38,37 @@
 ## 3. 搜索请求与事件形状
 
 ```ts
-type SearchTarget =
-  | { documentId: string; registrationId: string }
-  | { documentId: string; kind: 'pathOnly' }
+type SearchTarget = { documentId: string; registrationId?: string }
 
 interface StartListSearch {
-  requestId: string
+  requestId: number
   terms: readonly string[]
+  targetCount: number
   targets: readonly SearchTarget[]
 }
 
-type SearchOutcome =
-  | { documentId: string; status: 'matched'; source: 'path' | 'content' }
-  | { documentId: string; status: 'unmatched' }
-  | { documentId: string; status: 'incomplete'; reason: string }
+interface AppendListSearchTargets {
+  requestId: number
+  offset: number
+  targets: readonly SearchTarget[]
+}
 
-type SearchEvent =
-  | { requestId: string; seq: number; type: 'results'; rows: SearchOutcome[] }
-  | { requestId: string; seq: number; type: 'pdf'; documentId: string; leaseId: string; sizeBytes: number }
-  | { requestId: string; seq: number; type: 'finished'; status: 'complete' | 'cancelled' | 'failed' }
+type SearchOutcome = { documentId: string } & (
+  | { status: 'matched'; source: 'path' | 'content' }
+  | { status: 'unmatched' }
+  | { status: 'incomplete'; reason: string }
+)
+
+type SearchEvent = { requestId: number; seq: number } & (
+  | { type: 'targetsNeeded'; offset: number }
+  | { type: 'results'; rows: SearchOutcome[] }
+  | { type: 'pdf'; documentId: string; leaseId: string; sizeBytes: number }
+  | { type: 'textFinished' }
+  | { type: 'finished' }
+)
 ```
 
-活文档要求 `registrationId` 与 Broker 当前所有者一致。仅路径项要求 Broker 中确有会话恢复预留项，该分支只读元数据。事件按请求 ID 和递增序号归并，每个原生请求对每目标最多发布一个最终结果。列表成员或登记身份改变后整批旧结果失效。全量已完成时，保存或外部更新可用新请求仅查询受影响目标，结果在相同 UI 查询代次内替换这些条目的旧状态。全量进行中改动时，可按最新范围重启。终态对应当前原生请求，部分结果由各目标状态汇总。
+活文档要求 `registrationId` 与 Broker 当前所有者一致。仅路径项要求 Broker 中确有会话恢复预留项，该分支只读元数据。事件按请求 ID 和递增序号归并，每个原生请求对每目标最多发布一个最终结果。列表成员或登记身份改变后整批旧结果失效。全量已完成时，保存或外部更新可用新请求仅查询受影响目标，结果在相同 UI 查询代次内替换这些条目的旧状态。全量进行中改动时，可按最新范围重启。终态对应当前原生请求，部分结果由各目标状态汇总。所有目标段沿用同一请求 ID。原生逐段请求并扫描路径，收齐后让正文文本池和单 PDF 队列分别推进。
 
 ## 4. 幂等、回读和错误
 

@@ -901,6 +901,7 @@ fn main() {
                 native02::get_reader_fullscreen_state,
                 native02::set_reader_fullscreen,
                 list_search_commands::start_list_search,
+                list_search_commands::append_list_search_targets,
                 list_search_commands::cancel_list_search,
                 list_search_commands::read_list_search_pdf,
                 list_search_commands::push_list_search_pdf_text,

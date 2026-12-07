@@ -106,3 +106,37 @@ test('Cmd+O from the search field still opens files', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => window.shellTest.counts().pickerCalls)).toBe(1);
   await expect(page.locator('.qf-pdf-canvas').first()).toBeVisible();
 });
+
+test('rapid typing keeps the original lower viewport priority until the query is cleared', async ({ page }) => {
+  await page.goto('/tests/integration-shell/fixture.html');
+  await page.waitForFunction(() => !!window.shellTest);
+  await page.evaluate(() => window.shellTest.openMany());
+  const list = page.locator('.document-list');
+  const search = page.getByRole('searchbox');
+  const searches = () => page.evaluate(() => window.shellTest.searches());
+  const order = await page.evaluate(() => window.shellTest.snapshot().order.readingIds);
+
+  const scroll = await list.evaluate(node => { node.scrollTop = 720; return node.scrollTop; });
+  expect(scroll).toBeGreaterThan(200);
+  await search.fill('single edit');
+  await expect.poll(async () => (await searches()).length).toBe(1);
+  const first = (await searches())[0].targets;
+  expect(first[0]).not.toBe(order[0]);
+  await search.press('Escape');
+  expect(await list.evaluate(node => node.scrollTop)).toBe(scroll);
+
+  await search.evaluate((input: HTMLInputElement) => {
+    for (const value of ['t', 'tw', 'two']) {
+      input.value = value;
+      input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    }
+  });
+  await expect.poll(async () => (await searches()).length).toBe(2);
+  expect((await searches())[1]).toMatchObject({ terms: ['two'], targets: first });
+  await search.press('Escape');
+
+  await list.evaluate(node => { node.scrollTop = 0; });
+  await search.fill('new viewport');
+  await expect.poll(async () => (await searches()).length).toBe(3);
+  expect((await searches())[2].targets).toEqual(order);
+});

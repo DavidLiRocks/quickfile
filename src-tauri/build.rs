@@ -4,6 +4,7 @@ fn main() {
         "claim_preview_history",
         "ack_preview_history",
         "start_list_search",
+        "append_list_search_targets",
         "cancel_list_search",
         "read_list_search_pdf",
         "push_list_search_pdf_text",

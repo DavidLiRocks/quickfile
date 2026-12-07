@@ -1,27 +1,26 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
-import type { ListSearchOutcome, ListSearchRun, ListSearchTarget } from '../app/reading-list-search';
+import type { ListSearchOutcome, ListSearchRun } from '../app/reading-list-search';
 import type { PdfSearchExtraction } from '../renderers/pdf/list-search';
 
 export interface PdfSearchTask { documentId: string; leaseId: string; sizeBytes: number }
 export type PdfSearchFinish = 'complete' | 'limited' | 'failed';
 type Event = { requestId: number; seq: number } & (
-  { type: 'results'; rows: ListSearchOutcome[] } | { type: 'pdf' } & PdfSearchTask | { type: 'textFinished' } | { type: 'finished' }
+  { type: 'targetsNeeded'; offset: number } | { type: 'results'; rows: ListSearchOutcome[] }
+  | { type: 'pdf' } & PdfSearchTask | { type: 'textFinished' } | { type: 'finished' }
 );
 
-const TARGETS_PER_REQUEST = 8192;
+const TARGETS_PER_BATCH = 8192;
 const SEARCH_IDLE_MS = 35_000;
 let lastRequest = 0;
 export function createListSearchClient(): ListSearchRun {
   let pdfLane = Promise.resolve();
-  const segment = (
-    terms: readonly string[], targets: readonly ListSearchTarget[], signal: AbortSignal,
-    results: (rows: ListSearchOutcome[]) => void, pathsOnly = false,
-  ) => new Promise<void>((resolve, reject) => {
+  return (terms, targets, signal, results) => new Promise<void>((resolve, reject) => {
     const requestId = lastRequest = Math.max(lastRequest + 1, Date.now() * 1000);
     const pdfTasks = new Map<string, AbortController>();
     let extractor: PdfSearchExtraction | undefined;
     let timer: ReturnType<typeof setTimeout>;
-    let sequence = 0, settled = false;
+    const firstTargets = targets.slice(0, TARGETS_PER_BATCH);
+    let nextOffset = firstTargets.length, sequence = 0, settled = false;
     const end = (completed: boolean, cause?: unknown) => {
       if (settled) return;
       settled = true;
@@ -47,7 +46,16 @@ export function createListSearchClient(): ListSearchRun {
       if (settled || event.requestId !== requestId || event.seq <= sequence) return;
       sequence = event.seq;
       refresh();
-      if (event.type === 'results') {
+      if (event.type === 'targetsNeeded') {
+        if (event.offset !== nextOffset || nextOffset >= targets.length) {
+          end(false, new Error('LIST_SEARCH_INVALID_OFFSET'));
+          return;
+        }
+        const batch = targets.slice(nextOffset, nextOffset + TARGETS_PER_BATCH);
+        nextOffset += batch.length;
+        void invoke('append_list_search_targets', { requestId, offset: event.offset, targets: batch })
+          .catch(cause => end(false, cause));
+      } else if (event.type === 'results') {
         for (const row of event.rows) pdfTasks.get(row.documentId)?.abort();
         results(event.rows);
       } else if (event.type === 'pdf') {
@@ -79,23 +87,9 @@ export function createListSearchClient(): ListSearchRun {
         }).finally(() => { pdfTasks.delete(event.documentId); });
       } else if (event.type === 'finished') end(true);
     });
-    void invoke('start_list_search', { request: { requestId, terms, targets, pathsOnly }, events }).catch(cause => end(false, cause));
+    void invoke('start_list_search', {
+      request: { requestId, terms, targets: firstTargets, targetCount: targets.length },
+      events,
+    }).catch(cause => end(false, cause));
   });
-  return async (terms, targets, signal, results) => {
-    if (targets.length <= TARGETS_PER_REQUEST) return segment(terms, targets, signal, results);
-    const pathMatches = new Set<string>();
-    for (let at = 0; at < targets.length; at += TARGETS_PER_REQUEST) {
-      signal.throwIfAborted();
-      await segment(terms, targets.slice(at, at + TARGETS_PER_REQUEST), signal, rows => {
-        const matched = rows.filter(row => row.status === 'matched');
-        for (const row of matched) pathMatches.add(row.documentId);
-        if (matched.length) results(matched);
-      }, true);
-    }
-    for (let at = 0; at < targets.length; at += TARGETS_PER_REQUEST) {
-      signal.throwIfAborted();
-      const remaining = targets.slice(at, at + TARGETS_PER_REQUEST).filter(target => !pathMatches.has(target.documentId));
-      if (remaining.length) await segment(terms, remaining, signal, results);
-    }
-  };
 }

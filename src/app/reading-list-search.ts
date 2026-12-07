@@ -30,11 +30,13 @@ export class ReadingListSearch {
     const terms = listSearchTerms(value);
     if (terms.length === this.terms.length && terms.every((term, index) => term === this.terms[index])) return;
     this.stop();
+    // Once filtered, the visible rows describe results, not the reading list.
+    if (!this.terms.length) this.priority = visible;
     this.terms = terms;
     this.outcomes.clear();
     this.scope = terms.length ? this.currentScope() : new Map();
-    this.priority = visible;
     if (!terms.length) {
+      this.priority = [];
       this.publish(null);
       return;
     }

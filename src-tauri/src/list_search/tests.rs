@@ -50,7 +50,7 @@ fn start(
                 request_id,
                 terms: terms.iter().map(|term| (*term).into()).collect(),
                 targets,
-                paths_only: false,
+                target_count: None,
             },
             Box::new(move |event| sender.send(event).is_ok()),
         )
@@ -76,6 +76,177 @@ fn collect(receiver: &mpsc::Receiver<Envelope>) -> BTreeMap<String, Outcome> {
             other => panic!("unexpected event {other:?}"),
         }
     }
+}
+
+#[test]
+fn later_targets_finish_text_while_an_early_pdf_holds_the_only_lease() {
+    let dir = Fixtures::new();
+    let broker = Broker::default();
+    let service = SearchService::default();
+    let pdf = register(&broker, &dir.write("early.pdf", "%PDF-1.7 early"));
+    let next_pdf = register(&broker, &dir.write("next.pdf", "%PDF-1.7 next"));
+    let tail = register(&broker, &dir.write("tail.txt", "the needle is saved here"));
+    let mut first = vec![pdf.clone(), next_pdf.clone()];
+    first.extend((2..TARGETS_PER_BATCH).map(|id| Target {
+        document_id: format!("absent-{id}"),
+        registration_id: None,
+    }));
+
+    let request_id = 1;
+    let (sender, receiver) = mpsc::channel();
+    service
+        .start(
+            broker.clone(),
+            SearchRequest {
+                request_id,
+                terms: vec!["needle".into()],
+                targets: first,
+                target_count: Some(TARGETS_PER_BATCH + 1),
+            },
+            Box::new(move |event| sender.send(event).is_ok()),
+        )
+        .unwrap();
+
+    let mut received = HashSet::new();
+    let mut held = None;
+    let mut tail_matched = false;
+    loop {
+        match receiver.recv_timeout(Duration::from_secs(3)).unwrap().event {
+            Event::TargetsNeeded { offset } => {
+                assert_eq!(offset, TARGETS_PER_BATCH);
+                assert!(service
+                    .append_targets(request_id + 1, offset, vec![tail.clone()])
+                    .is_err());
+                assert!(service
+                    .append_targets(request_id, offset - 1, vec![tail.clone()])
+                    .is_err());
+                assert!(service.append_targets(request_id, offset, vec![]).is_err());
+                service
+                    .append_targets(request_id, offset, vec![tail.clone()])
+                    .unwrap();
+                assert!(service
+                    .append_targets(request_id, offset, vec![tail.clone()])
+                    .is_err());
+            }
+            Event::Results { rows } => {
+                for row in rows {
+                    assert!(received.insert(row.document_id.clone()));
+                    if row.document_id == tail.document_id {
+                        assert!(matches!(
+                            row.outcome,
+                            Outcome::Matched { source: "content" }
+                        ));
+                        tail_matched = true;
+                    }
+                }
+            }
+            Event::Pdf {
+                document_id,
+                lease_id,
+                ..
+            } => {
+                assert_eq!(document_id, pdf.document_id);
+                assert!(held.replace(lease_id).is_none());
+            }
+            Event::TextFinished => {
+                assert!(tail_matched);
+                break;
+            }
+            Event::Finished => panic!("query finished before the held PDF"),
+        }
+    }
+    let held = held.unwrap_or_else(|| {
+        match receiver.recv_timeout(Duration::from_secs(3)).unwrap().event {
+            Event::Pdf {
+                document_id,
+                lease_id,
+                ..
+            } => {
+                assert_eq!(document_id, pdf.document_id);
+                lease_id
+            }
+            other => panic!("expected first PDF lease, got {other:?}"),
+        }
+    });
+    assert_eq!(
+        service.read_pdf(&broker, request_id, &held, 0, 8).unwrap(),
+        b"%PDF-1.7"
+    );
+    assert!(matches!(
+        service.finish_pdf(&broker, request_id, &held, Finish::Complete),
+        Ok(Push::Accepted)
+    ));
+
+    loop {
+        match receiver.recv_timeout(Duration::from_secs(3)).unwrap().event {
+            Event::Pdf {
+                document_id,
+                lease_id,
+                ..
+            } => {
+                assert_eq!(document_id, next_pdf.document_id);
+                assert!(service.read_pdf(&broker, request_id, &held, 0, 8).is_err());
+                assert!(matches!(
+                    service.finish_pdf(&broker, request_id, &lease_id, Finish::Complete),
+                    Ok(Push::Accepted)
+                ));
+            }
+            Event::Results { rows } => {
+                for row in rows {
+                    assert!(received.insert(row.document_id.clone()));
+                    assert!(matches!(row.outcome, Outcome::Unmatched));
+                }
+            }
+            Event::Finished => break,
+            other => panic!("unexpected event {other:?}"),
+        }
+    }
+    assert_eq!(received.len(), TARGETS_PER_BATCH + 1);
+}
+
+#[test]
+fn cancels_a_pending_target_request_and_rejects_its_late_batch() {
+    let service = SearchService::default();
+    let broker = Broker::default();
+    let targets = (0..TARGETS_PER_BATCH)
+        .map(|id| Target {
+            document_id: id.to_string(),
+            registration_id: None,
+        })
+        .collect();
+    let (sender, receiver) = mpsc::channel();
+    service
+        .start(
+            broker.clone(),
+            SearchRequest {
+                request_id: 1,
+                terms: vec!["needle".into()],
+                targets,
+                target_count: Some(TARGETS_PER_BATCH + 1),
+            },
+            Box::new(move |event| sender.send(event).is_ok()),
+        )
+        .unwrap();
+    while !matches!(
+        receiver.recv_timeout(Duration::from_secs(3)).unwrap().event,
+        Event::TargetsNeeded { .. }
+    ) {}
+    service.cancel(Some(1));
+    assert!(service
+        .append_targets(
+            1,
+            TARGETS_PER_BATCH,
+            vec![Target {
+                document_id: "late".into(),
+                registration_id: None,
+            }]
+        )
+        .is_err());
+    assert!(matches!(
+        receiver.recv_timeout(Duration::from_secs(1)),
+        Err(mpsc::RecvTimeoutError::Disconnected)
+    ));
+    assert!(collect(&start(&service, &broker, 2, &["next"], vec![])).is_empty());
 }
 
 #[test]
@@ -234,6 +405,7 @@ fn pdf_lease_and_process_are_reaped_on_cancel_and_outcomes_stay_independent() {
             }
             Event::TextFinished => {}
             Event::Finished => break,
+            Event::TargetsNeeded { .. } => unreachable!("single target batch"),
         }
     }
     assert!(matches!(
@@ -254,7 +426,7 @@ fn validates_terms_for_unicode_whitespace_nul_and_utf16_length() {
             request_id: 1,
             terms: vec![term.into()],
             targets: Vec::new(),
-            paths_only: false,
+            target_count: None,
         }
         .valid()
     };
@@ -401,7 +573,13 @@ fn repeated_cancel_probe_reaps_grep_snapshot_and_descriptors() {
     let mut peak = before;
     let mut samples = Vec::new();
     for request in 1..=20 {
-        let results = start(&service, &broker, request, &["nativereap-not-in-path"], vec![pdf.clone()]);
+        let results = start(
+            &service,
+            &broker,
+            request,
+            &["nativereap-not-in-path"],
+            vec![pdf.clone()],
+        );
         let lease_id = loop {
             if let Event::Pdf { lease_id, .. } =
                 results.recv_timeout(Duration::from_secs(2)).unwrap().event

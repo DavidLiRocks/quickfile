@@ -1,5 +1,5 @@
 use crate::broker::{
-    list_search::{Envelope, Finish, Push, SearchRequest, SearchService},
+    list_search::{Envelope, Finish, Push, SearchRequest, SearchService, Target},
     Broker,
 };
 use tauri::{
@@ -27,6 +27,19 @@ pub fn start_list_search(
         request,
         Box::new(move |event| events.send(event).is_ok()),
     )
+}
+
+#[tauri::command]
+pub fn append_list_search_targets(
+    window: WebviewWindow,
+    request_id: u64,
+    offset: usize,
+    targets: Vec<Target>,
+) -> Result<(), String> {
+    main_only(&window)?;
+    window
+        .state::<SearchService>()
+        .append_targets(request_id, offset, targets)
 }
 
 #[tauri::command]

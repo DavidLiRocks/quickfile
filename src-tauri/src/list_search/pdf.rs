@@ -62,15 +62,7 @@ impl SearchService {
         request_id: u64,
         lease_id: &str,
     ) -> Result<(Arc<Job>, Arc<Lease>), String> {
-        let job = self
-            .0
-            .state
-            .lock()
-            .map_err(|_| "INTERNAL")?
-            .active
-            .clone()
-            .filter(|job| job.id == request_id && !job.cancelled())
-            .ok_or("TOKEN_EXPIRED")?;
+        let job = self.active_job(request_id)?;
         let lease = job
             .lease
             .lock()

@@ -14,17 +14,19 @@ use std::{
     collections::{HashSet, VecDeque},
     sync::{
         atomic::{AtomicBool, Ordering},
+        mpsc::{self, RecvTimeoutError, SyncSender},
         Arc, Condvar,
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const BATCH_BYTES: usize = 512 * 1024;
 const FIRST_TEXT_BATCH: usize = 8;
 const TEXT_BATCH: usize = 32;
 const PATH_BATCH: usize = 128;
-const MAX_TARGETS: usize = 8192;
+const TARGETS_PER_BATCH: usize = 8192;
+const TARGET_INPUT_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -40,12 +42,12 @@ pub struct SearchRequest {
     terms: Vec<String>,
     targets: Vec<Target>,
     #[serde(default)]
-    paths_only: bool,
+    target_count: Option<usize>,
 }
 
 impl SearchRequest {
     fn valid(&self) -> bool {
-        let mut ids = HashSet::new();
+        let count = self.target_count.unwrap_or(self.targets.len());
         self.request_id > 0
             && self.request_id <= 9_007_199_254_740_991
             && !self.terms.is_empty()
@@ -61,24 +63,35 @@ impl SearchRequest {
             && self.terms.iter().all(|term| {
                 !term.is_empty() && !term.chars().any(|ch| ch == '\0' || ch.is_whitespace())
             })
-            && self.targets.len() <= MAX_TARGETS
-            && self.targets.iter().all(|target| {
-                !target.document_id.is_empty()
-                    && target.document_id.len() <= 128
-                    && target
-                        .registration_id
-                        .as_ref()
-                        .is_none_or(|id| !id.is_empty() && id.len() <= 128)
-                    && ids.insert(&target.document_id)
-            })
+            && count <= 9_007_199_254_740_991
+            && self.targets.len() == count.min(TARGETS_PER_BATCH)
+            && valid_targets(&self.targets)
     }
+}
+
+fn valid_targets(targets: &[Target]) -> bool {
+    let mut ids = HashSet::new();
+    targets.len() <= TARGETS_PER_BATCH
+        && targets.iter().all(|target| {
+            !target.document_id.is_empty()
+                && target.document_id.len() <= 128
+                && target
+                    .registration_id
+                    .as_ref()
+                    .is_none_or(|id| !id.is_empty() && id.len() <= 128)
+                && ids.insert(&target.document_id)
+        })
 }
 
 struct Candidate {
     target: Target,
-    path: PathBuf,
-    kind: String,
     path_complete: bool,
+}
+
+#[derive(Default)]
+struct BodyTargets {
+    text: VecDeque<Candidate>,
+    pdf: Vec<Candidate>,
 }
 
 impl Broker {
@@ -148,6 +161,9 @@ impl Row {
     rename_all_fields = "camelCase"
 )]
 pub enum Event {
+    TargetsNeeded {
+        offset: usize,
+    },
     Results {
         rows: Vec<Row>,
     },
@@ -170,11 +186,18 @@ pub struct Envelope {
 }
 type Sender = Box<dyn Fn(Envelope) -> bool + Send>;
 
+struct TargetInput {
+    offset: usize,
+    count: usize,
+    sender: SyncSender<Vec<Target>>,
+}
+
 struct Job {
     id: u64,
     cancelled: AtomicBool,
     sender: Mutex<(u32, Sender)>,
     lease: Mutex<Option<Arc<pdf::Lease>>>,
+    target_input: Mutex<Option<TargetInput>>,
 }
 impl Job {
     fn cancelled(&self) -> bool {
@@ -193,6 +216,31 @@ impl Job {
                 self.cancelled.store(true, Ordering::Relaxed);
             }
         }
+    }
+
+    fn next_targets(&self, offset: usize, count: usize) -> Option<Vec<Target>> {
+        let (sender, receiver) = mpsc::sync_channel(1);
+        *self.target_input.lock().expect("target input") = Some(TargetInput {
+            offset,
+            count,
+            sender,
+        });
+        self.emit(Event::TargetsNeeded { offset });
+
+        let deadline = Instant::now() + TARGET_INPUT_TIMEOUT;
+        let mut received = None;
+        while !self.cancelled() && Instant::now() < deadline {
+            match receiver.recv_timeout(Duration::from_millis(8)) {
+                Ok(targets) => {
+                    received = Some(targets);
+                    break;
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+        }
+        self.target_input.lock().expect("target input").take();
+        received
     }
 
     fn publish(&self, broker: &Broker, rows: Vec<(impl std::borrow::Borrow<Target>, Outcome)>) {
@@ -261,6 +309,7 @@ impl SearchService {
             cancelled: AtomicBool::new(false),
             sender: Mutex::new((0, sender)),
             lease: Mutex::new(None),
+            target_input: Mutex::new(None),
         });
         state.pending = Some(Work { request, job });
         if !state.running {
@@ -275,6 +324,42 @@ impl SearchService {
             state.running = true;
         }
         Ok(())
+    }
+
+    fn active_job(&self, request_id: u64) -> Result<Arc<Job>, String> {
+        self.0
+            .state
+            .lock()
+            .map_err(|_| "INTERNAL")?
+            .active
+            .clone()
+            .filter(|job| job.id == request_id && !job.cancelled())
+            .ok_or_else(|| "TOKEN_EXPIRED".into())
+    }
+
+    pub fn append_targets(
+        &self,
+        request_id: u64,
+        offset: usize,
+        targets: Vec<Target>,
+    ) -> Result<(), String> {
+        let job = self.active_job(request_id)?;
+        let mut slot = job.target_input.lock().map_err(|_| "INTERNAL")?;
+        if job.cancelled() {
+            return Err("TOKEN_EXPIRED".into());
+        }
+        let Some(input) = slot.as_ref() else {
+            return Err("LIST_SEARCH_UNEXPECTED_TARGETS".into());
+        };
+        if input.offset != offset || input.count != targets.len() || !valid_targets(&targets) {
+            return Err("LIST_SEARCH_INVALID".into());
+        }
+        // The receiver accepts exactly one response for each requested offset.
+        slot.take()
+            .expect("validated target input")
+            .sender
+            .try_send(targets)
+            .map_err(|_| "TOKEN_EXPIRED".into())
     }
 
     pub fn cancel(&self, through: Option<u64>) {
@@ -323,7 +408,7 @@ impl SearchService {
                 state.active = Some(work.job.clone());
                 work
             };
-            search(broker, &work);
+            search(broker, work);
         }
     }
 }
@@ -341,84 +426,112 @@ fn content_outcome(result: Option<bool>, path_complete: bool) -> Outcome {
     }
 }
 
-fn search(broker: &Broker, work: &Work) {
+fn search(broker: &Broker, work: Work) {
     let Work { request, job } = work;
-    let mut text = VecDeque::new();
-    let mut pdf = Vec::new();
-    let mut targets = request.targets.iter().peekable();
+    let SearchRequest {
+        terms,
+        mut targets,
+        target_count,
+        ..
+    } = request;
+    let total = target_count.unwrap_or(targets.len());
+    let mut seen = (total > targets.len()).then(HashSet::new);
+    let mut bodies = BodyTargets::default();
+    let mut offset = 0;
+    loop {
+        offset += targets.len();
+        collect_paths(broker, &job, &terms, targets, &mut seen, &mut bodies);
+        if job.cancelled() {
+            return;
+        }
+        if offset == total {
+            break;
+        }
+        let Some(next) = job.next_targets(offset, (total - offset).min(TARGETS_PER_BATCH)) else {
+            job.emit(Event::Finished);
+            return;
+        };
+        targets = next;
+    }
+
+    drop(seen);
+    let BodyTargets { mut text, pdf } = bodies;
+    let first = text.drain(..FIRST_TEXT_BATCH.min(text.len())).collect();
+    let remaining = Mutex::new(text);
+    thread::scope(|scope| {
+        scope.spawn(|| pdf::search(broker, &job, &terms, pdf));
+        thread::scope(|text_scope| {
+            text_scope.spawn(|| search_text(broker, &job, &terms, first, &remaining));
+            search_text(broker, &job, &terms, Vec::new(), &remaining);
+        });
+        job.emit(Event::TextFinished);
+    });
+    job.emit(Event::Finished);
+}
+
+fn collect_paths(
+    broker: &Broker,
+    job: &Job,
+    terms: &[String],
+    targets: Vec<Target>,
+    seen: &mut Option<HashSet<String>>,
+    bodies: &mut BodyTargets,
+) {
+    let mut targets = targets.into_iter().peekable();
     while targets.peek().is_some() && !job.cancelled() {
         let mut candidates = Vec::new();
-        let mut unavailable = Vec::new();
+        let mut rows = Vec::new();
         let mut bytes = 0;
         for target in targets.by_ref().take(PATH_BATCH) {
-            match broker.search_metadata(target) {
+            if seen
+                .as_mut()
+                .is_some_and(|ids| !ids.insert(target.document_id.clone()))
+            {
+                continue;
+            }
+            match broker.search_metadata(&target) {
                 Ok((path, kind)) => {
                     bytes += path.as_os_str().len() + 1;
-                    candidates.push(Candidate {
-                        target: target.clone(),
-                        path,
-                        kind,
-                        path_complete: true,
-                    });
+                    candidates.push((target, path, kind));
                     // The final path may cross the threshold by at most one OS path.
                     if bytes >= BATCH_BYTES {
                         break;
                     }
                 }
-                Err(reason) => unavailable.push((target, Outcome::Incomplete { reason })),
+                Err(reason) => rows.push((target, Outcome::Incomplete { reason })),
             }
         }
-        job.publish(broker, unavailable);
-        if candidates.is_empty() {
-            continue;
-        }
-        let inputs: Vec<_> = candidates
-            .iter()
-            .map(|candidate| candidate.path.as_os_str().as_encoded_bytes())
-            .collect();
-        let (matches, complete) = grep::batch(&request.terms, &inputs, &job.cancelled);
-        let mut rows = Vec::new();
-        for (mut candidate, matched) in candidates.into_iter().zip(matches) {
-            candidate.path_complete = complete;
-            if matched {
-                rows.push((candidate.target, Outcome::Matched { source: "path" }));
-            } else if request.paths_only {
-                continue;
-            } else if candidate.target.registration_id.is_none() {
-                rows.push((
-                    candidate.target,
-                    Outcome::Incomplete {
-                        reason: "FILE_MISSING".into(),
-                    },
-                ));
-            } else if candidate.kind == "pdf" {
-                pdf.push(candidate);
-            } else {
-                text.push_back(candidate);
+        if !candidates.is_empty() && !job.cancelled() {
+            let inputs: Vec<_> = candidates
+                .iter()
+                .map(|(_, path, _)| path.as_os_str().as_encoded_bytes())
+                .collect();
+            let (matches, complete) = grep::batch(terms, &inputs, &job.cancelled);
+            for ((target, _, kind), matched) in candidates.into_iter().zip(matches) {
+                if matched {
+                    rows.push((target, Outcome::Matched { source: "path" }));
+                } else if target.registration_id.is_none() {
+                    rows.push((
+                        target,
+                        Outcome::Incomplete {
+                            reason: "FILE_MISSING".into(),
+                        },
+                    ));
+                } else {
+                    let candidate = Candidate {
+                        target,
+                        path_complete: complete,
+                    };
+                    if kind == "pdf" {
+                        bodies.pdf.push(candidate);
+                    } else {
+                        bodies.text.push_back(candidate);
+                    }
+                }
             }
         }
         job.publish(broker, rows);
     }
-    if job.cancelled() {
-        return;
-    }
-
-    if request.paths_only {
-        job.emit(Event::Finished);
-        return;
-    }
-
-    let first = text.drain(..FIRST_TEXT_BATCH.min(text.len())).collect();
-    let remaining = Mutex::new(text);
-    thread::scope(|scope| {
-        scope.spawn(|| pdf::search(broker, job, &request.terms, pdf));
-        thread::scope(|text_scope| {
-            text_scope.spawn(|| search_text(broker, job, &request.terms, first, &remaining));
-            search_text(broker, job, &request.terms, Vec::new(), &remaining);
-        });
-        job.emit(Event::TextFinished);
-    });
-    job.emit(Event::Finished);
 }
 
 fn search_text(
