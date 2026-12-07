@@ -56,6 +56,28 @@ node scripts/verify-release-install.mjs /path/build-receipt.json \
 
 `node tests/acceptance-04/search-fixtures.mjs generate text` 生成 1,000 个 16 KiB UTF-8 文件。`mixed` 生成 950 文本和 50 份四页文本层 PDF，`mixed-control` 将末项替换为无文本层 PDF，`stress` 生成 10,000 份文本。复用 0.3 规模清单的固定种子、分组和路径框架，以及既有 PDF 构造器。每个清单含预期文件 ID 和顺序、未入列的邻居、文件哈希和分组。使用 `verify /path/manifest.json` 可逐文件验哈希，并用系统 grep 对照源文和 OR 结果；PDF 正文搜索由已安装产品验收。
 
+### GitHub macos-15 已安装候选
+
+在两个独立的临时 runner job 中分别跑 `text` 和 `mixed`。每个 job 从最终待验 SHA 检出，先安装同一批已经静态验包的候选，然后以英文桌面、空白 QuickFile 会话运行。批次入口要求 QuickFile 起初已退出，拒绝非 VM 或已有文档的会话。迁移和 Finder 验收可以使用各自的 job。
+
+```sh
+node tests/acceptance-04/run-installed-search.mjs \
+  "$QF_INSTALLATION_EVIDENCE" text test-results/0.4-validation/installed-text 20
+# 在另一台全新 runner 安装同一候选后
+node tests/acceptance-04/run-installed-search.mjs \
+  "$QF_INSTALLATION_EVIDENCE" mixed test-results/0.4-validation/installed-mixed 20
+```
+
+脚本通过 Launch Services 入列，等待应用落盘后正常退出，复用 `guest.mjs pin` 排序，再启动并用 ⌘⇧F 聚焦搜索。每场景先跑一轮探针，探针通过后独立采集 20 轮。传入 `1` 可只跑探针。上传整个输出目录，包括失败路径。每个报告的 `axFrames` 保存运行中读到的真实侧栏层级，包括输入前、查询中和终态的原始行。
+
+| 证据 | 采集范围 |
+| --- | --- |
+| AX 首项与计数上界 | 两个库各跑路径首项、常规正文首项、全量、输入和清空。纯文本另外跑末尾、零结果和高密度。混合库另外跑正文与 PDF 混合命中和纯 PDF 命中。首项取本次查询下侧栏 AX 暴露的完整绝对路径，未命中的对照行须消失。终态使用精确的 `Results (N)`／`No matches`。含未完整项的状态会使全量样本超时。去抖包含在上界内，屏幕绘制另行验证。 |
+| 完整 live 列表 | 报告核对应用保存的完整顺序和 fixture 字节。AX 只读虚拟列表中已暴露的控件，当前窗口的完整 live 列表和全量结果顺序记为 `unverified`。 |
+| 独立 native／WK | 混合库的文本队列结束、精确 grep／PDF 生命周期和取消，以及 WK 完整投影顺序及交互干扰需要单独采集。可用 `npm run test:rust -- list_search` 对照 Rust 行为。单列结果与执行层，浏览器模型与已安装 WKWebView 使用各自的证据。 |
+
+### 手工 AX plan
+
 1. 在 guest 的清洁快照安装验过的候选。使用真实 Launch Services 批量输入合成路径。首次恢复只测这套合成列表，退出后用 `guest.mjs pin` 依据候选实际登记的 ID 划分 100 固定和 900 阅读项，随后重新打开。
 2. 将焦点置于阅读列表搜索框，确认完整列表已显示。`measure-search.mjs compile` 编译到稳定的本地路径。若需要，在 guest 为运行终端或采集器授权辅助功能，然后使用 `inspect` 查看实际 AX 树。选择可区分查询状态、真实命中条目和终态的 AX 行，生成每场景一个 JSON plan。目视核对 plan 的 AX 行确实来自候选窗口的可见搜索界面。
 3. 用 `measure-search.mjs INSTALLATION_EVIDENCE MANIFEST PLAN OUTPUT 20` 采集。采样前逐文件验哈希并核对持久化会话的完整路径、分组和顺序。采集器将进程 PID、启动时间及映射的可执行文件设备号和 inode 绑定到验过签名和哈希的候选，采样后重复核对。计时从外发键盘事件前开始，到读到符合条件的 AX 行为止。报告保存原试次、超时、观察行及 median/P95/max。校验会读取全部文件，可能预热系统页缓存。持久化会话和局部 AX 行只提供对应范围的证据，完整运行时列表归属仍为 `unverified`，计时作为诊断值留存。

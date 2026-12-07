@@ -15,6 +15,8 @@ test('the documented AX plan requires current filtered rows, explicit completion
     assert.ok(example, 'Expected the documented AX plan');
     const output = execFileSync(observer, ['self-test'], { encoding: 'utf8', input: example[1] });
     assert.equal(output.trim(), 'Search endpoint transition checks passed');
+    const installed = execFileSync(observer, ['installed-self-test'], { encoding: 'utf8' });
+    assert.equal(installed.trim(), 'Installed search AX checks passed');
   } finally {
     await rm(temporary, { recursive: true, force: true });
   }
