@@ -119,6 +119,42 @@ test('format source CAS refuses late output and formatting preview never edits s
   expect(await page.evaluate(() => window.workspaceTest.buffers.get('code').state.doc.toString())).not.toContain('STALE FORMAT');
 });
 
+for (const stallWorker of [true, false]) {
+  test(`format source stops at the deadline with a held helper and a ${stallWorker ? 'stalled' : 'successful'} worker`, async ({ page }) => {
+    let release!: () => void;
+    let requested = false;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route('**/src/ui/source-format.ts*', async route => {
+      requested = true;
+      await held;
+      await route.continue();
+    });
+    const original = await page.evaluate(stall => {
+      const h = window.workspaceTest;
+      h.set('code', { mode: 'source' });
+      h.delayed(stall);
+      return h.buffers.get('code').state.doc.toString();
+    }, stallWorker);
+    await page.clock.install();
+    const button = page.getByRole('button', { name: '格式化源文', exact: true });
+    await button.click();
+    await expect.poll(() => requested).toBe(true);
+    try {
+      await page.clock.fastForward(3100);
+      await expect(page.locator('.rw-feedback')).toContainText('TIMEOUT');
+      await expect(button).toBeEnabled();
+    } finally { release(); }
+    const source = () => page.evaluate(() => window.workspaceTest.buffers.get('code').state.doc.toString());
+    expect(await source()).toBe(original);
+    await page.evaluate(() => { window.workspaceTest.finishFormat(); window.workspaceTest.delayed(false); });
+    expect(await source()).toBe(original);
+    await button.click();
+    await expect.poll(source).toContain('\n  "b": 2');
+    await clickTool(page, '撤销');
+    expect(await source()).toBe(original);
+  });
+}
+
 test('workspace preserves its synchronization preference and newest captured reading position', async ({ page }) => {
   await clickTool(page, '同步滚动');
   const merged = await page.evaluate(() => {
