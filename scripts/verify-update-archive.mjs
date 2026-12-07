@@ -2,6 +2,21 @@ import { createHash, createPublicKey, verify } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
+import { Readable, Writable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { createGunzip } from 'node:zlib';
+
+const compressedLimit = 64 * 1024 * 1024;
+const expandedLimit = 256 * 1024 * 1024;
+const manifestLimit = 128 * 1024;
+
+async function boundedFile(name, limit, encoding) {
+  const stat = await lstat(name);
+  if (!stat.isFile() || stat.size > limit) throw new Error('Invalid updater asset file or size');
+  const bytes = await readFile(name);
+  if (bytes.length > limit) throw new Error('Invalid updater asset file or size');
+  return encoding ? bytes.toString(encoding) : bytes;
+}
 
 // Tauri wraps the Minisign documents in Base64. Use Node's Ed25519 verifier
 // for both the artifact signature and Minisign's signature on its trusted comment.
@@ -13,7 +28,9 @@ function decode(value) {
 }
 
 export function verifyTauriSignature(archive, signature, publicKey, version) {
-  const [, encodedKey] = decode(publicKey).toString('utf8').trimEnd().split(/\r?\n/);
+  const keyRows = decode(publicKey).toString('utf8').trimEnd().split(/\r?\n/);
+  if (keyRows.length > 2) throw new Error('Invalid Tauri updater public key');
+  const encodedKey = keyRows.at(-1);
   const [, encodedSignature, comment, encodedCommentSignature] = decode(signature).toString('utf8').trimEnd().split(/\r?\n/);
   const key = decode(encodedKey), signed = decode(encodedSignature), commentSignature = decode(encodedCommentSignature);
   const prefix = 'trusted comment: ';
@@ -84,11 +101,13 @@ function validateArchivePaths(archive, appName) {
   }
 }
 
-export async function verifyUpdateArchive(options, { version, minimumSystemVersion, archiveRoot, appName }) {
+export async function verifyUpdateArchive(options, { version, minimumSystemVersion, archiveRoot, appName, publicKey }) {
   const archiveName = path.resolve(options['updater-archive']);
   const [archive, signatureText, publicKeyText, manifestBytes] = await Promise.all([
-    readFile(archiveName), readFile(options['updater-signature'], 'utf8'),
-    readFile(options['updater-public-key'], 'utf8'), readFile(options['updater-manifest']),
+    boundedFile(archiveName, compressedLimit),
+    boundedFile(options['updater-signature'], 16 * 1024, 'utf8'),
+    publicKey ?? boundedFile(options['updater-public-key'], 4096, 'utf8'),
+    boundedFile(options['updater-manifest'], manifestLimit),
   ]);
   const manifest = parseManifest(manifestBytes), platform = manifest.platforms?.['darwin-aarch64'];
   const assetUrl = options['updater-asset-url'];
@@ -100,6 +119,13 @@ export async function verifyUpdateArchive(options, { version, minimumSystemVersi
         || typeof item?.url !== 'string' || !URL.canParse(item.url))
       || manifest.url !== undefined || manifest.signature !== undefined) throw new Error('Updater manifest does not match the candidate inputs');
   verifyTauriSignature(archive, signatureText.trim(), publicKeyText.trim(), version);
+  let bytesDecoded = 0;
+  await pipeline(Readable.from([archive]), createGunzip(), new Writable({
+    write(bytes, _encoding, done) {
+      bytesDecoded += bytes.length;
+      done(bytesDecoded > expandedLimit ? new Error('Updater archive exceeds the expanded size limit') : undefined);
+    },
+  }));
   validateArchivePaths(archive, appName);
   execFileSync('/usr/bin/tar', ['-xzf', '-', '-C', archiveRoot], { input: archive, stdio: 'pipe' });
   const roots = await readdir(archiveRoot);

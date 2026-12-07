@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -54,7 +54,7 @@ async function fixture(t, { pubDate = '2026-12-07T01:00:00Z', extraFile = false,
     'updater-archive': archivePath, 'updater-manifest': manifestPath, 'updater-signature': signaturePath,
     'updater-public-key': keyPath, 'updater-asset-url': assetUrl,
   }, { version, minimumSystemVersion, archiveRoot, appName });
-  return { root, archiveRoot, manifestPath, validate };
+  return { root, archivePath, archiveRoot, manifestPath, validate };
 }
 
 test('the signed candidate has one real app root', async t => {
@@ -96,4 +96,11 @@ test('a package app root cannot resolve outside its containing directory', async
   const { root, archiveRoot } = await fixture(t);
   await symlink(path.join(root, 'source', appName), path.join(archiveRoot, appName));
   await assert.rejects(packageAppDirectory(archiveRoot, appName), /inside the package/);
+});
+
+test('archive size limits apply before reading the signed package', async t => {
+  const { archivePath, archiveRoot, validate } = await fixture(t);
+  await truncate(archivePath, 64 * 1024 * 1024 + 1);
+  await assert.rejects(validate, /Invalid updater asset file or size/);
+  assert.deepEqual(await readdir(archiveRoot), []);
 });
