@@ -52,7 +52,17 @@ quit_quickfile
 node tests/acceptance-04/guest.mjs snapshot > "$qf_out/baseline.json"
 cp "$qf_session" "$qf_out/baseline-session.json"
 
-bash scripts/install-macos.sh --dmg "$1" 2>&1 | tee "$qf_out/installer.log"
+qf_install_status=0
+bash scripts/install-macos.sh --dmg "$1" 2>&1 | tee "$qf_out/installer.log" || qf_install_status=$?
+printf '%s\n' "$qf_install_status" > "$qf_out/installer-exit.txt"
+qf_installer_records="$HOME/Library/Application Support/QuickFile Installer Backups"
+if [[ -d "$qf_installer_records" ]]; then
+  mkdir -p "$qf_out/installer-records"
+  find "$qf_installer_records" -type f \( -name '*.stdout' -o -name '*.stderr' -o -name '*.parsed' -o -name 'install-status.txt' \) \
+    -exec cp {} "$qf_out/installer-records/" \;
+fi
+/usr/bin/pluginkit -m -A -D -vv -i dev.quickfile.reader.quicklook.markdown \
+  -p com.apple.quicklook.preview > "$qf_out/provider-immediate.txt" 2>&1 || true
 node tests/acceptance-04/guest.mjs snapshot > "$qf_out/after-install.json"
 "$RUNNER_TEMP/qf-open" "$qf_target" "$qf_out/no-inputs.json" > "$qf_out/candidate-open.json"
 wait_for_session
@@ -97,3 +107,4 @@ mkdir -p "$qf_out/quicklook"
 "$RUNNER_TEMP/qf-preview-host" "$qf_inputs" "$qf_out/quicklook"
 
 xcrun swift "$qf_tools/PreviewText.swift" "$qf_out/quicklook"
+exit "$qf_install_status"
