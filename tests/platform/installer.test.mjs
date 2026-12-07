@@ -27,7 +27,7 @@ async function fixture(t, scenario) {
     await mkdir(path.join(folder, 'Contents/PlugIns/QuickFileQuickLook.appex/Contents'), { recursive: true });
     await writeFile(path.join(folder, 'build-id'), version);
     await writeFile(path.join(folder, 'Contents/Info.plist'), JSON.stringify({ CFBundleIdentifier: id, CFBundleExecutable: 'quickfile', ...(version === 'old' ? { QFFileAssociationSetupVersion: 1 } : { QFFileAssociationPolicy: 'user-selected' }) }));
-    await writeFile(path.join(folder, 'Contents/PlugIns/QuickFileQuickLook.appex/Contents/Info.plist'), JSON.stringify({ CFBundleIdentifier: `${id}.quicklook.markdown`, NSExtension: { NSExtensionPointIdentifier: 'com.apple.quicklook.preview', NSExtensionAttributes: { QLSupportedContentTypes: ['net.daringfireball.markdown', 'com.adobe.pdf'] } } }));
+    await writeFile(path.join(folder, 'Contents/PlugIns/QuickFileQuickLook.appex/Contents/Info.plist'), JSON.stringify({ CFBundleIdentifier: `${id}.quicklook.markdown`, CFBundleVersion: version === 'old' ? '0.3.1' : '0.4.0', NSExtension: { NSExtensionPointIdentifier: 'com.apple.quicklook.preview', NSExtensionAttributes: { QLSupportedContentTypes: ['net.daringfireball.markdown', 'com.adobe.pdf'] } } }));
     await writeFile(path.join(folder, 'Contents/MacOS/quickfile'), exe, { mode: 0o700 });
   }
   await app(source, scenario === 'older-package' ? 'old' : 'new');
@@ -44,7 +44,30 @@ if(tool==='unzip'){JSON.parse(fs.readFileSync(a.at(-1),'utf8'));process.exit(0);
 if(tool==='shasum'){console.log(crypto.createHash('sha256').update(fs.readFileSync(a.at(-1))).digest('hex')+'  '+a.at(-1));process.exit(0);}
 if(tool==='stat'){const st=fs.lstatSync(a.at(-1),{bigint:true});console.log(st.dev+':'+st.ino+':'+st.uid);process.exit(0);}
 if(tool==='perl'){const i=a.indexOf('--'),command=a.slice(i+2);if(i<0||!command[0]?.startsWith(root+'/tools/'))process.exit(92);const r=require('node:child_process').spawnSync(command[0],command.slice(1),{encoding:'utf8',timeout:3500});process.stdout.write(r.stdout??'');process.stderr.write(r.stderr??'');process.exit(r.status??93);}
-if(tool==='pluginkit'){const state=path.join(root,'provider-state.json'),p=process.env.MOCK_APPLICATIONS+'/QuickFile.app/Contents/PlugIns/QuickFileQuickLook.appex';let s=fs.existsSync(state)?JSON.parse(fs.readFileSync(state)):{};if(a[0]==='-a'){if(a.length!==2||a[1]!==p||process.env.MOCK_SCENARIO==='provider-add-fail')process.exit(94);s.registered=process.env.MOCK_SCENARIO!=='provider-missing';}else if(a[0]==='-e'){if(a.join('|')!=='-e|use|-i|${id}.quicklook.markdown|-p|com.apple.quicklook.preview')process.exit(90);s.enabled=true;}else if(a[0]==='-m'){if(a.join('|')!=='-m|-A|-D|-v|-v|-i|${id}.quicklook.markdown|-p|com.apple.quicklook.preview')process.exit(95);if(!s.registered){console.log(' (no matches)');process.exit(0);}const record=(where,uuid)=>(s.enabled?'+':' ')+'    ${id}.quicklook.markdown(0.3.0)\\n            Path = '+where+'\\n            UUID = '+uuid+'\\n             SDK = com.apple.quicklook.preview\\n';console.log(record(p,'0EBBA70A-2334-4A11-A5DE-2C2A277B741B'));if(process.env.MOCK_SCENARIO==='provider-ambiguous')console.log(record(root+'/Other/QuickFile.app/Contents/PlugIns/QuickFileQuickLook.appex','3E95220B-8990-4AA6-86E4-746F386674E8'));console.log(' (plug-in records)');}else process.exit(91);fs.writeFileSync(state,JSON.stringify(s));process.exit(0);}
+if(tool==='pluginkit'){
+  const state=path.join(root,'provider-state.json'), p=process.env.MOCK_APPLICATIONS+'/QuickFile.app/Contents/PlugIns/QuickFileQuickLook.appex';
+  const scenario=process.env.MOCK_SCENARIO;
+  const s=fs.existsSync(state)?JSON.parse(fs.readFileSync(state)):{};
+  if(a[0]==='-a'){
+    if(a.length!==2||a[1]!==p||scenario==='provider-add-fail')process.exit(94);
+    s.registered=scenario!=='provider-missing';
+  } else if(a[0]==='-e'){
+    if(a.join('|')!=='-e|use|-i|${id}.quicklook.markdown|-p|com.apple.quicklook.preview')process.exit(90);
+    s.enabled=true;
+  } else if(a[0]==='-m'){
+    if(a.join('|')!=='-m|-A|-D|-v|-v|-i|${id}.quicklook.markdown|-p|com.apple.quicklook.preview')process.exit(95);
+    if(!s.registered){console.log(' (no matches)');process.exit(0);}
+    const version=scenario==='provider-stale'||(scenario==='provider-stale-after-enable'&&s.enabled)?'0.3.0':'0.4.0';
+    const record=(where,uuid,version,mark)=>
+      mark+'    ${id}.quicklook.markdown('+version+')\\n            Path = '+where+'\\n            UUID = '+uuid+'\\n             SDK = com.apple.quicklook.preview\\n';
+    console.log(record(p,'0EBBA70A-2334-4A11-A5DE-2C2A277B741B',version,s.enabled?'+':' '));
+    if(scenario==='upgrade')console.log(record(p,'3E95220B-8990-4AA6-86E4-746F386674E8','0.3.1','='));
+    if(scenario==='provider-ambiguous')console.log(record(root+'/Other/QuickFile.app/Contents/PlugIns/QuickFileQuickLook.appex','3E95220B-8990-4AA6-86E4-746F386674E8',version,' '));
+    console.log(' (plug-in records)');
+  } else process.exit(91);
+  fs.writeFileSync(state,JSON.stringify(s));
+  process.exit(0);
+}
 throw Error('unmocked tool '+tool);`;
   for (const tool of ['uname', 'pgrep', 'codesign', 'plutil', 'ditto', 'unzip', 'shasum', 'stat', 'pluginkit', 'perl']) {
     await writeFile(path.join(tools, tool), `#!${process.execPath}\n${shim}`, { mode: 0o700 });
@@ -105,6 +128,7 @@ for (const scenario of ['fresh', 'upgrade']) {
     assert.equal(calls.filter(row => row.args[0] === '-a').length, 1);
     assert.equal(calls.filter(row => row.args[0] === '-e').length, 1);
     assert.ok(calls.filter(row => row.args[0] === '-m').length <= 3);
+    assert.match(await readFile(path.join(f.record, 'provider-query-2.parsed'), 'utf8'), /activeVersion=0\.4\.0/);
   });
 }
 test('unverified new app is removed when there was no old app', posix, async t => {
@@ -118,7 +142,7 @@ test('a replaced destination is retained and the exact previous tree remains rec
   assert.equal(temps.length, 1);
   assert.equal(await readFile(path.join(f.root, 'tmp', temps[0], 'previous-QuickFile.app/build-id'), 'utf8'), 'old');
 });
-for (const scenario of ['provider-ambiguous', 'provider-missing']) {
+for (const scenario of ['provider-ambiguous', 'provider-missing', 'provider-stale']) {
   test(`${scenario} refuses election without another add or provider selection`, posix, async t => {
     const f = await fixture(t, scenario); assert.notEqual(f.run.status, 0);
     const calls = f.log.filter(row => row.tool === 'pluginkit');
@@ -128,3 +152,10 @@ for (const scenario of ['provider-ambiguous', 'provider-missing']) {
     assert.match(await readFile(path.join(f.record, 'install-status.txt'), 'utf8'), /defaultHandlerChange=not-requested\nproviderRegistered=0\nproviderEnabled=0\nactualDispatch=unverified/);
   });
 }
+
+test('a stale active record after election fails the Quick Look receipt', posix, async t => {
+  const f = await fixture(t, 'provider-stale-after-enable');
+  assert.notEqual(f.run.status, 0);
+  assert.equal(f.log.filter(row => row.tool === 'pluginkit' && row.args[0] === '-e').length, 1);
+  assert.match(await readFile(path.join(f.record, 'install-status.txt'), 'utf8'), /providerRegistered=1\nproviderEnabled=0/);
+});

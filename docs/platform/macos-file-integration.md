@@ -20,8 +20,9 @@ The records and backup live in
 `~/Library/Application Support/QuickFile Installer Backups/`.
 
 The installer also registers the exact installed Quick Look extension once
-with `pluginkit`. It checks the path and provider identifier, elects `use` for
-QuickFile’s own identifier, and verifies the enabled state. Another physical
+with `pluginkit`. It checks the path, provider identifier, and active version
+against the signed extension’s bundle metadata before electing `use`. It checks
+those fields again along with the enabled state. Another physical
 copy with that identifier blocks election. The receipt records registration,
 election, and `actualDispatch=unverified`.
 

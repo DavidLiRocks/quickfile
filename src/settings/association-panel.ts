@@ -85,7 +85,7 @@ export class AssociationPanel {
       if (signal.aborted || this.disposed || refreshId !== this.refreshId) return;
       const choice = this.choice;
       if (choice && (choice.revision !== catalog.catalogRevision
-        || !catalog.rows.some(row => row.rowId === choice.rowId && !row.restriction))) this.choice = undefined;
+        || !catalog.rows.some(row => row.rowId === choice.rowId && !row.restriction && !row.pending))) this.choice = undefined;
       this.catalog = catalog;
       this.loading = false;
       this.render();
@@ -214,7 +214,7 @@ export class AssociationPanel {
         status.textContent = t[report.status];
         item.append(status);
       }
-      if (!row.restriction && !this.failed && report?.status !== 'waiting' && report?.status !== 'pending') {
+      if (!row.restriction && !row.pending && !this.failed && report?.status !== 'waiting' && report?.status !== 'pending') {
         if (this.choice?.rowId === row.rowId) {
           item.append(this.renderChoice(row, this.choice, title.id, scope.id));
         } else {

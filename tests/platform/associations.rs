@@ -12,6 +12,7 @@ struct Fixture {
     alternative: App,
     readbacks: BTreeMap<String, Readback>,
     candidates: Vec<App>,
+    html_alias_matches: bool,
 }
 impl Fixture {
     fn new() -> Self {
@@ -42,6 +43,7 @@ impl Fixture {
                     )
                 })
                 .collect(),
+            html_alias_matches: true,
             candidates: vec![
                 installed.clone(),
                 other_copy.clone(),
@@ -125,8 +127,11 @@ impl Platform for Fixture {
             "pdf" => (PDF, &["pdf"]),
             "json" => (JSON, &["json"]),
             "htm" | "html" => ("public.html", &["htm", "html", "shtml"]),
+            "shtml" if self.html_alias_matches => ("public.html", &["htm", "html", "shtml"]),
+            "shtml" => ("fixture.web.other", &["shtml"]),
             "txt" | "text" => ("public.plain-text", &["txt", "text"]),
             "ts" => ("public.mpeg-2-transport-stream", &["ts"]),
+            "tsx" => ("com.microsoft.typescript", &["ts", "tsx"]),
             "mts" => ("public.avchd-mpeg-2-transport-stream", &["mts", "m2ts"]),
             "ini" => ("public.plain-text", &["txt", "text"]),
             "properties" => ("dyn.example", &[]),
@@ -167,6 +172,10 @@ fn groups_extension_aliases_and_restricts_unsafe_types() {
     assert_eq!(row("public.html").restriction, None);
     assert!(row("public.html").system_extensions.contains("shtml"));
     assert_eq!(
+        row("com.microsoft.typescript").system_extensions,
+        BTreeSet::from(["tsx".into()])
+    );
+    assert_eq!(
         row("public.plain-text").restriction,
         Some(Restriction::BroadType)
     );
@@ -189,6 +198,24 @@ fn groups_extension_aliases_and_restricts_unsafe_types() {
         Some(Restriction::FilenameOnly)
     );
     assert!(row("filenames").filenames.contains(&".gitignore".into()));
+}
+
+#[test]
+fn alias_scope_is_rechecked_at_submission_and_before_native_dispatch() {
+    let mut fixture = Fixture::new();
+    let service = fixture.service();
+    let request = fixture.request(&service, "public.html", "QuickFile");
+    fixture.html_alias_matches = false;
+    assert_eq!(
+        fixture.begin(&service, request).err().unwrap().status,
+        Status::Changed
+    );
+    assert!(!fixture.root.join(HISTORY_FILE).exists());
+
+    let request = fixture.request(&service, "public.html", "QuickFile");
+    let change = fixture.begin(&service, request).ok().unwrap();
+    fixture.html_alias_matches = true;
+    assert!(!change.still_current(&fixture));
 }
 
 #[test]
@@ -346,6 +373,20 @@ fn timed_out_operation_reconciles_on_restart_with_a_missing_previous_app() {
             .status,
         Status::Unconfirmed
     );
+    let competing = fixture.request(&resumed, PDF, "Other");
+    assert_eq!(
+        fixture.begin(&resumed, competing).err().unwrap().status,
+        Status::Busy
+    );
+    let persisted = history::History::read(&fixture.root).unwrap();
+    assert_eq!(
+        persisted.pending[PDF].operation_id,
+        change.request.operation_id
+    );
+    assert_eq!(
+        persisted.pending[PDF].previous,
+        Some(fixture.old.identity.clone())
+    );
     fixture.set_finder(PDF, fixture.installed.clone());
     fixture
         .candidates
@@ -400,6 +441,15 @@ fn callback_readback_may_lag_and_cancel_never_updates_history() {
             .status,
         Status::Unconfirmed
     );
+    let competing = fixture.request(&service, PDF, "Other");
+    assert_eq!(
+        fixture.begin(&service, competing).err().unwrap().status,
+        Status::Busy
+    );
+    assert_eq!(
+        history::History::read(&fixture.root).unwrap().pending[PDF].operation_id,
+        change.request.operation_id
+    );
     fixture.set_finder(PDF, fixture.installed.clone());
     assert_eq!(
         fixture.catalog(&service).rows[0]
@@ -409,8 +459,74 @@ fn callback_readback_may_lag_and_cancel_never_updates_history() {
             .status,
         Status::Confirmed
     );
+    fixture.readbacks.get_mut(PDF).unwrap().disagrees = true;
+    let conflict = fixture.catalog(&service);
+    assert!(conflict.rows[0].activity.is_none());
+    assert_eq!(
+        conflict.rows[0].restriction,
+        Some(Restriction::ConflictingDefaults)
+    );
     fixture.set_finder(PDF, fixture.alternative.clone());
     assert!(fixture.catalog(&service).rows[0].activity.is_none());
+}
+
+#[test]
+fn timed_out_readback_settles_before_callback_and_keeps_the_next_operation() {
+    let mut fixture = Fixture::new();
+    let service = fixture.service();
+    let request = fixture.request(&service, PDF, "QuickFile");
+    let change = fixture.begin(&service, request.clone()).ok().unwrap();
+    fixture.set_finder(PDF, fixture.installed.clone());
+    let waiting = fixture.catalog(&service);
+    assert!(waiting.rows[0].pending);
+    assert_eq!(
+        waiting.rows[0].activity.as_ref().unwrap().status,
+        Status::Waiting
+    );
+
+    service
+        .state
+        .lock()
+        .unwrap()
+        .record(PDF, change.report(Status::Pending), None);
+    fixture.readbacks.get_mut(PDF).unwrap().disagrees = true;
+    assert!(fixture.catalog(&service).rows[0].pending);
+    assert!(history::History::read(&fixture.root)
+        .unwrap()
+        .previous
+        .is_empty());
+    fixture.set_finder(PDF, fixture.installed.clone());
+    let observed = fixture.catalog(&service);
+    assert!(!observed.rows[0].pending);
+    assert_eq!(
+        observed.rows[0].activity.as_ref().unwrap().status,
+        Status::Observed
+    );
+    assert_eq!(
+        fixture.begin(&service, request).err().unwrap().status,
+        Status::Observed
+    );
+    let disk = history::History::read(&fixture.root).unwrap();
+    assert!(disk.pending.is_empty());
+    assert_eq!(disk.previous[PDF], fixture.old.identity);
+
+    let replacement = fixture.request(&service, PDF, "Other");
+    let next = fixture.begin(&service, replacement).ok().unwrap();
+    service
+        .state
+        .lock()
+        .unwrap()
+        .finish(&fixture.root, &change, Status::Confirmed);
+    let outstanding = fixture.catalog(&service);
+    assert!(outstanding.rows[0].pending);
+    assert_eq!(
+        outstanding.rows[0].activity.as_ref().unwrap().operation_id,
+        next.request.operation_id
+    );
+    assert_eq!(
+        history::History::read(&fixture.root).unwrap().pending[PDF].operation_id,
+        next.request.operation_id
+    );
 }
 
 #[test]

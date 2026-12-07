@@ -96,9 +96,13 @@ fn type_rows(platform: &impl Platform) -> Vec<TypeRow> {
         serde_json::from_str(include_str!("../../src/domain/file-types.json"))
             .expect("shared file types");
     let mut rows: Vec<TypeRow> = Vec::new();
+    let mut resolved_types = BTreeMap::new();
     for family in families {
         for extension in family.extensions {
-            let resolved = platform.resolve(&extension);
+            let resolved = resolved_types
+                .entry(extension.clone())
+                .or_insert_with(|| platform.resolve(&extension))
+                .clone();
             let content_type = resolved.as_ref().map(|value| value.id.clone());
             let restriction = match resolved.as_ref() {
                 None => Some(Restriction::UnknownType),
@@ -156,6 +160,17 @@ fn type_rows(platform: &impl Platform) -> Vec<TypeRow> {
             });
         }
     }
+    // A declaration's tags can include aliases whose preferred system type is
+    // different. Rebuild this effective scope on every write preflight as well.
+    for row in &mut rows {
+        row.system_extensions.retain(|extension| {
+            resolved_types
+                .entry(extension.clone())
+                .or_insert_with(|| platform.resolve(extension))
+                .as_ref()
+                .is_some_and(|resolved| resolved.stable && resolved.id == row.id)
+        });
+    }
     rows
 }
 
@@ -207,6 +222,7 @@ struct CatalogRow {
     restriction: Option<Restriction>,
     current: Option<AppOption>,
     roles_differ: bool,
+    pending: bool,
     activity: Option<Report>,
 }
 
@@ -286,7 +302,7 @@ struct State {
     choices: BTreeMap<String, Vec<(String, App)>>,
     history: Option<history::History>,
     history_failed: bool,
-    active: BTreeSet<String>,
+    active: BTreeMap<String, String>,
     activity: BTreeMap<String, (Report, Option<Identity>)>,
     receipts: VecDeque<Receipt>,
 }
@@ -321,16 +337,34 @@ impl State {
     }
 
     fn has_active(&self, change: &Change) -> bool {
-        self.active.contains(&change.row.id)
-            && self
-                .activity
-                .get(&change.row.id)
-                .is_some_and(|(report, _)| report.operation_id == change.request.operation_id)
+        self.active.get(&change.row.id) == Some(&change.request.operation_id)
+    }
+
+    fn is_pending(&self, row: &str) -> bool {
+        self.active.contains_key(row)
+            || self
+                .history
+                .as_ref()
+                .is_some_and(|history| history.pending.contains_key(row))
     }
 
     fn finish(&mut self, root: &Path, change: &Change, mut status: Status) {
         let row = &change.row.id;
         if !self.has_active(change) {
+            // A timed-out operation can be settled by readback first. Its late
+            // callback may confirm that same observation while it is still current.
+            if status == Status::Confirmed
+                && self.activity.get(row).is_some_and(|(report, _)| {
+                    report.operation_id == change.request.operation_id
+                        && report.status == Status::Observed
+                })
+            {
+                self.record(
+                    row,
+                    change.report(status),
+                    Some(change.intent.target.clone()),
+                );
+            }
             return;
         }
         self.active.remove(row);
@@ -348,7 +382,11 @@ impl State {
             if status == Status::Unconfirmed {
                 pending.callback_confirmed = true;
             } else {
-                next.complete(row, status == Status::Confirmed);
+                next.complete(
+                    row,
+                    &change.request.operation_id,
+                    status == Status::Confirmed,
+                );
             }
             self.persist(root, next)
         })();
@@ -379,7 +417,16 @@ impl State {
         };
         let mut observed = Vec::new();
         for (row, intent) in &next.pending {
-            if self.active.contains(row) {
+            let active = self.active.get(row);
+            // Before the issue deadline, a matching system default could be
+            // external. Wait until the callback or the issued-timeout state.
+            if active.is_some()
+                && !self.activity.get(row).is_some_and(|(report, _)| {
+                    active == Some(&intent.operation_id)
+                        && report.operation_id == intent.operation_id
+                        && report.status == Status::Pending
+                })
+            {
                 continue;
             }
             let matched = self.rows.iter().any(|entry| {
@@ -398,22 +445,24 @@ impl State {
             };
             if matched {
                 observed.push((row.clone(), intent.target.clone(), report));
-            } else {
+            } else if active.is_none() {
                 self.activity.entry(row.clone()).or_insert((report, None));
             }
         }
         if observed.is_empty() {
             return;
         }
-        for (row, _, _) in &observed {
-            next.complete(row, true);
+        for (row, _, report) in &observed {
+            next.complete(row, &report.operation_id, true);
         }
         if self.persist(root, next).is_err() {
-            self.history = None;
             self.history_failed = true;
             return;
         }
         for (row, target, report) in observed {
+            if self.active.get(&row) == Some(&report.operation_id) {
+                self.active.remove(&row);
+            }
             self.record(&row, report, Some(target));
         }
     }
@@ -489,7 +538,11 @@ impl FileAssociations {
                     )
                 });
                 let activity = state.activity.get(&row.id).and_then(|(report, applied)| {
-                    (applied.is_none() || applied.as_ref() == entry.readback.identity())
+                    applied
+                        .as_ref()
+                        .is_none_or(|target| {
+                            entry.row.restriction.is_none() && entry.readback.matches(target)
+                        })
                         .then(|| report.clone())
                 });
                 CatalogRow {
@@ -504,6 +557,7 @@ impl FileAssociations {
                         .then_some(Restriction::HistoryUnavailable)),
                     current,
                     roles_differ: entry.readback.roles_differ,
+                    pending: state.is_pending(&row.id),
                     activity,
                 }
             })
@@ -601,8 +655,15 @@ impl FileAssociations {
             };
         }
 
+        if state.history.as_ref().is_some_and(|history| {
+            history.pending.iter().any(|(row, intent)| {
+                row != &request.row_id && intent.operation_id == request.operation_id
+            })
+        }) {
+            return Err("ASSOCIATION_OPERATION_REUSED");
+        }
         let prepare = (|| {
-            if state.active.contains(&request.row_id) {
+            if state.is_pending(&request.row_id) {
                 return Err(Status::Busy);
             }
             if state.revision != request.catalog_revision
@@ -663,7 +724,9 @@ impl FileAssociations {
                 state.history_failed = true;
                 return Err(Status::HistoryUnavailable);
             }
-            state.active.insert(request.row_id.clone());
+            state
+                .active
+                .insert(request.row_id.clone(), request.operation_id.clone());
             state.invalidate();
             Ok(change)
         })();

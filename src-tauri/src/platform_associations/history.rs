@@ -53,11 +53,17 @@ impl History {
         Ok(serde_json::from_slice(&bytes)?)
     }
 
-    pub fn complete(&mut self, row: &str, applied: bool) {
-        if let Some(intent) = self.pending.remove(row) {
-            if let (true, Some(previous)) = (applied, intent.previous) {
-                self.previous.insert(row.into(), previous);
-            }
+    pub fn complete(&mut self, row: &str, operation_id: &str, applied: bool) {
+        if self
+            .pending
+            .get(row)
+            .is_none_or(|intent| intent.operation_id != operation_id)
+        {
+            return;
+        }
+        let intent = self.pending.remove(row).expect("checked pending operation");
+        if let (true, Some(previous)) = (applied, intent.previous) {
+            self.previous.insert(row.into(), previous);
         }
     }
 

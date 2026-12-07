@@ -163,19 +163,24 @@ provider_record() {
   [[ "$(/usr/bin/wc -c <"$file")" -le 262144 ]] || return 2
   # Observed public -vv format: header ID(version), then Path/UUID/SDK fields.
   # Elections are by ID: refuse EVERY other physical path before issuing -e use.
-  /usr/bin/awk -v expected="$destination/Contents/PlugIns/QuickFileQuickLook.appex" -v enabled="$require_enabled" '
+  /usr/bin/awk -v expected="$appex" -v release="$provider_version" -v enabled="$require_enabled" '
     function finish( n,p) {
       if (!record) return;
       count++; n=split(uuid,p,"-");
       if (count>128 || location!=expected || sdk!="com.apple.quicklook.preview" || n!=5 || length(p[1])!=8 || length(p[2])!=4 || length(p[3])!=4 || length(p[4])!=4 || length(p[5])!=12 || uuid ~ /[^0-9A-Fa-f-]/) bad=1;
-      if (state!="=") { active++; if (enabled && state!="+") bad=1; }
-      record=0; location=""; uuid=""; sdk="";
+      if (state!="=") {
+        active++;
+        if (("v" version)==("v" release)) current_version++; else stale_version++;
+        if (enabled && state!="+") bad=1;
+      }
+      record=0; location=""; uuid=""; sdk=""; version="";
     }
     {
       line=$0; sub(/^[[:space:]]+/,"",line); sub(/[[:space:]]+$/,"",line);
       if(length(line)>8192) {bad=1; next;}
       if(line ~ /^[-+!?=]?[[:space:]]*dev[.]quickfile[.]reader[.]quicklook[.]markdown[(][^)]+[)]$/) {
-        finish(); record=1; state=substr(line,1,1); if(state !~ /^[-+!?=]$/) state=""; next;
+        finish(); record=1; state=substr(line,1,1); if(state !~ /^[-+!?=]$/) state="";
+        version=line; sub(/^[^(]*[(]/,"",version); sub(/[)]$/,"",version); next;
       }
       if(line ~ /^[-+!?=]?[[:space:]]*dev[.]quickfile[.]reader[.]quicklook[.]markdown/) {bad=1; next;}
       if(line ~ /^Path[[:space:]]*=/) {if(!record || location!="")bad=1; sub(/^Path[[:space:]]*=[[:space:]]*/,"",line); location=line; next;}
@@ -183,11 +188,18 @@ provider_record() {
       if(line ~ /^SDK[[:space:]]*=/) {if(!record || sdk!="")bad=1; sub(/^SDK[[:space:]]*=[[:space:]]*/,"",line); sdk=line; next;}
       if(line=="")finish();
     }
-    END {finish(); if(bad)exit 2; if(!count || !active)exit 1; print "exactInstalledRecords=" count "; activeRecords=" active;}
+    END {
+      finish();
+      if(bad || (current_version && stale_version))exit 2;
+      if(!current_version)exit 1;
+      print "exactInstalledRecords=" count "; activeRecords=" active "; activeVersion=" release;
+    }
   ' "$file"
 }
 appex="$destination/Contents/PlugIns/QuickFileQuickLook.appex"
 /usr/bin/codesign --verify --strict "$appex" >>"$record_dir/verify.stdout" 2>>"$record_dir/verify.stderr"
+provider_version="$(/usr/bin/plutil -extract CFBundleVersion raw -o - "$appex/Contents/Info.plist")"
+[[ -n "$provider_version" ]] || { echo 'Quick Look bundle version missing.' >&2; exit 1; }
 provider_command provider-add /usr/bin/pluginkit -a "$appex" || { echo 'Quick Look provider registration failed; installation incomplete.' >&2; exit 1; }
 query=0
 for attempt in 1 2; do
@@ -198,13 +210,13 @@ for attempt in 1 2; do
   parsed=$?
   set -e
   if [[ "$parsed" -eq 0 ]]; then provider_registered=1; break; fi
-  [[ "$parsed" -eq 1 && "$attempt" -eq 1 ]] || { echo 'Provider record missing, ambiguous or unparseable; no election applied.' >&2; exit 1; }
+  [[ "$parsed" -eq 1 && "$attempt" -eq 1 ]] || { echo 'Provider record missing, stale, ambiguous or unparseable; no election applied.' >&2; exit 1; }
   /bin/sleep 0.25
 done
 provider_command provider-enable /usr/bin/pluginkit -e use -i dev.quickfile.reader.quicklook.markdown -p com.apple.quicklook.preview || { echo 'Own-provider enable failed; installation incomplete.' >&2; exit 1; }
 query=$((query + 1))
 provider_command "provider-query-$query" /usr/bin/pluginkit -m -A -D -v -v -i dev.quickfile.reader.quicklook.markdown -p com.apple.quicklook.preview || { echo 'Own-provider readback failed.' >&2; exit 1; }
-provider_record "$record_dir/provider-query-$query.stdout" 1 >"$record_dir/provider-query-$query.parsed" || { echo 'Own-provider use state/path not verified; installation incomplete.' >&2; exit 1; }
+provider_record "$record_dir/provider-query-$query.stdout" 1 >"$record_dir/provider-query-$query.parsed" || { echo 'Own-provider active version, state or path not verified; installation incomplete.' >&2; exit 1; }
 provider_enabled=1
 committed=1
 echo 'Installed QuickFile. Quick Look provider registered and enabled. Manage default applications in QuickFile Settings. Actual system preview dispatch remains unverified. No main window was opened.'

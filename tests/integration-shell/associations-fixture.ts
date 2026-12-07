@@ -12,13 +12,13 @@ const quickFile = handler('quickfile', 'QuickFile', { quickFile: true });
 const alternative = handler('alternate', 'Fixture Alternate');
 const rows: AssociationRow[] = [{
   rowId: 'net.daringfireball.markdown', name: 'Markdown', extensions: ['md', 'markdown'], systemExtensions: ['md', 'markdown'],
-  contentType: 'net.daringfireball.markdown', current: editor, restriction: null, filenames: [], rolesDiffer: false, activity: null,
+  contentType: 'net.daringfireball.markdown', current: editor, restriction: null, filenames: [], rolesDiffer: false, pending: false, activity: null,
 }, {
   rowId: 'public.html', name: 'HTML', extensions: ['htm', 'html'], systemExtensions: ['htm', 'html', 'shtml'],
-  contentType: 'public.html', current: editor, restriction: null, filenames: [], rolesDiffer: true, activity: null,
+  contentType: 'public.html', current: editor, restriction: null, filenames: [], rolesDiffer: true, pending: false, activity: null,
 }, {
   rowId: 'public.plain-text', name: 'Plain text', extensions: ['text', 'txt'], systemExtensions: ['text', 'txt'],
-  contentType: 'public.plain-text', current: editor, restriction: 'broadType', filenames: [], rolesDiffer: false, activity: null,
+  contentType: 'public.plain-text', current: editor, restriction: 'broadType', filenames: [], rolesDiffer: false, pending: false, activity: null,
 }];
 let revision = 1;
 let notify: () => void = () => {};
@@ -51,13 +51,15 @@ window.associationFixture = {
     const last = calls.at(-1)!;
     const row = findRow(last.rowId);
     row.activity = { operationId: last.operationId, status };
-    if (status === 'confirmed') row.current = { ...quickFile, current: true };
+    row.pending = status === 'waiting' || status === 'pending' || status === 'unconfirmed';
+    if (status === 'confirmed' || status === 'observed') row.current = { ...quickFile, current: true };
     ++revision;
     notify();
   },
   external: () => {
     rows[0].current = alternative;
     rows[0].activity = null;
+    rows[0].pending = false;
     ++revision;
     window.dispatchEvent(new Event('focus'));
   },

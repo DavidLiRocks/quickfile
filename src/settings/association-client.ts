@@ -31,6 +31,7 @@ export interface AssociationRow {
   restriction: AssociationRestriction | null;
   current: AssociationHandler | null;
   rolesDiffer: boolean;
+  pending: boolean;
   activity: AssociationReport | null;
 }
 

@@ -61,3 +61,20 @@ test('window activation discards an outdated choice without submitting', async (
   await expect(markdown.getByRole('button', { name: /^Choose application/ })).toBeFocused();
   expect(await page.evaluate(() => window.associationFixture.requests())).toEqual([]);
 });
+
+
+test('an unresolved readback blocks a follow-up until Finder reports the target', async ({ page }) => {
+  const markdown = page.getByRole('listitem', { name: '.md · .markdown' });
+  await markdown.getByRole('button', { name: /^Choose application/ }).click();
+  await markdown.getByRole('combobox').selectOption('quickfile');
+  await markdown.getByRole('button', { name: /^Apply/ }).click();
+  await page.evaluate(() => {
+    window.associationFixture.release();
+    window.associationFixture.complete('unconfirmed');
+  });
+  await expect(markdown).toContainText('Changes for this type are paused.');
+  await expect(markdown.getByRole('button', { name: /^Choose application/ })).toHaveCount(0);
+  await page.evaluate(() => window.associationFixture.complete('observed'));
+  await expect(markdown).toContainText('The original confirmation was unavailable.');
+  await expect(markdown.getByRole('button', { name: /^Choose application/ })).toBeEnabled();
+});

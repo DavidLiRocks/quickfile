@@ -59,13 +59,13 @@ sequenceDiagram
 1. 参数包含目录版本、所见 handler 和目标标识。若当前 handler 或类型解析在用户提交前变化，刷新目录并由用户重新选择。设置页不静默覆盖 Finder 中刚完成的变更。
 2. 复用 `platform_associations.rs` 的正式安装检查与系统请求超时机制。一个 UTType 同时至多一笔已发出的请求。setter 调用前先持久化待回读意图，避免进程在发出后退出时丢失上一个应用记录。用户回应 macOS 自己的同意界面。以受控次数重新读默认 handler 的 bundle ID 与实际路径。回调成功且回读同意，才显示操作成功。
 3. 记录“设为 QuickFile”之前的外部 handler，只有目标实际生效后才更新上一应用记录。QuickFile 重复绑定保留先前记录。切换至其他应用后复核实际路径。若上一个 app 被删除，新的候选列表仍可使用。
-4. 超时区分“未发出”和“已发出、系统未确认”。后者可在下次进入页面时回读，迟到的回调只能归并原操作。若进程中断，下次启动只归并回读，无需自动重发系统 setter。一次系统写入与回读之间无法锁住其他应用的系统修改，显示最终观察到的结果。
+4. 超时区分“未发出”和“已发出、系统未确认”。已发出的请求可凭一致的系统回读结算并记录上一应用。没有成功回调时显示已观察到结果，迟到的回调只更新原操作。另一笔请求要等同一类型的待回读记录结算。进程重启后只归并系统回读。
 
 ## 4. 安装器与迁移
 
 - 移除正常启动对旧 `first_launch` 自动调用的依赖。保留已安装 0.3.1 用户的系统设置，旧 marker 可随安装继续存在。读取和决策都依据当前 macOS handler。
 - 改造 `scripts/install-macos.sh`。标准模式安装、验证签名并处理自有 appex 注册，不调用默认 handler CLI。若向旧包保留可选的默认应用入口，须由显式参数单次选择。签名元数据检查、旧 CLI 参数及安装回执同步验证。0.4.0 的日常绑定从设置页执行。
-- 回执分开记录 app 置换、默认 handler 变更与扩展注册。Finder 双击和 Quick Look 真实请求分别测量，同时确认应用更新路径也不会触发设置 setter。 [现有安装流程](../../../scripts/install-macos.sh)
+- 回执分开记录 app 置换、默认 handler 变更与扩展注册。启用前和最终回读均核对活动 PluginKit 记录的路径、扩展点和已验签扩展的版本。Finder 双击和 Quick Look 真实请求分别测量，同时确认应用更新路径也不会触发设置 setter。 [现有安装流程](../../../scripts/install-macos.sh)
 
 ## 5. T040-03 只读实测
 
@@ -78,7 +78,7 @@ Apple Silicon / macOS 27.2.1（26B7131），用产品原生查询执行
 | --- | --- | --- |
 | pdf | `com.adobe.pdf` | 有声明 |
 | md、markdown | `net.daringfireball.markdown` | 有声明，一行处理两个扩展名 |
-| htm、html | `public.html` | 有声明，系统另列 shtm、shtml |
+| htm、html | `public.html` | 有声明，有效系统别名另含 shtm、shtml |
 | txt、text | `public.plain-text` | 只读，类型覆盖范围较广 |
 | log | `com.apple.log` | 有 Finder 默认和替代候选，当前包未声明此具体类型 |
 | ini | `com.microsoft.ini` | 有 Finder 默认和替代候选，当前包未声明此具体类型 |
@@ -87,7 +87,7 @@ Apple Silicon / macOS 27.2.1（26B7131），用产品原生查询执行
 | yaml、yml | `public.yaml` | 有替代候选，当前包未声明此具体类型 |
 | json、xml、css、py | `public.json`、`public.xml`、`public.css`、`public.python-script` | 各自独立，有声明 |
 | js、mjs | `com.netscape.javascript-source` | 有声明，系统另列 javascript、jscript |
-| tsx | `com.microsoft.typescript` | 有声明，系统标签还列 ts，ts 的首选扩展名查询返回视频类型 |
+| tsx | `com.microsoft.typescript` | 有声明。ts 的首选类型为视频，已从 tsx 的绑定范围排除 |
 | ts、mts | `public.mpeg-2-transport-stream`、`public.avchd-mpeg-2-transport-stream` | 只读，分别映射为视频 |
 | conf、properties、cjs、jsx、cts、pyi、go | 动态标识符 | 只读，系统无稳定类型 |
 | README、LICENSE、.gitignore、.env | 逐文件名 | 只读 |
