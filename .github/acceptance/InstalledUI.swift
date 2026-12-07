@@ -71,6 +71,24 @@ func press(_ element: AXUIElement) throws {
         throw ProbeError(description: "AXPress failed on \(label(element)) (\(status.rawValue))")
     }
 }
+func click(_ element: AXUIElement) throws {
+    guard let position = attribute(element, "AXPosition"), CFGetTypeID(position) == AXValueGetTypeID(),
+          let extent = attribute(element, "AXSize"), CFGetTypeID(extent) == AXValueGetTypeID() else {
+        throw ProbeError(description: "No clickable frame for " + label(element))
+    }
+    var point = CGPoint.zero
+    var size = CGSize.zero
+    guard AXValueGetValue(position as! AXValue, .cgPoint, &point),
+          AXValueGetValue(extent as! AXValue, .cgSize, &size), size.width > 0, size.height > 0 else {
+        throw ProbeError(description: "No visible frame for " + label(element))
+    }
+    let center = CGPoint(x: point.x + size.width / 2, y: point.y + size.height / 2)
+    guard let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: center, mouseButton: .left),
+          let up = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: center, mouseButton: .left) else {
+        throw ProbeError(description: "Could not allocate a pointer click")
+    }
+    down.post(tap: .cghidEventTap); up.post(tap: .cghidEventTap)
+}
 func openSettings(_ root: AXUIElement) throws {
     let matches: (AXUIElement) -> Bool = {
         label($0).trimmingCharacters(in: .whitespaces) == "File Associations"
@@ -107,7 +125,7 @@ func selectAssociation(_ root: AXUIElement, _ ext: String) throws {
         return (role == "AXPopUpButton" || role == "AXComboBox") && name.contains("Application") && name.contains(ext)
     }
     let wasQuickFile = before == target
-    try press(select)
+    try click(select)
     let popup = try waitElement(root, "applications populated in the system pop-up") {
         (attribute($0, "AXRole") as? String) == "AXMenuItem"
             && label($0).contains("QuickFile")
@@ -122,7 +140,7 @@ func selectAssociation(_ root: AXUIElement, _ ext: String) throws {
             && (wasQuickFile ? !title.contains("QuickFile") : title.contains("QuickFile"))
     }
     if let candidate {
-        try press(candidate)
+        try click(candidate)
     } else {
         dump(root)
         throw ProbeError(description: "No alternate application exposed for " + ext)
