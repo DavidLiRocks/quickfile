@@ -767,7 +767,7 @@ fn main() {
             }
             if command == "check-update" && !is_preflight(app) {
                 native02::foreground(app);
-                updater::Service::check(app, true);
+                updater::Service::schedule_check(app, true);
                 return;
             }
             if matches!(command, "open" | "close" | "pin" | "save" | "undo" | "redo" | "settings") {
@@ -790,7 +790,7 @@ fn main() {
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::Focused(true) if window.label() == "main" => {
                 if let Some(service) = window.app_handle().try_state::<std::sync::Arc<active_watch::ActiveFileWatchService>>() { service.resume_current_native(); }
-                if window.app_handle().try_state::<updater::Service>().is_some() { updater::Service::check(window.app_handle(), false); }
+                if window.app_handle().try_state::<updater::Service>().is_some() { updater::Service::schedule_check(window.app_handle(), false); }
             }
             tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
                 if window.label()=="main" {
@@ -968,16 +968,16 @@ fn main() {
                     let late_files = app.state::<updater::relay::FinderRelay>().finish_exit();
                     if update.restart || !late_files.is_empty() {
                         app.state::<Mutex<Option<migration::StartupLock>>>().lock().unwrap().take();
-                        *exit_update.lock().unwrap() = Some((update.target, late_files));
+                        *exit_update.lock().unwrap() = Some((update, late_files));
                     }
                 }
                 if let Some(updates) = app.try_state::<updater::Service>() { updates.shutdown(); }
             }
         });
-    if let Some((path, late_files)) = committed_update.lock().unwrap().take() {
-        // LaunchServices can deliver a late file-open request even when both
-        // relay writes failed. The installation and startup locks are released.
-        close_gate::reopen_verified_app(&path, late_files);
-    }
+    let _handoff_until_exit = committed_update
+        .lock()
+        .unwrap()
+        .take()
+        .and_then(|(update, late_files)| close_gate::reopen_verified_app(update, late_files));
     std::process::exit(if exit_code == close_gate::UPDATE_EXIT_CODE { 0 } else { exit_code });
 }

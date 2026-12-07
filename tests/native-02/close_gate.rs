@@ -1,5 +1,7 @@
 //! Exercise the same gate methods used by the native IPC handler and OS events.
-use super::{CloseGate, Finish, UpdateExit, CANCELLED_CLOSE_LIMIT};
+use super::{
+    launch_after_exit, CloseGate, CommittedUpdate, Finish, UpdateExit, CANCELLED_CLOSE_LIMIT,
+};
 use crate::updater::{
     relay::{ExitStage, FinderRelay},
     InstallIntent,
@@ -303,6 +305,77 @@ fn a_finder_event_after_exit_acceptance_survives_a_failed_disk_handoff() {
     worker.send(()).unwrap();
     assert!(!gate.drain_verified_exit().unwrap().restart);
     assert_eq!(relay.finish_exit(), [paths]);
+}
+
+fn fake_open(directory: &std::path::Path) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let open = directory.join("open");
+    std::fs::write(
+        &open,
+        r#"#!/bin/bash
+log="${2%/*}/calls"
+if [[ $1 == -n ]]; then
+    printf 'launch\n' >> "$log"
+else
+    printf 'file: %s\n' "${4##*/}" >> "$log"
+    [[ ${4##*/} != "rejected.md" ]]
+fi
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o700)).unwrap();
+    open
+}
+
+#[test]
+fn mixed_late_files_wait_for_exit_and_use_one_attempt_per_path() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let missing = root.join("missing.md");
+    let rejected = root.join("rejected.md");
+    let good = root.join("-still exists.md");
+    for file in [&rejected, &good] {
+        std::fs::write(file, "").unwrap();
+    }
+    let update = CommittedUpdate {
+        target: root.join("QuickFile.app"),
+        restart: true,
+    };
+    let (mut child, pipe) = launch_after_exit(
+        &update,
+        vec![vec![missing, rejected, good.clone(), good]],
+        &fake_open(root),
+    )
+    .unwrap();
+    assert!(!root.join("calls").exists());
+    drop(pipe);
+    assert!(child.wait().unwrap().success());
+    assert_eq!(
+        std::fs::read_to_string(root.join("calls")).unwrap(),
+        "launch\nfile: rejected.md\nfile: -still exists.md\n"
+    );
+}
+
+#[test]
+fn a_restart_with_only_missing_late_files_still_launches_once() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let log = root.join("calls");
+    let open = fake_open(root);
+    for restart in [false, true] {
+        let update = CommittedUpdate {
+            target: root.join("QuickFile.app"),
+            restart,
+        };
+        let (mut child, pipe) =
+            launch_after_exit(&update, vec![vec![root.join("missing.md")]], &open).unwrap();
+        drop(pipe);
+        assert!(child.wait().unwrap().success());
+        assert_eq!(
+            std::fs::read_to_string(&log).ok().as_deref(),
+            restart.then_some("launch\n")
+        );
+    }
 }
 
 #[test]

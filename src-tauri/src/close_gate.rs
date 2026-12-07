@@ -386,54 +386,73 @@ impl CloseGate {
     }
 }
 
-pub fn reopen_verified_app(target: &Path, late_files: Vec<Vec<PathBuf>>) {
-    use std::process::Command;
-    if late_files.is_empty() {
-        let reopened = Command::new("/usr/bin/open")
-            .arg("-n")
-            .arg(target)
-            .status()
-            .is_ok_and(|status| status.success());
-        if !reopened {
-            eprintln!("QuickFile UPDATE_RESTART_FAILED");
-        }
-        return;
-    }
-    let mut new_instance = true;
-    let mut launch = |files: &[PathBuf]| {
-        let mut open = Command::new("/usr/bin/open");
-        if new_instance {
-            open.arg("-n");
-        }
-        let ok = open
-            .arg("-a")
-            .arg(target)
-            .arg("--")
-            .args(files)
-            .status()
-            .is_ok_and(|status| status.success());
-        if ok {
-            new_instance = false;
-        } else {
-            eprintln!("QuickFile UPDATE_RESTART_FAILED");
-        }
-    };
-
-    // Keep argv below macOS's limit even for large Finder deliveries.
-    for files in late_files {
-        let mut start = 0;
-        let mut bytes = 0;
-        for (index, file) in files.iter().enumerate() {
-            let size = file.as_os_str().as_encoded_bytes().len() + 16;
-            if bytes + size > 64 * 1024 && index > start {
-                launch(&files[start..index]);
-                start = index;
-                bytes = 0;
+pub fn reopen_verified_app(
+    update: CommittedUpdate,
+    late_files: Vec<Vec<PathBuf>>,
+) -> Option<std::process::ChildStdin> {
+    match launch_after_exit(&update, late_files, Path::new("/usr/bin/open")) {
+        Ok((_, pipe)) => Some(pipe),
+        Err(_) => {
+            eprintln!("QuickFile UPDATE_FINDER_HANDOFF: could not start LaunchServices handoff");
+            if update.restart
+                && !std::process::Command::new("/usr/bin/open")
+                    .arg("-n")
+                    .arg(update.target)
+                    .status()
+                    .is_ok_and(|status| status.success())
+            {
+                eprintln!("QuickFile UPDATE_RESTART_FAILED");
             }
-            bytes += size;
+            None
         }
-        launch(&files[start..]);
     }
+}
+
+fn launch_after_exit(
+    update: &CommittedUpdate,
+    late_files: Vec<Vec<PathBuf>>,
+    open: &Path,
+) -> std::io::Result<(std::process::Child, std::process::ChildStdin)> {
+    use std::{
+        io::Write,
+        os::unix::ffi::OsStrExt,
+        process::{Command, Stdio},
+    };
+    let mut child = Command::new("/bin/bash")
+        .args([
+            "--noprofile",
+            "--norc",
+            "-c",
+            include_str!("updater/relaunch.sh"),
+            "QuickFile updater",
+        ])
+        .env_remove("BASH_ENV")
+        .arg(open)
+        .arg(&update.target)
+        .arg(if update.restart { "yes" } else { "no" })
+        .stdin(Stdio::piped())
+        .spawn()?;
+    let mut pipe = child.stdin.take().unwrap();
+    let transfer = (|| {
+        for paths in late_files {
+            let mut seen = std::collections::HashSet::new();
+            for file in &paths {
+                if seen.insert(file) {
+                    pipe.write_all(file.as_os_str().as_bytes())?;
+                    pipe.write_all(&[0])?;
+                }
+            }
+        }
+        Ok(())
+    })();
+    if let Err(error) = transfer {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(error);
+    }
+    // The child reads the full pipe but waits for EOF before using LaunchServices.
+    // The caller keeps it open until the old application process exits.
+    Ok((child, pipe))
 }
 
 pub fn request_close(app: &AppHandle) {

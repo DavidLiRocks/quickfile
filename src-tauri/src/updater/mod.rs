@@ -181,6 +181,7 @@ pub struct Service {
     key: Option<&'static str>,
     location: Result<Location>,
     state: Mutex<State>,
+    preference_write: Mutex<()>,
     close_intent: Mutex<Option<InstallIntent>>,
 }
 
@@ -217,6 +218,7 @@ impl Service {
             source,
             key,
             location,
+            preference_write: Mutex::new(()),
             close_intent: Mutex::new(None),
             state: Mutex::new(State {
                 revision: 0,
@@ -271,15 +273,16 @@ impl Service {
     }
 
     fn start(app: &AppHandle) {
-        let service = app.state::<Self>();
-        let mut state = service.state.lock().unwrap();
-        if state.starting || state.started {
-            return;
-        }
-        state.starting = true;
         let app = app.clone();
         tauri::async_runtime::spawn_blocking(move || {
             let service = app.state::<Self>();
+            {
+                let mut state = service.state.lock().unwrap();
+                if state.starting || state.started {
+                    return;
+                }
+                state.starting = true;
+            }
             if let Ok(location) = &service.location {
                 let notice = match location.acknowledge_startup() {
                     Ok(true) => install::refresh_extension(location).err(),
@@ -304,7 +307,12 @@ impl Service {
         });
     }
 
-    pub fn check(app: &AppHandle, manual: bool) {
+    pub fn schedule_check(app: &AppHandle, manual: bool) {
+        let app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || Self::check(&app, manual));
+    }
+
+    fn check(app: &AppHandle, manual: bool) {
         let service = app.state::<Self>();
         {
             let mut state = service.state.lock().unwrap();
@@ -661,10 +669,15 @@ impl Service {
                     &candidate.update.version,
                     &candidate.minimum,
                     |swap| {
-                        // Settings writes take this same lock. Holding it through the
-                        // syscall orders opt-out and the directory exchange.
-                        let state = self.state.lock().unwrap();
-                        if !state.matches_install(intent, preference_revision) {
+                        // Order the final validation and exchange against preference
+                        // writes without holding the updater state across disk I/O.
+                        let _preference_write = self.preference_write.lock().unwrap();
+                        if !self
+                            .state
+                            .lock()
+                            .unwrap()
+                            .matches_install(intent, preference_revision)
+                        {
                             return Err("UPDATE_CANCELLED");
                         }
                         commit_swap(swap)
@@ -701,21 +714,27 @@ impl Service {
         request: WriteUpdatePreferencesRequest,
     ) -> std::result::Result<UpdatePreferencesV1, ContractError> {
         let service = app.state::<Self>();
-        let mut state = service.state.lock().unwrap();
+        let _preference_write = service.preference_write.lock().unwrap();
         let expected = request.expected_revision;
         let auto = request.auto_update;
-        let fresh_intent = state
-            .preferences
-            .as_ref()
-            .ok()
-            .is_none_or(|value| value.revision == expected);
-        if !auto && fresh_intent {
-            state.stop_automatic();
-            service.cache_close_intent(&state);
-        }
+        let fresh_intent = {
+            let mut state = service.state.lock().unwrap();
+            let fresh = state
+                .preferences
+                .as_ref()
+                .ok()
+                .is_none_or(|value| value.revision == expected);
+            if !auto && fresh {
+                state.stop_automatic();
+                service.cache_close_intent(&state);
+            }
+            fresh
+        };
         let store = app.state::<SettingsStore>();
         let result = store.write_update_preferences(request);
-        state.preferences = store.read_update_preferences();
+        let persisted = store.read_update_preferences();
+        let mut state = service.state.lock().unwrap();
+        state.preferences = persisted;
         if state.preferences.is_err() {
             state.stop_automatic();
         }
@@ -760,11 +779,15 @@ pub fn start_app_updater(window: WebviewWindow, app: AppHandle) -> Result<()> {
 }
 
 #[tauri::command]
-pub fn read_update_state(window: WebviewWindow, app: AppHandle) -> Result<serde_json::Value> {
+pub async fn read_update_state(window: WebviewWindow, app: AppHandle) -> Result<serde_json::Value> {
     main_window(&window)?;
-    let service = app.state::<Service>();
-    let state = service.state.lock().unwrap();
-    serde_json::to_value(service.view(&state)).map_err(|_| "INTERNAL")
+    tauri::async_runtime::spawn_blocking(move || {
+        let service = app.state::<Service>();
+        let state = service.state.lock().unwrap();
+        serde_json::to_value(service.view(&state)).map_err(|_| "INTERNAL")
+    })
+    .await
+    .map_err(|_| "INTERNAL")?
 }
 
 #[tauri::command]
@@ -775,12 +798,12 @@ pub fn check_app_update(
 ) -> Result<()> {
     main_window(&window)?;
     let _ = operation_id;
-    Service::check(&app, true);
+    Service::schedule_check(&app, true);
     Ok(())
 }
 
 #[tauri::command]
-pub fn download_app_update(
+pub async fn download_app_update(
     window: WebviewWindow,
     app: AppHandle,
     candidate_id: String,
@@ -788,23 +811,25 @@ pub fn download_app_update(
 ) -> Result<()> {
     main_window(&window)?;
     let _ = operation_id;
-    Service::download(&app, &candidate_id, false)
+    tauri::async_runtime::spawn_blocking(move || Service::download(&app, &candidate_id, false))
+        .await
+        .map_err(|_| "INTERNAL")?
 }
 
 #[tauri::command]
 pub async fn open_update_release(window: WebviewWindow, app: AppHandle) -> Result<()> {
     main_window(&window)?;
-    let url = {
-        let service = app.state::<Service>();
-        let state = service.state.lock().unwrap();
-        release::release_page(
-            state
-                .candidate
-                .as_ref()
-                .map(|candidate| candidate.update.version.as_str()),
-        )
-    };
     tauri::async_runtime::spawn_blocking(move || {
+        let url = {
+            let service = app.state::<Service>();
+            let state = service.state.lock().unwrap();
+            release::release_page(
+                state
+                    .candidate
+                    .as_ref()
+                    .map(|candidate| candidate.update.version.as_str()),
+            )
+        };
         if std::process::Command::new("/usr/bin/open")
             .arg(url)
             .status()
