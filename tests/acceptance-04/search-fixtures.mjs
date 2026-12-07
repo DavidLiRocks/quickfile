@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { scaleManifest, sha256 } from '../m03-0/scale-fixtures.mjs';
 import { pdfSample } from '../pdf/samples.ts';
 
 const textBytes = 16 * 1024;
 const modes = ['text', 'mixed', 'mixed-control', 'stress'];
 const textNeedles = ['qfbodyearly', 'qfbodylate', 'qfdense', 'qfzero', 'a.b', '-draft', '季度', 'budget'];
+const neighborText = 'QFBODYEARLY qfzero a.b';
 
 function source(index, textCount) {
   const tags = ['QFDENSE'];
@@ -80,7 +82,7 @@ async function materialize(mode) {
     ];
     const neighbor = path.join('unlisted', 'neighbor qfpathsignal.txt');
     await mkdir(path.join(root, 'unlisted'));
-    await writeFile(path.join(root, neighbor), 'QFBODYEARLY qfzero a.b', { flag: 'wx' });
+    await writeFile(path.join(root, neighbor), neighborText, { flag: 'wx' });
     const stable = { schemaVersion: 1, id: `QF040-SEARCH-${mode.toUpperCase()}`, mode, entries, cases, unlisted: [neighbor] };
     const manifest = { ...stable, manifestSha256: sha256(JSON.stringify(stable)), root };
     const files = entries.map(entry => path.join(root, entry.path));
@@ -93,13 +95,30 @@ async function materialize(mode) {
   }
 }
 
-async function verifyFixture(manifest) {
-  const { root, manifestSha256, ...stable } = manifest;
-  const { entries, cases } = stable;
-  assert.equal(sha256(JSON.stringify(stable)), manifestSha256);
-  const text = entries.filter(entry => entry.kind === 'text');
+export async function readSearchFixture(file) {
+  const manifest = JSON.parse(await readFile(file, 'utf8'));
+  const { manifestSha256, root, ...stable } = manifest;
+  assert.equal(sha256(JSON.stringify(stable)), manifestSha256, 'Search manifest fingerprint mismatch');
+  assert(modes.includes(stable.mode));
+  assert.equal(stable.id, `QF040-SEARCH-${stable.mode.toUpperCase()}`);
+  assert.equal(stable.entries.length, stable.mode === 'stress' ? 10000 : 1000);
+  assert.equal(new Set(stable.entries.map(entry => entry.id)).size, stable.entries.length);
+  assert.equal(new Set(stable.entries.map(entry => entry.path)).size, stable.entries.length);
+  assert.equal(await realpath(root), root, 'Search fixture root must be canonical');
+  return manifest;
+}
+
+export async function verifySearchFiles(manifest) {
+  const { root, entries, unlisted } = manifest;
+  async function fixtureBytes(relative) {
+    const file = path.resolve(root, relative);
+    assert(!path.isAbsolute(relative) && file.startsWith(root + path.sep), 'Search fixture path escaped its root');
+    assert.equal(await realpath(file), file, 'Expected a canonical search fixture file');
+    assert((await lstat(file)).isFile(), 'Expected a regular search fixture file');
+    return readFile(file);
+  }
   for (const entry of entries) {
-    const bytes = await readFile(path.join(root, entry.path));
+    const bytes = await fixtureBytes(entry.path);
     assert.equal(sha256(bytes), entry.sha256, entry.id);
     assert.equal(bytes.length, entry.bytes, entry.id);
     if (entry.kind === 'text') {
@@ -110,6 +129,15 @@ async function verifyFixture(manifest) {
       assert.equal(bytes.includes(Buffer.from('Selectable offline text')), entry.kind === 'text-pdf', entry.id);
     }
   }
+  for (const relative of unlisted) assert.deepEqual(await fixtureBytes(relative), Buffer.from(neighborText));
+  return { verifiedFiles: entries.length, verifiedUnlisted: unlisted.length };
+}
+
+async function verifyFixture(manifest) {
+  const { root, manifestSha256, ...stable } = manifest;
+  const { entries, cases } = stable;
+  await verifySearchFiles(manifest);
+  const text = entries.filter(entry => entry.kind === 'text');
   const outputs = {};
   for (const testCase of cases) {
     const tokens = testCase.query.trim().split(/\s+/u);
@@ -124,12 +152,13 @@ async function verifyFixture(manifest) {
   return { id: manifest.id, root, manifestSha256, entries: entries.length, text: text.length, caseMatches: outputs };
 }
 
-const [command, input] = process.argv.slice(2);
-if (command === 'generate') {
-  const manifest = await materialize(input);
-  console.log(JSON.stringify(await verifyFixture(manifest)));
-} else if (command === 'verify') {
-  console.log(JSON.stringify(await verifyFixture(JSON.parse(await readFile(input, 'utf8')))));
-} else {
-  throw new Error('Usage: search-fixtures.mjs generate text|mixed|mixed-control|stress OR search-fixtures.mjs verify MANIFEST');
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [command, input] = process.argv.slice(2);
+  if (command === 'generate') {
+    console.log(JSON.stringify(await verifyFixture(await materialize(input))));
+  } else if (command === 'verify') {
+    console.log(JSON.stringify(await verifyFixture(await readSearchFixture(input))));
+  } else {
+    throw new Error('Usage: search-fixtures.mjs generate text|mixed|mixed-control|stress OR search-fixtures.mjs verify MANIFEST');
+  }
 }

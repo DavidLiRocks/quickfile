@@ -86,11 +86,11 @@ try {
   const executableSha256 = hash(await readFile(executable));
   if (architecture !== 'arm64' || (receipt && executableSha256 !== receipt.executableSha256)) throw new Error('Installed executable mismatch');
   const quickLook = await inspectQuickLook(installedApp, version);
-  const comparedFiles = await tree(installedApp);
-  compare(comparedFiles, packaged, 'Installed copy');
+  const installedTree = await tree(installedApp);
+  compare(installedTree, packaged, 'Installed copy');
   if (receipt) {
     verifySignature(receipt.app);
-    compare(comparedFiles, await tree(receipt.app), 'Installed DMG app');
+    compare(installedTree, await tree(receipt.app), 'Installed DMG app');
   }
   let updater = null;
   if (updateOptions.length) {
@@ -100,7 +100,7 @@ try {
     const archivedApp = path.join(archiveRoot, appName);
     if (!(await lstat(archivedApp)).isDirectory()) throw new Error('Expected a real app bundle at the archive root');
     verifySignature(archivedApp);
-    compare(await tree(archivedApp), comparedFiles, 'Signed updater archive app');
+    compare(await tree(archivedApp), installedTree, 'Signed updater archive app');
     await rm(archiveRoot, { recursive: true });
   }
   const signing = spawnSync('/usr/bin/codesign', ['-dvv', installedApp], { encoding: 'utf8' });
@@ -112,7 +112,10 @@ try {
     buildReceiptSha256: receiptBytes ? hash(receiptBytes) : null,
     sourceFingerprint: receipt?.sourceFingerprint ?? null,
     version, identifier, architecture, minimumSystemVersion: info.LSMinimumSystemVersion,
-    executableSha256, installer, installerSha256, mountMode: 'readonly', comparedFiles, installedApp, quickLook, updater,
+    executableSha256, installer, installerSha256, mountMode: 'readonly',
+    comparedFiles: installedTree.map(({ executable, ...row }) => row),
+    comparedExecutablePaths: installedTree.filter(row => row.executable).map(row => row.path),
+    installedApp, quickLook, updater,
     signature: 'codesign --verify --deep --strict passed',
     signingDescription: signing.stderr.trim(),
     runtimeValidation: 'unverified',
@@ -120,7 +123,7 @@ try {
   const output = options.output ? path.resolve(options.output) : path.join(path.dirname(path.resolve(receiptFile ?? installer)), 'installation-evidence.json');
   await writeFile(output, JSON.stringify(evidence, null, 2) + '\n');
   keep = true;
-  console.log(JSON.stringify({ output, installedApp, comparedFiles: comparedFiles.length, updater }));
+  console.log(JSON.stringify({ output, installedApp, comparedFiles: installedTree.length, updater }));
 } finally {
   if (!keep && !mounted) await rm(temporary, { recursive: true, force: true });
 }

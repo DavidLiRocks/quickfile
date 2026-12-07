@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { lstat, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { assertUnlockedSession } from '../document-preview/macos-session.mjs';
 import { sha256 } from '../m03-0/scale-fixtures.mjs';
+import { readSearchFixture, verifySearchFiles } from './search-fixtures.mjs';
 
 const run = (tool, args) => execFileSync(tool, args, { encoding: 'utf8' }).trim();
 const app = '/Applications/QuickFile.app';
 const sessionFile = path.join(homedir(), 'Library/Application Support/dev.quickfile.reader/session-v2.json');
-const [mode, input] = process.argv.slice(2);
+const [mode, input, output] = process.argv.slice(2);
 
 assert.equal(process.platform, 'darwin');
 const model = run('/usr/sbin/sysctl', ['-n', 'hw.model']);
@@ -47,9 +48,7 @@ if (mode === 'check') {
   assert(input, 'guest.mjs pin SEARCH_MANIFEST');
   const processes = run('/bin/ps', ['-axo', 'comm=']).split('\n').map(row => row.trim());
   assert(!processes.includes(path.join(app, 'Contents/MacOS/quickfile')), 'Quit QuickFile before preparing the synthetic performance session');
-  const { root, manifestSha256, ...manifest } = JSON.parse(await readFile(input, 'utf8'));
-  assert.match(manifest.id, /^QF040-SEARCH-(TEXT|MIXED|MIXED-CONTROL|STRESS)$/);
-  assert.equal(sha256(JSON.stringify(manifest)), manifestSha256);
+  const manifest = await readSearchFixture(input);
   assert.equal(await realpath(path.dirname(sessionFile)), path.dirname(sessionFile));
   assert((await lstat(sessionFile)).isFile(), 'Expected a real session file');
   const before = await readFile(sessionFile, 'utf8');
@@ -59,7 +58,7 @@ if (mode === 'check') {
   assert.equal(byPath.size, manifest.entries.length);
   const pinnedIds = [], readingIds = [];
   for (const entry of manifest.entries) {
-    const document = byPath.get(path.join(root, entry.path));
+    const document = byPath.get(path.join(manifest.root, entry.path));
     assert(document, `Fixture item missing from app-generated session: ${entry.id}`);
     const pinned = entry.group === 'pinned';
     const list = pinned ? pinnedIds : readingIds;
@@ -78,7 +77,35 @@ if (mode === 'check') {
   } finally {
     await rm(staging, { force: true });
   }
-  console.log(JSON.stringify({ fixture: manifest.id, manifestSha256, sessionFile, pinned: pinnedIds.length, reading: readingIds.length }));
+  console.log(JSON.stringify({ fixture: manifest.id, manifestSha256: manifest.manifestSha256, sessionFile, pinned: pinnedIds.length, reading: readingIds.length }));
+} else if (mode === 'open' || mode === 'quicklook') {
+  const temporary = await mkdtemp(path.join(tmpdir(), 'qf040-guest-driver-'));
+  try {
+    const driver = path.join(temporary, 'driver'), pathsFile = path.join(temporary, 'inputs.json');
+    if (mode === 'open') {
+      assert(input, 'guest.mjs open SEARCH_MANIFEST');
+      const manifest = await readSearchFixture(input);
+      await verifySearchFiles(manifest);
+      assert.equal(await realpath(app), app);
+      await writeFile(pathsFile, JSON.stringify(manifest.entries.map(entry => path.join(manifest.root, entry.path))), { flag: 'wx' });
+      run('/usr/bin/xcrun', ['swiftc', path.join(import.meta.dirname, '../m03-5/os-open.swift'), '-o', driver]);
+      console.log(run(driver, [app, pathsFile]));
+    } else {
+      assert(input && output, 'guest.mjs quicklook INSTALL_FIXTURE_INPUTS OUTPUT_DIRECTORY');
+      const directory = await realpath(path.dirname(input));
+      assert.match(path.basename(directory), /^qf040-install-/);
+      const expected = ['Open Markdown.md', 'Open Long Extension.markdown'].map(name => path.join(directory, name));
+      assert.deepEqual(JSON.parse(await readFile(input, 'utf8')), expected);
+      for (const file of expected) assert.equal(await realpath(file), file);
+      await writeFile(pathsFile, JSON.stringify(expected), { flag: 'wx' });
+      await mkdir(output, { recursive: true });
+      run('/usr/bin/xcrun', ['swiftc', '-parse-as-library', path.join(import.meta.dirname, '../document-preview/SystemPreviewHost.swift'),
+        '-framework', 'AppKit', '-framework', 'Quartz', '-o', driver]);
+      execFileSync(driver, [pathsFile, path.resolve(output)], { timeout: 60_000, stdio: 'inherit' });
+    }
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
+  }
 } else {
-  throw new Error('Usage: guest.mjs check | snapshot | pin SEARCH_MANIFEST');
+  throw new Error('Usage: guest.mjs check | snapshot | open SEARCH_MANIFEST | pin SEARCH_MANIFEST | quicklook INPUTS OUTPUT');
 }

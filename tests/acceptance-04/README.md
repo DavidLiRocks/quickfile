@@ -26,7 +26,7 @@ node scripts/verify-release-install.mjs /path/build-receipt.json \
   --updater-asset-url https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.0/QuickFile.app.tar.gz
 ```
 
-报告绑定 receipt 摘要、DMG、独立 app、包内 app、arm64 主程序和已签名的内嵌扩展。带 updater 参数时同时验签归档、验证可信注释的候选版本、核对 `darwin-aarch64`、URL、清单和 app 的最低系统版本，并比较解包的 app。正式产物还需核对构建时实际注入的端点／公钥及锁定插件配置，再使用公开的版本专属资产和稳定端点重新取样。把下载后的实际清单和归档送回同一验证入口，并记录资产 URL 和公开时间。
+报告绑定 receipt 摘要、DMG、独立 app、包内 app、arm64 主程序和已签名的内嵌扩展。`comparedFiles` 沿用旧审计的逐项格式，`comparedExecutablePaths` 记录已核对的可执行文件路径。带 updater 参数时同时验签归档、验证可信注释的候选版本、核对 `darwin-aarch64`、URL、清单和 app 的最低系统版本，并比较解包的 app。正式产物还需核对构建时实际注入的端点／公钥及锁定插件配置，再使用公开的版本专属资产和稳定端点重新取样。把下载后的实际清单和归档送回同一验证入口，并记录资产 URL 和公开时间。
 
 2026-12-07 在 Apple M6 / macOS 27.2.1 (26B7131) 验证了 GitHub 公开 v0.3.1 DMG。SHA-256 为 `f7ebb5d01c2298a1118c54da2e1e93c9187e76ed5aa02beba608287b7e4b5cf3`，主程序为 `b50e6e85a50e4b86406f22b57192c46f0af8a77b5f3e029dc6403df2360a490f`，Quick Look 为 `f8c15b784b5429671b1f1b4bac25b06a29fcbb539bd49bc13eab849194bf80ef`。30 个包内文件及 19 个扩展资产已核对，版本 0.3.1，最低系统 13.0，arm64，ad-hoc。公开资产为 DMG 及其校验和。另以临时 Tauri 密钥为相同 app 打测试 tarball，验证签名、版本绑定和包对比入口。 [v0.3.1 Release](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.3.1)
 
@@ -34,7 +34,7 @@ node scripts/verify-release-install.mjs /path/build-receipt.json \
 
 在 Apple Silicon 上用 Virtualization.framework 的一次性 macOS VM（例如 UTM 的 Apple Virtualization 后端）。用解锁的 guest 桌面和独立测试用户，给 guest 足够的本地磁盘。使用 VM 的复制或快照功能保留清洁状态。通过 guest 内下载或单向复制传入候选、验包记录和仓库，禁用宿主主目录或 `/Applications` 的可写共享。全套测试使用正式 ID `dev.quickfile.reader`、原扩展 ID 和 guest 内 `/Applications/QuickFile.app`。
 
-`node tests/acceptance-04/guest.mjs check` 核对 Apple Virtualization 机型、桌面 UID 及解锁状态。`HOME` 覆盖只改变部分路径。同机测试账户仍能看到共享的 `/Applications`，其注册结果可能解析到宿主正式 app。临时目录或更换 bundle ID 可用于 IPC 和性能诊断，正式身份及宿主调度验收使用 VM。 [native-02](../native-02/product-runtime.mjs) · [Quick Look 验证](../quicklook/README.md)
+`node tests/acceptance-04/guest.mjs check` 核对 Apple Virtualization 机型、桌面 UID 及解锁状态。`open`、`quicklook`、`pin` 和 `snapshot` 各自在执行前进行同样的检查。`HOME` 覆盖只改变部分路径。同机测试账户仍能看到共享的 `/Applications`，其注册结果可能解析到宿主正式 app。临时目录或更换 bundle ID 可用于 IPC 和性能诊断，正式身份及宿主调度验收使用 VM。 [native-02](../native-02/product-runtime.mjs) · [Quick Look 验证](../quicklook/README.md)
 
 1. 从清洁状态记录 PDF、Markdown、JSON 和其他扩展的默认应用。将公开 0.3.1 DMG 内 app 拖到 **guest** 的 Applications，启动并用 `node tests/acceptance-04/install-fixtures.mjs` 生成的文件建立会话，设置固定项、位置和偏好。用 Finder“全部更改”把一个类型切给 QuickFile，保留其余类型作为控制组。用尽量相同的合成会话设置一个替代应用版本作为还原对照。
 2. 退出基线，以 Finder 用 0.4.0 基础 DMG 替换同一路径。首次启动前后用 `node tests/acceptance-04/guest.mjs snapshot` 记录目录身份、签名、扩展、系统读回和会话摘要。逐项核对文件路径、固定顺序、活动文档、阅读位置和偏好。原样保留已有和非 QuickFile 的 handler。基线脚本硬编码 `/Applications/QuickFile.app`，且主动设置 handler 和启用 Quick Look；它适用于 guest 内主动设置旧版绑定的对照。 [旧安装脚本](../../scripts/install-macos.sh#L137)
@@ -44,12 +44,12 @@ node scripts/verify-release-install.mjs /path/build-receipt.json \
 6. 从同一 0.4.0 guest 快照分别进行手动立即重启、正常退出后启动、取消退出、保存失败及关闭自动更新。错签名、签名绑定版本与清单不符和安装目录不可写各跑一遍。需要准备后中断、交换后中断、最终签名验证失败、外部替换竞态及重启失败的场景使用候选提供的原生故障注入接缝，并保留事务和错误记录。每次观察重启后的版本、bundle inode/签名、当前替换对象、会话、偏好和默认应用。成功后复做步骤 4。故障回滚以原应用可启动且用户状态正确为证。
 
 ```sh
-node tests/acceptance-04/guest.mjs check
-mkdir -p test-results/0.4-validation/quicklook
-xcrun swiftc -parse-as-library tests/document-preview/SystemPreviewHost.swift \
-  -framework AppKit -framework Quartz -o test-results/0.4-validation/system-preview-host
-test-results/0.4-validation/system-preview-host \
-  /path/generated/quicklook-inputs.json test-results/0.4-validation/quicklook
+(
+  set -eu
+  node tests/acceptance-04/guest.mjs check
+  node tests/acceptance-04/guest.mjs quicklook \
+    /path/generated/quicklook-inputs.json test-results/0.4-validation/quicklook
+)
 ```
 
 ## 检索数据和时延采集
@@ -58,38 +58,55 @@ test-results/0.4-validation/system-preview-host \
 
 1. 在 guest 的清洁快照安装验过的候选。使用真实 Launch Services 批量输入合成路径。首次恢复只测这套合成列表，退出后用 `guest.mjs pin` 依据候选实际登记的 ID 划分 100 固定和 900 阅读项，随后重新打开。
 2. 将焦点置于阅读列表搜索框，确认完整列表已显示。`measure-search.mjs compile` 编译到稳定的本地路径。若需要，在 guest 为运行终端或采集器授权辅助功能，然后使用 `inspect` 查看实际 AX 树。选择可区分查询状态、真实命中条目和终态的 AX 行，生成每场景一个 JSON plan。目视核对 plan 的 AX 行确实来自候选窗口的可见搜索界面。
-3. 用 `measure-search.mjs INSTALLATION_EVIDENCE MANIFEST PLAN OUTPUT 20` 采集。它从已安装 WKWebView 外发键盘事件，从发出前的单调时间到轮询读到目标 AX 行计算上界，并验前后候选签名与指纹。报告保存原试次、超时、观察行及 median/P95/max。预算以内的上界可作保守的时延证据。超预算时需用更细的观察边界复核 AX 观察开销，测试次数不足或终态语义未确认时保持未验证。
+3. 用 `measure-search.mjs INSTALLATION_EVIDENCE MANIFEST PLAN OUTPUT 20` 采集。采样前逐文件验哈希并核对持久化会话的完整路径、分组和顺序。采集器将进程 PID、启动时间及映射的可执行文件设备号和 inode 绑定到验过签名和哈希的候选，采样后重复核对。计时从外发键盘事件前开始，到读到符合条件的 AX 行为止。报告保存原试次、超时、观察行及 median/P95/max。校验会读取全部文件，可能预热系统页缓存。持久化会话和局部 AX 行只提供对应范围的证据，完整运行时列表归属仍为 `unverified`，计时作为诊断值留存。
 4. 纯文本对 `path`、`early`、`late`、`zero` 和 `dense` 分别采样。混合库使用 `mixed` 和 `pdf-only`，分记 `text-complete`、`first-pdf`、`complete`。用清单预期 ID 逐项核对实际结果和原分组/顺序；AX 首个可见项和数量记录只能覆盖相应观察。切换/IME、连续取消及同时滚动、编辑和保存，使用真实操作单列证据。
 5. 资源观测复用 [coalition](../acceptance/performance/coalition.c) 和 [进程采集](../m03-5/resources.mjs) 的归属口径，在动作前、动作期和静置后记录计时和 RSS。按实际 app/子进程记录 FD、grep PID 数、PDF 同时任务数和暂存占用。取消后的 grep 回收、worker lease 撤销及阻塞 I/O 退场用原生时间戳或专用诊断观察单列；轮询看不到子进程的瞬态峰值或精确 lease 边界时保持未验证。
 
 ```sh
-node tests/acceptance-04/guest.mjs check
-mkdir -p test-results/0.4-validation
-xcrun swiftc tests/m03-5/os-open.swift -o test-results/0.4-validation/os-open
-test-results/0.4-validation/os-open /Applications/QuickFile.app /path/generated/open-paths.json
+(
+  set -eu
+  node tests/acceptance-04/guest.mjs check
+  node tests/acceptance-04/guest.mjs open /path/generated/manifest.json
+)
 # 等待登记完成并退出 QuickFile 后
-node tests/acceptance-04/guest.mjs pin /path/generated/manifest.json
-node tests/acceptance-04/measure-search.mjs compile
-# 重新打开 QuickFile，并将焦点置于搜索框
-node tests/acceptance-04/measure-search.mjs inspect
-node tests/acceptance-04/measure-search.mjs /path/installation-evidence.json \
-  /path/generated/manifest.json /path/case-plan.json test-results/0.4-validation/search-case.json 20
+(
+  set -eu
+  node tests/acceptance-04/guest.mjs pin /path/generated/manifest.json
+  node tests/acceptance-04/measure-search.mjs compile
+)
+# 重新打开 QuickFile，将焦点置于搜索框并准备好 AX plan 后
+(
+  set -eu
+  node tests/acceptance-04/measure-search.mjs inspect
+  node tests/acceptance-04/measure-search.mjs /path/installation-evidence.json \
+    /path/generated/manifest.json /path/case-plan.json test-results/0.4-validation/search-case.json 20
+)
 ```
 
-Plan 使用逐行正则，下面的状态文本是形状示例，需用实际候选替换并保留对应截图或 AX 行。首个常规文本位于固定组第 5 条，末尾纯文本位于整个列表最后。每个模式的样本和文件缓存状态分别记录；同一进程循环属于热批次。
+Plan 使用逐行正则，下面的状态文本是形状示例，需用实际候选替换并保留对应截图或 AX 行。`searchField` 匹配具有焦点的搜索框的 AX 角色、标题和描述。结果端点要求该框的值等于本次查询，且同一快照符合 `queryState`。`queryState` 在按键前必须缺席，查询期间需要覆盖正在搜索和终态。每个端点都要根据结果投影自身取证。若按键前已匹配，其选择器须在当前查询状态下观察到先失配、后匹配。一直可见的行只有在其结果上下文发生可观察变化时才能提供首批证据。首个常规文本位于固定组第 5 条，末尾纯文本位于整个列表最后。每个模式的样本和文件缓存状态分别记录。同一进程循环属于热批次。
 
 ```json
 {
   "scenario": "path",
   "cacheState": "warm process, local SSD, OS page-cache warm or unknown",
   "timeoutMs": 10000,
-  "ready": ["^AXSearchField\\t[^\\n]*\\t$", "AXStaticText.*Full list"],
-  "feedback": ["^AXSearchField"],
+  "searchField": "^AX(?:SearchField|TextField)\\t[^\\n]*Reading list search",
+  "ready": ["AXStaticText.*Full list"],
+  "feedback": ["AX(?:SearchField|TextField).*Reading list search"],
+  "queryState": ["AXStaticText.*(?:Searching the reading list|Results for qfpathsignal)"],
   "endpoints": [
-    { "metric": "first-path", "matches": ["AXRow.*Path match display"] },
+    { "metric": "first-path", "matches": ["AXRow.*Path match display", "AXGroup.*Filtered reading list"] },
     { "metric": "complete", "matches": ["AXStaticText.*1 result"] }
   ]
 }
+```
+
+观察逻辑的确定性自测可在没有图形权限的环境运行。
+
+```sh
+mkdir -p test-results/0.4-validation
+xcrun swiftc -O tests/acceptance-04/SearchObserver.swift -o test-results/0.4-validation/search-observer
+test-results/0.4-validation/search-observer self-test
 ```
 
 ## 搜索分词边界复查
