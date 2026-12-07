@@ -211,6 +211,7 @@ export class AppController {
     this.commands = new CommandRouter({
       settings: () => { if (!this.closing && !this.recentGeneratedDialog?.isOpen) void this.settingsDialog?.open().catch(cause => { this.shell.showError(normalizeError(cause, 'settings-open')); if (!this.closing) void this.systemOpen?.resume(); }); },
       open: () => { void this.open(); },
+      'recent-generated': () => { if (options.recentGenerated && options.bulk) void this.open('recent-generated'); },
       close: () => {
         if (this.closing || this.settingsDialog?.consumeCommand('close') || this.shell.closeTopLayer()) return;
         const active = this.store.getSnapshot().activeDocumentId;
@@ -324,7 +325,7 @@ export class AppController {
         }),
         this.client.onClose(id => { void this.requestClose(id); }),
         this.client.onCommand(intent => {
-          if (['open', 'close', 'pin', 'save', 'undo', 'redo', 'settings'].includes(intent.command) && typeof intent.operationId === 'string') this.commands.dispatch(intent, 'native');
+          if (['open', 'recent-generated', 'close', 'pin', 'save', 'undo', 'redo', 'settings'].includes(intent.command) && typeof intent.operationId === 'string') this.commands.dispatch(intent, 'native');
         }),
       ]);
       for (const listener of listeners) if (listener.status === 'fulfilled') this.cleanups.push(listener.value);
@@ -397,7 +398,7 @@ export class AppController {
   }
 
   private pickerPending = false;
-  open(): Promise<void> {
+  open(source: 'picker' | 'recent-generated' = 'picker'): Promise<void> {
     if (this.pickerPending || !this.initialized || this.closing || this.disposed || this.settingsDialog?.isOpen) return this.operations;
     const intent = this.beginNavigationIntent(), focus = document.activeElement as HTMLElement | null;
     this.pickerPending = true;
@@ -411,7 +412,7 @@ export class AppController {
         const bulk = this.options?.bulk;
         if (bulk) {
           let progress: BulkProgress | null;
-          const recent = this.options.recentGenerated;
+          const recent = source === 'recent-generated' ? this.options.recentGenerated : undefined;
           if (recent) {
             const { RecentGeneratedDialog } = await import('../ui/recent-generated-dialog');
             if (this.closing || this.disposed || this.settingsDialog?.isOpen || intent !== this.navigationIntent) return;
