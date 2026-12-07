@@ -36,6 +36,8 @@ const localeReadiness=await readySettingsEnvironment();
 const source = nativeDocumentSource(nativeClient, error => app.shell.showError(error));
 const app:AppController = new AppController(root, nativeClient, rendererRegistry, source, { settings, settingsRuntime: settings,
   loadUpdatePreferences,
+  loadFileAssociationsPanel: isNative() ? async () =>
+    (await import('./settings/association-panel')).createFileAssociationsPanel : undefined,
   observation:performanceObserver?.events,rendererObservation:performanceObserver?.renderer,
   bulk:createBulkOpenEntry(),
   previewHistory: isNative() ? async () => (await import('./native/preview-history-client')).createPreviewHistoryClient() : undefined,

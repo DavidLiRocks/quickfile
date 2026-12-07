@@ -2,6 +2,9 @@ import '../../src/style.css';
 import '../../src/settings/settings.css';
 import { appI18n } from '../../src/i18n/app';
 import { AssociationPanel } from '../../src/settings/association-panel';
+import { SettingsDialog } from '../../src/settings/dialog';
+import { SettingsService } from '../../src/settings/service';
+import { DEFAULT_SETTINGS } from '../../src/contracts/v03';
 import type { AssociationCatalog, AssociationHandler, AssociationRequest, AssociationRow, AssociationStatus } from '../../src/settings/association-client';
 
 const handler = (handlerId: string, name: string, overrides: Partial<AssociationHandler> = {}): AssociationHandler => ({
@@ -24,10 +27,18 @@ let revision = 1;
 let notify: () => void = () => {};
 const calls: AssociationRequest[] = [];
 let releaseSet: (() => void) | undefined;
+let holdNextChoices = false;
+let releaseChoices: (() => void) | undefined;
 const findRow = (rowId: string): AssociationRow => rows.find(row => row.rowId === rowId)!;
-const panel = new AssociationPanel(document.querySelector('main')!, appI18n, {
+const createPanel = (host: HTMLElement) => new AssociationPanel(host, appI18n, {
   list: async (): Promise<AssociationCatalog> => structuredClone({ catalogRevision: String(revision), rows }),
-  handlers: async rowId => [editor, quickFile, alternative].map(app => ({ ...app, current: findRow(rowId).current?.handlerId === app.handlerId })),
+  handlers: async rowId => {
+    if (holdNextChoices) {
+      holdNextChoices = false;
+      await new Promise<void>(resolve => { releaseChoices = resolve; });
+    }
+    return [editor, quickFile, alternative].map(app => ({ ...app, current: findRow(rowId).current?.handlerId === app.handlerId }));
+  },
   set: request => {
     calls.push(request);
     return new Promise(resolve => {
@@ -40,6 +51,8 @@ const panel = new AssociationPanel(document.querySelector('main')!, appI18n, {
 interface AssociationFixture {
   requests(): AssociationRequest[];
   release(): void;
+  holdChoices(): void;
+  releaseChoices(): void;
   complete(status: AssociationStatus): void;
   external(): void;
 }
@@ -47,11 +60,13 @@ declare global { interface Window { associationFixture: AssociationFixture } }
 window.associationFixture = {
   requests: () => calls,
   release: () => releaseSet?.(),
+  holdChoices: () => { holdNextChoices = true; },
+  releaseChoices: () => releaseChoices?.(),
   complete: status => {
     const last = calls.at(-1)!;
     const row = findRow(last.rowId);
     row.activity = { operationId: last.operationId, status };
-    row.pending = status === 'waiting' || status === 'pending' || status === 'unconfirmed';
+    row.pending = status === 'waiting' || status === 'pending' || status === 'unconfirmed' || status === 'observed';
     if (status === 'confirmed' || status === 'observed') row.current = { ...quickFile, current: true };
     ++revision;
     notify();
@@ -64,6 +79,17 @@ window.associationFixture = {
     window.dispatchEvent(new Event('focus'));
   },
 };
-const visible = new AbortController();
-panel.refresh({ reason: 'shown', signal: visible.signal });
-window.addEventListener('focus', () => panel.refresh({ reason: 'window-focus', signal: visible.signal }));
+const root = document.querySelector('main')!;
+const opener = document.createElement('button');
+opener.textContent = 'Open Settings';
+root.append(opener);
+const initialSettings = { value: DEFAULT_SETTINGS, writable: true, diagnostics: [] };
+const settings = new SettingsService({
+  read: async () => initialSettings,
+  write: async request => ({ ...request.value, revision: request.expectedRevision + 1 }),
+}, initialSettings);
+const dialog = new SettingsDialog({
+  parent: root, settings, i18n: appI18n, createFileAssociationsPanel: createPanel,
+  beforeOpen: async () => {}, modalChanged() {}, fallbackFocus: () => opener,
+});
+opener.addEventListener('click', () => void dialog.open());

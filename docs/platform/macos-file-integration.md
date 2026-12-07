@@ -42,10 +42,13 @@ issued change with no callback stays pending, and a late callback can settle
 the original request. A confirmed result requires both the OS callback and
 readback of the selected physical app.
 
-QuickFile records the pending intent in its private app-data directory before
-asking macOS to change the type. Opening the panel refreshes the actual default
-and reconciles interrupted requests from system readback. An earlier external
-app can be selected again while the same app remains an available candidate.
+QuickFile records the prepared intent, the dispatch boundary, and any known
+outcome in its private app-data directory. It retries saving a known outcome
+when storage recovers. A matching Finder readback can reflect an independent
+Finder change, so a request without a callback still blocks a second change
+for the same type. QuickFile can settle a successful callback once the
+readback agrees. An earlier external app can be selected again while the
+same app remains an available candidate.
 
 ## Preview scope
 

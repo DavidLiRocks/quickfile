@@ -291,6 +291,12 @@ fn one_operation_per_type_and_no_replay_after_success() {
     let service = fixture.service();
     let request = fixture.request(&service, PDF, "QuickFile");
     let change = fixture.begin(&service, request.clone()).ok().unwrap();
+    service
+        .state
+        .lock()
+        .unwrap()
+        .mark_may_have_issued(&fixture.root, &change)
+        .unwrap();
     assert_eq!(
         fixture
             .begin(&service, request.clone())
@@ -315,7 +321,7 @@ fn one_operation_per_type_and_no_replay_after_success() {
         .state
         .lock()
         .unwrap()
-        .finish(&fixture.root, &change, Status::Confirmed);
+        .finish(&fixture.root, &change, Completion::Confirmed);
     assert_eq!(
         fixture.begin(&service, request).err().unwrap().status,
         Status::Confirmed
@@ -340,38 +346,53 @@ fn one_operation_per_type_and_no_replay_after_success() {
 }
 
 #[test]
-fn timed_out_operation_reconciles_on_restart_with_a_missing_previous_app() {
+fn prepared_request_is_retired_on_restart() {
+    let fixture = Fixture::new();
+    let service = fixture.service();
+    let request = fixture.request(&service, PDF, "QuickFile");
+    let change = fixture.begin(&service, request).ok().unwrap();
+    assert_eq!(
+        history::History::read(&fixture.root).unwrap().pending[PDF].phase,
+        IntentPhase::Prepared
+    );
+    drop(service);
+
+    let resumed = fixture.service();
+    let catalog = fixture.catalog(&resumed);
+    assert!(!catalog.rows[0].pending);
+    assert_eq!(
+        catalog.rows[0].activity,
+        Some(change.report(Status::NotSent))
+    );
+    assert!(history::History::read(&fixture.root)
+        .unwrap()
+        .pending
+        .is_empty());
+    let request = fixture.request(&resumed, PDF, "Other");
+    assert!(fixture.begin(&resumed, request).is_ok());
+}
+
+#[test]
+fn an_ambiguous_dispatch_restarts_with_its_original_handler_and_exclusion() {
     let mut fixture = Fixture::new();
     let service = fixture.service();
     let request = fixture.request(&service, PDF, "QuickFile");
-    let change = fixture.begin(&service, request.clone()).ok().unwrap();
+    let change = fixture.begin(&service, request).ok().unwrap();
     service
         .state
         .lock()
         .unwrap()
-        .record(PDF, change.report(Status::Pending), None);
-    assert_eq!(
-        fixture.begin(&service, request).err().unwrap().status,
-        Status::Pending
-    );
-    let no_ack = fixture.catalog(&service);
-    assert_eq!(
-        no_ack.rows[0].activity.as_ref().unwrap().status,
-        Status::Pending
-    );
-    assert!(history::History::read(&fixture.root)
-        .unwrap()
-        .previous
-        .is_empty());
+        .mark_may_have_issued(&fixture.root, &change)
+        .unwrap();
     drop(service);
+
     let resumed = fixture.service();
+    fixture.set_finder(PDF, fixture.installed.clone());
+    let catalog = fixture.catalog(&resumed);
+    assert!(catalog.rows[0].pending);
     assert_eq!(
-        fixture.catalog(&resumed).rows[0]
-            .activity
-            .as_ref()
-            .unwrap()
-            .status,
-        Status::Unconfirmed
+        catalog.rows[0].activity,
+        Some(change.report(Status::Observed))
     );
     let competing = fixture.request(&resumed, PDF, "Other");
     assert_eq!(
@@ -384,17 +405,41 @@ fn timed_out_operation_reconciles_on_restart_with_a_missing_previous_app() {
         change.request.operation_id
     );
     assert_eq!(
-        persisted.pending[PDF].previous,
-        Some(fixture.old.identity.clone())
+        persisted.pending[PDF].previous.as_ref(),
+        Some(&fixture.old.identity)
+    );
+    assert!(persisted.previous.is_empty());
+}
+
+#[test]
+fn acknowledged_callback_recovers_on_restart_with_a_missing_previous_app() {
+    let mut fixture = Fixture::new();
+    let service = fixture.service();
+    let request = fixture.request(&service, PDF, "QuickFile");
+    let change = fixture.begin(&service, request).ok().unwrap();
+    {
+        let mut state = service.state.lock().unwrap();
+        state.mark_may_have_issued(&fixture.root, &change).unwrap();
+        state.finish(&fixture.root, &change, Completion::Unconfirmed);
+    }
+    drop(service);
+
+    let resumed = fixture.service();
+    let catalog = fixture.catalog(&resumed);
+    assert!(catalog.rows[0].pending);
+    assert_eq!(
+        catalog.rows[0].activity,
+        Some(change.report(Status::Unconfirmed))
     );
     fixture.set_finder(PDF, fixture.installed.clone());
     fixture
         .candidates
         .retain(|app| app.identity != fixture.old.identity);
     let seen = fixture.catalog(&resumed);
+    assert!(!seen.rows[0].pending);
     assert_eq!(
-        seen.rows[0].activity.as_ref().unwrap().status,
-        Status::Observed
+        seen.rows[0].activity,
+        Some(change.report(Status::Confirmed))
     );
     assert_eq!(
         history::History::read(&fixture.root).unwrap().previous[PDF],
@@ -422,7 +467,13 @@ fn callback_readback_may_lag_and_cancel_never_updates_history() {
         .state
         .lock()
         .unwrap()
-        .finish(&fixture.root, &change, Status::Cancelled);
+        .mark_may_have_issued(&fixture.root, &change)
+        .unwrap();
+    service
+        .state
+        .lock()
+        .unwrap()
+        .finish(&fixture.root, &change, Completion::Cancelled);
     let history = history::History::read(&fixture.root).unwrap();
     assert!(history.pending.is_empty() && history.previous.is_empty());
 
@@ -432,7 +483,13 @@ fn callback_readback_may_lag_and_cancel_never_updates_history() {
         .state
         .lock()
         .unwrap()
-        .finish(&fixture.root, &change, Status::Unconfirmed);
+        .mark_may_have_issued(&fixture.root, &change)
+        .unwrap();
+    service
+        .state
+        .lock()
+        .unwrap()
+        .finish(&fixture.root, &change, Completion::Unconfirmed);
     assert_eq!(
         fixture.catalog(&service).rows[0]
             .activity
@@ -471,17 +528,21 @@ fn callback_readback_may_lag_and_cancel_never_updates_history() {
 }
 
 #[test]
-fn timed_out_readback_settles_before_callback_and_keeps_the_next_operation() {
+fn external_match_after_timeout_keeps_exclusion_until_original_callback() {
     let mut fixture = Fixture::new();
     let service = fixture.service();
     let request = fixture.request(&service, PDF, "QuickFile");
     let change = fixture.begin(&service, request.clone()).ok().unwrap();
+    service
+        .state
+        .lock()
+        .unwrap()
+        .mark_may_have_issued(&fixture.root, &change)
+        .unwrap();
     fixture.set_finder(PDF, fixture.installed.clone());
-    let waiting = fixture.catalog(&service);
-    assert!(waiting.rows[0].pending);
     assert_eq!(
-        waiting.rows[0].activity.as_ref().unwrap().status,
-        Status::Waiting
+        fixture.catalog(&service).rows[0].activity,
+        Some(change.report(Status::Waiting))
     );
 
     service
@@ -490,25 +551,52 @@ fn timed_out_readback_settles_before_callback_and_keeps_the_next_operation() {
         .unwrap()
         .record(PDF, change.report(Status::Pending), None);
     fixture.readbacks.get_mut(PDF).unwrap().disagrees = true;
-    assert!(fixture.catalog(&service).rows[0].pending);
-    assert!(history::History::read(&fixture.root)
-        .unwrap()
-        .previous
-        .is_empty());
+    assert_eq!(
+        fixture.catalog(&service).rows[0].activity,
+        Some(change.report(Status::Pending))
+    );
+
     fixture.set_finder(PDF, fixture.installed.clone());
     let observed = fixture.catalog(&service);
-    assert!(!observed.rows[0].pending);
+    assert!(observed.rows[0].pending);
     assert_eq!(
-        observed.rows[0].activity.as_ref().unwrap().status,
-        Status::Observed
+        observed.rows[0].activity,
+        Some(change.report(Status::Observed))
     );
+    assert!(service.state.lock().unwrap().has_active(&change));
+    let replacement = fixture.request(&service, PDF, "Other");
     assert_eq!(
-        fixture.begin(&service, request).err().unwrap().status,
-        Status::Observed
+        fixture.begin(&service, replacement).err().unwrap().status,
+        Status::Busy
     );
     let disk = history::History::read(&fixture.root).unwrap();
-    assert!(disk.pending.is_empty());
-    assert_eq!(disk.previous[PDF], fixture.old.identity);
+    assert_eq!(
+        disk.pending[PDF].previous.as_ref(),
+        Some(&fixture.old.identity)
+    );
+    assert!(disk.previous.is_empty());
+
+    fixture.set_finder(PDF, fixture.alternative.clone());
+    assert_eq!(
+        fixture.catalog(&service).rows[0].activity,
+        Some(change.report(Status::Pending))
+    );
+    fixture.set_finder(PDF, fixture.installed.clone());
+    service
+        .state
+        .lock()
+        .unwrap()
+        .finish(&fixture.root, &change, Completion::Unconfirmed);
+    let confirmed = fixture.catalog(&service);
+    assert!(!confirmed.rows[0].pending);
+    assert_eq!(
+        confirmed.rows[0].activity,
+        Some(change.report(Status::Confirmed))
+    );
+    assert_eq!(
+        history::History::read(&fixture.root).unwrap().previous[PDF],
+        fixture.old.identity
+    );
 
     let replacement = fixture.request(&service, PDF, "Other");
     let next = fixture.begin(&service, replacement).ok().unwrap();
@@ -516,17 +604,135 @@ fn timed_out_readback_settles_before_callback_and_keeps_the_next_operation() {
         .state
         .lock()
         .unwrap()
-        .finish(&fixture.root, &change, Status::Confirmed);
+        .confirm_readback(&fixture.root, &change);
     let outstanding = fixture.catalog(&service);
     assert!(outstanding.rows[0].pending);
     assert_eq!(
-        outstanding.rows[0].activity.as_ref().unwrap().operation_id,
-        next.request.operation_id
+        outstanding.rows[0].activity,
+        Some(next.report(Status::Waiting))
     );
     assert_eq!(
         history::History::read(&fixture.root).unwrap().pending[PDF].operation_id,
         next.request.operation_id
     );
+}
+
+fn with_history_unavailable(fixture: &Fixture, test: impl FnOnce()) {
+    let backup = fixture.root.with_extension("history-backup");
+    std::fs::rename(&fixture.root, &backup).unwrap();
+    std::fs::write(&fixture.root, b"fixture root temporarily unavailable").unwrap();
+    test();
+    std::fs::remove_file(&fixture.root).unwrap();
+    std::fs::rename(backup, &fixture.root).unwrap();
+}
+
+#[test]
+fn terminal_outcome_retries_after_a_history_write_failure() {
+    for outcome in [Completion::NotSent, Completion::Cancelled] {
+        let mut fixture = Fixture::new();
+        let service = fixture.service();
+        let unsettled = fixture.request(&service, MARKDOWN, "QuickFile");
+        let unsettled = fixture.begin(&service, unsettled).ok().unwrap();
+        service
+            .state
+            .lock()
+            .unwrap()
+            .mark_may_have_issued(&fixture.root, &unsettled)
+            .unwrap();
+        let request = fixture.request(&service, PDF, "QuickFile");
+        let change = fixture.begin(&service, request).ok().unwrap();
+        service
+            .state
+            .lock()
+            .unwrap()
+            .mark_may_have_issued(&fixture.root, &change)
+            .unwrap();
+
+        with_history_unavailable(&fixture, || {
+            service
+                .state
+                .lock()
+                .unwrap()
+                .finish(&fixture.root, &change, outcome);
+            let unavailable = fixture.catalog(&service);
+            assert!(unavailable.rows[0].pending);
+            assert_eq!(
+                unavailable.rows[0].activity,
+                Some(change.report(outcome.status()))
+            );
+            assert_eq!(
+                unavailable
+                    .rows
+                    .iter()
+                    .find(|row| row.row_id == JSON)
+                    .unwrap()
+                    .restriction,
+                Some(Restriction::HistoryUnavailable)
+            );
+        });
+        assert_eq!(
+            history::History::read(&fixture.root).unwrap().pending[PDF].phase,
+            IntentPhase::MayHaveIssued
+        );
+        // Recovery must retry the known outcome even if Finder picked a third app.
+        fixture.set_finder(PDF, fixture.alternative.clone());
+        let recovered = fixture.catalog(&service);
+        assert!(!recovered.rows[0].pending);
+        assert_eq!(
+            recovered.rows[0].activity,
+            Some(change.report(outcome.status()))
+        );
+        assert_eq!(
+            recovered
+                .rows
+                .iter()
+                .find(|row| row.row_id == JSON)
+                .unwrap()
+                .restriction,
+            None
+        );
+        assert!(
+            recovered
+                .rows
+                .iter()
+                .find(|row| row.row_id == MARKDOWN)
+                .unwrap()
+                .pending
+        );
+        let persisted = history::History::read(&fixture.root).unwrap();
+        assert!(!persisted.pending.contains_key(PDF));
+        assert_eq!(
+            persisted.pending[MARKDOWN].operation_id,
+            unsettled.request.operation_id
+        );
+        let retry = fixture.request(&service, PDF, "QuickFile");
+        assert!(fixture.begin(&service, retry).is_ok());
+    }
+}
+
+#[test]
+fn restart_compacts_durable_terminal_outcome_without_replaying_it() {
+    let fixture = Fixture::new();
+    let service = fixture.service();
+    let request = fixture.request(&service, PDF, "QuickFile");
+    let change = fixture.begin(&service, request).ok().unwrap();
+    // Simulate the phase after the known outcome was synced and before compaction.
+    let mut history = history::History::read(&fixture.root).unwrap();
+    history.pending.get_mut(PDF).unwrap().phase = IntentPhase::Completed(Completion::Cancelled);
+    history.write(&fixture.root).unwrap();
+    drop(service);
+
+    let resumed = fixture.service();
+    let catalog = fixture.catalog(&resumed);
+    assert!(!catalog.rows[0].pending);
+    assert_eq!(
+        catalog.rows[0].activity,
+        Some(change.report(Status::Cancelled))
+    );
+    assert!(history::History::read(&fixture.root)
+        .unwrap()
+        .pending
+        .is_empty());
 }
 
 #[test]

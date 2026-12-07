@@ -1,4 +1,4 @@
-use super::{id, Identity, Intent, Result, HISTORY_FILE};
+use super::{id, Completion, Identity, Intent, IntentPhase, Result, HISTORY_FILE};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -50,7 +50,13 @@ impl History {
         if bytes.len() as u64 > LIMIT {
             return Err(std::io::Error::other("history file exceeds its limit"));
         }
-        Ok(serde_json::from_slice(&bytes)?)
+        let mut history: Self = serde_json::from_slice(&bytes)?;
+        for intent in history.pending.values_mut() {
+            if intent.callback_confirmed && intent.phase == IntentPhase::MayHaveIssued {
+                intent.phase = IntentPhase::Completed(Completion::Unconfirmed);
+            }
+        }
+        Ok(history)
     }
 
     pub fn complete(&mut self, row: &str, operation_id: &str, applied: bool) {

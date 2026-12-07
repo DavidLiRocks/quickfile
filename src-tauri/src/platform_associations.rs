@@ -243,12 +243,50 @@ pub struct SetRequest {
     handler_id: String,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum Completion {
+    Confirmed,
+    Unconfirmed,
+    Cancelled,
+    Denied,
+    Failed,
+    NotSent,
+    Changed,
+}
+impl Completion {
+    fn status(self) -> Status {
+        match self {
+            Self::Confirmed => Status::Confirmed,
+            Self::Unconfirmed => Status::Unconfirmed,
+            Self::Cancelled => Status::Cancelled,
+            Self::Denied => Status::Denied,
+            Self::Failed => Status::Failed,
+            Self::NotSent => Status::NotSent,
+            Self::Changed => Status::Changed,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum IntentPhase {
+    Prepared,
+    // Files written before phases existed cannot prove that dispatch did not happen.
+    #[default]
+    MayHaveIssued,
+    Completed(Completion),
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Intent {
     operation_id: String,
     target: Identity,
     previous: Option<Identity>,
+    #[serde(default)]
+    phase: IntentPhase,
+    #[serde(default, skip_serializing)]
     callback_confirmed: bool,
 }
 
@@ -301,7 +339,8 @@ struct State {
     current_ids: BTreeMap<String, String>,
     choices: BTreeMap<String, Vec<(String, App)>>,
     history: Option<history::History>,
-    history_failed: bool,
+    history_dirty: bool,
+    history_retry_scheduled: bool,
     active: BTreeMap<String, String>,
     activity: BTreeMap<String, (Report, Option<Identity>)>,
     receipts: VecDeque<Receipt>,
@@ -348,123 +387,170 @@ impl State {
                 .is_some_and(|history| history.pending.contains_key(row))
     }
 
-    fn finish(&mut self, root: &Path, change: &Change, mut status: Status) {
-        let row = &change.row.id;
-        if !self.has_active(change) {
-            // A timed-out operation can be settled by readback first. Its late
-            // callback may confirm that same observation while it is still current.
-            if status == Status::Confirmed
-                && self.activity.get(row).is_some_and(|(report, _)| {
-                    report.operation_id == change.request.operation_id
-                        && report.status == Status::Observed
-                })
-            {
-                self.record(
-                    row,
-                    change.report(status),
-                    Some(change.intent.target.clone()),
-                );
-            }
-            return;
-        }
-        self.active.remove(row);
-        let update = (|| {
-            let mut next = self
-                .history
-                .clone()
-                .map(Ok)
-                .unwrap_or_else(|| history::History::read(root))?;
-            let pending = next
-                .pending
-                .get_mut(row)
-                .filter(|intent| intent.operation_id == change.request.operation_id)
-                .ok_or("ASSOCIATION_HISTORY_UNAVAILABLE")?;
-            if status == Status::Unconfirmed {
-                pending.callback_confirmed = true;
-            } else {
-                next.complete(
-                    row,
-                    &change.request.operation_id,
-                    status == Status::Confirmed,
-                );
-            }
-            self.persist(root, next)
-        })();
-        if update.is_err() {
-            self.history = None;
-            self.history_failed = true;
-            status = Status::HistoryUnavailable;
-        }
-        let applied = (status == Status::Confirmed).then(|| change.intent.target.clone());
-        self.record(row, change.report(status), applied);
+    fn history_unavailable(&self) -> bool {
+        self.history.is_none() || self.history_dirty
     }
 
-    fn persist(&mut self, root: &Path, next: history::History) -> Result<()> {
-        next.write(root)
-            .map_err(|_| "ASSOCIATION_HISTORY_UNAVAILABLE")?;
-        self.history = Some(next);
-        self.history_failed = false;
+    fn flush_history(&mut self, root: &Path) -> Result<()> {
+        if self.history_dirty {
+            self.history
+                .as_ref()
+                .ok_or("ASSOCIATION_HISTORY_UNAVAILABLE")?
+                .write(root)
+                .map_err(|_| "ASSOCIATION_HISTORY_UNAVAILABLE")?;
+            self.history_dirty = false;
+        }
         Ok(())
     }
 
-    fn reconcile(&mut self, root: &Path) {
-        if self.history.is_none() && self.active.is_empty() {
-            self.history = history::History::read(root).ok();
-            self.history_failed = self.history.is_none();
+    fn intent_mut(&mut self, change: &Change) -> Option<&mut Intent> {
+        self.history
+            .as_mut()?
+            .pending
+            .get_mut(&change.row.id)
+            .filter(|intent| intent.operation_id == change.request.operation_id)
+    }
+
+    fn mark_may_have_issued(&mut self, root: &Path, change: &Change) -> Result<()> {
+        if !self.has_active(change) {
+            return Err("ASSOCIATION_OPERATION_GONE");
         }
-        let Some(mut next) = self.history.clone() else {
+        let intent = self
+            .intent_mut(change)
+            .filter(|intent| intent.phase == IntentPhase::Prepared)
+            .ok_or("ASSOCIATION_OPERATION_GONE")?;
+        intent.phase = IntentPhase::MayHaveIssued;
+        self.history_dirty = true;
+        self.flush_history(root)
+    }
+
+    fn finish(&mut self, root: &Path, change: &Change, outcome: Completion) {
+        if !self.has_active(change) {
+            return;
+        }
+        let Some(intent) = self.intent_mut(change) else {
             return;
         };
-        let mut observed = Vec::new();
-        for (row, intent) in &next.pending {
+        intent.phase = IntentPhase::Completed(outcome);
+        self.history_dirty = true;
+        self.active.remove(&change.row.id);
+        self.record(
+            &change.row.id,
+            change.report(outcome.status()),
+            (outcome == Completion::Confirmed).then(|| change.intent.target.clone()),
+        );
+        self.compact_history(root);
+    }
+
+    fn confirm_readback(&mut self, root: &Path, change: &Change) {
+        if let Some(intent) = self
+            .intent_mut(change)
+            .filter(|intent| intent.phase == IntentPhase::Completed(Completion::Unconfirmed))
+        {
+            intent.phase = IntentPhase::Completed(Completion::Confirmed);
+            self.history_dirty = true;
+            self.compact_history(root);
+        }
+    }
+
+    fn compact_history(&mut self, root: &Path) {
+        // Preserve known outcomes in memory until their write succeeds. Once
+        // durable, the outcome remains recoverable if compaction is interrupted.
+        if self.flush_history(root).is_err() {
+            return;
+        }
+        let Some(history) = &mut self.history else {
+            return;
+        };
+        let finished: Vec<_> = history
+            .pending
+            .iter()
+            .filter_map(|(row, intent)| match intent.phase {
+                IntentPhase::Completed(outcome) if outcome != Completion::Unconfirmed => {
+                    Some((row.clone(), intent.clone(), outcome))
+                }
+                _ => None,
+            })
+            .collect();
+        for (row, intent, outcome) in &finished {
+            history.complete(row, &intent.operation_id, *outcome == Completion::Confirmed);
+        }
+        for (row, intent, outcome) in finished {
+            self.history_dirty = true;
+            self.record(
+                &row,
+                Report {
+                    operation_id: intent.operation_id,
+                    status: outcome.status(),
+                },
+                (outcome == Completion::Confirmed).then_some(intent.target),
+            );
+        }
+        let _ = self.flush_history(root);
+    }
+
+    fn reconcile(&mut self, root: &Path) {
+        if self.history.is_none() {
+            self.history = history::History::read(root).ok();
+        }
+        if self.flush_history(root).is_err() {
+            return;
+        }
+        let Some(history) = &mut self.history else {
+            return;
+        };
+        let mut reports = Vec::new();
+        for (row, intent) in &mut history.pending {
             let active = self.active.get(row);
-            // Before the issue deadline, a matching system default could be
-            // external. Wait until the callback or the issued-timeout state.
-            if active.is_some()
-                && !self.activity.get(row).is_some_and(|(report, _)| {
-                    active == Some(&intent.operation_id)
-                        && report.operation_id == intent.operation_id
-                        && report.status == Status::Pending
-                })
-            {
-                continue;
-            }
-            let matched = self.rows.iter().any(|entry| {
+            let matches_target = self.rows.iter().any(|entry| {
                 entry.row.id == *row
                     && entry.row.restriction.is_none()
                     && entry.readback.matches(&intent.target)
             });
-            let status = match (matched, intent.callback_confirmed) {
-                (true, true) => Status::Confirmed,
-                (true, false) => Status::Observed,
-                (false, _) => Status::Unconfirmed,
+            let status = match intent.phase {
+                IntentPhase::Prepared if active.is_none() => {
+                    intent.phase = IntentPhase::Completed(Completion::NotSent);
+                    self.history_dirty = true;
+                    continue;
+                }
+                IntentPhase::MayHaveIssued => {
+                    if active.is_some()
+                        && !self.activity.get(row).is_some_and(|(report, _)| {
+                            active == Some(&intent.operation_id)
+                                && report.operation_id == intent.operation_id
+                                && matches!(report.status, Status::Pending | Status::Observed)
+                        })
+                    {
+                        continue;
+                    }
+                    // Finder can independently select the same app. Retain the
+                    // intent and its exclusion until a callback establishes the outcome.
+                    if matches_target {
+                        Status::Observed
+                    } else if active.is_some() {
+                        Status::Pending
+                    } else {
+                        Status::Unconfirmed
+                    }
+                }
+                IntentPhase::Completed(Completion::Unconfirmed) if matches_target => {
+                    intent.phase = IntentPhase::Completed(Completion::Confirmed);
+                    self.history_dirty = true;
+                    continue;
+                }
+                IntentPhase::Completed(Completion::Unconfirmed) => Status::Unconfirmed,
+                _ => continue,
             };
             let report = Report {
                 operation_id: intent.operation_id.clone(),
                 status,
             };
-            if matched {
-                observed.push((row.clone(), intent.target.clone(), report));
-            } else if active.is_none() {
-                self.activity.entry(row.clone()).or_insert((report, None));
-            }
+            reports.push((row.clone(), report));
         }
-        if observed.is_empty() {
-            return;
+        for (row, report) in reports {
+            self.record(&row, report, None);
         }
-        for (row, _, report) in &observed {
-            next.complete(row, &report.operation_id, true);
-        }
-        if self.persist(root, next).is_err() {
-            self.history_failed = true;
-            return;
-        }
-        for (row, target, report) in observed {
-            if self.active.get(&row) == Some(&report.operation_id) {
-                self.active.remove(&row);
-            }
-            self.record(&row, report, Some(target));
-        }
+        self.compact_history(root);
     }
 }
 
@@ -553,7 +639,7 @@ impl FileAssociations {
                     system_extensions: row.system_extensions.clone(),
                     filenames: row.filenames.clone(),
                     restriction: entry.restriction(installed).or(state
-                        .history_failed
+                        .history_unavailable()
                         .then_some(Restriction::HistoryUnavailable)),
                     current,
                     roles_differ: entry.readback.roles_differ,
@@ -577,7 +663,7 @@ impl FileAssociations {
     ) -> Result<Vec<AppOption>> {
         let installed = installed.ok_or("INSTALLED_RELEASE_REQUIRED")?;
         let mut state = self.state.lock().map_err(|_| "ASSOCIATION_UNAVAILABLE")?;
-        if state.revision != revision || state.history_failed {
+        if state.revision != revision || state.history_unavailable() {
             return Err("ASSOCIATION_CHANGED");
         }
         let row_data = state
@@ -676,7 +762,7 @@ impl FileAssociations {
                 .iter()
                 .find(|entry| entry.row.id == request.row_id)
                 .ok_or(Status::Changed)?;
-            if state.history_failed {
+            if state.history_unavailable() {
                 return Err(Status::HistoryUnavailable);
             }
             if entry.restriction(Some(installed)).is_some() {
@@ -704,6 +790,7 @@ impl FileAssociations {
                     operation_id: request.operation_id.clone(),
                     target: target.identity.clone(),
                     previous,
+                    phase: IntentPhase::Prepared,
                     callback_confirmed: false,
                 },
                 request: request.clone(),
@@ -716,14 +803,14 @@ impl FileAssociations {
             if change.before.matches(&change.target.identity) {
                 return Err(Status::AlreadyCurrent);
             }
-            let mut next = state.history.clone().ok_or(Status::HistoryUnavailable)?;
-            next.pending
+            let history = state.history.as_mut().ok_or(Status::HistoryUnavailable)?;
+            history
+                .pending
                 .insert(request.row_id.clone(), change.intent.clone());
-            if state.persist(&self.root, next).is_err() {
-                state.history = None;
-                state.history_failed = true;
-                return Err(Status::HistoryUnavailable);
-            }
+            state.history_dirty = true;
+            state
+                .flush_history(&self.root)
+                .map_err(|_| Status::HistoryUnavailable)?;
             state
                 .active
                 .insert(request.row_id.clone(), request.operation_id.clone());

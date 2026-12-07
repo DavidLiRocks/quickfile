@@ -45,6 +45,7 @@ import type { SettingsService } from '../ui/reading-preferences';
 export interface AppControllerOptions {
   loadUpdatePreferences?: () => Promise<UpdatePreferences>;
   createFileAssociationsPanel?: CreateFileAssociationsPanel;
+  loadFileAssociationsPanel?: () => Promise<CreateFileAssociationsPanel>;
   previewHistory?: () => Promise<import('../native/preview-history-client').PreviewHistoryClient>; rendererObservation?:ProductRendererObserver; observation?:PerformanceObservation; settings?: SettingsService; settingsRuntime?: AppSettingsService; bulk?:{client:BulkOpenClient;retire?:(request:RetireOpenBatch)=>Promise<RetireReply>;pick():Promise<BulkProgress|null>;link?(readToken:string,linkId:string,gestureId:string):Promise<BulkProgress>}; editing?: { textClient: TextNativeClient; desktop?: DesktopClient; activeClient?: ActiveDocumentClient; webPages?: HtmlWebPageService }
 }
 
@@ -204,6 +205,7 @@ export class AppController {
     }
     if (options.settingsRuntime) this.settingsDialog = new LazySettingsDialog({ parent: document.body, settings: options.settingsRuntime, i18n: appI18n,
       loadUpdatePreferences: options.loadUpdatePreferences, createFileAssociationsPanel: options.createFileAssociationsPanel,
+      loadFileAssociationsPanel: options.loadFileAssociationsPanel,
       beforeOpen: async () => {
         this.systemOpen?.pause();
         await invoke('show_main_window');

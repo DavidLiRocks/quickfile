@@ -276,20 +276,20 @@ impl IssuePermit {
     }
 }
 
-fn callback_status(error: *mut AnyObject) -> Status {
+fn callback_outcome(error: *mut AnyObject) -> Completion {
     let Some(error) = (unsafe { error.as_ref() }) else {
-        return Status::Confirmed;
+        return Completion::Unconfirmed;
     };
     let code: isize = unsafe { msg_send![error, code] };
     let domain: Retained<NSString> = unsafe { msg_send![error, domain] };
     match (domain.to_string().as_str(), code) {
         ("NSCocoaErrorDomain", 3072) | ("NSOSStatusErrorDomain", -128 | -60006) => {
-            Status::Cancelled
+            Completion::Cancelled
         }
         ("NSCocoaErrorDomain", 257 | 513)
         | ("NSOSStatusErrorDomain", -54 | -10826 | -60005)
-        | ("NSPOSIXErrorDomain", 1 | 13) => Status::Denied,
-        _ => Status::Failed,
+        | ("NSPOSIXErrorDomain", 1 | 13) => Completion::Denied,
+        _ => Completion::Failed,
     }
 }
 
@@ -297,16 +297,60 @@ fn notify(app: &tauri::AppHandle) {
     let _ = app.emit_to("main", EVENT, ());
 }
 
-fn finish(app: &tauri::AppHandle, change: &Change, status: Status) {
+// A completed request must get a chance to save its outcome even if the
+// Settings tab closed during consent. Later catalogs also retry dirty writes.
+fn retry_history(app: &tauri::AppHandle) {
+    let service = app.state::<FileAssociations>();
+    let started = service.state.lock().is_ok_and(|mut state| {
+        if !state.history_dirty || state.history_retry_scheduled {
+            return false;
+        }
+        state.history_retry_scheduled = true;
+        true
+    });
+    if !started {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        for (delay, last) in [(150, false), (500, false), (2_000, true)] {
+            std::thread::sleep(Duration::from_millis(delay));
+            let service = app.state::<FileAssociations>();
+            let Ok(mut state) = service.state.lock() else {
+                return;
+            };
+            state.compact_history(&service.root);
+            if !state.history_dirty || last {
+                state.history_retry_scheduled = false;
+                drop(state);
+                notify(&app);
+                return;
+            }
+        }
+    });
+}
+
+fn finish(app: &tauri::AppHandle, change: &Change, outcome: Completion) {
     let service = app.state::<FileAssociations>();
     if let Ok(mut state) = service.state.lock() {
-        state.finish(&service.root, change, status);
+        state.finish(&service.root, change, outcome);
     }
+    retry_history(app);
     notify(app);
 }
 
 fn schedule(app: tauri::AppHandle, change: Change) {
     let deadline = Instant::now() + TIMEOUT;
+    // Do the durable dispatch fence on this worker before posting to AppKit.
+    let service = app.state::<FileAssociations>();
+    let marked = service
+        .state
+        .lock()
+        .is_ok_and(|mut state| state.mark_may_have_issued(&service.root, &change).is_ok());
+    if !marked {
+        finish(&app, &change, Completion::NotSent);
+        return;
+    }
     let permit = Arc::new(IssuePermit::default());
     let (complete, wait) = mpsc::channel::<()>();
     let main_permit = Arc::clone(&permit);
@@ -327,7 +371,7 @@ fn schedule(app: tauri::AppHandle, change: Change) {
             main_permit.close();
             let _ = complete.send(());
             let app = main_app.clone();
-            tauri::async_runtime::spawn_blocking(move || finish(&app, &main_change, Status::Changed));
+            tauri::async_runtime::spawn_blocking(move || finish(&app, &main_change, Completion::Changed));
             return;
         }
         let Some(ty) = type_with_id(&main_change.row.id) else { return };
@@ -336,14 +380,12 @@ fn schedule(app: tauri::AppHandle, change: Change) {
             let _ = complete.send(());
             let app = main_app.clone();
             let change = main_change.clone();
-            let status = callback_status(error);
+            let outcome = callback_outcome(error);
             tauri::async_runtime::spawn_blocking(move || {
-                let status = if status == Status::Confirmed {
-                    confirm_readback(&change)
-                } else {
-                    status
-                };
-                finish(&app, &change, status);
+                finish(&app, &change, outcome);
+                if outcome == Completion::Unconfirmed {
+                    confirm_readback(&app, &change);
+                }
             });
         });
         let workspace = workspace();
@@ -352,7 +394,7 @@ fn schedule(app: tauri::AppHandle, change: Change) {
         });
     });
     if dispatch.is_err() {
-        finish(&app, &change, Status::NotSent);
+        finish(&app, &change, Completion::NotSent);
         return;
     }
     tauri::async_runtime::spawn_blocking(move || {
@@ -363,7 +405,7 @@ fn schedule(app: tauri::AppHandle, change: Change) {
             return;
         }
         if !permit.close() {
-            finish(&app, &change, Status::NotSent);
+            finish(&app, &change, Completion::NotSent);
             return;
         }
         let service = app.state::<FileAssociations>();
@@ -376,14 +418,21 @@ fn schedule(app: tauri::AppHandle, change: Change) {
     });
 }
 
-fn confirm_readback(change: &Change) -> Status {
+fn confirm_readback(app: &tauri::AppHandle, change: &Change) {
     for delay in [0, 75, 150, 300, 600] {
         std::thread::sleep(Duration::from_millis(delay));
-        if autoreleasepool(|_| Mac.current(&change.row.id).matches(&change.target.identity)) {
-            return Status::Confirmed;
+        let matched =
+            autoreleasepool(|_| Mac.current(&change.row.id).matches(&change.target.identity));
+        if matched {
+            let service = app.state::<FileAssociations>();
+            if let Ok(mut state) = service.state.lock() {
+                state.confirm_readback(&service.root, change);
+            }
+            retry_history(app);
+            notify(app);
+            return;
         }
     }
-    Status::Unconfirmed
 }
 
 fn main_only(window: &tauri::WebviewWindow) -> Result<()> {

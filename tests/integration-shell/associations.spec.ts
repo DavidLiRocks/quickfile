@@ -2,6 +2,13 @@ import { expect, test } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/tests/integration-shell/associations-fixture.html');
+  const opener = page.getByRole('button', { name: 'Open Settings' });
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'File Associations' })).toBeFocused();
 });
 
 test('keyboard chooser exposes shared scope and keeps broad types read-only', async ({ page }) => {
@@ -24,6 +31,8 @@ test('keyboard chooser exposes shared scope and keeps broad types read-only', as
   await html.getByRole('button', { name: 'Close application choices' }).click();
   await expect(choose).toBeFocused();
   expect(await page.evaluate(() => window.associationFixture.requests())).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Open Settings' })).toBeFocused();
 });
 
 test('one row waits and reconciles a completion received before the setter reply', async ({ page }) => {
@@ -63,7 +72,7 @@ test('window activation discards an outdated choice without submitting', async (
 });
 
 
-test('an unresolved readback blocks a follow-up until Finder reports the target', async ({ page }) => {
+test('an observed target stays locked until macOS confirms the original request', async ({ page }) => {
   const markdown = page.getByRole('listitem', { name: '.md · .markdown' });
   await markdown.getByRole('button', { name: /^Choose application/ }).click();
   await markdown.getByRole('combobox').selectOption('quickfile');
@@ -75,6 +84,40 @@ test('an unresolved readback blocks a follow-up until Finder reports the target'
   await expect(markdown).toContainText('Changes for this type are paused.');
   await expect(markdown.getByRole('button', { name: /^Choose application/ })).toHaveCount(0);
   await page.evaluate(() => window.associationFixture.complete('observed'));
-  await expect(markdown).toContainText('The original confirmation was unavailable.');
+  await expect(markdown).toContainText('remain paused until macOS confirms the original request.');
+  await expect(markdown.getByRole('button', { name: /^Choose application/ })).toHaveCount(0);
+  await page.evaluate(() => window.associationFixture.complete('confirmed'));
   await expect(markdown.getByRole('button', { name: /^Choose application/ })).toBeEnabled();
+});
+
+
+test('an authoritative catalog clears waiting when the completion receipt is absent', async ({ page }) => {
+  const markdown = page.getByRole('listitem', { name: '.md · .markdown' });
+  await markdown.getByRole('button', { name: /^Choose application/ }).click();
+  await markdown.getByRole('combobox').selectOption('quickfile');
+  await markdown.getByRole('button', { name: /^Apply/ }).click();
+  await expect(markdown.getByText('Waiting for macOS confirmation…')).toBeVisible();
+
+  await page.evaluate(() => {
+    window.associationFixture.complete('confirmed');
+    window.associationFixture.external();
+    window.associationFixture.release();
+  });
+  await expect(markdown).toContainText('Fixture Alternate');
+  await expect(markdown.getByText('Waiting for macOS confirmation…')).toHaveCount(0);
+  await expect(markdown.getByRole('button', { name: /^Choose application/ })).toBeEnabled();
+});
+
+test('delayed candidates keep focus on the Settings tab after Shift+Tab', async ({ page }) => {
+  await page.evaluate(() => window.associationFixture.holdChoices());
+  const markdown = page.getByRole('listitem', { name: '.md · .markdown' });
+  await markdown.getByRole('button', { name: /^Choose application/ }).click();
+  await expect(markdown.getByRole('button', { name: 'Close application choices' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  const tab = page.getByRole('tab', { name: 'File Associations' });
+  await expect(tab).toBeFocused();
+  await page.evaluate(() => window.associationFixture.releaseChoices());
+  await expect(markdown.getByRole('combobox')).toBeVisible();
+  await expect(tab).toBeFocused();
 });

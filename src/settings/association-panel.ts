@@ -22,7 +22,7 @@ export class AssociationPanel {
   private readonly cleanLocale: () => void;
   private unlisten?: () => void;
   private catalog?: AssociationCatalog;
-  private readonly localReports = new Map<string, AssociationReport>();
+  private readonly localReports = new Map<string, AssociationReport & { catalogRevision: string }>();
   private readonly announcements = new Map<string, string>();
   private choice?: Choice;
   private scope?: AbortSignal;
@@ -115,9 +115,13 @@ export class AssociationPanel {
     void this.port.handlers(choice.rowId, choice.revision).then(handlers => {
       if (!this.active || this.choice !== choice) return;
       choice.handlers = handlers;
-      const select = this.root.ownerDocument.activeElement instanceof HTMLElement
-        && this.root.ownerDocument.activeElement.dataset.associationControl === 'choices-close';
-      this.render(select ? 'select' : undefined, choice.rowId);
+      const active = this.root.ownerDocument.activeElement;
+      if (active instanceof HTMLElement && active.dataset.associationControl === 'choices-close'
+        && active.closest<HTMLElement>('[data-association-row]')?.dataset.associationRow === choice.rowId) {
+        this.render('select', choice.rowId);
+      } else {
+        this.render();
+      }
     }, () => {
       if (!this.active || this.choice !== choice) return;
       choice.failed = true;
@@ -132,11 +136,13 @@ export class AssociationPanel {
     const request = { rowId: row.rowId, catalogRevision: choice.revision, handlerId: choice.selected,
       operationId: crypto.randomUUID(), expectedHandler: row.current?.handlerId ?? null };
     this.choice = undefined;
-    this.localReports.set(row.rowId, { operationId: request.operationId, status: 'waiting' });
+    this.localReports.set(row.rowId, { operationId: request.operationId, status: 'waiting',
+      catalogRevision: request.catalogRevision });
     this.render('row', row.rowId);
     const save = (report: AssociationReport): void => {
-      if (this.localReports.get(row.rowId)?.operationId !== report.operationId) return;
-      this.localReports.set(row.rowId, report);
+      const local = this.localReports.get(row.rowId);
+      if (local?.operationId !== report.operationId) return;
+      this.localReports.set(row.rowId, { ...report, catalogRevision: local.catalogRevision });
       if (this.active) {
         this.render();
         this.readCatalog();
@@ -152,6 +158,11 @@ export class AssociationPanel {
       if (row.activity && row.activity.status !== 'waiting' && row.activity.status !== 'pending') {
         this.localReports.delete(row.rowId);
       }
+      return row.activity;
+    }
+    if ((local.status === 'waiting' || local.status === 'pending') && !row.pending
+      && this.catalog?.catalogRevision !== local.catalogRevision) {
+      this.localReports.delete(row.rowId);
       return row.activity;
     }
     return local;
