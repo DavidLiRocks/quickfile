@@ -111,3 +111,15 @@ Rust 回归在首段放置两份 PDF，将唯一正文命中放在第 8,193 项�
 20 轮混合并发试验均在搜索终态前完成草稿编辑、滚动和切换 PDF，每轮返回预期的 51 项。编辑、滚动、切换选中及 PDF 画布反馈 P95 依次为 2、17、6、83 ms。隔离进程 RSS 的观测峰值为 133.8 MiB，直接 grep 子进程峰值 3。测量含批量登记，登记阶段观测到 1,038 个 FD，千项纯文本和混合搜索测量阶段结束后回到 20。取消探针 FD 起始 / 峰值 / 最终为 4 / 8 / 4，快照峰值为 4 MiB。RSS 仅归属主进程，未合并 WK 辅助进程。
 
 原始记录保存在独立复审工作树 `test-results/search-integrated-rerun/runs/551785e98c83-2026-12-07T03-49-33-746Z/`，包含构建配置、可执行文件哈希、逐轮时延、资源和断言。实际安装包的系统结果另由 AC040-18 记录。 [GitHub 验收跟踪](https://github.com/DavidLiRocks/quickfile/issues/17)
+
+## macOS 15 PDF.js 兼容性复测
+
+真实 macOS 15.8.2 隔离安装用同一份 `551785e` DMG 验证了全部纯文本场景。混合查询返回 1 项，50 份 PDF 均报告正文未完成。PDF-only 查询返回 0 项且有 50 项未完成。 [原安装采集](https://github.com/DavidLiRocks/quickfile/actions/runs/47749925251)
+
+macOS 15 的系统 WKWebView 探针使用生产 CSP、自定义 `tauri://localhost` 协议和需要追加范围读取的四页 PDF。Blob module Worker 成功启动，未记录 CSP 违规。modern 产物在 `getDocument` 请求后续字节时报告 `this._requestsByChunk.getOrInsertComputed is not a function`，切换 Worker 字体读取选项后故障一致。同版本 legacy 主模块和 Worker 均读取两段并成功提取第 2 页文本。 [根因探针](https://github.com/DavidLiRocks/quickfile/actions/runs/47750895412)
+
+阅读器、列表检索及兼容性预检使用锁定 PDF.js 6.5.438 的配对 legacy 产物。包内 `pdf.d.mts` 为该入口重导出 PDF.js 类型。阅读器和搜索共享原有 Blob Worker 和被动动作筛选机制，生产 CSP 保持原值。Quick Look 的 PDF 预览使用 Swift PDFKit。组件探针核对了书签、只读权限、内部动作筛选、重入取消与释放。
+
+macOS 15.8.2 的自定义协议扩展探针在 legacy 的两种 `useWorkerFetch` 设置下均提取了日文样本，并按预期渲染 JPX 样本的 8,192 个暗色像素，无 CSP 违规。单独从 Blob Worker 直接 fetch 探针字形 URL 仍返回 `Load failed`。Chromium 和 WebKit 的 HTTP 预检 6/6，通过标准字体、CJK packed CMap 及 JPX OpenJPEG WASM 检查；阅读器和搜索浏览器测试 18/18，覆盖第 2 页、范围读取、被动动作策略和资源释放。 [自定义协议资源探针](https://github.com/DavidLiRocks/quickfile/actions/runs/47751755950)
+
+正式前端构建的 `npm run budget:report` 首屏 JS 为 204,144 / 204,800 字节（gzip）。`audit-tools` 17/17，正式 `dist` 的 `inspectOffline` 逐一核对 357 个资源、135 个字面引用和 177 项许可证记录。审计以发布 HTML 解析 Vite 打包入口，再求阅读器和列表检索的静态依赖交集。`assets/dom-resources-CG4uHuZw.js` 的已解码 Worker 与锁定 legacy 文件逐字节一致，为 2,436,164 字节，SHA-256 `8336aabf764cb08c818555a2fd2545e4fed10837146de927564875c93b3c4f83`。
