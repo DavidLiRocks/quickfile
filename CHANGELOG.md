@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 — Unreleased
+
+- Check for stable GitHub Releases and support signed in-app updates on macOS.
+  Automatic installation after a normal quit is opt-in.
+- Manage Finder default file associations from Settings. Ordinary installation
+  and updating preserve the user's existing default applications.
+- Search both reading-list groups by filename, directory, and saved source.
+  Space-separated keywords match with OR. Searchable PDFs use their text layer.
+  Open Files remains available with Command-O.
+
 ## 0.3.1 — 2026-12-04
 
 - Fix long Markdown previews timing out during hidden Quick Look preparation.
