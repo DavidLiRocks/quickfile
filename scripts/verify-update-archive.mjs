@@ -43,6 +43,26 @@ function validPublishDate(value) {
   return Number(date[3]) <= endOfMonth.getUTCDate();
 }
 
+function parseManifest(bytes) {
+  const source = bytes.toString('utf8');
+  const manifest = JSON.parse(source);
+  // JSON.parse keeps only the last occurrence of a key. Detect duplicates
+  // before using the parsed manifest so the result agrees with Tauri's decoder.
+  const scopes = [];
+  for (const [, key, colon, boundary] of source.matchAll(/("(?:\\.|[^"\\])*")\s*(:)?|([{}\[\]])/g)) {
+    if (boundary === '{') scopes.push(new Set());
+    else if (boundary === '[') scopes.push(null);
+    else if (boundary === '}' || boundary === ']') scopes.pop();
+    else if (colon) {
+      const keys = scopes.at(-1);
+      const name = JSON.parse(key);
+      if (keys.has(name)) throw new Error('Duplicate field in updater manifest');
+      keys.add(name);
+    }
+  }
+  return manifest;
+}
+
 export async function packageAppDirectory(parent, appName) {
   const app = path.join(parent, appName);
   if (!(await lstat(app)).isDirectory() || await realpath(app) !== path.join(await realpath(parent), appName)) {
@@ -55,7 +75,7 @@ function validateArchivePaths(archive, appName) {
   const listing = execFileSync('/usr/bin/tar', ['-tzf', '-'], { encoding: 'utf8', input: archive, stdio: 'pipe' });
   const entries = new Set();
   for (const line of listing.replace(/\n$/, '').split('\n')) {
-    const entry = line.replace(/^\.\//, '').replace(/\/$/, '');
+    const entry = line.replace(/\/$/, '');
     const parts = entry.split('/');
     if (parts[0] !== appName || parts.some(part => !part || part === '..' || part === '.') || entries.has(entry)) {
       throw new Error('Updater archive must contain a single app bundle');
@@ -70,7 +90,7 @@ export async function verifyUpdateArchive(options, { version, minimumSystemVersi
     readFile(archiveName), readFile(options['updater-signature'], 'utf8'),
     readFile(options['updater-public-key'], 'utf8'), readFile(options['updater-manifest']),
   ]);
-  const manifest = JSON.parse(manifestBytes), platform = manifest.platforms?.['darwin-aarch64'];
+  const manifest = parseManifest(manifestBytes), platform = manifest.platforms?.['darwin-aarch64'];
   const assetUrl = options['updater-asset-url'];
   if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version) || manifest.version !== version
       || typeof minimumSystemVersion !== 'string' || manifest.minimum_system_version !== minimumSystemVersion
