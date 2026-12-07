@@ -769,7 +769,7 @@ fn main() {
             }
             if command == "check-update" && !is_preflight(app) {
                 native02::foreground(app);
-                updater::Service::check(app, true);
+                updater::Service::schedule_check(app, true);
                 return;
             }
             if matches!(command, "open" | "close" | "pin" | "save" | "undo" | "redo" | "settings" | "listSearch") {
@@ -795,7 +795,7 @@ fn main() {
             }
             tauri::WindowEvent::Focused(true) if window.label() == "main" => {
                 if let Some(service) = window.app_handle().try_state::<std::sync::Arc<active_watch::ActiveFileWatchService>>() { service.resume_current_native(); }
-                if window.app_handle().try_state::<updater::Service>().is_some() { updater::Service::check(window.app_handle(), false); }
+                if window.app_handle().try_state::<updater::Service>().is_some() { updater::Service::schedule_check(window.app_handle(), false); }
             }
             tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
                 if window.label()=="main" {
@@ -915,8 +915,8 @@ fn main() {
     ]);
     #[cfg(not(feature = "native-test"))]
     let builder = builder.invoke_handler(product_handler![]);
-    let restart_path = std::sync::Arc::new(Mutex::new(None));
-    let exit_restart_path = restart_path.clone();
+    let committed_update = std::sync::Arc::new(Mutex::new(None));
+    let exit_update = committed_update.clone();
     let mut check_verified_exit = false;
     let exit_code = builder
         .build(context)
@@ -944,8 +944,8 @@ fn main() {
                     }
                     native02::foreground(app);
                     if !paths.is_empty() {
-                        if !app.state::<CloseGate>().finder_event(|| {
-                            let result = app.state::<updater::relay::FinderRelay>().persist_or_hold(id, &paths);
+                        if !app.state::<CloseGate>().finder_event(|stage| {
+                            let result = app.state::<updater::relay::FinderRelay>().persist_or_hold(id, &paths, stage);
                             if let Err(code @ ("BATCH_CAPACITY" | "BATCH_INPUT_LIMIT")) = result {
                                 let _ = app.state::<open_events::OpenEventQueue>().bulk.reject(code);
                             }
@@ -982,19 +982,20 @@ fn main() {
             if let tauri::RunEvent::Exit = event {
                 app.state::<broker::list_search::SearchService>().shutdown(std::time::Duration::from_millis(500));
                 performance_observer::shutdown();
-                if let Some(path) = app.state::<CloseGate>().drain_verified_exit() {
-                    app.state::<Mutex<Option<migration::StartupLock>>>().lock().unwrap().take();
-                    *exit_restart_path.lock().unwrap() = Some(path);
+                if let Some(update) = app.state::<CloseGate>().drain_verified_exit() {
+                    let late_files = app.state::<updater::relay::FinderRelay>().finish_exit();
+                    if update.restart || !late_files.is_empty() {
+                        app.state::<Mutex<Option<migration::StartupLock>>>().lock().unwrap().take();
+                        *exit_update.lock().unwrap() = Some((update, late_files));
+                    }
                 }
                 if let Some(updates) = app.try_state::<updater::Service>() { updates.shutdown(); }
             }
         });
-    if let Some(path) = restart_path.lock().unwrap().take() {
-        // The verified exit has released the startup and installation locks.
-        let reopened = std::process::Command::new("/usr/bin/open").arg("-n").arg(path).status();
-        if !reopened.is_ok_and(|status| status.success()) {
-            eprintln!("QuickFile UPDATE_RESTART_FAILED");
-        }
-    }
+    let _handoff_until_exit = committed_update
+        .lock()
+        .unwrap()
+        .take()
+        .and_then(|(update, late_files)| close_gate::reopen_verified_app(update, late_files));
     std::process::exit(if exit_code == close_gate::UPDATE_EXIT_CODE { 0 } else { exit_code });
 }

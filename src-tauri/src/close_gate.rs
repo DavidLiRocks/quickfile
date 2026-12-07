@@ -58,7 +58,13 @@ struct UpdateExit {
     decision: Option<mpsc::SyncSender<CloseResult>>,
     attempt_armed: bool,
     drained: mpsc::Receiver<()>,
-    restart_path: Option<PathBuf>,
+    target: PathBuf,
+    restart: bool,
+}
+
+pub struct CommittedUpdate {
+    pub target: PathBuf,
+    pub restart: bool,
 }
 
 enum Finish {
@@ -230,6 +236,23 @@ impl CloseGate {
         Ok(())
     }
 
+    fn complete_revoked_auto_quit(&self, id: &str, has_finder_work: impl FnOnce() -> bool) -> bool {
+        let mut requests = self.requests.lock().unwrap();
+        if !requests.pending.as_ref().is_some_and(|pending| {
+            pending.id == id
+                && !pending.restart
+                && !pending.swapping
+                && pending.installing.is_some()
+                && pending.finder_generation == requests.finder_generation
+        }) || has_finder_work()
+        {
+            return false;
+        }
+        requests.complete();
+        self.allowed.store(true, Ordering::SeqCst);
+        true
+    }
+
     fn fail_install(&self, id: &str, code: &'static str) {
         let mut requests = self.requests.lock().unwrap();
         if requests
@@ -257,12 +280,13 @@ impl CloseGate {
                 .as_ref()
                 .filter(|pending| pending.id == id && pending.swapping)
                 .ok_or("UPDATE_CANCELLED")?;
-            let restart_path = pending.restart.then(|| target.to_owned());
+            let restart = pending.restart;
             requests.exit = Some(UpdateExit {
                 decision: Some(sender),
                 attempt_armed: false,
                 drained,
-                restart_path,
+                target: target.to_owned(),
+                restart,
             });
         }
         app.exit(UPDATE_EXIT_CODE);
@@ -315,25 +339,37 @@ impl CloseGate {
         Some(result)
     }
 
-    pub fn drain_verified_exit(&self) -> Option<PathBuf> {
+    pub fn drain_verified_exit(&self) -> Option<CommittedUpdate> {
         let exit = self.requests.lock().unwrap().exit.take()?;
         // The worker no longer calls the event loop after the exit decision.
         // Drain its installation lock before starting the replacement process.
         let _ = exit.drained.recv();
-        exit.restart_path
+        Some(CommittedUpdate {
+            target: exit.target,
+            restart: exit.restart,
+        })
     }
 
-    pub fn finder_event(&self, handoff: impl FnOnce() -> CloseResult) -> bool {
+    pub fn finder_event(
+        &self,
+        handoff: impl FnOnce(updater::relay::ExitStage) -> CloseResult,
+    ) -> bool {
         let mut requests = self.requests.lock().unwrap();
         if self.allowed.load(Ordering::SeqCst) && requests.exit.is_some() {
-            let _ = handoff();
+            // FinderRelay keeps a failed write for the final drain instead of
+            // dropping the event after the event loop has accepted exit.
+            if let Err(code @ ("BATCH_CAPACITY" | "BATCH_INPUT_LIMIT")) =
+                handoff(updater::relay::ExitStage::Committed)
+            {
+                eprintln!("QuickFile Finder handoff rejected: {code}");
+            }
             return true;
         }
         requests.finder_generation += 1;
         let Some(pending) = requests.pending.as_mut().filter(|pending| pending.swapping) else {
             return false;
         };
-        pending.relay_failed |= handoff().is_err();
+        pending.relay_failed |= handoff(updater::relay::ExitStage::Pending).is_err();
         true
     }
 
@@ -350,10 +386,79 @@ impl CloseGate {
     }
 }
 
+pub fn reopen_verified_app(
+    update: CommittedUpdate,
+    late_files: Vec<Vec<PathBuf>>,
+) -> Option<std::process::ChildStdin> {
+    match launch_after_exit(&update, late_files, Path::new("/usr/bin/open")) {
+        Ok((_, pipe)) => Some(pipe),
+        Err(_) => {
+            eprintln!("QuickFile UPDATE_FINDER_HANDOFF: could not start LaunchServices handoff");
+            if update.restart
+                && !std::process::Command::new("/usr/bin/open")
+                    .arg("-n")
+                    .arg(update.target)
+                    .status()
+                    .is_ok_and(|status| status.success())
+            {
+                eprintln!("QuickFile UPDATE_RESTART_FAILED");
+            }
+            None
+        }
+    }
+}
+
+fn launch_after_exit(
+    update: &CommittedUpdate,
+    late_files: Vec<Vec<PathBuf>>,
+    open: &Path,
+) -> std::io::Result<(std::process::Child, std::process::ChildStdin)> {
+    use std::{
+        io::Write,
+        os::unix::ffi::OsStrExt,
+        process::{Command, Stdio},
+    };
+    let mut child = Command::new("/bin/bash")
+        .args([
+            "--noprofile",
+            "--norc",
+            "-c",
+            include_str!("updater/relaunch.sh"),
+            "QuickFile updater",
+        ])
+        .env_remove("BASH_ENV")
+        .arg(open)
+        .arg(&update.target)
+        .arg(if update.restart { "yes" } else { "no" })
+        .stdin(Stdio::piped())
+        .spawn()?;
+    let mut pipe = child.stdin.take().unwrap();
+    let transfer = (|| {
+        for paths in late_files {
+            let mut seen = std::collections::HashSet::new();
+            for file in &paths {
+                if seen.insert(file) {
+                    pipe.write_all(file.as_os_str().as_bytes())?;
+                    pipe.write_all(&[0])?;
+                }
+            }
+        }
+        Ok(())
+    })();
+    if let Err(error) = transfer {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(error);
+    }
+    // The child reads the full pipe but waits for EOF before using LaunchServices.
+    // The caller keeps it open until the old application process exits.
+    Ok((child, pipe))
+}
+
 pub fn request_close(app: &AppHandle) {
     let intent = app
         .try_state::<updater::Service>()
-        .and_then(|updates| updates.ready_install());
+        .and_then(|updates| updates.close_intent());
     if let Ok(id) = app.state::<CloseGate>().request(intent) {
         let _ = app.emit_to("main", "quickfile:close-requested", id);
     }
@@ -365,7 +470,7 @@ pub fn request_update_close(
     download_id: &str,
     operation: Uuid,
 ) -> Result<String, &'static str> {
-    let available = app.state::<updater::Service>().ready_install();
+    let available = app.state::<updater::Service>().close_intent();
     let (id, waiting) =
         app.state::<CloseGate>()
             .restart(candidate_id, download_id, operation, available)?;
@@ -385,7 +490,7 @@ pub struct UpdateCloseProof {
 }
 
 impl UpdateCloseProof {
-    fn check(self, app: &AppHandle) -> CloseResult {
+    fn check_workspace(self, app: &AppHandle) -> CloseResult {
         if !app
             .state::<SessionStore>()
             .has_close_revision(self.session_revision)
@@ -397,9 +502,18 @@ impl UpdateCloseProof {
         if !general.writable
             || !general.diagnostics.is_empty()
             || general.value.revision.0 != self.settings_revision
-            || !settings
-                .read_update_preferences()
-                .is_ok_and(|prefs| prefs.revision == self.preference_revision)
+        {
+            return Err("UPDATE_CLOSE_UNSAVED");
+        }
+        Ok(())
+    }
+
+    fn check(self, app: &AppHandle) -> CloseResult {
+        self.check_workspace(app)?;
+        if !app
+            .state::<SettingsStore>()
+            .read_update_preferences()
+            .is_ok_and(|prefs| prefs.revision == self.preference_revision)
         {
             return Err("UPDATE_CLOSE_UNSAVED");
         }
@@ -418,6 +532,7 @@ fn install_for_close(
         let gate = app.state::<CloseGate>();
         let service = app.state::<updater::Service>();
         let (drained, wait_for_drain) = mpsc::channel();
+        let relay = app.state::<updater::relay::FinderRelay>();
         let result = proof.check(&app).and_then(|()| {
             service.install(
                 &app,
@@ -425,10 +540,7 @@ fn install_for_close(
                 proof.preference_revision,
                 |swap| {
                     proof.check(&app)?;
-                    if app
-                        .state::<updater::relay::FinderRelay>()
-                        .has_volatile_events()
-                    {
+                    if relay.has_volatile_events() {
                         return Err("UPDATE_FINDER_PENDING");
                     }
                     gate.commit_swap(&id, swap)
@@ -436,6 +548,17 @@ fn install_for_close(
                 |target| gate.request_verified_exit(&app, &id, target, wait_for_drain),
             )
         });
+        let ordinary_quit = matches!(
+            result,
+            Err("UPDATE_CLOSE_UNSAVED" | "UPDATE_CANDIDATE_EXPIRED" | "UPDATE_CANCELLED")
+        ) && service.automatic_install_revoked(&intent)
+            && proof.check_workspace(&app).is_ok()
+            && gate.complete_revoked_auto_quit(&id, || relay.has_volatile_events());
+        if ordinary_quit {
+            let _ = sender.send(Some(Ok(())));
+            app.exit(0);
+            return;
+        }
         if let Err(code) = result {
             gate.fail_install(&id, code);
             updater::relay::pump(&app);
