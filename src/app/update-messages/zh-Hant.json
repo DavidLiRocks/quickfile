@@ -1,6 +1,7 @@
 {
   "update.title": "QuickFile 更新",
   "update.version": "QuickFile {version} 已推出",
+  "update.currentVersion": "目前版本：{version}",
   "update.checking": "正在檢查更新…",
   "update.current": "QuickFile 已是最新版本。",
   "update.downloading": "正在下載更新…",

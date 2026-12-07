@@ -65,6 +65,7 @@ struct CandidateView<'a> {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct View<'a> {
+    current_version: &'a str,
     state_revision: u64,
     manual_check_generation: u64,
     download_id: Option<&'a str>,
@@ -178,6 +179,7 @@ impl State {
 }
 
 pub struct Service {
+    current_version: String,
     source: Option<Source>,
     key: Option<&'static str>,
     location: Result<Location>,
@@ -191,6 +193,7 @@ impl Service {
         app: &AppHandle,
         preferences: std::result::Result<UpdatePreferencesV1, ContractError>,
     ) -> Self {
+        let current_version = app.package_info().version.to_string();
         #[cfg(not(feature = "updater-fixture"))]
         let (source, key, location) = {
             let production = app.config().identifier == bundle::APP_ID
@@ -203,7 +206,7 @@ impl Service {
                 .home_dir()
                 .map_err(|_| "UPDATE_DESTINATION_UNSUPPORTED")
                 .and_then(|home| {
-                    Location::running(&home, &app.package_info().version.to_string(), false)
+                    Location::running(&home, &current_version, false)
                 });
             (key.and_then(|_| Source::production().ok()), key, location)
         };
@@ -212,10 +215,11 @@ impl Service {
             fixture::source().ok(),
             option_env!("QUICKFILE_FIXTURE_PUBLIC_KEY").filter(|value| !value.is_empty()),
             fixture::root().and_then(|root| {
-                Location::running(&root, &app.package_info().version.to_string(), true)
+                Location::running(&root, &current_version, true)
             }),
         );
         Self {
+            current_version,
             source,
             key,
             location,
@@ -243,8 +247,9 @@ impl Service {
         }
     }
 
-    fn view<'a>(&self, state: &'a State) -> View<'a> {
+    fn view<'a>(&'a self, state: &'a State) -> View<'a> {
         View {
+            current_version: &self.current_version,
             state_revision: state.revision,
             manual_check_generation: state.manual_check_generation,
             download_id: state.download.as_ref().map(|job| job.id.as_str()),

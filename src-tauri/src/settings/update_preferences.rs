@@ -45,7 +45,7 @@ fn version_one<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<u64, D::E
 }
 
 impl SettingsStore {
-    /// Missing preferences default to off. Read failure is distinct from an opt-out.
+    /// Use the default only when the preference file is missing.
     pub fn read_update_preferences(&self) -> Result<UpdatePreferencesV1> {
         let operation = "update-preferences-read";
         let mut receipts = self
@@ -154,7 +154,7 @@ impl SettingsStore {
                 return Ok(UpdatePreferencesV1 {
                     schema_version: 1,
                     revision: 0,
-                    auto_update: false,
+                    auto_update: true,
                 });
             }
             Err(_) => return Err(error("SETTINGS_READ_FAILED", operation)),

@@ -12,8 +12,8 @@ const server=createServer(async(req,res)=>{try{const file=path.resolve(dist,'.'+
 const origin=`http://127.0.0.1:${server.address().port}`,results=[];
 async function initialize(page, earlyMenu = false){
  await page.addInitScript(earlyMenu=>{
-  let serial=0,failWrite=false,updatePreferences={schemaVersion:1,revision:0,autoUpdate:false};
-  let updateState={stateRevision:earlyMenu?1:0,manualCheckGeneration:earlyMenu?1:0,downloadId:null,phase:'idle',candidate:null,preferences:updatePreferences,startupNotice:null,error:null,received:0,total:null,automaticDownload:false};
+  let serial=0,failWrite=false,updatePreferences={schemaVersion:1,revision:0,autoUpdate:true};
+  let updateState={currentVersion:'0.4.0',stateRevision:earlyMenu?1:0,manualCheckGeneration:earlyMenu?1:0,downloadId:null,phase:'idle',candidate:null,preferences:updatePreferences,startupNotice:null,error:null,received:0,total:null,automaticDownload:false};
   const callbacks=new Map(),listeners=new Map(),calls=[],unknown=[];
   let heldUpdate, releaseUpdate, rejectUpdate=false;
   const emit=(event,payload)=>{for(const id of listeners.get(event)??[])callbacks.get(id)?.({event,payload,id});};
@@ -70,6 +70,7 @@ async function checkUpdateLanguages(page) {
     await page.waitForFunction(wanted => document.documentElement.lang === wanted, locale);
     assert.equal(await page.locator('html').getAttribute('dir'), locale === 'ar' ? 'rtl' : 'ltr');
     assert.equal(await panel.locator('h2').textContent(), catalog['update.version'].replace('{version}', '\u20680.4.10\u2069'), locale);
+    assert.equal(await panel.locator('.qf-app-update-current-version').textContent(), catalog['update.currentVersion'].replace('{version}', '\u20680.4.0\u2069'), locale);
     assert.equal(await panel.locator('[role=status]').textContent(), catalog['update.ready'], locale);
     assert.ok((await panel.locator('button').allTextContents()).includes(catalog['update.restart']), locale);
     await page.evaluate(() => window.exitDouble.update('error', 'UPDATE_SIGNATURE_INVALID'));
@@ -97,19 +98,21 @@ assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);asse
  const update=await fresh();
  await update.evaluate(()=>window.exitDouble.settings());
  const updateSwitch=update.getByRole('switch',{name:'Automatic updates'});
- await updateSwitch.click();
  await update.waitForFunction(()=>document.querySelector('input[role=switch]')?.checked);
+ await updateSwitch.click();
+ await update.waitForFunction(()=>window.exitDouble.updateSaved() === false);
  await update.keyboard.press('Escape');
  await update.evaluate(()=>window.exitDouble.settings());
  await update.waitForFunction(()=>window.exitDouble.calls.filter(row=>row.command==='read_update_preferences').length===2);
- assert.equal(await updateSwitch.isChecked(),true);
+ assert.equal(await updateSwitch.isChecked(),false);
  assert.equal(await update.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='write_update_preferences').length),1);
  assert.deepEqual(await update.evaluate(()=>window.exitDouble.unknown),[]);
- record.checks.push('Empty product window opens settings through the native menu intent, confirms a preference write and rereads it on reopen');
+ record.checks.push('Settings shows automatic updates on by default and remembers an explicit opt-out on reopen');
  await update.close();
 
  const early=await fresh(true);
  await early.getByRole('heading',{name:'QuickFile Updates'}).waitFor();
+ assert.equal(await early.locator('.qf-app-update-current-version').textContent(),'Current version: \u20680.4.0\u2069');
  await early.getByRole('button',{name:'Later'}).click();
  await early.evaluate(()=>window.exitDouble.update('available'));
  await early.locator('.qf-app-update:visible').waitFor();
@@ -165,9 +168,9 @@ assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);asse
  await holdCancel.locator('.exit-actions button').filter({hasText:'Cancel'}).click({timeout:7500});
  await holdCancel.waitForFunction(()=>document.querySelector('.exit-panel')?.hidden===true
     && window.exitDouble.calls.some(row=>row.command==='finish_close'&&row.args.exit===false));
- assert.equal(await holdCancel.evaluate(()=>window.exitDouble.updateSaved()),false);
+ assert.equal(await holdCancel.evaluate(()=>window.exitDouble.updateSaved()),true);
  await holdCancel.evaluate(()=>{window.exitDouble.releaseUpdate();window.exitDouble.settings();});
- await holdCancel.waitForFunction(()=>document.querySelector('dialog[open] input[role=switch]')?.checked);
+ await holdCancel.waitForFunction(()=>document.querySelector('dialog[open] input[role=switch]')?.checked === false);
  assert.deepEqual(await holdCancel.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close').map(row=>row.args)),
    [{requestId:'cancel-pending-preference',exit:false}]);
  await holdCancel.keyboard.press('Escape');
@@ -180,7 +183,7 @@ assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);asse
  const retryPreference=holdRetry.locator('.exit-actions button').filter({hasText:'Retry saving'});
  await retryPreference.waitFor({timeout:8000});
  await holdRetry.evaluate(()=>{window.exitDouble.close('retry-pending-preference');window.exitDouble.releaseUpdate();});
- await holdRetry.waitForFunction(()=>window.exitDouble.updateSaved());
+ await holdRetry.waitForFunction(()=>window.exitDouble.updateSaved() === false);
  assert.deepEqual(await holdRetry.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close')),[]);
  await retryPreference.click();
  await holdRetry.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='finish_close'&&row.args.exit===true));

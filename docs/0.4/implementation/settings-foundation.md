@@ -16,7 +16,7 @@
 
 ## 更新偏好
 
-- Rust `SettingsStore::read_update_preferences()` 和 `write_update_preferences(request)` 共享已有私有目录、磁盘锁和原子发布。单独存储 `update-preferences-v1.json`。缺失时返回 `{ schemaVersion: 1, revision: 0, autoUpdate: false }`，一次同值写入也无需创建文件。已有的设置和会话继续使用原包格式。
+- Rust `SettingsStore::read_update_preferences()` 和 `write_update_preferences(request)` 共享已有私有目录、磁盘锁和原子发布。单独存储 `update-preferences-v1.json`。缺失时返回 `{ schemaVersion: 1, revision: 0, autoUpdate: true }`，一次同值写入也无需创建文件。已有的设置和会话继续使用原包格式。
 - 主窗口 IPC 为 `read_update_preferences` 和 `write_update_preferences`。写入参数在 `request` 内，包含 `autoUpdate: boolean`、`expectedRevision: number` 与小写 UUID v4 `operationId`。读取和写入成功均返回 `UpdatePreferencesV1`。写入先核对修订号，变更确认后修订号加一。进程内回执支持相同请求重放，同一 ID 改参数返回 `OPERATION_REUSED`。并行写入导致版本变化时返回 `SETTINGS_REVISION`。
 - JSON 损坏或包含不支持的字段时返回 `UPDATE_PREFERENCES_CORRUPT`。未来版本返回 `SETTINGS_VERSION`。原始文件保留，读取失败时通用页允许重读。发布重命名后若目录同步未确认，返回 `SETTINGS_UNCERTAIN`，下一次成功重读会先确认目录同步。 [原生存储](../../../src-tauri/src/settings/update_preferences.rs) · [原生 IPC](../../../src-tauri/src/settings_commands.rs) · [共用契约夹具](../../../tests/fixtures/v04/update-preferences.json)
 - `nativeUpdatePreferencesPort(invoke)` 是默认注入的 TypeScript 端口。测试或其他集成可提供 `UpdatePreferencesPort` 的 `read()` / `write(request)`，构建一个 `UpdatePreferences` 并交给 `SettingsDialogOptions.updatePreferences`，或通过 `AppControllerOptions.loadUpdatePreferences` 延迟提供。服务在窗口中跨设置打开和关闭保留。每次重新打开重读已确认值，进行中的读写复用同一请求。切换期间保持上次确认状态。显式重试先重读，若目标已确认即可结束，否则用新修订号及操作 ID 写入。

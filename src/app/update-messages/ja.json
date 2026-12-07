@@ -1,6 +1,7 @@
 {
   "update.title": "QuickFile のアップデート",
   "update.version": "QuickFile {version} が利用可能です",
+  "update.currentVersion": "現在のバージョン: {version}",
   "update.checking": "アップデートを確認中…",
   "update.current": "QuickFile は最新版です。",
   "update.downloading": "アップデートをダウンロード中…",

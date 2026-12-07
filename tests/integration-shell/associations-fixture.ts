@@ -1,5 +1,6 @@
 import '../../src/style.css';
 import '../../src/settings/settings.css';
+import '../../src/settings/theme.css';
 import { appI18n } from '../../src/i18n/app';
 import { AssociationPanel } from '../../src/settings/association-panel';
 import { SettingsDialog } from '../../src/settings/dialog';
@@ -14,16 +15,26 @@ const editor = handler('editor', 'Fixture Editor', { current: true });
 const quickFile = handler('quickfile', 'QuickFile', { quickFile: true });
 const alternative = handler('alternate', 'Fixture Alternate');
 const rows: AssociationRow[] = [{
-  rowId: 'net.daringfireball.markdown', name: 'Markdown', extensions: ['md', 'markdown'], systemExtensions: ['md', 'markdown'],
-  contentType: 'net.daringfireball.markdown', current: editor, restriction: null, filenames: [], rolesDiffer: false, pending: false, activity: null,
-}, {
   rowId: 'public.html', name: 'HTML', extensions: ['htm', 'html'], systemExtensions: ['htm', 'html', 'shtml'],
   contentType: 'public.html', current: editor, restriction: null, filenames: [], rolesDiffer: true, pending: false, activity: null,
 }, {
+  rowId: 'net.daringfireball.markdown', name: 'Markdown', extensions: ['md', 'markdown'], systemExtensions: ['md', 'markdown'],
+  contentType: 'net.daringfireball.markdown', current: editor, restriction: null, filenames: [], rolesDiffer: false, pending: false, activity: null,
+}, {
   rowId: 'public.plain-text', name: 'Plain text', extensions: ['text', 'txt'], systemExtensions: ['text', 'txt'],
   contentType: 'public.plain-text', current: editor, restriction: 'broadType', filenames: [], rolesDiffer: false, pending: false, activity: null,
+}, {
+  rowId: 'filenames', name: '', extensions: [], systemExtensions: [], contentType: null,
+  current: null, restriction: 'filenameOnly', filenames: ['README', 'LICENSE'], rolesDiffer: false, pending: false, activity: null,
+}, {
+  rowId: 'public.yaml', name: 'YAML', extensions: ['yaml', 'yml'], systemExtensions: ['yaml', 'yml'],
+  contentType: 'public.yaml', current: editor, restriction: null, filenames: [], rolesDiffer: false, pending: false, activity: null,
+}, {
+  rowId: 'public.json', name: 'JSON', extensions: ['json'], systemExtensions: ['json'],
+  contentType: 'public.json', current: { ...quickFile, current: true }, restriction: null, filenames: [], rolesDiffer: false, pending: false, activity: null,
 }];
 let revision = 1;
+let reads = 0;
 let notify: () => void = () => {};
 const calls: AssociationRequest[] = [];
 let releaseSet: (() => void) | undefined;
@@ -31,8 +42,12 @@ let holdNextChoices = false;
 let releaseChoices: (() => void) | undefined;
 const findRow = (rowId: string): AssociationRow => rows.find(row => row.rowId === rowId)!;
 const createPanel = (host: HTMLElement) => new AssociationPanel(host, appI18n, {
-  list: async (): Promise<AssociationCatalog> => structuredClone({ catalogRevision: String(revision), rows }),
+  list: async (): Promise<AssociationCatalog> => {
+    ++reads;
+    return structuredClone({ catalogRevision: String(revision), rows });
+  },
   handlers: async rowId => {
+    if (rowId === 'public.yaml' || rowId === 'public.json') return [editor, alternative];
     if (holdNextChoices) {
       holdNextChoices = false;
       await new Promise<void>(resolve => { releaseChoices = resolve; });
@@ -50,6 +65,7 @@ const createPanel = (host: HTMLElement) => new AssociationPanel(host, appI18n, {
 
 interface AssociationFixture {
   requests(): AssociationRequest[];
+  reads(): number;
   release(): void;
   holdChoices(): void;
   releaseChoices(): void;
@@ -59,6 +75,7 @@ interface AssociationFixture {
 declare global { interface Window { associationFixture: AssociationFixture } }
 window.associationFixture = {
   requests: () => calls,
+  reads: () => reads,
   release: () => releaseSet?.(),
   holdChoices: () => { holdNextChoices = true; },
   releaseChoices: () => releaseChoices?.(),
@@ -72,9 +89,10 @@ window.associationFixture = {
     notify();
   },
   external: () => {
-    rows[0].current = alternative;
-    rows[0].activity = null;
-    rows[0].pending = false;
+    const markdown = findRow('net.daringfireball.markdown');
+    markdown.current = alternative;
+    markdown.activity = null;
+    markdown.pending = false;
     ++revision;
     window.dispatchEvent(new Event('focus'));
   },

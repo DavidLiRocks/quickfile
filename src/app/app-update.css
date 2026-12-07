@@ -12,6 +12,7 @@
 }
 .qf-app-update h2 { margin: 0 0 .45rem; font-size: 15px; }
 .qf-app-update p { margin: 0 0 .75rem; font-size: 13px; line-height: 1.5; }
+.qf-app-update .qf-app-update-current-version { color: var(--muted); }
 .qf-app-update progress { width: 100%; accent-color: var(--accent); }
 .qf-app-update-notes {
   max-height: min(25vh, 12rem);

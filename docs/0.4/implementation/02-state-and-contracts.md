@@ -2,7 +2,7 @@
 
 ## 1. 持久化与升级兼容
 
-0.3.1 的 `AppSettingsV1` 会校验字段集合。直接向 `settings-v1.json` 写新字段会影响回退。更新偏好由现有 Rust SettingsStore 管理单独的 `update-preferences-v1.json`，复用私有目录、文件锁、完整校验、条件写入与临时文件原子发布机制。通用设置页组合两个设置快照。首次缺失等价于 `revision: 0, autoUpdate: false`。读取损坏或未来版本时暂停自动安装，通过设置反馈提供重读或明确重置。 [现有设置规格](../../specs/0.3/settings.md)
+0.3.1 的 `AppSettingsV1` 会校验字段集合。直接向 `settings-v1.json` 写新字段会影响回退。更新偏好由现有 Rust SettingsStore 管理单独的 `update-preferences-v1.json`，复用私有目录、文件锁、完整校验、条件写入与临时文件原子发布机制。通用设置页组合两个设置快照。缺少更新偏好文件时返回 `revision: 0, autoUpdate: true`。读取损坏或未来版本时暂停自动安装，通过设置反馈提供重读或明确重置。 [现有设置规格](../../specs/0.3/settings.md)
 
 | 存储对象 | 结构与写入 |
 | --- | --- |
@@ -19,14 +19,14 @@
 
 | 命令或事件 | 请求 | 应答与归属 |
 | --- | --- | --- |
-| `read_update_state` / `update-state` | 主窗口订阅及重读 | 单调 `stateRevision`，状态、候选版本、来源、进度和错误。先订阅再重读，用版本消解乱序 |
+| `read_update_state` / `quickfile:update-state` | 主窗口订阅及重读 | 单调 `stateRevision`，已安装 `currentVersion`、候选版本、来源、进度和错误。先订阅再重读，用修订号消解乱序 |
 | `check_app_update` | `operationId` | 复用当前检查。按版本与目标平台返回候选的本地 ID |
 | `download_app_update` | `candidateId`、`operationId` | 请求进入单一下载任务。用户发起后归为手动，同一下载可从自动转为手动 |
 | `read_update_preferences` | 无 | 返回已确认的 `schemaVersion`、`revision`、`autoUpdate`，或结构化读取错误 |
 | `write_update_preferences` | `{ request: { expectedRevision, operationId, autoUpdate } }` | 返回同形状的已确认设置，或结构化拒绝。写入入口由更新协调器接入自动任务代次 |
 | `request_update_restart` | `candidateId`、`operationId` | 核对已校验候选并发出 CloseGate 请求。返回关闭请求 ID |
 | `list_file_associations` | `refreshId` | 返回平台生成的类型行、当前 handler、影响范围和可用操作 |
-| `list_association_handlers` | `rowId` | 返回能打开该 UTType 的系统应用及短期 `handlerId`，每项绑定本次枚举版本 |
+| `list_association_handlers` | `rowId`、`catalogRevision` | 返回能打开该 UTType 的系统应用及短期 `handlerId`，标记已安装的 QuickFile 和当前默认应用，每项绑定本次枚举版本 |
 | `set_file_association` | `operationId`、`rowId`、`catalogRevision`、`expectedHandler`、`target` | 回读报告关联状态。目标为 QuickFile、先前 handler 或本次候选 ID |
 | `start_list_search` / 搜索 Channel | `requestId`、关键词、目标总数和首批文档身份 | 启动查询。Channel 发送目标分段请求、结果、PDF 任务、文本队列终态和查询终态 |
 | `append_list_search_targets` | 查询 ID、所请求的偏移和文档身份 | 只接受当前查询请求的一个分段，每段最多 8,192 项 |

@@ -1,6 +1,7 @@
 {
   "update.title": "Pembaruan QuickFile",
   "update.version": "QuickFile {version} tersedia",
+  "update.currentVersion": "Versi saat ini: {version}",
   "update.checking": "Sedang memeriksa pembaruan…",
   "update.current": "QuickFile sudah menggunakan versi terbaru.",
   "update.downloading": "Sedang mengunduh pembaruan…",

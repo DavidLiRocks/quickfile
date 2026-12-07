@@ -1,6 +1,7 @@
 {
   "update.title": "تحديثات QuickFile",
   "update.version": "يتوفر QuickFile {version}",
+  "update.currentVersion": "الإصدار الحالي: {version}",
   "update.checking": "جارٍ التحقق من وجود تحديثات…",
   "update.current": "لديك أحدث إصدار من QuickFile.",
   "update.downloading": "جارٍ تنزيل التحديث…",

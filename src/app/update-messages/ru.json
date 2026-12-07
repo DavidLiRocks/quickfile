@@ -1,6 +1,7 @@
 {
   "update.title": "Обновления QuickFile",
   "update.version": "Доступна версия QuickFile {version}",
+  "update.currentVersion": "Текущая версия: {version}",
   "update.checking": "Проверка обновлений…",
   "update.current": "Установлена последняя версия QuickFile.",
   "update.downloading": "Загрузка обновления…",

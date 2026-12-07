@@ -23,6 +23,8 @@ flowchart TB
 
 主窗口负责交互、列表过滤和更新状态展示。Rust 主进程拥有更新通道、系统默认应用 setter、Broker 读取及 grep 调度。PDF.js 使用独立解析任务，通过限范围读取取得 PDF 快照。结果仍由 grep 判断。Quick Look 扩展继续使用自己的读取权限和收件箱。GitHub 请求由更新器发起，正文、路径、搜索词和系统绑定状态保留在本机。 [相关规格](../../specs/0.4.0/architecture.md)
 
+macOS 主窗口与其中的文档预览使用 Tauri/Wry 的系统 WKWebView。Quick Look 使用 WKWebView 渲染 Markdown，使用系统 PDFKit 渲染 PDF。系统默认浏览器仅用于用户主动打开的外部网页链接。
+
 ## 2. 组件与改造入口
 
 ### D040-02 主应用组件

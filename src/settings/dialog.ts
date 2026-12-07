@@ -1,7 +1,7 @@
 import type { AppSettingsV1 } from '../contracts/v03';
 import { LANGUAGE_OPTIONS } from '../i18n/locale';
 import type { I18nService } from '../i18n/service';
-import { icon, setButtonIcon, type IconName } from '../ui/icons';
+import { icon, setButtonIcon } from '../ui/icons';
 import type { SettingsService } from './service';
 import type { UpdatePreferences } from './update-preferences';
 import './settings.css';
@@ -39,6 +39,7 @@ export class SettingsDialog {
   private readonly theme: HTMLSelectElement;
   private readonly locale: HTMLSelectElement;
   private readonly tabs: HTMLButtonElement[];
+  private readonly panelTitles: HTMLHeadingElement[];
   private readonly panels: HTMLElement[];
   private readonly associations?: FileAssociationsPanel;
   private associationRefresh?: AbortController;
@@ -66,7 +67,7 @@ export class SettingsDialog {
     const heading = make('header'); this.title = make('h2'); this.title.id = `qf-settings-${crypto.randomUUID()}`;
     this.node.setAttribute('aria-labelledby', this.title.id); this.closeButton = make('button'); this.closeButton.type = 'button';
     this.closeButton.className = 'icon-button qf-settings-close';
-    this.closeButton.addEventListener('click', () => this.close()); heading.append(this.title, this.closeButton);
+    this.closeButton.addEventListener('click', () => this.close()); heading.append(this.closeButton, this.title);
     this.themeLabel = make('label'); this.localeLabel = make('label'); this.theme = make('select'); this.locale = make('select');
     this.theme.id = `${this.title.id}-theme`; this.locale.id = `${this.title.id}-locale`;
     this.themeLabel.htmlFor = this.theme.id; this.localeLabel.htmlFor = this.locale.id;
@@ -109,28 +110,40 @@ export class SettingsDialog {
       if (options.i18n.loadState().status === 'failed') void options.i18n.retry();
       if (options.settings.snapshot().status !== 'saved' && options.settings.snapshot().status !== 'pending') void options.settings.retry();
     });
-    const group = (name: IconName, label: HTMLLabelElement, hint: HTMLParagraphElement, control: HTMLElement) => {
-      const section = make('section'); section.className = 'qf-settings-group';
-      label.id = `${label.htmlFor}-label`; section.setAttribute('aria-labelledby', label.id);
-      const mark = make('span'); mark.className = 'qf-settings-mark'; mark.setAttribute('aria-hidden', 'true'); mark.append(icon(name));
-      const content = make('div'); content.className = 'qf-settings-field';
-      content.append(label, hint, control); section.append(mark, content); return section;
+    const row = (label: HTMLLabelElement, hint: HTMLParagraphElement, control: HTMLElement) => {
+      const field = make('div'); field.className = 'qf-settings-row';
+      const text = make('div');
+      text.append(label, hint);
+      field.append(text, control);
+      return field;
     };
     const selectControl = (select: HTMLSelectElement) => {
-      const control = make('div'); control.className = 'qf-settings-select'; control.append(select, icon('right')); return control;
+      const control = make('div'); control.className = 'qf-settings-select'; control.append(select); return control;
     };
     const updateControl = make('div');
     updateControl.className = 'qf-settings-update';
-    updateControl.append(this.autoUpdate, this.updateRetry);
+    updateControl.append(this.autoUpdate);
     const tablist = make('div');
     tablist.className = 'qf-settings-tabs';
     tablist.setAttribute('role', 'tablist');
+    tablist.setAttribute('aria-orientation', 'vertical');
+    const sidebar = make('div');
+    sidebar.className = 'qf-settings-sidebar';
+    sidebar.append(heading, tablist);
     this.panels = ['general', 'file-associations'].map(name => {
       const panel = make('div');
+      panel.className = 'qf-settings-body';
       panel.id = `${this.title.id}-${name}`;
       panel.setAttribute('role', 'tabpanel');
       return panel;
     });
+    this.panelTitles = this.panels.map(panel => {
+      const title = make('h3');
+      title.className = 'qf-settings-section-title';
+      panel.append(title);
+      return title;
+    });
+    const sectionIcons = ['appearance', 'open'] as const;
     this.tabs = this.panels.map((panel, index) => {
       const tab = make('button');
       tab.type = 'button';
@@ -138,6 +151,7 @@ export class SettingsDialog {
       tab.setAttribute('role', 'tab');
       tab.setAttribute('aria-controls', panel.id);
       panel.setAttribute('aria-labelledby', tab.id);
+      tab.append(icon(sectionIcons[index]), make('span'));
       tab.addEventListener('click', () => this.selectTab(index, true));
       tablist.append(tab);
       return tab;
@@ -146,14 +160,15 @@ export class SettingsDialog {
     const footer = make('footer'); footer.className = 'qf-settings-footer';
     const feedback = make('div'); feedback.className = 'qf-settings-feedback'; feedback.append(this.status, this.detail);
     footer.append(feedback, this.retry);
-    const generalBody = make('div');
-    generalBody.className = 'qf-settings-body';
-    associations.className = 'qf-settings-body';
-    generalBody.append(group('appearance', this.themeLabel, this.themeHint, selectControl(this.theme)),
-      group('language', this.localeLabel, this.localeHint, selectControl(this.locale)),
-      group('reload', this.autoUpdateLabel, this.autoUpdateHint, updateControl));
-    updateControl.after(this.updateStatus);
-    general.append(generalBody, footer);
+    const generalGroup = make('div');
+    generalGroup.className = 'qf-settings-group';
+    generalGroup.append(row(this.themeLabel, this.themeHint, selectControl(this.theme)),
+      row(this.localeLabel, this.localeHint, selectControl(this.locale)),
+      row(this.autoUpdateLabel, this.autoUpdateHint, updateControl));
+    const updateFeedback = make('div');
+    updateFeedback.className = 'qf-settings-update-result';
+    updateFeedback.append(this.updateStatus, this.updateRetry);
+    general.append(generalGroup, updateFeedback, footer);
     if (options.createFileAssociationsPanel) {
       this.associations = options.createFileAssociationsPanel(associations, options.i18n);
     } else {
@@ -161,7 +176,7 @@ export class SettingsDialog {
       associations.tabIndex = 0;
       associations.append(this.associationsUnavailable);
     }
-    this.node.append(heading, tablist, ...this.panels);
+    this.node.append(sidebar, ...this.panels);
     this.selectTab(0);
     this.node.addEventListener('cancel', event => { event.preventDefault(); this.close(); });
     this.node.addEventListener('close', () => { if (!this.node.open) this.finish(); });
@@ -173,8 +188,10 @@ export class SettingsDialog {
       switch (event.key) {
         case 'Home': next = 0; break;
         case 'End': next = this.tabs.length - 1; break;
-        case forward: next = (next + 1) % this.tabs.length; break;
-        case backward: next = (next + this.tabs.length - 1) % this.tabs.length; break;
+        case forward:
+        case 'ArrowDown': next = (next + 1) % this.tabs.length; break;
+        case backward:
+        case 'ArrowUp': next = (next + this.tabs.length - 1) % this.tabs.length; break;
         default: return;
       }
       event.preventDefault();
@@ -293,7 +310,6 @@ export class SettingsDialog {
         : state.errorCode === 'SETTINGS_VERSION' ? 'error.settings_version' : 'settings.updatePreferencesReadFailed') : undefined;
     const status = statusKey ? i18n.message(statusKey) : '';
     if (this.updateStatus.textContent !== status) this.updateStatus.textContent = status;
-    this.node.classList.toggle('qf-settings-update-feedback', !!status);
     const retryFocused = this.node.ownerDocument.activeElement === this.updateRetry;
     const busy = saving || reading;
     const showRetry = failed || busy && retryFocused;
@@ -306,8 +322,11 @@ export class SettingsDialog {
     const { i18n, settings } = this.options, state = settings.snapshot(), loading = i18n.loadState();
     this.node.lang = i18n.snapshot().locale; this.node.dir = i18n.snapshot().direction;
     this.title.textContent = i18n.message('settings.title'); setButtonIcon(this.closeButton, 'remove', i18n.message('common.close'));
-    this.tabs[0].textContent = i18n.message('settings.general');
-    this.tabs[1].textContent = i18n.message('settings.fileAssociations');
+    ['settings.general', 'settings.fileAssociations'].forEach((key, index) => {
+      const label = i18n.message(key);
+      this.tabs[index].lastElementChild!.textContent = label;
+      this.panelTitles[index].textContent = label;
+    });
     this.tabs[0].parentElement?.setAttribute('aria-label', i18n.message('settings.title'));
     if (this.associationsUnavailable) this.associationsUnavailable.textContent = i18n.message('settings.fileAssociationsUnavailable');
     this.refreshUpdatePreferences();
