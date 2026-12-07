@@ -12,7 +12,7 @@ const version = '0.4.0';
 const minimumSystemVersion = '13.0';
 const assetUrl = 'https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.0/QuickFile.app.tar.gz';
 
-async function fixture(t, { pubDate = '2026-12-07T01:00:00Z', extraFile = false } = {}) {
+async function fixture(t, { pubDate = '2026-12-07T01:00:00Z', extraFile = false, dotPrefix = false } = {}) {
   const root = await mkdtemp(path.join(tmpdir(), 'quickfile-archive-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const source = path.join(root, 'source');
@@ -24,7 +24,7 @@ async function fixture(t, { pubDate = '2026-12-07T01:00:00Z', extraFile = false 
   await mkdir(path.join(source, appName), { recursive: true });
   await mkdir(archiveRoot);
   await writeFile(path.join(source, appName, 'fixture.txt'), 'signed update fixture');
-  const entries = [appName];
+  const entries = [dotPrefix ? `./${appName}` : appName];
   if (extraFile) {
     await writeFile(path.join(source, 'ReleaseNotes.txt'), 'independent top-level entry');
     entries.push('ReleaseNotes.txt');
@@ -47,13 +47,14 @@ async function fixture(t, { pubDate = '2026-12-07T01:00:00Z', extraFile = false 
   await writeFile(signaturePath, signature);
   await writeFile(manifestPath, JSON.stringify({
     version, minimum_system_version: minimumSystemVersion, pub_date: pubDate,
+    notes: 'Example text: {"pub_date": "not-a-date"}',
     platforms: { 'darwin-aarch64': { url: assetUrl, signature } },
   }));
   const validate = () => verifyUpdateArchive({
     'updater-archive': archivePath, 'updater-manifest': manifestPath, 'updater-signature': signaturePath,
     'updater-public-key': keyPath, 'updater-asset-url': assetUrl,
   }, { version, minimumSystemVersion, archiveRoot, appName });
-  return { root, archiveRoot, validate };
+  return { root, archiveRoot, manifestPath, validate };
 }
 
 test('the signed candidate has one real app root', async t => {
@@ -74,6 +75,20 @@ test('invalid manifest dates fail before extraction', async t => {
 test('a signed archive with a second top-level entry fails before extraction', async t => {
   const { archiveRoot, validate } = await fixture(t, { extraFile: true });
   await assert.rejects(validate, /single app bundle/);
+  assert.deepEqual(await readdir(archiveRoot), []);
+});
+
+test('prefixed archive paths fail before extraction', async t => {
+  const { archiveRoot, validate } = await fixture(t, { dotPrefix: true });
+  await assert.rejects(validate, /single app bundle/);
+  assert.deepEqual(await readdir(archiveRoot), []);
+});
+
+test('duplicate manifest fields with the same decoded key fail before extraction', async t => {
+  const { archiveRoot, manifestPath, validate } = await fixture(t);
+  const valid = await readFile(manifestPath, 'utf8');
+  await writeFile(manifestPath, '{"\\u0070ub_date":"not-a-date",' + valid.slice(1));
+  await assert.rejects(validate, /Duplicate field/);
   assert.deepEqual(await readdir(archiveRoot), []);
 });
 
