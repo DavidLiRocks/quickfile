@@ -450,9 +450,13 @@ export class AppController {
   navigateAdjacent(direction: 'previous' | 'next'): void {
     if (!this.initialized || this.closing) return;
     const intent = this.beginNavigationIntent();
+    const focused = document.activeElement;
     void this.navigationReady(intent, () => {
+      const moveRowFocus = focused?.closest('.doc-activate') && document.activeElement === focused;
       this.capture(); this.store.dispatch({ type: 'NAVIGATE_ADJACENT', direction, at: Date.now() });
-      this.shell.ensureDocumentVisible(this.store.getSnapshot().activeDocumentId);
+      const current = this.store.getSnapshot().activeDocumentId;
+      if (moveRowFocus) this.shell.focusDocument(current);
+      else this.shell.ensureDocumentVisible(current);
     });
   }
   private navigationReady(intent: number, action: () => void): Promise<void> {
