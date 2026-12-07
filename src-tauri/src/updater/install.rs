@@ -1,3 +1,5 @@
+mod quicklook;
+
 use super::{bundle, Result};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -419,61 +421,18 @@ pub(super) fn rename(from: &Path, to: &Path, flags: u32) -> io::Result<()> {
     }
 }
 
+pub(super) const EXTENSION_REGISTRATION_ERROR: &str = "UPDATE_QUICK_LOOK_REGISTRATION";
+
 /// Use the public registration command without issuing a system selection change.
 pub fn refresh_extension(location: &Location) -> Result<()> {
-    fn registered(path: &Path, version: &str) -> bool {
-        Command::new("/usr/bin/pluginkit")
-            .args([
-                "-m",
-                "-A",
-                "-D",
-                "-v",
-                "-v",
-                "-i",
-                bundle::EXTENSION_ID,
-                "-p",
-                "com.apple.quicklook.preview",
-            ])
-            .output()
-            .is_ok_and(|output| {
-                if !output.status.success() {
-                    return false;
-                }
-                let registration = format!("{}({version})", bundle::EXTENSION_ID);
-                let mut expected = false;
-                String::from_utf8_lossy(&output.stdout).lines().any(|line| {
-                    let line = line.trim();
-                    if let Some(path_text) = line
-                        .strip_prefix("Path")
-                        .and_then(|text| text.trim_start().strip_prefix('='))
-                    {
-                        return expected && Path::new(path_text.trim()) == path;
-                    }
-                    if line.contains(bundle::EXTENSION_ID) || line.is_empty() {
-                        expected =
-                            line.trim_start_matches(['+', '-', '=', '!', '?', ' ']) == registration;
-                    }
-                    false
-                })
-            })
-    }
-    let extension = location.target.join(bundle::EXTENSION);
-    if registered(&extension, &location.current) {
-        return Ok(());
-    }
-    if Command::new("/usr/bin/pluginkit")
-        .arg("-a")
-        .arg(&extension)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
-        && registered(&extension, &location.current)
-    {
-        Ok(())
-    } else {
-        Err("UPDATE_QUICK_LOOK_REGISTRATION")
-    }
+    quicklook::refresh(&location.target.join(bundle::EXTENSION), &location.current).map_err(
+        |cause| {
+            eprintln!(
+                "QuickFile {EXTENSION_REGISTRATION_ERROR}: {cause}; retry with Check for Updates"
+            );
+            EXTENSION_REGISTRATION_ERROR
+        },
+    )
 }
 
 #[cfg(test)]

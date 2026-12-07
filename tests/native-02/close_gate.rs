@@ -297,6 +297,11 @@ fn a_finder_event_after_exit_acceptance_survives_a_failed_disk_handoff() {
     let temporary = tempfile::tempdir().unwrap();
     let relay = FinderRelay::new(temporary.path());
     std::fs::write(temporary.path().join("update-finder-v1"), b"unavailable").unwrap();
+    std::fs::write(
+        temporary.path().join("update-finder-fallback-v1"),
+        b"unavailable",
+    )
+    .unwrap();
     let paths = vec![PathBuf::from("/synthetic/late.md")];
     assert!(gate.finder_event(|stage| {
         assert!(stage == ExitStage::Committed);
@@ -317,8 +322,12 @@ log="${2%/*}/calls"
 if [[ $1 == -n ]]; then
     printf 'launch\n' >> "$log"
 else
-    printf 'file: %s\n' "${4##*/}" >> "$log"
-    [[ ${4##*/} != "rejected.md" ]]
+    shift 3
+    printf 'attempt: %s\n' "$#" >> "$log"
+    for file in "$@"; do
+        [[ ${file##*/} != "rejected.md" ]] || exit 1
+    done
+    printf 'file: %s\n' "${@##*/}" >> "$log"
 fi
 "#,
     )
@@ -328,7 +337,7 @@ fi
 }
 
 #[test]
-fn mixed_late_files_wait_for_exit_and_use_one_attempt_per_path() {
+fn mixed_late_files_wait_for_exit_and_split_only_the_failed_group() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let missing = root.join("missing.md");
@@ -352,7 +361,7 @@ fn mixed_late_files_wait_for_exit_and_use_one_attempt_per_path() {
     assert!(child.wait().unwrap().success());
     assert_eq!(
         std::fs::read_to_string(root.join("calls")).unwrap(),
-        "launch\nfile: rejected.md\nfile: -still exists.md\n"
+        "launch\nattempt: 2\nattempt: 1\nattempt: 1\nfile: -still exists.md\n"
     );
 }
 
@@ -376,6 +385,81 @@ fn a_restart_with_only_missing_late_files_still_launches_once() {
             restart.then_some("launch\n")
         );
     }
+}
+
+#[test]
+fn successful_deliveries_keep_their_batch_boundaries() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let group = |prefix: &str, count| {
+        (0..count)
+            .map(|index| {
+                let file = root.join(format!("{prefix}-{index}.md"));
+                std::fs::write(&file, "").unwrap();
+                file
+            })
+            .collect()
+    };
+    let update = CommittedUpdate {
+        target: root.join("QuickFile.app"),
+        restart: false,
+    };
+    let (mut child, pipe) = launch_after_exit(
+        &update,
+        vec![group("first", 12), group("second", 2)],
+        &fake_open(root),
+    )
+    .unwrap();
+    drop(pipe);
+    assert!(child.wait().unwrap().success());
+    let log = std::fs::read_to_string(root.join("calls")).unwrap();
+    assert_eq!(
+        log.lines()
+            .filter(|line| line.starts_with("attempt"))
+            .collect::<Vec<_>>(),
+        ["attempt: 12", "attempt: 2"]
+    );
+    assert_eq!(
+        log.lines().filter(|line| line.starts_with("file:")).count(),
+        14
+    );
+}
+
+#[test]
+fn arguments_are_chunked_by_bytes_without_repeating_successful_chunks() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let prefix = "文".repeat(70);
+    let paths = (0..300)
+        .map(|index| {
+            let file = root.join(format!("{prefix}-{index}.md"));
+            std::fs::write(&file, "").unwrap();
+            file
+        })
+        .collect();
+    let update = CommittedUpdate {
+        target: root.join("QuickFile.app"),
+        restart: false,
+    };
+    let (mut child, pipe) = launch_after_exit(&update, vec![paths], &fake_open(root)).unwrap();
+    drop(pipe);
+    assert!(child.wait().unwrap().success());
+    let log = std::fs::read_to_string(root.join("calls")).unwrap();
+    assert_eq!(
+        log.lines()
+            .filter(|line| line.starts_with("attempt"))
+            .count(),
+        2
+    );
+    let delivered: std::collections::HashSet<_> = log
+        .lines()
+        .filter(|line| line.starts_with("file:"))
+        .collect();
+    assert_eq!(delivered.len(), 300);
+    assert_eq!(
+        log.lines().filter(|line| line.starts_with("file:")).count(),
+        delivered.len()
+    );
 }
 
 #[test]

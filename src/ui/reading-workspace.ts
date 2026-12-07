@@ -8,12 +8,13 @@ import { DiagnosticStore } from '../app/diagnostic-store';
 import type { ApplyResult, BufferStore } from '../editor/buffers';
 import { EditorHost } from '../editor/host';
 import type { SourceCommand } from '../editor/commands';
-import { FormatterClient } from '../formatters/client';
-import { sameStamp } from '../formatters/contracts';
+import type { FormatterClient } from '../formatters/client';
+import { LazyFormatterClient } from '../formatters/lazy-client';
 import { ReadingSplitter, effectiveSplitRatio } from './reading-splitter';
 import { readingSettings, type SettingsService } from './reading-preferences';
 import type { SplitPreference } from '../contracts/v03';
 import { LazySourceSearch } from './lazy-source-search';
+import type { HtmlEditTool } from './html-edit-tool';
 import { positionWorkspaceLayer } from './layout';
 import './reading-workspace.css';
 
@@ -107,6 +108,7 @@ export class ReadingWorkspace {
   private readonly observer: ResizeObserver;
   private readonly cleanup: (() => void)[] = [];
   private readonly formatter: Pick<FormatterClient, 'format'>;
+  private readonly ownedFormatter?: LazyFormatterClient;
   private formatTask?: { id: string; abort: AbortController };
   private entry: DocumentEntry | null = null;
   private view: ViewState | null = null;
@@ -134,7 +136,8 @@ export class ReadingWorkspace {
   private moreReturn?: HTMLElement;
   constructor(private readonly root: HTMLElement, private readonly options: ReadingWorkspaceOptions) {
     this.settings = options.settings ?? readingSettings;
-    this.diagnostics = options.diagnostics ?? new DiagnosticStore(); this.formatter = options.formatter ?? new FormatterClient();
+    this.diagnostics = options.diagnostics ?? new DiagnosticStore();
+    this.formatter = options.formatter ?? (this.ownedFormatter = new LazyFormatterClient());
     const id = `reading-workspace-${++workspaceSequence}`;
     this.node.className = 'rw-workspace'; this.node.setAttribute('aria-label', uiText("workspace.label")); this.toolbar.className = 'rw-toolbar'; this.toolbar.setAttribute('role', 'toolbar'); this.toolbar.setAttribute('aria-label', uiText("workspace.actions"));
     this.modeGroup.className = 'rw-modes'; this.modeGroup.setAttribute('role', 'group'); this.modeGroup.setAttribute('aria-label', uiText("mode.label"));
@@ -265,7 +268,7 @@ export class ReadingWorkspace {
     if (this.disposed) return { accepted: true };
     if (this.composing) return this.blocked('COMPOSING');
     this.closeLayers(false); this.cancelSourceRestore?.(); if (!this.editor.destroy()) return this.blocked('COMPOSING');
-    this.disposed = true; this.cancelFormat(); if (!this.options.formatter) (this.formatter as FormatterClient).dispose();
+    this.disposed = true; this.cancelFormat(); this.ownedFormatter?.dispose();
     this.splitter.dispose(); this.observer.disconnect(); this.closeLayers(false); this.search.dispose();
     for (const cleanup of this.cleanup.splice(0)) cleanup(); clearTimeout(this.feedbackTimer);
     this.root.removeEventListener('keydown', this.key, true); document.removeEventListener('pointerdown', this.outside, true); window.removeEventListener('resize', this.resize);
@@ -427,20 +430,13 @@ export class ReadingWorkspace {
     const stamp = { documentId: id, rendererGeneration: this.generation, bufferRevision: snapshot.bufferRevision, requestId: crypto.randomUUID() };
     this.updateControls();
     try {
-      const reply = await this.formatter.format({ stamp, language, text: snapshot.text }, task.abort.signal);
-      if (task.abort.signal.aborted || this.formatTask !== task || !sameStamp(reply.stamp, stamp)) return;
-      if (!this.options.buffers.has(id) || this.options.buffers.get(id).revision !== snapshot.bufferRevision || this.options.buffers.isComposing(id)) { this.showFeedback(this.reason('CONTENT_CHANGED')); return; }
-      if (!reply.ok) {
-        if (reply.code !== 'CANCELLED') {
-          this.showFeedback(messageRef('editor.formatFailed', { detail: reply.message }));
-          const identity = { documentId: id, category: 'format' as const, generation: this.diagnostics.currentIdentity(id, 'format')?.generation, bufferRevision: snapshot.bufferRevision, requestId: stamp.requestId };
-          if (this.diagnostics.begin(identity)) this.diagnostics.add({ ...identity, id: 'workspace-source-format', code: `FORMAT_${reply.code}`, severity: 'error', message: reply.message });
-        }
-        return;
-      }
-      const result = this.editor.execute({ type: 'format', expectedRevision: snapshot.bufferRevision, text: reply.text });
-      if (result.accepted) this.diagnostics.remove(id, 'format', 'workspace-source-format');
-      else this.showFeedback(this.reason(result.reason));
+      const [reply, { applySourceFormat }] = await Promise.all([
+        this.formatter.format({ stamp, language, text: snapshot.text }, task.abort.signal),
+        import('./source-format'),
+      ]);
+      if (task.abort.signal.aborted || this.formatTask !== task) return;
+      applySourceFormat(reply, stamp, { buffers: this.options.buffers, editor: this.editor, diagnostics: this.diagnostics,
+        feedback: message => this.showFeedback(message), reason: code => this.reason(code) });
     } catch (cause) {
       if (!task.abort.signal.aborted) this.showFeedback(cause instanceof Error ? messageRef('editor.formatFailed', { detail: cause.message }) : messageRef('common.failed'));
     } finally { if (this.formatTask === task) { this.formatTask = undefined; this.updateControls(); this.sourceActivity(); } }
@@ -471,24 +467,28 @@ export class ReadingWorkspace {
     }
     this.finishPopup();
   }
-  private openHtml(trigger: HTMLButtonElement, type: 'tag' | 'link' | 'image'): void {
-    this.openPopup(trigger, 'tool', type === 'tag' ? uiText("html.wrapTag") : type === 'link' ? uiText("html.insertLink") : uiText("html.insertImage"));
-    const form = document.createElement('form'), input = document.createElement('input'); input.type = 'text'; input.required = true;
-    input.value = type === 'tag' ? 'div' : ''; input.setAttribute('aria-label', type === 'tag' ? uiText("html.tagName") : type === 'link' ? uiText("html.linkAddress") : uiText("html.imageAddress")); input.placeholder = type === 'tag' ? 'div' : uiText("html.relativeAddress");
-    const extra = document.createElement('input'); extra.type = 'text'; extra.setAttribute('aria-label', type === 'image' ? uiText("html.altText") : uiText("html.linkText")); extra.placeholder = type === 'image' ? uiText("html.altText") : uiText("html.linkSelection");
-    const submit = document.createElement('button'); submit.type = 'submit'; submit.textContent = uiText("common.insert"); form.append(input); if (type !== 'tag') form.append(extra); form.append(submit);
-    form.addEventListener('submit', event => {
-      event.preventDefault(); if (this.sourceBlocked()) return;
-      if (type === 'tag') {
-        const result = this.editor.execute({ type: 'html-tag', tag: input.value.trim() }); if (!result.accepted) return;
-      } else {
-        const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        const selected = this.editor.view.state.sliceDoc(this.editor.view.state.selection.main.from, this.editor.view.state.selection.main.to);
-        this.execute({ type: 'insert', text: type === 'image' ? `<img src="${escape(input.value)}" alt="${escape(extra.value)}">` : `<a href="${escape(input.value)}">${extra.value ? escape(extra.value) : selected || uiText("html.linkText")}</a>` });
-      }
+  private openHtml(trigger: HTMLButtonElement, type: HtmlEditTool): void {
+    this.openPopup(trigger, 'tool', uiText(type === 'tag' ? 'html.wrapTag' : type === 'link' ? 'html.insertLink' : 'html.insertImage'));
+    const epoch = this.popupEpoch;
+    this.popup.setAttribute('aria-busy', 'true');
+    this.reposition();
+    this.popup.focus({ preventScroll: true });
+    void import('./html-edit-tool').then(({ htmlEditForm }) => {
+      if (epoch !== this.popupEpoch) return;
+      const ownedFocus = this.popup.contains(document.activeElement);
+      const form = htmlEditForm(type, this.editor, () => !!this.sourceBlocked() || !this.ensureEditor(), () => {
+        this.updateControls();
+        this.closePopup();
+      });
+      this.popup.removeAttribute('aria-busy');
+      this.popup.append(form);
+      this.finishPopup(ownedFocus);
+      if (ownedFocus) form.querySelector('input')?.select();
+    }).catch(() => {
+      if (epoch !== this.popupEpoch) return;
       this.closePopup();
+      this.showFeedback(messageRef('common.failed'));
     });
-    this.popup.append(form); this.finishPopup(); input.focus(); input.select();
   }
   private openLine(trigger: HTMLButtonElement): void {
     if (!this.ensureEditor()) return;
@@ -547,7 +547,7 @@ export class ReadingWorkspace {
     this.closeLayers(false); this.popupKind = kind; this.popupTrigger = trigger; this.popupReturn = trigger;
     this.popup.replaceChildren(); this.popup.setAttribute('role', 'dialog'); this.popup.setAttribute('aria-label', label); this.popup.hidden = false;
   }
-  private finishPopup(): void { if (this.popupKind !== 'diagnostics') this.popupLocaleCleanup = bindPopupChrome(this.popup); this.reposition(); (this.popup.querySelector<HTMLElement>('input,button') ?? this.popup).focus({ preventScroll: true }); }
+  private finishPopup(focus = true): void { if (this.popupKind !== 'diagnostics') this.popupLocaleCleanup = bindPopupChrome(this.popup); this.reposition(); if (focus) (this.popup.querySelector<HTMLElement>('input,button') ?? this.popup).focus({ preventScroll: true }); }
   private closePopup(restore = true): void {
     this.popupEpoch++;
     if (this.popup.hidden) return;
