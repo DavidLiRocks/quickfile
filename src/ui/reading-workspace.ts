@@ -10,6 +10,7 @@ import { EditorHost } from '../editor/host';
 import type { SourceCommand } from '../editor/commands';
 import type { FormatterClient } from '../formatters/client';
 import { LazyFormatterClient } from '../formatters/lazy-client';
+import { FORMAT_LIMITS } from '../formatters/contracts';
 import { ReadingSplitter, effectiveSplitRatio } from './reading-splitter';
 import { readingSettings, type SettingsService } from './reading-preferences';
 import type { SplitPreference } from '../contracts/v03';
@@ -428,18 +429,33 @@ export class ReadingWorkspace {
     if (!language) { this.showFeedback(messageRef('editor.unsupportedFormat')); return; }
     this.cancelFormat(); const task = this.formatTask = { id, abort: new AbortController() }; this.sourceActivity();
     const stamp = { documentId: id, rendererGeneration: this.generation, bufferRevision: snapshot.bufferRevision, requestId: crypto.randomUUID() };
+    const signal = task.abort.signal, deadline = performance.now() + FORMAT_LIMITS.deadlineMs;
+    const expire = () => {
+      this.showFeedback(messageRef('editor.formatFailed', { detail: 'TIMEOUT' }));
+      task.abort.abort();
+    };
+    const timer = setTimeout(expire, FORMAT_LIMITS.deadlineMs);
     this.updateControls();
     try {
-      const [reply, { applySourceFormat }] = await Promise.all([
-        this.formatter.format({ stamp, language, text: snapshot.text }, task.abort.signal),
-        import('./source-format'),
+      const outcome = await Promise.race([
+        new Promise<undefined>(resolve => signal.addEventListener('abort', () => resolve(undefined), { once: true })),
+        Promise.all([this.formatter.format({ stamp, language, text: snapshot.text }, signal), import('./source-format')]),
       ]);
-      if (task.abort.signal.aborted || this.formatTask !== task) return;
+      if (!outcome || signal.aborted || this.formatTask !== task) return;
+      if (performance.now() >= deadline) { expire(); return; }
+      const [reply, { applySourceFormat }] = outcome;
       applySourceFormat(reply, stamp, { buffers: this.options.buffers, editor: this.editor, diagnostics: this.diagnostics,
         feedback: message => this.showFeedback(message), reason: code => this.reason(code) });
     } catch (cause) {
-      if (!task.abort.signal.aborted) this.showFeedback(cause instanceof Error ? messageRef('editor.formatFailed', { detail: cause.message }) : messageRef('common.failed'));
-    } finally { if (this.formatTask === task) { this.formatTask = undefined; this.updateControls(); this.sourceActivity(); } }
+      if (!signal.aborted) {
+        if (performance.now() >= deadline) expire();
+        else this.showFeedback(cause instanceof Error ? messageRef('editor.formatFailed', { detail: cause.message }) : messageRef('common.failed'));
+      }
+    } finally {
+      clearTimeout(timer);
+      task.abort.abort();
+      if (this.formatTask === task) { this.formatTask = undefined; this.updateControls(); this.sourceActivity(); }
+    }
   }
   findCurrent(): void {
     if (this.composing) return;
