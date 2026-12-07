@@ -1,9 +1,13 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { appI18n } from '../i18n/app';
+import { I18nService, type MessageParams } from '../i18n/service';
+import en from './update-messages/en.json';
+import zhHans from './update-messages/zh-Hans.json';
+import zhHant from './update-messages/zh-Hant.json';
 import './app-update.css';
 
-const uiText = (key: string, params?: { version: string }) => appI18n.message(key, params);
+const updateCatalogs = { en, 'zh-Hans': zhHans, 'zh-Hant': zhHant };
 
 export interface UpdateCloseProof {
   sessionRevision: number;
@@ -33,6 +37,11 @@ const messageFor = (code: string) => {
     case 'UPDATE_RECOVERY_REQUIRED': return 'update.recovery';
     case 'UPDATE_RECOVERED': return 'update.recovered';
     case 'UPDATE_QUICK_LOOK_REGISTRATION': return 'update.extension';
+    case 'UPDATE_SIGNATURE_INVALID':
+    case 'UPDATE_CODE_SIGNATURE':
+    case 'UPDATE_BUNDLE_INVALID':
+    case 'UPDATE_ARCHIVE_INVALID':
+    case 'UPDATE_ARCHIVE_TOO_LARGE': return 'update.validation';
     case 'UPDATE_DESTINATION_READONLY':
     case 'UPDATE_DESTINATION_UNSUPPORTED': return 'update.destination';
     case 'UPDATE_CANCELLED':
@@ -44,6 +53,7 @@ const messageFor = (code: string) => {
 };
 
 export class AppUpdate {
+  private readonly i18n = new I18nService({ languages: ['en'], catalogs: updateCatalogs });
   private readonly panel = document.createElement('section');
   private readonly heading = document.createElement('h2');
   private readonly progress = document.createElement('progress');
@@ -69,7 +79,13 @@ export class AppUpdate {
     this.status.setAttribute('role', 'status');
     this.panel.append(this.heading, this.status, this.progress, this.notes, this.notice, this.actions);
     parent.append(this.panel);
-    this.cleanups.push(appI18n.subscribe(() => this.render()));
+    const localize = () => {
+      const { locale } = appI18n.snapshot();
+      void this.i18n.setPreference(Object.hasOwn(updateCatalogs, locale) ? locale : 'en');
+      this.render();
+    };
+    this.cleanups.push(appI18n.subscribe(localize));
+    localize();
   }
 
   async start(): Promise<void> {
@@ -104,7 +120,12 @@ export class AppUpdate {
   dispose(): void {
     this.disposed = true;
     for (const cleanup of this.cleanups.splice(0)) cleanup();
+    this.i18n.dispose();
     this.panel.remove();
+  }
+
+  private text(key: string, params?: MessageParams): string {
+    return (key === 'update.check' ? appI18n : this.i18n).message(key, params);
   }
 
   private receive(next: UpdateState): void {
@@ -120,7 +141,7 @@ export class AppUpdate {
   private button(key: string, run: () => void, disabled = false): HTMLButtonElement {
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = uiText(key);
+    button.textContent = this.text(key);
     button.disabled = disabled;
     button.addEventListener('click', run);
     return button;
@@ -141,13 +162,13 @@ export class AppUpdate {
     this.panel.hidden = !this.visible || this.suspended || !state;
     if (this.panel.hidden || !state) return;
     const candidate = state.candidate;
-    const title = candidate ? uiText('update.version', { version: candidate.version }) : uiText('update.title');
+    const title = candidate ? this.text('update.version', { version: candidate.version }) : this.text('update.title');
     if (this.heading.textContent !== title) this.heading.textContent = title;
     const code = this.actionError ?? state.error;
     this.notice.hidden = !state.startupNotice;
-    this.notice.textContent = state.startupNotice ? uiText(messageFor(state.startupNotice)) : '';
+    this.notice.textContent = state.startupNotice ? this.text(messageFor(state.startupNotice)) : '';
     const key = code ? messageFor(code) : `update.${state.phase}`;
-    const status = state.phase !== 'available' && state.phase !== 'idle' || code ? uiText(key) : '';
+    const status = state.phase !== 'available' && state.phase !== 'idle' || code ? this.text(key) : '';
     if (this.status.textContent !== status) this.status.textContent = status;
     this.status.hidden = !status;
     this.notes.hidden = !candidate?.notes;

@@ -23,7 +23,7 @@ import { ExternalUpdateCoordinator, type ExternalStatus } from './external-updat
 import type { ActiveDocumentClient } from '../native/active-document-client';
 import type { AdoptProbeResult } from '../contracts/v03';
 import { probeDocumentRead } from './probe-document-read';
-import { AppUpdate, type UpdateCloseProof } from './app-update';
+import type { AppUpdate, UpdateCloseProof } from './app-update';
 import { LazySettingsDialog } from './lazy-settings-dialog';
 import type { CreateFileAssociationsPanel } from '../settings/dialog';
 import type { SettingsService as AppSettingsService } from '../settings/service';
@@ -61,7 +61,7 @@ export class AppController {
   private leave?: LeaveCoordinator;
   private external?: ExternalUpdateCoordinator;
   private settingsDialog?: LazySettingsDialog;
-  private readonly appUpdate?: AppUpdate;
+  private appUpdate?: AppUpdate;
   private settingsSessionOnly = false;
   private reloadDiscard?: BufferVersion;
   private lifecycleCommit?: (intent: LeaveIntent) => void;
@@ -99,7 +99,7 @@ export class AppController {
   private settingsExit?:{requestId:string;epoch:number;task:Promise<SettingsExitChoice>};
   private readonly linkTrail: { source: string; target: string }[] = [];
 
-  constructor(root: HTMLElement, private readonly client: NativeClient, private readonly registry: RendererRegistry,
+  constructor(private readonly root: HTMLElement, private readonly client: NativeClient, private readonly registry: RendererRegistry,
     source?: ResourceSource, private readonly options: AppControllerOptions = {}) {
     this.shell = new AppShell(root, {
       open: () => { void this.open(); }, activate: id => { void this.activate(id); },
@@ -206,7 +206,6 @@ export class AppController {
       window.addEventListener('focus', resume); document.addEventListener('visibilitychange', resume);
       this.cleanups.push(() => { window.removeEventListener('focus', resume); document.removeEventListener('visibilitychange', resume); });
     }
-    if (options.appUpdater) this.appUpdate = new AppUpdate(root);
     if (options.settingsRuntime) this.settingsDialog = new LazySettingsDialog({ parent: document.body, settings: options.settingsRuntime, i18n: appI18n,
       loadUpdatePreferences: options.loadUpdatePreferences, createFileAssociationsPanel: options.createFileAssociationsPanel,
       beforeOpen: async () => {
@@ -376,7 +375,12 @@ export class AppController {
         if(active?.registrationPending)this.store.dispatch({type:'RELOAD',documentId:active.id});
         await this.acceptBulk(restored.bulk.progress,this.navigationIntent);
       }
-      void this.appUpdate?.start().catch(cause => console.error('QuickFile update initialization', cause));
+      if (this.options.appUpdater) void import('./app-update').then(({ AppUpdate }) => {
+        if (this.disposed) return;
+        this.appUpdate = new AppUpdate(this.root);
+        this.appUpdate.setClosing(this.closing);
+        return this.appUpdate.start();
+      }).catch(cause => console.error('QuickFile update initialization', cause));
       restoredReady?.(); await systemStart; await this.fullscreen?.start();
       const active = this.active();
       if (active && this.store.getSnapshot().generation === 0 && !this.store.getSnapshot().pending) this.store.dispatch({ type: 'RELOAD', documentId: active.id });
