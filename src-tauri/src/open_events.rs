@@ -190,6 +190,13 @@ impl OpenEventQueue {
         batch
     }
 }
+#[cfg(any(target_os = "macos", test))]
+pub fn system_document_urls(urls: &[url::Url]) -> impl Iterator<Item = Result<PathBuf, String>> + '_ {
+    // Launch Services assigns document types separately from URL schemes.
+    // A directly delivered web URL is unrelated to a document-open request.
+    urls.iter().filter(|url| url.scheme() == "file").map(local_file_url)
+}
+
 pub fn local_file_url(url: &url::Url) -> Result<PathBuf, String> {
     if url.scheme() != "file"
         || url

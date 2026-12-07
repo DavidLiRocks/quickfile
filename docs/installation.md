@@ -38,15 +38,20 @@ currently uses. Some types require a separate macOS confirmation. For a
 read-only type or a special filename, Control-click the file in Finder and
 choose **Open With**.
 
+The HTML association applies to local `.html` and `.htm` files. HTTP and HTTPS
+links use the macOS default web browser. If a previous QuickFile build changed
+that default, select your browser under **System Settings → Desktop & Dock →
+Default web browser**.
+
 ## Quick Look
 
 The explicit installer registers the exact installed extension and enables only
 QuickFile's own provider. It rejects ambiguous copies of the same extension ID.
-The bundled extension supports Markdown and PDF content types. In Finder, select
-a file and press Space. Markdown uses its isolated offline renderer; PDF uses
-read-only PDFKit and document bookmarks. macOS chooses the actual provider among
-installed extensions. Declaring support or setting the default open application
-does not by itself prove provider dispatch.
+The bundled extension supports Markdown, PDF, and HTML. In Finder, select a file
+and press Space. Markdown uses its offline renderer. PDF uses read-only PDFKit and
+document bookmarks. HTML and HTM execute inline JavaScript and apply inline CSS in
+an offline view of the selected file. macOS chooses the provider among installed
+extensions independently of the default open application.
 
 In 0.3.1, compact previews hide the outline and its controls. A content area at
 least 536 logical points wide and 400 points high is treated as a full preview,

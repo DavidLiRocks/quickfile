@@ -351,6 +351,19 @@ fn schedule(app: tauri::AppHandle, change: Change) {
         finish(&app, &change, Completion::NotSent);
         return;
     }
+    // Use AppKit's file-type selector for HTML. Its contract excludes non-file
+    // URLs, whereas changing the abstract HTML type can set the default browser.
+    let html_sample = if change.row.id == "public.html" {
+        match tempfile::Builder::new().prefix("quickfile-association-").suffix(".html").tempfile() {
+            Ok(file) => Some(file),
+            Err(_) => {
+                finish(&app, &change, Completion::NotSent);
+                return;
+            }
+        }
+    } else {
+        None
+    };
     let permit = Arc::new(IssuePermit::default());
     let (complete, wait) = mpsc::channel::<()>();
     let main_permit = Arc::clone(&permit);
@@ -376,7 +389,12 @@ fn schedule(app: tauri::AppHandle, change: Change) {
         }
         let Some(ty) = type_with_id(&main_change.row.id) else { return };
         let url = file_url(&main_change.target.identity.path);
+        let sample_url = html_sample.as_ref().map(|sample| file_url(&sample.path().to_string_lossy()));
+        // Keep the sample alive through asynchronous consent and remove it when
+        // AppKit calls or discards the completion block.
+        let html_sample = std::cell::RefCell::new(html_sample);
         let callback = block2::RcBlock::new(move |error: *mut AnyObject| {
+            drop(html_sample.borrow_mut().take());
             let _ = complete.send(());
             let app = main_app.clone();
             let change = main_change.clone();
@@ -390,7 +408,11 @@ fn schedule(app: tauri::AppHandle, change: Change) {
         });
         let workspace = workspace();
         main_permit.issue(deadline, || unsafe {
-            let _: () = msg_send![&*workspace, setDefaultApplicationAtURL: &*url, toOpenContentType: &*ty, completionHandler: &*callback];
+            if let Some(sample) = sample_url {
+                let _: () = msg_send![&*workspace, setDefaultApplicationAtURL: &*url, toOpenContentTypeOfFileAtURL: &*sample, completionHandler: &*callback];
+            } else {
+                let _: () = msg_send![&*workspace, setDefaultApplicationAtURL: &*url, toOpenContentType: &*ty, completionHandler: &*callback];
+            }
         });
     });
     if dispatch.is_err() {

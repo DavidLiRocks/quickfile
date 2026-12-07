@@ -6,6 +6,8 @@
   Automatic installation after a normal quit is opt-in.
 - Manage Finder default file associations from Settings. Ordinary installation
   and updating preserve the user's existing default applications.
+- Preview local HTML and HTM files in Quick Look with inline JavaScript and CSS.
+  Finder file associations and the system default web browser are separate.
 - Search both reading-list groups by filename, directory, and saved source.
   Space-separated keywords match with OR. Searchable PDFs use their text layer.
 - Open Files (Command-O) shows up to 50 recent Markdown and HTML files from a
