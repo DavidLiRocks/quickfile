@@ -7,13 +7,17 @@ const server=createServer(async(req,res)=>{try{const file=path.resolve(dist,'.'+
 const origin=`http://127.0.0.1:${server.address().port}`,results=[];
 async function initialize(page){
  await page.addInitScript(()=>{
-  let serial=0,failWrite=false,updatePreferences={schemaVersion:1,revision:0,autoUpdate:false};const callbacks=new Map(),listeners=new Map(),calls=[],unknown=[];
+  let serial=0,failWrite=false,updatePreferences={schemaVersion:1,revision:0,autoUpdate:false};
+  let updateState={stateRevision:0,phase:'idle',candidate:null,preferences:updatePreferences,startupNotice:null,error:null,received:0,total:null,automaticDownload:false};
+  const callbacks=new Map(),listeners=new Map(),calls=[],unknown=[];
   const emit=(event,payload)=>{for(const id of listeners.get(event)??[])callbacks.get(id)?.({event,payload,id});};
   Object.assign(window,{__TAURI_EVENT_PLUGIN_INTERNALS__:{unregisterListener(){}},__TAURI_INTERNALS__:{metadata:{currentWindow:{label:'main'},currentWebview:{label:'main'}},transformCallback(fn){const id=++serial;callbacks.set(id,fn);return id;},unregisterCallback(id){callbacks.delete(id);},async invoke(command,args){calls.push({command,args});
    if(command==='performance_observer_state')return{enabled:false};
    if(command==='read_app_settings')return{value:{schemaVersion:1,revision:0,theme:'auto',locale:'en',split:{mode:'minimum'}},writable:true,diagnostics:[]};
    if(command==='write_app_settings'){if(failWrite)throw{code:'SETTINGS_WRITE_FAILED',scope:'session',messageKey:'error.settings_write_failed',retryable:true,operationId:args.request.operationId};return{...args.request.value,revision:args.request.expectedRevision+1};}
    if(command==='read_update_preferences')return updatePreferences;
+   if(command==='read_update_state')return updateState;
+   if(command==='start_app_updater')return null;
    if(command==='write_update_preferences'){
     if(args.request.expectedRevision!==updatePreferences.revision)throw Error('Unexpected update preferences revision');
     return updatePreferences={...updatePreferences,revision:updatePreferences.revision+1,autoUpdate:args.request.autoUpdate};
@@ -21,7 +25,7 @@ async function initialize(page){
    if(command==='get_system_languages')return['en'];
    if(command==='next_preview_history')return null;
    if(command==='plugin:event|listen'){const ids=listeners.get(args.event)??[];ids.push(args.handler);listeners.set(args.event,ids);return ++serial;}
-   if(['plugin:event|unlisten','show_main_window','restore_window_size','finish_close'].includes(command))return null;
+   if(['plugin:event|unlisten','show_main_window','restore_window_size','finish_close','download_app_update','request_update_restart'].includes(command))return null;
    if(command==='list_pending_open_events')return{events:[],failures:[],bulkBatches:[]};
    if(command==='restore_session')return{snapshot:{schemaVersion:2,revision:0,activeDocumentId:null,documents:[],order:{pinnedIds:[],readingIds:[]},layout:{sidebarVisible:true,outlineVisible:true,sidebarWidth:228,outlineWidth:216,windowWidth:1180,windowHeight:800}},references:[]};
    if(command==='save_session')return{committedRevision:args.revision};
@@ -29,15 +33,25 @@ async function initialize(page){
    if(command==='get_active_watch_state')return{activationEpoch:0,snapshot:null};
    if(command==='set_active_watch')return{operationId:args.request.operationId,status:'applied',control:{activationEpoch:args.request.activationEpoch,snapshot:null}};
    unknown.push(command);throw Error('Unexpected diagnostic IPC '+command);
-  }},exitDouble:{calls,unknown,failWrite(value){failWrite=value;},close(id){emit('quickfile:close-requested',id);},settings(){emit('quickfile:command',{command:'settings',operationId:crypto.randomUUID()});}}});
+  }},exitDouble:{calls,unknown,failWrite(value){failWrite=value;},close(id){emit('quickfile:close-requested',id);},settings(){emit('quickfile:command',{command:'settings',operationId:crypto.randomUUID()});},
+    showUpdate(){emit('quickfile:show-update');},
+    update(phase){
+      updateState={...updateState,stateRevision:updateState.stateRevision+1,phase,candidate:{id:'candidate',version:'0.4.10',notes:'<b>Release text</b>'}};
+      emit('quickfile:update-state',updateState);
+    }}});
  });
- await page.goto(origin+'/index.html');await page.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='get_reader_fullscreen_state')&&document.querySelector('.open-primary')?.disabled===false);
+ await page.goto(origin+'/index.html');await page.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='start_app_updater')&&document.querySelector('.open-primary')?.disabled===false);
 }
 try{for(const[name,driver]of[['chromium',chromium],['webkit',webkit]]){const record={engine:name,checks:[],status:'running',requests:[],pageErrors:[]};results.push(record);const browser=await driver.launch({headless:true});
 try{
  const fresh=async()=>{const page=await browser.newPage({viewport:{width:1180,height:800}});page.on('request',r=>record.requests.push(r.url()));page.on('pageerror',error=>record.pageErrors.push(String(error)));await initialize(page);return page;};
  const saved=await fresh();assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);await saved.evaluate(()=>window.exitDouble.close('normal-saved'));
- await saved.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='finish_close'&&row.args.exit===true));assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);assert.deepEqual(await saved.evaluate(()=>window.exitDouble.unknown),[]);record.checks.push('Exact production main empty startup and normal successful settings flush/native close do not request optional decision chunk');await saved.close();
+ await saved.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='finish_close'&&row.args.exit===true));
+ const committedExit=await saved.evaluate(()=>window.exitDouble.calls.find(row=>row.command==='finish_close'&&row.args.exit).args);
+ assert.equal(committedExit.updateProof.settingsRevision,0);
+ assert.equal(committedExit.updateProof.preferenceRevision,0);
+ assert.equal(committedExit.deferUpdate,undefined);
+assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);assert.deepEqual(await saved.evaluate(()=>window.exitDouble.unknown),[]);record.checks.push('Exact production main empty startup and normal successful settings flush/native close do not request optional decision chunk');await saved.close();
  const update=await fresh();
  await update.evaluate(()=>window.exitDouble.settings());
  const updateSwitch=update.getByRole('switch',{name:'Automatic updates'});
@@ -51,6 +65,34 @@ try{
  assert.deepEqual(await update.evaluate(()=>window.exitDouble.unknown),[]);
  record.checks.push('Empty product window opens settings through the native menu intent, confirms a preference write and rereads it on reopen');
  await update.close();
+
+ const notice=await fresh();
+ await notice.evaluate(()=>window.exitDouble.update('available'));
+ await notice.getByRole('heading',{name:/QuickFile .*0\.4\.10.* is available/}).waitFor();
+ assert.equal(await notice.locator('.qf-app-update-notes').textContent(),'<b>Release text</b>');
+ assert.equal(await notice.locator('.qf-app-update-notes b').count(),0);
+ await notice.getByRole('button',{name:'Later'}).click();
+ await notice.evaluate(()=>window.exitDouble.showUpdate());
+ await notice.getByRole('button',{name:'Download and Update'}).click();
+ await notice.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='download_app_update'&&row.args.candidateId==='candidate'));
+ await notice.evaluate(()=>window.exitDouble.update('ready'));
+ await notice.getByRole('button',{name:'Restart and Update'}).click();
+ await notice.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='request_update_restart'&&row.args.candidateId==='candidate'));
+ await notice.close();
+ record.checks.push('An update appears with plain-text notes; Later keeps the candidate available from the menu, and download/restart use the same candidate ID');
+ const deferred=await fresh();
+ await deferred.evaluate(()=>{window.exitDouble.failWrite(true);window.exitDouble.settings();});
+ await deferred.locator('dialog.qf-settings[open]').waitFor();
+ await deferred.locator('select[id$="-theme"]').selectOption('dark');
+ await deferred.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='write_app_settings'));
+ await deferred.evaluate(()=>window.exitDouble.close('session-only'));
+ await deferred.getByRole('button',{name:'Use for this session'}).click();
+ await deferred.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='finish_close'&&row.args.exit));
+ const deferredExit=await deferred.evaluate(()=>window.exitDouble.calls.find(row=>row.command==='finish_close'&&row.args.exit).args);
+ assert.equal(deferredExit.deferUpdate,true);
+ assert.equal(deferredExit.updateProof,undefined);
+ await deferred.close();
+ record.checks.push('A session-only settings choice grants ordinary exit without native update proof');
  const fail=await fresh();await fail.evaluate(()=>{window.exitDouble.failWrite(true);window.exitDouble.settings();});await fail.locator('dialog.qf-settings[open]').waitFor();await fail.locator('select[id$="-theme"]').selectOption('dark');await fail.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='write_app_settings'));await fail.evaluate(()=>{const dialog=document.querySelector('dialog.qf-settings');dialog.dispatchEvent(new Event('cancel',{cancelable:true}));});await fail.waitForFunction(()=>!document.querySelector('dialog.qf-settings[open]'));
  let requested=0;await fail.route('**/'+chunk,async route=>{requested++;if(requested===1)await route.abort('failed');else await route.continue();});await fail.evaluate(()=>window.exitDouble.close('failed-write'));
  await fail.locator('.exit-actions button').filter({hasText:'Retry saving'}).waitFor();assert.equal(await fail.locator('dialog.rw-dialog[open]').count(),0);assert.equal(await fail.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close'&&row.args.exit).length),0);
