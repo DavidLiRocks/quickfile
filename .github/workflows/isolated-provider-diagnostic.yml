@@ -1,0 +1,84 @@
+name: Diagnose same-path Quick Look replacement
+on:
+  push:
+    branches: [codex/0.4-provider-diagnostic]
+permissions:
+  contents: read
+jobs:
+  provider:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Observe the installer with signed same-ID provider versions
+        run: |
+          set -euo pipefail
+          node tests/acceptance-04/guest.mjs check
+          qf_out="$PWD/test-results/provider-diagnostic"
+          qf_target=/Applications/QuickFile.app
+          test ! -e "$qf_target"
+          mkdir -p "$qf_out" "$RUNNER_TEMP/new"
+          qf_dmg="$RUNNER_TEMP/QuickFile_0.3.1_aarch64.dmg"
+          curl --silent --show-error --fail --location --retry 3 --output "$qf_dmg" https://github.com/DavidLiRocks/quickfile/releases/download/v0.3.1/QuickFile_0.3.1_aarch64.dmg
+          printf '%s  %s\n' f7ebb5d01c2298a1118c54da2e1e93c9187e76ed5aa02beba608287b7e4b5cf3 "$qf_dmg" | shasum -a 256 -c -
+          qf_vol=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$qf_vol" "$qf_dmg"
+          trap 'hdiutil detach "$qf_vol"' EXIT
+          ditto "$qf_vol/QuickFile.app" "$qf_target"
+          ditto "$qf_vol/QuickFile.app" "$RUNNER_TEMP/new/QuickFile.app"
+          qf_new="$RUNNER_TEMP/new/QuickFile.app"
+          qf_suffix=Contents/PlugIns/QuickFileQuickLook.appex
+          for qf_app in "$qf_new" "$qf_new/$qf_suffix"; do
+            for qf_field in CFBundleShortVersionString CFBundleVersion; do
+              /usr/libexec/PlistBuddy -c "Set :$qf_field 0.4.0" "$qf_app/Contents/Info.plist"
+            done
+          done
+          /usr/libexec/PlistBuddy -c 'Add :QFFileAssociationPolicy string user-selected' "$qf_new/Contents/Info.plist"
+          codesign --force --sign - --options runtime --entitlements quicklook/QuickLook.entitlements "$qf_new/$qf_suffix"
+          codesign --force --sign - --options runtime "$qf_new"
+          codesign --verify --strict --deep "$qf_new"
+
+          qf_id=dev.quickfile.reader.quicklook.markdown
+          qf_point=com.apple.quicklook.preview
+          record() { pluginkit -m -A -D -v -v -i "$qf_id" -p "$qf_point" > "$qf_out/$1.txt" 2>&1 || true; }
+          open -a "$qf_target"
+          for qf_tick in $(seq 1 24); do
+            record before-install
+            grep -q 'markdown(0.3.1)' "$qf_out/before-install.txt" && break
+            sleep 0.5
+          done
+          xcrun swiftc tests/m03-5/os-open.swift -o "$RUNNER_TEMP/qf-open"
+          "$RUNNER_TEMP/qf-open" "$qf_target" --terminate
+          for qf_tick in $(seq 1 40); do
+            pgrep -f '^/Applications/QuickFile[.]app/Contents/MacOS/quickfile($| )' || break
+            sleep 0.25
+          done
+
+          qf_installer_status=0
+          bash scripts/install-macos.sh --app "$qf_new" 2>&1 | tee "$qf_out/installer.log" || qf_installer_status=$?
+          printf '%s\n' "$qf_installer_status" > "$qf_out/installation-exit.txt"
+          qf_records="$HOME/Library/Application Support/QuickFile Installer Backups"
+          mkdir -p "$qf_out/installer-records"
+          find "$qf_records" -type f \( -name '*.stdout' -o -name '*.stderr' -o -name '*.parsed' -o -name 'install-status.txt' \) \
+            -exec cp {} "$qf_out/installer-records/" \;
+          record after-install
+          sleep 3
+          record after-three-seconds
+          pluginkit -a "$qf_target/$qf_suffix" > "$qf_out/re-add.log" 2>&1 || true
+          record add-again
+          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$qf_target" > "$qf_out/lsregister.log" 2>&1 || true
+          record after-lsregister
+          pluginkit -r "$qf_target/$qf_suffix" > "$qf_out/remove-exact-path.log" 2>&1 || true
+          record after-remove-exact-path
+          pluginkit -a "$qf_target/$qf_suffix" > "$qf_out/add-exact-path.log" 2>&1 || true
+          record after-add-exact-path
+          cat "$qf_out"/after-*.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: provider-same-path-diagnostic
+          path: test-results/provider-diagnostic/
+          retention-days: 7
