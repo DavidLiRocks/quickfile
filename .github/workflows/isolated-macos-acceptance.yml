@@ -8,7 +8,7 @@ concurrency:
   group: quickfile-isolated-install-acceptance
   cancel-in-progress: true
 env:
-  QF_SUBJECT: 551785e98c83e7dcb698e8a322025397b4be6bf0
+  QF_SUBJECT: 6aeb94012598b77f0a419aa19cfc443352cb6f2e
   CARGO: cargo
 jobs:
   candidate-dmg:
