@@ -54,7 +54,8 @@
       "minimumSystemVersion": "13.0",
       "signingIdentity": "-",
       "files": {
-        "PlugIns/QuickFileQuickLook.appex": "../dist-quicklook/QuickFileQuickLook.appex"
+        "PlugIns/QuickFileQuickLook.appex": "../dist-quicklook/QuickFileQuickLook.appex",
+        "Resources/Credits.rtf": "macos/Credits.rtf"
       }
     },
     "fileAssociations": [

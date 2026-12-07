@@ -1,4 +1,5 @@
 import type { I18nService } from '../i18n/service';
+import { setButtonIcon } from '../ui/icons';
 import { nativeAssociationPort, type AssociationCatalog, type AssociationHandler, type AssociationPort,
   type AssociationReport, type AssociationRow } from './association-client';
 import { associationMessages } from './association-messages';
@@ -41,6 +42,7 @@ export class AssociationPanel {
     this.live.setAttribute('aria-live', 'polite');
     this.live.setAttribute('aria-atomic', 'true');
     this.refreshButton = this.button('', 'refresh', this.readCatalog);
+    this.refreshButton.className = 'qf-associations-refresh';
     const toolbar = doc.createElement('div');
     toolbar.className = 'qf-associations-toolbar';
     toolbar.append(this.notice, this.refreshButton);
@@ -173,13 +175,15 @@ export class AssociationPanel {
     const locale = this.i18n.snapshot().locale;
     const t = associationMessages(locale);
     this.root.lang = locale.startsWith('zh') ? locale : 'en';
-    this.refreshButton.textContent = t.refresh;
+    if (this.refreshButton.title !== t.refresh) setButtonIcon(this.refreshButton, 'reload', t.refresh);
     this.notice.textContent = this.failed ? t.loadFailed : this.loading && !this.catalog ? t.loading : '';
     this.notice.hidden = !this.notice.textContent;
     this.list.hidden = !this.catalog?.rows.length;
     const items: HTMLElement[] = [];
     let announced = '';
-    for (const [index, row] of (this.catalog?.rows ?? []).entries()) {
+    const markdownFirst = (row: AssociationRow) => row.extensions.includes('md') || row.extensions.includes('markdown') ? 0 : 1;
+    const rows = [...(this.catalog?.rows ?? [])].sort((a, b) => markdownFirst(a) - markdownFirst(b));
+    for (const [index, row] of rows.entries()) {
       const item = doc.createElement('li');
       item.dataset.associationRow = row.rowId;
       item.dataset.associationControl = 'row';

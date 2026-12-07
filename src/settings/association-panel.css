@@ -45,6 +45,14 @@
 }
 
 .qf-associations button:hover { background: var(--hover); }
+.qf-associations .qf-associations-refresh {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  inline-size: 1.875rem;
+  block-size: 1.875rem;
+  padding: 0;
+}
 .qf-associations button[data-association-control=apply] { color: var(--accent); }
 
 .qf-associations-live {

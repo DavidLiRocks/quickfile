@@ -1,6 +1,7 @@
 {
   "update.title": "QuickFile Updates",
   "update.version": "QuickFile {version} is available",
+  "update.currentVersion": "Current version: {version}",
   "update.checking": "Checking for updates…",
   "update.current": "QuickFile is up to date.",
   "update.downloading": "Downloading update…",

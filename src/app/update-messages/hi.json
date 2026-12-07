@@ -1,6 +1,7 @@
 {
   "update.title": "QuickFile के अपडेट",
   "update.version": "QuickFile {version} उपलब्ध है",
+  "update.currentVersion": "वर्तमान संस्करण: {version}",
   "update.checking": "अपडेट की जाँच हो रही है…",
   "update.current": "QuickFile का नवीनतम संस्करण पहले से इंस्टॉल है।",
   "update.downloading": "अपडेट डाउनलोड हो रहा है…",

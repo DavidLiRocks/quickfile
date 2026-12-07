@@ -12,6 +12,7 @@ export interface UpdateCloseProof {
 }
 
 interface UpdateState {
+  currentVersion: string;
   stateRevision: number;
   manualCheckGeneration: number;
   downloadId: string | null;
@@ -55,6 +56,7 @@ export class AppUpdate {
   private readonly i18n = new I18nService({ languages: ['en'], catalogs: updateCatalogs });
   private readonly panel = document.createElement('section');
   private readonly heading = document.createElement('h2');
+  private readonly currentVersion = document.createElement('p');
   private readonly progress = document.createElement('progress');
   private readonly status = document.createElement('p');
   private readonly notes = document.createElement('p');
@@ -74,9 +76,10 @@ export class AppUpdate {
     this.heading.id = 'qf-app-update-title';
     this.panel.setAttribute('aria-labelledby', this.heading.id);
     this.progress.setAttribute('aria-labelledby', this.heading.id);
+    this.currentVersion.className = 'qf-app-update-current-version';
     this.notes.className = 'qf-app-update-notes';
     this.status.setAttribute('role', 'status');
-    this.panel.append(this.heading, this.status, this.progress, this.notes, this.notice, this.actions);
+    this.panel.append(this.heading, this.currentVersion, this.status, this.progress, this.notes, this.notice, this.actions);
     parent.append(this.panel);
     const localize = () => {
       const { locale } = appI18n.snapshot();
@@ -159,6 +162,8 @@ export class AppUpdate {
     const candidate = state.candidate;
     const title = candidate ? this.text('update.version', { version: candidate.version }) : this.text('update.title');
     if (this.heading.textContent !== title) this.heading.textContent = title;
+    const currentVersion = this.text('update.currentVersion', { version: state.currentVersion });
+    if (this.currentVersion.textContent !== currentVersion) this.currentVersion.textContent = currentVersion;
     const code = this.actionError ?? state.error;
     this.notice.hidden = !state.startupNotice;
     this.notice.textContent = state.startupNotice ? this.text(messageFor(state.startupNotice)) : '';

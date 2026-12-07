@@ -13,7 +13,7 @@ const origin=`http://127.0.0.1:${server.address().port}`,results=[];
 async function initialize(page, earlyMenu = false){
  await page.addInitScript(earlyMenu=>{
   let serial=0,failWrite=false,updatePreferences={schemaVersion:1,revision:0,autoUpdate:false};
-  let updateState={stateRevision:earlyMenu?1:0,manualCheckGeneration:earlyMenu?1:0,downloadId:null,phase:'idle',candidate:null,preferences:updatePreferences,startupNotice:null,error:null,received:0,total:null,automaticDownload:false};
+  let updateState={currentVersion:'0.4.0',stateRevision:earlyMenu?1:0,manualCheckGeneration:earlyMenu?1:0,downloadId:null,phase:'idle',candidate:null,preferences:updatePreferences,startupNotice:null,error:null,received:0,total:null,automaticDownload:false};
   const callbacks=new Map(),listeners=new Map(),calls=[],unknown=[];
   let heldUpdate, releaseUpdate, rejectUpdate=false;
   const emit=(event,payload)=>{for(const id of listeners.get(event)??[])callbacks.get(id)?.({event,payload,id});};
@@ -70,6 +70,7 @@ async function checkUpdateLanguages(page) {
     await page.waitForFunction(wanted => document.documentElement.lang === wanted, locale);
     assert.equal(await page.locator('html').getAttribute('dir'), locale === 'ar' ? 'rtl' : 'ltr');
     assert.equal(await panel.locator('h2').textContent(), catalog['update.version'].replace('{version}', '\u20680.4.10\u2069'), locale);
+    assert.equal(await panel.locator('.qf-app-update-current-version').textContent(), catalog['update.currentVersion'].replace('{version}', '\u20680.4.0\u2069'), locale);
     assert.equal(await panel.locator('[role=status]').textContent(), catalog['update.ready'], locale);
     assert.ok((await panel.locator('button').allTextContents()).includes(catalog['update.restart']), locale);
     await page.evaluate(() => window.exitDouble.update('error', 'UPDATE_SIGNATURE_INVALID'));
@@ -110,6 +111,7 @@ assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);asse
 
  const early=await fresh(true);
  await early.getByRole('heading',{name:'QuickFile Updates'}).waitFor();
+ assert.equal(await early.locator('.qf-app-update-current-version').textContent(),'Current version: \u20680.4.0\u2069');
  await early.getByRole('button',{name:'Later'}).click();
  await early.evaluate(()=>window.exitDouble.update('available'));
  await early.locator('.qf-app-update:visible').waitFor();

@@ -65,6 +65,17 @@ test('inline dropdown displays the current app and shows scope only for a change
   await expect(page.getByRole('button', { name: 'Open Settings' })).toBeFocused();
 });
 
+test('Markdown comes first and the refresh icon reloads file types', async ({ page }) => {
+  await expect(page.getByRole('listitem').first()).toHaveAccessibleName('.md · .markdown');
+  const refresh = page.getByRole('button', { name: 'Refresh' });
+  await expect(refresh.locator('svg')).toBeVisible();
+  await expect(refresh).toHaveText('');
+  const reads = await page.evaluate(() => window.associationFixture.reads());
+  await refresh.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => window.associationFixture.reads())).toBeGreaterThan(reads);
+});
+
 test('one row waits and reconciles a completion received before the setter reply', async ({ page }) => {
   const markdown = page.getByRole('listitem', { name: '.md · .markdown' });
   const select = markdown.getByRole('combobox');
