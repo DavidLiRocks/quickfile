@@ -50,3 +50,53 @@ jobs:
           name: isolated-macos-install-probe
           path: test-results/isolated-install/
           retention-days: 7
+  candidate-dmg:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+      - name: Checkout the implementation commit
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/qf-subject" cbd700917081d029ced14d333071dc424d1d10f1
+          git -C "$RUNNER_TEMP/qf-subject" rev-parse HEAD
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/qf-subject/src-tauri/target
+          key: qf-install-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - name: Build a DMG with a disposable updater public key
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/qf-subject"
+          npm ci
+          qf_key="$(mktemp -d)"
+          trap 'rm -rf "$qf_key"' EXIT
+          node_modules/.bin/tauri signer generate --ci -p '' -w "$qf_key/test.key" >/dev/null 2>&1
+          export QUICKFILE_UPDATE_PUBLIC_KEY="$(cat "$qf_key/test.key.pub")"
+          export APPLE_SIGNING_IDENTITY=-
+          npm run tauri -- build --target aarch64-apple-darwin --ci
+          qf_dmg=src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/QuickFile_0.4.0_aarch64.dmg
+          cp "$qf_dmg" "$RUNNER_TEMP/QuickFile_0.4.0_aarch64.dmg"
+      - name: Exercise same-ID migration and system Quick Look
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/qf-subject"
+          shasum -a 256 "$RUNNER_TEMP/QuickFile_0.4.0_aarch64.dmg"
+          bash "$GITHUB_WORKSPACE/.github/acceptance/mac-install.sh" "$RUNNER_TEMP/QuickFile_0.4.0_aarch64.dmg"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-macos-candidate-evidence
+          path: ${{ runner.temp }}/qf-subject/test-results/isolated-install/
+          retention-days: 7
