@@ -42,23 +42,25 @@ export function literalAssetReferences(name, text) {
 }
 export async function inspectPdfWorkerDistribution(dist, manifest, root = repo) {
   const separate = manifest.assets.filter(asset => /pdf\.worker.*\.m?js$/.test(asset.path));
-  if (separate.length) return { mode: 'standalone', paths: separate.map(asset => asset.path), scope: 'asset integrity is checked by the shared offline audit' };
   const graph = await json(path.join(dist, '.vite/manifest.json'));
   const adapter = 'src/renderers/pdf/adapter.ts';
   const search = 'src/renderers/pdf/list-search.ts';
+  if (!graph[search] && separate.length) return { mode: 'standalone', paths: separate.map(asset => asset.path), scope: 'asset integrity is checked by the shared offline audit' };
   if (!graph[adapter]) throw new Error('MISSING_PDF_WORKER_STANDALONE_OR_EMBEDDED');
   const entries = graph[search] ? [adapter, search] : [adapter];
   const worker = await readFile(path.join(root, 'node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs'), 'utf8');
   const pkg = await json(path.join(root, 'node_modules/pdfjs-dist/package.json'));
   if (pkg.version !== manifest.dependencies['pdfjs-dist']) throw new Error('PDF_WORKER_LOCK_VERSION');
-  // The released adapter and list search may share a dependency chunk. Parse
-  // each reachable chunk once and compare the decoded literal without eval.
+  // Inspect only chunks both entry points can load through static imports.
+  // Parse the decoded literal without running the bundled code.
   const { parsers } = await import('prettier/plugins/acorn');
   const known = new Set(manifest.assets.map(asset => asset.path));
-  const inspected = new Map();
   const closures = entries.map(entry => eagerFiles([entry], graph));
-  for (const file of new Set(closures.flatMap(closure => [...closure]))) {
-    if (!known.has(file)) throw new Error('MISSING_PDF_WORKER_STANDALONE_OR_EMBEDDED');
+  for (const closure of closures) {
+    if ([...closure].some(file => !known.has(file))) throw new Error('MISSING_PDF_WORKER_STANDALONE_OR_EMBEDDED');
+  }
+  const shared = [...closures[0]].filter(file => closures.every(closure => closure.has(file)));
+  for (const file of shared) {
     const source = await readFile(safeRelative(dist, file), 'utf8');
     if (source.length < worker.length) continue;
     const tree = await parsers.acorn.parse(source);
@@ -67,8 +69,8 @@ export async function inspectPdfWorkerDistribution(dist, manifest, root = repo) 
       const node = stack.pop();
       if ((node.type === 'Literal' && node.value === worker) ||
           (node.type === 'TemplateLiteral' && node.expressions.length === 0 && node.quasis.map(part => part.value.cooked).join('') === worker)) {
-        inspected.set(file, true);
-        break;
+        return { mode: 'embedded-raw-source/Blob-module-worker', chunk: file, package: 'pdfjs-dist', version: pkg.version,
+          workerBytes: Buffer.byteLength(worker), workerSha256: sha256(worker), scope: 'decoded literal exactly matches locked locally installed legacy worker source; runtime Blob lifecycle/isolation remains unverified' };
       }
       for (const value of Object.values(node)) {
         if (Array.isArray(value)) for (const item of value) { if (item?.type) stack.push(item); }
@@ -76,9 +78,7 @@ export async function inspectPdfWorkerDistribution(dist, manifest, root = repo) 
       }
     }
   }
-  if (closures.some(closure => ![...closure].some(file => inspected.has(file)))) throw new Error('PDF_EMBEDDED_WORKER_EXACT_SOURCE_MISSING');
-  return { mode: 'embedded-raw-source/Blob-module-worker', chunk: inspected.keys().next().value, package: 'pdfjs-dist', version: pkg.version,
-    workerBytes: Buffer.byteLength(worker), workerSha256: sha256(worker), scope: 'decoded literal exactly matches locked locally installed legacy worker source; runtime Blob lifecycle/isolation remains unverified' };
+  throw new Error('PDF_EMBEDDED_WORKER_EXACT_SOURCE_MISSING');
 }
 export async function inspectOffline(dist, lockFile) {
   // Keep the original hash/graph/category checks in one implementation.

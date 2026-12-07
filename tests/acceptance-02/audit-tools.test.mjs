@@ -40,7 +40,7 @@ async function syntheticCandidate(t) {
   const sourceFingerprint = sha256(JSON.stringify(sourceRows));
   await put(root, 'source-inputs.json', { sha256: sourceFingerprint, files: sourceRows });
   await put(root, 'build.log', 'SYNTHETIC AUDIT UNIT INPUT ONLY\nnpm run tauri -- build --target aarch64-apple-darwin --ci\n');
-  const graph = { 'index.html': { isEntry: true, file: 'assets/main.js', dynamicImports: ['lazy'] }, lazy: { file: 'assets/lazy.js' } };
+  const graph = { '_shell.js': { file: 'assets/main.js', dynamicImports: ['lazy'] }, lazy: { file: 'assets/lazy.js' } };
   await put(dist, 'index.html', '<!doctype html><script type="module" src="/assets/main.js"></script>');
   await put(dist, 'assets/main.js', 'import("./lazy.js");new Worker(new URL("./format.worker.js", import.meta.url));');
   await put(dist, 'assets/lazy.js', '// synthetic chunk');
@@ -159,12 +159,16 @@ test('PDF worker may be an exact bundled raw literal; missing or altered worker 
   const manifest = { dependencies: { 'pdfjs-dist': pkg.version }, assets: Object.values(graph).map(({ file }) => ({ path: file })) };
   await put(dist, '.vite/manifest.json', graph);
   for (const file of ['pdf.js', 'search.js']) await put(dist, 'assets/' + file, 'export {};');
-  await put(dist, 'assets/shared.js', 'const locallyBundledWorker=' + JSON.stringify(worker) + ';');
+  const embedded = 'const locallyBundledWorker=' + JSON.stringify(worker) + ';';
+  await put(dist, 'assets/shared.js', embedded);
   const present = await inspectPdfWorkerDistribution(dist, manifest);
   assert.equal(present.mode, 'embedded-raw-source/Blob-module-worker'); assert.equal(present.workerSha256, sha256(worker));
   assert.equal(present.chunk, 'assets/shared.js');
   graph['src/renderers/pdf/list-search.ts'].imports = [];
+  graph['src/renderers/pdf/list-search.ts'].dynamicImports = ['_shared'];
   await put(dist, '.vite/manifest.json', graph);
+  await assert.rejects(inspectPdfWorkerDistribution(dist, manifest), /PDF_EMBEDDED_WORKER_EXACT_SOURCE_MISSING/);
+  await put(dist, 'assets/search.js', embedded);
   await assert.rejects(inspectPdfWorkerDistribution(dist, manifest), /PDF_EMBEDDED_WORKER_EXACT_SOURCE_MISSING/);
   graph['src/renderers/pdf/list-search.ts'].imports = ['_shared'];
   await put(dist, '.vite/manifest.json', graph);

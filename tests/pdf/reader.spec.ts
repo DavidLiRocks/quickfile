@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from './fixture';
+test.use({ locale: 'en-US' });
 async function ready(page: Page) {
   await page.goto('/tests/pdf/fixture.html'); await expect(page.locator('#reader')).toHaveAttribute('data-ready', 'true');
 }
@@ -59,13 +60,13 @@ test('renders PDF previews and extracts search text on WebKit without recent PDF
 
 test('page controls, mixed and rotated pages, zoom, repeated restore and resize retain anchors', async ({ page }) => {
   await ready(page);
-  const input = page.getByRole('textbox', { name: 'PDF 页码' }); await input.fill('0'); await input.press('Enter');
-  await expect(input).toHaveValue('1'); await expect(page.getByRole('status')).toContainText('整数页码');
+  const input = page.getByRole('textbox', { name: 'PDF page number' }); await input.fill('0'); await input.press('Enter');
+  await expect(input).toHaveValue('1'); await expect(page.getByRole('status')).toContainText('Enter an integer page number');
   await input.fill('8'); await input.press('Enter'); await expect(page.locator('[data-page="8"]')).toHaveAttribute('data-state', 'ready');
   await input.blur();
-  await page.getByRole('button', { name: 'PDF 下一页' }).click();
+  await page.getByRole('button', { name: 'Next page' }).click();
   await expect.poll(async () => (await page.evaluate(() => window.pdfTest.stats())).view?.page).toBe(9);
-  await page.getByRole('button', { name: 'PDF 上一页' }).click();
+  await page.getByRole('button', { name: 'Previous page' }).click();
   await expect.poll(async () => (await page.evaluate(() => window.pdfTest.stats())).view?.page).toBe(8);
   await page.evaluate(() => window.pdfTest.restore({ kind: 'pdf', page: 10, pageRatio: .35, zoom: { mode: 'fixed', value: 1 } }));
   for (const value of [.5, 2, 'fit-width'] as const) {
@@ -87,17 +88,18 @@ test('native bookmarks, internal links and trusted external intent ignore active
   await ready(page);
   const stats = await page.evaluate(() => window.pdfTest.stats());
   expect(stats.outline.map(item => item.label)).toEqual(['Start', 'Start duplicate', 'Middle', 'Broken bookmark']);
-  expect(stats.outline[1].level).toBe(2); expect(stats.outline[3].target).toBeNull(); expect(stats.outline[3].reason).toContain('没有有效');
+  expect(stats.outline[1].level).toBe(2); expect(stats.outline[3].target).toBeNull(); expect(stats.outline[3].reason).toContain('has no valid target');
   expect(stats.currentOutline).toBe(stats.outline[0].id);
   expect(await page.locator('[data-page="1"] .qf-pdf-link').count()).toBe(2);
   expect(await page.evaluate(() => window.PDF_ACTIVE_EXECUTED)).toBeUndefined();
-  await page.getByRole('link', { name: '外部链接：https://example.com/reader' }).click();
+  const external = page.getByRole('link', { name: /External link:.*https:\/\/example\.com\/reader/u });
+  await external.click();
   expect((await page.evaluate(() => window.pdfTest.stats())).intents).toEqual(['https://example.com/reader']);
-  await page.evaluate(() => (document.querySelector('[aria-label="外部链接：https://example.com/reader"]') as HTMLElement).click());
+  await external.evaluate(link => (link as HTMLElement).click());
   expect((await page.evaluate(() => window.pdfTest.stats())).intents).toHaveLength(1);
-  await page.getByRole('link', { name: '外部链接：https://example.com/reader' }).focus(); await page.keyboard.press('Enter');
+  await external.focus(); await page.keyboard.press('Enter');
   expect((await page.evaluate(() => window.pdfTest.stats())).intents).toHaveLength(2);
-  await page.getByRole('link', { name: '跳转到第 150 页' }).focus(); await page.keyboard.press('Enter');
+  await page.getByRole('link', { name: 'Go to page 150' }).focus(); await page.keyboard.press('Enter');
   await expect.poll(async () => (await page.evaluate(() => window.pdfTest.stats())).view?.page).toBe(150);
   const after = await page.evaluate(() => window.pdfTest.stats()); expect(after.currentOutline).toBe(stats.outline[2].id);
 });
@@ -126,8 +128,8 @@ test('overlapping restores, input blur, short last page, and disposal during mou
     ]);
   });
   let state = await page.evaluate(() => window.pdfTest.capture()); expect(state.page).toBe(150); expect(state.pageRatio).toBeCloseTo(.4, 2);
-  await page.getByRole('textbox', { name: 'PDF 页码' }).focus();
-  await page.getByRole('combobox', { name: 'PDF 缩放' }).selectOption('1');
+  await page.getByRole('textbox', { name: 'PDF page number' }).focus();
+  await page.getByRole('combobox', { name: 'PDF zoom' }).selectOption('1');
   await expect.poll(async () => (await page.evaluate(() => window.pdfTest.capture())).zoom).toEqual({ mode: 'fixed', value: 1 });
   state = await page.evaluate(() => window.pdfTest.capture()); expect(state.page).toBe(150); expect(state.pageRatio).toBeCloseTo(.4, 2);
   await page.evaluate(() => window.pdfTest.open('plain'));
