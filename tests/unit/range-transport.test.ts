@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-vi.mock('pdfjs-dist', () => ({ PDFDataRangeTransport: class {
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({ PDFDataRangeTransport: class {
   onDataRange = vi.fn(); constructor(..._args: unknown[]) {}
 } }));
 import { NativeRangeTransport } from '../../src/renderers/pdf/range-transport';

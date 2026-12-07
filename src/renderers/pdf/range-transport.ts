@@ -1,4 +1,4 @@
-import { PDFDataRangeTransport } from 'pdfjs-dist';
+import { PDFDataRangeTransport } from 'pdfjs-dist/legacy/build/pdf.mjs';
 export interface RangeSource { size: number; read(offset: number, length: number, signal: AbortSignal): Promise<ArrayBuffer>; close(): Promise<void> }
 export class NativeRangeTransport extends PDFDataRangeTransport {
   readonly metrics = { requests: 0, bytes: 0, maxInflightBytes: 0, maxResponseBytes: 0, initialBytes: 0, cacheHits: 0, cacheBytes: 0, cancelled: false };
