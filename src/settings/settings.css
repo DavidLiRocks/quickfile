@@ -1,13 +1,4 @@
 .qf-settings {
-  --settings-canvas: #f8f8fa;
-  --settings-sidebar: #ededf0;
-  --settings-card: #fff;
-  --settings-control: #f2f2f5;
-  --settings-line: #dddde3;
-  --settings-text: #232326;
-  --settings-muted: #5b5b63;
-  --settings-selection: #d7e7fc;
-  --settings-accent: #1765d4;
   box-sizing: border-box;
   inline-size: min(46rem, calc(100vw - 2rem));
   block-size: min(35rem, calc(100dvh - 2rem));
@@ -15,24 +6,12 @@
   max-block-size: none;
   overflow: hidden;
   padding: 0;
-  border: 1px solid var(--settings-line);
+  border: 1px solid var(--line);
   border-radius: 14px;
-  color: var(--settings-text);
-  background: var(--settings-canvas);
+  color: var(--text);
+  background: var(--surface);
   font: .8125rem/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   box-shadow: 0 24px 80px #0003, 0 4px 16px #0002;
-}
-
-:root[data-theme=dark] .qf-settings {
-  --settings-canvas: #242426;
-  --settings-sidebar: #2d2d31;
-  --settings-card: #313134;
-  --settings-control: #3d3d42;
-  --settings-line: #46464c;
-  --settings-text: #f1f1f4;
-  --settings-muted: #b9b9c0;
-  --settings-selection: #24496f;
-  --settings-accent: #7bbaff;
 }
 
 .qf-settings[open] {
@@ -46,8 +25,8 @@
   min-inline-size: 0;
   overflow: auto;
   padding: .75rem;
-  border-inline-end: 1px solid var(--settings-line);
-  background: var(--settings-sidebar);
+  border-inline-end: 1px solid var(--line);
+  background: var(--sidebar);
 }
 
 .qf-settings header {
@@ -72,11 +51,11 @@
   padding: .25rem;
   border: 0;
   border-radius: 50%;
-  color: var(--settings-muted);
-  background: var(--settings-line);
+  color: var(--muted);
+  background: var(--line);
 }
 
-.qf-settings .qf-settings-close:hover { color: var(--settings-text); background: var(--settings-control); }
+.qf-settings .qf-settings-close:hover { color: var(--text); background: var(--hover); }
 
 .qf-settings-tabs { display: grid; gap: .25rem; }
 
@@ -92,9 +71,9 @@
   background: transparent;
 }
 
-.qf-settings-tabs .qf-icon { flex: 0 0 1rem; block-size: 1rem; color: var(--settings-accent); }
-.qf-settings-tabs button:hover { background: var(--settings-control); }
-.qf-settings-tabs button[aria-selected=true] { background: var(--settings-selection); font-weight: 600; }
+.qf-settings-tabs .qf-icon { flex: 0 0 1rem; block-size: 1rem; color: var(--accent); }
+.qf-settings-tabs button:hover { background: var(--hover); }
+.qf-settings-tabs button[aria-selected=true] { background: var(--active); font-weight: 600; }
 
 .qf-settings-body {
   min-inline-size: 0;
@@ -113,9 +92,9 @@
 
 .qf-settings-group {
   padding-inline: .875rem;
-  border: 1px solid var(--settings-line);
+  border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--settings-card);
+  background: var(--surface);
 }
 
 .qf-settings-row {
@@ -127,7 +106,7 @@
   padding-block: .6875rem;
 }
 
-.qf-settings-row + .qf-settings-row { border-block-start: 1px solid var(--settings-line); }
+.qf-settings-row + .qf-settings-row { border-block-start: 1px solid var(--line); }
 
 .qf-settings label {
   display: block;
@@ -137,7 +116,7 @@
 
 .qf-settings p {
   margin: 0;
-  color: var(--settings-muted);
+  color: var(--muted);
   font-size: .75rem;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -154,17 +133,17 @@
   block-size: 1.875rem;
   padding: 0 .5rem;
   padding-inline-end: 1.75rem;
-  border: 1px solid var(--settings-line);
+  border: 1px solid var(--line);
   border-radius: 6px;
   color: inherit;
-  background: var(--settings-control);
+  background: var(--sidebar);
   font: inherit;
   text-overflow: ellipsis;
   cursor: pointer;
 }
 
-.qf-settings select:disabled { color: var(--settings-muted); cursor: default; opacity: 1; }
-.qf-settings select:not(:disabled):hover { border-color: var(--settings-muted); }
+.qf-settings select:disabled { color: var(--muted); cursor: default; opacity: 1; }
+.qf-settings select:not(:disabled):hover { border-color: var(--muted); }
 
 .qf-settings-select::after {
   content: '';
@@ -173,7 +152,7 @@
   inset-block-start: calc(50% - .25rem);
   inline-size: .375rem;
   block-size: .375rem;
-  border: solid var(--settings-muted);
+  border: solid var(--muted);
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg);
   pointer-events: none;
@@ -189,9 +168,9 @@
   block-size: 1.25rem;
   margin: 0;
   padding-inline: .125rem;
-  border: 1px solid var(--settings-line);
+  border: 1px solid var(--line);
   border-radius: 1rem;
-  background: var(--settings-muted);
+  background: var(--muted);
   cursor: pointer;
 }
 
@@ -200,10 +179,10 @@
   inline-size: .875rem;
   block-size: .875rem;
   border-radius: 50%;
-  background: #fff;
+  background: var(--surface);
 }
 
-.qf-settings-switch:checked { justify-content: flex-end; background: var(--settings-accent); }
+.qf-settings-switch:checked { justify-content: flex-end; background: var(--accent); }
 .qf-settings-switch[aria-disabled=true], .qf-settings-retry[aria-disabled=true] { opacity: .6; cursor: default; }
 
 .qf-settings-footer, .qf-settings-update-result {
@@ -220,7 +199,7 @@
 
 .qf-settings output {
   display: block;
-  color: var(--settings-muted);
+  color: var(--muted);
   font-size: .75rem;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -231,11 +210,11 @@
 
 .qf-settings button { max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere; }
 .qf-settings .qf-settings-retry { padding: .3125rem .625rem; font-size: .75rem; }
-.qf-settings :focus-visible { outline: 2px solid var(--settings-accent); outline-offset: 2px; }
+.qf-settings :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 @media (max-width: 560px) {
   .qf-settings[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .qf-settings-sidebar { border-inline-end: 0; border-block-end: 1px solid var(--settings-line); }
+  .qf-settings-sidebar { border-inline-end: 0; border-block-end: 1px solid var(--line); }
   .qf-settings header { padding-block-end: .625rem; }
   .qf-settings-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .qf-settings-body { padding: .875rem; }

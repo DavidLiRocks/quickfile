@@ -27,7 +27,7 @@
   padding-block: .4375rem;
 }
 
-.qf-associations li + li { border-block-start: 1px solid var(--settings-line); }
+.qf-associations li + li { border-block-start: 1px solid var(--line); }
 
 .qf-association-type {
   justify-self: start;
@@ -40,12 +40,12 @@
 
 .qf-associations button {
   padding: .3125rem .625rem;
-  border-color: var(--settings-line);
-  background: var(--settings-card);
+  border-color: var(--line);
+  background: var(--surface);
 }
 
-.qf-associations button:hover { background: var(--settings-control); }
-.qf-associations button[data-association-control=apply] { color: var(--settings-accent); }
+.qf-associations button:hover { background: var(--hover); }
+.qf-associations button[data-association-control=apply] { color: var(--accent); }
 
 .qf-associations-live {
   position: absolute;

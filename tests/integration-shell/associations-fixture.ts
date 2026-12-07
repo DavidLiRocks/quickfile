@@ -1,5 +1,6 @@
 import '../../src/style.css';
 import '../../src/settings/settings.css';
+import '../../src/settings/theme.css';
 import { appI18n } from '../../src/i18n/app';
 import { AssociationPanel } from '../../src/settings/association-panel';
 import { SettingsDialog } from '../../src/settings/dialog';

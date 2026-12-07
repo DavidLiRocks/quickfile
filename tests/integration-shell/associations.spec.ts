@@ -11,6 +11,34 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole('tab', { name: 'File Associations' })).toBeFocused();
 });
 
+test('the Settings dialog and file binding controls follow the app theme', async ({ page }) => {
+  const dialog = page.getByRole('dialog');
+  const tab = dialog.getByRole('tab', { name: 'File Associations' });
+  const select = dialog.getByRole('combobox', { name: 'Finder default .md · .markdown' });
+  await expect(select).toBeEnabled();
+  await select.selectOption('quickfile');
+  const apply = dialog.getByRole('button', { name: /^Apply/ });
+
+  for (const theme of ['light', 'dark']) {
+    const colors = await page.evaluate(theme => {
+      document.documentElement.dataset.theme = theme;
+      const swatch = document.createElement('span');
+      document.body.append(swatch);
+      const color = (token: string) => {
+        swatch.style.color = `var(--${token})`;
+        return getComputedStyle(swatch).color;
+      };
+      const tokens = { surface: color('surface'), sidebar: color('sidebar'), active: color('active'), accent: color('accent') };
+      swatch.remove();
+      return tokens;
+    }, theme);
+    await expect(dialog).toHaveCSS('background-color', colors.surface);
+    await expect(tab).toHaveCSS('background-color', colors.active);
+    await expect(select).toHaveCSS('background-color', colors.sidebar);
+    await expect(apply).toHaveCSS('color', colors.accent);
+  }
+});
+
 test('inline dropdown displays the current app and shows scope only for a change', async ({ page }) => {
   const html = page.getByRole('listitem', { name: '.htm · .html' });
   const select = html.getByRole('combobox', { name: 'Finder default .htm · .html' });
