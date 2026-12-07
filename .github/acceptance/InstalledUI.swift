@@ -72,6 +72,12 @@ func press(_ element: AXUIElement) throws {
     }
 }
 func openSettings(_ root: AXUIElement) throws {
+    _ = try waitElement(root, "enabled reading-list search") {
+        let role = attribute($0, "AXRole") as? String
+        return (role == "AXTextField" || role == "AXSearchField")
+            && label($0).contains("Search reading list")
+            && (attribute($0, "AXEnabled") as? Bool) == true
+    }
     try key(43, .maskCommand) // Command-comma
     let tab = try waitElement(root, "File Associations tab") { label($0).trimmingCharacters(in: .whitespaces) == "File Associations" }
     try press(tab)
