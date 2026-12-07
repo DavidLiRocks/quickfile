@@ -1,0 +1,51 @@
+name: QuickFile installed Simplified Pinyin probe
+on:
+  push:
+    branches: [codex/0.4-installed-ime-diagnostic]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: quickfile-installed-ime-diagnostic
+  cancel-in-progress: true
+env:
+  QF_SUBJECT: 4724d27ea7ee04891df2621fcb04f557cd17dd15
+  QF_RELEASE_RUN: 47752930299
+  QF_DMG_SHA256: e81de41929d144bb5ef7acc76a8eb3774b6ee3323e4bbb050e1cec1e1da5f11e
+jobs:
+  installed-ime:
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@v4
+        with:
+          name: isolated-macos-release
+          run-id: ${{ env.QF_RELEASE_RUN }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/qf-release
+      - name: Verify and install the original DMG in the guest
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/qf-subject" "$QF_SUBJECT"
+          cd "$RUNNER_TEMP/qf-subject"
+          qf_release="$RUNNER_TEMP/qf-release"
+          printf '%s  %s\n' "$QF_DMG_SHA256" "$qf_release/QuickFile_0.4.0_aarch64.dmg" | shasum -a 256 -c -
+          test "$(node -p 'require(process.argv[1]).gitHead' "$qf_release/build-receipt.json")" = "$QF_SUBJECT"
+          bash "$GITHUB_WORKSPACE/.github/acceptance/install-search-candidate.sh" "$qf_release" "$RUNNER_TEMP/qf-ime-evidence"
+      - name: Observe actual system Simplified Pinyin composition
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/qf-subject"
+          bash "$GITHUB_WORKSPACE/.github/acceptance/installed-search-ime.sh" "$RUNNER_TEMP/qf-ime-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installed-search-ime-4724d27
+          path: ${{ runner.temp }}/qf-ime-evidence/
+          retention-days: 7
