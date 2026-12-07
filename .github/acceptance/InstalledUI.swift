@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import UniformTypeIdentifiers
 
 struct ProbeError: Error, CustomStringConvertible { let description: String }
 let identifier = "dev.quickfile.reader"
@@ -77,6 +78,10 @@ func openSettings(_ root: AXUIElement) throws {
     _ = try waitElement(root, "macOS association rows") { label($0).contains("Finder default") }
 }
 func selectAssociation(_ root: AXUIElement, _ ext: String) throws {
+    guard let type = UTType(filenameExtension: String(ext.dropFirst())) else {
+        throw ProbeError(description: "No macOS type for " + ext)
+    }
+    let before = NSWorkspace.shared.urlForApplication(toOpen: type)?.path
     let choose = try waitElement(root, "the \(ext) chooser") {
         let name = label($0)
         return (attribute($0, "AXRole") as? String) == "AXButton" && name.contains("Choose application…") && name.contains(ext)
@@ -101,9 +106,14 @@ func selectAssociation(_ root: AXUIElement, _ ext: String) throws {
     try press(apply)
     // NSWorkspace may expose its confirmation in the QuickFile process.
     // Press only a recognised button if the confirmation is exposed.
-    let deadline = Date().addingTimeInterval(10)
+    let deadline = Date().addingTimeInterval(16)
     while Date() < deadline {
-        let rows = tree(root)
+        let system = NSWorkspace.shared.frontmostApplication.flatMap { front -> AXUIElement? in
+            guard let bundle = front.bundleIdentifier, bundle.hasPrefix("com.apple."),
+                  bundle.lowercased().contains("coreservices") || bundle.lowercased().contains("uikit") else { return nil }
+            return AXUIElementCreateApplication(front.processIdentifier)
+        }
+        let rows = [root, system].compactMap { $0 }.flatMap { tree($0) }
         if let button = rows.first(where: { element, _ in
             guard (attribute(element, "AXRole") as? String) == "AXButton" else { return false }
             return ["Use QuickFile", "Use Preview", "Change All", "Change Default", "Change", "Continue"]
@@ -111,10 +121,12 @@ func selectAssociation(_ root: AXUIElement, _ ext: String) throws {
         })?.0 {
             try press(button)
         }
-        if rows.contains(where: {
-            let value = label($0.0)
-            return value.contains("macOS confirmed the new default") || value.contains("already the Finder default")
-        }) { dump(root); return }
+        let after = NSWorkspace.shared.urlForApplication(toOpen: type)?.path
+        if after != nil && after != before {
+            print("Finder default changed from \(before ?? "none") to \(after!)")
+            dump(root)
+            return
+        }
         RunLoop.current.run(until: Date().addingTimeInterval(0.2))
     }
     dump(root)
