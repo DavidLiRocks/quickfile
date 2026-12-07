@@ -101,3 +101,32 @@ fn simultaneous_cancel_retries_share_one_record_and_preserve_the_next_request() 
     assert_eq!(gate.request().unwrap(), current);
     assert!(!gate.allowed.load(Ordering::SeqCst));
 }
+
+#[test]
+fn finder_input_and_cancellation_revoke_swap_permission() {
+    let gate = CloseGate::default();
+    let id = gate.request_with(Some("candidate".into()), true).unwrap();
+    gate.requests.lock().unwrap().open_generation += 1;
+    assert_eq!(gate.permit_swap(&id), Err("UPDATE_FINDER_PENDING"));
+    assert!(gate.finish(&id, false).is_ok());
+    assert_eq!(gate.permit_swap(&id), Err("UPDATE_CANCELLED"));
+}
+
+#[test]
+fn a_swap_owns_the_request_until_install_recovery_or_exit() {
+    let gate = CloseGate::default();
+    let id = gate.request_with(Some("candidate".into()), true).unwrap();
+    assert_eq!(gate.request_with(Some("different".into()), true), Err("UPDATE_BUSY"));
+    gate.permit_swap(&id).unwrap();
+    assert_eq!(gate.finish(&id, false), Err("UPDATE_IN_PROGRESS"));
+    assert_eq!(gate.finish_install(&id, Err("UPDATE_SWAP_FAILED")), Err("UPDATE_SWAP_FAILED"));
+    assert_eq!(gate.finish(&id, false), Ok(()));
+    assert!(!gate.allowed.load(Ordering::SeqCst));
+
+    let next = gate.request_with(Some("candidate".into()), true).unwrap();
+    gate.permit_swap(&next).unwrap();
+    gate.finish_install(&next, Ok(())).unwrap();
+    assert!(gate.restart.load(Ordering::SeqCst));
+    assert_eq!(gate.finish(&next, true), Ok(()));
+    assert_eq!(gate.finish(&id, true), Err("TOKEN_EXPIRED"));
+}

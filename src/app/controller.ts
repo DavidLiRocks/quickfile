@@ -23,6 +23,7 @@ import { ExternalUpdateCoordinator, type ExternalStatus } from './external-updat
 import type { ActiveDocumentClient } from '../native/active-document-client';
 import type { AdoptProbeResult } from '../contracts/v03';
 import { probeDocumentRead } from './probe-document-read';
+import { AppUpdate, type UpdateCloseProof } from './app-update';
 import { LazySettingsDialog } from './lazy-settings-dialog';
 import type { CreateFileAssociationsPanel } from '../settings/dialog';
 import type { SettingsService as AppSettingsService } from '../settings/service';
@@ -43,6 +44,7 @@ const persisted = new Set<DocumentAction['type']>(['REGISTER_BATCH', 'PREVIEW_RE
 
 import type { SettingsService } from '../ui/reading-preferences';
 export interface AppControllerOptions {
+  appUpdater?: boolean;
   loadUpdatePreferences?: () => Promise<UpdatePreferences>;
   createFileAssociationsPanel?: CreateFileAssociationsPanel;
   previewHistory?: () => Promise<import('../native/preview-history-client').PreviewHistoryClient>; rendererObservation?:ProductRendererObserver; observation?:PerformanceObservation; settings?: SettingsService; settingsRuntime?: AppSettingsService; bulk?:{client:BulkOpenClient;retire?:(request:RetireOpenBatch)=>Promise<RetireReply>;pick():Promise<BulkProgress|null>;link?(readToken:string,linkId:string,gestureId:string):Promise<BulkProgress>}; editing?: { textClient: TextNativeClient; desktop?: DesktopClient; activeClient?: ActiveDocumentClient; webPages?: HtmlWebPageService }
@@ -59,6 +61,8 @@ export class AppController {
   private leave?: LeaveCoordinator;
   private external?: ExternalUpdateCoordinator;
   private settingsDialog?: LazySettingsDialog;
+  private readonly appUpdate?: AppUpdate;
+  private settingsSessionOnly = false;
   private reloadDiscard?: BufferVersion;
   private lifecycleCommit?: (intent: LeaveIntent) => void;
   private systemOpen?: SystemOpenCoordinator<number>;
@@ -202,6 +206,7 @@ export class AppController {
       window.addEventListener('focus', resume); document.addEventListener('visibilitychange', resume);
       this.cleanups.push(() => { window.removeEventListener('focus', resume); document.removeEventListener('visibilitychange', resume); });
     }
+    if (options.appUpdater) this.appUpdate = new AppUpdate(root);
     if (options.settingsRuntime) this.settingsDialog = new LazySettingsDialog({ parent: document.body, settings: options.settingsRuntime, i18n: appI18n,
       loadUpdatePreferences: options.loadUpdatePreferences, createFileAssociationsPanel: options.createFileAssociationsPanel,
       beforeOpen: async () => {
@@ -371,6 +376,7 @@ export class AppController {
         if(active?.registrationPending)this.store.dispatch({type:'RELOAD',documentId:active.id});
         await this.acceptBulk(restored.bulk.progress,this.navigationIntent);
       }
+      void this.appUpdate?.start().catch(cause => console.error('QuickFile update initialization', cause));
       restoredReady?.(); await systemStart; await this.fullscreen?.start();
       const active = this.active();
       if (active && this.store.getSnapshot().generation === 0 && !this.store.getSnapshot().pending) this.store.dispatch({ type: 'RELOAD', documentId: active.id });
@@ -909,7 +915,8 @@ export class AppController {
     this.closeCancelRequested = false; this.closeCancelConfirmed = false; this.closeCommitFence = undefined;
     this.closePreviewCleanup = undefined; this.closeCleanup = undefined;
     this.closeReaderBarrier = this.readerTask;
-    this.closing = true; this.systemOpen?.pause();
+    this.settingsSessionOnly = false;
+    this.closing = true; this.appUpdate?.setClosing(true); this.systemOpen?.pause();
     try {
       await this.stopBulk();
       await this.waitComposition();
@@ -927,7 +934,11 @@ export class AppController {
         await this.editing!.dialogs.whenSettled();
         if (!this.currentClose(requestId, epoch)) return;
       }
-      if (this.options.settingsRuntime && await flushSettingsForExit(this.options.settingsRuntime, ()=>this.chooseSettingsExit(requestId,epoch), this.settingsDialog?.updatePreferences) === 'cancel') {
+      if (this.options.settingsRuntime && await flushSettingsForExit(this.options.settingsRuntime, async () => {
+        const choice = await this.chooseSettingsExit(requestId, epoch);
+        this.settingsSessionOnly = choice === 'session';
+        return choice;
+      }, this.settingsDialog?.updatePreferences) === 'cancel') {
         await this.cancelEditingClose(requestId); return;
       }
       const protectedClose = await this.protect('close-window', this.editing!.session.buffers.list(), () => {});
@@ -954,7 +965,16 @@ export class AppController {
     return selection.task;
   }
   private nativeCloseIntent(requestId: string, exit: boolean): Promise<void> {
-    return this.closeWait(this.client.finishClose(requestId, exit), 'finish-close');
+    const sessionRevision = this.coordinator?.committedRevision;
+    const settings = this.options.settingsRuntime?.snapshot();
+    const preferenceRevision = this.settingsDialog?.updatePreferences?.snapshot().confirmed?.revision
+      ?? this.appUpdate?.preferenceRevision;
+    let proof: UpdateCloseProof | undefined;
+    if (exit && this.closeCommitFence?.requestId === requestId && !this.settingsSessionOnly
+      && settings?.status === 'saved' && sessionRevision !== undefined && preferenceRevision !== undefined) {
+      proof = { sessionRevision, settingsRevision: settings.committed.revision, preferenceRevision };
+    }
+    return this.closeWait(this.client.finishClose(requestId, exit, proof, exit && this.settingsSessionOnly), 'finish-close');
   }
   private committedCloseCleanup(): Promise<void> {
     // Retain the actual work across deadlines/retries. A timeout never acknowledges cleanup.
@@ -965,13 +985,21 @@ export class AppController {
     const epoch = ++this.closeEpoch;
     try {
       await this.closeWait(this.committedCloseCleanup(), 'close-committed-cleanup');
-      await this.external?.dispose();
       if (!this.currentClose(requestId, epoch) || this.closeCancelRequested) return;
       await this.nativeCloseIntent(requestId, true);
-      if (this.currentClose(requestId, epoch) && !this.closeCancelRequested) await this.closeWait(this.host.dispose(), 'close-dispose');
+      if (this.currentClose(requestId, epoch) && !this.closeCancelRequested) {
+        await this.external?.dispose();
+        await this.closeWait(this.host.dispose(), 'close-dispose');
+      }
     } catch (cause) {
       if (!this.currentClose(requestId, epoch)) return;
-      this.shell.showError(normalizeError(cause, 'close-window'));
+      const error = normalizeError(cause, 'close-window');
+      if (this.appUpdate && error.code.startsWith('UPDATE_') && error.code !== 'UPDATE_IN_PROGRESS') {
+        this.appUpdate.closeFailed(error.code);
+        await this.cancelEditingClose(requestId);
+        return;
+      }
+      this.shell.showError(error);
       this.showCloseFailure(requestId);
     }
   }
@@ -1009,7 +1037,7 @@ export class AppController {
       await this.waitCancelledWorkspace(requestId, epoch);
       if (!this.currentClose(requestId, epoch)) return;
       this.closeFreeze?.(); this.closeFreeze = undefined;
-      this.closing = false; this.shell.setClosing(false); this.shell.hideExit();
+      this.closing = false; this.appUpdate?.setClosing(false); this.shell.setClosing(false); this.shell.hideExit();
       const active = this.active();
       const refresh = this.closeCommitted || this.hostGeneration < this.store.getSnapshot().generation
         || !!active && active.kind !== 'pdf' && !this.editing!.session.buffers.has(active.id);
@@ -1068,6 +1096,7 @@ export class AppController {
     await this.stopBulk();
     this.bulk?.dispose();
     this.settingsDialog?.dispose();
+    this.appUpdate?.dispose();
     await this.external?.dispose();
     if (this.resizeTimer) clearTimeout(this.resizeTimer);
     for (const cleanup of this.cleanups.splice(0)) cleanup();

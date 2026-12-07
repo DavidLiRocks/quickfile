@@ -54,7 +54,7 @@
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.2",
     "@lezer/highlight": "1.2.5",
-    "@tauri-apps/api": "2.11.1",
+    "@tauri-apps/api": "2.12.5",
     "@viz-js/lang-dot": "1.0.6",
     "@viz-js/viz": "3.31.0",
     "@wasm-fmt/gofmt": "0.7.3",
@@ -75,7 +75,7 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.1",
-    "@tauri-apps/cli": "2.11.5",
+    "@tauri-apps/cli": "2.12.6",
     "@types/css-tree": "3.2.0",
     "@types/node": "26.6.11",
     "@wdio/cli": "9.33.1",

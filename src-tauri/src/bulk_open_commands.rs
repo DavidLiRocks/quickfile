@@ -25,6 +25,9 @@ pub async fn retire_open_batch(window:tauri::WebviewWindow,app:tauri::AppHandle,
         let(revision,refs)=app.state::<crate::session::SessionStore>().committed_bulk_publication(request.committed_revision.0).map_err(|code|ReaderError::new(&code,"session","bulk-retire"))?;
         app.state::<BulkOpenRuntime>().service.record_session_commit(revision,&refs).map_err(|code|ReaderError::new(&code,"session","bulk-retire"))?;
         let reply=app.state::<BulkOpenRuntime>().service.retire(request,revision,&refs).map_err(|code|ReaderError::new(&code,"document","bulk-retire"))?;
+        if let Some(relay) = app.try_state::<crate::updater::relay::FinderRelay>() {
+            relay.retire(&reply.batch_id.0).map_err(|code|ReaderError::new(code,"document","bulk-retire"))?;
+        }
         // Free capacity pumps retained native paths without another OS event.
         app.state::<crate::open_events::OpenEventQueue>().bulk.discover().map_err(|code|ReaderError::new(&code,"document","bulk-retire"))?;
         let _=app.emit_to("main","quickfile:open-events-available",());

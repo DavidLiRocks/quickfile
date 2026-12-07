@@ -56,9 +56,10 @@ mod settings;
 #[allow(clippy::result_large_err)]
 mod settings_commands;
 mod window_geometry;
+mod updater;
 use broker::{Broker, ReadLeaseDto};
 use error::ReaderError;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use session::{RestoreResult, SessionSnapshot, SessionStore};
 use std::collections::VecDeque;
 use std::sync::{
@@ -289,46 +290,93 @@ async fn save_session(
 #[derive(Default)]
 struct CloseGate {
     allowed: AtomicBool,
+    restart: AtomicBool,
     requests: Mutex<CloseRequests>,
 }
 
 const CANCELLED_CLOSE_LIMIT: usize = 64;
+type CloseResult = Result<(), &'static str>;
+type Installation = tokio::sync::watch::Receiver<Option<CloseResult>>;
 
 #[derive(Default)]
 struct CloseRequests {
     pending: Option<String>,
     cancelled: VecDeque<String>,
+    completed: Option<String>,
+    candidate: Option<String>,
+    restart: bool,
+    open_generation: u64,
+    request_generation: u64,
+    installing: Option<Installation>,
+    swapping: bool,
+    relay_failed: bool,
 }
 
 impl CloseGate {
-    fn request(&self) -> Result<String, &'static str> {
+    fn request(&self) -> Result<String, &'static str> { self.request_with(None, false) }
+
+    fn request_with(&self, candidate: Option<String>, restart: bool) -> Result<String, &'static str> {
         let mut requests = self.requests.lock().map_err(|_| "INTERNAL")?;
-        Ok(requests
-            .pending
-            .get_or_insert_with(|| uuid::Uuid::new_v4().to_string())
-            .clone())
+        if self.allowed.load(Ordering::SeqCst) { return Err("TOKEN_EXPIRED"); }
+        if let Some(id) = &requests.pending {
+            if restart && (!requests.restart || requests.candidate != candidate) { return Err("UPDATE_BUSY"); }
+            return Ok(id.clone());
+        }
+        let id = uuid::Uuid::new_v4().to_string();
+        requests.pending = Some(id.clone());
+        requests.candidate = candidate;
+        requests.restart = restart;
+        requests.request_generation = requests.open_generation;
+        Ok(id)
     }
 
-    fn finish(&self, request_id: &str, exit: bool) -> Result<(), &'static str> {
+    fn cancel(requests: &mut CloseRequests, id: &str) {
+        requests.pending = None;
+        requests.installing = None;
+        requests.swapping = false;
+        requests.relay_failed = false;
+        requests.cancelled.push_back(id.into());
+        if requests.cancelled.len() > CANCELLED_CLOSE_LIMIT { requests.cancelled.pop_front(); }
+    }
+
+    fn finish(&self, request_id: &str, exit: bool) -> CloseResult {
         let mut requests = self.requests.lock().map_err(|_| "INTERNAL")?;
-        // Only an explicitly recorded cancellation is replayable. It never
-        // authorizes exit or consumes a newer pending close request.
         if requests.cancelled.iter().any(|id| id == request_id) {
             return if exit { Err("TOKEN_EXPIRED") } else { Ok(()) };
         }
-        if requests.pending.as_deref() != Some(request_id) {
-            return Err("TOKEN_EXPIRED");
-        }
-        requests.pending = None;
+        if requests.completed.as_deref() == Some(request_id) && exit { return Ok(()); }
+        if requests.pending.as_deref() != Some(request_id) { return Err("TOKEN_EXPIRED"); }
+        if requests.swapping || exit && requests.installing.is_some() { return Err("UPDATE_IN_PROGRESS"); }
         if exit {
+            requests.pending = None;
+            requests.completed = Some(request_id.into());
             self.allowed.store(true, Ordering::SeqCst);
         } else {
-            requests.cancelled.push_back(request_id.into());
-            if requests.cancelled.len() > CANCELLED_CLOSE_LIMIT {
-                requests.cancelled.pop_front();
-            }
+            Self::cancel(&mut requests, request_id);
         }
         Ok(())
+    }
+
+    fn permit_swap(&self, id: &str) -> CloseResult {
+        let mut requests = self.requests.lock().map_err(|_| "INTERNAL")?;
+        if requests.pending.as_deref() != Some(id) { return Err("UPDATE_CANCELLED"); }
+        if requests.open_generation != requests.request_generation { return Err("UPDATE_FINDER_PENDING"); }
+        requests.swapping = true;
+        Ok(())
+    }
+
+    fn finish_install(&self, id: &str, result: CloseResult) -> CloseResult {
+        let mut requests = self.requests.lock().map_err(|_| "INTERNAL")?;
+        if requests.pending.as_deref() != Some(id) { return Err("UPDATE_CANCELLED"); }
+        if result.is_ok() {
+            self.restart.store(requests.restart, Ordering::SeqCst);
+            requests.completed = requests.pending.take();
+            requests.installing = None;
+            self.allowed.store(true, Ordering::SeqCst);
+        } else {
+            Self::cancel(&mut requests, id);
+        }
+        result
     }
 }
 
@@ -351,9 +399,16 @@ fn is_preflight(app: &tauri::AppHandle) -> bool {
 }
 fn request_close(app: &tauri::AppHandle) {
     let state = app.state::<CloseGate>();
-    if let Ok(id) = state.request() {
+    let candidate = app.try_state::<updater::Service>().and_then(|updates| updates.ready_candidate());
+    if let Ok(id) = if candidate.is_some() { state.request_with(candidate, false) } else { state.request() } {
         let _ = app.emit_to("main", "quickfile:close-requested", id);
-    };
+    }
+}
+
+fn request_update_close(app: &tauri::AppHandle, candidate: String) -> Result<String, &'static str> {
+    let id = app.state::<CloseGate>().request_with(Some(candidate), true)?;
+    app.emit_to("main", "quickfile:close-requested", &id).map_err(|_| "UPDATE_BUSY")?;
+    Ok(id)
 }
 
 #[cfg(target_os = "macos")]
@@ -409,15 +464,102 @@ fn install_native_close_gate(app: &tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
-fn finish_close(app: tauri::AppHandle, request_id: String, exit: bool) -> Result<(), ReaderError> {
-    let state = app.state::<CloseGate>();
-    state
-        .finish(&request_id, exit)
-        .map_err(|code| failure(code.into(), "finish-close"))?;
-    if exit {
-        app.exit(0);
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct UpdateCloseProof {
+    session_revision: u64,
+    settings_revision: u64,
+    preference_revision: u64,
+}
+
+impl UpdateCloseProof {
+    fn check(self, app: &tauri::AppHandle) -> CloseResult {
+        if !app.state::<SessionStore>().has_close_revision(self.session_revision) {
+            return Err("UPDATE_CLOSE_UNSAVED");
+        }
+        let settings = app.state::<settings::SettingsStore>();
+        let general = settings.read();
+        if !general.writable || !general.diagnostics.is_empty() || general.value.revision.0 != self.settings_revision
+            || !settings.read_update_preferences().is_ok_and(|prefs| prefs.revision == self.preference_revision)
+        {
+            return Err("UPDATE_CLOSE_UNSAVED");
+        }
+        Ok(())
     }
+}
+
+fn install_for_close(app: &tauri::AppHandle, id: &str, proof: UpdateCloseProof) -> Result<Option<Installation>, &'static str> {
+    let gate = app.state::<CloseGate>();
+    let mut requests = gate.requests.lock().map_err(|_| "INTERNAL")?;
+    if requests.pending.as_deref() != Some(id) { return Ok(None); }
+    if let Some(existing) = &requests.installing { return Ok(Some(existing.clone())); }
+    let Some(candidate) = requests.candidate.clone() else { return Ok(None); };
+    let (sender, receiver) = tokio::sync::watch::channel(None);
+    requests.installing = Some(receiver.clone());
+    let restart = requests.restart;
+    let app = app.clone();
+    let id = id.to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        let gate = app.state::<CloseGate>();
+        let service = app.state::<updater::Service>();
+        let result = if !restart && service.ready_candidate().as_deref() != Some(&candidate) {
+            // A completed opt-out makes the normal quit an ordinary quit.
+            let mut requests = gate.requests.lock().unwrap();
+            if requests.pending.as_deref() == Some(&id) && requests.open_generation == requests.request_generation {
+                requests.restart = false;
+                Ok(())
+            } else {
+                Err("UPDATE_FINDER_PENDING")
+            }
+        } else {
+            proof.check(&app).and_then(|()| service.install(&app, &candidate, proof.preference_revision,
+                || { proof.check(&app)?; gate.permit_swap(&id) },
+                || {
+                    let requests = gate.requests.lock().unwrap();
+                    if requests.relay_failed { Err("UPDATE_FINDER_HANDOFF") } else { Ok(()) }
+                },
+            ))
+        };
+        let result = gate.finish_install(&id, result);
+        if result.is_err() {
+            if app.state::<updater::relay::FinderRelay>().replay(&app).is_err() {
+                let _ = app.state::<open_events::OpenEventQueue>().bulk.reject("UPDATE_FINDER_HANDOFF");
+            }
+            let _ = app.emit_to("main", "quickfile:open-events-available", ());
+        }
+        let _ = sender.send(Some(result));
+        if result.is_ok() {
+            if gate.restart.load(Ordering::SeqCst) { app.request_restart(); } else { app.exit(0); }
+        }
+    });
+    Ok(Some(receiver))
+}
+
+#[tauri::command]
+async fn finish_close(window: tauri::WebviewWindow, app: tauri::AppHandle, request_id: String, exit: bool,
+    update_proof: Option<UpdateCloseProof>, defer_update: Option<bool>) -> Result<(), ReaderError> {
+    let error = |code: &str| failure(code.into(), "finish-close");
+    if window.label() != "main" { return Err(error("IPC_PAYLOAD_INVALID")); }
+    if exit && defer_update != Some(true) {
+        if let Some(proof) = update_proof {
+            if let Some(mut result) = install_for_close(&app, &request_id, proof).map_err(error)? {
+                loop {
+                    if let Some(outcome) = *result.borrow_and_update() { return outcome.map_err(error); }
+                    result.changed().await.map_err(|_| error("UPDATE_INSTALL_INTERRUPTED"))?;
+                }
+            }
+        } else {
+            let gate = app.state::<CloseGate>();
+            let mut requests = gate.requests.lock().map_err(|_| error("INTERNAL"))?;
+            if requests.pending.as_deref() == Some(&request_id) && requests.restart {
+                if requests.installing.is_some() { return Err(error("UPDATE_IN_PROGRESS")); }
+                CloseGate::cancel(&mut requests, &request_id);
+                return Err(error("UPDATE_CLOSE_UNSAVED"));
+            }
+        }
+    }
+    app.state::<CloseGate>().finish(&request_id, exit).map_err(error)?;
+    if exit { app.exit(0); }
     Ok(())
 }
 
@@ -671,6 +813,7 @@ fn main() {
     let startup_navigation = migration::StartupNavigation::default();
     let navigation_guard = startup_navigation.clone();
     let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(html_preview::HtmlPreviews::default())
         .plugin(
             tauri::plugin::Builder::<tauri::Wry, ()>::new("preview-navigation")
@@ -704,10 +847,13 @@ fn main() {
             let ready =
                 migration::bootstrap(&root, app.config().identifier == "dev.quickfile.reader");
             // Keep the startup/data lock for the entire process, including retry recovery.
-            app.manage(ready.lock);
+            app.manage(Mutex::new(Some(ready.lock)));
             let settings = settings::SettingsStore::open_after_migration(root.clone()).map_err(|e| std::io::Error::other(e.code))?;
             let initial_locale = settings_commands::effective_locale(&settings.read().value);
+            let updates = updater::Service::new(app.handle(), settings.read_update_preferences());
             app.manage(settings);
+            app.manage(updates);
+            app.manage(updater::relay::FinderRelay::new(&root));
             let broker = Broker::with_salt(ready.salt);
             let bulk=broker::bulk_open::BulkOpenRuntime::new(std::sync::Arc::new(broker.clone())).map_err(std::io::Error::other)?;
             let bulk_wake_app=app.handle().clone();
@@ -729,6 +875,9 @@ fn main() {
             #[cfg(target_os = "macos")]
             install_native_close_gate(app.handle()).map_err(std::io::Error::other)?;
             {
+                if app.state::<updater::relay::FinderRelay>().replay(app.handle()).is_err() {
+                    let _ = app.state::<open_events::OpenEventQueue>().bulk.reject("UPDATE_FINDER_HANDOFF");
+                }
                 app.state::<open_events::OpenEventQueue>().mark_ready();
                 if let Some(window) = app.get_webview_window("main") {
                     fullscreen::observe(&window, &app.state::<fullscreen::FullscreenService>())
@@ -741,6 +890,7 @@ fn main() {
             let close = MenuItem::with_id(app, "close", "关闭文档", true, Some("CmdOrCtrl+W"))?;
             let quit = MenuItem::with_id(app, "quit", "退出 QuickFile", true, Some("CmdOrCtrl+Q"))?;
             let settings_item = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
+            let check_update = MenuItem::with_id(app, "check-update", "Check for Updates…", true, None::<&str>)?;
             let pin = MenuItem::with_id(
                 app,
                 "pin",
@@ -759,6 +909,7 @@ fn main() {
                     &PredefinedMenuItem::hide_others(app, None)?,
                     &PredefinedMenuItem::separator(app)?,
                     &settings_item,
+                    &check_update,
                     &quit,
                 ],
             )?;
@@ -796,7 +947,7 @@ fn main() {
                 &[&application, &file, &edit, &window],
             )?)?;
             let menu_labels = settings_commands::NativeMenuLabels { items: vec![(open, "menu.open"), (save, "common.save"),
-                (close, "menu.close"), (quit, "menu.quit"), (pin, "menu.pin"), (undo, "common.undo"), (redo, "common.redo"), (settings_item, "menu.settings")],
+                (close, "menu.close"), (quit, "menu.quit"), (pin, "menu.pin"), (undo, "common.undo"), (redo, "common.redo"), (settings_item, "menu.settings"), (check_update, "update.check")],
                 submenus: vec![(file, "menu.file"), (edit, "menu.edit"), (window, "menu.window")] };
             menu_labels.update(&initial_locale); app.manage(menu_labels);
             if let Some(url) = startup_navigation.finish() {
@@ -816,6 +967,12 @@ fn main() {
                 } else {
                     request_close(app);
                 }
+                return;
+            }
+            if command == "check-update" && !is_preflight(app) {
+                native02::foreground(app);
+                let _ = app.emit_to("main", "quickfile:show-update", ());
+                updater::Service::check(app, true);
                 return;
             }
             if matches!(command, "open" | "close" | "pin" | "save" | "undo" | "redo" | "settings") {
@@ -838,6 +995,7 @@ fn main() {
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::Focused(true) if window.label() == "main" => {
                 if let Some(service) = window.app_handle().try_state::<std::sync::Arc<active_watch::ActiveFileWatchService>>() { service.resume_current_native(); }
+                if window.app_handle().try_state::<updater::Service>().is_some() { updater::Service::check(window.app_handle(), false); }
             }
             tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
                 if window.label()=="main" {
@@ -913,6 +1071,12 @@ fn main() {
                 performance_observer::record_performance_observation,
                 save_session,
                 finish_close,
+                updater::start_app_updater,
+                updater::read_update_state,
+                updater::check_app_update,
+                updater::download_app_update,
+                updater::open_update_release,
+                updater::request_update_restart,
                 restore_window_size,
                 register_link,
                 issue_link_gesture,
@@ -951,7 +1115,8 @@ fn main() {
             #[cfg(target_os = "macos")]
             match &event {
                 tauri::RunEvent::Opened { urls } => {
-                    let stamp=broker::bulk_open::IntentStamp::capture(broker::bulk_open::Origin::Finder);
+                    let id = uuid::Uuid::new_v4();
+                    let stamp = broker::bulk_open::IntentStamp::capture_with_id(broker::bulk_open::Origin::Finder, id);
                     let mut paths = Vec::new();
                     for url in urls {
                         match open_events::local_file_url(url) {
@@ -964,7 +1129,16 @@ fn main() {
                     }
                     native02::foreground(app);
                     if !paths.is_empty() {
-                        native02::enqueue_stamped(app, stamp, paths);
+                        let gate = app.state::<CloseGate>();
+                        let mut close = gate.requests.lock().unwrap();
+                        close.open_generation += 1;
+                        if !close.swapping || app.state::<updater::relay::FinderRelay>().record(id, &paths).is_err() {
+                            close.relay_failed |= close.swapping;
+                            if close.swapping {
+                                let _ = app.state::<open_events::OpenEventQueue>().bulk.reject("UPDATE_FINDER_HANDOFF");
+                            }
+                            native02::enqueue_stamped(app, stamp, paths);
+                        }
                     }
                 }
                 tauri::RunEvent::Reopen { .. } => native02::foreground(app),
@@ -976,6 +1150,13 @@ fn main() {
                     request_close(app);
                 }
             }
-            if let tauri::RunEvent::Exit = event { performance_observer::shutdown(); }
+            if let tauri::RunEvent::Exit = event {
+                performance_observer::shutdown();
+                app.state::<updater::Service>().shutdown();
+                if app.state::<CloseGate>().restart.load(Ordering::SeqCst) {
+                    // The replacement process must be able to acquire migration's startup lock.
+                    app.state::<Mutex<Option<migration::StartupLock>>>().lock().unwrap().take();
+                }
+            }
         });
 }

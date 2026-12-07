@@ -1,4 +1,5 @@
-import { readFile, readdir, lstat, readlink, mkdtemp, mkdir, cp, writeFile } from 'node:fs/promises';
+import { appInventory, verifyUpdateArtifacts } from './update-artifact.mjs';
+import { readFile, mkdtemp, mkdir, cp, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -11,16 +12,6 @@ if (receipt.buildMode !== 'release' || receipt.features.some(value => /test|wdio
 const hash = value => createHash('sha256').update(value).digest('hex');
 if (hash(await readFile(receipt.installer)) !== receipt.installerSha256) throw new Error('Installer hash mismatch');
 execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', receipt.app]);
-async function tree(root, relative = '') {
-  const rows = [];
-  for (const name of (await readdir(path.join(root, relative))).sort()) {
-    const file = path.join(relative, name), full = path.join(root, file), stat = await lstat(full);
-    if (stat.isDirectory()) rows.push(...await tree(root, file));
-    else if (stat.isSymbolicLink()) rows.push({ path: file, link: await readlink(full) });
-    else rows.push({ path: file, bytes: stat.size, sha256: hash(await readFile(full)) });
-  }
-  return rows;
-}
 const temporary = await mkdtemp(path.join(tmpdir(), 'quickfile-install-'));
 const mount = path.join(temporary, 'volume'), install = path.join(temporary, 'installed');
 await mkdir(mount); await mkdir(install);
@@ -29,11 +20,13 @@ try {
   execFileSync('/usr/bin/hdiutil', ['attach', receipt.installer, '-readonly', '-nobrowse', '-mountpoint', mount], { stdio: 'pipe' });
   mounted = true;
   const appName = path.basename(receipt.app), mountedApp = path.join(mount, appName);
-  const original = await tree(receipt.app), packaged = await tree(mountedApp);
+  const original = await appInventory(receipt.app), packaged = await appInventory(mountedApp);
+  if (receipt.updater) await verifyUpdateArtifacts(receipt, path.dirname(path.resolve(receiptFile)), original);
+  else if (Number(receipt.version.split('.')[0]) > 0 || Number(receipt.version.split('.')[1]) >= 4) throw new Error('Missing updater artifacts.');
   if (JSON.stringify(original) !== JSON.stringify(packaged)) throw new Error('DMG contents differ from the release app');
   const installedApp = path.join(install, appName);
   await cp(mountedApp, installedApp, { recursive: true, preserveTimestamps: true });
-  if (JSON.stringify(await tree(installedApp)) !== JSON.stringify(original)) throw new Error('Installed app differs from package');
+  if (JSON.stringify(await appInventory(installedApp)) !== JSON.stringify(original)) throw new Error('Installed app differs from package');
   execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', installedApp]);
   const evidence = { recordedAt: new Date().toISOString(), buildReceipt: path.resolve(receiptFile),
     executableSha256: receipt.executableSha256, installerSha256: receipt.installerSha256,

@@ -35,7 +35,7 @@ const unsettings = bindSettingsEnvironment(settings, await languages().catch(() 
 const localeReadiness=await readySettingsEnvironment();
 const source = nativeDocumentSource(nativeClient, error => app.shell.showError(error));
 const app:AppController = new AppController(root, nativeClient, rendererRegistry, source, { settings, settingsRuntime: settings,
-  loadUpdatePreferences,
+  appUpdater: isNative(), loadUpdatePreferences,
   observation:performanceObserver?.events,rendererObservation:performanceObserver?.renderer,
   bulk:createBulkOpenEntry(),
   previewHistory: isNative() ? async () => (await import('./native/preview-history-client')).createPreviewHistoryClient() : undefined,

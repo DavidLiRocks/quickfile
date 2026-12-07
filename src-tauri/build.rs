@@ -1,4 +1,5 @@
 fn main() {
+    println!("cargo:rerun-if-env-changed=QUICKFILE_UPDATE_PUBLIC_KEY");
     let mut commands = vec![
         "next_preview_history",
         "claim_preview_history",
@@ -25,6 +26,12 @@ fn main() {
         "restore_session",
         "save_session",
         "finish_close",
+        "start_app_updater",
+        "read_update_state",
+        "check_app_update",
+        "download_app_update",
+        "open_update_release",
+        "request_update_restart",
         "restore_window_size",
         "register_link",
         "issue_link_gesture",
