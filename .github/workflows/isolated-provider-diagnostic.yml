@@ -1,7 +1,7 @@
 name: Diagnose same-path Quick Look replacement
 on:
   push:
-    branches: [codex/0.4-provider-diagnostic]
+    branches: [codex/0.4-provider-retry-validation]
 permissions:
   contents: read
 jobs:
@@ -29,6 +29,8 @@ jobs:
           trap 'hdiutil detach "$qf_vol"' EXIT
           ditto "$qf_vol/QuickFile.app" "$qf_target"
           ditto "$qf_vol/QuickFile.app" "$RUNNER_TEMP/new/QuickFile.app"
+          hdiutil detach "$qf_vol"
+          trap - EXIT
           qf_new="$RUNNER_TEMP/new/QuickFile.app"
           qf_suffix=Contents/PlugIns/QuickFileQuickLook.appex
           for qf_app in "$qf_new" "$qf_new/$qf_suffix"; do
@@ -67,15 +69,10 @@ jobs:
           record after-install
           sleep 3
           record after-three-seconds
-          pluginkit -a "$qf_target/$qf_suffix" > "$qf_out/re-add.log" 2>&1 || true
-          record add-again
-          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$qf_target" > "$qf_out/lsregister.log" 2>&1 || true
-          record after-lsregister
-          pluginkit -r "$qf_target/$qf_suffix" > "$qf_out/remove-exact-path.log" 2>&1 || true
-          record after-remove-exact-path
-          pluginkit -a "$qf_target/$qf_suffix" > "$qf_out/add-exact-path.log" 2>&1 || true
-          record after-add-exact-path
           cat "$qf_out"/after-*.txt
+          test "$qf_installer_status" -eq 0
+          grep -qx 'providerEnabled=1' "$qf_out/installer-records/install-status.txt"
+          grep -qx 'defaultHandlerChange=not-requested' "$qf_out/installer-records/install-status.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

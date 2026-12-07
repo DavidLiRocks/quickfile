@@ -15,12 +15,15 @@ kind="$1"; source_input="$2"
 destination='/Applications/QuickFile.app'
 [[ -d /Applications && -w /Applications ]] || { echo '/Applications is not writable; no privilege escalation attempted.' >&2; exit 1; }
 task_temp="$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/quickfile-install.XXXXXX")"
+task_temp="$(cd "$task_temp" && pwd -P)"
 mount_path="$task_temp/volume"
 stage="/Applications/.quickfile-install-stage-${task_temp##*.}.app"
 retired="$task_temp/previous-QuickFile.app"
 mounted=0; staged=0; moved_old=0; placed=0; destination_verified=0; committed=0
 provider_registered=0; provider_enabled=0
 stage_identity=''; new_identity=''; old_identity=''
+previous_provider_version=''
+detached_source_provider=''
 backup_root="$HOME/Library/Application Support/QuickFile Installer Backups"
 record_dir="$backup_root/$(/bin/date -u '+%Y%m%dT%H%M%SZ')-${task_temp##*.}"
 /bin/mkdir -p "$record_dir"
@@ -66,8 +69,11 @@ cleanup() {
   if [[ "$mounted" -eq 1 ]]; then
     if /usr/bin/hdiutil detach "$mount_path" >"$record_dir/detach.stdout" 2>"$record_dir/detach.stderr"; then mounted=0; else code=1; fi
   fi
-  # Keep any unknown/unrecovered previous tree. Otherwise remove only this temp.
-  if [[ ! -e "$retired" && "$mounted" -eq 0 ]]; then /bin/rm -rf "$task_temp"; fi
+  # Keep a recovery tree or any mount path that cannot be proved empty.
+  if [[ ! -e "$retired" && "$mounted" -eq 0 ]]; then
+    if [[ -e "$mount_path" || -L "$mount_path" ]]; then /bin/rmdir "$mount_path" 2>/dev/null || code=1; fi
+    if [[ ! -e "$mount_path" && ! -L "$mount_path" ]]; then /bin/rm -rf "$task_temp"; fi
+  fi
   printf 'installerExitCode=%s\ndestinationVerified=%s\ndefaultHandlerChange=not-requested\nproviderRegistered=%s\nproviderEnabled=%s\nactualDispatch=unverified\nrecordDirectory=%s\n' "$code" "$destination_verified" "$provider_registered" "$provider_enabled" "$record_dir" >"$record_dir/install-status.txt"
   echo "Installation records: $record_dir" >&2
   exit "$code"
@@ -119,9 +125,28 @@ stage_identity="$(identity "$stage")"; staged=1
 /usr/bin/ditto "$source_app" "$stage"
 verify_app "$stage"
 verify_install_metadata "$stage"
+# The mounted release contains the same provider ID. Release our owned source
+# volume after staging, before replacement and the all-path election checks.
+if [[ "$mounted" -eq 1 ]]; then
+  /usr/bin/hdiutil detach "$mount_path" >"$record_dir/source-detach.stdout" 2>"$record_dir/source-detach.stderr" || {
+    echo 'Could not detach the source DMG after staging. The installed application was left in place.' >&2
+    exit 1
+  }
+  mounted=0
+  if [[ -e "$mount_path" || -L "$mount_path" ]]; then
+    /bin/rmdir "$mount_path" || { echo 'Source DMG mount point is still in use.' >&2; exit 1; }
+  fi
+  detached_source_provider="$source_app/Contents/PlugIns/QuickFileQuickLook.appex"
+fi
 if [[ -e "$destination" ]]; then
   verify_app "$destination"
   old_identity="$(identity "$destination")"
+  old_provider_info="$destination/Contents/PlugIns/QuickFileQuickLook.appex/Contents/Info.plist"
+  if [[ -f "$old_provider_info" &&
+        "$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$old_provider_info" 2>/dev/null)" == dev.quickfile.reader.quicklook.markdown &&
+        "$(/usr/bin/plutil -extract NSExtension.NSExtensionPointIdentifier raw -o - "$old_provider_info" 2>/dev/null)" == com.apple.quicklook.preview ]]; then
+    previous_provider_version="$(/usr/bin/plutil -extract CFBundleVersion raw -o - "$old_provider_info" 2>/dev/null)" || previous_provider_version=''
+  fi
   /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$destination" "$record_dir/previous-app.zip"
   /usr/bin/unzip -tq "$record_dir/previous-app.zip" >"$record_dir/backup-verify.txt"
   /usr/bin/shasum -a 256 "$record_dir/previous-app.zip" >"$record_dir/previous-app.sha256"
@@ -162,15 +187,23 @@ provider_record() {
   local file="$1"; local require_enabled="$2"
   [[ "$(/usr/bin/wc -c <"$file")" -le 262144 ]] || return 2
   # Observed public -vv format: header ID(version), then Path/UUID/SDK fields.
-  # Elections are by ID: refuse EVERY other physical path before issuing -e use.
-  /usr/bin/awk -v expected="$appex" -v release="$provider_version" -v enabled="$require_enabled" '
+  # Elections are by ID. The single exception is a cached record of the
+  # candidate on this run's verified, detached, now-absent source volume.
+  /usr/bin/awk -v expected="$appex" -v release="$provider_version" \
+    -v source="$detached_source_provider" -v previous="$previous_provider_version" -v enabled="$require_enabled" '
     function finish( n,p) {
       if (!record) return;
       count++; n=split(uuid,p,"-");
-      if (count>128 || location!=expected || sdk!="com.apple.quicklook.preview" || n!=5 || length(p[1])!=8 || length(p[2])!=4 || length(p[3])!=4 || length(p[4])!=4 || length(p[5])!=12 || uuid ~ /[^0-9A-Fa-f-]/) bad=1;
-      if (state!="=") {
+      if (count>128 || sdk!="com.apple.quicklook.preview" || n!=5 || length(p[1])!=8 || length(p[2])!=4 || length(p[3])!=4 || length(p[4])!=4 || length(p[5])!=12 || uuid ~ /[^0-9A-Fa-f-]/) bad=1;
+      if (source!="" && location==source && ("v" version)==("v" release)) detached_count++;
+      else if (location!=expected) bad=1;
+      else if (state!="=") {
         active++;
-        if (("v" version)==("v" release)) current_version++; else stale_version++;
+        if (("v" version)==("v" release)) current_version++;
+        else {
+          stale_version++;
+          if (previous!="" && ("v" version)==("v" previous)) previous_version++;
+        }
         if (enabled && state!="+") bad=1;
       }
       record=0; location=""; uuid=""; sdk=""; version="";
@@ -186,37 +219,96 @@ provider_record() {
       if(line ~ /^Path[[:space:]]*=/) {if(!record || location!="")bad=1; sub(/^Path[[:space:]]*=[[:space:]]*/,"",line); location=line; next;}
       if(line ~ /^UUID[[:space:]]*=/) {if(!record || uuid!="")bad=1; sub(/^UUID[[:space:]]*=[[:space:]]*/,"",line); uuid=line; next;}
       if(line ~ /^SDK[[:space:]]*=/) {if(!record || sdk!="")bad=1; sub(/^SDK[[:space:]]*=[[:space:]]*/,"",line); sdk=line; next;}
-      if(line=="")finish();
+      if(line=="") {finish(); next;}
+      if(line=="(no matches)") {no_matches++; nonempty_other++; next;}
+      if(line ~ /^[(][0-9]+ plug-ins?[)]$/) {
+        finish(); summaries++; declared_count=substr(line,2)+0; nonempty_other++; next;
+      }
+      if(!record || line !~ /^[A-Za-z][A-Za-z0-9 ]*[[:space:]]*=/) bad=1;
+      nonempty_other++;
     }
     END {
       finish();
-      if(bad || (current_version && stale_version))exit 2;
-      if(!current_version)exit 1;
-      print "exactInstalledRecords=" count "; activeRecords=" active "; activeVersion=" release;
+      installed=count-detached_count;
+      if(bad || current_version>1 || (current_version && stale_version) ||
+        (summaries && (summaries!=1 || declared_count!=count)) ||
+        (no_matches && (count || no_matches!=1 || nonempty_other!=1))) {
+        print "providerRecord=ambiguous-or-malformed";
+        exit 2;
+      }
+      if(current_version) {
+        print "exactInstalledRecords=" installed "; activeRecords=" active "; activeVersion=" release "; detachedSourceRecords=" (detached_count+0);
+        exit 0;
+      }
+      if (!enabled && installed==1 && previous_version==1) {
+        print "providerRecord=previous-version-at-install-path";
+        exit 3;
+      }
+      if(no_matches || (count && !installed)) {
+        print "providerRecord=no-matches; detachedSourceRecords=" (detached_count+0);
+        exit 1;
+      }
+      print "providerRecord=unknown-stale-or-unparseable";
+      exit 2;
     }
   ' "$file"
 }
 appex="$destination/Contents/PlugIns/QuickFileQuickLook.appex"
 /usr/bin/codesign --verify --strict "$appex" >>"$record_dir/verify.stdout" 2>>"$record_dir/verify.stderr"
+appex_identity="$(identity "$appex")"
 provider_version="$(/usr/bin/plutil -extract CFBundleVersion raw -o - "$appex/Contents/Info.plist")"
 [[ -n "$provider_version" ]] || { echo 'Quick Look bundle version missing.' >&2; exit 1; }
+
+source_is_detached() {
+  [[ -z "$detached_source_provider" || ( ! -e "$mount_path" && ! -L "$mount_path" ) ]]
+}
+
+query_provider() {
+  local require_enabled="$1"
+  source_is_detached || return 4
+  query=$((query + 1))
+  provider_command "provider-query-$query" /usr/bin/pluginkit -m -A -D -v -v -i dev.quickfile.reader.quicklook.markdown -p com.apple.quicklook.preview || return 4
+  source_is_detached || return 4
+  provider_record "$record_dir/provider-query-$query.stdout" "$require_enabled" >"$record_dir/provider-query-$query.parsed"
+}
+
+await_provider() {
+  local attempt parsed
+  for attempt in 1 2; do
+    if query_provider 0; then return 0; else parsed=$?; fi
+    [[ "$parsed" -eq 1 || "$parsed" -eq 3 ]] || break
+    if [[ "$attempt" -eq 1 ]]; then /bin/sleep 0.25; fi
+  done
+  return "$parsed"
+}
+
 provider_command provider-add /usr/bin/pluginkit -a "$appex" || { echo 'Quick Look provider registration failed; installation incomplete.' >&2; exit 1; }
 query=0
-for attempt in 1 2; do
-  query=$((query + 1))
-  provider_command "provider-query-$query" /usr/bin/pluginkit -m -A -D -v -v -i dev.quickfile.reader.quicklook.markdown -p com.apple.quicklook.preview || { echo 'Provider query failed; installation incomplete.' >&2; exit 1; }
-  set +e
-  provider_record "$record_dir/provider-query-$query.stdout" 0 >"$record_dir/provider-query-$query.parsed"
-  parsed=$?
-  set -e
-  if [[ "$parsed" -eq 0 ]]; then provider_registered=1; break; fi
-  [[ "$parsed" -eq 1 && "$attempt" -eq 1 ]] || { echo 'Provider record missing, stale, ambiguous or unparseable; no election applied.' >&2; exit 1; }
-  /bin/sleep 0.25
-done
+parsed=0
+await_provider || parsed=$?
+if [[ "$parsed" -eq 1 || "$parsed" -eq 3 ]]; then
+  # An accepted add can remain invisible during same-path replacement.
+  # Give PlugInKit time to converge and check for new ambiguity before re-adding.
+  /bin/sleep 3
+  parsed=0
+  query_provider 0 || parsed=$?
+  if [[ "$parsed" -eq 1 || "$parsed" -eq 3 ]]; then
+    if ! source_is_detached || ! matches_identity "$destination" "$new_identity" ||
+      ! matches_identity "$appex" "$appex_identity" ||
+      ! /usr/bin/codesign --verify --strict "$appex" >>"$record_dir/verify.stdout" 2>>"$record_dir/verify.stderr"; then
+      echo 'Installed Quick Look extension or source mount changed before registration retry; no election applied.' >&2
+      exit 1
+    fi
+    provider_command provider-readd /usr/bin/pluginkit -a "$appex" || { echo 'Could not re-register the installed Quick Look extension; no election applied.' >&2; exit 1; }
+    parsed=0
+    await_provider || parsed=$?
+  fi
+fi
+[[ "$parsed" -eq 0 ]] || { echo 'Provider record missing, stale, ambiguous or unparseable; no election applied.' >&2; exit 1; }
+source_is_detached && matches_identity "$destination" "$new_identity" && matches_identity "$appex" "$appex_identity" || { echo 'Installed Quick Look extension or source mount changed before election; no election applied.' >&2; exit 1; }
+provider_registered=1
 provider_command provider-enable /usr/bin/pluginkit -e use -i dev.quickfile.reader.quicklook.markdown -p com.apple.quicklook.preview || { echo 'Own-provider enable failed; installation incomplete.' >&2; exit 1; }
-query=$((query + 1))
-provider_command "provider-query-$query" /usr/bin/pluginkit -m -A -D -v -v -i dev.quickfile.reader.quicklook.markdown -p com.apple.quicklook.preview || { echo 'Own-provider readback failed.' >&2; exit 1; }
-provider_record "$record_dir/provider-query-$query.stdout" 1 >"$record_dir/provider-query-$query.parsed" || { echo 'Own-provider active version, state or path not verified; installation incomplete.' >&2; exit 1; }
+query_provider 1 || { echo 'Own-provider active version, state or path not verified; installation incomplete.' >&2; exit 1; }
 provider_enabled=1
 committed=1
 echo 'Installed QuickFile. Quick Look provider registered and enabled. Manage default applications in QuickFile Settings. Actual system preview dispatch remains unverified. No main window was opened.'
