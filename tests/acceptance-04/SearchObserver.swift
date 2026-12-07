@@ -117,9 +117,11 @@ struct InstalledObservation {
 
     func document(_ path: String) -> AXRow? {
         let name = URL(fileURLWithPath: path).lastPathComponent
+        // QuickFile isolates each string parameter in its localized AX label.
+        let localizedPrefix = "\u{2068}\(name)\u{2069}, \u{2068}\(path)\u{2069},"
         return snapshot.rows.first { row in
             row.fields[0] == "AXButton" && row.fields.dropFirst().contains {
-                $0.hasPrefix("\(name), \(path),") || $0 == "\(name)\n\(path)"
+                $0.hasPrefix(localizedPrefix) || $0.hasPrefix("\(name), \(path),") || $0 == "\(name)\n\(path)"
             }
         }
     }
@@ -136,7 +138,8 @@ struct InstalledObservation {
     func result(_ endpoint: InstalledPlan.InstalledEndpoint, query: String, control: String,
                 expectedCount: Int) -> [String: Any]? {
         guard !snapshot.truncated, value == query, statuses.count == 1, let status = statuses.first else { return nil }
-        let terminal = expectedCount == 0 ? "No matches" : "Results (\(expectedCount))"
+        let count = expectedCount.formatted(.number.locale(Locale(identifier: "en-US")))
+        let terminal = expectedCount == 0 ? "No matches" : "Results (\(count))"
         if endpoint.metric == "input-feedback" {
             return ["focusedSearchValue": query, "sidebarStatus": status]
         }
@@ -509,8 +512,12 @@ func measureInstalled(_ plan: InstalledPlan, query: String, count: Int, expected
     }
     for sample in 1...count {
         let baseline = try installedSnapshot(field: field, sidebar: sidebar)
-        if sample == 1 { try emit(["event": "baseline-sidebar", "tree": baseline.tree, "truncated": baseline.truncated]) }
         let before = InstalledObservation(snapshot: baseline)
+        if sample == 1 {
+            try emit(["event": "baseline-sidebar", "tree": baseline.tree, "truncated": baseline.truncated,
+                      "focusedSearchValue": before.value as Any? ?? NSNull(), "sidebarStatuses": before.statuses.sorted(),
+                      "controlObserved": before.document(plan.controlPath) != nil])
+        }
         guard before.ready(control: plan.controlPath) != nil else {
             throw ObserverError(message: "Expected an empty search field, no search status, and the unfiltered control row in the sidebar")
         }
@@ -592,14 +599,22 @@ func testCheckpoints(_ plan: Plan) throws {
 }
 
 func testInstalledObservation() throws {
-    let control = "/fixtures/control.txt"
-    let hit = "/fixtures/qfpathsignal/Path match display.txt"
+    // macOS 15.8.2, Actions 47747117725, installed-mixed path.pilot.json.
+    let root = "/private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/qf040-mixed-KW5w65/documents"
+    let control = "\(root)/00000-e7989724/same-name.txt"
+    let hit = "\(root)/00001-5af1deda/qfpathsignal/Path match display.txt"
     let query = "qfpathsignal"
     let first = InstalledPlan.InstalledEndpoint(metric: "first-path", paths: [hit])
     let complete = InstalledPlan.InstalledEndpoint(metric: "complete", paths: nil)
     func row(_ role: String, _ value: String) -> AXRow { AXRow(depth: 1, fields: [role, "", "", value]) }
-    let controlRow = row("AXButton", "control.txt, \(control), ")
+    let controlLabel = "\u{2068}same-name.txt\u{2069}, \u{2068}\(control)\u{2069}, \u{2068}\u{2069}"
+    let hitLabel = "\u{2068}Path match display.txt\u{2069}, \u{2068}\(hit)\u{2069}, \u{2068}\u{2069}"
+    let controlRow = AXRow(depth: 3, fields: ["AXButton", controlLabel, controlLabel, ""])
+    let differentControl = row("AXButton", "\u{2068}same-name.txt\u{2069}, \u{2068}\(root)/00003-b9d0aeaa/same-name.txt\u{2069}, \u{2068}\u{2069}")
+    let pathWithIsolate = "\(root)/\u{2068}directory/same-name.txt"
+    let isolateInPath = row("AXButton", "\u{2068}same-name.txt\u{2069}, \u{2068}\(pathWithIsolate)\u{2069}, \u{2068}\u{2069}")
     let hitRow = row("AXButton", "Path match display.txt, \(hit), ")
+    let localizedHit = AXRow(depth: 3, fields: ["AXButton", hitLabel, hitLabel, ""])
     func frame(_ value: String, _ rows: [AXRow], truncated: Bool = false) -> InstalledObservation {
         InstalledObservation(snapshot: Snapshot(rows: rows, focusedSearchValue: value, truncated: truncated))
     }
@@ -608,6 +623,9 @@ func testInstalledObservation() throws {
     }
     let searching = row("AXStaticText", "Searching…"), one = row("AXStaticText", "Results (1)")
     precondition(frame("", [controlRow, hitRow]).ready(control: control) != nil)
+    precondition(frame("", [differentControl, hitRow]).ready(control: control) == nil)
+    precondition(frame("", [isolateInPath]).document(pathWithIsolate) != nil)
+    precondition(frame("", [isolateInPath]).document("\(root)/directory/same-name.txt") == nil)
     precondition(frame("", [controlRow, one]).ready(control: control) == nil)
     precondition(frame("", [hitRow]).ready(control: control) == nil)
     precondition(!observed(frame(query, [searching, controlRow, hitRow]), first))
@@ -615,10 +633,13 @@ func testInstalledObservation() throws {
     precondition(!observed(frame(query, [one, hitRow], truncated: true), first))
     precondition(!observed(frame("different", [searching, hitRow]), first))
     precondition(observed(frame(query, [searching, hitRow]), first))
+    precondition(observed(frame(query, [searching, localizedHit]), first))
     precondition(!observed(frame(query, [searching, one, hitRow]), complete))
     precondition(!observed(frame(query, [row("AXStaticText", "Results (51)")]), complete))
     precondition(!observed(frame(query, [row("AXStaticText", "Results (1) · Could not search 2 files fully")]), complete))
     precondition(observed(frame(query, [one, hitRow]), complete))
+    precondition(observed(frame(query, [row("AXStaticText", "Results (1,000)")]), complete, count: 1000))
+    precondition(!observed(frame(query, [row("AXStaticText", "Results (11,000)")]), complete, count: 1000))
     precondition(observed(frame(query, [row("AXStaticText", "No matches")]), complete, count: 0))
     print("Installed search AX checks passed")
 }
