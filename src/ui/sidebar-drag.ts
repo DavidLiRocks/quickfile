@@ -8,11 +8,11 @@ export class SidebarDrag {
   private clickCleanup?: () => void;
   active = false;
   constructor(private readonly list: HTMLElement, private readonly move: (target: MoveTarget) => void,
-    private readonly reveal: (dragging: boolean) => void, private readonly geometry: { model: SidebarListModel; refresh(): void; fallbackFocus(): void }) { list.addEventListener('pointerdown', this.start); }
+    private readonly reveal: (dragging: boolean) => void, private readonly geometry: { model: SidebarListModel; enabled?(): boolean; refresh(): void; fallbackFocus(): void }) { list.addEventListener('pointerdown', this.start); }
   private readonly start = (event: PointerEvent) => {
     const target = event.target as Element;
     const handle = target.closest<HTMLElement>('.doc-activate'), row = handle?.closest<HTMLElement>('[data-document-id]');
-    if (!row || !handle || event.button !== 0 || document.documentElement.classList.contains('qf-interacting')) return;
+    if (this.geometry.enabled?.() === false || !row || !handle || event.button !== 0 || document.documentElement.classList.contains('qf-interacting')) return;
     event.preventDefault();
     this.cancel?.(); this.clickCleanup?.();
     const id = row.dataset.documentId!, originX = event.clientX, originY = event.clientY, pointerId = event.pointerId;
@@ -89,5 +89,6 @@ export class SidebarDrag {
     this.cancel = abort; window.addEventListener('pointermove', move, true); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', abort, true);
     window.addEventListener('keydown', escape, true); this.list.addEventListener('lostpointercapture', abort);
   };
-  dispose(): void { this.cancel?.(); this.clickCleanup?.(); this.list.removeEventListener('pointerdown', this.start); }
+  stop(): void { this.cancel?.(); }
+  dispose(): void { this.stop(); this.clickCleanup?.(); this.list.removeEventListener('pointerdown', this.start); }
 }

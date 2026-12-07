@@ -842,6 +842,10 @@ impl SessionStore {
         inner.committed_refs = Some(committed_refs.clone());
         Ok((inner.revision,committed_refs))
     }
+    /// Verify the exact committed revision used by the current close barrier.
+    pub fn has_close_revision(&self, revision: u64) -> bool {
+        self.inner.lock().is_ok_and(|state| state.restored && state.writable && state.revision == revision)
+    }
     /// Only an acknowledged atomic save creates this proof. Restore metadata
     /// alone is not proof that newly ACKed owners were published and saved.
     pub fn committed_bulk_publication(&self, required:u64)->Result<(u64,HashMap<String,String>),String>{
@@ -1150,7 +1154,7 @@ fn migrate_v1(mut value: serde_json::Value, at: f64) -> Result<serde_json::Value
     Ok(value)
 }
 
-fn atomic_write(target: &Path, content: &[u8]) -> Result<(), String> {
+pub(crate) fn atomic_write(target: &Path, content: &[u8]) -> Result<(), String> {
     let root = target.parent().ok_or("SESSION_WRITE_FAILED")?;
     fs::create_dir_all(root).map_err(|_| "SESSION_WRITE_FAILED")?;
     let temporary = root.join(format!(".session-{}.tmp", Uuid::new_v4()));

@@ -108,7 +108,7 @@ pub(super) fn identity(meta: &std::fs::Metadata) -> (u64, u64) {
 pub(super) fn identity(_: &std::fs::Metadata) -> (u64, u64) {
     (0, 0)
 }
-pub(super) fn version(meta: &std::fs::Metadata, bytes: &[u8]) -> DiskVersion {
+fn metadata_version(meta: &std::fs::Metadata) -> DiskVersion {
     #[cfg(unix)]
     let change = {
         use std::os::unix::fs::MetadataExt;
@@ -125,10 +125,13 @@ pub(super) fn version(meta: &std::fs::Metadata, bytes: &[u8]) -> DiskVersion {
             .unwrap_or_default()
             .as_nanos()
             .to_string(),
-        sha256: sha256(bytes),
+        sha256: String::new(),
         identity: identity(meta),
         change,
     }
+}
+pub(super) fn version(meta: &std::fs::Metadata, bytes: &[u8]) -> DiskVersion {
+    DiskVersion { sha256: sha256(bytes), ..metadata_version(meta) }
 }
 impl AuthorizedDocument {
     pub fn verify_path(&self) -> Result<(), String> {
@@ -184,27 +187,29 @@ impl AuthorizedDocument {
         Ok(file)
     }
     pub fn capture(&self) -> Result<(File, Vec<u8>, DiskVersion), String> {
+        let (file, bytes, mut disk) = self.capture_source()?;
+        disk.sha256 = sha256(&bytes);
+        Ok((file, bytes, disk))
+    }
+    pub(super) fn capture_source(&self) -> Result<(File, Vec<u8>, DiskVersion), String> {
         let mut file = self.open()?;
-        let before = file.metadata().map_err(|_| "FILE_CHANGED")?;
-        let mut bytes = Vec::with_capacity(before.len() as usize);
+        let before = metadata_version(&file.metadata().map_err(|_| "FILE_CHANGED")?);
+        let mut bytes = Vec::with_capacity(before.size as usize);
         Read::by_ref(&mut file)
             .take(MAX_TEXT + 1)
             .read_to_end(&mut bytes)
             .map_err(|_| "FILE_CHANGED")?;
-        let after = file.metadata().map_err(|_| "FILE_CHANGED")?;
-        if version(&before, &bytes) != version(&after, &bytes) || bytes.len() as u64 != before.len()
+        let after = metadata_version(&file.metadata().map_err(|_| "FILE_CHANGED")?);
+        if before != after || bytes.len() as u64 != before.size
         {
             return Err("FILE_CHANGED".into());
         }
         let current = self.open()?;
-        if version(&current.metadata().map_err(|_| "FILE_CHANGED")?, &bytes)
-            != version(&after, &bytes)
-        {
+        if metadata_version(&current.metadata().map_err(|_| "FILE_CHANGED")?) != after {
             return Err("FILE_CHANGED".into());
         }
         validate_text(&bytes)?;
-        let disk = version(&after, &bytes);
-        Ok((file, bytes, disk))
+        Ok((file, bytes, after))
     }
     pub fn writable(&self, file: &File) -> bool {
         #[cfg(unix)]

@@ -46,7 +46,7 @@ test('the current native drop activates its final success and focuses that row',
 test('the current picker activates its success and canceled pickers restore only the current opener', async ({ page }) => {
   await start(page); await page.evaluate(async () => { window.shellTest.picker(['pdf']); await window.shellTest.app().open(); });
   await expect(row(page, 'pdf')).toBeFocused(); expect(await page.evaluate(() => window.shellTest.snapshot().activeDocumentId)).toBe('pdf');
-  const opener = page.locator('.open-slot button'); await opener.focus(); await page.evaluate(async () => { window.shellTest.picker([]); await window.shellTest.app().open(); });
+  const opener = page.getByRole('searchbox'); await opener.focus(); await page.evaluate(async () => { window.shellTest.picker([]); await window.shellTest.app().open(); });
   await expect(opener).toBeFocused();
   await row(page, 'html').click(); await opener.focus();
   await page.evaluate(() => { window.shellTest.picker([]); window.shellTest.holdPicker(true); void window.shellTest.app().open(); }); await newerArrow(page);
@@ -67,9 +67,9 @@ for (const side of ['sidebar', 'outline'] as const) for (const cancel of ['Escap
     await page.mouse.up(); await expect(page.locator('.resize-shield')).toHaveCount(0);
     expect(await page.evaluate((field: 'sidebarWidth' | 'outlineWidth') => window.shellTest.snapshot().layout[field], widthField)).toBe(preferred);
     expect(await panel.evaluate(el => el.getBoundingClientRect().width)).toBe(preferred);
-    const toggle = side === 'sidebar' ? page.getByRole('button', { name: '收起侧栏', exact: true }) : page.getByRole('button', { name: '大纲', exact: true });
+    const toggle = side === 'sidebar' ? page.getByRole('button', { name: 'Collapse sidebar', exact: true }) : page.getByRole('button', { name: 'Document outline', exact: true });
     await toggle.click(); expect(await page.evaluate((field: 'sidebarVisible' | 'outlineVisible') => window.shellTest.snapshot().layout[field], visibleField)).toBe(false); await expect(panel).toBeHidden();
-    await (side === 'sidebar' ? page.getByRole('button', { name: '展开侧栏', exact: true }) : toggle).click(); await expect(panel).toBeVisible();
+    await (side === 'sidebar' ? page.getByRole('button', { name: 'Expand sidebar', exact: true }) : toggle).click(); await expect(panel).toBeVisible();
     await divider.focus(); await page.keyboard.press(side === 'sidebar' ? 'ArrowRight' : 'ArrowLeft');
     expect(await page.evaluate((field: 'sidebarWidth' | 'outlineWidth') => window.shellTest.snapshot().layout[field], widthField)).toBe(preferred + 8);
     expect(await panel.evaluate(el => el.getBoundingClientRect().width)).toBe(preferred + 8);
@@ -89,7 +89,7 @@ test('canceling a clipped outline keeps its preferred width and later toggles au
   expect(await page.evaluate(() => window.shellTest.snapshot().layout.outlineWidth)).toBe(400);
   await expect.poll(() => page.locator('.outline-panel').evaluate(el => el.getBoundingClientRect().width)).toBe(380);
   await page.keyboard.press('Escape'); await expect(page.locator('.outline-panel')).toBeHidden();
-  await page.getByRole('button', { name: '大纲', exact: true }).click(); await expect(page.locator('.outline-panel')).toBeVisible();
+  await page.getByRole('button', { name: 'Document outline', exact: true }).click(); await expect(page.locator('.outline-panel')).toBeVisible();
   await page.setViewportSize({ width: 1180, height: 800 });
   expect(await page.evaluate(() => window.shellTest.snapshot().layout.outlineWidth)).toBe(400);
   await expect.poll(() => page.locator('.outline-panel').evaluate(el => el.getBoundingClientRect().width)).toBe(400);

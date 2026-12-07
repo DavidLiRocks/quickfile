@@ -2,6 +2,8 @@
 //! Calls are synchronous and serialized; invoke them on a blocking worker in the Tauri adapter.
 #[path = "settings/messages.rs"]
 pub mod messages;
+#[path = "settings/update_preferences.rs"]
+pub mod update_preferences;
 use crate::contracts03::{AppSettingsV1, Contract, ContractError, Counter, SettingsReadResult,
     SettingsValue, WriteSettingsRequest};
 use serde_json::Value;
@@ -11,6 +13,8 @@ use std::{collections::HashMap, fs::{self, File, OpenOptions}, io::{Read, Write}
     sync::Mutex, time::{Duration, Instant}};
 
 const NAME: &str = "settings-v1.json";
+#[cfg(target_os = "macos")]
+const WINDOW_FRAME: &str = "window-frame-v1.json";
 const LIMIT: u64 = 64 * 1024;
 const RECEIPT_TTL: Duration = Duration::from_secs(300);
 const RECEIPT_CAPACITY: usize = 512;
@@ -30,11 +34,17 @@ fn value(settings: &AppSettingsV1) -> Value {
     let mut v = json(settings); v.as_object_mut().unwrap().remove("revision"); v
 }
 
-struct Receipt { request: Value, at: Instant, outcome: Outcome }
-enum Outcome { Complete(Result<AppSettingsV1>), Uncertain(AppSettingsV1) }
+struct Receipt<T> { request: Value, at: Instant, outcome: Outcome<T> }
+enum Outcome<T> { Complete(Result<T>), Uncertain(T) }
 #[derive(Default)]
-struct State { receipts: HashMap<String, Receipt> }
-pub struct SettingsStore { root: PathBuf, state: Mutex<State>, #[cfg(test)] fault: Mutex<Option<&'static str>> }
+struct State { receipts: HashMap<String, Receipt<AppSettingsV1>> }
+pub struct SettingsStore {
+    root: PathBuf,
+    state: Mutex<State>,
+    update_receipts: Mutex<update_preferences::Receipts>,
+    #[cfg(test)]
+    fault: Mutex<Option<&'static str>>,
+}
 
 struct DiskLock(File);
 impl Drop for DiskLock { fn drop(&mut self) { unsafe { libc::flock(self.0.as_raw_fd(), libc::LOCK_UN); } } }
@@ -44,7 +54,19 @@ impl SettingsStore {
     pub fn open_after_migration(root: PathBuf) -> Result<Self> {
         let meta = fs::symlink_metadata(&root).map_err(|_| error("SETTINGS_READ_FAILED", "settings-open"))?;
         if !meta.is_dir() || meta.file_type().is_symlink() { return Err(error("SETTINGS_READ_FAILED", "settings-open")); }
-        Ok(Self { root, state: Mutex::new(State::default()), #[cfg(test)] fault: Mutex::new(None) })
+        Ok(Self { root, state: Mutex::new(State::default()), update_receipts: Mutex::default(), #[cfg(test)] fault: Mutex::new(None) })
+    }
+    #[cfg(target_os = "macos")]
+    pub(crate) fn read_window_frame(&self) -> Option<crate::window_placement::Frame> {
+        let bytes = read_private(&self.root.join(WINDOW_FRAME)).ok()?;
+        if bytes.len() as u64 > LIMIT { return None; }
+        serde_json::from_slice::<crate::window_placement::Frame>(&bytes).ok().filter(|frame| frame.valid())
+    }
+    #[cfg(target_os = "macos")]
+    pub(crate) fn save_window_frame(&self, frame: crate::window_placement::Frame) {
+        if frame.valid() && self.read_window_frame() != Some(frame) && self.publish(WINDOW_FRAME, &frame).is_err() {
+            eprintln!("QuickFile could not save the main window frame");
+        }
     }
     fn lock_disk(&self) -> Result<DiskLock> {
         let f = OpenOptions::new().read(true).write(true).create(true).truncate(false)
@@ -175,7 +197,7 @@ impl SettingsStore {
         } else {
             let SettingsValue { schema_version, theme, locale, split } = request.value;
             let next = AppSettingsV1 { schema_version, revision: Counter(current.value.revision.0 + 1), theme, locale, split };
-            match self.publish(&next) {
+            match self.publish(NAME, &next) {
                 Ok(()) => Ok(next),
                 Err(true) => {
                     state.receipts.insert(operation.clone(), Receipt { request: identity, at: Instant::now(), outcome: Outcome::Uncertain(next) });
@@ -192,7 +214,7 @@ impl SettingsStore {
         #[cfg(test)] { let mut fault = self.fault.lock().unwrap(); if *fault == Some(_name) { *fault = None; return Err(std::io::Error::other("injected settings failure")); } }
         Ok(())
     }
-    fn publish(&self, next: &AppSettingsV1) -> std::result::Result<(), bool> {
+    fn publish(&self, name: &str, next: &impl serde::Serialize) -> std::result::Result<(), bool> {
         let temp = self.root.join(format!(".settings-{}.tmp", uuid::Uuid::new_v4()));
         let mut renamed = false;
         let result = (|| -> std::io::Result<()> {
@@ -200,7 +222,7 @@ impl SettingsStore {
             let mut f = private_new(&temp)?;
             self.step("write")?; f.write_all(&serde_json::to_vec(next)?)?;
             self.step("flush")?; f.sync_all()?;
-            self.step("rename")?; fs::rename(&temp, self.root.join(NAME))?; renamed = true;
+            self.step("rename")?; fs::rename(&temp, self.root.join(name))?; renamed = true;
             self.step("directory-sync")?; self.sync_dir()
         })();
         if !renamed { let _ = fs::remove_file(&temp); }

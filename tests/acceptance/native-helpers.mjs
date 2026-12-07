@@ -13,7 +13,7 @@ export async function invoke(command, args = {}) {
   return response.value;
 }
 export async function initialized() {
-  await browser.waitUntil(() => browser.execute(() => !!document.querySelector('.sidebar .open-primary:not(:disabled)')), { timeout: 20000 });
+  await browser.waitUntil(() => browser.execute(() => !!document.querySelector('.sidebar [role=searchbox]:not(:disabled)')), { timeout: 20000 });
 }
 export async function emptySession() {
   await initialized();

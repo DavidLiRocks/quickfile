@@ -19,11 +19,12 @@ test('blank/brand/heading focus, ordinary buttons and true hover ownership', asy
     await page.keyboard.press('ArrowDown');
   }
   expect(await active(page)).toBe('d3');
-  await page.locator('.open-slot button').focus(); await page.keyboard.press('ArrowUp');
-  expect(await active(page)).toBe('d2'); await expect(page.locator('.open-slot button')).toBeFocused();
-  await page.keyboard.press('Enter'); expect(await page.evaluate(() => window.m1.opens())).toBe(1);
+  const search = page.getByRole('searchbox', { name: 'Search reading list' });
+  await search.focus(); await page.keyboard.press('ArrowUp');
+  expect(await active(page)).toBe('d3'); await expect(search).toBeFocused();
+  await page.keyboard.press('Enter'); expect(await page.evaluate(() => window.m1.opens())).toBe(0);
   await page.locator('.toolbar-end button').nth(2).focus(); await page.locator('.sidebar').hover(); await page.keyboard.press('ArrowDown');
-  expect(await active(page)).toBe('d2'); await expect(page.locator('.toolbar-end button').nth(2)).toBeFocused();
+  expect(await active(page)).toBe('d3'); await expect(page.locator('.toolbar-end button').nth(2)).toBeFocused();
   await page.locator('.document-list').click({ position: { x: 20, y: 500 } }); await expect(page.locator('.sidebar')).toBeFocused();
   await page.keyboard.press('ArrowDown'); expect(await active(page)).toBe('d3');
 });
@@ -52,7 +53,7 @@ test('no-active and empty boundaries, complete order from active instead of row 
   await page.evaluate(() => window.m1.active('d99')); await page.keyboard.press('ArrowDown'); expect(await active(page)).toBe('d100');
   await page.evaluate(() => { window.m1.shell().focusDocument('d0'); window.m1.active('d500'); });
   await page.keyboard.press('ArrowDown'); expect(await active(page)).toBe('d501');
-  await start(page, 10, 5, null); await page.locator('.open-slot button').focus(); await page.keyboard.press('ArrowDown'); expect(await active(page)).toBe('d0');
+  await start(page, 10, 5, null); await page.locator('.sidebar').focus(); await page.keyboard.press('ArrowDown'); expect(await active(page)).toBe('d0');
   await page.keyboard.press('ArrowUp'); expect(await active(page)).toBe('d0');
   await start(page, 0, 0, null); await page.locator('.sidebar').focus(); await page.keyboard.press('ArrowDown'); expect(await active(page)).toBeNull();
 });
@@ -103,7 +104,8 @@ test('logical drag across groups including empty pinned, cancellation and next c
   await page.mouse.move(moved!.x + 30, moved!.y + 17); await page.mouse.down(); await page.mouse.move(moved!.x + 42, moved!.y + 30);
   await page.keyboard.press('Escape'); await page.mouse.up();
   expect(await page.evaluate(() => window.m1.moves().length)).toBe(1);
-  await page.locator('.open-slot button').click(); expect(await page.evaluate(() => window.m1.opens())).toBe(1);
+  await start(page, 0, 0, null);
+  await page.locator('.empty-state .open-primary').click(); expect(await page.evaluate(() => window.m1.opens())).toBe(1);
 });
 
 test('drag auto-scroll keeps capture after source unmount and commits one offscreen target', async ({ page }) => {

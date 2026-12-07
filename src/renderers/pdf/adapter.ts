@@ -1,5 +1,5 @@
 import { AnnotationMode, AnnotationType, getDocument, PDFWorker, TextLayer,
-  type PDFDocumentLoadingTask, type PDFDocumentProxy, type PDFPageProxy, type PageViewport, type RenderTask } from 'pdfjs-dist';
+  type PDFDocumentLoadingTask, type PDFDocumentProxy, type PDFPageProxy, type PageViewport, type RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { defaultViewState, type ViewState } from '../../domain/document';
 import { ReaderFailure, readerError, type ReaderError } from '../../domain/errors';
 import { assertDocumentSize, LIMITS } from '../../domain/limits';

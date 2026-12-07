@@ -1,4 +1,5 @@
 use super::*;
+use super::recent_generated::RecentFile;
 use crate::error::{io_code, ReaderError};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -159,17 +160,15 @@ impl Broker {
         let parent =
             Dir::open_ambient_dir(real.parent().ok_or("FORMAT_INVALID")?, ambient_authority())
                 .map_err(|error| io_code(&error, "FILE_NOT_FOUND"))?;
-        let name = real.file_name().ok_or("FORMAT_INVALID")?.to_os_string();
-        let document = RegisteredDocument {
-            path: real,
-            parent,
-            name,
-            kind: document_kind,
-            file_ref: Uuid::new_v4().to_string(),
-            registration_id: Uuid::new_v4().to_string(),
-            identity: (0, 0),
-        };
-        self.finish_registration_mode(document, restoring, expected, preview_port)
+        let document = registered_document(real, parent, document_kind)?;
+        self.finish_registration_mode(document, restoring, expected, preview_port, None)
+    }
+
+    pub(super) fn register_recent_document(&self, recent: &RecentFile) -> Result<RegisteredDto, String> {
+        let (path, parent) = recent.open_parent()?;
+        let document_kind = kind(&path)?;
+        let document = registered_document(path, parent, document_kind)?;
+        self.finish_registration_mode(document, false, None, None, Some(recent))
     }
 
     fn finish_registration_mode(
@@ -178,9 +177,13 @@ impl Broker {
         restoring: bool,
         expected: Option<(u64,u64)>,
         preview_port: Option<&super::bulk_open::BrokerRegistrationPort>,
+        recent: Option<&RecentFile>,
     ) -> Result<RegisteredDto, String> {
         let file = open_registered(&document)?;
         let metadata = file.metadata().map_err(|_| "FILE_FORBIDDEN")?;
+        if recent.is_some_and(|candidate| !candidate.matches_file(&metadata)) {
+            return Err("FILE_CHANGED".into());
+        }
         document.identity = super::text_read::identity(&metadata);
         if expected.is_some_and(|value| value != document.identity) { return Err("FILE_REPLACED".into()); }
         let gate = self.document_gate(&self.identity(&document.path))?;
@@ -441,6 +444,19 @@ impl Broker {
         }
         Ok(batch)
     }
+}
+
+fn registered_document(path: PathBuf, parent: Dir, kind: &'static str) -> Result<RegisteredDocument, String> {
+    let name = path.file_name().ok_or("FORMAT_INVALID")?.to_os_string();
+    Ok(RegisteredDocument {
+        path,
+        parent,
+        name,
+        kind,
+        file_ref: Uuid::new_v4().to_string(),
+        registration_id: Uuid::new_v4().to_string(),
+        identity: (0, 0),
+    })
 }
 
 #[cfg(test)]

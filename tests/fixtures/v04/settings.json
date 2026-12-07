@@ -1,0 +1,38 @@
+{
+  "appSettings": {
+    "schemaVersion": 1,
+    "revision": 8,
+    "theme": "dark",
+    "locale": "zh-Hans",
+    "split": { "mode": "ratio", "sourceRatio": 0.625 }
+  },
+  "session": {
+    "schemaVersion": 2,
+    "revision": 11,
+    "activeDocumentId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "documents": [
+      {
+        "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "fileRef": null,
+        "kind": "pdf",
+        "language": null,
+        "group": "pinned",
+        "addedAt": 10,
+        "addedSequence": 1,
+        "groupJoinedAt": 15,
+        "pinnedAt": 15,
+        "pinOrder": 1,
+        "lastActivatedAt": 16,
+        "lastActivatedOrder": 2,
+        "viewState": {
+          "kind": "pdf", "page": 3, "pageRatio": 0.25, "zoom": { "mode": "fixed", "value": 1.25 }
+        }
+      }
+    ],
+    "layout": {
+      "sidebarVisible": true, "outlineVisible": false,
+      "windowWidth": 1180.0, "windowHeight": 800.0, "sidebarWidth": 295.0, "outlineWidth": 216.0
+    },
+    "order": { "pinnedIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], "readingIds": [] }
+  }
+}

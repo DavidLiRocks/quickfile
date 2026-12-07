@@ -1,6 +1,8 @@
 import { appI18n, uiText, displayMessage, type MessageRef } from '../i18n/app';
 import { chromeLabel, refreshChrome } from '../i18n/dom';
-import { documentEntry, type DocumentState } from '../app/document-store';
+import { documentEntry, type DocumentAction, type DocumentState } from '../app/document-store';
+import type { SidebarMenu, SidebarSearch } from './sidebar-search';
+import type { ListSearchRun } from '../app/reading-list-search';
 import type { LayoutState } from '../domain/document';
 import type { ReaderError } from '../domain/errors';
 import type { OutlineItem, OutlineTarget } from '../domain/outline';
@@ -17,7 +19,7 @@ import brandMark from '../assets/brand/mark-64.png';
 import emptyBrandMark from '../assets/brand/mark-192.png';
 
 export interface ShellActions {
-  open(): void; activate(id: string): void; adjacent(direction: 'previous' | 'next'): void;
+  open(): void; listSearch?: () => Promise<ListSearchRun>; activate(id: string): void; adjacent(direction: 'previous' | 'next'): void;
   move(target: MoveTarget): void; pin(id: string): void; close(id: string): void;
   reload(): void; reselect(): void; fullscreen?(): void; layout(layout: LayoutState): void;
   backToSource?(): void; exitFullscreen?(): void; reveal?(): void;
@@ -46,7 +48,10 @@ export class AppShell {
   private readonly headerName = new FilenameLabel();
   private readonly kind: HTMLElement;
   private readonly status: HTMLElement;
-  private readonly openButton: HTMLButtonElement;
+  private readonly searchInput: HTMLInputElement;
+  private search?: SidebarSearch;
+  private loadSearch?: Promise<SidebarSearch>;
+  private readonly emptyOpenButton: HTMLButtonElement;
   private readonly reloadButton: HTMLButtonElement;
   private readonly revealButton: HTMLButtonElement;
   private readonly sidebarButton: HTMLButtonElement;
@@ -81,9 +86,7 @@ export class AppShell {
   private focusFrame = 0;
   private readonly diagnostics = new Map<string, ReaderError>();
   private readonly diagnosticPanel: HTMLDetailsElement;
-  private readonly menu: HTMLElement;
-  private menuReturn: HTMLElement | null = null;
-  private menuDocument: string | null = null;
+  private menu?: SidebarMenu;
   private exitReturn: HTMLElement | null = null;
   private readonly cleanup: Array<() => void> = [];
   private readerFeedback?: { notice(message: string | MessageRef): void; diagnostic(error: ReaderError): void; closeLayer(): boolean };
@@ -103,6 +106,8 @@ export class AppShell {
     text('.outline-panel h2', 'outline.title'); label('.outline-panel', 'outline.title');
     label('.sidebar-separator', 'sidebar.resize'); label('.outline-separator', 'outline.resize'); text('#exit-title', 'exit.title');
     refreshChrome(this.root); this.setLinkSource(this.linkSource);
+    this.searchInput.setAttribute('aria-label', this.searchInput.placeholder = uiText('sidebar.search'));
+    this.search?.labels();
     setButtonIcon(this.revealButton, 'reveal', uiText('toolbar.reveal')); setButtonIcon(this.reloadButton, 'reload', uiText('common.reload'));
     setButtonIcon(this.outlineButton, 'outline', uiText('outline.title')); setButtonIcon(this.exitFullscreenButton, 'exit-fullscreen', uiText('toolbar.exitFullscreen'));
     if (this.state) this.render(this.state);
@@ -118,7 +123,7 @@ export class AppShell {
   }
 
   constructor(private readonly root: HTMLElement, private readonly actions: ShellActions, private readonly treeOptions: { labels?: OutlineLabels; direction?: () => 'ltr' | 'rtl' } = {}) {
-    root.innerHTML = '<div class="app-shell"><aside class="sidebar" aria-label="打开的文档"><div class="brand">QuickFile</div><div class="open-slot"></div><div class="document-list"><section class="pinned" data-reading-group="pinned"><h2>固定阅读</h2><div></div><p class="group-empty">拖到此处固定阅读</p></section><section class="recent" data-reading-group="reading"><h2>阅读列表</h2><div></div><p class="group-empty">尚未添加文档</p></section></div></aside><main class="workspace"><header class="toolbar"><div class="document-title"><span class="header-type"></span><h1></h1></div><div class="toolbar-end"></div></header><div class="notice" role="status" hidden></div><div class="document-error" role="alert" hidden><p></p><div></div></div><div class="load-status" role="status"></div><section class="reader-area"><div class="renderer-mount"></div><div class="empty-state"><div class="empty-mark" aria-hidden="true">▤</div><h2>从一份文档开始</h2><p>打开本地文件，或将多个文件拖到窗口中。</p><div></div></div></section></main><aside class="outline-panel" aria-label="文档大纲"><header><h2>文档大纲</h2></header><div class="outline-tree"></div></aside><div class="sidebar-separator" aria-label="调整侧栏宽度"></div><div class="sidebar-toggle-slot"></div><div class="outline-separator" aria-label="调整大纲宽度"></div><div class="exit-panel" role="dialog" aria-modal="true" aria-labelledby="exit-title" hidden><div><h2 id="exit-title">正在保存会话</h2><p></p><div class="exit-actions"></div></div></div></div>';
+    root.innerHTML = '<div class="app-shell"><aside class="sidebar" aria-label="打开的文档"><div class="brand">QuickFile</div><div class="list-search-slot"><input role="searchbox" maxlength="1024" autocomplete="off" spellcheck="false"></div><div class="document-list"><section class="pinned" data-reading-group="pinned"><h2>固定阅读</h2><div></div><p class="group-empty">拖到此处固定阅读</p></section><section class="recent" data-reading-group="reading"><h2>阅读列表</h2><div></div><p class="group-empty">尚未添加文档</p></section></div></aside><main class="workspace"><header class="toolbar"><div class="document-title"><span class="header-type"></span><h1></h1></div><div class="toolbar-end"></div></header><div class="notice" role="status" hidden></div><div class="document-error" role="alert" hidden><p></p><div></div></div><div class="load-status" role="status"></div><section class="reader-area"><div class="renderer-mount"></div><div class="empty-state"><div class="empty-mark" aria-hidden="true">▤</div><h2>从一份文档开始</h2><p>打开本地文件，或将多个文件拖到窗口中。</p><div></div></div></section></main><aside class="outline-panel" aria-label="文档大纲"><header><h2>文档大纲</h2></header><div class="outline-tree"></div></aside><div class="sidebar-separator" aria-label="调整侧栏宽度"></div><div class="sidebar-toggle-slot"></div><div class="outline-separator" aria-label="调整大纲宽度"></div><div class="exit-panel" role="dialog" aria-modal="true" aria-labelledby="exit-title" hidden><div><h2 id="exit-title">正在保存会话</h2><p></p><div class="exit-actions"></div></div></div></div>';
     const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
     const brandImage = (source: string, size: number) => {
       const image = document.createElement('img'); image.src = source; image.alt = ''; image.draggable = false;
@@ -134,9 +139,14 @@ export class AppShell {
     this.exitPanel = find('.exit-panel'); this.exitText = find('.exit-panel p'); this.exitActions = find('.exit-actions');
     this.diagnosticPanel = document.createElement('details'); this.diagnosticPanel.className = 'resource-diagnostics'; this.diagnosticPanel.hidden = true;
     this.workspace.insertBefore(this.diagnosticPanel, this.error);
-    this.menu = document.createElement('div'); this.menu.className = 'document-menu'; this.menu.setAttribute('role', 'menu'); this.menu.hidden = true; root.append(this.menu);
-    this.openButton = button(uiText("common.open"), actions.open, 'open-primary'); find('.open-slot').append(this.openButton);
-    find('.empty-state > div:last-child').append(button(uiText("common.open"), actions.open, 'open-primary'));
+    this.searchInput = find('.list-search-slot input');
+    for (const type of ['focus', 'compositionstart', 'compositionend', 'input']) {
+      this.searchInput.addEventListener(type, event => {
+        if (!this.search) void this.startSearch().then(search => search.inputEvent(event)).catch(() => {});
+      });
+    }
+    this.emptyOpenButton = button(uiText("common.open"), actions.open, 'open-primary');
+    find('.empty-state > div:last-child').append(this.emptyOpenButton);
     this.sidebarButton = button('', () => this.changeLayout({ sidebarVisible: !this.effective.sidebar }), 'sidebar-toggle icon-button');
     this.outlineButton = button('', () => this.changeLayout({ outlineVisible: !this.state?.layout.outlineVisible }), 'toolbar-button icon-button');
     this.reloadButton = button('', actions.reload, 'toolbar-button icon-button');
@@ -156,7 +166,7 @@ export class AppShell {
     const list = this.list = find('.document-list'); list.classList.add('windowed-list');
     this.drag = new SidebarDrag(list, target => this.actions.move(target), dragging => {
       find('.app-shell').classList.toggle('list-dragging', dragging); this.renderRows();
-    }, { model: this.listModel, refresh: () => this.renderRows(), fallbackFocus: () => this.sidebar.focus({ preventScroll: true }) });
+    }, { model: this.listModel, enabled: () => !this.search?.view, refresh: () => this.renderRows(), fallbackFocus: () => this.sidebar.focus({ preventScroll: true }) });
     const scroll = () => { if (!this.listFrame) this.listFrame = requestAnimationFrame(() => { this.listFrame = 0; this.renderRows(); }); };
     list.addEventListener('scroll', scroll); const listObserver = new ResizeObserver(scroll); listObserver.observe(list);
     this.cleanup.push(() => { list.removeEventListener('scroll', scroll); listObserver.disconnect(); cancelAnimationFrame(this.listFrame); });
@@ -178,7 +188,9 @@ export class AppShell {
       if (!['ArrowUp', 'ArrowDown'].includes(event.key) || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing || event.keyCode === 229 || this.drag.active || document.documentElement.classList.contains('qf-interacting') || !this.sidebar.contains(document.activeElement)) return;
       const target = event.target as HTMLElement;
       if (target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=menu],[role=dialog],[role=separator]') || document.querySelector('dialog[open],[aria-modal=true]:not([hidden])') || !this.state) return;
-      event.preventDefault(); this.actions.adjacent(event.key === 'ArrowUp' ? 'previous' : 'next');
+      event.preventDefault();
+      if (this.search?.view) this.search.focusResult(target.closest<HTMLElement>('.doc-row')?.dataset.documentId ?? null, event.key === 'ArrowUp' ? -1 : 1);
+      else this.actions.adjacent(event.key === 'ArrowUp' ? 'previous' : 'next');
     });
     this.exitPanel.addEventListener('keydown', event => {
       if (event.key !== 'Tab') return;
@@ -190,7 +202,7 @@ export class AppShell {
     this.cleanup.push(appI18n.subscribe(() => this.refreshLabels())); this.refreshLabels();
     const outside = (event: PointerEvent) => {
       const target = event.target as Node;
-      if (!this.menu.hidden && !this.menu.contains(target)) this.closeMenu(false);
+      if (this.menu && !this.menu.node.contains(target)) this.menu.close(false);
       const panel = find('.outline-panel');
       if (this.effective.overlay && this.state?.layout.outlineVisible && !panel.contains(target) && !this.outlineButton.contains(target) && !find('.outline-separator').contains(target)) {
         const hadFocus = panel.contains(document.activeElement); this.changeLayout({ outlineVisible: false }); if (hadFocus) this.outlineButton.focus();
@@ -202,6 +214,12 @@ export class AppShell {
     this.cleanup.push(() => window.removeEventListener('pointerdown', outside), () => window.removeEventListener('keydown', escape), () => window.removeEventListener('resize', resize));
   }
   setInitialized(value: boolean): void { this.initialized = value; if (this.state) this.render(this.state); }
+  setOpenPending(pending: boolean): void {
+    // Keep the opener focusable so opening or cancelling the native sheet
+    // does not disrupt keyboard navigation.
+    if (pending) this.emptyOpenButton.setAttribute('aria-disabled', 'true');
+    else this.emptyOpenButton.removeAttribute('aria-disabled');
+  }
   render(state: DocumentState): void {
     this.state = state;
     this.renderRows();
@@ -210,12 +228,12 @@ export class AppShell {
     if (active) setTypeIcon(this.kind, active.kind, active.language);
     this.reloadButton.disabled = !active || !!state.pending || !this.initialized; this.outlineButton.disabled = !active;
     this.revealButton.disabled = !active?.registrationId || !this.initialized || !this.actions.reveal;
-    this.openButton.disabled = !this.initialized; for (const control of this.empty.querySelectorAll('button')) control.disabled = !this.initialized;
+    this.searchInput.disabled = this.emptyOpenButton.disabled = !this.initialized;
     this.status.textContent = !this.initialized ? uiText("status.restoring") : state.pending?.mode === 'reload' ? uiText("status.reloading") : state.pending ? uiText("status.loading") : ''; this.status.hidden = !this.status.textContent;
     this.empty.hidden = !!active; const error = active?.reloadError ?? active?.lastError;
     this.error.hidden = !!this.readerFeedback || !error; this.errorText.textContent = error ? errorMessage(error) : ''; this.rendererRoot.hidden = !active;
     this.updateFullscreen(); this.renderLayout();
-    if (this.menuDocument && !state.documents.some(entry => entry.id === this.menuDocument)) this.closeMenu(false);
+    if (this.menu?.id && !documentEntry(state, this.menu.id)) this.menu.close(false);
     this.renderOutline();
   }
   private renderLayout(): void {
@@ -232,13 +250,42 @@ export class AppShell {
     this.sidebarSplitter.update(); this.outlineSplitter.update();
     if (!this.effective.sidebar && sidebarHadFocus) this.sidebarButton.focus({ preventScroll: true });
   }
-  private renderRows(): void {
+  private startSearch(): Promise<SidebarSearch> {
+    return this.loadSearch ??= import('./sidebar-search').then(({ SidebarSearch }) => this.search = new SidebarSearch({
+      input: this.searchInput, list: this.list, model: this.listModel,
+      load: this.actions.listSearch, state: () => this.state!,
+      enter: () => { this.drag.stop(); this.menu?.close(false); },
+      render: scroll => this.renderRows(scroll), focus: id => this.focusDocument(id),
+    })).catch(cause => { this.loadSearch = undefined; throw cause; });
+  }
+  focusSearch(): void {
+    if (this.searchInput.disabled || this.sidebar.inert) return;
+    if (!this.effective.sidebar) this.changeLayout({ sidebarVisible: true });
+    if (!this.effective.sidebar) this.changeLayout({ sidebarWidth: 228 });
+    this.searchInput.focus({ preventScroll: true });
+  }
+  searchDiskChanged(id: string): void { this.search?.query?.diskChanged(id); }
+  stopSearch(): void { this.searchInput.disabled = true; this.search?.query?.dispose(); }
+  searchMembershipChanged(action: DocumentAction['type']): void { this.search?.membershipChanged(action); }
+  private renderRows(scroll?: number): void {
     const state = this.state; if (!state) return;
     const sidebarHadFocus = this.sidebar.contains(document.activeElement);
-    this.listModel.setOrder(state.order, this.drag.active);
+    const order = this.search?.order(state.order) ?? state.order;
+    this.listModel.setOrder(order, this.drag.active);
+    for (const group of ['pinned', 'reading'] as const) {
+      const section = group === 'pinned' ? this.pinnedSection : this.recentSection;
+      const body = group === 'pinned' ? this.pinned : this.recent;
+      const ids = group === 'pinned' ? order.pinnedIds : order.readingIds;
+      section.hidden = group === 'pinned' && !ids.length && !this.drag.active;
+      body.setAttribute('role', 'list'); body.setAttribute('aria-label', group === 'pinned' ? uiText("sidebar.pinned") : uiText("sidebar.reading"));
+      body.style.height = `${ids.length ? ids.length * SIDEBAR_ROW_HEIGHT : 48}px`;
+      section.querySelector<HTMLElement>('.group-empty')!.hidden = !!ids.length || !!this.search?.view;
+    }
+    if (typeof scroll === 'number') this.list.scrollTop = scroll;
+    else this.search?.restoreScroll();
     const visibleRows = this.listModel.visible(this.list.scrollTop, this.list.clientHeight || 600), keep = new Set(visibleRows.map(row => row.id));
     for (const [id, row] of this.rows) if (!keep.has(id)) {
-      if (row.root.contains(document.activeElement)) this.sidebar.focus({ preventScroll: true });
+      if (row.root.contains(document.activeElement)) this.focusSidebar();
       row.name.dispose(); row.root.remove(); this.rows.delete(id);
     }
     for (const visible of visibleRows) {
@@ -260,9 +307,9 @@ export class AppShell {
           if (this.actionFocus?.control === event.target && event.relatedTarget) this.actionFocus = undefined;
         });
         rowRoot.addEventListener('pointerleave', () => { this.repairActionFocus(); this.scheduleFocusRepair(); });
-        rowRoot.addEventListener('contextmenu', event => { event.preventDefault(); this.openMenu(entry.id, activate, event.clientX, event.clientY); });
+        rowRoot.addEventListener('contextmenu', event => { event.preventDefault(); void this.openMenu(entry.id, activate, event.clientX, event.clientY); });
         rowRoot.addEventListener('keydown', event => {
-          if (event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey) { event.preventDefault(); const rect = activate.getBoundingClientRect(); this.openMenu(entry.id, activate, rect.left + 12, rect.bottom); }
+          if (event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey) { event.preventDefault(); const rect = activate.getBoundingClientRect(); void this.openMenu(entry.id, activate, rect.left + 12, rect.bottom); }
         });
         row = { root: rowRoot, activate, name, type, pin, close }; this.rows.set(entry.id, row);
       }
@@ -276,21 +323,14 @@ export class AppShell {
       row.pin.setAttribute('aria-pressed', String(entry.group === 'pinned')); setButtonIcon(row.close, 'remove', uiText('sidebar.remove', { name: entry.displayName }));
       row.root.dataset.kind = entry.kind; row.root.dataset.dirty = String(this.dirty.has(entry.id));
     }
-    for (const group of ['pinned', 'reading'] as const) {
-      const section = group === 'pinned' ? this.pinnedSection : this.recentSection;
-      const body = group === 'pinned' ? this.pinned : this.recent;
-      const ids = group === 'pinned' ? state.order.pinnedIds : state.order.readingIds;
-      section.hidden = group === 'pinned' && !ids.length && !this.drag.active;
-      body.setAttribute('role', 'list'); body.setAttribute('aria-label', group === 'pinned' ? uiText("sidebar.pinned") : uiText("sidebar.reading"));
-      body.style.height = `${ids.length ? ids.length * SIDEBAR_ROW_HEIGHT : 48}px`;
-      section.querySelector<HTMLElement>('.group-empty')!.hidden = !!ids.length;
-      place(body, visibleRows.filter(row => row.group === group).map(row => this.rows.get(row.id)!.root));
-    }
-    if (this.menuReturn && !this.menuReturn.isConnected) this.menuReturn = this.sidebar;
+    place(this.pinned, visibleRows.filter(row => row.group === 'pinned').map(row => this.rows.get(row.id)!.root));
+    place(this.recent, visibleRows.filter(row => row.group === 'reading').map(row => this.rows.get(row.id)!.root));
     if (sidebarHadFocus && document.activeElement === document.body) this.focusSidebar();
     this.repairActionFocus(); this.scheduleFocusRepair();
   }
-  private focusSidebar(): void { (this.effective.sidebar ? this.sidebar : this.sidebarButton).focus({ preventScroll: true }); }
+  private focusSidebar(): void {
+    (this.effective.sidebar ? this.search?.view ? this.searchInput : this.sidebar : this.sidebarButton).focus({ preventScroll: true });
+  }
   private repairActionFocus(): void {
     const owner = this.actionFocus; if (!owner) return;
     const active = document.activeElement;
@@ -313,8 +353,8 @@ export class AppShell {
     this.renderRows();
   }
   focusDocument(id: string | null): void {
-    this.ensureDocumentVisible(id); const target = id ? this.rows.get(id)?.activate : this.openButton;
-    (target ?? this.sidebar).focus({ preventScroll: true });
+    this.ensureDocumentVisible(id); const target = id ? this.rows.get(id)?.activate : this.searchInput;
+    if (target) target.focus({ preventScroll: true }); else this.focusSidebar();
   }
   setOutline(items: readonly OutlineItem[], phase: 'pending' | 'committed' = 'committed'): void {
     if (phase === 'pending') return;
@@ -380,7 +420,7 @@ export class AppShell {
     if (this.readerFeedback?.closeLayer()) return true;
     const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
     if (dialog) { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); return true; }
-    if (!this.menu.hidden) { this.closeMenu(); return true; }
+    if (this.menu?.close()) return true;
     if (this.effective.overlay && this.state?.layout.outlineVisible) {
       this.changeLayout({ outlineVisible: false }); this.outlineButton.focus(); return true;
     }
@@ -391,7 +431,7 @@ export class AppShell {
     if (this.exitPanel.hidden) this.exitReturn = document.activeElement as HTMLElement | null;
     const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
     dialog?.dispatchEvent(new Event('cancel', { cancelable: true }));
-    this.closeMenu(false);
+    this.menu?.close(false);
     this.exitText.textContent = displayMessage(message); this.exitActions.replaceChildren(...choices.map(choice => button(displayMessage(choice.label), choice.action)));
     this.exitPanel.hidden = false; this.workspace.inert = true; this.sidebar.inert = true;
     this.root.querySelector<HTMLElement>('.outline-panel')!.inert = true;
@@ -404,35 +444,16 @@ export class AppShell {
     if (this.exitReturn?.isConnected) this.exitReturn.focus({ preventScroll: true });
   }
 
-  dispose(): void { cancelAnimationFrame(this.focusFrame); this.actionFocus = undefined; for (const cleanup of this.cleanup.splice(0)) cleanup(); this.closeMenu(false); this.drag.dispose(); this.sidebarSplitter.dispose(); this.outlineSplitter.dispose(); this.headerName.dispose(); this.treeView?.dispose(); this.outlineControllers.clear(); for (const row of this.rows.values()) row.name.dispose(); }
+  dispose(): void { this.stopSearch(); this.initialized = false; cancelAnimationFrame(this.focusFrame); this.actionFocus = undefined; for (const cleanup of this.cleanup.splice(0)) cleanup(); this.menu?.close(false); this.drag.dispose(); this.sidebarSplitter.dispose(); this.outlineSplitter.dispose(); this.headerName.dispose(); this.treeView?.dispose(); this.outlineControllers.clear(); for (const row of this.rows.values()) row.name.dispose(); }
 
-  private openMenu(id: string, trigger: HTMLElement, x: number, y: number): void {
-    const entry = this.state?.documents.find(document => document.id === id); if (!entry || !this.state) return;
-    this.menuDocument = id; this.menuReturn = trigger;
-    const group = entry.group === 'pinned' ? this.state.order.pinnedIds : this.state.order.readingIds;
-    const index = group.indexOf(id);
-    const move = (beforeId: string | null) => { this.closeMenu(); this.actions.move({ documentId: id, targetGroup: entry.group, beforeId }); this.focusDocument(id); };
-    const up = button(uiText("sidebar.moveUp"), () => move(group[index - 1])); up.disabled = index <= 0;
-    const down = button(uiText("sidebar.moveDown"), () => move(group[index + 2] ?? null)); down.disabled = index >= group.length - 1;
-    const pin = button(entry.group === 'reading' ? uiText("sidebar.movePinned") : uiText("sidebar.moveReading"), () => { this.closeMenu(); this.actions.pin(id); this.focusDocument(id); });
-    const close = button(uiText("common.remove"), () => { this.closeMenu(); this.actions.close(id); });
-    const controls = [up, down, pin, close];
-    for (const item of controls) item.setAttribute('role', 'menuitem');
-    this.menu.replaceChildren(...controls); this.menu.hidden = false;
-    this.menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - this.menu.offsetWidth - 4))}px`;
-    this.menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - this.menu.offsetHeight - 4))}px`;
-    this.menu.onkeydown = event => {
-      if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-        event.preventDefault(); const enabled = controls.filter(control => !control.disabled), index = enabled.indexOf(document.activeElement as HTMLButtonElement);
-        enabled[event.key === 'Home' ? 0 : event.key === 'End' ? enabled.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + enabled.length) % enabled.length]?.focus();
-      } else if (event.key === 'Tab') this.closeMenu();
-    };
-    controls.find(control => !control.disabled)?.focus();
-  }
-  private closeMenu(restore = true): void {
-    if (this.menu.hidden) return;
-    this.menu.hidden = true; this.menuDocument = null;
-    if (restore && this.menuReturn?.isConnected) this.menuReturn.focus({ preventScroll: true });
+  private async openMenu(id: string, trigger: HTMLElement, x: number, y: number): Promise<void> {
+    const { SidebarMenu } = await import('./sidebar-search');
+    if (!this.state || this.sidebar.inert || !trigger.isConnected) return;
+    const entry = documentEntry(this.state, id);
+    if (!entry) return;
+    this.menu ??= new SidebarMenu(this.root, { focus: id => this.focusDocument(id), fallback: () => this.focusSidebar(),
+      move: this.actions.move, pin: this.actions.pin, remove: this.actions.close });
+    this.menu.open(entry, this.state.order, !!this.search?.view, trigger, x, y);
   }
 
   private changeLayout(patch: Partial<LayoutState>): void {
