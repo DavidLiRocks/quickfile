@@ -1,696 +1,880 @@
-//! Public Launch Services setup. Neither path starts a Tauri application or opens a document.
-//! A drag-copy cannot run postinstall: normal first launch is the fallback; the installer uses CLI.
-use serde::Serialize;
+//! Finder default-open settings. Application registration and Quick Look election
+//! do not use this service.
+use serde::{Deserialize, Serialize};
 use std::{
-    ffi::OsString,
-    fs,
-    io::Write,
+    collections::{BTreeMap, BTreeSet, VecDeque},
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+    sync::Mutex,
+    time::{Duration, Instant},
 };
+use uuid::Uuid;
 
-pub const SETUP_ARGUMENT: &str = "--quickfile-setup-file-associations-only";
+mod history;
+pub(super) mod macos;
+
 const IDENTIFIER: &str = "dev.quickfile.reader";
-const MARKDOWN: &str = "net.daringfireball.markdown";
-const PDF: &str = "com.adobe.pdf";
-const TARGETS: [(&str, &str); 3] = [("md", MARKDOWN), ("markdown", MARKDOWN), ("pdf", PDF)];
+const TIMEOUT: Duration = Duration::from_secs(30);
+const HISTORY_FILE: &str = "association-history-v1.json";
+type Result<T> = std::result::Result<T, &'static str>;
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Identity {
+    bundle_id: String,
+    path: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct App {
+    identity: Identity,
+    name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ResolvedType {
+    id: String,
+    name: String,
+    extensions: BTreeSet<String>,
+    stable: bool,
+    text: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Readback {
+    finder: Option<App>,
+    disagrees: bool,
+    roles_differ: bool,
+}
+impl Readback {
+    fn identity(&self) -> Option<&Identity> {
+        self.finder.as_ref().map(|app| &app.identity)
+    }
+
+    fn matches(&self, target: &Identity) -> bool {
+        !self.disagrees && self.identity() == Some(target)
+    }
+}
+
+trait Platform {
+    fn resolve(&self, extension: &str) -> Option<ResolvedType>;
+    fn current(&self, content_type: &str) -> Readback;
+    fn candidates(&self, content_type: &str) -> Vec<App>;
+    fn claims(&self, app: &Identity, row: &TypeRow) -> bool;
+}
+
+#[derive(Deserialize)]
+struct Family {
+    extensions: Vec<String>,
+    names: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct HandlerReadback {
-    pub extension: String,
-    pub content_type: String,
-    pub resolved_content_type: Option<String>,
-    pub viewer: Option<String>,
-    pub editor: Option<String>,
-    pub all: Option<String>,
-    pub application_paths: Vec<Option<String>>,
-    pub verified: bool,
+enum Restriction {
+    UnknownType,
+    BroadType,
+    DifferentFormat,
+    FilenameOnly,
+    ConflictingDefaults,
+    InstalledReleaseRequired,
+    HistoryUnavailable,
 }
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SetupResult {
-    pub schema_version: u32,
-    pub complete: bool,
-    pub bundle_identifier: String,
-    pub bundle_path: String,
-    pub registration_status: i32,
-    pub setter_status: Vec<(String, i32)>,
-    pub requests: Vec<DefaultApplicationRequest>,
-    pub readback: Vec<HandlerReadback>,
-    pub error: Option<String>,
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct TypeRow {
+    id: String,
+    content_type: Option<String>,
+    name: String,
+    extensions: BTreeSet<String>,
+    system_extensions: BTreeSet<String>,
+    filenames: Vec<String>,
+    restriction: Option<Restriction>,
 }
-impl SetupResult {
-    fn failed(error: impl Into<String>) -> Self {
-        Self {
-            schema_version: 1,
-            complete: false,
-            bundle_identifier: IDENTIFIER.into(),
-            bundle_path: String::new(),
-            registration_status: -1,
-            setter_status: Vec::new(),
-            requests: Vec::new(),
-            readback: Vec::new(),
-            error: Some(error.into()),
+
+fn type_rows(platform: &impl Platform) -> Vec<TypeRow> {
+    let families: Vec<Family> =
+        serde_json::from_str(include_str!("../../src/domain/file-types.json"))
+            .expect("shared file types");
+    let mut rows: Vec<TypeRow> = Vec::new();
+    let mut resolved_types = BTreeMap::new();
+    for family in families {
+        for extension in family.extensions {
+            let resolved = resolved_types
+                .entry(extension.clone())
+                .or_insert_with(|| platform.resolve(&extension))
+                .clone();
+            let content_type = resolved.as_ref().map(|value| value.id.clone());
+            let restriction = match resolved.as_ref() {
+                None => Some(Restriction::UnknownType),
+                Some(value) if !value.stable => Some(Restriction::UnknownType),
+                Some(value)
+                    if matches!(
+                        value.id.as_str(),
+                        "public.item"
+                            | "public.content"
+                            | "public.data"
+                            | "public.text"
+                            | "public.plain-text"
+                    ) || !value.extensions.contains(&extension) =>
+                {
+                    Some(Restriction::BroadType)
+                }
+                Some(value)
+                    if (extension == "pdf" && value.id != "com.adobe.pdf")
+                        || (extension != "pdf" && !value.text) =>
+                {
+                    Some(Restriction::DifferentFormat)
+                }
+                _ => None,
+            };
+            let id = content_type
+                .clone()
+                .unwrap_or_else(|| format!("extension:{extension}"));
+            if let Some(row) = rows.iter_mut().find(|row| row.id == id) {
+                row.extensions.insert(extension);
+                row.restriction = row.restriction.or(restriction);
+                continue;
+            }
+            let (name, system_extensions) = resolved
+                .map(|value| (value.name, value.extensions))
+                .unwrap_or_default();
+            rows.push(TypeRow {
+                id,
+                content_type,
+                name,
+                extensions: BTreeSet::from([extension]),
+                system_extensions,
+                filenames: Vec::new(),
+                restriction,
+            });
+        }
+        if !family.names.is_empty() {
+            rows.push(TypeRow {
+                id: "filenames".into(),
+                content_type: None,
+                name: String::new(),
+                extensions: BTreeSet::new(),
+                system_extensions: BTreeSet::new(),
+                filenames: family.names,
+                restriction: Some(Restriction::FilenameOnly),
+            });
         }
     }
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DefaultApplicationRequest {
-    pub content_type: String,
-    pub requested: bool,
-    pub callback_received: bool,
-    pub timed_out: bool,
-    pub pending_after_timeout: bool,
-    pub error_domain: Option<String>,
-    pub error_code: Option<i64>,
-    pub error: Option<String>,
-}
-impl DefaultApplicationRequest {
-    fn completed(&self) -> bool {
-        self.requested
-            && self.callback_received
-            && !self.timed_out
-            && self.error.is_none()
-            && self.error_code.is_none()
-    }
-}
-
-#[derive(Debug)]
-struct DefaultCallback {
-    error_domain: Option<String>,
-    error_code: Option<i64>,
-    error: Option<String>,
-}
-
-struct DefaultIssueState {
-    open: bool,
-    requested: bool,
-}
-struct DefaultIssuePermit(std::sync::Mutex<DefaultIssueState>);
-impl DefaultIssuePermit {
-    fn new() -> Self {
-        Self(std::sync::Mutex::new(DefaultIssueState {
-            open: true,
-            requested: false,
-        }))
-    }
-    fn issue(&self, deadline: std::time::Instant, invoke: impl FnOnce()) -> bool {
-        let mut state = self
-            .0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if !state.open || state.requested || std::time::Instant::now() >= deadline {
-            return false;
-        }
-        state.requested = true;
-        // Only the final public async invocation is inside this lock. In
-        // particular, its callback never takes this lock (even synchronously).
-        invoke();
-        true
-    }
-    fn close(&self) -> bool {
-        let mut state = self
-            .0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        state.open = false;
-        state.requested
-    }
-}
-
-// A callback may arrive on any queue. Pump only this caller's run loop when it
-// is the CLI main thread; normal first-launch setup waits on its worker instead.
-fn wait_for_callback(
-    receiver: &std::sync::mpsc::Receiver<DefaultCallback>,
-    deadline: std::time::Instant,
-    mut pump: impl FnMut(std::time::Duration),
-) -> Option<DefaultCallback> {
-    loop {
-        if std::time::Instant::now() >= deadline {
-            return None;
-        }
-        match receiver.try_recv() {
-            Ok(result) => return Some(result),
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => return None,
-            Err(std::sync::mpsc::TryRecvError::Empty) => {}
-        }
-        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
-        if remaining.is_zero() {
-            return None;
-        }
-        pump(remaining.min(std::time::Duration::from_millis(20)));
-    }
-}
-
-pub fn cli_requested(args: &[OsString]) -> bool {
-    args.iter().any(|arg| arg == SETUP_ARGUMENT)
-}
-fn valid_cli(args: &[OsString]) -> bool {
-    args.len() == 1 && args[0] == SETUP_ARGUMENT
-}
-
-// Only the installed formal release can change user defaults. A renamed isolated
-// executable/Info.plist cannot override the independently compiled config check.
-fn eligible(
-    config_id: &str,
-    actual_id: &str,
-    executable: &Path,
-    bundle: &Path,
-    home: &Path,
-) -> bool {
-    config_id == IDENTIFIER
-        && actual_id == IDENTIFIER
-        && [
-            PathBuf::from("/Applications/QuickFile.app"),
-            home.join("Applications/QuickFile.app"),
-        ]
-        .contains(&bundle.to_path_buf())
-        && executable == bundle.join("Contents/MacOS/quickfile")
-}
-
-trait Associations {
-    fn register(&mut self) -> i32;
-    fn set_default_application(&mut self, content_type: &str) -> DefaultApplicationRequest;
-    fn resolved_type(&self, extension: &str) -> Option<String>;
-    fn handler(&self, content_type: &str, role: u32) -> Option<String>;
-    fn application_path(&self, content_type: &str, role: u32) -> Option<PathBuf>;
-}
-fn configure(backend: &mut impl Associations, bundle: &Path) -> SetupResult {
-    let mut result = SetupResult::failed("ASSOCIATION_SETUP_INCOMPLETE");
-    result.bundle_path = bundle.to_string_lossy().into_owned();
-    result.registration_status = backend.register();
-    if result.registration_status != 0 {
-        result.error = Some("APPLICATION_REGISTRATION_FAILED".into());
-        return result;
-    }
-    for content_type in [MARKDOWN, PDF] {
-        let request = backend.set_default_application(content_type);
-        result.setter_status.push((
-            content_type.into(),
-            if request.completed() {
-                0
-            } else if request.timed_out {
-                -2
-            } else {
-                -1
-            },
-        ));
-        result.requests.push(request);
-    }
-    for (extension, content_type) in TARGETS {
-        let resolved_content_type = backend.resolved_type(extension);
-        // Never set a broad fallback such as public.plain-text if UTI registration
-        // differs. The discrepancy is visible and makes installation incomplete.
-        let actual = resolved_content_type.as_deref().unwrap_or(content_type);
-        let viewer = backend.handler(actual, 2);
-        let editor = backend.handler(actual, 4);
-        let all = backend.handler(actual, u32::MAX);
-        let paths: Vec<_> = [2, 4, u32::MAX]
-            .into_iter()
-            .map(|role| backend.application_path(actual, role))
-            .collect();
-        let verified = resolved_content_type.as_deref() == Some(content_type)
-            && [&viewer, &editor, &all]
-                .iter()
-                .all(|value| value.as_deref() == Some(IDENTIFIER))
-            && paths.iter().all(|path| path.as_deref() == Some(bundle));
-        result.readback.push(HandlerReadback {
-            extension: extension.into(),
-            content_type: content_type.into(),
-            resolved_content_type,
-            viewer,
-            editor,
-            all,
-            application_paths: paths
-                .into_iter()
-                .map(|path| path.map(|p| p.to_string_lossy().into_owned()))
-                .collect(),
-            verified,
+    // A declaration's tags can include aliases whose preferred system type is
+    // different. Rebuild this effective scope on every write preflight as well.
+    for row in &mut rows {
+        row.system_extensions.retain(|extension| {
+            resolved_types
+                .entry(extension.clone())
+                .or_insert_with(|| platform.resolve(extension))
+                .as_ref()
+                .is_some_and(|resolved| resolved.stable && resolved.id == row.id)
         });
     }
-    result.complete = result
-        .requests
-        .iter()
-        .all(DefaultApplicationRequest::completed)
-        && result.readback.iter().all(|row| row.verified);
-    if result.complete {
-        result.error = None;
-    }
-    result
+    rows
 }
 
-fn marker_path(home: &Path) -> PathBuf {
-    home.join("Library/Preferences/dev.quickfile.reader.file-associations-v1.json")
-}
-fn reserve_marker(path: &Path) -> std::io::Result<fs::File> {
-    use std::os::unix::fs::OpenOptionsExt;
-    // A terminal attempted marker also prevents later launches stealing a default
-    // the user changed. Explicit installer CLI is the only repeat setup intent.
-    fs::create_dir_all(path.parent().expect("fixed preference parent"))?;
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(path)?;
-    file.write_all(b"{\"schemaVersion\":1,\"complete\":false,\"status\":\"attempted\"}\n")?;
-    file.sync_all()?;
-    Ok(file)
-}
-fn persist_marker(file: &mut fs::File, result: &SetupResult) -> std::io::Result<()> {
-    use std::io::{Seek, SeekFrom};
-    let bytes = serde_json::to_vec_pretty(result)?;
-    if bytes.len() > 32 * 1024 {
-        return Err(std::io::Error::other("SETUP_REPORT_BOUND"));
-    }
-    file.seek(SeekFrom::Start(0))?;
-    file.set_len(0)?;
-    file.write_all(&bytes)?;
-    file.write_all(b"\n")?;
-    file.sync_all()
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum Status {
+    Waiting,
+    Pending,
+    Confirmed,
+    AlreadyCurrent,
+    Observed,
+    Unconfirmed,
+    Cancelled,
+    Denied,
+    Failed,
+    TargetUnavailable,
+    NotSent,
+    Changed,
+    Busy,
+    HistoryUnavailable,
 }
 
-#[cfg(target_os = "macos")]
-mod macos {
-    use super::*;
-    use objc2::{class, msg_send, rc::Retained, runtime::AnyObject, MainThreadMarker};
-    use objc2_foundation::{NSOperationQueue, NSString};
-    use std::sync::{
-        atomic::{AtomicBool, Ordering},
-        mpsc, Arc,
-    };
-    use std::time::{Duration, Instant};
-    use std::{ffi::c_void, ptr};
-    type CF = *const c_void;
-    #[link(name = "CoreFoundation", kind = "framework")]
-    extern "C" {
-        fn CFRelease(value: CF);
-        fn CFStringCreateWithBytes(
-            allocator: CF,
-            bytes: *const u8,
-            length: isize,
-            encoding: u32,
-            external: u8,
-        ) -> CF;
-        fn CFStringGetCString(value: CF, buffer: *mut u8, size: isize, encoding: u32) -> u8;
-        fn CFBundleGetMainBundle() -> CF;
-        fn CFBundleGetIdentifier(bundle: CF) -> CF;
-        fn CFBundleCopyBundleURL(bundle: CF) -> CF;
-        fn CFURLGetFileSystemRepresentation(
-            url: CF,
-            resolve: u8,
-            buffer: *mut u8,
-            size: isize,
-        ) -> u8;
-        static kCFRunLoopDefaultMode: CF;
-        fn CFRunLoopRunInMode(mode: CF, seconds: f64, return_after_source: u8) -> i32;
-    }
-    #[link(name = "AppKit", kind = "framework")]
-    extern "C" {}
-    #[link(name = "UniformTypeIdentifiers", kind = "framework")]
-    extern "C" {}
-    #[link(name = "CoreServices", kind = "framework")]
-    extern "C" {
-        fn LSRegisterURL(url: CF, update: u8) -> i32;
-        fn LSCopyDefaultRoleHandlerForContentType(content_type: CF, roles: u32) -> CF;
-        fn LSCopyDefaultApplicationURLForContentType(
-            content_type: CF,
-            roles: u32,
-            error: *mut CF,
-        ) -> CF;
-        fn UTTypeCreatePreferredIdentifierForTag(tag: CF, value: CF, conforming: CF) -> CF;
-    }
-    struct Owned(CF);
-    impl Drop for Owned {
-        fn drop(&mut self) {
-            if !self.0.is_null() {
-                unsafe {
-                    CFRelease(self.0);
-                }
-            }
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Report {
+    operation_id: String,
+    status: Status,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct AppOption {
+    handler_id: String,
+    name: String,
+    location: Option<String>,
+    quick_file: bool,
+    previous: bool,
+    current: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CatalogRow {
+    row_id: String,
+    content_type: Option<String>,
+    name: String,
+    extensions: BTreeSet<String>,
+    system_extensions: BTreeSet<String>,
+    filenames: Vec<String>,
+    restriction: Option<Restriction>,
+    current: Option<AppOption>,
+    roles_differ: bool,
+    pending: bool,
+    activity: Option<Report>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Catalog {
+    catalog_revision: String,
+    rows: Vec<CatalogRow>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetRequest {
+    operation_id: String,
+    row_id: String,
+    catalog_revision: String,
+    expected_handler: Option<String>,
+    handler_id: String,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum Completion {
+    Confirmed,
+    Unconfirmed,
+    Cancelled,
+    Denied,
+    Failed,
+    TargetUnavailable,
+    NotSent,
+    Changed,
+}
+impl Completion {
+    fn status(self) -> Status {
+        match self {
+            Self::Confirmed => Status::Confirmed,
+            Self::Unconfirmed => Status::Unconfirmed,
+            Self::Cancelled => Status::Cancelled,
+            Self::Denied => Status::Denied,
+            Self::Failed => Status::Failed,
+            Self::TargetUnavailable => Status::TargetUnavailable,
+            Self::NotSent => Status::NotSent,
+            Self::Changed => Status::Changed,
         }
     }
-    fn string(value: &str) -> Owned {
-        Owned(unsafe {
-            CFStringCreateWithBytes(
-                ptr::null(),
-                value.as_ptr(),
-                value.len() as isize,
-                0x08000100,
-                0,
-            )
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum IntentPhase {
+    Prepared,
+    // Files written before phases existed cannot prove that dispatch did not happen.
+    #[default]
+    MayHaveIssued,
+    Completed(Completion),
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Intent {
+    operation_id: String,
+    target: Identity,
+    previous: Option<Identity>,
+    #[serde(default)]
+    phase: IntentPhase,
+    #[serde(default, skip_serializing)]
+    callback_confirmed: bool,
+}
+
+#[derive(Clone)]
+struct Change {
+    request: SetRequest,
+    row: TypeRow,
+    before: Readback,
+    target: App,
+    intent: Intent,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Snapshot {
+    row: TypeRow,
+    readback: Readback,
+}
+impl Snapshot {
+    fn new(row: TypeRow, platform: &impl Platform) -> Self {
+        let readback = row
+            .content_type
+            .as_deref()
+            .map(|content_type| platform.current(content_type))
+            .unwrap_or_default();
+        Self { row, readback }
+    }
+
+    fn restriction(&self, installed: Option<&Identity>) -> Option<Restriction> {
+        self.row.restriction.or_else(|| {
+            if self.readback.disagrees {
+                Some(Restriction::ConflictingDefaults)
+            } else if installed.is_none() {
+                Some(Restriction::InstalledReleaseRequired)
+            } else {
+                None
+            }
         })
     }
-    fn text(value: CF) -> Option<String> {
-        if value.is_null() {
-            return None;
+}
+
+struct Receipt {
+    request: SetRequest,
+    report: Report,
+}
+
+#[derive(Default)]
+struct State {
+    revision: String,
+    rows: Vec<Snapshot>,
+    current_ids: BTreeMap<String, String>,
+    choices: BTreeMap<String, Vec<(String, App)>>,
+    history: Option<history::History>,
+    history_dirty: bool,
+    history_retry_scheduled: bool,
+    active: BTreeMap<String, String>,
+    activity: BTreeMap<String, (Report, Option<Identity>)>,
+    receipts: VecDeque<Receipt>,
+}
+impl State {
+    fn invalidate(&mut self) {
+        self.revision = id();
+        self.choices.clear();
+    }
+
+    fn set_rows(&mut self, rows: Vec<Snapshot>) {
+        if self.rows == rows {
+            return;
         }
-        let mut buffer = [0u8; 4096];
-        if unsafe {
-            CFStringGetCString(
-                value,
-                buffer.as_mut_ptr(),
-                buffer.len() as isize,
-                0x08000100,
-            )
-        } == 0
+        let fresh: BTreeMap<_, _> = rows
+            .iter()
+            .filter(|entry| entry.readback.finder.is_some())
+            .map(|entry| (entry.row.id.clone(), id()))
+            .collect();
+        self.current_ids = fresh;
+        self.rows = rows;
+        self.invalidate();
+    }
+
+    fn record(&mut self, row: &str, report: Report, applied: Option<Identity>) {
+        for receipt in &mut self.receipts {
+            if receipt.report.operation_id == report.operation_id {
+                receipt.report = report.clone();
+                break;
+            }
+        }
+        self.activity.insert(row.into(), (report, applied));
+    }
+
+    fn has_active(&self, change: &Change) -> bool {
+        self.active.get(&change.row.id) == Some(&change.request.operation_id)
+    }
+
+    fn is_pending(&self, row: &str) -> bool {
+        self.active.contains_key(row)
+            || self
+                .history
+                .as_ref()
+                .is_some_and(|history| history.pending.contains_key(row))
+    }
+
+    fn history_unavailable(&self) -> bool {
+        self.history.is_none() || self.history_dirty
+    }
+
+    fn flush_history(&mut self, root: &Path) -> Result<()> {
+        if self.history_dirty {
+            self.history
+                .as_ref()
+                .ok_or("ASSOCIATION_HISTORY_UNAVAILABLE")?
+                .write(root)
+                .map_err(|_| "ASSOCIATION_HISTORY_UNAVAILABLE")?;
+            self.history_dirty = false;
+        }
+        Ok(())
+    }
+
+    fn intent_mut(&mut self, change: &Change) -> Option<&mut Intent> {
+        self.history
+            .as_mut()?
+            .pending
+            .get_mut(&change.row.id)
+            .filter(|intent| intent.operation_id == change.request.operation_id)
+    }
+
+    fn mark_may_have_issued(&mut self, root: &Path, change: &Change) -> Result<()> {
+        if !self.has_active(change) {
+            return Err("ASSOCIATION_OPERATION_GONE");
+        }
+        let intent = self
+            .intent_mut(change)
+            .filter(|intent| intent.phase == IntentPhase::Prepared)
+            .ok_or("ASSOCIATION_OPERATION_GONE")?;
+        intent.phase = IntentPhase::MayHaveIssued;
+        self.history_dirty = true;
+        self.flush_history(root)
+    }
+
+    fn finish(&mut self, root: &Path, change: &Change, outcome: Completion) {
+        if !self.has_active(change) {
+            return;
+        }
+        let Some(intent) = self.intent_mut(change) else {
+            return;
+        };
+        intent.phase = IntentPhase::Completed(outcome);
+        self.history_dirty = true;
+        self.active.remove(&change.row.id);
+        self.record(
+            &change.row.id,
+            change.report(outcome.status()),
+            (outcome == Completion::Confirmed).then(|| change.intent.target.clone()),
+        );
+        self.compact_history(root);
+    }
+
+    fn confirm_readback(&mut self, root: &Path, change: &Change) {
+        if let Some(intent) = self
+            .intent_mut(change)
+            .filter(|intent| intent.phase == IntentPhase::Completed(Completion::Unconfirmed))
         {
-            return None;
+            intent.phase = IntentPhase::Completed(Completion::Confirmed);
+            self.history_dirty = true;
+            self.compact_history(root);
         }
-        String::from_utf8(buffer[..buffer.iter().position(|x| *x == 0)?].to_vec()).ok()
     }
-    pub(super) struct Backend {
-        bundle_url: Owned,
-        bundle_path: PathBuf,
-        setup_deadline: Instant,
-    }
-    impl Backend {
-        pub(super) fn current(config_id: &str) -> Result<Self, String> {
-            if cfg!(any(debug_assertions, test, feature = "native-test")) {
-                return Err("INSTALLED_RELEASE_REQUIRED".into());
-            }
-            let home = std::env::var_os("HOME")
-                .map(PathBuf::from)
-                .ok_or("HOME_UNAVAILABLE")?;
-            let main = unsafe { CFBundleGetMainBundle() };
-            if main.is_null() {
-                return Err("APPLICATION_BUNDLE_REQUIRED".into());
-            }
-            let id = text(unsafe { CFBundleGetIdentifier(main) }).ok_or("BUNDLE_ID_UNAVAILABLE")?;
-            let url = Owned(unsafe { CFBundleCopyBundleURL(main) });
-            if url.0.is_null() {
-                return Err("BUNDLE_URL_UNAVAILABLE".into());
-            }
-            let mut bytes = [0u8; 4096];
-            if unsafe {
-                CFURLGetFileSystemRepresentation(url.0, 1, bytes.as_mut_ptr(), bytes.len() as isize)
-            } == 0
-            {
-                return Err("BUNDLE_PATH_UNAVAILABLE".into());
-            }
-            use std::os::unix::ffi::OsStrExt;
-            let end = bytes
-                .iter()
-                .position(|x| *x == 0)
-                .ok_or("BUNDLE_PATH_BOUND")?;
-            let path = PathBuf::from(std::ffi::OsStr::from_bytes(&bytes[..end]))
-                .canonicalize()
-                .map_err(|_| "BUNDLE_PATH_UNAVAILABLE")?;
-            let exe = std::env::current_exe()
-                .and_then(|p| p.canonicalize())
-                .map_err(|_| "EXECUTABLE_UNAVAILABLE")?;
-            if !eligible(config_id, &id, &exe, &path, &home) {
-                return Err("FORMAL_INSTALLED_IDENTITY_REQUIRED".into());
-            }
-            Ok(Self {
-                bundle_url: url,
-                bundle_path: path,
-                setup_deadline: Instant::now() + Duration::from_secs(60),
+
+    fn compact_history(&mut self, root: &Path) {
+        // Preserve known outcomes in memory until their write succeeds. Once
+        // durable, the outcome remains recoverable if compaction is interrupted.
+        if self.flush_history(root).is_err() {
+            return;
+        }
+        let Some(history) = &mut self.history else {
+            return;
+        };
+        let finished: Vec<_> = history
+            .pending
+            .iter()
+            .filter_map(|(row, intent)| match intent.phase {
+                IntentPhase::Completed(outcome) if outcome != Completion::Unconfirmed => {
+                    Some((row.clone(), intent.clone(), outcome))
+                }
+                _ => None,
             })
+            .collect();
+        for (row, intent, outcome) in &finished {
+            history.complete(row, &intent.operation_id, *outcome == Completion::Confirmed);
         }
-    }
-    impl Associations for Backend {
-        fn register(&mut self) -> i32 {
-            unsafe { LSRegisterURL(self.bundle_url.0, 1) }
-        }
-        fn set_default_application(&mut self, content_type: &str) -> DefaultApplicationRequest {
-            let deadline = self
-                .setup_deadline
-                .min(Instant::now() + Duration::from_secs(30));
-            let mut result = DefaultApplicationRequest {
-                content_type: content_type.into(),
-                requested: false,
-                callback_received: false,
-                timed_out: false,
-                pending_after_timeout: false,
-                error_domain: None,
-                error_code: None,
-                error: None,
-            };
-            if deadline <= Instant::now() {
-                result.timed_out = true;
-                result.error = Some("SETUP_DEADLINE_EXHAUSTED".into());
-                return result;
-            }
-            let (sender, receiver) = mpsc::channel::<DefaultCallback>();
-            let accepting_callback = Arc::new(AtomicBool::new(true));
-            let permit = Arc::new(DefaultIssuePermit::new());
-            let task_permit = permit.clone();
-            let task_accepting_callback = accepting_callback.clone();
-            let path = self.bundle_path.to_string_lossy().into_owned();
-            let content = content_type.to_owned();
-            let task = block2::RcBlock::new(move || {
-                // ObjC preparation is outside the issue/timeout critical section.
-                // This early deadline check is only an optimization.
-                if Instant::now() >= deadline {
-                    return;
-                }
-                let workspace: Retained<AnyObject> =
-                    unsafe { msg_send![class!(NSWorkspace), sharedWorkspace] };
-                let path = NSString::from_str(&path);
-                let content = NSString::from_str(&content);
-                let url: Retained<AnyObject> =
-                    unsafe { msg_send![class!(NSURL), fileURLWithPath: &*path] };
-                let uti: Option<Retained<AnyObject>> =
-                    unsafe { msg_send![class!(UTType), typeWithIdentifier: &*content] };
-                let Some(uti) = uti else {
-                    let _ = sender.send(DefaultCallback {
-                        error_domain: None,
-                        error_code: None,
-                        error: Some("CONTENT_TYPE_UNAVAILABLE".into()),
-                    });
-                    return;
-                };
-                let callback_sender = sender.clone();
-                let callback_active = task_accepting_callback.clone();
-                let callback = block2::RcBlock::new(move |error: *mut AnyObject| {
-                    if !callback_active.load(Ordering::SeqCst) {
-                        return;
-                    }
-                    let outcome = if error.is_null() {
-                        DefaultCallback {
-                            error_domain: None,
-                            error_code: None,
-                            error: None,
-                        }
-                    } else {
-                        let code: isize = unsafe { msg_send![error, code] };
-                        let domain: Retained<NSString> = unsafe { msg_send![error, domain] };
-                        DefaultCallback {
-                            error_domain: Some(domain.to_string().chars().take(128).collect()),
-                            error_code: Some(code as i64),
-                            error: Some("SYSTEM_DEFAULT_APPLICATION_REQUEST_FAILED".into()),
-                        }
-                    };
-                    let _ = callback_sender.send(outcome);
-                });
-                // The public API may ask for system consent before invoking the
-                // callback. No user response is generated or bypassed here.
-                task_permit.issue(deadline, || unsafe {
-                    let _: () = msg_send![&*workspace, setDefaultApplicationAtURL: &*url, toOpenContentType: &*uti, completionHandler: &*callback];
-                });
-            });
-            let main = MainThreadMarker::new().is_some();
-            if main {
-                task.call(());
-            } else {
-                unsafe {
-                    NSOperationQueue::mainQueue().addOperationWithBlock(&task);
-                }
-            }
-            let outcome = wait_for_callback(&receiver, deadline, |duration| {
-                if main {
-                    unsafe {
-                        CFRunLoopRunInMode(kCFRunLoopDefaultMode, duration.as_secs_f64(), 1);
-                    }
-                } else {
-                    std::thread::sleep(duration);
-                }
-            });
-            // Linearize timeout/reporting against issue. If close wins, the task
-            // can never issue, including after a pause during ObjC preparation.
-            // If issue wins, close waits for the async method to return before
-            // reporting requested=true. That external call has no hard realtime
-            // guarantee; callback/run-loop waits are never inside this lock.
-            result.requested = permit.close();
-            accepting_callback.store(false, Ordering::SeqCst);
-            if let Some(callback) = outcome {
-                result.callback_received = true;
-                result.error_domain = callback.error_domain;
-                result.error_code = callback.error_code;
-                result.error = callback.error;
-            } else {
-                result.timed_out = true;
-                result.pending_after_timeout = result.requested;
-                // The OS has no cancellation API for an issued request. Failure
-                // reports that it may still complete; it never retries either API.
-                result.error = Some("SYSTEM_DEFAULT_APPLICATION_CALLBACK_TIMEOUT".into());
-            }
-            result
-        }
-        fn resolved_type(&self, extension: &str) -> Option<String> {
-            let tag = string("public.filename-extension");
-            let ext = string(extension);
-            if tag.0.is_null() || ext.0.is_null() {
-                return None;
-            }
-            let result =
-                Owned(unsafe { UTTypeCreatePreferredIdentifierForTag(tag.0, ext.0, ptr::null()) });
-            text(result.0)
-        }
-        fn handler(&self, content_type: &str, role: u32) -> Option<String> {
-            let content = string(content_type);
-            if content.0.is_null() {
-                return None;
-            }
-            let result = Owned(unsafe { LSCopyDefaultRoleHandlerForContentType(content.0, role) });
-            text(result.0)
-        }
-        fn application_path(&self, content_type: &str, role: u32) -> Option<PathBuf> {
-            let content = string(content_type);
-            if content.0.is_null() {
-                return None;
-            }
-            let url = Owned(unsafe {
-                LSCopyDefaultApplicationURLForContentType(content.0, role, ptr::null_mut())
-            });
-            if url.0.is_null() {
-                return None;
-            }
-            let mut bytes = [0u8; 4096];
-            if unsafe {
-                CFURLGetFileSystemRepresentation(url.0, 1, bytes.as_mut_ptr(), bytes.len() as isize)
-            } == 0
-            {
-                return None;
-            }
-            use std::os::unix::ffi::OsStrExt;
-            let end = bytes.iter().position(|x| *x == 0)?;
-            PathBuf::from(std::ffi::OsStr::from_bytes(&bytes[..end]))
-                .canonicalize()
-                .ok()
-        }
-    }
-    pub(super) fn setup(config_id: &str) -> SetupResult {
-        match Backend::current(config_id) {
-            Ok(mut backend) => {
-                let path = backend.bundle_path.clone();
-                configure(&mut backend, &path)
-            }
-            Err(error) => SetupResult::failed(error),
-        }
-    }
-    pub(super) fn admitted(config_id: &str) -> bool {
-        Backend::current(config_id).is_ok()
-    }
-}
-
-/// Early entry mode: runs before migration, Tauri builder, windows, or document ingress.
-/// Status 0 means all extension/role readbacks agree, never just setter status 0.
-pub fn cli(args: &[OsString], config_id: &str) -> i32 {
-    let mut result = if !valid_cli(args) {
-        SetupResult::failed("SETUP_MODE_ACCEPTS_NO_OTHER_ARGUMENTS")
-    } else {
-        #[cfg(target_os = "macos")]
-        {
-            macos::setup(config_id)
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = config_id;
-            SetupResult::failed("MACOS_REQUIRED")
-        }
-    };
-    if !result.bundle_path.is_empty() {
-        if let Some(home) = std::env::var_os("HOME") {
-            let path = marker_path(Path::new(&home));
-            // Explicit install intent may update only this setup marker. No session/settings IO.
-            use std::os::unix::fs::OpenOptionsExt;
-            let persisted = (|| -> std::io::Result<()> {
-                fs::create_dir_all(path.parent().expect("fixed preference parent"))?;
-                let mut file = fs::OpenOptions::new()
-                    .read(true)
-                    .write(true)
-                    .create(true)
-                    .truncate(false)
-                    .mode(0o600)
-                    .custom_flags(libc::O_NOFOLLOW)
-                    .open(path)?;
-                use std::os::unix::fs::MetadataExt;
-                let metadata = file.metadata()?;
-                if !metadata.is_file()
-                    || metadata.uid() != unsafe { libc::getuid() }
-                    || metadata.nlink() != 1
-                    || metadata.len() > 32 * 1024
-                {
-                    return Err(std::io::Error::other("SETUP_MARKER_OWNER_OR_BOUND"));
-                }
-                if metadata.len() > 0 {
-                    let old: serde_json::Value = serde_json::from_reader(&mut file)?;
-                    if old.get("schemaVersion").and_then(|v| v.as_u64()) != Some(1)
-                        || (old.get("status").and_then(|v| v.as_str()) != Some("attempted")
-                            && old.get("bundleIdentifier").and_then(|v| v.as_str())
-                                != Some(IDENTIFIER))
-                    {
-                        return Err(std::io::Error::other("SETUP_MARKER_UNRECOGNIZED"));
-                    }
-                }
-                persist_marker(&mut file, &result)
-            })();
-            if let Err(error) = persisted {
-                result.complete = false;
-                result.error = Some(format!("SETUP_MARKER_WRITE_FAILED:{error}"));
-            }
-        } else {
-            result.complete = false;
-            result.error = Some("HOME_UNAVAILABLE".into());
-        }
-    }
-    println!(
-        "{}",
-        serde_json::to_string(&result).expect("bounded setup report")
-    );
-    if result.complete {
-        0
-    } else {
-        1
-    }
-}
-
-/// First normal launch fallback for drag-copy installation. Runs off the UI thread,
-/// once per user; an attempted/successful marker never causes repeated default stealing.
-#[cfg(target_os = "macos")]
-pub fn first_launch(config_id: &str) {
-    if !macos::admitted(config_id) {
-        return;
-    }
-    let Some(home) = std::env::var_os("HOME") else {
-        return;
-    };
-    let path = marker_path(Path::new(&home));
-    let Ok(mut marker) = reserve_marker(&path) else {
-        return;
-    };
-    let id = config_id.to_owned();
-    let _ = std::thread::Builder::new()
-        .name("file-associations-setup".into())
-        .spawn(move || {
-            let started = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs();
-            let result = macos::setup(&id);
-            if let Err(error) = persist_marker(&mut marker, &result) {
-                eprintln!("QuickFile file-association report write failed: {error}");
-            }
-            eprintln!(
-                "QuickFile file-association first setup at {started}: {}",
-                serde_json::to_string(&result).unwrap_or_default()
+        for (row, intent, outcome) in finished {
+            self.history_dirty = true;
+            self.record(
+                &row,
+                Report {
+                    operation_id: intent.operation_id,
+                    status: outcome.status(),
+                },
+                (outcome == Completion::Confirmed).then_some(intent.target),
             );
+        }
+        let _ = self.flush_history(root);
+    }
+
+    fn reconcile(&mut self, root: &Path, platform: &impl Platform) {
+        if self.history.is_none() {
+            self.history = history::History::read(root).ok();
+        }
+        if self.flush_history(root).is_err() {
+            return;
+        }
+        let Some(history) = &mut self.history else {
+            return;
+        };
+        let mut reports = Vec::new();
+        for (row, intent) in &mut history.pending {
+            let active = self.active.get(row);
+            let current = self
+                .rows
+                .iter()
+                .find(|entry| entry.row.id == *row && entry.row.restriction.is_none());
+            let matches_target =
+                current.is_some_and(|entry| entry.readback.matches(&intent.target));
+            let status = match intent.phase {
+                IntentPhase::Prepared if active.is_none() => {
+                    intent.phase = IntentPhase::Completed(Completion::NotSent);
+                    self.history_dirty = true;
+                    continue;
+                }
+                IntentPhase::MayHaveIssued => {
+                    if active.is_some()
+                        && !self.activity.get(row).is_some_and(|(report, _)| {
+                            active == Some(&intent.operation_id)
+                                && report.operation_id == intent.operation_id
+                                && matches!(report.status, Status::Pending | Status::Observed)
+                        })
+                    {
+                        continue;
+                    }
+                    // Finder can independently select the same app. Retain the
+                    // intent and its exclusion until a callback establishes the outcome.
+                    if matches_target {
+                        Status::Observed
+                    } else if active.is_some() {
+                        Status::Pending
+                    } else {
+                        Status::Unconfirmed
+                    }
+                }
+                IntentPhase::Completed(Completion::Unconfirmed) if matches_target => {
+                    intent.phase = IntentPhase::Completed(Completion::Confirmed);
+                    self.history_dirty = true;
+                    continue;
+                }
+                IntentPhase::Completed(Completion::Unconfirmed)
+                    if current
+                        .is_some_and(|entry| entry.readback.identity() != Some(&intent.target))
+                        && !platform
+                            .candidates(row)
+                            .iter()
+                            .any(|app| app.identity == intent.target) =>
+                {
+                    // The successful callback already ended the native request.
+                    // A different copy with the same bundle ID cannot settle it.
+                    intent.phase = IntentPhase::Completed(Completion::TargetUnavailable);
+                    self.history_dirty = true;
+                    continue;
+                }
+                IntentPhase::Completed(Completion::Unconfirmed) => Status::Unconfirmed,
+                _ => continue,
+            };
+            let report = Report {
+                operation_id: intent.operation_id.clone(),
+                status,
+            };
+            reports.push((row.clone(), report));
+        }
+        for (row, report) in reports {
+            self.record(&row, report, None);
+        }
+        self.compact_history(root);
+    }
+}
+
+fn id() -> String {
+    Uuid::new_v4().to_string()
+}
+
+impl Change {
+    fn report(&self, status: Status) -> Report {
+        self.request.report(status)
+    }
+
+    fn still_current(&self, platform: &impl Platform) -> bool {
+        type_rows(platform)
+            .into_iter()
+            .find(|row| row.id == self.row.id)
+            .as_ref()
+            == Some(&self.row)
+            && platform.current(&self.row.id) == self.before
+            && platform
+                .candidates(&self.row.id)
+                .iter()
+                .any(|app| app.identity == self.target.identity)
+    }
+}
+impl SetRequest {
+    fn report(&self, status: Status) -> Report {
+        Report {
+            operation_id: self.operation_id.clone(),
+            status,
+        }
+    }
+}
+
+pub struct FileAssociations {
+    root: PathBuf,
+    state: Mutex<State>,
+}
+impl FileAssociations {
+    pub fn new(root: PathBuf) -> Self {
+        Self {
+            root,
+            state: Mutex::new(State::default()),
+        }
+    }
+
+    fn catalog(&self, platform: &impl Platform, installed: Option<&Identity>) -> Result<Catalog> {
+        let mut state = self.state.lock().map_err(|_| "ASSOCIATION_UNAVAILABLE")?;
+        state.set_rows(
+            type_rows(platform)
+                .into_iter()
+                .map(|row| Snapshot::new(row, platform))
+                .collect(),
+        );
+        if installed.is_some() {
+            state.reconcile(&self.root, platform);
+        }
+        let rows = state
+            .rows
+            .iter()
+            .map(|entry| {
+                let row = &entry.row;
+                let current = entry.readback.finder.as_ref().map(|app| {
+                    option(
+                        app,
+                        state.current_ids[&row.id].clone(),
+                        installed,
+                        None,
+                        true,
+                        app.identity.bundle_id == IDENTIFIER && Some(&app.identity) != installed,
+                    )
+                });
+                let activity = state.activity.get(&row.id).and_then(|(report, applied)| {
+                    applied
+                        .as_ref()
+                        .is_none_or(|target| {
+                            entry.row.restriction.is_none() && entry.readback.matches(target)
+                        })
+                        .then(|| report.clone())
+                });
+                CatalogRow {
+                    row_id: row.id.clone(),
+                    content_type: row.content_type.clone(),
+                    name: row.name.clone(),
+                    extensions: row.extensions.clone(),
+                    system_extensions: row.system_extensions.clone(),
+                    filenames: row.filenames.clone(),
+                    restriction: entry.restriction(installed).or(state
+                        .history_unavailable()
+                        .then_some(Restriction::HistoryUnavailable)),
+                    current,
+                    roles_differ: entry.readback.roles_differ,
+                    pending: state.is_pending(&row.id),
+                    activity,
+                }
+            })
+            .collect();
+        Ok(Catalog {
+            catalog_revision: state.revision.clone(),
+            rows,
+        })
+    }
+
+    fn handlers(
+        &self,
+        platform: &impl Platform,
+        installed: Option<&Identity>,
+        row: &str,
+        revision: &str,
+    ) -> Result<Vec<AppOption>> {
+        let installed = installed.ok_or("INSTALLED_RELEASE_REQUIRED")?;
+        let mut state = self.state.lock().map_err(|_| "ASSOCIATION_UNAVAILABLE")?;
+        if state.revision != revision || state.history_unavailable() {
+            return Err("ASSOCIATION_CHANGED");
+        }
+        let row_data = state
+            .rows
+            .iter()
+            .find(|entry| entry.row.id == row)
+            .ok_or("ASSOCIATION_ROW_UNKNOWN")?;
+        if row_data.restriction(Some(installed)).is_some() {
+            return Err("ASSOCIATION_READ_ONLY");
+        }
+        let row_data = row_data.clone();
+        let previous = state
+            .history
+            .as_ref()
+            .and_then(|history| history.previous.get(row))
+            .cloned();
+        let mut apps = platform.candidates(row);
+        apps.retain(|app| {
+            app.identity.bundle_id != IDENTIFIER
+                || (app.identity == *installed && platform.claims(&app.identity, &row_data.row))
         });
+        let choices = state.choices.entry(row.to_owned()).or_default();
+        // Stable IDs within one catalog snapshot, including if a chooser is reopened.
+        *choices = apps
+            .into_iter()
+            .map(|app| {
+                let key = choices
+                    .iter()
+                    .find(|(_, old)| old.identity == app.identity)
+                    .map(|(key, _)| key.clone())
+                    .unwrap_or_else(id);
+                (key, app)
+            })
+            .collect();
+        Ok(choices
+            .iter()
+            .map(|(key, app)| {
+                let duplicate = choices
+                    .iter()
+                    .filter(|(_, other)| other.name == app.name)
+                    .nth(1)
+                    .is_some();
+                option(
+                    app,
+                    key.clone(),
+                    Some(installed),
+                    previous.as_ref(),
+                    row_data.readback.identity() == Some(&app.identity),
+                    duplicate,
+                )
+            })
+            .collect())
+    }
+
+    fn begin(
+        &self,
+        platform: &impl Platform,
+        installed: Option<&Identity>,
+        request: SetRequest,
+    ) -> Result<std::result::Result<Change, Report>> {
+        if Uuid::parse_str(&request.operation_id).is_err() {
+            return Err("ASSOCIATION_OPERATION_INVALID");
+        }
+        let installed = installed.ok_or("INSTALLED_RELEASE_REQUIRED")?;
+        let mut state = self.state.lock().map_err(|_| "ASSOCIATION_UNAVAILABLE")?;
+        if let Some(saved) = state
+            .receipts
+            .iter()
+            .find(|saved| saved.request.operation_id == request.operation_id)
+        {
+            return if saved.request == request {
+                Ok(Err(saved.report.clone()))
+            } else {
+                Err("ASSOCIATION_OPERATION_REUSED")
+            };
+        }
+
+        if state.history.as_ref().is_some_and(|history| {
+            history.pending.iter().any(|(row, intent)| {
+                row != &request.row_id && intent.operation_id == request.operation_id
+            })
+        }) {
+            return Err("ASSOCIATION_OPERATION_REUSED");
+        }
+        let prepare = (|| {
+            if state.is_pending(&request.row_id) {
+                return Err(Status::Busy);
+            }
+            if state.revision != request.catalog_revision
+                || state.current_ids.get(&request.row_id) != request.expected_handler.as_ref()
+            {
+                return Err(Status::Changed);
+            }
+            let entry = state
+                .rows
+                .iter()
+                .find(|entry| entry.row.id == request.row_id)
+                .ok_or(Status::Changed)?;
+            if state.history_unavailable() {
+                return Err(Status::HistoryUnavailable);
+            }
+            if entry.restriction(Some(installed)).is_some() {
+                return Err(Status::Changed);
+            }
+            let target = state
+                .choices
+                .get(&request.row_id)
+                .and_then(|choices| choices.iter().find(|(key, _)| key == &request.handler_id))
+                .map(|(_, app)| app.clone())
+                .ok_or(Status::Changed)?;
+            let previous = (target.identity == *installed)
+                .then(|| {
+                    entry
+                        .readback
+                        .identity()
+                        .filter(|identity| identity.bundle_id != IDENTIFIER)
+                        .cloned()
+                })
+                .flatten();
+            let change = Change {
+                row: entry.row.clone(),
+                before: entry.readback.clone(),
+                intent: Intent {
+                    operation_id: request.operation_id.clone(),
+                    target: target.identity.clone(),
+                    previous,
+                    phase: IntentPhase::Prepared,
+                    callback_confirmed: false,
+                },
+                request: request.clone(),
+                target,
+            };
+            if !change.still_current(platform) {
+                state.invalidate();
+                return Err(Status::Changed);
+            }
+            if change.before.matches(&change.target.identity) {
+                return Err(Status::AlreadyCurrent);
+            }
+            let history = state.history.as_mut().ok_or(Status::HistoryUnavailable)?;
+            history
+                .pending
+                .insert(request.row_id.clone(), change.intent.clone());
+            state.history_dirty = true;
+            state
+                .flush_history(&self.root)
+                .map_err(|_| Status::HistoryUnavailable)?;
+            state
+                .active
+                .insert(request.row_id.clone(), request.operation_id.clone());
+            state.invalidate();
+            Ok(change)
+        })();
+
+        let status = prepare.as_ref().err().copied().unwrap_or(Status::Waiting);
+        let report = request.report(status);
+        if state.receipts.len() >= 256 {
+            // Any receipt this evicts that issued a request already invalidated its catalog.
+            state.receipts.pop_front();
+        }
+        state.receipts.push_back(Receipt {
+            request,
+            report: report.clone(),
+        });
+        if let Ok(change) = &prepare {
+            state.record(&change.row.id, report.clone(), None);
+        }
+        Ok(prepare.map_err(|_| report))
+    }
+}
+
+fn option(
+    app: &App,
+    handler_id: String,
+    installed: Option<&Identity>,
+    previous: Option<&Identity>,
+    current: bool,
+    show_path: bool,
+) -> AppOption {
+    AppOption {
+        handler_id,
+        name: app.name.clone(),
+        location: show_path.then(|| app.identity.path.clone()),
+        quick_file: installed == Some(&app.identity),
+        current,
+        previous: previous == Some(&app.identity) && !current,
+    }
+}
+
+/// Keep the retired flag out of ordinary argument/file handling.
+pub fn retired_cli(args: impl Iterator<Item = std::ffi::OsString>) -> bool {
+    args.into_iter()
+        .any(|arg| arg == "--quickfile-setup-file-associations-only")
 }
 
 #[cfg(test)]
