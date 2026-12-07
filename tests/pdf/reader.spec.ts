@@ -26,6 +26,37 @@ test('200-page range input prepares hidden staging, copies selectable text, and 
   expect(stats.canvases.length).toBeLessThanOrEqual(6); expect(await page.locator('[data-page="1"] canvas').count()).toBe(0);
   expect(requests.every(url => url.startsWith('http://127.0.0.1:1434/') || url.startsWith('blob:'))).toBe(true);
 });
+test('renders PDF previews and extracts search text on WebKit without recent PDF.js APIs', async ({ page }) => {
+  await page.addInitScript(() => {
+    const removeRecentApis = () => {
+      Reflect.deleteProperty(Uint8Array.prototype, 'toHex');
+      Reflect.deleteProperty(Map.prototype, 'getOrInsertComputed');
+    };
+    removeRecentApis();
+    const NativeBlob = Blob;
+    window.Blob = class extends NativeBlob {
+      constructor(parts?: BlobPart[], options?: BlobPropertyBag) {
+        const isolated = parts?.some(part => typeof part === 'string' && part.includes('const actionName = actionType.name;'));
+        super(isolated ? [`(${removeRecentApis.toString()})();\n`, ...parts!] : parts, options);
+      }
+    };
+  });
+  await ready(page);
+  await page.evaluate(() => window.pdfTest.navigate({ kind: 'pdf', page: 2, x: null, y: null }));
+  await expect(page.locator('[data-page="2"]')).toHaveAttribute('data-state', 'ready');
+  const preview = await page.evaluate(() => window.pdfTest.stats());
+  expect(preview.text).toContain('Selectable offline text 2');
+  expect(preview.dark).toBeGreaterThan(100);
+
+  const found = await page.evaluate(() => window.pdfTest.extractSearchText());
+  expect(found.status).toBe('complete');
+  expect(found.text).toContain('Selectable offline text 4');
+  expect(found.ranges).toBeGreaterThan(1);
+  expect(await page.evaluate(() => window.PDF_ACTIVE_EXECUTED)).toBeUndefined();
+  await page.evaluate(() => window.pdfTest.dispose());
+  expect((await page.evaluate(() => window.pdfTest.stats())).workers).toBe(0);
+});
+
 test('page controls, mixed and rotated pages, zoom, repeated restore and resize retain anchors', async ({ page }) => {
   await ready(page);
   const input = page.getByRole('textbox', { name: 'PDF 页码' }); await input.fill('0'); await input.press('Enter');

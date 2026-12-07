@@ -1,4 +1,4 @@
-import { getDocument, PDFWorker, type PDFDocumentLoadingTask, type PDFPageProxy } from 'pdfjs-dist';
+import { getDocument, PDFWorker, type PDFDocumentLoadingTask, type PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type { PdfSearchFinish, PdfSearchTask } from '../../native/list-search-client';
 import { assertReadRange, LIMITS } from '../../domain/limits';
 import { SEARCH_LIMITS } from '../../search/contracts';

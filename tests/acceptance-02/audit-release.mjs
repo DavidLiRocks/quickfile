@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspectQuickLook } from '../../scripts/quicklook-bundle.mjs';
+import { eagerFiles } from '../../scripts/budget-graph.mjs';
 import { auditRelease as auditExistingOffline } from '../acceptance/audit-release.mjs';
 import { repo, json, sha256, sameSet, safeRelative, filesUnder, aggregate } from './common.mjs';
 
@@ -43,29 +44,41 @@ export async function inspectPdfWorkerDistribution(dist, manifest, root = repo) 
   const separate = manifest.assets.filter(asset => /pdf\.worker.*\.m?js$/.test(asset.path));
   if (separate.length) return { mode: 'standalone', paths: separate.map(asset => asset.path), scope: 'asset integrity is checked by the shared offline audit' };
   const graph = await json(path.join(dist, '.vite/manifest.json'));
-  const entry = graph['src/renderers/pdf/adapter.ts'];
-  if (!entry || !manifest.assets.some(asset => asset.path === entry.file)) throw new Error('MISSING_PDF_WORKER_STANDALONE_OR_EMBEDDED');
-  const worker = await readFile(path.join(root, 'node_modules/pdfjs-dist/build/pdf.worker.mjs'), 'utf8');
+  const adapter = 'src/renderers/pdf/adapter.ts';
+  const search = 'src/renderers/pdf/list-search.ts';
+  if (!graph[adapter]) throw new Error('MISSING_PDF_WORKER_STANDALONE_OR_EMBEDDED');
+  const entries = graph[search] ? [adapter, search] : [adapter];
+  const worker = await readFile(path.join(root, 'node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs'), 'utf8');
   const pkg = await json(path.join(root, 'node_modules/pdfjs-dist/package.json'));
   if (pkg.version !== manifest.dependencies['pdfjs-dist']) throw new Error('PDF_WORKER_LOCK_VERSION');
-  // The product imports ?raw and creates a module Blob worker. Parse the actual
-  // delivered chunk and compare a decoded literal's exact bytes; do not eval it
-  // or require a filename that this product deliberately does not emit.
+  // The released adapter and list search may share a dependency chunk. Parse
+  // each reachable chunk once and compare the decoded literal without eval.
   const { parsers } = await import('prettier/plugins/acorn');
-  const tree = await parsers.acorn.parse(await readFile(safeRelative(dist, entry.file), 'utf8'));
-  const stack = [tree]; let found = false;
-  while (stack.length) {
-    const node = stack.pop();
-    if (node.type === 'Literal' && typeof node.value === 'string' && node.value === worker) found = true;
-    if (node.type === 'TemplateLiteral' && node.expressions.length === 0 && node.quasis.map(part => part.value.cooked).join('') === worker) found = true;
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) for (const item of value) { if (item?.type) stack.push(item); }
-      else if (value?.type) stack.push(value);
+  const known = new Set(manifest.assets.map(asset => asset.path));
+  const inspected = new Map();
+  const closures = entries.map(entry => eagerFiles([entry], graph));
+  for (const file of new Set(closures.flatMap(closure => [...closure]))) {
+    if (!known.has(file)) throw new Error('MISSING_PDF_WORKER_STANDALONE_OR_EMBEDDED');
+    const source = await readFile(safeRelative(dist, file), 'utf8');
+    if (source.length < worker.length) continue;
+    const tree = await parsers.acorn.parse(source);
+    const stack = [tree];
+    while (stack.length) {
+      const node = stack.pop();
+      if ((node.type === 'Literal' && node.value === worker) ||
+          (node.type === 'TemplateLiteral' && node.expressions.length === 0 && node.quasis.map(part => part.value.cooked).join('') === worker)) {
+        inspected.set(file, true);
+        break;
+      }
+      for (const value of Object.values(node)) {
+        if (Array.isArray(value)) for (const item of value) { if (item?.type) stack.push(item); }
+        else if (value?.type) stack.push(value);
+      }
     }
   }
-  if (!found) throw new Error('PDF_EMBEDDED_WORKER_EXACT_SOURCE_MISSING');
-  return { mode: 'embedded-raw-source/Blob-module-worker', chunk: entry.file, package: 'pdfjs-dist', version: pkg.version,
-    workerBytes: Buffer.byteLength(worker), workerSha256: sha256(worker), scope: 'decoded literal exactly matches locked locally installed PDF worker source; runtime Blob lifecycle/isolation remains unverified' };
+  if (closures.some(closure => ![...closure].some(file => inspected.has(file)))) throw new Error('PDF_EMBEDDED_WORKER_EXACT_SOURCE_MISSING');
+  return { mode: 'embedded-raw-source/Blob-module-worker', chunk: inspected.keys().next().value, package: 'pdfjs-dist', version: pkg.version,
+    workerBytes: Buffer.byteLength(worker), workerSha256: sha256(worker), scope: 'decoded literal exactly matches locked locally installed legacy worker source; runtime Blob lifecycle/isolation remains unverified' };
 }
 export async function inspectOffline(dist, lockFile) {
   // Keep the original hash/graph/category checks in one implementation.
