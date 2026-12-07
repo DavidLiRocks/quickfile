@@ -40,7 +40,7 @@
 
 | 测试层 | 验证结果 |
 | --- | --- |
-| 集成构建与单测 | `npm run check` 通过，含 1,134 项 Vitest 和 176 项 Node 检查。Rust 283 项通过、3 项跳过，覆盖目录记忆、排序、50 条上限及过期候选。前端构建通过，首屏 JavaScript 为 204,664 / 204,800 B gzip |
+| 集成构建与单测 | `npm run check` 通过，含 1,134 项 Vitest 和 176 项 Node 检查。Rust 283 项通过、3 项跳过，覆盖目录记忆、排序、50 条上限及过期候选。本机前端构建通过，首屏 JavaScript 为 204,664 / 204,800 B gzip。macOS CI 对相同 SHA-256 的首屏文件测得 204,927 B，超出门槛 127 B。 [合并提交 CI](https://github.com/DavidLiRocks/quickfile/actions/runs/47786372728) · [文档 PR CI](https://github.com/DavidLiRocks/quickfile/actions/runs/47789000096) |
 | 集成浏览器 | Chromium 和 WebKit 各通过 6 项相关用例，覆盖最近文件选择、取消后焦点、选取器回退及阅读列表搜索入口。浏览器使用模拟原生传输。`shell.spec.ts` 另有 18 项失败，同一组用例在合并前的集成基线 `2204e80` 复现 |
 | 原生桌面 | PR 作者在合并前报告了原生目录选择、创建时间排序、Markdown 和 HTML 预览及系统文件选取器回退的冒烟验证。合并后，本机 ad-hoc 签名的 0.4.0 安装包通过应用与扩展验签、Quick Look 注册回读和应用启动检查。正式候选的完整交互验收及端到端打开时延仍待测量 |
 
