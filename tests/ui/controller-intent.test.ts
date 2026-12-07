@@ -18,7 +18,7 @@ function harness(ids = ['C', 'B', 'A']) {
     pickDocuments: vi.fn(async (): Promise<RegistrationBatch> => batch()),
     releaseDocument: vi.fn(async (id: string, owner?: string) => { if (owners.get(id) === owner) owners.delete(id); }),
   };
-  const shell = { ensureDocumentVisible: vi.fn(), focusDocument: vi.fn(), showError: vi.fn(), showNotice: vi.fn() };
+  const shell = { ensureDocumentVisible: vi.fn(), focusDocument: vi.fn(), showError: vi.fn(), showNotice: vi.fn(), setOpenPending: vi.fn() };
   const coordinator = { flush: vi.fn(async () => {}) };
   const app = Object.assign(Object.create(AppController.prototype), {
     store, initialized: true, closing: false, pickerPending: false, operations: Promise.resolve(), navigationIntent: 0,
@@ -53,6 +53,25 @@ it('a superseded queued picker is skipped before displaying a native dialog', as
   const h = harness(), writer = deferred<void>(); h.coordinator.flush.mockReturnValueOnce(writer.promise);
   const closing = h.app.close('C'); await ticks(); const opening = h.app.open(); h.app.navigateAdjacent('next'); writer.resolve(); await Promise.all([closing, opening]);
   expect(h.client.pickDocuments).not.toHaveBeenCalled(); expect(h.app.getSnapshot().activeDocumentId).toBe('B'); expect(h.focus.focus).not.toHaveBeenCalled();
+  expect(h.shell.setOpenPending.mock.calls).toEqual([[true], [false]]);
+});
+
+it('the open controls stay disabled for a pending picker and recover when the picker fails', async () => {
+  const h = harness(), picker = deferred<RegistrationBatch>();
+  h.client.pickDocuments.mockReturnValueOnce(picker.promise);
+  const opening = h.app.open();
+  expect(h.app.open()).toBe(opening);
+  await ticks();
+  expect(h.client.pickDocuments).toHaveBeenCalledOnce();
+  expect(h.shell.setOpenPending.mock.calls).toEqual([[true]]);
+
+  picker.reject(new Error('picker unavailable'));
+  await opening;
+  expect(h.shell.setOpenPending.mock.calls).toEqual([[true], [false]]);
+  expect(h.shell.showError).toHaveBeenCalledOnce();
+  expect(h.focus.focus).toHaveBeenCalledOnce();
+  await h.app.open();
+  expect(h.client.pickDocuments).toHaveBeenCalledTimes(2);
 });
 
 it('the current picker activates its final success and keeps the selected row focused', async () => {

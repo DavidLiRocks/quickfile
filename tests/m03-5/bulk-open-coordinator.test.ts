@@ -97,6 +97,35 @@ describe('bulk coordinator with actual DocumentStore/SessionCoordinator; native 
     h.store.dispatch({type:'REGISTER_BATCH',batch:{successes:[{inputIndex:0,document:doc(100)}],failures:[]},at:1});h.coordinator.newNavigationIntent();gate.resolve();
     await running;expect(h.store.getSnapshot().documents).toHaveLength(4);expect(h.store.getSnapshot().activeDocumentId).toBe(doc(100).id);
   });
+  test('picker activates the last acknowledged document while the session write is pending', async () => {
+    const h = harness();
+    h.store.dispatch({ type: 'REGISTER_BATCH', batch: { successes: [{ inputIndex: 0, document: doc(100) }], failures: [] }, at: 1 });
+    const saveGate = deferred<void>();
+    const session = new SessionCoordinator({ writer: { async save(snapshot) {
+      await saveGate.promise;
+      h.writes.push(snapshot);
+      return { committedRevision: snapshot.revision };
+    } } });
+    const retire = vi.fn<NonNullable<BulkOpenOptions['retire']>>(async request => {
+      expect(h.writes.at(-1)?.activeDocumentId).toBe(doc(2).id);
+      expect(request.committedRevision).toBe(session.committedRevision);
+      return { ...request, retired: true };
+    });
+    const coordinator = new BulkOpenCoordinator({ ...h.options, session, retire });
+    const opening = coordinator.open(h.native.id, coordinator.newNavigationIntent());
+    try {
+      await vi.waitFor(() => expect(h.store.getSnapshot().activeDocumentId).toBe(doc(2).id));
+      expect(coordinator.checkpoint(h.native.id).publishedThrough).toBe(0);
+      expect(h.native.progress.status).toBe('completed');
+      expect(session.hasPendingChanges).toBe(true);
+      expect(retire).not.toHaveBeenCalled();
+    } finally {
+      saveGate.resolve();
+      await opening;
+    }
+    expect(session.hasPendingChanges).toBe(false);
+    expect(retire).toHaveBeenCalledOnce();
+  });
   test('lost ACK after native commit queries authoritative next index and publishes once',async()=>{
     const h=harness();h.native.ackMode='lost-after';await h.coordinator.open(h.native.id,h.coordinator.newNavigationIntent());
     expect(h.native.calls.filter(call=>call.method==='ack')).toHaveLength(1);expect(h.store.getSnapshot().documents).toHaveLength(3);expect(h.coordinator.checkpoint(h.native.id).publishedThrough).toBe(0);

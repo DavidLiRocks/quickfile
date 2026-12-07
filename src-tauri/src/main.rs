@@ -48,6 +48,7 @@ mod reveal;
 mod session;
 mod preview_history;
 mod preview_history_commands;
+mod recent_generated_commands;
 mod performance_observer;
 #[cfg(target_os = "macos")]
 mod platform_associations;
@@ -724,6 +725,7 @@ fn main() {
             app.manage(active_document_resume::observe(app.handle(), &watch).map_err(std::io::Error::other)?);
             app.manage(broker);
             app.manage(watch);
+            app.manage(broker::recent_generated::RecentGenerated::new(&root));
             app.manage(SessionStore::new(root));
             app.manage(preview_history::PreviewHistory::new(preview_history::production_root(&app.path().home_dir()?, &app.config().identifier)));
             #[cfg(target_os = "macos")]
@@ -898,6 +900,9 @@ fn main() {
                 read_document_bytes,
                 end_document_read,
                 pick_documents,
+                recent_generated_commands::list_recent_generated,
+                recent_generated_commands::choose_recent_generated_directory,
+                recent_generated_commands::open_recent_generated,
                 claim_drop_batch,
                 reselect_document,
                 release_document,
