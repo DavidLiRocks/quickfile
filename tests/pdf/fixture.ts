@@ -86,6 +86,21 @@ const api = { open, dispose, stats, capture: () => adapter!.capture(), restore: 
   zoom: (value: number | 'fit-width') => adapter!.setZoom(value === 'fit-width' ? { mode: 'fit-width' } : { mode: 'fixed', value }),
   commit() { const stage = document.querySelector<HTMLElement>('#reader>div')!; stage.style.cssText = 'height:100%'; stage.inert = false; },
   stallTerminate() { for (const worker of activeWorkers) stalledWorkers.add(worker); },
+  async extractSearchText() {
+    const { PdfSearchExtraction } = await import('../../src/renderers/pdf/list-search');
+    const bytes = pdfSample({ pages: 4, padding: 88_000 });
+    const extractor = new PdfSearchExtraction();
+    let ranges = 0, text = '';
+    try {
+      const status = await extractor.extract({
+        task: { documentId: 'synthetic', leaseId: 'fixture', sizeBytes: bytes.byteLength },
+        signal: new AbortController().signal,
+        read: async (offset, length) => { ranges++; return bytes.slice(offset, offset + length).buffer; },
+        push: async piece => { text += piece; },
+      });
+      return { status, text, ranges };
+    } finally { extractor.dispose(); }
+  },
   async probeResourceOwnership() {
     const beforeFonts = [...document.fonts], beforeSheets = [...document.adoptedStyleSheets];
     const old = createPdfDomResources(document), newer = createPdfDomResources(document);

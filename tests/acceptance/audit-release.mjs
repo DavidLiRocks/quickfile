@@ -2,6 +2,7 @@ import { readFile, readdir, realpath, lstat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { htmlEntries } from '../../scripts/budget-graph.mjs';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 function safeRelative(name) {
   return typeof name === 'string' && name.length > 0 && !name.includes('\\') && !name.includes('\0')
@@ -33,7 +34,11 @@ export async function auditRelease(dist, lockFile) {
   await walk(root);
   if (!entries.has('index.html')) throw new Error('PRODUCT_HTML_MISSING');
   const graph = JSON.parse(await readFile(path.join(root, '.vite/manifest.json'), 'utf8'));
-  if (!graph['index.html']?.isEntry) throw new Error('PRODUCT_ENTRY_MISSING');
+  try {
+    htmlEntries(await readFile(path.join(root, 'index.html'), 'utf8'), graph);
+  } catch (cause) {
+    throw new Error('PRODUCT_ENTRY_MISSING', { cause });
+  }
   for (const [key, item] of Object.entries(graph)) {
     if (/preflight|(^|\/)tests\//i.test(key)) throw new Error(`TEST_ENTRY:${key}`);
     for (const file of [item.file, ...(item.css ?? []), ...(item.assets ?? [])]) if (!entries.has(file)) throw new Error(`MISSING_CHUNK:${file}`);
