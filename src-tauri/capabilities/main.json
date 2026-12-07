@@ -60,6 +60,8 @@
     "allow-get-text-baseline-owner",
     "allow-read-app-settings",
     "allow-write-app-settings",
+    "allow-read-update-preferences",
+    "allow-write-update-preferences",
     "allow-get-system-languages",
     "allow-show-main-window",
     "allow-next-preview-history",

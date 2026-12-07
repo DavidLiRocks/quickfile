@@ -21,6 +21,10 @@ const root = document.querySelector<HTMLElement>('#app')!;
 const observationEnabled=isNative()&&(await invoke<{enabled:boolean}>('performance_observer_state').catch(()=>({enabled:false}))).enabled;
 const performanceObserver=observationEnabled?(await import('./performance/observer')).createPerformanceObserver(():AppController=>app):undefined;
 const settings = await SettingsService.load(nativeSettingsPort(invoke));
+const loadUpdatePreferences = isNative() ? async () => {
+  const { nativeUpdatePreferencesPort, UpdatePreferences } = await import('./settings/update-preferences');
+  return new UpdatePreferences(nativeUpdatePreferencesPort(invoke));
+} : undefined;
 const languages = async (): Promise<string[]> => {
   if (!isNative()) return [...navigator.languages];
   const value = await invoke<unknown>('get_system_languages');
@@ -31,6 +35,7 @@ const unsettings = bindSettingsEnvironment(settings, await languages().catch(() 
 const localeReadiness=await readySettingsEnvironment();
 const source = nativeDocumentSource(nativeClient, error => app.shell.showError(error));
 const app:AppController = new AppController(root, nativeClient, rendererRegistry, source, { settings, settingsRuntime: settings,
+  loadUpdatePreferences,
   observation:performanceObserver?.events,rendererObservation:performanceObserver?.renderer,
   bulk:createBulkOpenEntry(),
   previewHistory: isNative() ? async () => (await import('./native/preview-history-client')).createPreviewHistoryClient() : undefined,
