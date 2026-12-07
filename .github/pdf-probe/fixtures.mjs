@@ -1,5 +1,6 @@
 import { readFile, mkdir, writeFile, copyFile, cp } from 'node:fs/promises';
 import path from 'node:path';
+import '../../scripts/generate-fixtures.mjs';
 import { pdfSample } from '../../tests/pdf/samples.ts';
 const root = path.join(process.argv[2], 'site');
 await mkdir(root, { recursive: true });
@@ -14,3 +15,4 @@ for (const [kind, build] of [['modern', 'build'], ['legacy', 'legacy/build']]) {
 }
 for (const dir of ['cmaps', 'standard_fonts', 'wasm']) await cp(`node_modules/pdfjs-dist/${dir}`, path.join(root, 'pdf', dir), { recursive: true });
 await writeFile(path.join(root, 'sample.pdf'), pdfSample({ pages: 4, padding: 88_000 }));
+for (const file of ['cjk.pdf', 'bug_jpx.pdf']) await copyFile('public/samples/' + file, path.join(root, file));

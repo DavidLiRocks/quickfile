@@ -8,6 +8,7 @@ const abilities = () => ({
   promiseWithResolvers: typeof Promise.withResolvers,
   mathSum: typeof Math.sumPrecise,
   base64: typeof Uint8Array.fromBase64,
+  toHex: typeof Uint8Array.prototype.toHex,
   regexpEscape: typeof RegExp.escape,
 });
 const usingTimeout = (operation, label, milliseconds = 5000) => {
@@ -37,12 +38,12 @@ async function control() {
   finally { test.close(); }
 }
 
-async function run(kind, workerFetch) {
+async function run(kind, workerFetch, sample = 'sample.pdf') {
   let stage = 'import';
   let owned, loading, pdfWorker;
   const messages = [];
-  const fetched = await fetch('/sample.pdf').then(response => response.arrayBuffer());
-  const result = { kind, workerFetch };
+  const fetched = await fetch('/' + sample).then(response => response.arrayBuffer());
+  const result = { kind, workerFetch, sample };
   try {
     const api = await import(`/${kind}-pdf.mjs`);
     stage = 'worker';
@@ -75,7 +76,7 @@ async function run(kind, workerFetch) {
     const wait = operation => usingTimeout(Promise.race([operation, fatal]), stage);
     const doc = await wait(loading.promise);
     stage = 'getPage';
-    const page = await wait(doc.getPage(2));
+    const page = await wait(doc.getPage(sample === 'sample.pdf' ? 2 : 1));
     stage = 'streamTextContent';
     const reader = page.streamTextContent().getReader();
     let contents = '';
@@ -84,7 +85,20 @@ async function run(kind, workerFetch) {
       if (chunk.done) break;
       contents += chunk.value.items.map(item => item.str || '').join(' ');
     }
-    return { ...result, pageCount: doc.numPages, matched: contents.includes('Selectable offline text 2'), ranges, messages };
+    if (sample === 'bug_jpx.pdf') {
+      stage = 'render JPX';
+      const viewport = page.getViewport({ scale: 1 });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      await wait(page.render({ canvas, canvasContext: context, viewport }).promise);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let dark = 0;
+      for(let i = 0; i < pixels.length; i += 4) dark += pixels[i] < 180 ? 1 : 0;
+      return { ...result, pageCount: doc.numPages, darkPixels: dark, messages };
+    }
+    return { ...result, pageCount: doc.numPages, matched: contents.includes(sample === 'cjk.pdf' ? '日本語' : 'Selectable offline text 2'), ranges, messages };
   } catch (error) { return { ...result, stage, error: describe(error), messages }; }
   finally {
     if (loading) await usingTimeout(loading.destroy(), 'release', 250).catch(() => {});
@@ -97,5 +111,8 @@ const features = abilities();
 const result = { platform: navigator.userAgent, features, control: await control(), trials: [] };
 for (const kind of ['modern', 'legacy']) {
   for (const workerFetch of [true, false]) result.trials.push(await run(kind, workerFetch));
+}
+for (const sample of ['cjk.pdf', 'bug_jpx.pdf']) {
+  for (const workerFetch of [true, false]) result.trials.push(await run('legacy', workerFetch, sample));
 }
 webkit.messageHandlers.quickfileProbe.postMessage(JSON.stringify({ ...result, cspViolations }, null, 2));
