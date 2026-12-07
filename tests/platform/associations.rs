@@ -409,6 +409,25 @@ fn an_ambiguous_dispatch_restarts_with_its_original_handler_and_exclusion() {
         Some(&fixture.old.identity)
     );
     assert!(persisted.previous.is_empty());
+
+    // A vanished app cannot release an operation with no system callback.
+    fixture
+        .candidates
+        .retain(|app| app.identity != fixture.installed.identity);
+    fixture.set_finder(PDF, fixture.old.clone());
+    drop(resumed);
+    let resumed = fixture.service();
+    let catalog = fixture.catalog(&resumed);
+    assert!(catalog.rows[0].pending);
+    assert_eq!(
+        catalog.rows[0].activity,
+        Some(change.report(Status::Unconfirmed))
+    );
+    let competing = fixture.request(&resumed, PDF, "Other");
+    assert_eq!(
+        fixture.begin(&resumed, competing).err().unwrap().status,
+        Status::Busy
+    );
 }
 
 #[test]
@@ -455,6 +474,43 @@ fn acknowledged_callback_recovers_on_restart_with_a_missing_previous_app() {
         .unwrap();
     assert!(!options.iter().any(|app| app.previous));
     assert!(options.iter().any(|app| app.name == "Other"));
+}
+
+#[test]
+fn acknowledged_request_with_removed_target_clears_on_restart() {
+    let mut fixture = Fixture::new();
+    let service = fixture.service();
+    let request = fixture.request(&service, PDF, "Other");
+    let change = fixture.begin(&service, request).ok().unwrap();
+    {
+        let mut state = service.state.lock().unwrap();
+        state.mark_may_have_issued(&fixture.root, &change).unwrap();
+        state.finish(&fixture.root, &change, Completion::Unconfirmed);
+    }
+    assert!(fixture.catalog(&service).rows[0].pending);
+    drop(service);
+
+    fixture
+        .candidates
+        .retain(|app| app.identity != fixture.alternative.identity);
+    let mut other_copy = fixture.alternative.clone();
+    other_copy.identity.path = "/Fixture/ReinstalledOther.app".into();
+    fixture.candidates.push(other_copy);
+
+    let resumed = fixture.service();
+    let row = fixture.catalog(&resumed).rows.remove(0);
+    assert!(!row.pending);
+    assert_eq!(row.activity, Some(change.report(Status::TargetUnavailable)));
+    assert_eq!(row.current.unwrap().name, "Old");
+    drop(resumed);
+
+    let restarted_again = fixture.service();
+    assert!(!fixture.catalog(&restarted_again).rows[0].pending);
+    let disk = history::History::read(&fixture.root).unwrap();
+    assert!(!disk.pending.contains_key(PDF));
+    assert!(disk.previous.is_empty());
+    let replacement = fixture.request(&restarted_again, PDF, "QuickFile");
+    assert!(fixture.begin(&restarted_again, replacement).is_ok());
 }
 
 #[test]

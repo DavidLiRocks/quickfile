@@ -91,6 +91,20 @@ test('an observed target stays locked until macOS confirms the original request'
 });
 
 
+test('the disappeared app result lets the user choose another application', async ({ page }) => {
+  const markdown = page.getByRole('listitem', { name: '.md · .markdown' });
+  await markdown.getByRole('button', { name: /^Choose application/ }).click();
+  await markdown.getByRole('combobox').selectOption('quickfile');
+  await markdown.getByRole('button', { name: /^Apply/ }).click();
+  await page.evaluate(() => {
+    window.associationFixture.release();
+    window.associationFixture.complete('targetUnavailable');
+  });
+  await expect(markdown).toContainText('The selected application is no longer available for this type.');
+  await markdown.getByRole('button', { name: /^Choose application/ }).click();
+  await expect(markdown.getByRole('combobox')).toBeVisible();
+});
+
 test('an authoritative catalog clears waiting when the completion receipt is absent', async ({ page }) => {
   const markdown = page.getByRole('listitem', { name: '.md · .markdown' });
   await markdown.getByRole('button', { name: /^Choose application/ }).click();

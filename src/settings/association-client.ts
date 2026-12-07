@@ -5,7 +5,7 @@ export type AssociationRestriction = 'unknownType' | 'broadType' | 'differentFor
   | 'conflictingDefaults' | 'installedReleaseRequired' | 'historyUnavailable';
 
 export type AssociationStatus = 'waiting' | 'pending' | 'confirmed' | 'alreadyCurrent' | 'observed'
-  | 'unconfirmed' | 'cancelled' | 'denied' | 'failed' | 'notSent' | 'changed' | 'busy' | 'historyUnavailable';
+  | 'unconfirmed' | 'cancelled' | 'denied' | 'failed' | 'targetUnavailable' | 'notSent' | 'changed' | 'busy' | 'historyUnavailable';
 
 export interface AssociationReport {
   operationId: string;

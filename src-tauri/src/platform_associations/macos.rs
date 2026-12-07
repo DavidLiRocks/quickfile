@@ -433,6 +433,8 @@ fn confirm_readback(app: &tauri::AppHandle, change: &Change) {
             return;
         }
     }
+    // A candidate can disappear during this readback window.
+    notify(app);
 }
 
 fn main_only(window: &tauri::WebviewWindow) -> Result<()> {

@@ -186,6 +186,7 @@ enum Status {
     Cancelled,
     Denied,
     Failed,
+    TargetUnavailable,
     NotSent,
     Changed,
     Busy,
@@ -251,6 +252,7 @@ enum Completion {
     Cancelled,
     Denied,
     Failed,
+    TargetUnavailable,
     NotSent,
     Changed,
 }
@@ -262,6 +264,7 @@ impl Completion {
             Self::Cancelled => Status::Cancelled,
             Self::Denied => Status::Denied,
             Self::Failed => Status::Failed,
+            Self::TargetUnavailable => Status::TargetUnavailable,
             Self::NotSent => Status::NotSent,
             Self::Changed => Status::Changed,
         }
@@ -489,7 +492,7 @@ impl State {
         let _ = self.flush_history(root);
     }
 
-    fn reconcile(&mut self, root: &Path) {
+    fn reconcile(&mut self, root: &Path, platform: &impl Platform) {
         if self.history.is_none() {
             self.history = history::History::read(root).ok();
         }
@@ -502,11 +505,12 @@ impl State {
         let mut reports = Vec::new();
         for (row, intent) in &mut history.pending {
             let active = self.active.get(row);
-            let matches_target = self.rows.iter().any(|entry| {
-                entry.row.id == *row
-                    && entry.row.restriction.is_none()
-                    && entry.readback.matches(&intent.target)
-            });
+            let current = self
+                .rows
+                .iter()
+                .find(|entry| entry.row.id == *row && entry.row.restriction.is_none());
+            let matches_target =
+                current.is_some_and(|entry| entry.readback.matches(&intent.target));
             let status = match intent.phase {
                 IntentPhase::Prepared if active.is_none() => {
                     intent.phase = IntentPhase::Completed(Completion::NotSent);
@@ -535,6 +539,20 @@ impl State {
                 }
                 IntentPhase::Completed(Completion::Unconfirmed) if matches_target => {
                     intent.phase = IntentPhase::Completed(Completion::Confirmed);
+                    self.history_dirty = true;
+                    continue;
+                }
+                IntentPhase::Completed(Completion::Unconfirmed)
+                    if current
+                        .is_some_and(|entry| entry.readback.identity() != Some(&intent.target))
+                        && !platform
+                            .candidates(row)
+                            .iter()
+                            .any(|app| app.identity == intent.target) =>
+                {
+                    // The successful callback already ended the native request.
+                    // A different copy with the same bundle ID cannot settle it.
+                    intent.phase = IntentPhase::Completed(Completion::TargetUnavailable);
                     self.history_dirty = true;
                     continue;
                 }
@@ -606,7 +624,7 @@ impl FileAssociations {
                 .collect(),
         );
         if installed.is_some() {
-            state.reconcile(&self.root);
+            state.reconcile(&self.root, platform);
         }
         let rows = state
             .rows
