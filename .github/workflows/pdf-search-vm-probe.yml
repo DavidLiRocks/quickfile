@@ -1,0 +1,32 @@
+name: PDF Search WebKit VM probe
+on:
+  push:
+    branches: [codex/0.4-pdf-vm-probe]
+permissions:
+  contents: read
+jobs:
+  webkit:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Probe PDF.js in system WKWebView with product CSP and scheme
+        run: |
+          set -euo pipefail
+          sw_vers
+          npm ci
+          mkdir -p test-results/pdf-vm-probe
+          node .github/pdf-probe/fixtures.mjs test-results/pdf-vm-probe
+          swiftc -O .github/pdf-probe/probe.swift -o test-results/pdf-vm-probe/runner
+          test-results/pdf-vm-probe/runner "$PWD/test-results/pdf-vm-probe/site" \
+            | tee test-results/pdf-vm-probe/result.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pdf-webkit-probe
+          path: test-results/pdf-vm-probe/result.json
+          retention-days: 7
