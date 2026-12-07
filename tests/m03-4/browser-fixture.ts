@@ -7,6 +7,7 @@ import { SettingsDialog } from '../../src/settings/dialog';
 import { ThemeService } from '../../src/settings/theme';
 import { EditorThemeBinding } from '../../src/settings/editor-theme';
 import { readerError, ReaderFailure } from '../../src/domain/errors';
+import { UpdatePreferences, type UpdatePreferencesV1 } from '../../src/settings/update-preferences';
 
 const root = document.querySelector<HTMLElement>('#app')!, opener = document.querySelector<HTMLButtonElement>('#open')!;
 let disk: AppSettingsV1 = structuredClone(DEFAULT_SETTINGS), fail = false, writes = 0, before = 0, opened = 0, closed = 0;
@@ -21,11 +22,54 @@ const editor = new EditorHost(buffers, 'draft', document.querySelector<HTMLEleme
 const binding = new EditorThemeBinding(editor.view, () => buffers.isComposing('draft'));
 binding.set(theme.snapshot().effective); theme.subscribe(state => binding.set(state.effective));
 settings.subscribe(() => { theme.setPreference(settings.get().theme); i18n.setPreference(settings.get().locale); });
-const dialog = new SettingsDialog({ parent: root, settings, i18n, beforeOpen: async () => { before++; await Promise.resolve(); },
+let updateDisk: UpdatePreferencesV1 = { schemaVersion: 1, revision: 0, autoUpdate: false };
+let failUpdate = false, associationDisposals = 0;
+let releaseWrite: (() => void) | undefined;
+let heldWrite: Promise<void> | undefined;
+const associationReads: { reason: string; signal: AbortSignal }[] = [];
+let nextOpen: Promise<void> | undefined;
+const updatePreferences = new UpdatePreferences({
+  read: async () => updateDisk,
+  async write(request) {
+    await heldWrite;
+    if (failUpdate) throw new ReaderFailure(readerError('SETTINGS_WRITE_FAILED', request.operationId, { scope: 'session' }));
+    updateDisk = { ...updateDisk, revision: updateDisk.revision + 1, autoUpdate: request.autoUpdate };
+    return updateDisk;
+  },
+});
+const dialog = new SettingsDialog({ parent: root, settings, i18n, beforeOpen: async () => {
+  before++;
+  const waiting = nextOpen; nextOpen = undefined;
+  await waiting;
+},
+  updatePreferences,
+  createFileAssociationsPanel(host) {
+    const app = document.createElement('button');
+    app.type = 'button'; app.textContent = 'Fixture PDF handler';
+    const link = document.createElement('a');
+    link.href = '#fixture-help'; link.textContent = 'Fixture help';
+    host.append(app, link);
+    return {
+      refresh: read => { associationReads.push(read); },
+      dispose: () => { associationDisposals++; },
+    };
+  },
   modalChanged: open => { if (open) opened++; else closed++; }, fallbackFocus: () => opener });
 opener.addEventListener('click', () => { void dialog.open(); });
 Object.assign(window, { m034: {
   settings, i18n, theme, dialog, editor, binding, buffers,
+  update: {
+    fail: (value: boolean) => { failUpdate = value; },
+    external: (autoUpdate: boolean) => { updateDisk = { ...updateDisk, revision: updateDisk.revision + 1, autoUpdate }; },
+    hold: () => { heldWrite = new Promise(resolve => { releaseWrite = resolve; }); },
+    release: () => { releaseWrite?.(); heldWrite = undefined; },
+  },
+  delayNextOpen: () => {
+    let release!: () => void;
+    nextOpen = new Promise(resolve => { release = resolve; });
+    return release;
+  },
+  associations: () => ({ disposals: associationDisposals, reads: associationReads.map(read => ({ reason: read.reason, aborted: read.signal.aborted })) }),
   failure: (value: boolean) => { fail = value; },
   counts: () => ({ writes, before, opened, closed }),
   edit: () => { editor.view.dispatch({ changes: { from: 8, insert: ' draft' }, selection: { anchor: 14 } }); },

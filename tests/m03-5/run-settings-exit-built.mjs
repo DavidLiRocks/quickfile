@@ -1,19 +1,25 @@
 import {chromium,webkit} from '@playwright/test';import {createServer} from 'node:http';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';import path from 'node:path';import assert from 'node:assert/strict';import {createHash} from 'node:crypto';
 const dist=path.resolve('dist'),hash=b=>createHash('sha256').update(b).digest('hex');
-const out=path.resolve('docs/0.3/implementation/m03-5-attachments',new Date().toISOString().replaceAll(/[:.]/g,'-')+'-settings-exit-built');await mkdir(out);
+const out=path.resolve('docs/0.3/implementation/m03-5-attachments',new Date().toISOString().replaceAll(/[:.]/g,'-')+'-settings-exit-built');await mkdir(out,{recursive:true});
 const graphBytes=await readFile(path.join(dist,'.vite/manifest.json')),graph=JSON.parse(graphBytes),chunk=graph['src/app/settings-exit-choice.ts']?.file;assert.ok(chunk,'real conditional decision chunk');
 const server=createServer(async(req,res)=>{try{const file=path.resolve(dist,'.'+new URL(req.url,'http://local.invalid').pathname);if(!file.startsWith(dist+path.sep))throw Error('outside');res.setHeader('Content-Type',({'.js':'text/javascript','.html':'text/html','.css':'text/css','.json':'application/json'})[path.extname(file)]??'application/octet-stream');res.end(await readFile(file));}catch{res.statusCode=404;res.end();}});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin=`http://127.0.0.1:${server.address().port}`,results=[];
 async function initialize(page){
  await page.addInitScript(()=>{
-  let serial=0,failWrite=false;const callbacks=new Map(),listeners=new Map(),calls=[],unknown=[];
+  let serial=0,failWrite=false,updatePreferences={schemaVersion:1,revision:0,autoUpdate:false};const callbacks=new Map(),listeners=new Map(),calls=[],unknown=[];
   const emit=(event,payload)=>{for(const id of listeners.get(event)??[])callbacks.get(id)?.({event,payload,id});};
   Object.assign(window,{__TAURI_EVENT_PLUGIN_INTERNALS__:{unregisterListener(){}},__TAURI_INTERNALS__:{metadata:{currentWindow:{label:'main'},currentWebview:{label:'main'}},transformCallback(fn){const id=++serial;callbacks.set(id,fn);return id;},unregisterCallback(id){callbacks.delete(id);},async invoke(command,args){calls.push({command,args});
    if(command==='performance_observer_state')return{enabled:false};
    if(command==='read_app_settings')return{value:{schemaVersion:1,revision:0,theme:'auto',locale:'en',split:{mode:'minimum'}},writable:true,diagnostics:[]};
    if(command==='write_app_settings'){if(failWrite)throw{code:'SETTINGS_WRITE_FAILED',scope:'session',messageKey:'error.settings_write_failed',retryable:true,operationId:args.request.operationId};return{...args.request.value,revision:args.request.expectedRevision+1};}
+   if(command==='read_update_preferences')return updatePreferences;
+   if(command==='write_update_preferences'){
+    if(args.request.expectedRevision!==updatePreferences.revision)throw Error('Unexpected update preferences revision');
+    return updatePreferences={...updatePreferences,revision:updatePreferences.revision+1,autoUpdate:args.request.autoUpdate};
+   }
    if(command==='get_system_languages')return['en'];
+   if(command==='next_preview_history')return null;
    if(command==='plugin:event|listen'){const ids=listeners.get(args.event)??[];ids.push(args.handler);listeners.set(args.event,ids);return ++serial;}
    if(['plugin:event|unlisten','show_main_window','restore_window_size','finish_close'].includes(command))return null;
    if(command==='list_pending_open_events')return{events:[],failures:[],bulkBatches:[]};
@@ -32,6 +38,19 @@ try{
  const fresh=async()=>{const page=await browser.newPage({viewport:{width:1180,height:800}});page.on('request',r=>record.requests.push(r.url()));page.on('pageerror',error=>record.pageErrors.push(String(error)));await initialize(page);return page;};
  const saved=await fresh();assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);await saved.evaluate(()=>window.exitDouble.close('normal-saved'));
  await saved.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='finish_close'&&row.args.exit===true));assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);assert.deepEqual(await saved.evaluate(()=>window.exitDouble.unknown),[]);record.checks.push('Exact production main empty startup and normal successful settings flush/native close do not request optional decision chunk');await saved.close();
+ const update=await fresh();
+ await update.evaluate(()=>window.exitDouble.settings());
+ const updateSwitch=update.getByRole('switch',{name:'Automatic updates'});
+ await updateSwitch.click();
+ await update.waitForFunction(()=>document.querySelector('input[role=switch]')?.checked);
+ await update.keyboard.press('Escape');
+ await update.evaluate(()=>window.exitDouble.settings());
+ await update.waitForFunction(()=>window.exitDouble.calls.filter(row=>row.command==='read_update_preferences').length===2);
+ assert.equal(await updateSwitch.isChecked(),true);
+ assert.equal(await update.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='write_update_preferences').length),1);
+ assert.deepEqual(await update.evaluate(()=>window.exitDouble.unknown),[]);
+ record.checks.push('Empty product window opens settings through the native menu intent, confirms a preference write and rereads it on reopen');
+ await update.close();
  const fail=await fresh();await fail.evaluate(()=>{window.exitDouble.failWrite(true);window.exitDouble.settings();});await fail.locator('dialog.qf-settings[open]').waitFor();await fail.locator('select[id$="-theme"]').selectOption('dark');await fail.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='write_app_settings'));await fail.evaluate(()=>{const dialog=document.querySelector('dialog.qf-settings');dialog.dispatchEvent(new Event('cancel',{cancelable:true}));});await fail.waitForFunction(()=>!document.querySelector('dialog.qf-settings[open]'));
  let requested=0;await fail.route('**/'+chunk,async route=>{requested++;if(requested===1)await route.abort('failed');else await route.continue();});await fail.evaluate(()=>window.exitDouble.close('failed-write'));
  await fail.locator('.exit-actions button').filter({hasText:'Retry saving'}).waitFor();assert.equal(await fail.locator('dialog.rw-dialog[open]').count(),0);assert.equal(await fail.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close'&&row.args.exit).length),0);

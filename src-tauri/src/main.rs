@@ -864,6 +864,8 @@ fn main() {
                 preview_history_commands::ack_preview_history,
                 settings_commands::read_app_settings,
                 settings_commands::write_app_settings,
+                settings_commands::read_update_preferences,
+                settings_commands::write_update_preferences,
                 settings_commands::get_system_languages,
                 settings_commands::show_main_window,
                 bulk_open_commands::get_open_batch_segment,
