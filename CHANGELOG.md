@@ -6,6 +6,9 @@
   Automatic installation after a normal quit is opt-in.
 - Manage Finder default file associations from Settings. Ordinary installation
   and updating preserve the user's existing default applications.
+- Render inline JavaScript and CSS when macOS selects the QuickFile Quick Look
+  extension for HTML or HTM. Set QuickFile as the default for individual local
+  HTML files in Settings while preserving the default browser.
 - Search both reading-list groups by filename, directory, and saved source.
   Space-separated keywords match with OR. Searchable PDFs use their text layer.
 - Open Files (Command-O) shows up to 50 recent Markdown and HTML files from a

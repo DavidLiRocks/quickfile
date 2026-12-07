@@ -507,6 +507,73 @@ pub async fn set_file_association(
     .map_err(|_| "ASSOCIATION_UNAVAILABLE")?
 }
 
+#[tauri::command]
+pub async fn bind_local_html_file(window: tauri::WebviewWindow, app: tauri::AppHandle) -> Result<bool> {
+    main_only(&window)?;
+    let installation = autoreleasepool(|_| installed(&app)).ok_or("INSTALLED_RELEASE_REQUIRED")?;
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .add_filter("HTML", &["html", "htm"])
+        .set_parent(&window)
+        .pick_file()
+        .await
+    else {
+        return Ok(false);
+    };
+    let path = file.path().to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        let is_html = |path: &Path| {
+            path.extension()
+                .and_then(|value| value.to_str())
+                .is_some_and(|value| value.eq_ignore_ascii_case("html") || value.eq_ignore_ascii_case("htm"))
+        };
+        let canonical = path.canonicalize().map_err(|_| "ASSOCIATION_FILE_UNAVAILABLE")?;
+        if !is_html(&path) || !is_html(&canonical) || !canonical.is_file() {
+            return Err("ASSOCIATION_FILE_UNAVAILABLE");
+        }
+        let path = canonical.into_os_string().into_string().map_err(|_| "ASSOCIATION_FILE_UNAVAILABLE")?;
+        let (complete, wait) = mpsc::channel();
+        let request_path = path.clone();
+        let request_app = app.clone();
+        let target = installation.clone();
+        app.run_on_main_thread(move || {
+            if installed(&request_app).as_ref() != Some(&target) {
+                let _ = complete.send(Completion::Changed);
+                return;
+            }
+            let app_url = file_url(&target.path);
+            let document = file_url(&request_path);
+            let callback = block2::RcBlock::new(move |error: *mut AnyObject| {
+                let _ = complete.send(callback_outcome(error));
+            });
+            // AppKit limits this selector to the chosen file. Its type-wide
+            // setters treat HTML as part of the default web browser choice.
+            unsafe {
+                let _: () = msg_send![&*workspace(), setDefaultApplicationAtURL: &*app_url, toOpenFileAtURL: &*document, completionHandler: &*callback];
+            }
+        })
+        .map_err(|_| "ASSOCIATION_UNAVAILABLE")?;
+        match wait.recv_timeout(TIMEOUT) {
+            Ok(Completion::Unconfirmed) => {}
+            Ok(Completion::Cancelled) => return Ok(false),
+            _ => return Err("ASSOCIATION_UNAVAILABLE"),
+        }
+        for delay in [0, 75, 150, 300, 600] {
+            std::thread::sleep(Duration::from_millis(delay));
+            let matches = autoreleasepool(|_| {
+                let document = file_url(&path);
+                let url: Option<Object> = unsafe { msg_send![&*workspace(), URLForApplicationToOpenURL: &*document] };
+                url.and_then(|url| app_at(&url)).is_some_and(|app| app.identity == installation)
+            });
+            if matches {
+                return Ok(true);
+            }
+        }
+        Err("ASSOCIATION_UNAVAILABLE")
+    })
+    .await
+    .map_err(|_| "ASSOCIATION_UNAVAILABLE")?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

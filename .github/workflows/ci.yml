@@ -38,6 +38,14 @@ jobs:
       - run: node scripts/ci-run.mjs npm run build
       - run: node scripts/ci-run.mjs npm run budget:report
       - run: node scripts/ci-run.mjs npm run test:rust
+      - name: Check HTML preview in WebKit
+        run: |
+          node tests/platform/metadata.mjs
+          mkdir -p test-results/quicklook
+          xcrun swiftc -parse-as-library -O -target arm64-apple-macosx13.0 -module-name QuickFileQuickLook \
+            -framework AppKit -framework Quartz -framework WebKit -framework PDFKit \
+            quicklook/PreviewViewController.swift tests/quicklook/HTMLPreviewTests.swift -o test-results/quicklook/html-preview-tests
+          test-results/quicklook/html-preview-tests
       - run: npx playwright install chromium webkit
       - run: node scripts/ci-run.mjs npm run test:preview-regressions
       - uses: actions/upload-artifact@v4

@@ -156,6 +156,10 @@ enum PreviewFiles {
         return (text, input.source)
     }
     static func text(_ url: URL) throws -> String { try textStamped(url).text }
+    static func html(_ url: URL) throws -> Data {
+        guard url.isFileURL, ["html", "htm"].contains(url.pathExtension.lowercased()) else { throw PreviewFailure.invalidFile }
+        return try readStamped(url, limit: 5 * 1024 * 1024).data
+    }
     static func pdfStamped(_ url: URL) throws -> (data: Data, source: PreviewHistorySource) {
         guard url.pathExtension.lowercased() == "pdf" else { throw PreviewFailure.invalidFile }
         return try readStamped(url, limit: 64 * 1024 * 1024)
@@ -282,6 +286,37 @@ final class PreviewAssets: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 }
 
+private final class PreviewHTMLPage: NSObject, WKURLSchemeHandler {
+    static let scheme = "qf-quicklook-html"
+    static let url = URL(string: "qf-quicklook-html://preview/document.html")!
+    private let data: Data
+    private let contentType: String
+
+    init(data: Data) {
+        self.data = data
+        contentType = String(data: data, encoding: .utf8) == nil ? "text/html" : "text/html; charset=utf-8"
+    }
+
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard task.request.url == Self.url, task.request.httpMethod == "GET" else {
+            task.didFailWithError(PreviewFailure.forbiddenResource)
+            return
+        }
+        // The policy is supplied before parsing any document bytes. The HTML
+        // view has no native message handlers or access to the source directory.
+        let policy = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'"
+        let response = HTTPURLResponse(url: Self.url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [
+            "Content-Type": contentType,
+            "Content-Security-Policy": policy,
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff"
+        ])!
+        task.didReceive(response); task.didReceive(data); task.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+}
+
 private final class PreviewBridge: NSObject, WKScriptMessageHandlerWithReply {
     weak var owner: PreviewViewController?
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
@@ -298,6 +333,7 @@ private final class PreviewBridge: NSObject, WKScriptMessageHandlerWithReply {
 final class PreviewViewController: NSViewController, QLPreviewingController, WKNavigationDelegate {
     private let logger = Logger(subsystem: "dev.quickfile.reader.quicklook", category: "preview")
     private var web: WKWebView?
+    private var htmlNavigation: WKNavigation?
     private var pdf: PreviewPDFView?
     private let bridge = PreviewBridge()
     private var historySource: PreviewHistorySource?
@@ -353,7 +389,10 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
     private func discardWeb() {
         let old = web; web = nil
         old?.navigationDelegate = nil
-        old?.evaluateJavaScript("window.quickFileQuickLook?.dispose()", completionHandler: nil)
+        if htmlNavigation == nil {
+            old?.evaluateJavaScript("window.quickFileQuickLook?.dispose()", completionHandler: nil)
+        }
+        htmlNavigation = nil
         old?.stopLoading(); old?.configuration.userContentController.removeScriptMessageHandler(forName: "quickLook"); old?.removeFromSuperview()
     }
     private func discardPDF() { let old = pdf; pdf = nil; old?.dispose(); old?.removeFromSuperview() }
@@ -415,7 +454,12 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
             guard let self, self.requestId == stamp else { return }
             self.finish(PreviewFailure.renderer)
         }; watchdog = timeout; DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: timeout)
-        if url.pathExtension.lowercased() == "pdf" {
+        let fileExtension = url.pathExtension.lowercased()
+        if fileExtension == "html" || fileExtension == "htm" {
+            prepareHTML(url, stamp: stamp)
+            return
+        }
+        if fileExtension == "pdf" {
             let lifetime = lifetime
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 let result = Result { () throws -> (PreviewPDFContent, PreviewHistorySource) in
@@ -443,6 +487,40 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
         config.userContentController.addUserScript(WKUserScript(source: "window.quickFileQuickLookRequestId = \"\(stamp)\";", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.setURLSchemeHandler(PreviewAssets(root: assetsRoot), forURLScheme: "qf-quicklook")
         bridge.owner = self; config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "quickLook")
+        loadOffline(config, url: URL(string: "qf-quicklook://preview/index.html")!, stamp: stamp)
+        let lifetime = lifetime
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result = Result { try PreviewFiles.textStamped(url) }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.requestId == stamp, lifetime.active else { return }
+                switch result {
+                case .success(let input): self.text = input.text; self.historySource = input.source; self.renderIfReady()
+                case .failure(let error): self.finish(error)
+                }
+            }
+        }
+    }
+
+    private func prepareHTML(_ url: URL, stamp: String) {
+        let lifetime = lifetime
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard lifetime.active else { return }
+            let result = Result { PreviewHTMLPage(data: try PreviewFiles.html(url)) }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.requestId == stamp, lifetime.active else { return }
+                switch result {
+                case .success(let page):
+                    let config = WKWebViewConfiguration()
+                    config.websiteDataStore = .nonPersistent()
+                    config.setURLSchemeHandler(page, forURLScheme: PreviewHTMLPage.scheme)
+                    self.loadOffline(config, url: PreviewHTMLPage.url, stamp: stamp)
+                case .failure(let error): self.finish(error)
+                }
+            }
+        }
+    }
+
+    private func loadOffline(_ config: WKWebViewConfiguration, url: URL, stamp: String) {
         let web = WKWebView(frame: view.bounds, configuration: config); self.web = web
         web.autoresizingMask = [.width, .height]; web.navigationDelegate = self
         web.allowsMagnification = true; view.addSubview(web)
@@ -454,16 +532,10 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
                 self.finish(PreviewFailure.renderer); return
             }
             web.configuration.userContentController.add(rules)
-            web.load(URLRequest(url: URL(string: "qf-quicklook://preview/index.html")!))
-        }
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result = Result { try PreviewFiles.textStamped(url) }
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.requestId == stamp, self.lifetime.active else { return }
-                switch result {
-                case .success(let input): self.text = input.text; self.historySource = input.source; self.renderIfReady()
-                case .failure(let error): self.finish(error)
-                }
+            let navigation = web.load(URLRequest(url: url))
+            if url == PreviewHTMLPage.url {
+                guard let navigation else { self.finish(PreviewFailure.renderer); return }
+                self.htmlNavigation = navigation
             }
         }
     }
@@ -658,12 +730,25 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
         guard webView === web else { decisionHandler(.cancel); return }
         let url = action.request.url
         let main = action.targetFrame?.isMainFrame == true
+        if webView.configuration.urlSchemeHandler(forURLScheme: PreviewHTMLPage.scheme) != nil {
+            var document = url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }
+            document?.fragment = nil
+            decisionHandler(main && document?.url == PreviewHTMLPage.url ? .allow : .cancel)
+            return
+        }
         let allowed = main ? (url?.scheme == "qf-quicklook" && url?.host == "preview" && url?.path == "/index.html" && url?.query == nil)
             : url?.absoluteString == "about:srcdoc"
         decisionHandler(allowed ? .allow : .cancel)
     }
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { if webView === web { finish(error) } }
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { if webView === web { finish(error) } }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if webView === web, let htmlNavigation, navigation === htmlNavigation { finish(nil) }
+    }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        self.webView(webView, didFail: navigation, withError: error)
+    }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if webView === web, htmlNavigation == nil || navigation === htmlNavigation { finish(error) }
+    }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { if webView === web { finish(PreviewFailure.renderer) } }
     override func viewDidDisappear() {
         super.viewDidDisappear()

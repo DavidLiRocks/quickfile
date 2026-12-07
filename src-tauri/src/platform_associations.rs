@@ -13,6 +13,7 @@ mod history;
 pub(super) mod macos;
 
 const IDENTIFIER: &str = "dev.quickfile.reader";
+const HTML: &str = "public.html";
 const TIMEOUT: Duration = Duration::from_secs(30);
 const HISTORY_FILE: &str = "association-history-v1.json";
 type Result<T> = std::result::Result<T, &'static str>;
@@ -75,6 +76,7 @@ enum Restriction {
     BroadType,
     DifferentFormat,
     FilenameOnly,
+    BrowserDefault,
     ConflictingDefaults,
     InstalledReleaseRequired,
     HistoryUnavailable,
@@ -319,7 +321,11 @@ impl Snapshot {
 
     fn restriction(&self, installed: Option<&Identity>) -> Option<Restriction> {
         self.row.restriction.or_else(|| {
-            if self.readback.disagrees {
+            // Both AppKit content-type setters and the Launch Services role
+            // setter can change the HTTP and HTTPS handlers for this type.
+            if self.row.id == HTML {
+                Some(Restriction::BrowserDefault)
+            } else if self.readback.disagrees {
                 Some(Restriction::ConflictingDefaults)
             } else if installed.is_none() {
                 Some(Restriction::InstalledReleaseRequired)
