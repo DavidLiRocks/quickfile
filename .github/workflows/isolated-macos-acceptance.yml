@@ -14,6 +14,8 @@ jobs:
   candidate-dmg:
     runs-on: macos-15
     timeout-minutes: 35
+    outputs:
+      budget: ${{ steps.release.outputs.budget }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,6 +35,7 @@ jobs:
             src-tauri/target
           key: qf-release-cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}
       - name: Build and verify the release package with a disposable updater key
+        id: release
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$QF_SUBJECT"
@@ -46,11 +49,33 @@ jobs:
           export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=''
           export QUICKFILE_UPDATE_NOTES_FILE="$PWD/docs/specs/0.4.0/release-notes.md"
           export APPLE_SIGNING_IDENTITY=-
-          npm run release
+          test ! -e test-results/budget.json
+          qf_release_exit=0
+          npm run release || qf_release_exit=$?
           qf_candidates=(artifacts/0.4.0/*/build-receipt.json)
           test "${#qf_candidates[@]}" -eq 1 && test -f "${qf_candidates[0]}"
           qf_candidate="${qf_candidates[0]}"
           qf_asset="$(dirname "$qf_candidate")"
+          qf_budget="$(node --input-type=module - "$qf_candidate" "$qf_release_exit" <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync, statSync } from 'node:fs';
+          import path from 'node:path';
+          const [receiptFile, exitCode] = process.argv.slice(2);
+          const receipt = JSON.parse(readFileSync(receiptFile));
+          const report = JSON.parse(readFileSync('test-results/budget.json'));
+          assert.equal(receipt.gitHead, process.env.QF_SUBJECT);
+          assert.equal(report.lockSha256, receipt.packageLockSha256);
+          assert.equal(path.resolve(report.installer.path), path.resolve(receipt.installer));
+          assert.equal(report.installer.bytes, statSync(receipt.installer).size);
+          assert(report.installer.pass === true && report.diagrams.pass === true);
+          assert.equal(report.shell.budgetBytes, 200 * 1024);
+          assert(Number.isSafeInteger(report.shell.gzipBytes) && report.shell.gzipBytes > 0);
+          assert.equal(report.shell.pass, report.shell.gzipBytes <= report.shell.budgetBytes);
+          assert.equal(exitCode, report.shell.pass ? '0' : '1');
+          console.error(`Shell budget: ${report.shell.gzipBytes} / ${report.shell.budgetBytes} bytes gzip`);
+          console.log(report.shell.pass ? 'pass' : 'fail');
+          JS
+          )"
           mkdir -p "$RUNNER_TEMP/qf-release"
           node scripts/verify-release-install.mjs "$qf_candidate" \
             --updater-archive "$qf_asset/QuickFile_aarch64.app.tar.gz" \
@@ -59,7 +84,9 @@ jobs:
             --updater-public-key "$qf_key/test.key.pub" \
             --updater-asset-url https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.0/QuickFile_aarch64.app.tar.gz \
             --output "$RUNNER_TEMP/qf-release/installation-evidence.json"
-          cp "$qf_asset/QuickFile_0.4.0_aarch64.dmg" "$qf_candidate" "$qf_asset/SHA256SUMS" "$qf_asset/budget.json" "$RUNNER_TEMP/qf-release/"
+          cp "$qf_asset/QuickFile_0.4.0_aarch64.dmg" "$qf_candidate" "$qf_asset/SHA256SUMS" test-results/budget.json "$RUNNER_TEMP/qf-release/"
+          printf 'shell-budget=%s\n' "$qf_budget" > "$RUNNER_TEMP/qf-release/budget-verdict.txt"
+          printf 'budget=%s\n' "$qf_budget" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: isolated-macos-release
@@ -71,9 +98,19 @@ jobs:
           name: isolated-macos-build-logs
           path: test-results/release-build/
           retention-days: 7
+  release-budget:
+    runs-on: ubuntu-latest
+    needs: candidate-dmg
+    if: needs.candidate-dmg.outputs.budget == 'fail'
+    steps:
+      - name: Preserve the release budget failure
+        run: |
+          echo '::error::The shell exceeds the 200 KiB gzip budget. Search output is diagnostic evidence for this candidate.'
+          exit 1
   migration-and-finder:
     runs-on: macos-15
     needs: candidate-dmg
+    if: needs.candidate-dmg.outputs.budget == 'pass'
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -141,6 +178,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$QF_SUBJECT"
           bash "$GITHUB_WORKSPACE/.github/acceptance/install-search-candidate.sh" \
             "$RUNNER_TEMP/qf-release" test-results/0.4-validation
+          cp "$RUNNER_TEMP/qf-release/budget-verdict.txt" test-results/0.4-validation/
           node tests/acceptance-04/run-installed-search.mjs \
             "$RUNNER_TEMP/qf-release/installation-evidence.json" "$QF_FIXTURE" "test-results/0.4-validation/installed-$QF_FIXTURE" 20
       - uses: actions/upload-artifact@v4
