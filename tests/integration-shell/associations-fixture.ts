@@ -62,4 +62,6 @@ window.associationFixture = {
     window.dispatchEvent(new Event('focus'));
   },
 };
-panel.setActive(true);
+const visible = new AbortController();
+panel.refresh({ reason: 'shown', signal: visible.signal });
+window.addEventListener('focus', () => panel.refresh({ reason: 'window-focus', signal: visible.signal }));

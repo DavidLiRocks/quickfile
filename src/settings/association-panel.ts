@@ -19,14 +19,13 @@ export class AssociationPanel {
   private readonly notice: HTMLElement;
   private readonly live: HTMLElement;
   private readonly prefix = crypto.randomUUID();
-  private readonly view: Window | null;
   private readonly cleanLocale: () => void;
   private unlisten?: () => void;
   private catalog?: AssociationCatalog;
   private readonly localReports = new Map<string, AssociationReport>();
   private readonly announcements = new Map<string, string>();
   private choice?: Choice;
-  private active = false;
+  private scope?: AbortSignal;
   private disposed = false;
   private loading = false;
   private failed = false;
@@ -34,7 +33,6 @@ export class AssociationPanel {
 
   constructor(parent: HTMLElement, private readonly i18n: I18nService, private readonly port: AssociationPort = nativeAssociationPort) {
     const doc = parent.ownerDocument;
-    this.view = doc.defaultView;
     this.root = doc.createElement('div');
     this.root.className = 'qf-associations';
     this.notice = doc.createElement('p');
@@ -43,53 +41,48 @@ export class AssociationPanel {
     this.live.className = 'qf-associations-live';
     this.live.setAttribute('aria-live', 'polite');
     this.live.setAttribute('aria-atomic', 'true');
-    this.refreshButton = this.button('', 'refresh', this.refresh);
+    this.refreshButton = this.button('', 'refresh', this.readCatalog);
     this.list = doc.createElement('ul');
+    this.list.setAttribute('role', 'list');
     this.root.append(this.refreshButton, this.notice, this.live, this.list);
     parent.append(this.root);
     this.cleanLocale = i18n.subscribe(() => this.render());
-    this.view?.addEventListener('focus', this.refresh);
-    doc.addEventListener('visibilitychange', this.onVisibility);
-    void port.subscribe(this.refresh).then(unlisten => {
+    void port.subscribe(this.readCatalog).then(unlisten => {
       if (this.disposed) unlisten();
       else this.unlisten = unlisten;
     }).catch(() => { /* Window activation and Refresh provide readback if events are unavailable. */ });
     this.render();
   }
 
-  setActive(active: boolean): void {
-    if (active === this.active || this.disposed) return;
-    this.active = active;
-    if (active) this.refresh();
-    else {
-      ++this.refreshId;
-      this.choice = undefined;
-      this.loading = false;
-    }
+  refresh(context: { reason: 'shown' | 'window-focus'; signal: AbortSignal }): void {
+    if (this.disposed || context.signal.aborted) return;
+    this.scope = context.signal;
+    if (context.reason === 'shown') this.choice = undefined;
+    this.readCatalog();
   }
 
   dispose(): void {
-    this.setActive(false);
     this.disposed = true;
-    this.view?.removeEventListener('focus', this.refresh);
-    this.root.ownerDocument.removeEventListener('visibilitychange', this.onVisibility);
+    this.choice = undefined;
+    this.scope = undefined;
     this.cleanLocale();
     this.unlisten?.();
     this.root.remove();
   }
 
-  private readonly onVisibility = (): void => {
-    if (this.root.ownerDocument.visibilityState === 'visible') this.refresh();
-  };
+  private get active(): boolean {
+    return !!this.scope && !this.scope.aborted && !this.disposed;
+  }
 
-  private readonly refresh = (): void => {
-    if (!this.active) return;
+  private readonly readCatalog = (): void => {
+    const signal = this.scope;
+    if (!signal || signal.aborted || this.disposed) return;
     const refreshId = ++this.refreshId;
     this.loading = true;
     this.failed = false;
     if (!this.catalog) this.render();
     void this.port.list().then(catalog => {
-      if (refreshId !== this.refreshId) return;
+      if (signal.aborted || this.disposed || refreshId !== this.refreshId) return;
       const choice = this.choice;
       if (choice && (choice.revision !== catalog.catalogRevision
         || !catalog.rows.some(row => row.rowId === choice.rowId && !row.restriction))) this.choice = undefined;
@@ -97,7 +90,7 @@ export class AssociationPanel {
       this.loading = false;
       this.render();
     }, () => {
-      if (refreshId !== this.refreshId) return;
+      if (signal.aborted || this.disposed || refreshId !== this.refreshId) return;
       this.loading = false;
       this.failed = true;
       this.choice = undefined;
@@ -120,16 +113,16 @@ export class AssociationPanel {
     this.choice = choice;
     this.render('choices-close', row.rowId);
     void this.port.handlers(choice.rowId, choice.revision).then(handlers => {
-      if (this.choice !== choice) return;
+      if (!this.active || this.choice !== choice) return;
       choice.handlers = handlers;
       const select = this.root.ownerDocument.activeElement instanceof HTMLElement
         && this.root.ownerDocument.activeElement.dataset.associationControl === 'choices-close';
       this.render(select ? 'select' : undefined, choice.rowId);
     }, () => {
-      if (this.choice !== choice) return;
+      if (!this.active || this.choice !== choice) return;
       choice.failed = true;
       this.render();
-      this.refresh();
+      this.readCatalog();
     });
   }
 
@@ -146,7 +139,7 @@ export class AssociationPanel {
       this.localReports.set(row.rowId, report);
       if (this.active) {
         this.render();
-        this.refresh();
+        this.readCatalog();
       }
     };
     void this.port.set(request).then(save, () => save({ operationId: request.operationId, status: 'failed' }));
@@ -188,13 +181,13 @@ export class AssociationPanel {
       const extensions = row.extensions.map(extension => `.${extension}`);
       title.textContent = row.filenames.length ? row.filenames.join(' · ') : extensions.join(' · ');
       const description = doc.createElement('p');
-      description.id = `${title.id}-description`;
       description.textContent = row.name;
       const current = doc.createElement('p');
       const currentApp = doc.createElement('bdi');
       currentApp.textContent = row.current ? this.label(row.current, false) : t.noDefault;
       current.append(`${t.defaultApp} · `, currentApp);
-      item.append(title, description);
+      item.append(title);
+      if (row.name) item.append(description);
       if (!row.filenames.length) item.append(current);
       if (row.rolesDiffer && !row.restriction) {
         const roles = doc.createElement('p');
@@ -308,4 +301,8 @@ export class AssociationPanel {
     if (showRole && handler.current) description.push(t.current);
     return description.filter(Boolean).join(' · ');
   }
+}
+
+export function createFileAssociationsPanel(host: HTMLElement, i18n: I18nService): AssociationPanel {
+  return new AssociationPanel(host, i18n);
 }

@@ -93,5 +93,8 @@ Apple Silicon / macOS 27.2.1（26B7131），用产品原生查询执行
 | README、LICENSE、.gitignore、.env | 逐文件名 | 只读 |
 
 已查询到默认应用的类型中，Finder 查询和 Launch Services 综合角色回读一致；
-部分查看和编辑角色不同。macOS 13 上的矩阵、系统同意和真实 Finder 双击待隔离
-macOS 环境验证。Quick Look 的组件测试和安装器仿真已执行，实际提供程序分发单列验收。
+部分查看和编辑角色不同。隔离标识的原生 WKWebView 已通过目录命令及调试包
+写入拒绝检查。取消、未发出超时、迟到回读、上一应用删除和多副本区分由合成
+夹具验证。真实 macOS 系统同意、授权后的回读、Finder 双击和 macOS 13 矩阵
+需要隔离图形用户。Quick Look 的组件测试和安装器仿真已执行，实际提供程序分发
+单列验收。
