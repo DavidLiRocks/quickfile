@@ -34,6 +34,8 @@ pub mod text_read;
 pub mod list_search;
 #[path = "bulk_open.rs"]
 pub mod bulk_open;
+#[path = "recent_generated.rs"]
+pub mod recent_generated;
 
 pub const MAX_RANGE: u64 = 1024 * 1024;
 #[derive(Clone)]

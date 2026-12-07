@@ -50,6 +50,7 @@ mod reveal;
 mod session;
 mod preview_history;
 mod preview_history_commands;
+mod recent_generated_commands;
 mod performance_observer;
 #[cfg(target_os = "macos")]
 mod platform_associations;
@@ -675,6 +676,7 @@ fn main() {
             app.manage(watch);
             #[cfg(target_os = "macos")]
             app.manage(platform_associations::FileAssociations::new(root.clone()));
+            app.manage(broker::recent_generated::RecentGenerated::new(&root));
             app.manage(SessionStore::new(root));
             #[cfg(not(feature = "updater-fixture"))]
             let preview_root = preview_history::production_root(&app.path().home_dir()?, &app.config().identifier);
@@ -879,6 +881,9 @@ fn main() {
                 read_document_bytes,
                 end_document_read,
                 pick_documents,
+                recent_generated_commands::list_recent_generated,
+                recent_generated_commands::choose_recent_generated_directory,
+                recent_generated_commands::open_recent_generated,
                 claim_drop_batch,
                 reselect_document,
                 release_document,

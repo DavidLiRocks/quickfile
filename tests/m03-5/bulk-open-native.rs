@@ -265,6 +265,27 @@ fn preexisting_dirty_same_path_cancel_and_duplicate_ack_preserve_baseline_and_re
 }
 
 #[test]
+#[cfg(unix)]
+fn opening_a_symlink_reuses_the_live_owner_of_its_canonical_path() {
+    let f = Fixture::new();
+    let path = f.root.file("canonical.md");
+    let original = f.broker.register_document(&path).unwrap();
+    let alias = f.root.0.join("alias.md");
+    std::os::unix::fs::symlink(&path, &alias).unwrap();
+
+    let batch = f.begin(vec![alias, path]);
+    let segment = f.service.get_segment(&batch.batch_id.0, 0).unwrap();
+    assert_eq!(segment.successes.len(), 2);
+    for row in &segment.successes {
+        assert_eq!(row.document.id.0, original.id);
+        assert_eq!(row.document.registration_id.0, original.registration_id);
+        assert_eq!(row.document.file_ref.0, original.file_ref);
+    }
+    f.service.ack(ack(&batch.batch_id.0, 0)).unwrap();
+    readable(&f.broker, &original.id, &original.registration_id);
+}
+
+#[test]
 fn cold_native_intent_can_be_stamped_before_service_exists_and_discovered_after_a_lost_wake() {
     let stamp = IntentStamp::capture(Origin::Finder);
     thread::sleep(Duration::from_millis(2));
