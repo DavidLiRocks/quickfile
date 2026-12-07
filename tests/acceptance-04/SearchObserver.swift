@@ -135,10 +135,27 @@ struct InstalledObservation {
         (endpoint.paths ?? []).lazy.compactMap({ document($0) }).first
     }
 
+    private func displayCount(_ count: Int) -> String {
+        count.formatted(.number.locale(Locale(identifier: "en-US")))
+    }
+
+    func partial(query: String, expectedCount: Int) -> [String: Any]? {
+        let prefix = "Results (", separator = ") · Could not search ", suffix = " files fully"
+        guard !snapshot.truncated, value == query, statuses.count == 1, let status = statuses.first,
+              status.hasPrefix(prefix), status.hasSuffix(suffix) else { return nil }
+        let counts = status.dropFirst(prefix.count).dropLast(suffix.count).components(separatedBy: separator)
+        guard counts.count == 2,
+              let matches = Int(counts[0].replacingOccurrences(of: ",", with: "")), matches >= 0,
+              let incomplete = Int(counts[1].replacingOccurrences(of: ",", with: "")), incomplete > 0,
+              counts == [displayCount(matches), displayCount(incomplete)] else { return nil }
+        return ["focusedSearchValue": query, "sidebarStatus": status, "resultCount": matches,
+                "incompleteFiles": incomplete, "expectedResultCount": expectedCount]
+    }
+
     func result(_ endpoint: InstalledPlan.InstalledEndpoint, query: String, control: String,
                 expectedCount: Int) -> [String: Any]? {
         guard !snapshot.truncated, value == query, statuses.count == 1, let status = statuses.first else { return nil }
-        let count = expectedCount.formatted(.number.locale(Locale(identifier: "en-US")))
+        let count = displayCount(expectedCount)
         let terminal = expectedCount == 0 ? "No matches" : "Results (\(count))"
         if endpoint.metric == "input-feedback" {
             return ["focusedSearchValue": query, "sidebarStatus": status]
@@ -457,6 +474,7 @@ func observeInstalled(_ endpoints: [InstalledPlan.InstalledEndpoint], plan: Inst
         let end = DispatchTime.now().uptimeNanoseconds
         let current = InstalledObservation(snapshot: snapshot)
         let expired = end - start >= UInt64(plan.timeoutMs) * 1_000_000
+        let partial = clearing ? nil : current.partial(query: query, expectedCount: expectedCount)
         if sample == 1 && !clearing && !observedFrame && current.value == query && !current.statuses.isEmpty {
             try emit(["event": "query-sidebar", "tree": snapshot.tree, "truncated": snapshot.truncated])
             observedFrame = true
@@ -483,6 +501,15 @@ func observeInstalled(_ endpoints: [InstalledPlan.InstalledEndpoint], plan: Inst
                 row["status"] = "complete"
                 row["endNs"] = String(end)
                 try emit(row.merging(evidence) { _, value in value })
+                return false
+            }
+            if let partial, endpoint.metric != "input-feedback" {
+                if sample == 1 && endpoint.metric == "complete" {
+                    try emit(["event": "partial-sidebar", "tree": snapshot.tree, "truncated": snapshot.truncated])
+                }
+                row["status"] = "partial"
+                row["observedAtNs"] = String(end)
+                try emit(row.merging(partial) { _, value in value })
                 return false
             }
             if expired {
@@ -636,7 +663,20 @@ func testInstalledObservation() throws {
     precondition(observed(frame(query, [searching, localizedHit]), first))
     precondition(!observed(frame(query, [searching, one, hitRow]), complete))
     precondition(!observed(frame(query, [row("AXStaticText", "Results (51)")]), complete))
-    precondition(!observed(frame(query, [row("AXStaticText", "Results (1) · Could not search 2 files fully")]), complete))
+    let partial = row("AXStaticText", "Results (1) · Could not search 50 files fully")
+    let partialFrame = frame(query, [partial])
+    precondition(!observed(partialFrame, complete))
+    let partialEvidence = partialFrame.partial(query: query, expectedCount: 51)
+    precondition(partialEvidence?["resultCount"] as? Int == 1)
+    precondition(partialEvidence?["incompleteFiles"] as? Int == 50)
+    precondition(partialEvidence?["expectedResultCount"] as? Int == 51)
+    precondition(frame("previous query", [partial]).partial(query: query, expectedCount: 51) == nil)
+    precondition(frame(query, [partial, one]).partial(query: query, expectedCount: 51) == nil)
+    precondition(frame(query, [partial], truncated: true).partial(query: query, expectedCount: 51) == nil)
+    precondition(frame(query, [row("AXStaticText", "Results (1) · Could not search 0 files fully")])
+        .partial(query: query, expectedCount: 51) == nil)
+    precondition(frame(query, [row("AXStaticText", "Results (0) · Could not search 50 files fully")])
+        .partial(query: query, expectedCount: 50)?["resultCount"] as? Int == 0)
     precondition(observed(frame(query, [one, hitRow]), complete))
     precondition(observed(frame(query, [row("AXStaticText", "Results (1,000)")]), complete, count: 1000))
     precondition(!observed(frame(query, [row("AXStaticText", "Results (11,000)")]), complete, count: 1000))
