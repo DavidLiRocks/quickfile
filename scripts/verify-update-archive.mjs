@@ -1,6 +1,6 @@
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 // Tauri wraps the Minisign documents in Base64. Use Node's Ed25519 verifier
@@ -33,7 +33,38 @@ export function verifyTauriSignature(archive, signature, publicKey, version) {
   if (versionTags.length !== 1 || versionTags[0] !== `version:${version}`) throw new Error('Updater signature must bind the candidate version');
 }
 
-export async function verifyUpdateArchive(options, { version, minimumSystemVersion, archiveRoot }) {
+function validPublishDate(value) {
+  if (value == null) return true;
+  const date = typeof value === 'string'
+    && /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i.exec(value);
+  if (!date || !Number.isFinite(Date.parse(value))) return false;
+  const endOfMonth = new Date(0);
+  endOfMonth.setUTCFullYear(Number(date[1]), Number(date[2]), 0);
+  return Number(date[3]) <= endOfMonth.getUTCDate();
+}
+
+export async function packageAppDirectory(parent, appName) {
+  const app = path.join(parent, appName);
+  if (!(await lstat(app)).isDirectory() || await realpath(app) !== path.join(await realpath(parent), appName)) {
+    throw new Error('Expected a real app directory inside the package');
+  }
+  return app;
+}
+
+function validateArchivePaths(archive, appName) {
+  const listing = execFileSync('/usr/bin/tar', ['-tzf', '-'], { encoding: 'utf8', input: archive, stdio: 'pipe' });
+  const entries = new Set();
+  for (const line of listing.replace(/\n$/, '').split('\n')) {
+    const entry = line.replace(/^\.\//, '').replace(/\/$/, '');
+    const parts = entry.split('/');
+    if (parts[0] !== appName || parts.some(part => !part || part === '..' || part === '.') || entries.has(entry)) {
+      throw new Error('Updater archive must contain a single app bundle');
+    }
+    entries.add(entry);
+  }
+}
+
+export async function verifyUpdateArchive(options, { version, minimumSystemVersion, archiveRoot, appName }) {
   const archiveName = path.resolve(options['updater-archive']);
   const [archive, signatureText, publicKeyText, manifestBytes] = await Promise.all([
     readFile(archiveName), readFile(options['updater-signature'], 'utf8'),
@@ -44,9 +75,16 @@ export async function verifyUpdateArchive(options, { version, minimumSystemVersi
   if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version) || manifest.version !== version
       || typeof minimumSystemVersion !== 'string' || manifest.minimum_system_version !== minimumSystemVersion
       || platform?.url !== assetUrl || platform?.signature !== signatureText.trim()
+      || !validPublishDate(manifest.pub_date) || (manifest.notes != null && typeof manifest.notes !== 'string')
+      || Object.values(manifest.platforms ?? {}).some(item => typeof item?.signature !== 'string'
+        || typeof item?.url !== 'string' || !URL.canParse(item.url))
       || manifest.url !== undefined || manifest.signature !== undefined) throw new Error('Updater manifest does not match the candidate inputs');
   verifyTauriSignature(archive, signatureText.trim(), publicKeyText.trim(), version);
+  validateArchivePaths(archive, appName);
   execFileSync('/usr/bin/tar', ['-xzf', '-', '-C', archiveRoot], { input: archive, stdio: 'pipe' });
+  const roots = await readdir(archiveRoot);
+  if (roots.length !== 1 || roots[0] !== appName) throw new Error('Updater archive must contain a single app bundle');
+  await packageAppDirectory(archiveRoot, appName);
   const hash = bytes => createHash('sha256').update(bytes).digest('hex');
   return {
     assetUrl, archiveSha256: hash(archive), manifestSha256: hash(manifestBytes),

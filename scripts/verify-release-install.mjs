@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { inspectQuickLook } from './quicklook-bundle.mjs';
-import { verifyUpdateArchive } from './verify-update-archive.mjs';
+import { packageAppDirectory, verifyUpdateArchive } from './verify-update-archive.mjs';
 
 const { values: options, positionals } = parseArgs({ allowPositionals: true, options: {
   'published-dmg': { type: 'string' }, checksum: { type: 'string' }, version: { type: 'string' },
@@ -67,7 +67,7 @@ try {
   mounted = true;
   let packaged;
   try {
-    const mountedApp = path.join(mount, appName);
+    const mountedApp = await packageAppDirectory(mount, appName);
     verifySignature(mountedApp);
     packaged = await tree(mountedApp);
     run('/usr/bin/ditto', [mountedApp, installedApp]);
@@ -96,9 +96,8 @@ try {
   if (updateOptions.length) {
     const archiveRoot = path.join(temporary, 'archive');
     await mkdir(archiveRoot);
-    updater = await verifyUpdateArchive(options, { version, minimumSystemVersion: info.LSMinimumSystemVersion, archiveRoot });
+    updater = await verifyUpdateArchive(options, { version, minimumSystemVersion: info.LSMinimumSystemVersion, archiveRoot, appName });
     const archivedApp = path.join(archiveRoot, appName);
-    if (!(await lstat(archivedApp)).isDirectory()) throw new Error('Expected a real app bundle at the archive root');
     verifySignature(archivedApp);
     compare(await tree(archivedApp), installedTree, 'Signed updater archive app');
     await rm(archiveRoot, { recursive: true });
