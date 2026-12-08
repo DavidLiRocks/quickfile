@@ -8,7 +8,7 @@ import type { AuthorizedDocument, RenderContext, RendererAdapter } from '../cont
 import { authorizedRangeSource } from './authorized-source';
 import { NativeRangeTransport, type RangeSource } from './range-transport';
 import { buildPdfOutline, currentBookmark, destinationHorizontalCoordinate, destinationPoint, DestinationResolver, safeExternalUrl, type BookmarkPosition } from './outline';
-import { canvasSize, clamp, normalizeZoom, PageIndex, PageScheduler, validPageInput, type PdfZoom } from './page-scheduler';
+import { canvasSize, clamp, CSS_UNITS, MAX_ZOOM, MIN_ZOOM, normalizeZoom, PageIndex, PageScheduler, validPageInput, type PageAnchor, type PdfZoom } from './page-scheduler';
 import './pdf.css';
 import { createPassivePdfWorker } from './worker-policy';
 import { abortable, settleWithin } from './task-lifetime';
@@ -19,6 +19,7 @@ import type { PdfCommand, PdfPreviewStatus, PreviewMatchLocation, PreviewNavigat
 import { I18nService, type MessageParams } from '../../i18n/service';
 
 type PdfState = Extract<ViewState, { kind: 'pdf' }>;
+type ZoomPoint = Readonly<{ x: number; y: number }>;
 export interface PdfExternalLinkIntent {
   readonly documentId: string;
   readonly generation: number;
@@ -35,12 +36,17 @@ export interface PdfAdapterOptions {
   readonly onExternalLinkIntent?: (intent: PdfExternalLinkIntent, signal: AbortSignal) => void | Promise<void>;
   readonly onCurrentOutline?: (id: string | null, stamp: Readonly<{ documentId: string; generation: number }>) => void;
 }
-interface PageLayers {
-  readonly node: HTMLElement;
+interface PagePaint {
+  readonly content: HTMLDivElement;
+  readonly scale: number;
   readonly canvas: HTMLCanvasElement;
+}
+interface PageLayers extends PagePaint {
+  readonly node: HTMLElement;
   readonly text: HTMLDivElement;
   readonly links: HTMLDivElement;
   readonly listeners: AbortController;
+  painted: boolean;
   page?: PDFPageProxy;
   task?: RenderTask;
   textTask?: TextLayer;
@@ -74,6 +80,7 @@ export class PdfAdapter implements RendererAdapter {
   private status?: HTMLElement;
   private placeholders: HTMLElement[] = [];
   private layers = new Map<number, PageLayers>();
+  private readonly previousPaints = new Map<number, PagePaint>();
   private viewports = new Map<number, PageViewport>();
   private outline: readonly OutlineItem[] = [];
   private bookmarkPositions: BookmarkPosition[] = [];
@@ -81,6 +88,9 @@ export class PdfAdapter implements RendererAdapter {
   private state: PdfState = defaultViewState('pdf');
   private cleanup: Array<() => void> = [];
   private frame = 0;
+  private gestureStartZoom?: number;
+  private pendingPinch?: { value: number; point: ZoomPoint };
+  private pinchRenderTimer?: ReturnType<typeof setTimeout>;
   private measureTimer?: ReturnType<typeof setTimeout>;
   private deadline?: ReturnType<typeof setTimeout>;
   private measureNext = 2;
@@ -220,6 +230,7 @@ export class PdfAdapter implements RendererAdapter {
     root.append(controls, status, scroller); container.append(root);
     this.scheduler = new PageScheduler((page, signal) => this.renderPage(page, signal), page => this.releasePage(page));
     this.listen(scroller, 'scroll', () => this.schedule(), { passive: true });
+    this.listenForPinch(scroller);
     for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) this.listen(scroller, type, event => { if (!event.defaultPrevented) this.intentRevision++; }, { passive: true });
     this.listen(this.previous, 'click', () => this.runAction(() => this.goToPage(this.readState().page - 1)));
     this.listen(this.next, 'click', () => this.runAction(() => this.goToPage(this.readState().page + 1)));
@@ -235,7 +246,7 @@ export class PdfAdapter implements RendererAdapter {
     this.listen(pageInput, 'keydown', event => { if ((event as KeyboardEvent).key === 'Enter') { event.preventDefault(); submitPage(); } });
     this.listen(pageInput, 'blur', submitPage);
     this.listen(zoom, 'change', () => this.runAction(() => this.setZoom(zoom.value === 'fit-width' ? { mode: 'fit-width' } : { mode: 'fixed', value: Number(zoom.value) })));
-    const step = (amount: number) => this.setZoom({ mode: 'fixed', value: (this.state.zoom.mode === 'fixed' ? this.state.zoom.value : this.index!.scale(this.state.page) / (96 / 72)) + amount });
+    const step = (amount: number) => this.setZoom({ mode: 'fixed', value: this.zoomAt(this.state.page) + amount });
     this.listen(zoomOut, 'click', () => this.runAction(() => step(-0.25))); this.listen(zoomIn, 'click', () => this.runAction(() => step(0.25)));
     const observer = new ResizeObserver(() => {
       if (!this.alive()) return;
@@ -256,11 +267,12 @@ export class PdfAdapter implements RendererAdapter {
   async restore(state: ViewState): Promise<void> {
     this.check(); if (state.kind !== 'pdf') return;
     const revision = ++this.intentRevision;
+    const needsRender = this.cancelPinch();
     const next: PdfState = { kind: 'pdf', page: Math.round(clamp(state.page, 1, this.pdf!.numPages)), pageRatio: clamp(state.pageRatio, 0, 1), zoom: normalizeZoom(state.zoom) };
     const changed = JSON.stringify(next.zoom) !== JSON.stringify(this.state.zoom);
     this.state = next;
     if (!this.scroller) return;
-    this.relayout(next, changed); await this.ensureMeasured(next.page); this.check(); if (revision !== this.intentRevision) return;
+    this.relayout(next, changed || needsRender); await this.ensureMeasured(next.page); this.check(); if (revision !== this.intentRevision) return;
     this.writePosition(next); this.updateWindow(next.page); this.updateState(false);
     await this.waitForPage(next.page); this.check();
   }
@@ -290,20 +302,21 @@ export class PdfAdapter implements RendererAdapter {
   }
   async goToPage(page: number): Promise<void> { return this.navigate({ kind: 'pdf', page, x: null, y: null }); }
   async setZoom(zoom: PdfZoom): Promise<void> {
-    this.check(); if (!this.scroller) { this.state = { ...this.state, zoom: normalizeZoom(zoom) }; return; }
-    this.intentRevision++; const anchor = this.readState();
-    // Preserve the page coordinate at the viewport center while page CSS sizes
-    // change. The browser clamps naturally when the page fits the viewport.
-    const horizontal = (this.scroller.scrollLeft + this.scroller.clientWidth / 2 - this.left(anchor.page)) / this.index!.scale(anchor.page);
-    this.state = { ...anchor, zoom: normalizeZoom(zoom) };
-    this.relayout(this.state, true);
-    this.scroller.scrollLeft = Math.max(0, this.left(anchor.page) + horizontal * this.index!.scale(anchor.page) - this.scroller.clientWidth / 2);
+    this.check(); this.cancelPinch(); this.intentRevision++;
+    this.applyZoom(zoom);
+    if (!this.scroller) return;
     this.updateWindow(); this.updateState(true);
     await this.waitForPage(this.state.page); this.check();
   }
 
   getSearchTarget(): PreviewSearchTarget | null { return this.alive() && this.interactive ? this.searchTarget ?? null : null; }
-  setInteractive(enabled: boolean): void { this.interactive = enabled; if (!enabled) this.searchTarget?.clear(); }
+  setInteractive(enabled: boolean): void {
+    this.interactive = enabled;
+    if (!enabled) {
+      this.searchTarget?.clear();
+      if (this.cancelPinch()) this.repaintAfterPinch();
+    }
+  }
   getPreviewStatus(): PdfPreviewStatus | null {
     return this.alive() && this.pdf && this.scroller ? { documentId: this.input!.documentId, generation: this.context!.generation, page: this.readState().page, pageCount: this.pdf.numPages } : null;
   }
@@ -322,8 +335,8 @@ export class PdfAdapter implements RendererAdapter {
       await this.goToPage(next);
     } else if (command.type === 'fit-width') await this.setZoom({ mode: 'fit-width' });
     else if (command.type === 'zoom-out' || command.type === 'zoom-in') {
-      const zoom = this.state.zoom.mode === 'fixed' ? this.state.zoom.value : this.index!.scale(page) / (96 / 72);
-      const value = clamp(zoom + (command.type === 'zoom-out' ? -0.25 : 0.25), 0.5, 2);
+      const zoom = this.zoomAt(page);
+      const value = clamp(zoom + (command.type === 'zoom-out' ? -0.25 : 0.25), MIN_ZOOM, MAX_ZOOM);
       if (command.type === 'zoom-in' ? value <= zoom : value >= zoom) return { accepted: false, reason: 'ZOOM_BOUNDARY' };
       await this.setZoom({ mode: 'fixed', value });
     } else return { accepted: false, reason: 'UNSUPPORTED' };
@@ -360,6 +373,7 @@ export class PdfAdapter implements RendererAdapter {
     if (this.disposal) return this.disposal;
     this.searchTarget?.clear(); this.searchTarget = undefined; this.searchHighlight?.dispose(); this.searchHighlight = undefined;
     this.disposed = true; this.lifetime.abort();
+    this.cancelPinch();
     try { this.options.onStatus?.(null); } catch { /* Continue independent resource cleanup. */ } for (const listener of this.statusListeners) { try { listener(null); } catch { /* Subscribers cannot interrupt renderer ownership. */ } } this.statusListeners.clear();
     this.stopDeadline();
     if (this.frame) cancelAnimationFrame(this.frame); this.frame = 0;
@@ -367,6 +381,7 @@ export class PdfAdapter implements RendererAdapter {
     for (const cleanup of this.cleanup.splice(0)) cleanup();
     const scheduler = this.scheduler?.dispose();
     for (const page of [...this.layers.keys()]) this.releasePage(page);
+    for (const page of this.previousPaints.keys()) this.releasePreviousPaint(page);
     this.root?.remove(); this.placeholders = []; this.viewports.clear();
     const domResources = this.domResources;
     // Destroy unblocks pending getPage/text/annotation RPCs before waiting for the serial render.
@@ -413,6 +428,61 @@ export class PdfAdapter implements RendererAdapter {
   private listen(target: EventTarget, type: string, listener: EventListener, options: AddEventListenerOptions = {}): void {
     target.addEventListener(type, listener, { ...options, signal: this.lifetime.signal });
   }
+  private listenForPinch(scroller: HTMLElement): void {
+    const point = (event: MouseEvent): ZoomPoint => {
+      const box = scroller.getBoundingClientRect();
+      return { x: clamp(event.clientX - box.left - scroller.clientLeft, 0, scroller.clientWidth),
+        y: clamp(event.clientY - box.top - scroller.clientTop, 0, scroller.clientHeight) };
+    };
+    const current = (focus: ZoomPoint) => this.pendingPinch?.value ?? this.zoomAt(this.index!.anchor(scroller.scrollTop + focus.y).page);
+    const queue = (value: number, focus: ZoomPoint) => {
+      if (!Number.isFinite(value) || value <= 0) return;
+      const before = current(focus), next = clamp(value, MIN_ZOOM, MAX_ZOOM);
+      // Fit width can exceed the fixed zoom limits in either direction.
+      if (value === before || (value > before ? next <= before : next >= before)) return;
+      this.pendingPinch = { value: next, point: focus };
+      this.intentRevision++;
+      this.schedule();
+    };
+    // WebKit sends a cumulative scale from gesturestart. While it owns a
+    // pinch, suppress overlapping wheel events so the document moves only once.
+    this.listen(scroller, 'gesturestart', raw => {
+      if (!this.interactive || raw.defaultPrevented) return;
+      raw.preventDefault();
+      this.gestureStartZoom = current(point(raw as MouseEvent));
+    }, { passive: false });
+    this.listen(window, 'gesturechange', raw => {
+      if (this.gestureStartZoom === undefined) return;
+      raw.preventDefault();
+      const gesture = raw as MouseEvent & { scale: number };
+      queue(this.gestureStartZoom * gesture.scale, point(gesture));
+    }, { capture: true, passive: false });
+    this.listen(window, 'gestureend', event => {
+      if (this.gestureStartZoom === undefined) return;
+      event.preventDefault();
+      this.gestureStartZoom = undefined;
+    }, { capture: true, passive: false });
+    this.listen(window, 'blur', () => { this.gestureStartZoom = undefined; });
+    // Chromium exposes trackpad pinch as ctrl+wheel. Plain wheel pans normally.
+    this.listen(scroller, 'wheel', raw => {
+      if (!this.interactive || raw.defaultPrevented) return;
+      if (this.gestureStartZoom !== undefined) { raw.preventDefault(); return; }
+      const wheel = raw as WheelEvent;
+      if (!wheel.ctrlKey) return;
+      const unit = wheel.deltaMode === 1 ? 16 : wheel.deltaMode === 2 ? scroller.clientHeight : 1;
+      if (!wheel.deltaY) return;
+      wheel.preventDefault();
+      const focus = point(wheel), pixels = clamp(wheel.deltaY * unit, -500, 500);
+      queue(current(focus) * Math.exp(-pixels * .002), focus);
+    }, { passive: false });
+  }
+  private cancelPinch(): boolean {
+    this.pendingPinch = undefined;
+    this.gestureStartZoom = undefined;
+    if (this.pinchRenderTimer === undefined) return false;
+    clearTimeout(this.pinchRenderTimer); this.pinchRenderTimer = undefined;
+    return true;
+  }
   private runAction(action: () => Promise<void>): void {
     if (this.alive()) void action().catch(error => {
       if (this.alive() && !(error instanceof Error && error.name === 'AbortError')) this.diagnostic('PDF_NAVIGATION_FAILED', '无法定位到该页，可重新加载后重试。');
@@ -426,16 +496,37 @@ export class PdfAdapter implements RendererAdapter {
     this.context!.publish({ type: 'diagnostic', error });
   }
   private readState(): PdfState { return this.index && this.scroller ? { kind: 'pdf', ...this.index.anchor(this.scroller.scrollTop), zoom: this.state.zoom } : this.state; }
-  private writePosition(anchor: { page: number; pageRatio: number }): void {
+  private writePosition(anchor: PageAnchor): void {
     this.scroller!.scrollTop = anchor.page === 1 && anchor.pageRatio === 0 ? 0 : Math.ceil(this.index!.position(anchor));
   }
-  private relayout(anchor: PdfState, invalidate: boolean): void {
+  private zoomAt(page: number): number {
+    return this.state.zoom.mode === 'fixed' ? this.state.zoom.value : this.index!.scale(page) / CSS_UNITS;
+  }
+  private applyZoom(zoom: PdfZoom, point?: ZoomPoint): void {
+    const scroller = this.scroller, index = this.index;
+    const view = this.readState();
+    this.state = { ...view, zoom: normalizeZoom(zoom) };
+    if (!scroller || !index) return;
+    const x = point?.x ?? scroller.clientWidth / 2;
+    const y = point?.y ?? 0;
+    const anchor = point ? index.anchor(scroller.scrollTop + y) : view;
+    const horizontal = (scroller.scrollLeft + x - this.left(anchor.page)) / index.scale(anchor.page);
+    const gap = scroller.scrollTop + y - index.position(anchor);
+    this.relayout(point ? undefined : view, !point);
+    scroller.scrollLeft = this.left(anchor.page) + horizontal * index.scale(anchor.page) - x;
+    if (point) {
+      scroller.scrollTop = index.position(anchor) + gap - y;
+      if (this.activeSearchLocation) this.highlightMatch(this.activeSearchLocation, false);
+    }
+  }
+  private relayout(anchor: PageAnchor | undefined, invalidate: boolean): void {
     if (!this.scroller || !this.index) return;
     this.layoutWidth = this.scroller.clientWidth;
     this.layoutHeight = this.scroller.clientHeight;
     this.index.layout(Math.max(1, this.layoutWidth - 48), this.state.zoom);
-    if (invalidate) this.scheduler?.invalidate();
-    this.positionPages(); this.writePosition(anchor);
+    if (invalidate) this.invalidatePages();
+    this.positionPages();
+    if (anchor) this.writePosition(anchor);
   }
   private left(page: number): number { return 24 + (Math.max(this.layoutWidth - 48, this.index!.maxWidth) - this.index!.width(page)) / 2; }
   private positionPages(): void {
@@ -448,9 +539,39 @@ export class PdfAdapter implements RendererAdapter {
       node.style.top = `${this.index!.top(page)}px`; node.style.left = `${this.left(page)}px`;
       node.style.width = `${this.index!.width(page)}px`; node.style.height = `${this.index!.height(page)}px`;
     }
+    for (const [page, paint] of this.layers) this.positionPaint(page, paint);
+    for (const [page, paint] of this.previousPaints) this.positionPaint(page, paint);
+  }
+  private positionPaint(page: number, paint: PagePaint): void {
+    const ratio = this.index!.scale(page) / paint.scale;
+    paint.content.style.transform = ratio === 1 ? '' : `scale(${ratio})`;
+  }
+  private invalidatePages(pages = this.scheduler?.retainedPages ?? []): void {
+    // Keep only the painted canvas from each retiring page. The scheduler
+    // still renders one replacement at a time and owns the new page layers.
+    for (const page of pages) {
+      const layers = this.layers.get(page);
+      if (!layers?.painted) continue;
+      const { canvas, content, scale } = layers;
+      this.previousPaints.set(page, { canvas, content, scale });
+      this.layerNodes += 2;
+    }
+    this.scheduler?.invalidate(pages);
+  }
+  private repaintAfterPinch(): void {
+    const outdated = [];
+    for (const [page, layers] of this.layers) if (layers.scale !== this.index!.scale(page)) outdated.push(page);
+    this.invalidatePages(outdated);
+    this.updateWindow();
   }
   private updateWindow(target?: number): void {
-    if (this.scroller && this.scheduler) this.scheduler.update(this.searchPage === undefined ? this.index!.window(this.scroller.scrollTop, this.scroller.clientHeight) : { first: this.searchPage, last: this.searchPage, start: this.searchPage, end: this.searchPage }, target);
+    if (!this.scroller || !this.scheduler) return;
+    const window = this.searchPage === undefined ? this.index!.window(this.scroller.scrollTop, this.scroller.clientHeight)
+      : { first: this.searchPage, last: this.searchPage, start: this.searchPage, end: this.searchPage };
+    for (const page of this.previousPaints.keys()) {
+      if (page < window.start || page > window.end) this.releasePreviousPaint(page);
+    }
+    this.scheduler.update(window, target);
   }
   private async waitForPage(page: number): Promise<void> {
     while (true) {
@@ -489,7 +610,22 @@ export class PdfAdapter implements RendererAdapter {
   }
   private schedule(): void {
     if (this.frame || !this.alive()) return;
-    this.frame = requestAnimationFrame(() => { this.frame = 0; if (this.alive()) { this.updateWindow(); this.updateState(true); } });
+    this.frame = requestAnimationFrame(() => {
+      this.frame = 0;
+      if (!this.alive()) return;
+      const pinch = this.pendingPinch; this.pendingPinch = undefined;
+      if (pinch) {
+        this.applyZoom({ mode: 'fixed', value: pinch.value }, pinch.point);
+        // Scale existing layers during the pinch. Repaint at the final size
+        // after input settles, so repeated updates do not cancel canvas jobs.
+        clearTimeout(this.pinchRenderTimer);
+        this.pinchRenderTimer = setTimeout(() => {
+          this.pinchRenderTimer = undefined;
+          if (this.alive()) this.repaintAfterPinch();
+        }, 150);
+      }
+      this.updateWindow(); this.updateState(true);
+    });
   }
   private async ensureMeasured(pageNumber: number): Promise<void> {
     if (this.viewports.has(pageNumber)) return;
@@ -533,21 +669,30 @@ export class PdfAdapter implements RendererAdapter {
       check(); const page = proxy = await abortable(this.pdf!.getPage(pageNumber), signal); check(); this.recordSize(pageNumber, page);
       const viewport = page.getViewport({ scale: this.index!.scale(pageNumber) });
       const node = this.placeholders[pageNumber - 1]; const doc = node.ownerDocument;
+      const content = doc.createElement('div'); content.className = 'qf-pdf-page-content';
+      content.style.width = `${viewport.width}px`; content.style.height = `${viewport.height}px`;
       const canvas = doc.createElement('canvas'); canvas.className = 'qf-pdf-canvas'; canvas.setAttribute('aria-hidden', 'true');
       const text = doc.createElement('div'); text.className = 'qf-pdf-text';
       const links = doc.createElement('div'); links.className = 'qf-pdf-links';
-      layers = { node, canvas, text, links, page, listeners: new AbortController(), nodeCount: 3 }; this.layers.set(pageNumber, layers); this.layerNodes += 3;
+      layers = { node, content, scale: viewport.scale, canvas, text, links, page, listeners: new AbortController(), painted: false, nodeCount: 4 }; this.layers.set(pageNumber, layers); this.layerNodes += 4;
       const release = () => this.releasePage(pageNumber);
       signal.addEventListener('abort', release, { once: true });
       layers.listeners.signal.addEventListener('abort', () => signal.removeEventListener('abort', release), { once: true });
       const size = canvasSize(viewport.width, viewport.height, window.devicePixelRatio || 1);
       canvas.width = size.width; canvas.height = size.height; canvas.style.width = `${viewport.width}px`; canvas.style.height = `${viewport.height}px`;
-      node.style.setProperty('--total-scale-factor', String(viewport.scale * page.userUnit));
-      node.append(canvas, text, links); node.dataset.state = 'rendering';
+      content.style.setProperty('--total-scale-factor', String(viewport.scale * page.userUnit));
+      const replacing = this.previousPaints.has(pageNumber);
+      if (!replacing) content.append(canvas);
+      content.append(text, links); node.append(content); node.dataset.state = 'rendering';
       const context = canvas.getContext('2d', { alpha: false }); if (!context) throw new Error('PDF_CANVAS_UNAVAILABLE');
       layers.task = page.render({ canvas, canvasContext: context, viewport, annotationMode: AnnotationMode.ENABLE,
         transform: [size.width / viewport.width, 0, 0, size.height / viewport.height, 0, 0], background: '#ffffff' });
       await layers.task.promise; check(); layers.task = undefined;
+      if (replacing) {
+        content.prepend(canvas);
+        this.releasePreviousPaint(pageNumber);
+      }
+      layers.painted = true;
       // Bound the input before PDF.js allocates one DOM span per text item.
       try {
         const content = await abortable(page.getTextContent(), signal); check();
@@ -602,6 +747,7 @@ export class PdfAdapter implements RendererAdapter {
       if (this.activeSearchLocation?.page === pageNumber) this.highlightMatch(this.activeSearchLocation, false);
     } catch (error) {
       if (layers && this.layers.get(pageNumber) === layers && !signal.aborted && this.alive()) {
+        if (this.previousPaints.has(pageNumber)) layers.canvas.width = layers.canvas.height = 0;
         this.pageNotice(layers, 'error.pdf_page_failed'); this.diagnostic('PDF_PAGE_FAILED', '部分页面无法完整读取，可重新加载或重新选择文件。');
       }
       throw error;
@@ -610,7 +756,7 @@ export class PdfAdapter implements RendererAdapter {
     }
   }
   private pageNotice(layers: PageLayers, key: string): void {
-    const note = layers.node.ownerDocument.createElement('div'); note.className = 'qf-pdf-page-notice'; this.label(note, key); layers.node.append(note);
+    const note = layers.node.ownerDocument.createElement('div'); note.className = 'qf-pdf-page-notice'; this.label(note, key); layers.content.append(note);
   }
   private activateExternal(url: string, event: MouseEvent | KeyboardEvent, signal: AbortSignal): void {
     if (!event.isTrusted || !this.alive() || signal.aborted) return;
@@ -625,9 +771,21 @@ export class PdfAdapter implements RendererAdapter {
     const layers = this.layers.get(pageNumber); if (!layers) return;
     if (this.activeSearchLocation?.page === pageNumber) this.searchHighlight?.clear();
     this.layers.delete(pageNumber); this.layerNodes -= layers.nodeCount; layers.listeners.abort(); layers.task?.cancel(); layers.textTask?.cancel();
-    layers.canvas.width = layers.canvas.height = 0; layers.node.replaceChildren(); delete layers.node.dataset.state;
+    if (this.previousPaints.get(pageNumber)?.canvas === layers.canvas) {
+      for (const child of [...layers.content.children]) if (child !== layers.canvas) child.remove();
+    } else {
+      layers.canvas.width = layers.canvas.height = 0;
+      layers.content.remove();
+    }
+    delete layers.node.dataset.state;
     // renderPage's finally retries cleanup after a cancelled render task settles.
     layers.page?.cleanup(); layers.page = undefined; layers.task = undefined; layers.textTask = undefined;
+  }
+  private releasePreviousPaint(page: number): void {
+    const paint = this.previousPaints.get(page); if (!paint) return;
+    this.previousPaints.delete(page); this.layerNodes -= 2;
+    paint.canvas.width = paint.canvas.height = 0;
+    paint.content.remove();
   }
   private reserveNodes(layers: PageLayers, count: number): boolean {
     if (this.layerNodes + count + this.placeholders.length + 64 > LIMITS.renderedNodes) return false;

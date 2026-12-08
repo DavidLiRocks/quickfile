@@ -206,6 +206,114 @@ test('zoom keeps the horizontal page coordinate at the viewport center without c
   await page.evaluate(saved => window.pdfTest.restore(saved), state);
   expect((await page.evaluate(() => window.pdfTest.capture())).pageRatio).toBeCloseTo(.35, 2);
 });
+test('WebKit pinch keeps the visible PDF point fixed and redraws once input settles', async ({ page }) => {
+  await ready(page);
+  const sheet = page.locator('[data-page="2"]');
+  await expect(sheet).toHaveAttribute('data-state', 'ready');
+  const result = await sheet.evaluate(async node => {
+    const scroller = node.closest<HTMLElement>('.qf-pdf-scroll')!;
+    // The viewport starts on page 1, but the gesture is over page 2.
+    scroller.scrollTop = (node as HTMLElement).offsetTop - 200;
+    const box = scroller.getBoundingClientRect();
+    const clientX = box.left + scroller.clientWidth * .43, clientY = box.top + 330;
+    const sample = () => {
+      const rect = node.getBoundingClientRect();
+      return { x: (clientX - rect.left) / rect.width, y: (clientY - rect.top) / rect.height, width: rect.width };
+    };
+    const gesture = (type: string, scale: number, target: EventTarget = node) => {
+      const event = Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY }), { scale });
+      target.dispatchEvent(event); return event.defaultPrevented;
+    };
+    const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -100, clientX, clientY });
+    const before = sample(), canvas = node.querySelector('canvas');
+    const start = gesture('gesturestart', 1);
+    node.dispatchEvent(wheel);
+    const change = gesture('gesturechange', 1.1);
+    gesture('gesturechange', 1.25);
+    // End can land on the toolbar if the pointer leaves the scrolling region.
+    const end = gesture('gestureend', 1.25, document.querySelector('.qf-pdf-controls')!);
+    await new Promise(requestAnimationFrame);
+    const saved = window.pdfTest.capture();
+    const published = window.pdfTest.stats().events.filter(event => event.type === 'view').at(-1)?.viewState;
+    return { before, after: sample(), reused: canvas === node.querySelector('canvas'), saved, published, prevented: [start, wheel.defaultPrevented, change, end] };
+  });
+  expect(result.prevented).toEqual([true, true, true, true]);
+  expect(result.reused).toBe(true);
+  expect(result.after.width).toBeCloseTo(result.before.width * 1.25, 0);
+  expect(result.after.x).toBeCloseTo(result.before.x, 3);
+  expect(result.after.y).toBeCloseTo(result.before.y, 3);
+  expect(result.saved.zoom).toEqual({ mode: 'fixed', value: expect.closeTo(result.before.width / 816 * 1.25, 5) });
+  expect(result.published).toEqual(result.saved);
+  await expect(page.getByRole('combobox', { name: 'PDF zoom' })).toHaveValue(String(result.saved.zoom.mode === 'fixed' && result.saved.zoom.value));
+  await expect.poll(() => sheet.locator('canvas').evaluate(canvas => parseFloat(canvas.style.width))).toBeCloseTo(result.after.width, 1);
+  await expect(sheet).toHaveAttribute('data-state', 'ready');
+  await page.evaluate(async saved => { await window.pdfTest.zoom('fit-width'); await window.pdfTest.restore(saved); }, result.saved);
+  const restored = await page.evaluate(() => window.pdfTest.capture());
+  expect(restored.page).toBe(result.saved.page);
+  expect(restored.pageRatio).toBeCloseTo(result.saved.pageRatio, 2);
+  expect(restored.zoom).toEqual(result.saved.zoom);
+});
+
+test('ctrl-wheel pinch respects PDF zoom limits and plain wheel still scrolls', async ({ page }) => {
+  await ready(page);
+  await page.evaluate(() => window.pdfTest.zoom(1));
+  const scroller = page.locator('.qf-pdf-scroll');
+  await scroller.hover(); await page.mouse.wheel(0, 200);
+  await expect.poll(() => scroller.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  const zoom = () => page.evaluate(() => window.pdfTest.capture().zoom);
+  expect(await zoom()).toEqual({ mode: 'fixed', value: 1 });
+  const pinch = (deltaY: number, repeat = 1) => scroller.evaluate((node, { deltaY, repeat }) => {
+    const box = node.getBoundingClientRect();
+    const events = Array.from({ length: repeat }, () => {
+      const event = new WheelEvent('wheel', { deltaY, ctrlKey: true, cancelable: true, bubbles: true, clientX: box.left + 450, clientY: box.top + 200 });
+      node.dispatchEvent(event); return event.defaultPrevented;
+    });
+    return events.every(Boolean);
+  }, { deltaY, repeat });
+  expect(await pinch(-100, 2)).toBe(true);
+  await expect.poll(zoom).toEqual({ mode: 'fixed', value: expect.closeTo(Math.exp(.4), 6) });
+  expect(await pinch(-500)).toBe(true);
+  await expect.poll(zoom).toEqual({ mode: 'fixed', value: 2 });
+  expect(await pinch(500, 2)).toBe(true);
+  await expect.poll(zoom).toEqual({ mode: 'fixed', value: .5 });
+});
+
+test('pinch repaint keeps the previous bitmap visible until the new canvas is painted', async ({ page }) => {
+  await ready(page);
+  await page.evaluate(() => window.pdfTest.open('plain'));
+  await expect(page.locator('.qf-pdf-page[data-state="ready"]')).toHaveCount(3);
+  const sheet = page.locator('[data-page="1"]');
+  const canvas = sheet.locator('canvas');
+  const original = await sheet.evaluateHandle(node => node.querySelector('canvas')!);
+  const originalState = () => original.evaluate(node => ({ connected: node.isConnected, width: node.width }));
+  const { width: originalWidth } = await originalState();
+  const pinch = (deltaY: number) => sheet.evaluate((node, delta) => {
+    window.pdfTest.pausePaint();
+    const box = node.getBoundingClientRect();
+    node.dispatchEvent(new WheelEvent('wheel', { deltaY: delta, ctrlKey: true, cancelable: true, bubbles: true,
+      clientX: box.left + 400, clientY: box.top + 200 }));
+  }, deltaY);
+
+  await pinch(-50);
+  await expect.poll(() => page.evaluate(() => window.pdfTest.paintPaused())).toBe(true);
+  await expect(sheet).toHaveAttribute('data-state', 'rendering');
+  expect(await originalState()).toEqual({ connected: true, width: originalWidth });
+  await expect(canvas).toHaveCount(1);
+  await expect(canvas).toBeVisible();
+  expect(await page.evaluate(() => window.pdfTest.stats().dark)).toBeGreaterThan(100);
+
+  await page.evaluate(() => window.pdfTest.resumePaint());
+  await expect(sheet).toHaveAttribute('data-state', 'ready');
+  expect(await originalState()).toEqual({ connected: false, width: 0 });
+  expect(await canvas.evaluate(node => (node as HTMLCanvasElement).width)).toBeGreaterThan(originalWidth);
+  await expect(page.locator('.qf-pdf-page[data-state="ready"]')).toHaveCount(3);
+
+  await pinch(50);
+  await expect.poll(() => page.evaluate(() => window.pdfTest.paintPaused())).toBe(true);
+  await page.evaluate(() => window.pdfTest.dispose());
+  expect(await page.evaluate(() => window.pdfTest.stats())).toMatchObject({ canvases: [], released: true, workers: 0 });
+});
+
 test('hard termination removes loaded PDF fonts/filters and preserves other instance DOM ownership', async ({ page }) => {
   await ready(page);
   await page.evaluate(() => window.pdfTest.open('filtered'));
