@@ -1,7 +1,7 @@
 import type { I18nService } from '../i18n/service';
 import { setButtonIcon } from '../ui/icons';
 import { nativeAssociationPort, type AssociationCatalog, type AssociationHandler, type AssociationPort,
-  type AssociationReport, type AssociationRow } from './association-client';
+  type AssociationReport, type AssociationRow, type HtmlFolderRules } from './association-client';
 import { associationMessages } from './association-messages';
 import './association-panel.css';
 
@@ -32,6 +32,12 @@ export class AssociationPanel {
   private loading = false;
   private failed = false;
   private refreshId = 0;
+  private htmlRules?: HtmlFolderRules;
+  private htmlBusy = false;
+  private htmlReadFailed = false;
+  private htmlActionFailed = false;
+  private htmlReadId = 0;
+  private htmlTimer?: ReturnType<typeof setTimeout>;
 
   constructor(parent: HTMLElement, private readonly i18n: I18nService, private readonly port: AssociationPort = nativeAssociationPort) {
     const doc = parent.ownerDocument;
@@ -75,6 +81,7 @@ export class AssociationPanel {
     this.scope = undefined;
     this.cleanLocale();
     this.unlisten?.();
+    clearTimeout(this.htmlTimer);
     this.root.remove();
   }
 
@@ -86,6 +93,7 @@ export class AssociationPanel {
     const signal = this.scope;
     if (!signal || signal.aborted || this.disposed) return;
     const refreshId = ++this.refreshId;
+    void this.readHtmlRules();
     this.loading = true;
     this.failed = false;
     if (!this.catalog) this.render();
@@ -131,6 +139,115 @@ export class AssociationPanel {
     button.dataset.associationControl = control;
     button.addEventListener('click', action);
     return button;
+  }
+
+  private async readHtmlRules(): Promise<void> {
+    clearTimeout(this.htmlTimer);
+    if (!this.active || this.htmlBusy) return;
+    const request = ++this.htmlReadId;
+    try {
+      const state = await this.port.readHtmlFolders();
+      if (!this.active || request !== this.htmlReadId) return;
+      const changed = this.htmlReadFailed || JSON.stringify(state) !== JSON.stringify(this.htmlRules);
+      this.htmlRules = state;
+      this.htmlReadFailed = false;
+      if (changed) this.render();
+      if ((state.enabled && state.folders.length > 0) || (state.processing && state.service === 'enabled') || state.pendingRestore > 0) {
+        this.htmlTimer = setTimeout(() => void this.readHtmlRules(), 2000);
+      }
+    } catch {
+      if (!this.active || request !== this.htmlReadId) return;
+      this.htmlReadFailed = true;
+      this.render();
+    }
+  }
+
+  private async changeHtmlRules(action: () => Promise<HtmlFolderRules>, focus = 'html-mode'): Promise<void> {
+    if (!this.active || this.htmlBusy) return;
+    ++this.htmlReadId;
+    this.htmlBusy = true;
+    this.htmlActionFailed = false;
+    this.render(focus, 'public.html');
+    try {
+      this.htmlRules = await action();
+    } catch {
+      this.htmlActionFailed = true;
+    } finally {
+      this.htmlBusy = false;
+      if (this.active) {
+        this.render(focus, 'public.html');
+        void this.readHtmlRules();
+      }
+    }
+  }
+
+  private renderHtmlRules(item: HTMLElement, title: HTMLElement, t: ReturnType<typeof associationMessages>): void {
+    const doc = item.ownerDocument;
+    const rules = this.htmlRules;
+    const select = doc.createElement('select');
+    select.dataset.associationControl = 'html-mode';
+    select.setAttribute('aria-labelledby', title.id);
+    for (const [value, name] of [['system', t.htmlSystem], ['quickfile', 'QuickFile']]) {
+      const option = doc.createElement('option');
+      option.value = value;
+      option.textContent = name;
+      select.append(option);
+    }
+    select.value = rules?.enabled ? 'quickfile' : 'system';
+    select.disabled = this.htmlBusy || this.htmlReadFailed || !rules?.writable;
+    select.addEventListener('change', () => {
+      const enabled = select.value === 'quickfile';
+      void this.changeHtmlRules(() => this.port.setHtmlFolderMode(enabled));
+    });
+    const control = doc.createElement('div');
+    control.className = 'qf-settings-select';
+    control.append(select);
+    item.append(control);
+    if (this.htmlActionFailed || this.htmlReadFailed) this.appendDetail(item, t.htmlFolderFailed);
+    if (!rules) return;
+    if (!rules.writable) this.appendDetail(item, t.installedReleaseRequired);
+    const hasWork = (rules.enabled && rules.folders.length > 0) || rules.pendingRestore > 0 || rules.processing;
+    if (rules.writable && hasWork && rules.service !== 'enabled') {
+      this.appendDetail(item, rules.service === 'requiresApproval' ? t.htmlBackgroundApproval : t.htmlBackgroundUnavailable);
+      if (rules.service === 'requiresApproval' || rules.service === 'inactive') {
+        item.append(this.button(t.htmlBackgroundSettings, 'html-background', () => {
+          void this.port.openHtmlBackgroundSettings().catch(() => {
+            this.htmlActionFailed = true;
+            if (this.active) this.render();
+          });
+        }));
+      }
+    } else if (rules.enabled && rules.folders.length > 0) {
+      const message = rules.processing ? t.htmlFolderProcessing : t.htmlFolderConfirmed;
+      this.appendDetail(item, message.replace('{count}', String(rules.confirmed))).setAttribute('role', 'status');
+    } else if (!rules.enabled && rules.processing) {
+      this.appendDetail(item, t.htmlFolderRestoring).setAttribute('role', 'status');
+    }
+    if (rules.failures > 0) this.appendDetail(item, t.htmlFolderFailures.replace('{count}', String(rules.failures)));
+    if (rules.pendingRestore > 0) this.appendDetail(item, t.htmlFolderPendingRestore.replace('{count}', String(rules.pendingRestore)));
+    if (!rules.enabled) return;
+    this.appendDetail(item, t.htmlFolderHelp);
+    const folders = doc.createElement('div');
+    folders.className = 'qf-html-folders';
+    for (const [index, folder] of rules.folders.entries()) {
+      const row = doc.createElement('div');
+      const name = doc.createElement('span');
+      name.dir = 'auto';
+      name.textContent = folder;
+      const remove = this.button(t.htmlRemoveFolder, `html-remove-${index}`, () => {
+        void this.changeHtmlRules(() => this.port.removeHtmlFolder(folder), 'html-add');
+      });
+      remove.setAttribute('aria-label', `${t.htmlRemoveFolder} ${folder}`);
+      remove.disabled = this.htmlBusy || !rules.writable;
+      row.append(name, remove);
+      folders.append(row);
+    }
+    if (rules.folders.length) item.append(folders);
+    const add = this.button(t.htmlAddFolder, 'html-add', () => {
+      void this.changeHtmlRules(() => this.port.addHtmlFolder(), 'html-add');
+    });
+    add.disabled = this.htmlBusy || !rules.writable;
+    item.append(add);
   }
 
   private selectedHandler(choice: Choice): AssociationHandler | undefined {
@@ -188,7 +305,7 @@ export class AssociationPanel {
     const markdownFirst = (row: AssociationRow) => row.extensions.includes('md') || row.extensions.includes('markdown') ? 0 : 1;
     const catalogRows = this.catalog?.rows ?? [];
     const rows = catalogRows.filter(row => !unsupportedTypes.has(row.restriction)
-      && (row.current?.quickFile || this.quickFileTypes.has(row.rowId)))
+      && (row.restriction === 'htmlFolderRules' || row.current?.quickFile || this.quickFileTypes.has(row.rowId)))
       .sort((a, b) => markdownFirst(a) - markdownFirst(b));
     this.notice.textContent = this.failed ? t.loadFailed : this.loading && !rows.length ? t.loading : '';
     if (this.catalog && !this.loading && !this.failed && !rows.length) {
@@ -209,6 +326,12 @@ export class AssociationPanel {
       item.setAttribute('aria-labelledby', title.id);
       const extensions = row.extensions.map(extension => `.${extension}`);
       title.textContent = row.filenames.length ? row.filenames.join(' · ') : extensions.join(' · ');
+      if (row.restriction === 'htmlFolderRules') {
+        item.append(title);
+        this.renderHtmlRules(item, title, t);
+        items.push(item);
+        continue;
+      }
       const report = this.report(row);
       const locked = !!row.restriction || row.pending || this.failed
         || report?.status === 'waiting' || report?.status === 'pending';

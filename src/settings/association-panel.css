@@ -55,6 +55,22 @@
 }
 .qf-associations button[data-association-control=apply] { color: var(--accent); }
 
+.qf-html-folders {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: .375rem;
+}
+
+.qf-html-folders > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .625rem;
+}
+
+.qf-html-folders span { overflow-wrap: anywhere; }
+.qf-html-folders button { flex-shrink: 0; }
+
 .qf-associations-live {
   position: absolute;
   overflow: hidden;

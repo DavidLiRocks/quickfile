@@ -12,7 +12,7 @@ struct Fixture {
     alternative: App,
     readbacks: BTreeMap<String, Readback>,
     candidates: Vec<App>,
-    html_alias_matches: bool,
+    markdown_alias_matches: bool,
 }
 impl Fixture {
     fn new() -> Self {
@@ -43,7 +43,7 @@ impl Fixture {
                     )
                 })
                 .collect(),
-            html_alias_matches: true,
+            markdown_alias_matches: true,
             candidates: vec![
                 installed.clone(),
                 other_copy.clone(),
@@ -123,12 +123,12 @@ impl Drop for Fixture {
 impl Platform for Fixture {
     fn resolve(&self, ext: &str) -> Option<ResolvedType> {
         let (id, extensions): (&str, &[&str]) = match ext {
-            "md" | "markdown" => (MARKDOWN, &["md", "markdown"]),
+            "md" | "markdown" => (MARKDOWN, &["md", "markdown", "mdown"]),
+            "mdown" if self.markdown_alias_matches => (MARKDOWN, &["md", "markdown", "mdown"]),
+            "mdown" => ("fixture.text.other", &["mdown"]),
             "pdf" => (PDF, &["pdf"]),
             "json" => (JSON, &["json"]),
-            "htm" | "html" => ("public.html", &["htm", "html", "shtml"]),
-            "shtml" if self.html_alias_matches => ("public.html", &["htm", "html", "shtml"]),
-            "shtml" => ("fixture.web.other", &["shtml"]),
+            "htm" | "html" | "shtml" => (HTML, &["htm", "html", "shtml"]),
             "txt" | "text" => ("public.plain-text", &["txt", "text"]),
             "ts" => ("public.mpeg-2-transport-stream", &["ts"]),
             "tsx" => ("com.microsoft.typescript", &["ts", "tsx"]),
@@ -169,7 +169,7 @@ fn groups_extension_aliases_and_restricts_unsafe_types() {
         ["markdown", "md"]
     );
     assert_eq!(row(MARKDOWN).restriction, None);
-    assert_eq!(row("public.html").restriction, None);
+    assert_eq!(row(HTML).restriction, Some(Restriction::HtmlFolderRules));
     assert!(row("public.html").system_extensions.contains("shtml"));
     assert_eq!(
         row("com.microsoft.typescript").system_extensions,
@@ -204,17 +204,17 @@ fn groups_extension_aliases_and_restricts_unsafe_types() {
 fn alias_scope_is_rechecked_at_submission_and_before_native_dispatch() {
     let mut fixture = Fixture::new();
     let service = fixture.service();
-    let request = fixture.request(&service, "public.html", "QuickFile");
-    fixture.html_alias_matches = false;
+    let request = fixture.request(&service, MARKDOWN, "QuickFile");
+    fixture.markdown_alias_matches = false;
     assert_eq!(
         fixture.begin(&service, request).err().unwrap().status,
         Status::Changed
     );
     assert!(!fixture.root.join(HISTORY_FILE).exists());
 
-    let request = fixture.request(&service, "public.html", "QuickFile");
+    let request = fixture.request(&service, MARKDOWN, "QuickFile");
     let change = fixture.begin(&service, request).ok().unwrap();
-    fixture.html_alias_matches = true;
+    fixture.markdown_alias_matches = true;
     assert!(!change.still_current(&fixture));
 }
 

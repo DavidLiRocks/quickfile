@@ -55,6 +55,8 @@
       "signingIdentity": "-",
       "files": {
         "PlugIns/QuickFileQuickLook.appex": "../dist-quicklook/QuickFileQuickLook.appex",
+        "Library/LaunchAgents/dev.quickfile.reader.html-folder-agent.plist": "macos/dev.quickfile.reader.html-folder-agent.plist",
+        "MacOS/QuickFileHtmlLauncher": "../dist-quicklook/QuickFileHtmlLauncher",
         "Resources/Credits.rtf": "macos/Credits.rtf"
       }
     },
