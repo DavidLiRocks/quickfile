@@ -105,7 +105,7 @@ impl AuthorizedSnapshotSource {
         Ok(source)
     }
     fn verify_parent(&self) -> Result<()> {
-        if std::fs::canonicalize(&self.parent_path).map_err(|_| SnapshotError("FILE_MISSING"))?
+        if std::fs::canonicalize(&self.parent_path).map_err(source_open_failure)?
             != self.parent_path
         {
             return Err(SnapshotError("FILE_REPLACED"));
@@ -133,7 +133,7 @@ impl AuthorizedSnapshotSource {
         let file = self
             .parent
             .open_with(&self.name, &options)
-            .map_err(|error| io_failure(&error, "FILE_FORBIDDEN"))?
+            .map_err(source_open_failure)?
             .into_std();
         let meta = file
             .metadata()
@@ -405,6 +405,14 @@ fn io_failure(error: &std::io::Error, fallback: &'static str) -> SnapshotError {
             fallback
         },
     )
+}
+fn source_open_failure(error: std::io::Error) -> SnapshotError {
+    let code = if error.kind() == std::io::ErrorKind::NotFound {
+        "FILE_MISSING"
+    } else {
+        "FILE_FORBIDDEN"
+    };
+    io_failure(&error, code)
 }
 fn check_cancel(cancelled: &AtomicBool) -> Result<()> {
     if cancelled.load(Ordering::Acquire) {

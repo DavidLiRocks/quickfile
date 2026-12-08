@@ -11,7 +11,7 @@ import type { BufferVersion } from '../editor/buffers';
 import type { EditingRuntime } from './editing-runtime';
 import { RendererRegistry } from './renderer-registry';
 import { defaultLayout, type RegistrationBatch, type RegisteredDocument } from '../domain/document';
-import { normalizeError, readerError, ReaderFailure } from '../domain/errors';
+import { isMissingFileError, normalizeError, readerError, ReaderFailure } from '../domain/errors';
 import type { NativeClient } from '../native/client';
 import { SessionCoordinator } from '../session/coordinator';
 import { restoreDocumentState, sessionContent } from '../session/snapshot';
@@ -112,7 +112,7 @@ export class AppController {
       open: () => { void this.open(); }, listSearch: options.listSearch, activate: id => { void this.activate(id); },
       adjacent: direction => this.navigateAdjacent(direction), move: target => this.move(target),
       pin: id => { void this.pin(id); }, close: id => { void this.close(id); },
-      reload: () => { void this.reload(); }, reselect: () => { void this.reselect(); },
+      reload: () => { void this.reload(); }, reselect: keepPosition => { void this.reselect(keepPosition); },
       fullscreen: () => { if (!this.closing) void this.fullscreen?.toggle(); },
       exitFullscreen: () => { if (!this.closing) void this.fullscreen?.exit('button'); },
       backToSource: () => { void this.returnToLinkSource(); },
@@ -149,8 +149,7 @@ export class AppController {
       const editing = this.editing;
       this.shell.setReaderFeedback({ notice: message => editing.workspace.showFeedback(message),
         diagnostic: error => editing.diagnose(error, this.store.getSnapshot().activeDocumentId, error.scope === 'resource' ? 'resource' : 'system'),
-        closeLayer: () => editing.workspace.closeTopLayer(),
-        hasBuffer: id => editing.session.buffers.has(id) });
+        closeLayer: () => editing.workspace.closeTopLayer() });
       let lifecycle: Promise<DocumentLifecycle> | undefined;
       this.loadLeave = () => lifecycle ??= import('./leave-coordinator').then(({ LeaveCoordinator, protectDocument, reselectDocument }) => ({
         protectDocument, reselectDocument, leave: new LeaveCoordinator({
@@ -608,7 +607,7 @@ export class AppController {
     const { leave, protectDocument } = await this.loadLeave();
     return protectDocument(leave, this.editing!, kind, ids, commit, current);
   }
-  reselect(): Promise<void> {
+  reselect(keepSourcePosition = false): Promise<void> {
     const source = this.active();
     if (!source || !this.initialized || this.closing || this.disposed) return Promise.resolve();
     const intent = this.beginNavigationIntent();
@@ -619,7 +618,7 @@ export class AppController {
       if (!live()) return;
       const { reselectDocument } = lifecycle ?? await import('./leave-coordinator');
       await reselectDocument(source, {
-        client: this.client, store: this.store, live, fullscreen: this.fullscreen,
+        client: this.client, store: this.store, live, fullscreen: this.fullscreen, keepSourcePosition,
         waitComposition: () => this.waitComposition(),
         protect: (ids, commit, current) => {
           this.capture();
@@ -876,6 +875,9 @@ export class AppController {
         displayName: entry.displayName, displayPath: entry.displayPath, fingerprint: entry.fingerprint } }] } });
   }
   private externalStatus(id: string, status: ExternalStatus, error?: import('../domain/errors').ReaderError): void {
+    if (status === 'ready' || isMissingFileError(error)) {
+      this.store.dispatch({ type: 'FILE_AVAILABILITY', documentId: id, missing: status !== 'ready' });
+    }
     if (status === 'changed' || status === 'unavailable') this.shell.searchDiskChanged(id);
     const editing = this.editing; if (!editing) return;
     editing.diagnostics.remove(id, 'system', 'external-update');

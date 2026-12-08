@@ -97,4 +97,17 @@ describe('v2 manifest and explicit order', () => {
     expect(state.documents.find(doc => doc.id === 'target')).toMatchObject({ group: 'reading', pinnedAt: null,
       viewState: target.viewState, addedAt: target.addedAt, registrationId: 'new' });
   });
+
+  it('reopening a missing entry uses its source slot even if the replacement is already listed', () => {
+    let state = register(['source', 'target', 'other']);
+    state = reduce(state, { type: 'TOGGLE_PIN', documentId: 'other', at: 1 });
+    state = reduce(state, { type: 'TOGGLE_PIN', documentId: 'source', at: 2 });
+    const original = state.documents.find(doc => doc.id === 'source')!;
+    state = reduce(state, { type: 'RESELECT_MERGE', sourceId: 'source', keepSourcePosition: true, at: 3,
+      document: { ...registration('target'), registrationId: 'new', displayName: 'renamed.md', displayPath: '/tmp/renamed.md' } });
+    expect(state.order).toEqual({ pinnedIds: ['other', 'target'], readingIds: [] });
+    expect(state.documents.find(doc => doc.id === 'target')).toMatchObject({ group: 'pinned', pinnedAt: original.pinnedAt,
+      registrationId: 'new', displayName: 'renamed.md', displayPath: '/tmp/renamed.md' });
+    expect(state.activeDocumentId).toBe('target');
+  });
 });

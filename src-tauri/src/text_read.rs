@@ -135,7 +135,10 @@ pub(super) fn version(meta: &std::fs::Metadata, bytes: &[u8]) -> DiskVersion {
 }
 impl AuthorizedDocument {
     pub fn verify_path(&self) -> Result<(), String> {
-        let canonical = self.path.canonicalize().map_err(|_| "FILE_MISSING")?;
+        let canonical = self
+            .path
+            .canonicalize()
+            .map_err(|error| crate::error::io_code(&error, "FILE_MISSING"))?;
         if canonical != self.path {
             return Err("FILE_REPLACED".into());
         }
@@ -175,7 +178,7 @@ impl AuthorizedDocument {
         let file = self
             .parent
             .open_with(&self.name, &options)
-            .map_err(|error| crate::error::io_code(&error, "FILE_FORBIDDEN"))?
+            .map_err(|error| crate::error::io_code(&error, "FILE_MISSING"))?
             .into_std();
         let meta = file.metadata().map_err(|_| "FILE_FORBIDDEN")?;
         if !meta.is_file() {
