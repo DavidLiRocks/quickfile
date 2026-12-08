@@ -66,8 +66,7 @@ does not by itself prove provider dispatch.
 In 0.3.1, compact previews hide the outline and its controls. A content area at
 least 536 logical points wide and 400 points high is treated as a full preview,
 which can display its outline. This is a size rule, not detection of the actual
-keyboard or mouse gesture. The main application starts centered across the
-screen's usable area while remaining a normal resizable window.
+keyboard or mouse gesture.
 
 If a different provider appears, inspect the current QuickFile extension in
 macOS extension settings and confirm that only the intended current application
@@ -111,3 +110,16 @@ launching the main app. A running app updates its reading list automatically;
 a closed app merges pending records at its next launch. Current reader, existing
 entries and edits are preserved. The built-in PDF preview does not emit QuickFile
 events. See [preview history](preview-history.md) for bounds and failure cases.
+
+## First launch and updates in 0.4.0
+
+On first launch QuickFile centers its resizable main window and fits it within
+the usable screen area. On later launches it restores the last normal window
+size and position. If the previous display is unavailable, the window opens
+within a connected display's work area.
+
+QuickFile checks stable GitHub Releases. Automatic download and installation
+during a normal quit are enabled by default when no preference has been saved.
+Turn this off in **Settings → General** to approve downloads manually. The
+published beta is a separate manual download. See [release status](release-status.md)
+for the stable updater and installed verification status.

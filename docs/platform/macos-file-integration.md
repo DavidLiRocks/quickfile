@@ -55,6 +55,16 @@ for the same type. QuickFile can settle a successful callback once the
 readback agrees. An earlier external app can be selected again while the
 same app remains an available candidate.
 
+Local `.html` and `.htm` share one row with **System** and **QuickFile**
+choices. QuickFile applies the folder rules as per-file defaults, including
+subfolders, while skipping application bundles. The QuickFile background item
+can apply these rules when the main app is closed. Returning to **System** or
+removing a folder restores files covered only by that rule, including copies
+that inherited its default, while preserving later manual choices. HTTP and
+HTTPS URLs remain with the default browser. The rules and file association
+history are independent of **Monitored Folders**, which only supplies the
+Recently Generated list. [Installation guide](../installation.md#set-a-default-application)
+
 ## Preview scope
 
 The extension advertises `net.daringfireball.markdown` and `com.adobe.pdf`. Markdown retains its offline WK renderer and shared outline. PDF uses native PDFKit with bounded read-only bytes (64MiB, 10,000 pages), a bounded bookmark tree (4,096 entries, depth64), a 216px outline and an overlay below 536px. It only navigates destinations within that PDF; external/remote/named actions and document editing are disabled. App-owned native PDF labels come from the existing 14 shared catalogs; system-owned PDFKit text follows the host. The extension still has only its existing sandbox/file-read/network-transport entitlements. Actual Finder/provider selection, grants, visible rendering and physical input require separate system-host evidence; build or metadata validation is not that evidence.

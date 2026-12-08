@@ -11,6 +11,7 @@
 | 更新安装记录 | 安装器持有单笔事务，记录目标、旧/新应用身份、阶段和恢复路径。临界区收到的 Finder 打开意图附在私有的短期接力记录中 |
 | 会话 | 沿用 SessionSnapshot v2 的文档、顺序、布局和阅读位置。查询、应用版本提示、grep PID、阅读租约及下载进度为运行态 |
 | `window-frame-v1.json` | macOS 主窗口外框的 `x`、`y`、`width`、`height`，单位为 AppKit 逻辑点。正常退出时原子发布。缺失或无效时使用首开布局 |
+| `recent-generated-directory.json` | 保存多个目录的 ID、规范路径及文件系统身份，兼容早期单目录格式。文件候选 ID 与扫描结果仅在当前运行中使用 |
 
 0.3.1 首次绑定记录只说明历史尝试，当前默认应用一律从 macOS 读取。更新下载候选和自动检查节流在运行期保留。未开始安装的包在应用终止后可清理，下次启动重新检查。
 
@@ -34,6 +35,8 @@
 | `read_list_search_pdf` / `push_list_search_pdf_text` | 查询 ID、PDF lease、范围或提取批次 | 对照原生任务及文档所有权。限制范围与批次大小，回传匹配或继续处理 |
 | `finish_list_search_pdf` / `cancel_list_search` | 查询 ID，PDF 完成状态或取消意图 | 释放对应的任务、租约与子进程。取消可重放 |
 | `finish_close` | 既有请求 ID 和退出意图。扩展应答携带完成结果 | 核对关闭请求及设置/会话准备结果。安装许可只在原生 CloseGate 内生成 |
+| `list_recent_generated_directories` / `add_recent_generated_directory` / `delete_recent_generated_directory` | 列出目录，打开原生目录选择器，或提交已登记目录 ID | 返回持久化的目录列表，取消选择返回空值。配置变化使旧候选失效 |
+| `list_recent_generated` / `open_recent_generated` / `open_document_path` | 读取扫描结果、提交本轮候选 ID、或提交绝对路径或本地文件 URL | 列表返回目录、文件和部分结果标记。打开通过原生命令验证并返回批量登记进度 |
 
 应用更新相关命令以候选 ID 定位进程内的对象。文件关联的 `rowId`、`handlerId` 只可指向系统已枚举的项目。搜索命令通过文档标识访问 Broker 持有的路径和只读授权。渲染器不得提交可替换的更新源、校验密钥、安装位置、可执行命令或额外文件路径。
 
