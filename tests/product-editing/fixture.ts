@@ -78,11 +78,13 @@ const webPages: HtmlWebPageService = {
   },
 };
 let watch: WatchControlState = { activationEpoch: 0, snapshot: null };
+const watchedDocuments: string[] = [];
 let watchWake: ((hint: FileChangeHint) => void) | undefined;
 let changedHtml = false, diskRevision = crypto.randomUUID();
 let candidate: Extract<ProbeResult, { status: 'candidate' }> | undefined;
 const activeClient: Pick<ActiveDocumentClient, 'setActiveWatch' | 'getActiveWatchState' | 'onWake' | 'probe' | 'adopt' | 'release'> = {
   async setActiveWatch({ operationId, binding, activationEpoch }) {
+    if (binding) watchedDocuments.push(binding.documentId);
     watch = { activationEpoch, snapshot: binding ? { binding: { ...binding, watchId: crypto.randomUUID() }, sequence: 0, state: 'watching', latestHint: null } : null };
     return { operationId, status: 'applied', control: watch };
   },
@@ -299,6 +301,7 @@ const testing = {
   hasBaseline: (baseVersion: string) => baselines.has(baseVersion), resourceTokens: () => [...resourceTokens],
   failRead: (id: string) => { failRead = id; }, failSession: (fail: boolean) => { failSession = fail; }, failFinish: (fail: boolean) => { failFinish = fail; }, unknownSave: (unknown: boolean) => { unknownSave = unknown; },
   watchedId: () => watch.snapshot?.binding.documentId,
+  watchedDocuments: () => [...watchedDocuments],
   removeWatchedFile: () => {
     const snapshot = watch.snapshot;
     if (!snapshot || !watchWake) throw new Error('File watch not ready');

@@ -10,7 +10,7 @@ import { createReadingFullscreen } from './reading-fullscreen';
 import type { BufferVersion } from '../editor/buffers';
 import type { EditingRuntime } from './editing-runtime';
 import { RendererRegistry } from './renderer-registry';
-import { defaultLayout, type RegistrationBatch, type RegisteredDocument } from '../domain/document';
+import { defaultLayout, type DocumentEntry, type RegistrationBatch, type RegisteredDocument } from '../domain/document';
 import { isMissingFileError, normalizeError, readerError, ReaderFailure } from '../domain/errors';
 import type { NativeClient } from '../native/client';
 import { SessionCoordinator } from '../session/coordinator';
@@ -19,7 +19,7 @@ import { AppShell } from '../ui/shell';
 import { nativeDocumentSource } from './native-document-source';
 import type { ResourceSource } from './native-document-source';
 import { CommandRouter } from './command-router';
-import { ExternalUpdateCoordinator, type ExternalStatus } from './external-update-coordinator';
+import type { ExternalUpdateCoordinator, ExternalStatus } from './external-update-coordinator';
 import type { ActiveDocumentClient } from '../native/active-document-client';
 import type { AdoptProbeResult } from '../contracts/v03';
 import type { AppUpdate, UpdateCloseProof } from './app-update';
@@ -66,6 +66,7 @@ export class AppController {
   readonly editing?: EditingRuntime;
   private loadLeave?: () => Promise<DocumentLifecycle>;
   private external?: ExternalUpdateCoordinator;
+  private loadExternal?: () => Promise<ExternalUpdateCoordinator | undefined>;
   private settingsDialog?: LazySettingsDialog;
   private appUpdate?: AppUpdate;
   private settingsSessionOnly = false;
@@ -191,7 +192,8 @@ export class AppController {
         onState: status => { this.shell.setFullscreen(status); if (status.phase === 'normal' && this.initialized && !this.closing) void this.systemOpen?.drain(); }, onError: cause => this.shell.showError(normalizeError(cause, 'fullscreen')) });
     }
     if (this.editing && options.editing?.activeClient) {
-      this.external = new ExternalUpdateCoordinator({ client: options.editing.activeClient, session: this.editing.session,
+      const watchOptions: ConstructorParameters<typeof ExternalUpdateCoordinator>[0] = {
+        client: options.editing.activeClient, session: this.editing.session,
         entryFor: id => documentEntry(this.store.getSnapshot(), id),
         onAdopt: result => this.adoptExternalRegistration(result), onStatus: (id, status, error) => this.externalStatus(id, status, error),
         loadDisk: id => this.reloadDocument(id),
@@ -217,7 +219,20 @@ export class AppController {
             signal.throwIfAborted(); if (!current(result.binding)) throw new DOMException('Superseded PDF', 'AbortError');
           });
         },
-      });
+      };
+      let loading: Promise<ExternalUpdateCoordinator | undefined> | undefined;
+      this.loadExternal = () => loading ??= import('./external-update-coordinator').then(({ ExternalUpdateCoordinator }) => {
+        if (this.closing || this.disposed) return;
+        // Selection can change while the chunk loads. Bind only the current file.
+        const active = this.active();
+        if (!active?.registrationId || !active.fileRef) return;
+        this.external = new ExternalUpdateCoordinator(watchOptions);
+        this.external.select(active);
+        return this.external;
+      }).catch(cause => {
+        if (!this.closing && !this.disposed) this.shell.showError(normalizeError(cause, 'watch-load'));
+        return undefined;
+      }).finally(() => { loading = undefined; });
       const resume = () => { if (document.visibilityState === 'visible') this.external?.resume(); };
       window.addEventListener('focus', resume); document.addEventListener('visibilitychange', resume);
       this.cleanups.push(() => { window.removeEventListener('focus', resume); document.removeEventListener('visibilitychange', resume); });
@@ -592,10 +607,13 @@ export class AppController {
       this.capture();
       this.reloadDiscard = discardVersion;
       try {
-        if (this.external && this.editing?.session.buffers.has(target)) {
-          const grant = discardVersion && this.editing.session.buffers.matches(discardVersion)
+        const buffers = this.editing?.session.buffers;
+        const watcher = buffers?.has(target) ? this.external ?? await this.loadExternal?.() : undefined;
+        if (this.closing || intent !== this.navigationIntent) return;
+        if (watcher && buffers?.has(target)) {
+          const grant = discardVersion && buffers.matches(discardVersion)
             ? discardVersion : await (await this.loadLeave!()).leave.confirmReloadDiscard(target);
-          if (grant) await this.external.loadDisk(target, grant);
+          if (grant) await watcher.loadDisk(target, grant);
         } else await this.protect('reload', [target], () => this.store.dispatch({ type: 'RELOAD', documentId: target }));
       }
       finally { this.reloadDiscard = undefined; }
@@ -840,7 +858,7 @@ export class AppController {
   }
   private changed(state: DocumentState, action: DocumentAction): void {
     if(this.pendingBulkNotice&&(this.pendingBulkNotice.documentId!==state.activeDocumentId||this.pendingBulkNotice.generation!==state.generation))this.pendingBulkNotice=undefined;
-    if (!this.closing) this.external?.select(documentEntry(state, state.activeDocumentId));
+    if (!this.closing) this.watchDocument(documentEntry(state, state.activeDocumentId));
     if (action.type !== 'VIEW_CHANGED') this.shell.render(state);
     this.shell.searchMembershipChanged(action.type);
     if (this.linkTrail) this.updateLinkSource();
@@ -863,6 +881,10 @@ export class AppController {
     }
   }
   private hostGeneration = -1;
+  private watchDocument(entry: DocumentEntry | undefined): void {
+    if (this.external) this.external.select(entry);
+    else if (entry?.registrationId && entry.fileRef) void this.loadExternal?.();
+  }
   private adoptExternalRegistration(result: AdoptProbeResult): void {
     this.publishExternalOwner(result.previous.documentId, result.previous.registrationId, result.binding.registrationId);
     this.shell.searchDiskChanged(result.binding.documentId);
@@ -1134,6 +1156,7 @@ export class AppController {
       this.closeFreeze?.(); this.closeFreeze = undefined;
       this.closing = false; this.appUpdate?.setClosing(false); this.shell.setClosing(false); this.shell.hideExit();
       const active = this.active();
+      if (!this.external) this.watchDocument(active);
       const refresh = !!this.closePreviewCleanup || this.hostGeneration < this.store.getSnapshot().generation
         || !!active && active.kind !== 'pdf' && !this.editing!.session.buffers.has(active.id);
       this.closeCommitted = false; this.closeRequestId = undefined;

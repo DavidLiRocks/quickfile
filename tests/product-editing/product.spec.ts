@@ -128,6 +128,32 @@ test('reopening a watched file that moved updates its pinned slot and document d
   await expect.poll(() => page.evaluate(() => window.productTest.counts().released)).toContain(reportId);
 });
 
+test('file watching loads on demand and binds the latest selection', async ({ page }) => {
+  let requested = false;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route(/\/src\/app\/external-update-coordinator\.ts(?:\?|$)/, async route => {
+    requested = true;
+    await gate;
+    await route.continue();
+  });
+  try {
+    await page.goto('/tests/product-editing/fixture.html?watch-files');
+    await page.waitForFunction(() => !!window.productTest);
+    expect(requested).toBe(false);
+    const { reportId, notesId } = await page.evaluate(() => ({
+      reportId: window.productTest.htmlPreviews.reportId, notesId: window.productTest.htmlPreviews.notesId,
+    }));
+    await page.evaluate(ids => window.productTest.open(ids), [notesId, reportId]);
+    await expect.poll(() => requested).toBe(true);
+    await page.locator(`[data-document-id="${notesId}"] .doc-activate`).click();
+    await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe(notesId);
+    expect(await page.evaluate(() => window.productTest.watchedDocuments())).toEqual([]);
+    release();
+    await expect.poll(() => page.evaluate(() => window.productTest.watchedDocuments())).toEqual([notesId]);
+  } finally { release(); }
+});
+
 test('restored missing text stays struck through and can be reopened without a read lease', async ({ page }) => {
   await page.evaluate(() => sessionStorage.setItem('reading-entrypaths', JSON.stringify({ previous: 'md', missing: 'md' })));
   await page.reload();
