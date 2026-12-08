@@ -1,8 +1,9 @@
 import type { DocumentKind } from '../domain/document';
 
-export type IconName = 'open' | 'reveal' | 'pin' | 'unpin' | 'remove' | 'reload' | 'outline' | 'fullscreen' | 'exit-fullscreen' | 'left' | 'right' | 'warning' | 'source' | 'diagram' | 'fit' | 'minus' | 'plus' | 'appearance' | 'language';
+export type IconName = 'open' | 'open-path' | 'reveal' | 'pin' | 'unpin' | 'remove' | 'reload' | 'outline' | 'fullscreen' | 'exit-fullscreen' | 'left' | 'right' | 'warning' | 'source' | 'diagram' | 'fit' | 'minus' | 'plus' | 'appearance' | 'language';
 const paths: Record<IconName, string> = {
   open: 'M3 6h6l2 2h10l-3 11H3z M3 6V4h7l2 2h6v2',
+  'open-path': 'M13 3h3l4 4v14H7v-4 M16 3v5h4 M3 12h10 M9 8l4 4-4 4',
   reveal: 'M3 7V4h7l2 3h9v13H3z M8 13h8 M13 10l3 3-3 3',
   pin: 'm9 3 6 0-1 6 4 4v2h-5v6l-2-3v-3H6v-2l4-4z',
   unpin: 'M3 3l18 18 M9 3h6l-1 6 4 4v2h-3 M11 15v6l2-3 M6 15v-2l2-2',

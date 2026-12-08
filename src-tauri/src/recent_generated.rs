@@ -7,7 +7,7 @@ use cap_std::{
 use serde::{Deserialize, Serialize};
 use std::{
     cmp::Reverse,
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     fs::{self, OpenOptions},
     io::Read,
     os::unix::fs::{MetadataExt as StdMetadataExt, OpenOptionsExt},
@@ -17,7 +17,7 @@ use std::{
 };
 use uuid::Uuid;
 
-const MAX_FILES: usize = 50;
+const MAX_FILES: usize = 90;
 const MAX_DEPTH: usize = 16;
 const MAX_DIRECTORY_ENTRIES: usize = 4_096;
 const MAX_SCAN_ENTRIES: usize = 20_000;
@@ -50,6 +50,7 @@ impl Identity {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SelectedRoot {
+    id: Uuid,
     path: PathBuf,
     identity: Identity,
 }
@@ -62,6 +63,20 @@ impl SelectedRoot {
         }
         Ok(dir)
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LegacyRoot {
+    path: PathBuf,
+    identity: Identity,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RootConfig {
+    Multiple(Vec<SelectedRoot>),
+    Single(LegacyRoot),
 }
 
 #[derive(Clone)]
@@ -123,15 +138,22 @@ fn descend(mut directory: Dir, relative: &Path) -> Result<Dir, String> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecentGeneratedList {
-    directory: Option<String>,
+    directories: Vec<RecentGeneratedDirectory>,
     files: Vec<RecentGeneratedRow>,
     incomplete: bool,
+}
+
+#[derive(Serialize)]
+struct RecentGeneratedDirectory {
+    id: Uuid,
+    path: String,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RecentGeneratedRow {
     id: String,
+    directory_id: Uuid,
     name: String,
     relative_path: String,
     created_ms: u64,
@@ -139,9 +161,8 @@ struct RecentGeneratedRow {
 
 #[derive(Default)]
 struct State {
-    root: Option<Arc<SelectedRoot>>,
-    candidates: HashMap<String, RecentFile>,
-    loaded: bool,
+    roots: Option<Vec<Arc<SelectedRoot>>>,
+    candidates: Candidates,
 }
 
 pub struct RecentGenerated {
@@ -159,17 +180,7 @@ impl RecentGenerated {
 
     pub fn list(&self) -> Result<RecentGeneratedList, String> {
         let mut state = self.state.lock().map_err(|_| "INTERNAL")?;
-        state.candidates.clear();
-        if !state.loaded {
-            state.root = read_root(&self.config)?.map(Arc::new);
-            state.loaded = true;
-        }
-        let Some(root) = state.root.clone() else {
-            return Ok(RecentGeneratedList { directory: None, files: Vec::new(), incomplete: false });
-        };
-        let (response, candidates) = scan(&root, &root.open()?)?;
-        state.candidates = candidates;
-        Ok(response)
+        Self::refresh(&mut state, &self.config)
     }
 
     pub fn choose(&self, path: &Path) -> Result<RecentGeneratedList, String> {
@@ -177,20 +188,61 @@ impl RecentGenerated {
         // The OS picker explicitly authorizes its selection. Every subsequent
         // scan and registration opens this canonical root without symlinks.
         let path = path.canonicalize().map_err(access_error)?;
-        if path.to_str().is_none() || path.as_os_str().len() > MAX_PATH_BYTES {
+        if !valid_root_path(&path) {
             return Err("FORMAT_INVALID".into());
         }
         let dir = open_absolute_dir(&path)?;
-        let root = Arc::new(SelectedRoot {
-            path,
-            identity: Identity::from_metadata(&dir.dir_metadata().map_err(access_error)?),
-        });
-        let (response, candidates) = scan(&root, &dir)?;
-        let content = serde_json::to_vec(&*root).map_err(|_| "SESSION_WRITE_FAILED")?;
+        let identity = Identity::from_metadata(&dir.dir_metadata().map_err(access_error)?);
+        let mut roots = match &state.roots {
+            Some(roots) => roots.clone(),
+            None => read_roots(&self.config, true)?,
+        };
+        if let Some(root) = roots.iter_mut().find(|root| root.path == path) {
+            if root.identity == identity {
+                state.roots = Some(roots);
+            } else {
+                *root = Arc::new(SelectedRoot { id: root.id, path, identity });
+                self.save(&mut state, roots)?;
+            }
+        } else {
+            roots.push(Arc::new(SelectedRoot { id: Uuid::new_v4(), path, identity }));
+            self.save(&mut state, roots)?;
+        }
+        Self::refresh(&mut state, &self.config)
+    }
+
+    pub fn remove(&self, id: Uuid) -> Result<RecentGeneratedList, String> {
+        let mut state = self.state.lock().map_err(|_| "INTERNAL")?;
+        let existing = Self::roots(&mut state, &self.config)?;
+        let mut roots = existing.clone();
+        roots.retain(|root| root.id != id);
+        if roots.len() != existing.len() {
+            self.save(&mut state, roots)?;
+        }
+        Self::refresh(&mut state, &self.config)
+    }
+
+    fn roots<'a>(state: &'a mut State, config: &Path) -> Result<&'a Vec<Arc<SelectedRoot>>, String> {
+        if state.roots.is_none() {
+            state.roots = Some(read_roots(config, false)?);
+        }
+        state.roots.as_ref().ok_or_else(|| "INTERNAL".into())
+    }
+
+    fn save(&self, state: &mut State, roots: Vec<Arc<SelectedRoot>>) -> Result<(), String> {
+        let selections: Vec<_> = roots.iter().map(Arc::as_ref).collect();
+        let content = serde_json::to_vec(&selections).map_err(|_| "SESSION_WRITE_FAILED")?;
+        if content.len() as u64 > MAX_SETTING_BYTES {
+            return Err("RECENT_DIRECTORY_LIMIT".into());
+        }
         atomic_write(&self.config, &content)?;
-        state.root = Some(root);
+        state.roots = Some(roots);
+        Ok(())
+    }
+
+    fn refresh(state: &mut State, config: &Path) -> Result<RecentGeneratedList, String> {
+        let (response, candidates) = scan(Self::roots(state, config)?);
         state.candidates = candidates;
-        state.loaded = true;
         Ok(response)
     }
 
@@ -202,12 +254,17 @@ impl RecentGenerated {
     }
 }
 
-fn read_root(config: &Path) -> Result<Option<SelectedRoot>, String> {
+fn valid_root_path(path: &Path) -> bool {
+    path.is_absolute()
+        && path.to_str().is_some_and(|label| label.len() <= MAX_PATH_BYTES && !label.contains('\0'))
+}
+
+fn read_roots(config: &Path, recover: bool) -> Result<Vec<Arc<SelectedRoot>>, String> {
     let mut options = OpenOptions::new();
     options.read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY);
     let file = match options.open(config) {
         Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(access_error(error)),
     };
     if !file.metadata().map_err(access_error)?.is_file() {
@@ -218,11 +275,40 @@ fn read_root(config: &Path) -> Result<Option<SelectedRoot>, String> {
     if data.len() as u64 > MAX_SETTING_BYTES {
         return Err("FORMAT_INVALID".into());
     }
-    let root: SelectedRoot = serde_json::from_slice(&data).map_err(|_| "FORMAT_INVALID")?;
-    if !root.path.is_absolute() || root.path.as_os_str().len() > MAX_PATH_BYTES {
+    match decode_roots(&data) {
+        Err(_) if recover => {
+            // An explicit picker selection can recover malformed preferences once
+            // the original bytes are preserved in the same application data folder.
+            let backup = config.with_file_name(format!("recent-generated-directory.corrupt-{}.json", Uuid::new_v4()));
+            atomic_write(&backup, &data)?;
+            Ok(Vec::new())
+        }
+        result => result,
+    }
+}
+
+fn decode_roots(data: &[u8]) -> Result<Vec<Arc<SelectedRoot>>, String> {
+    let config = serde_json::from_slice(data).map_err(|_| "FORMAT_INVALID")?;
+    let roots = match config {
+        RootConfig::Multiple(roots) => roots,
+        RootConfig::Single(root) => vec![SelectedRoot {
+            id: Uuid::new_v4(),
+            path: root.path,
+            identity: root.identity,
+        }],
+    };
+    let mut ids = HashSet::new();
+    let mut paths = HashSet::new();
+    if roots.iter().any(|root| {
+        root.id.get_version() != Some(uuid::Version::Random)
+            || root.id.get_variant() != uuid::Variant::RFC4122
+            || !ids.insert(root.id)
+            || !valid_root_path(&root.path)
+            || !paths.insert(&root.path)
+    }) {
         return Err("FORMAT_INVALID".into());
     }
-    Ok(Some(root))
+    Ok(roots.into_iter().map(Arc::new).collect())
 }
 
 struct Scan {
@@ -233,25 +319,51 @@ struct Scan {
 
 type Candidates = HashMap<String, RecentFile>;
 
-fn scan(root: &Arc<SelectedRoot>, directory: &Dir) -> Result<(RecentGeneratedList, Candidates), String> {
-    let mut scanner = Scan { remaining: MAX_SCAN_ENTRIES, newest: BTreeMap::new(), incomplete: false };
-    scanner.directory(directory, Path::new(""), 0).map_err(access_error)?;
+fn scan(roots: &[Arc<SelectedRoot>]) -> (RecentGeneratedList, Candidates) {
+    let mut remaining = MAX_SCAN_ENTRIES;
+    let mut incomplete = false;
+    let mut unique = HashMap::new();
+    let mut directories = Vec::new();
+    for (index, root) in roots.iter().enumerate() {
+        directories.push(RecentGeneratedDirectory { id: root.id, path: root.path.to_string_lossy().into_owned() });
+        let Ok(directory) = root.open() else {
+            incomplete = true;
+            continue;
+        };
+        // Leave scan capacity for each remaining root and pass along unused capacity.
+        let budget = remaining / (roots.len() - index);
+        let mut scanner = Scan { remaining: budget, newest: BTreeMap::new(), incomplete: false };
+        if scanner.directory(&directory, Path::new(""), 0).is_err() || scanner.incomplete {
+            incomplete = true;
+        }
+        remaining -= budget - scanner.remaining;
+        for ((time, Reverse(relative)), (parent, identity)) in scanner.newest {
+            unique.entry(root.path.join(&relative)).or_insert_with(|| {
+                (time, RecentFile { root: root.clone(), relative, parent, identity })
+            });
+        }
+    }
+    let mut newest: Vec<_> = unique.into_iter().collect();
+    newest.sort_unstable_by(|(left_path, (left_time, _)), (right_path, (right_time, _))| {
+        right_time.cmp(left_time).then_with(|| left_path.cmp(right_path))
+    });
     let mut candidates = HashMap::new();
     let mut files = Vec::new();
-    for ((time, Reverse(relative)), (parent, identity)) in scanner.newest.into_iter().rev() {
+    for (_, (time, candidate)) in newest.into_iter().take(MAX_FILES) {
+        let Some(name) = candidate.relative.file_name() else { continue };
         let id = Uuid::new_v4().to_string();
-        let name = relative.file_name().ok_or("INTERNAL")?.to_string_lossy().into_owned();
-        let relative_path = relative.to_string_lossy().into_owned();
         let created_ms = time.duration_since(UNIX_EPOCH).unwrap_or_default().as_millis()
             .min(8_640_000_000_000_000) as u64;
-        files.push(RecentGeneratedRow { id: id.clone(), name, relative_path, created_ms });
-        candidates.insert(id, RecentFile { root: root.clone(), relative, parent, identity });
+        files.push(RecentGeneratedRow {
+            id: id.clone(),
+            directory_id: candidate.root.id,
+            name: name.to_string_lossy().into_owned(),
+            relative_path: candidate.relative.to_string_lossy().into_owned(),
+            created_ms,
+        });
+        candidates.insert(id, candidate);
     }
-    Ok((RecentGeneratedList {
-        directory: Some(root.path.to_string_lossy().into_owned()),
-        files,
-        incomplete: scanner.incomplete,
-    }, candidates))
+    (RecentGeneratedList { directories, files, incomplete }, candidates)
 }
 
 impl Scan {
@@ -315,7 +427,7 @@ impl Scan {
 
 fn generated_type(path: &Path) -> bool {
     path.extension().and_then(|extension| extension.to_str()).is_some_and(|extension| {
-        ["md", "markdown", "html", "htm"].iter().any(|kind| extension.eq_ignore_ascii_case(kind))
+        ["md", "markdown", "html", "htm", "pdf"].iter().any(|kind| extension.eq_ignore_ascii_case(kind))
     })
 }
 
@@ -363,7 +475,7 @@ mod tests {
         symlink(root.join("nested"), root.join("alias")).unwrap();
 
         let state = RecentGenerated::new(&temp.0);
-        assert!(state.list().unwrap().directory.is_none());
+        assert!(state.list().unwrap().directories.is_empty());
         let listed = state.choose(&root).unwrap();
         assert!(!listed.incomplete);
         assert_eq!(listed.files.iter().map(|row| row.relative_path.as_str()).collect::<Vec<_>>(),
@@ -375,8 +487,100 @@ mod tests {
         assert!(state.candidate(old_id).is_err());
 
         let reopened = RecentGenerated::new(&temp.0).list().unwrap();
-        assert_eq!(reopened.directory, listed.directory);
+        assert_eq!(reopened.directories[0].id, listed.directories[0].id);
+        assert_eq!(reopened.directories[0].path, listed.directories[0].path);
         assert_eq!(reopened.files.len(), 2);
+    }
+
+    #[test]
+    fn merges_folders_by_creation_time_and_removes_only_the_chosen_folder() {
+        let temp = Temp::new();
+        let first = temp.0.join("first");
+        let nested = first.join("nested");
+        let second = temp.0.join("second");
+        fs::create_dir_all(&nested).unwrap();
+        fs::create_dir(&second).unwrap();
+        fs::write(first.join("old.md"), b"first").unwrap();
+        std::thread::sleep(Duration::from_millis(5));
+        fs::write(nested.join("middle.md"), b"second").unwrap();
+        std::thread::sleep(Duration::from_millis(5));
+        fs::write(second.join("new.html"), b"last").unwrap();
+
+        let state = RecentGenerated::new(&temp.0);
+        let initial = state.choose(&first).unwrap();
+        let first_id = initial.directories[0].id;
+        let duplicate = state.choose(&first).unwrap();
+        assert_eq!(duplicate.directories.len(), 1);
+        assert_eq!(duplicate.directories[0].id, first_id);
+        state.choose(&nested).unwrap();
+        state.choose(&second).unwrap();
+
+        let reopened = RecentGenerated::new(&temp.0);
+        let listed = reopened.list().unwrap();
+        assert_eq!(listed.directories.len(), 3);
+        assert!(!listed.incomplete);
+        assert_eq!(listed.files.iter().map(|row| row.name.as_str()).collect::<Vec<_>>(),
+            ["new.html", "middle.md", "old.md"]);
+        let old_id = &listed.files[2].id;
+        assert!(reopened.candidate(old_id).is_ok());
+
+        let removed = reopened.remove(first_id).unwrap();
+        assert_eq!(removed.directories.len(), 2);
+        assert_eq!(removed.files.len(), 2);
+        assert_eq!(removed.files[1].directory_id, listed.directories[1].id);
+        assert!(reopened.candidate(old_id).is_err());
+        assert!(first.join("old.md").exists());
+        assert_eq!(RecentGenerated::new(&temp.0).list().unwrap().directories.len(), 2);
+    }
+
+    #[test]
+    fn imports_the_single_directory_configuration_and_keeps_scanning_when_it_is_missing() {
+        let temp = Temp::new();
+        let previous = temp.0.join("previous");
+        let next = temp.0.join("next");
+        fs::create_dir(&previous).unwrap();
+        fs::create_dir(&next).unwrap();
+        fs::write(next.join("new.md"), b"new").unwrap();
+        let path = previous.canonicalize().unwrap();
+        let dir = open_absolute_dir(&path).unwrap();
+        let identity = Identity::from_metadata(&dir.dir_metadata().unwrap());
+        let state = RecentGenerated::new(&temp.0);
+        let legacy = serde_json::json!({ "path": path, "identity": identity });
+        fs::write(&state.config, serde_json::to_vec(&legacy).unwrap()).unwrap();
+
+        let listed = state.list().unwrap();
+        assert_eq!(listed.directories[0].path, path.to_str().unwrap());
+        let previous_id = listed.directories[0].id;
+        fs::remove_dir(&previous).unwrap();
+        let added = state.choose(&next).unwrap();
+        assert_eq!(added.directories.len(), 2);
+        assert!(added.incomplete);
+        assert_eq!(added.files[0].name, "new.md");
+
+        let reopened = RecentGenerated::new(&temp.0);
+        assert_eq!(reopened.list().unwrap().directories[0].id, previous_id);
+        let removed = reopened.remove(previous_id).unwrap();
+        assert_eq!(removed.directories.len(), 1);
+        assert!(!removed.incomplete);
+    }
+
+    #[test]
+    fn an_explicit_choice_recovers_invalid_configuration_and_preserves_the_original() {
+        let temp = Temp::new();
+        let root = temp.0.join("outputs");
+        fs::create_dir(&root).unwrap();
+        let state = RecentGenerated::new(&temp.0);
+        let malformed = br#"{"path":"/bad\u0000path","identity":{"device":0,"inode":0,"birth":null}}"#;
+        fs::write(&state.config, malformed).unwrap();
+        assert!(state.list().is_err());
+
+        let recovered = state.choose(&root).unwrap();
+        assert_eq!(recovered.directories.len(), 1);
+        assert_eq!(recovered.directories[0].path, root.canonicalize().unwrap().to_str().unwrap());
+        let backup = fs::read_dir(&temp.0).unwrap().map(Result::unwrap).find(|entry| {
+            entry.file_name().to_string_lossy().starts_with("recent-generated-directory.corrupt-")
+        }).unwrap();
+        assert_eq!(fs::read(backup.path()).unwrap(), malformed);
     }
 
     #[test]
@@ -397,8 +601,15 @@ mod tests {
         assert!(state.candidate(id).is_err());
         fs::rename(&root, temp.0.join("first-outputs")).unwrap();
         fs::create_dir(&root).unwrap();
-        assert!(state.list().is_err());
+        let unavailable = state.list().unwrap();
+        assert!(unavailable.incomplete);
+        assert!(unavailable.files.is_empty());
         assert!(state.candidate(id).is_err());
+        fs::write(root.join("replacement.md"), b"replacement").unwrap();
+        let reselected = state.choose(&root).unwrap();
+        assert!(!reselected.incomplete);
+        assert_eq!(reselected.directories[0].id, listed.directories[0].id);
+        assert_eq!(reselected.files[0].name, "replacement.md");
     }
 
     #[test]
@@ -438,18 +649,60 @@ mod tests {
     }
 
     #[test]
-    fn keeps_the_top_fifty_and_reports_truncated_directory_scans() {
+    fn opens_a_listed_pdf_through_the_document_reader() {
         let temp = Temp::new();
         let root = temp.0.join("outputs");
         fs::create_dir(&root).unwrap();
-        for index in 0..MAX_FILES + 2 {
-            fs::write(root.join(format!("{index:03}.md")), b"body").unwrap();
-        }
+        let pdf = include_bytes!("../../tests/fixtures/pdf/bug_jpx.pdf");
+        fs::write(root.join("report.PDF"), pdf).unwrap();
+
         let state = RecentGenerated::new(&temp.0);
         let listed = state.choose(&root).unwrap();
-        assert_eq!(listed.files.len(), MAX_FILES);
+        assert_eq!(listed.files.len(), 1);
+        assert_eq!(listed.files[0].name, "report.PDF");
+        let candidate = state.candidate(&listed.files[0].id).unwrap();
+
+        let broker = Arc::new(Broker::default());
+        let runtime = BulkOpenRuntime::new(broker.clone()).unwrap();
+        let queued = runtime.service.begin_recent(IntentStamp::capture(Origin::Picker), candidate).unwrap();
+        let segment = runtime.service.get_segment(&queued.batch_id.0, 0).unwrap();
+        assert!(segment.failures.is_empty());
+        assert_eq!(segment.successes.len(), 1);
+        let document = &segment.successes[0].document;
+        assert_eq!(document.kind, "pdf");
+        runtime.service.ack(BulkAck {
+            batch_id: queued.batch_id,
+            segment_index: Counter(0),
+            operation_id: Id(Uuid::new_v4().to_string()),
+        }).unwrap();
+        let lease = broker.begin(&document.id.0, 1).unwrap();
+        assert_eq!(broker.read(&lease.read_token, 0, lease.size_bytes).unwrap(), pdf);
+        broker.end(&lease.read_token);
+    }
+
+    #[test]
+    fn keeps_the_newest_ninety_across_folders_and_reports_truncated_directory_scans() {
+        let temp = Temp::new();
+        let first = temp.0.join("first");
+        let second = temp.0.join("second");
+        fs::create_dir(&first).unwrap();
+        fs::create_dir(&second).unwrap();
+        for index in 0..60 {
+            fs::write(first.join(format!("{index:03}.md")), b"body").unwrap();
+        }
+        std::thread::sleep(Duration::from_millis(5));
+        for index in 0..35 {
+            fs::write(second.join(format!("{index:03}.html")), b"body").unwrap();
+        }
+        let state = RecentGenerated::new(&temp.0);
+        state.choose(&first).unwrap();
+        let listed = state.choose(&second).unwrap();
+        assert_eq!(listed.files.len(), 90);
+        assert!(listed.files[..35].iter().all(|row| row.directory_id == listed.directories[1].id));
+        assert!(listed.files[35..].iter().all(|row| row.directory_id == listed.directories[0].id));
+        assert!(listed.files.windows(2).all(|rows| rows[0].created_ms >= rows[1].created_ms));
         assert!(!listed.incomplete);
-        let dir = open_absolute_dir(&root.canonicalize().unwrap()).unwrap();
+        let dir = open_absolute_dir(&first.canonicalize().unwrap()).unwrap();
         let mut scanner = Scan { remaining: 1, newest: BTreeMap::new(), incomplete: false };
         scanner.directory(&dir, Path::new(""), 0).unwrap();
         assert!(scanner.incomplete);

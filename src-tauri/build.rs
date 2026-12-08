@@ -22,6 +22,7 @@ fn main() {
         "open_document_path",
         "list_recent_generated",
         "choose_recent_generated_directory",
+        "remove_recent_generated_directory",
         "open_recent_generated",
         "claim_drop_batch",
         "get_open_batch_segment",

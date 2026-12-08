@@ -7,6 +7,7 @@ use crate::{
     error::ReaderError,
 };
 use tauri::Manager;
+use uuid::Uuid;
 
 fn check_window(window: &tauri::WebviewWindow) -> Result<(), ReaderError> {
     if window.label() == "main" {
@@ -46,6 +47,18 @@ pub async fn choose_recent_generated_directory(
     };
     run("choose-recent-generated-directory", move || {
         app.state::<RecentGenerated>().choose(picked.path()).map(Some)
+    }).await
+}
+
+#[tauri::command]
+pub async fn remove_recent_generated_directory(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    id: Uuid,
+) -> Result<RecentGeneratedList, ReaderError> {
+    check_window(&window)?;
+    run("remove-recent-generated-directory", move || {
+        app.state::<RecentGenerated>().remove(id)
     }).await
 }
 

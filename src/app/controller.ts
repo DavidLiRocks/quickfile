@@ -107,9 +107,11 @@ export class AppController {
 
   constructor(private readonly root: HTMLElement, private readonly client: NativeClient, private readonly registry: RendererRegistry,
     source?: ResourceSource, private readonly options: AppControllerOptions = {}) {
+    const hasRecentGenerated = Boolean(options.bulk && options.recentGenerated);
+    const openRecentGenerated = hasRecentGenerated ? () => { void this.open('recent-generated'); } : undefined;
     this.shell = new AppShell(root, {
       open: () => { void this.open(); }, listSearch: options.listSearch, activate: id => { void this.activate(id); },
-      openPath: options.bulk && options.recentGenerated ? path => this.openPath(path) : undefined,
+      openRecentGenerated,
       adjacent: direction => this.navigateAdjacent(direction), move: target => this.move(target),
       pin: id => { void this.pin(id); }, close: id => { void this.close(id); },
       reload: () => { void this.reload(); }, reselect: () => { void this.reselect(); },
@@ -243,7 +245,7 @@ export class AppController {
         if (!this.closing) void this.systemOpen?.resume();
       }); },
       open: () => { void this.open(); },
-      'recent-generated': () => { if (options.recentGenerated && options.bulk) void this.open('recent-generated'); },
+      'recent-generated': openRecentGenerated,
       close: () => {
         if (this.recentGeneratedDialog?.isOpen) { this.recentGeneratedDialog.close(); return; }
         if (this.closing || this.settingsDialog?.consumeCommand('close') || this.shell.closeTopLayer()) return;
@@ -278,7 +280,8 @@ export class AppController {
       if (key === 'f' && !event.shiftKey && this.fullscreen?.state.active) { event.preventDefault(); const id = this.active()?.id; if (id) this.host.findPreview(id); return; }
       const editor = this.editing?.workspace.editor;
       const sourceHistory = editor?.mounted && editor.view.hasFocus && editor.view.dom.contains(document.activeElement) && !this.composing();
-      const command = key === 'f' && event.shiftKey && !event.isComposing && event.keyCode !== 229 ? 'listSearch' : key === 'z' && sourceHistory ? (event.shiftKey ? 'redo' : 'undo') : key === 's' && !event.shiftKey && this.editing ? 'save' : key === 'o' && !event.shiftKey ? 'open' : key === 'w' && !event.shiftKey ? 'close' : key === 'p' && event.shiftKey ? 'pin' : null;
+      const command = key === 'o' && event.shiftKey && hasRecentGenerated ? 'recent-generated'
+        : key === 'f' && event.shiftKey && !event.isComposing && event.keyCode !== 229 ? 'listSearch' : key === 'z' && sourceHistory ? (event.shiftKey ? 'redo' : 'undo') : key === 's' && !event.shiftKey && this.editing ? 'save' : key === 'o' && !event.shiftKey ? 'open' : key === 'w' && !event.shiftKey ? 'close' : key === 'p' && event.shiftKey ? 'pin' : null;
       if (command) {
         event.preventDefault();
         if (command === 'undo' || command === 'redo' || command === 'listSearch') event.stopImmediatePropagation();
@@ -456,8 +459,18 @@ export class AppController {
             if (this.closing || this.disposed || this.settingsDialog?.isOpen || intent !== this.navigationIntent) return;
             this.recentGeneratedDialog ??= new RecentGeneratedDialog(recent);
             const selected = await this.recentGeneratedDialog.open();
-            if (!selected || this.closing || this.disposed || this.settingsDialog?.isOpen) return;
-            progress = selected.kind === 'browse' ? await bulk.pick() : await recent.open(selected.id);
+            if (!selected) return;
+            const unavailable = this.closing || this.disposed || this.settingsDialog?.isOpen;
+            if (selected.kind === 'path') {
+              progress = selected.progress;
+              if (selected.cancelled || unavailable || intent !== this.navigationIntent) {
+                await bulk.client.cancel({ batchId: progress.batchId, operationId: crypto.randomUUID() });
+                return;
+              }
+            } else {
+              if (unavailable) return;
+              progress = selected.kind === 'browse' ? await bulk.pick() : await recent.open(selected.id);
+            }
           } else {
             progress = await bulk.pick();
           }
@@ -473,30 +486,6 @@ export class AppController {
           && intent === this.navigationIntent && focus?.isConnected) focus.focus({ preventScroll: true });
       }
     });
-  }
-  private openPath(path: string): Promise<boolean> {
-    const { bulk, recentGenerated: loadRecent } = this.options;
-    const canOpen = () => this.initialized && !this.closing && !this.disposed && !this.settingsDialog?.isOpen;
-    if (!bulk || !loadRecent || this.pickerPending || !canOpen()) return Promise.resolve(false);
-    const intent = this.beginNavigationIntent();
-    this.pickerPending = true;
-    this.shell.setOpenPending(true);
-    const task = this.operations.then(async () => {
-      const recentGenerated = await loadRecent();
-      if (!canOpen() || intent !== this.navigationIntent) return false;
-      const progress = await recentGenerated.openPath(path);
-      if (!canOpen()) {
-        await bulk.client.cancel({ batchId: progress.batchId, operationId: crypto.randomUUID() });
-        return false;
-      }
-      await this.acceptBulk(progress, intent, true);
-      return !this.closing && !this.disposed;
-    }).finally(() => {
-      this.pickerPending = false;
-      if (!this.disposed) this.shell.setOpenPending(false);
-    });
-    this.operations = task.then(() => undefined, () => undefined);
-    return task;
   }
   activate(documentId: string): Promise<void> {
     if (!this.initialized || this.closing) return Promise.resolve();

@@ -727,9 +727,9 @@ fn main() {
             let recent_generated = MenuItem::with_id(
                 app,
                 "recent-generated",
-                settings::messages::message(&initial_locale, "recentGenerated.title", &[]),
+                settings::messages::message(&initial_locale, "menu.openRecentGenerated", &[]),
                 true,
-                None::<&str>,
+                Some("CmdOrCtrl+Shift+O"),
             )?;
             let save = MenuItem::with_id(app, "save", "保存", true, Some("CmdOrCtrl+S"))?;
             let close = MenuItem::with_id(app, "close", "关闭文档", true, Some("CmdOrCtrl+W"))?;
@@ -795,7 +795,7 @@ fn main() {
             let menu_labels = settings_commands::NativeMenuLabels {
                 items: vec![
                     (open, "menu.open"),
-                    (recent_generated, "recentGenerated.title"),
+                    (recent_generated, "menu.openRecentGenerated"),
                     (save, "common.save"),
                     (close, "menu.close"),
                     (quit, "menu.quit"),
@@ -945,6 +945,7 @@ fn main() {
                 open_document_path,
                 recent_generated_commands::list_recent_generated,
                 recent_generated_commands::choose_recent_generated_directory,
+                recent_generated_commands::remove_recent_generated_directory,
                 recent_generated_commands::open_recent_generated,
                 claim_drop_batch,
                 reselect_document,

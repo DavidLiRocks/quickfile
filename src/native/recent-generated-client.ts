@@ -5,13 +5,19 @@ import { nativeFailure, type Invoke } from './client';
 
 export interface RecentGeneratedFile {
   readonly id: string;
+  readonly directoryId: string;
   readonly name: string;
   readonly relativePath: string;
   readonly createdMs: number;
 }
 
+export interface RecentGeneratedDirectory {
+  readonly id: string;
+  readonly path: string;
+}
+
 export interface RecentGeneratedFiles {
-  readonly directory: string | null;
+  readonly directories: readonly RecentGeneratedDirectory[];
   readonly files: readonly RecentGeneratedFile[];
   readonly incomplete: boolean;
 }
@@ -26,20 +32,30 @@ function validLabel(value: unknown): value is string {
 
 function readList(value: unknown): RecentGeneratedFiles {
   const list = value as Partial<RecentGeneratedFiles> | null;
-  if (!list || (list.directory !== null && !validLabel(list.directory))
-    || typeof list.incomplete !== 'boolean' || !Array.isArray(list.files) || list.files.length > 50
-    || (list.directory === null && list.files.length > 0)) throw 'IPC_PAYLOAD_INVALID';
+  if (!list || !Array.isArray(list.directories)
+    || typeof list.incomplete !== 'boolean' || !Array.isArray(list.files) || list.files.length > 90) throw 'IPC_PAYLOAD_INVALID';
+  const directoryIds = new Set<string>();
+  const directoryPaths = new Set<string>();
+  const directories = list.directories.map(directory => {
+    if (!directory || !validId(directory.id) || directoryIds.has(directory.id)
+      || !validLabel(directory.path) || directoryPaths.has(directory.path)) throw 'IPC_PAYLOAD_INVALID';
+    directoryIds.add(directory.id);
+    directoryPaths.add(directory.path);
+    const { id, path } = directory;
+    return { id, path };
+  });
   const ids = new Set<string>();
   const files = list.files.map(file => {
-    if (!file || !validId(file.id) || ids.has(file.id) || !validLabel(file.name) || !validLabel(file.relativePath)
+    if (!file || !validId(file.id) || ids.has(file.id) || !directoryIds.has(file.directoryId)
+      || !validLabel(file.name) || !validLabel(file.relativePath)
       || !Number.isSafeInteger(file.createdMs) || file.createdMs < 0 || file.createdMs > 8_640_000_000_000_000) {
       throw 'IPC_PAYLOAD_INVALID';
     }
     ids.add(file.id);
-    const { id, name, relativePath, createdMs } = file;
-    return { id, name, relativePath, createdMs };
+    const { id, directoryId, name, relativePath, createdMs } = file;
+    return { id, directoryId, name, relativePath, createdMs };
   });
-  return { directory: list.directory, files, incomplete: list.incomplete };
+  return { directories, files, incomplete: list.incomplete };
 }
 
 function readSingleFileBatch(value: unknown): BulkProgress {
@@ -58,9 +74,13 @@ export function createRecentGeneratedClient(call: Invoke = invoke) {
     chooseDirectory: () => command('choose_recent_generated_directory', value => {
       if (value === null) return null;
       const list = readList(value);
-      if (list.directory === null) throw 'IPC_PAYLOAD_INVALID';
+      if (list.directories.length === 0) throw 'IPC_PAYLOAD_INVALID';
       return list;
     }),
+    async removeDirectory(id: string): Promise<RecentGeneratedFiles> {
+      if (!validId(id)) throw nativeFailure('IPC_PAYLOAD_INVALID', 'remove_recent_generated_directory');
+      return command('remove_recent_generated_directory', readList, { id });
+    },
     async open(id: string): Promise<BulkProgress> {
       if (!validId(id)) throw nativeFailure('IPC_PAYLOAD_INVALID', 'open_recent_generated');
       return command('open_recent_generated', readSingleFileBatch, { id });
