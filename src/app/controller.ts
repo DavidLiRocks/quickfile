@@ -149,7 +149,8 @@ export class AppController {
       const editing = this.editing;
       this.shell.setReaderFeedback({ notice: message => editing.workspace.showFeedback(message),
         diagnostic: error => editing.diagnose(error, this.store.getSnapshot().activeDocumentId, error.scope === 'resource' ? 'resource' : 'system'),
-        closeLayer: () => editing.workspace.closeTopLayer() });
+        closeLayer: () => editing.workspace.closeTopLayer(),
+        hasBuffer: id => editing.session.buffers.has(id) });
       let lifecycle: Promise<DocumentLifecycle> | undefined;
       this.loadLeave = () => lifecycle ??= import('./leave-coordinator').then(({ LeaveCoordinator, protectDocument, reselectDocument }) => ({
         protectDocument, reselectDocument, leave: new LeaveCoordinator({
@@ -238,11 +239,7 @@ export class AppController {
         if (this.closing || this.disposed || this.settingsDialog?.isOpen || document.querySelector('dialog[open]')) return;
         void this.navigationReady(this.navigationIntent, () => this.shell.focusSearch());
       },
-      settings: () => { if (!this.closing && !this.disposed && !this.recentGeneratedDialog?.isOpen) void this.settingsDialog?.open().catch(cause => {
-        if (this.disposed) return;
-        this.shell.showError(normalizeError(cause, 'settings-open'));
-        if (!this.closing) void this.systemOpen?.resume();
-      }); },
+      settings: () => this.openSettings(),
       open: () => { void this.open(); },
       'recent-generated': hasRecentGenerated ? () => { void this.open('recent-generated'); } : undefined,
       close: () => {
@@ -437,6 +434,15 @@ export class AppController {
     catch (cause) { if (this.active()?.id === entry.id) this.shell.showError(normalizeError(cause, 'reveal-document')); }
   }
 
+  private openSettings(section?: import('../settings/dialog').SettingsSection): void {
+    if (this.closing || this.disposed || this.recentGeneratedDialog?.isOpen) return;
+    void this.settingsDialog?.open(section).catch(cause => {
+      if (this.disposed) return;
+      this.shell.showError(normalizeError(cause, 'settings-open'));
+      if (!this.closing) void this.systemOpen?.resume();
+    });
+  }
+
   private pickerPending = false;
   open(source: 'picker' | 'recent-generated' = 'picker'): Promise<void> {
     if (this.pickerPending || !this.initialized || this.closing || this.disposed || this.settingsDialog?.isOpen) return this.operations;
@@ -456,10 +462,14 @@ export class AppController {
           if (loadRecent) {
             const [{ RecentGeneratedDialog }, recent] = await Promise.all([import('../ui/recent-generated-dialog'), loadRecent()]);
             if (this.closing || this.disposed || this.settingsDialog?.isOpen || intent !== this.navigationIntent) return;
-            this.recentGeneratedDialog ??= new RecentGeneratedDialog(recent);
+            this.recentGeneratedDialog ??= new RecentGeneratedDialog(recent, !!this.settingsDialog);
             const selected = await this.recentGeneratedDialog.open();
             if (!selected) return;
             const unavailable = this.closing || this.disposed || this.settingsDialog?.isOpen;
+            if (selected.kind === 'settings') {
+              if (!unavailable && intent === this.navigationIntent) this.openSettings('monitored-folders');
+              return;
+            }
             if (selected.kind === 'path') {
               progress = selected.progress;
               if (selected.cancelled || unavailable || intent !== this.navigationIntent) {

@@ -53,10 +53,43 @@ test('dirty removal cancels without losing source; explicit discard releases the
 test('reload prepares before replacement and failed reads retain the dirty buffer and history', async ({ page }) => {
   await open(page); await append(page, ' DRAFT'); const before = await buffer(page);
   await page.evaluate(() => { window.productTest.failRead('md'); void window.productTest.app().reload(); });
-  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await page.getByRole('button', { name: 'Discard changes', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.diagnostics.list('md').length)).toBeGreaterThan(0);
+  await expect(page.locator('.missing-file-state')).toBeHidden();
   expect(await buffer(page)).toEqual(before);
   await source(page).click(); await page.evaluate(() => window.productTest.command('undo')); expect((await buffer(page)).dirty).toBe(false);
+});
+
+test('opening a missing reading-list file shows a removable entry and recovers on a successful retry', async ({ page }) => {
+  await open(page, ['md', 'code', 'other']);
+  const row = page.locator('[data-document-id="md"]');
+  const opener = row.locator('.doc-activate');
+  const filename = row.locator('.filename-text');
+  const missing = page.locator('.missing-file-state');
+
+  await page.evaluate(() => window.productTest.failRead('md'));
+  await opener.click();
+  await expect(filename).toHaveCSS('text-decoration-line', 'line-through');
+  await expect(missing.getByRole('heading', { name: 'File not found', exact: true })).toBeVisible();
+  await expect(missing.getByRole('button', { name: 'Choose file again', exact: true })).toBeVisible();
+
+  await page.locator('[data-document-id="other"] .doc-activate').click();
+  await expect(missing).toBeHidden();
+  await expect(filename).toHaveCSS('text-decoration-line', 'line-through');
+  await page.evaluate(() => window.productTest.failRead(''));
+  await opener.click();
+  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().documents.find(item => item.id === 'md')?.status)).toBe('ready');
+  await expect(filename).toHaveCSS('text-decoration-line', 'none');
+
+  await page.locator('[data-document-id="other"] .doc-activate').click();
+  const missingRow = page.locator('[data-document-id="code"]');
+  await page.evaluate(() => window.productTest.failRead('code'));
+  await missingRow.locator('.doc-activate').click();
+  await missing.getByRole('button', { name: 'Remove from list', exact: true }).click();
+  await expect(missingRow).toHaveCount(0);
+  await expect(missing).toBeHidden();
+  await expect(page.locator('[data-document-id="other"] .doc-activate')).toBeFocused();
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().released)).toContain('code');
 });
 
 test('conflict requires a current overwrite choice and then commits the draft', async ({ page }) => {

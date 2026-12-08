@@ -17,7 +17,7 @@ test('the sidebar has no open buttons and menu commands open the intended destin
   const recent = page.getByRole('dialog', { name: 'Recently generated' });
   await expect(recent).toBeVisible();
   expect(await page.evaluate(() => window.shellTest.counts().pickerCalls)).toBe(1);
-  await expect(recent.getByText('No recent files. Add folders in Settings.', { exact: true })).toBeVisible();
+  await expect(recent.getByText('Add a monitored folder to see newly created files here.', { exact: true })).toBeVisible();
   await expect(recent.getByRole('button', { name: 'Refresh' })).toBeEnabled();
   await page.keyboard.press('Escape');
   await expect(recent).toBeHidden();
@@ -76,10 +76,16 @@ test('files in Recently generated reflect folders added and removed in Settings'
   const add = panel.getByRole('button', { name: 'Add folder…' });
   const outputFolder = panel.getByText('/fixtures/ai-output', { exact: true });
   const downloadsFolder = panel.getByText('/fixtures/downloads', { exact: true });
+  const help = panel.getByText('Add folders where you download or save files. Recently generated shows newly created files of supported types from those folders.');
 
-  await page.evaluate(() => window.shellTest.command('settings'));
-  await tab.click();
+  await page.evaluate(() => window.shellTest.command('recent-generated'));
+  const recent = page.getByRole('dialog', { name: 'Recently generated' });
+  await recent.getByRole('button', { name: 'Set up monitored folders' }).press('Enter');
+  await expect(recent).toBeHidden();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await expect(tab).toBeFocused();
   await expect(panel).toBeVisible();
+  await expect(help).toBeVisible();
   await expect(add).toHaveAttribute('aria-label', 'Add folder…');
   await expect(add).toHaveAttribute('title', 'Add folder…');
   await expect(add).toHaveText('');
@@ -88,6 +94,7 @@ test('files in Recently generated reflect folders added and removed in Settings'
   await add.focus();
   await add.press('Enter');
   await expect(outputFolder).toBeVisible();
+  await expect(help).toBeHidden();
   await add.click();
   await expect(downloadsFolder).toBeVisible();
   await add.click();
@@ -95,14 +102,13 @@ test('files in Recently generated reflect folders added and removed in Settings'
   await expect(outputFolder).toBeVisible();
   await expect(downloadsFolder).toBeVisible();
 
-  expect(await page.evaluate(() => window.shellTest.recentCalls())).not.toContain('list_recent_generated');
-
+  expect(await page.evaluate(() => window.shellTest.recentCalls().filter(command => command === 'list_recent_generated'))).toHaveLength(1);
   await page.keyboard.press('Escape');
   await expect(settings).toBeHidden();
   await page.evaluate(() => window.shellTest.command('recent-generated'));
-  const recent = page.getByRole('dialog', { name: 'Recently generated' });
   await expect(recent.getByRole('button', { name: /notes\.md/ })).toBeVisible();
   await expect(recent.getByRole('button', { name: /report\.md/ })).toBeVisible();
+  await expect(recent.getByRole('button', { name: 'Set up monitored folders' })).toBeHidden();
   await page.keyboard.press('Escape');
   await expect(recent).toBeHidden();
 
@@ -119,6 +125,12 @@ test('files in Recently generated reflect folders added and removed in Settings'
   await page.evaluate(() => window.shellTest.command('recent-generated'));
   await expect(recent.getByRole('button', { name: /notes\.md/ })).toBeVisible();
   await expect(recent.getByRole('button', { name: /report\.md/ })).toBeHidden();
+
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.shellTest.command('settings'));
+  await tab.click();
+  await panel.getByRole('button', { name: /^Remove folder .*\/fixtures\/downloads/ }).click();
+  await expect(help).toBeVisible();
 });
 
 test('an unavailable recent list preserves the current reader and still offers Browse files', async ({ page }) => {
@@ -132,6 +144,7 @@ test('an unavailable recent list preserves the current reader and still offers B
   await page.evaluate(() => window.shellTest.command('recent-generated'));
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText('Could not list recent files. Refresh and try again.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Set up monitored folders' })).toBeHidden();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(activeRow).toBeFocused();

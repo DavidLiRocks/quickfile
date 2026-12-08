@@ -63,6 +63,7 @@ export class AppShell {
   private readonly exitFullscreenButton: HTMLButtonElement;
   private readonly linkBackButton: HTMLButtonElement;
   private readonly empty: HTMLElement;
+  private readonly missingFile: HTMLElement;
   private readonly error: HTMLElement;
   private readonly errorText: HTMLElement;
   private readonly outline: HTMLElement;
@@ -92,7 +93,7 @@ export class AppShell {
   private menu?: SidebarMenu;
   private exitReturn: HTMLElement | null = null;
   private readonly cleanup: Array<() => void> = [];
-  private readerFeedback?: { notice(message: string | MessageRef): void; diagnostic(error: ReaderError): void; closeLayer(): boolean };
+  private readerFeedback?: { notice(message: string | MessageRef): void; diagnostic(error: ReaderError): void; closeLayer(): boolean; hasBuffer?(id: string): boolean };
   private dirty = new Set<string>();
   private fullscreenState?: ReaderFullscreenStatus;
   private linkSource: string | null = null;
@@ -106,6 +107,7 @@ export class AppShell {
     label('.sidebar', 'sidebar.label'); text('.pinned h2', 'sidebar.pinned'); text('.recent h2', 'sidebar.reading');
     text('.pinned .group-empty', 'sidebar.pinnedEmpty'); text('.recent .group-empty', 'sidebar.empty');
     text('.empty-state h2', 'home.title'); text('.empty-state p', 'home.hint');
+    text('.missing-file-state h2', 'reader.missingFileTitle'); text('.missing-file-state p', 'reader.missingFileHint');
     text('.outline-panel h2', 'outline.title'); label('.outline-panel', 'outline.title');
     label('.sidebar-separator', 'sidebar.resize'); label('.outline-separator', 'outline.resize'); text('#exit-title', 'exit.title');
     refreshChrome(this.root); this.setLinkSource(this.linkSource);
@@ -138,6 +140,8 @@ export class AppShell {
     this.pinnedSection = find('.pinned'); this.recentSection = find('.recent'); this.pinned = find('.pinned > div'); this.recent = find('.recent > div');
     find('.document-title h1').append(this.headerName.node); this.kind = find('.header-type');
     this.status = find('.load-status'); this.rendererRoot = find('.renderer-mount'); this.empty = find('.empty-state');
+    this.empty.insertAdjacentHTML('afterend', '<div class="missing-file-state" hidden><div role="status"><h2></h2><p></p></div><div class="missing-file-actions"></div></div>');
+    this.missingFile = find('.missing-file-state');
     this.error = find('.document-error'); this.errorText = find('.document-error p'); this.outline = find('.outline-tree'); this.notice = find('.notice');
     this.exitPanel = find('.exit-panel'); this.exitText = find('.exit-panel p'); this.exitActions = find('.exit-actions');
     this.diagnosticPanel = document.createElement('details'); this.diagnosticPanel.className = 'resource-diagnostics'; this.diagnosticPanel.hidden = true;
@@ -163,9 +167,11 @@ export class AppShell {
     setButtonIcon(this.reloadButton, 'reload', uiText("common.reload")); setButtonIcon(this.outlineButton, 'outline', uiText("outline.title"));
     setButtonIcon(this.fullscreenButton, 'fullscreen', uiText("toolbar.fullscreen"));
     find('.sidebar-toggle-slot').append(this.sidebarButton); find('.toolbar-end').append(this.revealButton, this.reloadButton, this.outlineButton, this.fullscreenButton);
-    find('.document-error > div').append(button(uiText("common.retry"), actions.reload), button(uiText("common.reselect"), actions.reselect), button(uiText("common.remove"), () => {
+    const removeActive = () => {
       if (this.state?.activeDocumentId) actions.close(this.state.activeDocumentId);
-    }));
+    };
+    find('.document-error > div').append(button(uiText("common.retry"), actions.reload), button(uiText("common.reselect"), actions.reselect), button(uiText("common.remove"), removeActive));
+    find('.missing-file-actions').append(button(uiText('common.remove'), removeActive), button(uiText('common.reselect'), actions.reselect));
     const list = this.list = find('.document-list'); list.classList.add('windowed-list');
     this.drag = new SidebarDrag(list, target => this.actions.move(target), dragging => {
       find('.app-shell').classList.toggle('list-dragging', dragging); this.renderRows();
@@ -234,7 +240,11 @@ export class AppShell {
     this.searchInput.disabled = this.emptyOpenButton.disabled = !this.initialized;
     this.status.textContent = !this.initialized ? uiText("status.restoring") : state.pending?.mode === 'reload' ? uiText("status.reloading") : state.pending ? uiText("status.loading") : ''; this.status.hidden = !this.status.textContent;
     this.empty.hidden = !!active; const error = active?.reloadError ?? active?.lastError;
-    this.error.hidden = !!this.readerFeedback || !error; this.errorText.textContent = error ? errorMessage(error) : ''; this.rendererRoot.hidden = !active;
+    const showMissingFile = active?.lastError?.code === 'FILE_NOT_FOUND' && !this.readerFeedback?.hasBuffer?.(active.id);
+    this.missingFile.hidden = !showMissingFile;
+    this.error.hidden = !!this.readerFeedback || !error || showMissingFile;
+    this.errorText.textContent = error ? errorMessage(error) : '';
+    this.rendererRoot.hidden = !active || showMissingFile;
     this.updateFullscreen(); this.renderLayout();
     if (this.menu?.id && !documentEntry(state, this.menu.id)) this.menu.close(false);
     this.renderOutline();
@@ -319,8 +329,13 @@ export class AppShell {
       row.root.style.top = `${visible.index * SIDEBAR_ROW_HEIGHT}px`;
       row.root.setAttribute('aria-posinset', String(visible.index + 1)); row.root.setAttribute('aria-setsize', String(visible.total));
       const active = entry.id === state.activeDocumentId;
+      const missing = (entry.reloadError ?? entry.lastError)?.code === 'FILE_NOT_FOUND';
+      row.name.node.classList.toggle('filename-missing', missing);
       row.root.classList.toggle('active', active); row.activate.tabIndex = active ? 0 : -1;
-      row.activate.setAttribute('aria-current', active ? 'page' : 'false'); row.activate.setAttribute('aria-label', uiText('sidebar.row', { name: entry.displayName, path: entry.displayPath, status: entry.status === 'loading' ? uiText('status.loading') : entry.status === 'error' ? uiText('status.needsAttention') : '' }));
+      row.activate.setAttribute('aria-current', active ? 'page' : 'false');
+      const status = missing ? uiText('reader.missingFileTitle') : entry.status === 'loading' ? uiText('status.loading')
+        : entry.status === 'error' ? uiText('status.needsAttention') : '';
+      row.activate.setAttribute('aria-label', uiText('sidebar.row', { name: entry.displayName, path: entry.displayPath, status }));
       row.activate.title = `${entry.displayName}\n${entry.displayPath}`; row.name.set(entry.displayName, entry.displayPath); setTypeIcon(row.type, entry.kind, entry.language);
       setButtonIcon(row.pin, entry.group === 'reading' ? 'pin' : 'unpin', uiText(entry.group === 'reading' ? 'sidebar.pin' : 'sidebar.unpin', { name: entry.displayName }));
       row.pin.setAttribute('aria-pressed', String(entry.group === 'pinned')); setButtonIcon(row.close, 'remove', uiText('sidebar.remove', { name: entry.displayName }));

@@ -1,4 +1,4 @@
-import type {CreateFileAssociationsPanel,SettingsDialog,SettingsDialogOptions} from '../settings/dialog';
+import type {CreateFileAssociationsPanel,SettingsDialog,SettingsDialogOptions,SettingsSection} from '../settings/dialog';
 import type {UpdatePreferences} from '../settings/update-preferences';
 import type {RecentFoldersClient} from '../settings/recent-folders-panel';
 
@@ -18,7 +18,7 @@ export class LazySettingsDialog {
   constructor(private readonly options:LazySettingsDialogOptions){}
   get isOpen():boolean{return !!this.loading||!!this.dialog?.isOpen;}
   get updatePreferences(): UpdatePreferences | undefined { return this.preferences; }
-  open():Promise<void>{
+  open(section?: SettingsSection):Promise<void>{
     if(this.disposed)return Promise.resolve();if(this.loading)return this.loading;
     const epoch=++this.epoch;
     const task=(async()=>{
@@ -35,7 +35,7 @@ export class LazySettingsDialog {
         });
         this.preferences = preferences;
       }
-      await this.dialog.open();
+      await this.dialog.open(section);
     })().finally(()=>{if(this.loading===task)this.loading=undefined;});
     this.loading=task;return task;
   }

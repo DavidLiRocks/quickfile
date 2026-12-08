@@ -48,6 +48,12 @@
 .list-search-clear{position:absolute;inset-block-start:11px;inset-inline-end:7px;width:24px;height:24px}
 .list-search-status{margin:7px 0 0;padding-inline:2px;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
 
+.filename-missing .filename-text { text-decoration: line-through; }
+.missing-file-state { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; justify-content: safe center; overflow: auto; padding: 24px; text-align: center; }
+.missing-file-state h2 { margin: 0 0 12px; font-size: 21px; font-weight: 550; }
+.missing-file-state p { max-inline-size: 42ch; margin: 0 0 20px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.missing-file-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; font-size: 13px; }
+
 .open-primary[aria-disabled="true"] {
   background: var(--accent);
   cursor: default;

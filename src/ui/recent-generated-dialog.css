@@ -76,6 +76,7 @@
 
 .recent-generated-status { flex: 0 0 auto; margin: 12px 0 0; color: var(--muted); }
 .recent-generated-status:empty { margin: 0; }
+.recent-generated-settings { align-self: flex-start; margin-block-start: 8px; color: var(--accent); }
 
 .recent-generated-list li + li { border-block-start: 1px solid var(--line); }
 
