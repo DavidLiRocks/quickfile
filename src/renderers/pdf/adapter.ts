@@ -36,14 +36,17 @@ export interface PdfAdapterOptions {
   readonly onExternalLinkIntent?: (intent: PdfExternalLinkIntent, signal: AbortSignal) => void | Promise<void>;
   readonly onCurrentOutline?: (id: string | null, stamp: Readonly<{ documentId: string; generation: number }>) => void;
 }
-interface PageLayers {
-  readonly node: HTMLElement;
+interface PagePaint {
   readonly content: HTMLDivElement;
   readonly scale: number;
   readonly canvas: HTMLCanvasElement;
+}
+interface PageLayers extends PagePaint {
+  readonly node: HTMLElement;
   readonly text: HTMLDivElement;
   readonly links: HTMLDivElement;
   readonly listeners: AbortController;
+  painted: boolean;
   page?: PDFPageProxy;
   task?: RenderTask;
   textTask?: TextLayer;
@@ -77,6 +80,7 @@ export class PdfAdapter implements RendererAdapter {
   private status?: HTMLElement;
   private placeholders: HTMLElement[] = [];
   private layers = new Map<number, PageLayers>();
+  private readonly previousPaints = new Map<number, PagePaint>();
   private viewports = new Map<number, PageViewport>();
   private outline: readonly OutlineItem[] = [];
   private bookmarkPositions: BookmarkPosition[] = [];
@@ -310,7 +314,7 @@ export class PdfAdapter implements RendererAdapter {
     this.interactive = enabled;
     if (!enabled) {
       this.searchTarget?.clear();
-      if (this.cancelPinch()) { this.scheduler?.invalidate(); this.updateWindow(); }
+      if (this.cancelPinch()) this.repaintAfterPinch();
     }
   }
   getPreviewStatus(): PdfPreviewStatus | null {
@@ -377,6 +381,7 @@ export class PdfAdapter implements RendererAdapter {
     for (const cleanup of this.cleanup.splice(0)) cleanup();
     const scheduler = this.scheduler?.dispose();
     for (const page of [...this.layers.keys()]) this.releasePage(page);
+    for (const page of this.previousPaints.keys()) this.releasePreviousPaint(page);
     this.root?.remove(); this.placeholders = []; this.viewports.clear();
     const domResources = this.domResources;
     // Destroy unblocks pending getPage/text/annotation RPCs before waiting for the serial render.
@@ -519,7 +524,7 @@ export class PdfAdapter implements RendererAdapter {
     this.layoutWidth = this.scroller.clientWidth;
     this.layoutHeight = this.scroller.clientHeight;
     this.index.layout(Math.max(1, this.layoutWidth - 48), this.state.zoom);
-    if (invalidate) this.scheduler?.invalidate();
+    if (invalidate) this.invalidatePages();
     this.positionPages();
     if (anchor) this.writePosition(anchor);
   }
@@ -534,13 +539,39 @@ export class PdfAdapter implements RendererAdapter {
       node.style.top = `${this.index!.top(page)}px`; node.style.left = `${this.left(page)}px`;
       node.style.width = `${this.index!.width(page)}px`; node.style.height = `${this.index!.height(page)}px`;
     }
-    for (const [page, layer] of this.layers) {
-      const ratio = this.index!.scale(page) / layer.scale;
-      layer.content.style.transform = ratio === 1 ? '' : `scale(${ratio})`;
+    for (const [page, paint] of this.layers) this.positionPaint(page, paint);
+    for (const [page, paint] of this.previousPaints) this.positionPaint(page, paint);
+  }
+  private positionPaint(page: number, paint: PagePaint): void {
+    const ratio = this.index!.scale(page) / paint.scale;
+    paint.content.style.transform = ratio === 1 ? '' : `scale(${ratio})`;
+  }
+  private invalidatePages(pages = this.scheduler?.retainedPages ?? []): void {
+    // Keep only the painted canvas from each retiring page. The scheduler
+    // still renders one replacement at a time and owns the new page layers.
+    for (const page of pages) {
+      const layers = this.layers.get(page);
+      if (!layers?.painted) continue;
+      const { canvas, content, scale } = layers;
+      this.previousPaints.set(page, { canvas, content, scale });
+      this.layerNodes += 2;
     }
+    this.scheduler?.invalidate(pages);
+  }
+  private repaintAfterPinch(): void {
+    const outdated = [];
+    for (const [page, layers] of this.layers) if (layers.scale !== this.index!.scale(page)) outdated.push(page);
+    this.invalidatePages(outdated);
+    this.updateWindow();
   }
   private updateWindow(target?: number): void {
-    if (this.scroller && this.scheduler) this.scheduler.update(this.searchPage === undefined ? this.index!.window(this.scroller.scrollTop, this.scroller.clientHeight) : { first: this.searchPage, last: this.searchPage, start: this.searchPage, end: this.searchPage }, target);
+    if (!this.scroller || !this.scheduler) return;
+    const window = this.searchPage === undefined ? this.index!.window(this.scroller.scrollTop, this.scroller.clientHeight)
+      : { first: this.searchPage, last: this.searchPage, start: this.searchPage, end: this.searchPage };
+    for (const page of this.previousPaints.keys()) {
+      if (page < window.start || page > window.end) this.releasePreviousPaint(page);
+    }
+    this.scheduler.update(window, target);
   }
   private async waitForPage(page: number): Promise<void> {
     while (true) {
@@ -590,7 +621,7 @@ export class PdfAdapter implements RendererAdapter {
         clearTimeout(this.pinchRenderTimer);
         this.pinchRenderTimer = setTimeout(() => {
           this.pinchRenderTimer = undefined;
-          if (this.alive()) { this.scheduler?.invalidate(); this.updateWindow(); }
+          if (this.alive()) this.repaintAfterPinch();
         }, 150);
       }
       this.updateWindow(); this.updateState(true);
@@ -643,18 +674,25 @@ export class PdfAdapter implements RendererAdapter {
       const canvas = doc.createElement('canvas'); canvas.className = 'qf-pdf-canvas'; canvas.setAttribute('aria-hidden', 'true');
       const text = doc.createElement('div'); text.className = 'qf-pdf-text';
       const links = doc.createElement('div'); links.className = 'qf-pdf-links';
-      layers = { node, content, scale: viewport.scale, canvas, text, links, page, listeners: new AbortController(), nodeCount: 4 }; this.layers.set(pageNumber, layers); this.layerNodes += 4;
+      layers = { node, content, scale: viewport.scale, canvas, text, links, page, listeners: new AbortController(), painted: false, nodeCount: 4 }; this.layers.set(pageNumber, layers); this.layerNodes += 4;
       const release = () => this.releasePage(pageNumber);
       signal.addEventListener('abort', release, { once: true });
       layers.listeners.signal.addEventListener('abort', () => signal.removeEventListener('abort', release), { once: true });
       const size = canvasSize(viewport.width, viewport.height, window.devicePixelRatio || 1);
       canvas.width = size.width; canvas.height = size.height; canvas.style.width = `${viewport.width}px`; canvas.style.height = `${viewport.height}px`;
       content.style.setProperty('--total-scale-factor', String(viewport.scale * page.userUnit));
-      content.append(canvas, text, links); node.append(content); node.dataset.state = 'rendering';
+      const replacing = this.previousPaints.has(pageNumber);
+      if (!replacing) content.append(canvas);
+      content.append(text, links); node.append(content); node.dataset.state = 'rendering';
       const context = canvas.getContext('2d', { alpha: false }); if (!context) throw new Error('PDF_CANVAS_UNAVAILABLE');
       layers.task = page.render({ canvas, canvasContext: context, viewport, annotationMode: AnnotationMode.ENABLE,
         transform: [size.width / viewport.width, 0, 0, size.height / viewport.height, 0, 0], background: '#ffffff' });
       await layers.task.promise; check(); layers.task = undefined;
+      if (replacing) {
+        content.prepend(canvas);
+        this.releasePreviousPaint(pageNumber);
+      }
+      layers.painted = true;
       // Bound the input before PDF.js allocates one DOM span per text item.
       try {
         const content = await abortable(page.getTextContent(), signal); check();
@@ -709,6 +747,7 @@ export class PdfAdapter implements RendererAdapter {
       if (this.activeSearchLocation?.page === pageNumber) this.highlightMatch(this.activeSearchLocation, false);
     } catch (error) {
       if (layers && this.layers.get(pageNumber) === layers && !signal.aborted && this.alive()) {
+        if (this.previousPaints.has(pageNumber)) layers.canvas.width = layers.canvas.height = 0;
         this.pageNotice(layers, 'error.pdf_page_failed'); this.diagnostic('PDF_PAGE_FAILED', '部分页面无法完整读取，可重新加载或重新选择文件。');
       }
       throw error;
@@ -717,7 +756,7 @@ export class PdfAdapter implements RendererAdapter {
     }
   }
   private pageNotice(layers: PageLayers, key: string): void {
-    const note = layers.node.ownerDocument.createElement('div'); note.className = 'qf-pdf-page-notice'; this.label(note, key); layers.node.append(note);
+    const note = layers.node.ownerDocument.createElement('div'); note.className = 'qf-pdf-page-notice'; this.label(note, key); layers.content.append(note);
   }
   private activateExternal(url: string, event: MouseEvent | KeyboardEvent, signal: AbortSignal): void {
     if (!event.isTrusted || !this.alive() || signal.aborted) return;
@@ -732,9 +771,21 @@ export class PdfAdapter implements RendererAdapter {
     const layers = this.layers.get(pageNumber); if (!layers) return;
     if (this.activeSearchLocation?.page === pageNumber) this.searchHighlight?.clear();
     this.layers.delete(pageNumber); this.layerNodes -= layers.nodeCount; layers.listeners.abort(); layers.task?.cancel(); layers.textTask?.cancel();
-    layers.canvas.width = layers.canvas.height = 0; layers.node.replaceChildren(); delete layers.node.dataset.state;
+    if (this.previousPaints.get(pageNumber)?.canvas === layers.canvas) {
+      for (const child of [...layers.content.children]) if (child !== layers.canvas) child.remove();
+    } else {
+      layers.canvas.width = layers.canvas.height = 0;
+      layers.content.remove();
+    }
+    delete layers.node.dataset.state;
     // renderPage's finally retries cleanup after a cancelled render task settles.
     layers.page?.cleanup(); layers.page = undefined; layers.task = undefined; layers.textTask = undefined;
+  }
+  private releasePreviousPaint(page: number): void {
+    const paint = this.previousPaints.get(page); if (!paint) return;
+    this.previousPaints.delete(page); this.layerNodes -= 2;
+    paint.canvas.width = paint.canvas.height = 0;
+    paint.content.remove();
   }
   private reserveNodes(layers: PageLayers, count: number): boolean {
     if (this.layerNodes + count + this.placeholders.length + 64 > LIMITS.renderedNodes) return false;

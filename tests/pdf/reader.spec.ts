@@ -278,6 +278,42 @@ test('ctrl-wheel pinch respects PDF zoom limits and plain wheel still scrolls', 
   await expect.poll(zoom).toEqual({ mode: 'fixed', value: .5 });
 });
 
+test('pinch repaint keeps the previous bitmap visible until the new canvas is painted', async ({ page }) => {
+  await ready(page);
+  await page.evaluate(() => window.pdfTest.open('plain'));
+  await expect(page.locator('.qf-pdf-page[data-state="ready"]')).toHaveCount(3);
+  const sheet = page.locator('[data-page="1"]');
+  const canvas = sheet.locator('canvas');
+  const original = await sheet.evaluateHandle(node => node.querySelector('canvas')!);
+  const originalState = () => original.evaluate(node => ({ connected: node.isConnected, width: node.width }));
+  const { width: originalWidth } = await originalState();
+  const pinch = (deltaY: number) => sheet.evaluate((node, delta) => {
+    window.pdfTest.pausePaint();
+    const box = node.getBoundingClientRect();
+    node.dispatchEvent(new WheelEvent('wheel', { deltaY: delta, ctrlKey: true, cancelable: true, bubbles: true,
+      clientX: box.left + 400, clientY: box.top + 200 }));
+  }, deltaY);
+
+  await pinch(-50);
+  await expect.poll(() => page.evaluate(() => window.pdfTest.paintPaused())).toBe(true);
+  await expect(sheet).toHaveAttribute('data-state', 'rendering');
+  expect(await originalState()).toEqual({ connected: true, width: originalWidth });
+  await expect(canvas).toHaveCount(1);
+  await expect(canvas).toBeVisible();
+  expect(await page.evaluate(() => window.pdfTest.stats().dark)).toBeGreaterThan(100);
+
+  await page.evaluate(() => window.pdfTest.resumePaint());
+  await expect(sheet).toHaveAttribute('data-state', 'ready');
+  expect(await originalState()).toEqual({ connected: false, width: 0 });
+  expect(await canvas.evaluate(node => (node as HTMLCanvasElement).width)).toBeGreaterThan(originalWidth);
+  await expect(page.locator('.qf-pdf-page[data-state="ready"]')).toHaveCount(3);
+
+  await pinch(50);
+  await expect.poll(() => page.evaluate(() => window.pdfTest.paintPaused())).toBe(true);
+  await page.evaluate(() => window.pdfTest.dispose());
+  expect(await page.evaluate(() => window.pdfTest.stats())).toMatchObject({ canvases: [], released: true, workers: 0 });
+});
+
 test('hard termination removes loaded PDF fonts/filters and preserves other instance DOM ownership', async ({ page }) => {
   await ready(page);
   await page.evaluate(() => window.pdfTest.open('filtered'));

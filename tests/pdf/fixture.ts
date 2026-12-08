@@ -20,8 +20,18 @@ function sample(kind: SampleKind): Uint8Array {
 }
 const NativeWorker = window.Worker; const activeWorkers = new Set<Worker>();
 const stalledWorkers = new WeakSet<Worker>();
+let pauseNextPaint = false;
+let pausedPaint: (() => void) | undefined;
 window.Worker = class extends NativeWorker {
-  constructor(url: string | URL, options?: WorkerOptions) { super(url, options); activeWorkers.add(this); }
+  constructor(url: string | URL, options?: WorkerOptions) {
+    super(url, options); activeWorkers.add(this);
+    this.addEventListener('message', event => {
+      if (!pauseNextPaint || event.data?.action !== 'StartRenderPage') return;
+      pauseNextPaint = false;
+      event.stopImmediatePropagation();
+      pausedPaint = () => this.dispatchEvent(new MessageEvent('message', { data: event.data }));
+    });
+  }
   override terminate(): void { activeWorkers.delete(this); super.terminate(); }
   override postMessage(message: unknown, transfer: Transferable[] | StructuredSerializeOptions = []): void {
     if (stalledWorkers.has(this) && message && typeof message === 'object' && 'action' in message && message.action === 'Terminate') return;
@@ -38,6 +48,7 @@ let currentOutline: string | null = null;
 let phase: 'idle' | 'prepare' | 'mount' | 'restore' | 'ready' = 'idle';
 function flatten(items: readonly OutlineItem[]): OutlineItem[] { return items.flatMap(item => [item, ...flatten(item.children)]); }
 async function dispose() {
+  pauseNextPaint = false; pausedPaint = undefined;
   savedCanvases.push(...document.querySelectorAll<HTMLCanvasElement>('.qf-pdf-canvas')); abort?.abort();
   await adapter?.dispose(); await adapter?.dispose(); adapter = undefined;
 }
@@ -86,6 +97,9 @@ const api = { open, dispose, stats, capture: () => adapter!.capture(), restore: 
   zoom: (value: number | 'fit-width') => adapter!.setZoom(value === 'fit-width' ? { mode: 'fit-width' } : { mode: 'fixed', value }),
   commit() { const stage = document.querySelector<HTMLElement>('#reader>div')!; stage.style.cssText = 'height:100%'; stage.inert = false; },
   stallTerminate() { for (const worker of activeWorkers) stalledWorkers.add(worker); },
+  pausePaint() { pauseNextPaint = true; },
+  paintPaused: () => pausedPaint !== undefined,
+  resumePaint() { const resume = pausedPaint; pausedPaint = undefined; resume?.(); },
   async extractSearchText() {
     const { PdfSearchExtraction } = await import('../../src/renderers/pdf/list-search');
     const bytes = pdfSample({ pages: 4, padding: 88_000 });

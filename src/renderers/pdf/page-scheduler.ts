@@ -111,7 +111,12 @@ export class PageScheduler {
     if (slot.status === 'failed') return Promise.reject(slot.error);
     return new Promise((resolve, reject) => slot.waiters.push({ resolve, reject }));
   }
-  invalidate(): void { for (const [page, slot] of this.slots) this.evict(page, slot); }
+  invalidate(pages: Iterable<number> = this.slots.keys()): void {
+    for (const page of pages) {
+      const slot = this.slots.get(page);
+      if (slot) this.evict(page, slot);
+    }
+  }
   dispose(): Promise<void> { this.disposed = true; this.invalidate(); return this.active ?? Promise.resolve(); }
   get retainedPages(): readonly number[] { return [...this.slots.keys()]; }
   private evict(page: number, slot: Slot): void {
