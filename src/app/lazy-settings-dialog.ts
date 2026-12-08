@@ -1,9 +1,11 @@
 import type {CreateFileAssociationsPanel,SettingsDialog,SettingsDialogOptions} from '../settings/dialog';
 import type {UpdatePreferences} from '../settings/update-preferences';
+import type {RecentFoldersClient} from '../settings/recent-folders-panel';
 
-interface LazySettingsDialogOptions extends Omit<SettingsDialogOptions, 'updatePreferences'> {
+interface LazySettingsDialogOptions extends Omit<SettingsDialogOptions, 'updatePreferences' | 'recentFoldersClient'> {
   loadUpdatePreferences?: () => Promise<UpdatePreferences>;
   loadFileAssociationsPanel?: () => Promise<CreateFileAssociationsPanel>;
+  loadRecentFoldersClient?: () => Promise<RecentFoldersClient>;
 }
 /** Settings is needed on explicit invocation only. Its UI keeps sole ownership
  * of focus/locale/fullscreen behavior once mounted; startup constructs no modal. */
@@ -21,14 +23,15 @@ export class LazySettingsDialog {
     const epoch=++this.epoch;
     const task=(async()=>{
       if (!this.dialog) {
-        const [{SettingsDialog}, preferences, associations] = await Promise.all([
+        const [{SettingsDialog}, preferences, associations, recentFoldersClient] = await Promise.all([
           import('../settings/dialog'),
           this.options.loadUpdatePreferences?.(),
           this.options.createFileAssociationsPanel ?? this.options.loadFileAssociationsPanel?.(),
+          this.options.loadRecentFoldersClient?.(),
         ]);
         if (this.disposed || epoch !== this.epoch) return;
         this.dialog = new SettingsDialog({
-          ...this.options, updatePreferences: preferences, createFileAssociationsPanel: associations,
+          ...this.options, updatePreferences: preferences, createFileAssociationsPanel: associations, recentFoldersClient,
         });
         this.preferences = preferences;
       }

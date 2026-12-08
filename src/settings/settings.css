@@ -216,6 +216,6 @@
   .qf-settings[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .qf-settings-sidebar { border-inline-end: 0; border-block-end: 1px solid var(--line); }
   .qf-settings header { padding-block-end: .625rem; }
-  .qf-settings-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .qf-settings-tabs { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .qf-settings-body { padding: .875rem; }
 }

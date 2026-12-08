@@ -19,7 +19,9 @@ import brandMark from '../assets/brand/mark-64.png';
 import emptyBrandMark from '../assets/brand/mark-192.png';
 
 export interface ShellActions {
-  open(): void; listSearch?: () => Promise<ListSearchRun>; activate(id: string): void; adjacent(direction: 'previous' | 'next'): void;
+  open(): void;
+  listSearch?: () => Promise<ListSearchRun>;
+  activate(id: string): void; adjacent(direction: 'previous' | 'next'): void;
   move(target: MoveTarget): void; pin(id: string): void; close(id: string): void;
   reload(): void; reselect(): void; fullscreen?(): void; layout(layout: LayoutState): void;
   backToSource?(): void; exitFullscreen?(): void; reveal?(): void;
@@ -29,6 +31,7 @@ function button(label: string, action: () => void, className = ''): HTMLButtonEl
   const node = document.createElement('button'); node.type = 'button'; node.textContent = label; node.className = className;
   node.addEventListener('click', action); chromeLabel(node, label); return node;
 }
+
 function place(parent: HTMLElement, children: readonly HTMLElement[]): void {
   const keep = new Set(children);
   for (const child of [...parent.children]) if (!keep.has(child as HTMLElement)) child.remove();

@@ -1,12 +1,13 @@
 use crate::{
     broker::{
         bulk_open::{BulkOpenRuntime, IntentStamp, Origin},
-        recent_generated::{RecentGenerated, RecentGeneratedList},
+        recent_generated::{RecentGenerated, RecentGeneratedDirectory, RecentGeneratedList},
     },
     contracts03::bulk::BulkProgress,
     error::ReaderError,
 };
 use tauri::Manager;
+use uuid::Uuid;
 
 fn check_window(window: &tauri::WebviewWindow) -> Result<(), ReaderError> {
     if window.label() == "main" {
@@ -36,16 +37,39 @@ pub async fn list_recent_generated(
 }
 
 #[tauri::command]
-pub async fn choose_recent_generated_directory(
+pub async fn list_recent_generated_directories(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
-) -> Result<Option<RecentGeneratedList>, ReaderError> {
+) -> Result<Vec<RecentGeneratedDirectory>, ReaderError> {
+    check_window(&window)?;
+    run("list-recent-generated-directories", move || {
+        app.state::<RecentGenerated>().list_directories()
+    }).await
+}
+
+#[tauri::command]
+pub async fn add_recent_generated_directory(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<Option<Vec<RecentGeneratedDirectory>>, ReaderError> {
     check_window(&window)?;
     let Some(picked) = rfd::AsyncFileDialog::new().set_parent(&window).pick_folder().await else {
         return Ok(None);
     };
-    run("choose-recent-generated-directory", move || {
-        app.state::<RecentGenerated>().choose(picked.path()).map(Some)
+    run("add-recent-generated-directory", move || {
+        app.state::<RecentGenerated>().add_directory(picked.path()).map(Some)
+    }).await
+}
+
+#[tauri::command]
+pub async fn delete_recent_generated_directory(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    id: Uuid,
+) -> Result<Vec<RecentGeneratedDirectory>, ReaderError> {
+    check_window(&window)?;
+    run("delete-recent-generated-directory", move || {
+        app.state::<RecentGenerated>().delete_directory(id)
     }).await
 }
 

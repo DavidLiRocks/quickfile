@@ -1,0 +1,29 @@
+.qf-monitored-folders-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.qf-monitored-folders-toolbar p { flex: 1 1 12rem; }
+
+.qf-monitored-folders-list {
+  margin: .625rem 0 0;
+  list-style: none;
+}
+
+.qf-monitored-folders-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  min-block-size: 2.5rem;
+  padding-block: .25rem;
+}
+
+.qf-monitored-folders-row + .qf-monitored-folders-row { border-block-start: 1px solid var(--line); }
+.qf-monitored-folders-row bdi { min-inline-size: 0; overflow-wrap: anywhere; }
+.qf-monitored-folders .icon-button { flex: 0 0 auto; color: var(--muted); }
+.qf-monitored-folders .qf-monitored-folders-add { color: var(--accent); }
+.qf-monitored-folders .icon-button:hover { color: var(--text); }
+.qf-monitored-folders [aria-disabled="true"] { cursor: default; opacity: .6; }

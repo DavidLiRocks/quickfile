@@ -9,6 +9,8 @@ import type {NativeClient,ReadLease} from '../../src/native/client';
 import {defaultLayout,type DocumentKind,type RegisteredDocument,type RegistrationBatch} from '../../src/domain/document';
 import {readerError,ReaderFailure} from '../../src/domain/errors';
 import type {SessionSnapshot} from '../../src/session/schema';
+import {DEFAULT_SETTINGS} from '../../src/contracts/v03';
+import {SettingsService} from '../../src/settings/service';
 import {pdfSample} from '../pdf/samples';
 import type { ListSearchOutcome, ListSearchRun } from '../../src/app/reading-list-search';
 import type {CommandIntent} from '../../src/app/command-router';
@@ -56,12 +58,20 @@ const client={
  async onDrop(handler:typeof dropHandler){dropHandler=handler;return ()=>{if(dropHandler===handler)dropHandler=()=>{};};},async onClose(){return ()=>{};},async onCommand(handler:typeof commandHandler){commandHandler=handler;return ()=>{};},
 } as unknown as NativeClient;
 const recentMode = new URLSearchParams(location.search).get('recent-generated');
-const recent = recentMode === 'unconfigured' || recentMode === 'unavailable'
+const recent = recentMode === 'unconfigured' || recentMode === 'configured' || recentMode === 'unavailable'
   ? recentGeneratedFixture(recentMode, () => client.pickDocuments())
   : undefined;
+const initialSettings = { value: DEFAULT_SETTINGS, writable: true, diagnostics: [] };
+const settingsRuntime = recent && new SettingsService({
+  read: async () => initialSettings,
+  write: async request => ({ ...request.value, revision: request.expectedRevision + 1 }),
+}, initialSettings);
 if (recent) {
  docs.push(generatedDocument);
  bodies.set(generatedDocument.id, new TextEncoder().encode(generatedBody));
+ Object.assign(window, { __TAURI_INTERNALS__: { invoke: async (command: string) => {
+  if (command !== 'show_main_window') throw new Error(`Unexpected window command ${command}`);
+ } } });
 }
 const source=nativeDocumentSource(client,error=>app.shell.showError(error));
 // This fixture intentionally exercises the legacy read-only split surface.
@@ -87,7 +97,7 @@ const listSearch: ListSearchRun = (terms, targets, signal, results) => new Promi
  searches.push({ terms, targets: targets.map(target => target.documentId), signal,
   complete: rows => { results(rows); resolve(); } });
 });
-function create(){const registry=new LegacySplitRegistry();app=new AppController(document.querySelector('#app')!,client,registry,source,{ ...recent?.options, listSearch: async () => listSearch });registerProductRenderers(registry,client,source,app.commands,context=>app.isInteractive(context.documentId,context.generation));return app;}
+function create(){const registry=new LegacySplitRegistry();app=new AppController(document.querySelector('#app')!,client,registry,source,{ ...recent?.options, settingsRuntime, listSearch: async () => listSearch });registerProductRenderers(registry,client,source,app.commands,context=>app.isInteractive(context.documentId,context.generation));return app;}
 create();
 await app.initialize();
 const testing={
@@ -107,6 +117,7 @@ const testing={
  fail:(id:string,on:boolean)=>on?failed.add(id):failed.delete(id),saveFailure:(on:boolean)=>{saveFailure=on;},
  command:(command:CommandIntent['command'],operationId:string=crypto.randomUUID())=>commandHandler({command,operationId}),counts:()=>({pickerCalls,gestures,dropClaims}),
  recentOpens:()=>recent?.opened.slice()??[],
+ recentCalls:()=>recent?.calls.slice()??[],
  async restart(){await app.flush();await app.dispose();create();await app.initialize();},
  update:(id:string,text:string)=>bodies.set(id,new TextEncoder().encode(text)),
 };

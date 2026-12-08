@@ -3,7 +3,7 @@ import { readerError, ReaderFailure } from '../domain/errors';
 import type { RenderContext } from '../renderers/contracts';
 import type { RegisteredDocument } from '../domain/document';
 
-export type AppCommand = 'open' | 'close' | 'pin' | 'save' | 'undo' | 'redo' | 'settings' | 'listSearch';
+export type AppCommand = 'open' | 'recent-generated' | 'close' | 'pin' | 'save' | 'undo' | 'redo' | 'settings' | 'listSearch';
 export interface CommandIntent { command: AppCommand; operationId: string }
 type Origin = 'keyboard' | 'native' | 'ui';
 

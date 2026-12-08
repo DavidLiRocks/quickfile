@@ -173,6 +173,28 @@ async fn pick_documents(
 }
 
 #[tauri::command]
+async fn open_document_path(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    path: String,
+) -> Result<contracts03::bulk::BulkProgress, ReaderError> {
+    const OPERATION: &str = "open-document-path";
+    use broker::bulk_open::{BulkOpenRuntime, IntentStamp, Origin};
+    if window.label() != "main" {
+        return Err(failure("WINDOW_FORBIDDEN".into(), OPERATION));
+    }
+    let stamp = IntentStamp::capture(Origin::Picker);
+    let service = app.state::<BulkOpenRuntime>().service.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let validated = open_events::document_path(&path)?;
+        service.begin(stamp, vec![validated])
+    })
+    .await
+    .map_err(|_| failure("INTERNAL".into(), OPERATION))?
+    .map_err(|code| failure(code, OPERATION))
+}
+
+#[tauri::command]
 fn claim_drop_batch(
     broker: tauri::State<Broker>,
     batch_token: String,
@@ -702,6 +724,13 @@ fn main() {
             }
             use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
             let open = MenuItem::with_id(app, "open", "打开文件…", true, Some("CmdOrCtrl+O"))?;
+            let recent_generated = MenuItem::with_id(
+                app,
+                "recent-generated",
+                settings::messages::message(&initial_locale, "menu.openRecentGenerated", &[]),
+                true,
+                Some("CmdOrCtrl+Shift+O"),
+            )?;
             let save = MenuItem::with_id(app, "save", "保存", true, Some("CmdOrCtrl+S"))?;
             let close = MenuItem::with_id(app, "close", "关闭文档", true, Some("CmdOrCtrl+W"))?;
             let quit = MenuItem::with_id(app, "quit", "退出 QuickFile", true, Some("CmdOrCtrl+Q"))?;
@@ -730,7 +759,7 @@ fn main() {
                 ],
             )?;
             let list_search = MenuItem::with_id(app, "listSearch", "搜索阅读列表", true, Some("CmdOrCtrl+Shift+F"))?;
-            let file = Submenu::with_items(app, "文件", true, &[&open, &save, &close, &pin, &list_search])?;
+            let file = Submenu::with_items(app, "文件", true, &[&open, &recent_generated, &save, &close, &pin, &list_search])?;
             // Custom history items dispatch one intent to CodeMirror. AppKit's
             // predefined Undo/Redo would also invoke the WebView undo manager.
             let undo = MenuItem::with_id(app, "undo", "撤销", true, Some("CmdOrCtrl+Z"))?;
@@ -763,10 +792,22 @@ fn main() {
                 app,
                 &[&application, &file, &edit, &window],
             )?)?;
-            let menu_labels = settings_commands::NativeMenuLabels { items: vec![(open, "menu.open"), (save, "common.save"),
-                (close, "menu.close"), (quit, "menu.quit"), (pin, "menu.pin"), (undo, "common.undo"), (redo, "common.redo"),
-                (settings_item, "menu.settings"), (list_search, "sidebar.search"), (check_update, "update.check")],
-                submenus: vec![(file, "menu.file"), (edit, "menu.edit"), (window, "menu.window")] };
+            let menu_labels = settings_commands::NativeMenuLabels {
+                items: vec![
+                    (open, "menu.open"),
+                    (recent_generated, "menu.openRecentGenerated"),
+                    (save, "common.save"),
+                    (close, "menu.close"),
+                    (quit, "menu.quit"),
+                    (pin, "menu.pin"),
+                    (undo, "common.undo"),
+                    (redo, "common.redo"),
+                    (settings_item, "menu.settings"),
+                    (list_search, "sidebar.search"),
+                    (check_update, "update.check"),
+                ],
+                submenus: vec![(file, "menu.file"), (edit, "menu.edit"), (window, "menu.window")],
+            };
             menu_labels.update(&initial_locale); app.manage(menu_labels);
             if let Some(url) = startup_navigation.finish() {
                 if let Some(window) = app.get_webview_window("main") {
@@ -790,7 +831,10 @@ fn main() {
                 updater::Service::schedule_check(app, true);
                 return;
             }
-            if matches!(command, "open" | "close" | "pin" | "save" | "undo" | "redo" | "settings" | "listSearch") {
+            if matches!(
+                command,
+                "open" | "recent-generated" | "close" | "pin" | "save" | "undo" | "redo" | "settings" | "listSearch"
+            ) {
                 #[derive(Clone, Serialize)]
                 #[serde(rename_all = "camelCase")]
                 struct CommandIntent<'a> {
@@ -898,8 +942,11 @@ fn main() {
                 read_document_bytes,
                 end_document_read,
                 pick_documents,
+                open_document_path,
                 recent_generated_commands::list_recent_generated,
-                recent_generated_commands::choose_recent_generated_directory,
+                recent_generated_commands::list_recent_generated_directories,
+                recent_generated_commands::add_recent_generated_directory,
+                recent_generated_commands::delete_recent_generated_directory,
                 recent_generated_commands::open_recent_generated,
                 claim_drop_batch,
                 reselect_document,
