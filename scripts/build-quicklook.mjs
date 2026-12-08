@@ -52,6 +52,9 @@ execFileSync('/usr/bin/xcrun', ['clang', '-target', 'arm64-apple-macosx13.0', '-
   'src-tauri/macos/QuickFileHtmlLauncher.c', '-o', htmlLauncher], { stdio: 'inherit' });
 const config = JSON.parse(await readFile('src-tauri/tauri.conf.json', 'utf8'));
 const identity = process.env.APPLE_SIGNING_IDENTITY ?? config.bundle.macOS.signingIdentity ?? '-';
+execFileSync('/usr/bin/codesign', ['--force', '--sign', identity, '--options', 'runtime',
+  ...(identity === '-' ? [] : ['--timestamp']), htmlLauncher], { stdio: 'inherit' });
+execFileSync('/usr/bin/codesign', ['--verify', '--strict', htmlLauncher], { stdio: 'inherit' });
 execFileSync('/usr/bin/codesign', ['--force', '--sign', identity, '--options', 'runtime', ...(identity === '-' ? [] : ['--timestamp']),
   '--entitlements', 'quicklook/QuickLook.entitlements', app], { stdio: 'inherit' });
 execFileSync('/usr/bin/codesign', ['--verify', '--strict', '--verbose=2', app], { stdio: 'inherit' });
