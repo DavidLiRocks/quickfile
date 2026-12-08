@@ -22,6 +22,9 @@ const RULES: &str = "rules.json";
 const STATUS: &str = "status.json";
 const REGISTRATION: &str = "launcher-registration.json";
 const OPEN_WITH: &std::ffi::CStr = c"com.apple.LaunchServices.OpenWith";
+// Finder copies the Open With attribute when duplicating a file. Keep the
+// original choice beside it so a new inode can inherit the rollback too.
+const MANAGED_OPEN_WITH: &std::ffi::CStr = c"com.dev.quickfile.reader.html-folder-binding";
 const MAX_ATTRIBUTE: usize = 64 * 1024;
 static RULE_EDIT: Mutex<()> = Mutex::new(());
 
@@ -361,8 +364,12 @@ impl LocalHtml {
     }
 
     fn open_with(&self) -> io::Result<Option<Vec<u8>>> {
+        self.attribute(OPEN_WITH)
+    }
+
+    fn attribute(&self, name: &std::ffi::CStr) -> io::Result<Option<Vec<u8>>> {
         let fd = self.file.as_raw_fd();
-        let size = unsafe { libc::fgetxattr(fd, OPEN_WITH.as_ptr(), ptr::null_mut(), 0, 0, 0) };
+        let size = unsafe { libc::fgetxattr(fd, name.as_ptr(), ptr::null_mut(), 0, 0, 0) };
         if size < 0 {
             let error = io::Error::last_os_error();
             return if error.raw_os_error() == Some(libc::ENOATTR) {
@@ -372,13 +379,13 @@ impl LocalHtml {
             };
         }
         if size as usize > MAX_ATTRIBUTE {
-            return Err(io::Error::other("open-with attribute is too large"));
+            return Err(io::Error::other("file association attribute is too large"));
         }
         let mut bytes = vec![0; size as usize];
         let actual = unsafe {
             libc::fgetxattr(
                 fd,
-                OPEN_WITH.as_ptr(),
+                name.as_ptr(),
                 bytes.as_mut_ptr().cast(),
                 bytes.len(),
                 0,
@@ -389,7 +396,9 @@ impl LocalHtml {
             return Err(io::Error::last_os_error());
         }
         if actual != size {
-            return Err(io::Error::other("open-with attribute changed during read"));
+            return Err(io::Error::other(
+                "file association attribute changed during read",
+            ));
         }
         Ok(Some(bytes))
     }
@@ -415,6 +424,48 @@ impl LocalHtml {
             Err(io::Error::last_os_error())
         }
     }
+
+    fn managed_open_with(&self) -> io::Result<Option<ManagedOpenWith>> {
+        self.attribute(MANAGED_OPEN_WITH)?
+            .map(|bytes| serde_json::from_slice(&bytes).map_err(io::Error::from))
+            .transpose()
+    }
+
+    fn mark(&self, setting: &ManagedOpenWith) -> io::Result<()> {
+        let bytes = serde_json::to_vec(setting)?;
+        if bytes.len() > MAX_ATTRIBUTE {
+            return Err(io::Error::other("file association marker is too large"));
+        }
+        let result = unsafe {
+            libc::fsetxattr(
+                self.file.as_raw_fd(),
+                MANAGED_OPEN_WITH.as_ptr(),
+                bytes.as_ptr().cast(),
+                bytes.len(),
+                0,
+                0,
+            )
+        };
+        if result == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+
+    fn clear_marker(&self) -> io::Result<()> {
+        let result =
+            unsafe { libc::fremovexattr(self.file.as_raw_fd(), MANAGED_OPEN_WITH.as_ptr(), 0) };
+        if result == 0 {
+            return Ok(());
+        }
+        let error = io::Error::last_os_error();
+        if error.raw_os_error() == Some(libc::ENOATTR) {
+            Ok(())
+        } else {
+            Err(error)
+        }
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -429,6 +480,34 @@ struct Binding {
     reference: Option<String>,
     original: Option<Vec<u8>>,
     applied: Option<Vec<u8>>,
+}
+
+impl Binding {
+    fn mark(&self, html: &LocalHtml) -> io::Result<()> {
+        html.mark(&ManagedOpenWith {
+            original: self.original.clone(),
+            applied: self.applied.clone(),
+        })
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ManagedOpenWith {
+    original: Option<Vec<u8>>,
+    applied: Option<Vec<u8>>,
+}
+
+impl ManagedOpenWith {
+    fn owns(&self, current: Option<&[u8]>) -> bool {
+        owned_open_with(self.applied.as_deref(), current)
+    }
+}
+
+fn owned_open_with(applied: Option<&[u8]>, current: Option<&[u8]>) -> bool {
+    current.is_some_and(|bytes| {
+        quickfile_attribute(bytes) && applied.is_none_or(|expected| bytes == expected)
+    })
 }
 
 fn reference(path: &Path) -> Option<String> {
@@ -551,12 +630,31 @@ impl Agent {
         let local = LocalHtml::open(path)?;
         let record = self.journal.join(local.identity.name());
         let previous = local.open_with()?;
-        if previous.as_deref().is_some_and(quickfile_attribute) {
+        let mark = local.managed_open_with()?;
+        let current = previous.as_deref();
+        let is_quickfile = current.is_some_and(quickfile_attribute);
+        if is_quickfile {
             self.confirmed.insert(path.to_owned());
+        } else {
+            self.confirmed.remove(path);
+        }
+        if let Some(mut entry) = read::<Journal>(&record)?.entry {
+            // Existing files from before the marker was introduced already
+            // have a verified journal entry. Give future copies that history.
+            if mark.is_none() && owned_open_with(entry.applied.as_deref(), current) {
+                entry.applied = previous;
+                entry.mark(&local)?;
+            }
             return Ok(());
         }
-        self.confirmed.remove(path);
-        if record.exists() {
+        let (original, applied) = match mark {
+            Some(mark) if mark.owns(current) => (mark.original, previous),
+            // Keep an explicit QuickFile choice or a later manual change.
+            Some(_) => return Ok(()),
+            None if is_quickfile => return Ok(()),
+            None => (previous, None),
+        };
+        if read::<Rules>(&self.root.join(RULES))?.revision != self.rules.revision {
             return Ok(());
         }
         let reference =
@@ -564,15 +662,12 @@ impl Agent {
         if LocalHtml::open(path)?.identity != local.identity {
             return Err(io::Error::other("the selected file changed"));
         }
-        if read::<Rules>(&self.root.join(RULES))?.revision != self.rules.revision {
-            return Ok(());
-        }
         let mut entry = Binding {
             identity: local.identity.clone(),
             path: path.to_owned(),
             reference: Some(reference.clone()),
-            original: previous,
-            applied: None,
+            original,
+            applied,
         };
         write(
             &record,
@@ -580,17 +675,26 @@ impl Agent {
                 entry: Some(entry.clone()),
             },
         )?;
+        if let Err(error) = entry.mark(&local) {
+            fs::remove_file(&record)?;
+            return Err(error);
+        }
+        if entry.applied.is_some() {
+            return Ok(());
+        }
         let outcome = set_file(&reference, &self.install);
         if let Some(applied) = local
             .open_with()?
             .filter(|value| quickfile_attribute(value))
         {
             entry.applied = Some(applied);
+            entry.mark(&local)?;
             write(&record, &Journal { entry: Some(entry) })?;
             self.confirmed.insert(path.to_owned());
             return Ok(());
         }
         if outcome != Completion::Unconfirmed {
+            local.clear_marker()?;
             fs::remove_file(&record)?;
         }
         Err(io::Error::other(
@@ -603,6 +707,7 @@ impl Agent {
         paths: impl IntoIterator<Item = PathBuf>,
         scanning: bool,
         pending: usize,
+        restoring: bool,
     ) -> io::Result<()> {
         let mut queue: VecDeque<_> = paths.into_iter().collect();
         let mut visited = 0usize;
@@ -615,7 +720,10 @@ impl Agent {
                 return Ok(());
             }
             visited += 1;
-            if !self.covers(&path) {
+            if self.covers(&path) == restoring
+                || path.starts_with(&self.root)
+                || is_inside_package(&path)
+            {
                 continue;
             }
             match fs::symlink_metadata(&path) {
@@ -643,7 +751,12 @@ impl Agent {
                     }
                 },
                 Ok(info) if info.is_file() && is_html(&path) && !self.failed.contains(&path) => {
-                    if self.bind(&path).is_err() {
+                    let result = if restoring {
+                        self.restore_untracked(&path)
+                    } else {
+                        self.bind(&path)
+                    };
+                    if result.is_err() {
                         self.failed.insert(path);
                     }
                 }
@@ -706,17 +819,43 @@ impl Agent {
             return Err(io::Error::other("original file unavailable"));
         }
         let current = local.open_with()?;
-        let is_ours = match entry.applied {
-            Some(applied) => current.as_ref() == Some(&applied),
-            None => current.as_deref().is_some_and(quickfile_attribute),
+        self.restore_override(
+            &local,
+            entry.original.as_deref(),
+            owned_open_with(entry.applied.as_deref(), current.as_deref()),
+        )?;
+        fs::remove_file(path)
+    }
+
+    fn restore_untracked(&self, path: &Path) -> io::Result<()> {
+        let local = LocalHtml::open(path)?;
+        if self.journal.join(local.identity.name()).exists() {
+            return Ok(());
+        }
+        let Some(mark) = local.managed_open_with()? else {
+            return Ok(());
         };
-        if is_ours {
-            local.restore(entry.original.as_deref())?;
-            if local.open_with()? != entry.original {
+        let current = local.open_with()?;
+        self.restore_override(
+            &local,
+            mark.original.as_deref(),
+            mark.owns(current.as_deref()),
+        )
+    }
+
+    fn restore_override(
+        &self,
+        local: &LocalHtml,
+        original: Option<&[u8]>,
+        owned: bool,
+    ) -> io::Result<()> {
+        if owned {
+            local.restore(original)?;
+            if local.open_with()?.as_deref() != original {
                 return Err(io::Error::other("restore not confirmed"));
             }
         }
-        fs::remove_file(path)
+        local.clear_marker()
     }
 
     fn report(&self, scanning: bool, pending: usize) -> io::Result<()> {
@@ -778,6 +917,16 @@ impl Agent {
                 self.failed.clear();
             }
             if refresh || changed || overflow.swap(false, Ordering::AcqRel) {
+                let restore_folders = if rules.enabled {
+                    self.rules
+                        .folders
+                        .iter()
+                        .filter(|folder| !rules.includes(folder))
+                        .cloned()
+                        .collect()
+                } else {
+                    rules.folders.clone()
+                };
                 self.rules = rules;
                 self.confirmed
                     .retain(|path| self.rules.includes(path) && !is_inside_package(path));
@@ -802,10 +951,13 @@ impl Agent {
                 }
                 self.report(true, pending)?;
                 pending = self.restore_outside_rules();
-                self.scan(next, true, pending)?;
+                // A copy can arrive just before the mode switch, before its
+                // filesystem event ever reached the journal.
+                self.scan(restore_folders, true, pending, true)?;
+                self.scan(next, true, pending, false)?;
                 self.report(false, pending)?;
             } else if let Some(Ok(event)) = event.take() {
-                self.scan(event.paths, false, pending)?;
+                self.scan(event.paths, false, pending, false)?;
                 self.report(false, pending)?;
             }
             event = match if pending > 0 || !self.failed.is_empty() {
@@ -978,6 +1130,101 @@ mod tests {
         assert_eq!(files[0].open_with().unwrap(), None);
         assert_eq!(files[1].open_with().unwrap(), Some(original));
         assert_eq!(files[2].open_with().unwrap(), Some(manual));
+        assert_eq!(fs::read_dir(&agent.journal).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn system_restores_inherited_overrides_even_when_a_copy_event_has_not_arrived() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        let folder = root.join("reports");
+        let rules_path = root.join("rules");
+        let journal = rules_path.join("journal");
+        fs::create_dir(&folder).unwrap();
+        fs::create_dir_all(&journal).unwrap();
+        let source = folder.join("source.html");
+        let copy = folder.join("observed copy.html");
+        let missed = folder.join("unobserved copy.htm");
+        let manual = folder.join("manual.html");
+        let changed = folder.join("changed.html");
+        let quickfile = attribute(IDENTIFIER);
+        let original = attribute("com.apple.Safari");
+        let later = attribute("com.google.Chrome");
+        fs::write(&source, "HTML fixture").unwrap();
+        let opened = LocalHtml::open(&source).unwrap();
+        put(&opened, &quickfile);
+
+        // Migrate an existing journal entry from a build that kept the
+        // original association only in the journal.
+        write(
+            &journal.join(opened.identity.name()),
+            &Journal {
+                entry: Some(Binding {
+                    identity: opened.identity.clone(),
+                    path: source.clone(),
+                    reference: reference(&source),
+                    original: Some(original.clone()),
+                    applied: Some(quickfile.clone()),
+                }),
+            },
+        )
+        .unwrap();
+        let mut agent = Agent {
+            root: rules_path.clone(),
+            journal,
+            install: Identity {
+                bundle_id: IDENTIFIER.into(),
+                path: String::new(),
+            },
+            rules: Rules {
+                enabled: true,
+                folders: vec![folder.clone()],
+                ..Rules::default()
+            },
+            failed: BTreeSet::new(),
+            confirmed: BTreeSet::new(),
+        };
+        agent.bind(&source).unwrap();
+        for path in [&copy, &missed, &changed] {
+            assert!(std::process::Command::new("/bin/cp")
+                .arg("-p")
+                .arg(&source)
+                .arg(path)
+                .status()
+                .unwrap()
+                .success());
+            assert!(LocalHtml::open(path)
+                .unwrap()
+                .managed_open_with()
+                .unwrap()
+                .is_some());
+        }
+        fs::write(&manual, "manual fixture").unwrap();
+        put(&LocalHtml::open(&manual).unwrap(), &quickfile);
+        put(&LocalHtml::open(&changed).unwrap(), &later);
+        agent.bind(&copy).unwrap();
+        agent.bind(&manual).unwrap();
+        agent.bind(&changed).unwrap();
+        assert_eq!(fs::read_dir(&agent.journal).unwrap().count(), 2);
+
+        agent.rules.enabled = false;
+        write(&rules_path.join(RULES), &agent.rules).unwrap();
+        assert_eq!(agent.restore_outside_rules(), 0);
+        agent.scan([folder], true, 0, true).unwrap();
+        assert_eq!(agent.failed.len(), 0);
+        for path in [&source, &copy, &missed] {
+            let file = LocalHtml::open(path).unwrap();
+            assert_eq!(file.open_with().unwrap().as_ref(), Some(&original));
+            assert!(file.managed_open_with().unwrap().is_none());
+        }
+        assert_eq!(
+            LocalHtml::open(&manual).unwrap().open_with().unwrap(),
+            Some(quickfile)
+        );
+        assert_eq!(
+            LocalHtml::open(&changed).unwrap().open_with().unwrap(),
+            Some(later)
+        );
         assert_eq!(fs::read_dir(&agent.journal).unwrap().count(), 0);
     }
 

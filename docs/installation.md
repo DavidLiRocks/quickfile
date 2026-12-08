@@ -49,7 +49,8 @@ Application bundles and their contents are skipped.
 
 Choose **System** to restore the previous per-file choices or return files to
 the shared system default. Removing a folder also restores files covered only
-by that rule. QuickFile preserves subsequent manual changes. A disconnected
+by that rule. This includes copies in the folder that inherited a QuickFile
+association. QuickFile preserves subsequent manual changes. A disconnected
 drive or a folder that needs permission can delay restoration.
 
 ## Quick Look
