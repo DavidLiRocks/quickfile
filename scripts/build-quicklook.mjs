@@ -48,7 +48,7 @@ execFileSync('/usr/bin/xcrun', ['swiftc', '-parse-as-library', '-application-ext
 // launchd pins ad-hoc helpers by code hash. Build a deterministic launcher
 // whose signed bytes stay stable when the main QuickFile executable changes.
 const htmlLauncher = path.join(out, 'QuickFileHtmlLauncher');
-execFileSync('/usr/bin/xcrun', ['clang', '-target', 'arm64-apple-macosx13.0', '-Os', '-Wl,-no_uuid',
+execFileSync('/usr/bin/xcrun', ['clang', '-target', 'arm64-apple-macosx13.0', '-Os',
   'src-tauri/macos/QuickFileHtmlLauncher.c', '-o', htmlLauncher], { stdio: 'inherit' });
 const config = JSON.parse(await readFile('src-tauri/tauri.conf.json', 'utf8'));
 const identity = process.env.APPLE_SIGNING_IDENTITY ?? config.bundle.macOS.signingIdentity ?? '-';

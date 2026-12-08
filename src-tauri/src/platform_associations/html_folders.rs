@@ -16,11 +16,11 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-const LABEL: &str = "dev.quickfile.reader.html-folders-v2.plist";
+const LABEL: &str = "dev.quickfile.reader.html-folder-agent.plist";
 const DIRECTORY: &str = "html-folder-rules";
 const RULES: &str = "rules.json";
 const STATUS: &str = "status.json";
-const REGISTRATION: &str = "registration-v2.json";
+const REGISTRATION: &str = "launcher-registration.json";
 const OPEN_WITH: &std::ffi::CStr = c"com.apple.LaunchServices.OpenWith";
 const MAX_ATTRIBUTE: usize = 64 * 1024;
 static RULE_EDIT: Mutex<()> = Mutex::new(());
