@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 — Unreleased
+
+- Check for stable GitHub Releases and support signed in-app updates on macOS.
+  Automatic installation after a normal quit is opt-in.
+- Manage Finder default file associations from Settings. Ordinary installation
+  and updating preserve the user's existing default applications.
+- Search both reading-list groups by filename, directory, and saved source.
+  Space-separated keywords match with OR. Searchable PDFs use their text layer.
+- Open Files (Command-O) shows up to 50 recent Markdown and HTML files from a
+  remembered folder, newest first by creation time. Browse Files opens the
+  macOS file picker. [PR #56](https://github.com/DavidLiRocks/quickfile/pull/56)
+
 ## 0.3.1 — 2026-12-04
 
 - Fix long Markdown previews timing out during hidden Quick Look preparation.

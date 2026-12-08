@@ -36,6 +36,7 @@ jobs:
           toolchain: 1.100.1
       - run: npm ci
       - run: node scripts/ci-run.mjs npm run build
+      - run: node scripts/ci-run.mjs npm run budget:report
       - run: node scripts/ci-run.mjs npm run test:rust
       - run: npx playwright install chromium webkit
       - run: node scripts/ci-run.mjs npm run test:preview-regressions

@@ -1,4 +1,6 @@
 use super::*;
+#[cfg(target_os = "macos")]
+use super::recent_generated::RecentFile;
 use crate::error::{io_code, ReaderError};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -101,6 +103,12 @@ pub(crate) fn valid_language(kind: &str, language: Option<&str>) -> bool {
 }
 
 impl Broker {
+    pub(crate) fn validate_explicit_document_path(path: &Path) -> Result<(), String> {
+        let document_kind = kind(path)?;
+        let metadata = path.metadata().map_err(|error| io_code(&error, "FILE_NOT_FOUND"))?;
+        validate_document_metadata(metadata.is_file(), metadata.len(), document_kind)
+    }
+
     pub fn picker_extensions() -> Vec<&'static str> {
         file_types()
             .iter()
@@ -173,17 +181,16 @@ impl Broker {
         #[cfg(windows)]
         let parent = Dir::from_std_file(native_fs::open_canonical_directory(parent_path)
             .map_err(|error| io_code(&error, "FILE_NOT_FOUND"))?);
-        let name = real.file_name().ok_or("FORMAT_INVALID")?.to_os_string();
-        let document = RegisteredDocument {
-            path: real,
-            parent,
-            name,
-            kind: document_kind,
-            file_ref: Uuid::new_v4().to_string(),
-            registration_id: Uuid::new_v4().to_string(),
-            identity: (0, 0),
-        };
-        self.finish_registration_mode(document, restoring, expected, preview_port)
+        let document = registered_document(real, parent, document_kind)?;
+        self.finish_registration_mode(document, restoring, expected, preview_port, |_| true)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(super) fn register_recent_document(&self, recent: &RecentFile) -> Result<RegisteredDto, String> {
+        let (path, parent) = recent.open_parent()?;
+        let document_kind = kind(&path)?;
+        let document = registered_document(path, parent, document_kind)?;
+        self.finish_registration_mode(document, false, None, None, |metadata| recent.matches_file(metadata))
     }
 
     fn finish_registration_mode(
@@ -192,11 +199,15 @@ impl Broker {
         restoring: bool,
         expected: Option<FileIdentity>,
         preview_port: Option<&super::bulk_open::BrokerRegistrationPort>,
+        matches_file: impl FnOnce(&std::fs::Metadata) -> bool,
     ) -> Result<RegisteredDto, String> {
         let gate = self.document_gate(&self.identity(&document.path))?;
         let _guard = gate.lock().map_err(|_| "INTERNAL")?;
         let file = open_registered(&document)?;
         let metadata = file.metadata().map_err(|_| "FILE_FORBIDDEN")?;
+        if !matches_file(&metadata) {
+            return Err("FILE_CHANGED".into());
+        }
         document.identity = native_fs::identity(&file).map_err(|_| "FILE_FORBIDDEN")?;
         if expected.is_some_and(|value| value != document.identity) { return Err("FILE_REPLACED".into()); }
         // No filesystem IO under this admission lock. A passive registration
@@ -460,6 +471,19 @@ impl Broker {
         }
         Ok(batch)
     }
+}
+
+fn registered_document(path: PathBuf, parent: Dir, kind: &'static str) -> Result<RegisteredDocument, String> {
+    let name = path.file_name().ok_or("FORMAT_INVALID")?.to_os_string();
+    Ok(RegisteredDocument {
+        path,
+        parent,
+        name,
+        kind,
+        file_ref: Uuid::new_v4().to_string(),
+        registration_id: Uuid::new_v4().to_string(),
+        identity: (0, 0),
+    })
 }
 
 #[cfg(test)]

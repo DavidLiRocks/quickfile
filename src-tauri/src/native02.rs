@@ -138,18 +138,19 @@ pub async fn get_document_save_result(
     .map_err(|_| "INTERNAL")?
 }
 #[tauri::command]
-pub fn list_pending_open_events(
-    app: tauri::AppHandle,
-) -> Result<PendingOpens, String> {
-    let queue = app.state::<OpenEventQueue>();
-    #[cfg(windows)]
-    {
-        // The system-open coordinator first lists after completing session restore.
-        // Wait until then to start the bulk service's idle clock for queued paths.
-        let service = app.state::<crate::broker::bulk_open::BulkOpenRuntime>().service.clone();
-        queue.bulk.attach(service)?;
-    }
-    queue.list()
+pub async fn list_pending_open_events(app: tauri::AppHandle) -> Result<PendingOpens, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "macos")]
+        crate::updater::relay::pump(&app);
+        let queue = app.state::<OpenEventQueue>();
+        #[cfg(windows)]
+        {
+            // The first discovery follows session recovery. Start the idle clock then.
+            let service = app.state::<crate::broker::bulk_open::BulkOpenRuntime>().service.clone();
+            queue.bulk.attach(service)?;
+        }
+        queue.list()
+    }).await.map_err(|_| "INTERNAL")?
 }
 #[tauri::command]
 pub async fn ack_open_event(

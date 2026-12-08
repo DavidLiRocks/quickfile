@@ -1,5 +1,7 @@
 //! Main-window settings adapter and native environment. No external processes.
 use crate::{contracts03::*, settings::SettingsStore};
+#[cfg(target_os = "macos")]
+use crate::settings::update_preferences::{UpdatePreferencesV1, WriteUpdatePreferencesRequest};
 use tauri::Manager;
 fn error(code: &str, operation: &str) -> ContractError {
     ContractError {
@@ -179,6 +181,31 @@ pub async fn write_app_settings(
     })
     .await
     .map_err(|_| error("SETTINGS_WRITE_FAILED", "settings-write"))?
+}
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn read_update_preferences(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<UpdatePreferencesV1, ContractError> {
+    main_only(&window)?;
+    tauri::async_runtime::spawn_blocking(move || app.state::<SettingsStore>().read_update_preferences())
+        .await
+        .map_err(|_| error("SETTINGS_READ_FAILED", "update-preferences-read"))?
+}
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn write_update_preferences(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    request: serde_json::Value,
+) -> Result<UpdatePreferencesV1, ContractError> {
+    main_only(&window)?;
+    let request: WriteUpdatePreferencesRequest = serde_json::from_value(request)
+        .map_err(|_| error("IPC_PAYLOAD_INVALID", "update-preferences-write"))?;
+    tauri::async_runtime::spawn_blocking(move || crate::updater::Service::preferences(&app, request))
+        .await
+        .map_err(|_| error("SETTINGS_UNCERTAIN", "update-preferences-write"))?
 }
 #[tauri::command]
 pub fn get_system_languages(window: tauri::WebviewWindow) -> Result<Vec<String>, ContractError> {

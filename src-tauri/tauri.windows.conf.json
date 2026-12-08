@@ -3,11 +3,29 @@
   "mainBinaryName": "quickfile-reader",
   "app": {
     "security": {
-      "capabilities": ["main", "windows-preview-runtimes"]
-    }
+      "capabilities": [
+        "main",
+        "windows-preview-runtimes"
+      ]
+    },
+    "windows": [
+      {
+        "label": "main",
+        "title": "QuickFile",
+        "center": true,
+        "maximized": true,
+        "width": 1180,
+        "height": 800,
+        "minWidth": 800,
+        "minHeight": 560,
+        "visible": false
+      }
+    ]
   },
   "bundle": {
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper",

@@ -1,156 +1,221 @@
 .qf-settings {
   box-sizing: border-box;
-  inline-size: min(32rem, calc(100vw - 2rem));
+  inline-size: min(46rem, calc(100vw - 2rem));
+  block-size: min(35rem, calc(100dvh - 2rem));
   max-inline-size: none;
-  max-block-size: calc(100dvh - 2rem);
-  overflow: auto;
+  max-block-size: none;
+  overflow: hidden;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 14px;
   color: var(--text);
   background: var(--surface);
-  font: inherit;
-  font-size: .8125rem;
-  box-shadow: 0 24px 80px #0003, 0 4px 16px #0001;
+  font: .8125rem/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  box-shadow: 0 24px 80px #0003, 0 4px 16px #0002;
+}
+
+.qf-settings[open] {
+  display: grid;
+  grid-template-columns: 11.75rem minmax(0, 1fr);
 }
 
 .qf-settings::backdrop { background: #0005; }
 
+.qf-settings-sidebar {
+  min-inline-size: 0;
+  overflow: auto;
+  padding: .75rem;
+  border-inline-end: 1px solid var(--line);
+  background: var(--sidebar);
+}
+
 .qf-settings header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  min-block-size: 3.5rem;
-  padding: .75rem 1.25rem;
-  border-block-end: 1px solid var(--line);
-  background: var(--sidebar);
+  gap: .625rem;
+  padding: .125rem .25rem 1.125rem;
 }
 
 .qf-settings h2 {
   margin: 0;
-  font-size: .875rem;
-  font-weight: 600;
-  letter-spacing: -.02em;
+  font-size: .8125rem;
+  font-weight: 650;
   overflow-wrap: anywhere;
 }
 
-.qf-settings .qf-settings-close { flex-shrink: 0; color: var(--muted); }
-.qf-settings .qf-settings-close:hover { color: var(--text); }
-.qf-settings-body { padding: 1.5rem; }
+.qf-settings .qf-settings-close {
+  flex: 0 0 1.375rem;
+  inline-size: 1.375rem;
+  min-inline-size: 0;
+  block-size: 1.375rem;
+  padding: .25rem;
+  border: 0;
+  border-radius: 50%;
+  color: var(--muted);
+  background: var(--line);
+}
+
+.qf-settings .qf-settings-close:hover { color: var(--text); background: var(--hover); }
+
+.qf-settings-tabs { display: grid; gap: .25rem; }
+
+.qf-settings-tabs button {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .4375rem .5rem;
+  border: 0;
+  border-radius: 7px;
+  text-align: start;
+  color: inherit;
+  background: transparent;
+}
+
+.qf-settings-tabs .qf-icon { flex: 0 0 1rem; block-size: 1rem; color: var(--accent); }
+.qf-settings-tabs button:hover { background: var(--hover); }
+.qf-settings-tabs button[aria-selected=true] { background: var(--active); font-weight: 600; }
+
+.qf-settings-body {
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1.625rem;
+}
+
+.qf-settings-section-title {
+  margin: 0 0 1rem;
+  font-size: 1.375rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
 
 .qf-settings-group {
-  display: grid;
-  grid-template-columns: 2rem minmax(0, 1fr);
-  gap: .75rem;
-}
-
-.qf-settings-group + .qf-settings-group {
-  margin-block-start: 1.5rem;
-  padding-block-start: 1.5rem;
-  border-block-start: 1px solid var(--line);
-}
-
-.qf-settings-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  block-size: 2rem;
+  padding-inline: .875rem;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  color: var(--accent);
-  background: var(--sidebar);
+  border-radius: 10px;
+  background: var(--surface);
 }
 
-.qf-settings-field { min-inline-size: 0; }
+.qf-settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 42%);
+  align-items: center;
+  gap: .75rem;
+  min-block-size: 3.5rem;
+  padding-block: .6875rem;
+}
+
+.qf-settings-row + .qf-settings-row { border-block-start: 1px solid var(--line); }
 
 .qf-settings label {
   display: block;
-  margin-block: .125rem .375rem;
-  font-weight: 600;
-  line-height: 1.5;
+  font-weight: 550;
+  overflow-wrap: anywhere;
 }
 
 .qf-settings p {
   margin: 0;
   color: var(--muted);
   font-size: .75rem;
-  line-height: 1.65;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
-.qf-settings-select { position: relative; margin-block-start: .875rem; }
+.qf-settings-row label + p { margin-block-start: .2rem; }
+.qf-settings-select { position: relative; min-inline-size: 0; }
 
 .qf-settings select {
   appearance: none;
-  box-sizing: border-box;
+  display: block;
   inline-size: 100%;
   min-inline-size: 0;
-  max-inline-size: 100%;
-  min-block-size: 2.25rem;
-  padding: .5rem .75rem;
-  padding-inline-end: 2.25rem;
+  block-size: 1.875rem;
+  padding: 0 .5rem;
+  padding-inline-end: 1.75rem;
   border: 1px solid var(--line);
   border-radius: 6px;
-  color: var(--text);
-  background: var(--surface);
+  color: inherit;
+  background: var(--sidebar);
   font: inherit;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
-.qf-settings select:hover { border-color: var(--muted); background: var(--hover); }
+.qf-settings select:disabled { color: var(--muted); cursor: default; opacity: 1; }
+.qf-settings select:not(:disabled):hover { border-color: var(--muted); }
 
-.qf-settings-select > .qf-icon {
+.qf-settings-select::after {
+  content: '';
   position: absolute;
-  inset-inline-end: .625rem;
-  inset-block-start: calc(50% - 8px);
-  inline-size: 16px;
-  block-size: 16px;
-  color: var(--muted);
-  transform: rotate(90deg);
+  inset-inline-end: .6875rem;
+  inset-block-start: calc(50% - .25rem);
+  inline-size: .375rem;
+  block-size: .375rem;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
   pointer-events: none;
 }
 
-.qf-settings-footer {
+.qf-settings-update { justify-self: end; }
+
+.qf-settings-switch {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  inline-size: 2.25rem;
+  block-size: 1.25rem;
+  margin: 0;
+  padding-inline: .125rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--muted);
+  cursor: pointer;
+}
+
+.qf-settings-switch::before {
+  content: '';
+  inline-size: .875rem;
+  block-size: .875rem;
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.qf-settings-switch:checked { justify-content: flex-end; background: var(--accent); }
+.qf-settings-switch[aria-disabled=true], .qf-settings-retry[aria-disabled=true] { opacity: .6; cursor: default; }
+
+.qf-settings-footer, .qf-settings-update-result {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: .75rem 1rem;
-  padding: .875rem 1.5rem;
-  border-block-start: 1px solid var(--line);
-  background: var(--sidebar);
+  gap: .375rem .75rem;
 }
 
-.qf-settings-feedback { flex: 1 1 12rem; min-inline-size: 0; }
+.qf-settings-footer { margin-block-start: .625rem; }
+.qf-settings-update-result:has(p:not(:empty), button:not([hidden])) { margin-block-start: .625rem; }
+.qf-settings-feedback { min-inline-size: 0; }
 
 .qf-settings output {
-  display: flex;
-  align-items: baseline;
-  gap: .5rem;
+  display: block;
   color: var(--muted);
   font-size: .75rem;
-  line-height: 1.6;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
-.qf-settings output::before {
-  content: '';
-  flex: 0 0 6px;
-  block-size: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.qf-settings output[data-state=saved]::before { background: var(--accent); }
-.qf-settings output:not([data-state=saved]):not([data-state=pending]) { color: var(--text); }
-.qf-settings-feedback p { margin-block-start: .375rem; }
+.qf-settings output[data-state=saved] { position: absolute; clip-path: inset(50%); }
+.qf-settings-feedback p:not([hidden]) { margin-block-start: .25rem; }
 
 .qf-settings button { max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere; }
-.qf-settings .qf-settings-retry { padding: .375rem .625rem; font-size: .75rem; }
+.qf-settings .qf-settings-retry { padding: .3125rem .625rem; font-size: .75rem; }
 .qf-settings :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-@media (max-width: 480px) {
-  .qf-settings-body { padding: 1.25rem; }
-  .qf-settings-footer { padding-inline: 1.25rem; }
+@media (max-width: 560px) {
+  .qf-settings[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .qf-settings-sidebar { border-inline-end: 0; border-block-end: 1px solid var(--line); }
+  .qf-settings header { padding-block-end: .625rem; }
+  .qf-settings-tabs { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .qf-settings-body { padding: .875rem; }
 }

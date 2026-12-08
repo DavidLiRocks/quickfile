@@ -40,7 +40,7 @@ try{
   }};Object.assign(window,{__TAURI_INTERNALS__:internals,emptyBoot:{calls,unknown}});
  });
  await main.goto(origin+'/production/index.html');await main.waitForFunction(()=>window.emptyBoot.calls.some(row=>row.command==='get_reader_fullscreen_state')).catch(async cause=>{record.emptyBootFailure={boot:await main.evaluate(()=>window.emptyBoot),errors,mainRequests};throw cause;});
- await main.waitForFunction(()=>document.querySelector('.open-primary')?.disabled===false);await main.waitForTimeout(100);
+ await main.waitForFunction(()=>document.querySelector('.sidebar [role=searchbox]')?.disabled===false);await main.waitForTimeout(100);
  const mainGraph=JSON.parse(await readFile(path.join(root,'dist/.vite/manifest.json'))),retirementFile=mainGraph['src/app/bulk-retirement.ts'].file;
  assert.equal(mainRequests.filter(url=>url.endsWith('/'+retirementFile)).length,0);const boot=await main.evaluate(()=>window.emptyBoot);assert.deepEqual(boot.unknown,[]);assert.deepEqual(errors,[]);
  record.checks.push({name:'exact production dist/index.html empty bootstrap initializes real AppController without requesting retirement chunk (IPC double; not native acceptance)',retirementFile,mainRequests,boot});await main.close();productionOnly=false;record.status='passed';

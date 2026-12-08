@@ -1,11 +1,18 @@
 # Platform checks
 
-`node tests/platform/metadata.mjs` checks the two QL content types, setup-mode metadata, unchanged sandbox and 14 shared native PDF label catalogs. `bash -n scripts/install-macos.sh` only parses the installer; it does not install or set defaults.
+`node tests/platform/metadata.mjs` checks the two QL content types, user-selected association policy, unchanged sandbox and 14 shared native PDF label catalogs. `bash -n scripts/install-macos.sh` only parses the installer; it does not install or set defaults.
 
-`associations.rs` is included by the production Rust module's unit tests. Its fake backend checks registration failure, callback error/timeout, successful callback with stale readback, ambiguous same-ID application paths, UTI mismatch, setup-argument isolation and the compiled-identifier gate. Pure callback-wait tests exercise error preservation, absolute deadlines and run-loop pumping through a mock closure. Controlled channel barriers also verify timeout winning during object preparation (zero later issue), and issue winning before timeout (requested/pending reported only after invocation returns). These14tests do not call Launch Services/NSWorkspace setting APIs or write real defaults/Preferences.
+`npm run test:rust -- platform_associations` runs the type grouping, private history,
+callback state and dispatch-permit tests with a synthetic handler catalog. The
+optional `npm run test:rust -- probe_current_types -- --ignored --nocapture` command
+reads a local macOS catalog and reports UTTypes, default availability, agreement,
+and candidate counts. It omits app names and paths.
 
 `PDFPreviewTests.swift` compiles with `quicklook/PreviewViewController.swift` and the AppKit/Quartz/WebKit/PDFKit frameworks, module name `QuickFileQuickLook`, target `arm64-apple-macosx13.0`. In a separately authorized native window, run the resulting executable with one new output JSON path in an owned temporary directory. It creates/removes only `platform-owned-preview.pdf` beside that output. Checks cover PDF parsing/bookmarks/read-only permissions, internal action policy, invalid bytes, cancellation reentry A→B, 535/536px layout and repeated disposal. This component probe does not prove system provider selection, sandbox grants or physical Finder interaction.
 
-No test should run `install-macos.sh` or the association-only mode against a real installed app without the separate installation/default-setting window. Installed setup uses the actual formal app; historical T032 temporary identities are not reused.
-
-`node --test tests/platform/installer.test.mjs` is automatically found by `test:node`. It executes only private script copies with mkdtemp-owned destinations and strict shims for every macOS API. It covers final-verification rollback, verified setup failure, successful role/provider readback, no-prior-app removal, unknown inode retention and ambiguous/missing provider rejection. These tests support macOS and Linux with Bash/awk/Node; Windows is explicitly skipped. No production test flag or real `/Applications`/Preferences/LS access is used. The retained fixture diagnostics distinguish the original PDF fixture without serialized outlines from the corrected deterministic PDF; product assertions remain intact.
+`node --test tests/platform/installer.test.mjs` executes a private installer copy with
+test-owned directories and macOS API shims. It checks fresh and upgrade defaults,
+recovery, Quick Look registration and election, ambiguous or missing provider
+records, and package metadata. The fixture executable logs and changes simulated
+defaults if invoked, so the tests catch an accidental app launch or legacy setter.
+Real Finder consent and provider dispatch require an isolated macOS GUI user.

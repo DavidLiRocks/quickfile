@@ -29,7 +29,7 @@ function harness(){
  const session=new SessionCoordinator({writer:{async save(snapshot){if(saveFailure)throw Error('session disk unavailable');writes.push(snapshot);return{committedRevision:snapshot.revision};}}});
  const link=vi.fn(async()=>{const id=uuid(++count),progress:BulkProgress={batchId:id,sequence:0,totalInputs:1,acceptedCount:0,failedCount:0,nextSegmentIndex:0,status:'active',origin:'link',timing:{clockId:'native-transport-double',startedNs:'1'}};const segment:BulkSegment={batchId:id,segmentIndex:0,globalInputOffset:0,inputCount:1,totalInputs:1,successes:failed?[]:[{inputIndex:0,document:document()}],failures:failed?[{inputIndex:0,error}]:[],done:true};records.set(id,{progress,segment});return structuredClone(progress);});
  const retire=vi.fn(async(request:RetireOpenBatch)=>{expect(session.hasPendingChanges).toBe(false);if(retireFailure)throw Error('retire offline');records.delete(request.batchId);retired.push(request.batchId);await afterRetire?.();if(lostReply)throw Error('reply lost');return{...request,retired:true as const};});
- const shell={setLinkSource:vi.fn(),showError:vi.fn(),showNotice:vi.fn(),render:vi.fn(),resetReader:vi.fn(),commitDiagnostics:vi.fn(),setOutline:vi.fn(),dispose:vi.fn()};
+ const shell={searchMembershipChanged:vi.fn(),stopSearch:vi.fn(),setLinkSource:vi.fn(),showError:vi.fn(),showNotice:vi.fn(),render:vi.fn(),resetReader:vi.fn(),commitDiagnostics:vi.fn(),setOutline:vi.fn(),dispose:vi.fn()};
  const app=Object.assign(Object.create(AppController.prototype),{store,coordinator:session,options:{bulk:{client,link,retire}},initialized:true,closing:false,disposed:false,closeEpoch:0,cleanups:[],host:{dispose:vi.fn(async()=>{})},commands:{invalidateLinks:vi.fn()},operations:Promise.resolve(),navigationIntent:0,bulkTasks:new Map(),bulkSeen:new Set(),bulkCheckpoints:new Map(),bulkFailures:new Map(),restoreBulkDocuments:new Map(),registrationWaiting:null,linkTrail:[],shell}) as AppController;
  const access=app as unknown as Access;
  const bulk=new BulkOpenCoordinator({native:client,store,session,retire,operationId:()=>uuid(++operations),checkpoint:value=>access.bulkCheckpoints.set(value.batchId,value),published:(segment,progress)=>access.bulkPublished(segment,progress),settled:id=>access.cleanupRetiredBulk(id)});
@@ -77,7 +77,7 @@ test('actual Controller dispose invalidates synchronously while retirement respo
  await vi.waitFor(()=>expect(h.retire).toHaveBeenCalledOnce());expect(h.access.linkedPublication?.segment?.successes[0].document.id).toBe(document().id);
  // Only the already independently exercised stopBulk barrier is held here;
  // execute the real dispose entry and its synchronous capture invalidation.
- Object.assign(h.app,{stopBulk:()=>stop.promise,cleanups:[],host:{dispose:async()=>{}},shell:{dispose(){}}});
+ Object.assign(h.app,{stopBulk:()=>stop.promise,cleanups:[],host:{dispose:async()=>{}},shell:{stopSearch(){},dispose(){}}});
  const disposing=h.app.dispose();expect(h.access.linkedPublication).toBeUndefined();waiting.resolve();await rejected;stop.resolve();await disposing;
  expect(h.retired).toHaveLength(1);expect(h.access.linkedPublication).toBeUndefined();expect(h.store.getSnapshot().documents.find(row=>row.id===document().id)?.registrationId).toBe(document().registrationId);
 });

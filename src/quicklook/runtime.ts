@@ -8,18 +8,24 @@ import { defaultQuickLookPresentation, resolveQuickLookPresentation, type QuickL
 import { I18nService } from '../i18n/service';
 import { isFullPreview } from './viewport';
 
-export interface RunServices { adapter: TextPreviewAdapter; setEnvironment?(appearance: 'light' | 'dark', environment?: QuickLookEnvironment): void; dispose(): void }
+export interface RunServices {
+  adapter: TextPreviewAdapter;
+  setEnvironment?(appearance: 'light' | 'dark', environment?: QuickLookEnvironment): void;
+  authorizeImages?(): Promise<void>;
+  dispose(): void;
+}
 export interface RunContext {
   input: PreviewInput; generation: number; signal: AbortSignal; active(): boolean;
   i18n: I18nService;
   publish(event: RendererEvent): void; diagnose(error: ReaderError): void;
+  setImageAccessNeeded(needed: boolean): void;
 }
 interface Run {
   input: PreviewInput; generation: number; abort: AbortController; node: HTMLElement; body: HTMLElement;
   outline: HTMLElement; toggle: HTMLButtonElement; issues: HTMLDetailsElement; tree: OutlineTreeView; model: OutlineController;
   services: RunServices; environment: QuickLookEnvironment; presentation: QuickLookPresentation;
   i18n: I18nService; languageEpoch: number; environmentReady: Promise<void>;
-  languageRetry: HTMLButtonElement;
+  languageRetry: HTMLButtonElement; imageAccess: HTMLButtonElement;
   fullPreview: boolean; hasOutline: boolean;
   userVisibility: boolean | undefined; shown: boolean; disposed: boolean; resize?: ResizeObserver; disposal?: Promise<void>; diagnostics: ReaderError[]; external: boolean;
 }
@@ -56,6 +62,7 @@ export class QuickLookRuntime {
     run.toggle.title = labels.toggleOutline; run.toggle.setAttribute('aria-label', labels.toggleOutline);
     run.outline.setAttribute('aria-label', labels.outline.tree); run.outline.querySelector('h2')!.textContent = labels.outline.tree;
     run.issues.querySelector('summary')!.textContent = labels.details; run.tree.setLabels(labels.outline);
+    run.imageAccess.textContent = labels.chooseImageFolder;
     this.diagnostics(run);
   }
   private diagnostics(run: Run): void {
@@ -128,8 +135,17 @@ export class QuickLookRuntime {
     if (previous) void this.retire(previous).catch(() => {});
     const node = document.createElement('div'); node.className = 'ql-run'; node.dataset.preview = 'compact';
     node.dataset.generation = String(generation); node.dataset.requestId = input.requestId;
-    node.innerHTML = '<div class="ql-toolbar"><button class="ql-toggle" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h2v2H3zm4 0h10v2H7zM3 9h2v2H3zm4 0h10v2H7zM3 14h2v2H3zm4 0h10v2H7z"/></svg></button></div><div class="ql-content"><main class="ql-body" id="preview"></main><aside class="ql-outline"><h2></h2><div class="ql-tree"></div></aside></div><details id="issues" hidden><summary></summary><ul></ul><button class="ql-language-retry" type="button" hidden></button></details>';
-    const body = node.querySelector<HTMLElement>('.ql-body')!, outline = node.querySelector<HTMLElement>('.ql-outline')!, toggle = node.querySelector<HTMLButtonElement>('button')!;
+    node.innerHTML = `
+      <div class="ql-toolbar"><button class="ql-toggle" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h2v2H3zm4 0h10v2H7zM3 9h2v2H3zm4 0h10v2H7zM3 14h2v2H3zm4 0h10v2H7z"/></svg></button></div>
+      <div class="ql-content">
+        <main class="ql-body" id="preview"></main>
+        <aside class="ql-outline"><h2></h2><div class="ql-tree"></div></aside>
+      </div>
+      <div>
+        <button class="ql-image-access" type="button" hidden></button>
+        <details id="issues" hidden><summary></summary><ul></ul><button class="ql-language-retry" type="button" hidden></button></details>
+      </div>`;
+    const body = node.querySelector<HTMLElement>('.ql-body')!, outline = node.querySelector<HTMLElement>('.ql-outline')!, toggle = node.querySelector<HTMLButtonElement>('.ql-toggle')!;
     outline.id = `ql-outline-${generation}`; toggle.setAttribute('aria-controls', outline.id);
     const model = new OutlineController(), abort = new AbortController();
     const run = { input, generation, abort, node, body, outline, toggle, model, environment: input,
@@ -137,6 +153,7 @@ export class QuickLookRuntime {
       presentation: defaultQuickLookPresentation, userVisibility: undefined, fullPreview: false, hasOutline: false, shown: false, disposed: false, diagnostics: [], external: false,
       issues: node.querySelector<HTMLDetailsElement>('details')!,
       languageRetry: node.querySelector<HTMLButtonElement>('.ql-language-retry')!,
+      imageAccess: node.querySelector<HTMLButtonElement>('.ql-image-access')!,
     } as unknown as Run;
     run.tree = new OutlineTreeView(node.querySelector('.ql-tree')!, model, {
       direction: () => run.presentation.direction,
@@ -155,9 +172,17 @@ export class QuickLookRuntime {
       else if (event.type === 'outline') { model.update(event.outline); run.hasOutline = event.outline.length > 0; this.visibility(run, run.userVisibility ?? run.hasOutline); }
       else if (event.type === 'current-heading') model.setCurrent(event.id);
     };
-    run.services = this.options.createServices({ input, generation, i18n: run.i18n, signal: abort.signal, active: () => this.active(run), publish, diagnose });
+    run.services = this.options.createServices({ input, generation, i18n: run.i18n, signal: abort.signal, active: () => this.active(run), publish, diagnose,
+      setImageAccessNeeded: needed => { if (this.active(run)) run.imageAccess.hidden = !needed; },
+    });
     this.current = run; document.title = input.name; this.environment(run); this.visibility(run, false);
     run.languageRetry.addEventListener('click', () => { if (this.active(run)) void this.retryLanguage(); }, { signal: abort.signal });
+    run.imageAccess.addEventListener('click', async event => {
+      if (!event.isTrusted || !this.active(run) || run.imageAccess.hidden || run.imageAccess.disabled || !run.services.authorizeImages) return;
+      run.imageAccess.disabled = true;
+      try { await run.services.authorizeImages(); }
+      finally { if (this.active(run)) run.imageAccess.disabled = false; }
+    }, { signal: abort.signal });
     toggle.addEventListener('click', () => {
       if (this.active(run) && run.fullPreview) {
         run.userVisibility = !run.shown; this.visibility(run, !run.shown); if (!run.shown) this.focusBody(run);

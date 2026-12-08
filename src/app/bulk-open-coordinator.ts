@@ -214,13 +214,19 @@ export class BulkOpenCoordinator {
       await this.publishAcknowledged(batch);
       if (progress.status !== 'active') {
         batch.pending = null;
-        await this.options.session.flush();
+        // A completed picker can start the reader as soon as its ACK is
+        // published. Wait for the selected document to persist before retirement.
+        let needsFlush = progress.status === 'completed' && progress.origin === 'picker';
+        if (!needsFlush) await this.options.session.flush();
         if (progress.status === 'completed' && !batch.cancelRequested && !batch.activated && batch.intent !== null
           && batch.intent === this.navigation && batch.lastSuccess && documentEntry(this.options.store.getSnapshot(), batch.lastSuccess)) {
           batch.activated = true;
+          batch.needsPersistence = true;
           this.dispatch({ type: 'ACTIVATE', documentId: batch.lastSuccess, at: (this.options.now ?? Date.now)() });
-          batch.needsPersistence = true; this.persist(batch); await this.options.session.flush();
+          this.persist(batch);
+          needsFlush = true;
         }
+        if (needsFlush) await this.options.session.flush();
         await this.retire(batch);return batch.progress!;
       }
       if (batch.cancelRequested) { await this.cancel(batch.id); continue; }

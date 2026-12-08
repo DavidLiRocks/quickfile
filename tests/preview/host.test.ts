@@ -7,15 +7,19 @@ import type { RenderContext, ResourceScope, TextPreviewAdapter } from '../../src
 const snapshot = (revision = 0, text = 'draft', kind: TextSnapshot['kind'] = 'html'): TextSnapshot => ({ documentId: 'doc', bufferRevision: revision, kind, language: null, text });
 const entry = { id: 'doc', kind: 'html', viewState: defaultViewState('html') } as DocumentEntry;
 function deferred() { let resolve!: () => void; const promise = new Promise<void>(r => { resolve = r; }); return { promise, resolve }; }
-function fixture(prepare?: (input: TextSnapshot, context: RenderContext) => Promise<void>, load?: () => Promise<void>) {
+function fixture(prepare?: (input: TextSnapshot, context: RenderContext) => Promise<void>, load?: () => Promise<void>, mount?: (context: RenderContext) => Promise<void>) {
   const events: TextPreviewHostEvent[] = [], adapters: TextPreviewAdapter[] = [], contexts: RenderContext[] = [], surface = { stage: vi.fn(() => ({}) as HTMLElement), commit: vi.fn(), remove: vi.fn() };
+  const scriptPermissions: (boolean | undefined)[] = [];
   const parent: ResourceScope = { own: vi.fn(), dispose: vi.fn(async () => {}) };
-  const host = new TextPreviewHost({ surface, onEvent: event => events.push(event), factory: async (_kind, context) => {
+  const host = new TextPreviewHost({ surface, onEvent: event => events.push(event), factory: async (_kind, context, options) => {
+    scriptPermissions.push(options?.allowHtmlScripts);
     contexts.push(context); if (load) await load();
-    const adapter: TextPreviewAdapter = { prepareText: vi.fn(async input => { await prepare?.(input.snapshot, context); }), mount: vi.fn(async () => {}), restore: vi.fn(async () => {}), capture: () => defaultViewState('html'), getOutline: () => [], navigate: vi.fn(async () => {}), dispose: vi.fn(async () => {}), setInteractive: vi.fn() };
+    const adapter: TextPreviewAdapter = { prepareText: vi.fn(async input => { await prepare?.(input.snapshot, context); }), mount: vi.fn(async () => { await mount?.(context); }), restore: vi.fn(async () => {}), capture: () => defaultViewState('html'), getOutline: () => [], navigate: vi.fn(async () => {}), dispose: vi.fn(async () => {}), setInteractive: vi.fn() };
     adapters.push(adapter); return adapter;
   } });
-  return { host, events, adapters, contexts, surface, parent, activate: (revision = 0) => host.activate(entry, 1, { snapshot: snapshot(revision), resources: parent, resourceScopeToken: 'genuine-independent-authority' }) };
+  return { host, events, adapters, contexts, surface, parent, scriptPermissions,
+    activate: (revision = 0, generation = 1, allowHtmlScripts?: boolean) => host.activate(entry, generation,
+      { snapshot: snapshot(revision), resources: parent, resourceScopeToken: 'genuine-independent-authority', allowHtmlScripts }) };
 }
 afterEach(() => vi.useRealTimers());
 it('uses a cancellable 200ms debounce, complete stamps, and a borrowed independent resource scope', async () => {
@@ -71,5 +75,46 @@ it('keeps captured positions while applying the latest workspace preferences on 
   await f.host.activate({ ...doc, viewState: { ...view, mode: 'preview', syncEnabled: false, splitRatio: .65 } }, 2, input);
   expect(f.adapters[1].restore).toHaveBeenCalledWith({ ...view, mode: 'preview', syncEnabled: false, splitRatio: .65,
     sourceLine: 60, preview: { id: 'heading', ratio: .3, fallbackRatio: .4 } });
+  await f.host.dispose();
+});
+
+it('removes a committed scripted page before rebuilding after revoke or edit', async () => {
+  vi.useFakeTimers();
+  const f = fixture();
+  await f.activate(0, 1, true);
+  const first = f.surface.commit.mock.calls[0][0];
+  f.host.revokeHtmlScripts();
+  expect(f.surface.remove).toHaveBeenCalledWith(first);
+  expect(f.contexts[0].signal.aborted).toBe(true);
+  expect(f.host.isInteractive('doc', 1)).toBe(false);
+  await f.host.reload();
+  await f.activate(0, 2, true);
+  const second = f.surface.commit.mock.calls[2][0];
+  const edit = f.host.update(snapshot(1));
+  expect(f.surface.remove).toHaveBeenCalledWith(second);
+  expect(f.contexts[2].signal.aborted).toBe(true);
+  expect(f.scriptPermissions).toEqual([true, false, true]);
+  await vi.advanceTimersByTimeAsync(200); await edit;
+  expect(f.scriptPermissions).toEqual([true, false, true, false]);
+  await f.host.dispose();
+});
+
+it('revoking during scripted mount aborts and removes the stage without discarding the static body', async () => {
+  const started = deferred(), finish = deferred();
+  const f = fixture(undefined, undefined, async context => {
+    if (context.generation === 2) { started.resolve(); await finish.promise; }
+  });
+  await f.activate(0, 1, false);
+  const enabling = f.activate(0, 2, true);
+  await started.promise;
+  const stage = f.surface.stage.mock.results[1].value;
+  f.host.revokeHtmlScripts();
+  expect(f.contexts[1].signal.aborted).toBe(true);
+  expect(f.surface.remove).toHaveBeenCalledExactlyOnceWith(stage);
+  finish.resolve(); await enabling;
+  expect(f.surface.commit).toHaveBeenCalledOnce();
+  expect(f.adapters[1].dispose).toHaveBeenCalledOnce();
+  await f.host.reload();
+  expect(f.scriptPermissions).toEqual([false, true, false]);
   await f.host.dispose();
 });

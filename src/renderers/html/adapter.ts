@@ -2,6 +2,7 @@ import DOMPurify from 'dompurify';
 import type { PreviewStamp } from '../../formatters/contracts';
 import type { PreviewSearchTarget } from '../../search/contracts';
 import { createHtmlPreviewSearchTarget } from '../../search/html-target';
+import { htmlEventMarker, isHtmlEventAttribute } from './event-attributes';
 import type { RendererAdapter, AuthorizedDocument, RenderContext, TextPreviewAdapter, TextPreviewInput, ResourceAuthority } from '../contracts';
 import { defaultViewState } from '../../domain/document';
 import { normalizeError, ReaderFailure, readerError, type ReaderError } from '../../domain/errors';
@@ -70,6 +71,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     if (command && options.links) await options.links.activate(command.commandId, signal);
     else diagnose('LINK_UNAVAILABLE');
   }
+  const usesScriptedPage = () => !!(parsed?.localScripts || parsed?.hasEventHandlers);
   async function buildDocument(): Promise<string> {
     // The original HTML has already been parsed, stripped and URL-rewritten in a worker.
     // This second independent pass sees only inert structure and validated passive data.
@@ -85,12 +87,27 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
       // The shared sanitizer's diagnostics otherwise retain removed DOM nodes.
       DOMPurify.removed.length = 0;
     }
-    if (parsed!.localScripts) {
+    if (usesScriptedPage()) {
       const doc = new DOMParser().parseFromString(safe, 'text/html');
-      for (const source of parsed!.localScripts) {
+      const markers = doc.querySelectorAll('template[data-qf-script]');
+      const scripts = parsed!.localScripts ?? [];
+      if (markers.length !== scripts.length) throw new Error('HTML_SCRIPT_FAILED');
+      for (const [index, source] of scripts.entries()) {
+        const marker = markers[index];
+        if (marker.getAttribute('data-qf-script') !== String(index)) throw new Error('HTML_SCRIPT_FAILED');
         const script = doc.createElement('script'); script.src = source.reference;
-        if (source.module) script.type = 'module'; else script.defer = true;
-        doc.body.append(script);
+        if (source.module) script.type = 'module';
+        if (source.defer) script.defer = true;
+        if (source.async) script.async = true;
+        if (source.noModule) script.noModule = true;
+        marker.replaceWith(script);
+      }
+      // These attributes are inert through both sanitizers. Restore them only in
+      // the detached document that will be served inside the opaque preview.
+      if (parsed!.hasEventHandlers) for (const element of doc.querySelectorAll(`[${htmlEventMarker}]`)) {
+        const handlers: [string, string][] = JSON.parse(element.getAttribute(htmlEventMarker)!);
+        element.removeAttribute(htmlEventMarker);
+        for (const [name, source] of handlers) if (isHtmlEventAttribute(name)) element.setAttribute(name, source);
       }
       const bridge = doc.createElement('script'); bridge.src = '__qf_bridge.js'; bridge.defer = true;
       bridge.dataset.qfToken = token; bridge.dataset.qfGeneration = String(context!.generation); bridge.dataset.qfScripted = 'true';
@@ -111,9 +128,9 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     parser = (options.createParser ?? createHtmlWorkerParser)(async (reference, base, readSignal) => {
       check(); if (!options.resources) throw new Error('RESOURCE_UNAVAILABLE');
       const result = await options.resources.read(input, reference, base, readSignal); check(); return result;
-    }, { allowLocalScripts: !!options.webPages });
+    }, { allowLocalScripts: !!options.webPages, allowScripts: !!options.webPages && options.allowScripts === true });
     parsed = await abortable(parser.parse(bytes, signal), signal); check(); parser.dispose(); parser = undefined;
-    if (options.links && !parsed.localScripts) for (const link of parsed.links) if (link.reference) {
+    if (options.links && !usesScriptedPage()) for (const link of parsed.links) if (link.reference) {
       const task = options.links.register(input, link.reference, signal).then(async lease => {
         if (disposed || signal.aborted) await release(lease); else commands.set(link.id, lease);
       }).catch(cause => { if (!signal.aborted) diagnose(normalizeError(cause, 'html-link').code, link.reference); });
@@ -157,13 +174,14 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     },
     async mount(container) {
       check(); if (!prepared || frame) throw new Error('HTML_NOT_PREPARED');
-      const current = document.createElement('iframe'); frame = current;
-      current.title = parsed!.localScripts ? 'HTML 本地网页' : 'HTML 静态文档'; current.className = 'html-reader'; current.sandbox.add('allow-scripts');
-      current.referrerPolicy = 'no-referrer'; current.style.cssText = 'display:block;border:0;width:100%;height:100%;min-height:120px;background:white';
       try {
         const srcdoc = await abortable(buildDocument(), signal); check();
-        if (parsed!.localScripts) {
-          pageTask = options.webPages!.create(authority!, srcdoc).then(async lease => {
+        const current = document.createElement('iframe'); frame = current;
+        const scripted = usesScriptedPage();
+        current.title = scripted ? 'HTML 本地网页' : 'HTML 静态文档'; current.className = 'html-reader'; current.sandbox.add('allow-scripts');
+        current.referrerPolicy = 'no-referrer'; current.style.cssText = 'display:block;border:0;width:100%;height:100%;min-height:120px;background:white';
+        if (scripted) {
+          pageTask = options.webPages!.create(authority!, srcdoc, parsed!.inlineScripts, options.allowScripts === true).then(async lease => {
             if (disposed || signal.aborted) { await lease.dispose(); throw abortHtml(); }
             webPage = lease; return lease;
           });
@@ -178,7 +196,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
             if (disposed || signal.aborted || !acceptHtmlMessage(event, current.contentWindow, token, context!.generation) || !rate.accept(event.data.type)) return;
             const data = event.data;
             if (data.type === 'READY' && !mounted) {
-              if (data.payload.empty && parsed!.localScripts) { finish(new ReaderFailure(readerError('HTML_SCRIPT_FAILED', 'html-mount', { retryable: true }))); return; }
+              if (data.payload.empty && scripted) { finish(new ReaderFailure(readerError('HTML_SCRIPT_FAILED', 'html-mount', { retryable: true }))); return; }
               mounted = true; if (data.payload.empty) { diagnose('HTML_EMPTY'); context!.publish({ type: 'empty' }); } finish();
             }
             else if (data.type === 'READY' && mounted && !replaying) {
@@ -189,7 +207,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
             }
             else if (data.type === 'POSITION' && mounted && (!replaying || data.requestId)) acceptPosition(data);
             else if (data.type === 'DIAGNOSTIC') diagnose(data.payload.code as string);
-            else if (data.type === 'LINK' && mounted && !parsed?.localScripts) void activate(data.payload.linkId as string).catch(cause => { if (!signal.aborted) diagnose(normalizeError(cause, 'html-link').code); });
+            else if (data.type === 'LINK' && mounted && !scripted) void activate(data.payload.linkId as string).catch(cause => { if (!signal.aborted) diagnose(normalizeError(cause, 'html-link').code); });
           };
           addEventListener('message', onMessage); container.append(current);
         });

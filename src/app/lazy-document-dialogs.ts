@@ -25,6 +25,7 @@ export class LazyDocumentDialogs {
   }
   leave(request:LeaveDialogRequest):Promise<LeaveDecision>{return this.decide(dialog=>dialog.leave(request));}
   conflict(request:{readonly documentId:string;readonly displayName?:string}):Promise<ConflictDecision>{return this.decide(dialog=>dialog.conflict(request));}
+  enableHtmlScripts(name: string): Promise<'enable' | 'cancel'> { return this.decide(dialog => dialog.enableHtmlScripts(name)); }
   unresolved(request:{readonly displayName?:string;readonly message?:string|MessageRef}={}):Promise<'cancel'>{return this.decide(dialog=>dialog.unresolved(request));}
   close():void{this.epoch++;this.dialog?.close();}
   dispose():void{this.disposed=true;this.close();this.dialog?.dispose();}

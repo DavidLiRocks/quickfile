@@ -10,9 +10,19 @@ export interface HtmlResourceDiagnostic {
   readonly baseResourceId: string | null;
   readonly reason: string;
 }
+export interface HtmlLocalScript {
+  readonly reference: string;
+  readonly module: boolean;
+  readonly defer?: boolean;
+  readonly async?: boolean;
+  readonly noModule?: boolean;
+}
 export interface HtmlDocument {
-  /** Empty application shells may run explicit local scripts in a separate native origin. */
-  readonly localScripts?: readonly { reference: string; module: boolean }[];
+  /** Script descriptors in document order, corresponding to worker-generated markers. */
+  readonly localScripts?: readonly HtmlLocalScript[];
+  /** UTF-8 sources served by the page lease as __qf_inline_<index>.js. */
+  readonly inlineScripts?: readonly string[];
+  readonly hasEventHandlers?: true;
   readonly html: string;
   readonly outline: readonly OutlineItem[];
   readonly links: readonly HtmlLink[];
@@ -23,7 +33,12 @@ export interface HtmlDocument {
   readonly nodes: number;
   readonly resourceBytes: number;
 }
-export interface HtmlParseOptions { readonly allowLocalScripts?: boolean }
+export interface HtmlParseOptions {
+  /** Existing empty application shell exception. */
+  readonly allowLocalScripts?: boolean;
+  /** Explicit authorization for the current render, including documents with static content. */
+  readonly allowScripts?: boolean;
+}
 export interface HtmlParseService {
   parse(bytes: ArrayBuffer, signal: AbortSignal): Promise<HtmlDocument>;
   dispose(): void;

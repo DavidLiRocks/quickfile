@@ -146,6 +146,44 @@ fn save_with_baseline(broker: &Broker, id: &str, owner: &str, base: &str, path: 
 }
 
 #[test]
+fn finder_batch_registers_htm_aliases_as_readable_html() {
+    let f = Fixture::new();
+    let names = ["sample.html", "sample.htm", "uppercase.HTM"];
+    let source = "<!doctype html><meta charset=\"utf-8\"><h1>示例</h1>";
+    let paths = names.map(|name| {
+        let path = f.root.0.join(name);
+        fs::write(&path, source).unwrap();
+        path
+    });
+
+    let progress = f.begin(Vec::from(paths));
+    let id = &progress.batch_id.0;
+    let segment = f.service.get_segment(id, 0).unwrap();
+    assert!(segment.failures.is_empty());
+    assert_eq!(segment.successes.len(), names.len());
+    let receipt = f.service.ack(ack(id, 0)).unwrap();
+    assert_eq!(receipt.status, "completed");
+    assert_eq!(receipt.accepted_count.0, names.len() as u64);
+
+    for (row, name) in segment.successes.iter().zip(names) {
+        let document = &row.document;
+        assert_eq!(document.display_name, name);
+        assert_eq!(document.kind, "html");
+        let lease = f
+            .broker
+            .begin_text_read(&document.id.0, &document.registration_id.0, 1)
+            .unwrap();
+        assert_eq!(
+            f.broker
+                .read(&lease.read_token, 0, lease.size_bytes)
+                .unwrap(),
+            source.as_bytes()
+        );
+        f.broker.end(&lease.read_token);
+    }
+}
+
+#[test]
 fn provisional_new_registration_is_unreadable_until_ack_and_lost_ack_is_idempotent() {
     let f = Fixture::new();
     let path = f.root.file("中文 📄.md");
@@ -228,6 +266,27 @@ fn preexisting_dirty_same_path_cancel_and_duplicate_ack_preserve_baseline_and_re
         &lease.base_version,
         &path,
     );
+}
+
+#[test]
+#[cfg(unix)]
+fn opening_a_symlink_reuses_the_live_owner_of_its_canonical_path() {
+    let f = Fixture::new();
+    let path = f.root.file("canonical.md");
+    let original = f.broker.register_document(&path).unwrap();
+    let alias = f.root.0.join("alias.md");
+    std::os::unix::fs::symlink(&path, &alias).unwrap();
+
+    let batch = f.begin(vec![alias, path]);
+    let segment = f.service.get_segment(&batch.batch_id.0, 0).unwrap();
+    assert_eq!(segment.successes.len(), 2);
+    for row in &segment.successes {
+        assert_eq!(row.document.id.0, original.id);
+        assert_eq!(row.document.registration_id.0, original.registration_id);
+        assert_eq!(row.document.file_ref.0, original.file_ref);
+    }
+    f.service.ack(ack(&batch.batch_id.0, 0)).unwrap();
+    readable(&f.broker, &original.id, &original.registration_id);
 }
 
 #[test]

@@ -6,7 +6,7 @@ QuickFile targets macOS 13+ on Apple Silicon. Use the current release's publishe
 DMG and verify its checksum. Local development builds may be ad-hoc signed;
 strict signature validation does not imply Developer ID notarization.
 
-## Install and configure defaults immediately
+## Install from the command line
 
 From a source checkout, run the installer as the logged-in user:
 
@@ -21,29 +21,39 @@ recoverable ZIP, and installs `/Applications/QuickFile.app`. Quit an existing
 QuickFile first; the script does not terminate it or alter its session/drafts.
 No sudo or security-policy workaround is used. `/Applications` must be writable.
 
-The installed native executable then runs its dedicated no-window association
-setup. It registers this exact app and requests Markdown (`md`, `markdown`) and
-PDF defaults through the supported asynchronous `NSWorkspace` API. macOS may ask
-for confirmation before completing a request. Success requires completed requests
-and actual type and viewer/editor/all handler readback. The installer returns nonzero when copying,
-validation, setting defaults, or verification fails; do not treat a copied app as
-proof that default setup succeeded.
-
-A timed-out request is reported as incomplete. An already issued system request
-cannot be cancelled by this installer and may still complete; do not immediately
-repeat setup while a system confirmation is pending.
-
-Backups and setup JSON are stored under
-`~/Library/Application Support/QuickFile Installer Backups/`. User documents,
-QuickFile sessions/settings, and migration data are not deleted.
+Starting with QuickFile 0.4.0, the installer keeps the existing Finder defaults
+and verifies QuickFile’s own Quick Look extension. The installation receipt
+records the app replacement, default-handler request status, and Quick Look
+registration and election separately. Records and the app backup live under
+`~/Library/Application Support/QuickFile Installer Backups/`.
 
 ## Drag installation
 
-Open the DMG, drag QuickFile into Applications, and launch it once. A drag-copy
-cannot run a postinstall hook: defaults are configured on the first normal launch,
-not by the copy itself. A one-time marker prevents later launches from overriding
-a default application the user subsequently chooses. Rerunning the explicit
-installer represents a new request to configure defaults.
+Open the DMG, drag QuickFile into Applications, and launch it. QuickFile 0.4.0
+preserves your Finder defaults on first launch.
+
+## Set a default application
+
+Open **QuickFile → Settings → File Associations**, choose an application for
+the file type, and select **Apply**. Each row shows the scope and the app macOS
+currently uses. Some types require a separate macOS confirmation. For a
+read-only type or a special filename, Control-click the file in Finder and
+choose **Open With**.
+
+For `.html` and `.htm`, the File Associations panel offers **System** and
+**QuickFile**. Choose **QuickFile** and add folders to apply a per-file default
+to HTML in each folder and its subfolders. Allow the QuickFile background item
+in **System Settings → General → Login Items & Extensions** if macOS requests
+it. The item applies the rule to new HTML files while QuickFile is closed.
+Web URLs continue to use the default browser.
+File Associations shows the number of confirmed files during the first scan.
+Application bundles and their contents are skipped.
+
+Choose **System** to restore the previous per-file choices or return files to
+the shared system default. Removing a folder also restores files covered only
+by that rule. This includes copies in the folder that inherited a QuickFile
+association. QuickFile preserves subsequent manual changes. A disconnected
+drive or a folder that needs permission can delay restoration.
 
 ## Quick Look
 
@@ -93,11 +103,8 @@ changes to other providers. Close the existing preview panel and preview again.
 Registration is distinct from actual dispatch: verify that Markdown rendering
 really reaches QuickFile rather than treating a successful command as proof.
 
-The normal first-launch default-open fallback is protected by a one-time
-preference marker. It does not explicitly repair a missing Quick Look record on
-every launch, so launching an already configured app is not a guaranteed repair.
-The explicit installer performs registration and readback; a bare drag-copy
-cannot run that installer step.
+Use the command-line installer if you need explicit registration and
+readback of the embedded Quick Look extension after replacing QuickFile.
 
 ## Previewed files and the reading list
 

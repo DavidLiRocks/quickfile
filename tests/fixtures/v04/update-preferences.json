@@ -1,0 +1,22 @@
+{
+  "snapshots": [
+    { "valid": true, "value": { "schemaVersion": 1, "revision": 0, "autoUpdate": false } },
+    { "valid": true, "value": { "schemaVersion": 1.0, "revision": 9.007199254740991e15, "autoUpdate": true } },
+    { "valid": false, "value": { "schemaVersion": 1, "revision": 9007199254740992, "autoUpdate": true } },
+    { "valid": false, "value": { "schemaVersion": 1, "revision": 0.5, "autoUpdate": true } },
+    { "valid": false, "value": { "schemaVersion": 1, "revision": -1, "autoUpdate": true } },
+    { "valid": false, "value": { "schemaVersion": 1, "revision": 0, "autoUpdate": "false" } },
+    { "valid": false, "value": { "schemaVersion": 1, "revision": 0 } },
+    { "valid": false, "value": { "schemaVersion": 2, "revision": 0, "autoUpdate": true } },
+    { "valid": false, "value": { "schemaVersion": 1, "revision": 0, "autoUpdate": true, "path": "/synthetic" } }
+  ],
+  "writes": [
+    { "valid": true, "value": { "operationId": "ffffffff-ffff-4fff-8fff-ffffffffffff", "expectedRevision": 0, "autoUpdate": true } },
+    { "valid": true, "value": { "operationId": "a6fe7cae-daf6-46d9-accc-a2a45c8d6f9a", "expectedRevision": 15.0, "autoUpdate": false } },
+    { "valid": false, "value": { "operationId": "ffffffff-ffff-1fff-8fff-ffffffffffff", "expectedRevision": 0, "autoUpdate": true } },
+    { "valid": false, "value": { "operationId": "FFFFFFFF-FFFF-4FFF-8FFF-FFFFFFFFFFFF", "expectedRevision": 0, "autoUpdate": true } },
+    { "valid": false, "value": { "operationId": "ffffffff-ffff-4fff-8fff-ffffffffffff", "expectedRevision": -2, "autoUpdate": false } },
+    { "valid": false, "value": { "operationId": "ffffffff-ffff-4fff-8fff-ffffffffffff", "expectedRevision": 0, "autoUpdate": 1 } },
+    { "valid": false, "value": { "operationId": "ffffffff-ffff-4fff-8fff-ffffffffffff", "expectedRevision": 0, "autoUpdate": false, "path": "/synthetic" } }
+  ]
+}

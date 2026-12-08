@@ -13,12 +13,84 @@ describe('non-executing HTML policy', () => {
   it('opts empty local application shells into a separate origin without executing or loading their assets in the worker', async () => {
     const source = '<head><link rel="stylesheet" href="./assets/app.css"><script defer src="./assets/a.js"></script><script type="module" src="./assets/b.js"></script></head><body><div id="root"></div></body>';
     const result = await parseHtmlBytes(bytes(source), noLoad, signal(), { allowLocalScripts: true });
-    expect(result.localScripts).toEqual([{ reference: './assets/a.js', module: false }, { reference: './assets/b.js', module: true }]);
+    expect(result.localScripts).toEqual([{ reference: './assets/a.js', module: false, defer: true }, { reference: './assets/b.js', module: true }]);
     expect(result.html).not.toContain('<script'); expect(result.html).toContain('href="./assets/app.css"');
     expect(result.resourceBytes).toBe(0);
     expect((await parse(source)).localScripts).toBeUndefined();
     for (const markup of ['<p>Static body</p>' + source, source.replace('./assets/a.js', 'https://evil.test/app.js'), source.replace('src="./assets/a.js"', '')]) {
       expect((await parseHtmlBytes(bytes(markup), noLoad, signal(), { allowLocalScripts: true })).localScripts).toBeUndefined();
+    }
+  });
+  it('extracts authorized classic and module scripts as separate sources at their document positions', async () => {
+    const source = '<head><script async defer>window.steps = ["中文"];</script><script defer src="assets/next.js"></script></head>'
+      + '<body><h1>Report</h1><script type="application/javascript">window.steps.push("body");</script>'
+      + '<p>Results</p><script type="module">window.steps.push("module");</script>'
+      + '<script async type="module" src="assets/module.js"></script><script nomodule src="assets/fallback.js"></script></body>';
+    const options = { allowLocalScripts: true, allowScripts: true };
+    const result = await parseHtmlBytes(bytes(source), noLoad, signal(), options);
+    expect(result.localScripts).toEqual([
+      { reference: '__qf_inline_0.js', module: false },
+      { reference: 'assets/next.js', module: false, defer: true },
+      { reference: '__qf_inline_1.js', module: false },
+      { reference: '__qf_inline_2.js', module: true },
+      { reference: 'assets/module.js', module: true, async: true },
+      { reference: 'assets/fallback.js', module: false, noModule: true },
+    ]);
+    expect(result.inlineScripts).toEqual(['window.steps = ["中文"];', 'window.steps.push("body");', 'window.steps.push("module");']);
+    expect(result.html).toMatch(/<head><template data-qf-script="0"><\/template><template data-qf-script="1"><\/template><\/head>/);
+    expect(result.html).toMatch(/Report<\/h1><template data-qf-script="2"><\/template><p[^>]*>Results<\/p><template data-qf-script="3">/);
+    expect(result.html).not.toMatch(/<script|window\.steps/);
+    const staticResult = await parseHtmlBytes(bytes(source), noLoad, signal(), { allowLocalScripts: true });
+    expect(staticResult.localScripts).toBeUndefined(); expect(staticResult.inlineScripts).toBeUndefined();
+    expect(staticResult.html).not.toMatch(/data-qf-script|<script|window\.steps/);
+    expect(staticResult.html).toContain('Report');
+  });
+  it('retains DOM cleanup and excludes non-JavaScript, forbidden sources and scripts in discarded subtrees', async () => {
+    const source = '<body onload="ignored()"><p data-qf-script="0" onclick="ignored()">Report</p>'
+      + '<a href="javascript:ignored()">Link</a><button disabled onclick="ignored()">Button</button>'
+      + '<script type="application/json">{"data":1}</script><script type="importmap">{}</script>'
+      + '<script src="https://blocked.invalid/script.js">ignored()</script><script src="">ignored()</script>'
+      + '<script src="javascript:ignored()">ignored()</script><template><script>ignored()</script></template>'
+      + '<object><script>ignored()</script></object><svg><script>ignored()</script></svg>'
+      + '<script onload="ignored()">window.result = "ok";</script></body>';
+    const result = await parseHtmlBytes(bytes(source), noLoad, signal(), { allowScripts: true });
+    expect(result.inlineScripts).toEqual(['window.result = "ok";']);
+    expect(result.localScripts).toEqual([{ reference: '__qf_inline_0.js', module: false }]);
+    expect(result.html.match(/data-qf-script=/g)).toHaveLength(1);
+    expect(result.html.match(/<template\b/g)).toHaveLength(1);
+    expect(result.html).not.toMatch(/\son(?:load|click)=|javascript:|<script/);
+    expect(result.hasEventHandlers).toBe(true);
+    expect(result.html).toMatch(/data-qf-html-events="[^"]*onclick/);
+    expect(result.html).not.toMatch(/<object|importmap|blocked\.invalid/);
+    expect(result.html).toContain('disabled');
+  });
+  it('preserves bounded handler-only reports through inert markers only for interactive rendering', async () => {
+    const html = '<button onclick="this.textContent = &quot;Clicked&quot;" data-qf-html-events="spoof">Click</button>'
+      + '<input oninput="document.title = this.value">';
+    const interactive = await parseHtmlBytes(bytes(html), noLoad, signal(), { allowScripts: true });
+    expect(interactive.hasEventHandlers).toBe(true);
+    expect(interactive.localScripts).toBeUndefined();
+    expect(interactive.html).toContain('data-qf-html-events=');
+    expect(interactive.html).not.toMatch(/spoof| disabled=| onclick=| oninput=/);
+    const staticResult = await parse(html);
+    expect(staticResult.hasEventHandlers).toBeUndefined();
+    expect(staticResult.html).not.toMatch(/data-qf-html-events|onclick|oninput/);
+    expect(staticResult.html).toContain('disabled');
+  });
+  it('makes report controls interactive only when the preview is authorized and contains a runnable script', async () => {
+    const form = '<form action="submit"><button id="update">Update</button>'
+      + '<button id="locked" disabled>Locked</button><input id="file" type="file"></form>';
+    const script = '<script>document.querySelector("#update").addEventListener("click", () => { document.body.dataset.clicked = "yes"; });</script>';
+    const result = await parseHtmlBytes(bytes(form + script), noLoad, signal(), { allowScripts: true });
+    expect(result.html).toMatch(/<button id="update"[^>]*>Update<\/button>/);
+    expect(result.html).not.toMatch(/<button id="update"[^>]*(?:disabled|tabindex)/);
+    expect(result.html).toMatch(/<button id="locked"[^>]* disabled=""/);
+    expect(result.html).toMatch(/<input id="file"[^>]* disabled=""/);
+    expect(result.html).not.toMatch(/<form| action=/);
+    const staticResult = await parse(form + script);
+    const noScript = await parseHtmlBytes(bytes(form), noLoad, signal(), { allowScripts: true });
+    for (const preview of [staticResult, noScript]) {
+      expect(preview.html).toMatch(/<button id="update"[^>]* disabled="" tabindex="-1"/);
     }
   });
   it('bounds actual text flow before DOM, aggregating inline spans and preserving ordinary byte capacity', async () => {

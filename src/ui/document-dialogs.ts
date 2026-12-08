@@ -38,6 +38,12 @@ export class DocumentDialogs {
       { label: () => uiText('common.reload'), value: 'reload', dangerous: true }, { label: () => uiText('dialog.overwrite'), value: 'overwrite', dangerous: true }, { label: () => uiText('common.cancel'), value: 'cancel' },
     ]);
   }
+  enableHtmlScripts(name: string): Promise<'enable' | 'cancel'> {
+    return this.present(() => uiText('preview.enableHtmlScripts'), () => uiText('dialog.htmlScriptsMessage', { name }), [
+      { label: () => uiText('preview.enableHtmlScripts'), value: 'enable' },
+      { label: () => uiText('common.cancel'), value: 'cancel' },
+    ]);
+  }
   unresolved(request: { readonly displayName?: string; readonly message?: string | MessageRef } = {}): Promise<'cancel'> {
     return this.present(() => uiText('dialog.uncertainTitle'), () => request.message ? displayMessage(request.message) : uiText('dialog.uncertainMessage'), [{ label: () => uiText('common.cancel'), value: 'cancel' }]);
   }

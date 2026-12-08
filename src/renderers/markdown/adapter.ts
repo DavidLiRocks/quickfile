@@ -69,7 +69,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private readonly decodedNodes = new Map<string, number>();
   private splitDragging = false;
   private effectiveSplitRatio = 0.5;
-  private navigationTarget?: { blockId: string; sourceLine: number; sourceY: number; epoch: number; diagramId?: string };
+  private navigationTarget?: { blockId: string; sourceLine: number; sourceY: number; epoch: number; diagramId?: string; smoothTop?: number };
 
   private readonly i18n: I18nService;
   constructor(private readonly options: MarkdownAdapterOptions = {}) {
@@ -129,7 +129,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   setInteractive(enabled: boolean): void {
     this.interactive = enabled;
     // The source editor owns its position; only react to later user input/layout.
-    if (!enabled) { this.navigationTarget = undefined; this.searchTarget?.clear(); }
+    if (!enabled) { this.cancelNavigation(); this.searchTarget?.clear(); }
   }
   private async parse(bytes: ArrayBuffer): Promise<void> {
     this.parser = (this.options.createParser ?? createMarkdownWorkerParser)();
@@ -225,7 +225,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
 
   async restore(state: ViewState): Promise<void> {
     this.check(); if (state.kind !== 'markdown' || !this.preview) return;
-    this.navigationTarget = undefined;
+    this.cancelNavigation();
     this.scroll.navigation(); this.scroll.driver = state.driver === 'preview' ? 'preview' : 'source'; this.scroll.setEnabled(state.syncEnabled);
     if (this.syncInput) this.syncInput.checked = this.scroll.enabled;
     this.state = { ...state, splitRatio: clamp(state.splitRatio, 0, 1) };
@@ -260,6 +260,14 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
       || d.sourceLine >= target.sourceLine && d.sourceLine < nextHeading)?.id;
     this.navigationTarget = { blockId: target.blockId, sourceLine: target.sourceLine, sourceY, epoch, diagramId };
     if (diagramId) this.diagramHandles.get(diagramId)?.prioritize?.();
+    if (this.options.smoothNavigation && this.previewOnly && !this.sourceViewport) {
+      // Measurements are already maintained by the layout observers. Rebuilding
+      // the entire map twice for a click delays the first scrolling frame.
+      if (this.needMeasure || this.layoutSize !== this.sizeSignature()) this.measure();
+      this.applyNavigation(true);
+      this.updateState(true);
+      return;
+    }
     this.measure(); this.applyNavigation();
     this.updateState(true); this.renderGutter();
     await this.nextFrame(); this.check();
@@ -336,11 +344,15 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
       const node = this[pane]; if (!node) continue;
       // Settle any previous reflow before the new input's default scroll action.
       // This makes new intent win without interpreting a browser-clamped old top.
-      const intent = () => { if (!this.interactive) return; this.navigationTarget = undefined; this.reconcileLayout(); this.scroll.intent(pane); };
+      const intent = () => { if (!this.interactive) return; this.cancelNavigation(); this.reconcileLayout(); this.scroll.intent(pane); };
       this.listen(node, 'wheel', intent, { passive: true }); this.listen(node, 'touchstart', intent, { passive: true });
       this.listen(node, 'pointerdown', intent, { passive: true });
       this.listen(node, 'keydown', event => { const e = event as KeyboardEvent; if (navigationKeys.has(e.key) && !e.altKey && !e.metaKey && !e.ctrlKey) intent(); });
       this.listen(node, 'scroll', () => {
+        const target = this.navigationTarget;
+        if (pane === 'preview' && target?.smoothTop !== undefined && Math.abs(node.scrollTop - target.smoothTop) <= 1) {
+          target.smoothTop = undefined;
+        }
         // scroll can precede ResizeObserver after the browser clamps its range.
         // Keep the last valid logical anchor until new geometry is installed.
         if (this.layoutSize !== this.sizeSignature()) this.needMeasure = true;
@@ -354,7 +366,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     if (this.sourceViewport) this.cleanup.push(this.sourceViewport.subscribe(event => {
       if (!this.alive() || !this.interactive) return;
       if (event !== 'layout' && !this.sourceVisible()) return;
-      if (event === 'intent') { this.navigationTarget = undefined; this.reconcileLayout(); this.scroll.intent('source'); }
+      if (event === 'intent') { this.cancelNavigation(); this.reconcileLayout(); this.scroll.intent('source'); }
       else if (event === 'layout') this.needMeasure = true;
       else if (this.scroll.onScroll('source', this.sourceGeometry().scrollTop)) this.needSync = true;
       this.schedule();
@@ -502,7 +514,15 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     if (this.scroll.driver === 'source') this.write('preview', this.map.sourceToPreview(this.sourceGeometry().scrollTop));
     else this.write('source', this.map.previewToSource(this.preview!.scrollTop));
   }
-  private applyNavigation(): boolean {
+  private cancelNavigation(): void {
+    if (this.navigationTarget?.smoothTop !== undefined && this.preview) {
+      // Stop the browser's animation at the current reading position so the
+      // user's next wheel, touch, pointer or keyboard action takes over.
+      this.preview.scrollTo({ top: this.preview.scrollTop, behavior: 'auto' });
+    }
+    this.navigationTarget = undefined;
+  }
+  private applyNavigation(smooth = false): boolean {
     const target = this.navigationTarget;
     if (!target || target.epoch !== this.scroll.intentEpoch) return false;
     const node = this.nodes.get(target.blockId);
@@ -511,7 +531,20 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     // from that clamped source position after async layout changes.
     const sourceY = this.previewOnly ? this.lineY(target.sourceLine) : target.sourceY;
     this.write('source', sourceY);
-    this.write('preview', node ? this.top(node) : this.map.sourceToPreview(sourceY));
+    const previewY = node ? this.top(node) : this.map.sourceToPreview(sourceY);
+    if (smooth || target.smoothTop !== undefined) {
+      const preview = this.preview!;
+      const top = clamp(previewY, 0, Math.max(0, preview.scrollHeight - preview.clientHeight));
+      // Reflow may move the destination while scrolling. Retarget only if its
+      // position changed, so observer callbacks never restart the same animation.
+      if (target.smoothTop !== undefined && Math.abs(target.smoothTop - top) < 0.5) return true;
+      target.smoothTop = undefined;
+      if (Math.abs(preview.scrollTop - top) > 1 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        target.smoothTop = top;
+        this.scroll.write('preview', top);
+        preview.scrollTo({ top, behavior: 'smooth' });
+      } else this.write('preview', top);
+    } else this.write('preview', previewY);
     return true;
   }
   private readState(): MarkdownState {

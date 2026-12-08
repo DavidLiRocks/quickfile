@@ -93,7 +93,7 @@ test('reselect merge protects only removed source and preserves target draft and
   await open(page, ['other']); await append(page, ' SOURCE');
   await page.evaluate(() => { void window.productTest.reselect('md'); });
   await expect(page.getByRole('dialog')).toContainText('other.md');
-  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await page.getByRole('button', { name: /^(放弃修改|Discard changes)$/ }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('md');
   await expect(source(page)).toContainText('TARGET'); expect(await buffer(page)).toEqual(target);
 });
@@ -130,7 +130,7 @@ test('rendered fullscreen uses real readiness and restores the same source edito
 
 test('rapid navigation hides the prior source while ensure is slow and never captures its view into the pending document', async ({ page }) => {
   await open(page); await append(page, ' ALPHA');
-  await page.getByRole('button', { name: '预览视图', exact: true }).click();
+  await page.getByRole('button', { name: '预览', exact: true }).click();
   await page.evaluate(() => { window.productTest.holdRead('other'); void window.productTest.open(['other']); });
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('other');
   await expect(page.locator('.rw-empty')).toContainText('正在读取源文');
@@ -141,7 +141,7 @@ test('rapid navigation hides the prior source while ensure is slow and never cap
   const view = await page.evaluate(() => window.productTest.snapshot().documents.find(entry => entry.id === 'other')!.viewState);
   expect(view.kind !== 'pdf' && view.mode).toBe('preview');
   expect((await buffer(page)).text).toContain('ALPHA');
-  await expect(page.getByRole('button', { name: '预览视图', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: '预览', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('menu and DOM history share one source transaction and ignore a normal form', async ({ page }) => {
@@ -170,6 +170,25 @@ test('controller defers switching until synthetic composition completes and pres
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('other');
   await page.evaluate(() => window.productTest.app().activate('md'));
   await expect(source(page)).toContainText('中文'); expect((await buffer(page)).dirty).toBe(true);
+});
+
+test('reading-list search refreshes confirmed disk saves while Cmd+F still searches the active source', async ({ page }) => {
+  await page.evaluate(() => window.productTest.open(['other', 'md']));
+  await page.getByRole('button', { name: '双栏', exact: true }).click();
+  await append(page, ' UNIQUE_DRAFT_MARKER');
+  const search = page.getByRole('searchbox', { name: '搜索阅读列表' });
+  const status = page.locator('.list-search-status');
+  await search.fill('UNIQUE_DRAFT_MARKER');
+  await expect.poll(() => page.evaluate(() => window.productTest.searched())).toEqual([['md', 'other']]);
+  await expect(page.locator('.doc-row')).toHaveCount(0);
+  await expect(source(page)).toContainText('UNIQUE_DRAFT_MARKER');
+  await search.press('Meta+f');
+  await expect(search).not.toBeFocused();
+  await expect(page.locator('.rw-search input').first()).toBeFocused();
+  await page.evaluate(async () => { await window.productTest.app().editing!.save('md'); });
+  await expect(status).toHaveText('找到 1 个文件');
+  await expect(page.locator('.doc-row')).toHaveAttribute('data-document-id', 'md');
+  expect(await page.evaluate(() => window.productTest.searched().at(-1))).toEqual(['md']);
 });
 
 test('real preview find and PDF tools use committed capabilities through the lazy registry', async ({ page }) => {

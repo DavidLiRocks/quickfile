@@ -1,0 +1,32 @@
+name: Codex assigned issue
+run-name: >-
+  ${{ ((github.event.action == 'assigned' &&
+        github.event.assignee.login == (vars.CODEX_ISSUE_ASSIGNEE || github.repository_owner)) ||
+       (github.event.action == 'opened' &&
+        contains(github.event.issue.assignees.*.login, vars.CODEX_ISSUE_ASSIGNEE || github.repository_owner))) &&
+      format('Codex issue #{0}', github.event.issue.number) ||
+      (github.event_name == 'workflow_dispatch' && inputs.issue > 0 &&
+       format('Codex issue #{0}', inputs.issue)) || 'Codex assignment receiver check' }}
+on:
+  issues:
+    types: [assigned, opened]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Open assigned Issue to retry. Use 0 for a receiver check.
+        type: number
+        default: 0
+
+permissions: {}
+
+jobs:
+  record-assignment:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.action == 'assigned' &&
+       github.event.assignee.login == (vars.CODEX_ISSUE_ASSIGNEE || github.repository_owner)) ||
+      (github.event.action == 'opened' &&
+       contains(github.event.issue.assignees.*.login, vars.CODEX_ISSUE_ASSIGNEE || github.repository_owner))
+    runs-on: ubuntu-latest
+    steps:
+      - run: printf '%s\n' 'Assignment receiver is configured.'

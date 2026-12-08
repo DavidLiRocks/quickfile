@@ -145,6 +145,15 @@ impl AuthorizedDocument {
     pub(super) fn capture_version(
         &self,
     ) -> Result<(File, Vec<u8>, crate::immutable_snapshot::SnapshotVersion), String> {
+        let (file, bytes, stamp) = self.capture_source()?;
+        let version = crate::immutable_snapshot::SnapshotVersion {
+            file: stamp,
+            sha256: sha256(&bytes),
+        };
+        Ok((file, bytes, version))
+    }
+
+    pub(super) fn capture_source(&self) -> Result<(File, Vec<u8>, native_fs::FileStamp), String> {
         let mut file = self.open()?;
         let before = native_fs::FileStamp::of(&file).map_err(|_| "FILE_CHANGED")?;
         if before.size > MAX_TEXT {
@@ -178,11 +187,7 @@ impl AuthorizedDocument {
             }
         }
         validate_text(&bytes)?;
-        let version = crate::immutable_snapshot::SnapshotVersion {
-            file: after,
-            sha256: sha256(&bytes),
-        };
-        Ok((file, bytes, version))
+        Ok((file, bytes, after))
     }
     pub fn writable(&self, file: &File) -> bool {
         #[cfg(unix)]

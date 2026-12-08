@@ -106,7 +106,8 @@ export interface TextPreviewAdapter extends PreviewCapabilities {
   dispose(): Promise<void>;
 }
 export type IdleTrimTask = () => void;
-export type TextPreviewFactory = ((kind: import('../editor/buffers').TextSnapshot['kind'], context: RenderContext) => TextPreviewAdapter | Promise<TextPreviewAdapter>) & {
+export type TextPreviewFactory = ((kind: import('../editor/buffers').TextSnapshot['kind'], context: RenderContext,
+  options?: Readonly<{ allowHtmlScripts?: boolean }>) => TextPreviewAdapter | Promise<TextPreviewAdapter>) & {
   /** Optional exclusive lifetime claim. A product factory belongs to one host. */
   claimHost?(): void;
   /** Optional derived-cache task. Returns synchronous cancel; settle names the exact task. */

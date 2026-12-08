@@ -1,7 +1,9 @@
 //! Mount as `broker::bulk_open` (one declaration owned by the Broker integrator).
 //! Provisional registrations live outside Broker.documents. Only an ACK may
 //! install them, after an all-or-nothing CAS under the actual Broker lock.
-use super::{Broker, RegisteredDocument};
+#[cfg(target_os = "macos")]
+use super::recent_generated::RecentFile;
+use super::{Broker, RegisteredDocument, RegisteredDto};
 use crate::contracts03::{
     bulk::{
         BatchTiming, BulkAck, BulkDocument, BulkFailure, BulkFingerprint, BulkProgress,
@@ -90,6 +92,7 @@ impl Clock for NativeClock {
 /// canonicalization, reserve, validation or registration. Not an IPC input.
 #[derive(Clone)]
 pub struct IntentStamp {
+    event_id: Option<Uuid>,
     origin: Origin,
     clock_id: String,
     started_ns: u64,
@@ -102,6 +105,7 @@ impl IntentStamp {
     pub fn capture(origin: Origin) -> Self {
         let clock = NativeClock::shared();
         Self {
+            event_id: None,
             origin,
             clock_id: clock.id().into(),
             started_ns: clock.now_ns(),
@@ -109,6 +113,11 @@ impl IntentStamp {
             delivery: None,
         }
     }
+    #[cfg(target_os = "macos")]
+    pub fn capture_with_id(origin: Origin, event_id: Uuid) -> Self {
+        Self { event_id: Some(event_id), ..Self::capture(origin) }
+    }
+
 }
 
 #[derive(Clone)]
@@ -124,6 +133,10 @@ pub trait RegistrationPort: Send + Sync {
     fn stage(&self, batch: &str, path: &Path) -> Result<StageTicket>;
     fn stage_session(&self, _batch: &str, _path: &Path) -> Result<StageTicket> {
         Err("SESSION_STAGE_UNSUPPORTED".into())
+    }
+    #[cfg(target_os = "macos")]
+    fn stage_recent(&self, _batch: &str, _file: &RecentFile) -> Result<StageTicket> {
+        Err("OPERATION_FORBIDDEN".into())
     }
     fn commit(&self, batch: &str, tickets: &[StageTicket]) -> Result<()>;
     fn abort(&self, batch: &str) -> Result<()>;
@@ -181,18 +194,30 @@ impl BrokerRegistrationPort {
 }
 impl BrokerRegistrationPort {
     fn stage_path(&self, batch: &str, path: &Path, restoring: bool) -> Result<StageTicket> {
+        self.stage_with(
+            batch,
+            restoring.then_some(path),
+            |staging| staging.register_path(path, restoring),
+            |_| Ok(()),
+        )
+    }
+
+    fn stage_with(
+        &self,
+        batch: &str,
+        restored_path: Option<&Path>,
+        prepare: impl FnOnce(&Broker) -> Result<RegisteredDto>,
+        validate_existing: impl FnOnce(&RegisteredDocument) -> Result<()>,
+    ) -> Result<StageTicket> {
         {
             let batches = self.batches.lock().map_err(|_| "INTERNAL")?;
             if batches.get(batch).is_none_or(|b| b.closed) {
                 return Err("BATCH_CANCELLED".into());
             }
         }
-        // No service/registry/main Broker lock spans filesystem IO.
+        // No service/registry/main Broker lock spans path resolution.
         let staging = Broker::with_salt(self.broker.salt.clone());
-        let dto = staging.register_path(path, restoring)?;
-        // Session paths are persisted real paths, not a new user symlink grant.
-        // Check the path actually registered by the isolated Broker, before it
-        // can enter any pending map or acquire a main-session owner.
+        let dto = prepare(&staging)?;
         let raw = staging
             .inner
             .lock()
@@ -200,7 +225,7 @@ impl BrokerRegistrationPort {
             .documents
             .remove(&dto.id)
             .ok_or("INTERNAL")?;
-        if restoring && raw.path != path {
+        if restored_path.is_some_and(|path| raw.path != path) {
             return Err("FILE_FORBIDDEN".into());
         }
         let mut batches = self.batches.lock().map_err(|_| "INTERNAL")?;
@@ -218,10 +243,14 @@ impl BrokerRegistrationPort {
             return Err("SEGMENT_CAPACITY".into());
         }
         let main = self.broker.inner.lock().map_err(|_| "INTERNAL")?;
-        let existing = main.documents.iter().find(|(_, doc)| doc.path == raw.path);
-        let (id, owner, file_ref, expected) = match existing {
-            Some((id, saved)) => (
-                id.clone(),
+        // Live registrations are keyed by the canonical path hash. Staging
+        // uses the same salt, and owner reuse still requires an exact path match.
+        let existing = main.documents.get(&dto.id).filter(|saved| saved.path == raw.path);
+        if let Some(saved) = existing {
+            validate_existing(saved)?;
+        }
+        let (owner, file_ref, expected) = match existing {
+            Some(saved) => (
                 saved.registration_id.clone(),
                 saved.file_ref.clone(),
                 Expected::Existing {
@@ -230,16 +259,15 @@ impl BrokerRegistrationPort {
                 },
             ),
             None => (
-                dto.id.clone(),
-                dto.registration_id.clone(),
-                dto.file_ref.clone(),
+                dto.registration_id,
+                dto.file_ref,
                 Expected::Absent {
                     missing: main.missing.get(&dto.id).cloned(),
                 },
             ),
         };
         let document = BulkDocument {
-            id: Hash(id),
+            id: Hash(dto.id),
             registration_id: Id(owner),
             file_ref: Id(file_ref),
             display_name: dto.display_name,
@@ -290,6 +318,17 @@ impl RegistrationPort for BrokerRegistrationPort {
     fn stage_session(&self, batch: &str, path: &Path) -> Result<StageTicket> {
         self.stage_path(batch, path, true)
     }
+    #[cfg(target_os = "macos")]
+    fn stage_recent(&self, batch: &str, file: &RecentFile) -> Result<StageTicket> {
+        self.stage_with(
+            batch,
+            None,
+            |staging| staging.register_recent_document(file),
+            |saved| {
+                if file.parent_matches(&saved.parent)? { Ok(()) } else { Err("FILE_CHANGED".into()) }
+            },
+        )
+    }
     fn commit(&self, batch: &str, tickets: &[StageTicket]) -> Result<()> {
         let mut batches = self.batches.lock().map_err(|_| "INTERNAL")?;
         let state = batches
@@ -313,10 +352,6 @@ impl RegistrationPort for BrokerRegistrationPort {
                 }),
                 Expected::Absent { missing } => {
                     current.is_none()
-                        && !main
-                            .documents
-                            .values()
-                            .any(|saved| saved.path == staged.raw.path)
                         && main.missing.get(&staged.document.id.0) == missing.as_ref()
                 }
             };
@@ -358,9 +393,26 @@ struct Pending {
     tickets: Vec<StageTicket>,
     bytes: usize,
 }
+#[derive(Clone)]
+enum BulkInput {
+    Path(PathBuf),
+    #[cfg(target_os = "macos")]
+    Recent(Box<RecentFile>),
+}
+
+impl BulkInput {
+    fn path_bytes(&self) -> usize {
+        match self {
+            Self::Path(path) => path.as_os_str().as_encoded_bytes().len(),
+            #[cfg(target_os = "macos")]
+            Self::Recent(file) => file.path_bytes(),
+        }
+    }
+}
+
 struct Batch {
     progress: BulkProgress,
-    paths: VecDeque<PathBuf>,
+    paths: VecDeque<BulkInput>,
     path_bytes: usize,
     pending: Option<Pending>,
     last_activity: Option<u64>,
@@ -443,6 +495,7 @@ impl BulkOpenService {
     #[allow(dead_code)] // Injectable native probes; production captures before service readiness.
     pub fn capture_intent(&self, origin: Origin) -> IntentStamp {
         IntentStamp {
+            event_id: None,
             origin,
             clock_id: self.clock.id().into(),
             started_ns: self.clock.now_ns(),
@@ -451,12 +504,19 @@ impl BulkOpenService {
         }
     }
     pub fn begin(&self, stamp: IntentStamp, paths: Vec<PathBuf>) -> Result<BulkProgress> {
-        self.reserve(stamp, paths, false)
+        self.begin_inputs(stamp, paths.into_iter().map(BulkInput::Path).collect(), false)
     }
+
     pub fn defer(&self, stamp: IntentStamp, paths: Vec<PathBuf>) -> Result<BulkProgress> {
-        self.reserve(stamp, paths, true)
+        self.begin_inputs(stamp, paths.into_iter().map(BulkInput::Path).collect(), true)
     }
-    fn reserve(&self, stamp: IntentStamp, paths: Vec<PathBuf>, deferred: bool) -> Result<BulkProgress> {
+
+    #[cfg(target_os = "macos")]
+    pub fn begin_recent(&self, stamp: IntentStamp, file: RecentFile) -> Result<BulkProgress> {
+        self.begin_inputs(stamp, vec![BulkInput::Recent(Box::new(file))], false)
+    }
+
+    fn begin_inputs(&self, stamp: IntentStamp, paths: Vec<BulkInput>, deferred: bool) -> Result<BulkProgress> {
         if stamp.clock_id != self.clock.id() || stamp.started_ns > self.clock.now_ns() {
             return Err("CLOCK_MISMATCH".into());
         }
@@ -466,11 +526,15 @@ impl BulkOpenService {
         let path_bytes = paths
             .iter()
             .try_fold(0usize, |total, path| {
-                total.checked_add(path.as_os_str().as_encoded_bytes().len())
+                total.checked_add(path.path_bytes())
             })
             .ok_or("BATCH_CAPACITY")?;
         let mut state = self.state.lock().map_err(|_| "INTERNAL")?;
         self.reap_locked(&mut state)?;
+        let id = stamp.event_id.unwrap_or_else(Uuid::new_v4).to_string();
+        if let Some(batch) = state.batches.get(&id) {
+            return Ok(batch.progress.clone());
+        }
         if state.batches.len() >= MAX_BATCHES
             || state
                 .batches
@@ -501,7 +565,6 @@ impl BulkOpenService {
         {
             return Err("BATCH_CAPACITY".into());
         }
-        let id = Uuid::new_v4().to_string();
         self.port.open_batch(&id)?;
         let progress = BulkProgress {
             batch_id: Id(id.clone()),
@@ -620,10 +683,11 @@ impl BulkOpenService {
             if self.get_state(id)?.status != "active" {
                 break;
             }
-            let staged = if restoring {
-                self.port.stage_session(id, path)
-            } else {
-                self.port.stage(id, path)
+            let staged = match path {
+                #[cfg(target_os = "macos")]
+                BulkInput::Recent(file) => self.port.stage_recent(id, file),
+                BulkInput::Path(path) if restoring => self.port.stage_session(id, path),
+                BulkInput::Path(path) => self.port.stage(id, path),
             };
             match staged {
                 Ok(ticket) => {
@@ -812,7 +876,7 @@ impl BulkOpenService {
                     batch.progress.sequence.0 += 1;
                     for _ in 0..pending.segment.input_count.0 {
                         if let Some(path) = batch.paths.pop_front() {
-                            batch.path_bytes -= path.as_os_str().as_encoded_bytes().len();
+                            batch.path_bytes -= path.path_bytes();
                         }
                     }
                     batch.last_activity = Some(self.clock.now_ns());

@@ -10,7 +10,7 @@ license from the verified canvas release commit; no platform or version wildcard
 is used. A missing package license still fails the build.
 
 The Windows Cargo graph includes the WebView2 Rust bindings and the statically
-linked WebView2 Loader. The Microsoft WebView2 SDK 1.0.3650.58 NuGet package
+linked WebView2 Loader. The Microsoft WebView2 SDK 1.0.3800.47 NuGet package
 provides the loader license and notices. The manifest checks the x86, x64 and
 ARM64 loader hashes against those SDK bytes as well as the notice text hashes.
 

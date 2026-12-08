@@ -12,15 +12,21 @@ function checked<K extends keyof BulkContractValues>(kind: K, value: unknown): B
 function batchId(value: string): void {
   if (!validateBulk('cancelBatch', { batchId: value, operationId: '00000000-0000-4000-8000-000000000000' })) invalid();
 }
-function progress(value: unknown, expectedBatch: string): BulkProgress {
+function progress(value: unknown, expectedBatch?: string): BulkProgress {
   const result = checked('bulkProgress', value);
-  if (result.batchId !== expectedBatch || result.totalInputs < 1) invalid();
+  if ((expectedBatch !== undefined && result.batchId !== expectedBatch) || result.totalInputs < 1) invalid();
   const processed = result.acceptedCount + result.failedCount;
   // Counts and nextSegmentIndex describe ACKed segments, never a pending pull.
   if (processed !== Math.min(result.nextSegmentIndex * 256, result.totalInputs)
     || (result.status === 'active' && processed === result.totalInputs)
     || (result.status === 'completed' && result.nextSegmentIndex !== Math.ceil(result.totalInputs / 256))) invalid();
   return result;
+}
+
+export function parsePickerBatch(value: unknown): BulkProgress {
+  const batch = progress(value);
+  if (batch.origin !== 'picker' || batch.status !== 'active' || batch.sequence !== 0) invalid();
+  return batch;
 }
 
 /** Frozen M0 DTOs only. A transport error after ACK/cancel is uncertain: callers
@@ -65,7 +71,7 @@ export function createBulkOpenEntry(call: Invoke = invoke) {
     }catch(cause){throw nativeFailure(cause,'resolve_document_link');}
   },async pick():Promise<BulkProgress|null>{
     try {const value=await call<unknown>('pick_documents');if(value===null)return null;
-      const result=checked('bulkProgress',value);return progress(result,result.batchId);
+      return parsePickerBatch(value);
     }catch(cause){throw nativeFailure(cause,'pick_documents');}
   }};
 }

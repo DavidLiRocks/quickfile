@@ -1,4 +1,4 @@
-import { FormatterClient } from '../formatters/client';
+import { LazyFormatterClient } from '../formatters/lazy-client';
 import type { NativeClient } from '../native/client';
 import { normalizeError, readerError } from '../domain/errors';
 import type { RegisteredDocument } from '../domain/document';
@@ -21,11 +21,11 @@ export interface TextProductRendererOptions {
 }
 /** Lazy product factories; text revisions never access the native document content reader. */
 export function createTextProductRendererFactory(options: TextProductRendererOptions): TextPreviewFactory {
-  const formatter = new FormatterClient();
+  const formatter = new LazyFormatterClient();
   let parseResultCache: MarkdownParseResultCache | undefined;
   let claimed = false, disposed = false;
   const check = (context: RenderContext) => { context.signal.throwIfAborted(); if (disposed) throw new DOMException('Text preview factory disposed', 'AbortError'); };
-  const factory: TextPreviewFactory = async (kind, context) => {
+  const factory: TextPreviewFactory = async (kind, context, previewOptions) => {
     check(context);
     const linkClient = typeof options.links === 'function' ? options.links(context) : options.links ?? options.client;
     const diagnose = (cause: unknown, reference: string) => {
@@ -64,8 +64,10 @@ export function createTextProductRendererFactory(options: TextProductRendererOpt
     }
     const [{ createHtmlAdapter }, { createNativeHtmlResourceService, createNativeHtmlWebPageService }] = await Promise.all([import('../renderers/html/adapter'), import('../renderers/html/services')]);
     check(context); const resources = createNativeHtmlResourceService(options.client);
-    const webPages = options.webPages ?? (options.client.createHtmlPreview && options.client.closeHtmlPreview ? createNativeHtmlWebPageService({ createHtmlPreview: options.client.createHtmlPreview, closeHtmlPreview: options.client.closeHtmlPreview }) : undefined);
-    return createHtmlAdapter({ webPages, resources: { async read(authority, reference, base, signal) {
+    // The main reader explicitly selects static or scripted. Other hosts retain the empty-shell compatibility path.
+    const webPages = previewOptions?.allowHtmlScripts === false ? undefined : options.webPages ??
+      (options.client.createHtmlPreview && options.client.closeHtmlPreview ? createNativeHtmlWebPageService({ createHtmlPreview: options.client.createHtmlPreview, closeHtmlPreview: options.client.closeHtmlPreview }) : undefined);
+    return createHtmlAdapter({ webPages, allowScripts: previewOptions?.allowHtmlScripts, resources: { async read(authority, reference, base, signal) {
       // The explicitly tagged resource authority carries the genuine independent native token.
       if (!resourceAuthorityToken(authority)) throw new Error('RESOURCE_UNAVAILABLE');
       try { return await resources.read(authority, reference, base, signal); } catch (cause) { diagnose(cause, reference); throw cause; }

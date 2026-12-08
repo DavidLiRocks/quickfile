@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from './fixture';
+test.use({ locale: 'en-US' });
 async function ready(page: Page) {
   await page.goto('/tests/pdf/fixture.html'); await expect(page.locator('#reader')).toHaveAttribute('data-ready', 'true');
 }
@@ -26,15 +27,46 @@ test('200-page range input prepares hidden staging, copies selectable text, and 
   expect(stats.canvases.length).toBeLessThanOrEqual(6); expect(await page.locator('[data-page="1"] canvas').count()).toBe(0);
   expect(requests.every(url => url.startsWith('http://127.0.0.1:1434/') || url.startsWith('blob:'))).toBe(true);
 });
+test('renders PDF previews and extracts search text on WebKit without recent PDF.js APIs', async ({ page }) => {
+  await page.addInitScript(() => {
+    const removeRecentApis = () => {
+      Reflect.deleteProperty(Uint8Array.prototype, 'toHex');
+      Reflect.deleteProperty(Map.prototype, 'getOrInsertComputed');
+    };
+    removeRecentApis();
+    const NativeBlob = Blob;
+    window.Blob = class extends NativeBlob {
+      constructor(parts?: BlobPart[], options?: BlobPropertyBag) {
+        const isolated = parts?.some(part => typeof part === 'string' && part.includes('const actionName = actionType.name;'));
+        super(isolated ? [`(${removeRecentApis.toString()})();\n`, ...parts!] : parts, options);
+      }
+    };
+  });
+  await ready(page);
+  await page.evaluate(() => window.pdfTest.navigate({ kind: 'pdf', page: 2, x: null, y: null }));
+  await expect(page.locator('[data-page="2"]')).toHaveAttribute('data-state', 'ready');
+  const preview = await page.evaluate(() => window.pdfTest.stats());
+  expect(preview.text).toContain('Selectable offline text 2');
+  expect(preview.dark).toBeGreaterThan(100);
+
+  const found = await page.evaluate(() => window.pdfTest.extractSearchText());
+  expect(found.status).toBe('complete');
+  expect(found.text).toContain('Selectable offline text 4');
+  expect(found.ranges).toBeGreaterThan(1);
+  expect(await page.evaluate(() => window.PDF_ACTIVE_EXECUTED)).toBeUndefined();
+  await page.evaluate(() => window.pdfTest.dispose());
+  expect((await page.evaluate(() => window.pdfTest.stats())).workers).toBe(0);
+});
+
 test('page controls, mixed and rotated pages, zoom, repeated restore and resize retain anchors', async ({ page }) => {
   await ready(page);
-  const input = page.getByRole('textbox', { name: 'PDF 页码' }); await input.fill('0'); await input.press('Enter');
-  await expect(input).toHaveValue('1'); await expect(page.getByRole('status')).toContainText('整数页码');
+  const input = page.getByRole('textbox', { name: 'PDF page number' }); await input.fill('0'); await input.press('Enter');
+  await expect(input).toHaveValue('1'); await expect(page.getByRole('status')).toContainText('Enter an integer page number');
   await input.fill('8'); await input.press('Enter'); await expect(page.locator('[data-page="8"]')).toHaveAttribute('data-state', 'ready');
   await input.blur();
-  await page.getByRole('button', { name: 'PDF 下一页' }).click();
+  await page.getByRole('button', { name: 'Next page' }).click();
   await expect.poll(async () => (await page.evaluate(() => window.pdfTest.stats())).view?.page).toBe(9);
-  await page.getByRole('button', { name: 'PDF 上一页' }).click();
+  await page.getByRole('button', { name: 'Previous page' }).click();
   await expect.poll(async () => (await page.evaluate(() => window.pdfTest.stats())).view?.page).toBe(8);
   await page.evaluate(() => window.pdfTest.restore({ kind: 'pdf', page: 10, pageRatio: .35, zoom: { mode: 'fixed', value: 1 } }));
   for (const value of [.5, 2, 'fit-width'] as const) {
@@ -56,17 +88,18 @@ test('native bookmarks, internal links and trusted external intent ignore active
   await ready(page);
   const stats = await page.evaluate(() => window.pdfTest.stats());
   expect(stats.outline.map(item => item.label)).toEqual(['Start', 'Start duplicate', 'Middle', 'Broken bookmark']);
-  expect(stats.outline[1].level).toBe(2); expect(stats.outline[3].target).toBeNull(); expect(stats.outline[3].reason).toContain('没有有效');
+  expect(stats.outline[1].level).toBe(2); expect(stats.outline[3].target).toBeNull(); expect(stats.outline[3].reason).toContain('has no valid target');
   expect(stats.currentOutline).toBe(stats.outline[0].id);
   expect(await page.locator('[data-page="1"] .qf-pdf-link').count()).toBe(2);
   expect(await page.evaluate(() => window.PDF_ACTIVE_EXECUTED)).toBeUndefined();
-  await page.getByRole('link', { name: '外部链接：https://example.com/reader' }).click();
+  const external = page.getByRole('link', { name: /External link:.*https:\/\/example\.com\/reader/u });
+  await external.click();
   expect((await page.evaluate(() => window.pdfTest.stats())).intents).toEqual(['https://example.com/reader']);
-  await page.evaluate(() => (document.querySelector('[aria-label="外部链接：https://example.com/reader"]') as HTMLElement).click());
+  await external.evaluate(link => (link as HTMLElement).click());
   expect((await page.evaluate(() => window.pdfTest.stats())).intents).toHaveLength(1);
-  await page.getByRole('link', { name: '外部链接：https://example.com/reader' }).focus(); await page.keyboard.press('Enter');
+  await external.focus(); await page.keyboard.press('Enter');
   expect((await page.evaluate(() => window.pdfTest.stats())).intents).toHaveLength(2);
-  await page.getByRole('link', { name: '跳转到第 150 页' }).focus(); await page.keyboard.press('Enter');
+  await page.getByRole('link', { name: 'Go to page 150' }).focus(); await page.keyboard.press('Enter');
   await expect.poll(async () => (await page.evaluate(() => window.pdfTest.stats())).view?.page).toBe(150);
   const after = await page.evaluate(() => window.pdfTest.stats()); expect(after.currentOutline).toBe(stats.outline[2].id);
 });
@@ -95,8 +128,8 @@ test('overlapping restores, input blur, short last page, and disposal during mou
     ]);
   });
   let state = await page.evaluate(() => window.pdfTest.capture()); expect(state.page).toBe(150); expect(state.pageRatio).toBeCloseTo(.4, 2);
-  await page.getByRole('textbox', { name: 'PDF 页码' }).focus();
-  await page.getByRole('combobox', { name: 'PDF 缩放' }).selectOption('1');
+  await page.getByRole('textbox', { name: 'PDF page number' }).focus();
+  await page.getByRole('combobox', { name: 'PDF zoom' }).selectOption('1');
   await expect.poll(async () => (await page.evaluate(() => window.pdfTest.capture())).zoom).toEqual({ mode: 'fixed', value: 1 });
   state = await page.evaluate(() => window.pdfTest.capture()); expect(state.page).toBe(150); expect(state.pageRatio).toBeCloseTo(.4, 2);
   await page.evaluate(() => window.pdfTest.open('plain'));
@@ -173,6 +206,114 @@ test('zoom keeps the horizontal page coordinate at the viewport center without c
   await page.evaluate(saved => window.pdfTest.restore(saved), state);
   expect((await page.evaluate(() => window.pdfTest.capture())).pageRatio).toBeCloseTo(.35, 2);
 });
+test('WebKit pinch keeps the visible PDF point fixed and redraws once input settles', async ({ page }) => {
+  await ready(page);
+  const sheet = page.locator('[data-page="2"]');
+  await expect(sheet).toHaveAttribute('data-state', 'ready');
+  const result = await sheet.evaluate(async node => {
+    const scroller = node.closest<HTMLElement>('.qf-pdf-scroll')!;
+    // The viewport starts on page 1, but the gesture is over page 2.
+    scroller.scrollTop = (node as HTMLElement).offsetTop - 200;
+    const box = scroller.getBoundingClientRect();
+    const clientX = box.left + scroller.clientWidth * .43, clientY = box.top + 330;
+    const sample = () => {
+      const rect = node.getBoundingClientRect();
+      return { x: (clientX - rect.left) / rect.width, y: (clientY - rect.top) / rect.height, width: rect.width };
+    };
+    const gesture = (type: string, scale: number, target: EventTarget = node) => {
+      const event = Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY }), { scale });
+      target.dispatchEvent(event); return event.defaultPrevented;
+    };
+    const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -100, clientX, clientY });
+    const before = sample(), canvas = node.querySelector('canvas');
+    const start = gesture('gesturestart', 1);
+    node.dispatchEvent(wheel);
+    const change = gesture('gesturechange', 1.1);
+    gesture('gesturechange', 1.25);
+    // End can land on the toolbar if the pointer leaves the scrolling region.
+    const end = gesture('gestureend', 1.25, document.querySelector('.qf-pdf-controls')!);
+    await new Promise(requestAnimationFrame);
+    const saved = window.pdfTest.capture();
+    const published = window.pdfTest.stats().events.filter(event => event.type === 'view').at(-1)?.viewState;
+    return { before, after: sample(), reused: canvas === node.querySelector('canvas'), saved, published, prevented: [start, wheel.defaultPrevented, change, end] };
+  });
+  expect(result.prevented).toEqual([true, true, true, true]);
+  expect(result.reused).toBe(true);
+  expect(result.after.width).toBeCloseTo(result.before.width * 1.25, 0);
+  expect(result.after.x).toBeCloseTo(result.before.x, 3);
+  expect(result.after.y).toBeCloseTo(result.before.y, 3);
+  expect(result.saved.zoom).toEqual({ mode: 'fixed', value: expect.closeTo(result.before.width / 816 * 1.25, 5) });
+  expect(result.published).toEqual(result.saved);
+  await expect(page.getByRole('combobox', { name: 'PDF zoom' })).toHaveValue(String(result.saved.zoom.mode === 'fixed' && result.saved.zoom.value));
+  await expect.poll(() => sheet.locator('canvas').evaluate(canvas => parseFloat(canvas.style.width))).toBeCloseTo(result.after.width, 1);
+  await expect(sheet).toHaveAttribute('data-state', 'ready');
+  await page.evaluate(async saved => { await window.pdfTest.zoom('fit-width'); await window.pdfTest.restore(saved); }, result.saved);
+  const restored = await page.evaluate(() => window.pdfTest.capture());
+  expect(restored.page).toBe(result.saved.page);
+  expect(restored.pageRatio).toBeCloseTo(result.saved.pageRatio, 2);
+  expect(restored.zoom).toEqual(result.saved.zoom);
+});
+
+test('ctrl-wheel pinch respects PDF zoom limits and plain wheel still scrolls', async ({ page }) => {
+  await ready(page);
+  await page.evaluate(() => window.pdfTest.zoom(1));
+  const scroller = page.locator('.qf-pdf-scroll');
+  await scroller.hover(); await page.mouse.wheel(0, 200);
+  await expect.poll(() => scroller.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  const zoom = () => page.evaluate(() => window.pdfTest.capture().zoom);
+  expect(await zoom()).toEqual({ mode: 'fixed', value: 1 });
+  const pinch = (deltaY: number, repeat = 1) => scroller.evaluate((node, { deltaY, repeat }) => {
+    const box = node.getBoundingClientRect();
+    const events = Array.from({ length: repeat }, () => {
+      const event = new WheelEvent('wheel', { deltaY, ctrlKey: true, cancelable: true, bubbles: true, clientX: box.left + 450, clientY: box.top + 200 });
+      node.dispatchEvent(event); return event.defaultPrevented;
+    });
+    return events.every(Boolean);
+  }, { deltaY, repeat });
+  expect(await pinch(-100, 2)).toBe(true);
+  await expect.poll(zoom).toEqual({ mode: 'fixed', value: expect.closeTo(Math.exp(.4), 6) });
+  expect(await pinch(-500)).toBe(true);
+  await expect.poll(zoom).toEqual({ mode: 'fixed', value: 2 });
+  expect(await pinch(500, 2)).toBe(true);
+  await expect.poll(zoom).toEqual({ mode: 'fixed', value: .5 });
+});
+
+test('pinch repaint keeps the previous bitmap visible until the new canvas is painted', async ({ page }) => {
+  await ready(page);
+  await page.evaluate(() => window.pdfTest.open('plain'));
+  await expect(page.locator('.qf-pdf-page[data-state="ready"]')).toHaveCount(3);
+  const sheet = page.locator('[data-page="1"]');
+  const canvas = sheet.locator('canvas');
+  const original = await sheet.evaluateHandle(node => node.querySelector('canvas')!);
+  const originalState = () => original.evaluate(node => ({ connected: node.isConnected, width: node.width }));
+  const { width: originalWidth } = await originalState();
+  const pinch = (deltaY: number) => sheet.evaluate((node, delta) => {
+    window.pdfTest.pausePaint();
+    const box = node.getBoundingClientRect();
+    node.dispatchEvent(new WheelEvent('wheel', { deltaY: delta, ctrlKey: true, cancelable: true, bubbles: true,
+      clientX: box.left + 400, clientY: box.top + 200 }));
+  }, deltaY);
+
+  await pinch(-50);
+  await expect.poll(() => page.evaluate(() => window.pdfTest.paintPaused())).toBe(true);
+  await expect(sheet).toHaveAttribute('data-state', 'rendering');
+  expect(await originalState()).toEqual({ connected: true, width: originalWidth });
+  await expect(canvas).toHaveCount(1);
+  await expect(canvas).toBeVisible();
+  expect(await page.evaluate(() => window.pdfTest.stats().dark)).toBeGreaterThan(100);
+
+  await page.evaluate(() => window.pdfTest.resumePaint());
+  await expect(sheet).toHaveAttribute('data-state', 'ready');
+  expect(await originalState()).toEqual({ connected: false, width: 0 });
+  expect(await canvas.evaluate(node => (node as HTMLCanvasElement).width)).toBeGreaterThan(originalWidth);
+  await expect(page.locator('.qf-pdf-page[data-state="ready"]')).toHaveCount(3);
+
+  await pinch(50);
+  await expect.poll(() => page.evaluate(() => window.pdfTest.paintPaused())).toBe(true);
+  await page.evaluate(() => window.pdfTest.dispose());
+  expect(await page.evaluate(() => window.pdfTest.stats())).toMatchObject({ canvases: [], released: true, workers: 0 });
+});
+
 test('hard termination removes loaded PDF fonts/filters and preserves other instance DOM ownership', async ({ page }) => {
   await ready(page);
   await page.evaluate(() => window.pdfTest.open('filtered'));

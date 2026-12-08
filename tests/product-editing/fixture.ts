@@ -15,6 +15,10 @@ import type { OutlineItem, OutlineTarget } from '../../src/domain/outline';
 import type { ProductReader } from '../../src/app/product-reader';
 import { readerError, ReaderFailure } from '../../src/domain/errors';
 import { appI18n } from '../../src/i18n/app';
+import type { AdoptProbeResult, FileChangeHint, ProbeResult, WatchControlState } from '../../src/contracts/v03';
+import type { ActiveDocumentClient } from '../../src/native/active-document-client';
+import { resourceAuthorityToken } from '../../src/renderers/contracts';
+import type { HtmlWebPageService } from '../../src/renderers/html/services';
 import { pdfSample } from '../pdf/samples';
 import type { InvokeArgs } from '@tauri-apps/api/core';
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -25,9 +29,15 @@ const docs = new Map<string, RegisteredDocument>([...disk.keys()].map(id => [id,
   displayPath: `/fixtures/${id}`, kind: id === 'md' || id === 'other' ? 'markdown' : id === 'code' ? 'code' : id === 'plain' ? 'text' : id as 'html' | 'pdf', language: id === 'code' ? 'json' : null, registrationId: `reg-${id}-0` }]));
 const boot: { disk?: Record<string, string>; previous?: string; coldOpen?: string[]; restoreDelayMs?: number } = JSON.parse(sessionStorage.getItem('reading-entrypaths') ?? '{}');
 for (const [id, text] of Object.entries(boot.disk ?? {})) disk.set(id, encode(text));
+const fixtureParams = new URLSearchParams(location.search);
+const htmlScriptTests = fixtureParams.has('html-scripts');
+const htmlSessionKey = 'product-html-test-session';
 const counts = { textReads: 0, binaryReads: 0, transfers: 0, commits: 0, resourcesOpened: 0, resourcesClosed: 0, baselineReleaseCalls: 0, resourceCloseCalls: 0, readerClearCalls: 0, ownershipFlushCalls: 0, controllerFlushCalls: 0, released: [] as string[], finish: [] as boolean[], revealed: [] as { documentId: string; registrationId: string }[], navigations: [] as OutlineTarget[] };
+const reselection = { picked: [] as string[], released: [] as { id: string; registrationId?: string | null }[] };
 let failReveal = false;
 let saved: SessionSnapshot = { schemaVersion: 2, revision: 0, documents: [], activeDocumentId: null, order: { pinnedIds: [], readingIds: [] }, layout: defaultLayout() };
+const savedHtmlSession = htmlScriptTests ? sessionStorage.getItem(htmlSessionKey) : null;
+if (savedHtmlSession) saved = JSON.parse(savedHtmlSession);
 const reads = new Map<string, { id: string; bytes: Uint8Array }>(), baselines = new Map<string, { owner: string; bytes: Uint8Array }>();
 const attempts = new Map<string, { request: Record<string, unknown>; chunks: Uint8Array[]; token: string; result?: unknown; hideNextQuery?: boolean }>();
 let holdCommit: Promise<void> | undefined, releaseCommit: (() => void) | undefined;
@@ -45,9 +55,59 @@ let cancelReply: 'normal' | 'reject' | 'hang' = 'normal', holdNativeCommit = fal
 const heldNativeCommits: { id: string; resolve(): void; reject(cause: unknown): void }[] = [];
 let lostAfterCommit = false;
 let failRead = '', failSession = false, failFinish = false, unknownSave = false;
-let picker: RegistrationBatch = { successes: [], failures: [] }, reselected: RegisteredDocument | null = null;
+let picker: RegistrationBatch = { successes: [], failures: [] }, reselected: string | null = null;
+let reselectGate: Promise<void> | undefined, releaseReselect: (() => void) | undefined;
 let commandHandler: (intent: CommandIntent) => void = () => {};
 const hash = async (bytes: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes.slice()))].map(x => x.toString(16).padStart(2, '0')).join('');
+const reportId = 'a'.repeat(64), notesId = 'b'.repeat(64);
+if (htmlScriptTests) {
+  for (const [id, source, displayName] of [[reportId, 'html', 'report.html'], [notesId, 'other', 'notes.md']]) {
+    docs.set(id, { ...docs.get(source)!, id, fileRef: `ref-${id}`, displayName, registrationId: crypto.randomUUID() });
+    if (!disk.has(id)) disk.set(id, disk.get(source)!);
+  }
+}
+const htmlPages = new Map<string, { html: string; inlineScripts: readonly string[]; allowEventHandlers: boolean }>();
+let failHtmlPreview = false, htmlCreateGate: Promise<void> | undefined, releaseHtmlCreate: (() => void) | undefined;
+const webPages: HtmlWebPageService = {
+  async create(authority, html, inlineScripts = [], allowEventHandlers = false) {
+    if (!resourceTokens.has(resourceAuthorityToken(authority))) throw new Error('TOKEN_EXPIRED');
+    if (failHtmlPreview) throw new ReaderFailure(readerError('HTML_SCRIPT_FAILED', 'fixture-html'));
+    const id = crypto.randomUUID();
+    htmlPages.set(id, { html, inlineScripts, allowEventHandlers });
+    await htmlCreateGate;
+    return { url: `${location.origin}/__product-html/${id}/__document__.html`, async dispose() { htmlPages.delete(id); } };
+  },
+};
+let watch: WatchControlState = { activationEpoch: 0, snapshot: null };
+let watchWake: ((hint: FileChangeHint) => void) | undefined;
+let changedHtml = false, diskRevision = crypto.randomUUID();
+let candidate: Extract<ProbeResult, { status: 'candidate' }> | undefined;
+const activeClient: Pick<ActiveDocumentClient, 'setActiveWatch' | 'getActiveWatchState' | 'onWake' | 'probe' | 'adopt' | 'release'> = {
+  async setActiveWatch({ operationId, binding, activationEpoch }) {
+    watch = { activationEpoch, snapshot: binding ? { binding: { ...binding, watchId: crypto.randomUUID() }, sequence: 0, state: 'watching', latestHint: null } : null };
+    return { operationId, status: 'applied', control: watch };
+  },
+  async getActiveWatchState() { return watch; },
+  async onWake(handler) { watchWake = handler; return () => { watchWake = undefined; }; },
+  async probe({ handle, generation }) {
+    if (handle.documentId !== reportId || !changedHtml) return { status: 'unchanged', stamp: handle, diskRevision };
+    const bytes = disk.get(reportId)!.slice(), readToken = crypto.randomUUID(), baseVersion = crypto.randomUUID();
+    reads.set(readToken, { id: reportId, bytes });
+    candidate = { status: 'candidate', stamp: handle, probeToken: crypto.randomUUID(), diskRevision, identityChanged: false,
+      contentSha256: await hash(bytes), expiresInMs: 30_000, lease: { kind: 'text', readToken, baseVersion, generation, byteLength: bytes.length } };
+    return candidate;
+  },
+  async adopt({ expected, probeToken, transferBaseline }): Promise<AdoptProbeResult> {
+    if (candidate?.probeToken !== probeToken) throw new Error('PROBE_STALE');
+    baselines.set(candidate.lease.baseVersion!, { owner: expected.registrationId, bytes: reads.get(candidate.lease.readToken)!.bytes });
+    changedHtml = false;
+    return { previous: expected, binding: expected, probeToken, diskRevision, lease: candidate.lease, transferredBaseline: transferBaseline?.baseVersion ?? null };
+  },
+  async release({ operationId, documentId, probeToken }) {
+    if (candidate?.probeToken === probeToken) reads.delete(candidate.lease.readToken);
+    return { status: 'released', operationId, documentId, probeToken };
+  },
+};
 const textClient = createTextNativeClient(async <T>(command: string, args?: InvokeArgs): Promise<T> => {
   const a = args as Record<string, unknown>;
   let result: unknown;
@@ -63,7 +123,6 @@ const textClient = createTextNativeClient(async <T>(command: string, args?: Invo
   else if (command === 'end_document_read') reads.delete(String(a.readToken));
   else if (command === 'retain_text_baseline') { /* Transport records the retained native baseline above. */ }
   else if (command === 'release_text_baseline') { counts.baselineReleaseCalls++; await baselineReleaseGate; if (baselines.get(String(a.baseVersion))?.owner === a.registrationId) baselines.delete(String(a.baseVersion)); }
-  else if (command === 'transfer_text_baseline') { if (docs.get(String(a.documentId))?.registrationId !== a.registrationId) throw 'REGISTRATION_EXPIRED'; const baseline = baselines.get(String(a.baseVersion))!; if (baseline.owner !== a.previousRegistrationId) throw 'TOKEN_EXPIRED'; baseline.owner = String(a.registrationId); counts.transfers++; await transferGate; }
   else if (command === 'open_document_resources') { counts.resourcesOpened++; const token = crypto.randomUUID(); resourceTokens.add(token); result = { documentId: a.documentId, generation: a.generation, resourceScopeToken: token }; }
   else if (command === 'close_document_resources') { counts.resourceCloseCalls++; await resourceCloseGate; counts.resourcesClosed++; resourceTokens.delete(String(a.resourceScopeToken)); }
   else if (command === 'begin_document_save') {
@@ -96,6 +155,15 @@ const textClient = createTextNativeClient(async <T>(command: string, args?: Invo
   }
   return result as T;
 });
+// The short fixture IDs stand in for native document and registration IDs.
+textClient.transferBaseline = async ({ documentId, registrationId }, previousRegistrationId, baseVersion) => {
+  if (docs.get(documentId)?.registrationId !== registrationId) throw 'REGISTRATION_EXPIRED';
+  const baseline = baselines.get(baseVersion);
+  if (!baseline || baseline.owner !== previousRegistrationId) throw 'TOKEN_EXPIRED';
+  baseline.owner = registrationId;
+  counts.transfers++;
+  await transferGate;
+};
 // Raw request bodies remain raw bytes; this substitutes only the IPC transport.
 textClient.writeSaveChunk = async (token, offset, bytes) => {
   const attempt = attempts.get(token)!;
@@ -106,14 +174,30 @@ const client = {
   async beginRead(documentId: string, generation: number): Promise<ReadLease> { counts.binaryReads++; const readToken = crypto.randomUUID(), bytes = disk.get(documentId)!; reads.set(readToken, { id: documentId, bytes }); return { documentId, generation, readToken, kind: docs.get(documentId)!.kind, sizeBytes: bytes.length, modifiedMs: 0, resourceRootLabel: 'fixture' }; },
   async readRange(token: string, offset: number, length: number) { return reads.get(token)!.bytes.slice(offset, offset + length).buffer; },
   async endRead(token: string) { reads.delete(token); }, async pickDocuments() { const result = picker; picker = { successes: [], failures: [] }; return result; },
-  async reselectDocument() { return reselected; }, async releaseDocument(id: string) { counts.released.push(id); },
+  async reselectDocument(source: string) {
+    reselection.picked.push(source);
+    await reselectGate;
+    if (!reselected) return null;
+    const document = { ...docs.get(reselected)!, registrationId: crypto.randomUUID() };
+    docs.set(reselected, document);
+    return document;
+  },
+  async releaseDocument(id: string, registrationId?: string | null) {
+    counts.released.push(id);
+    reselection.released.push({ id, registrationId });
+  },
   async revealDocument(documentId: string, registrationId: string) {
     if (failReveal) throw new ReaderFailure(readerError('FINDER_OPEN_FAILED', 'reveal-document'));
     if (docs.get(documentId)?.registrationId !== registrationId) throw new Error('REGISTRATION_EXPIRED');
     counts.revealed.push({ documentId, registrationId });
   },
   async restoreSession() { if (boot.restoreDelayMs) await new Promise(resolve => setTimeout(resolve, boot.restoreDelayMs)); return { snapshot: saved, references: saved.documents.map(document => docs.get(document.id)!) }; },
-  async saveSession(snapshot: SessionSnapshot) { await holdSession; if (failSession) throw 'SESSION_WRITE_FAILED'; saved = structuredClone(snapshot); return { committedRevision: snapshot.revision }; },
+  async saveSession(snapshot: SessionSnapshot) {
+    await holdSession; if (failSession) throw 'SESSION_WRITE_FAILED';
+    saved = structuredClone(snapshot);
+    if (htmlScriptTests) sessionStorage.setItem(htmlSessionKey, JSON.stringify(saved));
+    return { committedRevision: snapshot.revision };
+  },
   async setWindowSize() {}, async finishClose(id: string, exit: boolean) {
     if (failFinish) throw 'WINDOW_BUSY';
     if (gate) {
@@ -139,8 +223,23 @@ const desktop: DesktopClient = {
   async onFullscreen(handler) { fullscreenHandler = handler; return () => {}; },
 };
 const registry = new RendererRegistry(), source = nativeDocumentSource(client, error => app.shell.showError(error));
-await appI18n.configure('zh-Hans', ['zh-CN']);
-const app = new AppController(document.querySelector('#app')!, client, registry, source, { editing: { textClient, desktop } });
+if (!htmlScriptTests && fixtureParams.get('locale') !== 'en') {
+  await appI18n.configure('zh-Hans', ['zh-CN']);
+}
+const searched: string[][] = [];
+const app = new AppController(document.querySelector('#app')!, client, registry, source, {
+  listSearch: async () => async (terms, targets, signal, report) => {
+    signal.throwIfAborted();
+    searched.push(targets.map(target => target.documentId));
+    report(targets.map(({ documentId }) => {
+      const source = new TextDecoder().decode(disk.get(documentId));
+      return terms.some(term => source.toLowerCase().includes(term.toLowerCase()))
+        ? { documentId, status: 'matched', source: 'content' }
+        : { documentId, status: 'unmatched' };
+    }));
+  },
+  editing: { textClient, desktop,
+  ...(htmlScriptTests ? { webPages, activeClient: activeClient as ActiveDocumentClient } : {}) } });
 registerProductRenderers(registry, client, source, app.commands, context => app.isRendererInteractive(context.documentId, context.generation), { showPdfControls: false });
 if (new URLSearchParams(location.search).has('restore-html-wrap')) {
   disk.set('html', encode(`<p title="${'long attribute '.repeat(400)}">Restored HTML</p>`));
@@ -175,6 +274,7 @@ const flushController = app.flush.bind(app);
 app.flush = async () => { counts.controllerFlushCalls++; return flushController(); };
 const batch = (ids: string[]) => ({ successes: ids.map((id, inputIndex) => ({ inputIndex, document: docs.get(id)! })), failures: [] });
 const testing = {
+  searched: () => searched,
   app: () => app, snapshot: () => app.getSnapshot(), counts: () => structuredClone(counts), disk: (id: string) => [...disk.get(id)!],
   outline: () => structuredClone(latestOutline),
   failReveal: (fail: boolean) => { failReveal = fail; },
@@ -187,6 +287,24 @@ const testing = {
   command: (command: CommandIntent['command']) => commandHandler({ command, operationId: crypto.randomUUID() }),
   repeat: (id: string) => { const old = docs.get(id)!; docs.set(id, { ...old, registrationId: crypto.randomUUID() }); return app.acceptBatch(batch([id])); },
   update: (id: string, text: string) => disk.set(id, encode(text)),
+  htmlPreviews: {
+    reportId, notesId,
+    page: (id: string) => htmlPages.get(id),
+    active: () => htmlPages.size,
+    fail: (fail: boolean) => { failHtmlPreview = fail; },
+    hold: (hold: boolean) => {
+      if (hold) htmlCreateGate = new Promise(resolve => { releaseHtmlCreate = resolve; });
+      else { releaseHtmlCreate?.(); htmlCreateGate = undefined; }
+    },
+    externalUpdate: (text: string) => {
+      const snapshot = watch.snapshot;
+      if (snapshot?.binding.documentId !== reportId || !watchWake) throw new Error('Report watch not ready');
+      disk.set(reportId, encode(text)); changedHtml = true; diskRevision = crypto.randomUUID();
+      const sequence = snapshot.sequence + 1;
+      watch = { ...watch, snapshot: { ...snapshot, sequence, latestHint: 'changed' } };
+      watchWake({ binding: snapshot.binding, sequence });
+    },
+  },
   buffer: (id: string) => { const buffer = app.editing!.session.buffers.get(id); return { text: buffer.state.doc.toString(), revision: buffer.revision, dirty: buffer.dirty, baseVersion: buffer.baseVersion }; },
   holdCommit: (hold: boolean) => { if (hold) holdCommit = new Promise(resolve => { releaseCommit = resolve; }); else { releaseCommit?.(); holdCommit = undefined; } },
   holdSession: (hold: boolean) => { if (hold) holdSession = new Promise(resolve => { releaseSession = resolve; }); else { releaseSession?.(); holdSession = undefined; } },
@@ -203,7 +321,12 @@ const testing = {
     attempt.result = { documentId: id, saveOperationId: attempt.request.saveOperationId, status: 'conflict',
       conflictToken: attempt.request.sha256, disk: { size: attempt.request.byteLength, modifiedNs: '1', sha256: attempt.request.sha256 } };
   },
-  reselect: (id: string) => { reselected = { ...docs.get(id)!, registrationId: crypto.randomUUID() }; docs.set(id, reselected); return app.reselect(); },
+  reselect: (id: string) => { reselected = id; return app.reselect(); },
+  reselection: () => reselection,
+  holdReselect: (hold: boolean) => {
+    if (hold) reselectGate = new Promise(resolve => { releaseReselect = resolve; });
+    else { releaseReselect?.(); reselectGate = undefined; }
+  },
   holdTransfer: (hold: boolean) => { if (hold) transferGate = new Promise(resolve => { releaseTransfer = resolve; }); else { releaseTransfer?.(); transferGate = undefined; } },
   holdSystemList: (hold: boolean) => { if (hold) listGate = new Promise(resolve => { releaseList = resolve; }); else { releaseList?.(); listGate = undefined; } },
   systemOpen: (ids: string[]) => { for (const id of ids) docs.set(id, { ...docs.get(id)!, registrationId: crypto.randomUUID() }); queue.push({ eventId: crypto.randomUUID(), sequence: ++eventSequence, origin: 'system', batch: batch(ids) }); wake(); },

@@ -3,7 +3,7 @@ import { BufferStore, EDITOR_LIMITS, type DiskBufferInput } from '../../src/edit
 import { LeaveCoordinator, type LeaveDecision, type LeaveIntent, type LeaveKind, type LeaveSaveResult } from '../../src/app/leave-coordinator';
 import { deferred, ticks } from '../domain/helpers';
 const bytes = (value: string) => new TextEncoder().encode(value);
-function harness() {
+function harness(deferExit?: (finish: () => void) => void) {
   const buffers = new BufferStore({ ...EDITOR_LIMITS, dirtyBytes: 30 });
   const disk = (documentId: string, value = 'disk'): DiskBufferInput => ({ documentId, bytes: bytes(value), writable: true, baseVersion: `base-${value}` });
   for (const id of ['a', 'b']) buffers.open(disk(id, 'old'));
@@ -16,7 +16,7 @@ function harness() {
   };
   const commit = vi.fn((_intent: LeaveIntent): true => true), prepareReload = vi.fn(async (id: string) => disk(id));
   const beforeCommit = vi.fn(async (_intent: LeaveIntent) => {}), onStopped = vi.fn(), onClosed = vi.fn(), onReplaced = vi.fn(), releasePrepared = vi.fn();
-  const coordinator = new LeaveCoordinator({ buffers, saves, decide, commit, prepareReload, beforeCommit, onStopped, onClosed, onReplaced, releasePrepared });
+  const coordinator = new LeaveCoordinator({ buffers, saves, decide, commit, prepareReload, beforeCommit, onStopped, onClosed, onReplaced, releasePrepared, deferExit });
   const run = (kind: LeaveKind = 'remove', ids = ['a'], intentId = 'intent') => coordinator.run({ kind, targetDocumentIds: ids, intentId });
   return { buffers, disk, edit, decide, saves, commit, prepareReload, beforeCommit, onStopped, onClosed, onReplaced, releasePrepared, coordinator, run };
 }
@@ -35,6 +35,22 @@ describe('leave coordination over real BufferStore', () => {
   it('removes only explicitly discarded targets during reselect merge; retained target stays dirty', async () => {
     const h = harness(); h.edit('a', 'source'); h.edit('b', 'target'); expect(await h.run('reselect-merge')).toMatchObject({ status: 'completed' });
     expect(h.buffers.has('a')).toBe(false); expect(h.buffers.get('b').state.doc.toString()).toBe('target'); expect(h.buffers.get('b').dirty).toBe(true);
+  });
+  it('retains the source buffer when the reselect intent changes after an explicit discard', async () => {
+    const h = harness();
+    h.edit();
+    const prepared = deferred<void>();
+    h.beforeCommit.mockReturnValueOnce(prepared.promise);
+    let current = true;
+    const result = h.coordinator.run({ kind: 'reselect-merge', targetDocumentIds: ['a'], intentId: 'reselect' }, () => current);
+    await vi.waitFor(() => expect(h.beforeCommit).toHaveBeenCalledOnce());
+    current = false;
+    prepared.resolve();
+    await expect(result).resolves.toMatchObject({ status: 'cancelled' });
+    expect(h.commit).not.toHaveBeenCalled();
+    expect(h.onClosed).not.toHaveBeenCalled();
+    expect(h.buffers.get('a').state.doc.toString()).toBe('draft');
+    expect(h.buffers.get('a').dirty).toBe(true);
   });
   it('batch save stops on failure; prior successes remain clean with their history', async () => {
     const h = harness(); h.edit('a', 'A'); h.edit('b', 'B'); h.decide.mockResolvedValue('save');
@@ -154,6 +170,28 @@ describe('leave coordination over real BufferStore', () => {
     const h = harness(); h.edit(); h.commit.mockImplementationOnce(() => { expect(h.edit().accepted).toBe(false); expect(() => h.buffers.open(h.disk('late'))).toThrow('LIFECYCLE_BUSY'); throw new Error('gate failed'); });
     expect(await h.run('quit')).toMatchObject({ status: 'blocked' }); expect(h.buffers.get('a').state.doc.toString()).toBe('draft'); expect(h.buffers.get('a').dirty).toBe(true);
     expect(await h.run('quit')).toMatchObject({ status: 'completed' }); expect(h.buffers.list()).toEqual([]);
+  });
+  it('retains the accepted discard plan while native quit can still fail, then publishes only a confirmed retry', async () => {
+    const accepted: Array<() => void> = [];
+    const h = harness(finish => accepted.push(finish));
+    h.edit();
+    const release = h.buffers.freezeMutations();
+    expect(await h.run('close-window')).toMatchObject({ status: 'completed' });
+    expect(h.buffers.get('a')).toMatchObject({ dirty: true, baseVersion: 'base-old' });
+    expect(h.buffers.get('a').state.doc.toString()).toBe('draft');
+    expect(h.onClosed).not.toHaveBeenCalled();
+    expect(h.buffers.evictClean(2)).toEqual([]);
+    // A native refusal discards only the plan. Editing and undo remain available.
+    accepted.pop();
+    release();
+    expect(h.edit('a', 'after rollback').accepted).toBe(true);
+    expect(h.buffers.undo('a').accepted).toBe(true);
+    expect(h.buffers.get('a').state.doc.toString()).toBe('draft');
+    expect(await h.run('close-window', [], 'retry')).toMatchObject({ status: 'completed' });
+    expect(h.buffers.list()).toEqual(['a', 'b']);
+    accepted[0]();
+    expect(h.buffers.list()).toEqual([]);
+    expect(h.onClosed).toHaveBeenCalledTimes(2);
   });
   it('a failed asynchronous session preparation never invokes commit and retains the explicitly granted draft', async () => {
     const h = harness(); h.edit(); h.beforeCommit.mockRejectedValueOnce(new Error('session write failed'));

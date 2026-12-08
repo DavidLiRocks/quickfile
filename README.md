@@ -17,6 +17,14 @@ QuickFile is a desktop application built with Tauri 2.
 - Automatic/light/dark appearance and 14 interface languages.
 - macOS file associations and a bundled Quick Look preview extension.
 
+## Interactive HTML previews
+
+QuickFile opens local HTML with scripts enabled in an isolated preview. Choose
+**Return to static preview** in the toolbar to stop scripts for that file for the
+rest of the app session. To resume, choose **Enable HTML scripts** and confirm.
+Editing the source or loading an external change switches the current preview
+to static mode.
+
 ## Install
 
 The supported release target is **macOS 13+ on Apple Silicon**. Download the
@@ -24,9 +32,9 @@ The supported release target is **macOS 13+ on Apple Silicon**. Download the
 the project's Releases page. Follow the [installation guide](docs/installation.md)
 for application installation, default-file setup, and Quick Look troubleshooting.
 
-A DMG drag-and-drop operation cannot itself run a post-install hook. The install
-script configures supported default types immediately; a normal drag install
-completes setup on first launch. macOS controls Quick Look provider selection.
+Starting with 0.4.0, installation and first launch preserve Finder defaults.
+Choose a default app in **Settings → File Associations**. macOS controls Quick
+Look provider selection.
 Build and signing status are stated with each release. Do not disable SIP or
 Gatekeeper to install the application.
 

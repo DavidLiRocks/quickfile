@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHtmlAdapter } from '../../src/renderers/html/adapter';
 import { createHtmlWorkerParser } from '../../src/renderers/html/worker-client';
-import { createNativeHtmlResourceService, createNativeHtmlLinkIntentService } from '../../src/renderers/html/services';
+import { createNativeHtmlResourceService, createNativeHtmlLinkIntentService, createNativeHtmlWebPageService } from '../../src/renderers/html/services';
 import type { HtmlDocument, HtmlParseService } from '../../src/renderers/html/model';
 import type { AuthorizedDocument, RenderContext } from '../../src/renderers/contracts';
 import { LIMITS } from '../../src/domain/limits';
@@ -11,6 +11,19 @@ const context = (): RenderContext => ({ documentId: 'a', generation: 9, signal: 
 const parser = (): HtmlParseService => ({ parse: vi.fn(async () => result), dispose: vi.fn() });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 describe('authorized adapter lifecycle', () => {
+  it('passes explicit script permission only when an isolated page service is available', async () => {
+    const webPages = { create: vi.fn() };
+    for (const options of [{ webPages }, { allowScripts: true }, { webPages, allowScripts: true }]) {
+      const createParser = vi.fn(() => parser());
+      const adapter = createHtmlAdapter({ ...options, createParser });
+      await adapter.prepare(input(), context());
+      expect(createParser).toHaveBeenCalledWith(expect.any(Function), {
+        allowLocalScripts: !!options.webPages, allowScripts: !!options.webPages && options.allowScripts === true,
+      });
+      await adapter.dispose();
+    }
+    expect(webPages.create).not.toHaveBeenCalled();
+  });
   it('uses <=1MiB authorized ranges and releases its parser exactly once', async () => {
     const service = parser(), adapter = createHtmlAdapter({ createParser: () => service }), doc = input(LIMITS.readRangeBytes + 11);
     await adapter.prepare(doc, context());
@@ -68,6 +81,16 @@ describe('worker ownership and isolation', () => {
   });
 });
 describe('landed NativeClient adapters', () => {
+  it('hands extracted script sources to the native page lease and revokes its preview ID', async () => {
+    const client = { createHtmlPreview: vi.fn(async () => 'preview-id'), closeHtmlPreview: vi.fn(async () => {}) };
+    const service = createNativeHtmlWebPageService(client), html = '<script src="__qf_inline_0.js"></script>';
+    const scripts = ['document.title = "报告";'];
+    const lease = await service.create({ documentId: 'a', resourceScopeToken: 'scope' }, html, scripts, true);
+    expect(client.createHtmlPreview).toHaveBeenCalledWith('scope', html, scripts, true);
+    expect(lease.url).toMatch(/\/preview-id\/__document__\.html$/);
+    expect(lease.url).not.toContain('scope');
+    await lease.dispose(); expect(client.closeHtmlPreview).toHaveBeenCalledWith('preview-id');
+  });
   it('retains the CSS resourceId base and reads bounded exact binary ranges', async () => {
     const readResource = vi.fn(async (_token: string, _offset: number, count: number) => new ArrayBuffer(count));
     const resolveResource = vi.fn(async () => ({ resourceId: 'css-child', resourceToken: 'opaque-resource', role: 'style' as const, mime: 'text/css', sizeBytes: LIMITS.readRangeBytes + 7 }));

@@ -40,7 +40,7 @@ async function syntheticCandidate(t) {
   const sourceFingerprint = sha256(JSON.stringify(sourceRows));
   await put(root, 'source-inputs.json', { sha256: sourceFingerprint, files: sourceRows });
   await put(root, 'build.log', 'SYNTHETIC AUDIT UNIT INPUT ONLY\nnpm run tauri -- build --target aarch64-apple-darwin --ci\n');
-  const graph = { 'index.html': { isEntry: true, file: 'assets/main.js', dynamicImports: ['lazy'] }, lazy: { file: 'assets/lazy.js' } };
+  const graph = { '_shell.js': { file: 'assets/main.js', dynamicImports: ['lazy'] }, lazy: { file: 'assets/lazy.js' } };
   await put(dist, 'index.html', '<!doctype html><script type="module" src="/assets/main.js"></script>');
   await put(dist, 'assets/main.js', 'import("./lazy.js");new Worker(new URL("./format.worker.js", import.meta.url));');
   await put(dist, 'assets/lazy.js', '// synthetic chunk');
@@ -149,14 +149,30 @@ test('supplement and primary audit share every probe marker, including the legac
 });
 test('PDF worker may be an exact bundled raw literal; missing or altered worker content still fails', async t => {
   const root = await scratch(t), dist = path.join(root, 'pdf-dist');
-  const worker = await readFile(path.join(repo, 'node_modules/pdfjs-dist/build/pdf.worker.mjs'), 'utf8');
+  const worker = await readFile(path.join(repo, 'node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs'), 'utf8');
   const pkg = await json(path.join(repo, 'node_modules/pdfjs-dist/package.json'));
-  const manifest = { dependencies: { 'pdfjs-dist': pkg.version }, assets: [{ path: 'assets/pdf.js' }] };
-  await put(dist, '.vite/manifest.json', { 'src/renderers/pdf/adapter.ts': { file: 'assets/pdf.js' } });
-  await put(dist, 'assets/pdf.js', 'const locallyBundledWorker=' + JSON.stringify(worker) + ';');
+  const graph = {
+    'src/renderers/pdf/adapter.ts': { file: 'assets/pdf.js', imports: ['_shared'] },
+    'src/renderers/pdf/list-search.ts': { file: 'assets/search.js', imports: ['_shared'] },
+    _shared: { file: 'assets/shared.js' },
+  };
+  const manifest = { dependencies: { 'pdfjs-dist': pkg.version }, assets: Object.values(graph).map(({ file }) => ({ path: file })) };
+  await put(dist, '.vite/manifest.json', graph);
+  for (const file of ['pdf.js', 'search.js']) await put(dist, 'assets/' + file, 'export {};');
+  const embedded = 'const locallyBundledWorker=' + JSON.stringify(worker) + ';';
+  await put(dist, 'assets/shared.js', embedded);
   const present = await inspectPdfWorkerDistribution(dist, manifest);
   assert.equal(present.mode, 'embedded-raw-source/Blob-module-worker'); assert.equal(present.workerSha256, sha256(worker));
-  await put(dist, 'assets/pdf.js', 'const locallyBundledWorker="wrong worker source";');
+  assert.equal(present.chunk, 'assets/shared.js');
+  graph['src/renderers/pdf/list-search.ts'].imports = [];
+  graph['src/renderers/pdf/list-search.ts'].dynamicImports = ['_shared'];
+  await put(dist, '.vite/manifest.json', graph);
+  await assert.rejects(inspectPdfWorkerDistribution(dist, manifest), /PDF_EMBEDDED_WORKER_EXACT_SOURCE_MISSING/);
+  await put(dist, 'assets/search.js', embedded);
+  await assert.rejects(inspectPdfWorkerDistribution(dist, manifest), /PDF_EMBEDDED_WORKER_EXACT_SOURCE_MISSING/);
+  graph['src/renderers/pdf/list-search.ts'].imports = ['_shared'];
+  await put(dist, '.vite/manifest.json', graph);
+  await put(dist, 'assets/shared.js', 'const locallyBundledWorker="wrong worker source";');
   await assert.rejects(inspectPdfWorkerDistribution(dist, manifest), /PDF_EMBEDDED_WORKER_EXACT_SOURCE_MISSING/);
   await put(dist, '.vite/manifest.json', {});
   await assert.rejects(inspectPdfWorkerDistribution(dist, manifest), /MISSING_PDF_WORKER_STANDALONE_OR_EMBEDDED/);
@@ -177,6 +193,17 @@ test('31 associations plus two tags preserve exact special-name and Alternate ro
   assert.equal(inspectAssociations(plist, types).declaredExtensions, 31);
   plist.CFBundleDocumentTypes[0].CFBundleTypeExtensions.push('*');
   assert.throws(() => inspectAssociations(plist, types), /ASSOCIATION_MATRIX_MISMATCH/);
+});
+test('the shipping macOS config groups .htm and .html under the same HTML association', async () => {
+  const { bundle } = await json(path.join(repo, 'src-tauri/tauri.macos.conf.json'));
+  const associations = bundle.fileAssociations.filter(entry => entry.ext.includes('htm') || entry.ext.includes('html'));
+  assert.equal(associations.length, 1);
+  const [html] = associations;
+  assert.ok(html.ext.includes('htm'));
+  assert.ok(html.ext.includes('html'));
+  assert.ok(html.contentTypes.includes('public.html'));
+  assert.equal(html.role, 'Editor');
+  assert.equal(html.rank, 'Alternate');
 });
 test('legacy 0.2 permission and CSP expansion is rejected against its frozen capability contract', async () => {
   const capability = await json(new URL('./fixtures/main-capability-0.2.json', import.meta.url)), config = await json(path.join(repo, 'src-tauri/tauri.conf.json'));

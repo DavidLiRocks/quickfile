@@ -25,7 +25,7 @@ async function artifact() {
   const dir = await mkdtemp(path.join(tmpdir(), 'quickfile-release-audit-'));
   const lock = path.join(dir, 'lock.json'), dist = path.join(dir, 'dist'); await mkdir(dist);
   await writeFile(lock, '{}');
-  const files = { 'index.html': '<div id="app"></div>', 'assets/app.js': '/* product */',
+  const files = { 'index.html': '<div id="app"></div><script type="module" src="/assets/app.js"></script>', 'assets/app.js': '/* product */',
     '.vite/manifest.json': JSON.stringify({ 'index.html': { isEntry: true, file: 'assets/app.js' } }),
     'pdf/cmaps/a.bcmap': 'test', 'pdf/standard_fonts/font.ttf': 'test', 'pdf/wasm/test.wasm': 'test',
     'runtime/diagram-runner.js': 'test', 'runtime/html-product-bridge.js': 'test', 'third-party-notices.json': '{}' };

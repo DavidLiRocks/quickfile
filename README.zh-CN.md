@@ -17,6 +17,12 @@
 - 自动/浅色/深色配色，14 种界面语言。
 - macOS 文件关联与随包 Quick Look 预览扩展。
 
+## HTML 交互预览
+
+QuickFile 打开本地 HTML 时，默认在隔离预览中运行脚本。在工具栏选择**返回静态预览**
+即可停止脚本，应用在本次运行期间会记住该文件的选择。如需恢复，选择**启用 HTML 脚本**
+并确认。编辑源码或载入外部更新时，当前预览会切回静态模式。
+
 ## 安装
 
 支持 **macOS 13+ / Apple Silicon**。从项目
@@ -24,8 +30,8 @@
 下载 DMG。安装方式、默认打开关联和 Quick Look 排查见
 [安装说明](docs/installation.md)。
 
-DMG 拖拽动作本身没有安装后执行钩子。安装脚本在复制完成后立即配置默认类型；
-拖拽安装则在首次启动时完成设置。Quick Look 的最终提供程序由 macOS 选择。
+从 0.4.0 起，安装和首次启动保留 Finder 默认应用。可在**设置 → 文件类型绑定**
+选择默认应用。Quick Look 的最终提供程序由 macOS 选择。
 各版本须分别说明签名与公证状态，不应通过关闭 SIP 或 Gatekeeper 安装。
 
 Windows 11 x64 已提供本地安装候选。参见 [Windows 安装与构建说明](docs/specs/windows/installation.md)。

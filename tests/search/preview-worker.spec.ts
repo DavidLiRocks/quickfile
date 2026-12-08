@@ -8,8 +8,16 @@ test('completed real formatter worker survives revision disposal, queued cancell
   for (let revision = 1; revision <= 4; revision++) await page.evaluate(revision => window.previewWorkerFixture.update(`{"x":${revision}}`), revision);
   const warm = await page.evaluate(() => window.previewWorkerFixture.stats()); expect(warm.live).toBe(1); expect(warm.workers).toHaveLength(1); expect(warm.workers[0]).toMatchObject({ terminated: 0, replies: 5 }); expect(warm.workers[0].requests).toHaveLength(5); expect(warm.commits.map(stamp => stamp.bufferRevision)).toEqual([0, 1, 2, 3, 4]);
   const queued = await page.evaluate(() => window.previewWorkerFixture.cancelQueued()); expect(queued.workers[0].requests).toHaveLength(5); expect(queued.live).toBe(1); expect(queued.workers[0].terminated).toBe(0);
-  const switched = await page.evaluate(() => window.previewWorkerFixture.reset('javascript', 'const x={a:1}')); expect(switched.live).toBe(1); expect(switched.workers).toHaveLength(1); expect(switched.workers[0].replies).toBe(6); expect(switched.source?.text).toBe('const x={a:1}');
-  const disposed = await page.evaluate(() => window.previewWorkerFixture.dispose()); expect(disposed.live).toBe(0); expect(disposed.workers[0].terminated).toBe(1);
+  const switched = await page.evaluate(() => window.previewWorkerFixture.reset('javascript', 'const x={a:1}'));
+  expect(switched.live).toBe(1);
+  // JSON and JavaScript belong to different engine families.
+  expect(switched.workers).toHaveLength(2);
+  expect(switched.workers[0]).toMatchObject({ terminated: 1, replies: 5 });
+  expect(switched.workers[1]).toMatchObject({ terminated: 0, replies: 1 });
+  expect(switched.source?.text).toBe('const x={a:1}');
+  const disposed = await page.evaluate(() => window.previewWorkerFixture.dispose());
+  expect(disposed.live).toBe(0);
+  expect(disposed.workers.map(worker => worker.terminated)).toEqual([1, 1]);
   await evidence('real-worker-reuse.json', { warm, queued, switched, disposed });
 });
 test('cancelling an actual posted format task terminates the worker and only a fresh worker can commit the next document', async ({ page }) => {

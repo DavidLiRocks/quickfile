@@ -31,8 +31,14 @@ pub mod active_document;
 pub mod save;
 #[path = "text_read.rs"]
 pub mod text_read;
+#[cfg(target_os = "macos")]
+#[path = "list_search.rs"]
+pub mod list_search;
 #[path = "bulk_open.rs"]
 pub mod bulk_open;
+#[cfg(target_os = "macos")]
+#[path = "recent_generated.rs"]
+pub mod recent_generated;
 
 pub const MAX_RANGE: u64 = 1024 * 1024;
 #[derive(Clone)]
@@ -100,18 +106,23 @@ fn open_registered(document: &RegisteredDocument) -> Result<File, String> {
         return Err("FILE_REPLACED".into());
     }
     let metadata = file.metadata().map_err(|_| "FILE_FORBIDDEN")?;
-    if !native_fs::regular_file(&metadata) {
+    validate_document_metadata(native_fs::regular_file(&metadata), metadata.len(), document.kind)?;
+    Ok(file)
+}
+
+fn validate_document_metadata(is_file: bool, size: u64, kind: &str) -> Result<(), String> {
+    if !is_file {
         return Err("FORMAT_INVALID".into());
     }
-    let limit = if document.kind == "pdf" {
+    let limit = if kind == "pdf" {
         100 * 1024 * 1024
     } else {
         5 * 1024 * 1024
     };
-    if metadata.len() > limit {
+    if size > limit {
         return Err("FILE_TOO_LARGE".into());
     }
-    Ok(file)
+    Ok(())
 }
 impl Inner {
     fn scope_mut(&mut self, token: &str) -> Result<&mut ResourceScope, String> {

@@ -265,8 +265,8 @@ export class BufferStore {
     if (this.isComposing(id)) return { accepted: false, reason: 'COMPOSING' };
     return this.commitLifecycle([{ expected: options.expected ?? this.captureVersion(id), discard: options.discard }]);
   }
-  /** Validate every operation, run a synchronous application handoff, then publish one atomic batch. */
-  commitLifecycle(operations: readonly LifecycleOperation[], commit: () => true = () => true, all = false): ApplyResult {
+  /** Validate every operation before the application handoff. Exit can postpone publication until native commit. */
+  commitLifecycle(operations: readonly LifecycleOperation[], commit: () => true = () => true, all = false, publish = true): ApplyResult {
     if (this.blockAll || this.blocked.size || this.disposed) return { accepted: false, reason: 'LIFECYCLE_BUSY' };
     const ids = new Set<string>();
     const plan: { replacement?: PreparedBuffer; old: BufferRecord; next?: BufferRecord }[] = [];
@@ -285,6 +285,7 @@ export class BufferStore {
     this.blocked = ids; this.blockAll = all;
     try {
       if (commit() !== true) throw new Error('INVALID_LIFECYCLE_COMMIT');
+      if (!publish) return { accepted: true };
       // Use only the captured plan. Synchronous domain subscribers may unmount
       // old hosts or attempt nested cleanup, but cannot change these records.
       for (const { replacement, old, next } of plan) {
@@ -318,7 +319,7 @@ export class BufferStore {
   }
   evictClean(count: number, excludeIds: readonly string[] = []): string[] {
     const evicted: string[] = [];
-    if (!Number.isFinite(count) || count <= 0) return evicted;
+    if (this.mutationsFrozen || !Number.isFinite(count) || count <= 0) return evicted;
     const candidates = [...this.records.values()].filter(r => !r.retained && !excludeIds.includes(r.documentId)).sort((a, b) => a.used - b.used);
     for (const r of candidates) { if (evicted.length >= Math.max(0, Math.floor(count))) break; if (this.releaseClean(r.documentId)) evicted.push(r.documentId); } return evicted;
   }

@@ -2,12 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { nativeDocumentSource } from '../../src/app/native-document-source';
 import { createNativeClient, type Invoke, type ReadLease } from '../../src/native/client';
 import { NativeResourceScope } from '../../src/resources/scope';
-import { parseDataImage } from '../../src/resources/data-image';
+import * as dataImages from '../../src/resources/data-image';
 import { LIMITS } from '../../src/domain/limits';
 import { deferred, register, ticks } from './helpers';
 
 const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 const dataPng = 'data:image/png;base64,' + Buffer.from(png).toString('base64');
+const { parseDataImage } = dataImages;
 const lease: ReadLease = { readToken: 'read', documentId: 'A', generation: 1, kind: 'markdown', sizeBytes: 12, modifiedMs: 0, resourceRootLabel: 'sample' };
 
 describe('native client and authorized source lifecycle', () => {
@@ -48,6 +49,7 @@ describe('native client and authorized source lifecycle', () => {
     const source = nativeDocumentSource(createNativeClient(invoke as Invoke), vi.fn());
     const abort = new AbortController();
     const opening = source.open(register(['A']).documents[0], { generation: 1, signal: abort.signal });
+    await vi.waitFor(() => expect(calls).toEqual(['begin_document_read']));
     abort.abort(); begin.resolve(lease);
     await expect(opening).rejects.toMatchObject({ name: 'AbortError' });
     expect(calls).toEqual(['begin_document_read', 'end_document_read']);
@@ -165,5 +167,27 @@ describe('passive image decoding and resource ownership', () => {
     await scope.dispose(); await scope.dispose();
     expect(order).toEqual([3, 2, 1]); expect(errors).toHaveBeenCalledTimes(1);
     expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('skips a cancelled inline decode and shares a single decode on retry', async () => {
+    const parse = vi.spyOn(dataImages, 'parseDataImage');
+    const invoke = vi.fn(async () => { throw new Error('Data must not invoke native IO'); });
+    const scope = new NativeResourceScope(createNativeClient(invoke as Invoke), 'read', new AbortController().signal, vi.fn());
+    const abort = new AbortController();
+    try {
+      const cancelled = scope.resolve(dataPng, null, abort.signal);
+      await Promise.resolve();
+      abort.abort();
+      await expect(cancelled).rejects.toMatchObject({ name: 'AbortError' });
+
+      const [first, second] = await Promise.all([scope.resolve(dataPng), scope.resolve(dataPng)]);
+      expect(first.url).toMatch(/^blob:/);
+      expect(second.url).toBe(first.url);
+      expect(parse).toHaveBeenCalledOnce();
+      expect(invoke).not.toHaveBeenCalled();
+    } finally {
+      parse.mockRestore();
+      await scope.dispose();
+    }
   });
 });

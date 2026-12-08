@@ -1,0 +1,178 @@
+import { expect, test, type Page } from '@playwright/test';
+import type {} from './fixture';
+
+const enable = 'Enable HTML scripts', disable = 'Return to static preview';
+const frame = (page: Page) => page.frameLocator('.rw-preview-root > div:not([inert]) iframe.html-reader');
+const scriptFrame = (page: Page) => page.locator('iframe[src*="/__product-html/"]');
+const toolbarAction = (page: Page, name: string) => page.getByRole('toolbar').getByRole('button', { name, exact: true });
+const activeLeases = (page: Page) => page.evaluate(() => window.productTest.htmlPreviews.active());
+const row = (page: Page, name: string) => page.getByRole('listitem').filter({ hasText: name });
+const report = (title: string) => `<h1>${title}</h1>
+  <button id="count" onclick="increment()">Static</button>
+  <input aria-label="Filter report" oninput="document.getElementById('filter').textContent = this.value">
+  <p id="filter"></p><div id="generated"></div>
+  <script>
+    const button = document.querySelector('#count');
+    let count = 0;
+    button.textContent = 'Count 0';
+    function increment() { button.textContent = 'Count ' + ++count; }
+    document.getElementById('generated').innerHTML =
+      '<button onclick="this.textContent = &quot;Generated click worked&quot;">Generated control</button>';
+  </script>`;
+
+async function openReport(page: Page, withNotes = false) {
+  await page.evaluate(withNotes => {
+    const { reportId, notesId } = window.productTest.htmlPreviews;
+    window.productTest.picker(withNotes ? [notesId, reportId] : [reportId]);
+  }, withNotes);
+  await page.keyboard.press('Meta+o');
+}
+async function runScripts(page: Page) {
+  await toolbarAction(page, enable).click();
+  await page.getByRole('dialog').getByRole('button', { name: enable, exact: true }).click();
+}
+async function expectStatic(page: Page, heading = 'Report') {
+  await expect(frame(page).getByRole('heading', { name: heading, exact: true })).toBeVisible();
+  await expect(frame(page).getByRole('button', { name: 'Static' })).toBeDisabled();
+  await expect(scriptFrame(page)).toHaveCount(0);
+  await expect.poll(() => activeLeases(page)).toBe(0);
+  await expect(toolbarAction(page, enable)).toBeEnabled();
+}
+async function expectInteractive(page: Page) {
+  await expect(frame(page).getByRole('button', { name: 'Count 0' })).toBeVisible();
+  await frame(page).getByRole('button', { name: 'Count 0' }).click();
+  await expect(frame(page).getByRole('button', { name: 'Count 1' })).toBeVisible();
+  await expect.poll(() => activeLeases(page)).toBe(1);
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.route('**/__product-html/**', async route => {
+    const url = new URL(route.request().url());
+    const [, , id, name] = url.pathname.split('/');
+    const htmlPage = await page.evaluate(id => window.productTest.htmlPreviews.page(id), id);
+    if (!htmlPage) { await route.fulfill({ status: 404 }); return; }
+    if (name === '__document__.html') {
+      const events = htmlPage.allowEventHandlers ? "; script-src-attr 'unsafe-inline'" : '';
+      await route.fulfill({ contentType: 'text/html; charset=utf-8', body: htmlPage.html,
+        headers: { 'content-security-policy': `default-src 'none'; script-src ${url.origin}/__product-html/; style-src 'unsafe-inline'${events}` } });
+    } else if (name === '__qf_bridge.js') {
+      await route.fulfill({ response: await route.fetch({ url: new URL('/runtime/html-product-bridge.js', url).href }) });
+    } else {
+      const index = /^__qf_inline_(\d+)\.js$/.exec(name);
+      const source = index && htmlPage.inlineScripts[Number(index[1])];
+      if (typeof source === 'string') await route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: source });
+      else await route.fulfill({ status: 404 });
+    }
+  });
+  await page.goto('/tests/product-editing/fixture.html?html-scripts');
+  await page.waitForFunction(() => !!window.productTest);
+  await page.evaluate(text => window.productTest.update(window.productTest.htmlPreviews.reportId, text), report('Report'));
+});
+
+test('local HTML runs authored and generated event attributes by default and can return to static', async ({ page }) => {
+  await openReport(page);
+  await expectInteractive(page);
+  await frame(page).getByRole('textbox', { name: 'Filter report' }).fill('Filtered results');
+  await expect(frame(page).getByText('Filtered results', { exact: true })).toBeVisible();
+  await frame(page).getByRole('button', { name: 'Generated control' }).click();
+  await expect(frame(page).getByRole('button', { name: 'Generated click worked' })).toBeVisible();
+  await toolbarAction(page, disable).click();
+  await expectStatic(page);
+  await toolbarAction(page, enable).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('report.html');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expectStatic(page);
+  await runScripts(page);
+  await expectInteractive(page);
+  await toolbarAction(page, disable).click();
+  await expectStatic(page);
+});
+
+test('switching and closing revoke the old lease while new previews follow the session choice', async ({ page }) => {
+  await openReport(page, true);
+  await expectInteractive(page);
+  await row(page, 'notes.md').locator('.doc-activate').click();
+  await expect(page.locator('.rw-preview-root').getByRole('heading', { name: 'Other' })).toBeVisible();
+  await expect.poll(() => activeLeases(page)).toBe(0);
+  await row(page, 'report.html').locator('.doc-activate').click();
+  await expectInteractive(page);
+  await toolbarAction(page, disable).click();
+  await row(page, 'notes.md').locator('.doc-activate').click();
+  await row(page, 'report.html').locator('.doc-activate').click();
+  await expectStatic(page);
+  await runScripts(page);
+  await expectInteractive(page);
+  const reportRow = row(page, 'report.html');
+  await reportRow.hover();
+  await reportRow.locator('.close-document').click();
+  await expect(reportRow).toHaveCount(0);
+  await expect.poll(() => activeLeases(page)).toBe(0);
+  await openReport(page);
+  await expectInteractive(page);
+  await page.evaluate(async text => {
+    const { reportId } = window.productTest.htmlPreviews;
+    sessionStorage.setItem('reading-entrypaths', JSON.stringify({ disk: { [reportId]: text } }));
+    await window.productTest.app().flush();
+  }, report('Report'));
+  await page.reload();
+  await expectInteractive(page);
+});
+
+test('editing in split view immediately drops the running preview and Undo stays static', async ({ page }) => {
+  await openReport(page);
+  await toolbarAction(page, 'Split view').click();
+  await expectInteractive(page);
+  await page.locator('.rw-source .cm-content').click();
+  await page.keyboard.insertText('edited');
+  await expect(scriptFrame(page)).toHaveCount(0);
+  await expect.poll(() => activeLeases(page)).toBe(0);
+  await toolbarAction(page, 'Undo').click();
+  await expectStatic(page);
+});
+
+test('reading-list search refreshes an adopted external edit without changing the selection', async ({ page }) => {
+  await openReport(page, true);
+  await expectInteractive(page);
+  const reportId = await page.evaluate(() => window.productTest.htmlPreviews.reportId);
+  const search = page.getByRole('searchbox', { name: 'Search reading list' });
+  const status = page.locator('.list-search-status');
+  await search.fill('EXTERNAL_MARKER');
+  await expect(status).toHaveText('No matches');
+  await page.evaluate(text => window.productTest.htmlPreviews.externalUpdate(text), report('EXTERNAL_MARKER'));
+  await expect(status).toHaveText('Results (1)');
+  await expect(row(page, 'report.html')).toHaveAttribute('data-document-id', reportId);
+  expect(await page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toEqual(reportId);
+  expect(await page.evaluate(() => window.productTest.searched().at(-1))).toEqual([reportId]);
+});
+
+test('watch replacement revokes running scripts and invalidates a pending confirmation', async ({ page }) => {
+  await openReport(page);
+  await expectInteractive(page);
+  await page.evaluate(text => window.productTest.htmlPreviews.externalUpdate(text), report('External report'));
+  await expectStatic(page, 'External report');
+  await toolbarAction(page, enable).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.evaluate(text => window.productTest.htmlPreviews.externalUpdate(text), report('Second update'));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expectStatic(page, 'Second update');
+});
+
+test('failed or superseded activation returns to static and revokes a late lease', async ({ page }) => {
+  await page.evaluate(() => window.productTest.htmlPreviews.fail(true));
+  await openReport(page, true);
+  await expect(page.getByText(/Local page scripts did not produce content/)).toBeVisible();
+  await expectStatic(page);
+  await page.evaluate(() => {
+    window.productTest.htmlPreviews.fail(false);
+    window.productTest.htmlPreviews.hold(true);
+  });
+  await runScripts(page);
+  await expect.poll(() => activeLeases(page)).toBe(1);
+  await row(page, 'notes.md').locator('.doc-activate').click();
+  await expect(scriptFrame(page)).toHaveCount(0);
+  await page.evaluate(() => window.productTest.htmlPreviews.hold(false));
+  await expect.poll(() => activeLeases(page)).toBe(0);
+  await row(page, 'report.html').locator('.doc-activate').click();
+  await expectInteractive(page);
+});
