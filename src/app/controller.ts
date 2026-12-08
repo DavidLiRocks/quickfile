@@ -108,10 +108,8 @@ export class AppController {
   constructor(private readonly root: HTMLElement, private readonly client: NativeClient, private readonly registry: RendererRegistry,
     source?: ResourceSource, private readonly options: AppControllerOptions = {}) {
     const hasRecentGenerated = Boolean(options.bulk && options.recentGenerated);
-    const openRecentGenerated = hasRecentGenerated ? () => { void this.open('recent-generated'); } : undefined;
     this.shell = new AppShell(root, {
       open: () => { void this.open(); }, listSearch: options.listSearch, activate: id => { void this.activate(id); },
-      openRecentGenerated,
       adjacent: direction => this.navigateAdjacent(direction), move: target => this.move(target),
       pin: id => { void this.pin(id); }, close: id => { void this.close(id); },
       reload: () => { void this.reload(); }, reselect: () => { void this.reselect(); },
@@ -227,6 +225,7 @@ export class AppController {
     if (options.settingsRuntime) this.settingsDialog = new LazySettingsDialog({ parent: document.body, settings: options.settingsRuntime, i18n: appI18n,
       loadUpdatePreferences: options.loadUpdatePreferences, createFileAssociationsPanel: options.createFileAssociationsPanel,
       loadFileAssociationsPanel: options.loadFileAssociationsPanel,
+      loadRecentFoldersClient: options.recentGenerated,
       beforeOpen: async () => {
         this.systemOpen?.pause();
         await invoke('show_main_window');
@@ -245,7 +244,7 @@ export class AppController {
         if (!this.closing) void this.systemOpen?.resume();
       }); },
       open: () => { void this.open(); },
-      'recent-generated': openRecentGenerated,
+      'recent-generated': hasRecentGenerated ? () => { void this.open('recent-generated'); } : undefined,
       close: () => {
         if (this.recentGeneratedDialog?.isOpen) { this.recentGeneratedDialog.close(); return; }
         if (this.closing || this.settingsDialog?.consumeCommand('close') || this.shell.closeTopLayer()) return;

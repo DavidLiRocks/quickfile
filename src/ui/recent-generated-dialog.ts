@@ -1,7 +1,6 @@
 import { normalizeError, type ReaderError } from '../domain/errors';
 import type { BulkProgress } from '../contracts/v03-bulk';
 import { appI18n, uiText } from '../i18n/app';
-import type { MessageKey } from '../i18n/catalogs';
 import type { RecentGeneratedClient } from '../native/recent-generated-client';
 import { setButtonIcon } from './icons';
 import { errorMessage } from './messages';
@@ -31,7 +30,7 @@ function iconButton(action: () => void): HTMLButtonElement {
 export class RecentGeneratedDialog {
   private current?: { result: Promise<RecentGeneratedSelection | null>; finish: Finish };
 
-  constructor(private readonly client: Pick<RecentGeneratedClient, 'list' | 'chooseDirectory' | 'removeDirectory' | 'openPath'>) {}
+  constructor(private readonly client: Pick<RecentGeneratedClient, 'list' | 'openPath'>) {}
 
   get isOpen(): boolean { return this.current !== undefined; }
 
@@ -45,21 +44,26 @@ export class RecentGeneratedDialog {
     dialog.className = 'recent-generated-dialog';
     const heading = document.createElement('h2');
     heading.id = `recent-generated-title-${++dialogSequence}`;
+    heading.tabIndex = -1;
     dialog.setAttribute('aria-labelledby', heading.id);
 
     const header = document.createElement('header');
     header.className = 'recent-generated-header';
     const actions = document.createElement('div');
     actions.className = 'recent-generated-actions';
-    const refresh = iconButton(() => { void load(() => this.client.list(), 'recentGenerated.listFailed'); });
+    const refresh = iconButton(() => { void load(); });
     const browse = iconButton(() => { if (!pending && !pathRequest) finish({ kind: 'browse' }); });
+    const pathToggle = iconButton(() => setPathExpanded(pathForm.hasAttribute('hidden')));
     const dismiss = iconButton(() => finish(null));
-    actions.append(refresh, browse, dismiss);
+    actions.append(refresh, browse, pathToggle, dismiss);
     header.append(heading, actions);
 
     const pathForm = document.createElement('form');
     pathForm.className = 'recent-generated-path-form';
     pathForm.id = `${heading.id}-path`;
+    pathForm.hidden = true;
+    pathToggle.setAttribute('aria-controls', pathForm.id);
+    pathToggle.setAttribute('aria-expanded', 'false');
     const pathInput = document.createElement('input');
     pathInput.id = `${pathForm.id}-input`;
     pathInput.dir = 'ltr';
@@ -81,29 +85,19 @@ export class RecentGeneratedDialog {
     pathStatus.setAttribute('role', 'status');
     pathForm.append(pathLabel, pathInput, pathSubmit, pathHint, pathError, pathStatus);
 
-    const toolbar = document.createElement('div');
-    toolbar.className = 'recent-generated-folder-toolbar';
-    const folderHeading = document.createElement('h3');
-    folderHeading.id = `${heading.id}-folders`;
-    const choose = iconButton(() => { void load(() => this.client.chooseDirectory(), 'recentGenerated.chooseFailed'); });
-    toolbar.append(folderHeading, choose);
-    const folders = document.createElement('ul');
-    folders.className = 'recent-generated-folders';
-    folders.setAttribute('role', 'list');
-    folders.setAttribute('aria-labelledby', folderHeading.id);
-
     const status = document.createElement('p');
     status.className = 'recent-generated-status';
     status.setAttribute('role', 'status');
     const list = document.createElement('ul');
     list.className = 'recent-generated-list';
     list.setAttribute('role', 'list');
+    list.setAttribute('aria-labelledby', heading.id);
 
-    dialog.append(header, pathForm, toolbar, folders, status, list);
+    dialog.append(header, pathForm, status, list);
 
     let listing: Files | null = null;
     let pending = false;
-    let error: MessageKey | null = null;
+    let listFailed = false;
     let pathRequest: Promise<BulkProgress> | undefined;
     let pathFailure: ReaderError | undefined;
     let resolveResult!: (selection: RecentGeneratedSelection | null) => void;
@@ -131,13 +125,17 @@ export class RecentGeneratedDialog {
       pathStatus.textContent = pathRequest ? uiText('recentGenerated.openingPath') : '';
     };
 
+    const setPathExpanded = (expanded: boolean) => {
+      pathForm.hidden = !expanded;
+      pathToggle.setAttribute('aria-expanded', String(expanded));
+      (expanded ? pathInput : pathToggle).focus({ preventScroll: true });
+    };
+
     const restoreControl = (control: HTMLButtonElement | null) => {
       const active = document.activeElement;
       if (!control || (active !== dialog && dialog.contains(active))) return;
-      const { directoryId, fileId } = control.dataset;
-      const target = directoryId
-        ? folders.querySelector<HTMLButtonElement>(`[data-directory-id="${CSS.escape(directoryId)}"]`) ?? choose
-        : fileId ? list.querySelector<HTMLButtonElement>(`[data-file-id="${CSS.escape(fileId)}"]`) : control;
+      const { fileId } = control.dataset;
+      const target = fileId ? list.querySelector<HTMLButtonElement>(`[data-file-id="${CSS.escape(fileId)}"]`) : control;
       if (target && dialog.contains(target) && !target.disabled && !target.hidden) target.focus({ preventScroll: true });
     };
 
@@ -148,40 +146,23 @@ export class RecentGeneratedDialog {
       const busy = pending || !!pathRequest;
       dialog.dir = direction;
       heading.textContent = uiText('recentGenerated.title');
-      folderHeading.textContent = uiText('recentGenerated.folders');
-      setButtonIcon(choose, 'plus', uiText('recentGenerated.addFolder'));
       setButtonIcon(refresh, 'reload', uiText('recentGenerated.refresh'));
       setButtonIcon(browse, 'open', uiText('recentGenerated.browse'));
+      setButtonIcon(pathToggle, 'open-path', uiText('recentGenerated.openByPath'));
       setButtonIcon(dismiss, 'remove', uiText('common.close'));
-      setButtonIcon(pathSubmit, 'open-path', uiText('recentGenerated.openPath'));
+      setButtonIcon(pathSubmit, direction === 'rtl' ? 'left' : 'right', uiText('recentGenerated.openPath'));
       pathLabel.textContent = uiText('recentGenerated.pathLabel');
       pathHint.textContent = uiText('recentGenerated.pathHint');
       pathInput.readOnly = !!pathRequest;
-      pathSubmit.disabled = choose.disabled = refresh.disabled = browse.disabled = busy;
+      pathToggle.disabled = !!pathRequest;
+      pathSubmit.disabled = refresh.disabled = browse.disabled = busy;
       renderPathFeedback();
-      refresh.hidden = !directories.length && !error;
       status.textContent = pending ? uiText('recentGenerated.loading')
-        : error ? uiText(error)
-        : !listing?.directories.length ? uiText('recentGenerated.chooseHint')
+        : listFailed ? uiText('recentGenerated.listFailed')
+        : !listing ? ''
+        : !directories.length ? uiText('recentGenerated.unconfigured')
         : listing.incomplete ? uiText('recentGenerated.incomplete')
         : listing.files.length === 0 ? uiText('recentGenerated.empty') : '';
-
-      const folderRows = directories.map(directory => {
-        const row = document.createElement('li');
-        const path = document.createElement('bdi');
-        path.className = 'recent-generated-folder-path';
-        path.textContent = path.title = directory.path;
-        const remove = iconButton(() => {
-          void load(() => this.client.removeDirectory(directory.id), 'recentGenerated.removeFailed');
-        });
-        remove.dataset.directoryId = directory.id;
-        remove.disabled = busy;
-        setButtonIcon(remove, 'minus', uiText('recentGenerated.removeFolder', { path: directory.path }));
-        row.append(path, remove);
-        return row;
-      });
-      folders.replaceChildren(...folderRows);
-      folders.hidden = folderRows.length === 0;
 
       const folderPaths = new Map(directories.map(({ id, path }) => [id, path]));
       const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
@@ -214,19 +195,16 @@ export class RecentGeneratedDialog {
       if (!busy) restoreControl(active);
     };
 
-    const load = async (read: () => Promise<Files | null>, errorMessage: MessageKey) => {
+    const load = async () => {
       if (this.current?.finish !== finish || pending || pathRequest) return;
       const focus = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
       pending = true;
       render();
       try {
-        const response = await read();
-        if (this.current?.finish === finish && response) { listing = response; error = null; }
-      } catch (cause) {
-        if (this.current?.finish === finish) {
-          error = normalizeError(cause, 'recent-generated').code === 'RECENT_DIRECTORY_LIMIT'
-            ? 'recentGenerated.folderLimit' : errorMessage;
-        }
+        const response = await this.client.list();
+        if (this.current?.finish === finish) { listing = response; listFailed = false; }
+      } catch {
+        if (this.current?.finish === finish) listFailed = true;
       } finally {
         if (this.current?.finish === finish) {
           pending = false;
@@ -237,7 +215,7 @@ export class RecentGeneratedDialog {
     };
 
     const submitPath = async () => {
-      if (this.current?.finish !== finish || pending || pathRequest) return;
+      if (this.current?.finish !== finish || pathForm.hidden || pending || pathRequest) return;
       pathFailure = undefined;
       try {
         pathRequest = this.client.openPath(pathInput.value);
@@ -260,7 +238,14 @@ export class RecentGeneratedDialog {
     dialog.addEventListener('cancel', event => { event.preventDefault(); finish(null); });
     dialog.addEventListener('close', () => finish(null));
     dialog.addEventListener('keydown', event => {
-      if (event.key === 'Escape') event.stopPropagation();
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        if (!event.defaultPrevented && !event.isComposing && !pathRequest && !pathForm.hidden
+          && (pathForm.contains(document.activeElement) || document.activeElement === pathToggle)) {
+          event.preventDefault();
+          setPathExpanded(false);
+        }
+      }
       if (event.key !== 'Tab') return;
       const controls = [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled), input')]
         .filter(control => !control.closest('[hidden]'));
@@ -286,9 +271,9 @@ export class RecentGeneratedDialog {
     this.current = { result, finish };
     render();
     document.body.append(dialog);
-    try { dialog.showModal(); pathInput.focus(); }
+    try { dialog.showModal(); heading.focus({ preventScroll: true }); }
     catch { finish(null); return result; }
-    void load(() => this.client.list(), 'recentGenerated.listFailed');
+    void load();
     return result;
   }
 }

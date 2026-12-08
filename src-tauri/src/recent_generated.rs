@@ -144,7 +144,7 @@ pub struct RecentGeneratedList {
 }
 
 #[derive(Serialize)]
-struct RecentGeneratedDirectory {
+pub struct RecentGeneratedDirectory {
     id: Uuid,
     path: String,
 }
@@ -180,10 +180,17 @@ impl RecentGenerated {
 
     pub fn list(&self) -> Result<RecentGeneratedList, String> {
         let mut state = self.state.lock().map_err(|_| "INTERNAL")?;
-        Self::refresh(&mut state, &self.config)
+        let (response, candidates) = scan(Self::roots(&mut state, &self.config)?);
+        state.candidates = candidates;
+        Ok(response)
     }
 
-    pub fn choose(&self, path: &Path) -> Result<RecentGeneratedList, String> {
+    pub fn list_directories(&self) -> Result<Vec<RecentGeneratedDirectory>, String> {
+        let mut state = self.state.lock().map_err(|_| "INTERNAL")?;
+        Ok(describe_directories(Self::roots(&mut state, &self.config)?))
+    }
+
+    pub fn add_directory(&self, path: &Path) -> Result<Vec<RecentGeneratedDirectory>, String> {
         let mut state = self.state.lock().map_err(|_| "INTERNAL")?;
         // The OS picker explicitly authorizes its selection. Every subsequent
         // scan and registration opens this canonical root without symlinks.
@@ -208,10 +215,10 @@ impl RecentGenerated {
             roots.push(Arc::new(SelectedRoot { id: Uuid::new_v4(), path, identity }));
             self.save(&mut state, roots)?;
         }
-        Self::refresh(&mut state, &self.config)
+        Ok(describe_directories(Self::roots(&mut state, &self.config)?))
     }
 
-    pub fn remove(&self, id: Uuid) -> Result<RecentGeneratedList, String> {
+    pub fn delete_directory(&self, id: Uuid) -> Result<Vec<RecentGeneratedDirectory>, String> {
         let mut state = self.state.lock().map_err(|_| "INTERNAL")?;
         let existing = Self::roots(&mut state, &self.config)?;
         let mut roots = existing.clone();
@@ -219,7 +226,7 @@ impl RecentGenerated {
         if roots.len() != existing.len() {
             self.save(&mut state, roots)?;
         }
-        Self::refresh(&mut state, &self.config)
+        Ok(describe_directories(Self::roots(&mut state, &self.config)?))
     }
 
     fn roots<'a>(state: &'a mut State, config: &Path) -> Result<&'a Vec<Arc<SelectedRoot>>, String> {
@@ -237,13 +244,8 @@ impl RecentGenerated {
         }
         atomic_write(&self.config, &content)?;
         state.roots = Some(roots);
+        state.candidates.clear();
         Ok(())
-    }
-
-    fn refresh(state: &mut State, config: &Path) -> Result<RecentGeneratedList, String> {
-        let (response, candidates) = scan(Self::roots(state, config)?);
-        state.candidates = candidates;
-        Ok(response)
     }
 
     pub fn candidate(&self, id: &str) -> Result<RecentFile, String> {
@@ -252,6 +254,13 @@ impl RecentGenerated {
         candidate.open_parent()?;
         Ok(candidate.clone())
     }
+}
+
+fn describe_directories(roots: &[Arc<SelectedRoot>]) -> Vec<RecentGeneratedDirectory> {
+    roots.iter().map(|root| RecentGeneratedDirectory {
+        id: root.id,
+        path: root.path.to_string_lossy().into_owned(),
+    }).collect()
 }
 
 fn valid_root_path(path: &Path) -> bool {
@@ -323,9 +332,7 @@ fn scan(roots: &[Arc<SelectedRoot>]) -> (RecentGeneratedList, Candidates) {
     let mut remaining = MAX_SCAN_ENTRIES;
     let mut incomplete = false;
     let mut unique = HashMap::new();
-    let mut directories = Vec::new();
     for (index, root) in roots.iter().enumerate() {
-        directories.push(RecentGeneratedDirectory { id: root.id, path: root.path.to_string_lossy().into_owned() });
         let Ok(directory) = root.open() else {
             incomplete = true;
             continue;
@@ -363,7 +370,7 @@ fn scan(roots: &[Arc<SelectedRoot>]) -> (RecentGeneratedList, Candidates) {
         });
         candidates.insert(id, candidate);
     }
-    (RecentGeneratedList { directories, files, incomplete }, candidates)
+    (RecentGeneratedList { directories: describe_directories(roots), files, incomplete }, candidates)
 }
 
 impl Scan {
@@ -476,7 +483,8 @@ mod tests {
 
         let state = RecentGenerated::new(&temp.0);
         assert!(state.list().unwrap().directories.is_empty());
-        let listed = state.choose(&root).unwrap();
+        state.add_directory(&root).unwrap();
+        let listed = state.list().unwrap();
         assert!(!listed.incomplete);
         assert_eq!(listed.files.iter().map(|row| row.relative_path.as_str()).collect::<Vec<_>>(),
             ["nested/new.HTML", "old.md"]);
@@ -507,13 +515,12 @@ mod tests {
         fs::write(second.join("new.html"), b"last").unwrap();
 
         let state = RecentGenerated::new(&temp.0);
-        let initial = state.choose(&first).unwrap();
-        let first_id = initial.directories[0].id;
-        let duplicate = state.choose(&first).unwrap();
-        assert_eq!(duplicate.directories.len(), 1);
-        assert_eq!(duplicate.directories[0].id, first_id);
-        state.choose(&nested).unwrap();
-        state.choose(&second).unwrap();
+        let first_id = state.add_directory(&first).unwrap()[0].id;
+        let duplicate = state.add_directory(&first).unwrap();
+        assert_eq!(duplicate.len(), 1);
+        assert_eq!(duplicate[0].id, first_id);
+        state.add_directory(&nested).unwrap();
+        state.add_directory(&second).unwrap();
 
         let reopened = RecentGenerated::new(&temp.0);
         let listed = reopened.list().unwrap();
@@ -524,13 +531,51 @@ mod tests {
         let old_id = &listed.files[2].id;
         assert!(reopened.candidate(old_id).is_ok());
 
-        let removed = reopened.remove(first_id).unwrap();
+        reopened.delete_directory(first_id).unwrap();
+        let removed = reopened.list().unwrap();
         assert_eq!(removed.directories.len(), 2);
         assert_eq!(removed.files.len(), 2);
         assert_eq!(removed.files[1].directory_id, listed.directories[1].id);
         assert!(reopened.candidate(old_id).is_err());
         assert!(first.join("old.md").exists());
         assert_eq!(RecentGenerated::new(&temp.0).list().unwrap().directories.len(), 2);
+    }
+
+    #[test]
+    fn directory_settings_share_persisted_roots_without_scanning() {
+        let temp = Temp::new();
+        let first = temp.0.join("first");
+        let second = temp.0.join("second");
+        fs::create_dir(&first).unwrap();
+        fs::create_dir(&second).unwrap();
+        fs::write(first.join("notes.md"), b"first").unwrap();
+        fs::write(second.join("report.html"), b"second").unwrap();
+
+        let state = RecentGenerated::new(&temp.0);
+        let first_id = state.add_directory(&first).unwrap()[0].id;
+        assert_eq!(state.list().unwrap().files.len(), 1);
+        let folders = state.add_directory(&second).unwrap();
+        assert_eq!(folders.len(), 2);
+        assert_eq!(folders[0].id, first_id);
+        let second_id = folders[1].id;
+        assert!(state.state.lock().unwrap().candidates.is_empty());
+
+        let files = state.list().unwrap().files;
+        assert_eq!(files.len(), 2);
+        let folders = state.list_directories().unwrap();
+        assert_eq!(folders[1].id, second_id);
+        assert!(state.candidate(&files[0].id).is_ok());
+        let remaining = state.delete_directory(first_id).unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].id, second_id);
+        assert!(state.state.lock().unwrap().candidates.is_empty());
+        assert!(first.join("notes.md").exists());
+
+        let reopened = RecentGenerated::new(&temp.0);
+        assert_eq!(reopened.list_directories().unwrap()[0].id, second_id);
+        let listed = reopened.list().unwrap();
+        assert_eq!(listed.files.len(), 1);
+        assert_eq!(listed.files[0].name, "report.html");
     }
 
     #[test]
@@ -552,14 +597,16 @@ mod tests {
         assert_eq!(listed.directories[0].path, path.to_str().unwrap());
         let previous_id = listed.directories[0].id;
         fs::remove_dir(&previous).unwrap();
-        let added = state.choose(&next).unwrap();
+        state.add_directory(&next).unwrap();
+        let added = state.list().unwrap();
         assert_eq!(added.directories.len(), 2);
         assert!(added.incomplete);
         assert_eq!(added.files[0].name, "new.md");
 
         let reopened = RecentGenerated::new(&temp.0);
         assert_eq!(reopened.list().unwrap().directories[0].id, previous_id);
-        let removed = reopened.remove(previous_id).unwrap();
+        reopened.delete_directory(previous_id).unwrap();
+        let removed = reopened.list().unwrap();
         assert_eq!(removed.directories.len(), 1);
         assert!(!removed.incomplete);
     }
@@ -574,9 +621,9 @@ mod tests {
         fs::write(&state.config, malformed).unwrap();
         assert!(state.list().is_err());
 
-        let recovered = state.choose(&root).unwrap();
-        assert_eq!(recovered.directories.len(), 1);
-        assert_eq!(recovered.directories[0].path, root.canonicalize().unwrap().to_str().unwrap());
+        let recovered = state.add_directory(&root).unwrap();
+        assert_eq!(recovered.len(), 1);
+        assert_eq!(recovered[0].path, root.canonicalize().unwrap().to_str().unwrap());
         let backup = fs::read_dir(&temp.0).unwrap().map(Result::unwrap).find(|entry| {
             entry.file_name().to_string_lossy().starts_with("recent-generated-directory.corrupt-")
         }).unwrap();
@@ -592,7 +639,8 @@ mod tests {
         let file = nested.join("output.md");
         fs::write(&file, b"original").unwrap();
         let state = RecentGenerated::new(&temp.0);
-        let listed = state.choose(&root).unwrap();
+        state.add_directory(&root).unwrap();
+        let listed = state.list().unwrap();
         let id = &listed.files[0].id;
         let candidate = state.candidate(id).unwrap();
         fs::rename(&nested, temp.0.join("moved")).unwrap();
@@ -606,7 +654,8 @@ mod tests {
         assert!(unavailable.files.is_empty());
         assert!(state.candidate(id).is_err());
         fs::write(root.join("replacement.md"), b"replacement").unwrap();
-        let reselected = state.choose(&root).unwrap();
+        state.add_directory(&root).unwrap();
+        let reselected = state.list().unwrap();
         assert!(!reselected.incomplete);
         assert_eq!(reselected.directories[0].id, listed.directories[0].id);
         assert_eq!(reselected.files[0].name, "replacement.md");
@@ -623,7 +672,8 @@ mod tests {
         let original = broker.register_document(&path).unwrap();
         let runtime = BulkOpenRuntime::new(broker.clone()).unwrap();
         let state = RecentGenerated::new(&temp.0);
-        let listed = state.choose(&root).unwrap();
+        state.add_directory(&root).unwrap();
+        let listed = state.list().unwrap();
         let original_candidate = state.candidate(&listed.files[0].id).unwrap();
         let queued = runtime.service.begin_recent(IntentStamp::capture(Origin::Picker), original_candidate).unwrap();
         fs::rename(&path, temp.0.join("archived.md")).unwrap();
@@ -657,7 +707,8 @@ mod tests {
         fs::write(root.join("report.PDF"), pdf).unwrap();
 
         let state = RecentGenerated::new(&temp.0);
-        let listed = state.choose(&root).unwrap();
+        state.add_directory(&root).unwrap();
+        let listed = state.list().unwrap();
         assert_eq!(listed.files.len(), 1);
         assert_eq!(listed.files[0].name, "report.PDF");
         let candidate = state.candidate(&listed.files[0].id).unwrap();
@@ -695,8 +746,9 @@ mod tests {
             fs::write(second.join(format!("{index:03}.html")), b"body").unwrap();
         }
         let state = RecentGenerated::new(&temp.0);
-        state.choose(&first).unwrap();
-        let listed = state.choose(&second).unwrap();
+        state.add_directory(&first).unwrap();
+        state.add_directory(&second).unwrap();
+        let listed = state.list().unwrap();
         assert_eq!(listed.files.len(), 90);
         assert!(listed.files[..35].iter().all(|row| row.directory_id == listed.directories[1].id));
         assert!(listed.files[35..].iter().all(|row| row.directory_id == listed.directories[0].id));

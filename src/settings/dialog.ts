@@ -2,6 +2,7 @@ import type { AppSettingsV1 } from '../contracts/v03';
 import { LANGUAGE_OPTIONS } from '../i18n/locale';
 import type { I18nService } from '../i18n/service';
 import { icon, setButtonIcon } from '../ui/icons';
+import { createRecentFoldersPanel, type RecentFoldersClient, type RecentFoldersPanel } from './recent-folders-panel';
 import type { SettingsService } from './service';
 import type { UpdatePreferences } from './update-preferences';
 import './settings.css';
@@ -20,6 +21,7 @@ export interface SettingsDialogOptions {
   i18n: I18nService;
   updatePreferences?: UpdatePreferences;
   createFileAssociationsPanel?: CreateFileAssociationsPanel;
+  recentFoldersClient?: RecentFoldersClient;
   /** Adapter shows/activates the main window and awaits FullscreenCoordinator exit first. */
   beforeOpen(): Promise<void>;
   /** Adapter uses this to pause system-open drain and scope native edit commands. */
@@ -28,6 +30,11 @@ export interface SettingsDialogOptions {
 }
 const owners = new WeakMap<HTMLElement, SettingsDialog>();
 const focusable = 'button, input, select, textarea, a[href], summary, [tabindex], [contenteditable]:not([contenteditable=false])';
+const sections = [
+  { id: 'general', label: 'settings.general', icon: 'appearance' },
+  { id: 'file-associations', label: 'settings.fileAssociations', icon: 'open' },
+  { id: 'monitored-folders', label: 'recentGenerated.folders', icon: 'open-path' },
+] as const;
 /** Standalone UI component; app/menu/quit wiring is owned by the startup/controller adapter. */
 export class SettingsDialog {
   private readonly node: HTMLDialogElement;
@@ -42,6 +49,7 @@ export class SettingsDialog {
   private readonly panelTitles: HTMLHeadingElement[];
   private readonly panels: HTMLElement[];
   private readonly associations?: FileAssociationsPanel;
+  private readonly recentFolders?: RecentFoldersPanel;
   private associationRefresh?: AbortController;
   private readonly associationsUnavailable?: HTMLParagraphElement;
   private selectedTab = 0;
@@ -130,10 +138,11 @@ export class SettingsDialog {
     const sidebar = make('div');
     sidebar.className = 'qf-settings-sidebar';
     sidebar.append(heading, tablist);
-    this.panels = ['general', 'file-associations'].map(name => {
+    const availableSections = options.recentFoldersClient ? sections : sections.slice(0, 2);
+    this.panels = availableSections.map(section => {
       const panel = make('div');
       panel.className = 'qf-settings-body';
-      panel.id = `${this.title.id}-${name}`;
+      panel.id = `${this.title.id}-${section.id}`;
       panel.setAttribute('role', 'tabpanel');
       return panel;
     });
@@ -143,7 +152,6 @@ export class SettingsDialog {
       panel.append(title);
       return title;
     });
-    const sectionIcons = ['appearance', 'open'] as const;
     this.tabs = this.panels.map((panel, index) => {
       const tab = make('button');
       tab.type = 'button';
@@ -151,12 +159,12 @@ export class SettingsDialog {
       tab.setAttribute('role', 'tab');
       tab.setAttribute('aria-controls', panel.id);
       panel.setAttribute('aria-labelledby', tab.id);
-      tab.append(icon(sectionIcons[index]), make('span'));
+      tab.append(icon(availableSections[index].icon), make('span'));
       tab.addEventListener('click', () => this.selectTab(index, true));
       tablist.append(tab);
       return tab;
     });
-    const [general, associations] = this.panels;
+    const [general, associations, recentFolders] = this.panels;
     const footer = make('footer'); footer.className = 'qf-settings-footer';
     const feedback = make('div'); feedback.className = 'qf-settings-feedback'; feedback.append(this.status, this.detail);
     footer.append(feedback, this.retry);
@@ -175,6 +183,9 @@ export class SettingsDialog {
       this.associationsUnavailable = make('p');
       associations.tabIndex = 0;
       associations.append(this.associationsUnavailable);
+    }
+    if (options.recentFoldersClient) {
+      this.recentFolders = createRecentFoldersPanel(recentFolders, options.i18n, options.recentFoldersClient);
     }
     this.node.append(sidebar, ...this.panels);
     this.selectTab(0);
@@ -285,6 +296,7 @@ export class SettingsDialog {
       this.associationRefresh?.abort();
       this.associationRefresh = undefined;
     }
+    if (this.active && sections[index].id === 'monitored-folders') this.recentFolders?.refresh();
   }
   private refreshAssociations(reason: 'shown' | 'window-focus'): void {
     if (!this.active || this.selectedTab !== 1 || !this.associations) return;
@@ -322,9 +334,9 @@ export class SettingsDialog {
     const { i18n, settings } = this.options, state = settings.snapshot(), loading = i18n.loadState();
     this.node.lang = i18n.snapshot().locale; this.node.dir = i18n.snapshot().direction;
     this.title.textContent = i18n.message('settings.title'); setButtonIcon(this.closeButton, 'remove', i18n.message('common.close'));
-    ['settings.general', 'settings.fileAssociations'].forEach((key, index) => {
-      const label = i18n.message(key);
-      this.tabs[index].lastElementChild!.textContent = label;
+    this.tabs.forEach((tab, index) => {
+      const label = i18n.message(sections[index].label);
+      tab.lastElementChild!.textContent = label;
       this.panelTitles[index].textContent = label;
     });
     this.tabs[0].parentElement?.setAttribute('aria-label', i18n.message('settings.title'));
@@ -347,7 +359,7 @@ export class SettingsDialog {
     if (this.disposed) return;
     this.disposed = true; this.close();
     for (const clean of this.cleanup) clean();
-    try { this.associations?.dispose(); }
+    try { this.recentFolders?.dispose(); this.associations?.dispose(); }
     finally { this.node.remove(); owners.delete(this.options.parent); }
   }
 }

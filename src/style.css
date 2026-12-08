@@ -53,18 +53,3 @@
   cursor: default;
   opacity: .5;
 }
-
-.open-slot {
-  flex: none;
-  padding: 0 4px 4px;
-}
-
-.open-slot .open-primary { width: 100%; }
-
-.open-recent-button {
-  width: 100%;
-  margin-block-start: 6px;
-  font-size: 13px;
-}
-
-.open-recent-button[aria-disabled="true"] { cursor: default; opacity: .5; }

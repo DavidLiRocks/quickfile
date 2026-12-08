@@ -14,19 +14,17 @@
 
 .recent-generated-dialog[open] { display: flex; flex-direction: column; }
 .recent-generated-dialog::backdrop { background: #0006; }
-.recent-generated-dialog h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.recent-generated-dialog h2 { margin: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.recent-generated-dialog h2:focus { outline: none; }
 
 .recent-generated-header,
-.recent-generated-actions,
-.recent-generated-folder-toolbar,
-.recent-generated-folders li {
+.recent-generated-actions {
   display: flex;
   gap: 8px;
   align-items: center;
 }
 
-.recent-generated-header,
-.recent-generated-folder-toolbar {
+.recent-generated-header {
   flex: 0 0 auto;
   justify-content: space-between;
 }
@@ -34,9 +32,11 @@
 .recent-generated-actions { flex-shrink: 0; gap: 2px; }
 .recent-generated-icon { flex-shrink: 0; color: var(--muted); }
 .recent-generated-icon:hover { color: var(--text); }
+.recent-generated-icon[aria-expanded="true"] { color: var(--accent); background: var(--active); }
 
 .recent-generated-path-form {
   display: grid;
+  flex: 0 0 auto;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 4px 8px;
@@ -62,39 +62,21 @@
 .recent-generated-path-form p:empty { display: none; }
 .recent-generated-path-form [role="alert"] { color: var(--text); }
 
-.recent-generated-folder-toolbar {
-  margin-block-start: 12px;
-  padding-block-start: 8px;
-  border-block-start: 1px solid var(--line);
-}
-
-.recent-generated-folder-toolbar h3 { margin: 0; font-size: 13px; font-weight: 600; }
-.recent-generated-folder-toolbar .recent-generated-icon { color: var(--accent); }
-
-.recent-generated-folders,
 .recent-generated-list {
   overflow: auto;
   overscroll-behavior: contain;
+  min-height: 48px;
+  max-height: min(480px, 62vh);
+  margin: 12px 0 0;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 8px;
   list-style: none;
 }
 
-.recent-generated-folders { flex: 0 0 auto; max-height: min(142px, 26vh); margin: 4px 0 0; }
-.recent-generated-folders li { padding-block: 1px; padding-inline: 10px 4px; }
-.recent-generated-folder-path { min-width: 0; flex: 1; color: var(--muted); }
-
 .recent-generated-status { flex: 0 0 auto; margin: 12px 0 0; color: var(--muted); }
 .recent-generated-status:empty { margin: 0; }
 
-.recent-generated-list {
-  min-height: 48px;
-  max-height: min(370px, 52vh);
-  margin: 12px 0 0;
-}
-
-.recent-generated-folders li + li,
 .recent-generated-list li + li { border-block-start: 1px solid var(--line); }
 
 .recent-generated-file {
@@ -110,7 +92,6 @@
 }
 
 .recent-generated-file-label { display: grid; min-width: 0; }
-.recent-generated-folder-path,
 .recent-generated-file-name,
 .recent-generated-file-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recent-generated-dialog[dir="rtl"] .recent-generated-file-name,

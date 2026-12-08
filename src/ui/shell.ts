@@ -20,7 +20,6 @@ import emptyBrandMark from '../assets/brand/mark-192.png';
 
 export interface ShellActions {
   open(): void;
-  openRecentGenerated?(): void;
   listSearch?: () => Promise<ListSearchRun>;
   activate(id: string): void; adjacent(direction: 'previous' | 'next'): void;
   move(target: MoveTarget): void; pin(id: string): void; close(id: string): void;
@@ -55,8 +54,6 @@ export class AppShell {
   private readonly searchInput: HTMLInputElement;
   private search?: SidebarSearch;
   private loadSearch?: Promise<SidebarSearch>;
-  private readonly openButton: HTMLButtonElement;
-  private readonly openRecentButton?: HTMLButtonElement;
   private readonly emptyOpenButton: HTMLButtonElement;
   private readonly reloadButton: HTMLButtonElement;
   private readonly revealButton: HTMLButtonElement;
@@ -146,16 +143,6 @@ export class AppShell {
     this.diagnosticPanel = document.createElement('details'); this.diagnosticPanel.className = 'resource-diagnostics'; this.diagnosticPanel.hidden = true;
     this.workspace.insertBefore(this.diagnosticPanel, this.error);
     this.searchInput = find('.list-search-slot input');
-    const openSlot = document.createElement('div');
-    openSlot.className = 'open-slot';
-    this.searchInput.parentElement!.after(openSlot);
-    this.openButton = button(uiText('common.open'), actions.open, 'open-primary');
-    openSlot.append(this.openButton);
-    if (actions.openRecentGenerated) {
-      this.openRecentButton = button(uiText('menu.openRecentGenerated'), actions.openRecentGenerated, 'open-recent-button');
-      this.openRecentButton.setAttribute('aria-haspopup', 'dialog');
-      openSlot.append(this.openRecentButton);
-    }
     for (const type of ['focus', 'compositionstart', 'compositionend', 'input']) {
       this.searchInput.addEventListener(type, event => {
         if (!this.search) void this.startSearch().then(search => search.inputEvent(event)).catch(() => {});
@@ -233,11 +220,8 @@ export class AppShell {
   setOpenPending(pending: boolean): void {
     // Keep the opener focusable so opening or cancelling the native sheet
     // does not disrupt keyboard navigation.
-    for (const control of [this.openButton, this.openRecentButton, this.emptyOpenButton]) {
-      if (!control) continue;
-      if (pending) control.setAttribute('aria-disabled', 'true');
-      else control.removeAttribute('aria-disabled');
-    }
+    if (pending) this.emptyOpenButton.setAttribute('aria-disabled', 'true');
+    else this.emptyOpenButton.removeAttribute('aria-disabled');
   }
   render(state: DocumentState): void {
     this.state = state;
@@ -247,8 +231,7 @@ export class AppShell {
     if (active) setTypeIcon(this.kind, active.kind, active.language);
     this.reloadButton.disabled = !active || !!state.pending || !this.initialized; this.outlineButton.disabled = !active;
     this.revealButton.disabled = !active?.registrationId || !this.initialized || !this.actions.reveal;
-    this.searchInput.disabled = this.openButton.disabled = this.emptyOpenButton.disabled = !this.initialized;
-    if (this.openRecentButton) this.openRecentButton.disabled = !this.initialized;
+    this.searchInput.disabled = this.emptyOpenButton.disabled = !this.initialized;
     this.status.textContent = !this.initialized ? uiText("status.restoring") : state.pending?.mode === 'reload' ? uiText("status.reloading") : state.pending ? uiText("status.loading") : ''; this.status.hidden = !this.status.textContent;
     this.empty.hidden = !!active; const error = active?.reloadError ?? active?.lastError;
     this.error.hidden = !!this.readerFeedback || !error; this.errorText.textContent = error ? errorMessage(error) : ''; this.rendererRoot.hidden = !active;

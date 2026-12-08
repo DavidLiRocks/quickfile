@@ -12,10 +12,9 @@ const batch: BulkProgress = { batchId: '00000000-0000-4000-8000-000000000002', s
   timing: { clockId: 'test', startedNs: '0' } };
 const transport = (reply: unknown): Invoke => async <T>() => reply as T;
 
-it('lists monitored folders and leaves cancellation distinguishable from an empty folder', async () => {
+it('validates folders and file rows in the recent file listing', async () => {
   expect(await createRecentGeneratedClient(transport(list)).list()).toEqual(list);
-  expect(await createRecentGeneratedClient(transport(null)).chooseDirectory()).toBeNull();
-  expect(await createRecentGeneratedClient(transport({ ...list, files: [] })).chooseDirectory()).toEqual({ ...list, files: [] });
+  await expect(createRecentGeneratedClient(transport({ ...list, files: [] })).list()).resolves.toEqual({ ...list, files: [] });
   await expect(createRecentGeneratedClient(transport({ ...list, files: [file, file] })).list()).rejects
     .toMatchObject({ error: { code: 'IPC_PAYLOAD_INVALID' } });
   await expect(createRecentGeneratedClient(transport({ ...list, directories: [first, first] })).list()).rejects
@@ -41,17 +40,31 @@ it('accepts at most 90 files across all monitored folders', async () => {
     .toMatchObject({ error: { code: 'IPC_PAYLOAD_INVALID' } });
 });
 
-it('passes only an opaque ID when removing a monitored folder', async () => {
+it('manages monitored folders without needing a recent file listing', async () => {
   const calls: unknown[] = [];
-  const empty = { directories: [], files: [], incomplete: false };
   const client = createRecentGeneratedClient(async <T>(name: string, args?: Record<string, unknown>) => {
     calls.push({ name, args });
-    return empty as T;
+    switch (name) {
+      case 'list_recent_generated_directories': return [first] as T;
+      case 'add_recent_generated_directory': return [first, second] as T;
+      case 'delete_recent_generated_directory': return [second] as T;
+      default: throw new Error('Unexpected folder command');
+    }
   });
-  await expect(client.removeDirectory(first.path)).rejects.toMatchObject({ error: { code: 'IPC_PAYLOAD_INVALID' } });
-  expect(calls).toEqual([]);
-  expect(await client.removeDirectory(first.id)).toEqual(empty);
-  expect(calls).toEqual([{ name: 'remove_recent_generated_directory', args: { id: first.id } }]);
+  await expect(client.listDirectories()).resolves.toEqual([first]);
+  await expect(client.addDirectory()).resolves.toEqual([first, second]);
+  await expect(client.deleteDirectory(first.path)).rejects.toMatchObject({ error: { code: 'IPC_PAYLOAD_INVALID' } });
+  await expect(client.deleteDirectory(first.id)).resolves.toEqual([second]);
+  expect(calls).toEqual([
+    { name: 'list_recent_generated_directories', args: undefined },
+    { name: 'add_recent_generated_directory', args: undefined },
+    { name: 'delete_recent_generated_directory', args: { id: first.id } },
+  ]);
+  await expect(createRecentGeneratedClient(transport(null)).addDirectory()).resolves.toBeNull();
+  await expect(createRecentGeneratedClient(transport([])).listDirectories()).resolves.toEqual([]);
+  await expect(createRecentGeneratedClient(transport([])).deleteDirectory(first.id)).resolves.toEqual([]);
+  await expect(createRecentGeneratedClient(transport([first, first])).listDirectories()).rejects
+    .toMatchObject({ error: { code: 'IPC_PAYLOAD_INVALID' } });
 });
 
 it('opens with an opaque ID and accepts only a fresh single-file picker batch', async () => {
