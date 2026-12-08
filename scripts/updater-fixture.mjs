@@ -53,8 +53,9 @@ async function build(port, candidateVersion) {
     APPLE_SIGNING_IDENTITY: '-',
   };
   for (const key of Object.keys(env)) {
-    if (key.startsWith('TAURI_SIGNING_') || key.startsWith('APPLE_') && key !== 'APPLE_SIGNING_IDENTITY'
-      || ['QUICKFILE_PREFLIGHT', 'QUICKFILE_ACCEPTANCE_BUILD', 'QUICKFILE_UPDATE_PUBLIC_KEY'].includes(key)) {
+    if (key.startsWith('TAURI_SIGNING_') || key.startsWith('QUICKFILE_UPDATE_PRIVATE_KEY')
+      || key.startsWith('APPLE_') && key !== 'APPLE_SIGNING_IDENTITY'
+      || ['QUICKFILE_PREFLIGHT', 'QUICKFILE_ACCEPTANCE_BUILD', 'QUICKFILE_APPLE_SIGNING_IDENTITY', 'QUICKFILE_UPDATE_PUBLIC_KEY'].includes(key)) {
       delete env[key];
     }
   }

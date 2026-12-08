@@ -71,15 +71,66 @@ npm run release
 ```
 
 `build:frontend` omits the native license graph and is for frontend work.
-`release` runs the complete regression gate, builds the application and extension,
-checks offline assets and budgets, and writes versioned artifacts, hashes, and
-receipts below `artifacts/`. It does not by itself perform Developer ID signing or
-notarization. Public release notes must state the actual distribution status.
+For a local release candidate, `release` runs the complete regression gate,
+builds the application and extension, checks offline assets and budgets, and
+writes versioned artifacts, hashes, and receipts below `artifacts/`. A local DMG
+can also be built with `npm run tauri -- build --target aarch64-apple-darwin`.
 
 The shell budget is measured from the real HTML entry and its static JavaScript
 closure. Worker, diagram, and dynamic-feature assets are separately accounted for.
 Performance comparison uses equivalent system WebKit rendering rather than
 requiring the app to outperform the browser's own allocation behavior.
+
+### Developer ID release for direct distribution
+
+Set up signing and notarization once on the Mac that builds the release.
+
+1. In Keychain Access, install the team's **Developer ID Application**
+   certificate and its matching private key in the login keychain. Import the
+   password-protected `.p12` from the team, or install the `.cer` issued for a
+   CSR generated on this Mac.
+   Check the identity with `security find-identity -v -p codesigning`. If the
+   certificate chain is incomplete, install the intermediate listed in the
+   certificate's issuer, such as Developer ID - G2, from [Apple PKI](https://www.apple.com/certificateauthority/).
+2. Generate an app-specific password for an Apple Account on the developer team.
+   Run the command below and enter that password at its secure prompt. The
+   profile is stored in the keychain. [Apple password setup](https://support.apple.com/en-us/102654)
+
+   ```sh
+   xcrun notarytool store-credentials quickfile-notary \
+     --apple-id 'your-apple-account@example.com' --team-id 'TEAM_ID'
+   ```
+
+For a release, export the certificate fingerprint from `security find-identity`,
+the updater's public key and private key path, and the UTF-8 release notes path.
+`QUICKFILE_NOTARY_PROFILE` selects a different keychain profile when needed.
+
+```sh
+export QUICKFILE_APPLE_SIGNING_IDENTITY='CERTIFICATE_SHA1_FINGERPRINT'
+export QUICKFILE_UPDATE_PUBLIC_KEY="$(cat /path/to/updater.key.pub)"
+export QUICKFILE_UPDATE_PRIVATE_KEY_PATH='/path/to/updater.key'
+export QUICKFILE_UPDATE_NOTES_FILE='/path/to/release-notes.md'
+npm run release:notarize
+```
+
+For an inline updater private key, set `QUICKFILE_UPDATE_PRIVATE_KEY` in place
+of the file path. For an encrypted key, set `QUICKFILE_UPDATE_PRIVATE_KEY_PASSWORD`.
+The release script maps the `QUICKFILE_` settings to Tauri's variables. It uses
+`APPLE_SIGNING_IDENTITY` as a fallback for the certificate and `TAURI_SIGNING_*`
+as a group when the QuickFile updater key settings are absent.
+
+`npm run release:notarize` invokes `npm run release -- --notarize`. The release
+checks the identity and keychain profile before building. It verifies
+the Developer ID signatures on the Quick Look extension, app, and DMG, submits
+the DMG to Apple, and waits for `Accepted`. The script attaches the ticket,
+validates it with `stapler` and Gatekeeper, then calculates the final DMG checksum.
+Find the distribution artifacts below `artifacts/`, with `SHA256SUMS` and the
+submission ID and status in `build-receipt.json`.
+
+For a failed submission, use the submission ID from the build log with
+`xcrun notarytool log SUBMISSION_ID --keychain-profile quickfile-notary`, using
+the selected profile name if it differs. The release command prints the build
+log path when notarization fails.
 
 ## Repository contents
 
