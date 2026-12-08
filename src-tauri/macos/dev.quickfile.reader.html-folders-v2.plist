@@ -3,13 +3,12 @@
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>dev.quickfile.reader.html-folders</string>
+    <string>dev.quickfile.reader.html-folders-v2</string>
     <key>BundleProgram</key>
-    <string>Contents/MacOS/quickfile</string>
+    <string>Contents/MacOS/QuickFileHtmlLauncher</string>
     <key>ProgramArguments</key>
     <array>
         <string>quickfile-html-folder-agent</string>
-        <string>--html-folder-agent</string>
     </array>
     <key>RunAtLoad</key>
     <true/>

@@ -2,6 +2,7 @@
 //! sole writer of the per-file journal and never changes a shared type or scheme.
 use super::*;
 use notify::{event::ModifyKind, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use sha2::{Digest, Sha256};
 use std::os::macos::fs::MetadataExt as MacMetadataExt;
 use std::{
     collections::VecDeque,
@@ -15,11 +16,11 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-const LABEL: &str = "dev.quickfile.reader.html-folders.plist";
+const LABEL: &str = "dev.quickfile.reader.html-folders-v2.plist";
 const DIRECTORY: &str = "html-folder-rules";
 const RULES: &str = "rules.json";
 const STATUS: &str = "status.json";
-const REGISTRATION: &str = "registration.json";
+const REGISTRATION: &str = "registration-v2.json";
 const OPEN_WITH: &std::ffi::CStr = c"com.apple.LaunchServices.OpenWith";
 const MAX_ATTRIBUTE: usize = 64 * 1024;
 static RULE_EDIT: Mutex<()> = Mutex::new(());
@@ -110,10 +111,12 @@ fn service_state() -> &'static str {
 
 fn request_agent(directory: &Path) {
     autoreleasepool(|_| {
-        let Ok(executable) = std::env::current_exe().and_then(fs::metadata) else {
+        let Ok(launcher) = std::env::current_exe()
+            .and_then(|path| fs::read(path.with_file_name("QuickFileHtmlLauncher")))
+        else {
             return;
         };
-        let executable = FileIdentity::from_metadata(&executable);
+        let executable = format!("{:x}", Sha256::digest(launcher));
         let stamp = directory.join(REGISTRATION);
         let service = service();
         let state: isize = unsafe { msg_send![&*service, status] };
@@ -121,11 +124,11 @@ fn request_agent(directory: &Path) {
             return;
         }
         if state == 1 {
-            if read::<Option<FileIdentity>>(&stamp).ok().flatten().as_ref() == Some(&executable) {
+            if read::<Option<String>>(&stamp).ok().flatten().as_ref() == Some(&executable) {
                 return;
             }
-            // Launch Services pins a registered agent to the old executable's
-            // code requirement. Refresh it after a verified app replacement.
+            // The signed launcher normally stays byte-identical across updates.
+            // Refresh registration if the launcher itself is replaced.
             let mut error: *mut AnyObject = ptr::null_mut();
             let removed: bool =
                 unsafe { msg_send![&*service, unregisterAndReturnError: &mut error] };
