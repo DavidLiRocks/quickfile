@@ -103,7 +103,7 @@ impl AuthorizedDocument {
     pub(super) fn verify_parent(&self) -> Result<(), String> {
         let path = self.path.parent().ok_or("FILE_FORBIDDEN")?;
         if !native_fs::verify_directory(&self.parent, path)
-            .map_err(|error| crate::error::io_code(&error, "FILE_FORBIDDEN"))?
+            .map_err(|error| crate::error::io_code(&error, "FILE_MISSING"))?
         {
             return Err("FILE_REPLACED".into());
         }
@@ -111,7 +111,10 @@ impl AuthorizedDocument {
     }
     #[cfg(unix)]
     pub fn verify_path(&self) -> Result<(), String> {
-        let canonical = self.path.canonicalize().map_err(|_| "FILE_MISSING")?;
+        let canonical = self
+            .path
+            .canonicalize()
+            .map_err(|error| crate::error::io_code(&error, "FILE_MISSING"))?;
         if canonical != self.path {
             return Err("FILE_REPLACED".into());
         }
@@ -127,7 +130,7 @@ impl AuthorizedDocument {
         #[cfg(windows)]
         self.verify_parent()?;
         let file = native_fs::open_relative_file(&self.parent, Path::new(&self.name))
-            .map_err(|error| crate::error::io_code(&error, "FILE_FORBIDDEN"))?;
+            .map_err(|error| crate::error::io_code(&error, "FILE_MISSING"))?;
         let meta = file.metadata().map_err(|_| "FILE_FORBIDDEN")?;
         if !native_fs::regular_file(&meta) {
             return Err("FILE_REPLACED".into());

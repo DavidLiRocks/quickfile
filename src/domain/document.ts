@@ -82,6 +82,7 @@ export interface DocumentEntry {
   readonly status: LoadStatus;
   readonly lastError: ReaderError | null;
   readonly reloadError: ReaderError | null;
+  readonly fileMissing?: boolean;
   readonly viewState: ViewState;
   readonly collapsedOutlineIds: ReadonlySet<string>;
 }

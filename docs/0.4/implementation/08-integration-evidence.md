@@ -32,7 +32,23 @@
 | 更新 | Chromium 和 WebKit 各通过 14 项设置退出及更新场景，覆盖安装版本和目标版本、关闭自动更新后的重读与写入确认。Rust 通过 274 项检查，跳过 3 项可选探针，覆盖缺少偏好、已保存的关闭选择及写入恢复。本机已安装版本显示自动更新开启 |
 | About 与渲染 | 已安装应用的原生 About 暴露 GitHub 地址与可点击链接。主应用链接系统 WebKit，主窗口有嵌入式 Web Area。Quick Look 扩展链接系统 WebKit 和 PDFKit |
 
-首轮 VM 迁移、系统 Quick Look、拼音和性能数字对应 `4724d27`。发布验收需使用包含体验优化的同一正式候选包重新核对这些场景及公开更新通道。 [正式发布任务](https://github.com/DavidLiRocks/quickfile/issues/17)
+首轮 VM 迁移、系统 Quick Look、拼音和性能数字对应各自的历史候选。正式发布需对同一最终候选复核这些场景及公开更新通道。 [正式发布任务](https://github.com/DavidLiRocks/quickfile/issues/17)
+
+## 集成修复索引
+
+| 范围 | 修复与追踪 |
+| --- | --- |
+| 发布验包 | 兼容旧安装回执，拒绝错误清单、归档布局及同路径旧扩展回执。隔离环境检查失败即停止，调用 CI 配置的 Cargo。 [#20](https://github.com/DavidLiRocks/quickfile/issues/20) · [#24](https://github.com/DavidLiRocks/quickfile/issues/24) · [#25](https://github.com/DavidLiRocks/quickfile/issues/25) · [#28](https://github.com/DavidLiRocks/quickfile/issues/28) · [#44](https://github.com/DavidLiRocks/quickfile/issues/44) |
+| 更新生命周期 | 修复自动偏好写入阻塞时的退出、更新延期后的草稿恢复、安装许可与下载代次、并发替换回滚和迟到 Finder 打开事件。提示覆盖 14 种界面语言。 [PR #29](https://github.com/DavidLiRocks/quickfile/pull/29) · [PR #42](https://github.com/DavidLiRocks/quickfile/pull/42) · [#33](https://github.com/DavidLiRocks/quickfile/issues/33) |
+| 文件关联和 Quick Look | 保留待回读请求和之前的默认应用，过滤系统类型冲突，修复相同安装路径下的新扩展注册重试。 [#26](https://github.com/DavidLiRocks/quickfile/issues/26) · [#27](https://github.com/DavidLiRocks/quickfile/issues/27) · [PR #47](https://github.com/DavidLiRocks/quickfile/pull/47) |
+| 搜索、阅读和首屏 | 排除输入前已显示的性能采样，连续输入时优先当前视口，普通文本队列独立于 PDF，方向键同步焦点。修复重新选择文件的注册归属、macOS 15 PDF 兼容及首屏体积余量。 [#21](https://github.com/DavidLiRocks/quickfile/issues/21) · [#38](https://github.com/DavidLiRocks/quickfile/issues/38) · [#39](https://github.com/DavidLiRocks/quickfile/issues/39) · [#40](https://github.com/DavidLiRocks/quickfile/issues/40) · [PR #43](https://github.com/DavidLiRocks/quickfile/pull/43) · [PR #48](https://github.com/DavidLiRocks/quickfile/pull/48) · [PR #50](https://github.com/DavidLiRocks/quickfile/pull/50) |
+| 本地 HTML 与 Markdown Quick Look | `.htm` 有原生注册和打包回归，内联脚本有系统 WKWebView 验证。Markdown 大纲已实测平滑滚动，点击前仍观察到宿主派发延迟。受限图像的目录授权在隔离 Finder 扩展中验证。 [PR #8](https://github.com/DavidLiRocks/quickfile/pull/8) · [PR #9](https://github.com/DavidLiRocks/quickfile/pull/9) · [PR #10](https://github.com/DavidLiRocks/quickfile/pull/10) · [PR #11](https://github.com/DavidLiRocks/quickfile/pull/11) |
+| 本机设置和窗口 | 验证本机设置、About 和渲染宿主。将文件监视计时和描述符测试移到独立子进程。普通窗口在本机首次打开及两次重启时核对，外接屏回退由几何测试和隔离安装的屏外坐标场景覆盖。 [PR #52](https://github.com/DavidLiRocks/quickfile/pull/52) · [PR #55](https://github.com/DavidLiRocks/quickfile/pull/55) |
+
+## Beta 与之后的主分支
+
+- `v0.4.0-beta` 指向 `8ffc6df`。以 PR #60 的本机安装验收为据，退出应用后新建、复制的 HTML 继续按目录规则用 QuickFile 打开，切回 System 后恢复原文件和副本的先前关联。HTTP 和 HTTPS 默认处理程序仍为 Safari。PR #59 曾合入后被 `181cca7` 回退，Beta 的 HTML 关联行为以 PR #60 为准。 [Beta](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.0-beta) · [PR #60](https://github.com/DavidLiRocks/quickfile/pull/60)
+- Beta 之后的 PR #62 增加触控板 PDF 缩放。macOS arm64 本机安装通过，用户在 `4423828` 上确认交互；两个浏览器共通过 24 项 PDF 测试，并在简体中文界面核对 4 项搜索和阅读布局检查。 [PR #62](https://github.com/DavidLiRocks/quickfile/pull/62)
 
 ## 最近生成的文件
 
@@ -44,4 +60,10 @@
 | 集成浏览器 | Chromium 和 WebKit 各通过 6 项相关用例，覆盖最近文件选择、取消后焦点、选取器回退及阅读列表搜索入口。浏览器使用模拟原生传输。`shell.spec.ts` 另有 18 项失败，同一组用例在合并前的集成基线 `2204e80` 复现 |
 | 原生桌面 | PR 作者在合并前报告了原生目录选择、创建时间排序、Markdown 和 HTML 预览及系统文件选取器回退的冒烟验证。合并后，本机 ad-hoc 签名的 0.4.0 安装包通过应用与扩展验签、Quick Look 注册回读和应用启动检查。正式候选的完整交互验收及端到端打开时延仍待测量 |
 
-后续安装候选按 AC040-23–26 逐项留存产品证据。 [最近生成验收项](../../specs/0.4.0/acceptance.md#5-打开最近生成的文件)
+2026-12-08，PR #58 合入主分支 `b0246b8`，将最近生成扩展为多目录、90 项，并加入 PDF、监控文件夹设置及对话框内的路径打开。主分支前端和 macOS CI 通过。最终安装候选按 AC040-23–27 留存证据。 [PR #58](https://github.com/DavidLiRocks/quickfile/pull/58) · [主分支 CI](https://github.com/DavidLiRocks/quickfile/actions/runs/48020574520) · [验收项](../../specs/0.4.0/acceptance.md#5-打开最近生成的文件)
+
+## 文件缺失与监控文件夹引导候选
+
+PR #64 在 `06c835c` 本机构建并安装，确认应用签名、安装后二进制匹配及主窗口启动。验证记录覆盖原生缺失错误、文件监视、会话恢复、原位替换、草稿保护、空目录引导及英文标题大小写。相关 Chromium 和 WebKit 用例共 56 项，使用模拟原生接口；本机 Rust 检查 293 项通过，跳过 3 项可选探针。
+
+本机首屏为 204,707 / 204,800 B gzip。相同版本的 PR macOS CI 测得 204,987 B，超过门槛 187 B，在运行该工作流后续 Rust 和预览检查前停止。前端 CI 通过。该项仍在 PR 审查中，正式同包及稳定通道验收继续由 #17 跟踪。 [PR #64](https://github.com/DavidLiRocks/quickfile/pull/64) · [macOS CI](https://github.com/DavidLiRocks/quickfile/actions/runs/48038166503/job/147380201180) · [#17](https://github.com/DavidLiRocks/quickfile/issues/17)

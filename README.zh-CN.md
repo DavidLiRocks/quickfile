@@ -17,6 +17,10 @@
 - 自动/浅色/深色配色，14 种界面语言。
 - macOS 文件关联与随包 Quick Look 预览扩展。
 
+在当前 0.4.0 开发版中，可用 **⌘⇧F** 按路径或已保存源文搜索阅读列表，用 **⌘⇧O** 打开
+**设置 → 监控文件夹**中的近期 Markdown、HTML 和 PDF。**⌘O** 打开 macOS 文件
+选择器。PDF 预览还支持触控板双指缩放。 [0.4.0 更新记录](CHANGELOG.md#040--unreleased-stable-version)
+
 ## HTML 交互预览
 
 QuickFile 打开本地 HTML 时，默认在隔离预览中运行脚本。在工具栏选择**返回静态预览**
@@ -27,7 +31,8 @@ QuickFile 打开本地 HTML 时，默认在隔离预览中运行脚本。在工�
 
 支持 **macOS 13+ / Apple Silicon**。从项目
 [v0.3.1 Release](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.3.1)
-下载 DMG。安装方式、默认打开关联和 Quick Look 排查见
+下载 DMG。另可下载 [0.4.0 Beta](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.0-beta)。
+安装方式、默认打开关联和 Quick Look 排查见
 [安装说明](docs/installation.md)。
 
 从 0.4.0 起，安装和首次启动保留 Finder 默认应用。可在**设置 → 文件类型绑定**
@@ -60,8 +65,8 @@ Rust 工具链，然后运行 `npm run tauri -- dev`。
 0.3 开发期间新增的导入状态条已移除。Quick Look 完整预览不会唤醒 QuickFile，
 已打开时会自动更新阅读列表，未打开时在下次启动合并。扩展不直接写主应用会话；
 记录范围和后台持久化边界见[预览自动入列说明](docs/preview-history.md)。
-小窗预览隐藏大纲且不产生阅读列表事件；主应用启动时居中铺满屏幕可用区域。
-完整规格与验证见 [0.3.1](docs/specs/0.3.1/README.md)。
+小窗预览隐藏大纲且不产生阅读列表事件。0.4.0 首次启动时主窗口居中，之后恢复上次普通窗口
+的大小和位置。 [0.4.0 规格与验收](docs/specs/0.4.0/README.md)
 
 源码仓库保留设计、可维护回归和必要样本，不包含本机中间构建、性能快照或测试安装包。
 实际验证与未验范围见[发布状态](docs/release-status.md)。

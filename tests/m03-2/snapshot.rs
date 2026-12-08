@@ -194,6 +194,16 @@ fn text_validation_handles_empty_chunked_utf8_crlf_controls_and_limits() {
 }
 
 #[test]
+fn removed_authorized_source_reports_file_missing() {
+    let f = Fixture::new();
+    let path = f.file("target.txt", b"allowed");
+    let source = f.source(&path, SnapshotKind::Text);
+    let storage = f.storage();
+    fs::remove_file(&path).unwrap();
+    assert_eq!(code(storage.capture(&source, &cancelled())), "FILE_MISSING");
+}
+
+#[test]
 #[cfg(unix)]
 fn symlink_directory_permission_and_changed_parent_never_produce_snapshot() {
     let f = Fixture::new();

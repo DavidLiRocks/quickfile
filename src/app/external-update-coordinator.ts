@@ -199,7 +199,8 @@ export class ExternalUpdateCoordinator {
           if (result === 'deferred') { run.pending = true; run.waiting = true; this.options.onStatus(id, 'deferred'); return; }
           if (result === 'changed') { this.options.onStatus(id, 'changed'); continue; }
         }
-        run.force = false; run.discard = undefined; this.options.onStatus(id, 'ready');
+        run.force = false; run.discard = undefined;
+        if (this.current(run)) this.options.onStatus(id, 'ready');
       } finally {
         const request = { operationId: crypto.randomUUID(), documentId: id, probeToken: candidate.probeToken };
         try { await this.options.client.release(request); }

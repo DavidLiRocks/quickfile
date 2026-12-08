@@ -3,7 +3,7 @@ import { chromeLabel, refreshChrome } from '../i18n/dom';
 import { documentEntry, type DocumentAction, type DocumentState } from '../app/document-store';
 import type { SidebarMenu, SidebarSearch } from './sidebar-search';
 import type { ListSearchRun } from '../app/reading-list-search';
-import type { LayoutState } from '../domain/document';
+import type { DocumentEntry, LayoutState } from '../domain/document';
 import type { ReaderError } from '../domain/errors';
 import type { OutlineItem, OutlineTarget } from '../domain/outline';
 import type { ReaderFullscreenStatus } from '../app/fullscreen-coordinator';
@@ -24,7 +24,7 @@ export interface ShellActions {
   listSearch?: () => Promise<ListSearchRun>;
   activate(id: string): void; adjacent(direction: 'previous' | 'next'): void;
   move(target: MoveTarget): void; pin(id: string): void; close(id: string): void;
-  reload(): void; reselect(): void; fullscreen?(): void; layout(layout: LayoutState): void;
+  reload(): void; reselect(keepSourcePosition?: boolean): void; fullscreen?(): void; layout(layout: LayoutState): void;
   backToSource?(): void; exitFullscreen?(): void; reveal?(): void;
   navigate(target: OutlineTarget): void; collapse(ids: ReadonlySet<string>): void;
 }
@@ -67,6 +67,7 @@ export class AppShell {
   private readonly exitFullscreenButton: HTMLButtonElement;
   private readonly linkBackButton: HTMLButtonElement;
   private readonly empty: HTMLElement;
+  private readonly missingFile: HTMLElement;
   private readonly error: HTMLElement;
   private readonly errorText: HTMLElement;
   private readonly outline: HTMLElement;
@@ -110,6 +111,7 @@ export class AppShell {
     label('.sidebar', 'sidebar.label'); text('.pinned h2', 'sidebar.pinned'); text('.recent h2', 'sidebar.reading');
     text('.pinned .group-empty', 'sidebar.pinnedEmpty'); text('.recent .group-empty', 'sidebar.empty');
     text('.empty-state h2', 'home.title'); text('.empty-state p', 'home.hint');
+    text('.missing-file-state h2', 'reader.missingFileTitle'); text('.missing-file-state p', 'reader.missingFileHint');
     text('.outline-panel h2', 'outline.title'); label('.outline-panel', 'outline.title');
     label('.sidebar-separator', 'sidebar.resize'); label('.outline-separator', 'outline.resize'); text('#exit-title', 'exit.title');
     refreshChrome(this.root); this.setLinkSource(this.linkSource);
@@ -130,7 +132,7 @@ export class AppShell {
   }
 
   constructor(private readonly root: HTMLElement, private readonly actions: ShellActions, private readonly treeOptions: { labels?: OutlineLabels; direction?: () => 'ltr' | 'rtl' } = {}) {
-    root.innerHTML = '<div class="app-shell"><aside class="sidebar" aria-label="打开的文档"><div class="brand">QuickFile</div><div class="list-search-slot"><input role="searchbox" maxlength="1024" autocomplete="off" spellcheck="false"></div><div class="document-list"><section class="pinned" data-reading-group="pinned"><h2>固定阅读</h2><div></div><p class="group-empty">拖到此处固定阅读</p></section><section class="recent" data-reading-group="reading"><h2>阅读列表</h2><div></div><p class="group-empty">尚未添加文档</p></section></div></aside><main class="workspace"><header class="toolbar"><div class="document-title"><span class="header-type"></span><h1></h1></div><div class="toolbar-end"></div></header><div class="notice" role="status" hidden></div><div class="document-error" role="alert" hidden><p></p><div></div></div><div class="load-status" role="status"></div><section class="reader-area"><div class="renderer-mount"></div><div class="empty-state"><div class="empty-mark" aria-hidden="true">▤</div><h2>从一份文档开始</h2><p>打开本地文件，或将多个文件拖到窗口中。</p><div></div></div></section></main><aside class="outline-panel" aria-label="文档大纲"><header><h2>文档大纲</h2></header><div class="outline-tree"></div></aside><div class="sidebar-separator" aria-label="调整侧栏宽度"></div><div class="sidebar-toggle-slot"></div><div class="outline-separator" aria-label="调整大纲宽度"></div><div class="exit-panel" role="dialog" aria-modal="true" aria-labelledby="exit-title" hidden><div><h2 id="exit-title">正在保存会话</h2><p></p><div class="exit-actions"></div></div></div></div>';
+    root.innerHTML = '<div class="app-shell"><aside class="sidebar"><div class="brand">QuickFile</div><div class="list-search-slot"><input role="searchbox" maxlength="1024" autocomplete="off" spellcheck="false"></div><div class="document-list"><section class="pinned" data-reading-group="pinned"><h2></h2><div></div><p class="group-empty"></p></section><section class="recent" data-reading-group="reading"><h2></h2><div></div><p class="group-empty"></p></section></div></aside><main class="workspace"><header class="toolbar"><div class="document-title"><span class="header-type"></span><h1></h1></div><div class="toolbar-end"></div></header><div class="notice" role="status" hidden></div><div class="document-error" role="alert" hidden><p></p><div></div></div><div class="load-status" role="status"></div><section class="reader-area"><div class="renderer-mount"></div><div class="empty-state"><div class="empty-mark" aria-hidden="true"></div><h2></h2><p></p><div></div></div><div class="missing-file-state" hidden><div role="status"><h2></h2><p></p></div><div class="missing-file-actions"></div></div></section></main><aside class="outline-panel"><header><h2></h2></header><div class="outline-tree"></div></aside><div class="sidebar-separator"></div><div class="sidebar-toggle-slot"></div><div class="outline-separator"></div><div class="exit-panel" role="dialog" aria-modal="true" aria-labelledby="exit-title" hidden><div><h2 id="exit-title"></h2><p></p><div class="exit-actions"></div></div></div></div>';
     const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
     const brandImage = (source: string, size: number) => {
       const image = document.createElement('img'); image.src = source; image.alt = ''; image.draggable = false;
@@ -142,6 +144,7 @@ export class AppShell {
     this.pinnedSection = find('.pinned'); this.recentSection = find('.recent'); this.pinned = find('.pinned > div'); this.recent = find('.recent > div');
     find('.document-title h1').append(this.headerName.node); this.kind = find('.header-type');
     this.status = find('.load-status'); this.rendererRoot = find('.renderer-mount'); this.empty = find('.empty-state');
+    this.missingFile = find('.missing-file-state');
     this.error = find('.document-error'); this.errorText = find('.document-error p'); this.outline = find('.outline-tree'); this.notice = find('.notice');
     this.exitPanel = find('.exit-panel'); this.exitText = find('.exit-panel p'); this.exitActions = find('.exit-actions');
     this.diagnosticPanel = document.createElement('details'); this.diagnosticPanel.className = 'resource-diagnostics'; this.diagnosticPanel.hidden = true;
@@ -168,9 +171,11 @@ export class AppShell {
     setButtonIcon(this.reloadButton, 'reload', uiText("common.reload")); setButtonIcon(this.outlineButton, 'outline', uiText("outline.title"));
     setButtonIcon(this.fullscreenButton, 'fullscreen', uiText("toolbar.fullscreen"));
     find('.sidebar-toggle-slot').append(this.sidebarButton); find('.toolbar-end').append(this.revealButton, this.reloadButton, this.outlineButton, this.fullscreenButton);
-    find('.document-error > div').append(button(uiText("common.retry"), actions.reload), button(uiText("common.reselect"), actions.reselect), button(uiText("common.remove"), () => {
+    const removeActive = () => {
       if (this.state?.activeDocumentId) actions.close(this.state.activeDocumentId);
-    }));
+    };
+    find('.document-error > div').append(button(uiText("common.retry"), actions.reload), button(uiText("common.reselect"), actions.reselect), button(uiText("common.remove"), removeActive));
+    find('.missing-file-actions').append(button(uiText('reader.closeFile'), removeActive), button(uiText('reader.reopenFile'), () => actions.reselect(true)));
     const list = this.list = find('.document-list'); list.classList.add('windowed-list');
     this.drag = new SidebarDrag(list, target => this.actions.move(target), dragging => {
       find('.app-shell').classList.toggle('list-dragging', dragging); this.renderRows();
@@ -240,10 +245,17 @@ export class AppShell {
     this.emptyOpenButton.disabled = !this.initialized;
     this.status.textContent = !this.initialized ? uiText("status.restoring") : state.pending?.mode === 'reload' ? uiText("status.reloading") : state.pending ? uiText("status.loading") : ''; this.status.hidden = !this.status.textContent;
     this.empty.hidden = !!active; const error = active?.reloadError ?? active?.lastError;
-    this.error.hidden = !!this.readerFeedback || !error; this.errorText.textContent = error ? errorMessage(error) : ''; this.rendererRoot.hidden = !active;
+    this.errorText.textContent = error ? errorMessage(error) : '';
+    this.renderReaderState(active);
     this.updateFullscreen(); this.renderLayout();
     if (this.menu?.id && !documentEntry(state, this.menu.id)) this.menu.close(false);
     this.renderOutline();
+  }
+  private renderReaderState(active?: DocumentEntry): void {
+    const showMissingFile = !!active?.fileMissing && !active.reloadError && !this.state?.pending && !this.dirty.has(active.id);
+    this.missingFile.hidden = !showMissingFile;
+    this.error.hidden = !!this.readerFeedback || !(active?.reloadError ?? active?.lastError) || showMissingFile;
+    this.rendererRoot.hidden = !active || showMissingFile;
   }
   private renderLayout(): void {
     if (!this.state) return;
@@ -325,8 +337,13 @@ export class AppShell {
       row.root.style.top = `${visible.index * SIDEBAR_ROW_HEIGHT}px`;
       row.root.setAttribute('aria-posinset', String(visible.index + 1)); row.root.setAttribute('aria-setsize', String(visible.total));
       const active = entry.id === state.activeDocumentId;
+      const missing = !!entry.fileMissing;
+      row.name.node.classList.toggle('filename-missing', missing);
       row.root.classList.toggle('active', active); row.activate.tabIndex = active ? 0 : -1;
-      row.activate.setAttribute('aria-current', active ? 'page' : 'false'); row.activate.setAttribute('aria-label', uiText('sidebar.row', { name: entry.displayName, path: entry.displayPath, status: entry.status === 'loading' ? uiText('status.loading') : entry.status === 'error' ? uiText('status.needsAttention') : '' }));
+      row.activate.setAttribute('aria-current', active ? 'page' : 'false');
+      const status = missing ? uiText('reader.missingFileTitle') : entry.status === 'loading' ? uiText('status.loading')
+        : entry.status === 'error' ? uiText('status.needsAttention') : '';
+      row.activate.setAttribute('aria-label', uiText('sidebar.row', { name: entry.displayName, path: entry.displayPath, status }));
       row.activate.title = `${entry.displayName}\n${entry.displayPath}`; row.name.set(entry.displayName, entry.displayPath); setTypeIcon(row.type, entry.kind, entry.language);
       setButtonIcon(row.pin, entry.group === 'reading' ? 'pin' : 'unpin', uiText(entry.group === 'reading' ? 'sidebar.pin' : 'sidebar.unpin', { name: entry.displayName }));
       row.pin.setAttribute('aria-pressed', String(entry.group === 'pinned')); setButtonIcon(row.close, 'remove', uiText('sidebar.remove', { name: entry.displayName }));
@@ -371,7 +388,11 @@ export class AppShell {
   }
   setCurrentHeading(id: string | null): void { this.currentHeading = id; this.treeView?.controller.setCurrent(id); }
   setReaderFeedback(feedback: NonNullable<AppShell['readerFeedback']>): void { this.readerFeedback = feedback; this.notice.hidden = true; this.diagnosticPanel.hidden = true; }
-  setDirty(ids: Set<string>): void { this.dirty = ids; for (const [id, row] of this.rows) row.root.dataset.dirty = String(ids.has(id)); }
+  setDirty(ids: Set<string>): void {
+    this.dirty = ids;
+    for (const [id, row] of this.rows) row.root.dataset.dirty = String(ids.has(id));
+    if (this.state) this.renderReaderState(documentEntry(this.state, this.state.activeDocumentId));
+  }
   setClosing(closing: boolean): void {
     for (const node of this.root.querySelectorAll<HTMLElement>('.sidebar,.workspace,.outline-panel,.sidebar-toggle-slot')) node.inert = closing;
   }

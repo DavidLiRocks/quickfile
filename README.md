@@ -17,6 +17,12 @@ QuickFile is a desktop application built with Tauri 2.
 - Automatic/light/dark appearance and 14 interface languages.
 - macOS file associations and a bundled Quick Look preview extension.
 
+In the current 0.4.0 development build, use **Shift-Command-F** to search the reading
+list by path or saved source, and **Shift-Command-O** to open recent Markdown,
+HTML and PDF files from **Settings → Monitored Folders**. **Command-O** opens
+the macOS file picker. PDF previews also support trackpad pinch-to-zoom.
+See the [0.4.0 changelog](CHANGELOG.md#040--unreleased-stable-version) for details and pending changes.
+
 ## Interactive HTML previews
 
 QuickFile opens local HTML with scripts enabled in an isolated preview. Choose
@@ -29,7 +35,8 @@ to static mode.
 
 The supported release target is **macOS 13+ on Apple Silicon**. Download the
 [0.3.1 DMG](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.3.1) from
-the project's Releases page. Follow the [installation guide](docs/installation.md)
+the project's Releases page. The [0.4.0 beta](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.0-beta)
+is available separately. Follow the [installation guide](docs/installation.md)
 for application installation, default-file setup, and Quick Look troubleshooting.
 
 Starting with 0.4.0, installation and first launch preserve Finder defaults.
@@ -75,8 +82,9 @@ A running app updates the list automatically while preserving the current reader
 a closed app merges queued records at next startup. See
 [preview history and its limits](docs/preview-history.md).
 Compact Quick Look previews hide the outline and do not create reading-list
-events. The main window opens centered across the usable screen area. See the
-[0.3.1 specification and validation](docs/specs/0.3.1/README.md).
+events. In 0.4.0 the main window opens centered on first launch and restores
+its last normal size and position on later launches. See the
+[0.4.0 specification](docs/specs/0.4.0/README.md).
 
 Source and maintained regression tests belong in the repository. Local build
 snapshots, profiling traces, intermediate installations, and validation logs do

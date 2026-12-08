@@ -7,7 +7,7 @@ import { errorMessage } from './messages';
 import './recent-generated-dialog.css';
 
 export type RecentGeneratedSelection = { kind: 'browse' } | { kind: 'file'; id: string }
-  | { kind: 'path'; progress: BulkProgress; cancelled?: true };
+  | { kind: 'settings' } | { kind: 'path'; progress: BulkProgress; cancelled?: true };
 
 type Files = Awaited<ReturnType<RecentGeneratedClient['list']>>;
 type Finish = (selection: RecentGeneratedSelection | null) => void;
@@ -30,7 +30,8 @@ function iconButton(action: () => void): HTMLButtonElement {
 export class RecentGeneratedDialog {
   private current?: { result: Promise<RecentGeneratedSelection | null>; finish: Finish };
 
-  constructor(private readonly client: Pick<RecentGeneratedClient, 'list' | 'openPath'>) {}
+  constructor(private readonly client: Pick<RecentGeneratedClient, 'list' | 'openPath'>,
+    private readonly canOpenSettings: boolean) {}
 
   get isOpen(): boolean { return this.current !== undefined; }
 
@@ -88,12 +89,14 @@ export class RecentGeneratedDialog {
     const status = document.createElement('p');
     status.className = 'recent-generated-status';
     status.setAttribute('role', 'status');
+    const settings = button(() => finish({ kind: 'settings' }));
+    settings.className = 'recent-generated-settings';
     const list = document.createElement('ul');
     list.className = 'recent-generated-list';
     list.setAttribute('role', 'list');
     list.setAttribute('aria-labelledby', heading.id);
 
-    dialog.append(header, pathForm, status, list);
+    dialog.append(header, pathForm, status, settings, list);
 
     let listing: Files | null = null;
     let pending = false;
@@ -144,6 +147,7 @@ export class RecentGeneratedDialog {
       const { locale, direction } = appI18n.snapshot();
       const directories = listing?.directories ?? [];
       const busy = pending || !!pathRequest;
+      const unconfigured = !!listing && !listFailed && directories.length === 0;
       dialog.dir = direction;
       heading.textContent = uiText('recentGenerated.title');
       setButtonIcon(refresh, 'reload', uiText('recentGenerated.refresh'));
@@ -156,6 +160,9 @@ export class RecentGeneratedDialog {
       pathInput.readOnly = !!pathRequest;
       pathToggle.disabled = !!pathRequest;
       pathSubmit.disabled = refresh.disabled = browse.disabled = busy;
+      settings.textContent = uiText('recentGenerated.openMonitoredFolders');
+      settings.hidden = !this.canOpenSettings || !unconfigured;
+      settings.disabled = busy;
       renderPathFeedback();
       status.textContent = pending ? uiText('recentGenerated.loading')
         : listFailed ? uiText('recentGenerated.listFailed')

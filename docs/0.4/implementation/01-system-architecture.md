@@ -40,6 +40,10 @@ flowchart LR
     Settings["SettingsDialog"] --> Assoc["绑定命令"]
     Assoc --> OS["启动服务与系统回读"]
     Settings --> Pref["SettingsStore"]
+    Settings --> Recent["最近生成目录配置"]
+    Shell --> RecentFiles["最近生成与按路径打开"]
+    RecentFiles --> Recent
+    RecentFiles --> Broker
     Pref --> Updater["原生更新协调器"]
     Menu["检查更新菜单与提示"] <--> Updater
     Updater --> Gate["CloseGate"]
@@ -54,6 +58,7 @@ flowchart LR
 | 更新 | Tauri 打包配置、`scripts/release.mjs`、`scripts/verify-release-install.mjs` | 新增原生 updater 协调及 macOS 安装事务。同构建打包、签名和清单切换 |
 | 文件绑定 | `src-tauri/src/platform_associations.rs`、`src/domain/file-types.json`、`scripts/install-macos.sh` | 枚举 UTType、选择 handler、发起系统请求及回读。迁移安装器入口 |
 | 侧栏 | `src/ui/shell.ts`、`sidebar-list-model.ts`、`sidebar-drag.ts`、`src/app/document-store.ts` | 搜索框、过滤投影、取消与键盘导航。点击和 Enter 走已有激活入口 |
+| 最近生成与目录设置 | `src/ui/recent-generated-dialog.ts`、`src/settings/recent-folders-panel.ts`、`src-tauri/src/recent_generated.rs` | 保存多个用户选定目录，按需扫描并确认候选身份。按路径打开同样进入批量登记 |
 | 搜索任务 | 原生 `broker.rs` / `registry.rs` / `text_read.rs` / `immutable_snapshot.rs`，`src/renderers/pdf/` | 新增只读查询任务、grep 调度和短期 PDF 范围读取，抽取现有页文本遍历逻辑 |
 | 权限和文案 | `src-tauri/build.rs`、`src-tauri/capabilities/main.json`、`src/i18n/messages/` | 登记最小命令集，补全 14 种语言和原生菜单标签 |
 
@@ -72,6 +77,7 @@ flowchart LR
 | 查询词、命中集合、搜索焦点 | 本窗口列表搜索协调器 | 过滤后的列表与状态提示 |
 | 已保存源文与读取授权 | 文件系统、Broker | 已登记的搜索任务 |
 | 最终默认打开应用 | macOS | 文件绑定设置页 |
+| 最近生成目录、候选文件 ID | 原生目录配置及本轮扫描 | 监控文件夹设置、最近生成对话框 |
 | 自动更新偏好、下载和安装事务 | 原生设置服务与更新器 | 菜单、设置、关闭流程 |
 
 文件监视仍由现有 ExternalUpdateCoordinator 管理活动文档。版本更新使用独立菜单和状态模型，列表搜索通过现有保存确认及已收到的磁盘更新事件刷新匹配。 [状态与接口](02-state-and-contracts.md)

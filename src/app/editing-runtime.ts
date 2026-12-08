@@ -1,5 +1,5 @@
 import type { DocumentEntry, ViewState } from '../domain/document';
-import { normalizeError, type ReaderError } from '../domain/errors';
+import { normalizeError, readerError, ReaderFailure, type ReaderError } from '../domain/errors';
 import type { OutlineTarget } from '../domain/outline';
 import type { NativeClient } from '../native/client';
 import type { TextNativeClient } from '../native/text-client';
@@ -116,6 +116,7 @@ export class EditingRuntime {
     await this.clearPreview(previous);
     if (!this.current(run)) return;
     try {
+      if (entry.fileRef === null) throw new ReaderFailure(entry.lastError ?? readerError('FILE_NOT_FOUND', 'text-activate'));
       await this.session.ensure(entry, domainGeneration, run.abort.signal);
       if (!this.current(run)) return;
       const accepted = this.workspace.setDocument(entry);

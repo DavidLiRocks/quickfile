@@ -90,13 +90,12 @@ impl AuthorizedSnapshotSource {
     }
     fn verify_parent(&self) -> Result<()> {
         #[cfg(unix)]
-        if std::fs::canonicalize(&self.parent_path).map_err(|_| SnapshotError("FILE_MISSING"))?
-            != self.parent_path
+        if std::fs::canonicalize(&self.parent_path).map_err(source_open_failure)? != self.parent_path
         {
             return Err(SnapshotError("FILE_REPLACED"));
         }
         let current = native_fs::open_canonical_directory(&self.parent_path)
-            .map_err(|error| io_failure(&error, "FILE_FORBIDDEN"))?;
+            .map_err(source_open_failure)?;
         let identity = native_fs::identity(&current)
             .map_err(|error| io_failure(&error, "FILE_FORBIDDEN"))?;
         if identity != self.parent_identity {
@@ -107,7 +106,7 @@ impl AuthorizedSnapshotSource {
     fn open(&self) -> Result<File> {
         self.verify_parent()?;
         let file = native_fs::open_relative_file(&self.parent, Path::new(&self.name))
-            .map_err(|error| io_failure(&error, "FILE_FORBIDDEN"))?;
+            .map_err(source_open_failure)?;
         let meta = file
             .metadata()
             .map_err(|error| io_failure(&error, "FILE_FORBIDDEN"))?;
@@ -363,6 +362,14 @@ fn io_failure(error: &std::io::Error, fallback: &'static str) -> SnapshotError {
 }
 fn stamp(file: &File) -> Result<FileStamp> {
     FileStamp::of(file).map_err(|error| io_failure(&error, "FILE_CHANGED"))
+}
+fn source_open_failure(error: std::io::Error) -> SnapshotError {
+    let code = if error.kind() == std::io::ErrorKind::NotFound {
+        "FILE_MISSING"
+    } else {
+        "FILE_FORBIDDEN"
+    };
+    io_failure(&error, code)
 }
 fn check_cancel(cancelled: &AtomicBool) -> Result<()> {
     if cancelled.load(Ordering::Acquire) {
