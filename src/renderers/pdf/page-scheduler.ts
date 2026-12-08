@@ -4,9 +4,10 @@ export interface PageAnchor { readonly page: number; readonly pageRatio: number 
 export type PdfZoom = Readonly<{ mode: 'fit-width' }> | Readonly<{ mode: 'fixed'; value: number }>;
 export const PAGE_GAP = 16;
 export const CSS_UNITS = 96 / 72;
+export const MIN_ZOOM = 0.5, MAX_ZOOM = 2;
 export const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, Number.isFinite(value) ? value : min));
 export function normalizeZoom(zoom: PdfZoom): PdfZoom {
-  return zoom.mode === 'fixed' ? { mode: 'fixed', value: clamp(zoom.value, 0.5, 2) } : { mode: 'fit-width' };
+  return zoom.mode === 'fixed' ? { mode: 'fixed', value: clamp(zoom.value, MIN_ZOOM, MAX_ZOOM) } : { mode: 'fit-width' };
 }
 export function validPageInput(value: string, count: number): number | null {
   if (!/^\d+$/.test(value.trim())) return null;
