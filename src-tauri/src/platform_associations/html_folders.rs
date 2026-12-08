@@ -19,6 +19,7 @@ const LABEL: &str = "dev.quickfile.reader.html-folders.plist";
 const DIRECTORY: &str = "html-folder-rules";
 const RULES: &str = "rules.json";
 const STATUS: &str = "status.json";
+const REGISTRATION: &str = "registration.json";
 const OPEN_WITH: &std::ffi::CStr = c"com.apple.LaunchServices.OpenWith";
 const MAX_ATTRIBUTE: usize = 64 * 1024;
 static RULE_EDIT: Mutex<()> = Mutex::new(());
@@ -107,23 +108,51 @@ fn service_state() -> &'static str {
     })
 }
 
-fn request_agent() {
+fn request_agent(directory: &Path) {
     autoreleasepool(|_| {
+        let Ok(executable) = std::env::current_exe().and_then(fs::metadata) else {
+            return;
+        };
+        let executable = FileIdentity::from_metadata(&executable);
+        let stamp = directory.join(REGISTRATION);
         let service = service();
         let state: isize = unsafe { msg_send![&*service, status] };
-        if matches!(state, 0 | 3) {
+        if state == 2 {
+            return;
+        }
+        if state == 1 {
+            if read::<Option<FileIdentity>>(&stamp).ok().flatten().as_ref() == Some(&executable) {
+                return;
+            }
+            // Launch Services pins a registered agent to the old executable's
+            // code requirement. Refresh it after a verified app replacement.
             let mut error: *mut AnyObject = ptr::null_mut();
-            let registered: bool =
-                unsafe { msg_send![&*service, registerAndReturnError: &mut error] };
-            if !registered {
-                if let Some(error) = unsafe { error.as_ref() } {
-                    let description: Retained<NSString> =
-                        unsafe { msg_send![error, localizedDescription] };
-                    eprintln!("QuickFile HTML folder agent registration: {description}");
-                }
+            let removed: bool =
+                unsafe { msg_send![&*service, unregisterAndReturnError: &mut error] };
+            if !removed {
+                log_service_error(error);
+                return;
             }
         }
+        let mut error: *mut AnyObject = ptr::null_mut();
+        let registered: bool = unsafe { msg_send![&*service, registerAndReturnError: &mut error] };
+        if registered {
+            if let Err(error) = write(&stamp, &Some(executable)) {
+                eprintln!(
+                    "QuickFile could not remember the HTML folder agent registration: {error}"
+                );
+            }
+        } else {
+            log_service_error(error);
+        }
     });
+}
+
+fn log_service_error(error: *mut AnyObject) {
+    if let Some(error) = unsafe { error.as_ref() } {
+        let description: Retained<NSString> = unsafe { msg_send![error, localizedDescription] };
+        eprintln!("QuickFile HTML folder agent registration: {description}");
+    }
 }
 
 pub(crate) fn resume_at_launch(app: &tauri::AppHandle) {
@@ -131,10 +160,13 @@ pub(crate) fn resume_at_launch(app: &tauri::AppHandle) {
     let Ok(rules) = read::<Rules>(&directory.join(RULES)) else {
         return;
     };
-    let pending = read::<StatusReport>(&directory.join(STATUS))
-        .is_ok_and(|status| status.pending_restore > 0);
+    let pending = read::<StatusReport>(&directory.join(STATUS)).is_ok_and(|status| {
+        status.pending_restore > 0
+            || (directory.join("journal").exists()
+                && (status.scanning || status.revision != rules.revision))
+    });
     if ((rules.enabled && !rules.folders.is_empty()) || pending) && installed(app).is_some() {
-        request_agent();
+        request_agent(&directory);
     }
 }
 
@@ -185,7 +217,7 @@ fn change(
         write(&path, &rules).map_err(|_| "HTML_RULES_UNAVAILABLE")?;
     }
     if (rules.enabled && !rules.folders.is_empty()) || root.join("journal").exists() {
-        app.run_on_main_thread(request_agent)
+        app.run_on_main_thread(move || request_agent(&root))
             .map_err(|_| "HTML_RULES_UNAVAILABLE")?;
     }
     snapshot(app)
@@ -288,6 +320,15 @@ struct FileIdentity {
     created_ns: i64,
 }
 impl FileIdentity {
+    fn from_metadata(metadata: &fs::Metadata) -> Self {
+        Self {
+            volume: metadata.dev(),
+            inode: metadata.ino(),
+            created: metadata.st_birthtime(),
+            created_ns: metadata.st_birthtime_nsec(),
+        }
+    }
+
     fn name(&self) -> String {
         format!(
             "{}-{}-{}-{}.json",
@@ -312,12 +353,7 @@ impl LocalHtml {
         }
         Ok(Self {
             file,
-            identity: FileIdentity {
-                volume: metadata.dev(),
-                inode: metadata.ino(),
-                created: metadata.st_birthtime(),
-                created_ns: metadata.st_birthtime_nsec(),
-            },
+            identity: FileIdentity::from_metadata(&metadata),
         })
     }
 
