@@ -25,7 +25,7 @@ async function openReport(page: Page, withNotes = false) {
     const { reportId, notesId } = window.productTest.htmlPreviews;
     window.productTest.picker(withNotes ? [notesId, reportId] : [reportId]);
   }, withNotes);
-  await page.locator('.open-slot').getByRole('button', { name: 'Open files' }).click();
+  await page.keyboard.press('Meta+o');
 }
 async function runScripts(page: Page) {
   await toolbarAction(page, enable).click();
@@ -129,6 +129,21 @@ test('editing in split view immediately drops the running preview and Undo stays
   await expect.poll(() => activeLeases(page)).toBe(0);
   await toolbarAction(page, 'Undo').click();
   await expectStatic(page);
+});
+
+test('reading-list search refreshes an adopted external edit without changing the selection', async ({ page }) => {
+  await openReport(page, true);
+  await expectInteractive(page);
+  const reportId = await page.evaluate(() => window.productTest.htmlPreviews.reportId);
+  const search = page.getByRole('searchbox', { name: 'Search reading list' });
+  const status = page.locator('.list-search-status');
+  await search.fill('EXTERNAL_MARKER');
+  await expect(status).toHaveText('No matches');
+  await page.evaluate(text => window.productTest.htmlPreviews.externalUpdate(text), report('EXTERNAL_MARKER'));
+  await expect(status).toHaveText('Results (1)');
+  await expect(row(page, 'report.html')).toHaveAttribute('data-document-id', reportId);
+  expect(await page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toEqual(reportId);
+  expect(await page.evaluate(() => window.productTest.searched().at(-1))).toEqual([reportId]);
 });
 
 test('watch replacement revokes running scripts and invalidates a pending confirmation', async ({ page }) => {

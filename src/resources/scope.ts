@@ -3,7 +3,6 @@ import { assertReadRange, LIMITS } from '../domain/limits';
 import type { NativeClient } from '../native/client';
 import type { ResourceScope } from '../renderers/contracts';
 import type { ResolvedResource } from './contracts';
-import { parseDataImage } from './data-image';
 
 interface ResourceJob {
   readonly promise: Promise<ResolvedResource>;
@@ -113,10 +112,14 @@ export class NativeResourceScope implements ResourceScope {
     const id = url;
     const existing = this.cache.get(id);
     if (existing) return this.join(id, existing, signal);
-    const { mime, bytes } = parseDataImage(url);
-    this.reserve(bytes.byteLength, id);
-    const job = this.job(id, sharedSignal => this.load(crypto.randomUUID(), mime, 'image', bytes.byteLength, sharedSignal,
-      async (offset, length) => bytes.slice(offset, offset + length).buffer, id));
+    const job = this.job(id, async sharedSignal => {
+      const { parseDataImage } = await import('./data-image');
+      this.check(sharedSignal);
+      const { mime, bytes } = parseDataImage(url);
+      this.reserve(bytes.byteLength, id);
+      return this.load(crypto.randomUUID(), mime, 'image', bytes.byteLength, sharedSignal,
+        async (offset, length) => bytes.slice(offset, offset + length).buffer, id);
+    });
     return this.join(id, job, signal);
   }
 

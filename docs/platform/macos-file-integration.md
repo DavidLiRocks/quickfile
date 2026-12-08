@@ -4,19 +4,56 @@ QuickFile declares Markdown (`md`, `markdown`) and PDF support. Open-with defaul
 
 ## Installation and default opening
 
-Use `bash scripts/install-macos.sh --app /path/QuickFile.app` or `bash scripts/install-macos.sh --dmg /path/QuickFile.dmg` as the logged-in user. The installer copies a verified formal app to `/Applications/QuickFile.app`, preserves an existing app in a recoverable ZIP, and calls the installed executable with exactly `--quickfile-setup-file-associations-only`. No sudo, Gatekeeper bypass, main window, document execution, or session/settings migration occurs in that early mode. Source/copy/signature/setup failures return nonzero; a copied app with incomplete association setup is reported as incomplete, with its JSON and backup retained. Installer records and backups live in `~/Library/Application Support/QuickFile Installer Backups/`.
+Use `bash scripts/install-macos.sh --app /path/QuickFile.app` or
+`bash scripts/install-macos.sh --dmg /path/QuickFile.dmg` as the logged-in user.
+The installer copies a verified app to `/Applications/QuickFile.app` and
+preserves an existing app in a recoverable ZIP. The signed bundle declares
+`QFFileAssociationPolicy=user-selected`. The receipt records
+`defaultHandlerChange=not-requested`. Finder defaults are user-managed in
+QuickFile 0.4.0. Normal startup preserves the defaults and ignores the
+0.3.1 setup record for current state.
 
-Final destination verification is a separate stage from placement: a failed signature/capability check removes only the exact new inode and restores the exact previous app, or removes the invalid new app if none existed. An unknown replacement is retained with the previous tree for recovery. Only after destination verification may setup failure leave the verified new app plus its recovery ZIP.
+Final verification failure removes the exact new bundle and restores the
+previous app when possible. If the destination changed independently, the
+installer retains both the unknown destination and the prior tree for recovery.
+The records and backup live in
+`~/Library/Application Support/QuickFile Installer Backups/`.
 
-The explicit installer also validates the installed extension, adds that exact appex once with the documented `pluginkit` maintenance command, and reads its own-ID/extension-point records. It refuses another same-ID physical path before electing `use` for QuickFile's own identifier, then checks the installed record's enabled state. The public election is by identifier, not by path; no other provider is disabled. There are at most three bounded queries and no retry of registration. Results separately record default roles, provider registration/enabling and `actualDispatch=unverified`; registry/use state does not prove the host selects QuickFile. This step is confined to the explicit installer, not the first-launch fallback.
+The installer unmounts its source DMG after staging and verifies the exact
+installed Quick Look extension. PlugInKit may retain a record for the detached
+copy at the installer’s private mount path. The receipt counts any such
+current-version records separately. Election requires an active, current
+record at the verified installation path and rejects other physical copies.
 
-The early mode checks the actual bundle identity/path/executable and independently compiled Tauri config identifier. Only a formal installed release in `/Applications/QuickFile.app` or `~/Applications/QuickFile.app` qualifies; debug, native-test and isolated identities cannot change defaults. It uses public Launch Services registration and readback, and the supported asynchronous `NSWorkspace.setDefaultApplication(at:toOpen:completionHandler:)` API for setting Markdown and PDF defaults. Each UTI is requested once (`md` and `markdown` share one UTI). The system may show its own consent UI; QuickFile never supplies or bypasses that response. Each request waits at most30seconds within a single60second setup deadline. CLI main-thread waiting pumps the run loop without creating a Tauri app/window or entering document/session code; normal first-launch setup dispatches requests to the existing main queue from its worker.
+After a successful `pluginkit -a`, the installer allows one delayed retry
+when PlugInKit still finds no matches or only reports the verified previous
+version at the same path. It checks the installed version, path, and provider
+before enabling it, then reads them back with the enabled state. The receipt
+records registration, election, and `actualDispatch=unverified`.
 
-JSON includes per-type `requests` with request/callback/error-domain/error-code/timeout state. An issued request with no callback has `pendingAfterTimeout=true`: macOS provides no cancellation API, so a timed-out request may still complete later. It returns failure, never retries the old setter and never reports that the OS request was cancelled. A successful callback is still insufficient: resolved types, viewer/editor/all handlers and actual application paths must match for all three extensions. A same-ID copy at another path does not pass. JSON is written to stdout and exit0 means complete; callback failure or stale readback is incomplete. A different resolved UTI is reported without setting a broader type such as plain text. Native OS consent/dispatch remains under macOS control. The installer requires signed `QFFileAssociationSetupVersion=1` metadata, refusing an older binary before passing a flag it might interpret as an ordinary app launch.
+## File Associations in QuickFile Settings
 
-Final issue and timeout reporting share one mutex permit. Object preparation stays outside it; only the final deadline/permit check, requested flag and public async invocation occur inside. If timeout closes it first, the prepared task cannot issue later. If issue wins, reporting waits until the public async method returns and records the request as issued. The callback never takes that mutex, so synchronous callback reentry cannot deadlock it. The external API call itself has no hard realtime guarantee: the callback deadline is bounded, while a blocked invocation can delay timeout reporting rather than falsely report that no request occurred.
+The settings catalog resolves QuickFile’s shared extension list using
+`UTType`, shows the associated scope, and reads system application URLs through
+`NSWorkspace`. Launch Services’ combined default must agree with Finder’s
+app identity and canonical path before QuickFile changes a type. The panel
+also shows when role-specific viewing or editing apps differ.
 
-A DMG drag-copy has no postinstall execution. For that path, the first normal launch performs the same setup off the UI thread; copying alone does not set defaults. A bounded per-user setup record at `~/Library/Preferences/dev.quickfile.reader.file-associations-v1.json` prevents later normal launches from taking back defaults the user subsequently changes. Explicitly rerunning the installer is a new setup intent. This record contains only association setup results, not session or document data.
+An explicit selection in a formal release installed at
+`/Applications/QuickFile.app` or `~/Applications/QuickFile.app` calls
+`NSWorkspace.setDefaultApplication(at:toOpen:completionHandler:)` on the main
+thread. macOS manages consent. An unissued change expires after 30 seconds. An
+issued change with no callback stays pending, and a late callback can settle
+the original request. A confirmed result requires both the OS callback and
+readback of the selected physical app.
+
+QuickFile records the prepared intent, the dispatch boundary, and any known
+outcome in its private app-data directory. It retries saving a known outcome
+when storage recovers. A matching Finder readback can reflect an independent
+Finder change, so a request without a callback still blocks a second change
+for the same type. QuickFile can settle a successful callback once the
+readback agrees. An earlier external app can be selected again while the
+same app remains an available candidate.
 
 ## Preview scope
 

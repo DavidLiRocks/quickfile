@@ -122,20 +122,17 @@ test('resource details and trusted links, reload failures retain readable body a
 });
 
 test('native and keyboard open share the command router',async({page})=>{
- const opener=page.locator('.open-slot button');
- const emptyOpener=page.locator('.empty-state .open-primary');
+ const opener=page.locator('.empty-state .open-primary');
  await page.evaluate(()=>window.shellTest.holdPicker(true));
  await opener.focus();
  await page.keyboard.press('Meta+o');
  await page.evaluate(()=>window.shellTest.command('open','op-1'));
  await expect(opener).toBeDisabled();
- await expect(emptyOpener).toBeDisabled();
  await expect(opener).toBeFocused();
  await page.keyboard.press('Enter');
  expect((await page.evaluate(()=>window.shellTest.counts())).pickerCalls).toBe(1);
  await page.evaluate(()=>window.shellTest.holdPicker(false));
  await expect(opener).toBeEnabled();
- await expect(emptyOpener).toBeEnabled();
  await expect(opener).toBeFocused();
 });
 

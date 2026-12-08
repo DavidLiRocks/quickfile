@@ -1,9 +1,11 @@
-import workerSource from 'pdfjs-dist/build/pdf.worker.mjs?raw';
+import workerSource from 'pdfjs-dist/legacy/build/pdf.worker.mjs?raw';
 
 /**
  * PDF.js 6 flattens URI, Launch, GoToR and recovered JavaScript URLs into the same
  * annotation.url field. Apply the allowlist before that information is lost.
  * The source is the locally bundled, locked Apache-2.0 dependency (license kept).
+ * Keep this build paired with the legacy PDF.js API. The modern worker uses
+ * built-ins such as Map.getOrInsertComputed that macOS 15 WebKit lacks.
  * No document bytes enter this code or become executable worker source.
  */
 export function passiveWorkerSource(source = workerSource): string {

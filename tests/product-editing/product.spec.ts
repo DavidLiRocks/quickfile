@@ -4,7 +4,8 @@ const source = (page: Page) => page.locator('.rw-source .cm-content');
 async function open(page: Page, ids = ['md']) {
   await page.evaluate(ids => window.productTest.open(ids), ids);
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
-  if (await page.getByRole('button', { name: '双栏视图', exact: true }).isVisible()) await page.getByRole('button', { name: '双栏视图', exact: true }).click();
+  const split = page.getByRole('button', { name: /^(双栏视图|Split view)$/ });
+  if (await split.isVisible()) await split.click();
 }
 async function append(page: Page, text: string) {
   await source(page).click(); await page.keyboard.press('Meta+End'); await page.keyboard.insertText(text);
@@ -86,7 +87,7 @@ test('reselect merge protects only removed source and preserves target draft and
   await open(page, ['other']); await append(page, ' SOURCE');
   await page.evaluate(() => { void window.productTest.reselect('md'); });
   await expect(page.getByRole('dialog')).toContainText('other.md');
-  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await page.getByRole('button', { name: /^(放弃修改|Discard changes)$/ }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('md');
   await expect(source(page)).toContainText('TARGET'); expect(await buffer(page)).toEqual(target);
 });
@@ -163,6 +164,25 @@ test('controller defers switching until synthetic composition completes and pres
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('other');
   await page.evaluate(() => window.productTest.app().activate('md'));
   await expect(source(page)).toContainText('中文'); expect((await buffer(page)).dirty).toBe(true);
+});
+
+test('reading-list search refreshes confirmed disk saves while Cmd+F still searches the active source', async ({ page }) => {
+  await page.evaluate(() => window.productTest.open(['other', 'md']));
+  await page.getByRole('button', { name: 'Split view', exact: true }).click();
+  await append(page, ' UNIQUE_DRAFT_MARKER');
+  const search = page.getByRole('searchbox', { name: 'Search reading list' });
+  const status = page.locator('.list-search-status');
+  await search.fill('UNIQUE_DRAFT_MARKER');
+  await expect.poll(() => page.evaluate(() => window.productTest.searched())).toEqual([['md', 'other']]);
+  await expect(page.locator('.doc-row')).toHaveCount(0);
+  await expect(source(page)).toContainText('UNIQUE_DRAFT_MARKER');
+  await search.press('Meta+f');
+  await expect(search).not.toBeFocused();
+  await expect(page.locator('.rw-search input').first()).toBeFocused();
+  await page.evaluate(async () => { await window.productTest.app().editing!.save('md'); });
+  await expect(status).toHaveText('Results (1)');
+  await expect(page.locator('.doc-row')).toHaveAttribute('data-document-id', 'md');
+  expect(await page.evaluate(() => window.productTest.searched().at(-1))).toEqual(['md']);
 });
 
 test('real preview find and PDF tools use committed capabilities through the lazy registry', async ({ page }) => {

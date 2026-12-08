@@ -14,7 +14,7 @@ export class FormatterClient {
   private active: Pending | null = null;
   private pending: Pending | null = null;
   constructor(private factory: () => FormatterWorker = () => new Worker(new URL('./format.worker.ts', import.meta.url), { type: 'module' })) {}
-  format(request: FormatRequest, signal?: AbortSignal): Promise<FormatReply> {
+  format(request: FormatRequest, signal?: AbortSignal, timeoutMs: number = FORMAT_LIMITS.deadlineMs): Promise<FormatReply> {
     try { assertFormatSize(request.text); } catch { return Promise.resolve({ stamp: request.stamp, ok: false, code: 'LIMIT', message: 'Input exceeds the text limit' }); }
     if (signal?.aborted) return Promise.resolve({ stamp: request.stamp, ok: false, code: 'CANCELLED', message: 'Cancelled' });
     this.clearIdle();
@@ -25,7 +25,7 @@ export class FormatterClient {
       const abort = () => this.finish(item, 'CANCELLED');
       signal?.addEventListener('abort', abort, { once: true });
       // Deadline includes queueing, dynamic engine load, WASM initialization and execution.
-      item.timer = setTimeout(() => this.finish(item, 'TIMEOUT'), FORMAT_LIMITS.deadlineMs);
+      item.timer = setTimeout(() => this.finish(item, 'TIMEOUT'), timeoutMs);
       this.pending = item;
       globalThis.queueMicrotask(() => { if (this.pending === item) this.start(item); });
     });

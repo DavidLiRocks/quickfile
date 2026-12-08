@@ -35,6 +35,7 @@ export interface EditingRuntimeOptions {
   onView(view: ViewState, documentId: string): void;
   reload(documentId: string, discardVersion?: BufferVersion): void | Promise<unknown>;
   onBuffersChanged?(): void;
+  onDiskSaved?(documentId: string): void;
   onPreviewChanged?(): void;
   findPreview?(documentId: string): void;
   pdf?(documentId: string, command: PdfWorkspaceCommand, value?: number): Promise<unknown>;
@@ -314,6 +315,7 @@ export class EditingRuntime {
   private outcome(outcome: SaveOutcome): void {
     const id = outcome.documentId;
     if (outcome.status === 'committed') {
+      this.options.onDiskSaved?.(id);
       this.diagnostics.clear(id, 'save');
       if (this.active?.entry.id === id) this.workspace.showFeedback(this.session.buffers.has(id) && this.session.buffers.get(id).dirty ? messageRef('status.savedNewChanges') : messageRef('status.saved'));
       if (outcome.durabilityWarning) this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_DURABILITY', severity: 'warning', message: outcome.durabilityWarning, messageKey: 'error.save_durability' });

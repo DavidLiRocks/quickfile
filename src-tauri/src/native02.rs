@@ -136,10 +136,11 @@ pub async fn get_document_save_result(
     .map_err(|_| "INTERNAL")?
 }
 #[tauri::command]
-pub fn list_pending_open_events(
-    queue: tauri::State<OpenEventQueue>,
-) -> Result<PendingOpens, String> {
-    queue.list()
+pub async fn list_pending_open_events(app: tauri::AppHandle) -> Result<PendingOpens, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::updater::relay::pump(&app);
+        app.state::<OpenEventQueue>().list()
+    }).await.map_err(|_| "INTERNAL")?
 }
 #[tauri::command]
 pub fn ack_open_event(

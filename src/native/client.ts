@@ -5,6 +5,7 @@ import { readerError, ReaderFailure, type ReaderError } from '../domain/errors';
 import type { ResourceDescriptor } from '../resources/contracts';
 import type { SessionSnapshot } from '../session/schema';
 import type { RestoredReference } from '../session/snapshot';
+import type { UpdateCloseProof } from '../app/app-update';
 import type { CommandIntent } from '../app/command-router';
 export interface ReadLease {
   readToken: string; documentId: string; generation: number;
@@ -66,7 +67,8 @@ export function createNativeClient(call: Invoke = invoke) {
   createHtmlPreview: (resourceScopeToken: string, html: string, inlineScripts?: readonly string[], allowEventHandlers?: boolean) =>
     command<string>('create_html_preview', { resourceScopeToken, html, ...(inlineScripts ? { inlineScripts } : {}), ...(allowEventHandlers ? { allowEventHandlers } : {}) }),
   closeHtmlPreview: (previewId: string) => command<void>('close_html_preview', { previewId }),
-  finishClose: (requestId: string, exit: boolean) => command<void>('finish_close', { requestId, exit }),
+  finishClose: (requestId: string, exit: boolean, updateProof?: UpdateCloseProof, deferUpdate = false) =>
+    command<void>('finish_close', { requestId, exit, ...(updateProof ? { updateProof } : {}), ...(deferUpdate ? { deferUpdate } : {}) }),
   setWindowSize: (width: number, height: number, fitScreen = false) => command<void>('restore_window_size', { width, height, fitScreen }),
   registerLink: (readToken: string, reference: string) => command<{ linkId: string; kind: 'local' | 'external' }>('register_link', { readToken, reference }),
   issueLinkGesture: (readToken: string, linkId: string) => command<string>('issue_link_gesture', { readToken, linkId }),

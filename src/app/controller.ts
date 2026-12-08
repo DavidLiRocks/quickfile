@@ -4,7 +4,7 @@ import { ProductReader } from './product-reader';
 import { createTextProductRendererFactory } from './text-product-renderers';
 import type { TextNativeClient } from '../native/text-client';
 import type { DesktopClient } from '../native/desktop-client';
-import { LeaveCoordinator, type LeaveIntent, type LeaveResult } from './leave-coordinator';
+import type { LeaveCoordinator, LeaveIntent, protectDocument, reselectDocument } from './leave-coordinator';
 import { SystemOpenCoordinator, type OpenAcceptance } from './system-open-coordinator';
 import { createReadingFullscreen } from './reading-fullscreen';
 import type { BufferVersion } from '../editor/buffers';
@@ -22,11 +22,13 @@ import { CommandRouter } from './command-router';
 import { ExternalUpdateCoordinator, type ExternalStatus } from './external-update-coordinator';
 import type { ActiveDocumentClient } from '../native/active-document-client';
 import type { AdoptProbeResult } from '../contracts/v03';
-import { probeDocumentRead } from './probe-document-read';
+import type { AppUpdate, UpdateCloseProof } from './app-update';
 import { LazySettingsDialog } from './lazy-settings-dialog';
+import type { CreateFileAssociationsPanel } from '../settings/dialog';
 import type { SettingsService as AppSettingsService } from '../settings/service';
+import type { UpdatePreferences } from '../settings/update-preferences';
 import { appI18n, messageRef, type MessageRef } from '../i18n/app';
-import { flushSettingsForExit,type SettingsExitChoice } from '../settings/exit';
+import type { SettingsExitChoice } from '../settings/exit';
 import { invoke } from '@tauri-apps/api/core';
 import { BulkOpenCoordinator, type BulkPublicationCheckpoint } from './bulk-open-coordinator';
 import type { BulkOpenClient } from '../native/bulk-open-client';
@@ -40,9 +42,19 @@ import type { HtmlWebPageService } from '../renderers/html/services';
 
 const persisted = new Set<DocumentAction['type']>(['REGISTER_BATCH', 'PREVIEW_RECEIVED', 'PREVIEW_ACKED', 'ACTIVATE', 'TOGGLE_PIN', 'CLOSE',
   'RESELECT_MERGE', 'LAYOUT_CHANGED', 'VIEW_CHANGED', 'MOVE_DOCUMENT', 'NAVIGATE_ADJACENT']);
+type DocumentLifecycle = { leave: LeaveCoordinator; protectDocument: typeof protectDocument; reselectDocument: typeof reselectDocument };
 
+import type { ListSearchRun } from './reading-list-search';
 import type { SettingsService } from '../ui/reading-preferences';
-export interface AppControllerOptions { previewHistory?: () => Promise<import('../native/preview-history-client').PreviewHistoryClient>; rendererObservation?:ProductRendererObserver; observation?:PerformanceObservation; settings?: SettingsService; settingsRuntime?: AppSettingsService; bulk?:{client:BulkOpenClient;retire?:(request:RetireOpenBatch)=>Promise<RetireReply>;pick():Promise<BulkProgress|null>;link?(readToken:string,linkId:string,gestureId:string):Promise<BulkProgress>}; recentGenerated?: RecentGeneratedClient; editing?: { textClient: TextNativeClient; desktop?: DesktopClient; activeClient?: ActiveDocumentClient; webPages?: HtmlWebPageService } }
+export interface AppControllerOptions {
+  appUpdater?: boolean;
+  loadUpdatePreferences?: () => Promise<UpdatePreferences>;
+  createFileAssociationsPanel?: CreateFileAssociationsPanel;
+  listSearch?: () => Promise<ListSearchRun>;
+  loadFileAssociationsPanel?: () => Promise<CreateFileAssociationsPanel>;
+  recentGenerated?: () => Promise<RecentGeneratedClient>;
+  previewHistory?: () => Promise<import('../native/preview-history-client').PreviewHistoryClient>; rendererObservation?:ProductRendererObserver; observation?:PerformanceObservation; settings?: SettingsService; settingsRuntime?: AppSettingsService; bulk?:{client:BulkOpenClient;retire?:(request:RetireOpenBatch)=>Promise<RetireReply>;pick():Promise<BulkProgress|null>;link?(readToken:string,linkId:string,gestureId:string):Promise<BulkProgress>}; editing?: { textClient: TextNativeClient; desktop?: DesktopClient; activeClient?: ActiveDocumentClient; webPages?: HtmlWebPageService }
+}
 
 export class AppController {
   private previewHistory?: import('./preview-history-coordinator').PreviewHistoryCoordinator;
@@ -52,12 +64,13 @@ export class AppController {
   private coordinator?: SessionCoordinator;
   private readonly host: ProductReader;
   readonly editing?: EditingRuntime;
-  private leave?: LeaveCoordinator;
+  private loadLeave?: () => Promise<DocumentLifecycle>;
   private external?: ExternalUpdateCoordinator;
   private settingsDialog?: LazySettingsDialog;
+  private appUpdate?: AppUpdate;
+  private settingsSessionOnly = false;
   private recentGeneratedDialog?: RecentGeneratedDialog;
   private reloadDiscard?: BufferVersion;
-  private lifecycleCommit?: (intent: LeaveIntent) => void;
   private systemOpen?: SystemOpenCoordinator<number>;
   private fullscreen?: ReturnType<typeof createReadingFullscreen>;
   private readerTask: Promise<void> = Promise.resolve();
@@ -70,7 +83,7 @@ export class AppController {
   private closeCleanup?: Promise<void>;
   private closeCancelRequested = false;
   private closeCancelConfirmed = false;
-  private closeCommitFence?: { requestId: string; epoch: number };
+  private closeCommitFence?: { requestId: string; epoch: number; publish?: () => void };
   private initialized = false;
   private operations: Promise<void> = Promise.resolve();
   private readonly cleanups: Array<() => void> = [];
@@ -92,10 +105,10 @@ export class AppController {
   private settingsExit?:{requestId:string;epoch:number;task:Promise<SettingsExitChoice>};
   private readonly linkTrail: { source: string; target: string }[] = [];
 
-  constructor(root: HTMLElement, private readonly client: NativeClient, private readonly registry: RendererRegistry,
+  constructor(private readonly root: HTMLElement, private readonly client: NativeClient, private readonly registry: RendererRegistry,
     source?: ResourceSource, private readonly options: AppControllerOptions = {}) {
     this.shell = new AppShell(root, {
-      open: () => { void this.open(); }, activate: id => { void this.activate(id); },
+      open: () => { void this.open(); }, listSearch: options.listSearch, activate: id => { void this.activate(id); },
       openPath: options.bulk && options.recentGenerated ? path => this.openPath(path) : undefined,
       adjacent: direction => this.navigateAdjacent(direction), move: target => this.move(target),
       pin: id => { void this.pin(id); }, close: id => { void this.close(id); },
@@ -125,6 +138,7 @@ export class AppController {
           this.store.dispatch({ type: 'VIEW_CHANGED', documentId, generation: this.store.getSnapshot().generation, viewState });
           this.shell.render(this.store.getSnapshot());
         }, reload: (id, discardVersion) => this.reloadDocument(id, discardVersion),
+        onDiskSaved: id => this.shell.searchDiskChanged(id),
         onBuffersChanged: () => {
           this.shell.setDirty(new Set(this.editing?.session.buffers.listDirty().map(buffer => buffer.documentId) ?? []));
           const id = this.store.getSnapshot().activeDocumentId; if (id) this.external?.bufferSettled(id);
@@ -136,37 +150,42 @@ export class AppController {
       this.shell.setReaderFeedback({ notice: message => editing.workspace.showFeedback(message),
         diagnostic: error => editing.diagnose(error, this.store.getSnapshot().activeDocumentId, error.scope === 'resource' ? 'resource' : 'system'),
         closeLayer: () => editing.workspace.closeTopLayer() });
-      this.leave = new LeaveCoordinator({ buffers: editing.session.buffers,
-        saves: { reconcile: id => editing.session.reconcile(id), save: id => editing.save(id) },
-        decide: request => {
-          const grant = this.reloadDiscard;
-          if (request.intent.kind === 'reload' && grant && request.dirty.length === 1 && request.dirty[0].documentId === grant.documentId && editing.session.buffers.matches(grant)) return Promise.resolve('discard');
-          return editing.dialogs.leave({ ...request, names: id => this.store.getSnapshot().documents.find(entry => entry.id === id)?.displayName ?? id });
-        },
-        prepareReload: id => editing.session.prepareReload(id, this.store.getSnapshot().generation + 1),
-        releasePrepared: input => editing.session.releasePrepared(input),
-        onReplaced: (previous, input) => editing.session.replaced(previous, input), onClosed: previous => editing.session.closed(previous),
-        beforeCommit: async intent => {
-          if (intent.kind === 'quit' || intent.kind === 'close-window') {
-            this.closeFreeze ??= editing.session.buffers.freezeMutations(); this.shell.setClosing(true);
-            this.shell.showExit(messageRef('exit.savingPosition'), []);
-            const epoch = this.closeEpoch, requestId = this.closeRequestId;
-            await this.closeWait(editing.session.flushOwnership(), 'close-precommit-ownership');
-            if (!requestId || !this.currentClose(requestId, epoch) || this.closeCancelRequested) throw new DOMException('Superseded close', 'AbortError');
-            await this.closeWait(this.flush(), 'close-precommit-session');
-            if (!this.currentClose(requestId, epoch) || this.closeCancelRequested) throw new DOMException('Superseded close', 'AbortError');
-            this.closeCommitFence = { requestId, epoch };
-          }
-        },
-        commit: intent => {
-          if (intent.kind === 'quit' || intent.kind === 'close-window') {
-            const fence = this.closeCommitFence;
-            if (!fence || !this.currentClose(fence.requestId, fence.epoch) || this.closeCancelRequested) throw new DOMException('Superseded close', 'AbortError');
-          }
-          this.lifecycleCommit?.(intent); return true;
-        },
-        onStopped: () => { if (!this.closing && !this.closeCommitted) { this.closeFreeze?.(); this.closeFreeze = undefined; } },
-      });
+      let lifecycle: Promise<DocumentLifecycle> | undefined;
+      this.loadLeave = () => lifecycle ??= import('./leave-coordinator').then(({ LeaveCoordinator, protectDocument, reselectDocument }) => ({
+        protectDocument, reselectDocument, leave: new LeaveCoordinator({
+          buffers: editing.session.buffers,
+          saves: { reconcile: id => editing.session.reconcile(id), save: id => editing.save(id) },
+          decide: request => {
+            const grant = this.reloadDiscard;
+            if (request.intent.kind === 'reload' && grant && request.dirty.length === 1 && request.dirty[0].documentId === grant.documentId && editing.session.buffers.matches(grant)) return Promise.resolve('discard');
+            return editing.dialogs.leave({ ...request, names: id => this.store.getSnapshot().documents.find(entry => entry.id === id)?.displayName ?? id });
+          },
+          prepareReload: id => editing.session.prepareReload(id, this.store.getSnapshot().generation + 1),
+          releasePrepared: input => editing.session.releasePrepared(input),
+          onReplaced: (previous, input) => editing.session.replaced(previous, input), onClosed: previous => editing.session.closed(previous),
+          beforeCommit: async intent => {
+            if (intent.kind === 'quit' || intent.kind === 'close-window') {
+              this.closeFreeze ??= editing.session.buffers.freezeMutations(); this.shell.setClosing(true);
+              this.shell.showExit(messageRef('exit.savingPosition'), []);
+              const epoch = this.closeEpoch, requestId = this.closeRequestId;
+              await this.closeWait(editing.session.flushOwnership(), 'close-precommit-ownership');
+              if (!requestId || !this.currentClose(requestId, epoch) || this.closeCancelRequested) throw new DOMException('Superseded close', 'AbortError');
+              await this.closeWait(this.flush(), 'close-precommit-session');
+              if (!this.currentClose(requestId, epoch) || this.closeCancelRequested) throw new DOMException('Superseded close', 'AbortError');
+              this.closeCommitFence = { requestId, epoch };
+            }
+          },
+          commit: intent => {
+            if (intent.kind === 'quit' || intent.kind === 'close-window') {
+              const fence = this.closeCommitFence;
+              if (!fence || !this.currentClose(fence.requestId, fence.epoch) || this.closeCancelRequested) throw new DOMException('Superseded close', 'AbortError');
+            }
+            return true;
+          },
+          deferExit: publish => { this.closeCommitFence!.publish = publish; },
+          onStopped: () => { if (!this.closing && !this.closeCommitted) { this.closeFreeze?.(); this.closeFreeze = undefined; } },
+        }),
+      })).catch(error => { lifecycle = undefined; throw error; });
       if (options.editing?.desktop) this.fullscreen = createReadingFullscreen({ root, reader: this.host, client: options.editing.desktop,
         state: () => this.store.getSnapshot(), closeLayers: () => { this.host.closeFind(); while (editing.workspace.closeTopLayer()) { /* Close transient layers before full screen exit. */ } },
         onState: status => { this.shell.setFullscreen(status); if (status.phase === 'normal' && this.initialized && !this.closing) void this.systemOpen?.drain(); }, onError: cause => this.shell.showError(normalizeError(cause, 'fullscreen')) });
@@ -180,6 +199,9 @@ export class AppController {
         pdf: async (candidate, sequence, signal, current, adopt) => {
           const entry = documentEntry(this.store.getSnapshot(), candidate.stamp.documentId);
           if (!entry || !current(candidate.stamp)) return;
+          const { probeDocumentRead } = await import('./probe-document-read');
+          signal.throwIfAborted();
+          if (!current(candidate.stamp)) return;
           const read = await probeDocumentRead(candidate, entry, client, options.editing!.textClient, signal, error => this.shell.showError(error));
           await this.host.reloadPdfCandidate(entry, read, signal, async () => {
             signal.throwIfAborted(); if (!current(candidate.stamp)) throw new DOMException('Superseded PDF', 'AbortError');
@@ -201,26 +223,37 @@ export class AppController {
       this.cleanups.push(() => { window.removeEventListener('focus', resume); document.removeEventListener('visibilitychange', resume); });
     }
     if (options.settingsRuntime) this.settingsDialog = new LazySettingsDialog({ parent: document.body, settings: options.settingsRuntime, i18n: appI18n,
+      loadUpdatePreferences: options.loadUpdatePreferences, createFileAssociationsPanel: options.createFileAssociationsPanel,
+      loadFileAssociationsPanel: options.loadFileAssociationsPanel,
       beforeOpen: async () => {
         this.systemOpen?.pause();
         await invoke('show_main_window');
         if (this.fullscreen && !await this.fullscreen.exit('settings')) throw new Error('FULLSCREEN_EXIT_FAILED');
-      }, modalChanged: open => { if (open) this.systemOpen?.pause(); else if (!this.closing) void this.systemOpen?.resume(); },
-      fallbackFocus: () => root.querySelector<HTMLElement>('button') });
+      }, modalChanged: open => { if (open) this.systemOpen?.pause(); else if (!this.closing && !this.disposed) void this.systemOpen?.resume(); },
+      fallbackFocus: () => root.querySelector<HTMLElement>('.sidebar-toggle') });
     this.shell.render(this.store.getSnapshot());
     this.commands = new CommandRouter({
-      settings: () => { if (!this.closing && !this.recentGeneratedDialog?.isOpen) void this.settingsDialog?.open().catch(cause => { this.shell.showError(normalizeError(cause, 'settings-open')); if (!this.closing) void this.systemOpen?.resume(); }); },
+      listSearch: () => {
+        if (this.closing || this.disposed || this.settingsDialog?.isOpen || document.querySelector('dialog[open]')) return;
+        void this.navigationReady(this.navigationIntent, () => this.shell.focusSearch());
+      },
+      settings: () => { if (!this.closing && !this.disposed && !this.recentGeneratedDialog?.isOpen) void this.settingsDialog?.open().catch(cause => {
+        if (this.disposed) return;
+        this.shell.showError(normalizeError(cause, 'settings-open'));
+        if (!this.closing) void this.systemOpen?.resume();
+      }); },
       open: () => { void this.open(); },
       'recent-generated': () => { if (options.recentGenerated && options.bulk) void this.open('recent-generated'); },
       close: () => {
+        if (this.recentGeneratedDialog?.isOpen) { this.recentGeneratedDialog.close(); return; }
         if (this.closing || this.settingsDialog?.consumeCommand('close') || this.shell.closeTopLayer()) return;
         const active = this.store.getSnapshot().activeDocumentId;
         if (active) void this.close(active);
       },
-      save: () => { const id = this.active()?.id; if (!this.settingsDialog?.consumeCommand('save') && !this.closing && id && this.editing?.session.buffers.has(id)) void this.editing.save(id).catch(cause => this.shell.showError(normalizeError(cause, 'save'))); },
+      save: () => { const id = this.active()?.id; if (!this.recentGeneratedDialog?.isOpen && !this.settingsDialog?.consumeCommand('save') && !this.closing && id && this.editing?.session.buffers.has(id)) void this.editing.save(id).catch(cause => this.shell.showError(normalizeError(cause, 'save'))); },
       undo: () => this.history(false), redo: () => this.history(true),
       pin: () => {
-        if (this.settingsDialog?.consumeCommand('pin')) return;
+        if (this.recentGeneratedDialog?.isOpen || this.settingsDialog?.consumeCommand('pin')) return;
         const active = this.store.getSnapshot().activeDocumentId;
         if (!this.closing && active) void this.pin(active);
       },
@@ -239,13 +272,16 @@ export class AppController {
       }
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.defaultPrevented || this.closing) return;
       const key = event.key.toLowerCase();
-      if (key === 'f' && this.fullscreen?.state.active) { event.preventDefault(); const id = this.active()?.id; if (id) this.host.findPreview(id); return; }
+      if (key === 'f' && !event.shiftKey && this.editing && (event.target as Element)?.closest?.('.sidebar')) {
+        event.preventDefault(); this.editing.workspace.findCurrent(); return;
+      }
+      if (key === 'f' && !event.shiftKey && this.fullscreen?.state.active) { event.preventDefault(); const id = this.active()?.id; if (id) this.host.findPreview(id); return; }
       const editor = this.editing?.workspace.editor;
       const sourceHistory = editor?.mounted && editor.view.hasFocus && editor.view.dom.contains(document.activeElement) && !this.composing();
-      const command = key === 'z' && sourceHistory ? (event.shiftKey ? 'redo' : 'undo') : key === 's' && !event.shiftKey && this.editing ? 'save' : key === 'o' && !event.shiftKey ? 'open' : key === 'w' && !event.shiftKey ? 'close' : key === 'p' && event.shiftKey ? 'pin' : null;
+      const command = key === 'f' && event.shiftKey && !event.isComposing && event.keyCode !== 229 ? 'listSearch' : key === 'z' && sourceHistory ? (event.shiftKey ? 'redo' : 'undo') : key === 's' && !event.shiftKey && this.editing ? 'save' : key === 'o' && !event.shiftKey ? 'open' : key === 'w' && !event.shiftKey ? 'close' : key === 'p' && event.shiftKey ? 'pin' : null;
       if (command) {
         event.preventDefault();
-        if (command === 'undo' || command === 'redo') event.stopImmediatePropagation();
+        if (command === 'undo' || command === 'redo' || command === 'listSearch') event.stopImmediatePropagation();
         if (!event.repeat) this.commands.dispatch({ command, operationId: crypto.randomUUID() }, 'keyboard');
       }
     };
@@ -325,7 +361,7 @@ export class AppController {
         }),
         this.client.onClose(id => { void this.requestClose(id); }),
         this.client.onCommand(intent => {
-          if (['open', 'recent-generated', 'close', 'pin', 'save', 'undo', 'redo', 'settings'].includes(intent.command) && typeof intent.operationId === 'string') this.commands.dispatch(intent, 'native');
+          if (['open', 'recent-generated', 'close', 'pin', 'save', 'undo', 'redo', 'settings', 'listSearch'].includes(intent.command) && typeof intent.operationId === 'string') this.commands.dispatch(intent, 'native');
         }),
       ]);
       for (const listener of listeners) if (listener.status === 'fulfilled') this.cleanups.push(listener.value);
@@ -352,10 +388,6 @@ export class AppController {
       this.store.subscribe((snapshot, action) => this.changed(snapshot, action));
       this.initialized = true; this.shell.setInitialized(true); this.shell.render(this.store.getSnapshot());
       if (restored.warning) this.shell.showError(restored.warning);
-      // Start centered across the current screen's work area. Saved viewport
-      // dimensions remain a fallback when no monitor is available.
-      try { await this.client.setWindowSize(emptyLayout.windowWidth, emptyLayout.windowHeight, true); }
-      catch (cause) { this.shell.showError(normalizeError(cause, 'restore-window')); }
       if(restored.bulk){
         if(!this.bulk||!validateBulk('bulkProgress',restored.bulk.progress)||restored.bulk.progress.origin!=='session'
           ||restored.bulk.documentIds.length!==restored.bulk.progress.totalInputs||new Set(restored.bulk.documentIds).size!==restored.bulk.documentIds.length
@@ -365,6 +397,12 @@ export class AppController {
         if(active?.registrationPending)this.store.dispatch({type:'RELOAD',documentId:active.id});
         await this.acceptBulk(restored.bulk.progress,this.navigationIntent);
       }
+      if (this.options.appUpdater) void import('./app-update').then(({ AppUpdate }) => {
+        if (this.disposed) return;
+        this.appUpdate = new AppUpdate(this.root);
+        this.appUpdate.setClosing(this.closing);
+        return this.appUpdate.start();
+      }).catch(cause => console.error('QuickFile update initialization', cause));
       restoredReady?.(); await systemStart; await this.fullscreen?.start();
       const active = this.active();
       if (active && this.store.getSnapshot().generation === 0 && !this.store.getSnapshot().pending) this.store.dispatch({ type: 'RELOAD', documentId: active.id });
@@ -412,9 +450,9 @@ export class AppController {
         const bulk = this.options?.bulk;
         if (bulk) {
           let progress: BulkProgress | null;
-          const recent = source === 'recent-generated' ? this.options.recentGenerated : undefined;
-          if (recent) {
-            const { RecentGeneratedDialog } = await import('../ui/recent-generated-dialog');
+          const loadRecent = source === 'recent-generated' ? this.options.recentGenerated : undefined;
+          if (loadRecent) {
+            const [{ RecentGeneratedDialog }, recent] = await Promise.all([import('../ui/recent-generated-dialog'), loadRecent()]);
             if (this.closing || this.disposed || this.settingsDialog?.isOpen || intent !== this.navigationIntent) return;
             this.recentGeneratedDialog ??= new RecentGeneratedDialog(recent);
             const selected = await this.recentGeneratedDialog.open();
@@ -437,13 +475,14 @@ export class AppController {
     });
   }
   private openPath(path: string): Promise<boolean> {
-    const { bulk, recentGenerated } = this.options;
+    const { bulk, recentGenerated: loadRecent } = this.options;
     const canOpen = () => this.initialized && !this.closing && !this.disposed && !this.settingsDialog?.isOpen;
-    if (!bulk || !recentGenerated || this.pickerPending || !canOpen()) return Promise.resolve(false);
+    if (!bulk || !loadRecent || this.pickerPending || !canOpen()) return Promise.resolve(false);
     const intent = this.beginNavigationIntent();
     this.pickerPending = true;
     this.shell.setOpenPending(true);
     const task = this.operations.then(async () => {
+      const recentGenerated = await loadRecent();
       if (!canOpen() || intent !== this.navigationIntent) return false;
       const progress = await recentGenerated.openPath(path);
       if (!canOpen()) {
@@ -483,9 +522,13 @@ export class AppController {
   navigateAdjacent(direction: 'previous' | 'next'): void {
     if (!this.initialized || this.closing) return;
     const intent = this.beginNavigationIntent();
+    const focused = document.activeElement;
     void this.navigationReady(intent, () => {
+      const moveRowFocus = focused?.closest('.doc-activate') && document.activeElement === focused;
       this.capture(); this.store.dispatch({ type: 'NAVIGATE_ADJACENT', direction, at: Date.now() });
-      this.shell.ensureDocumentVisible(this.store.getSnapshot().activeDocumentId);
+      const current = this.store.getSnapshot().activeDocumentId;
+      if (moveRowFocus) this.shell.focusDocument(current);
+      else this.shell.ensureDocumentVisible(current);
     });
   }
   private navigationReady(intent: number, action: () => void): Promise<void> {
@@ -509,7 +552,7 @@ export class AppController {
     });
   }
   private history(redo: boolean): void {
-    if (this.settingsDialog?.consumeCommand(redo ? 'redo' : 'undo')) return;
+    if (this.recentGeneratedDialog?.isOpen || this.settingsDialog?.consumeCommand(redo ? 'redo' : 'undo')) return;
     const editor = this.editing?.workspace.editor;
     if (this.closing) return;
     if (editor?.mounted && editor.view.hasFocus && editor.view.dom.contains(document.activeElement)) { if (redo) editor.redo(); else editor.undo(); }
@@ -537,7 +580,7 @@ export class AppController {
       if (!await this.protect('remove', [documentId], commit)) return;
       if (wasActive || focusedRow === documentId) this.shell.focusDocument(this.store.getSnapshot().activeDocumentId);
       if (wasActive && this.closing) this.readerTask = this.host.clear(this.store.getSnapshot().generation);
-      try { await this.readerTask; await this.editing?.session.flushOwnership(); await this.coordinator?.flush(); }
+      try { await this.flushReaderOwnership(); await this.coordinator?.flush(); }
       finally { await this.client.releaseDocument(documentId, entry.registrationId); }
     });
   }
@@ -553,48 +596,52 @@ export class AppController {
       this.reloadDiscard = discardVersion;
       try {
         if (this.external && this.editing?.session.buffers.has(target)) {
-          const grant = discardVersion && this.editing.session.buffers.matches(discardVersion) ? discardVersion : await this.leave!.confirmReloadDiscard(target);
+          const grant = discardVersion && this.editing.session.buffers.matches(discardVersion)
+            ? discardVersion : await (await this.loadLeave!()).leave.confirmReloadDiscard(target);
           if (grant) await this.external.loadDisk(target, grant);
         } else await this.protect('reload', [target], () => this.store.dispatch({ type: 'RELOAD', documentId: target }));
       }
       finally { this.reloadDiscard = undefined; }
     });
   }
-  private async protect(kind: LeaveIntent['kind'], ids: readonly string[], commit: () => void): Promise<boolean> {
-    if (!this.leave) { commit(); return true; }
-    this.lifecycleCommit = commit;
-    let result: LeaveResult;
-    try { result = await this.leave.run({ intentId: crypto.randomUUID(), kind, targetDocumentIds: ids }); }
-    finally { this.lifecycleCommit = undefined; }
-    if (result.status === 'blocked') {
-      if ((kind === 'quit' || kind === 'close-window') && result.reason === 'LEAVE_FAILED') throw result.cause ?? new Error(result.reason);
-      if (result.reason === 'SAVE_UNRESOLVED') await this.editing!.dialogs.unresolved();
-      else this.editing!.diagnose(normalizeError(result.cause ?? new Error(result.reason), 'leave'), result.documentId ?? ids[0] ?? null, kind === 'reload' ? 'read' : 'save');
-    }
-    return result.status === 'completed';
+  private async protect(kind: LeaveIntent['kind'], ids: readonly string[], commit: () => void,
+    current?: () => boolean): Promise<boolean> {
+    if (!this.loadLeave) { commit(); return true; }
+    const { leave, protectDocument } = await this.loadLeave();
+    return protectDocument(leave, this.editing!, kind, ids, commit, current);
   }
   reselect(): Promise<void> {
-    if (this.closing) return Promise.resolve();
-    const target = this.store.getSnapshot().activeDocumentId, intent = this.beginNavigationIntent();
-    this.commands.invalidateLinks();
+    const source = this.active();
+    if (!source || !this.initialized || this.closing || this.disposed) return Promise.resolve();
+    const intent = this.beginNavigationIntent();
+    const live = () => !this.closing && !this.disposed && intent === this.navigationIntent;
     return this.queue(async () => {
-      const source = this.active(); if (!source || source.id !== target || intent !== this.navigationIntent || !this.initialized) return;
-      await this.waitComposition(); if (this.fullscreen && !await this.fullscreen.exit('reselect')) return;
-      const document = await this.client.reselectDocument(source.id);
-      if (!document) return;
-      if (intent !== this.navigationIntent || this.store.getSnapshot().activeDocumentId !== target) {
-        await this.reclaimRegistration(document); return;
-      }
-      this.capture();
-      if (!await this.protect('reselect-merge', source.id === document.id ? [] : [source.id], () => this.store.dispatch({ type: 'RESELECT_MERGE', sourceId: source.id, document, at: Date.now() }))) {
-        await this.reclaimRegistration(document); return;
-      }
-      if (this.closing) this.readerTask = this.host.clear(this.store.getSnapshot().generation);
-      await this.readerTask; await this.editing?.session.flushOwnership();
-      this.shell.focusDocument(document.id);
-      try { await this.coordinator?.flush(); }
-      finally { if (source.id !== document.id) await this.client.releaseDocument(source.id, source.registrationId); }
+      if (!live()) return;
+      const lifecycle = await this.loadLeave?.();
+      if (!live()) return;
+      const { reselectDocument } = lifecycle ?? await import('./leave-coordinator');
+      await reselectDocument(source, {
+        client: this.client, store: this.store, live, fullscreen: this.fullscreen,
+        waitComposition: () => this.waitComposition(),
+        protect: (ids, commit, current) => {
+          this.capture();
+          return this.protect('reselect-merge', ids, commit, current);
+        },
+        reclaim: document => this.reclaimRegistration(document),
+        settle: async id => {
+          if (this.disposed) return;
+          if (this.closing) this.readerTask = this.host.clear(this.store.getSnapshot().generation);
+          await this.flushReaderOwnership();
+          if (live() && this.active()?.id === id) this.shell.focusDocument(id);
+          if (!this.disposed) await this.coordinator?.flush();
+        },
+      });
     });
+  }
+
+  private async flushReaderOwnership(): Promise<void> {
+    await this.readerTask;
+    if (!this.disposed) await this.editing?.session.flushOwnership();
   }
 
   private beginNavigationIntent(): number {
@@ -781,10 +828,10 @@ export class AppController {
    * registration. Existing identities adopt its newest owner without navigation;
    * unknown identities are released before another queued registration proceeds. */
   private async reclaimRegistration(document: RegisteredDocument): Promise<void> {
-    if (!this.store.getSnapshot().documents.some(entry => entry.id === document.id)) await this.client.releaseDocument(document.id, document.registrationId);
+    if (this.disposed || !documentEntry(this.store.getSnapshot(), document.id)) await this.client.releaseDocument(document.id, document.registrationId);
     else {
       this.store.dispatch({ type: 'REGISTER_BATCH', batch: { successes: [{ inputIndex: 0, document }], failures: [] }, at: Date.now(), activate: false });
-      const entry = this.store.getSnapshot().documents.find(entry => entry.id === document.id);
+      const entry = documentEntry(this.store.getSnapshot(), document.id);
       if (entry) await this.editing?.session.adopt(entry);
     }
   }
@@ -798,6 +845,7 @@ export class AppController {
     if(this.pendingBulkNotice&&(this.pendingBulkNotice.documentId!==state.activeDocumentId||this.pendingBulkNotice.generation!==state.generation))this.pendingBulkNotice=undefined;
     if (!this.closing) this.external?.select(documentEntry(state, state.activeDocumentId));
     if (action.type !== 'VIEW_CHANGED') this.shell.render(state);
+    this.shell.searchMembershipChanged(action.type);
     if (this.linkTrail) this.updateLinkSource();
     if (!this.bulkPublishing && persisted.has(action.type)) this.coordinator?.updateLazy(() => sessionContent(state), action.type === 'VIEW_CHANGED' ? 'view' : 'immediate');
     if (['ACTIVATE', 'NAVIGATE_ADJACENT', 'REGISTER_BATCH', 'CLOSE', 'RESELECT_MERGE', 'RELOAD', 'PREVIEW_RECEIVED'].includes(action.type)) {
@@ -820,6 +868,7 @@ export class AppController {
   private hostGeneration = -1;
   private adoptExternalRegistration(result: AdoptProbeResult): void {
     this.publishExternalOwner(result.previous.documentId, result.previous.registrationId, result.binding.registrationId);
+    this.shell.searchDiskChanged(result.binding.documentId);
   }
   private publishExternalOwner(id: string, previousOwner: string, nextOwner: string): void {
     const entry = documentEntry(this.store.getSnapshot(), id);
@@ -829,6 +878,7 @@ export class AppController {
         displayName: entry.displayName, displayPath: entry.displayPath, fingerprint: entry.fingerprint } }] } });
   }
   private externalStatus(id: string, status: ExternalStatus, error?: import('../domain/errors').ReaderError): void {
+    if (status === 'changed' || status === 'unavailable') this.shell.searchDiskChanged(id);
     const editing = this.editing; if (!editing) return;
     editing.diagnostics.remove(id, 'system', 'external-update');
     if (status === 'ready') return;
@@ -884,7 +934,7 @@ export class AppController {
     this.operations = task.then(() => undefined, () => undefined); return task;
   }
   private currentClose(requestId: string, epoch: number): boolean {
-    return this.closing && requestId === this.closeRequestId && epoch === this.closeEpoch;
+    return !this.disposed && this.closing && requestId === this.closeRequestId && epoch === this.closeEpoch;
   }
   private async closeWait<T>(task: Promise<T>, operationId: string): Promise<T> {
     let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -932,6 +982,7 @@ export class AppController {
       // A new native gate can follow an executed cancellation whose reply was lost.
       if (this.closeRequestId !== requestId) {
         this.closeRequestId = requestId; this.closeEpoch++;
+        this.closeCommitted = false;
         this.closeCancelRequested = false; this.closeCancelConfirmed = false; this.closeCommitFence = undefined;
         this.showCloseFailure(requestId);
       }
@@ -942,7 +993,8 @@ export class AppController {
     this.closeCancelRequested = false; this.closeCancelConfirmed = false; this.closeCommitFence = undefined;
     this.closePreviewCleanup = undefined; this.closeCleanup = undefined;
     this.closeReaderBarrier = this.readerTask;
-    this.closing = true; this.systemOpen?.pause();
+    this.settingsSessionOnly = false;
+    this.closing = true; this.appUpdate?.setClosing(true); this.systemOpen?.pause();
     try {
       await this.stopBulk();
       await this.waitComposition();
@@ -960,8 +1012,16 @@ export class AppController {
         await this.editing!.dialogs.whenSettled();
         if (!this.currentClose(requestId, epoch)) return;
       }
-      if (this.options.settingsRuntime && await flushSettingsForExit(this.options.settingsRuntime, ()=>this.chooseSettingsExit(requestId,epoch)) === 'cancel') {
-        await this.cancelEditingClose(requestId); return;
+      if (this.options.settingsRuntime) {
+        const { flushSettingsForExit } = await import('../settings/exit');
+        if (!this.currentClose(requestId, epoch)) return;
+        const decision = await flushSettingsForExit(this.options.settingsRuntime, async () => {
+          const choice = await this.chooseSettingsExit(requestId, epoch);
+          this.settingsSessionOnly = choice === 'session';
+          return choice;
+        }, this.settingsDialog?.updatePreferences, run => this.waitCloseSettings(requestId, epoch, run));
+        if (!this.currentClose(requestId, epoch)) return;
+        if (decision === 'cancel') { await this.cancelEditingClose(requestId); return; }
       }
       const protectedClose = await this.protect('close-window', this.editing!.session.buffers.list(), () => {});
       if (!this.currentClose(requestId, epoch)) return;
@@ -975,6 +1035,18 @@ export class AppController {
       this.showCloseFailure(requestId);
     }
   }
+  private async waitCloseSettings<T>(requestId: string, epoch: number, run: () => Promise<T>): Promise<T> {
+    if (!this.currentClose(requestId, epoch)) throw new DOMException('Superseded settings exit', 'AbortError');
+    this.shell.showExit(messageRef('settings.pending'), [{
+      label: messageRef('exit.cancel'),
+      action: () => { if (this.currentClose(requestId, epoch)) void this.cancelEditingClose(requestId); },
+    }]);
+    // The write belongs to SettingsService/UpdatePreferences. The deadline and epoch belong to this quit.
+    const result = await this.closeWait(run(), 'close-preparation-settings');
+    if (!this.currentClose(requestId, epoch)) throw new DOMException('Superseded settings exit', 'AbortError');
+    this.shell.hideExit();
+    return result;
+  }
   private chooseSettingsExit(requestId:string,epoch:number):Promise<SettingsExitChoice>{
     if(this.settingsExit?.requestId===requestId&&this.settingsExit.epoch===epoch)return this.settingsExit.task;
     const selection={requestId,epoch,task:Promise.resolve('cancel' as SettingsExitChoice)};this.settingsExit=selection;
@@ -987,7 +1059,16 @@ export class AppController {
     return selection.task;
   }
   private nativeCloseIntent(requestId: string, exit: boolean): Promise<void> {
-    return this.closeWait(this.client.finishClose(requestId, exit), 'finish-close');
+    const sessionRevision = this.coordinator?.committedRevision;
+    const settings = this.options.settingsRuntime?.snapshot();
+    const preferenceRevision = this.settingsDialog?.updatePreferences?.snapshot().confirmed?.revision
+      ?? this.appUpdate?.preferenceRevision;
+    let proof: UpdateCloseProof | undefined;
+    if (exit && this.closeCommitFence?.requestId === requestId && !this.settingsSessionOnly
+      && settings?.status === 'saved' && sessionRevision !== undefined && preferenceRevision !== undefined) {
+      proof = { sessionRevision, settingsRevision: settings.committed.revision, preferenceRevision };
+    }
+    return this.closeWait(this.client.finishClose(requestId, exit, proof, exit && this.settingsSessionOnly), 'finish-close');
   }
   private committedCloseCleanup(): Promise<void> {
     // Retain the actual work across deadlines/retries. A timeout never acknowledges cleanup.
@@ -998,13 +1079,22 @@ export class AppController {
     const epoch = ++this.closeEpoch;
     try {
       await this.closeWait(this.committedCloseCleanup(), 'close-committed-cleanup');
-      await this.external?.dispose();
       if (!this.currentClose(requestId, epoch) || this.closeCancelRequested) return;
       await this.nativeCloseIntent(requestId, true);
-      if (this.currentClose(requestId, epoch) && !this.closeCancelRequested) await this.closeWait(this.host.dispose(), 'close-dispose');
+      if (this.currentClose(requestId, epoch) && !this.closeCancelRequested) {
+        this.closeCommitFence?.publish?.();
+        await this.external?.dispose();
+        await this.closeWait(this.host.dispose(), 'close-dispose');
+      }
     } catch (cause) {
       if (!this.currentClose(requestId, epoch)) return;
-      this.shell.showError(normalizeError(cause, 'close-window'));
+      const error = normalizeError(cause, 'close-window');
+      if (this.appUpdate && error.code.startsWith('UPDATE_') && error.code !== 'UPDATE_IN_PROGRESS') {
+        this.appUpdate.closeFailed(error.code);
+        await this.cancelEditingClose(requestId);
+        return;
+      }
+      this.shell.showError(error);
       this.showCloseFailure(requestId);
     }
   }
@@ -1042,9 +1132,9 @@ export class AppController {
       await this.waitCancelledWorkspace(requestId, epoch);
       if (!this.currentClose(requestId, epoch)) return;
       this.closeFreeze?.(); this.closeFreeze = undefined;
-      this.closing = false; this.shell.setClosing(false); this.shell.hideExit();
+      this.closing = false; this.appUpdate?.setClosing(false); this.shell.setClosing(false); this.shell.hideExit();
       const active = this.active();
-      const refresh = this.closeCommitted || this.hostGeneration < this.store.getSnapshot().generation
+      const refresh = !!this.closePreviewCleanup || this.hostGeneration < this.store.getSnapshot().generation
         || !!active && active.kind !== 'pdf' && !this.editing!.session.buffers.has(active.id);
       this.closeCommitted = false; this.closeRequestId = undefined;
       this.closeCancelRequested = false; this.closeCancelConfirmed = false; this.closeCommitFence = undefined;
@@ -1095,7 +1185,7 @@ export class AppController {
     } finally { if (timeout) clearTimeout(timeout); }
   }
   async dispose(): Promise<void> {
-    this.disposed=true;this.pendingBulkNotice=undefined;this.previewHistory?.dispose();
+    this.disposed=true;this.shell.stopSearch();this.pendingBulkNotice=undefined;this.previewHistory?.dispose();
     this.recentGeneratedDialog?.close();
     this.linkedPublication=undefined;
     this.settingsExit=undefined;
@@ -1103,6 +1193,7 @@ export class AppController {
     await this.stopBulk();
     this.bulk?.dispose();
     this.settingsDialog?.dispose();
+    this.appUpdate?.dispose();
     await this.external?.dispose();
     if (this.resizeTimer) clearTimeout(this.resizeTimer);
     for (const cleanup of this.cleanups.splice(0)) cleanup();

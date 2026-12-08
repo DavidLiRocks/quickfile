@@ -67,7 +67,7 @@ export function recentGeneratedFixture(mode: 'unconfigured' | 'unavailable', bro
   };
   const options: AppControllerOptions = {
     bulk: createBulkOpenEntry(call),
-    recentGenerated: createRecentGeneratedClient(call),
+    recentGenerated: async () => createRecentGeneratedClient(call),
   };
   return { options, opened };
 }

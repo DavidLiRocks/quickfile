@@ -5,7 +5,6 @@ import { generatedDocument } from './recent-generated-native';
 test('Open files and Cmd+O use the native picker with a configured recent folder', async ({ page }) => {
   await page.goto('/tests/integration-shell/fixture.html?recent-generated=unconfigured');
   await page.waitForFunction(() => !!window.shellTest);
-  const opener = page.locator('.open-slot').getByRole('button', { name: 'Open files' });
 
   await page.evaluate(() => window.shellTest.command('recent-generated'));
   const recent = page.getByRole('dialog', { name: 'Recently generated' });
@@ -13,14 +12,16 @@ test('Open files and Cmd+O use the native picker with a configured recent folder
   await expect(recent.getByText('/fixtures/ai-output', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(recent).toBeHidden();
-
-  await opener.click();
-  await expect.poll(() => page.evaluate(() => window.shellTest.counts().pickerCalls)).toBe(1);
-  await expect(opener).toBeEnabled();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  for (const [index, container] of ['.empty-state', '.open-slot'].entries()) {
+    const opener = page.locator(container).getByRole('button', { name: 'Open files', exact: true });
+    await opener.click();
+    await expect.poll(() => page.evaluate(() => window.shellTest.counts().pickerCalls)).toBe(index + 1);
+    await expect(opener).toBeEnabled();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
 
   await page.keyboard.press('Meta+o');
-  await expect.poll(() => page.evaluate(() => window.shellTest.counts().pickerCalls)).toBe(2);
+  await expect.poll(() => page.evaluate(() => window.shellTest.counts().pickerCalls)).toBe(3);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
@@ -47,16 +48,22 @@ test('an unavailable recent list preserves the current reader and still offers B
   await page.goto('/tests/integration-shell/fixture.html?recent-generated=unavailable');
   await page.waitForFunction(() => !!window.shellTest);
   await page.evaluate(() => window.shellTest.open(['other']));
-  const opener = page.locator('.open-slot').getByRole('button', { name: 'Open files' });
+  const activeRow = page.locator('.doc-activate');
   const dialog = page.getByRole('dialog', { name: 'Recently generated' });
 
-  await opener.focus();
+  await activeRow.focus();
   await page.evaluate(() => window.shellTest.command('recent-generated'));
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText('Could not list recent files. Refresh or choose another folder.')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  await expect(opener).toBeFocused();
+  await expect(activeRow).toBeFocused();
+  expect(await page.evaluate(() => window.shellTest.snapshot().activeDocumentId)).toBe('other');
+
+  await page.evaluate(() => window.shellTest.command('recent-generated'));
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Meta+w');
+  await expect(dialog).toBeHidden();
   expect(await page.evaluate(() => window.shellTest.snapshot().activeDocumentId)).toBe('other');
 
   await page.evaluate(() => window.shellTest.command('recent-generated'));

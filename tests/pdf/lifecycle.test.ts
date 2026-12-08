@@ -4,7 +4,7 @@ import type { AuthorizedDocument, RenderContext } from '../../src/renderers/cont
 const runtime = vi.hoisted(() => ({ loading: undefined as unknown, getDocument: vi.fn(), createWorker: vi.fn(),
   workerDispose: vi.fn(), pdfWorkerDestroy: vi.fn(), taskDestroy: vi.fn(), textCleanup: vi.fn(),
   domScopes: [] as Array<{ ownerDocument: object; ownFilterFactory: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn> }> }));
-vi.mock('pdfjs-dist', () => ({ AnnotationMode: { ENABLE: 1 }, AnnotationType: { LINK: 2 },
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({ AnnotationMode: { ENABLE: 1 }, AnnotationType: { LINK: 2 },
   getDocument: (...args: unknown[]) => { runtime.getDocument(...args); return runtime.loading; },
   PDFWorker: { create: () => { runtime.createWorker(); return { destroy: runtime.pdfWorkerDestroy }; } },
   TextLayer: class { static cleanup = runtime.textCleanup; }, PDFDataRangeTransport: class {},

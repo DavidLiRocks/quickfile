@@ -32,9 +32,9 @@ The supported release target is **macOS 13+ on Apple Silicon**. Download the
 the project's Releases page. Follow the [installation guide](docs/installation.md)
 for application installation, default-file setup, and Quick Look troubleshooting.
 
-A DMG drag-and-drop operation cannot itself run a post-install hook. The install
-script configures supported default types immediately; a normal drag install
-completes setup on first launch. macOS controls Quick Look provider selection.
+Starting with 0.4.0, installation and first launch preserve Finder defaults.
+Choose a default app in **Settings → File Associations**. macOS controls Quick
+Look provider selection.
 Build and signing status are stated with each release. Do not disable SIP or
 Gatekeeper to install the application.
 

@@ -1,8 +1,20 @@
 fn main() {
+    println!("cargo:rerun-if-env-changed=QUICKFILE_UPDATE_PUBLIC_KEY");
+    if std::env::var_os("CARGO_FEATURE_UPDATER_FIXTURE").is_some() {
+        for name in ["QUICKFILE_FIXTURE_ROOT", "QUICKFILE_FIXTURE_ORIGIN", "QUICKFILE_FIXTURE_PUBLIC_KEY"] {
+            println!("cargo:rerun-if-env-changed={name}");
+        }
+    }
     let mut commands = vec![
         "next_preview_history",
         "claim_preview_history",
         "ack_preview_history",
+        "start_list_search",
+        "append_list_search_targets",
+        "cancel_list_search",
+        "read_list_search_pdf",
+        "push_list_search_pdf_text",
+        "finish_list_search_pdf",
         "begin_document_read",
         "read_document_bytes",
         "end_document_read",
@@ -29,6 +41,12 @@ fn main() {
         "restore_session",
         "save_session",
         "finish_close",
+        "start_app_updater",
+        "read_update_state",
+        "check_app_update",
+        "download_app_update",
+        "open_update_release",
+        "request_update_restart",
         "restore_window_size",
         "register_link",
         "issue_link_gesture",
@@ -59,8 +77,18 @@ fn main() {
         "get_document_probe_result",
         "get_text_baseline_transfer_result",
         "get_text_baseline_owner",
+        "list_file_associations",
+        "list_association_handlers",
+        "set_file_association",
+        "read_html_folder_rules",
+        "set_html_folder_mode",
+        "add_html_folder",
+        "remove_html_folder",
+        "open_html_background_settings",
         "read_app_settings",
         "write_app_settings",
+        "read_update_preferences",
+        "write_update_preferences",
         "get_system_languages",
         "show_main_window",
     ];

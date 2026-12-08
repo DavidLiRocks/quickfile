@@ -50,7 +50,7 @@ async function mainDouble(page) {
       },
     }, diagnosticsMain: { calls, unknown } });
   });
-  await page.goto(origin + '/index.html'); await page.waitForFunction(() => window.diagnosticsMain.calls.some(row => row.command === 'get_reader_fullscreen_state') && document.querySelector('.open-primary')?.disabled === false);
+  await page.goto(origin + '/index.html'); await page.waitForFunction(() => window.diagnosticsMain.calls.some(row => row.command === 'get_reader_fullscreen_state') && document.querySelector('.sidebar [role=searchbox]')?.disabled === false);
 }
 try {
   for (const [engine, driver] of [['chromium', chromium], ['webkit', webkit]]) {

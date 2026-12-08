@@ -18,10 +18,10 @@ function harness(ids = ['C', 'B', 'A']) {
     pickDocuments: vi.fn(async (): Promise<RegistrationBatch> => batch()),
     releaseDocument: vi.fn(async (id: string, owner?: string) => { if (owners.get(id) === owner) owners.delete(id); }),
   };
-  const shell = { ensureDocumentVisible: vi.fn(), focusDocument: vi.fn(), showError: vi.fn(), showNotice: vi.fn(), setOpenPending: vi.fn() };
+  const shell = { searchMembershipChanged: vi.fn(), ensureDocumentVisible: vi.fn(), focusDocument: vi.fn(), showError: vi.fn(), showNotice: vi.fn(), setOpenPending: vi.fn() };
   const coordinator = { flush: vi.fn(async () => {}) };
   const app = Object.assign(Object.create(AppController.prototype), {
-    store, initialized: true, closing: false, pickerPending: false, operations: Promise.resolve(), navigationIntent: 0,
+    store, options: {}, initialized: true, closing: false, pickerPending: false, operations: Promise.resolve(), navigationIntent: 0,
     host: { capture: () => null }, shell, client, coordinator,
     commands: new CommandRouter({ open() {}, close() {}, pin() {} }),
   }) as AppController;

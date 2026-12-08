@@ -85,6 +85,7 @@ impl Clock for NativeClock {
 /// canonicalization, reserve, validation or registration. Not an IPC input.
 #[derive(Clone)]
 pub struct IntentStamp {
+    event_id: Option<Uuid>,
     origin: Origin,
     clock_id: String,
     started_ns: u64,
@@ -95,11 +96,16 @@ impl IntentStamp {
     pub fn capture(origin: Origin) -> Self {
         let clock = NativeClock::shared();
         Self {
+            event_id: None,
             origin,
             clock_id: clock.id().into(),
             started_ns: clock.now_ns(),
         }
     }
+    pub fn capture_with_id(origin: Origin, event_id: Uuid) -> Self {
+        Self { event_id: Some(event_id), ..Self::capture(origin) }
+    }
+
 }
 
 #[derive(Clone)]
@@ -464,6 +470,7 @@ impl BulkOpenService {
     #[allow(dead_code)] // Injectable native probes; production captures before service readiness.
     pub fn capture_intent(&self, origin: Origin) -> IntentStamp {
         IntentStamp {
+            event_id: None,
             origin,
             clock_id: self.clock.id().into(),
             started_ns: self.clock.now_ns(),
@@ -492,6 +499,10 @@ impl BulkOpenService {
             .ok_or("BATCH_CAPACITY")?;
         let mut state = self.state.lock().map_err(|_| "INTERNAL")?;
         self.reap_locked(&mut state)?;
+        let id = stamp.event_id.unwrap_or_else(Uuid::new_v4).to_string();
+        if let Some(batch) = state.batches.get(&id) {
+            return Ok(batch.progress.clone());
+        }
         if state.batches.len() >= MAX_BATCHES
             || state
                 .batches
@@ -522,7 +533,6 @@ impl BulkOpenService {
         {
             return Err("BATCH_CAPACITY".into());
         }
-        let id = Uuid::new_v4().to_string();
         self.port.open_batch(&id)?;
         let progress = BulkProgress {
             batch_id: Id(id.clone()),
