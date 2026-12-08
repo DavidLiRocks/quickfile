@@ -37,7 +37,7 @@ test('notarization preflight selects the exact keychain identity and uses the se
 });
 
 test('ad-hoc or ambiguous signing stops before the notarization history check', async () => {
-  await assert.rejects(prepareMacOSNotarization({ APPLE_SIGNING_IDENTITY: '-' }, assert.fail), /requires APPLE_SIGNING_IDENTITY/);
+  await assert.rejects(prepareMacOSNotarization({ APPLE_SIGNING_IDENTITY: '-' }, assert.fail), /requires QUICKFILE_APPLE_SIGNING_IDENTITY/);
   const commands = [];
   await assert.rejects(prepareMacOSNotarization({ APPLE_SIGNING_IDENTITY: certificateName }, async command => {
     commands.push(command);

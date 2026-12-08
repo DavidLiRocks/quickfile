@@ -6,10 +6,16 @@ const codesign = '/usr/bin/codesign';
 const xcrun = '/usr/bin/xcrun';
 const sha256 = async file => createHash('sha256').update(await readFile(file)).digest('hex');
 
+export function useKeychainSigningIdentity(env, signingIdentity) {
+  env.APPLE_SIGNING_IDENTITY = signingIdentity;
+  for (const key of ['APPLE_CERTIFICATE', 'APPLE_CERTIFICATE_PASSWORD', 'APPLE_ID', 'APPLE_PASSWORD', 'APPLE_TEAM_ID',
+    'APPLE_API_KEY', 'APPLE_API_ISSUER', 'APPLE_API_KEY_PATH']) delete env[key];
+}
+
 export async function prepareMacOSNotarization(env, run) {
   const requestedIdentity = env.APPLE_SIGNING_IDENTITY?.trim();
   if (!requestedIdentity || requestedIdentity === '-') {
-    throw new Error('--notarize requires APPLE_SIGNING_IDENTITY set to a Developer ID Application identity in the keychain.');
+    throw new Error('--notarize requires QUICKFILE_APPLE_SIGNING_IDENTITY set to a Developer ID Application identity in the keychain.');
   }
   const listing = await run('/usr/bin/security', ['find-identity', '-v', '-p', 'codesigning'], 'capture');
   const matches = new Map();
@@ -30,10 +36,7 @@ export async function prepareMacOSNotarization(env, run) {
 
   // Sign with the local identity and submit the final DMG through its Keychain profile.
   // Tauri would otherwise import a separate certificate or independently notarize the app.
-  env.APPLE_SIGNING_IDENTITY = signingIdentity;
-  for (const key of ['APPLE_CERTIFICATE', 'APPLE_CERTIFICATE_PASSWORD', 'APPLE_ID', 'APPLE_PASSWORD', 'APPLE_TEAM_ID',
-    'APPLE_API_KEY', 'APPLE_API_ISSUER', 'APPLE_API_KEY_PATH']) delete env[key];
-
+  useKeychainSigningIdentity(env, signingIdentity);
   return { signingIdentity, name, profile };
 }
 

@@ -106,12 +106,18 @@ the updater's public key and private key path, and the UTF-8 release notes path.
 `QUICKFILE_NOTARY_PROFILE` selects a different keychain profile when needed.
 
 ```sh
-export APPLE_SIGNING_IDENTITY='CERTIFICATE_SHA1_FINGERPRINT'
+export QUICKFILE_APPLE_SIGNING_IDENTITY='CERTIFICATE_SHA1_FINGERPRINT'
 export QUICKFILE_UPDATE_PUBLIC_KEY="$(cat /path/to/updater.key.pub)"
-export TAURI_SIGNING_PRIVATE_KEY_PATH='/path/to/updater.key'
+export QUICKFILE_UPDATE_PRIVATE_KEY_PATH='/path/to/updater.key'
 export QUICKFILE_UPDATE_NOTES_FILE='/path/to/release-notes.md'
 npm run release:notarize
 ```
+
+For an inline updater private key, set `QUICKFILE_UPDATE_PRIVATE_KEY` in place
+of the file path. For an encrypted key, set `QUICKFILE_UPDATE_PRIVATE_KEY_PASSWORD`.
+The release script maps the `QUICKFILE_` settings to Tauri's variables. It uses
+`APPLE_SIGNING_IDENTITY` as a fallback for the certificate and `TAURI_SIGNING_*`
+as a group when the QuickFile updater key settings are absent.
 
 `npm run release:notarize` invokes `npm run release -- --notarize`. The release
 checks the identity and keychain profile before building. It verifies

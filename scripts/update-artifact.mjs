@@ -7,6 +7,27 @@ import { verifyUpdateArchive } from './verify-update-archive.mjs';
 const asset = 'QuickFile_aarch64.app.tar.gz';
 const releases = 'https://github.com/DavidLiRocks/quickfile/releases';
 
+export function takeUpdaterSigningEnv(env) {
+  const variables = [
+    ['QUICKFILE_UPDATE_PRIVATE_KEY', 'TAURI_SIGNING_PRIVATE_KEY'],
+    ['QUICKFILE_UPDATE_PRIVATE_KEY_PATH', 'TAURI_SIGNING_PRIVATE_KEY_PATH'],
+    ['QUICKFILE_UPDATE_PRIVATE_KEY_PASSWORD', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD'],
+  ];
+  // Select the key and password from the same namespace and give them only to the signer.
+  const useQuickFileVariables = variables.some(([name]) => env[name] !== undefined);
+  const signerEnv = {};
+  for (const [quickFileName, tauriName] of variables) {
+    const value = env[useQuickFileVariables ? quickFileName : tauriName];
+    if (value !== undefined) signerEnv[tauriName] = value;
+    delete env[quickFileName];
+    delete env[tauriName];
+  }
+  if (!signerEnv.TAURI_SIGNING_PRIVATE_KEY && !signerEnv.TAURI_SIGNING_PRIVATE_KEY_PATH) {
+    throw new Error('Set QUICKFILE_UPDATE_PRIVATE_KEY_PATH or QUICKFILE_UPDATE_PRIVATE_KEY in the release environment.');
+  }
+  return signerEnv;
+}
+
 export function updatePublicKey(value) {
   if (typeof value !== 'string' || value.length > 4096) throw new Error('Set QUICKFILE_UPDATE_PUBLIC_KEY to the contents of the Tauri signer .pub file.');
   const encoded = value.trim();

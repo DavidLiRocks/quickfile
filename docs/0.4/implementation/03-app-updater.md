@@ -117,7 +117,7 @@ Tauri Rust 使用 `2.12.7`，Updater 使用 `2.14.1`。原生层对 GitHub 请�
 `npm run release` 从发布环境读取以下输入。
 
 - `QUICKFILE_UPDATE_PUBLIC_KEY` 为 Tauri signer 的 `.pub` 文件全文。它会编入应用并用于核对产物。
-- `TAURI_SIGNING_PRIVATE_KEY` 或 `TAURI_SIGNING_PRIVATE_KEY_PATH` 提供与公钥配对的私钥。若密钥受密码保护，同时提供 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。
+- `QUICKFILE_UPDATE_PRIVATE_KEY` 或 `QUICKFILE_UPDATE_PRIVATE_KEY_PATH` 提供与公钥配对的私钥。若密钥受密码保护，同时提供 `QUICKFILE_UPDATE_PRIVATE_KEY_PASSWORD`。发布脚本将这些配置映射到 Tauri signer 的 `TAURI_SIGNING_*` 变量。
 - `QUICKFILE_UPDATE_NOTES_FILE` 指向用于 `latest.json` 的 UTF-8 纯文本发布说明。
 
 同批产出 DMG、`QuickFile_aarch64.app.tar.gz`、`.sig`、`latest.json` 和 `SHA256SUMS`。用 `node scripts/verify-release-install.mjs <build-receipt.json>` 挂载 DMG 并比较 DMG、归档和独立 app 的文件、签名及内嵌 Quick Look 扩展。GitHub 资产 URL 使用对应版本的 `v<version>` 标签。

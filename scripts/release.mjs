@@ -6,8 +6,8 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { validateReleaseBudget } from './budget-graph.mjs';
-import { notarizeMacOSDmg, prepareMacOSNotarization } from './macos-notarization.mjs';
-import { buildUpdateArtifacts, updateAssetUrl, updatePublicKey } from './update-artifact.mjs';
+import { notarizeMacOSDmg, prepareMacOSNotarization, useKeychainSigningIdentity } from './macos-notarization.mjs';
+import { buildUpdateArtifacts, takeUpdaterSigningEnv, updateAssetUrl, updatePublicKey } from './update-artifact.mjs';
 import { inspectQuickLook } from './quicklook-bundle.mjs';
 import { verifyPreviewInputs } from '../tests/m03-r/fixtures.mjs';
 import { validateBrowserReport, gateVersion } from '../tests/m03-r/result-contract.mjs';
@@ -16,6 +16,10 @@ const root = process.cwd();
 const { values: { notarize } } = parseArgs({ options: { notarize: { type: 'boolean' } } });
 const hash = value => createHash('sha256').update(value).digest('hex');
 const env = { ...process.env, PATH: `${path.join(homedir(), '.cargo', 'bin')}${path.delimiter}${process.env.PATH}` };
+if (env.QUICKFILE_APPLE_SIGNING_IDENTITY !== undefined) {
+  useKeychainSigningIdentity(env, env.QUICKFILE_APPLE_SIGNING_IDENTITY);
+}
+delete env.QUICKFILE_APPLE_SIGNING_IDENTITY;
 delete env.QUICKFILE_PREFLIGHT;
 delete env.QUICKFILE_ACCEPTANCE_BUILD;
 const pkg = JSON.parse(await readFile('package.json', 'utf8'));
@@ -25,7 +29,7 @@ if (config.app?.withGlobalTauri || JSON.stringify(config).includes('native-test'
 updateAssetUrl(pkg.version);
 updatePublicKey(env.QUICKFILE_UPDATE_PUBLIC_KEY);
 env.QUICKFILE_UPDATE_PUBLIC_KEY = env.QUICKFILE_UPDATE_PUBLIC_KEY.trim();
-if (!env.TAURI_SIGNING_PRIVATE_KEY && !env.TAURI_SIGNING_PRIVATE_KEY_PATH) throw new Error('Set the Tauri updater signing private key in the release environment.');
+const updaterSigningEnv = takeUpdaterSigningEnv(env);
 if (!env.QUICKFILE_UPDATE_NOTES_FILE) throw new Error('Set QUICKFILE_UPDATE_NOTES_FILE to a UTF-8 release notes file.');
 const releaseNotes = (await readFile(env.QUICKFILE_UPDATE_NOTES_FILE, 'utf8')).trim();
 if (!releaseNotes || Buffer.byteLength(releaseNotes) > 8192) throw new Error('Release notes must contain 1–8192 UTF-8 bytes.');
@@ -47,13 +51,9 @@ const log = createWriteStream(buildLog, { flags:'w' });
 let output;
 async function run(command, args, stdout = 'log') {
   log.write(`\n${command} ${args.join(' ')}\n`);
-  const toolEnv = { ...env };
-  delete toolEnv.TAURI_SIGNING_PRIVATE_KEY;
-  delete toolEnv.TAURI_SIGNING_PRIVATE_KEY_PATH;
-  delete toolEnv.TAURI_SIGNING_PRIVATE_KEY_PASSWORD;
   return new Promise((resolve, reject) => {
     const chunks = [];
-    const child = spawn(command, args, { cwd:root, env:toolEnv, stdio:['ignore', stdout === 'ignore' ? 'ignore' : 'pipe', 'pipe'] });
+    const child = spawn(command, args, { cwd:root, env, stdio:['ignore', stdout === 'ignore' ? 'ignore' : 'pipe', 'pipe'] });
     child.stdout?.on('data', bytes => {
       if (stdout === 'capture') chunks.push(bytes);
       else { log.write(bytes); process.stdout.write(bytes); }
@@ -161,7 +161,7 @@ try {
   const signing = `${signature.stdout ?? ''}${signature.stderr ?? ''}`;
   const executable = path.join(app,'Contents/MacOS/quickfile');
   const quickLook = await inspectQuickLook(app, pkg.version);
-  const updater = await buildUpdateArtifacts({ app, version: pkg.version, notes: releaseNotes, env, run });
+  const updater = await buildUpdateArtifacts({ app, version: pkg.version, notes: releaseNotes, env: { ...env, ...updaterSigningEnv }, run });
   await copyFile(built.quickLookReceipt, path.join(output, 'quicklook-build-receipt.json'));
   await copyFile(previewRegressionPath, path.join(output, 'preview-regressions.json'));
   await writeFile(path.join(output, 'preview-browser-report.json'), browserReport);
