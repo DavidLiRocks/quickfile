@@ -772,6 +772,7 @@ impl BulkOpenService {
     pub fn cancel(&self, request: CancelBatch) -> Result<BulkProgress> {
         self.cancel_with_close(request, None)
     }
+    #[cfg(windows)]
     pub fn cancel_for_close(&self, request: CancelBatch, close: Uuid) -> Result<BulkProgress> {
         self.cancel_with_close(request, Some(close))
     }
