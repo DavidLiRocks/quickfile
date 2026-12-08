@@ -1,16 +1,55 @@
 # Changelog
 
-## 0.4.0 — Unreleased
+## 0.4.0 — Unreleased stable version
 
-- Check for stable GitHub Releases and support signed in-app updates on macOS.
-  Automatic installation after a normal quit is opt-in.
-- Manage Finder default file associations from Settings. Ordinary installation
-  and updating preserve the user's existing default applications.
-- Search both reading-list groups by filename, directory, and saved source.
-  Space-separated keywords match with OR. Searchable PDFs use their text layer.
-- Open Files (Command-O) shows up to 50 recent Markdown and HTML files from a
-  remembered folder, newest first by creation time. Browse Files opens the
-  macOS file picker. [PR #56](https://github.com/DavidLiRocks/quickfile/pull/56)
+### Reading and opening files
+
+- Search pinned and unpinned reading-list entries by filename, directory and
+  saved source. Space-separated terms match with OR. Searchable PDFs use their
+  text layer, with compatible PDF rendering and extraction on macOS 15. Search
+  prioritizes visible rows and streams text results while PDFs are processed.
+  Arrow-key navigation keeps focus in sync with the active row. [Integration PR #18](https://github.com/DavidLiRocks/quickfile/pull/18)
+- Pinch to zoom desktop PDF previews from 50% to 200%. The reader anchors the
+  zoom under the pointer, keeps the previous page visible while repainting and
+  restores the zoom with the reading session. [PR #62](https://github.com/DavidLiRocks/quickfile/pull/62)
+- Press Command-O for the macOS file picker. **File → Open Recently Generated
+  Files** (Shift-Command-O) shows up to 90 recent Markdown, HTML and PDF files
+  across folders added in **Settings → Monitored Folders**. The dialog offers
+  **Browse files…** and **Open by path…** for absolute paths and local
+  `file://` URLs. [PR #58](https://github.com/DavidLiRocks/quickfile/pull/58)
+- Run inline scripts and event handlers in isolated local HTML previews, with
+  a per-document option to switch to static preview. Native registration tests
+  cover `.htm`, `.HTM` and `.html`. [PR #8](https://github.com/DavidLiRocks/quickfile/pull/8) · [PR #9](https://github.com/DavidLiRocks/quickfile/pull/9)
+- Make Markdown outline navigation in Quick Look smoother. If macOS blocks
+  access to local images, the user can select a folder and retry those images
+  in the current preview. [PR #10](https://github.com/DavidLiRocks/quickfile/pull/10) · [PR #11](https://github.com/DavidLiRocks/quickfile/pull/11)
+
+### macOS settings, installation and updates
+
+- Settings uses macOS-style tabs and follows the app theme. **File
+  Associations** puts Markdown first, displays the current Finder default and
+  supports refreshing the list. For local `.html` and `.htm`, folder rules set
+  defaults per file and restore previous choices when disabled. HTTP and HTTPS
+  links continue to open in the default browser. [PR #52](https://github.com/DavidLiRocks/quickfile/pull/52) · [PR #60](https://github.com/DavidLiRocks/quickfile/pull/60)
+- Ordinary installation, first launch and updating preserve Finder defaults.
+  The installer verifies the embedded Markdown/PDF Quick Look extension and
+  retries its registration after replacing the app at the same path. [PR #47](https://github.com/DavidLiRocks/quickfile/pull/47)
+- Check stable GitHub Releases for signed updates. Automatic download and
+  installation during a normal quit are enabled by default and can be turned
+  off in Settings. Update prompts show the installed and available versions and
+  follow all 14 interface languages. The update flow protects drafts and late
+  Finder open requests, and can restore the previous bundle after a failed
+  replacement. [PR #42](https://github.com/DavidLiRocks/quickfile/pull/42) · [Release status](docs/release-status.md)
+- Center the first main window within the usable screen area and restore its
+  last normal size and position on later launches. The About panel links to
+  the project repository. [PR #55](https://github.com/DavidLiRocks/quickfile/pull/55)
+
+### Pending review
+
+- Strike through missing reading-list files and offer **Close file** or
+  **Reopen**. Selecting a replacement updates the original list position.
+  An empty **Recently Generated** dialog links to **Monitored Folders**, which
+  explains its purpose when empty. English titles use title case. [PR #64](https://github.com/DavidLiRocks/quickfile/pull/64)
 
 ## 0.3.1 — 2026-12-04
 
