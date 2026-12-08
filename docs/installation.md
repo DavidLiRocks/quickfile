@@ -38,6 +38,18 @@ currently uses. Some types require a separate macOS confirmation. For a
 read-only type or a special filename, Control-click the file in Finder and
 choose **Open With**.
 
+For `.html` and `.htm`, the File Associations panel offers **System** and
+**QuickFile**. Choose **QuickFile** and add folders to apply a per-file default
+to HTML in each folder and its subfolders. Allow the QuickFile background item
+in **System Settings → General → Login Items & Extensions** if macOS requests
+it. The item applies the rule to new HTML files while QuickFile is closed.
+Web URLs continue to use the default browser.
+
+Choose **System** to restore the previous per-file choices or return files to
+the shared system default. Removing a folder also restores files covered only
+by that rule. QuickFile preserves subsequent manual changes. A disconnected
+drive or a folder that needs permission can delay restoration.
+
 ## Quick Look
 
 The explicit installer registers the exact installed extension and enables only

@@ -1,0 +1,911 @@
+//! Folder rules use per-file Launch Services overrides. The login agent is the
+//! sole writer of the per-file journal and never changes a shared type or scheme.
+use super::*;
+use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
+use std::os::macos::fs::MetadataExt as MacMetadataExt;
+use std::{
+    ffi::OsStr,
+    fs::{self, File, OpenOptions},
+    io::{self, ErrorKind, Write},
+    os::unix::{
+        fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+        io::AsRawFd,
+    },
+    sync::atomic::{AtomicBool, Ordering},
+};
+
+const LABEL: &str = "dev.quickfile.reader.html-folders.plist";
+const DIRECTORY: &str = "html-folder-rules";
+const RULES: &str = "rules.json";
+const STATUS: &str = "status.json";
+const OPEN_WITH: &std::ffi::CStr = c"com.apple.LaunchServices.OpenWith";
+const MAX_ATTRIBUTE: usize = 64 * 1024;
+static RULE_EDIT: Mutex<()> = Mutex::new(());
+
+#[link(name = "ServiceManagement", kind = "framework")]
+extern "C" {}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Rules {
+    revision: String,
+    enabled: bool,
+    folders: Vec<PathBuf>,
+}
+impl Rules {
+    fn includes(&self, path: &Path) -> bool {
+        self.enabled && self.folders.iter().any(|folder| path.starts_with(folder))
+    }
+}
+
+#[derive(Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StatusReport {
+    revision: String,
+    pending_restore: usize,
+    failures: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HtmlFolderRules {
+    enabled: bool,
+    folders: Vec<PathBuf>,
+    service: &'static str,
+    processing: bool,
+    pending_restore: usize,
+    failures: usize,
+    writable: bool,
+}
+
+fn read<T: Default + serde::de::DeserializeOwned>(path: &Path) -> io::Result<T> {
+    match fs::read(path) {
+        Ok(data) => Ok(serde_json::from_slice(&data)?),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(T::default()),
+        Err(error) => Err(error),
+    }
+}
+
+fn write(path: &Path, value: &impl Serialize) -> io::Result<()> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::other("missing parent"))?;
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    serde_json::to_writer(&mut file, value)?;
+    file.write_all(b"\n")?;
+    file.as_file().sync_all()?;
+    file.persist(path)?;
+    File::open(parent)?.sync_all()
+}
+
+fn root(app: &tauri::AppHandle) -> Result<PathBuf> {
+    Ok(app
+        .path()
+        .app_data_dir()
+        .map_err(|_| "HTML_RULES_UNAVAILABLE")?
+        .join(DIRECTORY))
+}
+
+fn service() -> Object {
+    let label = NSString::from_str(LABEL);
+    unsafe { msg_send![class!(SMAppService), agentServiceWithPlistName: &*label] }
+}
+
+fn service_state() -> &'static str {
+    autoreleasepool(|_| {
+        let state: isize = unsafe { msg_send![&*service(), status] };
+        match state {
+            1 => "enabled",
+            2 => "requiresApproval",
+            3 => "unavailable",
+            _ => "inactive",
+        }
+    })
+}
+
+fn request_agent() {
+    autoreleasepool(|_| {
+        let service = service();
+        let state: isize = unsafe { msg_send![&*service, status] };
+        if matches!(state, 0 | 3) {
+            let mut error: *mut AnyObject = ptr::null_mut();
+            let registered: bool =
+                unsafe { msg_send![&*service, registerAndReturnError: &mut error] };
+            if !registered {
+                if let Some(error) = unsafe { error.as_ref() } {
+                    let description: Retained<NSString> =
+                        unsafe { msg_send![error, localizedDescription] };
+                    eprintln!("QuickFile HTML folder agent registration: {description}");
+                }
+            }
+        }
+    });
+}
+
+pub(crate) fn resume_at_launch(app: &tauri::AppHandle) {
+    let Ok(directory) = root(app) else { return };
+    let Ok(rules) = read::<Rules>(&directory.join(RULES)) else {
+        return;
+    };
+    let pending = read::<StatusReport>(&directory.join(STATUS))
+        .is_ok_and(|status| status.pending_restore > 0);
+    if ((rules.enabled && !rules.folders.is_empty()) || pending) && installed(app).is_some() {
+        request_agent();
+    }
+}
+
+fn snapshot(app: &tauri::AppHandle) -> Result<HtmlFolderRules> {
+    let root = root(app)?;
+    let rules: Rules = read(&root.join(RULES)).map_err(|_| "HTML_RULES_UNAVAILABLE")?;
+    let status: StatusReport = read(&root.join(STATUS)).map_err(|_| "HTML_RULES_UNAVAILABLE")?;
+    let writable = autoreleasepool(|_| installed(app).is_some());
+    Ok(HtmlFolderRules {
+        enabled: rules.enabled,
+        service: if writable {
+            service_state()
+        } else {
+            "unavailable"
+        },
+        processing: (!rules.folders.is_empty() || root.join("journal").exists())
+            && rules.revision != status.revision,
+        folders: rules.folders,
+        pending_restore: status.pending_restore,
+        failures: status.failures,
+        writable,
+    })
+}
+
+fn change(
+    app: &tauri::AppHandle,
+    update: impl FnOnce(&mut Rules) -> bool,
+) -> Result<HtmlFolderRules> {
+    autoreleasepool(|_| installed(app)).ok_or("INSTALLED_RELEASE_REQUIRED")?;
+    let root = root(app)?;
+    let _edit = RULE_EDIT.lock().map_err(|_| "HTML_RULES_UNAVAILABLE")?;
+    let path = root.join(RULES);
+    let mut rules: Rules = read(&path).map_err(|_| "HTML_RULES_UNAVAILABLE")?;
+    if update(&mut rules) {
+        fs::create_dir_all(&root).map_err(|_| "HTML_RULES_UNAVAILABLE")?;
+        // The main app and the agent share only private per-user state.
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o700))
+            .map_err(|_| "HTML_RULES_UNAVAILABLE")?;
+        rules.revision = id();
+        write(&path, &rules).map_err(|_| "HTML_RULES_UNAVAILABLE")?;
+    }
+    if (rules.enabled && !rules.folders.is_empty()) || root.join("journal").exists() {
+        app.run_on_main_thread(request_agent)
+            .map_err(|_| "HTML_RULES_UNAVAILABLE")?;
+    }
+    snapshot(app)
+}
+
+#[tauri::command]
+pub async fn read_html_folder_rules(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+) -> Result<HtmlFolderRules> {
+    main_only(&window)?;
+    tauri::async_runtime::spawn_blocking(move || snapshot(&app))
+        .await
+        .map_err(|_| "HTML_RULES_UNAVAILABLE")?
+}
+
+#[tauri::command]
+pub async fn set_html_folder_mode(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    enabled: bool,
+) -> Result<HtmlFolderRules> {
+    main_only(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        change(&app, |rules| {
+            let changed = rules.enabled != enabled;
+            rules.enabled = enabled;
+            changed
+        })
+    })
+    .await
+    .map_err(|_| "HTML_RULES_UNAVAILABLE")?
+}
+
+#[tauri::command]
+pub async fn add_html_folder(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+) -> Result<HtmlFolderRules> {
+    main_only(&window)?;
+    autoreleasepool(|_| installed(&app)).ok_or("INSTALLED_RELEASE_REQUIRED")?;
+    let Some(folder) = rfd::AsyncFileDialog::new()
+        .set_parent(&window)
+        .pick_folder()
+        .await
+    else {
+        return snapshot(&app);
+    };
+    let path = folder.path().to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = path.canonicalize().map_err(|_| "HTML_RULES_UNAVAILABLE")?;
+        if path.to_str().is_none() || !path.is_dir() {
+            return Err("HTML_RULES_UNAVAILABLE");
+        }
+        change(&app, |rules| {
+            if !rules.enabled || rules.folders.contains(&path) {
+                return false;
+            }
+            rules.folders.push(path);
+            true
+        })
+    })
+    .await
+    .map_err(|_| "HTML_RULES_UNAVAILABLE")?
+}
+
+#[tauri::command]
+pub async fn remove_html_folder(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    folder: PathBuf,
+) -> Result<HtmlFolderRules> {
+    main_only(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        change(&app, |rules| {
+            let count = rules.folders.len();
+            rules.folders.retain(|path| path != &folder);
+            rules.folders.len() != count
+        })
+    })
+    .await
+    .map_err(|_| "HTML_RULES_UNAVAILABLE")?
+}
+
+#[tauri::command]
+pub fn open_html_background_settings(window: tauri::WebviewWindow) -> Result<()> {
+    main_only(&window)?;
+    window
+        .run_on_main_thread(|| unsafe {
+            let _: () = msg_send![class!(SMAppService), openSystemSettingsLoginItems];
+        })
+        .map_err(|_| "HTML_RULES_UNAVAILABLE")
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+struct FileIdentity {
+    volume: u64,
+    inode: u64,
+    created: i64,
+    created_ns: i64,
+}
+impl FileIdentity {
+    fn name(&self) -> String {
+        format!(
+            "{}-{}-{}-{}.json",
+            self.volume, self.inode, self.created, self.created_ns
+        )
+    }
+}
+
+struct LocalHtml {
+    file: File,
+    identity: FileIdentity,
+}
+impl LocalHtml {
+    fn open(path: &Path) -> io::Result<Self> {
+        let file = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW_ANY | libc::O_NONBLOCK)
+            .open(path)?;
+        let metadata = file.metadata()?;
+        if !metadata.is_file() {
+            return Err(io::Error::other("not a regular file"));
+        }
+        Ok(Self {
+            file,
+            identity: FileIdentity {
+                volume: metadata.dev(),
+                inode: metadata.ino(),
+                created: metadata.st_birthtime(),
+                created_ns: metadata.st_birthtime_nsec(),
+            },
+        })
+    }
+
+    fn open_with(&self) -> io::Result<Option<Vec<u8>>> {
+        let fd = self.file.as_raw_fd();
+        let size = unsafe { libc::fgetxattr(fd, OPEN_WITH.as_ptr(), ptr::null_mut(), 0, 0, 0) };
+        if size < 0 {
+            let error = io::Error::last_os_error();
+            return if error.raw_os_error() == Some(libc::ENOATTR) {
+                Ok(None)
+            } else {
+                Err(error)
+            };
+        }
+        if size as usize > MAX_ATTRIBUTE {
+            return Err(io::Error::other("open-with attribute is too large"));
+        }
+        let mut bytes = vec![0; size as usize];
+        let actual = unsafe {
+            libc::fgetxattr(
+                fd,
+                OPEN_WITH.as_ptr(),
+                bytes.as_mut_ptr().cast(),
+                bytes.len(),
+                0,
+                0,
+            )
+        };
+        if actual < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if actual != size {
+            return Err(io::Error::other("open-with attribute changed during read"));
+        }
+        Ok(Some(bytes))
+    }
+
+    fn restore(&self, original: Option<&[u8]>) -> io::Result<()> {
+        let fd = self.file.as_raw_fd();
+        let result = unsafe {
+            match original {
+                Some(bytes) => libc::fsetxattr(
+                    fd,
+                    OPEN_WITH.as_ptr(),
+                    bytes.as_ptr().cast(),
+                    bytes.len(),
+                    0,
+                    libc::XATTR_REPLACE,
+                ),
+                None => libc::fremovexattr(fd, OPEN_WITH.as_ptr(), 0),
+            }
+        };
+        if result == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Journal {
+    entry: Option<Binding>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Binding {
+    identity: FileIdentity,
+    path: PathBuf,
+    reference: Option<String>,
+    original: Option<Vec<u8>>,
+    applied: Option<Vec<u8>>,
+}
+
+fn reference(path: &Path) -> Option<String> {
+    autoreleasepool(|_| {
+        let url = file_url(path.to_str()?);
+        let reference: Option<Object> = unsafe { msg_send![&*url, fileReferenceURL] };
+        let address: Option<Retained<NSString>> =
+            unsafe { msg_send![&**reference.as_ref()?, absoluteString] };
+        address.map(|value| value.to_string())
+    })
+}
+
+fn resolve_reference(reference: &str) -> Option<PathBuf> {
+    autoreleasepool(|_| {
+        let reference = NSString::from_str(reference);
+        let url: Option<Object> = unsafe { msg_send![class!(NSURL), URLWithString: &*reference] };
+        let path: Option<Object> = unsafe { msg_send![&**url.as_ref()?, filePathURL] };
+        let string: Option<Retained<NSString>> = unsafe { msg_send![&**path.as_ref()?, path] };
+        string.map(|value| PathBuf::from(value.to_string()))
+    })
+}
+
+fn queue_on_main(action: impl Fn() + Send + Sync + 'static) {
+    autoreleasepool(|_| {
+        let queue: Object = unsafe { msg_send![class!(NSOperationQueue), mainQueue] };
+        let block = block2::RcBlock::new(action);
+        let _: () = unsafe { msg_send![&*queue, addOperationWithBlock: &*block] };
+    });
+}
+
+fn set_file(reference: &str, installation: &Identity) -> Completion {
+    let (complete, wait) = mpsc::channel();
+    let deadline = Instant::now() + TIMEOUT;
+    let permit = Arc::new(IssuePermit::default());
+    let main_permit = permit.clone();
+    let reference = reference.to_owned();
+    let target = installation.path.clone();
+    queue_on_main(move || {
+        let reference = NSString::from_str(&reference);
+        let document: Option<Object> =
+            unsafe { msg_send![class!(NSURL), URLWithString: &*reference] };
+        let Some(document) = document else {
+            let _ = complete.send(Completion::NotSent);
+            return;
+        };
+        let app = file_url(&target);
+        let complete = complete.clone();
+        let callback = block2::RcBlock::new(move |error: *mut AnyObject| {
+            let _ = complete.send(callback_outcome(error));
+        });
+        main_permit.issue(deadline, || unsafe {
+            let _: () = msg_send![&*workspace(), setDefaultApplicationAtURL: &*app,
+                toOpenFileAtURL: &*document, completionHandler: &*callback];
+        });
+    });
+    match wait.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        Ok(result) => result,
+        // Once AppKit presents consent, wait for its answer before moving to
+        // another file or restoring this one. A late approval can still write.
+        Err(mpsc::RecvTimeoutError::Timeout) if permit.close() => {
+            wait.recv().unwrap_or(Completion::Unconfirmed)
+        }
+        Err(_) => Completion::NotSent,
+    }
+}
+
+fn quickfile_attribute(bytes: &[u8]) -> bool {
+    let Ok(value) = plist::Value::from_reader(std::io::Cursor::new(bytes)) else {
+        return false;
+    };
+    value.as_dictionary().is_some_and(|attributes| {
+        attributes
+            .get("bundleidentifier")
+            .and_then(plist::Value::as_string)
+            == Some(IDENTIFIER)
+    })
+}
+
+fn is_html(path: &Path) -> bool {
+    path.extension()
+        .and_then(OsStr::to_str)
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
+}
+
+struct Agent {
+    root: PathBuf,
+    journal: PathBuf,
+    install: Identity,
+    rules: Rules,
+    failed: BTreeSet<PathBuf>,
+}
+
+impl Agent {
+    fn bind(&mut self, path: &Path) -> io::Result<()> {
+        if !self.rules.includes(path) || !is_html(path) {
+            return Ok(());
+        }
+        let local = LocalHtml::open(path)?;
+        let record = self.journal.join(local.identity.name());
+        let previous = local.open_with()?;
+        if previous.as_deref().is_some_and(quickfile_attribute) || record.exists() {
+            return Ok(());
+        }
+        let reference =
+            reference(path).ok_or_else(|| io::Error::other("the file has no stable reference"))?;
+        if LocalHtml::open(path)?.identity != local.identity {
+            return Err(io::Error::other("the selected file changed"));
+        }
+        if read::<Rules>(&self.root.join(RULES))?.revision != self.rules.revision {
+            return Ok(());
+        }
+        let mut entry = Binding {
+            identity: local.identity.clone(),
+            path: path.to_owned(),
+            reference: Some(reference.clone()),
+            original: previous,
+            applied: None,
+        };
+        write(
+            &record,
+            &Journal {
+                entry: Some(entry.clone()),
+            },
+        )?;
+        let outcome = set_file(&reference, &self.install);
+        if let Some(applied) = local
+            .open_with()?
+            .filter(|value| quickfile_attribute(value))
+        {
+            entry.applied = Some(applied);
+            return write(&record, &Journal { entry: Some(entry) });
+        }
+        if outcome != Completion::Unconfirmed {
+            fs::remove_file(&record)?;
+        }
+        Err(io::Error::other(
+            "the system did not confirm the file association",
+        ))
+    }
+
+    fn scan(&mut self, path: PathBuf) {
+        let mut directories = vec![path];
+        let mut visited = 0usize;
+        while let Some(path) = directories.pop() {
+            // The UI can switch back to System during a long initial scan.
+            if visited.is_multiple_of(64)
+                && !matches!(read::<Rules>(&self.root.join(RULES)), Ok(next) if next.revision == self.rules.revision)
+            {
+                return;
+            }
+            visited += 1;
+            if !self.rules.includes(&path) || path.starts_with(&self.root) {
+                continue;
+            }
+            match fs::symlink_metadata(&path) {
+                Ok(info) if info.is_dir() => match fs::read_dir(&path) {
+                    Ok(children) => {
+                        for child in children {
+                            match child {
+                                Ok(child) => directories.push(child.path()),
+                                Err(_) => {
+                                    self.failed.insert(path.clone());
+                                }
+                            }
+                        }
+                    }
+                    Err(_) => {
+                        self.failed.insert(path);
+                    }
+                },
+                Ok(info) if info.is_file() && is_html(&path) && !self.failed.contains(&path) => {
+                    if self.bind(&path).is_err() {
+                        self.failed.insert(path);
+                    }
+                }
+                Ok(_) => {}
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(_) => {
+                    self.failed.insert(path);
+                }
+            }
+        }
+    }
+
+    fn restore_outside_rules(&mut self) -> usize {
+        let Ok(records) = fs::read_dir(&self.journal) else {
+            return 1;
+        };
+        let mut pending = 0;
+        for record in records {
+            let Ok(record) = record else {
+                pending += 1;
+                continue;
+            };
+            let path = record.path();
+            if path.extension() != Some(OsStr::new("json")) {
+                continue;
+            }
+            match self.restore_record(&path) {
+                Ok(_) => {}
+                Err(_) => pending += 1,
+            }
+        }
+        pending
+    }
+
+    fn restore_record(&self, path: &Path) -> io::Result<()> {
+        let Some(entry) = read::<Journal>(path)?.entry else {
+            return Ok(());
+        };
+        let location = entry
+            .reference
+            .as_deref()
+            .and_then(resolve_reference)
+            .unwrap_or(entry.path);
+        if self.rules.includes(&location) {
+            return Ok(());
+        }
+        let local = LocalHtml::open(&location)?;
+        if local.identity != entry.identity {
+            return Err(io::Error::other("original file unavailable"));
+        }
+        let current = local.open_with()?;
+        let is_ours = match entry.applied {
+            Some(applied) => current.as_ref() == Some(&applied),
+            None => current.as_deref().is_some_and(quickfile_attribute),
+        };
+        if is_ours {
+            local.restore(entry.original.as_deref())?;
+            if local.open_with()? != entry.original {
+                return Err(io::Error::other("restore not confirmed"));
+            }
+        }
+        fs::remove_file(path)
+    }
+
+    fn report(&self, pending: usize) -> io::Result<()> {
+        let path = self.root.join(STATUS);
+        let status = StatusReport {
+            revision: self.rules.revision.clone(),
+            pending_restore: pending,
+            failures: self.failed.len(),
+        };
+        if read::<StatusReport>(&path)? != status {
+            write(&path, &status)?;
+        }
+        Ok(())
+    }
+
+    fn run(mut self) -> io::Result<()> {
+        let (sender, events) = mpsc::sync_channel::<notify::Result<Event>>(256);
+        let overflow = Arc::new(AtomicBool::new(false));
+        let mut watched = BTreeSet::new();
+        let mut watcher: RecommendedWatcher = notify::recommended_watcher({
+            let overflow = overflow.clone();
+            let root = self.root.clone();
+            move |event: notify::Result<Event>| {
+                if event.as_ref().is_ok_and(|event| {
+                    !event.need_rescan()
+                        && !event.paths.is_empty()
+                        && event
+                            .paths
+                            .iter()
+                            .all(|path| path.starts_with(&root) && *path != root.join(RULES))
+                }) {
+                    return;
+                }
+                if sender.try_send(event).is_err() {
+                    overflow.store(true, Ordering::Release);
+                }
+            }
+        })
+        .map_err(io::Error::other)?;
+        watcher
+            .watch(&self.root, RecursiveMode::NonRecursive)
+            .map_err(io::Error::other)?;
+        let mut event: Option<notify::Result<Event>> = None;
+        let mut refresh = true;
+        let mut pending = 0;
+        loop {
+            let rules: Rules = read(&self.root.join(RULES))?;
+            let changed = rules.revision != self.rules.revision;
+            if changed {
+                self.failed.clear();
+            }
+            if refresh || changed || overflow.swap(false, Ordering::AcqRel) {
+                self.rules = rules;
+                let next: BTreeSet<_> = self
+                    .rules
+                    .folders
+                    .iter()
+                    .filter(|path| self.rules.includes(path))
+                    .cloned()
+                    .collect();
+                for path in watched.difference(&next) {
+                    let _ = watcher.unwatch(path);
+                }
+                watched.retain(|path| next.contains(path));
+                for path in next.difference(&watched).cloned().collect::<Vec<_>>() {
+                    if watcher.watch(&path, RecursiveMode::Recursive).is_ok() {
+                        self.failed.remove(&path);
+                        watched.insert(path);
+                    } else {
+                        self.failed.insert(path);
+                    }
+                }
+                pending = self.restore_outside_rules();
+                for path in next {
+                    self.scan(path);
+                }
+                self.report(pending)?;
+            } else if let Some(Ok(event)) = event.take() {
+                for path in event.paths {
+                    self.scan(path);
+                }
+                self.report(pending)?;
+            }
+            event = match if pending > 0 || !self.failed.is_empty() {
+                events.recv_timeout(Duration::from_secs(60))
+            } else {
+                events
+                    .recv()
+                    .map_err(|_| mpsc::RecvTimeoutError::Disconnected)
+            } {
+                Ok(event) => {
+                    refresh = event.as_ref().map_or(true, Event::need_rescan);
+                    Some(event)
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    refresh = true;
+                    None
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    return Err(io::Error::other("file watcher stopped"))
+                }
+            };
+        }
+    }
+}
+
+pub(crate) fn run_agent() {
+    let Some((root, install)) = autoreleasepool(|_| {
+        let manager: Object = unsafe { msg_send![class!(NSFileManager), defaultManager] };
+        let home: Object = unsafe { msg_send![&*manager, homeDirectoryForCurrentUser] };
+        let path: Retained<NSString> = unsafe { msg_send![&*home, path] };
+        let home = PathBuf::from(path.to_string());
+        Some((
+            home.join("Library/Application Support")
+                .join(IDENTIFIER)
+                .join(DIRECTORY),
+            installed_at(&home)?,
+        ))
+    }) else {
+        return;
+    };
+    if !root.join(RULES).is_file() {
+        return;
+    }
+    let journal = root.join("journal");
+    let initialized = (|| -> io::Result<File> {
+        let lock = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW_ANY)
+            .open(root.join("agent.lock"))?;
+        if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        fs::create_dir_all(&journal)?;
+        Ok(lock)
+    })();
+    let Ok(lock) = initialized else { return };
+    std::thread::spawn(move || {
+        let _lock = lock;
+        let agent = Agent {
+            root,
+            journal,
+            install,
+            rules: Rules::default(),
+            failed: BTreeSet::new(),
+        };
+        if let Err(error) = agent.run() {
+            eprintln!("QuickFile HTML folder agent: {error}");
+            std::process::exit(1);
+        }
+    });
+    autoreleasepool(|_| unsafe {
+        // Keep a main run loop for AppKit callbacks without registering this
+        // helper as the GUI instance with Launch Services.
+        let run_loop: Object = msg_send![class!(NSRunLoop), mainRunLoop];
+        let port: Object = msg_send![class!(NSMachPort), new];
+        let mode = NSString::from_str("kCFRunLoopDefaultMode");
+        let _: () = msg_send![&*run_loop, addPort: &*port, forMode: &*mode];
+        let _: () = msg_send![&*run_loop, run];
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn attribute(bundle: &str) -> Vec<u8> {
+        let mut data = Vec::new();
+        let mut value = plist::Dictionary::new();
+        value.insert("bundleidentifier".into(), bundle.into());
+        plist::to_writer_binary(&mut data, &value).unwrap();
+        data
+    }
+
+    fn put(file: &LocalHtml, data: &[u8]) {
+        let result = unsafe {
+            libc::fsetxattr(
+                file.file.as_raw_fd(),
+                OPEN_WITH.as_ptr(),
+                data.as_ptr().cast(),
+                data.len(),
+                0,
+                0,
+            )
+        };
+        assert_eq!(result, 0);
+    }
+
+    #[test]
+    fn system_restores_only_owned_file_overrides_even_after_rename() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        let folder = root.join("reports");
+        let journal = root.join("journal");
+        fs::create_dir(&folder).unwrap();
+        fs::create_dir(&journal).unwrap();
+        let installed = attribute(IDENTIFIER);
+        let original = attribute("com.apple.Safari");
+        let manual = attribute("com.google.Chrome");
+        let mut files = Vec::new();
+        for (name, before) in [
+            ("one.html", None),
+            ("two.HTM", Some(original.clone())),
+            ("three.html", None),
+        ] {
+            let path = folder.join(name);
+            fs::write(&path, "HTML fixture").unwrap();
+            let file = LocalHtml::open(&path).unwrap();
+            put(&file, &installed);
+            let entry = Binding {
+                identity: file.identity.clone(),
+                reference: reference(&path),
+                path,
+                original: before,
+                applied: Some(installed.clone()),
+            };
+            write(
+                &journal.join(file.identity.name()),
+                &Journal { entry: Some(entry) },
+            )
+            .unwrap();
+            files.push(file);
+        }
+        let moved = folder.join("renamed.HTM");
+        fs::rename(folder.join("two.HTM"), moved).unwrap();
+        put(&files[2], &manual);
+
+        let mut agent = Agent {
+            journal,
+            root,
+            install: Identity {
+                bundle_id: IDENTIFIER.into(),
+                path: "/Applications/QuickFile.app".into(),
+            },
+            rules: Rules {
+                enabled: true,
+                folders: vec![folder],
+                ..Rules::default()
+            },
+            failed: BTreeSet::new(),
+        };
+        assert_eq!(agent.restore_outside_rules(), 0);
+        assert_eq!(files[0].open_with().unwrap(), Some(installed));
+        agent.rules.enabled = false;
+        assert_eq!(agent.restore_outside_rules(), 0);
+        assert_eq!(files[0].open_with().unwrap(), None);
+        assert_eq!(files[1].open_with().unwrap(), Some(original));
+        assert_eq!(files[2].open_with().unwrap(), Some(manual));
+        assert_eq!(fs::read_dir(&agent.journal).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn recovery_does_not_touch_a_replacement_at_the_old_path() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        let journal = root.join("journal");
+        fs::create_dir(&journal).unwrap();
+        let path = root.join("reused.html");
+        fs::write(&path, "original").unwrap();
+        let file = LocalHtml::open(&path).unwrap();
+        let installed = attribute(IDENTIFIER);
+        assert!(quickfile_attribute(&installed));
+        put(&file, &installed);
+        write(
+            &journal.join(file.identity.name()),
+            &Journal {
+                entry: Some(Binding {
+                    identity: file.identity.clone(),
+                    reference: None,
+                    path: path.clone(),
+                    original: None,
+                    applied: Some(installed.clone()),
+                }),
+            },
+        )
+        .unwrap();
+        fs::remove_file(&path).unwrap();
+        fs::write(&path, "replacement").unwrap();
+        let replacement = LocalHtml::open(&path).unwrap();
+        put(&replacement, &installed);
+        let mut agent = Agent {
+            root,
+            journal,
+            install: Identity {
+                bundle_id: IDENTIFIER.into(),
+                path: String::new(),
+            },
+            rules: Rules::default(),
+            failed: BTreeSet::new(),
+        };
+        assert_eq!(agent.restore_outside_rules(), 1);
+        assert_eq!(replacement.open_with().unwrap(), Some(installed));
+    }
+}

@@ -6,7 +6,7 @@ import { AssociationPanel } from '../../src/settings/association-panel';
 import { SettingsDialog } from '../../src/settings/dialog';
 import { SettingsService } from '../../src/settings/service';
 import { DEFAULT_SETTINGS } from '../../src/contracts/v03';
-import type { AssociationCatalog, AssociationHandler, AssociationRequest, AssociationRow, AssociationStatus } from '../../src/settings/association-client';
+import type { AssociationCatalog, AssociationHandler, AssociationRequest, AssociationRow, AssociationStatus, HtmlFolderRules } from '../../src/settings/association-client';
 
 const handler = (handlerId: string, name: string, overrides: Partial<AssociationHandler> = {}): AssociationHandler => ({
   handlerId, name, location: null, quickFile: false, previous: false, current: false, ...overrides,
@@ -16,9 +16,9 @@ const quickFile = handler('quickfile', 'QuickFile', { quickFile: true });
 const alternative = handler('alternate', 'Fixture Alternate');
 const rows: AssociationRow[] = [{
   rowId: 'public.html', name: 'HTML', extensions: ['htm', 'html'], systemExtensions: ['htm', 'html', 'shtml'],
-  contentType: 'public.html', current: editor, restriction: null, filenames: [], rolesDiffer: true, pending: false, activity: null,
+  contentType: 'public.html', current: editor, restriction: 'htmlFolderRules', filenames: [], rolesDiffer: true, pending: false, activity: null,
 }, {
-  rowId: 'net.daringfireball.markdown', name: 'Markdown', extensions: ['md', 'markdown'], systemExtensions: ['md', 'markdown'],
+  rowId: 'net.daringfireball.markdown', name: 'Markdown', extensions: ['md', 'markdown'], systemExtensions: ['md', 'markdown', 'mdown'],
   contentType: 'net.daringfireball.markdown', current: editor, restriction: null, filenames: [], rolesDiffer: false, pending: false, activity: null,
 }, {
   rowId: 'public.plain-text', name: 'Plain text', extensions: ['text', 'txt'], systemExtensions: ['text', 'txt'],
@@ -40,6 +40,7 @@ const calls: AssociationRequest[] = [];
 let releaseSet: (() => void) | undefined;
 let holdNextChoices = false;
 let releaseChoices: (() => void) | undefined;
+let htmlRules: HtmlFolderRules = { enabled: false, folders: [], service: 'enabled', processing: false, pendingRestore: 0, failures: 0, writable: true };
 const findRow = (rowId: string): AssociationRow => rows.find(row => row.rowId === rowId)!;
 const createPanel = (host: HTMLElement) => new AssociationPanel(host, appI18n, {
   list: async (): Promise<AssociationCatalog> => {
@@ -60,6 +61,11 @@ const createPanel = (host: HTMLElement) => new AssociationPanel(host, appI18n, {
       releaseSet = () => resolve({ operationId: request.operationId, status: 'waiting' });
     });
   },
+  readHtmlFolders: async () => htmlRules,
+  setHtmlFolderMode: async enabled => htmlRules = { ...htmlRules, enabled },
+  addHtmlFolder: async () => htmlRules = { ...htmlRules, folders: [...htmlRules.folders, '/example/Reports'] },
+  removeHtmlFolder: async folder => htmlRules = { ...htmlRules, folders: htmlRules.folders.filter(path => path !== folder) },
+  openHtmlBackgroundSettings: async () => {},
   subscribe: refresh => { notify = refresh; return Promise.resolve(() => { notify = () => {}; }); },
 });
 

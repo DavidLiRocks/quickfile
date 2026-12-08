@@ -13,6 +13,7 @@ mod history;
 pub(super) mod macos;
 
 const IDENTIFIER: &str = "dev.quickfile.reader";
+const HTML: &str = "public.html";
 const TIMEOUT: Duration = Duration::from_secs(30);
 const HISTORY_FILE: &str = "association-history-v1.json";
 type Result<T> = std::result::Result<T, &'static str>;
@@ -75,6 +76,7 @@ enum Restriction {
     BroadType,
     DifferentFormat,
     FilenameOnly,
+    HtmlFolderRules,
     ConflictingDefaults,
     InstalledReleaseRequired,
     HistoryUnavailable,
@@ -107,6 +109,8 @@ fn type_rows(platform: &impl Platform) -> Vec<TypeRow> {
             let restriction = match resolved.as_ref() {
                 None => Some(Restriction::UnknownType),
                 Some(value) if !value.stable => Some(Restriction::UnknownType),
+                // Type-wide setters for public.html can also change HTTP/HTTPS.
+                Some(value) if value.id == HTML => Some(Restriction::HtmlFolderRules),
                 Some(value)
                     if matches!(
                         value.id.as_str(),

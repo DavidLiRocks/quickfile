@@ -1,4 +1,6 @@
 use super::*;
+#[path = "html_folders.rs"]
+pub(crate) mod html_folders;
 use objc2::{
     class, msg_send,
     rc::{autoreleasepool, Retained},
@@ -223,15 +225,19 @@ impl Platform for Mac {
 // Only the installed formal release may issue writes. Debug and isolated
 // webdriver bundles can read real type metadata to diagnose the catalog.
 fn installed(app: &tauri::AppHandle) -> Option<Identity> {
-    if cfg!(any(debug_assertions, test, feature = "native-test"))
-        || app.config().identifier != IDENTIFIER
-    {
+    if app.config().identifier != IDENTIFIER {
+        return None;
+    }
+    installed_at(&app.path().home_dir().ok()?)
+}
+
+fn installed_at(home: &Path) -> Option<Identity> {
+    if cfg!(any(debug_assertions, test, feature = "native-test", feature = "updater-fixture")) {
         return None;
     }
     let bundle: Object = unsafe { msg_send![class!(NSBundle), mainBundle] };
     let url: Object = unsafe { msg_send![&*bundle, bundleURL] };
     let identity = app_at(&url)?.identity;
-    let home = app.path().home_dir().ok()?;
     let path = Path::new(&identity.path);
     let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
     (identity.bundle_id == IDENTIFIER

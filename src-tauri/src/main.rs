@@ -597,6 +597,11 @@ async fn open_external_link(
 
 fn main() {
     #[cfg(target_os = "macos")]
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--html-folder-agent") {
+        platform_associations::macos::html_folders::run_agent();
+        return;
+    }
+    #[cfg(target_os = "macos")]
     if platform_associations::retired_cli(std::env::args_os().skip(1)) {
         eprintln!("Manage default applications in QuickFile Settings.");
         std::process::exit(2);
@@ -676,6 +681,8 @@ fn main() {
             app.manage(watch);
             #[cfg(target_os = "macos")]
             app.manage(platform_associations::FileAssociations::new(root.clone()));
+            #[cfg(target_os = "macos")]
+            platform_associations::macos::html_folders::resume_at_launch(app.handle());
             app.manage(broker::recent_generated::RecentGenerated::new(&root));
             app.manage(SessionStore::new(root));
             #[cfg(not(feature = "updater-fixture"))]
@@ -837,6 +844,16 @@ fn main() {
                 platform_associations::macos::list_association_handlers,
                 #[cfg(target_os = "macos")]
                 platform_associations::macos::set_file_association,
+                #[cfg(target_os = "macos")]
+                platform_associations::macos::html_folders::read_html_folder_rules,
+                #[cfg(target_os = "macos")]
+                platform_associations::macos::html_folders::set_html_folder_mode,
+                #[cfg(target_os = "macos")]
+                platform_associations::macos::html_folders::add_html_folder,
+                #[cfg(target_os = "macos")]
+                platform_associations::macos::html_folders::remove_html_folder,
+                #[cfg(target_os = "macos")]
+                platform_associations::macos::html_folders::open_html_background_settings,
                 settings_commands::read_app_settings,
                 settings_commands::write_app_settings,
                 settings_commands::read_update_preferences,
@@ -948,6 +965,7 @@ fn main() {
                     let stamp = broker::bulk_open::IntentStamp::capture_with_id(broker::bulk_open::Origin::Finder, id);
                     let mut paths = Vec::new();
                     for url in urls {
+                        if url.scheme() != "file" { continue; }
                         match open_events::local_file_url(url) {
                             Ok(path) => paths.push(path),
                             Err(_) => {
@@ -956,8 +974,8 @@ fn main() {
                             }
                         }
                     }
-                    native02::foreground(app);
                     if !paths.is_empty() {
+                        native02::foreground(app);
                         if !app.state::<CloseGate>().finder_event(|stage| {
                             let result = app.state::<updater::relay::FinderRelay>().persist_or_hold(id, &paths, stage);
                             if let Err(code @ ("BATCH_CAPACITY" | "BATCH_INPUT_LIMIT")) = result {

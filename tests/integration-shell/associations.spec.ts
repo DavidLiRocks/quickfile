@@ -40,24 +40,44 @@ test('the Settings dialog and file binding controls follow the app theme', async
 });
 
 test('inline dropdown displays the current app and shows scope only for a change', async ({ page }) => {
-  const html = page.getByRole('listitem', { name: '.htm · .html' });
-  const select = html.getByRole('combobox', { name: 'Finder default .htm · .html' });
+  const markdown = page.getByRole('listitem', { name: '.md · .markdown' });
+  const select = markdown.getByRole('combobox', { name: 'Finder default .md · .markdown' });
   await expect(select).toBeEnabled();
   await expect(select.locator('option:checked')).toHaveText('Fixture Editor');
-  await expect(html.getByText('HTML', { exact: true })).toHaveCount(0);
-  await expect(html.getByText('Applies to all files', { exact: false })).toHaveCount(0);
-  await expect(html.getByRole('button', { name: /^Apply/ })).toHaveCount(0);
+  await expect(markdown.getByText('Markdown', { exact: true })).toHaveCount(0);
+  await expect(markdown.getByText('Applies to all files', { exact: false })).toHaveCount(0);
+  await expect(markdown.getByRole('button', { name: /^Apply/ })).toHaveCount(0);
 
   await select.focus();
   await select.selectOption('quickfile');
   await expect(select).toBeFocused();
-  await expect(html.getByRole('button', { name: /^Apply/ })).toBeEnabled();
-  await expect(select).toHaveAccessibleDescription(/all files.*\.shtml/);
+  await expect(markdown.getByRole('button', { name: /^Apply/ })).toBeEnabled();
+  await expect(select).toHaveAccessibleDescription(/all files.*\.mdown/);
   await select.selectOption({ label: 'Fixture Editor' });
-  await expect(html.getByRole('button', { name: /^Apply/ })).toHaveCount(0);
+  await expect(markdown.getByRole('button', { name: /^Apply/ })).toHaveCount(0);
   expect(await page.evaluate(() => window.associationFixture.requests())).toEqual([]);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Open Settings' })).toBeFocused();
+});
+
+test('HTML uses System and QuickFile folder rules without issuing a shared type change', async ({ page }) => {
+  const html = page.getByRole('listitem', { name: '.htm · .html' });
+  const select = html.getByRole('combobox', { name: '.htm · .html' });
+  await expect(select.getByRole('option')).toHaveText(['System', 'QuickFile']);
+  await expect(select).toHaveValue('system');
+  const add = html.getByRole('button', { name: 'Add Folder…' });
+  await expect(add).toHaveCount(0);
+
+  await select.selectOption('quickfile');
+  await add.click();
+  await expect(html.getByText('/example/Reports', { exact: true })).toBeVisible();
+  await expect(html.getByText(/web links still use your default browser/i)).toBeVisible();
+  await select.selectOption('system');
+  await expect(add).toHaveCount(0);
+  await select.selectOption('quickfile');
+  await html.getByRole('button', { name: 'Remove folder /example/Reports' }).click();
+  await expect(html.getByText('/example/Reports', { exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => window.associationFixture.requests())).toEqual([]);
 });
 
 test('file bindings show only QuickFile candidates and types already bound to QuickFile', async ({ page }) => {
