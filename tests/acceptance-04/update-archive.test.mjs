@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, symlink, truncate, writeFile } f
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { takeUpdaterSigningEnv } from '../../scripts/update-artifact.mjs';
 import { packageAppDirectory, verifyUpdateArchive } from '../../scripts/verify-update-archive.mjs';
 
 const archiveTools = { skip: process.platform === 'win32' && 'requires POSIX update archive tools' };
@@ -12,6 +13,40 @@ const appName = 'QuickFile.app';
 const version = '0.4.0';
 const minimumSystemVersion = '13.0';
 const assetUrl = 'https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.0/QuickFile.app.tar.gz';
+
+test('QuickFile updater credentials are kept together and removed from the build environment', () => {
+  const env = {
+    QUICKFILE_UPDATE_PUBLIC_KEY: 'public key',
+    QUICKFILE_UPDATE_PRIVATE_KEY_PATH: 'quickfile.key',
+    TAURI_SIGNING_PRIVATE_KEY: 'other project key',
+    TAURI_SIGNING_PRIVATE_KEY_PATH: 'other-project.key',
+    TAURI_SIGNING_PRIVATE_KEY_PASSWORD: 'other project password',
+  };
+  assert.deepEqual(takeUpdaterSigningEnv(env), { TAURI_SIGNING_PRIVATE_KEY_PATH: 'quickfile.key' });
+  assert.deepEqual(env, { QUICKFILE_UPDATE_PUBLIC_KEY: 'public key' });
+});
+
+test('the updater signer gets the password from the namespace of its key', () => {
+  assert.deepEqual(takeUpdaterSigningEnv({
+    QUICKFILE_UPDATE_PRIVATE_KEY: 'quickfile key',
+    QUICKFILE_UPDATE_PRIVATE_KEY_PASSWORD: 'quickfile password',
+    TAURI_SIGNING_PRIVATE_KEY_PATH: 'other-project.key',
+  }), {
+    TAURI_SIGNING_PRIVATE_KEY: 'quickfile key',
+    TAURI_SIGNING_PRIVATE_KEY_PASSWORD: 'quickfile password',
+  });
+  assert.deepEqual(takeUpdaterSigningEnv({
+    TAURI_SIGNING_PRIVATE_KEY_PATH: 'existing.key',
+    TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '',
+  }), {
+    TAURI_SIGNING_PRIVATE_KEY_PATH: 'existing.key',
+    TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '',
+  });
+  assert.throws(() => takeUpdaterSigningEnv({
+    QUICKFILE_UPDATE_PRIVATE_KEY_PASSWORD: 'quickfile password',
+    TAURI_SIGNING_PRIVATE_KEY: 'other project key',
+  }), /Set QUICKFILE_UPDATE_PRIVATE_KEY_PATH or QUICKFILE_UPDATE_PRIVATE_KEY/);
+});
 
 async function fixture(t, { pubDate = '2026-12-07T01:00:00Z', extraFile = false, dotPrefix = false } = {}) {
   const root = await mkdtemp(path.join(tmpdir(), 'quickfile-archive-test-'));

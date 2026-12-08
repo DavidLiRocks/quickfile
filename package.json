@@ -23,6 +23,7 @@
     "assets:verify": "node scripts/offline-assets.mjs --verify",
     "budget:report": "node scripts/budget-report.mjs",
     "release": "node scripts/release.mjs",
+    "release:notarize": "npm run release -- --notarize",
     "tauri": "tauri",
     "dev:frontend-preflight": "vite --config tests/editor/vite.config.ts",
     "build:frontend-preflight": "vite build --config tests/editor/vite.config.ts",

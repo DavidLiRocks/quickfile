@@ -1,19 +1,26 @@
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, readdir, cp, copyFile, writeFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, cp, copyFile, writeFile, rm } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { parseArgs } from 'node:util';
 import { validateReleaseBudget } from './budget-graph.mjs';
 import { macosReleaseConfig } from './macos-release-config.mjs';
-import { buildUpdateArtifacts, updateAssetUrl, updatePublicKey } from './update-artifact.mjs';
+import { notarizeMacOSDmg, prepareMacOSNotarization, useKeychainSigningIdentity } from './macos-notarization.mjs';
+import { buildUpdateArtifacts, takeUpdaterSigningEnv, updateAssetUrl, updatePublicKey } from './update-artifact.mjs';
 import { inspectQuickLook } from './quicklook-bundle.mjs';
 import { verifyPreviewInputs } from '../tests/m03-r/fixtures.mjs';
 import { validateBrowserReport, gateVersion } from '../tests/m03-r/result-contract.mjs';
 
 const root = process.cwd();
+const { values: { notarize } } = parseArgs({ options: { notarize: { type: 'boolean' } } });
 const hash = value => createHash('sha256').update(value).digest('hex');
 const env = { ...process.env, PATH: `${path.join(homedir(), '.cargo', 'bin')}${path.delimiter}${process.env.PATH}` };
+if (env.QUICKFILE_APPLE_SIGNING_IDENTITY !== undefined) {
+  useKeychainSigningIdentity(env, env.QUICKFILE_APPLE_SIGNING_IDENTITY);
+}
+delete env.QUICKFILE_APPLE_SIGNING_IDENTITY;
 delete env.QUICKFILE_PREFLIGHT;
 delete env.QUICKFILE_ACCEPTANCE_BUILD;
 const pkg = JSON.parse(await readFile('package.json', 'utf8'));
@@ -24,25 +31,10 @@ const config = macosReleaseConfig(base, overlay);
 updateAssetUrl(pkg.version);
 updatePublicKey(env.QUICKFILE_UPDATE_PUBLIC_KEY);
 env.QUICKFILE_UPDATE_PUBLIC_KEY = env.QUICKFILE_UPDATE_PUBLIC_KEY.trim();
-if (!env.TAURI_SIGNING_PRIVATE_KEY && !env.TAURI_SIGNING_PRIVATE_KEY_PATH) throw new Error('Set the Tauri updater signing private key in the release environment.');
+const updaterSigningEnv = takeUpdaterSigningEnv(env);
 if (!env.QUICKFILE_UPDATE_NOTES_FILE) throw new Error('Set QUICKFILE_UPDATE_NOTES_FILE to a UTF-8 release notes file.');
 const releaseNotes = (await readFile(env.QUICKFILE_UPDATE_NOTES_FILE, 'utf8')).trim();
 if (!releaseNotes || Buffer.byteLength(releaseNotes) > 8192) throw new Error('Release notes must contain 1–8192 UTF-8 bytes.');
-const cargo = env.CARGO ?? path.join(homedir(), '.cargo', 'bin', 'cargo');
-const cargoGraph = JSON.parse(execFileSync(cargo,
-  ['metadata','--manifest-path','src-tauri/Cargo.toml','--locked','--format-version','1','--filter-platform','aarch64-apple-darwin'],
-  { encoding:'utf8',env,maxBuffer:16*1024*1024 }));
-const productionFeatures = cargoGraph.resolve.nodes.find(node => node.id === cargoGraph.resolve.root)?.features;
-const nativePackage = cargoGraph.packages.find(item => item.id === cargoGraph.resolve.root);
-const npmLock = JSON.parse(await readFile('package-lock.json', 'utf8'));
-if (config.version !== pkg.version || nativePackage?.version !== pkg.version
-  || npmLock.version !== pkg.version || npmLock.packages['']?.version !== pkg.version) {
-  throw new Error('Release versions must match in package.json, package-lock.json, Cargo.toml and tauri.conf.json.');
-}
-if (!productionFeatures || productionFeatures.some(feature => ['native-test', 'updater-fixture'].includes(feature)) || cargoGraph.packages.some(item => item.name === 'tauri-plugin-wdio-webdriver')) {
-  throw new Error('The production Cargo graph must exclude the native test driver.');
-}
-
 async function fingerprint() {
   const names = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard','--','src','src-tauri','scripts','public','quicklook','index.html','runner.html','package.json','package-lock.json','rust-toolchain.toml','vite.config.ts','tsconfig.json'], { encoding:'utf8',maxBuffer:64*1024*1024 }).split('\0');
   const inputs = [...new Set(names.filter(name => /^(src\/|src-tauri\/|scripts\/|public\/|quicklook\/)|^(index\.html|runner\.html|package(?:-lock)?\.json|rust-toolchain\.toml|vite\.config\.ts|tsconfig\.json)$/.test(name)
@@ -53,26 +45,46 @@ async function fingerprint() {
 }
 // Generate distributable assets before freezing the source receipt. This also
 // refreshes license notices from the locked production dependency graph.
-const staging = path.resolve('test-results/release-build');
-await mkdir(staging, { recursive:true });
+const stagingRoot = path.resolve('test-results/release-build');
+await mkdir(stagingRoot, { recursive:true });
+const staging = notarize ? await mkdtemp(path.join(stagingRoot, 'notarize-')) : stagingRoot;
 const buildLog = path.join(staging, 'build.log');
 const log = createWriteStream(buildLog, { flags:'w' });
 let output;
-async function run(command, args) {
+async function run(command, args, stdout = 'log') {
   log.write(`\n${command} ${args.join(' ')}\n`);
-  const toolEnv = { ...env };
-  delete toolEnv.TAURI_SIGNING_PRIVATE_KEY;
-  delete toolEnv.TAURI_SIGNING_PRIVATE_KEY_PATH;
-  delete toolEnv.TAURI_SIGNING_PRIVATE_KEY_PASSWORD;
-  await new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd:root, env:toolEnv, stdio:['ignore','pipe','pipe'] });
-    child.stdout.on('data', bytes => { log.write(bytes); process.stdout.write(bytes); });
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    const child = spawn(command, args, { cwd:root, env, stdio:['ignore', stdout === 'ignore' ? 'ignore' : 'pipe', 'pipe'] });
+    child.stdout?.on('data', bytes => {
+      if (stdout === 'capture') chunks.push(bytes);
+      else { log.write(bytes); process.stdout.write(bytes); }
+    });
     child.stderr.on('data', bytes => { log.write(bytes); process.stderr.write(bytes); });
     child.on('error', reject);
-    child.on('exit', code => code === 0 ? resolve() : reject(new Error(`${command} exited ${code}`)));
+    child.on('close', (code, signal) => {
+      if (code === 0) resolve(stdout === 'capture' ? Buffer.concat(chunks).toString('utf8') : undefined);
+      else reject(new Error(`${command} exited with ${signal ?? code}`));
+    });
   });
 }
 try {
+  const macOSSigning = notarize ? await prepareMacOSNotarization(env, run) : null;
+  const cargo = env.CARGO ?? path.join(homedir(), '.cargo', 'bin', 'cargo');
+  const cargoGraph = JSON.parse(execFileSync(cargo,
+    ['metadata','--manifest-path','src-tauri/Cargo.toml','--locked','--format-version','1','--filter-platform','aarch64-apple-darwin'],
+    { encoding:'utf8',env,maxBuffer:16*1024*1024 }));
+  const productionFeatures = cargoGraph.resolve.nodes.find(node => node.id === cargoGraph.resolve.root)?.features;
+  const nativePackage = cargoGraph.packages.find(item => item.id === cargoGraph.resolve.root);
+  const npmLock = JSON.parse(await readFile('package-lock.json', 'utf8'));
+  if (config.version !== pkg.version || nativePackage?.version !== pkg.version
+    || npmLock.version !== pkg.version || npmLock.packages['']?.version !== pkg.version) {
+    throw new Error('Release versions must match in package.json, package-lock.json, Cargo.toml and tauri.conf.json.');
+  }
+  if (!productionFeatures || productionFeatures.some(feature => ['native-test', 'updater-fixture'].includes(feature)) || cargoGraph.packages.some(item => item.name === 'tauri-plugin-wdio-webdriver')) {
+    throw new Error('The production Cargo graph must exclude the native test driver.');
+  }
+
   await run('npm', ['run', 'build']);
   await run('npm', ['run', 'build:quicklook']);
   await run('npm', ['run', 'test:quicklook']);
@@ -108,48 +120,81 @@ try {
   const expectedDmg = `${config.productName}_${pkg.version}_aarch64.dmg`;
   const dmgNames = (await readdir(path.join(bundle,'dmg'))).filter(name => name === expectedDmg);
   if (dmgNames.length !== 1) throw new Error(`Expected the current-version arm64 DMG: ${expectedDmg}`);
-  const buildId = hash(JSON.stringify([before.sha256, before.packaging])).slice(0, 12);
+  const appName = `${config.productName}.app`;
+  const built = {
+    app: path.join(bundle, 'macos', appName),
+    installer: path.join(bundle, 'dmg', expectedDmg),
+    dist: 'dist',
+    notices: 'public/third-party-notices.json',
+    quickLookReceipt: 'dist-quicklook/build-receipt.json',
+  };
+  const provenance = {
+    gitHead: execFileSync('git', ['rev-parse', 'HEAD'], { encoding:'utf8' }).trim(),
+    packageLockSha256: hash(await readFile('package-lock.json')),
+    cargoLockSha256: hash(await readFile('src-tauri/Cargo.lock')),
+  };
+  let notarization;
+  if (macOSSigning) {
+    // Keep the release inputs together while waiting for Apple, outside artifacts/.
+    const candidate = path.join(staging, 'candidate');
+    await mkdir(candidate);
+    for (const [key, source] of Object.entries(built)) {
+      const snapshot = path.join(candidate, path.basename(source));
+      await cp(source, snapshot, { recursive:true, preserveTimestamps:true, verbatimSymlinks:true });
+      built[key] = snapshot;
+    }
+    notarization = await notarizeMacOSDmg({ app: built.app, installer: built.installer, signing: macOSSigning, run });
+  }
+  const buildIdentity = [before.sha256, before.packaging];
+  if (notarization) buildIdentity.push(notarization.submissionId);
+  const buildId = hash(JSON.stringify(buildIdentity)).slice(0, 12);
   output = path.resolve('artifacts', pkg.version, buildId);
   await mkdir(output, { recursive:true });
-  const app = path.join(output, `${config.productName}.app`), installer = path.join(output, dmgNames[0]);
+  const app = path.join(output, appName), installer = path.join(output, expectedDmg);
   await rm(app, { recursive:true, force:true });
-  await cp(path.join(bundle,'macos',`${config.productName}.app`), app, { recursive:true, preserveTimestamps:true });
-  await copyFile(path.join(bundle,'dmg',dmgNames[0]), installer);
+  await cp(built.app, app, { recursive:true, preserveTimestamps:true, verbatimSymlinks: Boolean(notarization) });
+  await copyFile(built.installer, installer);
+  const installerSha256 = hash(await readFile(installer));
+  if (notarization && installerSha256 !== notarization.installerSha256) throw new Error('The release DMG differs from the validated notarized copy.');
   await rm(path.join(output,'dist'), { recursive:true, force:true });
-  await cp('dist', path.join(output,'dist'), { recursive:true, force:true });
-  await copyFile('public/third-party-notices.json', path.join(output,'third-party-notices.json'));
+  await cp(built.dist, path.join(output,'dist'), { recursive:true, force:true });
+  await copyFile(built.notices, path.join(output,'third-party-notices.json'));
   const signature = spawnSync('/usr/bin/codesign', ['-dv','--verbose=4',app], { encoding:'utf8',stdio:['ignore','pipe','pipe'] });
   const signing = `${signature.stdout ?? ''}${signature.stderr ?? ''}`;
   const executable = path.join(app,'Contents/MacOS/quickfile');
   const quickLook = await inspectQuickLook(app, pkg.version);
-  const updater = await buildUpdateArtifacts({ app, version: pkg.version, notes: releaseNotes, env, run });
-  await copyFile('dist-quicklook/build-receipt.json', path.join(output, 'quicklook-build-receipt.json'));
+  const updater = await buildUpdateArtifacts({ app, version: pkg.version, notes: releaseNotes, env: { ...env, ...updaterSigningEnv }, run });
+  await copyFile(built.quickLookReceipt, path.join(output, 'quicklook-build-receipt.json'));
   await copyFile(previewRegressionPath, path.join(output, 'preview-regressions.json'));
-  await copyFile(previewRegression.browserReport, path.join(output, 'preview-browser-report.json'));
+  await writeFile(path.join(output, 'preview-browser-report.json'), browserReport);
+  const budgetFile = notarization ? path.join(staging, 'budget.json') : 'test-results/budget.json';
+  const budgetArgs = ['scripts/budget-report.mjs', '--artifact', installer];
+  if (notarization) budgetArgs.push('--dist', path.join(output, 'dist'), '--output', budgetFile);
+  await run('node', budgetArgs);
+  validateReleaseBudget(JSON.parse(await readFile(budgetFile, 'utf8')));
+  await copyFile(budgetFile, path.join(output, 'budget.json'));
   const receipt = { version:pkg.version, builtAt:new Date().toISOString(), target:'aarch64-apple-darwin',
     buildMode:'release', features:productionFeatures, sourceFingerprint:before.sha256,
-    gitHead:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),
+    ...provenance,
     buildLog:path.join(output,'build.log'), executableSha256:hash(await readFile(executable)),
-    packageLockSha256:hash(await readFile('package-lock.json')), cargoLockSha256:hash(await readFile('src-tauri/Cargo.lock')),
-    frontendManifestSha256:hash(await readFile('dist/offline-assets.json')), app, installer,
-    installerSha256:hash(await readFile(installer)), signingDescription:signing.trim(), signatureInspectionExitCode:signature.status,
+    frontendManifestSha256:hash(await readFile(path.join(output,'dist/offline-assets.json'))), app, installer,
+    installerSha256, signingDescription:signing.trim(), signatureInspectionExitCode:signature.status,
     quickLook, updater,
     previewRegression: { report: path.join(output, 'preview-regressions.json'), sha256: hash(await readFile(previewRegressionPath)),
       executionId: previewRegression.executionId, sourceFingerprint: previewRegression.sourceFingerprint, buildFingerprint: previewRegression.buildFingerprint,
       fixtureManifestSha256: previewRegression.fixtureManifestSha256, layer: previewRegression.layer,
       installedWK: previewRegression.installedWK, systemQuickLook: previewRegression.systemQuickLook },
-    notarization:'Not performed by this script; inspect signing and distribution evidence separately.',
+    notarization:notarization ?? 'Not performed by this script; inspect signing and distribution evidence separately.',
   };
   await writeFile(path.join(output,'source-inputs.json'),JSON.stringify(before,null,2)+'\n');
   await writeFile(path.join(output,'build-receipt.json'),JSON.stringify(receipt,null,2)+'\n');
   const sums = [[path.basename(installer), receipt.installerSha256], [path.relative(output, executable), receipt.executableSha256],
     [updater.archive, updater.archiveSha256], [updater.signature, updater.signatureSha256], [updater.manifest, updater.manifestSha256]];
   await writeFile(path.join(output, 'SHA256SUMS'), sums.map(([name, digest]) => `${digest}  ${name}\n`).join(''));
-  await run('node',['scripts/budget-report.mjs','--artifact',installer]);
-  const budget=JSON.parse(await readFile('test-results/budget.json','utf8'));
-  validateReleaseBudget(budget);
-  await copyFile('test-results/budget.json',path.join(output,'budget.json'));
   console.log(`Release artifacts: ${output}`);
+} catch (error) {
+  if (notarize) console.error(`Release build log: ${buildLog}`);
+  throw error;
 } finally {
   if (!log.writableEnded) await new Promise(resolve => log.end(resolve));
   if (output) await copyFile(buildLog,path.join(output,'build.log'));
