@@ -217,8 +217,11 @@ export class AssociationPanel {
           });
         }));
       }
-    } else if (rules.processing) {
-      this.appendDetail(item, rules.enabled ? t.htmlFolderProcessing : t.htmlFolderRestoring).setAttribute('role', 'status');
+    } else if (rules.enabled && rules.folders.length > 0) {
+      const message = rules.processing ? t.htmlFolderProcessing : t.htmlFolderConfirmed;
+      this.appendDetail(item, message.replace('{count}', String(rules.confirmed))).setAttribute('role', 'status');
+    } else if (!rules.enabled && rules.processing) {
+      this.appendDetail(item, t.htmlFolderRestoring).setAttribute('role', 'status');
     }
     if (rules.failures > 0) this.appendDetail(item, t.htmlFolderFailures.replace('{count}', String(rules.failures)));
     if (rules.pendingRestore > 0) this.appendDetail(item, t.htmlFolderPendingRestore.replace('{count}', String(rules.pendingRestore)));

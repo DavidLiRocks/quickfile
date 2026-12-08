@@ -53,6 +53,7 @@ export interface HtmlFolderRules {
   folders: readonly string[];
   service: 'inactive' | 'enabled' | 'requiresApproval' | 'unavailable';
   processing: boolean;
+  confirmed: number;
   pendingRestore: number;
   failures: number;
   writable: boolean;

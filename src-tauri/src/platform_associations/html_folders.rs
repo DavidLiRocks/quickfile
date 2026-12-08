@@ -1,9 +1,10 @@
 //! Folder rules use per-file Launch Services overrides. The login agent is the
 //! sole writer of the per-file journal and never changes a shared type or scheme.
 use super::*;
-use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
+use notify::{event::ModifyKind, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::os::macos::fs::MetadataExt as MacMetadataExt;
 use std::{
+    collections::VecDeque,
     ffi::OsStr,
     fs::{self, File, OpenOptions},
     io::{self, ErrorKind, Write},
@@ -39,9 +40,11 @@ impl Rules {
 }
 
 #[derive(Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 struct StatusReport {
     revision: String,
+    scanning: bool,
+    confirmed: usize,
     pending_restore: usize,
     failures: usize,
 }
@@ -53,6 +56,7 @@ pub(crate) struct HtmlFolderRules {
     folders: Vec<PathBuf>,
     service: &'static str,
     processing: bool,
+    confirmed: usize,
     pending_restore: usize,
     failures: usize,
     writable: bool,
@@ -146,8 +150,16 @@ fn snapshot(app: &tauri::AppHandle) -> Result<HtmlFolderRules> {
         } else {
             "unavailable"
         },
-        processing: (!rules.folders.is_empty() || root.join("journal").exists())
-            && rules.revision != status.revision,
+        processing: if rules.revision == status.revision {
+            status.scanning
+        } else {
+            !rules.folders.is_empty() || root.join("journal").exists()
+        },
+        confirmed: if rules.revision == status.revision {
+            status.confirmed
+        } else {
+            0
+        },
         folders: rules.folders,
         pending_restore: status.pending_restore,
         failures: status.failures,
@@ -462,23 +474,50 @@ fn is_html(path: &Path) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
 }
 
+fn is_inside_package(path: &Path) -> bool {
+    path.ancestors().any(|part| {
+        part.extension()
+            .and_then(OsStr::to_str)
+            .is_some_and(|extension| {
+                [
+                    "app",
+                    "appex",
+                    "bundle",
+                    "framework",
+                    "pkg",
+                    "plugin",
+                    "xpc",
+                ]
+                .iter()
+                .any(|kind| extension.eq_ignore_ascii_case(kind))
+            })
+    })
+}
+
 struct Agent {
     root: PathBuf,
     journal: PathBuf,
     install: Identity,
     rules: Rules,
     failed: BTreeSet<PathBuf>,
+    confirmed: BTreeSet<PathBuf>,
 }
 
 impl Agent {
+    fn covers(&self, path: &Path) -> bool {
+        self.rules.includes(path) && !path.starts_with(&self.root) && !is_inside_package(path)
+    }
+
     fn bind(&mut self, path: &Path) -> io::Result<()> {
-        if !self.rules.includes(path) || !is_html(path) {
-            return Ok(());
-        }
         let local = LocalHtml::open(path)?;
         let record = self.journal.join(local.identity.name());
         let previous = local.open_with()?;
-        if previous.as_deref().is_some_and(quickfile_attribute) || record.exists() {
+        if previous.as_deref().is_some_and(quickfile_attribute) {
+            self.confirmed.insert(path.to_owned());
+            return Ok(());
+        }
+        self.confirmed.remove(path);
+        if record.exists() {
             return Ok(());
         }
         let reference =
@@ -508,7 +547,9 @@ impl Agent {
             .filter(|value| quickfile_attribute(value))
         {
             entry.applied = Some(applied);
-            return write(&record, &Journal { entry: Some(entry) });
+            write(&record, &Journal { entry: Some(entry) })?;
+            self.confirmed.insert(path.to_owned());
+            return Ok(());
         }
         if outcome != Completion::Unconfirmed {
             fs::remove_file(&record)?;
@@ -518,18 +559,24 @@ impl Agent {
         ))
     }
 
-    fn scan(&mut self, path: PathBuf) {
-        let mut directories = vec![path];
+    fn scan(
+        &mut self,
+        paths: impl IntoIterator<Item = PathBuf>,
+        scanning: bool,
+        pending: usize,
+    ) -> io::Result<()> {
+        let mut queue: VecDeque<_> = paths.into_iter().collect();
         let mut visited = 0usize;
-        while let Some(path) = directories.pop() {
+        let mut progress = Instant::now();
+        while let Some(path) = queue.pop_front() {
             // The UI can switch back to System during a long initial scan.
             if visited.is_multiple_of(64)
                 && !matches!(read::<Rules>(&self.root.join(RULES)), Ok(next) if next.revision == self.rules.revision)
             {
-                return;
+                return Ok(());
             }
             visited += 1;
-            if !self.rules.includes(&path) || path.starts_with(&self.root) {
+            if !self.covers(&path) {
                 continue;
             }
             match fs::symlink_metadata(&path) {
@@ -537,7 +584,15 @@ impl Agent {
                     Ok(children) => {
                         for child in children {
                             match child {
-                                Ok(child) => directories.push(child.path()),
+                                Ok(child) => {
+                                    let kind = child.file_type();
+                                    let path = child.path();
+                                    if kind.map_or(true, |kind| {
+                                        kind.is_dir() || (kind.is_file() && is_html(&path))
+                                    }) {
+                                        queue.push_back(path);
+                                    }
+                                }
                                 Err(_) => {
                                     self.failed.insert(path.clone());
                                 }
@@ -554,12 +609,23 @@ impl Agent {
                     }
                 }
                 Ok(_) => {}
-                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) if error.kind() == ErrorKind::NotFound => {
+                    if scanning {
+                        self.confirmed.remove(&path);
+                    } else {
+                        self.confirmed.retain(|known| !known.starts_with(&path));
+                    }
+                }
                 Err(_) => {
                     self.failed.insert(path);
                 }
             }
+            if scanning && progress.elapsed() >= Duration::from_millis(500) {
+                self.report(scanning, pending)?;
+                progress = Instant::now();
+            }
         }
+        Ok(())
     }
 
     fn restore_outside_rules(&mut self) -> usize {
@@ -593,7 +659,7 @@ impl Agent {
             .as_deref()
             .and_then(resolve_reference)
             .unwrap_or(entry.path);
-        if self.rules.includes(&location) {
+        if self.covers(&location) {
             return Ok(());
         }
         let local = LocalHtml::open(&location)?;
@@ -614,10 +680,12 @@ impl Agent {
         fs::remove_file(path)
     }
 
-    fn report(&self, pending: usize) -> io::Result<()> {
+    fn report(&self, scanning: bool, pending: usize) -> io::Result<()> {
         let path = self.root.join(STATUS);
         let status = StatusReport {
             revision: self.rules.revision.clone(),
+            scanning,
+            confirmed: self.confirmed.len(),
             pending_restore: pending,
             failures: self.failed.len(),
         };
@@ -638,10 +706,17 @@ impl Agent {
                 if event.as_ref().is_ok_and(|event| {
                     !event.need_rescan()
                         && !event.paths.is_empty()
-                        && event
-                            .paths
-                            .iter()
-                            .all(|path| path.starts_with(&root) && *path != root.join(RULES))
+                        && event.paths.iter().all(|path| {
+                            if path.starts_with(&root) {
+                                *path != root.join(RULES)
+                            } else {
+                                matches!(
+                                    event.kind,
+                                    EventKind::Access(_)
+                                        | EventKind::Modify(ModifyKind::Metadata(_))
+                                )
+                            }
+                        })
                 }) {
                     return;
                 }
@@ -665,11 +740,13 @@ impl Agent {
             }
             if refresh || changed || overflow.swap(false, Ordering::AcqRel) {
                 self.rules = rules;
+                self.confirmed
+                    .retain(|path| self.rules.includes(path) && !is_inside_package(path));
                 let next: BTreeSet<_> = self
                     .rules
                     .folders
                     .iter()
-                    .filter(|path| self.rules.includes(path))
+                    .filter(|path| self.covers(path))
                     .cloned()
                     .collect();
                 for path in watched.difference(&next) {
@@ -684,16 +761,13 @@ impl Agent {
                         self.failed.insert(path);
                     }
                 }
+                self.report(true, pending)?;
                 pending = self.restore_outside_rules();
-                for path in next {
-                    self.scan(path);
-                }
-                self.report(pending)?;
+                self.scan(next, true, pending)?;
+                self.report(false, pending)?;
             } else if let Some(Ok(event)) = event.take() {
-                for path in event.paths {
-                    self.scan(path);
-                }
-                self.report(pending)?;
+                self.scan(event.paths, false, pending)?;
+                self.report(false, pending)?;
             }
             event = match if pending > 0 || !self.failed.is_empty() {
                 events.recv_timeout(Duration::from_secs(60))
@@ -760,6 +834,7 @@ pub(crate) fn run_agent() {
             install,
             rules: Rules::default(),
             failed: BTreeSet::new(),
+            confirmed: BTreeSet::new(),
         };
         if let Err(error) = agent.run() {
             eprintln!("QuickFile HTML folder agent: {error}");
@@ -844,7 +919,7 @@ mod tests {
 
         let mut agent = Agent {
             journal,
-            root,
+            root: root.join("rules"),
             install: Identity {
                 bundle_id: IDENTIFIER.into(),
                 path: "/Applications/QuickFile.app".into(),
@@ -855,6 +930,7 @@ mod tests {
                 ..Rules::default()
             },
             failed: BTreeSet::new(),
+            confirmed: BTreeSet::new(),
         };
         assert_eq!(agent.restore_outside_rules(), 0);
         assert_eq!(files[0].open_with().unwrap(), Some(installed));
@@ -904,8 +980,56 @@ mod tests {
             },
             rules: Rules::default(),
             failed: BTreeSet::new(),
+            confirmed: BTreeSet::new(),
         };
         assert_eq!(agent.restore_outside_rules(), 1);
         assert_eq!(replacement.open_with().unwrap(), Some(installed));
+    }
+
+    #[test]
+    fn skips_packages_but_restores_an_override_from_an_older_build() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        let journal = root.join("rules/journal");
+        let reports = root.join("downloads");
+        let package = reports.join("Example.APP/Contents/Resources");
+        fs::create_dir_all(&journal).unwrap();
+        fs::create_dir_all(&package).unwrap();
+        let path = package.join("help.htm");
+        fs::write(&path, "package resource").unwrap();
+        let file = LocalHtml::open(&path).unwrap();
+        let applied = attribute(IDENTIFIER);
+        put(&file, &applied);
+        write(
+            &journal.join(file.identity.name()),
+            &Journal {
+                entry: Some(Binding {
+                    identity: file.identity.clone(),
+                    path: path.clone(),
+                    reference: reference(&path),
+                    original: None,
+                    applied: Some(applied),
+                }),
+            },
+        )
+        .unwrap();
+        let mut agent = Agent {
+            root: root.join("rules"),
+            journal,
+            install: Identity {
+                bundle_id: IDENTIFIER.into(),
+                path: String::new(),
+            },
+            rules: Rules {
+                enabled: true,
+                folders: vec![reports],
+                ..Rules::default()
+            },
+            failed: BTreeSet::new(),
+            confirmed: BTreeSet::new(),
+        };
+        assert!(!agent.covers(&path));
+        assert_eq!(agent.restore_outside_rules(), 0);
+        assert_eq!(file.open_with().unwrap(), None);
     }
 }

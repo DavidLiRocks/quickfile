@@ -71,6 +71,7 @@ test('HTML uses System and QuickFile folder rules without issuing a shared type 
   await select.selectOption('quickfile');
   await add.click();
   await expect(html.getByText('/example/Reports', { exact: true })).toBeVisible();
+  await expect(html.getByText('Scanning folders… 2 HTML files confirmed.')).toBeVisible();
   await expect(html.getByText(/web links still use your default browser/i)).toBeVisible();
   await select.selectOption('system');
   await expect(add).toHaveCount(0);

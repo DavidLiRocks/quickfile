@@ -44,6 +44,8 @@ to HTML in each folder and its subfolders. Allow the QuickFile background item
 in **System Settings → General → Login Items & Extensions** if macOS requests
 it. The item applies the rule to new HTML files while QuickFile is closed.
 Web URLs continue to use the default browser.
+File Associations shows the number of confirmed files during the first scan.
+Application bundles and their contents are skipped.
 
 Choose **System** to restore the previous per-file choices or return files to
 the shared system default. Removing a folder also restores files covered only

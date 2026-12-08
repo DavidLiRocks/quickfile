@@ -40,7 +40,7 @@ const calls: AssociationRequest[] = [];
 let releaseSet: (() => void) | undefined;
 let holdNextChoices = false;
 let releaseChoices: (() => void) | undefined;
-let htmlRules: HtmlFolderRules = { enabled: false, folders: [], service: 'enabled', processing: false, pendingRestore: 0, failures: 0, writable: true };
+let htmlRules: HtmlFolderRules = { enabled: false, folders: [], service: 'enabled', processing: false, confirmed: 0, pendingRestore: 0, failures: 0, writable: true };
 const findRow = (rowId: string): AssociationRow => rows.find(row => row.rowId === rowId)!;
 const createPanel = (host: HTMLElement) => new AssociationPanel(host, appI18n, {
   list: async (): Promise<AssociationCatalog> => {
@@ -63,7 +63,7 @@ const createPanel = (host: HTMLElement) => new AssociationPanel(host, appI18n, {
   },
   readHtmlFolders: async () => htmlRules,
   setHtmlFolderMode: async enabled => htmlRules = { ...htmlRules, enabled },
-  addHtmlFolder: async () => htmlRules = { ...htmlRules, folders: [...htmlRules.folders, '/example/Reports'] },
+  addHtmlFolder: async () => htmlRules = { ...htmlRules, folders: [...htmlRules.folders, '/example/Reports'], processing: true, confirmed: 2 },
   removeHtmlFolder: async folder => htmlRules = { ...htmlRules, folders: htmlRules.folders.filter(path => path !== folder) },
   openHtmlBackgroundSettings: async () => {},
   subscribe: refresh => { notify = refresh; return Promise.resolve(() => { notify = () => {}; }); },
