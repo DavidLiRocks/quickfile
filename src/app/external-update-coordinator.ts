@@ -158,7 +158,10 @@ export class ExternalUpdateCoordinator {
       if (!this.current(run) || !state.snapshot || !sameWatch(state.snapshot.binding, run.handle)) return;
       const candidate = await this.options.client.probe({ handle: run.handle, requestId: crypto.randomUUID(), generation: ++this.generation,
         displayedDiskRevision: run.entry.kind === 'pdf' ? run.pdfRevision ?? this.options.pdfRevision?.() ?? null : this.options.session.displayedDiskRevision(id), forceCandidate: run.force });
-      if (candidate.status === 'unavailable') { this.options.onStatus(id, 'unavailable', candidate.error); continue; }
+      if (candidate.status === 'unavailable') {
+        if (this.current(run)) this.options.onStatus(id, 'unavailable', candidate.error);
+        continue;
+      }
       if (candidate.status === 'unchanged') {
         if (this.current(run)) {
           if (run.entry.kind === 'pdf') run.pdfRevision = candidate.diskRevision;
@@ -189,7 +192,8 @@ export class ExternalUpdateCoordinator {
           if (result === 'deferred') { run.pending = true; run.waiting = true; this.options.onStatus(id, 'deferred'); return; }
           if (result === 'changed') { this.options.onStatus(id, 'changed'); continue; }
         }
-        run.force = false; run.discard = undefined; this.options.onStatus(id, 'ready');
+        run.force = false; run.discard = undefined;
+        if (this.current(run)) this.options.onStatus(id, 'ready');
       } finally {
         const request = { operationId: crypto.randomUUID(), documentId: id, probeToken: candidate.probeToken };
         try { await this.options.client.release(request); }

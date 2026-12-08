@@ -19,6 +19,7 @@ export async function protectDocument(leave: LeaveCoordinator, editing: EditingR
 }
 
 interface ReselectOptions {
+  keepSourcePosition?: boolean;
   client: Pick<NativeClient, 'reselectDocument' | 'releaseDocument'>;
   store: DocumentStore;
   live(): boolean;
@@ -49,7 +50,7 @@ export async function reselectDocument(source: DocumentEntry, options: ReselectO
     if (!current()) return;
     const completed = await options.protect(source.id === document.id ? [] : [source.id], () => {
       if (!current()) throw new DOMException('Superseded reselect', 'AbortError');
-      try { store.dispatch({ type: 'RESELECT_MERGE', sourceId: source.id, document, at: Date.now() }); }
+      try { store.dispatch({ type: 'RESELECT_MERGE', sourceId: source.id, document, at: Date.now(), keepSourcePosition: options.keepSourcePosition }); }
       finally { adopted = documentEntry(store.getSnapshot(), document.id)?.registrationId === document.registrationId; }
     }, current);
     if (completed) await options.settle(document.id);

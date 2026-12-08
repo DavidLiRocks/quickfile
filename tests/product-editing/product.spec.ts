@@ -53,10 +53,119 @@ test('dirty removal cancels without losing source; explicit discard releases the
 test('reload prepares before replacement and failed reads retain the dirty buffer and history', async ({ page }) => {
   await open(page); await append(page, ' DRAFT'); const before = await buffer(page);
   await page.evaluate(() => { window.productTest.failRead('md'); void window.productTest.app().reload(); });
-  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await page.getByRole('button', { name: 'Discard changes', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.diagnostics.list('md').length)).toBeGreaterThan(0);
+  await expect(page.locator('.missing-file-state')).toBeHidden();
   expect(await buffer(page)).toEqual(before);
   await source(page).click(); await page.evaluate(() => window.productTest.command('undo')); expect((await buffer(page)).dirty).toBe(false);
+});
+
+test('opening a missing reading-list file strikes through its name until a successful read or close', async ({ page }) => {
+  await open(page, ['md', 'code', 'other']);
+  const row = page.locator('[data-document-id="md"]');
+  const opener = row.locator('.doc-activate');
+  const filename = row.locator('.filename-text');
+  const missing = page.locator('.missing-file-state');
+
+  await page.evaluate(() => window.productTest.failRead('md'));
+  await opener.click();
+  await expect(filename).toHaveCSS('text-decoration-line', 'line-through');
+  await expect(missing.getByRole('heading', { name: 'File not found', exact: true })).toBeVisible();
+  await expect(missing.getByRole('button', { name: 'Reopen', exact: true })).toBeVisible();
+
+  await page.locator('[data-document-id="other"] .doc-activate').click();
+  await expect(missing).toBeHidden();
+  await expect(filename).toHaveCSS('text-decoration-line', 'line-through');
+  await page.evaluate(() => window.productTest.failRead(''));
+  await opener.click();
+  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().documents.find(item => item.id === 'md')?.status)).toBe('ready');
+  await expect(filename).toHaveCSS('text-decoration-line', 'none');
+
+  await page.locator('[data-document-id="other"] .doc-activate').click();
+  const missingRow = page.locator('[data-document-id="code"]');
+  await page.evaluate(() => window.productTest.failRead('code'));
+  await missingRow.locator('.doc-activate').click();
+  await missing.getByRole('button', { name: 'Close file', exact: true }).click();
+  await expect(missingRow).toHaveCount(0);
+  await expect(missing).toBeHidden();
+  await expect(page.locator('[data-document-id="other"] .doc-activate')).toBeFocused();
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().released)).toContain('code');
+});
+
+test('reopening a watched file that moved updates its pinned slot and document details', async ({ page }) => {
+  await page.goto('/tests/product-editing/fixture.html?watch-files');
+  await page.waitForFunction(() => !!window.productTest);
+  const { reportId, notesId } = await page.evaluate(() => ({
+    reportId: window.productTest.htmlPreviews.reportId, notesId: window.productTest.htmlPreviews.notesId,
+  }));
+  await open(page, ['other', reportId]);
+  await page.evaluate(async id => {
+    await window.productTest.app().pin('other');
+    await window.productTest.app().pin(id);
+  }, reportId);
+  const row = page.locator(`.pinned [data-document-id="${reportId}"]`);
+  const missing = page.locator('.missing-file-state');
+  await expect.poll(() => page.evaluate(() => window.productTest.watchedId())).toBe(reportId);
+  await page.evaluate(() => window.productTest.removeWatchedFile());
+  await expect(row.locator('.filename-text')).toHaveCSS('text-decoration-line', 'line-through');
+  await expect(missing).toBeVisible();
+  await expect(row).toHaveAttribute('aria-posinset', '2');
+
+  const reopen = missing.getByRole('button', { name: 'Reopen', exact: true });
+  await reopen.click();
+  await expect.poll(() => page.evaluate(() => window.productTest.reselection().picked)).toEqual([reportId]);
+  await expect(missing).toBeVisible();
+  await expect(row).toHaveAttribute('aria-posinset', '2');
+  await page.evaluate(id => window.productTest.chooseReplacement(id), notesId);
+  await reopen.click();
+  const replacement = page.locator(`.pinned [data-document-id="${notesId}"]`);
+  await expect(replacement).toHaveAttribute('aria-posinset', '2');
+  await expect(replacement.locator('.doc-activate')).toHaveAccessibleName(/notes\.md.*\/fixtures\/notes\.md/);
+  await expect(replacement.locator('.filename-text')).toHaveCSS('text-decoration-line', 'none');
+  await expect(page.locator('.document-title .filename-label')).toHaveAttribute('title', '/fixtures/notes.md');
+  await expect(missing).toBeHidden();
+  await expect(row).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().released)).toContain(reportId);
+});
+
+test('file watching loads on demand and binds the latest selection', async ({ page }) => {
+  let requested = false;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route(/\/src\/app\/external-update-coordinator\.ts(?:\?|$)/, async route => {
+    requested = true;
+    await gate;
+    await route.continue();
+  });
+  try {
+    await page.goto('/tests/product-editing/fixture.html?watch-files');
+    await page.waitForFunction(() => !!window.productTest);
+    expect(requested).toBe(false);
+    const { reportId, notesId } = await page.evaluate(() => ({
+      reportId: window.productTest.htmlPreviews.reportId, notesId: window.productTest.htmlPreviews.notesId,
+    }));
+    await page.evaluate(ids => window.productTest.open(ids), [notesId, reportId]);
+    await expect.poll(() => requested).toBe(true);
+    await page.locator(`[data-document-id="${notesId}"] .doc-activate`).click();
+    await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe(notesId);
+    expect(await page.evaluate(() => window.productTest.watchedDocuments())).toEqual([]);
+    release();
+    await expect.poll(() => page.evaluate(() => window.productTest.watchedDocuments())).toEqual([notesId]);
+  } finally { release(); }
+});
+
+test('restored missing text stays struck through and can be reopened without a read lease', async ({ page }) => {
+  await page.evaluate(() => sessionStorage.setItem('reading-entrypaths', JSON.stringify({ previous: 'md', missing: 'md' })));
+  await page.reload();
+  await page.waitForFunction(() => !!window.productTest);
+  await expect(page.locator('[data-document-id="md"] .filename-text')).toHaveCSS('text-decoration-line', 'line-through');
+  const missing = page.locator('.missing-file-state');
+  await expect(missing.getByRole('heading', { name: 'File not found', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.productTest.counts().textReads)).toBe(0);
+  await page.evaluate(() => window.productTest.chooseReplacement('other'));
+  await missing.getByRole('button', { name: 'Reopen', exact: true }).click();
+  await expect(page.locator('[data-document-id="other"] .doc-activate')).toBeFocused();
+  await expect(missing).toBeHidden();
 });
 
 test('conflict requires a current overwrite choice and then commits the draft', async ({ page }) => {

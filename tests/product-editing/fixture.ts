@@ -26,9 +26,10 @@ const disk = new Map<string, Uint8Array>([['md', encode('# Alpha\n\nOriginal tex
   ['plain', encode('Plain text\r\nsecond line\rthird line\n')], ['pdf', new Uint8Array(pdfSample({ pages: 3, outline: true }))]]);
 const docs = new Map<string, RegisteredDocument>([...disk.keys()].map(id => [id, { id, fileRef: `ref-${id}`, displayName: `${id}.${id === 'md' || id === 'other' ? 'md' : id === 'code' ? 'json' : id === 'plain' ? 'txt' : id}`,
   displayPath: `/fixtures/${id}`, kind: id === 'md' || id === 'other' ? 'markdown' : id === 'code' ? 'code' : id === 'plain' ? 'text' : id as 'html' | 'pdf', language: id === 'code' ? 'json' : null, registrationId: `reg-${id}-0` }]));
-const boot: { disk?: Record<string, string>; previous?: string; coldOpen?: string[]; restoreDelayMs?: number } = JSON.parse(sessionStorage.getItem('reading-entrypaths') ?? '{}');
+const boot: { disk?: Record<string, string>; previous?: string; coldOpen?: string[]; restoreDelayMs?: number; missing?: string } = JSON.parse(sessionStorage.getItem('reading-entrypaths') ?? '{}');
 for (const [id, text] of Object.entries(boot.disk ?? {})) disk.set(id, encode(text));
 const htmlScriptTests = new URLSearchParams(location.search).has('html-scripts');
+const watchFiles = new URLSearchParams(location.search).has('watch-files');
 const htmlSessionKey = 'product-html-test-session';
 const counts = { textReads: 0, binaryReads: 0, transfers: 0, commits: 0, resourcesOpened: 0, resourcesClosed: 0, baselineReleaseCalls: 0, resourceCloseCalls: 0, readerClearCalls: 0, ownershipFlushCalls: 0, controllerFlushCalls: 0, released: [] as string[], finish: [] as boolean[], revealed: [] as { documentId: string; registrationId: string }[], navigations: [] as OutlineTarget[] };
 const reselection = { picked: [] as string[], released: [] as { id: string; registrationId?: string | null }[] };
@@ -58,9 +59,9 @@ let reselectGate: Promise<void> | undefined, releaseReselect: (() => void) | und
 let commandHandler: (intent: CommandIntent) => void = () => {};
 const hash = async (bytes: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes.slice()))].map(x => x.toString(16).padStart(2, '0')).join('');
 const reportId = 'a'.repeat(64), notesId = 'b'.repeat(64);
-if (htmlScriptTests) {
+if (htmlScriptTests || watchFiles) {
   for (const [id, source, displayName] of [[reportId, 'html', 'report.html'], [notesId, 'other', 'notes.md']]) {
-    docs.set(id, { ...docs.get(source)!, id, fileRef: `ref-${id}`, displayName, registrationId: crypto.randomUUID() });
+    docs.set(id, { ...docs.get(source)!, id, fileRef: `ref-${id}`, displayName, displayPath: `/fixtures/${displayName}`, registrationId: crypto.randomUUID() });
     if (!disk.has(id)) disk.set(id, disk.get(source)!);
   }
 }
@@ -77,17 +78,20 @@ const webPages: HtmlWebPageService = {
   },
 };
 let watch: WatchControlState = { activationEpoch: 0, snapshot: null };
+const watchedDocuments: string[] = [];
 let watchWake: ((hint: FileChangeHint) => void) | undefined;
 let changedHtml = false, diskRevision = crypto.randomUUID();
 let candidate: Extract<ProbeResult, { status: 'candidate' }> | undefined;
 const activeClient: Pick<ActiveDocumentClient, 'setActiveWatch' | 'getActiveWatchState' | 'onWake' | 'probe' | 'adopt' | 'release'> = {
   async setActiveWatch({ operationId, binding, activationEpoch }) {
+    if (binding) watchedDocuments.push(binding.documentId);
     watch = { activationEpoch, snapshot: binding ? { binding: { ...binding, watchId: crypto.randomUUID() }, sequence: 0, state: 'watching', latestHint: null } : null };
     return { operationId, status: 'applied', control: watch };
   },
   async getActiveWatchState() { return watch; },
   async onWake(handler) { watchWake = handler; return () => { watchWake = undefined; }; },
   async probe({ handle, generation }) {
+    if (handle.documentId === failRead) return { status: 'unavailable', stamp: handle, error: readerError('FILE_MISSING', 'probe') };
     if (handle.documentId !== reportId || !changedHtml) return { status: 'unchanged', stamp: handle, diskRevision };
     const bytes = disk.get(reportId)!.slice(), readToken = crypto.randomUUID(), baseVersion = crypto.randomUUID();
     reads.set(readToken, { id: reportId, bytes });
@@ -113,7 +117,7 @@ const textClient = createTextNativeClient(async <T>(command: string, args?: Invo
   if (command === 'begin_text_read') {
     counts.textReads++; const id = String(a.documentId); if (holdRead?.id === id) await holdRead.task;
     if (docs.get(id)?.registrationId !== a.registrationId) throw 'REGISTRATION_EXPIRED';
-    if (id === failRead) throw 'FILE_NOT_FOUND';
+    if (id === failRead) throw 'FILE_MISSING';
     const bytes = disk.get(id)!.slice(), readToken = crypto.randomUUID(), baseVersion = crypto.randomUUID();
     reads.set(readToken, { id, bytes }); baselines.set(baseVersion, { owner: String(a.registrationId), bytes });
     result = { documentId: id, generation: a.generation, readToken, baseVersion, sizeBytes: bytes.length, writable: true, disk: { size: bytes.length, modifiedNs: '0', sha256: await hash(bytes) } };
@@ -173,7 +177,13 @@ const client = {
     if (docs.get(documentId)?.registrationId !== registrationId) throw new Error('REGISTRATION_EXPIRED');
     counts.revealed.push({ documentId, registrationId });
   },
-  async restoreSession() { if (boot.restoreDelayMs) await new Promise(resolve => setTimeout(resolve, boot.restoreDelayMs)); return { snapshot: saved, references: saved.documents.map(document => docs.get(document.id)!) }; },
+  async restoreSession() {
+    if (boot.restoreDelayMs) await new Promise(resolve => setTimeout(resolve, boot.restoreDelayMs));
+    return { snapshot: saved, references: saved.documents.map(({ id }) => {
+      const doc = docs.get(id)!;
+      return id === boot.missing ? { ...doc, fileRef: null, registrationId: undefined } : doc;
+    }) };
+  },
   async saveSession(snapshot: SessionSnapshot) {
     await holdSession; if (failSession) throw 'SESSION_WRITE_FAILED';
     saved = structuredClone(snapshot);
@@ -218,7 +228,8 @@ const app = new AppController(document.querySelector('#app')!, client, registry,
     }));
   },
   editing: { textClient, desktop,
-  ...(htmlScriptTests ? { webPages, activeClient: activeClient as ActiveDocumentClient } : {}) } });
+  ...(htmlScriptTests ? { webPages } : {}),
+  ...(htmlScriptTests || watchFiles ? { activeClient: activeClient as ActiveDocumentClient } : {}) } });
 registerProductRenderers(registry, client, source, app.commands, context => app.isRendererInteractive(context.documentId, context.generation), { showPdfControls: false });
 if (new URLSearchParams(location.search).has('restore-html-wrap')) {
   disk.set('html', encode(`<p title="${'long attribute '.repeat(400)}">Restored HTML</p>`));
@@ -289,6 +300,17 @@ const testing = {
   holdOwnershipFlush: (hold: boolean) => { if (hold) ownershipFlushGate = new Promise(resolve => { releaseOwnershipFlush = resolve; }); else { releaseOwnershipFlush?.(); ownershipFlushGate = undefined; } },
   hasBaseline: (baseVersion: string) => baselines.has(baseVersion), resourceTokens: () => [...resourceTokens],
   failRead: (id: string) => { failRead = id; }, failSession: (fail: boolean) => { failSession = fail; }, failFinish: (fail: boolean) => { failFinish = fail; }, unknownSave: (unknown: boolean) => { unknownSave = unknown; },
+  watchedId: () => watch.snapshot?.binding.documentId,
+  watchedDocuments: () => [...watchedDocuments],
+  removeWatchedFile: () => {
+    const snapshot = watch.snapshot;
+    if (!snapshot || !watchWake) throw new Error('File watch not ready');
+    failRead = snapshot.binding.documentId;
+    const sequence = snapshot.sequence + 1;
+    watch = { ...watch, snapshot: { ...snapshot, sequence, latestHint: 'missing' } };
+    watchWake({ binding: snapshot.binding, sequence });
+  },
+  chooseReplacement: (id: string) => { reselected = id; },
   reselect: (id: string) => { reselected = id; return app.reselect(); },
   reselection: () => reselection,
   holdReselect: (hold: boolean) => {

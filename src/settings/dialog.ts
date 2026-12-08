@@ -35,6 +35,7 @@ const sections = [
   { id: 'file-associations', label: 'settings.fileAssociations', icon: 'open' },
   { id: 'monitored-folders', label: 'recentGenerated.folders', icon: 'open-path' },
 ] as const;
+export type SettingsSection = (typeof sections)[number]['id'];
 /** Standalone UI component; app/menu/quit wiring is owned by the startup/controller adapter. */
 export class SettingsDialog {
   private readonly node: HTMLDialogElement;
@@ -231,19 +232,25 @@ export class SettingsDialog {
     this.refresh();
   }
   get isOpen(): boolean { return this.active || !!this.opening; }
-  open(): Promise<void> {
+  open(section?: SettingsSection): Promise<void> {
     if (this.disposed) return Promise.resolve();
     if (this.opening) return this.opening;
-    if (this.node.open) { this.focusSelected(); return Promise.resolve(); }
+    const index = sections.findIndex(({ id }, index) => id === section && index < this.tabs.length);
+    if (this.node.open) {
+      if (index >= 0) this.selectTab(index);
+      this.focusSelected();
+      return Promise.resolve();
+    }
     const epoch = ++this.epoch;
     this.returnFocus = this.node.ownerDocument.activeElement instanceof HTMLElement ? this.node.ownerDocument.activeElement : undefined;
     const task = (async () => {
       try { await this.options.beforeOpen(); }
       catch (cause) { if (epoch === this.epoch) throw cause; return; }
       if (this.disposed || epoch !== this.epoch) return;
-      this.selectTab(0);
+      this.selectTab(Math.max(0, index));
       this.refresh();
       this.node.showModal(); this.active = true; this.options.modalChanged(true); this.focusSelected();
+      this.refreshSelectedSection();
       void this.options.updatePreferences?.refresh();
     })().finally(() => { if (this.opening === task) this.opening = undefined; });
     this.opening = task;
@@ -291,12 +298,17 @@ export class SettingsDialog {
     });
     if (focus) this.tabs[index].focus();
     if (!changed) return;
-    if (index === 1) this.refreshAssociations('shown');
-    else {
+    if (index !== 1) {
       this.associationRefresh?.abort();
       this.associationRefresh = undefined;
     }
-    if (this.active && sections[index].id === 'monitored-folders') this.recentFolders?.refresh();
+    this.refreshSelectedSection();
+  }
+  private refreshSelectedSection(): void {
+    if (!this.active) return;
+    const section = sections[this.selectedTab].id;
+    if (section === 'file-associations') this.refreshAssociations('shown');
+    if (section === 'monitored-folders') this.recentFolders?.refresh();
   }
   private refreshAssociations(reason: 'shown' | 'window-focus'): void {
     if (!this.active || this.selectedTab !== 1 || !this.associations) return;

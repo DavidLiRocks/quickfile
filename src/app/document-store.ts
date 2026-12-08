@@ -3,7 +3,7 @@ import {
   type DocumentEntry, type DocumentId, type LayoutState, type RegisteredDocument,
   type RegistrationBatch, type ReadingGroup, type ViewState,
 } from '../domain/document';
-import type { ReaderError } from '../domain/errors';
+import { isMissingFileError, type ReaderError } from '../domain/errors';
 import { fileTypeForName, validLanguage } from '../domain/file-types';
 
 export interface PendingLoad {
@@ -45,9 +45,10 @@ export type DocumentAction =
   | Readonly<{ type: 'RELOAD'; documentId: DocumentId }>
   | (LoadStamp & Readonly<{ type: 'LOAD_READY' }>)
   | (LoadStamp & Readonly<{ type: 'LOAD_FAILED'; error: ReaderError }>)
+  | Readonly<{ type: 'FILE_AVAILABILITY'; documentId: DocumentId; missing: boolean }>
   | (LoadStamp & Readonly<{ type: 'VIEW_CHANGED'; viewState: ViewState }>)
   | Readonly<{ type: 'OUTLINE_COLLAPSED'; documentId: DocumentId; ids: ReadonlySet<string> }>
-  | Readonly<{ type: 'RESELECT_MERGE'; sourceId: DocumentId; document: RegisteredDocument; at: number }>
+  | Readonly<{ type: 'RESELECT_MERGE'; sourceId: DocumentId; document: RegisteredDocument; at: number; keepSourcePosition?: boolean }>
   | Readonly<{ type: 'LAYOUT_CHANGED'; layout: LayoutState }>;
 
 function nextOrder(value: number): number {
@@ -80,7 +81,7 @@ export function createDocumentState(
   return Object.freeze({ order: freezeOrder(explicitOrder), orderRevision: 0,
     addedSequence: documents.reduce((sequence, entry) => Math.max(sequence, entry.addedSequence), 0),
     documents: Object.freeze(documents.map(entry => freezeEntry({ ...entry,
-    status: entry.lastError ? 'error' : 'idle', reloadError: null }))),
+    status: entry.lastError ? 'error' : 'idle', reloadError: null, fileMissing: isMissingFileError(entry.lastError) }))),
     activeDocumentId, generation: 0, pending: null,
     activationOrder: documents.reduce((order, entry) => Math.max(order, entry.lastActivatedOrder), 0),
     pinOrder: documents.reduce((order, entry) => Math.max(order, entry.pinOrder ?? 0), 0), layout: Object.freeze({ ...layout }),
@@ -223,6 +224,7 @@ export function reduceDocumentState(state: DocumentState, action: DocumentAction
           documents[index] = freezeEntry({ ...old, fileRef: item.document.fileRef,
             registrationId: item.document.registrationId, displayName: item.document.displayName,
             displayPath: item.document.displayPath,
+            fileMissing: false,
             ...(old.registrationPending?{registrationPending:false,status:'idle' as const,lastError:null,reloadError:null}:{}),
           });
         }
@@ -232,7 +234,7 @@ export function reduceDocumentState(state: DocumentState, action: DocumentAction
         order: newIds.length ? { pinnedIds: state.order.pinnedIds, readingIds: [...newIds.reverse(), ...readingIds] } : undefined }, documents);
       return action.activate === false ? registered : activate(registered, lastId, action.at);
     }
-    case 'RESTORE_REGISTRATION_FAILED':return updateEntry(state,action.documentId,item=>item.registrationPending?({...item,registrationPending:false,status:'error',lastError:action.error}):item);
+    case 'RESTORE_REGISTRATION_FAILED':return updateEntry(state,action.documentId,item=>item.registrationPending?({...item,registrationPending:false,status:'error',lastError:action.error,fileMissing:isMissingFileError(action.error)}):item);
     case 'ACTIVATE': return activate(state, action.documentId, action.at);
     case 'NAVIGATE_ADJACENT': {
       const ids = displayedDocumentIds(state);
@@ -272,11 +274,14 @@ export function reduceDocumentState(state: DocumentState, action: DocumentAction
       if (!isCurrent(state, action) || state.pending?.generation !== action.generation) return state;
       const reload = state.pending.mode === 'reload';
       const updated = updateEntry(state, action.documentId, entry => action.type === 'LOAD_READY'
-        ? { ...entry, status: 'ready', lastError: null, reloadError: null }
+        ? { ...entry, status: 'ready', lastError: null, reloadError: null, fileMissing: false }
         : { ...entry, status: reload ? 'ready' : 'error',
-          lastError: reload ? null : action.error, reloadError: reload ? action.error : null });
+          lastError: reload ? null : action.error, reloadError: reload ? action.error : null,
+          fileMissing: entry.fileMissing || isMissingFileError(action.error) });
       return replace(updated, { pending: null });
     }
+    case 'FILE_AVAILABILITY':
+      return updateEntry(state, action.documentId, entry => !!entry.fileMissing === action.missing ? entry : { ...entry, fileMissing: action.missing });
     case 'VIEW_CHANGED':
       if (!isCurrent(state, action)) return state;
       return updateEntry(state, action.documentId, entry => action.viewState.kind === entry.kind
@@ -289,16 +294,15 @@ export function reduceDocumentState(state: DocumentState, action: DocumentAction
       const target = documentEntry(state, action.document.id);
       const existingTarget = target && target !== source ? target : null;
       const base = existingTarget ?? source;
-      const merged = freezeEntry({ ...base, ...action.document,
+      const slot = action.keepSourcePosition ? source : base;
+      const merged = freezeEntry({ ...slot, ...action.document,
         language: existingTarget ? base.language : action.document.language ?? fileTypeForName(action.document.displayName)?.language ?? null,
         fingerprint: existingTarget ? base.fingerprint : action.document.fingerprint,
         viewState: base.kind === action.document.kind ? base.viewState : defaultViewState(action.document.kind),
-        collapsedOutlineIds: base.collapsedOutlineIds, lastError: null, reloadError: null, status: 'idle' });
-      const documents = state.documents.flatMap(entry => {
-        if (entry.id === source.id) return existingTarget ? [] : [merged];
-        return entry.id === existingTarget?.id ? [merged] : [entry];
-      });
-      const remap = (ids: readonly string[]) => ids.flatMap(id => id === source.id ? existingTarget ? [] : [merged.id] : [id]);
+        collapsedOutlineIds: base.collapsedOutlineIds, lastError: null, reloadError: null, status: 'idle', fileMissing: false });
+      const duplicate = slot === source ? existingTarget : source;
+      const documents = state.documents.filter(entry => entry !== duplicate).map(entry => entry === slot ? merged : entry);
+      const remap = (ids: readonly string[]) => ids.filter(id => id !== duplicate?.id).map(id => id === slot.id ? merged.id : id);
       return activate(replace(state, { order: { pinnedIds: remap(state.order.pinnedIds),
         readingIds: remap(state.order.readingIds) } }, documents), merged.id, action.at);
     }

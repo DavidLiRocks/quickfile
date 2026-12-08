@@ -26,6 +26,10 @@ export function readerError(
   });
 }
 
+export function isMissingFileError(error?: ReaderError | null): boolean {
+  return error?.code === 'FILE_MISSING' || error?.code === 'FILE_NOT_FOUND';
+}
+
 export function normalizeError(cause: unknown, operationId: string): ReaderError {
   if (cause instanceof ReaderFailure) return cause.error;
   // Do not copy arbitrary exception messages, paths, or stacks into UI events.

@@ -201,6 +201,7 @@ fn symlink_directory_permission_and_changed_parent_never_produce_snapshot() {
     let source = f.source(&path, SnapshotKind::Text);
     let storage = f.storage();
     fs::remove_file(&path).unwrap();
+    assert_eq!(code(storage.capture(&source, &cancelled())), "FILE_MISSING");
     std::os::unix::fs::symlink(secret, &path).unwrap();
     assert_eq!(
         code(storage.capture(&source, &cancelled())),
