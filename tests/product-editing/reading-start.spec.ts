@@ -39,6 +39,16 @@ for (const id of ['other', 'html', 'plain', 'code', 'pdf']) test(`new ${id} star
   } else await expect(page.locator('.outline-item')).toHaveCount(0);
 });
 
+test('first HTML preview responds to wheel scrolling immediately after commit', async ({ page }) => {
+  await page.evaluate(() => window.productTest.update('html', '<h1>Fresh HTML</h1>' + Array.from({ length: 40 }, (_, i) => `<h2>Section ${i}</h2>` + '<p>HTML paragraph.</p>'.repeat(10)).join('')));
+  await open(page, 'html'); await settle(page);
+  const frame = page.locator('.rw-preview-root > div:not([inert]) iframe.html-reader');
+  const box = (await frame.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => page.frameLocator('.rw-preview-root > div:not([inert]) iframe.html-reader').locator('body').evaluate(() => window.scrollY)).toBeGreaterThan(200);
+});
+
 for (const input of ['click', 'tap', 'keyboard'] as const) test(`first outline ${input} highlights the requested heading and subsequent preview scrolling tracks the visible chapter`, async ({ page }) => {
   await page.evaluate(text => window.productTest.update('other', text), markdown('Fresh'));
   await open(page, 'other'); const chapter = page.getByRole('treeitem', { name: 'Chapter 12', exact: true });
