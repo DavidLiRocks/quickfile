@@ -30,6 +30,7 @@ artifacts/
 docs/**/root-checkpoints/
 docs/**/*-attachments/
 docs/**/requirement-changes/
+/docs/research/
 tests/**/evidence/
 tests/**/product-evidence/
 tests/**/results/
