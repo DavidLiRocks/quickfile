@@ -1,6 +1,6 @@
 # QuickFile 0.4.0 规格
 
-适用于 macOS 13+ / Apple Silicon。规格覆盖 2026-12-08 的主分支和 PR #64 的候选体验。已发布预发行包、主分支和本机候选的验证记录见 [发布状态](../../release-status.md)。
+适用于 macOS 13+ / Apple Silicon。正式版及历次候选的验证记录见 [发布状态](../../release-status.md)。
 
 | 需求 | 交付行为 | 技术设计 | 验收 |
 | --- | --- | --- | --- |
@@ -15,4 +15,4 @@
 
 上一版产品和安装基线见 0.3.1 规格。各候选的验证范围与发布状态见集成验收记录。 [0.3.1 规格](../0.3.1/README.md) · [0.4.0 集成验收](../../0.4/implementation/08-integration-evidence.md)
 
-发布脚本使用 [发布说明](release-notes.md) 作为候选清单文案。最终分发信息以实际发布包为准。
+发布脚本使用 [发布说明](release-notes.md) 作为更新清单文案。正式安装包、校验和与分发说明见 [GitHub Release](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.0)。

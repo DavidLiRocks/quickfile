@@ -1,14 +1,13 @@
 # QuickFile release status
 
-## QuickFile 0.4.0 status on 8 December 2026
+## QuickFile 0.4.0 status on 9 December 2026
 
 | Source or build | Status |
 | --- | --- |
-| Stable download | [v0.3.1](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.3.1) remains the latest stable release. Its [specification](specs/0.3.1/README.md) and [same-package validation](specs/0.3.1/validation.md) apply to that release. |
-| Published 0.4.0 builds | [Alpha](https://github.com/DavidLiRocks/quickfile/releases/tag/0.4.0-preview) and [Beta](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.0-beta) are prereleases. The Beta tag points to `8ffc6df` and includes per-folder HTML associations. |
-| Main after Beta | `b0246b8` adds PDF pinch-to-zoom and the multi-folder Recently Generated dialog. Frontend and macOS CI passed. [Main CI](https://github.com/DavidLiRocks/quickfile/actions/runs/48020574520) |
-| Missing file and folder guidance | [PR #64](https://github.com/DavidLiRocks/quickfile/pull/64) was built and installed locally from `06c835c`. Local tests passed. The macOS CI shell budget measured 204,987 / 204,800 B gzip and stopped the job. [PR CI](https://github.com/DavidLiRocks/quickfile/actions/runs/48038166503/job/147380201180) |
-| Stable 0.4.0 | Production updater signing, public stable-channel verification and verification of the final same-package candidate remain open. [Release task #17](https://github.com/DavidLiRocks/quickfile/issues/17) |
+| Stable download | [v0.4.0](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.0) is the latest stable release for macOS 13+ on Apple Silicon. Apple notarized the Developer ID signed DMG. The release includes the DMG checksum and signed updater assets. |
+| Stable update channel | The public [latest.json](https://github.com/DavidLiRocks/quickfile/releases/latest/download/latest.json) resolves to 0.4.0. The downloaded archive, version-bound updater signature and DMG match the verified release candidate at `5622f5e`. [Release task #17](https://github.com/DavidLiRocks/quickfile/issues/17) |
+| Same-package acceptance | The notarized candidate passed 0.3.1 migration, Finder, both Markdown Quick Look cases, system Simplified Pinyin and 180 measured search runs on isolated macOS 15.8.2 guests. [Acceptance run](https://github.com/DavidLiRocks/quickfile/actions/runs/48214107012) |
+| Earlier releases | [v0.3.1](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.3.1) remains available for download. [0.4.0 Alpha](https://github.com/DavidLiRocks/quickfile/releases/tag/0.4.0-preview) and [Beta](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.0-beta) are prereleases. |
 
 The [0.4.0 specification](specs/0.4.0/README.md) describes the current behavior.
 Build-specific results for the updater, Finder, Quick Look, search, and later

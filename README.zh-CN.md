@@ -17,9 +17,9 @@
 - 自动/浅色/深色配色，14 种界面语言。
 - macOS 文件关联与随包 Quick Look 预览扩展。
 
-在当前 0.4.0 开发版中，可用 **⌘⇧F** 按路径或已保存源文搜索阅读列表，用 **⌘⇧O** 打开
+在 QuickFile 0.4.0 中，可用 **⌘⇧F** 按路径或已保存源文搜索阅读列表，用 **⌘⇧O** 打开
 **设置 → 监控文件夹**中的近期 Markdown、HTML 和 PDF。**⌘O** 打开 macOS 文件
-选择器。PDF 预览还支持触控板双指缩放。 [0.4.0 更新记录](CHANGELOG.md#040--unreleased-stable-version)
+选择器。PDF 预览还支持触控板双指缩放。 [0.4.0 更新记录](CHANGELOG.md#040--2026-12-09)
 
 ## HTML 交互预览
 
@@ -29,9 +29,8 @@ QuickFile 打开本地 HTML 时，默认在隔离预览中运行脚本。在工�
 
 ## 安装
 
-支持 **macOS 13+ / Apple Silicon**。从项目
-[v0.3.1 Release](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.3.1)
-下载 DMG。另可下载 [0.4.0 Beta](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.0-beta)。
+支持 **macOS 13+ / Apple Silicon**。下载已通过 Apple 公证的
+[0.4.0 DMG](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.0)。
 安装方式、默认打开关联和 Quick Look 排查见
 [安装说明](docs/installation.md)。
 
