@@ -1,0 +1,119 @@
+name: QuickFile 0.4.0 signed package acceptance
+on:
+  push:
+    branches: [codex/issue-17-release-validation]
+permissions:
+  contents: read
+env:
+  QF_SUBJECT: 5622f5ec2d05033c8b362d3b58d6fb55e03e4297
+  QF_SOURCE_FINGERPRINT: e92b0c04ac5c313ff82aaea341f2cfc6fa69197f4687396660d532c42c7479e5
+  QF_DMG_SHA256: 431d46fc0a4d9546972d0bf75f978749e5ed47be7960ce1e8bdedd3c81dc9cdd
+  QF_EXECUTABLE_SHA256: c599618cf52a02991bc8432d2ba085f62e47d8fe26eca1743175e274ecfc9f14
+  QF_MANIFEST_SHA256: 9952e0aaf12fa637275cc3f0dd284f642e4b13da46825223dab1e741b75a2f43
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the assets from the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download v0.4.0 --repo "$GITHUB_REPOSITORY" --dir release \
+            --pattern 'QuickFile_0.4.0_aarch64.dmg*' \
+            --pattern 'QuickFile_aarch64.app.tar.gz*' --pattern 'latest.json'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+
+  installed:
+    needs: fetch
+    runs-on: macos-15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [migration, ime, text, mixed]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: ${{ runner.temp }}/qf-release
+      - name: Verify the same notarized package in each guest
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/qf-subject" "$QF_SUBJECT"
+          cd "$RUNNER_TEMP/qf-subject"
+          node tests/acceptance-04/guest.mjs check
+          qf_release="$RUNNER_TEMP/qf-release"
+          qf_dmg="$qf_release/QuickFile_0.4.0_aarch64.dmg"
+          printf '%s  %s\n' "$QF_DMG_SHA256" "$qf_dmg" "$QF_MANIFEST_SHA256" "$qf_release/latest.json" | shasum -a 256 -c -
+          xcrun stapler validate "$qf_dmg"
+          spctl --assess --type open --context context:primary-signature "$qf_dmg"
+          node scripts/verify-release-install.mjs --published-dmg "$qf_dmg" \
+            --checksum "$qf_dmg.sha256" --version 0.4.0 \
+            --updater-archive "$qf_release/QuickFile_aarch64.app.tar.gz" \
+            --updater-signature "$qf_release/QuickFile_aarch64.app.tar.gz.sig" \
+            --updater-manifest "$qf_release/latest.json" \
+            --updater-public-key "$GITHUB_WORKSPACE/.github/acceptance/updater-public-key.txt" \
+            --updater-asset-url "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.4.0/QuickFile_aarch64.app.tar.gz" \
+            --output "$qf_release/verified-package.json"
+          mkdir -p test-results/0.4-validation
+          jq -e --arg executable "$QF_EXECUTABLE_SHA256" --arg source "$QF_SOURCE_FINGERPRINT" \
+            'select(.executableSha256 == $executable and .updater) | .sourceFingerprint = $source' \
+            "$qf_release/verified-package.json" > test-results/0.4-validation/installation-evidence.json
+      - name: Migrate from 0.3.1 and exercise Quick Look and Finder
+        if: matrix.scenario == 'migration'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/qf-subject"
+          qf_suite="$GITHUB_WORKSPACE/.github/acceptance"
+          bash "$qf_suite/mac-install.sh" "$RUNNER_TEMP/qf-release/QuickFile_0.4.0_aarch64.dmg" \
+            test-results/0.4-validation/installation-evidence.json
+          bash "$qf_suite/installed-associations.sh"
+      - name: Install the verified app
+        if: matrix.scenario != 'migration'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/qf-subject"
+          test ! -e /Applications/QuickFile.app && test ! -L /Applications/QuickFile.app
+          qf_app="$(jq -er '.installedApp' test-results/0.4-validation/installation-evidence.json)"
+          /usr/bin/ditto "$qf_app" /Applications/QuickFile.app
+          /usr/bin/codesign --verify --deep --strict /Applications/QuickFile.app
+      - name: Exercise system Simplified Pinyin
+        if: matrix.scenario == 'ime'
+        run: |
+          cd "$RUNNER_TEMP/qf-subject"
+          bash "$GITHUB_WORKSPACE/.github/acceptance/installed-search-ime.sh" test-results/0.4-validation
+      - name: Measure installed text or mixed-library search
+        if: matrix.scenario == 'text' || matrix.scenario == 'mixed'
+        env:
+          QF_LIBRARY: ${{ matrix.scenario }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/qf-subject"
+          for qf_file in SearchObserver.swift installed-search-plans.mjs measure-search.mjs run-installed-search.mjs; do
+            cp "$GITHUB_WORKSPACE/tests/acceptance-04/$qf_file" tests/acceptance-04/
+          done
+          node tests/acceptance-04/run-installed-search.mjs test-results/0.4-validation/installation-evidence.json \
+            "$QF_LIBRARY" "test-results/0.4-validation/installed-$QF_LIBRARY" 20
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: signed-package-${{ matrix.scenario }}
+          path: |
+            ${{ runner.temp }}/qf-subject/test-results/0.4-validation/
+            ${{ runner.temp }}/qf-subject/test-results/isolated-install/
+          retention-days: 14

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { nearestRank } from '../acceptance/performance/model.mjs';
 import { sha256 } from '../m03-0/scale-fixtures.mjs';
 import { readSearchFixture, verifySearchFiles } from './search-fixtures.mjs';
+import { installedSearchPlans } from './installed-search-plans.mjs';
 
 const directory = import.meta.dirname;
 const app = '/Applications/QuickFile.app';
@@ -20,9 +21,10 @@ environment.memoryBytes = Number(run('/usr/sbin/sysctl', ['-n', 'hw.memsize']));
 const [installationFile, manifestFile, planFile, output, countText = '20'] = process.argv.slice(2);
 const inspect = installationFile === 'inspect';
 const compile = installationFile === 'compile';
+const control = ['focus', 'quit'].includes(installationFile);
 const count = Number(countText);
-assert(inspect || compile || (installationFile && manifestFile && planFile && output && Number.isInteger(count) && count >= 1 && count <= 100),
-  'measure-search.mjs compile | inspect | INSTALLATION_EVIDENCE SEARCH_MANIFEST PLAN OUTPUT [COUNT]');
+assert(inspect || compile || control || (installationFile && manifestFile && planFile && output && Number.isInteger(count) && count >= 1 && count <= 100),
+  'measure-search.mjs compile | focus | inspect | quit | INSTALLATION_EVIDENCE SEARCH_MANIFEST PLAN OUTPUT [COUNT]');
 const budgets = { 'input-feedback': 100, 'clear-feedback': 100, 'first-path': 500, 'first-text': 800,
   'text-complete': 2000, 'first-pdf': null, complete: null };
 const driverSource = path.join(directory, 'SearchObserver.swift');
@@ -34,6 +36,8 @@ if (compile) {
 } else if (inspect) {
   const { stdout } = observe(driver, ['inspect'], 30_000);
   console.log(stdout);
+} else if (control) {
+  execFileSync(driver, [installationFile], { timeout: 40_000, stdio: 'inherit' });
 } else {
   const report = { ac: 'AC040-18', status: 'unverified', layer: 'installed-release-external-AX-upper-bound', environment,
     clock: 'DispatchTime uptime nanoseconds, before posting event through AX observation', groups: [], attempts: [],
@@ -46,9 +50,19 @@ if (compile) {
     const planBytes = await readFile(planFile);
     const plan = JSON.parse(planBytes);
     const testCase = fixture.cases.find(row => row.id === plan.scenario);
-    assert(testCase && /^[0-9a-f]{64}$/.test(candidate.sourceFingerprint ?? '') && candidate.layer === 'release-package-static',
+    assert(testCase && /^[0-9a-f]{64}$/.test(candidate.sourceFingerprint ?? '') && candidate.layer === 'published-dmg-static-baseline',
       'Expected an identified release candidate and a known fixture scenario');
     assert(typeof plan.cacheState === 'string' && plan.cacheState.trim(), 'Record file/process cache state');
+    if (plan.profile === 'installed-english') {
+      assert.deepEqual(plan, installedSearchPlans(fixture).find(row => row.scenario === plan.scenario),
+        'Installed AX plan does not match the verified fixture');
+      report.liveLibrary.scope = 'Installed AX reads sidebar control/target rows and a terminal count. Full live path inventory and order are unverified.';
+      report.independentEvidence = {
+        status: 'not-collected-by-AX-run',
+        native: ['path/grep and PDF lease timing', 'text-queue completion', 'cancel and process resources'],
+        webkit: ['full projected result IDs and order', 'IME, document switch and interference tests'],
+      };
+    }
     const metrics = plan.endpoints.map(({ metric }) => metric);
     assert(metrics.length && new Set(metrics).size === metrics.length && metrics.every(metric => Object.hasOwn(budgets, metric) && !metric.endsWith('feedback')));
     assert(Number.isInteger(plan.timeoutMs) && plan.timeoutMs >= 500 && plan.timeoutMs <= 30_000);
@@ -69,7 +83,9 @@ if (compile) {
     report.driverStatus = observation.status;
     report.driverSignal = observation.signal;
     report.driverError = observation.stderr.trim();
-    report.attempts = observation.stdout.trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
+    const observations = observation.stdout.trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
+    report.attempts = observations.filter(row => !row.event);
+    report.axFrames = observations.filter(row => row.event);
     report.candidate.processAfter = await verifyRunningCandidate(driver, candidate);
     assert.deepEqual(report.candidate.processAfter, report.candidate.processBefore, 'Measured process or mapped executable changed');
     report.fixture.sessionAfter = await readFixtureSession(fixture);
