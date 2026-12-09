@@ -66,4 +66,21 @@
 
 PR #64 在 `06c835c` 本机构建并安装，确认应用签名、安装后二进制匹配及主窗口启动。验证记录覆盖原生缺失错误、文件监视、会话恢复、原位替换、草稿保护、空目录引导及英文标题大小写。相关 Chromium 和 WebKit 用例共 56 项，使用模拟原生接口；本机 Rust 检查 293 项通过，跳过 3 项可选探针。
 
-本机首屏为 204,707 / 204,800 B gzip。相同版本的 PR macOS CI 测得 204,987 B，超过门槛 187 B，在运行该工作流后续 Rust 和预览检查前停止。前端 CI 通过。该项仍在 PR 审查中，正式同包及稳定通道验收继续由 #17 跟踪。 [PR #64](https://github.com/DavidLiRocks/quickfile/pull/64) · [macOS CI](https://github.com/DavidLiRocks/quickfile/actions/runs/48038166503/job/147380201180) · [#17](https://github.com/DavidLiRocks/quickfile/issues/17)
+本机首屏为 204,707 / 204,800 B gzip。相同版本的 PR macOS CI 测得 204,987 B，超过门槛 187 B，在运行该工作流后续 Rust 和预览检查前停止。前端 CI 通过。PR #64 后续已合入。正式候选的同包验收和稳定通道记录见下文。 [PR #64](https://github.com/DavidLiRocks/quickfile/pull/64) · [macOS CI](https://github.com/DavidLiRocks/quickfile/actions/runs/48038166503/job/147380201180) · [#17](https://github.com/DavidLiRocks/quickfile/issues/17)
+
+## 0.4.0 正式签名候选
+
+正式候选基于 `5622f5ec2d05033c8b362d3b58d6fb55e03e4297`。构建回执的 458 个源码输入逐项与该提交匹配。主分支前端和 macOS CI 通过，正式包原始文档预览检查通过。 [主分支 CI](https://github.com/DavidLiRocks/quickfile/actions/runs/48201974924)
+
+| 范围 | 验证结果 |
+| --- | --- |
+| Developer ID 与 Apple 公证 | DMG 附带并通过 Apple 公证票据校验。Gatekeeper 接受 DMG 与取出的应用。DMG 为 20,281,908 B，SHA-256 为 `431d46fc0a4d9546972d0bf75f978749e5ed47be7960ce1e8bdedd3c81dc9cdd`。 |
+| Tauri 更新 | 主程序含生产公钥和 GitHub 稳定端点。验证版本绑定到 0.4.0 的归档签名、清单、版本专属 URL 和最低 macOS 版本。DMG、独立应用和更新归档中的 33 个文件逐项匹配。 |
+| 构建预算 | 首屏 JavaScript 203,172 / 204,800 B gzip。DMG 大小在 25 MiB 门槛内。 |
+| 安装迁移和 Finder | macOS 15.8.2 隔离机从公开 0.3.1 原路径升级，保留 3 个文档、2 个固定项、PDF 第 2 页、偏好和 16 种默认应用读回。系统 Quick Look 显示两种 Markdown 的正文和表格。PDF 和 JSON 从设置切换到 Preview 和 Xcode，再切回 QuickFile 并从 Finder 冷启动打开。 [安装和 Finder](https://github.com/DavidLiRocks/quickfile/actions/runs/48214107012/job/147997487894) |
+| 简体拼音 | 用系统输入法实测，候选显示期间保持原列表，提交“季度”后只保留预期项，清空后恢复原列表。 [拼音](https://github.com/DavidLiRocks/quickfile/actions/runs/48214107012/job/147997487485) |
+| 已安装版检索 | 千条目纯文本和 950 文本加 50 PDF 共 9 场景，各 20 轮，全部达到精确终态计数。聚焦 AX 读回的最慢场景 P95 为输入 53 ms、清空 70 ms、首路径 402 ms、首正文 494 ms、首次 PDF 689 ms。纯文本和混合库的最慢全量终态 P95 分别为 1.06 s 和 2.40 s。 [纯文本](https://github.com/DavidLiRocks/quickfile/actions/runs/48214107012/job/147997487543) · [混合库](https://github.com/DavidLiRocks/quickfile/actions/runs/48214107012/job/147997487542) |
+
+首轮使用整栏的 AX 采样记录了最高 135 ms 的清空上界。第二轮用相同 DMG 在输入和清空端点读取搜索标题与对照行，并在首轮样本保留整栏见证。计时覆盖实际键盘事件到 AX 读回。 [首轮原始数据](https://github.com/DavidLiRocks/quickfile/actions/runs/48213372770) · [聚焦采样和复跑](https://github.com/DavidLiRocks/quickfile/actions/runs/48214107012)
+
+`v0.4.0` 指向上述验收源码。先从公开版本地址下载五项资产并与候选逐字节比较，再设为 Latest，从稳定地址匿名下载清单和签名归档。两次均验证了 Tauri 版本签名、DMG 校验和，以及归档和 DMG 中的 33 个应用文件。 [正式 Release](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.0) · [稳定清单](https://github.com/DavidLiRocks/quickfile/releases/latest/download/latest.json)

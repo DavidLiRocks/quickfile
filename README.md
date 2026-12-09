@@ -17,11 +17,11 @@ QuickFile is a macOS application built with Tauri 2 and system WebKit.
 - Automatic/light/dark appearance and 14 interface languages.
 - macOS file associations and a bundled Quick Look preview extension.
 
-In the current 0.4.0 development build, use **Shift-Command-F** to search the reading
+In QuickFile 0.4.0, use **Shift-Command-F** to search the reading
 list by path or saved source, and **Shift-Command-O** to open recent Markdown,
 HTML and PDF files from **Settings → Monitored Folders**. **Command-O** opens
 the macOS file picker. PDF previews also support trackpad pinch-to-zoom.
-See the [0.4.0 changelog](CHANGELOG.md#040--unreleased-stable-version) for details and pending changes.
+See the [0.4.0 changelog](CHANGELOG.md#040--2026-12-09) for details.
 
 ## Interactive HTML previews
 
@@ -34,10 +34,9 @@ to static mode.
 ## Install
 
 The supported release target is **macOS 13+ on Apple Silicon**. Download the
-[0.3.1 DMG](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.3.1) from
-the project's Releases page. The [0.4.0 beta](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.0-beta)
-is available separately. Follow the [installation guide](docs/installation.md)
-for application installation, default-file setup, and Quick Look troubleshooting.
+[notarized 0.4.0 DMG](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.0).
+Follow the [installation guide](docs/installation.md) for application installation,
+default-file setup, and Quick Look troubleshooting.
 
 Starting with 0.4.0, installation and first launch preserve Finder defaults.
 Choose a default app in **Settings → File Associations**. macOS controls Quick

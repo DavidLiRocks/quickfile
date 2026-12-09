@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 — Unreleased stable version
+## 0.4.0 — 2026-12-09
 
 ### Reading and opening files
 
@@ -24,6 +24,11 @@
   access to local images, the user can select a folder and retry those images
   in the current preview. [PR #10](https://github.com/DavidLiRocks/quickfile/pull/10) · [PR #11](https://github.com/DavidLiRocks/quickfile/pull/11)
 
+- Strike through missing reading-list files and offer **Close file** or
+  **Reopen**. Selecting a replacement updates the original list position.
+  An empty **Recently Generated** dialog links to **Monitored Folders**, which
+  explains its purpose when empty. English titles use title case. [PR #64](https://github.com/DavidLiRocks/quickfile/pull/64)
+
 ### macOS settings, installation and updates
 
 - Settings uses macOS-style tabs and follows the app theme. **File
@@ -43,13 +48,6 @@
 - Center the first main window within the usable screen area and restore its
   last normal size and position on later launches. The About panel links to
   the project repository. [PR #55](https://github.com/DavidLiRocks/quickfile/pull/55)
-
-### Pending review
-
-- Strike through missing reading-list files and offer **Close file** or
-  **Reopen**. Selecting a replacement updates the original list position.
-  An empty **Recently Generated** dialog links to **Monitored Folders**, which
-  explains its purpose when empty. English titles use title case. [PR #64](https://github.com/DavidLiRocks/quickfile/pull/64)
 
 ## 0.3.1 — 2026-12-04
 
