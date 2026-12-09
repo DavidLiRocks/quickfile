@@ -127,7 +127,9 @@ struct InstalledObservation {
     }
 
     func ready(control: String) -> [String: Any]? {
-        guard !snapshot.truncated, value == "", statuses.isEmpty, let control = document(control) else { return nil }
+        guard !snapshot.truncated, value == "", statuses.isEmpty,
+              !snapshot.rows.contains(where: { $0.fields[0] == "AXButton" && $0.fields.dropFirst().contains("Clear reading list search") }),
+              let control = document(control) else { return nil }
         return ["focusedSearchValue": "", "restoredControlRow": control.text]
     }
 
@@ -135,10 +137,27 @@ struct InstalledObservation {
         (endpoint.paths ?? []).lazy.compactMap({ document($0) }).first
     }
 
+    private func displayCount(_ count: Int) -> String {
+        count.formatted(.number.locale(Locale(identifier: "en-US")))
+    }
+
+    func partial(query: String, expectedCount: Int) -> [String: Any]? {
+        let prefix = "Results (", separator = ") · Could not search ", suffix = " files fully"
+        guard !snapshot.truncated, value == query, statuses.count == 1, let status = statuses.first,
+              status.hasPrefix(prefix), status.hasSuffix(suffix) else { return nil }
+        let counts = status.dropFirst(prefix.count).dropLast(suffix.count).components(separatedBy: separator)
+        guard counts.count == 2,
+              let matches = Int(counts[0].replacingOccurrences(of: ",", with: "")), matches >= 0,
+              let incomplete = Int(counts[1].replacingOccurrences(of: ",", with: "")), incomplete > 0,
+              counts == [displayCount(matches), displayCount(incomplete)] else { return nil }
+        return ["focusedSearchValue": query, "sidebarStatus": status, "resultCount": matches,
+                "incompleteFiles": incomplete, "expectedResultCount": expectedCount]
+    }
+
     func result(_ endpoint: InstalledPlan.InstalledEndpoint, query: String, control: String,
                 expectedCount: Int) -> [String: Any]? {
         guard !snapshot.truncated, value == query, statuses.count == 1, let status = statuses.first else { return nil }
-        let count = expectedCount.formatted(.number.locale(Locale(identifier: "en-US")))
+        let count = displayCount(expectedCount)
         let terminal = expectedCount == 0 ? "No matches" : "Results (\(count))"
         if endpoint.metric == "input-feedback" {
             return ["focusedSearchValue": query, "sidebarStatus": status]
@@ -386,7 +405,7 @@ func installedSidebar(_ field: AXUIElement) -> AXUIElement? {
     return nil
 }
 
-func installedSnapshot(field: AXUIElement, sidebar: AXUIElement) throws -> Snapshot {
+func installedSnapshot(field: AXUIElement, sidebar: AXUIElement, feedback: String? = nil) throws -> Snapshot {
     guard !app.isTerminated, app.isActive else { throw ObserverError(message: "QuickFile stopped or lost foreground focus") }
     func focusedValue() -> String? {
         guard let focused = attribute(element, kAXFocusedUIElementAttribute), CFEqual(focused, field) else { return nil }
@@ -395,18 +414,52 @@ func installedSnapshot(field: AXUIElement, sidebar: AXUIElement) throws -> Snaps
     let attributes = [kAXRoleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, kAXChildrenAttribute] as CFArray
     var rows = [AXRow]()
     var truncated = false
-    func walk(_ node: AXUIElement, depth: Int) {
-        guard depth < 24, rows.count < 600 else { truncated = true; return }
+    func read(_ node: AXUIElement, depth: Int) -> (AXRow, [AXUIElement])? {
         var raw: CFArray?
         guard AXUIElementCopyMultipleAttributeValues(node, attributes, [], &raw) == .success,
-              let values = raw as? [Any], values.count == 5 else { truncated = true; return }
-        rows.append(AXRow(depth: depth, fields: values.prefix(4).map { $0 as? String ?? "" }))
-        for child in values[4] as? [AXUIElement] ?? [] {
-            walk(child, depth: depth + 1)
+              let values = raw as? [Any], values.count == 5 else { return nil }
+        return (AXRow(depth: depth, fields: values.prefix(4).map { $0 as? String ?? "" }), values[4] as? [AXUIElement] ?? [])
+    }
+    func walk(_ node: AXUIElement, depth: Int, limit: Int) {
+        guard depth < 24, rows.count < limit, let (row, children) = read(node, depth: depth) else { truncated = true; return }
+        rows.append(row)
+        for child in children { walk(child, depth: depth + 1, limit: limit) }
+    }
+    func feedbackRows(_ metric: String, children: [AXUIElement]) -> Bool {
+        // WebKit exposes the search slot before the two reading-list sections.
+        // Stop before the virtual rows, except for the first pinned row on clear.
+        for (index, child) in children.enumerated() {
+            guard rows.count < 24, let (row, descendants) = read(child, depth: 1) else { return false }
+            if row.fields[0] != "AXHeading" {
+                rows.append(row)
+                for descendant in descendants { walk(descendant, depth: 2, limit: 24) }
+                if truncated { return false }
+                continue
+            }
+            guard ["Pinned reading", "Reading list"].contains(row.fields[1]) else { return false }
+            if metric == "input-feedback" { return true }
+            guard row.fields[1] == "Pinned reading", index + 1 < children.count,
+                  let (list, items) = read(children[index + 1], depth: 1),
+                  list.fields[0] == "AXList", list.fields[1] == "Pinned reading",
+                  let first = items.first else { return false }
+            rows.append(row)
+            rows.append(list)
+            walk(first, depth: 2, limit: 24)
+            return !truncated
         }
+        return false
     }
     let before = focusedValue()
-    walk(sidebar, depth: 0)
+    if let feedback {
+        if let (root, children) = read(sidebar, depth: 0) {
+            rows.append(root)
+            truncated = !feedbackRows(feedback, children: children)
+        } else {
+            truncated = true
+        }
+    } else {
+        walk(sidebar, depth: 0, limit: 600)
+    }
     let after = focusedValue()
     return Snapshot(rows: rows, focusedSearchValue: before == after ? after : nil, truncated: truncated)
 }
@@ -452,13 +505,66 @@ func observeInstalled(_ endpoints: [InstalledPlan.InstalledEndpoint], plan: Inst
     let clearing = endpoints.first?.metric == "clear-feedback"
     var observedFrame = false
     var absentAt: [String: UInt64] = [:]
+    var readCount = 0
+    var readTotal: UInt64 = 0
+    var readMax: UInt64 = 0
     repeat {
+        if let feedback = pending.first, ["input-feedback", "clear-feedback"].contains(feedback.metric) {
+            let axStart = DispatchTime.now().uptimeNanoseconds
+            let quick = try installedSnapshot(field: field, sidebar: sidebar, feedback: feedback.metric)
+            let axEnd = DispatchTime.now().uptimeNanoseconds
+            let elapsed = axEnd - axStart
+            readCount += 1
+            readTotal += elapsed
+            readMax = max(readMax, elapsed)
+            let observation = InstalledObservation(snapshot: quick)
+            let evidence = clearing ? observation.ready(control: plan.controlPath)
+                : observation.result(feedback, query: query, control: plan.controlPath, expectedCount: expectedCount)
+            if axEnd - start < UInt64(plan.timeoutMs) * 1_000_000, let evidence {
+                var row: [String: Any] = [
+                    "sample": sample, "metric": feedback.metric, "startNs": String(start),
+                    "endNs": String(axEnd), "status": "complete", "observerScope": "search-header-and-control",
+                    "axReadNs": String(elapsed), "axFeedbackReadTotalNs": String(readTotal),
+                    "axFeedbackReadMaxNs": String(readMax), "axFeedbackReadCount": readCount, "axRows": quick.rows.count,
+                ]
+                if sample == 1 {
+                    // Preserve the wider AX witness after the endpoint timestamp.
+                    let fullStart = DispatchTime.now().uptimeNanoseconds
+                    let full = try installedSnapshot(field: field, sidebar: sidebar)
+                    let fullNs = DispatchTime.now().uptimeNanoseconds - fullStart
+                    let witness = InstalledObservation(snapshot: full)
+                    let agrees = clearing ? witness.ready(control: plan.controlPath) != nil
+                        : witness.result(feedback, query: query, control: plan.controlPath, expectedCount: expectedCount) != nil
+                    try emit(["event": clearing ? "cleared-sidebar" : "query-sidebar", "tree": full.tree,
+                              "truncated": full.truncated, "axReadNs": String(fullNs), "agreesWithFocusedRead": agrees])
+                    row["fullSidebarWitnessAgrees"] = agrees
+                    observedFrame = !clearing
+                    if !agrees {
+                        row.removeValue(forKey: "endNs")
+                        row["status"] = "unverified"
+                    }
+                }
+                try emit(row.merging(evidence) { _, value in value })
+                pending.removeFirst()
+                if pending.isEmpty { return }
+            } else if axEnd - start < UInt64(plan.timeoutMs) * 1_000_000 {
+                let waitForFocusedRead = clearing ? quick.focusedSearchValue != "" || !quick.truncated
+                    : axEnd - start < 175_000_000
+                if waitForFocusedRead {
+                    Thread.sleep(forTimeInterval: 0.006)
+                    continue
+                }
+            }
+        }
+        let axStart = DispatchTime.now().uptimeNanoseconds
         let snapshot = try installedSnapshot(field: field, sidebar: sidebar)
         let end = DispatchTime.now().uptimeNanoseconds
+        let fullReadNs = end - axStart
         let current = InstalledObservation(snapshot: snapshot)
         let expired = end - start >= UInt64(plan.timeoutMs) * 1_000_000
+        let partial = clearing ? nil : current.partial(query: query, expectedCount: expectedCount)
         if sample == 1 && !clearing && !observedFrame && current.value == query && !current.statuses.isEmpty {
-            try emit(["event": "query-sidebar", "tree": snapshot.tree, "truncated": snapshot.truncated])
+            try emit(["event": "query-sidebar", "tree": snapshot.tree, "truncated": snapshot.truncated, "axReadNs": String(fullReadNs)])
             observedFrame = true
         }
         pending = try pending.filter { endpoint in
@@ -473,16 +579,33 @@ func observeInstalled(_ endpoints: [InstalledPlan.InstalledEndpoint], plan: Inst
                 else { evidence = nil }
             }
             var row: [String: Any] = ["sample": sample, "metric": endpoint.metric, "startNs": String(start)]
+            row["observerScope"] = "complete-sidebar"
+            row["axReadNs"] = String(fullReadNs)
+            row["axRows"] = snapshot.rows.count
+            if endpoint.metric.hasSuffix("-feedback") {
+                row["axFeedbackReadTotalNs"] = String(readTotal)
+                row["axFeedbackReadMaxNs"] = String(readMax)
+                row["axFeedbackReadCount"] = readCount
+            }
             if !expired, let evidence {
                 if sample == 1 && endpoint.metric == "complete" {
-                    try emit(["event": "terminal-sidebar", "tree": snapshot.tree, "truncated": snapshot.truncated])
+                    try emit(["event": "terminal-sidebar", "tree": snapshot.tree, "truncated": snapshot.truncated, "axReadNs": String(fullReadNs)])
                 }
                 if sample == 1 && clearing {
-                    try emit(["event": "cleared-sidebar", "tree": snapshot.tree, "truncated": snapshot.truncated])
+                    try emit(["event": "cleared-sidebar", "tree": snapshot.tree, "truncated": snapshot.truncated, "axReadNs": String(fullReadNs)])
                 }
                 row["status"] = "complete"
                 row["endNs"] = String(end)
                 try emit(row.merging(evidence) { _, value in value })
+                return false
+            }
+            if let partial, endpoint.metric != "input-feedback" {
+                if sample == 1 && endpoint.metric == "complete" {
+                    try emit(["event": "partial-sidebar", "tree": snapshot.tree, "truncated": snapshot.truncated])
+                }
+                row["status"] = "partial"
+                row["observedAtNs"] = String(end)
+                try emit(row.merging(partial) { _, value in value })
                 return false
             }
             if expired {
@@ -511,12 +634,15 @@ func measureInstalled(_ plan: InstalledPlan, query: String, count: Int, expected
         throw ObserverError(message: "Could not scope the focused search field to the Open documents AX ancestor")
     }
     for sample in 1...count {
+        let baselineStart = DispatchTime.now().uptimeNanoseconds
         let baseline = try installedSnapshot(field: field, sidebar: sidebar)
+        let baselineReadNs = DispatchTime.now().uptimeNanoseconds - baselineStart
         let before = InstalledObservation(snapshot: baseline)
+        try emit(["event": "baseline-read", "sample": sample, "axReadNs": String(baselineReadNs), "axRows": baseline.rows.count])
         if sample == 1 {
             try emit(["event": "baseline-sidebar", "tree": baseline.tree, "truncated": baseline.truncated,
                       "focusedSearchValue": before.value as Any? ?? NSNull(), "sidebarStatuses": before.statuses.sorted(),
-                      "controlObserved": before.document(plan.controlPath) != nil])
+                      "controlObserved": before.document(plan.controlPath) != nil, "axReadNs": String(baselineReadNs)])
         }
         guard before.ready(control: plan.controlPath) != nil else {
             throw ObserverError(message: "Expected an empty search field, no search status, and the unfiltered control row in the sidebar")
@@ -527,7 +653,8 @@ func measureInstalled(_ plan: InstalledPlan, query: String, count: Int, expected
         let start = try key(0, text: query)
         try observeInstalled([feedback] + plan.endpoints, plan: plan, query: query, expectedCount: expectedCount,
                              field: field, sidebar: sidebar, start: start, sample: sample, visibleBefore: visibleBefore)
-        guard attribute(field, kAXValueAttribute) as? String == query else {
+        guard let focused = attribute(element, kAXFocusedUIElementAttribute), CFEqual(focused, field),
+              attribute(field, kAXValueAttribute) as? String == query else {
             throw ObserverError(message: "The search field did not receive the complete query")
         }
         let clear = InstalledPlan.InstalledEndpoint(metric: "clear-feedback", paths: nil)
@@ -623,6 +750,7 @@ func testInstalledObservation() throws {
     }
     let searching = row("AXStaticText", "Searching…"), one = row("AXStaticText", "Results (1)")
     precondition(frame("", [controlRow, hitRow]).ready(control: control) != nil)
+    precondition(frame("", [controlRow, row("AXButton", "Clear reading list search")]).ready(control: control) == nil)
     precondition(frame("", [differentControl, hitRow]).ready(control: control) == nil)
     precondition(frame("", [isolateInPath]).document(pathWithIsolate) != nil)
     precondition(frame("", [isolateInPath]).document("\(root)/directory/same-name.txt") == nil)
@@ -636,7 +764,20 @@ func testInstalledObservation() throws {
     precondition(observed(frame(query, [searching, localizedHit]), first))
     precondition(!observed(frame(query, [searching, one, hitRow]), complete))
     precondition(!observed(frame(query, [row("AXStaticText", "Results (51)")]), complete))
-    precondition(!observed(frame(query, [row("AXStaticText", "Results (1) · Could not search 2 files fully")]), complete))
+    let partial = row("AXStaticText", "Results (1) · Could not search 50 files fully")
+    let partialFrame = frame(query, [partial])
+    precondition(!observed(partialFrame, complete))
+    let partialEvidence = partialFrame.partial(query: query, expectedCount: 51)
+    precondition(partialEvidence?["resultCount"] as? Int == 1)
+    precondition(partialEvidence?["incompleteFiles"] as? Int == 50)
+    precondition(partialEvidence?["expectedResultCount"] as? Int == 51)
+    precondition(frame("previous query", [partial]).partial(query: query, expectedCount: 51) == nil)
+    precondition(frame(query, [partial, one]).partial(query: query, expectedCount: 51) == nil)
+    precondition(frame(query, [partial], truncated: true).partial(query: query, expectedCount: 51) == nil)
+    precondition(frame(query, [row("AXStaticText", "Results (1) · Could not search 0 files fully")])
+        .partial(query: query, expectedCount: 51) == nil)
+    precondition(frame(query, [row("AXStaticText", "Results (0) · Could not search 50 files fully")])
+        .partial(query: query, expectedCount: 50)?["resultCount"] as? Int == 0)
     precondition(observed(frame(query, [one, hitRow]), complete))
     precondition(observed(frame(query, [row("AXStaticText", "Results (1,000)")]), complete, count: 1000))
     precondition(!observed(frame(query, [row("AXStaticText", "Results (11,000)")]), complete, count: 1000))

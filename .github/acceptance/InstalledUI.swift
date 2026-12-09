@@ -95,7 +95,7 @@ func click(_ element: AXUIElement) throws {
 }
 func openSettings(_ root: AXUIElement) throws {
     let matches: (AXUIElement) -> Bool = {
-        label($0).trimmingCharacters(in: .whitespaces) == "File Associations"
+        role($0) == "AXRadioButton" && label($0).trimmingCharacters(in: .whitespaces) == "File Associations"
     }
     let tab: AXUIElement
     if let visible = tree(root).first(where: { matches($0.0) })?.0 {
@@ -117,17 +117,12 @@ func role(_ element: AXUIElement) -> String? {
     attribute(element, "AXRole") as? String
 }
 
-func value(_ element: AXUIElement) -> String {
-    attribute(element, "AXValue") as? String ?? ""
-}
-
-func popupOptions(_ root: AXUIElement) -> [AXUIElement]? {
+func popupOptions(_ root: AXUIElement, matches: (AXUIElement) -> Bool) -> [AXUIElement]? {
     let windows = attribute(root, "AXWindows") as? [AXUIElement] ?? []
     for window in windows {
         for (menu, _) in tree(window) where role(menu) == "AXMenu" {
             let items = attribute(menu, "AXChildren") as? [AXUIElement] ?? []
-            if items.contains(where: { role($0) == "AXMenuItem" && label($0) == "Select an application" }) &&
-                items.contains(where: { label($0).hasPrefix("QuickFile · This QuickFile installation") }) {
+            if items.contains(where: matches) {
                 return items
             }
         }
@@ -150,23 +145,24 @@ func typeAhead(_ text: String) throws {
     }
 }
 
-func selectMenuItem(_ root: AXUIElement, popup: AXUIElement, option: String) throws {
+func selectMenuItem(_ root: AXUIElement, popup: AXUIElement, appName: String, path: String,
+                    selected: () -> Bool) throws {
+    func matches(_ item: AXUIElement) -> Bool {
+        let title = attribute(item, "AXTitle") as? String ?? label(item)
+        return role(item) == "AXMenuItem" && (title == appName || title == "\(appName) · \(path)")
+            && (attribute(item, "AXEnabled") as? Bool) == true
+    }
     func openMenu() throws -> AXUIElement {
-        if popupOptions(root) == nil {
+        if popupOptions(root, matches: matches) == nil {
             _ = AXUIElementSetAttributeValue(popup, kAXFocusedAttribute as CFString, kCFBooleanTrue)
             try click(popup)
         }
-        let items = try wait("native Select menu", seconds: 3) { popupOptions(root) }
+        let items = try wait("native Select menu", seconds: 3) { popupOptions(root, matches: matches) }
         print("Visible picker menu: " + items.map { "\(label($0)) [enabled=\(attribute($0, "AXEnabled") as? Bool ?? false)]" }.joined(separator: " | "))
-        guard let item = items.first(where: {
-            label($0) == option && (attribute($0, "AXEnabled") as? Bool) == true
-        }) else {
-            throw ProbeError(description: "The verified app is not selectable in this pop-up: " + option)
+        guard let item = items.first(where: matches) else {
+            throw ProbeError(description: "The verified app is missing from the pop-up: " + appName)
         }
         return item
-    }
-    func selected() -> Bool {
-        value(popup) == option && popupOptions(root) == nil
     }
 
     for method in ["AXPress", "pointer", "keyboard"] {
@@ -176,20 +172,20 @@ func selectMenuItem(_ root: AXUIElement, popup: AXUIElement, option: String) thr
             case "AXPress": try press(item)
             case "pointer": try click(item)
             default:
-                try typeAhead(option)
+                try typeAhead(appName)
                 try key(36)
             }
             _ = try wait("the selected app in the closed pop-up", seconds: 1.5) { selected() ? true : nil }
-            print("Selected via \(method): \(option)")
+            print("Selected via \(method): \(appName)")
             return
         } catch {
             print("\(method) selection did not settle: \(error)")
-            if popupOptions(root) != nil { try key(53) }
+            if popupOptions(root, matches: matches) != nil { try key(53) }
             if selected() { return }
         }
     }
     dump(root)
-    throw ProbeError(description: "Could not select " + option)
+    throw ProbeError(description: "Could not select " + appName)
 }
 
 func appPath(_ url: URL?) -> String? {
@@ -241,20 +237,23 @@ func selectAssociation(_ root: AXUIElement, _ ext: String, mode: String) throws 
         print("Finder already uses \(expected) for \(ext)")
         return
     }
-    let choose = try waitElement(root, "the \(ext) chooser") {
-        role($0) == "AXButton" && label($0).contains("Choose application… " + ext)
+    func isPopup(_ element: AXUIElement) -> Bool {
+        ["AXPopUpButton", "AXComboBox"].contains(role(element) ?? "")
+            && [kAXTitleAttribute, kAXDescriptionAttribute].contains {
+                attribute(element, $0) as? String == "Finder default " + ext
+            }
     }
-    try press(choose)
-    let popup = try waitElement(root, "the \(ext) application menu") {
-        (role($0) == "AXPopUpButton" || role($0) == "AXComboBox")
-            && label($0).contains("Application " + ext)
+    func isApply(_ element: AXUIElement) -> Bool {
+        role(element) == "AXButton" && label(element).hasPrefix("Apply " + ext)
+            && (attribute(element, "AXEnabled") as? Bool) == true
     }
-    let option = mode == "quickfile" ? "QuickFile · This QuickFile installation" : name
-    try selectMenuItem(root, popup: popup, option: option)
-    let apply = try waitElement(root, "enabled Apply after selecting " + option) {
-        role($0) == "AXButton" && label($0).hasPrefix("Apply " + ext)
-            && (attribute($0, "AXEnabled") as? Bool) == true
+    let popup = try waitElement(root, "the enabled \(ext) Finder default menu") {
+        isPopup($0) && (attribute($0, "AXEnabled") as? Bool) == true
     }
+    try selectMenuItem(root, popup: popup, appName: name, path: expected) {
+        tree(root).contains { isApply($0.0) }
+    }
+    let apply = try waitElement(root, "enabled Apply after selecting " + name, where: isApply)
     try press(apply)
     print("Applied \(ext) to \(expected)")
 
@@ -269,7 +268,7 @@ func selectAssociation(_ root: AXUIElement, _ ext: String, mode: String) throws 
         let after = appPath(workspace.urlForApplication(toOpen: type))
         let labelOfRow = tree(root).first { row, _ in
             guard role(row) == "AXGroup", let children = attribute(row, "AXChildren") as? [AXUIElement] else { return false }
-            return children.contains { role($0) == "AXHeading" && label($0).trimmingCharacters(in: .whitespaces) == ext }
+            return children.contains(where: isPopup)
         }?.0
         let settled = labelOfRow.map { row in
             tree(row).contains { label($0.0).contains("macOS confirmed the new default.") }
