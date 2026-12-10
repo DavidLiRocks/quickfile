@@ -29,6 +29,7 @@ import { LazySettingsDialog } from './lazy-settings-dialog';
 import type { CreateFileAssociationsPanel } from '../settings/dialog';
 import type { SettingsService as AppSettingsService } from '../settings/service';
 import type { UpdatePreferences } from '../settings/update-preferences';
+import type { SharePreferences } from '../settings/share-preferences';
 import { appI18n, messageRef, type MessageRef } from '../i18n/app';
 import type { SettingsExitChoice } from '../settings/exit';
 import { invoke } from '@tauri-apps/api/core';
@@ -52,6 +53,7 @@ export interface AppControllerOptions {
   appUpdater?: boolean;
   share?: ShareDependencies | (() => Promise<ShareDependencies>);
   loadUpdatePreferences?: () => Promise<UpdatePreferences>;
+  loadSharePreferences?: () => Promise<SharePreferences>;
   createFileAssociationsPanel?: CreateFileAssociationsPanel;
   listSearch?: () => Promise<ListSearchRun>;
   loadFileAssociationsPanel?: () => Promise<CreateFileAssociationsPanel>;
@@ -255,6 +257,7 @@ export class AppController {
     }
     if (options.settingsRuntime) this.settingsDialog = new LazySettingsDialog({ parent: document.body, settings: options.settingsRuntime, i18n: appI18n,
       loadUpdatePreferences: options.loadUpdatePreferences, createFileAssociationsPanel: options.createFileAssociationsPanel,
+      loadSharePreferences: options.loadSharePreferences,
       loadFileAssociationsPanel: options.loadFileAssociationsPanel,
       loadRecentFoldersClient: options.recentGenerated,
       beforeOpen: async () => {
@@ -1080,7 +1083,8 @@ export class AppController {
           const choice = await this.chooseSettingsExit(requestId, epoch);
           this.settingsSessionOnly = choice === 'session';
           return choice;
-        }, this.settingsDialog?.updatePreferences, run => this.waitCloseSettings(requestId, epoch, run));
+        }, [this.settingsDialog?.updatePreferences, this.settingsDialog?.sharePreferences],
+        run => this.waitCloseSettings(requestId, epoch, run));
         if (!this.currentClose(requestId, epoch)) return;
         if (decision === 'cancel') { await this.cancelEditingClose(requestId); return; }
       }
@@ -1102,7 +1106,7 @@ export class AppController {
       label: messageRef('exit.cancel'),
       action: () => { if (this.currentClose(requestId, epoch)) void this.cancelEditingClose(requestId); },
     }]);
-    // The write belongs to SettingsService/UpdatePreferences. The deadline and epoch belong to this quit.
+    // Preference stores own their writes. The deadline and epoch belong to this quit.
     const result = await this.closeWait(run(), 'close-preparation-settings');
     if (!this.currentClose(requestId, epoch)) throw new DOMException('Superseded settings exit', 'AbortError');
     this.shell.hideExit();
