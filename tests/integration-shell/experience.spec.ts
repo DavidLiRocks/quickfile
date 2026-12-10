@@ -30,6 +30,30 @@ test('arrows synchronously cross groups, clamp, and retain sidebar focus while r
   expect(await order(page)).toEqual({ pinnedIds: ['md'], readingIds: ['html', 'other'] });
 });
 
+test('sidebar arrows select and focus adjacent files after Settings closes', async ({ page }) => {
+  await page.goto('/tests/integration-shell/fixture.html?recent-generated=configured');
+  await page.waitForFunction(() => !!window.shellTest);
+  await page.evaluate(() => window.shellTest.open(['md', 'other']));
+  await row(page, 'md').click();
+  await expect(row(page, 'md')).toBeFocused();
+
+  await page.evaluate(() => window.shellTest.command('settings'));
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  await expect(settings).toBeVisible();
+  await page.keyboard.press('ArrowUp');
+  await expect(row(page, 'md')).toHaveAttribute('aria-current', 'page');
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
+  await expect(row(page, 'md')).toBeFocused();
+
+  await page.keyboard.press('ArrowUp');
+  await expect(row(page, 'other')).toHaveAttribute('aria-current', 'page');
+  await expect(row(page, 'other')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(row(page, 'md')).toHaveAttribute('aria-current', 'page');
+  await expect(row(page, 'md')).toBeFocused();
+});
+
 test('modified arrows and reader/outline keys do not select a sidebar document', async ({ page }) => {
   await start(page, ['md', 'other']); await row(page, 'other').focus(); await page.keyboard.press('Shift+ArrowUp');
   expect(await page.evaluate(() => window.shellTest.snapshot().activeDocumentId)).toBe('other');
