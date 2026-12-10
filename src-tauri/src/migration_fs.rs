@@ -1,6 +1,8 @@
 //! Private, bounded IO for startup migration. No caller-provided IPC paths.
 use super::{Issue, Result};
 use serde::{Deserialize, Serialize};
+#[cfg(unix)]
+use std::os::fd::AsRawFd;
 use std::{
     fs::{self, File, Metadata, OpenOptions},
     io::{Read, Write},
@@ -198,7 +200,8 @@ pub(super) fn replace_control(path: &Path, bytes: &[u8], previous: Option<&[u8]>
 }
 #[derive(Debug)]
 pub(crate) struct StartupLock {
-    _file: File,
+    #[cfg(unix)]
+    file: File,
 }
 impl StartupLock {
     pub(super) fn acquire(root: &Path) -> Result<Self> {
@@ -207,7 +210,7 @@ impl StartupLock {
         options.read(true).write(true).create(true).truncate(false);
         #[cfg(unix)]
         {
-            use std::os::unix::{fs::OpenOptionsExt, io::AsRawFd};
+            use std::os::unix::fs::OpenOptionsExt;
             options
                 .mode(0o600)
                 .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK);
@@ -224,7 +227,7 @@ impl StartupLock {
             if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
                 return Err(Issue::new("MIGRATION_BUSY", "startup-lock", false));
             }
-            Ok(Self { _file: file })
+            Ok(Self { file })
         }
         #[cfg(not(unix))]
         {
@@ -233,6 +236,16 @@ impl StartupLock {
         }
     }
 }
+
+#[cfg(unix)]
+impl Drop for StartupLock {
+    fn drop(&mut self) {
+        // A concurrent fork can retain the open file description until exec or exit.
+        // Unlock before closing so the next startup can proceed immediately.
+        unsafe { libc::flock(self.file.as_raw_fd(), libc::LOCK_UN) };
+    }
+}
+
 pub(super) fn archive_no_replace(source: &Path, target: &Path) -> Result<()> {
     #[cfg(target_os = "macos")]
     {
@@ -274,4 +287,28 @@ pub(super) fn archive_no_replace(source: &Path, target: &Path) -> Result<()> {
     }
     sync_dir(source.parent().ok_or_else(|| Issue::io("archive-parent"))?)?;
     sync_dir(target.parent().ok_or_else(|| Issue::io("archive-parent"))?)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::StartupLock;
+
+    #[test]
+    fn dropping_startup_lock_releases_it_even_with_an_inherited_descriptor() {
+        let root = tempfile::tempdir().unwrap();
+        let lock = StartupLock::acquire(root.path()).unwrap();
+        let inherited = lock.file.try_clone().unwrap();
+        assert_eq!(
+            StartupLock::acquire(root.path())
+                .unwrap_err()
+                .diagnostic
+                .code,
+            "MIGRATION_BUSY"
+        );
+
+        drop(lock);
+
+        StartupLock::acquire(root.path()).expect("dropping the guard should release the lock");
+        drop(inherited);
+    }
 }
