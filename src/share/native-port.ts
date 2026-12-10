@@ -54,8 +54,10 @@ function receipt(reply: ShareReceipt, action: ShareAction): ShareResult {
       return { state: action === 'compose' ? 'compose-opened' : action === 'draft' ? 'draft-opened' : 'unknown' };
     case 'sent':
       return { state: action === 'compose' ? 'sent' : 'unknown' };
-    case 'accepted': case 'finished':
+    case 'accepted':
       return { state: action === 'run' ? reply.status : 'unknown' };
+    case 'finished':
+      return action === 'run' ? { state: 'finished', reply: reply.reply } : { state: 'unknown' };
     case 'executionFailed':
       return { state: action === 'run' ? 'execution-failed' : 'unknown' };
     case 'rejected': return reject(reply.failure);

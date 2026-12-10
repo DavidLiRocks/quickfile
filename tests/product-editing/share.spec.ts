@@ -135,6 +135,27 @@ test('renders draft-only capability and constrains the composer at a narrow view
   await expect(composer(page).getByRole('button', { name: 'Open conversation draft' })).toBeVisible();
 });
 
+test('shows the Codex background result automatically without submitting twice', async ({ page }) => {
+  await open(page, 'md');
+  const reply = '<img src="invalid">\nThe workspace is read-only.';
+  await page.evaluate(reply => {
+    window.productTest.share.codex();
+    window.productTest.share.receipt({ state: 'finished', reply });
+  }, reply);
+  await toolbar(page).click();
+  await target(page, 'Codex').click();
+  await expect(composer(page).getByRole('status')).toContainText('File edits require workspace write access.');
+  await composer(page).getByRole('button', { name: 'Execute immediately' }).click();
+  await expect(composer(page).getByRole('status')).toHaveText('Codex is running in the background.');
+  const response = composer(page).getByRole('region', { name: 'Codex response' });
+  await expect(response).toBeVisible();
+  expect(await response.textContent()).toBe(reply);
+  await expect(response.locator('img')).toHaveCount(0);
+  const observed = await calls(page);
+  expect(observed.submitted).toHaveLength(1);
+  expect(observed.checked).toEqual([observed.submitted[0].operationId]);
+});
+
 test('quit recovery takes focus while an in-flight share retains its original operation', async ({ page }) => {
   await open(page, 'md');
   await toolbar(page).click();

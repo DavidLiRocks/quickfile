@@ -22,7 +22,8 @@ export type ShareAction = 'compose' | 'draft' | 'run';
 export type ShareTarget = Readonly<{ id: string; name: string; group: 'message' | 'agents'; reason?: ShareReason }>;
 export type ShareResult =
   | Readonly<{ state: 'rejected'; reason: ShareReason; refreshPreferences?: boolean; retryable: boolean }>
-  | Readonly<{ state: 'unknown' | 'compose-opened' | 'draft-opened' | 'accepted' | 'sent' | 'finished' | 'execution-failed' }>;
+  | Readonly<{ state: 'finished'; reply?: string }>
+  | Readonly<{ state: 'unknown' | 'compose-opened' | 'draft-opened' | 'accepted' | 'sent' | 'execution-failed' }>;
 export interface ShareLimits {
   readonly messageBytes: number;
   readonly selectionBytes: number;
@@ -95,6 +96,8 @@ export class ShareFlow {
   menu?: ShareMenu;
   draft?: ShareDraft;
   private pending?: AbortController;
+  private statusTimer?: ReturnType<typeof setTimeout>;
+  private checkInFlight = false;
 
   constructor(private readonly dependencies: ShareDependencies, private readonly changed: () => void) {}
 
@@ -166,24 +169,49 @@ export class ShareFlow {
         ...(shown.preferenceRevision === undefined ? {} : { preferenceRevision: shown.preferenceRevision }) });
     } catch { result = { state: 'unknown' }; }
     this.setStage({ state: 'result', operationId, action: shown.action, result });
+    if (draft.target.id === 'codex' && shown.action === 'run') this.scheduleStatus();
     if (result.state === 'rejected' && result.refreshPreferences) void this.dependencies.preferences.refresh();
   }
 
-  async checkStatus(): Promise<void> {
+  async checkStatus(automatic = false): Promise<void> {
     const stage = this.draft?.stage;
-    if (stage?.state !== 'result' || !['unknown', 'accepted'].includes(stage.result.state)) return;
+    if (this.checkInFlight || stage?.state !== 'result' || !['unknown', 'accepted'].includes(stage.result.state)) return;
     const { operationId, action } = stage;
-    this.setStage({ state: 'checking', operationId, action });
+    const isCodexRun = this.draft?.target.id === 'codex' && action === 'run';
+    this.checkInFlight = true;
+    this.clearStatusTimer();
+    const checking = automatic ? stage : { state: 'checking' as const, operationId, action };
+    if (!automatic) this.setStage(checking);
     let result: ShareResult;
     try { result = await this.dependencies.port.status(operationId, action); }
     catch { result = stage.result; }
-    this.setStage({ state: 'result', operationId, action, result });
+    this.checkInFlight = false;
+    if (this.draft?.stage !== checking) {
+      if (isCodexRun) this.scheduleStatus();
+      return;
+    }
+    if (!automatic || result.state !== stage.result.state) this.setStage({ state: 'result', operationId, action, result });
+    if (isCodexRun) this.scheduleStatus();
     if (result.state === 'rejected' && result.refreshPreferences) void this.dependencies.preferences.refresh();
+  }
+
+  private scheduleStatus(): void {
+    this.clearStatusTimer();
+    const draft = this.draft;
+    if (draft?.target.id !== 'codex' || draft.stage.state !== 'result' || draft.stage.action !== 'run'
+        || draft.stage.result.state !== 'accepted') return;
+    this.statusTimer = setTimeout(() => { void this.checkStatus(true); }, 2000);
+  }
+
+  private clearStatusTimer(): void {
+    clearTimeout(this.statusTimer);
+    this.statusTimer = undefined;
   }
 
   closeDraft(): boolean {
     if (!this.draft || this.draft.stage.state === 'submitting' || this.draft.stage.state === 'checking') return false;
     this.draft = undefined;
+    this.clearStatusTimer();
     this.pending?.abort();
     this.changed();
     return true;
@@ -191,6 +219,7 @@ export class ShareFlow {
 
   dispose(): void {
     this.pending?.abort();
+    this.clearStatusTimer();
     this.menu = undefined;
     this.draft = undefined;
   }

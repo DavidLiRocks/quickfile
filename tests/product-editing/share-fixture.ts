@@ -4,6 +4,7 @@ import { SharePreferences, type SharePreferencesV1 } from '../../src/settings/sh
 const devMessage: ShareTarget = { id: 'message', name: 'Fixture Messenger', group: 'message' };
 const devAgent: ShareTarget = { id: 'agent', name: 'Fixture Agent', group: 'agents' };
 const draftOnly: ShareTarget = { id: 'draft', name: 'Fixture Draft Agent', group: 'agents' };
+const codex: ShareTarget = { id: 'codex', name: 'Codex', group: 'agents' };
 let stored: SharePreferencesV1 = { schemaVersion: 1, revision: 0, executeImmediately: true };
 let readFailed = false;
 let writeWait: Promise<void> | undefined;
@@ -61,4 +62,5 @@ export const shareTest = {
   holdDiscover() { discoverWait = new Promise(resolve => { releaseDiscover = resolve; }); },
   releaseDiscover() { releaseDiscover?.(); discoverWait = undefined; },
   targets(empty: boolean, partial: boolean) { discovery = { targets: empty ? [] : [devMessage, devAgent, draftOnly], partial }; },
+  codex() { discovery = { targets: [codex], partial: false }; },
 };

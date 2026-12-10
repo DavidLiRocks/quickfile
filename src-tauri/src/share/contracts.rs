@@ -286,7 +286,7 @@ pub struct SharePlan {
     pub target: ShareTarget,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "status", rename_all = "camelCase", deny_unknown_fields)]
 pub enum ShareStatus {
     Preparing,
@@ -296,7 +296,10 @@ pub enum ShareStatus {
     Accepted,
     Sent,
     Unknown,
-    Finished,
+    Finished {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        reply: Option<String>,
+    },
     ExecutionFailed { failure: ShareFailure },
 }
 

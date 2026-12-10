@@ -91,6 +91,7 @@
 .share-dialog pre { font-family: ui-monospace, Menlo, monospace; font-size: 12px; white-space: pre-wrap; max-height: 128px; overflow: auto; }
 .share-dialog textarea { display: block; min-height: 70px; resize: vertical; }
 .share-dialog .share-status { margin: 10px 0 0; color: var(--muted); }
+.share-dialog .share-reply { margin-block-start: 8px; max-height: 160px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .share-dialog footer { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 14px; }
 .share-confirm:enabled { color: var(--surface); background: var(--accent); border-color: var(--accent); }
 .share-scripted-hint {
