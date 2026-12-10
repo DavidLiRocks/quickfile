@@ -776,7 +776,8 @@ fn main() {
             #[cfg(target_os = "macos")]
             app.manage(active_document_resume::observe(app.handle(), &watch).map_err(std::io::Error::other)?);
             app.manage(broker);
-            app.manage(Arc::new(share::ShareService::new(Vec::new(), None)));
+            let share_preferences = share::adapter::SettingsRunPreference(app.handle().clone());
+            app.manage(Arc::new(share::ShareService::new(Vec::new(), Some(Arc::new(share_preferences)))));
             app.manage(watch);
             #[cfg(target_os = "macos")]
             app.manage(platform_associations::FileAssociations::new(root.clone()));
@@ -1008,6 +1009,8 @@ fn main() {
                 platform_associations::macos::html_folders::open_html_background_settings,
                 settings_commands::read_app_settings,
                 settings_commands::write_app_settings,
+                settings_commands::read_share_preferences,
+                settings_commands::write_share_preferences,
                 #[cfg(target_os = "macos")]
                 settings_commands::read_update_preferences,
                 #[cfg(target_os = "macos")]

@@ -114,3 +114,22 @@ pub(crate) struct EffectiveRunPreference {
     pub revision: u64,
     pub execute_immediately: bool,
 }
+
+pub(crate) struct SettingsRunPreference(pub tauri::AppHandle);
+
+impl RunPreference for SettingsRunPreference {
+    fn with_effective(&self, check: &mut dyn FnMut(Option<EffectiveRunPreference>)) {
+        use tauri::Manager;
+
+        let store = self.0.state::<crate::settings::SettingsStore>();
+        if store.with_share_preferences(|value| {
+            check(Some(EffectiveRunPreference {
+                revision: value.revision,
+                execute_immediately: value.execute_immediately,
+            }));
+            Ok(())
+        }).is_err() {
+            check(None);
+        }
+    }
+}
