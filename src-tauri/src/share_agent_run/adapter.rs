@@ -1,8 +1,12 @@
 use super::{
-    claude_command, claude_input, codex_command, encode_prompt, AgentRun, PromptError, RunProtocol,
-    RunStatus, MAX_PROMPT_BYTES, VERIFIED_CLAUDE_VERSION, VERIFIED_CODEX_VERSION,
+    claude_command, claude_input, codex_command, AgentRun, RunProtocol, RunStatus,
+    VERIFIED_CLAUDE_VERSION, VERIFIED_CODEX_VERSION,
 };
-use crate::share::{adapter::*, contracts::*};
+use crate::share::{
+    adapter::*,
+    agent_prompt::{encode_prompt, PromptError, MAX_PROMPT_BYTES},
+    contracts::*,
+};
 use crate::share_discovery::{
     self, Capabilities, Capability, Installation, Probe as Discovery, Route, Target,
 };

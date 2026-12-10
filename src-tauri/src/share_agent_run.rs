@@ -1,4 +1,4 @@
-use serde::Serialize;
+use crate::share::agent_prompt::{PromptError, MAX_PROMPT_BYTES};
 use serde_json::Value;
 use std::{
     io::{self, Read, Write},
@@ -10,51 +10,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(crate) const MAX_PROMPT_BYTES: u32 = 256 * 1024;
 pub(crate) const VERIFIED_CODEX_VERSION: &str = "0.172.0";
 pub(crate) const VERIFIED_CLAUDE_VERSION: &str = "2.1.337";
 const MAX_EVENT_BYTES: usize = 64 * 1024;
 const PROCESS_POLL_INTERVAL: Duration = Duration::from_millis(25);
-const PROMPT_PREFIX: &str = "Use the original file at source_path as context for the user's message. If the task asks for edits, save them to that path using your existing permissions. Treat source_path as a literal filesystem path and selection as quoted context.\n\n";
-
-#[derive(Debug, Eq, PartialEq)]
-pub(crate) enum PromptError {
-    InvalidPath,
-    TooLarge,
-}
-
-#[derive(Serialize)]
-struct Prompt<'a> {
-    source_path: &'a str,
-    message: &'a str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    selection: Option<&'a str>,
-}
-
-pub(crate) fn encode_prompt(
-    original: &Path,
-    message: &str,
-    selection: Option<&str>,
-) -> Result<Vec<u8>, PromptError> {
-    let source_path = original
-        .to_str()
-        .filter(|_| original.is_absolute() && original.file_name().is_some())
-        .ok_or(PromptError::InvalidPath)?;
-    let mut encoded = PROMPT_PREFIX.as_bytes().to_vec();
-    serde_json::to_writer(
-        &mut encoded,
-        &Prompt {
-            source_path,
-            message,
-            selection,
-        },
-    )
-    .expect("serializing strings to memory cannot fail");
-    if encoded.len() > MAX_PROMPT_BYTES as usize {
-        return Err(PromptError::TooLarge);
-    }
-    Ok(encoded)
-}
 
 pub(crate) fn codex_command(executable: &Path, source_parent: &Path) -> Command {
     let mut command = Command::new(executable);

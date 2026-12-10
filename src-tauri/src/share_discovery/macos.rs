@@ -1,3 +1,5 @@
+pub(crate) mod pi;
+
 use super::*;
 use objc2::{
     class, msg_send,
@@ -96,6 +98,7 @@ impl Platform for Mac {
                 Target::Feishu => &FEISHU,
                 Target::Wechat => &WECHAT,
                 Target::Codex => &CODEX,
+                Target::Pi => return Ok(vec![pi::installation(deadline)]),
                 _ => return Err(Reason::IdentityUnverified),
             };
             let mut observations: Vec<_> = app_paths(app.bundle)

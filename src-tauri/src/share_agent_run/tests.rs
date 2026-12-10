@@ -1,4 +1,5 @@
 use super::*;
+use crate::share::agent_prompt::{encode_prompt, PromptError, PROMPT_PREFIX};
 use std::{env, fs, os::unix::fs::MetadataExt, path::PathBuf, process::Child};
 
 const STARTED: &str =

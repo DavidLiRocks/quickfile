@@ -3,6 +3,8 @@
 
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "macos")]
+pub(crate) use macos::pi;
 #[cfg(test)]
 mod tests;
 #[cfg(windows)]
@@ -221,7 +223,7 @@ pub(crate) fn unavailable_candidate(id: contracts::TargetId, result: Probe) -> a
     }
 }
 
-pub(crate) fn adapters() -> Vec<Arc<dyn adapter::ShareAdapter>> {
+pub(crate) fn adapters(_app: &tauri::AppHandle) -> Vec<Arc<dyn adapter::ShareAdapter>> {
     use contracts::TargetId;
     Target::ALL
         .into_iter()
@@ -246,7 +248,12 @@ pub(crate) fn adapters() -> Vec<Arc<dyn adapter::ShareAdapter>> {
                     _ => (),
                 }
             }
-            Arc::new(DiscoveryOnly(target, id)) as Arc<dyn adapter::ShareAdapter>
+            let discovery: Arc<dyn adapter::ShareAdapter> = Arc::new(DiscoveryOnly(target, id));
+            #[cfg(target_os = "macos")]
+            if target == Target::Pi {
+                return crate::share_pi_draft::adapter(_app.clone(), discovery);
+            }
+            discovery
         })
         .collect()
 }
