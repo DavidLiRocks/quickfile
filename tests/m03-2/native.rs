@@ -40,7 +40,7 @@ fn same_value<T: serde::Serialize>(a: &T, b: &T) -> bool {
     serde_json::to_value(a).unwrap() == serde_json::to_value(b).unwrap()
 }
 
-fn run_isolated_watch_test(name: &str, sample: &str, trace_timing: bool) -> bool {
+fn run_isolated_watch_test(name: &str, sample: &str, trace: &[(&str, &str)]) -> bool {
     const CHILD: &str = "QF_M03_2_WATCH_CHILD";
     if std::env::var(CHILD).as_deref() == Ok(name) {
         return false;
@@ -54,10 +54,8 @@ fn run_isolated_watch_test(name: &str, sample: &str, trace_timing: bool) -> bool
             &format!("m03_watch_tests::{name}"),
             "--nocapture",
         ])
-        .env(CHILD, name);
-    if trace_timing {
-        child.env("QF_M03_2_TIMING", "1");
-    }
+        .env(CHILD, name)
+        .envs(trace.iter().copied());
     let output = child.output().unwrap();
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -316,13 +314,28 @@ fn symlink_and_directory_are_unavailable_and_normal_recreation_recovers() {
 
 #[test]
 fn late_sets_stops_and_operation_replays_never_touch_new_binding() {
+    if run_isolated_watch_test(
+        "late_sets_stops_and_operation_replays_never_touch_new_binding",
+        "binding-switch sequence:",
+        &[("QF_M03_2_TIMING", "1"), ("QF_M03_2_TRACE", "1")],
+    ) {
+        return;
+    }
     let f = Fixtures::new();
-    let path_a = f.file("a.md");
+    let path_a = f.root.join("a.md");
     let path_b = f.file("b.md");
     let a = binding('a', 1);
     let b = binding('b', 3);
     let h = Harness::new(&[(&a, path_a.clone()), (&b, path_b.clone())]);
     let old = h.activate(&a);
+    let initial = h.snapshot();
+    assert!(matches!(initial.latest_hint, Some(Hint::Missing)));
+    // B is already on disk. Observe A's later creation through the native
+    // stream before starting B's watch, so the fixture is past setup events.
+    fs::write(&path_a, b"old bytes").unwrap();
+    let ready = h.wait(&old, initial.sequence.0);
+    assert!(matches!(ready.latest_hint, Some(Hint::Changed)));
+
     let stop = SetActiveWatchRequest {
         operation_id: id(),
         activation_epoch: Counter(2),
@@ -361,11 +374,15 @@ fn late_sets_stops_and_operation_replays_never_touch_new_binding() {
         WatchError("OPERATION_REUSED")
     );
     let before = h.quiet();
+    eprintln!("binding-switch A write at {:?}", watch_trace_elapsed());
     fs::write(path_a, b"background A").unwrap();
     thread::sleep(Duration::from_millis(450));
     assert_eq!(h.snapshot().sequence.0, before);
+    eprintln!("binding-switch B write at {:?}", watch_trace_elapsed());
     fs::write(path_b, b"foreground B").unwrap();
-    h.wait(&new, before);
+    let active = h.wait(&new, before);
+    assert!(matches!(active.latest_hint, Some(Hint::Changed)));
+    println!("binding-switch sequence: {before} -> {}", active.sequence.0);
 }
 
 #[test]
@@ -402,7 +419,7 @@ fn continuous_real_writes_are_coalesced_while_writes_continue() {
     if run_isolated_watch_test(
         "continuous_real_writes_are_coalesced_while_writes_continue",
         "continuous-write events=",
-        true,
+        &[("QF_M03_2_TIMING", "1")],
     ) {
         return;
     }
@@ -653,7 +670,7 @@ fn repeated_switch_stop_and_service_drop_release_native_descriptors() {
     if run_isolated_watch_test(
         "repeated_switch_stop_and_service_drop_release_native_descriptors",
         "fd-before=",
-        false,
+        &[],
     ) {
         return;
     }
