@@ -8,7 +8,7 @@
 
 | 目标 | 观察结果 | `message_compose` |
 | --- | --- | --- |
-| 微信 | 4.2.1（270601），`com.tencent.xinWeChat`。系统注册了 `com.tencent.xinWeChat.WeChatMacShare`。文件、纯文本及混合载荷都没有列出该分享服务。`weixin://` 解析到微信。 | 受限。当前环境缺少可验证的附件及正文撰写入口。 |
+| 微信 | 4.2.1（270601、270627），`com.tencent.xinWeChat`，Team ID `5A4RE8SF68`。两个安装均注册了 `com.tencent.xinWeChat.WeChatMacShare`。文件、纯文本及混合载荷都没有列出该分享服务。`weixin://` 解析到微信。 | 受限。当前环境缺少可验证的附件及正文撰写入口。 |
 | 飞书 | 147.0.7727.149（7727.149），`com.electron.lark`，Team ID `XY6NLV7YTS`，包内产品名及可执行文件名 `Feishu`。两种负载的单项及混合测试均未列出飞书。`feishu://` 与 `lark://` 都解析到该飞书安装。 | 受限。需要证明同一入口带入附件及可编辑正文。国际 Lark 需用其实际安装包单独验证。 |
 | 钉钉 | 本机候选未找到，`dingtalk://` 无本地处理程序。 | 待目标客户端和具备会话权限的测试企业账号。 |
 | Microsoft Teams | 本机候选未找到，`msteams://` 无本地处理程序。 | 待已登录的桌面客户端及测试租户验证附件交接。 |
@@ -52,6 +52,22 @@ SWIFT
 
 对照 #79 的带窗口分享面板结果。本机测试只枚举入口。正文编辑、接收方核对和发送回执需要已登录的测试账号、明确的测试收件人，以及可打开带文件和正文的撰写入口。
 
+### 复现 macOS 窗口分享面板
+
+在已登录的 macOS 图形桌面会话中，从仓库根目录运行下列命令。探针打开独立窗口，通过 `NSSharingServicePickerDelegate` 记录系统候选，过滤候选后关闭面板。探针使用临时合成文件和正文，不修改客户端或系统分享设置。
+
+```sh
+probe_dir=$(mktemp -d -t quickfile-message-picker)
+xcrun swiftc -warnings-as-errors -parse-as-library tests/acceptance/MessageSharePicker.swift -o "$probe_dir/probe"
+"$probe_dir/probe"
+unlink "$probe_dir/probe"
+rmdir "$probe_dir"
+```
+
+在 macOS 27.2.1（26B7131，arm64）上，附件加合并正文、附件加独立选区和正文，以及分别使用 `NSItemProvider` 提供附件和正文，三组均返回 AirDrop、Mail、Messages、Notes 等系统候选。三组都关闭了系统面板。微信（含 270627）和飞书都未出现在候选中，客户端撰写与取消仍待验证。 [#85 窗口复测](https://github.com/DavidLiRocks/quickfile/issues/85#issuecomment-7580699990)
+
+微信公开分享与收藏的 OpenSDK 文档覆盖移动端。macOS 上可观察到深链注册和分享扩展，暂未找到能合并交接附件和可编辑正文的公开入口。飞书本机的 `feishu://` 和 `lark://` 注册提供定位证据，包声明的文件打开关联为 `.eml` 和 `.msg` Viewer。飞书开放平台列出的上传文件和发送消息是服务端接口。 [微信分享与收藏文档](https://developers.weixin.qq.com/doc/oplatform/Mobile_App/Share_and_Favorites/iOS.html) · [飞书上传文件](https://open.feishu.cn/document/server-docs/im-v1/file/create) · [飞书发送消息](https://open.feishu.cn/document/server-docs/im-v1/message/create)
+
 ### Slack 与 Teams 安装发现
 
 [#82](https://github.com/DavidLiRocks/quickfile/issues/82) 在 Apple Silicon 上从官方分发包提取应用并复验签名及版本。QuickFile 每次扫描通过 Launch Services 获取本机应用路径，再通过 Security.framework 核对开发者身份和签名版本字段。检测到安装时，`message_compose` 仍显示为未验证。
@@ -73,6 +89,6 @@ QF_TEST_TEAMS_APP="/path/to/Microsoft Teams.app" QF_TEST_SLACK_APP="/path/to/Sla
 ### 安装候选复验
 
 1. 记录 QuickFile 候选提交、安装包摘要、系统与目标分发版本。准备含中文、空格的无机密样本，记录 `shasum -a 256 '测试 附件.txt'`。
-2. 分别从顶栏和选区启动分享。检查目标中能看到附件和可编辑的正文，选区入口还需逐行核对换行与缩进。确认目标无预设收件人。用户亲自选定测试收件人并确认发送。
+2. 分别从顶栏和选区启动分享。检查目标中能看到附件和可编辑的正文，选区入口还需逐行核对换行与缩进。确认目标无预设收件人。实发验收需各客户端内可唯一辨认的测试联系人或测试群别名。用户亲自选定测试收件人并确认发送。
 3. 用测试接收方打开附件并核对摘要、正文和选区。再走一次取消，核对测试收件方无新内容。记录目标回执区分撰写、已发送与未知的依据。
 4. 记录目标实际读取附件的时点、读取完成信号及迟读或回执超时行为，用该结果确定租约时长和释放条件。
