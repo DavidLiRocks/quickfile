@@ -2,6 +2,10 @@
 //! Calls are synchronous and serialized; invoke them on a blocking worker in the Tauri adapter.
 #[path = "settings/messages.rs"]
 pub mod messages;
+#[path = "settings/preference_file.rs"]
+mod preference_file;
+#[path = "settings/share_preferences.rs"]
+pub mod share_preferences;
 #[cfg(target_os = "macos")]
 #[path = "settings/update_preferences.rs"]
 pub mod update_preferences;
@@ -44,7 +48,8 @@ pub struct SettingsStore {
     root: PathBuf,
     state: Mutex<State>,
     #[cfg(target_os = "macos")]
-    update_receipts: Mutex<update_preferences::Receipts>,
+    update_preferences: preference_file::PreferenceFile<update_preferences::UpdatePreferencesV1>,
+    share_preferences: preference_file::PreferenceFile<share_preferences::SharePreferencesV1>,
     #[cfg(test)]
     fault: Mutex<Option<&'static str>>,
 }
@@ -80,7 +85,8 @@ impl SettingsStore {
             root,
             state: Mutex::new(State::default()),
             #[cfg(target_os = "macos")]
-            update_receipts: Mutex::default(),
+            update_preferences: update_preferences::file(),
+            share_preferences: share_preferences::file(),
             #[cfg(test)]
             fault: Mutex::new(None),
         })
