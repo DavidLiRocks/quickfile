@@ -120,9 +120,11 @@ fn conflicting_writes_and_replayed_ids_keep_the_original_result() {
     for result in [&one, &two] {
         match result {
             Ok(value) => assert_eq!((value.revision, value.execute_immediately), (1, false)),
-            Err(cause) => assert_eq!(cause.code, "SETTINGS_REVISION"),
+            Err(cause) => assert_eq!(cause.code, "SETTINGS_REVISION", "{cause:?}"),
         }
     }
+    let committed = one.as_ref().or(two.as_ref()).unwrap();
+    assert_eq!(&fixture.store().read_share_preferences().unwrap(), committed);
     let enabled = second.write_share_preferences(request(1, true)).unwrap();
     assert_eq!((enabled.revision, enabled.execute_immediately), (2, true));
     let replay = first.write_share_preferences(a.clone());
