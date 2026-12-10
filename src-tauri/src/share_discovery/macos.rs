@@ -103,6 +103,22 @@ const CODEX: App = App {
     },
 };
 
+const DINGTALK: App = App {
+    bundle: "com.alibaba.DingTalkMac",
+    team: "XN6U3EV979",
+    product: None,
+    evidence_version: "9.0.15",
+    capabilities: MESSAGE_UNVERIFIED,
+};
+
+const WORKBUDDY: App = App {
+    bundle: "com.tencent.workbuddy.mac",
+    team: "FN2V63AD2J",
+    product: None,
+    evidence_version: "5.12.3",
+    capabilities: AGENT_UNVERIFIED,
+};
+
 pub(super) struct Mac;
 
 impl Platform for Mac {
@@ -117,6 +133,8 @@ impl Platform for Mac {
                 Target::Teams => &TEAMS,
                 Target::Slack => &SLACK,
                 Target::Codex => &CODEX,
+                Target::Dingtalk => &DINGTALK,
+                Target::Workbuddy => &WORKBUDDY,
                 Target::Pi => return Ok(vec![pi::installation(deadline)]),
                 _ => return Err(Reason::IdentityUnverified),
             };
@@ -502,6 +520,49 @@ mod tests {
             std::fs::rename(&app, temp.path().join("Uninstalled.app")).unwrap();
             assert!(matches!(inspect_app(&app, &FEISHU, deadline), Ok(None)));
         });
+    }
+
+    #[test]
+    #[ignore = "requires the vendor-signed DingTalk and WorkBuddy macOS release apps"]
+    fn official_dingtalk_and_workbuddy_applications_are_discovery_only() {
+        use contracts::{ActionAvailability, ActionCapability, ShareErrorCode, TargetId};
+
+        for (fixture, product, id) in [
+            ("QF_TEST_DINGTALK_APP", &DINGTALK, TargetId::Dingtalk),
+            ("QF_TEST_WORKBUDDY_APP", &WORKBUDDY, TargetId::Workbuddy),
+        ] {
+            let path = PathBuf::from(std::env::var_os(fixture).unwrap());
+            let info = plist::Value::from_file(path.join("Contents/Info.plist")).unwrap();
+            let expected_version = info.as_dictionary().unwrap()["CFBundleShortVersionString"]
+                .as_string()
+                .unwrap();
+            autoreleasepool(|_| {
+                let deadline = Instant::now() + std::time::Duration::from_secs(1);
+                let install = inspect_app(&path, product, deadline).unwrap().unwrap();
+                assert_eq!(install.route, Route::Desktop);
+                assert_eq!(install.version, expected_version);
+                assert_eq!(install.capabilities, product.capabilities);
+
+                let adapter::Probe::Installed(candidate) =
+                    unavailable_candidate(id, Probe::Installed(vec![install]))
+                else {
+                    panic!("expected a detected installation");
+                };
+                assert_eq!(candidate.target.target_id, id);
+                assert!(!candidate.target.project_draft);
+                let actions: Vec<_> = id
+                    .actions()
+                    .iter()
+                    .map(|&action| ActionCapability {
+                        action,
+                        support: ActionAvailability::Unavailable {
+                            reason: ShareErrorCode::TargetUnverified,
+                        },
+                    })
+                    .collect();
+                assert_eq!(candidate.target.actions, actions);
+            });
+        }
     }
 
     #[test]

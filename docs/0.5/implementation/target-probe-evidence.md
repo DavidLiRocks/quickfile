@@ -71,3 +71,21 @@ QF_TEST_CLAUDE_BIN=/absolute/path/to/claude npm run test:rust -- real_claude_wri
 在 macOS 27.2.1 Apple Silicon 上，用源码提交 `7af366c` 构建并签名独立调试包。通过 `open -a` 将合成 Markdown 打开到真实 WKWebView，从顶栏发现并派发 Claude Code。回环服务核对绝对路径及正文，源文件从 v1 写成 v2，QuickFile 的活动文档更新并保留活动文档身份。执行期间 13 次采样均保持 QuickFile 应用前台，结束时 WebView 保持焦点并显示任务完成。调试包可执行文件 SHA-256 为 `80331a36aa03588c1d929b580b5f7af29a1c6ddf460dbe79af485a52c2b6289b`。
 
 签名发布候选仍需复测 Finder 启动环境、真实账号鉴权、焦点和可见刷新。可编辑草稿和 Windows 交接继续验证。
+
+### 钉钉与 WorkBuddy 的 macOS 安装发现
+
+本轮在 Apple Silicon 上静态检查官网分发包，核对签名和签名覆盖的版本字段。Share with 在每次展开时重新查询 Launch Services，以已签名的 bundle ID 和发行团队识别本机安装。
+
+| 官网应用 | 签名 bundle ID | Developer ID Team | 应用短版本及构建 |
+| --- | --- | --- | --- |
+| 钉钉 Apple Silicon DMG | `com.alibaba.DingTalkMac` | `XN6U3EV979` | `9.0.15`，构建 `60835758` |
+| WorkBuddy Apple Silicon ZIP | `com.tencent.workbuddy.mac` | `FN2V63AD2J` | `5.12.3`，官网更新版本 `5.12.3.45538627` |
+
+钉钉 DMG 以只读方式挂载，用 `pkgutil --expand-full` 提取已签名的安装载荷。应用内含同团队签名的 `com.apple.share-services` 扩展，附带文件和可编辑正文的撰写流程待实机验证。WorkBuddy ZIP 与官网更新元数据的 SHA-256 完全一致，解包后核对主应用签名，草稿、项目定位和后台执行待实机验证。
+
+以解包后的官网应用运行专项测试。测试验证一秒预算内的签名与版本读取，以及用户界面收到的受限能力。 [钉钉官网下载](https://www.dingtalk.com/download) · [WorkBuddy 官方 Apple Silicon 更新元数据](https://www.codebuddy.cn/v2/update?platform=workbuddy-darwin-arm64)
+
+```sh
+QF_TEST_DINGTALK_APP="/path/to/DingTalk.app" QF_TEST_WORKBUDDY_APP="/path/to/WorkBuddy.app" \
+  npm run test:rust -- official_dingtalk_and_workbuddy -- --ignored
+```
