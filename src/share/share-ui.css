@@ -1,0 +1,108 @@
+.share-trigger {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  height: 30px;
+  padding: 0 10px;
+}
+.share-trigger::after {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-inline-start: 8px;
+  margin-block-end: 3px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+.share-selection {
+  position: fixed;
+  z-index: 21;
+  box-shadow: 0 2px 10px #0003;
+}
+.share-selection-status {
+  position: fixed;
+  max-width: min(220px, 90vw);
+  z-index: 21;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  padding: 6px 9px;
+  box-shadow: 0 2px 10px #0003;
+  font-size: 12px;
+  pointer-events: none;
+}
+.share-menu {
+  position: fixed;
+  width: min(235px, calc(100vw - 16px));
+  max-height: min(460px, calc(100dvh - 16px));
+  overflow: auto;
+  z-index: 61;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: 0 8px 28px #0003;
+  padding: 5px;
+  font-size: 13px;
+}
+.share-menu [role=group] + [role=group] {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}
+.share-menu-label, .share-menu [role=status] {
+  color: var(--muted);
+  padding: 6px 8px;
+  margin: 0;
+}
+.share-menu-label { font-size: 11px; font-weight: 650; }
+.share-menu button { display: block; width: 100%; text-align: start; border: 0; padding: 7px 8px; }
+.share-menu small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
+.share-dialog {
+  width: min(488px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 22px;
+  margin: auto;
+  overflow: auto;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 8px 50px #0004;
+  font-size: 13px;
+}
+.share-dialog::backdrop { background: #0006; }
+.share-dialog h2 { font-size: 17px; margin: 0 0 17px; overflow-wrap: anywhere; }
+.share-dialog dl { margin: 0; }
+.share-dialog dt, .share-dialog label { display: block; font-weight: 650; margin-block-end: 5px; }
+.share-dialog dd { margin: 0 0 13px; overflow-wrap: anywhere; }
+.share-dialog .share-note { margin: 5px 0 0; color: var(--muted); }
+.share-dialog pre, .share-dialog textarea {
+  width: 100%;
+  font: inherit;
+  border: 1px solid var(--line);
+  background: var(--sidebar);
+  color: var(--text);
+  margin: 0;
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+.share-dialog pre { font-family: ui-monospace, Menlo, monospace; font-size: 12px; white-space: pre-wrap; max-height: 128px; overflow: auto; }
+.share-dialog textarea { display: block; min-height: 70px; resize: vertical; }
+.share-dialog .share-status { margin: 10px 0 0; color: var(--muted); }
+.share-dialog footer { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 14px; }
+.share-confirm:enabled { color: var(--surface); background: var(--accent); border-color: var(--accent); }
+.share-scripted-hint {
+  position: absolute;
+  inset: auto 8px 8px;
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  padding: 5px 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  pointer-events: none;
+}

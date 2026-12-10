@@ -19,6 +19,7 @@ import type { AdoptProbeResult, FileChangeHint, ProbeResult, WatchControlState }
 import type { ActiveDocumentClient } from '../../src/native/active-document-client';
 import { resourceAuthorityToken } from '../../src/renderers/contracts';
 import type { HtmlWebPageService } from '../../src/renderers/html/services';
+import { shareDependencies, shareTest } from './share-fixture';
 import { pdfSample } from '../pdf/samples';
 import type { InvokeArgs } from '@tauri-apps/api/core';
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -238,6 +239,7 @@ if (!htmlScriptTests && fixtureParams.get('locale') !== 'en') {
 }
 const searched: string[][] = [];
 const app = new AppController(document.querySelector('#app')!, client, registry, source, {
+  ...(fixtureParams.has('share') ? { share: shareDependencies } : {}),
   listSearch: async () => async (terms, targets, signal, report) => {
     signal.throwIfAborted();
     searched.push(targets.map(target => target.documentId));
@@ -285,6 +287,7 @@ const flushController = app.flush.bind(app);
 app.flush = async () => { counts.controllerFlushCalls++; return flushController(); };
 const batch = (ids: string[]) => ({ successes: ids.map((id, inputIndex) => ({ inputIndex, document: docs.get(id)! })), failures: [] });
 const testing = {
+  share: shareTest,
   searched: () => searched,
   app: () => app, snapshot: () => app.getSnapshot(), counts: () => structuredClone(counts), disk: (id: string) => [...disk.get(id)!],
   outline: () => structuredClone(latestOutline),
