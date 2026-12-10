@@ -83,6 +83,10 @@ pub(crate) struct DraftRoute {
 }
 
 impl DraftRoute {
+    pub(crate) fn accepts_peer(&self, executable: &Path) -> bool {
+        executable == self.executable && self.is_current()
+    }
+
     pub(crate) fn is_current(&self) -> bool {
         self.files.iter().all(|(path, stamp)| {
             path.symlink_metadata()
@@ -243,11 +247,12 @@ mod tests {
             identity: [0; 32],
             files: vec![(executable.clone(), executable.metadata().unwrap().into())],
         };
-        assert!(route.is_current());
+        assert!(route.accepts_peer(&executable));
+        assert!(!route.accepts_peer(&directory.path().join("unrelated")));
         let replacement = directory.path().join("replacement");
         std::fs::write(&replacement, b"other").unwrap();
-        std::fs::rename(replacement, executable).unwrap();
-        assert!(!route.is_current());
+        std::fs::rename(replacement, &executable).unwrap();
+        assert!(!route.accepts_peer(&executable));
     }
 
     #[test]

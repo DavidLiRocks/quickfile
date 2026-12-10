@@ -1,3 +1,4 @@
+use crate::share::agent_prompt::{PromptError, MAX_PROMPT_BYTES};
 use serde_json::Value;
 use std::{
     io::{self, Read, Write},
@@ -10,6 +11,7 @@ use std::{
 };
 
 pub(crate) const VERIFIED_CODEX_VERSION: &str = "0.172.0";
+pub(crate) const VERIFIED_CLAUDE_VERSION: &str = "2.1.337";
 const MAX_EVENT_BYTES: usize = 64 * 1024;
 const PROCESS_POLL_INTERVAL: Duration = Duration::from_millis(25);
 
@@ -33,6 +35,7 @@ pub(crate) enum RunStatus {
     Accepted,
     Finished,
     Failed,
+    FailedBeforeAcceptance,
     Unknown,
 }
 
@@ -43,16 +46,62 @@ pub(crate) struct RunReceipt {
     pub(crate) running: bool,
 }
 
-pub(crate) struct CodexRun {
+#[derive(Default)]
+pub(crate) enum RunProtocol {
+    #[default]
+    Codex,
+    Claude {
+        session_id: String,
+    },
+}
+
+pub(crate) fn claude_command(executable: &Path, source_parent: &Path, session_id: &str) -> Command {
+    let mut command = Command::new(executable);
+    command
+        .current_dir(source_parent)
+        .args([
+            "--print",
+            "--verbose",
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+            "--include-partial-messages",
+            "--session-id",
+            session_id,
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    command
+}
+
+pub(crate) fn claude_input(prompt: &[u8]) -> Result<Vec<u8>, PromptError> {
+    let text = std::str::from_utf8(prompt).map_err(|_| PromptError::InvalidPath)?;
+    let mut input = serde_json::to_vec(&serde_json::json!({
+        "type": "user",
+        "message": {"role": "user", "content": [{"type": "text", "text": text}]},
+        "parent_tool_use_id": null
+    }))
+    .expect("serializing JSON to memory cannot fail");
+    input.push(b'\n');
+    if input.len() > MAX_PROMPT_BYTES as usize {
+        return Err(PromptError::TooLarge);
+    }
+    Ok(input)
+}
+
+pub(crate) struct AgentRun {
     receipt: Mutex<RunReceipt>,
     changed: Condvar,
 }
 
-impl CodexRun {
+impl AgentRun {
     pub(crate) fn start(
         mut command: Command,
         prompt: Vec<u8>,
         deadline: Instant,
+        protocol: RunProtocol,
     ) -> io::Result<Arc<Self>> {
         let run = Arc::new(Self {
             receipt: Mutex::new(RunReceipt {
@@ -64,7 +113,7 @@ impl CodexRun {
         });
         let worker = run.clone();
         thread::Builder::new()
-            .name("quickfile-codex-run".into())
+            .name("quickfile-agent-run".into())
             .spawn(move || {
                 if Instant::now() >= deadline {
                     worker.set(RunStatus::NotStarted, false);
@@ -75,7 +124,10 @@ impl CodexRun {
                     return;
                 };
                 worker.set(RunStatus::Started, true);
-                let mut events = EventReader::default();
+                let mut events = EventReader {
+                    protocol,
+                    ..EventReader::default()
+                };
 
                 // The monitor owns and reaps the direct child. A deadline for
                 // the initial receipt does not interrupt an admitted run.
@@ -90,7 +142,7 @@ impl CodexRun {
                             Err(_) => stdin = None,
                         }
                         if unwritten.is_empty() {
-                            // The documented '-' input is read through EOF.
+                            // Both CLI input modes read through EOF.
                             stdin = None;
                         }
                     }
@@ -112,7 +164,9 @@ impl CodexRun {
                 let status = worker.receipt().status;
                 worker.set(
                     match status {
-                        RunStatus::Finished | RunStatus::Failed => status,
+                        RunStatus::Finished
+                        | RunStatus::Failed
+                        | RunStatus::FailedBeforeAcceptance => status,
                         _ => RunStatus::Unknown,
                     },
                     false,
@@ -167,6 +221,7 @@ fn retryable(error: &io::Error) -> bool {
 
 #[derive(Default)]
 struct EventReader {
+    protocol: RunProtocol,
     line: Vec<u8>,
     oversized: bool,
     thread_started: bool,
@@ -175,7 +230,7 @@ struct EventReader {
 }
 
 impl EventReader {
-    fn drain(&mut self, pipe: &mut impl Read, run: &CodexRun) -> bool {
+    fn drain(&mut self, pipe: &mut impl Read, run: &AgentRun) -> bool {
         let mut buf = [0; 8192];
         for _ in 0..32 {
             match pipe.read(&mut buf) {
@@ -188,7 +243,7 @@ impl EventReader {
         true
     }
 
-    fn ingest(&mut self, bytes: &[u8], run: &CodexRun) {
+    fn ingest(&mut self, bytes: &[u8], run: &AgentRun) {
         for segment in bytes.split_inclusive(|byte| *byte == b'\n') {
             if self.line.len() + segment.len() > MAX_EVENT_BYTES {
                 self.oversized = true;
@@ -207,10 +262,16 @@ impl EventReader {
         }
     }
 
-    fn event(&mut self, run: &CodexRun) {
+    fn event(&mut self, run: &AgentRun) {
         let Ok(event) = serde_json::from_slice::<Value>(&self.line) else {
             return;
         };
+        if let RunProtocol::Claude { session_id } = &self.protocol {
+            if event["session_id"].as_str() == Some(session_id.as_str()) {
+                self.claude_event(&event, run);
+            }
+            return;
+        }
         match event.get("type").and_then(Value::as_str) {
             Some("thread.started")
                 if event["thread_id"].as_str().is_some_and(|id| !id.is_empty()) =>
@@ -231,6 +292,51 @@ impl EventReader {
             }
             _ => (),
         }
+    }
+    fn claude_event(&mut self, event: &Value, run: &AgentRun) {
+        let event_type = event["type"].as_str();
+        let subtype = event["subtype"].as_str();
+        if event_type == Some("system") && subtype == Some("init") {
+            self.thread_started = true;
+        }
+        if !self.thread_started {
+            return;
+        }
+        if !self.turn_started
+            && event_type == Some("stream_event")
+            && event["event"]["type"] == "message_start"
+            && event.get("parent_tool_use_id").is_some_and(Value::is_null)
+            && event["event"]["message"]["role"] == "assistant"
+        {
+            self.turn_started = true;
+            run.set(RunStatus::Accepted, true);
+        }
+        if event_type != Some("result") || event["is_error"].as_bool().is_none() {
+            return;
+        }
+        let Some(subtype) = subtype else {
+            return;
+        };
+        let status = match subtype {
+            result
+                if event["is_error"] == true
+                    && (result == "success" || result.starts_with("error_")) =>
+            {
+                if self.turn_started {
+                    RunStatus::Failed
+                } else {
+                    RunStatus::FailedBeforeAcceptance
+                }
+            }
+            "success" if self.turn_started => match event["permission_denials"].as_array() {
+                Some(denials) if denials.is_empty() => RunStatus::Finished,
+                Some(_) => RunStatus::Failed,
+                None => return,
+            },
+            _ => return,
+        };
+        self.turn_terminal = true;
+        run.set(status, true);
     }
 }
 

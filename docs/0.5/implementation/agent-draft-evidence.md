@@ -24,7 +24,7 @@ xcrun swift tests/acceptance/agent-draft/AgentDraftProbe.swift pi \
 
 QuickFile 检查 `~/.local/bin/pi`、`/opt/homebrew/bin/pi`、`/usr/local/bin/pi` 的实际可执行文件。当前能力匹配 Apple Silicon 的 Pi 1.9.0 官方发行包。将完整发行包解压后，在上述任一位置链接其中的 `pi`。原生检查核对可执行文件、伴生原生模块和 WASM 的发行摘要，并核对 Ghostty 1.4.0 的签名、Bundle ID 与版本。已识别的 Pi 在缺少匹配的终端时显示为能力受限。 [Pi v1.9.0 发行包](https://github.com/earendil-works/pi/releases/tag/v1.9.0) · [Ghostty 1.4.0](https://ghostty.org/docs/install/release-notes/1-4-0)
 
-每次打开菜单重新发现本机安装。提交前核对 Pi 与 Ghostty 的当前身份，再通过 Launch Services 打开 Ghostty 的单独实例。普通草稿在根目录启动 Pi，保留原文件绝对路径，项目上下文使用 Pi 的普通对话。QuickFile 通过随机私有目录内的本机套接字向核验过的 Pi 进程传送原路径、选区和消息。Pi 扩展调用编辑器 API 预填，确认读回内容后回执。草稿载荷留在内存中。短期扩展文件和套接字随交接结束或超时释放。 [Pi 扩展 API](https://github.com/earendil-works/pi/blob/v1.9.0/packages/coding-agent/docs/extensions.md)
+每次打开菜单重新发现本机安装。提交前核对 Pi 与 Ghostty 的当前身份，再通过 Launch Services 打开 Ghostty 的单独实例。普通草稿在根目录启动 Pi，保留原文件绝对路径，项目上下文使用 Pi 的普通对话。QuickFile 通过随机私有目录内的本机套接字传送原路径、选区和消息。发送前核对对端进程的可执行路径及已验证发行文件的当前文件戳。Pi 扩展调用编辑器 API 预填，确认读回内容后回执。草稿载荷留在内存中。短期扩展文件和套接字随交接结束或超时释放。 [Pi 扩展 API](https://github.com/earendil-works/pi/blob/v1.9.0/packages/coding-agent/docs/extensions.md)
 
 2026 年 12 月 10 日在 macOS 27.2.1 arm64 的独立调试 QuickFile 中，产品 WKWebView 的顶栏与选区入口分别获得真实 Pi 编辑器回执。随后对原路径写入合成 v2，QuickFile 预览显示更新。另在真实 Pi PTY 与回环模型中发送编辑后的草稿并验证同路径写回。
 

@@ -91,6 +91,9 @@ pub(super) struct Mac;
 impl Platform for Mac {
     fn candidates(&self, target: Target, deadline: Instant) -> Result<Observations, Reason> {
         autoreleasepool(|_| {
+            if target == Target::ClaudeCode {
+                return Ok(claude_candidates(deadline));
+            }
             let app = match target {
                 Target::Feishu => &FEISHU,
                 Target::Wechat => &WECHAT,
@@ -232,6 +235,68 @@ fn inspect_npm_codex(deadline: Instant) -> Result<Option<Installation>, Reason> 
     )))
 }
 
+// CodeDirectory hash of the verified, signed arm64 2.1.337 CLI. A path or an
+// editable npm manifest alone does not attest its event protocol version.
+const CLAUDE_2_1_337_CDHASH: [u8; 20] = [
+    0x8d, 0x57, 0xb3, 0x33, 0xeb, 0x13, 0x4e, 0xae, 0xb2, 0x05, 0x35, 0x0d, 0x5e, 0x9b, 0xdf, 0x77,
+    0x2e, 0x7c, 0x40, 0xc2,
+];
+
+fn claude_candidates(deadline: Instant) -> Observations {
+    let paths = std::env::home_dir()
+        .map(|home| home.join(".local/bin/claude"))
+        .into_iter()
+        .chain([
+            PathBuf::from("/opt/homebrew/bin/claude"),
+            PathBuf::from("/usr/local/bin/claude"),
+        ]);
+    let mut checked = std::collections::HashSet::new();
+    paths
+        .map(|path| {
+            check_deadline(deadline)?;
+            let Some(binary) = existing_path(path)? else {
+                return Ok(None);
+            };
+            if !checked.insert(binary.clone()) {
+                return Ok(None);
+            }
+            inspect_claude(binary, deadline).map(Some)
+        })
+        .collect()
+}
+
+fn inspect_claude(binary: PathBuf, deadline: Instant) -> Result<Installation, Reason> {
+    let meta = binary.metadata().map_err(|_| Reason::ProbeFailed)?;
+    if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
+        return Err(Reason::IdentityUnverified);
+    }
+    let info = signing_info(
+        &binary,
+        &requirement("com.anthropic.claude-code", "Q6L2SF6YDW"),
+        deadline,
+    )?;
+    let digest = code_digest(&info)?;
+    let (version, capabilities) = if digest == CLAUDE_2_1_337_CDHASH {
+        (
+            crate::share_agent_run::VERIFIED_CLAUDE_VERSION,
+            Capabilities::Agent {
+                draft: Capability::Unverified,
+                project: Capability::Unverified,
+                run: Capability::RunProtocolProbed,
+            },
+        )
+    } else {
+        ("unknown", AGENT_UNVERIFIED)
+    };
+    Ok(Installation::new(
+        Route::Cli,
+        binary,
+        version.into(),
+        &digest,
+        capabilities,
+    ))
+}
+
 fn valid_version(version: &str) -> bool {
     version.len() <= 80 && semver::Version::parse(version).is_ok()
 }
@@ -297,6 +362,46 @@ fn owned_object(call: impl FnOnce(*mut *mut AnyObject) -> i32) -> Result<Object,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_or_unrelated_executables_do_not_enable_claude() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("claude");
+        autoreleasepool(|_| {
+            let deadline = Instant::now() + std::time::Duration::from_secs(2);
+            assert_eq!(existing_path(path.clone()), Ok(None));
+            std::os::unix::fs::symlink("/usr/bin/true", &path).unwrap();
+            assert_eq!(
+                inspect_claude(path.canonicalize().unwrap(), deadline),
+                Err(Reason::IdentityUnverified)
+            );
+        });
+    }
+
+    #[test]
+    #[ignore = "requires the vendor-signed Claude Code 2.1.337 executable"]
+    fn verified_claude_binary_enables_only_background_execution() {
+        let binary = PathBuf::from(std::env::var_os("QF_TEST_CLAUDE_BIN").unwrap());
+        autoreleasepool(|_| {
+            let install = inspect_claude(
+                binary.canonicalize().unwrap(),
+                Instant::now() + std::time::Duration::from_secs(1),
+            )
+            .unwrap();
+            assert_eq!(
+                install.version,
+                crate::share_agent_run::VERIFIED_CLAUDE_VERSION
+            );
+            assert!(matches!(
+                install.capabilities,
+                Capabilities::Agent {
+                    draft: Capability::Unverified,
+                    project: Capability::Unverified,
+                    run: Capability::RunProtocolProbed,
+                }
+            ));
+        });
+    }
 
     #[test]
     fn signed_metadata_is_read_and_an_ad_hoc_bundle_cannot_claim_a_vendor_identity() {

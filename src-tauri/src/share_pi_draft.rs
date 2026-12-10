@@ -131,7 +131,8 @@ impl EncodedShare for PiDraft {
         let Ok(stage) = DraftStage::new() else {
             return DispatchResult::Rejected(ShareErrorCode::TargetRejected.into());
         };
-        let expected_executable = route.executable.clone();
+        let route = Arc::new(route);
+        let terminal_route = route.clone();
         let Ok(args) = stage.arguments(&route.executable) else {
             return DispatchResult::Rejected(ShareErrorCode::TargetRejected.into());
         };
@@ -139,7 +140,7 @@ impl EncodedShare for PiDraft {
         if self
             .app
             .run_on_main_thread(move || {
-                autoreleasepool(|_| open_terminal(route, args, deadline, complete));
+                autoreleasepool(|_| open_terminal(terminal_route, args, deadline, complete));
             })
             .is_err()
         {
@@ -149,7 +150,8 @@ impl EncodedShare for PiDraft {
             Ok(Ok(())) => {
                 if stage
                     .deliver(&self.prompt, deadline, |stream| {
-                        peer_executable(stream).as_ref() == Some(&expected_executable)
+                        peer_executable(stream)
+                            .is_some_and(|executable| route.accepts_peer(&executable))
                     })
                     .is_ok()
                 {
@@ -294,7 +296,7 @@ fn path_arg(path: &Path) -> io::Result<&str> {
 type Object = Retained<AnyObject>;
 
 fn open_terminal(
-    route: DraftRoute,
+    route: Arc<DraftRoute>,
     args: Vec<String>,
     deadline: Instant,
     complete: mpsc::Sender<Result<(), ShareErrorCode>>,

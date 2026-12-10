@@ -1,5 +1,5 @@
-use crate::share::agent_prompt::{encode_prompt, PromptError, PROMPT_PREFIX};
 use super::*;
+use crate::share::agent_prompt::{encode_prompt, PromptError, PROMPT_PREFIX};
 use std::{env, fs, os::unix::fs::MetadataExt, path::PathBuf, process::Child};
 
 const STARTED: &str =
@@ -47,7 +47,7 @@ fn prompt_preserves_original_path_and_separate_context_fields() {
     assert_eq!(command.get_envs().count(), 0);
 }
 
-fn await_exit(run: &CodexRun) -> RunStatus {
+fn await_exit(run: &AgentRun) -> RunStatus {
     let deadline = Instant::now() + Duration::from_secs(45);
     while run.receipt().running {
         assert!(Instant::now() < deadline, "CLI fixture failed to exit");
@@ -56,12 +56,12 @@ fn await_exit(run: &CodexRun) -> RunStatus {
     run.receipt().status
 }
 
-fn emit(stream: &str) -> Arc<CodexRun> {
+fn emit(stream: &str) -> Arc<AgentRun> {
     // cat forwards the caller's exact input as stdout. No mocked production
     // adapter can reach this executable or these simulated protocol events.
     let mut command = Command::new("/bin/cat");
     command.stdin(Stdio::piped()).stdout(Stdio::piped());
-    CodexRun::start(command, stream.into(), deadline()).unwrap()
+    AgentRun::start(command, stream.into(), deadline(), RunProtocol::Codex).unwrap()
 }
 
 #[test]
@@ -96,12 +96,19 @@ fn verified_order_and_terminal_event_survive_warnings_and_oversized_lines() {
 
 #[test]
 fn expired_admission_and_failed_spawn_do_not_start_any_process() {
-    let expired = CodexRun::start(Command::new("/bin/cat"), vec![], Instant::now()).unwrap();
+    let expired = AgentRun::start(
+        Command::new("/bin/cat"),
+        vec![],
+        Instant::now(),
+        RunProtocol::Codex,
+    )
+    .unwrap();
     assert_eq!(await_exit(&expired), RunStatus::NotStarted);
-    let missing = CodexRun::start(
+    let missing = AgentRun::start(
         Command::new("/quickfile-test-no-executable"),
         vec![],
         deadline(),
+        RunProtocol::Codex,
     )
     .unwrap();
     assert_eq!(await_exit(&missing), RunStatus::NotStarted);
@@ -113,6 +120,41 @@ impl Drop for FixtureServer {
     fn drop(&mut self) {
         let _ = self.0.kill();
         let _ = self.0.wait();
+    }
+}
+
+fn start_provider(
+    name: &str,
+    source: &Path,
+    expected: &Path,
+    root: &Path,
+    mode: &str,
+) -> (FixtureServer, u16) {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../tests/m05-share")
+        .join(format!("{name}-fixture.py"));
+    let marker = root.join("provider-port");
+    if marker.exists() {
+        fs::remove_file(&marker).unwrap();
+    }
+    let mut server = FixtureServer(
+        Command::new("/usr/bin/python3")
+            .arg(fixture)
+            .args([source, expected, &marker])
+            .arg(mode)
+            .stdin(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let deadline = deadline();
+    loop {
+        if let Ok(value) = fs::read_to_string(&marker) {
+            if let Ok(port) = value.parse::<u16>() {
+                return (server, port);
+            }
+        }
+        assert!(server.0.try_wait().unwrap().is_none() && Instant::now() < deadline);
+        thread::sleep(PROCESS_POLL_INTERVAL);
     }
 }
 
@@ -150,31 +192,8 @@ fn real_codex_writes_original_file_and_reports_receipts() {
             encode_prompt(&source, "Save the synthetic file as v2.", Some(selection)).unwrap();
         let expected = root.join("expected-prompt");
         fs::write(&expected, &prompt).unwrap();
-        let fixture =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/m05-share/codex-fixture.py");
-        let marker = root.join("provider-port");
-        if marker.exists() {
-            fs::remove_file(&marker).unwrap();
-        }
-        let mut server = FixtureServer(
-            Command::new("/usr/bin/python3")
-                .arg(fixture)
-                .args([&source, &expected, &marker])
-                .arg(mode)
-                .stdin(Stdio::null())
-                .spawn()
-                .unwrap(),
-        );
+        let (_server, port) = start_provider("codex", &source, &expected, &root, mode);
         let deadline = deadline();
-        let port = loop {
-            if let Ok(value) = fs::read_to_string(&marker) {
-                if let Ok(port) = value.parse::<u16>() {
-                    break port;
-                }
-            }
-            assert!(server.0.try_wait().unwrap().is_none() && Instant::now() < deadline);
-            thread::sleep(PROCESS_POLL_INTERVAL);
-        };
         fs::write(
             home.join("config.toml"),
             format!(
@@ -202,7 +221,7 @@ stream_max_retries = 0
             .env("CODEX_HOME", &home)
             .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
             .env("QF_TEST_CODEX_LOCAL_KEY", "local-only");
-        let run = CodexRun::start(command, prompt, deadline).unwrap();
+        let run = AgentRun::start(command, prompt, deadline, RunProtocol::Codex).unwrap();
         let expected_status = if mode == "unauthorized" {
             RunStatus::Failed
         } else {
@@ -224,6 +243,181 @@ stream_max_retries = 0
         assert_eq!(
             fs::metadata(&source).unwrap().ino() != inode,
             expect_replacement
+        );
+    }
+}
+
+#[test]
+fn claude_passes_the_payload_through_stdin_with_the_existing_permissions() {
+    let path = Path::new("/private/tmp/原 件/\"share $().md");
+    let message = "User text\n--permission-mode bypassPermissions";
+    let selection = "选区\n    缩进";
+    let prompt = encode_prompt(path, message, Some(selection)).unwrap();
+    let encoded = claude_input(&prompt).unwrap();
+    assert_eq!(encoded.last(), Some(&b'\n'));
+    let frame: Value = serde_json::from_slice(&encoded).unwrap();
+    assert_eq!(frame["type"], "user");
+    assert_eq!(
+        frame["message"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .as_bytes(),
+        prompt
+    );
+
+    let command = claude_command(
+        Path::new("/launcher/claude"),
+        path.parent().unwrap(),
+        "session",
+    );
+    assert_eq!(command.get_program(), "/launcher/claude");
+    assert_eq!(command.get_current_dir(), path.parent());
+    assert!(command.get_args().eq([
+        "--print",
+        "--verbose",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--include-partial-messages",
+        "--session-id",
+        "session"
+    ]));
+    assert_eq!(command.get_envs().count(), 0);
+
+    let prompt = encode_prompt(path, &"\0".repeat(38 * 1024), None).unwrap();
+    assert_eq!(claude_input(&prompt), Err(PromptError::TooLarge));
+}
+
+#[test]
+fn claude_requires_activity_for_the_expected_session_before_confirming_acceptance() {
+    let run = AgentRun {
+        receipt: Mutex::new(RunReceipt {
+            status: RunStatus::Started,
+            updated: Instant::now(),
+            running: true,
+        }),
+        changed: Condvar::new(),
+    };
+    let mut reader = EventReader {
+        protocol: RunProtocol::Claude {
+            session_id: "expected".into(),
+        },
+        ..EventReader::default()
+    };
+    let event = |reader: &mut EventReader, mut body: Value, session: &str| {
+        body["session_id"] = session.into();
+        let mut line = serde_json::to_vec(&body).unwrap();
+        line.push(b'\n');
+        reader.ingest(&line, &run);
+    };
+    let initial = serde_json::json!({"type":"system","subtype":"init"});
+    let accepted = serde_json::json!({
+        "type":"stream_event","parent_tool_use_id":null,
+        "event":{"type":"message_start","message":{"role":"assistant"}}
+    });
+    let finished = serde_json::json!({
+        "type":"result","subtype":"success","is_error":false,"permission_denials":[]
+    });
+    let failed = serde_json::json!({
+        "type":"result","subtype":"error_during_execution","is_error":true
+    });
+
+    event(&mut reader, accepted.clone(), "expected");
+    assert_eq!(run.receipt().status, RunStatus::Started);
+    event(&mut reader, initial.clone(), "expected");
+    event(&mut reader, accepted.clone(), "unrelated");
+    event(&mut reader, finished.clone(), "expected");
+    assert_eq!(run.receipt().status, RunStatus::Started);
+    event(&mut reader, accepted.clone(), "expected");
+    assert_eq!(run.receipt().status, RunStatus::Accepted);
+    event(&mut reader, finished, "unrelated");
+    assert_eq!(run.receipt().status, RunStatus::Accepted);
+    event(&mut reader, failed.clone(), "expected");
+    assert_eq!(run.receipt().status, RunStatus::Failed);
+
+    run.set(RunStatus::Started, true);
+    let mut reader = EventReader {
+        protocol: reader.protocol,
+        ..EventReader::default()
+    };
+    event(&mut reader, initial, "expected");
+    event(&mut reader, failed, "expected");
+    assert_eq!(run.receipt().status, RunStatus::FailedBeforeAcceptance);
+}
+
+#[test]
+#[ignore = "requires the installed Claude Code 2.1.337 CLI (see T050-09 reproduction)"]
+fn real_claude_writes_original_file_with_existing_permissions() {
+    let executable =
+        PathBuf::from(env::var_os("QF_TEST_CLAUDE_BIN").expect("set QF_TEST_CLAUDE_BIN"));
+    assert!(executable.is_absolute());
+    let version = Command::new(&executable).arg("--version").output().unwrap();
+    assert!(version.status.success());
+    assert_eq!(
+        String::from_utf8(version.stdout).unwrap().trim(),
+        format!("{VERIFIED_CLAUDE_VERSION} (Claude Code)")
+    );
+    for mode in ["write", "deny"] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let project = root.join("合成项目");
+        let configuration = root.join("configuration");
+        fs::create_dir(&project).unwrap();
+        fs::create_dir(&configuration).unwrap();
+        let source = project.join("原 文件 $(literal).txt");
+        fs::write(&source, "合成 v1\n").unwrap();
+        let prompt = encode_prompt(
+            &source,
+            "Edit the synthetic file.",
+            Some("合成选区\n    缩进"),
+        )
+        .unwrap();
+        let expected = root.join("expected-prompt");
+        fs::write(&expected, &prompt).unwrap();
+        let (_server, port) = start_provider("claude", &source, &expected, &root, mode);
+        let permissions = if mode == "write" {
+            serde_json::json!({"allow":["Read","Edit"]})
+        } else {
+            serde_json::json!({"allow":["Read"],"deny":["Edit"]})
+        };
+        fs::write(
+            configuration.join("settings.json"),
+            serde_json::json!({"permissions": permissions}).to_string(),
+        )
+        .unwrap();
+        let session_id = uuid::Uuid::new_v4().to_string();
+        let mut command = claude_command(&executable, &project, &session_id);
+        command
+            .env_clear()
+            .env("HOME", &root)
+            .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+            .env("CLAUDE_CONFIG_DIR", &configuration)
+            .env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")
+            .env("ANTHROPIC_BASE_URL", format!("http://127.0.0.1:{port}"))
+            .env("ANTHROPIC_API_KEY", "local-only");
+        let deadline = deadline();
+        let run = AgentRun::start(
+            command,
+            claude_input(&prompt).unwrap(),
+            deadline,
+            RunProtocol::Claude { session_id },
+        )
+        .unwrap();
+        assert!(matches!(
+            run.wait_for_acceptance(deadline),
+            RunStatus::Accepted | RunStatus::Finished
+        ));
+        assert_eq!(await_exit(&run), RunStatus::Finished);
+        // Claude emits success for a completed conversation that explains a
+        // denial. The loopback server checks the tool error and the file stays v1.
+        assert_eq!(
+            fs::read_to_string(&source).unwrap(),
+            if mode == "write" {
+                "合成 v2\n"
+            } else {
+                "合成 v1\n"
+            }
         );
     }
 }
