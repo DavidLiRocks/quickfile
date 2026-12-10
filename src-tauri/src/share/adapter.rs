@@ -72,6 +72,7 @@ pub(crate) enum DispatchResult {
 
 pub(crate) enum PolledStatus {
     Pending,
+    OutcomeUnknown,
     Rejected(ShareFailure),
     HandedOff,
     Accepted,

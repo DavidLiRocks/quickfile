@@ -610,6 +610,42 @@ fn agent_terminal_receipt_resolves_unknown_even_if_the_acceptance_round_trip_was
 }
 
 #[test]
+fn agent_without_final_receipt_becomes_unknown_without_replaying_the_operation() {
+    let f = Fixture::new();
+    let dispatches = Arc::new(AtomicUsize::new(0));
+    let observed = dispatches.clone();
+    let mut adapter = FakeAdapter::new(TargetId::Codex, move |_| {
+        let observed = observed.clone();
+        Ok(encoded(0, move || {
+            observed.fetch_add(1, Ordering::SeqCst);
+            DispatchResult::Accepted
+        }))
+    });
+    let polls = AtomicUsize::new(0);
+    adapter.poll = Box::new(move |_, _| {
+        if polls.fetch_add(1, Ordering::SeqCst) == 0 {
+            PolledStatus::Pending
+        } else {
+            PolledStatus::OutcomeUnknown
+        }
+    });
+    let preferences = Arc::new(Preferences(Mutex::new(Some(EffectiveRunPreference {
+        revision: 7,
+        execute_immediately: true,
+    }))));
+    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], Some(preferences)));
+    let request = submit_request(&f.prepare(&service, TargetId::Codex), ShareAction::AgentRun);
+    let submit = || service.submit("main", &f.broker, request.clone()).unwrap();
+    assert_eq!(submit().status, ShareStatus::Accepted);
+    assert_eq!(query(&service, &request), ShareStatus::Accepted);
+    assert_eq!(query(&service, &request), ShareStatus::Unknown);
+    let replay = submit();
+    assert_eq!(replay.operation_id, request.operation_id);
+    assert_eq!(replay.status, ShareStatus::Unknown);
+    assert_eq!(dispatches.load(Ordering::SeqCst), 1);
+}
+
+#[test]
 fn revoked_registration_expired_plan_and_unrecognized_replacement_are_rejected() {
     let mut f = Fixture::new();
     let service = Arc::new(ShareService::new(
