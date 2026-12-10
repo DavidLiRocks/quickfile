@@ -25,7 +25,7 @@ extern "C" {
     fn CC_SHA256_Final(digest: *mut u8, context: *mut Sha256Context) -> libc::c_int;
 }
 
-const VERSION: &str = "1.9.0";
+pub(crate) const VERSION: &str = "1.9.0";
 // From the official pi-darwin-arm64.tar.gz for v1.9.0. The binary
 // loads these two external code resources from the extracted package.
 const RELEASE_FILES: [(&str, u64, &str); 3] = [
@@ -54,7 +54,7 @@ const GHOSTTY: App = App {
     capabilities: AGENT_UNVERIFIED,
 };
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 struct Stamp {
     device: u64,
     inode: u64,
@@ -88,21 +88,64 @@ impl DraftRoute {
     }
 
     pub(crate) fn is_current(&self) -> bool {
-        self.files.iter().all(|(path, stamp)| {
-            path.symlink_metadata()
-                .is_ok_and(|metadata| metadata.is_file() && *stamp == metadata.into())
-        })
+        files_are_current(&self.files)
     }
+}
+
+fn files_are_current(files: &[(PathBuf, Stamp)]) -> bool {
+    files.iter().all(|(path, stamp)| {
+        path.symlink_metadata()
+            .is_ok_and(|metadata| metadata.is_file() && *stamp == metadata.into())
+    })
 }
 
 pub(crate) fn installation(deadline: Instant) -> Result<Option<Installation>, Reason> {
     Ok(verified_pi(deadline)?.map(|(installation, _)| installation))
 }
 
-pub(crate) fn draft_route(deadline: Instant) -> Result<Option<DraftRoute>, Reason> {
-    let Some((pi, mut files)) = verified_pi(deadline)? else {
+pub(crate) struct PiRoutes {
+    pub(crate) installation: Installation,
+    pub(crate) draft: Option<DraftRoute>,
+    files: Vec<(PathBuf, Stamp)>,
+}
+
+impl PiRoutes {
+    pub(crate) fn is_current(&self) -> bool {
+        files_are_current(&self.files)
+    }
+
+    pub(crate) fn identity(&self) -> [u8; 32] {
+        self.draft
+            .as_ref()
+            .map_or(self.installation.identity, |draft| draft.identity)
+    }
+}
+
+pub(crate) fn routes(deadline: Instant) -> Result<Option<PiRoutes>, Reason> {
+    let Some((installation, files)) = verified_pi(deadline)? else {
         return Ok(None);
     };
+    let draft = terminal_route(&installation, files.clone(), deadline)
+        .ok()
+        .flatten();
+    check_deadline(deadline)?;
+    Ok(Some(PiRoutes {
+        installation,
+        draft,
+        files,
+    }))
+}
+
+#[cfg(test)]
+fn draft_route(deadline: Instant) -> Result<Option<DraftRoute>, Reason> {
+    Ok(routes(deadline)?.and_then(|routes| routes.draft))
+}
+
+fn terminal_route(
+    pi: &Installation,
+    mut files: Vec<(PathBuf, Stamp)>,
+    deadline: Instant,
+) -> Result<Option<DraftRoute>, Reason> {
     let mut terminals = app_paths(GHOSTTY.bundle)
         .into_iter()
         .filter_map(|path| inspect_app(&path.ok()?, &GHOSTTY, deadline).ok().flatten())
@@ -124,7 +167,7 @@ pub(crate) fn draft_route(deadline: Instant) -> Result<Option<DraftRoute>, Reaso
     combined.update(pi.identity);
     combined.update(terminal.identity);
     Ok(Some(DraftRoute {
-        executable: pi.path,
+        executable: pi.path.clone(),
         terminal: terminal.path,
         identity: combined.finalize().into(),
         files,
@@ -203,7 +246,11 @@ fn inspect_release(
         executable.to_path_buf(),
         VERSION.to_owned(),
         RELEASE_FILES[0].2.as_bytes(),
-        AGENT_UNVERIFIED,
+        Capabilities::Agent {
+            draft: Capability::Unverified,
+            project: Capability::Unverified,
+            run: Capability::RunProtocolProbed,
+        },
     );
     Ok((installation, files))
 }

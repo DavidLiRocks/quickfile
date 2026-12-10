@@ -89,3 +89,15 @@ QF_TEST_CLAUDE_BIN=/absolute/path/to/claude npm run test:rust -- real_claude_wri
 QF_TEST_DINGTALK_APP="/path/to/DingTalk.app" QF_TEST_WORKBUDDY_APP="/path/to/WorkBuddy.app" \
   npm run test:rust -- official_dingtalk_and_workbuddy -- --ignored
 ```
+
+### Pi 后台执行
+
+Apple Silicon macOS 的 Pi 1.9.0 官方独立发行包支持通过 `--mode rpc` 在原文件父目录后台运行。安装发现和派发复核发行文件摘要，后台执行可以独立于 Ghostty 使用。CLI 沿用用户 Pi 配置与权限。
+
+QuickFile 通过 stdin 发送一条带操作 ID 的 JSONL 提示词。对应 `prompt` 的 `started` 响应确认接收。监控保持 stdin 开放，等待最后一轮 assistant 结果及 `agent_settled` 后关闭 stdin，让子进程退出。认证失败、无模型和退出前回执缺失均按目标的实际响应报告。
+
+```sh
+QF_TEST_PI_BIN=/absolute/path/to/pi npm run test:rust -- real_pi_rpc_waits -- --ignored
+```
+
+真实 CLI 回环测试逐字核对中文及空格路径、选区和消息。正常任务写回原文件，失败任务保留原始字节。使用独立签名调试包从真实 WKWebView 顶栏触发同一路径时，QuickFile 自动刷新当前文档并显示完成。派发期间七次采样均保持 QuickFile 前台，结束时仍有 WebView 焦点。调试包可执行文件 SHA-256 为 `a97863f86f6618a22c8286d1f6f9cbede5d5862e391e76e3c896fe5f47a824b2`。正式安装候选与 Windows 待验。 [Pi RPC 文档](https://github.com/earendil-works/pi/blob/v1.9.0/packages/coding-agent/docs/rpc.md)
