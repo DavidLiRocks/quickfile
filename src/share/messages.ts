@@ -38,7 +38,24 @@ const en = {
   "sent": "Message sent.",
   "finished": "Task completed.",
   "executionFailed": "The agent could not complete the task.",
-  "scriptedHint": "Switch to static preview to share a text selection."
+  "scriptedHint": "Switch to static preview to share a text selection.",
+  "registrationChanged": "The file was replaced. Reopen it and share it again.",
+  "attachmentTooLarge": "The saved file exceeds the attachment limit.",
+  "attachmentUnavailable": "The saved file could not be attached.",
+  "targetMissing": "The target is no longer installed.",
+  "targetChanged": "The target changed. Check its current capabilities and try again.",
+  "targetLogin": "Sign in to the target app and retry.",
+  "targetPolicy": "The target’s permissions or policy restrict this action.",
+  "targetUnsupported": "This action is unavailable in the installed version.",
+  "targetCheck": "Could not check the target. Retry to refresh its status.",
+  "targetRejected": "The share could not be handed off.",
+  "planExpired": "This share expired. Retry to check the file and target again.",
+  "shareBusy": "Share with is busy. Try again shortly.",
+  "preferenceChanged": "The Share with setting changed. Review the action and confirm again.",
+  "payloadTooLarge": "Shorten the message or select less text to fit the target’s limit.",
+  "feishu": "Feishu",
+  "wechat": "WeChat",
+  "dingtalk": "DingTalk"
 } as const;
 const hans: Record<keyof typeof en, string> = {
   "label": "分享至",
@@ -76,7 +93,24 @@ const hans: Record<keyof typeof en, string> = {
   "sent": "已发送消息。",
   "finished": "任务已完成。",
   "executionFailed": "Agent 执行任务失败。",
-  "scriptedHint": "切换到静态预览即可分享正文选区。"
+  "scriptedHint": "切换到静态预览即可分享正文选区。",
+  "registrationChanged": "文件已被替换。请重新打开文件并发起分享。",
+  "attachmentTooLarge": "已保存的文件超出附件大小限制。",
+  "attachmentUnavailable": "无法附上已保存的文件。",
+  "targetMissing": "目标应用已卸载。",
+  "targetChanged": "目标应用发生变化。请重新检查其能力后重试。",
+  "targetLogin": "请登录目标应用后重试。",
+  "targetPolicy": "目标应用的权限或政策限制了此动作。",
+  "targetUnsupported": "已安装的版本暂不支持此动作。",
+  "targetCheck": "无法检查目标应用。请重试以刷新状态。",
+  "targetRejected": "无法完成分享交接。",
+  "planExpired": "本次分享已过期。请重试以重新检查文件和目标。",
+  "shareBusy": "分享服务正忙。请稍后重试。",
+  "preferenceChanged": "分享设置已更改。请核对当前动作并重新确认。",
+  "payloadTooLarge": "请缩短消息或缩小选区，以符合目标的大小限制。",
+  "feishu": "飞书",
+  "wechat": "微信",
+  "dingtalk": "钉钉"
 };
 const hant: Record<keyof typeof en, string> = {
   "label": "分享至",
@@ -114,7 +148,24 @@ const hant: Record<keyof typeof en, string> = {
   "sent": "已傳送訊息。",
   "finished": "工作已完成。",
   "executionFailed": "Agent 執行工作失敗。",
-  "scriptedHint": "切換至靜態預覽即可分享內文選取範圍。"
+  "scriptedHint": "切換至靜態預覽即可分享內文選取範圍。",
+  "registrationChanged": "檔案已被取代。請重新開啟檔案並發起分享。",
+  "attachmentTooLarge": "已儲存的檔案超出附件大小限制。",
+  "attachmentUnavailable": "無法附上已儲存的檔案。",
+  "targetMissing": "目標應用程式已解除安裝。",
+  "targetChanged": "目標應用程式已變更。請重新檢查其功能後再試。",
+  "targetLogin": "請登入目標應用程式後再試。",
+  "targetPolicy": "目標應用程式的權限或政策限制此操作。",
+  "targetUnsupported": "已安裝的版本暫不支援此操作。",
+  "targetCheck": "無法檢查目標應用程式。請重試以更新狀態。",
+  "targetRejected": "無法完成分享交接。",
+  "planExpired": "這次分享已逾期。請重試以重新檢查檔案與目標。",
+  "shareBusy": "分享服務忙碌中。請稍後再試。",
+  "preferenceChanged": "分享設定已變更。請核對目前的操作並重新確認。",
+  "payloadTooLarge": "請縮短訊息或縮小選取範圍，以符合目標的大小限制。",
+  "feishu": "飛書",
+  "wechat": "微信",
+  "dingtalk": "釘釘"
 };
 
 export type ShareMessage = keyof typeof en;
