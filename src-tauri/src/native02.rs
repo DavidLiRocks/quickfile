@@ -124,13 +124,15 @@ pub async fn get_document_save_result(
     document_id: String,
     registration_id: String,
     save_operation_id: String,
+    end_unconfirmed: Option<bool>,
 ) -> Result<SaveResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        app.state::<Broker>().get_document_save_result(
-            &document_id,
-            &registration_id,
-            &save_operation_id,
-        )
+        let broker = app.state::<Broker>();
+        if end_unconfirmed == Some(true) {
+            broker.end_document_save(&document_id, &registration_id, &save_operation_id)
+        } else {
+            broker.get_document_save_result(&document_id, &registration_id, &save_operation_id)
+        }
     })
     .await
     .map_err(|_| "INTERNAL")?
@@ -138,18 +140,29 @@ pub async fn get_document_save_result(
 #[tauri::command]
 pub async fn list_pending_open_events(app: tauri::AppHandle) -> Result<PendingOpens, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "macos")]
         crate::updater::relay::pump(&app);
-        app.state::<OpenEventQueue>().list()
+        let queue = app.state::<OpenEventQueue>();
+        #[cfg(windows)]
+        {
+            // The first discovery follows session recovery. Start the idle clock then.
+            let service = app.state::<crate::broker::bulk_open::BulkOpenRuntime>().service.clone();
+            queue.bulk.attach(service)?;
+        }
+        queue.list()
     }).await.map_err(|_| "INTERNAL")?
 }
 #[tauri::command]
-pub fn ack_open_event(
-    queue: tauri::State<OpenEventQueue>,
-    broker: tauri::State<Broker>,
+pub async fn ack_open_event(
+    app: tauri::AppHandle,
     event_id: String,
     accepted: bool,
 ) -> Result<(), String> {
-    queue.ack(&broker, &event_id, accepted)
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<OpenEventQueue>().ack(&app.state::<Broker>(), &event_id, accepted)
+    })
+    .await
+    .map_err(|_| "INTERNAL")?
 }
 #[tauri::command]
 pub async fn get_reader_fullscreen_state(

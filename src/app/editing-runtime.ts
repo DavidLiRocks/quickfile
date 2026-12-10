@@ -17,7 +17,7 @@ import { TextPreviewHost, type TextPreviewHostEvent } from './text-preview-host'
 import { TextSession } from './text-session';
 import { textResourceSource, type TextResourceLease } from './text-resource-source';
 import type { BufferVersion } from '../editor/buffers';
-import type { SaveOutcome } from './save-coordinator';
+import { saveResultPending, type SaveOutcome } from './save-coordinator';
 import type { ActiveDocumentClient } from '../native/active-document-client';
 
 interface Activation {
@@ -302,7 +302,9 @@ export class EditingRuntime {
       ...(error.detail?.resourceLabel ? { location: { resourceLabel: error.detail.resourceLabel } } : {}) });
   }
   async save(documentId: string): Promise<SaveOutcome> {
-    let outcome = await this.session.save(documentId);
+    return this.handleSaveConflict(documentId, await this.session.save(documentId));
+  }
+  private async handleSaveConflict(documentId: string, outcome: SaveOutcome): Promise<SaveOutcome> {
     while (outcome.status === 'conflict') {
       const discardVersion = this.session.buffers.has(documentId) && !this.session.buffers.isComposing(documentId)
         ? this.session.buffers.captureVersion(documentId) : undefined;
@@ -315,23 +317,26 @@ export class EditingRuntime {
   }
   private outcome(outcome: SaveOutcome): void {
     const id = outcome.documentId;
+    const pending = saveResultPending(outcome.status);
+    if (!pending && outcome.status !== 'clean') this.diagnostics.remove(id, 'save', 'save-recovery');
     if (outcome.status === 'committed') {
       this.options.onDiskSaved?.(id);
       this.diagnostics.clear(id, 'save');
       if (this.active?.entry.id === id) this.workspace.showFeedback(this.session.buffers.has(id) && this.session.buffers.get(id).dirty ? messageRef('status.savedNewChanges') : messageRef('status.saved'));
       if (outcome.durabilityWarning) this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_DURABILITY', severity: 'warning', message: outcome.durabilityWarning, messageKey: 'error.save_durability' });
     } else if (outcome.status === 'failed') this.diagnose(outcome.error, id, 'save');
-    else if (['unknown', 'uncertain', 'pending'].includes(outcome.status)) this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_UNRESOLVED', severity: 'error',
+    else if (pending) this.diagnostics.add({ documentId: id, category: 'save', id: 'save-recovery', code: 'SAVE_UNRESOLVED', severity: 'error',
       message: '', messageKey: 'error.save_unresolved', actions: [
-        { label: '', labelKey: 'save.query', run: () => this.session.reconcile(id) }, { label: '', labelKey: 'save.cancelTransaction', run: () => this.session.cancelSave(id) },
         { label: '', labelKey: 'save.checkDisk', run: async () => {
           try {
-            const confirmed = await this.session.confirmSaveByDisk(id);
-            if (confirmed && ['unknown', 'uncertain', 'pending'].includes(confirmed.status)) this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_DISK_UNMATCHED', severity: 'error',
-              message: '', messageKey: 'error.save_disk_unmatched' });
+            const result = await this.session.reconcile(id);
+            if (result) await this.handleSaveConflict(id, result);
           } catch (cause) { this.diagnose(normalizeError(cause, 'confirm-save-disk'), id, 'save'); }
         } },
+        { label: '', labelKey: 'save.cancelTransaction', run: () => this.session.cancelSave(id) },
       ] });
+    else if (outcome.status === 'unconfirmed') this.diagnostics.add({ documentId: id, category: 'save', id: 'save-recovery', code: 'SAVE_UNCONFIRMED', severity: 'warning',
+      message: '', messageKey: 'error.save_unconfirmed' });
     else if (outcome.status === 'conflict') this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_CONFLICT', severity: 'warning', message: '', messageKey: 'error.save_conflict' });
     this.options.onBuffersChanged?.();
   }

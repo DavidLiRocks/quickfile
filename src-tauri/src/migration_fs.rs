@@ -1,10 +1,9 @@
 //! Private, bounded IO for startup migration. No caller-provided IPC paths.
 use super::{Issue, Result};
+use crate::native_fs;
 use serde::{Deserialize, Serialize};
-#[cfg(unix)]
-use std::os::fd::AsRawFd;
 use std::{
-    fs::{self, File, Metadata, OpenOptions},
+    fs::{self, File, TryLockError},
     io::{Read, Write},
     path::Path,
 };
@@ -13,7 +12,7 @@ use std::{
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Stamp {
     device: u64,
-    inode: u64,
+    inode: u128,
     bytes: u64,
     modified: i64,
     modified_ns: i64,
@@ -22,33 +21,42 @@ pub(super) struct Stamp {
     kind: u32,
 }
 impl Stamp {
-    fn from(meta: &Metadata) -> Self {
+    fn of(file: &File) -> std::io::Result<Self> {
+        let stamp = native_fs::FileStamp::of(file)?;
+        #[cfg(unix)]
+        let kind = stamp.mode & libc::S_IFMT as u32;
+        #[cfg(windows)]
+        let kind = stamp.mode;
+        Ok(Self {
+            device: stamp.identity.0,
+            inode: stamp.identity.1.into(),
+            bytes: stamp.size,
+            modified: stamp.modified.0,
+            modified_ns: stamp.modified.1,
+            changed: stamp.changed.0,
+            changed_ns: stamp.changed.1,
+            kind,
+        })
+    }
+    fn named(path: &Path) -> std::io::Result<Self> {
         #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt;
-            Self {
+            let meta = fs::symlink_metadata(path)?;
+            Ok(Self {
                 device: meta.dev(),
-                inode: meta.ino(),
+                inode: meta.ino().into(),
                 bytes: meta.len(),
                 modified: meta.mtime(),
                 modified_ns: meta.mtime_nsec(),
                 changed: meta.ctime(),
                 changed_ns: meta.ctime_nsec(),
                 kind: meta.mode() & libc::S_IFMT as u32,
-            }
+            })
         }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
         {
-            Self {
-                device: 0,
-                inode: 0,
-                bytes: meta.len(),
-                modified: 0,
-                modified_ns: 0,
-                changed: 0,
-                changed_ns: 0,
-                kind: 0,
-            }
+            Self::of(&native_fs::open_metadata(path)?)
         }
     }
     // rename changes ctime; archive recovery compares the same inode/size/mtime/type.
@@ -62,15 +70,15 @@ impl Stamp {
     }
 }
 pub(super) fn stamp(path: &Path) -> Result<Option<Stamp>> {
-    match fs::symlink_metadata(path) {
-        Ok(m) => Ok(Some(Stamp::from(&m))),
+    match Stamp::named(path) {
+        Ok(stamp) => Ok(Some(stamp)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(Issue::from_io(&error, "metadata")),
     }
 }
 pub(super) fn ensure_root(root: &Path, create: bool) -> Result<bool> {
     match fs::symlink_metadata(root) {
-        Ok(m) if m.is_dir() && !m.file_type().is_symlink() => Ok(true),
+        Ok(m) if m.is_dir() && !native_fs::is_reparse_point(&m) => Ok(true),
         Ok(_) => Err(Issue::new("MIGRATION_ROOT", "root", false)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound && !create => Ok(false),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -90,29 +98,20 @@ pub(super) fn ensure_root(root: &Path, create: bool) -> Result<bool> {
     }
 }
 pub(super) fn read(path: &Path, limit: usize) -> Result<Option<Vec<u8>>> {
-    let before = match fs::symlink_metadata(path) {
-        Ok(m) if m.is_file() && !m.file_type().is_symlink() => m,
+    match fs::symlink_metadata(path) {
+        Ok(m) if native_fs::regular_file(&m) => {}
         Ok(_) => return Err(Issue::new("MIGRATION_FILE_TYPE", "bounded-read", true)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(Issue::from_io(&error, "bounded-read")),
-    };
-    if before.len() > limit as u64 {
+    }
+    let before = Stamp::named(path).map_err(|error| Issue::from_io(&error, "bounded-read"))?;
+    if before.bytes > limit as u64 {
         return Err(Issue::new("MIGRATION_LIMIT", "bounded-read", true));
     }
-    let mut options = OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC);
-    }
-    let mut file = options
-        .open(path)
-        .map_err(|error| Issue::from_io(&error, "open-read"))?;
-    let opened = file
-        .metadata()
-        .map_err(|error| Issue::from_io(&error, "read-metadata"))?;
-    if !opened.is_file() || Stamp::from(&before) != Stamp::from(&opened) {
+    let mut file =
+        native_fs::open_private_file(path).map_err(|error| Issue::from_io(&error, "open-read"))?;
+    let opened = Stamp::of(&file).map_err(|error| Issue::from_io(&error, "read-metadata"))?;
+    if before != opened {
         return Err(Issue::new("MIGRATION_SOURCE_CHANGED", "open-read", true));
     }
     let mut bytes = Vec::new();
@@ -120,36 +119,21 @@ pub(super) fn read(path: &Path, limit: usize) -> Result<Option<Vec<u8>>> {
         .take(limit as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(|error| Issue::from_io(&error, "read"))?;
-    let after = file
-        .metadata()
-        .map_err(|error| Issue::from_io(&error, "read-metadata"))?;
-    let named = fs::symlink_metadata(path)
+    let after = Stamp::of(&file).map_err(|error| Issue::from_io(&error, "read-metadata"))?;
+    let named = Stamp::named(path)
         .map_err(|_| Issue::new("MIGRATION_SOURCE_CHANGED", "read-name", true))?;
-    if bytes.len() > limit
-        || !named.is_file()
-        || Stamp::from(&opened) != Stamp::from(&after)
-        || Stamp::from(&after) != Stamp::from(&named)
-    {
+    if bytes.len() > limit || opened != after || after != named {
         return Err(Issue::new("MIGRATION_SOURCE_CHANGED", "read-check", true));
     }
     Ok(Some(bytes))
 }
 pub(super) fn sync_dir(root: &Path) -> Result<()> {
-    File::open(root)
-        .and_then(|f| f.sync_all())
-        .map_err(|error| Issue::from_io(&error, "directory-sync"))
+    native_fs::sync_directory(root).map_err(|error| Issue::from_io(&error, "directory-sync"))
 }
 fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options
-            .mode(0o600)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC);
-    }
-    let mut file = options
+    let mut file = native_fs::private_options()
+        .write(true)
+        .create_new(true)
         .open(path)
         .map_err(|error| Issue::from_io(&error, "create-private"))?;
     file.write_all(bytes)
@@ -166,15 +150,25 @@ pub(super) fn create_file(path: &Path, bytes: &[u8]) -> Result<()> {
     let root = path.parent().ok_or_else(|| Issue::io("publish-parent"))?;
     let temporary = root.join(format!(".migration-write-{}.tmp", uuid::Uuid::new_v4()));
     write_private(&temporary, bytes)?;
-    let result = fs::hard_link(&temporary, path).map_err(|e| {
+    #[cfg(unix)]
+    let published = fs::hard_link(&temporary, path);
+    #[cfg(windows)]
+    let published = native_fs::publish_new_private_file(&temporary, path);
+    let result = published.map_err(|e| {
         if e.kind() == std::io::ErrorKind::AlreadyExists {
             Issue::new("MIGRATION_TARGET_CHANGED", "publish-create", true)
         } else {
             Issue::from_io(&e, "publish-create")
         }
     });
+    #[cfg(windows)]
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    #[cfg(unix)]
     let cleanup = fs::remove_file(&temporary);
     result?;
+    #[cfg(unix)]
     cleanup.map_err(|error| Issue::from_io(&error, "publish-cleanup"))?;
     sync_dir(root)
 }
@@ -191,58 +185,89 @@ pub(super) fn replace_control(path: &Path, bytes: &[u8], previous: Option<&[u8]>
     write_private(&temporary, bytes)?;
     // Private control files are serialized by the held startup lock; user state
     // publication always uses create_file's atomic create-new operation.
-    if read(path, super::CONTROL_LIMIT)?.as_deref() != previous {
+    let replaced = (|| {
+        if read(path, super::CONTROL_LIMIT)?.as_deref() != previous {
+            return Err(Issue::new("MIGRATION_TARGET_CHANGED", "control-cas", true));
+        }
+        native_fs::replace_private_file(&temporary, path)
+            .map_err(|error| Issue::from_io(&error, "control-replace"))
+    })();
+    if replaced.is_err() {
         let _ = fs::remove_file(&temporary);
-        return Err(Issue::new("MIGRATION_TARGET_CHANGED", "control-cas", true));
     }
-    fs::rename(&temporary, path).map_err(|error| Issue::from_io(&error, "control-replace"))?;
+    replaced?;
     sync_dir(root)
 }
 #[derive(Debug)]
 pub(crate) struct StartupLock {
-    #[cfg(unix)]
     file: File,
+    #[cfg(windows)]
+    _root: cap_std::fs::Dir,
 }
 impl StartupLock {
     pub(super) fn acquire(root: &Path) -> Result<Self> {
-        let path = root.join(".startup-v1.lock");
-        let mut options = OpenOptions::new();
-        options.read(true).write(true).create(true).truncate(false);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options
-                .mode(0o600)
-                .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK);
-            let file = options
-                .open(path)
-                .map_err(|error| Issue::from_io(&error, "startup-lock"))?;
-            if !file
-                .metadata()
-                .map_err(|error| Issue::from_io(&error, "startup-lock"))?
-                .is_file()
+        const NAME: &str = ".startup-v1.lock";
+        let lock_error = |error: std::io::Error| {
+            #[cfg(windows)]
             {
-                return Err(Issue::new("MIGRATION_FILE_TYPE", "startup-lock", false));
+                use windows_sys::Win32::Foundation::{
+                    ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION,
+                };
+                if error.raw_os_error().is_some_and(|code| {
+                    matches!(code as u32, ERROR_LOCK_VIOLATION | ERROR_SHARING_VIOLATION)
+                }) {
+                    return Issue::new("MIGRATION_BUSY", "startup-lock", false);
+                }
             }
-            if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-                return Err(Issue::new("MIGRATION_BUSY", "startup-lock", false));
-            }
-            Ok(Self { file })
+            Issue::from_io(&error, "startup-lock")
+        };
+        #[cfg(unix)]
+        let file = native_fs::private_lock_options()
+            .open(root.join(NAME))
+            .map_err(lock_error)?;
+        #[cfg(windows)]
+        let directory =
+            cap_std::fs::Dir::from_std_file(native_fs::open_directory(root).map_err(lock_error)?);
+        #[cfg(windows)]
+        let file = {
+            use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt};
+            use cap_std::fs::{OpenOptions, OpenOptionsExt};
+            use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+
+            let mut options = OpenOptions::new();
+            options
+                .read(true)
+                .write(true)
+                .create(true)
+                .follow(FollowSymlinks::No)
+                .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE);
+            directory
+                .open_with(NAME, &options)
+                .map_err(lock_error)?
+                .into_std()
+        };
+        if !native_fs::regular_file(&file.metadata().map_err(lock_error)?) {
+            return Err(Issue::new("MIGRATION_FILE_TYPE", "startup-lock", false));
         }
-        #[cfg(not(unix))]
-        {
-            let _ = options;
-            Err(Issue::new("MIGRATION_PLATFORM", "startup-lock", false))
+        match file.try_lock() {
+            Ok(()) => Ok(Self {
+                file,
+                #[cfg(windows)]
+                _root: directory,
+            }),
+            Err(TryLockError::WouldBlock) => {
+                Err(Issue::new("MIGRATION_BUSY", "startup-lock", false))
+            }
+            Err(TryLockError::Error(error)) => Err(lock_error(error)),
         }
     }
 }
 
-#[cfg(unix)]
 impl Drop for StartupLock {
     fn drop(&mut self) {
-        // A concurrent fork can retain the open file description until exec or exit.
-        // Unlock before closing so the next startup can proceed immediately.
-        unsafe { libc::flock(self.file.as_raw_fd(), libc::LOCK_UN) };
+        // On Unix a concurrent fork can retain the open file description until
+        // exec or exit. Unlock before closing so startup can proceed immediately.
+        let _ = self.file.unlock();
     }
 }
 
@@ -274,7 +299,17 @@ pub(super) fn archive_no_replace(source: &Path, target: &Path) -> Result<()> {
             return Err(issue);
         }
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    native_fs::publish_new_private_file(source, target).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::AlreadyExists {
+            Issue::new("MIGRATION_TARGET_CHANGED", "archive-publish", false)
+        } else {
+            let mut issue = Issue::from_io(&error, "archive-publish");
+            issue.can_start_new = false;
+            issue
+        }
+    })?;
+    #[cfg(all(unix, not(target_os = "macos")))]
     {
         // Other platforms are not a 0.3 release target. Preserve both sides if an
         // atomic no-replace directory rename is unavailable.

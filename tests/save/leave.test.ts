@@ -12,6 +12,7 @@ function harness(deferExit?: (finish: () => void) => void) {
   const saves = {
     reconcile: vi.fn(async (_id: string): Promise<LeaveSaveResult | null> => null),
     save: vi.fn(async (id: string): Promise<LeaveSaveResult> => { const snapshot = buffers.captureSave(id); buffers.acknowledgeSaved(snapshot, 'saved'); return { status: 'committed', documentId: id }; }),
+    end: vi.fn(async (_id: string): Promise<LeaveSaveResult | null> => null),
   };
   const commit = vi.fn((_intent: LeaveIntent): true => true), prepareReload = vi.fn(async (id: string) => disk(id));
   const beforeCommit = vi.fn(async (_intent: LeaveIntent) => {}), onStopped = vi.fn(), onClosed = vi.fn(), onReplaced = vi.fn(), releasePrepared = vi.fn();
@@ -75,11 +76,62 @@ describe('leave coordination over real BufferStore', () => {
     h.saves.reconcile.mockImplementationOnce(() => saved.promise); const task = h.run(); await ticks(); expect(h.decide).not.toHaveBeenCalled();
     h.buffers.acknowledgeSaved(snapshot, 'saved'); saved.resolve({ status: 'committed', documentId: 'a' }); expect(await task).toMatchObject({ status: 'completed' }); expect(h.decide).not.toHaveBeenCalled();
   });
-  it.each(['unknown', 'uncertain', 'pending'])('blocks %s even when undo makes current text clean; keeps reservation and never asks to discard it', async status => {
-    const h = harness(); h.edit(); const snapshot = h.buffers.captureSave('a'); h.buffers.undo('a'); h.saves.reconcile.mockResolvedValueOnce({ status, documentId: 'a' });
-    expect(await h.run('quit')).toMatchObject({ status: 'blocked', reason: 'SAVE_UNRESOLVED' });
-    expect(h.buffers.dirtyBytes).toBe(0); expect(h.buffers.dirtyBudgetBytes).toBe(3); expect(h.buffers.releaseClean('a')).toBe(false); expect(h.decide).not.toHaveBeenCalled();
-    h.buffers.acknowledgeSaved(snapshot, 'saved'); expect(h.buffers.get('a').dirty).toBe(true);
+  it.each(['failed', 'aborted'])('a %s receipt stops closing even if undo made the buffer clean', async status => {
+    const h = harness(), saved = deferred<LeaveSaveResult>();
+    h.edit(); const snapshot = h.buffers.captureSave('a');
+    h.saves.reconcile.mockImplementationOnce(() => saved.promise);
+    const leave = h.run('close-window');
+    await vi.waitFor(() => expect(h.saves.reconcile).toHaveBeenCalledWith('a'));
+    h.buffers.undo('a');
+    expect(h.buffers.get('a').dirty).toBe(false);
+    h.buffers.releaseSave(snapshot);
+    saved.resolve({ status, documentId: 'a' });
+    expect(await leave).toMatchObject({ status: 'blocked', reason: 'SAVE_FAILED', documentId: 'a' });
+    expect(h.commit).not.toHaveBeenCalled();
+    expect(h.decide).not.toHaveBeenCalled();
+    expect(h.buffers.redo('a').accepted).toBe(true);
+    expect(h.buffers.get('a').state.doc.toString()).toBe('draft');
+  });
+  it.each(['failed', 'aborted'])('a %s receipt also stops active-document reload after undo', async status => {
+    const h = harness(), saved = deferred<LeaveSaveResult>();
+    h.edit(); const snapshot = h.buffers.captureSave('a');
+    h.saves.reconcile.mockImplementationOnce(() => saved.promise);
+    const reload = h.coordinator.confirmReloadDiscard('a');
+    h.buffers.undo('a');
+    h.buffers.releaseSave(snapshot);
+    saved.resolve({ status, documentId: 'a' });
+    await expect(reload).resolves.toBeNull();
+    expect(h.buffers.redo('a').accepted).toBe(true);
+    expect(h.buffers.get('a').state.doc.toString()).toBe('draft');
+  });
+  it.each<LeaveKind>(['remove', 'reload', 'quit', 'close-window'])('%s preserves an uncertain draft on cancel and ends it only on explicit discard', async kind => {
+    const h = harness(); h.edit(); const snapshot = h.buffers.captureSave('a');
+    h.saves.reconcile.mockImplementation(async id => id === 'a' && h.buffers.hasPendingSave(id)
+      ? { status: 'uncertain', documentId: id } : null);
+    h.decide.mockResolvedValueOnce('cancel');
+    expect(await h.run(kind)).toMatchObject({ status: 'cancelled' });
+    expect(h.buffers.get('a').dirty).toBe(true); expect(h.buffers.hasPendingSave('a')).toBe(true);
+    expect(h.saves.end).not.toHaveBeenCalled();
+    h.saves.end.mockImplementationOnce(async id => {
+      h.buffers.releaseSave(snapshot); return { status: 'unconfirmed', documentId: id };
+    });
+    expect(await h.run(kind)).toMatchObject({ status: 'completed' });
+    expect(h.decide.mock.calls[1][0].dirty[0].unresolvedSave).toBe(true);
+    expect(h.saves.end).toHaveBeenCalledExactlyOnceWith('a');
+    if (kind === 'reload') expect(h.buffers.get('a').state.doc.toString()).toBe('disk');
+    else expect(h.buffers.has('a')).toBe(false);
+  });
+  it('requires a fresh discard if ending a save changes the baseline under new edits', async () => {
+    const h = harness(); h.edit(); const snapshot = h.buffers.captureSave('a'); h.edit('a', 'new draft');
+    h.saves.reconcile.mockResolvedValueOnce({ status: 'unknown', documentId: 'a' });
+    h.decide.mockResolvedValueOnce('discard').mockResolvedValueOnce('cancel');
+    h.saves.end.mockImplementationOnce(async id => {
+      h.buffers.acknowledgeSaved(snapshot, 'saved'); return { status: 'committed', documentId: id };
+    });
+    expect(await h.run('quit')).toMatchObject({ status: 'cancelled' });
+    expect(h.decide).toHaveBeenCalledTimes(2);
+    expect(h.buffers.get('a')).toMatchObject({ dirty: true, baseVersion: 'saved' });
+    expect(h.buffers.get('a').state.doc.toString()).toBe('new draft');
   });
   it('requires actual reservation resolution even if a save adapter claims success', async () => {
     const h = harness(); h.edit(); const snapshot = h.buffers.captureSave('a'); h.saves.reconcile.mockResolvedValueOnce({ status: 'committed', documentId: 'a' });

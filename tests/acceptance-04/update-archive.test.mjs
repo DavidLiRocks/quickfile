@@ -8,6 +8,7 @@ import test from 'node:test';
 import { takeUpdaterSigningEnv } from '../../scripts/update-artifact.mjs';
 import { packageAppDirectory, verifyUpdateArchive } from '../../scripts/verify-update-archive.mjs';
 
+const archiveTools = { skip: process.platform === 'win32' && 'requires POSIX update archive tools' };
 const appName = 'QuickFile.app';
 const version = '0.4.0';
 const minimumSystemVersion = '13.0';
@@ -92,14 +93,14 @@ async function fixture(t, { pubDate = '2026-12-07T01:00:00Z', extraFile = false,
   return { root, archivePath, archiveRoot, manifestPath, validate };
 }
 
-test('the signed candidate has one real app root', async t => {
+test('the signed candidate has one real app root', archiveTools, async t => {
   const { archiveRoot, validate } = await fixture(t);
   const result = await validate();
   assert.equal(result.assetUrl, assetUrl);
   assert.deepEqual(await readdir(archiveRoot), [appName]);
 });
 
-test('invalid manifest dates fail before extraction', async t => {
+test('invalid manifest dates fail before extraction', archiveTools, async t => {
   for (const pubDate of ['not-an-RFC3339-date', '2026-02-30T01:00:00Z']) {
     const { archiveRoot, validate } = await fixture(t, { pubDate });
     await assert.rejects(validate, /manifest does not match/);
@@ -107,19 +108,19 @@ test('invalid manifest dates fail before extraction', async t => {
   }
 });
 
-test('a signed archive with a second top-level entry fails before extraction', async t => {
+test('a signed archive with a second top-level entry fails before extraction', archiveTools, async t => {
   const { archiveRoot, validate } = await fixture(t, { extraFile: true });
   await assert.rejects(validate, /single app bundle/);
   assert.deepEqual(await readdir(archiveRoot), []);
 });
 
-test('prefixed archive paths fail before extraction', async t => {
+test('prefixed archive paths fail before extraction', archiveTools, async t => {
   const { archiveRoot, validate } = await fixture(t, { dotPrefix: true });
   await assert.rejects(validate, /single app bundle/);
   assert.deepEqual(await readdir(archiveRoot), []);
 });
 
-test('duplicate manifest fields with the same decoded key fail before extraction', async t => {
+test('duplicate manifest fields with the same decoded key fail before extraction', archiveTools, async t => {
   const { archiveRoot, manifestPath, validate } = await fixture(t);
   const valid = await readFile(manifestPath, 'utf8');
   await writeFile(manifestPath, '{"\\u0070ub_date":"not-a-date",' + valid.slice(1));
@@ -127,13 +128,13 @@ test('duplicate manifest fields with the same decoded key fail before extraction
   assert.deepEqual(await readdir(archiveRoot), []);
 });
 
-test('a package app root cannot resolve outside its containing directory', async t => {
+test('a package app root cannot resolve outside its containing directory', archiveTools, async t => {
   const { root, archiveRoot } = await fixture(t);
   await symlink(path.join(root, 'source', appName), path.join(archiveRoot, appName));
   await assert.rejects(packageAppDirectory(archiveRoot, appName), /inside the package/);
 });
 
-test('archive size limits apply before reading the signed package', async t => {
+test('archive size limits apply before reading the signed package', archiveTools, async t => {
   const { archivePath, archiveRoot, validate } = await fixture(t);
   await truncate(archivePath, 64 * 1024 * 1024 + 1);
   await assert.rejects(validate, /Invalid updater asset file or size/);

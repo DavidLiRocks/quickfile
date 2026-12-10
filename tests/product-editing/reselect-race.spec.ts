@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import type { DocumentStore } from '../../src/app/document-store';
 import type {} from './fixture';
 
-const fixture = '/tests/product-editing/fixture.html';
+const fixture = '/tests/product-editing/fixture.html?locale=en';
 const leaveModule = /\/(?:src\/app\/leave-coordinator\.ts|assets\/leave-coordinator-[^/]+\.js)(?:\?.*)?$/;
 const state = (page: Page) => page.evaluate(() => {
   const snapshot = window.productTest.snapshot();

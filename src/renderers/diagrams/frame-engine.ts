@@ -1,6 +1,9 @@
 import { DisposableScope } from '../../shared/scope';
 import { cleanSvg } from './svg-policy';
 import type { DiagramInput, DiagramOutput } from './contracts';
+import { packagedPreviewScript, usesWindowsPreviewRuntime } from '../preview-runtime';
+
+const packagedDiagramRunner = packagedPreviewScript('diagram');
 
 export class FrameEngine {
   private scope = new DisposableScope();
@@ -16,8 +19,8 @@ export class FrameEngine {
     this.frame.sandbox.add('allow-scripts');
     this.frame.className = 'measurement-frame';
     this.ready = new Promise((resolve, reject) => {
-      this.rejectReady = reject;
       const timer = window.setTimeout(() => reject(new Error('RUNNER_LOAD_TIMEOUT')), 15000);
+      this.rejectReady = error => { clearTimeout(timer); reject(error); };
       this.scope.own(() => clearTimeout(timer));
       const listener = (event: MessageEvent) => {
         if(event.source !== this.frame.contentWindow || event.data?.token !== this.token) return;
@@ -32,9 +35,19 @@ export class FrameEngine {
     });
     void this.ready.catch(() => undefined);
     const nonce = crypto.randomUUID();
-    const script = options.scriptUrl ?? new URL('/runtime/diagram-runner.js', location.href).href;
-    this.frame.srcdoc = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data: blob:; font-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'"></head><body><div id="measurement"></div><script nonce="${nonce}" src="${script}"></script></body></html>`;
-    container.append(this.frame); this.scope.own(() => this.frame.remove());
+    const mount = (scriptTag: string) => {
+      if (this.disposed) return;
+      this.frame.srcdoc = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data: blob:; font-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'"></head><body><div id="measurement"></div>${scriptTag}</body></html>`;
+      container.append(this.frame); this.scope.own(() => this.frame.remove());
+    };
+    if (!options.scriptUrl && usesWindowsPreviewRuntime()) {
+      void packagedDiagramRunner()
+        .then(script => mount(`<script nonce="${nonce}">${script}</script>`))
+        .catch(cause => this.rejectReady?.(new Error('RUNNER_LOAD_FAILED', { cause })));
+    } else {
+      const url = options.scriptUrl ?? new URL('/runtime/diagram-runner.js', location.href).href;
+      mount(`<script nonce="${nonce}" src="${url}"></script>`);
+    }
   }
   async render(input: DiagramInput): Promise<DiagramOutput> {
     await this.ready;

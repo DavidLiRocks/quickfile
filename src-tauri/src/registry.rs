@@ -1,4 +1,5 @@
 use super::*;
+#[cfg(target_os = "macos")]
 use super::recent_generated::RecentFile;
 use crate::error::{io_code, ReaderError};
 use serde::{Deserialize, Serialize};
@@ -150,50 +151,65 @@ impl Broker {
         self.register_path(path, false)
     }
 
-    fn register_path(&self, path: &Path, restoring: bool) -> Result<RegisteredDto, String> {
+    pub(super) fn register_path(&self, path: &Path, restoring: bool) -> Result<RegisteredDto, String> {
         self.register_checked_path(path, restoring, None, None)
     }
 
-    pub fn register_preview_document(&self, path: &Path, identity: (u64, u64), port: &super::bulk_open::BrokerRegistrationPort) -> Result<RegisteredDto, String> {
+    #[cfg(target_os = "macos")]
+    pub fn register_preview_document(&self, path: &Path, identity: FileIdentity, port: &super::bulk_open::BrokerRegistrationPort) -> Result<RegisteredDto, String> {
         self.register_checked_path(path, true, Some(identity), Some(port))
     }
 
-    fn register_checked_path(&self, path: &Path, restoring: bool, expected: Option<(u64,u64)>, preview_port: Option<&super::bulk_open::BrokerRegistrationPort>) -> Result<RegisteredDto, String> {
+    fn register_checked_path(&self, path: &Path, restoring: bool, expected: Option<FileIdentity>, preview_port: Option<&super::bulk_open::BrokerRegistrationPort>) -> Result<RegisteredDto, String> {
+        #[cfg(unix)]
         let real = path
             .canonicalize()
             .map_err(|error| io_code(&error, "FILE_NOT_FOUND"))?;
+        #[cfg(windows)]
+        let real = if restoring {
+            // Recovery already holds a canonical name. A later alias must not
+            // silently grant a new directory or document.
+            path.to_owned()
+        } else {
+            path.canonicalize().map_err(|error| io_code(&error, "FILE_NOT_FOUND"))?
+        };
         let document_kind = kind(&real)?;
-        let parent =
-            Dir::open_ambient_dir(real.parent().ok_or("FORMAT_INVALID")?, ambient_authority())
-                .map_err(|error| io_code(&error, "FILE_NOT_FOUND"))?;
+        let parent_path = real.parent().ok_or("FORMAT_INVALID")?;
+        #[cfg(unix)]
+        let parent = Dir::open_ambient_dir(parent_path, ambient_authority())
+            .map_err(|error| io_code(&error, "FILE_NOT_FOUND"))?;
+        #[cfg(windows)]
+        let parent = Dir::from_std_file(native_fs::open_canonical_directory(parent_path)
+            .map_err(|error| io_code(&error, "FILE_NOT_FOUND"))?);
         let document = registered_document(real, parent, document_kind)?;
-        self.finish_registration_mode(document, restoring, expected, preview_port, None)
+        self.finish_registration_mode(document, restoring, expected, preview_port, |_| true)
     }
 
+    #[cfg(target_os = "macos")]
     pub(super) fn register_recent_document(&self, recent: &RecentFile) -> Result<RegisteredDto, String> {
         let (path, parent) = recent.open_parent()?;
         let document_kind = kind(&path)?;
         let document = registered_document(path, parent, document_kind)?;
-        self.finish_registration_mode(document, false, None, None, Some(recent))
+        self.finish_registration_mode(document, false, None, None, |metadata| recent.matches_file(metadata))
     }
 
     fn finish_registration_mode(
         &self,
         mut document: RegisteredDocument,
         restoring: bool,
-        expected: Option<(u64,u64)>,
+        expected: Option<FileIdentity>,
         preview_port: Option<&super::bulk_open::BrokerRegistrationPort>,
-        recent: Option<&RecentFile>,
+        matches_file: impl FnOnce(&std::fs::Metadata) -> bool,
     ) -> Result<RegisteredDto, String> {
-        let file = open_registered(&document)?;
-        let metadata = file.metadata().map_err(|_| "FILE_FORBIDDEN")?;
-        if recent.is_some_and(|candidate| !candidate.matches_file(&metadata)) {
-            return Err("FILE_CHANGED".into());
-        }
-        document.identity = super::text_read::identity(&metadata);
-        if expected.is_some_and(|value| value != document.identity) { return Err("FILE_REPLACED".into()); }
         let gate = self.document_gate(&self.identity(&document.path))?;
         let _guard = gate.lock().map_err(|_| "INTERNAL")?;
+        let file = open_registered(&document)?;
+        let metadata = file.metadata().map_err(|_| "FILE_FORBIDDEN")?;
+        if !matches_file(&metadata) {
+            return Err("FILE_CHANGED".into());
+        }
+        document.identity = native_fs::identity(&file).map_err(|_| "FILE_FORBIDDEN")?;
+        if expected.is_some_and(|value| value != document.identity) { return Err("FILE_REPLACED".into()); }
         // No filesystem IO under this admission lock. A passive registration
         // yields to any real open batch, including staged-but-not-yet-ACKed
         // inputs, so it cannot invalidate an Expected::Absent bulk CAS.
@@ -220,7 +236,7 @@ impl Broker {
             file_ref: document.file_ref.clone(),
             registration_id: document.registration_id.clone(),
             display_name: document.name.to_string_lossy().into_owned(),
-            display_path: document.path.to_string_lossy().into_owned(),
+            display_path: native_fs::display_path(&document.path),
             kind: document.kind.into(),
             language: file_type(&document.path)?.language.clone(),
             fingerprint: Fingerprint {
@@ -312,6 +328,7 @@ impl Broker {
             return Err("SESSION_CORRUPT".into());
         }
         // A persisted real path must not silently expand authority after replacement by a symlink.
+        #[cfg(unix)]
         if path
             .canonicalize()
             .map_err(|error| io_code(&error, "FILE_NOT_FOUND"))?
@@ -373,6 +390,8 @@ impl Broker {
 
     #[cfg(test)]
     pub fn release(&self, id: &str) {
+        let Ok(gate) = self.document_gate(id) else { return };
+        let Ok(_guard) = gate.lock() else { return };
         if let Ok(mut inner) = self.inner.lock() {
             inner.documents.remove(id);
             inner.missing.remove(id);
@@ -384,6 +403,8 @@ impl Broker {
     }
 
     pub fn release_owned(&self, id: &str, registration_id: Option<&str>) {
+        let Ok(gate) = self.document_gate(id) else { return };
+        let Ok(_guard) = gate.lock() else { return };
         let watched = self
             .get_active_watch_state()
             .ok()
@@ -539,6 +560,7 @@ mod tests {
                 "FILE_FORBIDDEN"
             );
         }
+        drop(broker);
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -719,6 +741,7 @@ mod tests {
             broker.read(&lease.read_token, 0, 1).unwrap_err(),
             "TOKEN_EXPIRED"
         );
+        drop((broker, second_process));
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

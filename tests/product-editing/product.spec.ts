@@ -4,8 +4,10 @@ const source = (page: Page) => page.locator('.rw-source .cm-content');
 async function open(page: Page, ids = ['md']) {
   await page.evaluate(ids => window.productTest.open(ids), ids);
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
-  const split = page.getByRole('button', { name: /^(双栏视图|Split view)$/ });
-  if (await split.isVisible()) await split.click();
+  if (ids[0] === 'pdf') return;
+  const split = page.locator('.rw-modes').getByRole('button', { name: '双栏', exact: true });
+  await split.waitFor({ state: 'visible' });
+  if (await split.getAttribute('aria-pressed') !== 'true') await split.click();
 }
 async function append(page: Page, text: string) {
   await source(page).click(); await page.keyboard.press('Meta+End'); await page.keyboard.insertText(text);
@@ -53,7 +55,7 @@ test('dirty removal cancels without losing source; explicit discard releases the
 test('reload prepares before replacement and failed reads retain the dirty buffer and history', async ({ page }) => {
   await open(page); await append(page, ' DRAFT'); const before = await buffer(page);
   await page.evaluate(() => { window.productTest.failRead('md'); void window.productTest.app().reload(); });
-  await page.getByRole('button', { name: 'Discard changes', exact: true }).click();
+  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.diagnostics.list('md').length)).toBeGreaterThan(0);
   await expect(page.locator('.missing-file-state')).toBeHidden();
   expect(await buffer(page)).toEqual(before);
@@ -70,8 +72,8 @@ test('opening a missing reading-list file strikes through its name until a succe
   await page.evaluate(() => window.productTest.failRead('md'));
   await opener.click();
   await expect(filename).toHaveCSS('text-decoration-line', 'line-through');
-  await expect(missing.getByRole('heading', { name: 'File not found', exact: true })).toBeVisible();
-  await expect(missing.getByRole('button', { name: 'Reopen', exact: true })).toBeVisible();
+  await expect(missing.getByRole('heading', { name: '找不到文件', exact: true })).toBeVisible();
+  await expect(missing.getByRole('button', { name: '重新打开', exact: true })).toBeVisible();
 
   await page.locator('[data-document-id="other"] .doc-activate').click();
   await expect(missing).toBeHidden();
@@ -85,7 +87,7 @@ test('opening a missing reading-list file strikes through its name until a succe
   const missingRow = page.locator('[data-document-id="code"]');
   await page.evaluate(() => window.productTest.failRead('code'));
   await missingRow.locator('.doc-activate').click();
-  await missing.getByRole('button', { name: 'Close file', exact: true }).click();
+  await missing.getByRole('button', { name: '关闭文件', exact: true }).click();
   await expect(missingRow).toHaveCount(0);
   await expect(missing).toBeHidden();
   await expect(page.locator('[data-document-id="other"] .doc-activate')).toBeFocused();
@@ -111,7 +113,7 @@ test('reopening a watched file that moved updates its pinned slot and document d
   await expect(missing).toBeVisible();
   await expect(row).toHaveAttribute('aria-posinset', '2');
 
-  const reopen = missing.getByRole('button', { name: 'Reopen', exact: true });
+  const reopen = missing.getByRole('button', { name: '重新打开', exact: true });
   await reopen.click();
   await expect.poll(() => page.evaluate(() => window.productTest.reselection().picked)).toEqual([reportId]);
   await expect(missing).toBeVisible();
@@ -160,10 +162,10 @@ test('restored missing text stays struck through and can be reopened without a r
   await page.waitForFunction(() => !!window.productTest);
   await expect(page.locator('[data-document-id="md"] .filename-text')).toHaveCSS('text-decoration-line', 'line-through');
   const missing = page.locator('.missing-file-state');
-  await expect(missing.getByRole('heading', { name: 'File not found', exact: true })).toBeVisible();
+  await expect(missing.getByRole('heading', { name: '找不到文件', exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.productTest.counts().textReads)).toBe(0);
   await page.evaluate(() => window.productTest.chooseReplacement('other'));
-  await missing.getByRole('button', { name: 'Reopen', exact: true }).click();
+  await missing.getByRole('button', { name: '重新打开', exact: true }).click();
   await expect(page.locator('[data-document-id="other"] .doc-activate')).toBeFocused();
   await expect(missing).toBeHidden();
 });
@@ -177,7 +179,7 @@ test('conflict requires a current overwrite choice and then commits the draft', 
   expect(await page.evaluate(() => new TextDecoder().decode(new Uint8Array(window.productTest.disk('md'))))).toContain('DRAFT');
 });
 
-test('unknown save cannot be discarded through remove or close', async ({ page }) => {
+test('unconfirmed save preserves drafts on cancel and permits explicitly discarding on exit', async ({ page }) => {
   await open(page); await append(page, ' DRAFT');
   await page.evaluate(() => { window.productTest.unknownSave(true); window.productTest.command('save'); });
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.hasUncertainResult('md'))).toBe(true);
@@ -189,6 +191,10 @@ test('unknown save cannot be discarded through remove or close', async ({ page }
   await page.evaluate(() => { void window.productTest.app().requestClose('unknown-close'); });
   await expect(page.getByRole('dialog')).toContainText('保存结果尚未确定');
   expect(await page.evaluate(() => window.productTest.counts().finish)).not.toContain(true);
+  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().finish)).toEqual([true]);
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.has('md'))).toBe(false);
+  expect(await page.evaluate(() => new TextDecoder().decode(new Uint8Array(window.productTest.disk('md'))))).not.toContain('DRAFT');
 });
 
 test('reselect merge protects only removed source and preserves target draft and history', async ({ page }) => {
@@ -233,7 +239,7 @@ test('rendered fullscreen uses real readiness and restores the same source edito
 
 test('rapid navigation hides the prior source while ensure is slow and never captures its view into the pending document', async ({ page }) => {
   await open(page); await append(page, ' ALPHA');
-  await page.getByRole('button', { name: '预览视图', exact: true }).click();
+  await page.getByRole('button', { name: '预览', exact: true }).click();
   await page.evaluate(() => { window.productTest.holdRead('other'); void window.productTest.open(['other']); });
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('other');
   await expect(page.locator('.rw-empty')).toContainText('正在读取源文');
@@ -244,7 +250,7 @@ test('rapid navigation hides the prior source while ensure is slow and never cap
   const view = await page.evaluate(() => window.productTest.snapshot().documents.find(entry => entry.id === 'other')!.viewState);
   expect(view.kind !== 'pdf' && view.mode).toBe('preview');
   expect((await buffer(page)).text).toContain('ALPHA');
-  await expect(page.getByRole('button', { name: '预览视图', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: '预览', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('menu and DOM history share one source transaction and ignore a normal form', async ({ page }) => {
@@ -277,9 +283,9 @@ test('controller defers switching until synthetic composition completes and pres
 
 test('reading-list search refreshes confirmed disk saves while Cmd+F still searches the active source', async ({ page }) => {
   await page.evaluate(() => window.productTest.open(['other', 'md']));
-  await page.getByRole('button', { name: 'Split view', exact: true }).click();
+  await page.getByRole('button', { name: '双栏', exact: true }).click();
   await append(page, ' UNIQUE_DRAFT_MARKER');
-  const search = page.getByRole('searchbox', { name: 'Search reading list' });
+  const search = page.getByRole('searchbox', { name: '搜索阅读列表' });
   const status = page.locator('.list-search-status');
   await search.fill('UNIQUE_DRAFT_MARKER');
   await expect.poll(() => page.evaluate(() => window.productTest.searched())).toEqual([['md', 'other']]);
@@ -289,13 +295,13 @@ test('reading-list search refreshes confirmed disk saves while Cmd+F still searc
   await expect(search).not.toBeFocused();
   await expect(page.locator('.rw-search input').first()).toBeFocused();
   await page.evaluate(async () => { await window.productTest.app().editing!.save('md'); });
-  await expect(status).toHaveText('Results (1)');
+  await expect(status).toHaveText('找到 1 个文件');
   await expect(page.locator('.doc-row')).toHaveAttribute('data-document-id', 'md');
   expect(await page.evaluate(() => window.productTest.searched().at(-1))).toEqual(['md']);
 });
 
 test('real preview find and PDF tools use committed capabilities through the lazy registry', async ({ page }) => {
-  await open(page); await page.getByRole('button', { name: '预览视图', exact: true }).click();
+  await open(page); await page.locator('.rw-modes').getByRole('button', { name: '预览', exact: true }).click();
   await page.getByRole('button', { name: '查找', exact: true }).click();
   await page.getByRole('searchbox', { name: '查找预览文字' }).fill('Original');
   await expect(page.locator('.qf-preview-find output')).toContainText('1');
@@ -437,7 +443,7 @@ test('a new native gate after a lost cancellation ACK replaces the stale recover
   expect(await page.evaluate(() => window.productTest.closeGate()!.canceled)).toEqual(['old-cancel', 'new-cancel']);
 });
 
-test('authorized disk confirmation resolves an evicted commit result and retains newer edits', async ({ page }) => {
+test('disk check recovers a native commit receipt and retains newer edits', async ({ page }) => {
   await open(page); await append(page, ' SAVED');
   await page.evaluate(() => { window.productTest.loseCommitResult(true); window.productTest.command('save'); });
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.hasUncertainResult('md'))).toBe(true);
@@ -447,6 +453,10 @@ test('authorized disk confirmation resolves an evicted commit result and retains
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.hasUncertainResult('md'))).toBe(false);
   expect((await buffer(page)).dirty).toBe(true); expect((await buffer(page)).text).toContain('NEWER');
   expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.hasPendingSave('md'))).toBe(false);
+  expect(await page.evaluate(() => window.productTest.counts().textReads)).toBe(1);
+  await page.evaluate(() => { window.productTest.loseCommitResult(false); window.productTest.command('save'); });
+  await expect.poll(async () => (await buffer(page)).dirty).toBe(false);
+  expect(await page.evaluate(() => new TextDecoder().decode(new Uint8Array(window.productTest.disk('md'))))).toContain('NEWER');
 });
 
 test('a late no-reply cancellation timeout cannot reopen a newer gate that was already canceled', async ({ page }) => {
@@ -462,15 +472,31 @@ test('a late no-reply cancellation timeout cannot reopen a newer gate that was a
   expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(false);
 });
 
-test('disk bytes that differ from an unresolved save keep its reservation and explain the mismatch', async ({ page }) => {
-  await open(page); await append(page, ' NOT-COMMITTED');
+test('disk check honours a native conflict for an external file with the same bytes', async ({ page }) => {
+  await open(page); const initial = await buffer(page); await append(page, ' SAME-BYTES');
   await page.evaluate(() => { window.productTest.unknownSave(true); window.productTest.command('save'); });
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.hasUncertainResult('md'))).toBe(true);
+  await page.evaluate(() => window.productTest.externalReplacementOfPendingSave('md'));
   await page.getByRole('button', { name: /文档异常/ }).click();
   await page.getByRole('button', { name: '核对磁盘结果', exact: true }).click();
-  await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.diagnostics.list('md').some(item => item.code === 'SAVE_DISK_UNMATCHED'))).toBe(true);
-  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.hasPendingSave('md'))).toBe(true);
-  expect((await buffer(page)).dirty).toBe(true);
+  await expect(page.getByRole('dialog')).toContainText('磁盘文件已变化');
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.hasPendingSave('md'))).toBe(false);
+  expect(await buffer(page)).toMatchObject({ dirty: true, baseVersion: initial.baseVersion });
+  await page.getByRole('dialog').getByRole('button', { name: '重新加载', exact: true }).click();
+  await expect.poll(async () => (await buffer(page)).dirty).toBe(false);
+  expect((await buffer(page)).text).toContain('SAME-BYTES');
+  expect((await buffer(page)).baseVersion).not.toBe(initial.baseVersion);
+});
+
+test('reload can end an unconfirmed save after explicit discard', async ({ page }) => {
+  await open(page); const initial = await buffer(page); await append(page, ' DRAFT');
+  await page.evaluate(() => { window.productTest.unknownSave(true); window.productTest.command('save'); });
+  await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.hasUncertainResult('md'))).toBe(true);
+  await page.evaluate(() => { void window.productTest.app().reload(); });
+  await expect(page.getByRole('dialog')).toContainText('保存结果尚未确定');
+  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await expect.poll(async () => (await buffer(page)).dirty).toBe(false);
+  expect((await buffer(page)).text).toBe(initial.text);
 });
 
 test('PRODUCT-004: post-commit baseline release has a bounded retry state and late cleanup cannot exit after cancellation', async ({ page }) => {

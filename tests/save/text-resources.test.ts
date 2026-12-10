@@ -25,6 +25,7 @@ describe('text resource authority', () => {
     const h = setup(), gate = deferred<Awaited<ReturnType<typeof h.openResources>>>(), abort = new AbortController();
     h.openResources.mockImplementationOnce(() => gate.promise);
     const task = h.source.open(h.document, 4, abort.signal);
+    await vi.waitFor(() => expect(h.openResources).toHaveBeenCalledOnce());
     abort.abort(); gate.resolve({ documentId: 'a', generation: 4, resourceScopeToken: 'late' });
     await expect(task).rejects.toMatchObject({ name: 'AbortError' });
     expect(h.closeResources).toHaveBeenCalledWith('late');

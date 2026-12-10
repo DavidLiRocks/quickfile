@@ -2,7 +2,7 @@ use crate::{broker::Broker, error::ReaderError};
 use std::path::Path;
 use tauri::Manager;
 
-fn show_in_finder(path: &Path) -> Result<(), String> {
+fn reveal_in_shell(path: &Path) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         // Pass one literal native-authorized path; never interpret display text
@@ -18,7 +18,11 @@ fn show_in_finder(path: &Path) -> Result<(), String> {
             Err("FINDER_OPEN_FAILED".into())
         }
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        crate::windows_shell::reveal(path).map_err(|_| "EXPLORER_OPEN_FAILED".into())
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = path;
         Err("REVEAL_UNSUPPORTED".into())
@@ -35,7 +39,7 @@ pub async fn reveal_document(
         let path = app
             .state::<Broker>()
             .reveal_path(&document_id, &registration_id)?;
-        show_in_finder(&path)
+        reveal_in_shell(&path)
     })
     .await
     .map_err(|_| ReaderError::new("INTERNAL", "document", "reveal-document"))?

@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-test('a strict shell stops before the next command when the guest check fails', () => {
+test('a strict shell stops before the next command when the guest check fails', {
+  skip: process.platform === 'win32' && 'requires /bin/sh',
+}, () => {
   const ordinary = spawnSync('/bin/sh', ['-c', 'false; printf "reached"'], { encoding: 'utf8' });
   const guarded = spawnSync('/bin/sh', ['-c', '(set -eu; false; printf "reached")'], { encoding: 'utf8' });
   assert.equal(ordinary.stdout, 'reached');

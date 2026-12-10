@@ -50,9 +50,10 @@ export function createBulkOpenClient(call: Invoke = invoke) {
       if (result.status !== 'cancelled' && result.nextSegmentIndex <= request.segmentIndex) invalid();
       return result;
     },
-    async cancel(value: CancelBatch): Promise<BulkProgress> {
+    async cancel(value: CancelBatch, closeRequestId?: string): Promise<BulkProgress> {
       const request = checked('cancelBatch', value);
-      const result = progress(await command('cancel_open_batch', { request }), request.batchId);
+      const args = closeRequestId === undefined ? { request } : { request, closeRequestId };
+      const result = progress(await command('cancel_open_batch', args), request.batchId);
       if (result.status === 'active') invalid();
       return result;
     },

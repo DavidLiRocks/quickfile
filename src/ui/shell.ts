@@ -7,6 +7,7 @@ import type { DocumentEntry, LayoutState } from '../domain/document';
 import type { ReaderError } from '../domain/errors';
 import type { OutlineItem, OutlineTarget } from '../domain/outline';
 import type { ReaderFullscreenStatus } from '../app/fullscreen-coordinator';
+import { isNative } from '../native/client';
 import { errorMessage, errorMessageRef } from './messages';
 import { FilenameLabel } from './filename-label';
 import { setButtonIcon, setTypeIcon } from './icons';
@@ -36,6 +37,9 @@ function place(parent: HTMLElement, children: readonly HTMLElement[]): void {
   const keep = new Set(children);
   for (const child of [...parent.children]) if (!keep.has(child as HTMLElement)) child.remove();
   children.forEach((child, index) => { if (parent.children[index] !== child) parent.insertBefore(child, parent.children[index] ?? null); });
+}
+function revealLabel(): string {
+  return uiText(isNative() && navigator.platform.startsWith('Win') ? 'toolbar.revealExplorer' : 'toolbar.reveal');
 }
 interface Row { root: HTMLElement; activate: HTMLButtonElement; pin: HTMLButtonElement; close: HTMLButtonElement; name: FilenameLabel; type: HTMLElement }
 export class AppShell {
@@ -113,7 +117,7 @@ export class AppShell {
     refreshChrome(this.root); this.setLinkSource(this.linkSource);
     this.searchInput.setAttribute('aria-label', this.searchInput.placeholder = uiText('sidebar.search'));
     this.search?.labels();
-    setButtonIcon(this.revealButton, 'reveal', uiText('toolbar.reveal')); setButtonIcon(this.reloadButton, 'reload', uiText('common.reload'));
+    setButtonIcon(this.revealButton, 'reveal', revealLabel()); setButtonIcon(this.reloadButton, 'reload', uiText('common.reload'));
     setButtonIcon(this.outlineButton, 'outline', uiText('outline.title')); setButtonIcon(this.exitFullscreenButton, 'exit-fullscreen', uiText('toolbar.exitFullscreen'));
     if (this.state) this.render(this.state);
     if (!this.notice.hidden && this.noticeMessage && typeof this.noticeMessage !== 'string') this.showNotice(this.noticeMessage);
@@ -146,6 +150,7 @@ export class AppShell {
     this.diagnosticPanel = document.createElement('details'); this.diagnosticPanel.className = 'resource-diagnostics'; this.diagnosticPanel.hidden = true;
     this.workspace.insertBefore(this.diagnosticPanel, this.error);
     this.searchInput = find('.list-search-slot input');
+    find('.list-search-slot').hidden = !actions.listSearch;
     for (const type of ['focus', 'compositionstart', 'compositionend', 'input']) {
       this.searchInput.addEventListener(type, event => {
         if (!this.search) void this.startSearch().then(search => search.inputEvent(event)).catch(() => {});
@@ -157,7 +162,7 @@ export class AppShell {
     this.outlineButton = button('', () => this.changeLayout({ outlineVisible: !this.state?.layout.outlineVisible }), 'toolbar-button icon-button');
     this.reloadButton = button('', actions.reload, 'toolbar-button icon-button');
     this.revealButton = button('', () => this.actions.reveal?.(), 'toolbar-button icon-button');
-    setButtonIcon(this.revealButton, 'reveal', uiText("toolbar.reveal"));
+    setButtonIcon(this.revealButton, 'reveal', revealLabel());
     this.fullscreenButton = button('', () => this.actions.fullscreen?.(), 'toolbar-button icon-button'); this.fullscreenButton.disabled = true;
     this.linkBackButton = button('', () => this.actions.backToSource?.(), 'link-back icon-button'); this.linkBackButton.hidden = true;
     setButtonIcon(this.linkBackButton, 'left', uiText("toolbar.back")); find('.document-title').prepend(this.linkBackButton);
@@ -236,7 +241,8 @@ export class AppShell {
     if (active) setTypeIcon(this.kind, active.kind, active.language);
     this.reloadButton.disabled = !active || !!state.pending || !this.initialized; this.outlineButton.disabled = !active;
     this.revealButton.disabled = !active?.registrationId || !this.initialized || !this.actions.reveal;
-    this.searchInput.disabled = this.emptyOpenButton.disabled = !this.initialized;
+    this.searchInput.disabled = !this.initialized || !this.actions.listSearch;
+    this.emptyOpenButton.disabled = !this.initialized;
     this.status.textContent = !this.initialized ? uiText("status.restoring") : state.pending?.mode === 'reload' ? uiText("status.reloading") : state.pending ? uiText("status.loading") : ''; this.status.hidden = !this.status.textContent;
     this.empty.hidden = !!active; const error = active?.reloadError ?? active?.lastError;
     this.errorText.textContent = error ? errorMessage(error) : '';

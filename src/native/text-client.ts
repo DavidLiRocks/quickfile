@@ -1,6 +1,6 @@
 import { invoke, type InvokeArgs, type InvokeOptions } from '@tauri-apps/api/core';
 import type { ReaderError } from '../domain/errors';
-import { nativeFailure } from './client';
+import { nativeFailure, normalizeNativeRead } from './client';
 import { createActiveDocumentClient } from './active-document-client';
 
 export type TextInvoke = <T>(command: string, args?: InvokeArgs, options?: InvokeOptions) => Promise<T>;
@@ -31,7 +31,7 @@ export type SaveResult = SaveIdentity & (
   | Readonly<{ status: 'committed'; bufferRevision: number; baseVersion: string; sha256: string; diskRevision?: string; durabilityWarning: string | null }>
   | Readonly<{ status: 'conflict'; conflictToken: string; disk: DiskVersion }>
   | Readonly<{ status: 'failed'; error: ReaderError }>
-  | Readonly<{ status: 'aborted' | 'unknown' }>
+  | Readonly<{ status: 'aborted' | 'unknown' | 'unconfirmed' }>
 );
 
 const MAX_CHUNK = 1024 * 1024;
@@ -49,9 +49,7 @@ export function createTextNativeClient(call: TextInvoke = invoke) {
       command<TextReadLease>('begin_text_read', { ...binding, generation }),
     async readRange(readToken: string, offset: number, length: number): Promise<ArrayBuffer> {
       const reply = await command<unknown>('read_document_bytes', { readToken, offset, length });
-      if (!(reply instanceof ArrayBuffer)) throw new Error('IPC_BINARY_REQUIRED');
-      if (reply.byteLength !== length) throw new Error('TEXT_READ_TRUNCATED');
-      return reply;
+      return normalizeNativeRead(reply, length, 'TEXT_READ_TRUNCATED');
     },
     endRead: (readToken: string) => command<void>('end_document_read', { readToken }),
     retainBaseline: (binding: DocumentBinding, baseVersion: string) =>
@@ -81,8 +79,8 @@ export function createTextNativeClient(call: TextInvoke = invoke) {
     },
     commitSave: (saveToken: string) => command<SaveResult>('commit_document_save', { saveToken }),
     abortSave: (saveToken: string) => command<SaveResult>('abort_document_save', { saveToken }),
-    querySave: (binding: DocumentBinding, saveOperationId: string) =>
-      command<SaveResult>('get_document_save_result', { ...binding, saveOperationId }),
+    querySave: (binding: DocumentBinding, saveOperationId: string, endUnconfirmed?: true) =>
+      command<SaveResult>('get_document_save_result', { ...binding, saveOperationId, endUnconfirmed }),
   };
 
   /** The caller owns the retained baseline after success and must release/transfer it explicitly. */

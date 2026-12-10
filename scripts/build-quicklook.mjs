@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile, cp, readdir, stat, rm } from 'node:fs/promi
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
+import { macosReleaseConfig } from './macos-release-config.mjs';
 import { nativePDFLabels } from './quicklook-labels.mjs';
 
 if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('Quick Look currently targets macOS arm64.');
@@ -50,7 +51,9 @@ execFileSync('/usr/bin/xcrun', ['swiftc', '-parse-as-library', '-application-ext
 const htmlLauncher = path.join(out, 'QuickFileHtmlLauncher');
 execFileSync('/usr/bin/xcrun', ['clang', '-target', 'arm64-apple-macosx13.0', '-Os',
   'src-tauri/macos/QuickFileHtmlLauncher.c', '-o', htmlLauncher], { stdio: 'inherit' });
-const config = JSON.parse(await readFile('src-tauri/tauri.conf.json', 'utf8'));
+const [base, overlay] = await Promise.all(['src-tauri/tauri.conf.json', 'src-tauri/tauri.macos.conf.json']
+  .map(async file => JSON.parse(await readFile(file, 'utf8'))));
+const config = macosReleaseConfig(base, overlay);
 const identity = process.env.APPLE_SIGNING_IDENTITY ?? config.bundle.macOS.signingIdentity ?? '-';
 execFileSync('/usr/bin/codesign', ['--force', '--sign', identity, '--options', 'runtime',
   ...(identity === '-' ? [] : ['--timestamp']), htmlLauncher], { stdio: 'inherit' });

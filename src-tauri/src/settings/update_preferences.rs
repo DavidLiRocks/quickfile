@@ -169,6 +169,6 @@ impl SettingsStore {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 #[path = "update_preferences_tests.rs"]
 mod tests;

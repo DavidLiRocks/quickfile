@@ -349,7 +349,7 @@ class MarkdownDiagrams implements MarkdownDiagramServiceController {
     try { return await frame.render(input); }
     catch (error) {
       // A watchdog cannot prove the DOM engine stopped; discard that frame before reuse.
-      if (signal.aborted || /WATCHDOG|TIMEOUT|ENGINE_BUSY/.test(String(error))) abort();
+      if (signal.aborted || /WATCHDOG|TIMEOUT|ENGINE_BUSY|RUNNER_LOAD_FAILED/.test(String(error))) abort();
       throw error;
     } finally { signal.removeEventListener('abort', abort); }
   }

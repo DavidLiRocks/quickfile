@@ -4,6 +4,7 @@ dist/
 dist-quicklook/
 src-tauri/target/
 test-results/
+test_results/
 playwright-report/
 .DS_Store
 public/pdf/

@@ -1,8 +1,9 @@
+#[cfg(unix)]
 use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt};
-use cap_std::{
-    ambient_authority,
-    fs::{Dir, OpenOptions},
-};
+use cap_std::fs::{Dir, OpenOptions};
+#[cfg(unix)]
+use cap_std::ambient_authority;
+use crate::native_fs::{self, FileIdentity};
 use serde::Serialize;
 use std::{
     collections::HashMap,
@@ -30,10 +31,12 @@ pub mod active_document;
 pub mod save;
 #[path = "text_read.rs"]
 pub mod text_read;
+#[cfg(target_os = "macos")]
 #[path = "list_search.rs"]
 pub mod list_search;
 #[path = "bulk_open.rs"]
 pub mod bulk_open;
+#[cfg(target_os = "macos")]
 #[path = "recent_generated.rs"]
 pub mod recent_generated;
 
@@ -64,7 +67,7 @@ struct RegisteredDocument {
     kind: &'static str,
     file_ref: String,
     registration_id: String,
-    identity: (u64, u64),
+    identity: FileIdentity,
 }
 struct Lease {
     snapshot: std::sync::Arc<crate::immutable_snapshot::ImmutableSnapshot>,
@@ -94,22 +97,16 @@ pub struct ReadLeaseDto {
 }
 
 fn open_registered(document: &RegisteredDocument) -> Result<File, String> {
-    let mut options = OpenOptions::new();
-    options.read(true).follow(FollowSymlinks::No);
-    #[cfg(unix)]
-    {
-        use cap_std::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
-    }
     // Fix the authorized parent with a directory capability, and reject a link
     // in the final component in the same operation that opens the file.
-    let file = document
-        .parent
-        .open_with(&document.name, &options)
-        .map_err(|error| crate::error::io_code(&error, "FILE_NOT_FOUND"))?
-        .into_std();
+    let file = native_fs::open_relative_file(&document.parent, Path::new(&document.name))
+        .map_err(|error| crate::error::io_code(&error, "FILE_NOT_FOUND"))?;
+    #[cfg(windows)]
+    if native_fs::final_path(&file).map_err(|_| "FILE_FORBIDDEN")? != document.path {
+        return Err("FILE_REPLACED".into());
+    }
     let metadata = file.metadata().map_err(|_| "FILE_FORBIDDEN")?;
-    validate_document_metadata(metadata.is_file(), metadata.len(), document.kind)?;
+    validate_document_metadata(native_fs::regular_file(&metadata), metadata.len(), document.kind)?;
     Ok(file)
 }
 
@@ -144,6 +141,8 @@ impl Broker {
         self.register_document(path).map(|document| document.id)
     }
     pub fn begin(&self, id: &str, generation: u64) -> Result<ReadLeaseDto, String> {
+        let gate = self.document_gate(id)?;
+        let _guard = gate.lock().map_err(|_| "INTERNAL")?;
         let owner = self
             .inner
             .lock()
@@ -292,6 +291,7 @@ mod tests {
             broker.read(&lease.read_token, 0, 1).unwrap_err(),
             "TOKEN_EXPIRED"
         );
+        drop(broker);
         std::fs::remove_dir_all(dir).unwrap();
     }
     #[cfg(unix)]
@@ -329,6 +329,7 @@ mod tests {
         let new = broker.begin(&id, 2).unwrap();
         assert_eq!(broker.read(&new.read_token, 0, 11).unwrap(), b"new content");
         assert_eq!(broker.read(&old.read_token, 0, 3).unwrap(), b"old");
+        drop(broker);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

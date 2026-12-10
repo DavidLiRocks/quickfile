@@ -2,7 +2,7 @@ import type { DocumentEntry } from '../domain/document';
 import { readerError, ReaderFailure, type ReaderError } from '../domain/errors';
 import type { NativeClient } from '../native/client';
 import type { TextNativeClient } from '../native/text-client';
-import { NativeResourceScope } from '../resources/scope';
+import type { NativeResourceScope } from '../resources/scope';
 
 export interface TextResourceLease {
   readonly resourceScopeToken: string;
@@ -16,6 +16,8 @@ export function textResourceSource(client: NativeClient, text: TextNativeClient,
     async open(entry: DocumentEntry, generation: number, signal: AbortSignal): Promise<TextResourceLease> {
       signal.throwIfAborted();
       if (!entry.registrationId) throw new Error('REGISTRATION_REQUIRED');
+      const { NativeResourceScope } = await import('../resources/scope');
+      signal.throwIfAborted();
       const lease = await text.openResources({ documentId: entry.id, registrationId: entry.registrationId }, generation);
       let resources: NativeResourceScope | undefined, disposal: Promise<void> | undefined;
       const dispose = () => disposal ??= Promise.resolve().then(async () => {

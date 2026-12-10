@@ -10,15 +10,22 @@ mod broker;
 mod bulk_ingress;
 mod bulk_retirement;
 mod bulk_open_commands;
+#[cfg(target_os = "macos")]
+mod close_gate;
+#[cfg(windows)]
+#[path = "close_gate_windows.rs"]
 mod close_gate;
 #[allow(dead_code)]
 mod contracts03;
 mod error;
 mod fullscreen;
+#[cfg(unix)]
 mod fd_budget;
 mod html_preview;
 mod immutable_snapshot;
+#[cfg(target_os = "macos")]
 mod list_search_commands;
+mod native_fs;
 // M03-0 limitation reproductions are preserved as historical evidence. M03-2
 // now asserts corrected production behavior, rather than rerunning mixed bytes.
 #[cfg(test)]
@@ -33,7 +40,7 @@ mod m03_snapshot_tests;
 #[cfg(test)]
 #[path = "../../tests/m03-2/receipts.rs"]
 mod m03_receipt_tests;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "../../tests/m03-2/fd-budget.rs"]
 mod m03_fd_budget_tests;
 #[cfg(test)]
@@ -42,14 +49,19 @@ mod m03_bulk_tests;
 #[cfg(test)]
 #[path = "../../tests/m03-5/session-bulk-native.rs"]
 mod m03_bulk_session_tests;
+#[cfg(all(test, windows))]
+#[path = "../../tests/platform/windows.rs"]
+mod windows_tests;
 mod migration;
 mod native02;
 mod open_events;
 mod probe_receipts;
 mod reveal;
 mod session;
+#[cfg(target_os = "macos")]
 mod preview_history;
 mod preview_history_commands;
+#[cfg(target_os = "macos")]
 mod recent_generated_commands;
 mod performance_observer;
 #[cfg(target_os = "macos")]
@@ -61,7 +73,16 @@ mod settings_commands;
 mod window_geometry;
 #[cfg(target_os = "macos")]
 mod window_placement;
+#[cfg(target_os = "macos")]
 mod updater;
+#[cfg(windows)]
+mod windows_identity;
+#[cfg(windows)]
+mod windows_instance;
+#[cfg(windows)]
+mod windows_preview_runtimes;
+#[cfg(windows)]
+mod windows_shell;
 use broker::{Broker, ReadLeaseDto};
 use close_gate::{request_close, CloseGate};
 use error::ReaderError;
@@ -69,7 +90,7 @@ use serde::Serialize;
 use session::{RestoreResult, SessionSnapshot, SessionStore};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Mutex,
+    Arc, Mutex,
 };
 use tauri::{Emitter, Manager};
 
@@ -233,12 +254,16 @@ async fn reselect_document(
 }
 
 #[tauri::command]
-fn release_document(
-    broker: tauri::State<Broker>,
+async fn release_document(
+    app: tauri::AppHandle,
     document_id: String,
     registration_id: Option<String>,
-) {
-    broker.release_owned(&document_id, registration_id.as_deref());
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Broker>().release_owned(&document_id, registration_id.as_deref());
+    })
+    .await
+    .map_err(|_| "INTERNAL".into())
 }
 
 #[tauri::command]
@@ -450,6 +475,15 @@ async fn restore_window_size(
     let window_failure = || failure("WINDOW_FAILED".into(), "restore-window");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
     let fit_screen = fit_screen == Some(true);
+    #[cfg(windows)]
+    if fit_screen {
+        // Win32 places a maximized window in the monitor work area. A hidden
+        // WebView has no settled CSS viewport for the resize loop below.
+        if !window.is_maximized().map_err(|_| window_failure())? {
+            window.maximize().map_err(|_| window_failure())?;
+        }
+        return Ok(());
+    }
     if !fit_screen && window.is_maximized().map_err(|_| window_failure())? {
         window.unmaximize().map_err(|_| window_failure())?;
     }
@@ -606,7 +640,11 @@ async fn open_external_link(
                 Err("EXTERNAL_OPEN_FAILED".into())
             }
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        {
+            windows_shell::open_external(&url).map_err(|_| "EXTERNAL_OPEN_FAILED".into())
+        }
+        #[cfg(not(any(windows, target_os = "macos")))]
         {
             let _ = url;
             Err("EXTERNAL_UNSUPPORTED".into())
@@ -618,6 +656,9 @@ async fn open_external_link(
 }
 
 fn main() {
+    #[cfg(windows)]
+    struct StartupDataRoot(std::path::PathBuf);
+
     #[cfg(target_os = "macos")]
     if std::env::args_os().nth(1).is_some_and(|arg| arg == "--html-folder-agent") {
         platform_associations::macos::html_folders::run_agent();
@@ -629,11 +670,35 @@ fn main() {
         std::process::exit(2);
     }
     let context = tauri::generate_context!();
+    let open_events = open_events::OpenEventQueue::default();
+    #[cfg(windows)]
+    let close_gate = Arc::new(CloseGate::default());
+    #[cfg(target_os = "macos")]
+    let close_gate = CloseGate::default();
+    #[cfg(windows)]
+    let instance = match windows_instance::start(&context.config().identifier, open_events.bulk.clone(), close_gate.clone()) {
+        Ok(Some(instance)) => instance,
+        Ok(None) => return,
+        Err(error) if error.raw_os_error() == Some(windows_sys::Win32::Foundation::ERROR_CANCELLED as i32) => {
+            std::process::exit(windows_sys::Win32::Foundation::ERROR_CANCELLED as i32);
+        }
+        Err(error) => {
+            rfd::MessageDialog::new()
+                .set_title("QuickFile")
+                .set_description(format!("Could not start QuickFile or forward the files to its open window. {error}"))
+                .show();
+            std::process::exit(1);
+        }
+    };
+    #[cfg(windows)]
+    let context = windows_preview_runtimes::with_csp_hashes(context);
     let booted = AtomicBool::new(false);
     let startup_navigation = migration::StartupNavigation::default();
     let navigation_guard = startup_navigation.clone();
-    let builder = tauri::Builder::default()
-        .plugin(tauri_plugin_updater::Builder::new().build())
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    let builder = builder
         .manage(html_preview::HtmlPreviews::default())
         .plugin(
             tauri::plugin::Builder::<tauri::Wry, ()>::new("preview-navigation")
@@ -651,24 +716,30 @@ fn main() {
                 )
             });
         })
-        .manage(CloseGate::default())
-        .manage(broker::list_search::SearchService::default())
-        .manage(open_events::OpenEventQueue::default())
-        .manage(fullscreen::FullscreenService::default())
-        .setup(move |app| {
-            let budget = fd_budget::initialize_process_fd_budget().map_err(|code| {
-                let locale = settings::messages::resolve_locale(&settings_commands::system_languages());
-                let message = settings::messages::message(locale, "error.fd_budget_unavailable", &[]);
-                rfd::MessageDialog::new().set_title("QuickFile").set_description(format!("{message} ({code})")).show();
-                std::io::Error::other(code)
-            })?;
-            debug_assert!(budget.actual_soft >= fd_budget::MINIMUM_SOFT && budget.actual_soft >= budget.previous_soft.min(fd_budget::MINIMUM_SOFT));
-            let _retained_hard_limit = budget.hard;
-            #[cfg(not(feature = "updater-fixture"))]
+        .manage(close_gate)
+        .manage(open_events)
+        .manage(fullscreen::FullscreenService::default());
+    #[cfg(target_os = "macos")]
+    let builder = builder.manage(broker::list_search::SearchService::default());
+    let builder = builder.setup(move |app| {
+            #[cfg(unix)]
+            {
+                let budget = fd_budget::initialize_process_fd_budget().map_err(|code| {
+                    let locale = settings::messages::resolve_locale(&settings_commands::system_languages());
+                    let message = settings::messages::message(locale, "error.fd_budget_unavailable", &[]);
+                    rfd::MessageDialog::new().set_title("QuickFile").set_description(format!("{message} ({code})")).show();
+                    std::io::Error::other(code)
+                })?;
+                debug_assert!(budget.actual_soft >= fd_budget::MINIMUM_SOFT && budget.actual_soft >= budget.previous_soft.min(fd_budget::MINIMUM_SOFT));
+                let _retained_hard_limit = budget.hard;
+            }
+            #[cfg(windows)]
+            let root = app.state::<StartupDataRoot>().inner().0.clone();
+            #[cfg(all(target_os = "macos", not(feature = "updater-fixture")))]
             let root = app.path().app_data_dir()?;
-            #[cfg(feature = "updater-fixture")]
+            #[cfg(all(target_os = "macos", feature = "updater-fixture"))]
             let root = updater::fixture::root().map_err(std::io::Error::other)?.join("data");
-            let production = app.config().identifier == "dev.quickfile.reader" && !cfg!(feature = "updater-fixture");
+            let production = cfg!(target_os = "macos") && app.config().identifier == "dev.quickfile.reader" && !cfg!(feature = "updater-fixture");
             let ready = migration::bootstrap(&root, production);
             // Keep the startup/data lock for the entire process, including retry recovery.
             app.manage(Mutex::new(Some(ready.lock)));
@@ -681,14 +752,18 @@ fn main() {
                 }
             }
             let initial_locale = settings_commands::effective_locale(&settings.read().value);
+            #[cfg(target_os = "macos")]
             let updates = updater::Service::new(app.handle(), settings.read_update_preferences());
             app.manage(settings);
+            #[cfg(target_os = "macos")]
             app.manage(updates);
+            #[cfg(target_os = "macos")]
             app.manage(updater::relay::FinderRelay::new(&root));
             let broker = Broker::with_salt(ready.salt);
             let bulk=broker::bulk_open::BulkOpenRuntime::new(std::sync::Arc::new(broker.clone())).map_err(std::io::Error::other)?;
             let bulk_wake_app=app.handle().clone();
             bulk.service.on_worker_available(move||{let _=bulk_wake_app.emit_to("main","quickfile:open-events-available",());}).map_err(std::io::Error::other)?;
+            #[cfg(not(windows))]
             app.state::<open_events::OpenEventQueue>().bulk.attach(bulk.service.clone()).map_err(std::io::Error::other)?;
             app.manage(bulk);
             let watch_app = app.handle().clone();
@@ -705,16 +780,21 @@ fn main() {
             app.manage(platform_associations::FileAssociations::new(root.clone()));
             #[cfg(target_os = "macos")]
             platform_associations::macos::html_folders::resume_at_launch(app.handle());
+            #[cfg(target_os = "macos")]
             app.manage(broker::recent_generated::RecentGenerated::new(&root));
             app.manage(SessionStore::new(root));
-            #[cfg(not(feature = "updater-fixture"))]
-            let preview_root = preview_history::production_root(&app.path().home_dir()?, &app.config().identifier);
-            #[cfg(feature = "updater-fixture")]
-            let preview_root = None;
-            app.manage(preview_history::PreviewHistory::new(preview_root));
+            #[cfg(target_os = "macos")]
+            {
+                #[cfg(not(feature = "updater-fixture"))]
+                let preview_root = preview_history::production_root(&app.path().home_dir()?, &app.config().identifier);
+                #[cfg(feature = "updater-fixture")]
+                let preview_root = None;
+                app.manage(preview_history::PreviewHistory::new(preview_root));
+            }
             #[cfg(target_os = "macos")]
             install_native_close_gate(app.handle()).map_err(std::io::Error::other)?;
             {
+                #[cfg(target_os = "macos")]
                 updater::relay::pump(app.handle());
                 app.state::<open_events::OpenEventQueue>().mark_ready();
                 if let Some(window) = app.get_webview_window("main") {
@@ -724,6 +804,7 @@ fn main() {
             }
             use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
             let open = MenuItem::with_id(app, "open", "打开文件…", true, Some("CmdOrCtrl+O"))?;
+            #[cfg(target_os = "macos")]
             let recent_generated = MenuItem::with_id(
                 app,
                 "recent-generated",
@@ -735,6 +816,7 @@ fn main() {
             let close = MenuItem::with_id(app, "close", "关闭文档", true, Some("CmdOrCtrl+W"))?;
             let quit = MenuItem::with_id(app, "quit", "退出 QuickFile", true, Some("CmdOrCtrl+Q"))?;
             let settings_item = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
+            #[cfg(target_os = "macos")]
             let check_update = MenuItem::with_id(app, "check-update", "Check for Updates…", true, None::<&str>)?;
             let pin = MenuItem::with_id(
                 app,
@@ -754,12 +836,23 @@ fn main() {
                     &PredefinedMenuItem::hide_others(app, None)?,
                     &PredefinedMenuItem::separator(app)?,
                     &settings_item,
+                    #[cfg(target_os = "macos")]
                     &check_update,
                     &quit,
                 ],
             )?;
+            #[cfg(target_os = "macos")]
             let list_search = MenuItem::with_id(app, "listSearch", "搜索阅读列表", true, Some("CmdOrCtrl+Shift+F"))?;
-            let file = Submenu::with_items(app, "文件", true, &[&open, &recent_generated, &save, &close, &pin, &list_search])?;
+            let file = Submenu::with_items(
+                app, "文件", true, &[
+                    &open,
+                    #[cfg(target_os = "macos")]
+                    &recent_generated,
+                    &save, &close, &pin,
+                    #[cfg(target_os = "macos")]
+                    &list_search,
+                ],
+            )?;
             // Custom history items dispatch one intent to CodeMirror. AppKit's
             // predefined Undo/Redo would also invoke the WebView undo manager.
             let undo = MenuItem::with_id(app, "undo", "撤销", true, Some("CmdOrCtrl+Z"))?;
@@ -795,6 +888,7 @@ fn main() {
             let menu_labels = settings_commands::NativeMenuLabels {
                 items: vec![
                     (open, "menu.open"),
+                    #[cfg(target_os = "macos")]
                     (recent_generated, "menu.openRecentGenerated"),
                     (save, "common.save"),
                     (close, "menu.close"),
@@ -803,7 +897,9 @@ fn main() {
                     (undo, "common.undo"),
                     (redo, "common.redo"),
                     (settings_item, "menu.settings"),
+                    #[cfg(target_os = "macos")]
                     (list_search, "sidebar.search"),
+                    #[cfg(target_os = "macos")]
                     (check_update, "update.check"),
                 ],
                 submenus: vec![(file, "menu.file"), (edit, "menu.edit"), (window, "menu.window")],
@@ -826,6 +922,7 @@ fn main() {
                 }
                 return;
             }
+            #[cfg(target_os = "macos")]
             if command == "check-update" && !is_preflight(app) {
                 native02::foreground(app);
                 updater::Service::schedule_check(app, true);
@@ -852,11 +949,13 @@ fn main() {
             }
         })
         .on_window_event(|window, event| match event {
+            #[cfg(target_os = "macos")]
             tauri::WindowEvent::Destroyed if window.label() == "main" => {
                 window.state::<broker::list_search::SearchService>().cancel(None);
             }
             tauri::WindowEvent::Focused(true) if window.label() == "main" => {
                 if let Some(service) = window.app_handle().try_state::<std::sync::Arc<active_watch::ActiveFileWatchService>>() { service.resume_current_native(); }
+                #[cfg(target_os = "macos")]
                 if window.app_handle().try_state::<updater::Service>().is_some() { updater::Service::schedule_check(window.app_handle(), false); }
             }
             tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
@@ -865,12 +964,15 @@ fn main() {
                     native02::enqueue_stamped(window.app_handle(),stamp,paths.clone());
                 }
             }
-            tauri::WindowEvent::CloseRequested { api, .. }
-                if !is_preflight(window.app_handle())
-                    && !window.state::<CloseGate>().allowed.load(Ordering::SeqCst) =>
-            {
-                api.prevent_close();
-                request_close(window.app_handle());
+            tauri::WindowEvent::CloseRequested { api, .. } if !is_preflight(window.app_handle()) => {
+                #[cfg(windows)]
+                let gate = window.state::<Arc<CloseGate>>();
+                #[cfg(target_os = "macos")]
+                let gate = window.state::<CloseGate>();
+                if !gate.allowed.load(Ordering::SeqCst) {
+                    api.prevent_close();
+                    request_close(window.app_handle());
+                }
             }
             _ => {}
         });
@@ -900,7 +1002,9 @@ fn main() {
                 platform_associations::macos::html_folders::open_html_background_settings,
                 settings_commands::read_app_settings,
                 settings_commands::write_app_settings,
+                #[cfg(target_os = "macos")]
                 settings_commands::read_update_preferences,
+                #[cfg(target_os = "macos")]
                 settings_commands::write_update_preferences,
                 settings_commands::get_system_languages,
                 settings_commands::show_main_window,
@@ -932,21 +1036,32 @@ fn main() {
                 native02::ack_open_event,
                 native02::get_reader_fullscreen_state,
                 native02::set_reader_fullscreen,
+                #[cfg(target_os = "macos")]
                 list_search_commands::start_list_search,
+                #[cfg(target_os = "macos")]
                 list_search_commands::append_list_search_targets,
+                #[cfg(target_os = "macos")]
                 list_search_commands::cancel_list_search,
+                #[cfg(target_os = "macos")]
                 list_search_commands::read_list_search_pdf,
+                #[cfg(target_os = "macos")]
                 list_search_commands::push_list_search_pdf_text,
+                #[cfg(target_os = "macos")]
                 list_search_commands::finish_list_search_pdf,
                 begin_document_read,
                 read_document_bytes,
                 end_document_read,
                 pick_documents,
                 open_document_path,
+                #[cfg(target_os = "macos")]
                 recent_generated_commands::list_recent_generated,
+                #[cfg(target_os = "macos")]
                 recent_generated_commands::list_recent_generated_directories,
+                #[cfg(target_os = "macos")]
                 recent_generated_commands::add_recent_generated_directory,
+                #[cfg(target_os = "macos")]
                 recent_generated_commands::delete_recent_generated_directory,
+                #[cfg(target_os = "macos")]
                 recent_generated_commands::open_recent_generated,
                 claim_drop_batch,
                 reselect_document,
@@ -956,16 +1071,24 @@ fn main() {
                 read_resource_bytes,
                 html_preview::create_html_preview,
                 html_preview::close_html_preview,
+                #[cfg(windows)]
+                windows_preview_runtimes::read_preview_runtime,
                 restore_session,
                 performance_observer::performance_observer_state,
                 performance_observer::record_performance_observation,
                 save_session,
                 close_gate::finish_close,
+                #[cfg(target_os = "macos")]
                 updater::start_app_updater,
+                #[cfg(target_os = "macos")]
                 updater::read_update_state,
+                #[cfg(target_os = "macos")]
                 updater::check_app_update,
+                #[cfg(target_os = "macos")]
                 updater::download_app_update,
+                #[cfg(target_os = "macos")]
                 updater::open_update_release,
+                #[cfg(target_os = "macos")]
                 updater::request_update_restart,
                 restore_window_size,
                 register_link,
@@ -993,18 +1116,25 @@ fn main() {
     ]);
     #[cfg(not(feature = "native-test"))]
     let builder = builder.invoke_handler(product_handler![]);
+    let app = builder.build(context).unwrap_or_else(|error| {
+        eprintln!("QuickFile startup failed: {error}");
+        std::process::exit(1);
+    });
+    #[cfg(windows)]
+    {
+        // Tauri creates configured WebViews before invoking setup. Diagnose
+        // a missing Local AppData before WebView2 can try a fallback profile.
+        let root = migration::resolve_startup_root(|| app.path().app_local_data_dir());
+        app.manage(StartupDataRoot(root));
+        instance.bind(app.handle());
+    }
+    #[cfg(target_os = "macos")]
     let committed_update = std::sync::Arc::new(Mutex::new(None));
+    #[cfg(target_os = "macos")]
     let exit_update = committed_update.clone();
+    #[cfg(target_os = "macos")]
     let mut check_verified_exit = false;
-    let exit_code = builder
-        .build(context)
-        .unwrap_or_else(|error| {
-            // Setup has already shown the localized resource/recovery error.
-            // Do not turn a known startup refusal into a panic/crash report.
-            eprintln!("QuickFile startup failed: {error}");
-            std::process::exit(1);
-        })
-        .run_return(move |app, event| {
+    let exit_code = app.run_return(move |app, event| {
             #[cfg(target_os = "macos")]
             match &event {
                 tauri::RunEvent::Opened { urls } => {
@@ -1037,6 +1167,14 @@ fn main() {
                 tauri::RunEvent::Reopen { .. } => native02::foreground(app),
                 _ => {}
             }
+            #[cfg(windows)]
+            if let tauri::RunEvent::ExitRequested { ref api, .. } = event {
+                if !app.state::<Arc<CloseGate>>().allowed.load(Ordering::SeqCst) && !is_preflight(app) {
+                    api.prevent_exit();
+                    request_close(app);
+                }
+            }
+            #[cfg(target_os = "macos")]
             if let tauri::RunEvent::ExitRequested { code, ref api, .. } = event {
                 let gate = app.state::<CloseGate>();
                 if code == Some(close_gate::UPDATE_EXIT_CODE) {
@@ -1048,11 +1186,13 @@ fn main() {
                             check_verified_exit |= gate.is_verified_exit_queued();
                         }
                         None => {}
-                    }                } else if !gate.allowed.load(Ordering::SeqCst) && !is_preflight(app) {
+                    }
+                } else if !gate.allowed.load(Ordering::SeqCst) && !is_preflight(app) {
                     api.prevent_exit();
                     request_close(app);
                 }
             }
+            #[cfg(target_os = "macos")]
             if matches!(&event, tauri::RunEvent::MainEventsCleared) && std::mem::take(&mut check_verified_exit) {
                 if app.state::<CloseGate>().arm_exit_attempt() {
                     app.exit(close_gate::UPDATE_EXIT_CODE);
@@ -1063,8 +1203,10 @@ fn main() {
                 if let Some(frame) = app.try_state::<window_placement::Placement>().and_then(|placement| placement.frame()) {
                     app.state::<settings::SettingsStore>().save_window_frame(frame);
                 }
+                #[cfg(target_os = "macos")]
                 app.state::<broker::list_search::SearchService>().shutdown(std::time::Duration::from_millis(500));
                 performance_observer::shutdown();
+                #[cfg(target_os = "macos")]
                 if let Some(update) = app.state::<CloseGate>().drain_verified_exit() {
                     let late_files = app.state::<updater::relay::FinderRelay>().finish_exit();
                     if update.restart || !late_files.is_empty() {
@@ -1072,13 +1214,18 @@ fn main() {
                         *exit_update.lock().unwrap() = Some((update, late_files));
                     }
                 }
+                #[cfg(target_os = "macos")]
                 if let Some(updates) = app.try_state::<updater::Service>() { updates.shutdown(); }
             }
         });
+    #[cfg(target_os = "macos")]
     let _handoff_until_exit = committed_update
         .lock()
         .unwrap()
         .take()
         .and_then(|(update, late_files)| close_gate::reopen_verified_app(update, late_files));
+    #[cfg(target_os = "macos")]
     std::process::exit(if exit_code == close_gate::UPDATE_EXIT_CODE { 0 } else { exit_code });
+    #[cfg(windows)]
+    std::process::exit(exit_code);
 }

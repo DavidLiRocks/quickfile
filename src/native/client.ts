@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { DocumentKind, RegisteredDocument, RegistrationBatch } from '../domain/document';
 import { readerError, ReaderFailure, type ReaderError } from '../domain/errors';
+import { LIMITS } from '../domain/limits';
 import type { ResourceDescriptor } from '../resources/contracts';
 import type { SessionSnapshot } from '../session/schema';
 import type { RestoredReference } from '../session/snapshot';
@@ -35,16 +36,35 @@ export function nativeFailure(cause: unknown, operationId: string): ReaderFailur
   return new ReaderFailure(readerError('NATIVE_FAILED', operationId, { retryable: true }));
 }
 
+export function normalizeNativeRead(reply: unknown, length: number, lengthError = 'FILE_CHANGED'): ArrayBuffer {
+  // Tauri returns raw bytes on the custom protocol and a JSON array over postMessage.
+  const fromJson = Array.isArray(reply);
+  if (!fromJson && !(reply instanceof ArrayBuffer)) throw new Error('IPC_BINARY_REQUIRED');
+  const actual = fromJson ? reply.length : reply.byteLength;
+  if (!Number.isSafeInteger(length) || length < 0 || length > LIMITS.readRangeBytes || actual !== length) {
+    throw new Error(lengthError);
+  }
+  if (!fromJson) return reply;
+  const bytes = new Uint8Array(length);
+  for (let index = 0; index < length; index++) {
+    const byte: unknown = reply[index];
+    if (!Object.hasOwn(reply, index) || typeof byte !== 'number' || !Number.isInteger(byte) || byte < 0 || byte > 255) {
+      throw new Error('IPC_BINARY_REQUIRED');
+    }
+    bytes[index] = byte;
+  }
+  return bytes.buffer;
+}
+
 export function createNativeClient(call: Invoke = invoke) {
   async function command<T>(name: string, args?: Record<string, unknown>): Promise<T> {
     try { return await call<T>(name, args); } catch (cause) { throw nativeFailure(cause, name); }
   }
-  async function binary(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<ArrayBuffer> {
+  async function binary(name: string, args: Record<string, unknown> & { length: number }, signal?: AbortSignal): Promise<ArrayBuffer> {
     signal?.throwIfAborted();
-    const bytes = await command<ArrayBuffer>(name, args);
+    const bytes = await command<unknown>(name, args);
     signal?.throwIfAborted();
-    if (!(bytes instanceof ArrayBuffer)) throw new Error('IPC_BINARY_REQUIRED');
-    return bytes;
+    return normalizeNativeRead(bytes, args.length);
   }
   return {
   beginRead: (documentId: string, generation: number) => command<ReadLease>('begin_document_read', { documentId, generation }),
