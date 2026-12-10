@@ -6,8 +6,8 @@ QuickFile 是一款桌面阅读应用，用来查看本地 PDF、Markdown、HTML
 
 ### 下载与安装
 
-- **macOS 13+（Apple Silicon）**：从 Releases 获取稳定版 DMG。打开 DMG，将 QuickFile 拖入「应用程序」。覆盖升级前先退出 QuickFile。[下载稳定版](https://github.com/DavidLiRocks/quickfile/releases/latest) · [安装与升级](https://github.com/DavidLiRocks/quickfile/blob/main/docs/installation.md)
-- **Windows 11 x64**：当前提供本地安装候选，正式发布仍待验收。[安装与构建说明](https://github.com/DavidLiRocks/quickfile/blob/main/docs/specs/windows/installation.md) · [候选验证记录](https://github.com/DavidLiRocks/quickfile/blob/main/docs/specs/windows/validation.md)
+- 稳定版支持搭载 Apple Silicon 的 **macOS 13 及以上版本**。下载并打开 DMG，将 QuickFile 拖入「应用程序」。覆盖升级前先退出 QuickFile。[下载稳定版](https://github.com/DavidLiRocks/quickfile/releases/latest) · [安装与升级](https://github.com/DavidLiRocks/quickfile/blob/main/docs/installation.md)
+- **Windows 11 x64** 目前提供本地安装候选，正式发布仍待验收。[安装与构建说明](https://github.com/DavidLiRocks/quickfile/blob/main/docs/specs/windows/installation.md) · [候选验证记录](https://github.com/DavidLiRocks/quickfile/blob/main/docs/specs/windows/validation.md)
 
 ### macOS 快速上手
 
@@ -32,8 +32,8 @@ QuickFile is a desktop reader for local PDF, Markdown, HTML, plain text, and cod
 
 ### Download and install
 
-- **macOS 13+ (Apple Silicon)**. Get the stable DMG from Releases, open it, and drag QuickFile into Applications. Quit QuickFile before replacing an existing copy. [Stable download](https://github.com/DavidLiRocks/quickfile/releases/latest) · [Installation and upgrades](https://github.com/DavidLiRocks/quickfile/blob/main/docs/installation.md)
-- **Windows 11 x64**. A local installer candidate is available for testing. The public release is pending acceptance. [Installation and build guide](https://github.com/DavidLiRocks/quickfile/blob/main/docs/specs/windows/installation.md) · [Candidate validation](https://github.com/DavidLiRocks/quickfile/blob/main/docs/specs/windows/validation.md)
+- The stable release supports **macOS 13 or later on Apple Silicon**. Download and open the DMG, then drag QuickFile into Applications. Quit QuickFile before replacing an existing copy. [Stable download](https://github.com/DavidLiRocks/quickfile/releases/latest) · [Installation and upgrades](https://github.com/DavidLiRocks/quickfile/blob/main/docs/installation.md)
+- A local installer candidate is available for **Windows 11 x64**. The public release is pending acceptance. [Installation and build guide](https://github.com/DavidLiRocks/quickfile/blob/main/docs/specs/windows/installation.md) · [Candidate validation](https://github.com/DavidLiRocks/quickfile/blob/main/docs/specs/windows/validation.md)
 
 ### Quick start on macOS
 
