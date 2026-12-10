@@ -262,15 +262,22 @@ export class RecentGeneratedDialog {
       event.preventDefault();
       controls[next]?.focus();
     });
-    list.addEventListener('keydown', event => {
-      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    dialog.addEventListener('keydown', event => {
+      const { key } = event;
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)
+        || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
+        || event.isComposing || event.keyCode === 229) return;
+      const active = document.activeElement;
+      if (!header.contains(active) && !list.contains(active)) return;
       const buttons = [...list.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
-      const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-      if (index === -1) return;
+      if (!buttons.length) return;
+      const index = buttons.indexOf(active as HTMLButtonElement);
+      const last = buttons.length - 1;
+      const next = key === 'Home' ? 0
+        : key === 'End' || (key === 'ArrowUp' && index < 0) ? last
+        : Math.max(0, Math.min(last, index + (key === 'ArrowUp' ? -1 : 1)));
       event.preventDefault();
       event.stopPropagation();
-      const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
-        : Math.max(0, Math.min(buttons.length - 1, index + (event.key === 'ArrowUp' ? -1 : 1)));
       buttons[next].focus();
     });
 
