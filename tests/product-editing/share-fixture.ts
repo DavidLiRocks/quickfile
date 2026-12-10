@@ -1,4 +1,4 @@
-import type { ShareAction, ShareDependencies, ShareLimits, SharePlan, SharePort, ShareResult, ShareTarget } from '../../src/share/flow';
+import type { ShareDependencies, SharePlan, SharePort, ShareResult, ShareTarget } from '../../src/share/flow';
 import { SharePreferences, type SharePreferencesV1 } from '../../src/settings/share-preferences';
 
 const devMessage: ShareTarget = { id: 'message', name: 'Fixture Messenger', group: 'message' };
@@ -32,8 +32,8 @@ export const shareDependencies: ShareDependencies = {
     async prepare(file, target) {
       calls.prepared.push(file.documentId);
       const limits = { messageBytes: 256, selectionBytes: 64 * 1024 };
-      const actions: Partial<Record<ShareAction, ShareLimits>> = target === devMessage ? { compose: limits } :
-        target === draftOnly ? { draft: limits } : { run: limits, draft: limits };
+      const actions: SharePlan['actions'] = target === devMessage ? { compose: limits } :
+        target === draftOnly ? { draft: limits, run: 'targetUnsupported' } : { run: limits, draft: limits };
       return {
         actions,
         async submit(input) {

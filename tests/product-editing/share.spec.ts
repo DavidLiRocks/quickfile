@@ -127,7 +127,7 @@ test('renders draft-only capability and constrains the composer at a narrow view
   await open(page, 'md');
   await toolbar(page).click();
   await target(page, 'Fixture Draft Agent').click();
-  await expect(composer(page)).toContainText('only');
+  await expect(composer(page).getByRole('status')).toHaveText('This agent only supports conversation drafts.');
   const box = (await composer(page).boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(390);

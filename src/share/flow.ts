@@ -77,7 +77,8 @@ export function confirmation(draft: ShareDraft, preference: ReturnType<SharePref
   if (draft.target.group === 'message') return offer('compose');
   if (preference.executeImmediately === false) return offer('draft');
   if (preference.executeImmediately === true && typeof actions.run !== 'object' && typeof actions.draft === 'object') {
-    return offer('draft', actions.run ?? 'draftOnly');
+    const runReason = actions.run ?? 'draftOnly';
+    return offer('draft', runReason === 'targetUnsupported' ? 'draftOnly' : runReason);
   }
   if (preference.runRevision !== undefined) return offer('run', undefined, preference.runRevision);
   if (preference.status === 'idle' || preference.status === 'loading' || preference.status === 'saving') return { hint: 'preferencesPending' };
