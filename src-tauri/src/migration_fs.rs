@@ -200,7 +200,7 @@ pub(super) fn replace_control(path: &Path, bytes: &[u8], previous: Option<&[u8]>
 }
 #[derive(Debug)]
 pub(crate) struct StartupLock {
-    _file: File,
+    file: File,
     #[cfg(windows)]
     _root: cap_std::fs::Dir,
 }
@@ -251,7 +251,7 @@ impl StartupLock {
         }
         match file.try_lock() {
             Ok(()) => Ok(Self {
-                _file: file,
+                file,
                 #[cfg(windows)]
                 _root: directory,
             }),
@@ -262,6 +262,15 @@ impl StartupLock {
         }
     }
 }
+
+impl Drop for StartupLock {
+    fn drop(&mut self) {
+        // On Unix a concurrent fork can retain the open file description until
+        // exec or exit. Unlock before closing so startup can proceed immediately.
+        let _ = self.file.unlock();
+    }
+}
+
 pub(super) fn archive_no_replace(source: &Path, target: &Path) -> Result<()> {
     #[cfg(target_os = "macos")]
     {
@@ -313,4 +322,28 @@ pub(super) fn archive_no_replace(source: &Path, target: &Path) -> Result<()> {
     }
     sync_dir(source.parent().ok_or_else(|| Issue::io("archive-parent"))?)?;
     sync_dir(target.parent().ok_or_else(|| Issue::io("archive-parent"))?)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::StartupLock;
+
+    #[test]
+    fn dropping_startup_lock_releases_it_even_with_an_inherited_descriptor() {
+        let root = tempfile::tempdir().unwrap();
+        let lock = StartupLock::acquire(root.path()).unwrap();
+        let inherited = lock.file.try_clone().unwrap();
+        assert_eq!(
+            StartupLock::acquire(root.path())
+                .unwrap_err()
+                .diagnostic
+                .code,
+            "MIGRATION_BUSY"
+        );
+
+        drop(lock);
+
+        StartupLock::acquire(root.path()).expect("dropping the guard should release the lock");
+        drop(inherited);
+    }
 }

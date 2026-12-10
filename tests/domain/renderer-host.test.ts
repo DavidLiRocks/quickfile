@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { RendererHost, type HostEvent } from '../../src/app/renderer-host';
+import { domRendererSurface, RendererHost, type HostEvent } from '../../src/app/renderer-host';
 import { defaultViewState, type DocumentEntry } from '../../src/domain/document';
 import type { ReaderError } from '../../src/domain/errors';
 import { readerError } from '../../src/domain/errors';
@@ -274,5 +274,39 @@ describe('RendererHost generations and ownership', () => {
     expect(h.factory).not.toHaveBeenCalled();
     expect(h.events.at(-1)).toMatchObject({ type: 'failed', error: { code: 'READ_CONTRACT' } });
     await h.host.dispose();
+  });
+
+  it('refreshes staged iframe bounds synchronously on commit without reparenting or altering inline height', () => {
+    const heights: string[] = [];
+    let currentHeight = '100%';
+    const frame = {
+      clientHeight: 600,
+      style: {
+        get height() { return currentHeight; },
+        set height(value: string) { currentHeight = value; heights.push(value); },
+      },
+      getBoundingClientRect: vi.fn(() => ({ height: Number.parseFloat(currentHeight) || 600 })),
+    };
+    const container = {
+      inert: false,
+      style: { cssText: '' },
+      querySelectorAll: vi.fn((selector: string) => selector === 'iframe' ? [frame] : []),
+      remove: vi.fn(),
+    };
+    const root = {
+      childNodes: [] as unknown[],
+      ownerDocument: { createElement: vi.fn(() => container) },
+      append: vi.fn((node: unknown) => { root.childNodes.push(node); }),
+    };
+    const surface = domRendererSurface(root as unknown as HTMLElement);
+    const staged = surface.stage();
+    expect(container.inert).toBe(true);
+    surface.commit(staged);
+    expect(container.inert).toBe(false);
+    expect(container.style.cssText).toBe('');
+    expect(root.append).toHaveBeenCalledTimes(1);
+    expect(frame.getBoundingClientRect).toHaveBeenCalledTimes(1);
+    expect(heights).toEqual(['601px', '100%']);
+    expect(frame.style.height).toBe('100%');
   });
 });
