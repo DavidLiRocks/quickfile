@@ -313,16 +313,20 @@ test('real preview find and PDF tools use committed capabilities through the laz
   expect(await page.locator('.qf-pdf-controls').isVisible()).toBe(false);
 });
 
-test('failed native finish keeps the closing gate until explicit cancellation and rebuilds the authorized disk buffer', async ({ page }) => {
-  await open(page); await append(page, ' DISCARD');
+test('failed native finish keeps the closing gate and canceling preserves the draft', async ({ page }) => {
+  await open(page); await append(page, ' DRAFT'); const before = await buffer(page);
   await page.evaluate(() => { window.productTest.failFinish(true); void window.productTest.app().requestClose('finish-failure'); });
   await page.getByRole('button', { name: '放弃修改', exact: true }).click();
   await expect(page.getByRole('button', { name: '取消退出', exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(true);
   await page.evaluate(() => window.productTest.failFinish(false));
   await page.getByRole('button', { name: '取消退出', exact: true }).click();
-  await expect(source(page)).toContainText('Original'); await expect(source(page)).not.toContainText('DISCARD');
+  await expect(page.locator('.exit-panel')).toBeHidden();
+  await expect(source(page)).toContainText('DRAFT');
+  expect(await buffer(page)).toEqual(before);
   expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(false);
+  await append(page, ' EDITABLE');
+  expect((await buffer(page)).text).toContain('EDITABLE');
 });
 
 test('system queue ACK waits for dirty baseline ownership and keeps the draft', async ({ page }) => {
