@@ -11,45 +11,69 @@ use windows_sys::Win32::{
 const MAX_NAMES: u32 = 32;
 const MAX_WIDE_PATH: u32 = 32_768;
 
-// Codex and Slack use the package families from their Microsoft Store
-// entries. Teams uses the family of Microsoft's x64 Teams MSIX.
-fn package_family(target: Target) -> Option<&'static str> {
+const SLACK_STORE: &str = "91750D7E.Slack_8she8kybcnzg4";
+const SLACK_DIRECT: &str = "com.tinyspeck.slackdesktop_8yrtsj140pw4g";
+const MESSAGE_UNVERIFIED: Capabilities = Capabilities::Message {
+    compose: Capability::Unverified,
+};
+
+fn package_families(target: Target) -> &'static [&'static str] {
     match target {
-        Target::Codex => Some("OpenAI.Codex_2p2nqsd0c76g0"),
-        Target::Slack => Some("91750D7E.Slack_8she8kybcnzg4"),
-        Target::Teams => Some("MSTeams_8wekyb3d8bbwe"),
-        _ => None,
-    }
-}
-
-pub(super) struct Windows;
-
-impl Platform for Windows {
-    fn candidates(&self, target: Target, deadline: Instant) -> Result<Observations, Reason> {
-        let family = package_family(target).ok_or(Reason::IdentityUnverified)?;
-        let capabilities = if target == Target::Codex {
-            AGENT_UNVERIFIED
-        } else {
-            Capabilities::Message {
-                compose: Capability::Unverified,
-            }
-        };
-        registered_packages(family, deadline)?
-            .into_iter()
-            .map(|package| {
-                check_deadline(deadline)?;
-                Ok(package.and_then(|(name, flags)| {
-                    inspect_package(family, &name, flags, capabilities, |name| {
-                        package_path(name, deadline)
-                    })
-                    .map(Some)
-                }))
-            })
-            .collect()
+        Target::Codex => &["OpenAI.Codex_2p2nqsd0c76g0"],
+        Target::Slack => &[SLACK_STORE, SLACK_DIRECT],
+        Target::Teams => &["MSTeams_8wekyb3d8bbwe"],
+        _ => &[],
     }
 }
 
 type PackageRecord = Result<(String, u32), Reason>;
+type QueryPackages = fn(&str, Instant) -> Result<Vec<PackageRecord>, Reason>;
+type ResolvePackagePath = fn(&str, Instant) -> Result<PathBuf, Reason>;
+
+pub(super) struct Windows {
+    query_packages: QueryPackages,
+    resolve_package_path: ResolvePackagePath,
+}
+
+impl Windows {
+    pub(super) fn new() -> Self {
+        Self {
+            query_packages: registered_packages,
+            resolve_package_path: package_path,
+        }
+    }
+}
+
+impl Platform for Windows {
+    fn candidates(&self, target: Target, deadline: Instant) -> Result<Observations, Reason> {
+        let families = package_families(target);
+        if families.is_empty() {
+            return Err(Reason::IdentityUnverified);
+        }
+        let capabilities = match target {
+            Target::Codex => AGENT_UNVERIFIED,
+            _ => MESSAGE_UNVERIFIED,
+        };
+        let mut observations = Vec::new();
+        for &family in families {
+            check_deadline(deadline)?;
+            match (self.query_packages)(family, deadline) {
+                Ok(packages) => {
+                    observations.extend(packages.into_iter().map(|package| {
+                        check_deadline(deadline)?;
+                        let (name, flags) = package?;
+                        inspect_package(family, &name, flags, capabilities, |name| {
+                            (self.resolve_package_path)(name, deadline)
+                        })
+                        .map(Some)
+                    }));
+                }
+                Err(reason) => observations.push(Err(reason)),
+            }
+        }
+        Ok(observations)
+    }
+}
 
 fn registered_packages(family: &str, deadline: Instant) -> Result<Vec<PackageRecord>, Reason> {
     let family: Vec<u16> = family.encode_utf16().chain([0]).collect();
@@ -193,39 +217,179 @@ fn package_version<'a>(family: &str, full_name: &'a str) -> Option<&'a str> {
 mod tests {
     use super::*;
 
+    const SLACK_STORE_NAME: &str = "91750D7E.Slack_42.1.3.0_x64__8she8kybcnzg4";
+    const SLACK_DIRECT_NAME: &str = "com.tinyspeck.slackdesktop_42.1.3.0_x64__8yrtsj140pw4g";
+
+    fn synthetic_slack(family: &str) -> Result<Vec<PackageRecord>, Reason> {
+        let name = match family {
+            SLACK_STORE => SLACK_STORE_NAME,
+            SLACK_DIRECT => SLACK_DIRECT_NAME,
+            _ => panic!("unexpected package family"),
+        };
+        Ok(vec![Ok((name.to_owned(), 0))])
+    }
+
+    fn synthetic_package_path(name: &str, _: Instant) -> Result<PathBuf, Reason> {
+        Ok(PathBuf::from(r"C:\Synthetic WindowsApps").join(name))
+    }
+
+    fn expect_one_slack_target(query: QueryPackages, paths: &[&str]) {
+        let deadline = Instant::now() + std::time::Duration::from_secs(5);
+        let windows = Windows {
+            query_packages: query,
+            resolve_package_path: synthetic_package_path,
+        };
+        let Probe::Installed(installations) = collect(&windows, Target::Slack, deadline) else {
+            panic!("expected at least one verified Slack distribution");
+        };
+        assert_eq!(installations.len(), paths.len());
+        for path in paths {
+            assert!(installations
+                .iter()
+                .any(|install| install.path.ends_with(path)));
+        }
+        assert_message_discovery_only(contracts::TargetId::Slack, Probe::Installed(installations));
+    }
+
+    fn assert_message_discovery_only(id: contracts::TargetId, probe: Probe) {
+        use contracts::{ActionAvailability, ActionCapability, ShareAction, ShareErrorCode};
+        let adapter::Probe::Installed(candidate) = unavailable_candidate(id, probe) else {
+            panic!("expected a single installed message target");
+        };
+        assert_eq!(candidate.target.target_id, id);
+        assert_eq!(
+            candidate.target.actions,
+            [ActionCapability {
+                action: ShareAction::MessageCompose,
+                support: ActionAvailability::Unavailable {
+                    reason: ShareErrorCode::TargetUnverified,
+                },
+            }]
+        );
+    }
+
+    #[test]
+    fn both_slack_distributions_are_combined_into_one_discovery_target() {
+        expect_one_slack_target(
+            |family, _| synthetic_slack(family),
+            &[SLACK_STORE_NAME, SLACK_DIRECT_NAME],
+        );
+        assert_eq!(package_version(SLACK_STORE, SLACK_DIRECT_NAME), None);
+        assert_eq!(package_version(SLACK_DIRECT, SLACK_STORE_NAME), None);
+    }
+
+    #[test]
+    fn failure_in_either_slack_package_query_preserves_the_other_installation() {
+        expect_one_slack_target(
+            |family, _| {
+                if family == SLACK_STORE {
+                    Err(Reason::ProbeFailed)
+                } else {
+                    synthetic_slack(family)
+                }
+            },
+            &[SLACK_DIRECT_NAME],
+        );
+        expect_one_slack_target(
+            |family, _| {
+                if family == SLACK_DIRECT {
+                    Err(Reason::ProbeFailed)
+                } else {
+                    synthetic_slack(family)
+                }
+            },
+            &[SLACK_STORE_NAME],
+        );
+    }
+
+    #[test]
+    fn slack_query_failure_is_reported_when_the_other_distribution_is_absent() {
+        let windows = Windows {
+            query_packages: |family, _| {
+                if family == SLACK_STORE {
+                    Err(Reason::ProbeFailed)
+                } else {
+                    Ok(Vec::new())
+                }
+            },
+            resolve_package_path: synthetic_package_path,
+        };
+        let deadline = Instant::now() + std::time::Duration::from_secs(5);
+        assert_eq!(
+            collect(&windows, Target::Slack, deadline),
+            Probe::Failed(Reason::ProbeFailed)
+        );
+    }
+
+    #[test]
+    #[ignore = "requires the verified Teams, Slack Store, and Slack direct x64 packages for the current user"]
+    fn official_windows_message_installations_are_discovery_only() {
+        for (target, id, count) in [
+            (Target::Teams, contracts::TargetId::Teams, 1),
+            (Target::Slack, contracts::TargetId::Slack, 2),
+        ] {
+            let deadline = Instant::now() + std::time::Duration::from_secs(1);
+            let installed = probe(target, deadline);
+            let Probe::Installed(installations) = &installed else {
+                panic!("expected installed official x64 packages for {target:?}");
+            };
+            assert!(installations.iter().all(|installation| {
+                installation.route == Route::Desktop
+                    && installation.capabilities == MESSAGE_UNVERIFIED
+            }));
+            assert!(installations.len() >= count);
+            for family in package_families(target) {
+                assert!(
+                    registered_packages(family, deadline)
+                        .unwrap()
+                        .into_iter()
+                        .any(|record| {
+                            record.is_ok_and(|(name, flags)| {
+                                inspect_package(family, &name, flags, MESSAGE_UNVERIFIED, |name| {
+                                    package_path(name, deadline)
+                                })
+                                .is_ok()
+                            })
+                        }),
+                    "expected a usable registration for {family}"
+                );
+            }
+            assert_message_discovery_only(id, installed);
+        }
+    }
+
     #[test]
     fn official_package_variants_keep_share_actions_unverified() {
-        for (target, name, capabilities) in [
+        for (target, family, name, capabilities) in [
             (
                 Target::Codex,
+                package_families(Target::Codex)[0],
                 "OpenAI.Codex_42.1.3.0_x64__2p2nqsd0c76g0",
                 AGENT_UNVERIFIED,
             ),
             (
                 Target::Slack,
-                "91750D7E.Slack_42.1.3.0_x64__8she8kybcnzg4",
-                Capabilities::Message {
-                    compose: Capability::Unverified,
-                },
+                SLACK_STORE,
+                SLACK_STORE_NAME,
+                MESSAGE_UNVERIFIED,
+            ),
+            (
+                Target::Slack,
+                SLACK_DIRECT,
+                SLACK_DIRECT_NAME,
+                MESSAGE_UNVERIFIED,
             ),
             (
                 Target::Teams,
+                package_families(Target::Teams)[0],
                 "MSTeams_42.1.3.0_x64__8wekyb3d8bbwe",
-                Capabilities::Message {
-                    compose: Capability::Unverified,
-                },
+                MESSAGE_UNVERIFIED,
             ),
         ] {
-            let result = inspect_package(
-                package_family(target).unwrap(),
-                name,
-                0,
-                capabilities,
-                |full_name| {
-                    assert_eq!(full_name, name);
-                    Ok(PathBuf::from(r"C:\Synthetic WindowsApps").join(full_name))
-                },
-            );
+            let result = inspect_package(family, name, 0, capabilities, |full_name| {
+                assert_eq!(full_name, name);
+                Ok(PathBuf::from(r"C:\Synthetic WindowsApps").join(full_name))
+            });
             let install = result.unwrap();
             assert_eq!(install.capabilities, capabilities);
             assert_eq!(install.version, "42.1.3.0");
@@ -252,7 +416,7 @@ mod tests {
 
     #[test]
     fn rejects_other_publishers_architectures_resources_and_development_registration() {
-        let family = package_family(Target::Teams).unwrap();
+        let family = package_families(Target::Teams)[0];
         for (name, flags) in [
             ("MSTeams_42.1.3.0_x64__testpublisher", 0),
             ("MSTeams_42.1.3.0_arm64__8wekyb3d8bbwe", 0),

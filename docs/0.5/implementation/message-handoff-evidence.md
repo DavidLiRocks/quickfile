@@ -76,3 +76,23 @@ QF_TEST_TEAMS_APP="/path/to/Microsoft Teams.app" QF_TEST_SLACK_APP="/path/to/Sla
 2. 分别从顶栏和选区启动分享。检查目标中能看到附件和可编辑的正文，选区入口还需逐行核对换行与缩进。确认目标无预设收件人。用户亲自选定测试收件人并确认发送。
 3. 用测试接收方打开附件并核对摘要、正文和选区。再走一次取消，核对测试收件方无新内容。记录目标回执区分撰写、已发送与未知的依据。
 4. 记录目标实际读取附件的时点、读取完成信号及迟读或回执超时行为，用该结果确定租约时长和释放条件。
+
+### Windows x64 的 Slack 与 Teams 安装发现
+
+QuickFile 用 AppModel 查询当前用户注册的主包，核对包名、发行者 ID、架构和四段版本，并排除开发模式注册和资源包。两个 Slack 发行渠道同时安装时，菜单显示一个 Slack 目标。任一渠道查询失败时，仍显示另一渠道已核实的安装。Slack 和 Teams 的撰写能力均为未验证。
+
+| 分发渠道 | Package Family Name | 取证版本 |
+| --- | --- | --- |
+| Microsoft Teams 官网 x64 MSIX | `MSTeams_8wekyb3d8bbwe` | 26304.1215.5447.8183 |
+| Slack 官网 x64 MSIX | `com.tinyspeck.slackdesktop_8yrtsj140pw4g` | 4.53.304.0 |
+| Slack Microsoft Store x64 | `91750D7E.Slack_8she8kybcnzg4` | 4.53.292.0 |
+
+Teams 与 Slack 的官网 MSIX 已通过静态检查。使用相应的可信根证书和 `osslsigncode` 核对文件内容、签名链及时间戳。Slack Store 的包身份和版本来自 Microsoft Store 目录。 [官网 MSIX 验证记录](https://github.com/DavidLiRocks/quickfile/commit/062f90c76149346e5295449be598e12ebe45c279) · [Microsoft Store 目录](https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=9WZDNCRDK3WP&market=US&languages=en-US)
+
+在 Windows x64 上为当前用户安装表内三个包后，可以运行专项测试，核对实际注册查询及动作状态。
+
+```powershell
+npm run test:rust -- official_windows_message_installations_are_discovery_only -- --ignored
+```
+
+Windows 桌面安装验收、已登录客户端内的撰写和附件交接仍待验证。
