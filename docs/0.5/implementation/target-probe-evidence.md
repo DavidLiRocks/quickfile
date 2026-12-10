@@ -53,3 +53,19 @@ Windows 桌面探针可对已知 HWND 调用 `IDataTransferManagerInterop::GetFo
 焦点探针先激活已安装的 QuickFile 0.4.0，再以无 TTY 的 pipes 启动 Codex CLI、Claude Code 打印模式与 Pi RPC 三个样本。约每 10 ms 读取 `NSWorkspace.frontmostApplication`，并监听激活通知及比较 QuickFile 的 AX 焦点窗口和控件。三轮分别取得 54、35、22 次采样，未观察到其他应用激活或焦点变化。App Server 和 Pi 交互终端不在这组采样内。
 
 QuickFile 自身的活动文档刷新、同路径原子保存后重新绑定、未保存草稿保护由 #80 的基线探针负责；本轮文件验证终点是目标实际从原路径读到 v1 并在同一路径读回 v2。进入 0.5.0 候选验收时，需分别从两个分享入口发起，核对正在阅读的样本可见刷新、未保存草稿保留及前台状态。 [#80](https://github.com/DavidLiRocks/quickfile/issues/80) · [Agents 验收](../../specs/0.5.0/acceptance.md#4-agents)
+
+
+### Claude Code 后台适配
+
+macOS Apple Silicon 的发现扫描探测 `~/.local/bin/claude`、`/opt/homebrew/bin/claude` 和 `/usr/local/bin/claude`。检查解析后的可执行文件、Anthropic 签名和已验证 2.1.337 的 CodeDirectory 哈希。重复指向同一二进制的入口合并，其他已签名版本显示为受限。派发前重新核验安装身份。
+
+适配器在原文件的父目录直接启动 `claude --print`。每次派发分配新会话标识，从标准输入传入一条 JSON 用户消息。原路径、消息和选区由结构化提示词的独立字段保存。后台派发沿用 Claude Code 现有鉴权及权限设置。与此次会话匹配的 `system/init` 之后，首个顶层 assistant `message_start` 确认接收，`result` 给出终态。初始化或者进程退出时尚无相应回执，结果保持待确认。Claude Code 可以在工具拒绝后正常结束对话，任务完成回执反映对话终态，文件是否修改由 QuickFile 的原路径刷新确认。
+
+用已安装的签名 CLI 及回环合成服务执行下列可选检查。合成服务匹配原路径、选区和正文，触发真实的 `Read` 和 `Edit`。按临时配置允许写入时，源文件更新。显式拒绝 `Edit` 时，合成服务收到工具错误，源文件保留原样。
+
+```sh
+QF_TEST_CLAUDE_BIN=/absolute/path/to/claude npm run test:rust -- verified_claude_binary -- --ignored
+QF_TEST_CLAUDE_BIN=/absolute/path/to/claude npm run test:rust -- real_claude_writes -- --ignored
+```
+
+签名发布候选仍需复测 Finder 启动环境、真实账号鉴权、焦点和 QuickFile 可见刷新。可编辑草稿和 Windows 交接继续验证。

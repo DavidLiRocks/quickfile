@@ -1,6 +1,6 @@
 use super::{
-    codex_command, encode_prompt, CodexRun, PromptError, RunStatus, MAX_PROMPT_BYTES,
-    VERIFIED_CODEX_VERSION,
+    claude_command, claude_input, codex_command, encode_prompt, AgentRun, PromptError, RunProtocol,
+    RunStatus, MAX_PROMPT_BYTES, VERIFIED_CLAUDE_VERSION, VERIFIED_CODEX_VERSION,
 };
 use crate::share::{adapter::*, contracts::*};
 use crate::share_discovery::{
@@ -13,30 +13,51 @@ use std::{
     time::{Duration, Instant},
 };
 
-type Runs = Arc<Mutex<HashMap<String, (InstallationIdentity, Arc<CodexRun>)>>>;
+type Runs = Arc<Mutex<HashMap<String, (InstallationIdentity, Arc<AgentRun>)>>>;
 const RECEIPT_RETENTION: Duration = Duration::from_secs(15 * 60);
 const MAX_RUNS: usize = 32;
 
-struct CodexAdapter {
-    discovery: Arc<dyn ShareAdapter>,
+#[derive(Clone, Copy)]
+pub(crate) enum Agent {
+    Codex,
+    Claude,
+}
+
+impl Agent {
+    fn target(self) -> Target {
+        match self {
+            Self::Codex => Target::Codex,
+            Self::Claude => Target::ClaudeCode,
+        }
+    }
+
+    fn version(self) -> &'static str {
+        match self {
+            Self::Codex => VERIFIED_CODEX_VERSION,
+            Self::Claude => VERIFIED_CLAUDE_VERSION,
+        }
+    }
+}
+
+struct RunAdapter {
+    agent: Agent,
     runs: Runs,
 }
 
-pub(crate) fn codex(discovery: Arc<dyn ShareAdapter>) -> Arc<dyn ShareAdapter> {
-    Arc::new(CodexAdapter {
-        discovery,
+pub(crate) fn agent_run(agent: Agent) -> Arc<dyn ShareAdapter> {
+    Arc::new(RunAdapter {
+        agent,
         runs: Runs::default(),
     })
 }
 
-fn installed(deadline: Instant) -> Option<Installation> {
-    let Discovery::Installed(installations) = share_discovery::probe(Target::Codex, deadline)
-    else {
+fn supported_installation(agent: Agent, discovery: &Discovery) -> Option<&Installation> {
+    let Discovery::Installed(installations) = discovery else {
         return None;
     };
-    let mut supported = installations.into_iter().filter(|install| {
+    let mut supported = installations.iter().filter(|install| {
         install.route == Route::Cli
-            && install.version == VERIFIED_CODEX_VERSION
+            && install.version == agent.version()
             && matches!(
                 install.capabilities,
                 Capabilities::Agent {
@@ -49,14 +70,18 @@ fn installed(deadline: Instant) -> Option<Installation> {
     supported.next().is_none().then_some(install)
 }
 
-impl ShareAdapter for CodexAdapter {
+impl ShareAdapter for RunAdapter {
     fn target_id(&self) -> TargetId {
-        TargetId::Codex
+        match self.agent {
+            Agent::Codex => TargetId::Codex,
+            Agent::Claude => TargetId::ClaudeCode,
+        }
     }
 
     fn probe(&self, deadline: Instant) -> Probe {
-        let Some(install) = installed(deadline) else {
-            return self.discovery.probe(deadline);
+        let discovery = share_discovery::probe(self.agent.target(), deadline);
+        let Some(install) = supported_installation(self.agent, &discovery) else {
+            return share_discovery::unavailable_candidate(self.target_id(), discovery);
         };
         let actions = vec![
             ActionCapability {
@@ -80,7 +105,7 @@ impl ShareAdapter for CodexAdapter {
         Probe::Installed(Candidate {
             identity: InstallationIdentity(install.identity),
             target: ShareTarget {
-                target_id: TargetId::Codex,
+                target_id: self.target_id(),
                 actions,
                 project_draft: false,
             },
@@ -98,8 +123,12 @@ impl ShareAdapter for CodexAdapter {
         if input.action != ShareAction::AgentRun {
             return Err(ShareErrorCode::ActionUnavailable.into());
         }
-        let prompt =
-            encode_prompt(path, input.message, input.selection).map_err(|error| match error {
+        let prompt = encode_prompt(path, input.message, input.selection)
+            .and_then(|prompt| match self.agent {
+                Agent::Claude => claude_input(&prompt),
+                Agent::Codex => Ok(prompt),
+            })
+            .map_err(|error| match error {
                 PromptError::InvalidPath => ShareErrorCode::FileForbidden.into(),
                 PromptError::TooLarge => {
                     ShareFailure::too_large(PayloadField::Encoded, MAX_PROMPT_BYTES)
@@ -109,7 +138,8 @@ impl ShareAdapter for CodexAdapter {
             .parent()
             .ok_or(ShareErrorCode::FileForbidden)?
             .to_path_buf();
-        Ok(Box::new(CodexSubmission {
+        Ok(Box::new(AgentSubmission {
+            agent: self.agent,
             identity: candidate.identity,
             operation_id: input.operation_id.into(),
             parent,
@@ -131,7 +161,7 @@ impl ShareAdapter for CodexAdapter {
         match run.receipt().status {
             RunStatus::Accepted => PolledStatus::Accepted,
             RunStatus::Finished => PolledStatus::Finished,
-            RunStatus::Failed => {
+            RunStatus::Failed | RunStatus::FailedBeforeAcceptance => {
                 PolledStatus::ExecutionFailed(ShareErrorCode::TargetExecutionFailed.into())
             }
             RunStatus::NotStarted => PolledStatus::Rejected(ShareErrorCode::TargetRejected.into()),
@@ -140,7 +170,8 @@ impl ShareAdapter for CodexAdapter {
     }
 }
 
-struct CodexSubmission {
+struct AgentSubmission {
+    agent: Agent,
     identity: InstallationIdentity,
     operation_id: String,
     parent: PathBuf,
@@ -148,14 +179,15 @@ struct CodexSubmission {
     runs: Runs,
 }
 
-impl EncodedShare for CodexSubmission {
+impl EncodedShare for AgentSubmission {
     fn encoded_bytes(&self) -> usize {
         self.prompt.len()
     }
 
     fn dispatch(self: Box<Self>, deadline: Instant) -> DispatchResult {
-        let Some(install) =
-            installed(deadline).filter(|install| install.identity == self.identity.0)
+        let discovery = share_discovery::probe(self.agent.target(), deadline);
+        let Some(install) = supported_installation(self.agent, &discovery)
+            .filter(|install| install.identity == self.identity.0)
         else {
             return DispatchResult::Rejected(ShareErrorCode::TargetChanged.into());
         };
@@ -173,11 +205,20 @@ impl EncodedShare for CodexSubmission {
             if runs.contains_key(&self.operation_id) {
                 return DispatchResult::Unknown;
             }
-            let Ok(run) = CodexRun::start(
-                codex_command(&install.path, &self.parent),
-                self.prompt,
-                deadline,
-            ) else {
+            let (command, protocol) = match self.agent {
+                Agent::Claude => {
+                    let session_id = uuid::Uuid::new_v4().to_string();
+                    (
+                        claude_command(&install.path, &self.parent, &session_id),
+                        RunProtocol::Claude { session_id },
+                    )
+                }
+                Agent::Codex => (
+                    codex_command(&install.path, &self.parent),
+                    RunProtocol::Codex,
+                ),
+            };
+            let Ok(run) = AgentRun::start(command, self.prompt, deadline, protocol) else {
                 return DispatchResult::Rejected(ShareErrorCode::TargetRejected.into());
             };
             runs.insert(self.operation_id, (self.identity, run.clone()));
@@ -190,9 +231,10 @@ impl EncodedShare for CodexSubmission {
             RunStatus::NotStarted => {
                 DispatchResult::Rejected(ShareErrorCode::TargetRejected.into())
             }
-            RunStatus::Starting | RunStatus::Started | RunStatus::Unknown => {
-                DispatchResult::Unknown
-            }
+            RunStatus::Starting
+            | RunStatus::Started
+            | RunStatus::Unknown
+            | RunStatus::FailedBeforeAcceptance => DispatchResult::Unknown,
         }
     }
 }

@@ -47,7 +47,7 @@ flowchart TD
 
 | 目标 | 草稿与项目探针 | 后台与回执探针 |
 | --- | --- | --- |
-| Claude Code | 识别已安装 CLI。验证启动交互会话是否可填入可编辑文本，记录选定工作目录和文件引用的读取结果。 | 非交互入口与机器可读输出是候选，核对认证状态、任务接收标志、退出结果和文件权限。 [Claude Code 非交互模式](https://code.claude.com/docs/en/headless) |
+| Claude Code | 识别已安装 CLI。验证启动交互会话是否可填入可编辑文本，记录选定工作目录和文件引用的读取结果。 | Apple Silicon 的签名 CLI 2.1.337 可通过非交互 JSON 流接收任务并返回回执。Windows 待验。 [Claude Code 非交互模式](https://code.claude.com/docs/en/headless) · [实测记录](target-probe-evidence.md#claude-code-后台适配) |
 | Codex | 区分桌面客户端、CLI 和已绑定项目。验证公开入口是否可创建未发送草稿并定位到明确项目。 | 非交互模式或 App Server 为候选。分别记录可用平台、协议版本、任务接收事件和终态。 [Codex 非交互模式](https://learn.chatgpt.com/docs/non-interactive-mode) · [Codex App Server](https://learn.chatgpt.com/docs/app-server) |
 | WorkBuddy | 按实际安装包识别开发商、bundle ID 或 Windows 包身份。核对厂商是否提供本地对话及项目入口。 | 核对厂商是否提供保持后台的入口、文件读取和任务回执。 [WorkBuddy 产品页](https://www.codebuddy.ai/work) |
 | Pi | 通过实际安装渠道核对 CLI 和运行时身份。验证交互启动是否能预填可编辑草稿及项目上下文。 | 验证厂商记录的打印或 RPC 模式、结构化输出以及任务开始和完成的区分。 [Pi coding agent](https://github.com/earendil-works/pi/tree/main/packages/coding-agent) |
