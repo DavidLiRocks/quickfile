@@ -1059,7 +1059,7 @@ export class AppController {
     this.closePreviewCleanup = undefined; this.closeCleanup = undefined;
     this.closeReaderBarrier = this.readerTask;
     this.settingsSessionOnly = false;
-    this.closing = true; this.share?.update(); this.appUpdate?.setClosing(true); this.systemOpen?.pause();
+    this.closing = true; this.share?.setClosing(true); this.appUpdate?.setClosing(true); this.systemOpen?.pause();
     try {
       await this.stopBulk(requestId);
       await this.waitComposition();
@@ -1198,7 +1198,7 @@ export class AppController {
       await this.waitCancelledWorkspace(requestId, epoch);
       if (!this.currentClose(requestId, epoch)) return;
       this.closeFreeze?.(); this.closeFreeze = undefined;
-      this.closing = false; this.share?.update(); this.appUpdate?.setClosing(false); this.shell.setClosing(false); this.shell.hideExit();
+      this.closing = false; this.appUpdate?.setClosing(false); this.shell.setClosing(false); this.shell.hideExit(); this.share?.setClosing(false);
       const active = this.active();
       if (!this.external) this.watchDocument(active);
       const refresh = !!this.closePreviewCleanup || this.hostGeneration < this.store.getSnapshot().generation
@@ -1233,6 +1233,7 @@ export class AppController {
     if (this.editing) return this.requestEditingClose(requestId);
     if (this.closing) return;
     this.closing = true;
+    this.share?.setClosing(true);
     this.shell.showExit(messageRef('exit.savingPosition'), []);
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -1245,7 +1246,7 @@ export class AppController {
       this.shell.showExit(messageRef('exit.sessionFailed'), [
         { label: messageRef('exit.retrySave'), action: () => { this.closing = false; void this.requestClose(requestId); } },
         { label: messageRef('exit.cancel'), action: () => { void this.client.finishClose(requestId, false).then(() => {
-          this.closing = false; this.shell.hideExit();
+          this.closing = false; this.shell.hideExit(); this.share?.setClosing(false);
         }).catch(cause => this.shell.showError(normalizeError(cause, 'cancel-close'))); } },
         { label: messageRef('exit.now'), action: () => { void this.client.finishClose(requestId, true).then(() => this.host.dispose()); } },
       ]);
