@@ -290,6 +290,8 @@ pub struct SharePlan {
     pub plan_id: Id,
     pub expires_in_ms: u32,
     pub target: ShareTarget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_file_results: Option<bool>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

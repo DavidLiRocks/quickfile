@@ -56,13 +56,13 @@ impl AgentTask {
         let temporary = builder.tempdir()?;
         let cwd = temporary.path().canonicalize()?;
         let directory = Dir::from_std_file(native_fs::open_canonical_directory(&cwd)?);
-        let extension = Path::new(file_name)
-            .extension()
+        let name = Path::new(file_name)
+            .file_name()
             .and_then(OsStr::to_str)
-            .filter(|value| !value.is_empty() && value.len() <= 12)
-            .filter(|value| value.bytes().all(|byte| byte.is_ascii_alphanumeric()));
-        let attachment_name =
-            extension.map_or_else(|| "input".to_owned(), |ext| format!("input.{ext}"));
+            .unwrap_or("document");
+        // Files named AGENTS.md or similar must stay out of the CLI's project root.
+        directory.create_dir("input")?;
+        let attachment_name = format!("input/{name}");
         Ok(Self {
             _temporary: temporary,
             directory,

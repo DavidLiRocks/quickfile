@@ -241,6 +241,7 @@ impl ShareService {
             plan_id: plan_id.clone(),
             expires_in_ms: PLAN_TTL.as_millis() as u32,
             target: candidate.target.clone(),
+            agent_file_results: request.target_id.actions().contains(&ShareAction::AgentRun).then_some(true),
         };
         state.plans.insert(
             plan_id.0,
