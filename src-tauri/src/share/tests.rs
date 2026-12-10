@@ -229,7 +229,7 @@ fn completed_agent_runs_release_capacity_without_a_status_query() {
             self.0
                 .lock()
                 .unwrap()
-                .map(|at| (AgentRunCompletion::Finished(None), at))
+                .map(|at| (AgentRunCompletion::Finished { reply: None, result: None }, at))
         }
     }
 
@@ -421,60 +421,62 @@ fn message_receives_the_saved_version_as_a_read_only_snapshot_and_cleans_it_up()
 }
 
 #[test]
-fn both_agent_actions_receive_the_same_original_path_and_keep_their_receipts() {
+fn agents_receive_saved_copies_and_draft_result_is_read_by_token() {
     let f = Fixture::new();
     let path = f.path.clone();
     let adapter = FakeAdapter::new(TargetId::Codex, move |input| {
-        let ShareResource::Agent(original) = input.resource else {
-            panic!("original path required")
+        let ShareResource::Agent(task) = input.resource else {
+            panic!("task required")
         };
-        assert!(original.is_absolute());
-        assert_eq!(original, &path);
+        assert!(!task.cwd().starts_with(path.parent().unwrap()));
+        assert_eq!(fs::read(task.cwd().join(task.attachment_name())).unwrap(), b"new saved");
         assert_eq!(input.message, "  line\n\tmore");
-        assert_eq!(input.operation_id.len(), 36);
-        let original = original.clone();
+        assert_eq!(input.selection, Some("  选区"));
+        let task = task.clone();
         let action = input.action;
         Ok(encoded(15, move || {
-            fs::write(original, b"agent saved here").unwrap();
             if action == ShareAction::AgentDraft {
-                DispatchResult::HandedOff
+                DispatchResult::AgentDraft(task)
             } else {
                 DispatchResult::Accepted
             }
         }))
     });
-    let mut adapter = adapter;
-    adapter.poll = Box::new(|_, _| {
-        PolledStatus::ExecutionFailed(ShareErrorCode::TargetExecutionFailed.into())
-    });
     let preferences = Arc::new(Preferences(Mutex::new(Some(EffectiveRunPreference {
         revision: 7,
         execute_immediately: true,
     }))));
-    let service = Arc::new(ShareService::new(
-        vec![Arc::new(adapter)],
-        Some(preferences),
-    ));
+    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], Some(preferences)));
     for (action, expected) in [
         (ShareAction::AgentDraft, ShareStatus::HandedOff),
         (ShareAction::AgentRun, ShareStatus::Accepted),
     ] {
         let mut request = submit_request(&f.prepare(&service, TargetId::Codex), action);
+        f.save_in_quickfile(b"new saved");
         request.message = "  line\n\tmore".into();
+        request.selection = Some("  选区".into());
         let receipt = service.submit("main", &f.broker, request.clone()).unwrap();
         assert_eq!(receipt.status, expected);
-        if action == ShareAction::AgentRun {
-            let failed = ShareStatus::ExecutionFailed {
-                failure: ShareErrorCode::TargetExecutionFailed.into(),
+        if let Some(token) = receipt.result_token {
+            assert_eq!(action, ShareAction::AgentDraft);
+            assert_ne!(token, request.operation_id);
+            assert_eq!(service.read_agent_result("main", &token).unwrap_err().code, ShareErrorCode::FileMissing);
+            assert_eq!(service.read_agent_result("other", &token).unwrap_err().code, ShareErrorCode::OperationForbidden);
+            let cwd = {
+                let state = service.lock().unwrap();
+                let (_, AgentResult::Draft(task)) = state.records[&request.operation_id.0].agent_result.as_ref().unwrap()
+                    else { panic!("draft task required") };
+                task.cwd().to_path_buf()
             };
-            assert_eq!(query(&service, &request), failed);
-            assert_eq!(
-                service.submit("main", &f.broker, request).unwrap().status,
-                failed
-            );
+            fs::write(cwd.join(agent_task::RESULT_NAME), "完成").unwrap();
+            assert_eq!(service.read_agent_result("main", &token).unwrap(), "完成");
+            assert!(!cwd.exists());
+            assert_eq!(service.read_agent_result("main", &token).unwrap(), "完成");
+        } else {
+            assert_eq!(action, ShareAction::AgentRun);
         }
     }
-    assert_eq!(fs::read(&f.path).unwrap(), b"agent saved here");
+    assert_eq!(fs::read(&f.path).unwrap(), b"new saved");
 }
 
 #[test]
@@ -862,11 +864,13 @@ fn wire_contract_matches_the_shared_fixture() {
         let schema_version =
             serde_json::from_value(fields.remove("schemaVersion").unwrap()).unwrap();
         let operation_id = serde_json::from_value(fields.remove("operationId").unwrap()).unwrap();
+        let result_token = fields.remove("resultToken").map(|value| serde_json::from_value(value).unwrap());
         let status = serde_json::from_value(Value::Object(fields)).unwrap();
         assert_eq!(
             &serde_json::to_value(ShareReceipt {
                 schema_version,
                 operation_id,
+                result_token,
                 status
             })
             .unwrap(),

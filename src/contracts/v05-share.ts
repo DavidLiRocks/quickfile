@@ -39,6 +39,7 @@ export type SubmitShareRequest = {
   | { action: 'agent_draft' | 'message_compose'; preferenceRevision?: never }
 );
 export interface ShareStatusRequest { operationId: string }
+export interface ShareAgentResultRequest { resultToken: string }
 
 export interface ShareLimits {
   messageBytes: number;
@@ -68,12 +69,13 @@ export interface SharePlan extends Versioned {
   expiresInMs: number;
   target: ShareTarget;
 }
-const receiptStatuses = ['preparing', 'dispatching', 'handedOff', 'accepted', 'sent', 'unknown'] as const;
+const receiptStatuses = ['preparing', 'dispatching', 'accepted', 'sent', 'unknown'] as const;
 export type ShareReceipt = Versioned & {
   operationId: string;
 } & (
   | { status: typeof receiptStatuses[number] }
-  | { status: 'finished'; reply?: string }
+  | { status: 'handedOff'; resultToken?: string }
+  | { status: 'finished'; resultToken?: string; reply?: string }
   | { status: 'rejected' | 'executionFailed'; failure: ShareFailure }
 );
 
@@ -82,6 +84,8 @@ interface ShareContracts {
   prepare: PrepareShareRequest;
   submit: SubmitShareRequest;
   status: ShareStatusRequest;
+  agentResultRequest: ShareAgentResultRequest;
+  agentResult: string;
   discovery: ShareDiscovery;
   plan: SharePlan;
   receipt: ShareReceipt;
@@ -170,10 +174,14 @@ const checks: Record<keyof ShareContracts, Check> = {
     ...submitFields, action: oneOf('agent_draft', 'message_compose'),
   }, optionalSelection),
   status: value => object(value, { operationId: uuid }),
+  agentResultRequest: value => object(value, { resultToken: uuid }),
+  agentResult: value => typeof value === 'string' && value.length <= 5 * 1024 * 1024
+    && validText(value) && encoder.encode(value).length <= 5 * 1024 * 1024,
   discovery,
   plan: value => object(value, { ...version, planId: uuid, expiresInMs: uint(0xffffffff, 1), target }),
   receipt: value => object(value, { ...receiptFields, status: oneOf(...receiptStatuses) })
-    || object(value, { ...receiptFields, status: oneOf('finished') }, { reply: agentReply })
+    || object(value, { ...receiptFields, status: oneOf('handedOff') }, { resultToken: uuid })
+    || object(value, { ...receiptFields, status: oneOf('finished') }, { resultToken: uuid, reply: agentReply })
     || object(value, { ...receiptFields, status: oneOf('rejected', 'executionFailed'), failure }),
   failure,
 };

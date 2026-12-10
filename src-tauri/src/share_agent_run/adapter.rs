@@ -5,6 +5,7 @@ use super::{
 use crate::share::{
     adapter::*,
     agent_prompt::{encode_prompt, PromptError, MAX_PROMPT_BYTES},
+    agent_task::AgentTask,
     contracts::*,
 };
 use crate::share_discovery::{
@@ -12,7 +13,6 @@ use crate::share_discovery::{
 };
 use std::{
     collections::HashMap,
-    path::PathBuf,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -139,13 +139,13 @@ impl ShareAdapter for RunAdapter {
         candidate: &Candidate,
         input: ShareInput<'_>,
     ) -> Result<Box<dyn EncodedShare>, ShareFailure> {
-        let ShareResource::Agent(path) = input.resource else {
+        let ShareResource::Agent(task) = input.resource else {
             return Err(ShareErrorCode::ActionUnavailable.into());
         };
         if input.action != ShareAction::AgentRun {
             return Err(ShareErrorCode::ActionUnavailable.into());
         }
-        let prompt = encode_prompt(path, input.message, input.selection)
+        let prompt = encode_prompt(task.attachment_name(), input.message, input.selection)
             .and_then(|prompt| match self.agent {
                 Agent::Claude => claude_input(&prompt),
                 Agent::Codex => Ok(prompt),
@@ -157,15 +157,11 @@ impl ShareAdapter for RunAdapter {
                     ShareFailure::too_large(PayloadField::Encoded, MAX_PROMPT_BYTES)
                 }
             })?;
-        let parent = path
-            .parent()
-            .ok_or(ShareErrorCode::FileForbidden)?
-            .to_path_buf();
         Ok(Box::new(AgentSubmission {
             agent: self.agent,
             identity: candidate.identity,
             operation_id: input.operation_id.into(),
-            parent,
+            task: task.clone(),
             prompt,
             runs: self.runs.clone(),
         }))
@@ -184,15 +180,9 @@ impl ShareAdapter for RunAdapter {
         let receipt = run.receipt();
         match receipt.status {
             RunStatus::Accepted => PolledStatus::Accepted,
-            RunStatus::Finished => PolledStatus::Finished(receipt.reply.as_deref().map(str::to_owned)),
-            RunStatus::Failed | RunStatus::FailedBeforeAcceptance => {
-                PolledStatus::ExecutionFailed(ShareErrorCode::TargetExecutionFailed.into())
-            }
-            RunStatus::NotStarted | RunStatus::Rejected => {
-                PolledStatus::Rejected(ShareErrorCode::TargetRejected.into())
-            }
             RunStatus::Unknown => PolledStatus::OutcomeUnknown,
-            RunStatus::Starting | RunStatus::Started => PolledStatus::Pending,
+            // The exact in-process receipt publishes terminal status and artifact together.
+            _ => PolledStatus::Pending,
         }
     }
 }
@@ -201,7 +191,7 @@ struct AgentSubmission {
     agent: Agent,
     identity: InstallationIdentity,
     operation_id: String,
-    parent: PathBuf,
+    task: Arc<AgentTask>,
     prompt: Vec<u8>,
     runs: Runs,
 }
@@ -213,10 +203,15 @@ impl AgentRunReceipt for AgentRun {
             return None;
         }
         let completion = match receipt.status {
-            RunStatus::Finished => AgentRunCompletion::Finished(receipt.reply.as_deref().map(str::to_owned)),
-            RunStatus::Failed | RunStatus::FailedBeforeAcceptance => {
-                AgentRunCompletion::Failed(ShareErrorCode::TargetExecutionFailed.into())
-            }
+            RunStatus::Finished => AgentRunCompletion::Finished {
+                reply: receipt.reply.as_deref().map(str::to_owned),
+                result: self.take_result(),
+            },
+            RunStatus::Failed | RunStatus::FailedBeforeAcceptance => AgentRunCompletion::Failed(
+                receipt
+                    .result_failure
+                    .unwrap_or_else(|| ShareErrorCode::TargetExecutionFailed.into()),
+            ),
             RunStatus::NotStarted | RunStatus::Rejected => {
                 AgentRunCompletion::Rejected(ShareErrorCode::TargetRejected.into())
             }
@@ -268,19 +263,24 @@ impl EncodedShare for AgentSubmission {
                 Agent::Claude => {
                     let session_id = uuid::Uuid::new_v4().to_string();
                     (
-                        claude_command(&executable, &self.parent, &session_id),
+                        claude_command(&executable, self.task.cwd(), &session_id),
                         RunProtocol::Claude { session_id },
                     )
                 }
-                Agent::Codex => (codex_command(&executable, &self.parent), RunProtocol::Codex),
+                Agent::Codex => (
+                    codex_command(&executable, self.task.cwd()),
+                    RunProtocol::Codex,
+                ),
                 Agent::Pi => (
-                    pi_command(&executable, &self.parent),
+                    pi_command(&executable, self.task.cwd()),
                     RunProtocol::Pi {
                         request_id: self.operation_id.clone(),
                     },
                 ),
             };
-            let Ok(run) = AgentRun::start(command, self.prompt, deadline, protocol) else {
+            let Ok(run) =
+                AgentRun::start(command, self.prompt, deadline, protocol, Some(self.task))
+            else {
                 return DispatchResult::Rejected(ShareErrorCode::TargetRejected.into());
             };
             runs.insert(self.operation_id, (self.identity, run.clone()));
@@ -324,7 +324,14 @@ mod tests {
         let payload = br#"{"type":"thread.started","thread_id":"test"}
 {"type":"turn.started"}
 "#;
-        let run = AgentRun::start(command, payload.to_vec(), deadline, RunProtocol::Codex).unwrap();
+        let run = AgentRun::start(
+            command,
+            payload.to_vec(),
+            deadline,
+            RunProtocol::Codex,
+            None,
+        )
+        .unwrap();
         let adapter = RunAdapter {
             agent: Agent::Codex,
             runs: Runs::default(),

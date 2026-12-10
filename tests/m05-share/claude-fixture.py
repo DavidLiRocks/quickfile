@@ -33,11 +33,11 @@ class Provider(http.server.BaseHTTPRequestHandler):
             for part in message.get("content", []) if part.get("type") == "tool_result"
         }
         if "fixture_read" not in results:
-            name, args, call = "Read", {"file_path": str(source)}, "fixture_read"
+            name, args, call = "Read", {"file_path": "input.txt"}, "fixture_read"
         elif "fixture_edit" not in results and ORIGINAL in str(results["fixture_read"]):
             name, args, call = (
-                "Edit",
-                {"file_path": str(source), "old_string": ORIGINAL, "new_string": UPDATED},
+                "Write",
+                {"file_path": "result.txt", "content": UPDATED + "\n"},
                 "fixture_edit",
             )
         elif "fixture_edit" in results and bool(results["fixture_edit"].get("is_error")) != expect_edit:
@@ -52,7 +52,7 @@ class Provider(http.server.BaseHTTPRequestHandler):
             reason = "tool_use"
         else:
             block = {"type": "text", "text": ""}
-            delta = {"type": "text_delta", "text": "Edited" if expect_edit else "Edit denied"}
+            delta = {"type": "text_delta", "text": "Saved" if expect_edit else "Write denied"}
             reason = "end_turn"
         message = {
             "id": f"msg_{call}", "type": "message", "role": "assistant", "model": body["model"],

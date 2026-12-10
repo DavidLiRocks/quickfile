@@ -782,7 +782,11 @@ fn main() {
             app.manage(active_document_resume::observe(app.handle(), &watch).map_err(std::io::Error::other)?);
             app.manage(broker);
             let share_preferences = share::adapter::SettingsRunPreference(app.handle().clone());
-            app.manage(Arc::new(share::ShareService::new(share_discovery::adapters(app.handle()), Some(Arc::new(share_preferences)))));
+            let share = Arc::new(share::ShareService::new(
+                share_discovery::adapters(app.handle()), Some(Arc::new(share_preferences))
+            ));
+            share.start_result_cleanup();
+            app.manage(share);
             app.manage(watch);
             #[cfg(target_os = "macos")]
             app.manage(platform_associations::FileAssociations::new(root.clone()));
@@ -996,6 +1000,7 @@ fn main() {
                 share::commands::prepare_share,
                 share::commands::submit_share,
                 share::commands::get_share_status,
+                share::commands::share_agent_read_result,
                 #[cfg(target_os = "macos")]
                 platform_associations::macos::list_file_associations,
                 #[cfg(target_os = "macos")]
@@ -1215,6 +1220,7 @@ fn main() {
                 }
             }
             if let tauri::RunEvent::Exit = event {
+                app.state::<Arc<share::ShareService>>().clear_agent_results();
                 #[cfg(target_os = "macos")]
                 if let Some(frame) = app.try_state::<window_placement::Placement>().and_then(|placement| placement.frame()) {
                     app.state::<settings::SettingsStore>().save_window_frame(frame);

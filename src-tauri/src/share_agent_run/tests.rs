@@ -1,5 +1,8 @@
 use super::*;
-use crate::share::agent_prompt::{encode_prompt, PromptError, PROMPT_PREFIX};
+use crate::share::{
+    agent_prompt::{encode_prompt, PromptError, PROMPT_PREFIX},
+    agent_task::RESULT_NAME,
+};
 use std::{env, fs, os::unix::fs::MetadataExt, path::PathBuf, process::Child};
 
 const STARTED: &str =
@@ -12,39 +15,32 @@ fn deadline() -> Instant {
 }
 
 #[test]
-fn prompt_preserves_original_path_and_separate_context_fields() {
-    let path = "/private/tmp/原 件/\"share $().md";
+fn prompt_preserves_message_and_selection_with_task_relative_references() {
     let message = "User text\n--json";
     let selection = "选区\n    缩进";
-    let bytes = encode_prompt(Path::new(path), message, Some(selection)).unwrap();
+    let bytes = encode_prompt("input.md", message, Some(selection)).unwrap();
     let payload = serde_json::from_slice::<Value>(&bytes[PROMPT_PREFIX.len()..]).unwrap();
     assert_eq!(
         payload,
-        serde_json::json!({"source_path": path, "message": message, "selection": selection})
+        serde_json::json!({"input_file": "input.md", "result_file": RESULT_NAME, "message": message, "selection": selection})
     );
     assert_eq!(
-        encode_prompt(Path::new("relative.md"), "", None),
-        Err(PromptError::InvalidPath)
-    );
-    assert_eq!(
-        encode_prompt(Path::new(path), &"\0".repeat(64 * 1024), None),
+        encode_prompt("input.md", &"\0".repeat(64 * 1024), None),
         Err(PromptError::TooLarge)
     );
 
-    let command = codex_command(
-        Path::new("/launcher/codex"),
-        Path::new("/private/tmp/原 件"),
-    );
+    let cwd = Path::new("/private/tmp/任务");
+    let command = codex_command(Path::new("/launcher/codex"), cwd);
     assert_eq!(command.get_program(), "/launcher/codex");
-    assert!(command.get_args().eq([
-        "exec",
-        "--json",
-        "--skip-git-repo-check",
-        "-C",
-        "/private/tmp/原 件",
-        "-"
-    ]));
-    assert_eq!(command.get_envs().count(), 0);
+    assert_eq!(command.get_current_dir(), Some(cwd));
+    let args: Vec<_> = command.get_args().collect();
+    assert!(args
+        .windows(2)
+        .any(|pair| pair == ["-C", cwd.to_str().unwrap()]));
+    assert!(args
+        .windows(2)
+        .any(|pair| pair == ["--sandbox", "workspace-write"]));
+    assert!(command.get_envs().all(|(_, value)| value.is_none()));
 }
 
 fn await_exit(run: &AgentRun) -> RunStatus {
@@ -61,7 +57,7 @@ fn emit(stream: &str) -> Arc<AgentRun> {
     // adapter can reach this executable or these simulated protocol events.
     let mut command = Command::new("/bin/cat");
     command.stdin(Stdio::piped()).stdout(Stdio::piped());
-    AgentRun::start(command, stream.into(), deadline(), RunProtocol::Codex).unwrap()
+    AgentRun::start(command, stream.into(), deadline(), RunProtocol::Codex, None).unwrap()
 }
 
 #[test]
@@ -106,7 +102,10 @@ fn codex_receipt_retains_only_the_last_completed_reply_in_a_successful_turn() {
     let run = emit(&format!("{input}{COMPLETED}"));
     assert_eq!(await_exit(&run), RunStatus::Finished);
     let receipt = run.receipt();
-    assert_eq!(receipt.reply.as_deref(), Some(&text[..text.floor_char_boundary(MAX_REPLY_BYTES)]));
+    assert_eq!(
+        receipt.reply.as_deref(),
+        Some(&text[..text.floor_char_boundary(MAX_REPLY_BYTES)])
+    );
     let failed = emit(&format!("{input}{FAILED}"));
     assert_eq!(await_exit(&failed), RunStatus::Failed);
     assert!(failed.receipt().reply.is_none());
@@ -119,6 +118,7 @@ fn expired_admission_and_failed_spawn_do_not_start_any_process() {
         vec![],
         Instant::now(),
         RunProtocol::Codex,
+        None,
     )
     .unwrap();
     assert_eq!(await_exit(&expired), RunStatus::NotStarted);
@@ -127,27 +127,28 @@ fn expired_admission_and_failed_spawn_do_not_start_any_process() {
         vec![],
         deadline(),
         RunProtocol::Codex,
+        None,
     )
     .unwrap();
     assert_eq!(await_exit(&missing), RunStatus::NotStarted);
 }
 
-struct FixtureServer(Child);
+pub(crate) struct FixtureChild(pub(crate) Child);
 
-impl Drop for FixtureServer {
+impl Drop for FixtureChild {
     fn drop(&mut self) {
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
 }
 
-fn start_provider(
+pub(crate) fn start_provider(
     name: &str,
     source: &Path,
     expected: &Path,
     root: &Path,
     mode: &str,
-) -> (FixtureServer, u16) {
+) -> (FixtureChild, u16) {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../tests/m05-share")
         .join(format!("{name}-fixture.py"));
@@ -155,7 +156,7 @@ fn start_provider(
     if marker.exists() {
         fs::remove_file(&marker).unwrap();
     }
-    let mut server = FixtureServer(
+    let mut server = FixtureChild(
         Command::new("/usr/bin/python3")
             .arg(fixture)
             .args([source, expected, &marker])
@@ -176,11 +177,24 @@ fn start_provider(
     }
 }
 
-// The fixture starts an installed CLI and a loopback provider. CI can run the
-// receipt and encoding tests without requiring a third-party installation.
+pub(crate) fn fixture_task(root: &Path) -> (PathBuf, Arc<AgentTask>) {
+    let workspace = root.join("source project");
+    fs::create_dir(&workspace).unwrap();
+    let source = workspace.join("原 文件 $(literal).txt");
+    fs::write(&source, "合成 v1\n").unwrap();
+    let task = Arc::new(AgentTask::new(source.file_name().unwrap()).unwrap());
+    fs::write(
+        task.cwd().join(task.attachment_name()),
+        fs::read(&source).unwrap(),
+    )
+    .unwrap();
+    (source, task)
+}
+
+// An installed CLI connects to a loopback provider that checks the exact prompt.
 #[test]
-#[ignore = "requires the installed Codex CLI 0.172.0 (see T050-09 reproduction)"]
-fn real_codex_writes_original_file_and_reports_receipts() {
+#[ignore = "requires the installed Codex CLI 0.172.0"]
+fn real_codex_returns_only_a_task_result_or_reply() {
     let executable =
         PathBuf::from(env::var_os("QF_TEST_CODEX_BIN").expect("set QF_TEST_CODEX_BIN"));
     assert!(executable.is_absolute());
@@ -190,37 +204,28 @@ fn real_codex_writes_original_file_and_reports_receipts() {
         String::from_utf8(version.stdout).unwrap().trim(),
         format!("codex-cli {VERIFIED_CODEX_VERSION}")
     );
-    let root = tempfile::tempdir().unwrap();
-    let root = root.path().canonicalize().unwrap();
-    for (name, mode, expect_replacement) in [
-        ("ordinary.txt", "ordinary", false),
-        ("replacement.txt", "atomic", true),
-        ("中 文 $(literal).txt", "atomic", true),
-        ("read-only.txt", "read-only", false),
-        ("unauthorized.txt", "unauthorized", false),
-    ] {
-        let workspace = root.join(format!("source {mode}"));
+    for mode in ["ordinary", "atomic", "answer", "outside", "unauthorized"] {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path().canonicalize().unwrap();
+        let (source, task) = fixture_task(&root);
         let home = root.join("codex configuration");
-        fs::create_dir_all(&workspace).unwrap();
-        fs::create_dir_all(&home).unwrap();
-        let source = workspace.join(name);
-        fs::write(&source, "合成 v1\n").unwrap();
+        fs::create_dir(&home).unwrap();
         let inode = fs::metadata(&source).unwrap().ino();
-        let selection = "合成\n    选区";
-        let prompt =
-            encode_prompt(&source, "Save the synthetic file as v2.", Some(selection)).unwrap();
+        let prompt = encode_prompt(
+            task.attachment_name(),
+            "Process the saved document.",
+            Some("合成\n    选区"),
+        )
+        .unwrap();
         let expected = root.join("expected-prompt");
         fs::write(&expected, &prompt).unwrap();
         let (_server, port) = start_provider("codex", &source, &expected, &root, mode);
-        let deadline = deadline();
-        let sandbox = if mode == "read-only" { "" } else { "sandbox_mode = \"workspace-write\"" };
         fs::write(
             home.join("config.toml"),
             format!(
                 r#"
 model = "gpt-5.4"
 model_provider = "probe"
-{sandbox}
 check_for_update_on_startup = false
 web_search = "disabled"
 [model_providers.probe]
@@ -234,43 +239,29 @@ stream_max_retries = 0
             ),
         )
         .unwrap();
-        let mut command = codex_command(&executable, &workspace);
+        let cwd = task.cwd().to_path_buf();
+        let mut command = codex_command(&executable, &cwd);
         command
             .env_clear()
             .env("HOME", &root)
             .env("CODEX_HOME", &home)
             .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
             .env("QF_TEST_CODEX_LOCAL_KEY", "local-only");
-        let run = AgentRun::start(command, prompt, deadline, RunProtocol::Codex).unwrap();
-        let expected_status = if mode == "unauthorized" {
-            RunStatus::Failed
-        } else {
-            RunStatus::Finished
+        let run =
+            AgentRun::start(command, prompt, deadline(), RunProtocol::Codex, Some(task)).unwrap();
+        let (status, reply, result) = match mode {
+            "unauthorized" => (RunStatus::Failed, None, None),
+            "outside" => (RunStatus::Finished, Some("Outside write denied"), None),
+            "answer" => (RunStatus::Finished, Some("Read the attachment"), None),
+            _ => (RunStatus::Finished, Some("Saved"), Some("合成 v2\n")),
         };
-        assert!(
-            matches!(run.wait_for_acceptance(deadline), RunStatus::Accepted)
-                || run.receipt().status == expected_status
-        );
-        assert_eq!(await_exit(&run), expected_status, "mode: {mode}");
+        assert_eq!(await_exit(&run), status, "mode: {mode}");
         let receipt = run.receipt();
-        let reply = match mode {
-            "unauthorized" => None,
-            "read-only" => Some("The workspace is read-only. The original file was not changed."),
-            _ => Some("Saved"),
-        };
         assert_eq!(receipt.reply.as_deref(), reply);
-        assert_eq!(
-            fs::read_to_string(&source).unwrap(),
-            if matches!(mode, "read-only" | "unauthorized") {
-                "合成 v1\n"
-            } else {
-                "合成 v2\n"
-            }
-        );
-        assert_eq!(
-            fs::metadata(&source).unwrap().ino() != inode,
-            expect_replacement
-        );
+        assert_eq!(receipt.result.as_deref(), result);
+        assert!(!cwd.exists());
+        assert_eq!(fs::read_to_string(&source).unwrap(), "合成 v1\n");
+        assert_eq!(fs::metadata(&source).unwrap().ino(), inode);
     }
 }
 
@@ -279,7 +270,7 @@ fn claude_passes_the_payload_through_stdin_with_the_existing_permissions() {
     let path = Path::new("/private/tmp/原 件/\"share $().md");
     let message = "User text\n--permission-mode bypassPermissions";
     let selection = "选区\n    缩进";
-    let prompt = encode_prompt(path, message, Some(selection)).unwrap();
+    let prompt = encode_prompt("input.txt", message, Some(selection)).unwrap();
     let encoded = claude_input(&prompt).unwrap();
     assert_eq!(encoded.last(), Some(&b'\n'));
     let frame: Value = serde_json::from_slice(&encoded).unwrap();
@@ -308,11 +299,14 @@ fn claude_passes_the_payload_through_stdin_with_the_existing_permissions() {
         "stream-json",
         "--include-partial-messages",
         "--session-id",
-        "session"
+        "session",
+        "--setting-sources",
+        "user",
+        "--no-session-persistence",
     ]));
-    assert_eq!(command.get_envs().count(), 0);
+    assert!(command.get_envs().all(|(_, value)| value.is_none()));
 
-    let prompt = encode_prompt(path, &"\0".repeat(38 * 1024), None).unwrap();
+    let prompt = encode_prompt("input.txt", &"\0".repeat(38 * 1024), None).unwrap();
     assert_eq!(claude_input(&prompt), Err(PromptError::TooLarge));
 }
 
@@ -324,6 +318,8 @@ fn claude_requires_activity_for_the_expected_session_before_confirming_acceptanc
             updated: Instant::now(),
             running: true,
             reply: None,
+            result: None,
+            result_failure: None,
         }),
         changed: Condvar::new(),
     };
@@ -376,7 +372,7 @@ fn claude_requires_activity_for_the_expected_session_before_confirming_acceptanc
 
 #[test]
 #[ignore = "requires the installed Claude Code 2.1.337 CLI (see T050-09 reproduction)"]
-fn real_claude_writes_original_file_with_existing_permissions() {
+fn real_claude_returns_a_result_with_existing_permissions() {
     let executable =
         PathBuf::from(env::var_os("QF_TEST_CLAUDE_BIN").expect("set QF_TEST_CLAUDE_BIN"));
     assert!(executable.is_absolute());
@@ -389,14 +385,11 @@ fn real_claude_writes_original_file_with_existing_permissions() {
     for mode in ["write", "deny"] {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().canonicalize().unwrap();
-        let project = root.join("合成项目");
+        let (source, task) = fixture_task(&root);
         let configuration = root.join("configuration");
-        fs::create_dir(&project).unwrap();
         fs::create_dir(&configuration).unwrap();
-        let source = project.join("原 文件 $(literal).txt");
-        fs::write(&source, "合成 v1\n").unwrap();
         let prompt = encode_prompt(
-            &source,
+            task.attachment_name(),
             "Edit the synthetic file.",
             Some("合成选区\n    缩进"),
         )
@@ -405,9 +398,9 @@ fn real_claude_writes_original_file_with_existing_permissions() {
         fs::write(&expected, &prompt).unwrap();
         let (_server, port) = start_provider("claude", &source, &expected, &root, mode);
         let permissions = if mode == "write" {
-            serde_json::json!({"allow":["Read","Edit"]})
+            serde_json::json!({"allow":["Read","Write"]})
         } else {
-            serde_json::json!({"allow":["Read"],"deny":["Edit"]})
+            serde_json::json!({"allow":["Read"],"deny":["Write"]})
         };
         fs::write(
             configuration.join("settings.json"),
@@ -415,7 +408,7 @@ fn real_claude_writes_original_file_with_existing_permissions() {
         )
         .unwrap();
         let session_id = uuid::Uuid::new_v4().to_string();
-        let mut command = claude_command(&executable, &project, &session_id);
+        let mut command = claude_command(&executable, task.cwd(), &session_id);
         command
             .env_clear()
             .env("HOME", &root)
@@ -430,6 +423,7 @@ fn real_claude_writes_original_file_with_existing_permissions() {
             claude_input(&prompt).unwrap(),
             deadline,
             RunProtocol::Claude { session_id },
+            Some(task),
         )
         .unwrap();
         assert!(matches!(
@@ -437,15 +431,20 @@ fn real_claude_writes_original_file_with_existing_permissions() {
             RunStatus::Accepted | RunStatus::Finished
         ));
         assert_eq!(await_exit(&run), RunStatus::Finished);
+        assert_eq!(
+            run.receipt().reply.as_deref(),
+            Some(if mode == "write" {
+                "Saved"
+            } else {
+                "Write denied"
+            })
+        );
         // Claude emits success for a completed conversation that explains a
         // denial. The loopback server checks the tool error and the file stays v1.
+        assert_eq!(fs::read_to_string(&source).unwrap(), "合成 v1\n");
         assert_eq!(
-            fs::read_to_string(&source).unwrap(),
-            if mode == "write" {
-                "合成 v2\n"
-            } else {
-                "合成 v1\n"
-            }
+            run.receipt().result.as_deref(),
+            (mode == "write").then_some("合成 v2\n")
         );
     }
 }
@@ -458,6 +457,8 @@ fn pi_waits_for_the_correlated_prompt_and_final_settlement() {
             updated: Instant::now(),
             running: true,
             reply: None,
+            result: None,
+            result_failure: None,
         }),
         changed: Condvar::new(),
     };
@@ -536,7 +537,7 @@ fn pi_passes_exact_payload_and_never_overrides_user_permissions() {
     let path = Path::new("/private/tmp/合成 $().txt");
     let message = "User text\n--approve";
     let selection = "选区\n    缩进";
-    let prompt = encode_prompt(path, message, Some(selection)).unwrap();
+    let prompt = encode_prompt("input.txt", message, Some(selection)).unwrap();
     let bytes = pi_input(&prompt, "request").unwrap();
     assert_eq!(bytes.last(), Some(&b'\n'));
     let frame: Value = serde_json::from_slice(&bytes).unwrap();
@@ -546,28 +547,31 @@ fn pi_passes_exact_payload_and_never_overrides_user_permissions() {
     let command = pi_command(Path::new("/launcher/pi"), path.parent().unwrap());
     assert_eq!(command.get_program(), "/launcher/pi");
     assert_eq!(command.get_current_dir(), path.parent());
-    assert!(command.get_args().eq(["--mode", "rpc"]));
-    assert_eq!(command.get_envs().count(), 0);
-    let prompt = encode_prompt(path, &"\0".repeat(38 * 1024), None).unwrap();
+    assert!(command.get_args().eq([
+        "--mode",
+        "rpc",
+        "--no-session",
+        "--no-approve",
+        "--no-context-files"
+    ]));
+    assert!(command.get_envs().all(|(_, value)| value.is_none()));
+    let prompt = encode_prompt("input.txt", &"\0".repeat(38 * 1024), None).unwrap();
     assert_eq!(pi_input(&prompt, "request"), Err(PromptError::TooLarge));
 }
 
 #[test]
 #[ignore = "requires the official Pi 1.9.0 standalone binary"]
-fn real_pi_rpc_waits_for_settlement_and_writes_the_original_file() {
+fn real_pi_rpc_waits_for_settlement_and_collects_task_result() {
     let executable = PathBuf::from(env::var_os("QF_TEST_PI_BIN").expect("set QF_TEST_PI_BIN"));
     assert!(executable.is_absolute());
     for mode in ["write", "unauthorized", "no-model"] {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().canonicalize().unwrap();
-        let project = root.join("合成项目");
+        let (source, task) = fixture_task(&root);
         let configuration = root.join("configuration");
-        fs::create_dir(&project).unwrap();
         fs::create_dir(&configuration).unwrap();
-        let source = project.join("原 文件 $(literal).txt");
-        fs::write(&source, "合成 v1\n").unwrap();
         let prompt = encode_prompt(
-            &source,
+            task.attachment_name(),
             "Update the synthetic document.",
             Some("合成选区\n    缩进"),
         )
@@ -591,7 +595,7 @@ fn real_pi_rpc_waits_for_settlement_and_writes_the_original_file() {
             )
             .unwrap();
         }
-        let mut command = pi_command(&executable, &project);
+        let mut command = pi_command(&executable, task.cwd());
         command
             .env_clear()
             .env("HOME", &root)
@@ -605,9 +609,13 @@ fn real_pi_rpc_waits_for_settlement_and_writes_the_original_file() {
             pi_input(&prompt, &request_id).unwrap(),
             deadline,
             RunProtocol::Pi { request_id },
+            Some(task),
         )
         .unwrap();
         let value = await_exit(&run);
+        if mode == "write" {
+            assert_eq!(run.receipt().reply.as_deref(), Some("Saved"));
+        }
         assert_eq!(
             value,
             match mode {
@@ -617,13 +625,10 @@ fn real_pi_rpc_waits_for_settlement_and_writes_the_original_file() {
             },
             "mode: {mode}"
         );
+        assert_eq!(fs::read_to_string(&source).unwrap(), "合成 v1\n");
         assert_eq!(
-            fs::read_to_string(&source).unwrap(),
-            if mode == "write" {
-                "合成 v2\n"
-            } else {
-                "合成 v1\n"
-            }
+            run.receipt().result.as_deref(),
+            (mode == "write").then_some("合成 v2\n")
         );
     }
 }
