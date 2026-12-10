@@ -1,3 +1,7 @@
+mod project;
+
+use project::DraftProject;
+
 use crate::{
     share::{
         adapter::*,
@@ -57,7 +61,7 @@ impl ShareAdapter for PiAdapter {
             identity: InstallationIdentity(route.identity),
             target: ShareTarget {
                 target_id: TargetId::Pi,
-                project_draft: false,
+                project_draft: true,
                 actions: vec![
                     ActionCapability {
                         action: ShareAction::AgentDraft,
@@ -104,6 +108,7 @@ impl ShareAdapter for PiAdapter {
         Ok(Box::new(PiDraft {
             app: self.app.clone(),
             identity: candidate.identity,
+            original: original.to_path_buf(),
             prompt,
         }))
     }
@@ -112,6 +117,7 @@ impl ShareAdapter for PiAdapter {
 struct PiDraft {
     app: tauri::AppHandle,
     identity: InstallationIdentity,
+    original: PathBuf,
     prompt: Vec<u8>,
 }
 
@@ -133,7 +139,8 @@ impl EncodedShare for PiDraft {
         };
         let route = Arc::new(route);
         let terminal_route = route.clone();
-        let Ok(args) = stage.arguments(&route.executable) else {
+        let project = DraftProject::locate(&self.original);
+        let Ok(args) = stage.arguments(&route.executable, project.as_ref()) else {
             return DispatchResult::Rejected(ShareErrorCode::TargetRejected.into());
         };
         let (complete, completion) = mpsc::channel();
@@ -152,6 +159,7 @@ impl EncodedShare for PiDraft {
                     .deliver(&self.prompt, deadline, |stream| {
                         peer_executable(stream)
                             .is_some_and(|executable| route.accepts_peer(&executable))
+                            && project.as_ref().is_none_or(DraftProject::is_current)
                     })
                     .is_ok()
                 {
@@ -191,9 +199,14 @@ impl DraftStage {
         })
     }
 
-    fn arguments(&self, executable: &Path) -> io::Result<Vec<String>> {
+    fn arguments(
+        &self,
+        executable: &Path,
+        project: Option<&DraftProject>,
+    ) -> io::Result<Vec<String>> {
         let extension = self.directory.path().join("draft.mjs");
         let socket = self.directory.path().join("draft.sock");
+        let cwd = project.map_or(Path::new("/"), |project| project.directory.as_path());
         let arguments = [
             "--config-default-files=false",
             "--shell-integration=none",
@@ -201,7 +214,7 @@ impl DraftStage {
             "-e",
             "/usr/bin/env",
             "-C",
-            "/",
+            path_arg(cwd)?,
             path_arg(executable)?,
             "--offline",
             "--no-approve",
@@ -214,8 +227,17 @@ impl DraftStage {
             path_arg(&extension)?,
             "--quickfile-draft",
             path_arg(&socket)?,
+            "--quickfile-draft-cwd",
+            path_arg(cwd)?,
         ];
-        Ok(arguments.into_iter().map(str::to_owned).collect())
+        let mut arguments: Vec<_> = arguments.into_iter().map(str::to_owned).collect();
+        if let Some(project) = project {
+            arguments.extend([
+                "--agent-dir".to_owned(),
+                path_arg(&project.agent_directory)?.to_owned(),
+            ]);
+        }
+        Ok(arguments)
     }
 
     fn deliver(
@@ -225,14 +247,14 @@ impl DraftStage {
         authorized: impl Fn(&UnixStream) -> bool,
     ) -> io::Result<()> {
         loop {
-            let budget = remaining(deadline)?;
+            remaining(deadline)?;
             match self.listener.accept() {
                 Ok((mut stream, _)) => {
                     if !authorized(&stream) {
                         continue;
                     }
                     stream.set_nonblocking(false)?;
-                    stream.set_write_timeout(Some(budget))?;
+                    stream.set_write_timeout(Some(remaining(deadline)?))?;
                     stream.write_all(&(prompt.len() as u32).to_be_bytes())?;
                     stream.set_write_timeout(Some(remaining(deadline)?))?;
                     stream.write_all(prompt)?;
@@ -247,7 +269,7 @@ impl DraftStage {
                     };
                 }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    thread::sleep(budget.min(SOCKET_POLL_INTERVAL));
+                    thread::sleep(remaining(deadline)?.min(SOCKET_POLL_INTERVAL));
                 }
                 Err(error) => return Err(error),
             }
@@ -355,6 +377,46 @@ fn running_bundle(app: &AnyObject) -> Option<PathBuf> {
 mod tests {
     use super::*;
     use std::os::unix::{fs::PermissionsExt, net::UnixStream};
+
+    #[test]
+    fn launch_uses_a_separate_cwd_and_the_verified_project_profile() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().canonicalize().unwrap();
+        let project = root.join("合成项目 + #");
+        let profile = root.join("Pi profile");
+        let source = project.join("原文件.txt");
+        std::fs::create_dir_all(project.join(".git")).unwrap();
+        std::fs::write(project.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        std::fs::write(&source, "synthetic").unwrap();
+        std::fs::create_dir(&profile).unwrap();
+        std::fs::write(
+            profile.join("trust.json"),
+            serde_json::json!({(project.to_str().unwrap()): true}).to_string(),
+        )
+        .unwrap();
+        let workspace = DraftProject::resolve(&source, &profile).unwrap();
+        let stage = DraftStage::new().unwrap();
+        let launch = stage
+            .arguments(Path::new("/verified/pi"), Some(&workspace))
+            .unwrap();
+        let ordinary = stage.arguments(Path::new("/verified/pi"), None).unwrap();
+
+        for (arguments, directory) in [(&launch, project.as_path()), (&ordinary, Path::new("/"))] {
+            let cwd = directory.to_str().unwrap();
+            assert!(arguments
+                .windows(3)
+                .any(|pair| pair == ["-C", cwd, "/verified/pi"]));
+            assert!(arguments
+                .windows(2)
+                .any(|pair| pair == ["--quickfile-draft-cwd", cwd]));
+            assert!(arguments.iter().any(|arg| arg == "--no-approve"));
+            assert!(arguments.iter().all(|arg| arg != source.to_str().unwrap()));
+        }
+        assert!(launch
+            .windows(2)
+            .any(|pair| pair == ["--agent-dir", profile.to_str().unwrap()]));
+        assert!(!ordinary.iter().any(|arg| arg == "--agent-dir"));
+    }
 
     #[test]
     fn draft_remains_in_memory_and_completion_requires_the_editor_receipt() {
