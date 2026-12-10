@@ -48,6 +48,18 @@ export function domRendererSurface(root: HTMLElement): RendererSurface {
       container.inert = false;
       container.style.cssText = '';
       for (const child of [...root.childNodes]) if (child !== container) child.remove();
+      for (const frame of container.querySelectorAll('iframe')) {
+        // WebKit/WKWebView can leave wheel scrolling inactive when an iframe is
+        // first laid out inside a hidden/inert stage; a synchronous 1px height
+        // reflow refreshes its nested scroll area without reparenting.
+        const height = frame.clientHeight;
+        if (height > 0) {
+          const previous = frame.style.height;
+          frame.style.height = `${height + 1}px`;
+          frame.getBoundingClientRect();
+          frame.style.height = previous;
+        }
+      }
     },
     remove(container) { container.remove(); },
   };

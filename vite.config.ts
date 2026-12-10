@@ -26,7 +26,11 @@ export default defineConfig({
   build: { target: 'safari16', manifest: true,minify:'oxc',
     // Native ESM/dynamic imports work without this preload-hint polyfill on
     // supported WK. Timing still includes every actual startup import.
-    modulePreload:{polyfill:false},rollupOptions: { output:{manualChunks:shellChunk,minify:{compress:{target:'safari16',treeshake:{propertyReadSideEffects:'always'}},mangle:true}},input: includePreflight
+    modulePreload:{polyfill:false},rollupOptions: { output:{
+      // With two HTML entries, shared imports must not pull the app bootstrap into preflight.
+      manualChunks: includePreflight ? undefined : shellChunk,
+      minify:{compress:{target:'safari16',treeshake:{propertyReadSideEffects:'always'}},mangle:true},
+    },input: includePreflight
     ? { main:'index.html', preflight: 'scripts/preflight.html' }
     : { main:'index.html' } } },
   plugins: [minifyShell(),{ name: 'exclude-preflight-fixtures-from-release', apply: 'build', async closeBundle() {
