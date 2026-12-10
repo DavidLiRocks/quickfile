@@ -58,6 +58,7 @@ mod open_events;
 mod probe_receipts;
 mod reveal;
 mod session;
+mod share;
 #[cfg(target_os = "macos")]
 mod preview_history;
 mod preview_history_commands;
@@ -775,6 +776,7 @@ fn main() {
             #[cfg(target_os = "macos")]
             app.manage(active_document_resume::observe(app.handle(), &watch).map_err(std::io::Error::other)?);
             app.manage(broker);
+            app.manage(Arc::new(share::ShareService::new(Vec::new(), None)));
             app.manage(watch);
             #[cfg(target_os = "macos")]
             app.manage(platform_associations::FileAssociations::new(root.clone()));
@@ -984,6 +986,10 @@ fn main() {
                 preview_history_commands::next_preview_history,
                 preview_history_commands::claim_preview_history,
                 preview_history_commands::ack_preview_history,
+                share::commands::discover_share_targets,
+                share::commands::prepare_share,
+                share::commands::submit_share,
+                share::commands::get_share_status,
                 #[cfg(target_os = "macos")]
                 platform_associations::macos::list_file_associations,
                 #[cfg(target_os = "macos")]
