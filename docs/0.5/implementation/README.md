@@ -10,6 +10,7 @@
 | [04 平台与目标适配](04-platform-adapters.md) | macOS / Windows 发现策略、九个目标的能力矩阵与探针 |
 | [05 实施计划](05-delivery-plan.md) | 工作项、依赖关系、阶段退出条件与交付顺序 |
 | [06 验收与发布](06-validation-and-release.md) | 测试分层、真机验证及候选发布依据 |
+| [T050-01 基线探针](render-and-watch-probe.md) | 正文选区、登记所有权、原路径保存与自动刷新的复现记录 |
 | [图示索引](diagrams/README.md) | 架构图、交互草图、时序图、状态图与实施依赖图 |
 
 | 需求 | 主要设计 | 交付任务 | 验证 |

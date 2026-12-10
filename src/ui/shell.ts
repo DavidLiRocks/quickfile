@@ -4,6 +4,7 @@ import { documentEntry, type DocumentAction, type DocumentState } from '../app/d
 import type { SidebarMenu, SidebarSearch } from './sidebar-search';
 import type { ListSearchRun } from '../app/reading-list-search';
 import type { DocumentEntry, LayoutState } from '../domain/document';
+import type { ShareUI } from '../share/share-ui';
 import type { ReaderError } from '../domain/errors';
 import type { OutlineItem, OutlineTarget } from '../domain/outline';
 import type { ReaderFullscreenStatus } from '../app/fullscreen-coordinator';
@@ -97,6 +98,7 @@ export class AppShell {
   private menu?: SidebarMenu;
   private exitReturn: HTMLElement | null = null;
   private readonly cleanup: Array<() => void> = [];
+  private share?: ShareUI;
   private readerFeedback?: { notice(message: string | MessageRef): void; diagnostic(error: ReaderError): void; closeLayer(): boolean };
   private dirty = new Set<string>();
   private fullscreenState?: ReaderFullscreenStatus;
@@ -221,7 +223,7 @@ export class AppShell {
         const hadFocus = panel.contains(document.activeElement); this.changeLayout({ outlineVisible: false }); if (hadFocus) this.outlineButton.focus();
       }
     };
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented && this.closeTopLayer()) { event.preventDefault(); event.stopPropagation(); } };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229 && this.closeTopLayer()) { event.preventDefault(); event.stopPropagation(); } };
     const resize = () => { this.previewLayout = undefined; this.renderLayout(); };
     window.addEventListener('pointerdown', outside); window.addEventListener('keydown', escape); window.addEventListener('resize', resize);
     this.cleanup.push(() => window.removeEventListener('pointerdown', outside), () => window.removeEventListener('keydown', escape), () => window.removeEventListener('resize', resize));
@@ -250,6 +252,7 @@ export class AppShell {
     this.updateFullscreen(); this.renderLayout();
     if (this.menu?.id && !documentEntry(state, this.menu.id)) this.menu.close(false);
     this.renderOutline();
+    this.share?.update();
   }
   private renderReaderState(active?: DocumentEntry): void {
     const showMissingFile = !!active?.fileMissing && !active.reloadError && !this.state?.pending && !this.dirty.has(active.id);
@@ -387,11 +390,26 @@ export class AppShell {
     this.outlineItems = items; this.outlinePending = false; this.renderOutline();
   }
   setCurrentHeading(id: string | null): void { this.currentHeading = id; this.treeView?.controller.setCurrent(id); }
+  shareSlots() {
+    const overlay = this.workspace;
+    const reader = overlay.querySelector<HTMLElement>('.reader-area')!;
+    return { toolbar: overlay.querySelector<HTMLElement>('.toolbar-end')!, reader, overlay, bounds: () => {
+      const bounds = reader.getBoundingClientRect();
+      const outline = this.root.querySelector<HTMLElement>('.outline-panel')!;
+      if (!this.effective.overlay || !this.state?.layout.outlineVisible) return bounds;
+      const panel = outline.getBoundingClientRect();
+      return { top: bounds.top, bottom: bounds.bottom,
+        left: panel.left <= bounds.left ? Math.max(bounds.left, panel.right) : bounds.left,
+        right: panel.left > bounds.left ? Math.min(bounds.right, panel.left) : bounds.right };
+    } };
+  }
+  setShare(share: ShareUI): void { this.share = share; }
   setReaderFeedback(feedback: NonNullable<AppShell['readerFeedback']>): void { this.readerFeedback = feedback; this.notice.hidden = true; this.diagnosticPanel.hidden = true; }
   setDirty(ids: Set<string>): void {
     this.dirty = ids;
     for (const [id, row] of this.rows) row.root.dataset.dirty = String(ids.has(id));
     if (this.state) this.renderReaderState(documentEntry(this.state, this.state.activeDocumentId));
+    this.share?.update();
   }
   setClosing(closing: boolean): void {
     for (const node of this.root.querySelectorAll<HTMLElement>('.sidebar,.workspace,.outline-panel,.sidebar-toggle-slot')) node.inert = closing;
@@ -447,6 +465,7 @@ export class AppShell {
   /** Close one layer. Dispatching cancel lets the diagram owner restore its
    * image, node reservation and trigger focus through its existing cleanup. */
   closeTopLayer(): boolean {
+    if (this.share?.closeLayer()) return true;
     if (this.readerFeedback?.closeLayer()) return true;
     const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
     if (dialog) { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); return true; }
@@ -474,7 +493,7 @@ export class AppShell {
     if (this.exitReturn?.isConnected) this.exitReturn.focus({ preventScroll: true });
   }
 
-  dispose(): void { this.stopSearch(); this.initialized = false; cancelAnimationFrame(this.focusFrame); this.actionFocus = undefined; for (const cleanup of this.cleanup.splice(0)) cleanup(); this.menu?.close(false); this.drag.dispose(); this.sidebarSplitter.dispose(); this.outlineSplitter.dispose(); this.headerName.dispose(); this.treeView?.dispose(); this.outlineControllers.clear(); for (const row of this.rows.values()) row.name.dispose(); }
+  dispose(): void { this.share?.dispose(); this.stopSearch(); this.initialized = false; cancelAnimationFrame(this.focusFrame); this.actionFocus = undefined; for (const cleanup of this.cleanup.splice(0)) cleanup(); this.menu?.close(false); this.drag.dispose(); this.sidebarSplitter.dispose(); this.outlineSplitter.dispose(); this.headerName.dispose(); this.treeView?.dispose(); this.outlineControllers.clear(); for (const row of this.rows.values()) row.name.dispose(); }
 
   private async openMenu(id: string, trigger: HTMLElement, x: number, y: number): Promise<void> {
     const { SidebarMenu } = await import('./sidebar-search');

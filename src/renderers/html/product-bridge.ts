@@ -1,5 +1,6 @@
 import { validHtmlEnvelope, type HtmlFrameEnvelope } from './product-protocol';
-export interface BridgeConfig { token: string; generation: number }
+import { observeStaticSelection } from './share-selection';
+export interface BridgeConfig { token: string; generation: number; shareSelection?: boolean }
 /** Only the bundled application runner calls this inside the opaque frame. */
 export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEnvelope): void {
   const post = (type: HtmlFrameEnvelope['type'], payload: Record<string, unknown>, requestId?: string) =>
@@ -132,5 +133,6 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
     message.style.cssText = 'display:block!important;visibility:visible!important;color:#222!important;background:#fff!important;padding:24px!important;font:16px sans-serif!important';
     document.body.append(message);
   }
+  if (config.shareSelection && !empty) observeStaticSelection(payload => post('SELECTION', payload));
   post('READY', { empty }); report();
 }

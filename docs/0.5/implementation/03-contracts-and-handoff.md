@@ -100,3 +100,15 @@ stateDiagram-v2
 | 回执不明、提交超时 | 显示待确认。可查询时按同一 ID 查询。 |
 
 日志与诊断仅记录目标 ID、动作、状态、错误分类和耗时。文档路径、选区和消息不进入日志、共享设置或会话快照。主进程只接受主窗口可用的受限动作。每个平台适配器自行构造系统调用及参数，CLI 使用已解析可执行文件、固定参数与其支持的结构化输入，保持目标默认权限和正常鉴权。 [平台执行模型](04-platform-adapters.md#1-平台发现与执行模型)
+
+## 5. M1 集成接口
+
+#82、#83 和目标适配器以 [Rust 契约](../../../src-tauri/src/share/contracts.rs)、[TypeScript 契约](../../../src/contracts/v05-share.ts) 和 [共享夹具](../../../tests/fixtures/v05/share-handoff.json) 为准。偏好读写由 #81 提供。
+
+- 四个分享命令只允许主 WebView 调用。请求套在 `{request: …}` 中，字段按上表定义。扫描、登记、计划和操作 ID 为小写 UUID v4，文档 ID 为 Broker 的小写 SHA-256。四类响应都带数字 `schemaVersion: 1`。`selection` 省略时表示无选区。空消息可与文件一起提交，正文及选区各以 UTF-8 字节计量。`agent_run` 必须带安全整数 `preferenceRevision`，草稿与 Message 请求省略该字段。
+- #82 在发现结果中按 `targetId` 识别目标。Message 为 `feishu`、`wechat`、`dingtalk`、`teams`、`slack`，Agents 为 `claude_code`、`codex`、`workbuddy`、`pi`。已安装项进入 `targets`，受限动作在 `actions[].support.reason` 解释，探测失败在 `failures` 给出目标和原因，未安装项省略。每个目标仅注册一个编译时适配器，用它归并安装变体。
+- #83 可用 [`createShareClient`](../../../src/native/share-client.ts) 的 `discover`、`prepare`、`submit` 和 `getStatus`。关闭菜单可取消前端等待，原生探测仍受并发和截止时间限制。用 `plan.target.actions` 渲染可用动作。若失败带 `PAYLOAD_TOO_LARGE`，`field` 为 `message`、`selection` 或 `encoded`，`limitBytes` 为适用上限。保留发送框原文，明确拒绝后用新计划和操作 ID 重试。若提交回复中断、无效或状态为 `unknown`，保留原 ID 并用 `getStatus` 查询。若查无回执或原生进程重启，结果仍待用户确认。
+- 原生 [`ShareAdapter`](../../../src-tauri/src/share/adapter.rs) 的 `probe` 产生仅在原生端流转的安装身份与能力。它的安装摘要覆盖实际候选身份、版本和接入路线。`encode` 接收分别保留的用户消息、选区及当前动作资源，返回实际目标编码及字节计数。检测和编码阶段只能进行本地无副作用准备。派发前适配器须以同一候选校验实际系统入口。只有 `dispatch` 可启动交接，`poll` 按原安装身份和操作 ID 查询已有结果。无法证明未交接时返回 `Unknown`。共享编码入口不接收任何前端路径、URL 或进程参数。
+- Message 的 `MessageAttachment` 提供原始文件名、长度及至多 1 MiB 的只读范围访问，内容为确认时已保存的原始字节。活动派发持有附件至适配器返回，包括界面等待超时后仍活动的调用。仅消费快照的适配器可复制或流式读取；需要命名暂存或延迟读取的适配器应根据 #79 验证的消费时点实现限时租约和清理。两种 Agent 动作获得原登记的同一原生绝对 `PathBuf`，可使用其父目录解析项目归属，路径编码及项目可信判定由适配器处理。按原路径写回仍由现有监视流程刷新。
+- `RunPreference` 接入 #81 的 `SettingsStore::with_share_preferences`。回调在持有设置锁时核对已提交修订、启用状态并占用派发权，退出后才调用适配器。无法读取有效偏好时返回 `PREFERENCE_UNAVAILABLE`，修订过期或关闭时返回 `PREFERENCE_CHANGED`。发送框刷新 #81 的快照后由用户重新确认。
+- 初始服务预算为最多四个并发探测、单探测一秒，派发响应窗口十秒，查询响应窗口两秒。每进程最多 64 个两分钟计划，最多 256 个回执。终态保留十五分钟，活跃和结果未知的回执不会为腾出预算而淘汰。目标适配器在 #79 验证后设定自身更严格的限制。
