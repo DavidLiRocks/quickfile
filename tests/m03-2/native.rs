@@ -8,7 +8,7 @@ use std::{
     fs,
     path::PathBuf,
     sync::{
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicU64, AtomicUsize, Ordering},
         mpsc, Arc,
     },
     thread,
@@ -91,6 +91,12 @@ struct Harness {
 }
 impl Harness {
     fn new(entries: &[(&ActiveBinding, PathBuf)]) -> Self {
+        Self::with_hint_observer(entries, |_| {})
+    }
+    fn with_hint_observer(
+        entries: &[(&ActiveBinding, PathBuf)],
+        observe: impl Fn(&FileChangeHint) + Send + Sync + 'static,
+    ) -> Self {
         let paths: HashMap<_, _> = entries
             .iter()
             .map(|(b, p)| {
@@ -112,6 +118,7 @@ impl Harness {
                 AuthorizedWatchTarget::from_authorized_path(path.clone())
             },
             move |hint| {
+                observe(&hint);
                 let _ = tx.send(hint);
             },
         )
@@ -391,33 +398,55 @@ fn continuous_real_writes_are_coalesced_while_writes_continue() {
     let f = Fixtures::new();
     let path = f.file("a.md");
     let a = binding('a', 1);
-    let h = Harness::new(&[(&a, path.clone())]);
+    let emitted = Arc::new(AtomicU64::new(0));
+    let observed = emitted.clone();
+    let h = Harness::with_hint_observer(&[(&a, path.clone())], move |hint| {
+        observed.store(hint.sequence.0, Ordering::Release);
+    });
     let handle = h.activate(&a);
     let before = h.quiet();
     h.hints.try_iter().for_each(drop);
-    // Keep the burst active until a hint arrives, even if the reader is delayed.
+    // Keep writing until the watcher emits a hint. The reader may be descheduled
+    // after emission and must not prolong the burst by delaying receipt.
     let (keep_writing, stop) = mpsc::channel::<()>();
     let writer_path = path.clone();
+    let began = Instant::now();
     let writer = thread::spawn(move || {
-        for i in 0.. {
-            fs::write(&writer_path, format!("{i:08}")).unwrap();
+        let mut writes = 0;
+        let mut longest_gap = Duration::ZERO;
+        let mut previous_write = began;
+        loop {
+            fs::write(&writer_path, format!("{writes:08}")).unwrap();
+            writes += 1;
+            let completed = Instant::now();
+            longest_gap = longest_gap.max(completed.duration_since(previous_write));
+            previous_write = completed;
             thread::sleep(Duration::from_millis(45));
-            if i >= 31 && matches!(stop.try_recv(), Err(mpsc::TryRecvError::Disconnected)) {
-                break;
+            if writes >= 32
+                && (emitted.load(Ordering::Acquire) > before
+                    || matches!(stop.try_recv(), Err(mpsc::TryRecvError::Disconnected)))
+            {
+                return (writes, longest_gap);
             }
         }
     });
     let first = h.hints.recv_timeout(Duration::from_secs(4));
+    let first_wait = began.elapsed();
     drop(keep_writing);
-    writer.join().unwrap();
+    let (writes, longest_gap) = writer.join().unwrap();
     let first = first.expect("native hint never arrived during continuous writes");
     assert_eq!(first.binding, handle);
     assert!(first.sequence.0 > before);
 
+    let burst_end = h.quiet();
     fs::write(path, b"after the burst").unwrap();
-    h.wait(&handle, first.sequence.0);
+    h.wait(&handle, burst_end);
     let after = h.quiet();
-    assert!(after - before <= 4, "one event per write was not merged");
+    assert!(
+        after - before <= 4,
+        "continuous writes were not merged: {} hints for {writes} writes, first received after {first_wait:?}, longest write gap {longest_gap:?}",
+        after - before,
+    );
     println!("continuous-write events={}", after - before);
 }
 
