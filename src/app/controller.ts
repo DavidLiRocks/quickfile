@@ -479,7 +479,8 @@ export class AppController {
       const buffers = this.editing?.session.buffers;
       return { entry, generation: this.store.getSnapshot().generation,
         dirty: !!entry && !!buffers?.has(entry.id) && buffers.get(entry.id).dirty };
-    }, surfaces: (id, generation) => this.host.shareSurfaces(id, generation) }, share);
+    }, surfaces: (id, generation) => this.host.shareSurfaces(id, generation),
+    canConfirm: () => !this.closing && !this.disposed }, share);
     this.shell.setShare(this.share);
   }
 

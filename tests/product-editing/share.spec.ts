@@ -99,10 +99,11 @@ test('rechecks the displayed preference and uses the same operation for an unkno
   await expect(composer(page)).toBeVisible();
   await message.dispatchEvent('compositionend');
   await confirm.dispatchEvent('pointerdown');
-  await page.evaluate(() => window.productTest.share.settings({ status: 'saving', executeImmediately: false }));
+  await page.evaluate(() => { window.productTest.share.holdSettings(); window.productTest.share.settings(false); });
   await expect(confirm).toHaveText('Open conversation draft');
   await confirm.dispatchEvent('click', { detail: 1 });
   expect((await calls(page)).submitted).toHaveLength(0);
+  await page.evaluate(() => window.productTest.share.releaseSettings());
   await page.evaluate(() => {
     window.productTest.share.holdSubmit();
     window.productTest.share.result('transport-error');
@@ -197,4 +198,25 @@ test('a confirmed rejection can retry with a new operation and preserves the typ
   expect(observed.prepared).toEqual(['md', 'md']);
   expect(observed.submitted[0].operationId).not.toBe(observed.submitted[1].operationId);
   expect(observed.submitted.map(x => x.preferenceRevision)).toEqual([0, 0]);
+});
+
+
+test('shows an empty local scan, then waits for readback before offering background execution', async ({ page }) => {
+  await open(page, 'md');
+  await page.evaluate(() => window.productTest.share.targets(true, false));
+  await toolbar(page).click();
+  await expect(page.getByRole('menu')).toContainText('No installed share targets found.');
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.evaluate(async () => {
+    window.productTest.share.targets(false, false);
+    await window.productTest.share.failSettingsRead(true);
+  });
+  await toolbar(page).click();
+  await target(page, 'Fixture Agent').click();
+  await expect(composer(page)).toContainText('Could not confirm the current Share with setting.');
+  await expect(composer(page).locator('.share-confirm')).toBeHidden();
+  await page.evaluate(() => window.productTest.share.failSettingsRead(false));
+  await expect(composer(page).getByRole('button', { name: 'Execute immediately' })).toBeVisible();
+  expect((await calls(page)).submitted).toHaveLength(0);
 });

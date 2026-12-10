@@ -1,4 +1,5 @@
 import type { DocumentEntry } from '../domain/document';
+import type { SharePreferences } from '../settings/share-preferences';
 import type { ShareReason } from './messages';
 
 export interface ShareFile {
@@ -35,11 +36,7 @@ export interface SharePort {
   prepare(file: ShareFile, target: ShareTarget, signal: AbortSignal): Promise<SharePlan | Readonly<{ reason: ShareReason; retryable: boolean }>>;
   status(operationId: string, action: ShareAction): Promise<ShareResult>;
 }
-export interface SharePreferenceSource {
-  snapshot(): Readonly<{ executeImmediately?: boolean; runRevision?: number; status: string }>;
-  subscribe(listener: () => void): () => void;
-  refresh(): Promise<void>;
-}
+export type SharePreferenceSource = Pick<SharePreferences, 'snapshot' | 'subscribe' | 'refresh' | 'retry'>;
 export interface ShareDependencies {
   readonly port: SharePort;
   readonly preferences: SharePreferenceSource;

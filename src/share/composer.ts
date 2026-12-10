@@ -35,7 +35,8 @@ export class ShareComposer {
   private pressed?: Confirmation;
   get isComposing(): boolean { return this.composing; }
 
-  constructor(parent: HTMLElement, id: string, private readonly flow: ShareFlow, private readonly preferences: SharePreferenceSource) {
+  constructor(parent: HTMLElement, id: string, private readonly flow: ShareFlow,
+    private readonly preferences: SharePreferenceSource, canConfirm: () => boolean) {
     this.node.className = 'share-dialog';
     this.title.id = `${id}-title`;
     this.node.setAttribute('aria-labelledby', this.title.id);
@@ -68,7 +69,7 @@ export class ShareComposer {
     this.submit.onclick = event => {
       const shown = event.detail ? this.pressed ?? this.shown : this.shown;
       this.pressed = undefined;
-      if (!this.composing) void this.flow.confirm(shown, this.message.value);
+      if (!this.composing && canConfirm()) void this.flow.confirm(shown, this.message.value);
     };
     parent.append(this.node);
   }
@@ -115,7 +116,7 @@ export class ShareComposer {
     } else if (this.shown.hint === 'preferencesUnavailable') {
       this.alternate.hidden = false;
       this.alternate.textContent = shareText('common.retry');
-      this.alternate.onclick = () => { void this.preferences.refresh(); };
+      this.alternate.onclick = () => { void this.preferences.retry(); };
     }
     this.submit.hidden = !this.shown.action;
     this.submit.disabled = this.composing || status === 'selectionTooLarge' || status === 'messageTooLarge';

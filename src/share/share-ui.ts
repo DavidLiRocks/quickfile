@@ -26,6 +26,7 @@ interface ShareUIOptions {
   readonly state: () => ReaderState;
   readonly surfaces: (documentId: string, generation: number) => ReaderSurfaces;
   readonly bounds: () => SelectionRect;
+  readonly canConfirm: () => boolean;
 }
 let nextId = 0;
 
@@ -52,7 +53,7 @@ export class ShareUI {
   constructor(private readonly options: ShareUIOptions, dependencies: ShareDependencies) {
     const id = `share-${++nextId}`;
     this.flow = new ShareFlow(dependencies, () => this.render());
-    this.composer = new ShareComposer(options.overlay, id, this.flow, dependencies.preferences);
+    this.composer = new ShareComposer(options.overlay, id, this.flow, dependencies.preferences, options.canConfirm);
     this.menu.id = `${id}-targets`;
     this.menu.className = 'share-menu';
     this.menu.setAttribute('role', 'menu');
