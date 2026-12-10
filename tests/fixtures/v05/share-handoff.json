@@ -47,6 +47,8 @@
   "receipts": [
     { "schemaVersion": 1, "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "status": "handedOff" },
     { "schemaVersion": 1, "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "status": "unknown" },
+    { "schemaVersion": 1, "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "status": "finished" },
+    { "schemaVersion": 1, "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "status": "finished", "reply": "工作区为只读。\n无法保存文件。" },
     { "schemaVersion": 1, "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "status": "rejected", "failure": { "code": "PAYLOAD_TOO_LARGE", "field": "encoded", "limitBytes": 25000 } },
     { "schemaVersion": 1, "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "status": "executionFailed", "failure": { "code": "TARGET_EXECUTION_FAILED" } }
   ]

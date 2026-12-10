@@ -181,9 +181,10 @@ impl ShareAdapter for RunAdapter {
         if *owner != identity {
             return PolledStatus::Pending;
         }
-        match run.receipt().status {
+        let receipt = run.receipt();
+        match receipt.status {
             RunStatus::Accepted => PolledStatus::Accepted,
-            RunStatus::Finished => PolledStatus::Finished,
+            RunStatus::Finished => PolledStatus::Finished(receipt.reply.as_deref().map(str::to_owned)),
             RunStatus::Failed | RunStatus::FailedBeforeAcceptance => {
                 PolledStatus::ExecutionFailed(ShareErrorCode::TargetExecutionFailed.into())
             }
@@ -212,7 +213,7 @@ impl AgentRunReceipt for AgentRun {
             return None;
         }
         let completion = match receipt.status {
-            RunStatus::Finished => AgentRunCompletion::Finished,
+            RunStatus::Finished => AgentRunCompletion::Finished(receipt.reply.as_deref().map(str::to_owned)),
             RunStatus::Failed | RunStatus::FailedBeforeAcceptance => {
                 AgentRunCompletion::Failed(ShareErrorCode::TargetExecutionFailed.into())
             }

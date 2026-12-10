@@ -68,11 +68,12 @@ export interface SharePlan extends Versioned {
   expiresInMs: number;
   target: ShareTarget;
 }
-const receiptStatuses = ['preparing', 'dispatching', 'handedOff', 'accepted', 'sent', 'unknown', 'finished'] as const;
+const receiptStatuses = ['preparing', 'dispatching', 'handedOff', 'accepted', 'sent', 'unknown'] as const;
 export type ShareReceipt = Versioned & {
   operationId: string;
 } & (
   | { status: typeof receiptStatuses[number] }
+  | { status: 'finished'; reply?: string }
   | { status: 'rejected' | 'executionFailed'; failure: ShareFailure }
 );
 
@@ -102,6 +103,8 @@ const version = { schemaVersion: oneOf(SHARE_SCHEMA_VERSION) };
 const validText: Check = value => typeof value === 'string'
   && !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u.test(value);
 const encoder = new TextEncoder();
+const agentReply: Check = value => typeof value === 'string' && value.length > 0
+  && value.length <= 8192 && validText(value) && encoder.encode(value).length <= 8192;
 
 function object(value: unknown, required: Checks, optional: Checks = {}): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -170,6 +173,7 @@ const checks: Record<keyof ShareContracts, Check> = {
   discovery,
   plan: value => object(value, { ...version, planId: uuid, expiresInMs: uint(0xffffffff, 1), target }),
   receipt: value => object(value, { ...receiptFields, status: oneOf(...receiptStatuses) })
+    || object(value, { ...receiptFields, status: oneOf('finished') }, { reply: agentReply })
     || object(value, { ...receiptFields, status: oneOf('rejected', 'executionFailed'), failure }),
   failure,
 };

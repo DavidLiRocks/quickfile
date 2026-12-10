@@ -78,7 +78,7 @@ impl Record {
         ShareReceipt {
             schema_version: SCHEMA_VERSION,
             operation_id: id.clone(),
-            status: self.status,
+            status: self.status.clone(),
         }
     }
 
@@ -97,7 +97,7 @@ impl Record {
             return;
         };
         self.status = match completion {
-            AgentRunCompletion::Finished => ShareStatus::Finished,
+            AgentRunCompletion::Finished(reply) => ShareStatus::Finished { reply },
             AgentRunCompletion::Failed(failure) => ShareStatus::ExecutionFailed { failure },
             AgentRunCompletion::Rejected(failure) => ShareStatus::Rejected { failure },
         };
@@ -526,7 +526,7 @@ impl ShareService {
             .ok_or(ShareErrorCode::Internal)?;
         record.query_in_flight = false;
         use ShareStatus::*;
-        let status = match (record.status, result) {
+        let status = match (&record.status, result) {
             (Unknown, PolledStatus::Rejected(failure)) => Rejected { failure },
             (Unknown, PolledStatus::HandedOff) if record.route.action != ShareAction::AgentRun => {
                 HandedOff
@@ -538,7 +538,7 @@ impl ShareService {
             (Unknown, PolledStatus::Accepted) if record.route.action == ShareAction::AgentRun => {
                 Accepted
             }
-            (Accepted | Unknown, PolledStatus::Finished) if record.route.action == ShareAction::AgentRun => Finished,
+            (Accepted | Unknown, PolledStatus::Finished(reply)) if record.route.action == ShareAction::AgentRun => Finished { reply },
             (Accepted | Unknown, PolledStatus::ExecutionFailed(failure)) if record.route.action == ShareAction::AgentRun => ExecutionFailed { failure },
             _ => return Ok(()),
         };

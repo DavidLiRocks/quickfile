@@ -27,6 +27,7 @@ export class ShareComposer {
   private readonly messageLabel = document.createElement('label');
   private readonly message = document.createElement('textarea');
   private readonly status = document.createElement('p');
+  private readonly reply = document.createElement('div');
   private readonly cancel = button();
   private readonly alternate = button();
   private readonly submit = button('share-confirm');
@@ -53,10 +54,13 @@ export class ShareComposer {
     this.status.className = 'share-status';
     this.status.id = `${id}-status`;
     this.status.setAttribute('role', 'status');
+    this.reply.className = 'share-reply';
+    this.reply.dir = 'auto';
+    this.reply.tabIndex = 0;
     this.submit.setAttribute('aria-describedby', this.status.id);
     const footer = document.createElement('footer');
     footer.append(this.cancel, this.alternate, this.submit);
-    this.node.append(this.title, files, this.messageLabel, this.message, this.status, footer);
+    this.node.append(this.title, files, this.messageLabel, this.message, this.status, this.reply, footer);
     this.cancel.onclick = () => this.flow.closeDraft();
     this.node.addEventListener('cancel', event => {
       event.preventDefault();
@@ -92,6 +96,8 @@ export class ShareComposer {
       if (this.node.open) this.node.close();
       this.message.value = '';
       this.selection.textContent = '';
+      this.reply.textContent = '';
+      this.reply.hidden = true;
       this.composing = false;
       return;
     }
@@ -114,6 +120,11 @@ export class ShareComposer {
     this.message.readOnly = busy || settled;
     this.status.textContent = status ? shareText(status) : '';
     this.status.hidden = !status;
+    const reply = stage.state === 'result' && stage.result.state === 'finished' ? stage.result.reply : undefined;
+    this.reply.hidden = !reply;
+    this.reply.setAttribute('role', 'region');
+    this.reply.setAttribute('aria-label', shareText('codexReply'));
+    if (this.reply.textContent !== (reply ?? '')) this.reply.textContent = reply ?? '';
     this.cancel.disabled = busy;
     this.cancel.textContent = shareText(settled ? 'common.close' : 'common.cancel');
     this.alternate.hidden = true;
@@ -138,18 +149,21 @@ export class ShareComposer {
   }
 
   private feedback(draft: ShareDraft): ShareReason | undefined {
-    const { stage, context } = draft;
+    const { stage, context, target } = draft;
     switch (stage.state) {
       case 'preparing': return 'preparing';
       case 'blocked': return stage.reason;
       case 'submitting': return 'submitting';
       case 'checking': return 'checkingStatus';
-      case 'result': return stage.result.state === 'rejected' ? stage.result.reason : resultLabel[stage.result.state];
+      case 'result':
+        if (stage.result.state === 'rejected') return stage.result.reason;
+        if (target.id === 'codex' && stage.result.state === 'accepted') return 'codexRunning';
+        return resultLabel[stage.result.state];
       case 'ready': {
         const limits = this.shown.limits;
         if (limits && context.selection !== undefined && exceedsBytes(context.selection, limits.selectionBytes)) return 'selectionTooLarge';
         if (limits && exceedsBytes(this.message.value, limits.messageBytes)) return 'messageTooLarge';
-        return this.shown.hint;
+        return this.shown.hint ?? (target.id === 'codex' && this.shown.action === 'run' ? 'codexPermissions' : undefined);
       }
     }
   }

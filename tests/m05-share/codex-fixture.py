@@ -46,12 +46,18 @@ class Provider(http.server.BaseHTTPRequestHandler):
                     "name": "exec_command", "call_id": "call_fixture",
                     "arguments": json.dumps(tool, ensure_ascii=False)}
             pending = {**item, "status": "in_progress", "arguments": ""}
-        elif request == 1 and any(
-            "fixture saved" in str(message.get("output"))
-            for message in messages if message.get("call_id") == "call_fixture"
-        ):
+        elif request == 1:
+            output = next((str(message.get("output")) for message in messages
+                           if message.get("call_id") == "call_fixture" and "output" in message), "")
+            if mode == "read-only" and ("Operation not permitted" in output or "Permission denied" in output):
+                reply = "The workspace is read-only. The original file was not changed."
+            elif mode != "read-only" and "fixture saved" in output:
+                reply = "Saved"
+            else:
+                self.send_error(422)
+                return
             item = {"type": "message", "id": "msg_fixture", "role": "assistant", "status": "completed",
-                    "content": [{"type": "output_text", "text": "Saved", "annotations": []}]}
+                    "content": [{"type": "output_text", "text": reply, "annotations": []}]}
             pending = {**item, "status": "in_progress", "content": []}
         else:
             self.send_error(422)

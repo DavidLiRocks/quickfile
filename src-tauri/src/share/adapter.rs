@@ -75,7 +75,7 @@ pub(crate) enum DispatchResult {
 }
 
 pub(crate) enum AgentRunCompletion {
-    Finished,
+    Finished(Option<String>),
     Failed(ShareFailure),
     Rejected(ShareFailure),
 }
@@ -93,7 +93,7 @@ pub(crate) enum PolledStatus {
     HandedOff,
     Accepted,
     Sent,
-    Finished,
+    Finished(Option<String>),
     ExecutionFailed(ShareFailure),
 }
 

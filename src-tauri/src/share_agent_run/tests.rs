@@ -95,6 +95,24 @@ fn verified_order_and_terminal_event_survive_warnings_and_oversized_lines() {
 }
 
 #[test]
+fn codex_receipt_retains_only_the_last_completed_reply_in_a_successful_turn() {
+    let earlier = r#"{"type":"item.completed","item":{"type":"agent_message","text":"Checking"}}"#;
+    let text = "好".repeat(MAX_REPLY_BYTES);
+    let final_reply = serde_json::json!({
+        "type": "item.completed", "item": { "type": "agent_message", "text": text }
+    });
+    let diagnostic = r#"{"type":"item.completed","item":{"type":"error","message":"Diagnostic"}}"#;
+    let input = format!("{STARTED}{earlier}\n{final_reply}\n{diagnostic}\n");
+    let run = emit(&format!("{input}{COMPLETED}"));
+    assert_eq!(await_exit(&run), RunStatus::Finished);
+    let receipt = run.receipt();
+    assert_eq!(receipt.reply.as_deref(), Some(&text[..text.floor_char_boundary(MAX_REPLY_BYTES)]));
+    let failed = emit(&format!("{input}{FAILED}"));
+    assert_eq!(await_exit(&failed), RunStatus::Failed);
+    assert!(failed.receipt().reply.is_none());
+}
+
+#[test]
 fn expired_admission_and_failed_spawn_do_not_start_any_process() {
     let expired = AgentRun::start(
         Command::new("/bin/cat"),
@@ -178,6 +196,7 @@ fn real_codex_writes_original_file_and_reports_receipts() {
         ("ordinary.txt", "ordinary", false),
         ("replacement.txt", "atomic", true),
         ("中 文 $(literal).txt", "atomic", true),
+        ("read-only.txt", "read-only", false),
         ("unauthorized.txt", "unauthorized", false),
     ] {
         let workspace = root.join(format!("source {mode}"));
@@ -194,13 +213,14 @@ fn real_codex_writes_original_file_and_reports_receipts() {
         fs::write(&expected, &prompt).unwrap();
         let (_server, port) = start_provider("codex", &source, &expected, &root, mode);
         let deadline = deadline();
+        let sandbox = if mode == "read-only" { "" } else { "sandbox_mode = \"workspace-write\"" };
         fs::write(
             home.join("config.toml"),
             format!(
                 r#"
 model = "gpt-5.4"
 model_provider = "probe"
-sandbox_mode = "workspace-write"
+{sandbox}
 check_for_update_on_startup = false
 web_search = "disabled"
 [model_providers.probe]
@@ -231,10 +251,17 @@ stream_max_retries = 0
             matches!(run.wait_for_acceptance(deadline), RunStatus::Accepted)
                 || run.receipt().status == expected_status
         );
-        assert_eq!(await_exit(&run), expected_status);
+        assert_eq!(await_exit(&run), expected_status, "mode: {mode}");
+        let receipt = run.receipt();
+        let reply = match mode {
+            "unauthorized" => None,
+            "read-only" => Some("The workspace is read-only. The original file was not changed."),
+            _ => Some("Saved"),
+        };
+        assert_eq!(receipt.reply.as_deref(), reply);
         assert_eq!(
             fs::read_to_string(&source).unwrap(),
-            if mode == "unauthorized" {
+            if matches!(mode, "read-only" | "unauthorized") {
                 "合成 v1\n"
             } else {
                 "合成 v2\n"
@@ -296,6 +323,7 @@ fn claude_requires_activity_for_the_expected_session_before_confirming_acceptanc
             status: RunStatus::Started,
             updated: Instant::now(),
             running: true,
+            reply: None,
         }),
         changed: Condvar::new(),
     };
@@ -429,6 +457,7 @@ fn pi_waits_for_the_correlated_prompt_and_final_settlement() {
             status: RunStatus::Started,
             updated: Instant::now(),
             running: true,
+            reply: None,
         }),
         changed: Condvar::new(),
     };

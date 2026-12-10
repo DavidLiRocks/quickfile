@@ -13,6 +13,7 @@ use std::{
 pub(crate) const VERIFIED_CODEX_VERSION: &str = "0.172.0";
 pub(crate) const VERIFIED_CLAUDE_VERSION: &str = "2.1.337";
 const MAX_EVENT_BYTES: usize = 64 * 1024;
+const MAX_REPLY_BYTES: usize = 8 * 1024;
 const PROCESS_POLL_INTERVAL: Duration = Duration::from_millis(25);
 
 pub(crate) fn codex_command(executable: &Path, source_parent: &Path) -> Command {
@@ -40,11 +41,12 @@ pub(crate) enum RunStatus {
     Unknown,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) struct RunReceipt {
     pub(crate) status: RunStatus,
     pub(crate) updated: Instant,
     pub(crate) running: bool,
+    pub(crate) reply: Option<Arc<str>>,
 }
 
 #[derive(Default)]
@@ -135,6 +137,7 @@ impl AgentRun {
                 status: RunStatus::Starting,
                 updated: Instant::now(),
                 running: true,
+                reply: None,
             }),
             changed: Condvar::new(),
         });
@@ -206,16 +209,15 @@ impl AgentRun {
     }
 
     fn set(&self, status: RunStatus, running: bool) {
-        *self.receipt.lock().unwrap() = RunReceipt {
-            status,
-            running,
-            updated: Instant::now(),
-        };
+        let mut receipt = self.receipt.lock().unwrap();
+        receipt.status = status;
+        receipt.running = running;
+        receipt.updated = Instant::now();
         self.changed.notify_all();
     }
 
     pub(crate) fn receipt(&self) -> RunReceipt {
-        *self.receipt.lock().unwrap()
+        self.receipt.lock().unwrap().clone()
     }
 
     pub(crate) fn wait_for_acceptance(&self, deadline: Instant) -> RunStatus {
@@ -257,6 +259,7 @@ struct EventReader {
     thread_started: bool,
     turn_started: bool,
     turn_terminal: bool,
+    codex_reply: Option<Arc<str>>,
     pi_result: Option<RunStatus>,
     pi_prompt_queued: bool,
 }
@@ -323,8 +326,14 @@ impl EventReader {
                 self.turn_started = true;
                 run.set(RunStatus::Accepted, true);
             }
+            Some("item.completed") if self.turn_started && event["item"]["type"] == "agent_message" => {
+                self.codex_reply = event["item"]["text"].as_str().map(str::trim)
+                    .filter(|text| !text.is_empty())
+                    .map(|text| Arc::from(&text[..text.floor_char_boundary(MAX_REPLY_BYTES)]));
+            }
             Some("turn.completed") if self.turn_started && event["usage"].is_object() => {
                 self.turn_terminal = true;
+                run.receipt.lock().unwrap().reply = self.codex_reply.take();
                 run.set(RunStatus::Finished, true);
             }
             Some("turn.failed") if self.turn_started && event["error"]["message"].is_string() => {
