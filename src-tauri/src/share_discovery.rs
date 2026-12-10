@@ -234,7 +234,12 @@ pub(crate) fn adapters() -> Vec<Arc<dyn adapter::ShareAdapter>> {
                 Target::Workbuddy => TargetId::Workbuddy,
                 Target::Pi => TargetId::Pi,
             };
-            Arc::new(DiscoveryOnly(target, id)) as Arc<dyn adapter::ShareAdapter>
+            let discovery: Arc<dyn adapter::ShareAdapter> = Arc::new(DiscoveryOnly(target, id));
+            #[cfg(target_os = "macos")]
+            if target == Target::Codex {
+                return crate::share_agent_run::adapter::codex(discovery);
+            }
+            discovery
         })
         .collect()
 }

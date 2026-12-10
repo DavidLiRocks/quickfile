@@ -248,6 +248,10 @@ test('a confirmed rejection can retry with a new operation and preserves the typ
   expect(observed.prepared).toEqual(['md', 'md']);
   expect(observed.submitted[0].operationId).not.toBe(observed.submitted[1].operationId);
   expect(observed.submitted.map(x => x.preferenceRevision)).toEqual([0, 0]);
+  await page.evaluate(() => window.productTest.share.receipt({ state: 'finished' }));
+  await composer(page).getByRole('button', { name: 'Check status' }).click();
+  await expect(composer(page)).toContainText('Task completed.');
+  expect((await calls(page)).checked).toEqual([observed.submitted[1].operationId]);
 });
 
 

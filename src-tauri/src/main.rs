@@ -60,6 +60,8 @@ mod reveal;
 mod session;
 mod share;
 #[cfg(target_os = "macos")]
+mod share_agent_run;
+#[cfg(target_os = "macos")]
 mod preview_history;
 mod preview_history_commands;
 #[cfg(target_os = "macos")]

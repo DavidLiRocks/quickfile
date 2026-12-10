@@ -170,12 +170,12 @@ export class ShareFlow {
 
   async checkStatus(): Promise<void> {
     const stage = this.draft?.stage;
-    if (stage?.state !== 'result' || stage.result.state !== 'unknown') return;
+    if (stage?.state !== 'result' || !['unknown', 'accepted'].includes(stage.result.state)) return;
     const { operationId, action } = stage;
     this.setStage({ state: 'checking', operationId, action });
     let result: ShareResult;
     try { result = await this.dependencies.port.status(operationId, action); }
-    catch { result = { state: 'unknown' }; }
+    catch { result = stage.result; }
     this.setStage({ state: 'result', operationId, action, result });
     if (result.state === 'rejected' && result.refreshPreferences) void this.dependencies.preferences.refresh();
   }
