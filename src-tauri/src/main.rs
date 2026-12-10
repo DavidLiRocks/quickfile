@@ -58,6 +58,7 @@ mod open_events;
 mod probe_receipts;
 mod reveal;
 mod session;
+mod share;
 #[cfg(target_os = "macos")]
 mod preview_history;
 mod preview_history_commands;
@@ -777,6 +778,8 @@ fn main() {
             #[cfg(target_os = "macos")]
             app.manage(active_document_resume::observe(app.handle(), &watch).map_err(std::io::Error::other)?);
             app.manage(broker);
+            let share_preferences = share::adapter::SettingsRunPreference(app.handle().clone());
+            app.manage(Arc::new(share::ShareService::new(Vec::new(), Some(Arc::new(share_preferences)))));
             app.manage(watch);
             #[cfg(target_os = "macos")]
             app.manage(platform_associations::FileAssociations::new(root.clone()));
@@ -986,6 +989,10 @@ fn main() {
                 preview_history_commands::next_preview_history,
                 preview_history_commands::claim_preview_history,
                 preview_history_commands::ack_preview_history,
+                share::commands::discover_share_targets,
+                share::commands::prepare_share,
+                share::commands::submit_share,
+                share::commands::get_share_status,
                 #[cfg(target_os = "macos")]
                 platform_associations::macos::list_file_associations,
                 #[cfg(target_os = "macos")]
@@ -1004,6 +1011,8 @@ fn main() {
                 platform_associations::macos::html_folders::open_html_background_settings,
                 settings_commands::read_app_settings,
                 settings_commands::write_app_settings,
+                settings_commands::read_share_preferences,
+                settings_commands::write_share_preferences,
                 #[cfg(target_os = "macos")]
                 settings_commands::read_update_preferences,
                 #[cfg(target_os = "macos")]
