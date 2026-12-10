@@ -1,10 +1,10 @@
 import { EditorState, type ChangeSet, type EditorSelection, type Extension, type Transaction, type TransactionSpec } from '@codemirror/state';
-import { changeMetadata, decodeUtf8, encodeDocument, patchEols, type Eol, type EolPatch } from './eol';
+import { changeMetadata, decodeUtf8, encodeDocument, patchEols, type DecodedText, type Eol, type EolPatch } from './eol';
 import type { FormatLanguage } from '../formatters/contracts';
 
 export const EDITOR_LIMITS = Object.freeze({ documentBytes: 5 * 1024 * 1024, lines: 50_000, dirtyBytes: 25 * 1024 * 1024, historyBytes: 25 * 1024 * 1024 });
 type Limits = { [Key in keyof typeof EDITOR_LIMITS]: number };
-interface Step { forward: ChangeSet; backward: ChangeSet; eols: readonly EolPatch[]; inverseEols: readonly EolPatch[]; bytes: number; cost: number }
+interface Step { forward: ChangeSet; backward: ChangeSet; eols: readonly EolPatch[]; inverseEols: readonly EolPatch[]; bytes: number; cost: number; bom?: { before: boolean; after: boolean } }
 interface Group { sequence: number; steps: Step[]; before: EditorSelection; after: EditorSelection; time: number; typingEnd: number | null }
 interface Baseline { doc: EditorState['doc']; eols: readonly Eol[]; bom: boolean }
 export interface BufferHandle {
@@ -21,7 +21,7 @@ export interface BufferHandle {
   baseVersion: string;
   dirty: boolean;
 }
-interface BufferRecord extends BufferHandle { writable: boolean; identity: object; used: number; retained: number; saved: Baseline; pendingSaves: Set<Baseline>; undo: Group[]; redo: Group[]; replacing?: true; composition?: { state: EditorState; eols: readonly Eol[]; bytes: number; steps: Step[] } }
+interface BufferRecord extends BufferHandle { writable: boolean; bom: boolean; identity: object; used: number; retained: number; saved: Baseline; pendingSaves: Set<Baseline>; undo: Group[]; redo: Group[]; replacing?: true; composition?: { state: EditorState; eols: readonly Eol[]; bytes: number; steps: Step[] } }
 interface SaveCapture { record: BufferRecord; saved: Baseline; replacement?: BufferRecord }
 export interface SaveSnapshot { readonly documentId: string; readonly revision: number; readonly baseVersion: string; readonly bytes: Uint8Array }
 export interface TextSnapshot { readonly documentId: string; readonly bufferRevision: number; readonly baseVersion?: string; readonly kind: BufferHandle['kind']; readonly language: FormatLanguage | null; readonly text: string }
@@ -96,18 +96,18 @@ export class BufferStore {
   /** Dirty text plus clean text that a pending save may make dirty; each body is charged once. */
   get dirtyBudgetBytes(): number { return [...this.records.values()].reduce((sum, r) => sum + this.allocatedBytes(r), 0); }
   get historyBytes(): number { return [...this.records.values()].reduce((sum, r) => sum + [...r.undo, ...r.redo].reduce((n, g) => n + g.steps.reduce((n, s) => n + s.cost, 0), 0), 0); }
-  private equal(r: BufferRecord, doc: EditorState['doc'], eols: readonly Eol[], saved = r.saved): boolean {
-    return saved.bom === r.bom && doc.eq(saved.doc) && eols.length === saved.eols.length && eols.every((e, i) => e === saved.eols[i]);
+  private equal(r: BufferRecord, doc: EditorState['doc'], eols: readonly Eol[], bom = r.bom, saved = r.saved): boolean {
+    return saved.bom === bom && doc.eq(saved.doc) && eols.length === saved.eols.length && eols.every((e, i) => e === saved.eols[i]);
   }
-  private allocatedBytes(r: BufferRecord, doc = r.composition?.state.doc ?? r.state.doc, eols = r.composition?.eols ?? r.eols, bytes = r.composition?.bytes ?? r.byteLength): number {
+  private allocatedBytes(r: BufferRecord, doc = r.composition?.state.doc ?? r.state.doc, eols = r.composition?.eols ?? r.eols, bytes = r.composition?.bytes ?? r.byteLength, bom = r.bom): number {
     // Tentative IME text is checked atomically at endComposition. Until then keep
     // the rollback body's allocation, including any baseline a save may commit.
-    return !this.equal(r, doc, eols) || [...r.pendingSaves].some(saved => !this.equal(r, doc, eols, saved)) ? bytes : 0;
+    return !this.equal(r, doc, eols, bom) || [...r.pendingSaves].some(saved => !this.equal(r, doc, eols, bom, saved)) ? bytes : 0;
   }
-  private violation(r: BufferRecord, doc: EditorState['doc'], eols: readonly Eol[], bytes: number): string | null {
+  private violation(r: BufferRecord, doc: EditorState['doc'], eols: readonly Eol[], bytes: number, bom = r.bom): string | null {
     if (bytes > this.limits.documentBytes || doc.lines > this.limits.lines) return 'DOCUMENT_LIMIT';
     const otherAllocated = this.dirtyBudgetBytes - this.allocatedBytes(r);
-    if (otherAllocated + this.allocatedBytes(r, doc, eols, bytes) > this.limits.dirtyBytes) return 'DIRTY_LIMIT';
+    if (otherAllocated + this.allocatedBytes(r, doc, eols, bytes, bom) > this.limits.dirtyBytes) return 'DIRTY_LIMIT';
     return null;
   }
   apply(id: string, spec: TransactionSpec, now = performance.now()): ApplyResult {
@@ -115,23 +115,35 @@ export class BufferStore {
     return this.accept(id, this.record(id).state.update(spec), now);
   }
   accept(id: string, transaction: Transaction, now = performance.now()): ApplyResult {
+    return this.acceptEdit(id, transaction, now);
+  }
+  private acceptEdit(id: string, transaction: Transaction, now: number, archive?: DecodedText & { byteLength: number }): ApplyResult {
     const r = this.record(id);
     if (this.busy(id)) return { accepted: false, reason: 'LIFECYCLE_BUSY' };
     if (transaction.startState !== r.state) return { accepted: false, reason: 'STALE_TRANSACTION' };
-    if (!transaction.docChanged) { r.state = transaction.state; this.emit('change', id); return { accepted: true, transaction }; }
+    if (!transaction.docChanged && !archive) { r.state = transaction.state; this.emit('change', id); return { accepted: true, transaction }; }
     if (r.replacing) return { accepted: false, reason: 'SAVE_PENDING' };
     if (this.mutationsFrozen) return { accepted: false, reason: 'MUTATIONS_FROZEN' };
     if (!r.writable) return { accepted: false, reason: 'READ_ONLY' };
     let metadata: ReturnType<typeof changeMetadata>;
-    try { metadata = changeMetadata(transaction.changes, r.state.doc, transaction.newDoc, r.eols, r.dominantEol); }
+    try {
+      metadata = archive ? {
+        forward: [{ index: 0, remove: r.eols.length, insert: archive.eols }],
+        backward: [{ index: 0, remove: archive.eols.length, insert: r.eols }],
+        byteDelta: archive.byteLength - r.byteLength,
+        textCost: r.byteLength + archive.byteLength + (r.eols.length + archive.eols.length) * 2 + 128,
+      } : changeMetadata(transaction.changes, r.state.doc, transaction.newDoc, r.eols, r.dominantEol);
+    }
     catch { return { accepted: false, reason: 'INVALID_TEXT' }; }
-    const eols = patchEols(r.eols, metadata.forward), bytes = r.byteLength + metadata.byteDelta;
-    const violation = r.composition ? null : this.violation(r, transaction.newDoc, eols, bytes);
+    const eols = archive?.eols ?? patchEols(r.eols, metadata.forward), bytes = r.byteLength + metadata.byteDelta;
+    const bom = archive?.bom ?? r.bom;
+    const violation = r.composition ? null : this.violation(r, transaction.newDoc, eols, bytes, bom);
     if (violation) return { accepted: false, reason: violation };
-    const step: Step = { forward: transaction.changes, backward: transaction.changes.invert(r.state.doc), eols: metadata.forward, inverseEols: metadata.backward, bytes: metadata.byteDelta, cost: metadata.textCost };
+    const step: Step = { forward: transaction.changes, backward: transaction.changes.invert(r.state.doc), eols: metadata.forward, inverseEols: metadata.backward, bytes: metadata.byteDelta, cost: metadata.textCost,
+      ...(r.bom !== bom ? { bom: { before: r.bom, after: bom } } : {}) };
     if (!r.composition && step.cost > this.limits.historyBytes) return { accepted: false, reason: 'HISTORY_LIMIT' };
     const before = r.state.selection;
-    r.state = transaction.state; r.eols = eols; r.byteLength = bytes;
+    r.state = transaction.state; r.eols = eols; r.byteLength = bytes; r.bom = bom;
     if (r.composition) { r.composition.steps.push(step); this.emit('composition', id); return { accepted: true, transaction }; }
     r.revision++; r.dirty = !this.equal(r, r.state.doc, r.eols);
     let typingEnd: number | null = null;
@@ -184,15 +196,16 @@ export class BufferStore {
     if (this.busy(id)) return { accepted: false, reason: 'LIFECYCLE_BUSY' };
     if (this.mutationsFrozen) return { accepted: false, reason: 'MUTATIONS_FROZEN' };
     if (!group || r.composition || !r.writable) return { accepted: false, reason: 'HISTORY_UNAVAILABLE' };
-    let changes = r.state.changes(), eols = r.eols, bytes = r.byteLength;
+    let changes = r.state.changes(), eols = r.eols, bytes = r.byteLength, bom = r.bom;
     for (const step of redo ? group.steps : [...group.steps].reverse()) {
       changes = changes.compose(redo ? step.forward : step.backward);
       eols = patchEols(eols, redo ? step.eols : step.inverseEols); bytes += redo ? step.bytes : -step.bytes;
+      if (step.bom) bom = redo ? step.bom.after : step.bom.before;
     }
     const transaction = r.state.update({ changes, selection: redo ? group.after : group.before });
-    const violation = this.violation(r, transaction.newDoc, eols, bytes);
+    const violation = this.violation(r, transaction.newDoc, eols, bytes, bom);
     if (violation) return { accepted: false, reason: violation };
-    source.pop(); target.push(group); r.state = transaction.state; r.eols = eols; r.byteLength = bytes; r.revision++; r.dirty = !this.equal(r, r.state.doc, r.eols); this.emit('change', id);
+    source.pop(); target.push(group); r.state = transaction.state; r.eols = eols; r.byteLength = bytes; r.bom = bom; r.revision++; r.dirty = !this.equal(r, r.state.doc, r.eols); this.emit('change', id);
     return { accepted: true, transaction };
   }
   private trimHistory(): void {
@@ -262,6 +275,15 @@ export class BufferStore {
     const r = this.record(id);
     if (r.composition || r.revision !== revision) return { accepted: false, reason: 'CONTENT_CHANGED' };
     return this.apply(id, { changes: { from: 0, to: r.state.doc.length, insert: text.replace(/\r\n|\r/g, '\n') }, userEvent: 'input.format' });
+  }
+  /** Apply archived UTF-8 as a single edit against the existing save baseline. */
+  applyHistoryText(expected: BufferVersion, archive: DecodedText & { byteLength: number }): ApplyResult {
+    if (!this.matches(expected)) return { accepted: false, reason: 'CONTENT_CHANGED' };
+    const r = this.record(expected.documentId);
+    const transaction = r.state.update({ changes: { from: 0, to: r.state.doc.length, insert: archive.text }, userEvent: 'input.history' });
+    const previous = { doc: r.state.doc, eols: r.eols, bom: r.bom };
+    if (this.equal(r, transaction.newDoc, archive.eols, archive.bom, previous)) return { accepted: true };
+    return this.acceptEdit(r.documentId, transaction, performance.now(), archive);
   }
   captureVersion(id: string): BufferVersion {
     const r = this.record(id); if (r.composition) throw new Error('COMPOSING');

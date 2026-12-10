@@ -69,6 +69,15 @@ export class EditingRuntime {
     this.workspace = new ReadingWorkspace(options.root, { buffers: this.session.buffers, diagnostics: this.diagnostics, settings: options.settings,
       onSourceActivity: () => options.onBuffersChanged?.(),
       actions: { save: id => this.save(id), reload: id => options.reload(id), findPreview: options.findPreview, pdf: options.pdf,
+        history: id => {
+          const run = this.active, registrationId = options.entryFor(id)?.registrationId;
+          if (!run || run.entry.id !== id || !registrationId) return;
+          return {
+            binding: { documentId: id, registrationId },
+            client: options.textClient,
+            current: () => this.current(run) && options.entryFor(id)?.registrationId === registrationId,
+          };
+        },
         toggleHtmlScripts: options.htmlScriptsAvailable ? id => this.toggleHtmlScripts(id) : undefined },
       onView: (view, id) => {
         options.onPreviewChanged?.(); options.onView(view, id);
