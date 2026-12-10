@@ -51,13 +51,14 @@ function reject(failure: ShareFailure): Extract<ShareResult, { state: 'rejected'
 function receipt(reply: ShareReceipt, action: ShareAction): ShareResult {
   switch (reply.status) {
     case 'handedOff':
-      return { state: action === 'compose' ? 'compose-opened' : action === 'draft' ? 'draft-opened' : 'unknown' };
+      if (action === 'draft') return { state: 'draft-opened', resultToken: reply.resultToken };
+      return { state: action === 'compose' ? 'compose-opened' : 'unknown' };
     case 'sent':
       return { state: action === 'compose' ? 'sent' : 'unknown' };
     case 'accepted':
       return { state: action === 'run' ? reply.status : 'unknown' };
     case 'finished':
-      return action === 'run' ? { state: 'finished', reply: reply.reply } : { state: 'unknown' };
+      return action === 'run' ? { state: 'finished', reply: reply.reply, resultToken: reply.resultToken } : { state: 'unknown' };
     case 'executionFailed':
       return { state: action === 'run' ? 'execution-failed' : 'unknown' };
     case 'rejected': return reject(reply.failure);
@@ -89,10 +90,12 @@ export function nativeSharePort(client: ShareClient): SharePort {
     },
     async prepare(file, target, signal) {
       try {
-        const { planId, target: validated } = await client.prepare({
+        if (target.group === 'agents' && file.kind === 'pdf') return { reason: 'agentTextRequired', retryable: false };
+        const { planId, target: validated, agentFileResults } = await client.prepare({
           documentId: file.documentId, registrationId: file.registrationId, targetId: target.id as ShareTargetId,
         });
         signal.throwIfAborted();
+        if (target.group === 'agents' && !agentFileResults) return { reason: 'agentIntegrationUnavailable', retryable: false };
         const actions: SharePlan['actions'] = Object.fromEntries(validated.actions.map(({ action, support }) => [
           actionNames[action], support.availability === 'available' ? support.limits : reasons[support.reason] ?? 'actionUnavailable',
         ]));
@@ -103,10 +106,12 @@ export function nativeSharePort(client: ShareClient): SharePort {
               ...(input.selection === undefined ? {} : { selection: input.selection }) };
             const action: NativeAction = nativeActions[input.action];
             let request: SubmitShareRequest;
-            if (action === 'agent_run') {
+            if (action === 'message_compose') request = { ...base, action };
+            else if (!input.sourceBaseVersion) return { state: 'rejected', reason: 'prepareFailed', retryable: true };
+            else if (action === 'agent_run') {
               if (input.preferenceRevision === undefined) return { state: 'rejected', reason: 'preferencesUnavailable', retryable: true, refreshPreferences: true };
-              request = { ...base, action, preferenceRevision: input.preferenceRevision };
-            } else request = { ...base, action };
+              request = { ...base, action, preferenceRevision: input.preferenceRevision, sourceBaseVersion: input.sourceBaseVersion };
+            } else request = { ...base, action, sourceBaseVersion: input.sourceBaseVersion };
             try { return receipt(await client.submit(request), input.action); }
             catch (cause) {
               if (cause instanceof ShareIpcError && cause.failure.code !== 'SHARE_TRANSPORT_FAILED' && definitelyRejected.has(cause.failure.code)) {
@@ -124,6 +129,13 @@ export function nativeSharePort(client: ShareClient): SharePort {
     },
     async status(operationId, action) {
       return receipt(await client.getStatus({ operationId }), action);
+    },
+    async readAgentResult(resultToken) {
+      try { return new TextEncoder().encode(await client.readAgentResult({ resultToken })); }
+      catch (cause) {
+        if (cause instanceof ShareIpcError && cause.failure.code === 'FILE_MISSING') return undefined;
+        throw cause;
+      }
     },
   };
 }

@@ -19,7 +19,7 @@ import type { AdoptProbeResult, FileChangeHint, ProbeResult, WatchControlState }
 import type { ActiveDocumentClient } from '../../src/native/active-document-client';
 import { resourceAuthorityToken } from '../../src/renderers/contracts';
 import type { HtmlWebPageService } from '../../src/renderers/html/services';
-import { shareDependencies, shareTest } from './share-fixture';
+import { queuedShareDependencies, shareDependencies, shareTest } from './share-fixture';
 import { pdfSample } from '../pdf/samples';
 import type { InvokeArgs } from '@tauri-apps/api/core';
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -123,7 +123,9 @@ const textClient = createTextNativeClient(async <T>(command: string, args?: Invo
     if (id === failRead) throw 'FILE_MISSING';
     const bytes = disk.get(id)!.slice(), readToken = crypto.randomUUID(), baseVersion = crypto.randomUUID();
     reads.set(readToken, { id, bytes }); baselines.set(baseVersion, { owner: String(a.registrationId), bytes });
-    result = { documentId: id, generation: a.generation, readToken, baseVersion, sizeBytes: bytes.length, writable: true, disk: { size: bytes.length, modifiedNs: '0', sha256: await hash(bytes) } };
+    const sha256 = await hash(bytes);
+    result = { documentId: id, generation: a.generation, readToken, baseVersion, diskRevision: fixtureParams.has('agent-queue') ? sha256 : undefined,
+      sizeBytes: bytes.length, writable: true, disk: { size: bytes.length, modifiedNs: '0', sha256 } };
   } else if (command === 'read_document_bytes') result = reads.get(String(a.readToken))!.bytes.slice(Number(a.offset), Number(a.offset) + Number(a.length)).buffer;
   else if (command === 'end_document_read') reads.delete(String(a.readToken));
   else if (command === 'retain_text_baseline') { /* Transport records the retained native baseline above. */ }
@@ -239,7 +241,10 @@ if (!htmlScriptTests && fixtureParams.get('locale') !== 'en') {
 }
 const searched: string[][] = [];
 const app = new AppController(document.querySelector('#app')!, client, registry, source, {
-  ...(fixtureParams.has('share') ? { share: shareDependencies } : {}),
+  ...(fixtureParams.has('agent-queue') ? { share: queuedShareDependencies(base => {
+    const bytes = baselines.get(base)?.bytes;
+    return bytes && new TextDecoder().decode(bytes);
+  }) } : fixtureParams.has('share') ? { share: shareDependencies } : {}),
   listSearch: async () => async (terms, targets, signal, report) => {
     signal.throwIfAborted();
     searched.push(targets.map(target => target.documentId));

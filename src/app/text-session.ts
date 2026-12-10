@@ -3,11 +3,14 @@ import { languageExtensions } from '../editor/languages';
 import type { DocumentEntry } from '../domain/document';
 import { normalizeError, type ReaderError } from '../domain/errors';
 import type { DocumentBinding, TextNativeClient } from '../native/text-client';
-import { SaveCoordinator, saveResultPending, type SaveOutcome } from './save-coordinator';
+import { SaveCoordinator, saveResultPending, type ReplacementSave, type SaveOutcome } from './save-coordinator';
 import { type AdoptProbeResult, type ProbeResult, type WatchHandle } from '../contracts/v03';
 import type { ActiveDocumentClient } from '../native/active-document-client';
 
 interface OwnedBaseline { binding: DocumentBinding; baseVersion: string }
+export interface AgentSource extends OwnedBaseline {
+  readonly diskRevision: string;
+}
 interface UncertainOwnership {
   operationId: string; baseVersion: string; expectedOwner: string;
   candidate?: { baseVersion: string; readToken: string };
@@ -97,6 +100,7 @@ export class TextSession {
 
   save(documentId: string, overwriteConflictToken: string | null = null): Promise<SaveOutcome> {
     if (this.ownershipUncertain.has(documentId)) return Promise.reject(new Error('BASELINE_UNCERTAIN'));
+    if (this.buffers.has(documentId) && this.buffers.isReplacing(documentId)) return Promise.reject(new Error('SAVE_PENDING'));
     // A repeated shortcut joins the existing actor and requests the latest snapshot after it.
     if (this.saves.isSaving(documentId) && !this.saves.hasUncertainResult(documentId)) {
       return this.saves.save(documentId, overwriteConflictToken);
@@ -143,6 +147,65 @@ export class TextSession {
     });
   }
   cancelSave(documentId: string): Promise<SaveOutcome | null> { return this.saves.cancel(documentId); }
+
+  /** Retain the broker baseline for the immutable input that native share is about to capture. */
+  captureAgentSource(binding: DocumentBinding, generation: number, signal: AbortSignal): Promise<AgentSource> {
+    return this.serial(binding.documentId, async () => {
+      signal.throwIfAborted();
+      const { client } = this.options;
+      const lease = await client.beginRead(binding, generation);
+      const source = { binding, baseVersion: lease.baseVersion, diskRevision: lease.diskRevision ?? '' };
+      try {
+        try {
+          signal.throwIfAborted();
+          if (lease.documentId !== binding.documentId || lease.generation !== generation || !source.diskRevision) throw new Error('TEXT_READ_INVALID');
+          await client.retainBaseline(binding, lease.baseVersion);
+        } finally { await client.endRead(lease.readToken); }
+        signal.throwIfAborted();
+        return source;
+      } catch (cause) {
+        this.release(source);
+        throw cause;
+      }
+    });
+  }
+
+  releaseAgentSource(source: AgentSource): void { this.release(source); }
+
+  async applyAgentResult(source: AgentSource, bytes: Uint8Array, generation: number, signal: AbortSignal): Promise<ReplacementSave | 'sourceChanged' | 'localDraft' | 'resultBlocked' | 'resultInvalid'> {
+    const { binding } = source, id = binding.documentId;
+    const entry = this.options.entryFor(id);
+    if (!entry || entry.registrationId !== binding.registrationId || entry.registrationPending || entry.fileMissing) return 'sourceChanged';
+    if (!this.buffers.has(id)) {
+      try { await this.ensure(entry, generation, signal); }
+      catch { return 'sourceChanged'; }
+    }
+    return this.serial(id, async () => {
+      const { buffers } = this;
+      if (buffers.has(id) && buffers.get(id).dirty) return 'localDraft';
+      if (this.externalBlocked(id) || this.saveTasks.has(id)) return 'resultBlocked';
+      const extensions = await languageExtensions(entry.kind === 'html' ? 'html' : entry.language ?? 'text');
+      // A manual save may have retired the retained token. Check the current disk
+      // revision, then leave the original baseline in the save request for native CAS.
+      try {
+        const current = await this.options.client.beginRead(binding, generation);
+        await this.options.client.endRead(current.readToken);
+        if (current.diskRevision !== source.diskRevision) return 'sourceChanged';
+        if (!current.writable) return 'resultBlocked';
+      } catch { return 'sourceChanged'; }
+      if (this.options.entryFor(id)?.registrationId !== binding.registrationId) return 'sourceChanged';
+      signal.throwIfAborted();
+      if (buffers.has(id) && buffers.get(id).dirty) return 'localDraft';
+      if (this.externalBlocked(id) || this.saveTasks.has(id)) return 'resultBlocked';
+      if (entry.kind === 'pdf') return 'resultBlocked';
+      try {
+        return this.saves.saveReplacement(binding, { documentId: id, baseVersion: source.baseVersion,
+          bytes, writable: true, kind: entry.kind, language: entry.language, extensions });
+      } catch (cause) {
+        return cause instanceof Error && ['SAVE_BUSY', 'REPLACEMENT_BLOCKED'].includes(cause.message) ? 'resultBlocked' : 'resultInvalid';
+      }
+    });
+  }
 
   prepareReload(documentId: string, generation: number): Promise<DiskBufferInput> {
     return this.serial(documentId, async () => {
