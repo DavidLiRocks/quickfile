@@ -1,7 +1,7 @@
 import { documentEntry, DocumentStore, type DocumentAction, type DocumentState } from './document-store';
 import type { HostEvent } from './renderer-host';
 import { ProductReader } from './product-reader';
-import { createTextProductRendererFactory } from './text-product-renderers';
+import { lazyTextProductRendererFactory } from './lazy-text-product-renderers';
 import type { TextNativeClient } from '../native/text-client';
 import type { DesktopClient } from '../native/desktop-client';
 import type { LeaveCoordinator, LeaveIntent, protectDocument, reselectDocument } from './leave-coordinator';
@@ -151,7 +151,7 @@ export class AppController {
       editing: options.editing ? { client, settings: options.settings, textClient: options.editing.textClient, activeClient: options.editing.activeClient,
         htmlScriptsAvailable: !!options.editing.webPages || typeof client.createHtmlPreview === 'function' && typeof client.closeHtmlPreview === 'function',
         onOwnerRecovered: (id, previousOwner, binding) => this.publishExternalOwner(id, previousOwner, binding.registrationId),
-        factory: createTextProductRendererFactory({ client, shareSelection: !!options.share, observer:options.rendererObservation, webPages: options.editing.webPages,
+        factory: lazyTextProductRendererFactory({ client, shareSelection: !!options.share, observer:options.rendererObservation, webPages: options.editing.webPages,
           links: context => this.commands.links(client, context, () => this.host.isRendererInteractive(context.documentId, context.generation)),
           interactive: context => this.host.isRendererInteractive(context.documentId, context.generation), onLinkIntent: () => this.commands.beginLinkIntent() }),
         entryFor: id => this.store.getSnapshot().documents.find(entry => entry.id === id),
@@ -480,30 +480,20 @@ export class AppController {
   }
 
   private async mountShare(dependencies: NonNullable<AppControllerOptions['share']>): Promise<void> {
-    const [{ ShareUI }, { AgentQueue }, { shareFile }, share] = await Promise.all([
-      import('../share/share-ui'), import('../share/agent-queue'), import('../share/flow'),
-      typeof dependencies === 'function' ? dependencies() : dependencies,
+    const [{ mountShare }, share] = await Promise.all([
+      import('../share/mount'), typeof dependencies === 'function' ? dependencies() : dependencies,
     ]);
     if (this.disposed) return;
-    const session = this.editing?.session, { port, preferences } = share;
-    const generation = () => this.store.getSnapshot().generation;
-    if (session && port.readAgentResult) {
-      this.agentQueue = new AgentQueue({ prepare: port.prepare.bind(port), status: port.status.bind(port), readAgentResult: port.readAgentResult.bind(port) }, {
-        capture: ({ documentId, registrationId }, signal) => session.captureAgentSource({ documentId, registrationId }, generation(), signal),
-        release: source => session.releaseAgentSource(source),
-        apply: (source, bytes, signal) => session.applyAgentResult(source, bytes, generation(), signal),
-      }, id => {
-        const entry = this.store.getSnapshot().documents.find(document => document.id === id);
-        return shareFile(entry, session.buffers.has(id) && session.buffers.get(id).dirty);
-      }, () => { void preferences.refresh(); });
-    }
-    this.share = new ShareUI({ ...this.shell.shareSlots(), state: () => {
-      const entry = this.initialized && !this.closing ? this.active() : undefined;
-      const buffers = this.editing?.session.buffers;
-      return { entry, generation: this.store.getSnapshot().generation,
-        dirty: !!entry && !!buffers?.has(entry.id) && buffers.get(entry.id).dirty };
-    }, surfaces: (id, generation) => this.host.shareSurfaces(id, generation),
-    canConfirm: () => !this.closing && !this.disposed }, share, this.agentQueue);
+    const mounted = mountShare({
+      slots: this.shell.shareSlots(),
+      snapshot: () => this.store.getSnapshot(),
+      active: () => this.initialized && !this.closing ? this.active() : undefined,
+      session: this.editing?.session,
+      surfaces: (id, generation) => this.host.shareSurfaces(id, generation),
+      canConfirm: () => !this.closing && !this.disposed,
+    }, share);
+    this.share = mounted.ui;
+    this.agentQueue = mounted.queue;
     this.shell.setShare(this.share);
   }
 

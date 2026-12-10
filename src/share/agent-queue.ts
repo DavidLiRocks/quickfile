@@ -1,5 +1,5 @@
 import type { SaveOutcome, ReplacementSave } from '../app/save-coordinator';
-import type { AgentSource } from '../app/text-session';
+import type { AgentSource } from './agent-source';
 import { EDITOR_LIMITS } from '../editor/buffers';
 import { decodeUtf8 } from '../editor/eol';
 import { exceedsBytes, type ShareFile, type SharePort, type ShareResult, type ShareTarget } from './flow';

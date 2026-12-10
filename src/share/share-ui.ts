@@ -21,7 +21,7 @@ interface ReaderSurfaces {
   readonly preview?: HTMLElement;
   readonly scriptedHtml?: boolean;
 }
-interface ShareUIOptions {
+export interface ShareUIOptions {
   readonly toolbar: HTMLElement;
   readonly reader: HTMLElement;
   readonly overlay: HTMLElement;
