@@ -74,6 +74,23 @@ const WECHAT: App = App {
     evidence_version: "4.2.1",
     capabilities: MESSAGE_LIMITED,
 };
+const MESSAGE_UNVERIFIED: Capabilities = Capabilities::Message {
+    compose: Capability::Unverified,
+};
+const TEAMS: App = App {
+    bundle: "com.microsoft.teams2",
+    team: "UBF8T346G9",
+    product: None,
+    evidence_version: "26304.1206.5384.1209",
+    capabilities: MESSAGE_UNVERIFIED,
+};
+const SLACK: App = App {
+    bundle: "com.tinyspeck.slackmacgap",
+    team: "BQR82RBBHL",
+    product: None,
+    evidence_version: "4.53.304",
+    capabilities: MESSAGE_UNVERIFIED,
+};
 const CODEX: App = App {
     bundle: "com.openai.codex",
     team: "2DC432GLL2",
@@ -97,6 +114,8 @@ impl Platform for Mac {
             let app = match target {
                 Target::Feishu => &FEISHU,
                 Target::Wechat => &WECHAT,
+                Target::Teams => &TEAMS,
+                Target::Slack => &SLACK,
                 Target::Codex => &CODEX,
                 Target::Pi => return Ok(vec![pi::installation(deadline)]),
                 _ => return Err(Reason::IdentityUnverified),
@@ -401,6 +420,46 @@ mod tests {
                 }
             ));
         });
+    }
+
+    #[test]
+    #[ignore = "requires official Teams and Slack macOS release apps"]
+    fn official_mac_message_clients_are_discovery_only() {
+        use contracts::{
+            ActionAvailability, ActionCapability, ShareAction, ShareErrorCode, TargetId,
+        };
+
+        for (fixture, product, id) in [
+            ("QF_TEST_TEAMS_APP", &TEAMS, TargetId::Teams),
+            ("QF_TEST_SLACK_APP", &SLACK, TargetId::Slack),
+        ] {
+            let path = PathBuf::from(std::env::var_os(fixture).unwrap());
+            let info = plist::Value::from_file(path.join("Contents/Info.plist")).unwrap();
+            let expected_version = info.as_dictionary().unwrap()["CFBundleShortVersionString"]
+                .as_string()
+                .unwrap();
+            autoreleasepool(|_| {
+                let deadline = Instant::now() + std::time::Duration::from_secs(1);
+                let install = inspect_app(&path, product, deadline).unwrap().unwrap();
+                assert_eq!(install.route, Route::Desktop);
+                assert_eq!(install.version, expected_version);
+                assert_eq!(install.capabilities, MESSAGE_UNVERIFIED);
+                let candidate = unavailable_candidate(id, Probe::Installed(vec![install]));
+                let adapter::Probe::Installed(candidate) = candidate else {
+                    panic!("expected a detected installation");
+                };
+                assert_eq!(candidate.target.target_id, id);
+                assert_eq!(
+                    candidate.target.actions,
+                    vec![ActionCapability {
+                        action: ShareAction::MessageCompose,
+                        support: ActionAvailability::Unavailable {
+                            reason: ShareErrorCode::TargetUnverified,
+                        },
+                    }]
+                );
+            });
+        }
     }
 
     #[test]

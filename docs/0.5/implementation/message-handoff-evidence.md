@@ -52,6 +52,24 @@ SWIFT
 
 对照 #79 的带窗口分享面板结果。本机测试只枚举入口。正文编辑、接收方核对和发送回执需要已登录的测试账号、明确的测试收件人，以及可打开带文件和正文的撰写入口。
 
+### Slack 与 Teams 安装发现
+
+[#82](https://github.com/DavidLiRocks/quickfile/issues/82) 在 Apple Silicon 上从官方分发包提取应用并复验签名及版本。QuickFile 每次扫描通过 Launch Services 获取本机应用路径，再通过 Security.framework 核对开发者身份和签名版本字段。检测到安装时，`message_compose` 仍显示为未验证。
+
+| 分发 | 签名包标识 | Developer ID Team | 签名版本 |
+| --- | --- | --- | --- |
+| Slack 官网 Apple Silicon DMG | `com.tinyspeck.slackmacgap` | `BQR82RBBHL` | `4.53.304` |
+| Microsoft Teams 官网 macOS PKG | `com.microsoft.teams2` | `UBF8T346G9` | `26304.1206.5384.1209` |
+
+从官方下载文件提取应用后，可直接验证真实签名应用和返回的能力。Slack DMG 以只读方式挂载。Teams 安装包使用 `pkgutil --expand-full` 解开到临时目录。
+
+```sh
+QF_TEST_TEAMS_APP="/path/to/Microsoft Teams.app" QF_TEST_SLACK_APP="/path/to/Slack.app" \
+  npm run test:rust -- official_mac_message_clients_are_discovery_only -- --ignored
+```
+
+本轮覆盖官网分发的静态验签。安装候选仍需验证已登录客户端、实际撰写与附件交接。 [Slack 官方下载](https://slack.com/ssb/download-osx-silicon) · [Teams 官方下载](https://go.microsoft.com/fwlink/?linkid=2249065)
+
 ### 安装候选复验
 
 1. 记录 QuickFile 候选提交、安装包摘要、系统与目标分发版本。准备含中文、空格的无机密样本，记录 `shasum -a 256 '测试 附件.txt'`。
