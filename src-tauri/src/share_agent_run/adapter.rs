@@ -1,6 +1,6 @@
 use super::{
-    claude_command, claude_input, codex_command, AgentRun, RunProtocol, RunStatus,
-    VERIFIED_CLAUDE_VERSION, VERIFIED_CODEX_VERSION,
+    claude_command, claude_input, codex_command, pi_command, pi_input, AgentRun, RunProtocol,
+    RunStatus, VERIFIED_CLAUDE_VERSION, VERIFIED_CODEX_VERSION,
 };
 use crate::share::{
     adapter::*,
@@ -25,6 +25,7 @@ const MAX_RUNS: usize = 32;
 pub(crate) enum Agent {
     Codex,
     Claude,
+    Pi,
 }
 
 impl Agent {
@@ -32,6 +33,7 @@ impl Agent {
         match self {
             Self::Codex => Target::Codex,
             Self::Claude => Target::ClaudeCode,
+            Self::Pi => Target::Pi,
         }
     }
 
@@ -39,6 +41,7 @@ impl Agent {
         match self {
             Self::Codex => VERIFIED_CODEX_VERSION,
             Self::Claude => VERIFIED_CLAUDE_VERSION,
+            Self::Pi => share_discovery::pi::VERSION,
         }
     }
 }
@@ -79,13 +82,28 @@ impl ShareAdapter for RunAdapter {
         match self.agent {
             Agent::Codex => TargetId::Codex,
             Agent::Claude => TargetId::ClaudeCode,
+            Agent::Pi => TargetId::Pi,
         }
     }
 
     fn probe(&self, deadline: Instant) -> Probe {
-        let discovery = share_discovery::probe(self.agent.target(), deadline);
-        let Some(install) = supported_installation(self.agent, &discovery) else {
-            return share_discovery::unavailable_candidate(self.target_id(), discovery);
+        let identity = if matches!(self.agent, Agent::Pi) {
+            match objc2::rc::autoreleasepool(|_| share_discovery::pi::routes(deadline)) {
+                Ok(Some(routes)) => routes.identity(),
+                Ok(None) => return Probe::NotInstalled,
+                Err(reason) => {
+                    return share_discovery::unavailable_candidate(
+                        self.target_id(),
+                        Discovery::Failed(reason),
+                    )
+                }
+            }
+        } else {
+            let discovery = share_discovery::probe(self.agent.target(), deadline);
+            let Some(install) = supported_installation(self.agent, &discovery) else {
+                return share_discovery::unavailable_candidate(self.target_id(), discovery);
+            };
+            install.identity
         };
         let actions = vec![
             ActionCapability {
@@ -107,7 +125,7 @@ impl ShareAdapter for RunAdapter {
             },
         ];
         Probe::Installed(Candidate {
-            identity: InstallationIdentity(install.identity),
+            identity: InstallationIdentity(identity),
             target: ShareTarget {
                 target_id: self.target_id(),
                 actions,
@@ -131,6 +149,7 @@ impl ShareAdapter for RunAdapter {
             .and_then(|prompt| match self.agent {
                 Agent::Claude => claude_input(&prompt),
                 Agent::Codex => Ok(prompt),
+                Agent::Pi => pi_input(&prompt, input.operation_id),
             })
             .map_err(|error| match error {
                 PromptError::InvalidPath => ShareErrorCode::FileForbidden.into(),
@@ -168,7 +187,9 @@ impl ShareAdapter for RunAdapter {
             RunStatus::Failed | RunStatus::FailedBeforeAcceptance => {
                 PolledStatus::ExecutionFailed(ShareErrorCode::TargetExecutionFailed.into())
             }
-            RunStatus::NotStarted => PolledStatus::Rejected(ShareErrorCode::TargetRejected.into()),
+            RunStatus::NotStarted | RunStatus::Rejected => {
+                PolledStatus::Rejected(ShareErrorCode::TargetRejected.into())
+            }
             RunStatus::Unknown => PolledStatus::OutcomeUnknown,
             RunStatus::Starting | RunStatus::Started => PolledStatus::Pending,
         }
@@ -190,11 +211,23 @@ impl EncodedShare for AgentSubmission {
     }
 
     fn dispatch(self: Box<Self>, deadline: Instant) -> DispatchResult {
-        let discovery = share_discovery::probe(self.agent.target(), deadline);
-        let Some(install) = supported_installation(self.agent, &discovery)
-            .filter(|install| install.identity == self.identity.0)
-        else {
-            return DispatchResult::Rejected(ShareErrorCode::TargetChanged.into());
+        let executable = if matches!(self.agent, Agent::Pi) {
+            let routes = objc2::rc::autoreleasepool(|_| share_discovery::pi::routes(deadline));
+            let Ok(Some(routes)) = routes else {
+                return DispatchResult::Rejected(ShareErrorCode::TargetChanged.into());
+            };
+            if routes.identity() != self.identity.0 || !routes.is_current() {
+                return DispatchResult::Rejected(ShareErrorCode::TargetChanged.into());
+            }
+            routes.installation.path
+        } else {
+            let discovery = share_discovery::probe(self.agent.target(), deadline);
+            let Some(install) = supported_installation(self.agent, &discovery)
+                .filter(|install| install.identity == self.identity.0)
+            else {
+                return DispatchResult::Rejected(ShareErrorCode::TargetChanged.into());
+            };
+            install.path.clone()
         };
         let run = {
             let Ok(mut runs) = self.runs.lock() else {
@@ -214,13 +247,16 @@ impl EncodedShare for AgentSubmission {
                 Agent::Claude => {
                     let session_id = uuid::Uuid::new_v4().to_string();
                     (
-                        claude_command(&install.path, &self.parent, &session_id),
+                        claude_command(&executable, &self.parent, &session_id),
                         RunProtocol::Claude { session_id },
                     )
                 }
-                Agent::Codex => (
-                    codex_command(&install.path, &self.parent),
-                    RunProtocol::Codex,
+                Agent::Codex => (codex_command(&executable, &self.parent), RunProtocol::Codex),
+                Agent::Pi => (
+                    pi_command(&executable, &self.parent),
+                    RunProtocol::Pi {
+                        request_id: self.operation_id.clone(),
+                    },
                 ),
             };
             let Ok(run) = AgentRun::start(command, self.prompt, deadline, protocol) else {
@@ -233,7 +269,7 @@ impl EncodedShare for AgentSubmission {
             RunStatus::Accepted | RunStatus::Finished | RunStatus::Failed => {
                 DispatchResult::Accepted
             }
-            RunStatus::NotStarted => {
+            RunStatus::NotStarted | RunStatus::Rejected => {
                 DispatchResult::Rejected(ShareErrorCode::TargetRejected.into())
             }
             RunStatus::Starting

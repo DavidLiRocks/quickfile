@@ -4,7 +4,11 @@ use crate::{
         agent_prompt::{encode_prompt, PromptError, MAX_PROMPT_BYTES},
         contracts::*,
     },
-    share_discovery::pi::{draft_route, DraftRoute},
+    share_agent_run::adapter::{agent_run, Agent},
+    share_discovery::{
+        self,
+        pi::{routes, DraftRoute},
+    },
 };
 use objc2::{
     class, msg_send,
@@ -34,14 +38,14 @@ const SOCKET_POLL_INTERVAL: Duration = Duration::from_millis(10);
 
 struct PiAdapter {
     app: tauri::AppHandle,
-    discovery: Arc<dyn ShareAdapter>,
+    run: Arc<dyn ShareAdapter>,
 }
 
-pub(crate) fn adapter(
-    app: tauri::AppHandle,
-    discovery: Arc<dyn ShareAdapter>,
-) -> Arc<dyn ShareAdapter> {
-    Arc::new(PiAdapter { app, discovery })
+pub(crate) fn adapter(app: tauri::AppHandle) -> Arc<dyn ShareAdapter> {
+    Arc::new(PiAdapter {
+        app,
+        run: agent_run(Agent::Pi),
+    })
 }
 
 impl ShareAdapter for PiAdapter {
@@ -50,30 +54,48 @@ impl ShareAdapter for PiAdapter {
     }
 
     fn probe(&self, deadline: Instant) -> Probe {
-        let Ok(Some(route)) = autoreleasepool(|_| draft_route(deadline)) else {
-            return self.discovery.probe(deadline);
+        let routes = match autoreleasepool(|_| routes(deadline)) {
+            Ok(Some(routes)) => routes,
+            Ok(None) => return Probe::NotInstalled,
+            Err(reason) => {
+                return share_discovery::unavailable_candidate(
+                    TargetId::Pi,
+                    share_discovery::Probe::Failed(reason),
+                )
+            }
         };
         Probe::Installed(Candidate {
-            identity: InstallationIdentity(route.identity),
+            identity: InstallationIdentity(routes.identity()),
             target: ShareTarget {
                 target_id: TargetId::Pi,
                 project_draft: false,
                 actions: vec![
                     ActionCapability {
                         action: ShareAction::AgentDraft,
+                        support: if routes.draft.is_some() {
+                            ActionAvailability::Available {
+                                limits: ShareLimits {
+                                    encoded_bytes: Some(MAX_PROMPT_BYTES),
+                                    ..ShareLimits::default()
+                                },
+                                receipt: ReceiptKind::Handoff,
+                                queryable: false,
+                            }
+                        } else {
+                            ActionAvailability::Unavailable {
+                                reason: ShareErrorCode::TargetUnverified,
+                            }
+                        },
+                    },
+                    ActionCapability {
+                        action: ShareAction::AgentRun,
                         support: ActionAvailability::Available {
                             limits: ShareLimits {
                                 encoded_bytes: Some(MAX_PROMPT_BYTES),
                                 ..ShareLimits::default()
                             },
-                            receipt: ReceiptKind::Handoff,
-                            queryable: false,
-                        },
-                    },
-                    ActionCapability {
-                        action: ShareAction::AgentRun,
-                        support: ActionAvailability::Unavailable {
-                            reason: ShareErrorCode::TargetUnverified,
+                            receipt: ReceiptKind::Task,
+                            queryable: true,
                         },
                     },
                 ],
@@ -86,6 +108,9 @@ impl ShareAdapter for PiAdapter {
         candidate: &Candidate,
         input: ShareInput<'_>,
     ) -> Result<Box<dyn EncodedShare>, ShareFailure> {
+        if input.action == ShareAction::AgentRun {
+            return self.run.encode(candidate, input);
+        }
         let ShareResource::Agent(original) = input.resource else {
             return Err(ShareErrorCode::ActionUnavailable.into());
         };
@@ -107,6 +132,15 @@ impl ShareAdapter for PiAdapter {
             prompt,
         }))
     }
+
+    fn poll(
+        &self,
+        identity: InstallationIdentity,
+        operation_id: &str,
+        deadline: Instant,
+    ) -> PolledStatus {
+        self.run.poll(identity, operation_id, deadline)
+    }
 }
 
 struct PiDraft {
@@ -121,8 +155,8 @@ impl EncodedShare for PiDraft {
     }
 
     fn dispatch(self: Box<Self>, deadline: Instant) -> DispatchResult {
-        let route = autoreleasepool(|_| draft_route(deadline));
-        let Ok(Some(route)) = route else {
+        let routes = autoreleasepool(|_| routes(deadline));
+        let Ok(Some(route)) = routes.map(|routes| routes.and_then(|routes| routes.draft)) else {
             return DispatchResult::Rejected(ShareErrorCode::TargetChanged.into());
         };
         if route.identity != self.identity.0 {
