@@ -830,8 +830,8 @@ impl Broker {
         }
         temp.file.sync_all().map_err(|_| "SAVE_FLUSH_FAILED")?;
         temp.verify_bytes(received, &tx.request.sha256)?;
-        // Rehash immediately before rename, after all staging IO and metadata work.
-        let (_, _, final_disk) = doc.capture().map_err(save_read_error)?;
+        // Capture the verified disk bytes after staging IO and metadata work.
+        let (_, original, final_disk) = doc.capture().map_err(save_read_error)?;
         if final_disk != disk {
             return Ok(conflict(&tx.request, final_disk));
         }
@@ -843,13 +843,36 @@ impl Broker {
         if !doc.writable(&source) {
             return Err("FILE_FORBIDDEN".into());
         }
-        #[cfg(test)]
-        if tx.fault == Some("rename") {
-            return Err("SAVE_REPLACE_FAILED".into());
-        }
         {
             let inner = self.inner.lock().map_err(|_| "INTERNAL")?;
             Self::check_text_owner(&inner, &doc.id, &doc.owner)?;
+        }
+        if original != bytes {
+            match &self.history {
+                Some(history) => {
+                    history.archive(
+                        &doc.path,
+                        &tx.request.save_operation_id,
+                        &original,
+                        &final_disk.sha256,
+                        &tx.request.sha256,
+                    )?;
+                    temp.verify_bytes(received, &tx.request.sha256)?;
+                    // Hash again after the archive IO on platforms where an
+                    // external writer can modify the source during that IO.
+                    #[cfg(unix)]
+                    {
+                        let (_, _, disk) = doc.capture().map_err(save_read_error)?;
+                        if disk != final_disk {
+                            return Ok(conflict(&tx.request, disk));
+                        }
+                    }
+                }
+                #[cfg(test)]
+                None => {} // Existing Broker-only fixtures have no app data root.
+                #[cfg(not(test))]
+                None => return Err("SAVE_HISTORY_FAILED".into()),
+            }
         }
         // The document gate, not the registry lock, spans publication and IO.
         temp.verify_name()?;
@@ -865,6 +888,10 @@ impl Broker {
         {
             let (_, _, disk) = doc.capture().map_err(save_read_error)?;
             return Ok(conflict(&tx.request, disk));
+        }
+        #[cfg(test)]
+        if tx.fault == Some("rename") {
+            return Err("SAVE_REPLACE_FAILED".into());
         }
         #[cfg(unix)]
         let (committed, warning) = {
