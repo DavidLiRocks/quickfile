@@ -206,6 +206,7 @@ fn submit_request(plan: &SharePlan, action: ShareAction) -> SubmitShareRequest {
         message: String::new(),
         selection: None,
         preference_revision: (action == ShareAction::AgentRun).then_some(7),
+        source_base_version: None,
     }
 }
 
@@ -530,6 +531,28 @@ fn report_rejections_keep_the_request_replayable_and_require_a_new_plan() {
             failure: ShareFailure::too_large(PayloadField::Encoded, 100),
         }
     );
+}
+
+#[test]
+fn agent_submission_checks_the_retained_baseline_against_the_staged_snapshot() {
+    let f = Fixture::new();
+    let adapter = FakeAdapter::new(TargetId::Codex, |_| {
+        Ok(encoded(1, || DispatchResult::HandedOff))
+    });
+    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], None));
+    let lease = f.broker.begin_text_read(&f.doc.id, &f.doc.registration_id, 1).unwrap();
+    f.broker.retain_text_baseline(&f.doc.id, &f.doc.registration_id, &lease.base_version).unwrap();
+    let baseline = Id(lease.base_version);
+
+    let draft = |baseline: Id| {
+        let mut request = submit_request(&f.prepare(&service, TargetId::Codex), ShareAction::AgentDraft);
+        request.source_base_version = Some(baseline);
+        service.submit("main", &f.broker, request).unwrap().status
+    };
+    assert_eq!(draft(baseline.clone()), ShareStatus::HandedOff);
+    fs::write(&f.path, b"Changed").unwrap();
+    assert_eq!(draft(baseline), ShareStatus::Rejected { failure: ShareErrorCode::FileChanged.into() });
+    assert_eq!(draft(id()), ShareStatus::Rejected { failure: ShareErrorCode::FileChanged.into() });
 }
 
 #[test]

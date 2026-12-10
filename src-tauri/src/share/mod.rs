@@ -363,6 +363,7 @@ impl ShareService {
             &plan.request.document_id.0,
             &plan.request.registration_id.0,
             request.action,
+            request.source_base_version.as_ref().map(|version| version.0.as_str()),
             |resource| {
                 let encoded = adapter.encode(
                     &candidate,

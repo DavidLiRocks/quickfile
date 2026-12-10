@@ -161,6 +161,12 @@ pub struct SubmitShareRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub preference_revision: Option<u64>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub source_base_version: Option<Id>,
 }
 
 fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {

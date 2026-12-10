@@ -22,6 +22,7 @@ impl Broker {
         id: &str,
         owner: &str,
         action: ShareAction,
+        source_base_version: Option<&str>,
         prepare: impl FnOnce(ShareResource) -> Result<T, ShareFailure>,
         admit: impl FnOnce() -> Result<(), ShareFailure>,
     ) -> Result<T, ShareFailure> {
@@ -33,6 +34,17 @@ impl Broker {
                 .map_err(|e| ShareFailure::file(e.0))?;
             if snapshot.version().file != stamp {
                 return Err(ShareErrorCode::FileChanged.into());
+            }
+            if let Some(token) = source_base_version {
+                let inner = self.inner.lock().map_err(|_| ShareErrorCode::Internal)?;
+                let actual = super::active_document::disk_version(snapshot.version());
+                let matches_baseline = inner.text.bases.get(token).is_some_and(|baseline| {
+                    baseline.document_id == id && baseline.owner == owner
+                        && baseline.retained && baseline.version == actual
+                });
+                if !matches_baseline {
+                    return Err(ShareErrorCode::FileChanged.into());
+                }
             }
             let resource = match action {
                 ShareAction::MessageCompose => {
