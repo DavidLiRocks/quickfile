@@ -112,8 +112,11 @@ flowchart TD
 | `list_document_history` | `request: {documentId, registrationId}` | `{versions: [{version, savedAtMs, byteLength}]}` |
 | `read_document_history` | 上表字段及 `version` | `{text}`，使用原生文本读取规则验证历史字节 |
 | `share_agent_read_result` | `request: {resultToken}` | 对应任务校验后的结果文件内容 |
+| `share_agent_release_result` | `request: {resultToken}` | 释放对应任务的结果引用和私有目录 |
 
 Agent 提交携带出队时读取的 `sourceBaseVersion`。原生端基于同一登记，将其与实际文件副本的身份及摘要核对。基线失配在交接前返回冲突。完成和草稿回执可提供 `resultToken`，结果读取只对拥有该任务的主窗口开放。
+
+草稿目录和未读结果随待处理任务保留。首次成功读取后，草稿目录立即清理，返回的内容可在回执期限内重复读取。QuickFile 接管结果后保留副本供冲突处理，任务结束时释放对应结果令牌。
 
 IPC 不接受用户提供的历史文件路径。原生端要求主窗口和现行登记，历史版本按同一 UUID 查找。
 

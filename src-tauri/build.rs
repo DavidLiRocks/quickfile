@@ -14,6 +14,7 @@ fn main() {
         "submit_share",
         "get_share_status",
         "share_agent_read_result",
+        "share_agent_release_result",
         "start_list_search",
         "append_list_search_targets",
         "cancel_list_search",

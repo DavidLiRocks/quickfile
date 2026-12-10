@@ -464,11 +464,14 @@ fn agents_receive_saved_copies_and_draft_result_is_read_by_token() {
             assert_eq!(service.read_agent_result("main", &token).unwrap_err().code, ShareErrorCode::FileMissing);
             assert_eq!(service.read_agent_result("other", &token).unwrap_err().code, ShareErrorCode::OperationForbidden);
             let cwd = {
-                let state = service.lock().unwrap();
-                let (_, AgentResult::Draft(task)) = state.records[&request.operation_id.0].agent_result.as_ref().unwrap()
+                let mut state = service.lock().unwrap();
+                let record = state.records.get_mut(&request.operation_id.0).unwrap();
+                record.updated = Instant::now() - RECEIPT_TTL - Duration::from_secs(1);
+                let (_, AgentResult::Draft(task)) = record.agent_result.as_ref().unwrap()
                     else { panic!("draft task required") };
                 task.cwd().to_path_buf()
             };
+            assert_eq!(service.submit("main", &f.broker, request.clone()).unwrap().result_token, Some(token.clone()));
             fs::write(cwd.join(agent_task::RESULT_NAME), "完成").unwrap();
             assert_eq!(service.read_agent_result("main", &token).unwrap(), "完成");
             assert!(!cwd.exists());
@@ -478,6 +481,35 @@ fn agents_receive_saved_copies_and_draft_result_is_read_by_token() {
         }
     }
     assert_eq!(fs::read(&f.path).unwrap(), b"new saved");
+}
+
+#[test]
+fn ending_a_draft_releases_the_task_directory_and_keeps_the_receipt() {
+    let f = Fixture::new();
+    let adapter = FakeAdapter::new(TargetId::Codex, |input| {
+        let ShareResource::Agent(task) = input.resource else {
+            panic!("task required");
+        };
+        let task = task.clone();
+        Ok(encoded(15, move || DispatchResult::AgentDraft(task)))
+    });
+    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], None));
+    let request = submit_request(&f.prepare(&service, TargetId::Codex), ShareAction::AgentDraft);
+    let token = service.submit("main", &f.broker, request.clone()).unwrap().result_token.unwrap();
+    let cwd = {
+        let state = service.lock().unwrap();
+        let (_, AgentResult::Draft(task)) = state.records[&request.operation_id.0].agent_result.as_ref().unwrap()
+            else { panic!("draft task required") };
+        task.cwd().to_path_buf()
+    };
+    assert_eq!(service.release_agent_result("other", &token).unwrap_err().code, ShareErrorCode::OperationForbidden);
+    assert!(cwd.exists());
+    service.release_agent_result("main", &token).unwrap();
+    assert!(!cwd.exists());
+    assert_eq!(service.read_agent_result("main", &token).unwrap_err().code, ShareErrorCode::OperationNotFound);
+    let receipt = service.submit("main", &f.broker, request).unwrap();
+    assert_eq!(receipt.status, ShareStatus::HandedOff);
+    assert!(receipt.result_token.is_none());
 }
 
 #[test]

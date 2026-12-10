@@ -1001,6 +1001,7 @@ fn main() {
                 share::commands::submit_share,
                 share::commands::get_share_status,
                 share::commands::share_agent_read_result,
+                share::commands::share_agent_release_result,
                 #[cfg(target_os = "macos")]
                 platform_associations::macos::list_file_associations,
                 #[cfg(target_os = "macos")]

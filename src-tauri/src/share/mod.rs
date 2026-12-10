@@ -72,7 +72,7 @@ struct Record {
 
 enum AgentResult {
     Draft(Arc<AgentTask>),
-    Ready(Arc<str>),
+    Output { text: Arc<str>, unread: bool },
 }
 
 #[derive(Default)]
@@ -96,7 +96,17 @@ impl Record {
         self.dispatch_in_flight
             || self.query_in_flight
             || self.agent_run.is_some()
+            || self.has_unread_result()
             || matches!(self.status, Preparing | Dispatching | Accepted | Unknown)
+    }
+
+    fn has_unread_result(&self) -> bool {
+        self.agent_result.as_ref().is_some_and(|(_, result)| {
+            matches!(
+                result,
+                AgentResult::Draft(_) | AgentResult::Output { unread: true, .. }
+            )
+        })
     }
 
     fn refresh_agent_run(&mut self) {
@@ -108,7 +118,7 @@ impl Record {
         self.status = match completion {
             AgentRunCompletion::Finished { reply, result } => {
                 if let Some(text) = result {
-                    self.set_agent_result(AgentResult::Ready(text));
+                    self.set_agent_result(AgentResult::Output { text, unread: true });
                 }
                 ShareStatus::Finished { reply }
             }
@@ -498,8 +508,14 @@ impl ShareService {
         let task = {
             let mut state = self.lock()?;
             let record = Self::result_record(&mut state, owner, token)?;
-            match &record.agent_result.as_ref().unwrap().1 {
-                AgentResult::Ready(text) => return Ok(text.to_string()),
+            match &mut record.agent_result.as_mut().unwrap().1 {
+                AgentResult::Output { text, unread } => {
+                    if *unread {
+                        *unread = false;
+                        record.updated = Instant::now();
+                    }
+                    return Ok(text.to_string());
+                }
                 AgentResult::Draft(task) => task.clone(),
             }
         };
@@ -507,12 +523,26 @@ impl ShareService {
         let mut state = self.lock()?;
         let record = Self::result_record(&mut state, owner, token)?;
         let (_, result) = record.agent_result.as_mut().unwrap();
-        if let AgentResult::Ready(text) = result {
+        if let AgentResult::Output { text, .. } = result {
             return Ok(text.to_string());
         }
-        *result = AgentResult::Ready(Arc::from(text.as_str()));
+        *result = AgentResult::Output {
+            text: Arc::from(text.as_str()),
+            unread: false,
+        };
         record.updated = Instant::now();
         Ok(text)
+    }
+
+    pub(crate) fn release_agent_result(&self, owner: &str, token: &Id) -> Result<()> {
+        let result = {
+            let mut state = self.lock()?;
+            let record = Self::result_record(&mut state, owner, token)?;
+            record.updated = Instant::now();
+            record.agent_result.take()
+        };
+        drop(result);
+        Ok(())
     }
 
     fn result_record<'a>(state: &'a mut State, owner: &str, token: &Id) -> Result<&'a mut Record> {
@@ -520,7 +550,7 @@ impl ShareService {
             record.agent_result.as_ref().is_some_and(|(id, _)| id == token)
         }).ok_or(ShareErrorCode::OperationNotFound)?;
         record.check_owner(owner)?;
-        if record.updated.elapsed() >= RECEIPT_TTL {
+        if !record.has_unread_result() && record.updated.elapsed() >= RECEIPT_TTL {
             record.agent_result = None;
             return Err(ShareErrorCode::OperationNotFound.into());
         }
@@ -536,7 +566,7 @@ impl ShareService {
                 let Ok(mut state) = service.lock() else { break };
                 for record in state.records.values_mut() {
                     record.refresh_agent_run();
-                    if record.updated.elapsed() >= RECEIPT_TTL {
+                    if !record.has_unread_result() && record.updated.elapsed() >= RECEIPT_TTL {
                         record.agent_result = None;
                     }
                 }

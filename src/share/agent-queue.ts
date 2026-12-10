@@ -6,7 +6,7 @@ import { exceedsBytes, type ShareFile, type SharePort, type ShareResult, type Sh
 import type { ShareReason } from './messages';
 
 type AgentAction = 'draft' | 'run';
-type AgentPort = Pick<SharePort, 'prepare' | 'status'> & {
+type AgentPort = Pick<SharePort, 'prepare' | 'status' | 'releaseAgentResult'> & {
   readAgentResult(resultToken: string): Promise<Uint8Array | undefined>;
 };
 interface AgentSourcePort {
@@ -312,6 +312,7 @@ export class AgentQueue {
     if (!lane) return;
     clearTimeout(job.timer);
     if (job.source) { this.source.release(job.source); delete job.source; }
+    if (job.resultToken) void this.port.releaseAgentResult?.(job.resultToken).catch(() => {});
     delete job.resultToken;
     delete job.output;
     delete job.save;

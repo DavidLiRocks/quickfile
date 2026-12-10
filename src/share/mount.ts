@@ -18,7 +18,10 @@ export function mountShare({ slots, snapshot, active, session, surfaces, canConf
   const generation = () => snapshot().generation;
   let queue: AgentQueue | undefined;
   if (session && port.readAgentResult) {
-    queue = new AgentQueue({ prepare: port.prepare.bind(port), status: port.status.bind(port), readAgentResult: port.readAgentResult.bind(port) },
+    queue = new AgentQueue({
+      prepare: port.prepare.bind(port), status: port.status.bind(port), readAgentResult: port.readAgentResult.bind(port),
+      releaseAgentResult: port.releaseAgentResult?.bind(port),
+    },
       createAgentSource(session, generation), id => {
         const entry = snapshot().documents.find(document => document.id === id);
         return shareFile(entry, session.buffers.has(id) && session.buffers.get(id).dirty);

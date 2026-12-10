@@ -78,6 +78,10 @@ export function createShareClient(call: ShareInvoke = invoke) {
       if (!validateShareContract('agentResult', result)) invalid();
       return result;
     },
+    async releaseAgentResult(request: ShareAgentResultRequest): Promise<void> {
+      if (!validateShareContract('agentResultRequest', request)) invalid();
+      await command('share_agent_release_result', { resultToken: request.resultToken });
+    },
   };
 }
 

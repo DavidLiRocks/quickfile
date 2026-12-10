@@ -40,6 +40,7 @@ export interface SharePort {
   prepare(file: ShareFile, target: ShareTarget, signal: AbortSignal): Promise<SharePlan | Readonly<{ reason: ShareReason; retryable: boolean }>>;
   status(operationId: string, action: ShareAction): Promise<ShareResult>;
   readAgentResult?(resultToken: string): Promise<Uint8Array | undefined>;
+  releaseAgentResult?(resultToken: string): Promise<void>;
 }
 export type SharePreferenceSource = Pick<SharePreferences, 'snapshot' | 'subscribe' | 'refresh' | 'retry'>;
 export interface ShareDependencies {

@@ -26,6 +26,7 @@ let discoverWait: Promise<void> | undefined;
 let releaseDiscover: (() => void) | undefined;
 const calls = { discover: 0, prepared: [] as string[], submitted: [] as Parameters<SharePlan['submit']>[0][], checked: [] as string[] };
 const outputs = new Map<string, string>();
+const releasedResults: string[] = [];
 
 export const shareDependencies: ShareDependencies = {
   preferences,
@@ -65,6 +66,10 @@ export function queuedShareDependencies(source: (baseVersion: string) => string 
       const output = outputs.get(token);
       return output === undefined ? undefined : new TextEncoder().encode(output);
     },
+    async releaseAgentResult(token) {
+      releasedResults.push(token);
+      outputs.delete(token);
+    },
   };
   return { preferences, port };
 }
@@ -79,6 +84,7 @@ export const shareTest = {
   result(value: typeof result) { result = value; },
   receipt(value: ShareResult) { status = value; },
   output(token: string, text: string) { outputs.set(token, text); },
+  releasedResults: () => [...releasedResults],
   queueInputs: () => [...queueInputs],
   holdSubmit() { submitWait = new Promise(resolve => { releaseSubmit = resolve; }); },
   releaseSubmit() { releaseSubmit?.(); submitWait = undefined; },

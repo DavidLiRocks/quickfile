@@ -136,5 +136,6 @@ export function nativeSharePort(client: ShareClient): SharePort {
         throw cause;
       }
     },
+    releaseAgentResult: resultToken => client.releaseAgentResult({ resultToken }),
   };
 }

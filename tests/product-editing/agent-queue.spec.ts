@@ -49,6 +49,7 @@ test('holds the same file through an unknown save, refreshes preview, and gives 
   await first.getByRole('button', { name: 'Check status' }).click();
   await expect(first).toContainText('The save result is unconfirmed.');
   expect(await submitted(page)).toHaveLength(2);
+  expect(await page.evaluate(() => window.productTest.share.releasedResults())).toEqual([]);
   expect(await disk(page, 'md')).toBe('# Updated by first Agent\r\n');
   await page.evaluate(() => window.productTest.loseCommitResult(false));
   await first.getByRole('button', { name: 'Check disk' }).click();
@@ -65,6 +66,7 @@ test('holds the same file through an unknown save, refreshes preview, and gives 
   await page.evaluate(() => window.productTest.share.output('second-result', '# Imported from draft\n'));
   await second.getByRole('button', { name: 'Import result' }).click();
   await expect(second).toContainText('Agent result saved.');
+  expect(await page.evaluate(() => window.productTest.share.releasedResults())).toEqual(['first-result', 'second-result']);
   await tasks(page).getByRole('button', { name: 'Close', exact: true }).click();
   await page.evaluate(() => window.productTest.open(['md']));
   await expect(page.locator('.reader-area')).toContainText('Imported from draft');
@@ -80,7 +82,7 @@ test('retains Agent output when source changes and releases the lane only on exp
   await page.evaluate(() => {
     window.productTest.update('md', '# Changed outside QuickFile\n');
     window.productTest.share.receipt({ state: 'finished', resultToken: 'conflict-result' });
-    window.productTest.share.result({ state: 'draft-opened' });
+    window.productTest.share.result({ state: 'draft-opened', resultToken: 'pending-draft' });
   });
   await openTasks(page);
   const first = tasks(page).getByRole('listitem').nth(0);
@@ -95,6 +97,9 @@ test('retains Agent output when source changes and releases the lane only on exp
   await first.getByRole('button', { name: 'Discard result' }).click();
   await expect.poll(() => submitted(page)).toHaveLength(2);
   expect((await page.evaluate(() => window.productTest.share.queueInputs())).at(-1)).toBe('# Changed outside QuickFile\n');
+  const second = tasks(page).getByRole('listitem').nth(1);
+  await second.getByRole('button', { name: 'Cancel task' }).click();
+  expect(await page.evaluate(() => window.productTest.share.releasedResults())).toEqual(['conflict-result', 'pending-draft']);
 });
 
 test('holds output while the editor has a draft and retries the same output once the draft is undone', async ({ page }) => {
