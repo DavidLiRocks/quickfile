@@ -765,7 +765,7 @@ fn main() {
             app.manage(updates);
             #[cfg(target_os = "macos")]
             app.manage(updater::relay::FinderRelay::new(&root));
-            let broker = Broker::with_salt(ready.salt);
+            let broker = Broker::with_salt(ready.salt).with_document_history(&root);
             let bulk=broker::bulk_open::BulkOpenRuntime::new(std::sync::Arc::new(broker.clone())).map_err(std::io::Error::other)?;
             let bulk_wake_app=app.handle().clone();
             bulk.service.on_worker_available(move||{let _=bulk_wake_app.emit_to("main","quickfile:open-events-available",());}).map_err(std::io::Error::other)?;
@@ -1046,6 +1046,8 @@ fn main() {
                 native02::commit_document_save,
                 native02::abort_document_save,
                 native02::get_document_save_result,
+                native02::list_document_history,
+                native02::read_document_history,
                 native02::list_pending_open_events,
                 native02::ack_open_event,
                 native02::get_reader_fullscreen_state,

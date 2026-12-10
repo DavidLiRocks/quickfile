@@ -63,6 +63,8 @@
     "allow-commit-document-save",
     "allow-abort-document-save",
     "allow-get-document-save-result",
+    "allow-list-document-history",
+    "allow-read-document-history",
     "allow-list-pending-open-events",
     "allow-ack-open-event",
     "allow-set-reader-fullscreen",
