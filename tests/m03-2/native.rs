@@ -57,6 +57,7 @@ fn run_isolated_watch_test(name: &str, sample: &str) -> bool {
         output.status
     );
     print!("{stdout}");
+    eprint!("{stderr}");
     true
 }
 
@@ -112,6 +113,11 @@ impl Harness {
                 AuthorizedWatchTarget::from_authorized_path(path.clone())
             },
             move |hint| {
+                if std::env::var("QF_M03_2_WATCH_CHILD").as_deref()
+                    == Ok("continuous_real_writes_are_coalesced_while_writes_continue")
+                {
+                    eprintln!("{}ms emit seq={}", crate::active_watch::trace_at(), hint.sequence.0);
+                }
                 let _ = tx.send(hint);
             },
         )
@@ -388,19 +394,24 @@ fn continuous_real_writes_are_coalesced_while_writes_continue() {
     ) {
         return;
     }
+    eprintln!("{}ms start", crate::active_watch::trace_at());
     let f = Fixtures::new();
     let path = f.file("a.md");
     let a = binding('a', 1);
     let h = Harness::new(&[(&a, path.clone())]);
     let handle = h.activate(&a);
+    eprintln!("{}ms activated", crate::active_watch::trace_at());
     let before = h.quiet();
+    eprintln!("{}ms quiet before={before}", crate::active_watch::trace_at());
     h.hints.try_iter().for_each(drop);
     // Keep the burst active until a hint arrives, even if the reader is delayed.
     let (keep_writing, stop) = mpsc::channel::<()>();
     let writer_path = path.clone();
     let writer = thread::spawn(move || {
         for i in 0.. {
+            let started = crate::active_watch::trace_at();
             fs::write(&writer_path, format!("{i:08}")).unwrap();
+            eprintln!("{}ms write i={i} started={started}", crate::active_watch::trace_at());
             thread::sleep(Duration::from_millis(45));
             if i >= 31 && matches!(stop.try_recv(), Err(mpsc::TryRecvError::Disconnected)) {
                 break;
@@ -408,6 +419,7 @@ fn continuous_real_writes_are_coalesced_while_writes_continue() {
         }
     });
     let first = h.hints.recv_timeout(Duration::from_secs(4));
+    eprintln!("{}ms first {:?}", crate::active_watch::trace_at(), first.as_ref().map(|hint| hint.sequence.0));
     drop(keep_writing);
     writer.join().unwrap();
     let first = first.expect("native hint never arrived during continuous writes");
@@ -415,8 +427,11 @@ fn continuous_real_writes_are_coalesced_while_writes_continue() {
     assert!(first.sequence.0 > before);
 
     fs::write(path, b"after the burst").unwrap();
-    h.wait(&handle, first.sequence.0);
+    eprintln!("{}ms post-write", crate::active_watch::trace_at());
+    let sample = h.wait(&handle, first.sequence.0);
+    eprintln!("{}ms sample seq={}", crate::active_watch::trace_at(), sample.sequence.0);
     let after = h.quiet();
+    eprintln!("{}ms after seq={after} delta={}", crate::active_watch::trace_at(), after - before);
     assert!(after - before <= 4, "one event per write was not merged");
     println!("continuous-write events={}", after - before);
 }

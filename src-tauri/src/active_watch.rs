@@ -504,6 +504,12 @@ impl Actor {
             if inbox.due().is_none_or(|at| at > Instant::now()) {
                 return;
             }
+            #[cfg(test)]
+            if trace_continuous_child() {
+                eprintln!("{}ms flush first_age={:?} last_age={:?} deadline_age={:?} fault={} immediate={}",
+                    trace_at(), inbox.first.map(|at| at.elapsed()), inbox.last.map(|at| at.elapsed()),
+                    inbox.due().unwrap().elapsed(), inbox.fault, inbox.immediate);
+            }
             let fault = inbox.fault;
             *inbox = NativeMailbox::default();
             fault
@@ -563,10 +569,10 @@ fn queue_event(
     sender: &SyncSender<Command>,
 ) {
     #[cfg(test)]
-    if std::env::var_os("QF_M03_2_TRACE").is_some() {
+    if trace_continuous_child() {
         eprintln!(
-            "watch-filter target={:?} relevant={} event={event:?}",
-            target.path,
+            "{}ms callback target={:?} relevant={} event={event:?}",
+            trace_at(), target.path,
             event.as_ref().is_ok_and(|e| relevant(e, target))
         );
     }
@@ -667,4 +673,15 @@ mod supplemental_boundary_tests {
             &target
         ));
     }
+}
+
+#[cfg(test)]
+fn trace_continuous_child() -> bool {
+    std::env::var("QF_M03_2_WATCH_CHILD").as_deref()
+        == Ok("continuous_real_writes_are_coalesced_while_writes_continue")
+}
+#[cfg(test)]
+pub(crate) fn trace_at() -> u128 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START.get_or_init(std::time::Instant::now).elapsed().as_millis()
 }
