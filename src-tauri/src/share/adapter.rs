@@ -66,8 +66,24 @@ pub(crate) enum DispatchResult {
     Rejected(ShareFailure),
     HandedOff,
     Accepted,
+    AgentRun {
+        accepted: bool,
+        receipt: Arc<dyn AgentRunReceipt>,
+    },
     Sent,
     Unknown,
+}
+
+pub(crate) enum AgentRunCompletion {
+    Finished,
+    Failed(ShareFailure),
+    Rejected(ShareFailure),
+}
+
+/// An in-process receipt for the exact admitted run. Reading it must not
+/// block on the target or start external work.
+pub(crate) trait AgentRunReceipt: Send + Sync {
+    fn completion(&self) -> Option<(AgentRunCompletion, Instant)>;
 }
 
 pub(crate) enum PolledStatus {

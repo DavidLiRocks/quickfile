@@ -204,6 +204,26 @@ struct AgentSubmission {
     runs: Runs,
 }
 
+impl AgentRunReceipt for AgentRun {
+    fn completion(&self) -> Option<(AgentRunCompletion, Instant)> {
+        let receipt = self.receipt();
+        if receipt.running {
+            return None;
+        }
+        let completion = match receipt.status {
+            RunStatus::Finished => AgentRunCompletion::Finished,
+            RunStatus::Failed | RunStatus::FailedBeforeAcceptance => {
+                AgentRunCompletion::Failed(ShareErrorCode::TargetExecutionFailed.into())
+            }
+            RunStatus::NotStarted | RunStatus::Rejected => {
+                AgentRunCompletion::Rejected(ShareErrorCode::TargetRejected.into())
+            }
+            _ => return None,
+        };
+        Some((completion, receipt.updated))
+    }
+}
+
 impl EncodedShare for AgentSubmission {
     fn encoded_bytes(&self) -> usize {
         self.prompt.len()
@@ -265,16 +285,16 @@ impl EncodedShare for AgentSubmission {
             run
         };
         match run.wait_for_acceptance(deadline) {
-            RunStatus::Accepted | RunStatus::Finished | RunStatus::Failed => {
-                DispatchResult::Accepted
-            }
             RunStatus::NotStarted | RunStatus::Rejected => {
                 DispatchResult::Rejected(ShareErrorCode::TargetRejected.into())
             }
-            RunStatus::Starting
-            | RunStatus::Started
-            | RunStatus::Unknown
-            | RunStatus::FailedBeforeAcceptance => DispatchResult::Unknown,
+            status => DispatchResult::AgentRun {
+                accepted: matches!(
+                    status,
+                    RunStatus::Accepted | RunStatus::Finished | RunStatus::Failed
+                ),
+                receipt: run,
+            },
         }
     }
 }
