@@ -20,6 +20,8 @@ mod links;
 mod registry;
 #[path = "resources.rs"]
 mod resources;
+#[path = "share_file.rs"]
+mod share_file;
 pub use links::LinkDescriptor;
 pub use registry::{RegisteredDto, RegistrationBatch};
 #[cfg(test)]

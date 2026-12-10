@@ -87,12 +87,18 @@
     "allow-open-html-background-settings",
     "allow-read-app-settings",
     "allow-write-app-settings",
+    "allow-read-share-preferences",
+    "allow-write-share-preferences",
     "allow-read-update-preferences",
     "allow-write-update-preferences",
     "allow-get-system-languages",
     "allow-show-main-window",
     "allow-next-preview-history",
     "allow-claim-preview-history",
-    "allow-ack-preview-history"
+    "allow-ack-preview-history",
+    "allow-discover-share-targets",
+    "allow-prepare-share",
+    "allow-submit-share",
+    "allow-get-share-status"
   ]
 }
