@@ -190,7 +190,8 @@ impl ShareAdapter for RunAdapter {
             RunStatus::NotStarted | RunStatus::Rejected => {
                 PolledStatus::Rejected(ShareErrorCode::TargetRejected.into())
             }
-            RunStatus::Starting | RunStatus::Started | RunStatus::Unknown => PolledStatus::Pending,
+            RunStatus::Unknown => PolledStatus::OutcomeUnknown,
+            RunStatus::Starting | RunStatus::Started => PolledStatus::Pending,
         }
     }
 }
@@ -296,5 +297,60 @@ impl EncodedShare for AgentSubmission {
                 receipt: run,
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::{Command, Stdio};
+
+    #[test]
+    fn poll_reports_lost_terminal_receipt_after_real_child_exit() {
+        let temp = tempfile::tempdir().unwrap();
+        let marker = temp.path().join("stop");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut command = Command::new("/bin/sh");
+        command
+            .args([
+                "-c",
+                r#"cat; for i in 1 2 3 4 5; do [ -e "$1" ] && exit; sleep 1; done"#,
+                "fixture",
+            ])
+            .arg(&marker)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped());
+        let payload = br#"{"type":"thread.started","thread_id":"test"}
+{"type":"turn.started"}
+"#;
+        let run = AgentRun::start(command, payload.to_vec(), deadline, RunProtocol::Codex).unwrap();
+        let adapter = RunAdapter {
+            agent: Agent::Codex,
+            runs: Runs::default(),
+        };
+        let identity = InstallationIdentity([1; 32]);
+        adapter
+            .runs
+            .lock()
+            .unwrap()
+            .insert("op".into(), (identity, run.clone()));
+        let accepted = run.wait_for_acceptance(deadline);
+        let while_running = adapter.poll(identity, "op", deadline);
+        // Release the controlled child before checking either assertion.
+        std::fs::write(marker, b"exit").unwrap();
+        while run.receipt().running {
+            assert!(Instant::now() < deadline, "fixture did not exit");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(accepted, RunStatus::Accepted);
+        assert!(matches!(while_running, PolledStatus::Accepted));
+        assert!(matches!(
+            adapter.poll(identity, "op", deadline),
+            PolledStatus::OutcomeUnknown
+        ));
+        assert!(matches!(
+            adapter.poll(InstallationIdentity([2; 32]), "op", deadline),
+            PolledStatus::Pending
+        ));
     }
 }

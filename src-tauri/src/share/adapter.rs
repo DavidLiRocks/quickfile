@@ -88,6 +88,7 @@ pub(crate) trait AgentRunReceipt: Send + Sync {
 
 pub(crate) enum PolledStatus {
     Pending,
+    OutcomeUnknown,
     Rejected(ShareFailure),
     HandedOff,
     Accepted,

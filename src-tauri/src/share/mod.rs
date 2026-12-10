@@ -532,6 +532,9 @@ impl ShareService {
                 HandedOff
             }
             (Unknown, PolledStatus::Sent) if record.route.kind == ReceiptKind::Send => Sent,
+            (Accepted, PolledStatus::OutcomeUnknown) if record.route.action == ShareAction::AgentRun => {
+                Unknown
+            }
             (Unknown, PolledStatus::Accepted) if record.route.action == ShareAction::AgentRun => {
                 Accepted
             }
