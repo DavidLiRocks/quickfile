@@ -70,6 +70,8 @@ mod platform_associations;
 mod settings;
 #[allow(clippy::result_large_err)]
 mod settings_commands;
+#[cfg(test)]
+mod share_discovery;
 mod window_geometry;
 #[cfg(target_os = "macos")]
 mod window_placement;
