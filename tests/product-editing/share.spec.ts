@@ -274,3 +274,29 @@ test('shows an empty local scan, then waits for readback before offering backgro
   await expect(composer(page).getByRole('button', { name: 'Execute immediately' })).toBeVisible();
   expect((await calls(page)).submitted).toHaveLength(0);
 });
+
+test('Escape closes Share with layers before leaving fullscreen', async ({ page }) => {
+  await open(page, 'md');
+  await page.getByRole('button', { name: 'Fullscreen preview', exact: true }).click();
+  await expect(page.locator('.app-shell')).toHaveClass(/reader-fullscreen/);
+  const paragraph = page.locator('.qf-md-preview-content p');
+  await paragraph.click();
+  await selectText(paragraph);
+  await expect(selection(page)).toBeVisible();
+  await selection(page).click();
+  await expect(target(page, 'Fixture Messenger')).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu', { name: 'Share with' })).toBeHidden();
+  await expect(page.locator('.app-shell')).toHaveClass(/reader-fullscreen/, { timeout: 2_000 });
+  await expect(selection(page)).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(selection(page)).toBeHidden();
+  await expect(page.locator('.reader-area')).toBeFocused();
+  await expect(page.locator('.app-shell')).toHaveClass(/reader-fullscreen/);
+
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.app-shell')).not.toHaveClass(/reader-fullscreen/);
+  expect((await calls(page)).submitted).toHaveLength(0);
+});

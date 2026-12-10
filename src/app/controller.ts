@@ -347,7 +347,15 @@ export class AppController {
           windowWidth: window.innerWidth, windowHeight: window.innerHeight } });
       }, 150);
     };
-    const escapeFullscreen = (event: KeyboardEvent) => { if (event.key === 'Escape' && !document.querySelector('dialog[open]') && this.fullscreen?.handleEscape()) { event.preventDefault(); event.stopImmediatePropagation(); } };
+    const escapeFullscreen = (event: KeyboardEvent) => {
+      const fullscreen = this.fullscreen;
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+          !fullscreen || document.querySelector('dialog[open]')) return;
+      const closedShareLayer = fullscreen.state.phase !== 'normal' && this.share?.closeLayer();
+      if (!closedShareLayer && !fullscreen.handleEscape()) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
     window.addEventListener('keydown', escapeFullscreen, true);
     this.cleanups.push(() => window.removeEventListener('keydown', escapeFullscreen, true));
     window.addEventListener('keydown', keyboard, true); window.addEventListener('resize', resize);
