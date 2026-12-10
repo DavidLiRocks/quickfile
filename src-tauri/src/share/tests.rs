@@ -582,6 +582,32 @@ fn unknown_submissions_are_resolved_only_by_read_only_poll() {
 }
 
 #[test]
+fn agent_terminal_receipt_resolves_unknown_even_if_the_acceptance_round_trip_was_lost() {
+    let f = Fixture::new();
+    let mut adapter = FakeAdapter::new(TargetId::Codex, |_| {
+        Ok(encoded(0, || DispatchResult::Unknown))
+    });
+    adapter.poll = Box::new(|_, _| PolledStatus::Finished);
+    let preferences = Arc::new(Preferences(Mutex::new(Some(EffectiveRunPreference {
+        revision: 7,
+        execute_immediately: true,
+    }))));
+    let service = Arc::new(ShareService::new(
+        vec![Arc::new(adapter)],
+        Some(preferences),
+    ));
+    let request = submit_request(&f.prepare(&service, TargetId::Codex), ShareAction::AgentRun);
+    assert_eq!(
+        service
+            .submit("main", &f.broker, request.clone())
+            .unwrap()
+            .status,
+        ShareStatus::Unknown
+    );
+    assert_eq!(query(&service, &request), ShareStatus::Finished);
+}
+
+#[test]
 fn revoked_registration_expired_plan_and_unrecognized_replacement_are_rejected() {
     let mut f = Fixture::new();
     let service = Arc::new(ShareService::new(

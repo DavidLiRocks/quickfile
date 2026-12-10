@@ -503,8 +503,8 @@ impl ShareService {
             (Unknown, PolledStatus::Accepted) if record.route.action == ShareAction::AgentRun => {
                 Accepted
             }
-            (Accepted, PolledStatus::Finished) => Finished,
-            (Accepted, PolledStatus::ExecutionFailed(failure)) => ExecutionFailed { failure },
+            (Accepted | Unknown, PolledStatus::Finished) if record.route.action == ShareAction::AgentRun => Finished,
+            (Accepted | Unknown, PolledStatus::ExecutionFailed(failure)) if record.route.action == ShareAction::AgentRun => ExecutionFailed { failure },
             _ => return Ok(()),
         };
         record.update(status);

@@ -75,7 +75,6 @@ pub(crate) enum RunStatus {
     Accepted,
     Finished,
     Failed,
-    LoginRequired,
     Unknown,
 }
 
@@ -155,7 +154,7 @@ impl CodexRun {
                 let status = worker.receipt().status;
                 worker.set(
                     match status {
-                        RunStatus::Finished | RunStatus::Failed | RunStatus::LoginRequired => status,
+                        RunStatus::Finished | RunStatus::Failed => status,
                         _ => RunStatus::Unknown,
                     },
                     false,
@@ -277,5 +276,6 @@ impl EventReader {
     }
 }
 
+pub(crate) mod adapter;
 #[cfg(test)]
 mod tests;

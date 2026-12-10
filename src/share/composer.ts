@@ -117,7 +117,7 @@ export class ShareComposer {
     this.cancel.disabled = busy;
     this.cancel.textContent = shareText(settled ? 'common.close' : 'common.cancel');
     this.alternate.hidden = true;
-    if (stage.state === 'result' && stage.result.state === 'unknown') {
+    if (stage.state === 'result' && (stage.result.state === 'unknown' || stage.result.state === 'accepted')) {
       this.alternate.hidden = false;
       this.alternate.textContent = shareText('checkStatus');
       this.alternate.onclick = () => { void this.flow.checkStatus(); };
