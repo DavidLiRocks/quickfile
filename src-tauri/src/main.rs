@@ -71,6 +71,7 @@ mod platform_associations;
 mod settings;
 #[allow(clippy::result_large_err)]
 mod settings_commands;
+mod share_discovery;
 mod window_geometry;
 #[cfg(target_os = "macos")]
 mod window_placement;
@@ -777,7 +778,7 @@ fn main() {
             app.manage(active_document_resume::observe(app.handle(), &watch).map_err(std::io::Error::other)?);
             app.manage(broker);
             let share_preferences = share::adapter::SettingsRunPreference(app.handle().clone());
-            app.manage(Arc::new(share::ShareService::new(Vec::new(), Some(Arc::new(share_preferences)))));
+            app.manage(Arc::new(share::ShareService::new(share_discovery::adapters(), Some(Arc::new(share_preferences)))));
             app.manage(watch);
             #[cfg(target_os = "macos")]
             app.manage(platform_associations::FileAssociations::new(root.clone()));
