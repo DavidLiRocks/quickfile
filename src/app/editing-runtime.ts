@@ -248,6 +248,13 @@ export class EditingRuntime {
       && this.preview.isInteractive(documentId, run.rendererGeneration);
   }
   /** Text product links receive preview generations, while Controller receives domain generations. */
+  shareSurfaces(documentId: string, generation: number) {
+    const run = this.active;
+    if (!run || !this.current(run) || run.entry.id !== documentId || run.domainGeneration !== generation) return {};
+    const preview = this.preview.selectionContainer(documentId, run.rendererGeneration);
+    return { editor: this.workspace.shareEditor, preview,
+      scriptedHtml: run.entry.kind === 'html' && !!preview?.querySelector('iframe.html-reader[src]') && this.workspace.shareHtmlScriptHint };
+  }
   isPreviewInteractive(documentId: string, generation: number): boolean { return this.preview.isInteractive(documentId, generation); }
   async waitReady(signal: AbortSignal): Promise<void> {
     for (;;) {

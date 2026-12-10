@@ -1,0 +1,205 @@
+import type { DocumentEntry } from '../domain/document';
+import type { ShareReason } from './messages';
+
+export interface ShareFile {
+  readonly documentId: string;
+  readonly registrationId: string;
+  readonly name: string;
+  readonly dirty: boolean;
+}
+export interface ShareContext extends ShareFile {
+  readonly selection?: string;
+}
+
+export function shareFile(entry: DocumentEntry | undefined, dirty: boolean): ShareFile | undefined {
+  if (!entry?.registrationId || !entry.fileRef || entry.registrationPending || entry.fileMissing) return;
+  return { documentId: entry.id, registrationId: entry.registrationId, name: entry.displayName, dirty };
+}
+
+// UI dependencies. The native adapter translates broker results into these view states.
+export type ShareAction = 'compose' | 'draft' | 'run';
+export type ShareTarget = Readonly<{ id: string; name: string; group: 'message' | 'agents'; reason?: ShareReason }>;
+export type ShareResult =
+  | Readonly<{ state: 'rejected'; reason: ShareReason; refreshPreferences?: boolean; retryable: boolean }>
+  | Readonly<{ state: 'unknown' | 'compose-opened' | 'draft-opened' | 'accepted' | 'sent' | 'finished' | 'execution-failed' }>;
+export interface ShareLimits {
+  readonly messageBytes: number;
+  readonly selectionBytes: number;
+}
+export interface SharePlan {
+  readonly actions: Readonly<Partial<Record<ShareAction, ShareLimits | ShareReason>>>;
+  submit(input: Readonly<{ operationId: string; action: ShareAction; message: string; selection?: string; preferenceRevision?: number }>): Promise<ShareResult>;
+}
+export interface SharePort {
+  discover(signal: AbortSignal): Promise<Readonly<{ targets: readonly ShareTarget[]; partial: boolean }>>;
+  prepare(file: ShareFile, target: ShareTarget, signal: AbortSignal): Promise<SharePlan | Readonly<{ reason: ShareReason; retryable: boolean }>>;
+  status(operationId: string, action: ShareAction): Promise<ShareResult>;
+}
+export interface SharePreferenceSource {
+  snapshot(): Readonly<{ executeImmediately?: boolean; runRevision?: number; status: string }>;
+  subscribe(listener: () => void): () => void;
+  refresh(): Promise<void>;
+}
+export interface ShareDependencies {
+  readonly port: SharePort;
+  readonly preferences: SharePreferenceSource;
+}
+
+type Discovery =
+  | { state: 'loading' | 'failed' }
+  | { state: 'ready'; targets: readonly ShareTarget[]; partial: boolean };
+export interface ShareMenu {
+  readonly context: ShareContext;
+  readonly discovery: Discovery;
+}
+type DraftStage =
+  | { state: 'preparing' }
+  | { state: 'ready'; plan: SharePlan }
+  | { state: 'submitting' | 'checking'; operationId: string; action: ShareAction }
+  | { state: 'result'; operationId: string; action: ShareAction; result: ShareResult }
+  | { state: 'blocked'; reason: ShareReason; retryable: boolean };
+export interface ShareDraft {
+  readonly context: ShareContext;
+  readonly target: ShareTarget;
+  readonly stage: DraftStage;
+}
+export interface Confirmation {
+  readonly action?: ShareAction;
+  readonly limits?: ShareLimits;
+  readonly preferenceRevision?: number;
+  readonly hint?: ShareReason;
+}
+
+export function confirmation(draft: ShareDraft, preference: ReturnType<SharePreferenceSource['snapshot']>): Confirmation {
+  if (draft.stage.state !== 'ready') return {};
+  const actions = draft.stage.plan.actions;
+  const offer = (action: ShareAction, hint?: ShareReason, preferenceRevision?: number): Confirmation => {
+    const limits = actions[action];
+    return typeof limits === 'object' ? { action, limits, hint, preferenceRevision } : { hint: limits ?? 'actionUnavailable' };
+  };
+  if (draft.target.group === 'message') return offer('compose');
+  if (preference.executeImmediately === false) return offer('draft');
+  if (preference.executeImmediately === true && typeof actions.run !== 'object' && typeof actions.draft === 'object') {
+    return offer('draft', actions.run ?? 'draftOnly');
+  }
+  if (preference.runRevision !== undefined) return offer('run', undefined, preference.runRevision);
+  if (preference.status === 'idle' || preference.status === 'loading' || preference.status === 'saving') return { hint: 'preferencesPending' };
+  return { hint: 'preferencesUnavailable' };
+}
+
+const encoder = new TextEncoder();
+export function exceedsBytes(text: string, limit: number): boolean {
+  return text.length > limit || encoder.encode(text).length > limit;
+}
+
+/** Owns the frozen draft, preflight and one operation per confirmation. */
+export class ShareFlow {
+  menu?: ShareMenu;
+  draft?: ShareDraft;
+  private pending?: AbortController;
+
+  constructor(private readonly dependencies: ShareDependencies, private readonly changed: () => void) {}
+
+  async open(context: ShareContext): Promise<void> {
+    if (this.draft) return;
+    this.pending?.abort();
+    const job = this.pending = new AbortController();
+    this.menu = { context: Object.freeze({ ...context }), discovery: { state: 'loading' } };
+    this.changed();
+    let discovery: Discovery;
+    try { discovery = { state: 'ready', ...await this.dependencies.port.discover(job.signal) }; }
+    catch { discovery = { state: 'failed' }; }
+    if (job.signal.aborted || !this.menu) return;
+    this.menu = { ...this.menu, discovery };
+    this.changed();
+  }
+
+  closeMenu(): void {
+    if (!this.menu) return;
+    this.pending?.abort();
+    this.menu = undefined;
+    this.changed();
+  }
+
+  async select(target: ShareTarget): Promise<void> {
+    if (!this.menu || target.reason) return;
+    this.pending?.abort();
+    this.draft = { context: this.menu.context, target, stage: { state: 'preparing' } };
+    this.menu = undefined;
+    if (target.group === 'agents' && this.dependencies.preferences.snapshot().status === 'idle') {
+      void this.dependencies.preferences.refresh();
+    }
+    await this.prepare();
+  }
+
+  async retry(): Promise<void> {
+    const stage = this.draft?.stage;
+    if (stage?.state === 'blocked' && stage.retryable ||
+        stage?.state === 'result' && stage.result.state === 'rejected' && stage.result.retryable) await this.prepare();
+  }
+
+  private async prepare(): Promise<void> {
+    if (!this.draft) return;
+    const { context: { documentId, registrationId, name, dirty }, target } = this.draft;
+    const job = this.pending = new AbortController();
+    this.setStage({ state: 'preparing' });
+    let stage: DraftStage;
+    try {
+      const reply = await this.dependencies.port.prepare({ documentId, registrationId, name, dirty }, target, job.signal);
+      stage = 'submit' in reply ? { state: 'ready', plan: reply } : { state: 'blocked', ...reply };
+    } catch { stage = { state: 'blocked', reason: 'prepareFailed', retryable: true }; }
+    if (!job.signal.aborted) this.setStage(stage);
+  }
+
+  async confirm(shown: Confirmation, message: string): Promise<void> {
+    const draft = this.draft;
+    if (!draft || draft.stage.state !== 'ready' || !shown.action) return;
+    const active = confirmation(draft, this.dependencies.preferences.snapshot());
+    if (!active.limits || shown.action !== active.action || shown.preferenceRevision !== active.preferenceRevision) { this.changed(); return; }
+    const { selection } = draft.context;
+    const { plan } = draft.stage;
+    if (exceedsBytes(message, active.limits.messageBytes) || (selection !== undefined && exceedsBytes(selection, active.limits.selectionBytes))) return;
+    const operationId = crypto.randomUUID();
+    this.setStage({ state: 'submitting', operationId, action: shown.action });
+    let result: ShareResult;
+    try {
+      result = await plan.submit({ operationId, action: shown.action, message,
+        ...(selection === undefined ? {} : { selection }),
+        ...(shown.preferenceRevision === undefined ? {} : { preferenceRevision: shown.preferenceRevision }) });
+    } catch { result = { state: 'unknown' }; }
+    this.setStage({ state: 'result', operationId, action: shown.action, result });
+    if (result.state === 'rejected' && result.refreshPreferences) void this.dependencies.preferences.refresh();
+  }
+
+  async checkStatus(): Promise<void> {
+    const stage = this.draft?.stage;
+    if (stage?.state !== 'result' || stage.result.state !== 'unknown') return;
+    const { operationId, action } = stage;
+    this.setStage({ state: 'checking', operationId, action });
+    let result: ShareResult;
+    try { result = await this.dependencies.port.status(operationId, action); }
+    catch { result = { state: 'unknown' }; }
+    this.setStage({ state: 'result', operationId, action, result });
+    if (result.state === 'rejected' && result.refreshPreferences) void this.dependencies.preferences.refresh();
+  }
+
+  closeDraft(): boolean {
+    if (!this.draft || this.draft.stage.state === 'submitting' || this.draft.stage.state === 'checking') return false;
+    this.draft = undefined;
+    this.pending?.abort();
+    this.changed();
+    return true;
+  }
+
+  dispose(): void {
+    this.pending?.abort();
+    this.menu = undefined;
+    this.draft = undefined;
+  }
+
+  private setStage(stage: DraftStage): void {
+    if (!this.draft) return;
+    this.draft = { ...this.draft, stage };
+    this.changed();
+  }
+}
