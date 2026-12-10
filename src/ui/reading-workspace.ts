@@ -125,6 +125,13 @@ export class ReadingWorkspace {
   private emptyState?: WorkspaceEmptyState;
   private cancelSourceRestore?: () => void;
   get documentId(): string | undefined { return this.text ? this.entry!.id : undefined; }
+  get shareEditor() {
+    return !this.composing && !this.unavailable && this.editor.mounted && this.editor.view.dom.getClientRects().length
+      ? this.editor.view : undefined;
+  }
+  get shareHtmlScriptHint(): boolean {
+    return this.htmlScriptsEnabled && !this.unavailable && this.previewRoot.getClientRects().length > 0;
+  }
   isFormatting(documentId: string): boolean { return this.formatTask?.id === documentId && !this.formatTask.abort.signal.aborted; }
   private sourceActivity(): void { try { this.options.onSourceActivity?.(); } catch { /* Activity observers cannot alter source ownership. */ } }
   private cancelFormat(): void {

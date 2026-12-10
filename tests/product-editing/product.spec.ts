@@ -17,6 +17,39 @@ const pageErrors = new WeakMap<Page, Error[]>();
 test.afterEach(async ({ page }) => { expect(pageErrors.get(page) ?? []).toEqual([]); });
 test.beforeEach(async ({ page }) => { const errors: Error[] = []; pageErrors.set(page, errors); page.on('pageerror', error => errors.push(error)); await page.goto('/tests/product-editing/fixture.html'); await page.waitForFunction(() => !!window.productTest); });
 
+test('Share with baseline reads CodeMirror and rendered Markdown selections', async ({ page, browserName }) => {
+  const markdown = '# 选区\n\n```txt\n  first\n    second\n```\n';
+  await page.evaluate(text => window.productTest.update('md', text), markdown);
+  await open(page, ['other']);
+  await open(page);
+  await source(page).click();
+  await page.keyboard.press('Meta+a');
+  await expect.poll(() => page.evaluate(() => {
+    const editor = window.productTest.app().editing!.workspace.editor;
+    const { doc, selection } = editor.view.state;
+    return { documentId: editor.documentId, text: doc.sliceString(selection.main.from, selection.main.to) };
+  })).toEqual({ documentId: 'md', text: markdown });
+
+  const code = page.locator('.rw-preview-root > div:not([inert]) .qf-md-preview pre code');
+  await expect(code).toBeVisible();
+  const rendered = await code.evaluate(element => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return { text: selection.toString(), rects: range.getClientRects().length };
+  });
+  // WebKit includes the trailing newline in the rendered code selection.
+  expect(rendered.text).toBe(browserName === 'webkit' ? '  first\n    second\n' : '  first\n    second');
+  expect(rendered.rects).toBeGreaterThan(0);
+
+  await page.evaluate(() => window.productTest.app().activate('other'));
+  await expect(page.locator('.rw-preview-root').getByRole('heading', { name: 'Other', exact: true })).toBeVisible();
+  await expect(code).toHaveCount(0);
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('');
+});
+
 test('real text session keeps drafts, baseline and undo across switching and duplicate registration', async ({ page }) => {
   await open(page); const original = await buffer(page); await append(page, ' DRAFT');
   await open(page, ['other']); await page.evaluate(() => window.productTest.app().activate('md'));

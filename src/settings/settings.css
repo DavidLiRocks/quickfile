@@ -183,9 +183,21 @@
 }
 
 .qf-settings-switch:checked { justify-content: flex-end; background: var(--accent); }
-.qf-settings-switch[aria-disabled=true], .qf-settings-retry[aria-disabled=true] { opacity: .6; cursor: default; }
+.qf-settings-row:has(> .qf-settings-checkbox) { grid-template-columns: minmax(0, 1fr) auto; }
+.qf-settings-checkbox {
+  justify-self: end;
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.qf-settings-switch[aria-disabled=true], .qf-settings-checkbox[aria-disabled=true], .qf-settings-retry[aria-disabled=true] {
+  opacity: .6;
+  cursor: default;
+}
 
-.qf-settings-footer, .qf-settings-update-result {
+.qf-settings-footer, .qf-settings-preference-result {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -194,7 +206,7 @@
 }
 
 .qf-settings-footer { margin-block-start: .625rem; }
-.qf-settings-update-result:has(p:not(:empty), button:not([hidden])) { margin-block-start: .625rem; }
+.qf-settings-preference-result:has(p:not(:empty), button:not([hidden])) { margin-block-start: .625rem; }
 .qf-settings-feedback { min-inline-size: 0; }
 
 .qf-settings output {

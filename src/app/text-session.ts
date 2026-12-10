@@ -272,8 +272,8 @@ export class TextSession {
       }
       // Native CAS is already committed. Always restore owner before observing
       // UI/selection guards; input after the await must retain its old baseline.
-      const previous = { binding: { ...owner.binding }, baseVersion: owner.baseVersion };
       owner.binding = { documentId: id, registrationId: adopted.binding.registrationId };
+      const previous = { binding: owner.binding, baseVersion: owner.baseVersion };
       options.onAdopt(adopted);
       let committed = false;
       try {

@@ -14,6 +14,8 @@ import { createHtmlWorkerParser } from './worker-client';
 import { acceptHtmlMessage, HtmlMessageRateLimit, normalizeHtmlAnchor, type HtmlFrameEnvelope } from './product-protocol';
 import { packagedPreviewScript, usesWindowsPreviewRuntime } from '../preview-runtime';
 
+import { frameSelectionEvent, type FrameSelection, type FrameSelectionEvent } from './share-selection';
+
 const packagedStaticBridge = packagedPreviewScript('staticHtml');
 
 function abortable<T>(task: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -34,7 +36,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
   const token = crypto.randomUUID(), nonce = crypto.randomUUID(), rate = new HtmlMessageRateLimit();
   const commands = new Map<string, HtmlLinkLease>(); const linkTasks = new Set<Promise<unknown>>();
   const pending = new Map<string, { resolve(): void; reject(cause: unknown): void; timer: ReturnType<typeof setTimeout> }>();
-  let requestId = 0, interactive = true;
+  let requestId = 0, selectionSequence = 0, interactive = true;
   let previewStamp: PreviewStamp | undefined, searchTarget: PreviewSearchTarget | undefined;
   let authority: ResourceAuthority | undefined, webPage: HtmlWebPageLease | undefined, pageTask: Promise<HtmlWebPageLease> | undefined;
   function check(): void { if (disposed) throw abortHtml(); signal.throwIfAborted(); }
@@ -118,9 +120,10 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'`;
     const policy = `<meta http-equiv="Content-Security-Policy" content="${csp}"><meta charset="utf-8">`;
     const attributes = `nonce="${nonce}" data-qf-token="${token}" data-qf-generation="${context!.generation}"`;
+    const share = options.shareSelection ? ' data-qf-share-selection="true"' : '';
     const script = usesWindowsPreviewRuntime()
-      ? `<script ${attributes}>${await packagedStaticBridge()}</script>`
-      : `<script ${attributes} src="${new URL('/runtime/html-product-bridge.js', location.href).href}"></script>`;
+      ? `<script ${attributes}${share}>${await packagedStaticBridge()}</script>`
+      : `<script ${attributes}${share} src="${new URL('/runtime/html-product-bridge.js', location.href).href}"></script>`;
     return '<!doctype html>' + safe.replace(/<head[^>]*>/i, match => match + policy).replace(/<\/body>/i, () => script + '</body>');
   }
   async function prepareBytes(bytes: ArrayBuffer, input: ResourceAuthority, run: RenderContext): Promise<void> {
@@ -206,6 +209,13 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
                 .catch(cause => { if (!signal.aborted) diagnose(normalizeError(cause, 'html-replay').code); }).finally(() => { replaying = false; });
             }
             else if (data.type === 'POSITION' && mounted && (!replaying || data.requestId)) acceptPosition(data);
+            else if (data.type === 'SELECTION' && options.shareSelection && !scripted && mounted && interactive) {
+              const { sequence, selection, key } = data.payload as unknown as { sequence: number; selection: FrameSelection | null; key?: FrameSelectionEvent['key'] };
+              if (sequence <= selectionSequence) return;
+              selectionSequence = sequence;
+              current.dispatchEvent(new CustomEvent<FrameSelectionEvent>(frameSelectionEvent, { bubbles: true,
+                detail: { frame: current, selection, key } }));
+            }
             else if (data.type === 'DIAGNOSTIC') diagnose(data.payload.code as string);
             else if (data.type === 'LINK' && mounted && !scripted) void activate(data.payload.linkId as string).catch(cause => { if (!signal.aborted) diagnose(normalizeError(cause, 'html-link').code); });
           };

@@ -94,6 +94,8 @@ fn main() {
         "open_html_background_settings",
         "read_app_settings",
         "write_app_settings",
+        "read_share_preferences",
+        "write_share_preferences",
         "read_update_preferences",
         "write_update_preferences",
         "get_system_languages",

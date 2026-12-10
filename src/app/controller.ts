@@ -16,6 +16,8 @@ import type { NativeClient } from '../native/client';
 import { SessionCoordinator } from '../session/coordinator';
 import { restoreDocumentState, sessionContent } from '../session/snapshot';
 import { AppShell } from '../ui/shell';
+import type { ShareUI } from '../share/share-ui';
+import type { ShareDependencies } from '../share/flow';
 import { nativeDocumentSource } from './native-document-source';
 import type { ResourceSource } from './native-document-source';
 import { CommandRouter } from './command-router';
@@ -27,6 +29,7 @@ import { LazySettingsDialog } from './lazy-settings-dialog';
 import type { CreateFileAssociationsPanel } from '../settings/dialog';
 import type { SettingsService as AppSettingsService } from '../settings/service';
 import type { UpdatePreferences } from '../settings/update-preferences';
+import type { SharePreferences } from '../settings/share-preferences';
 import { appI18n, messageRef, type MessageRef } from '../i18n/app';
 import type { SettingsExitChoice } from '../settings/exit';
 import { invoke } from '@tauri-apps/api/core';
@@ -48,7 +51,9 @@ import type { ListSearchRun } from './reading-list-search';
 import type { SettingsService } from '../ui/reading-preferences';
 export interface AppControllerOptions {
   appUpdater?: boolean;
+  share?: ShareDependencies | (() => Promise<ShareDependencies>);
   loadUpdatePreferences?: () => Promise<UpdatePreferences>;
+  loadSharePreferences?: () => Promise<SharePreferences>;
   createFileAssociationsPanel?: CreateFileAssociationsPanel;
   listSearch?: () => Promise<ListSearchRun>;
   loadFileAssociationsPanel?: () => Promise<CreateFileAssociationsPanel>;
@@ -76,6 +81,7 @@ export class AppController {
   private coordinator?: SessionCoordinator;
   private readonly host: ProductReader;
   readonly editing?: EditingRuntime;
+  private share?: ShareUI;
   private loadLeave?: () => Promise<DocumentLifecycle>;
   private external?: ExternalUpdateCoordinator;
   private loadExternal?: () => Promise<ExternalUpdateCoordinator | undefined>;
@@ -143,7 +149,7 @@ export class AppController {
       editing: options.editing ? { client, settings: options.settings, textClient: options.editing.textClient, activeClient: options.editing.activeClient,
         htmlScriptsAvailable: !!options.editing.webPages || typeof client.createHtmlPreview === 'function' && typeof client.closeHtmlPreview === 'function',
         onOwnerRecovered: (id, previousOwner, binding) => this.publishExternalOwner(id, previousOwner, binding.registrationId),
-        factory: createTextProductRendererFactory({ client, observer:options.rendererObservation, webPages: options.editing.webPages,
+        factory: createTextProductRendererFactory({ client, shareSelection: !!options.share, observer:options.rendererObservation, webPages: options.editing.webPages,
           links: context => this.commands.links(client, context, () => this.host.isRendererInteractive(context.documentId, context.generation)),
           interactive: context => this.host.isRendererInteractive(context.documentId, context.generation), onLinkIntent: () => this.commands.beginLinkIntent() }),
         entryFor: id => this.store.getSnapshot().documents.find(entry => entry.id === id),
@@ -200,7 +206,7 @@ export class AppController {
         }),
       })).catch(error => { lifecycle = undefined; throw error; });
       if (options.editing?.desktop) this.fullscreen = createReadingFullscreen({ root, reader: this.host, client: options.editing.desktop,
-        state: () => this.store.getSnapshot(), closeLayers: () => { this.host.closeFind(); while (editing.workspace.closeTopLayer()) { /* Close transient layers before full screen exit. */ } },
+        state: () => this.store.getSnapshot(), closeLayers: () => { this.share?.closeTransient(); this.host.closeFind(); while (editing.workspace.closeTopLayer()) { /* Close transient layers before full screen exit. */ } },
         onState: status => { this.shell.setFullscreen(status); if (status.phase === 'normal' && this.initialized && !this.closing) void this.systemOpen?.drain(); }, onError: cause => this.shell.showError(normalizeError(cause, 'fullscreen')) });
     }
     if (this.editing && options.editing?.activeClient) {
@@ -251,6 +257,7 @@ export class AppController {
     }
     if (options.settingsRuntime) this.settingsDialog = new LazySettingsDialog({ parent: document.body, settings: options.settingsRuntime, i18n: appI18n,
       loadUpdatePreferences: options.loadUpdatePreferences, createFileAssociationsPanel: options.createFileAssociationsPanel,
+      loadSharePreferences: options.loadSharePreferences,
       loadFileAssociationsPanel: options.loadFileAssociationsPanel,
       loadRecentFoldersClient: options.recentGenerated,
       beforeOpen: async () => {
@@ -419,6 +426,8 @@ export class AppController {
       }
       this.store.subscribe((snapshot, action) => this.changed(snapshot, action));
       this.initialized = true; this.shell.setInitialized(true); this.shell.render(this.store.getSnapshot());
+      const shareReady = this.options.share && this.mountShare(this.options.share).catch(() =>
+        this.shell.showNotice(messageRef('error.adapter_unavailable')));
       if (restored.warning) this.shell.showError(restored.warning);
       if(restored.bulk){
         if(!this.bulk||!validateBulk('bulkProgress',restored.bulk.progress)||restored.bulk.progress.origin!=='session'
@@ -435,7 +444,7 @@ export class AppController {
         this.appUpdate.setClosing(this.closing);
         return this.appUpdate.start();
       }).catch(cause => console.error('QuickFile update initialization', cause));
-      restoredReady?.(); await systemStart; await this.fullscreen?.start();
+      restoredReady?.(); await systemStart; await this.fullscreen?.start(); await shareReady;
       const active = this.active();
       if (active && this.store.getSnapshot().generation === 0 && !this.store.getSnapshot().pending) this.store.dispatch({ type: 'RELOAD', documentId: active.id });
       for (const { token, intent } of this.pendingDrops.splice(0)) void this.acceptDrop(token, intent);
@@ -458,6 +467,21 @@ export class AppController {
       // Preserve the native failure instead of overwriting an un-restored disk session.
       this.shell.showNotice(messageRef('app.sessionUnavailable'));
     }
+  }
+
+  private async mountShare(dependencies: NonNullable<AppControllerOptions['share']>): Promise<void> {
+    const [{ ShareUI }, share] = await Promise.all([
+      import('../share/share-ui'), typeof dependencies === 'function' ? dependencies() : dependencies,
+    ]);
+    if (this.disposed) return;
+    this.share = new ShareUI({ ...this.shell.shareSlots(), state: () => {
+      const entry = this.initialized && !this.closing ? this.active() : undefined;
+      const buffers = this.editing?.session.buffers;
+      return { entry, generation: this.store.getSnapshot().generation,
+        dirty: !!entry && !!buffers?.has(entry.id) && buffers.get(entry.id).dirty };
+    }, surfaces: (id, generation) => this.host.shareSurfaces(id, generation),
+    canConfirm: () => !this.closing && !this.disposed }, share);
+    this.shell.setShare(this.share);
   }
 
   private async revealActiveDocument(): Promise<void> {
@@ -1035,7 +1059,7 @@ export class AppController {
     this.closePreviewCleanup = undefined; this.closeCleanup = undefined;
     this.closeReaderBarrier = this.readerTask;
     this.settingsSessionOnly = false;
-    this.closing = true; this.appUpdate?.setClosing(true); this.systemOpen?.pause();
+    this.closing = true; this.share?.setClosing(true); this.appUpdate?.setClosing(true); this.systemOpen?.pause();
     try {
       await this.stopBulk(requestId);
       await this.waitComposition();
@@ -1060,7 +1084,8 @@ export class AppController {
           const choice = await this.chooseSettingsExit(requestId, epoch);
           this.settingsSessionOnly = choice === 'session';
           return choice;
-        }, this.settingsDialog?.updatePreferences, run => this.waitCloseSettings(requestId, epoch, run));
+        }, [this.settingsDialog?.updatePreferences, this.settingsDialog?.sharePreferences],
+        run => this.waitCloseSettings(requestId, epoch, run));
         if (!this.currentClose(requestId, epoch)) return;
         if (decision === 'cancel') { await this.cancelEditingClose(requestId); return; }
       }
@@ -1082,7 +1107,7 @@ export class AppController {
       label: messageRef('exit.cancel'),
       action: () => { if (this.currentClose(requestId, epoch)) void this.cancelEditingClose(requestId); },
     }]);
-    // The write belongs to SettingsService/UpdatePreferences. The deadline and epoch belong to this quit.
+    // Preference stores own their writes. The deadline and epoch belong to this quit.
     const result = await this.closeWait(run(), 'close-preparation-settings');
     if (!this.currentClose(requestId, epoch)) throw new DOMException('Superseded settings exit', 'AbortError');
     this.shell.hideExit();
@@ -1173,7 +1198,7 @@ export class AppController {
       await this.waitCancelledWorkspace(requestId, epoch);
       if (!this.currentClose(requestId, epoch)) return;
       this.closeFreeze?.(); this.closeFreeze = undefined;
-      this.closing = false; this.appUpdate?.setClosing(false); this.shell.setClosing(false); this.shell.hideExit();
+      this.closing = false; this.appUpdate?.setClosing(false); this.shell.setClosing(false); this.shell.hideExit(); this.share?.setClosing(false);
       const active = this.active();
       if (!this.external) this.watchDocument(active);
       const refresh = !!this.closePreviewCleanup || this.hostGeneration < this.store.getSnapshot().generation
@@ -1208,6 +1233,7 @@ export class AppController {
     if (this.editing) return this.requestEditingClose(requestId);
     if (this.closing) return;
     this.closing = true;
+    this.share?.setClosing(true);
     this.shell.showExit(messageRef('exit.savingPosition'), []);
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -1220,7 +1246,7 @@ export class AppController {
       this.shell.showExit(messageRef('exit.sessionFailed'), [
         { label: messageRef('exit.retrySave'), action: () => { this.closing = false; void this.requestClose(requestId); } },
         { label: messageRef('exit.cancel'), action: () => { void this.client.finishClose(requestId, false).then(() => {
-          this.closing = false; this.shell.hideExit();
+          this.closing = false; this.shell.hideExit(); this.share?.setClosing(false);
         }).catch(cause => this.shell.showError(normalizeError(cause, 'cancel-close'))); } },
         { label: messageRef('exit.now'), action: () => { void this.client.finishClose(requestId, true).then(() => this.host.dispose()); } },
       ]);

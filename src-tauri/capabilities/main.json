@@ -87,6 +87,8 @@
     "allow-open-html-background-settings",
     "allow-read-app-settings",
     "allow-write-app-settings",
+    "allow-read-share-preferences",
+    "allow-write-share-preferences",
     "allow-read-update-preferences",
     "allow-write-update-preferences",
     "allow-get-system-languages",

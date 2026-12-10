@@ -122,6 +122,9 @@ export class RendererHost {
     return !!this.committed && this.generation === generation && this.committed.entry.id === documentId
       && this.capabilitiesCurrent(this.committed);
   }
+  selectionContainer(documentId: string, generation: number): HTMLElement | undefined {
+    return this.isInteractive(documentId, generation) ? this.committed?.container : undefined;
+  }
   /** Adapter authority belongs to the committed body, not an in-flight reload. */
   isRendererInteractive(documentId: string, generation: number): boolean {
     return !!this.committed && this.committed.generation === generation && this.committed.entry.id === documentId

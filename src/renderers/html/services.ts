@@ -19,6 +19,7 @@ export interface HtmlAdapterOptions {
   webPages?: HtmlWebPageService;
   /** Trusted host opt-in for author scripts for this adapter's single render. */
   allowScripts?: boolean;
+  shareSelection?: boolean;
   resources?: HtmlResourceService;
   links?: HtmlLinkIntentService;
   createParser?: (load: import('./model').ResourceLoader, options?: HtmlParseOptions) => HtmlParseService;
