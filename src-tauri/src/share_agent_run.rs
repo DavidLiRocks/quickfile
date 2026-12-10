@@ -32,6 +32,7 @@ pub(crate) enum RunStatus {
     Starting,
     Started,
     NotStarted,
+    Rejected,
     Accepted,
     Finished,
     Failed,
@@ -52,6 +53,9 @@ pub(crate) enum RunProtocol {
     Codex,
     Claude {
         session_id: String,
+    },
+    Pi {
+        request_id: String,
     },
 }
 
@@ -78,12 +82,35 @@ pub(crate) fn claude_command(executable: &Path, source_parent: &Path, session_id
 
 pub(crate) fn claude_input(prompt: &[u8]) -> Result<Vec<u8>, PromptError> {
     let text = std::str::from_utf8(prompt).map_err(|_| PromptError::InvalidPath)?;
-    let mut input = serde_json::to_vec(&serde_json::json!({
+    encode_frame(serde_json::json!({
         "type": "user",
         "message": {"role": "user", "content": [{"type": "text", "text": text}]},
         "parent_tool_use_id": null
     }))
-    .expect("serializing JSON to memory cannot fail");
+}
+
+pub(crate) fn pi_command(executable: &Path, source_parent: &Path) -> Command {
+    let mut command = Command::new(executable);
+    command
+        .current_dir(source_parent)
+        .args(["--mode", "rpc"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    command
+}
+
+pub(crate) fn pi_input(prompt: &[u8], request_id: &str) -> Result<Vec<u8>, PromptError> {
+    let message = std::str::from_utf8(prompt).map_err(|_| PromptError::InvalidPath)?;
+    encode_frame(serde_json::json!({
+        "id": request_id,
+        "type": "prompt",
+        "message": message,
+    }))
+}
+
+fn encode_frame(frame: Value) -> Result<Vec<u8>, PromptError> {
+    let mut input = serde_json::to_vec(&frame).expect("serializing JSON to memory cannot fail");
     input.push(b'\n');
     if input.len() > MAX_PROMPT_BYTES as usize {
         return Err(PromptError::TooLarge);
@@ -124,6 +151,7 @@ impl AgentRun {
                     return;
                 };
                 worker.set(RunStatus::Started, true);
+                let rpc = matches!(protocol, RunProtocol::Pi { .. });
                 let mut events = EventReader {
                     protocol,
                     ..EventReader::default()
@@ -135,21 +163,22 @@ impl AgentRun {
                 let mut stdout = child.stdout.take().filter(nonblocking);
                 let mut unwritten = prompt.as_slice();
                 loop {
-                    if let Some(pipe) = &mut stdin {
+                    if let Some(pipe) = stdin.as_mut().filter(|_| !unwritten.is_empty()) {
                         match pipe.write(unwritten) {
                             Ok(bytes) => unwritten = &unwritten[bytes..],
                             Err(error) if retryable(&error) => (),
                             Err(_) => stdin = None,
-                        }
-                        if unwritten.is_empty() {
-                            // Both CLI input modes read through EOF.
-                            stdin = None;
                         }
                     }
                     if let Some(pipe) = &mut stdout {
                         if !events.drain(pipe, &worker) {
                             stdout = None;
                         }
+                    }
+                    // Pi treats EOF as shutdown. Keep its input open until the
+                    // correlated prompt settles or stdout closes unexpectedly.
+                    if (!rpc && unwritten.is_empty()) || events.turn_terminal || stdout.is_none() {
+                        stdin = None;
                     }
                     if !matches!(child.try_wait(), Ok(None)) {
                         // Read bytes written between the previous drain and exit.
@@ -166,7 +195,8 @@ impl AgentRun {
                     match status {
                         RunStatus::Finished
                         | RunStatus::Failed
-                        | RunStatus::FailedBeforeAcceptance => status,
+                        | RunStatus::FailedBeforeAcceptance
+                        | RunStatus::Rejected => status,
                         _ => RunStatus::Unknown,
                     },
                     false,
@@ -227,6 +257,8 @@ struct EventReader {
     thread_started: bool,
     turn_started: bool,
     turn_terminal: bool,
+    pi_result: Option<RunStatus>,
+    pi_prompt_queued: bool,
 }
 
 impl EventReader {
@@ -266,11 +298,20 @@ impl EventReader {
         let Ok(event) = serde_json::from_slice::<Value>(&self.line) else {
             return;
         };
-        if let RunProtocol::Claude { session_id } = &self.protocol {
-            if event["session_id"].as_str() == Some(session_id.as_str()) {
-                self.claude_event(&event, run);
+        match &self.protocol {
+            RunProtocol::Claude { session_id } => {
+                if event["session_id"].as_str() == Some(session_id.as_str()) {
+                    self.claude_event(&event, run);
+                }
+                return;
             }
-            return;
+            RunProtocol::Pi { request_id } => {
+                let matches_prompt = event["command"] == "prompt"
+                    && event["id"].as_str() == Some(request_id.as_str());
+                self.pi_event(&event, matches_prompt, run);
+                return;
+            }
+            RunProtocol::Codex => (),
         }
         match event.get("type").and_then(Value::as_str) {
             Some("thread.started")
@@ -337,6 +378,72 @@ impl EventReader {
         };
         self.turn_terminal = true;
         run.set(status, true);
+    }
+    fn pi_event(&mut self, event: &Value, matches_prompt: bool, run: &AgentRun) {
+        let kind = event["type"].as_str();
+        if !self.turn_started {
+            if kind == Some("response") && matches_prompt {
+                match (
+                    event["success"].as_bool(),
+                    event["data"]["disposition"].as_str(),
+                ) {
+                    (Some(true), Some("started")) => {
+                        self.turn_started = true;
+                        run.set(RunStatus::Accepted, true);
+                    }
+                    (Some(false), _) if event["error"].is_string() => {
+                        self.turn_terminal = true;
+                        run.set(RunStatus::Rejected, true);
+                    }
+                    (Some(true), Some("queued")) => {
+                        self.pi_prompt_queued = true;
+                    }
+                    (Some(true), Some("handled")) => {
+                        self.turn_terminal = true;
+                        run.set(RunStatus::Unknown, true);
+                    }
+                    _ => (),
+                }
+            }
+            if self.pi_prompt_queued
+                && kind == Some("agent_settled")
+                && event["aborted"].is_boolean()
+            {
+                self.turn_terminal = true;
+                run.set(RunStatus::Unknown, true);
+            }
+            return;
+        }
+        match kind {
+            Some("agent_start") => {
+                self.thread_started = true;
+                self.pi_result = None;
+            }
+            Some("message_start")
+                if self.thread_started && event["message"]["role"] == "assistant" =>
+            {
+                self.pi_result = None;
+            }
+            Some("message_end")
+                if self.thread_started && event["message"]["role"] == "assistant" =>
+            {
+                self.pi_result = match event["message"]["stopReason"].as_str() {
+                    Some("stop") => Some(RunStatus::Finished),
+                    Some("error" | "aborted" | "length") => Some(RunStatus::Failed),
+                    _ => None,
+                };
+            }
+            Some("agent_settled") if self.thread_started => {
+                let status = match event["aborted"].as_bool() {
+                    Some(true) => RunStatus::Failed,
+                    Some(false) => self.pi_result.unwrap_or(RunStatus::Unknown),
+                    None => return,
+                };
+                self.turn_terminal = true;
+                run.set(status, true);
+            }
+            _ => (),
+        }
     }
 }
 

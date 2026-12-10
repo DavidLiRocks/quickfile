@@ -421,3 +421,180 @@ fn real_claude_writes_original_file_with_existing_permissions() {
         );
     }
 }
+
+#[test]
+fn pi_waits_for_the_correlated_prompt_and_final_settlement() {
+    let run = AgentRun {
+        receipt: Mutex::new(RunReceipt {
+            status: RunStatus::Started,
+            updated: Instant::now(),
+            running: true,
+        }),
+        changed: Condvar::new(),
+    };
+    let mut reader = EventReader {
+        protocol: RunProtocol::Pi {
+            request_id: "expected".into(),
+        },
+        ..EventReader::default()
+    };
+    let send = |reader: &mut EventReader, message: &str| {
+        reader.ingest(format!("{message}\n").as_bytes(), &run);
+    };
+    let accepted = r#"{"id":"expected","type":"response","command":"prompt","success":true,"data":{"disposition":"started"}}"#;
+    let finished = r#"{"type":"message_end","message":{"role":"assistant","stopReason":"stop"}}"#;
+    let failed = r#"{"type":"message_end","message":{"role":"assistant","stopReason":"error"}}"#;
+    let settled = r#"{"type":"agent_settled","aborted":false}"#;
+    let started = r#"{"type":"agent_start"}"#;
+
+    send(&mut reader, &accepted.replace("expected", "other"));
+    send(&mut reader, settled);
+    assert_eq!(run.receipt().status, RunStatus::Started);
+    send(&mut reader, accepted);
+    assert_eq!(run.receipt().status, RunStatus::Accepted);
+    send(&mut reader, started);
+    send(&mut reader, failed);
+    send(&mut reader, r#"{"type":"agent_end","willRetry":true}"#);
+    assert_eq!(run.receipt().status, RunStatus::Accepted);
+    send(&mut reader, started);
+    send(&mut reader, finished);
+    send(&mut reader, r#"{"type":"agent_end","willRetry":false}"#);
+    assert_eq!(run.receipt().status, RunStatus::Accepted);
+    send(&mut reader, settled);
+    assert_eq!(run.receipt().status, RunStatus::Finished);
+
+    for (response, expected, additional) in [
+        (accepted, RunStatus::Failed, vec![started, failed, settled]),
+        (
+            accepted,
+            RunStatus::Failed,
+            vec![started, r#"{"type":"agent_settled","aborted":true}"#],
+        ),
+        (accepted, RunStatus::Unknown, vec![started, settled]),
+        (
+            r#"{"id":"expected","type":"response","command":"prompt","success":false,"error":"missing model"}"#,
+            RunStatus::Rejected,
+            vec![],
+        ),
+        (
+            r#"{"id":"expected","type":"response","command":"prompt","success":true,"data":{"disposition":"handled"}}"#,
+            RunStatus::Unknown,
+            vec![],
+        ),
+        (
+            r#"{"id":"expected","type":"response","command":"prompt","success":true,"data":{"disposition":"queued"}}"#,
+            RunStatus::Unknown,
+            vec![started, finished, settled],
+        ),
+    ] {
+        run.set(RunStatus::Started, true);
+        let mut reader = EventReader {
+            protocol: RunProtocol::Pi {
+                request_id: "expected".into(),
+            },
+            ..EventReader::default()
+        };
+        send(&mut reader, response);
+        for event in additional {
+            send(&mut reader, event);
+        }
+        assert_eq!(run.receipt().status, expected);
+    }
+}
+
+#[test]
+fn pi_passes_exact_payload_and_never_overrides_user_permissions() {
+    let path = Path::new("/private/tmp/合成 $().txt");
+    let message = "User text\n--approve";
+    let selection = "选区\n    缩进";
+    let prompt = encode_prompt(path, message, Some(selection)).unwrap();
+    let bytes = pi_input(&prompt, "request").unwrap();
+    assert_eq!(bytes.last(), Some(&b'\n'));
+    let frame: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(frame["type"], "prompt");
+    assert_eq!(frame["id"], "request");
+    assert_eq!(frame["message"].as_str().unwrap().as_bytes(), prompt);
+    let command = pi_command(Path::new("/launcher/pi"), path.parent().unwrap());
+    assert_eq!(command.get_program(), "/launcher/pi");
+    assert_eq!(command.get_current_dir(), path.parent());
+    assert!(command.get_args().eq(["--mode", "rpc"]));
+    assert_eq!(command.get_envs().count(), 0);
+    let prompt = encode_prompt(path, &"\0".repeat(38 * 1024), None).unwrap();
+    assert_eq!(pi_input(&prompt, "request"), Err(PromptError::TooLarge));
+}
+
+#[test]
+#[ignore = "requires the official Pi 1.9.0 standalone binary"]
+fn real_pi_rpc_waits_for_settlement_and_writes_the_original_file() {
+    let executable = PathBuf::from(env::var_os("QF_TEST_PI_BIN").expect("set QF_TEST_PI_BIN"));
+    assert!(executable.is_absolute());
+    for mode in ["write", "unauthorized", "no-model"] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let project = root.join("合成项目");
+        let configuration = root.join("configuration");
+        fs::create_dir(&project).unwrap();
+        fs::create_dir(&configuration).unwrap();
+        let source = project.join("原 文件 $(literal).txt");
+        fs::write(&source, "合成 v1\n").unwrap();
+        let prompt = encode_prompt(
+            &source,
+            "Update the synthetic document.",
+            Some("合成选区\n    缩进"),
+        )
+        .unwrap();
+        let expected = root.join("expected-prompt");
+        fs::write(&expected, &prompt).unwrap();
+        let (_server, port) = start_provider("pi", &source, &expected, &root, mode);
+        if mode != "no-model" {
+            let models = serde_json::json!({"providers":{"probe":{
+                "baseUrl":format!("http://127.0.0.1:{port}/v1"),
+                "api":"openai-completions","apiKey":"local-test",
+                "models":[{"id":"probe"}]
+            }}});
+            fs::write(configuration.join("models.json"), models.to_string()).unwrap();
+            fs::write(
+                configuration.join("settings.json"),
+                serde_json::json!({
+                    "defaultProvider":"probe","defaultModel":"probe"
+                })
+                .to_string(),
+            )
+            .unwrap();
+        }
+        let mut command = pi_command(&executable, &project);
+        command
+            .env_clear()
+            .env("HOME", &root)
+            .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+            .env("PI_CODING_AGENT_DIR", &configuration)
+            .env("PI_OFFLINE", "1");
+        let deadline = deadline();
+        let request_id = uuid::Uuid::new_v4().to_string();
+        let run = AgentRun::start(
+            command,
+            pi_input(&prompt, &request_id).unwrap(),
+            deadline,
+            RunProtocol::Pi { request_id },
+        )
+        .unwrap();
+        let value = await_exit(&run);
+        assert_eq!(
+            value,
+            match mode {
+                "write" => RunStatus::Finished,
+                "unauthorized" => RunStatus::Failed,
+                _ => RunStatus::Rejected,
+            },
+            "mode: {mode}"
+        );
+        assert_eq!(
+            fs::read_to_string(&source).unwrap(),
+            if mode == "write" {
+                "合成 v2\n"
+            } else {
+                "合成 v1\n"
+            }
+        );
+    }
+}

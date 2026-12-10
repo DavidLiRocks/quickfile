@@ -251,7 +251,7 @@ pub(crate) fn adapters(_app: &tauri::AppHandle) -> Vec<Arc<dyn adapter::ShareAda
             let discovery: Arc<dyn adapter::ShareAdapter> = Arc::new(DiscoveryOnly(target, id));
             #[cfg(target_os = "macos")]
             if target == Target::Pi {
-                return crate::share_pi_draft::adapter(_app.clone(), discovery);
+                return crate::share_pi_draft::adapter(_app.clone());
             }
             discovery
         })
