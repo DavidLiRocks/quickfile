@@ -1,0 +1,116 @@
+// Adapter implementations are added as each target passes #79.
+#![allow(dead_code)]
+
+use super::contracts::*;
+use crate::immutable_snapshot::{ImmutableSnapshot, SnapshotError};
+use std::{ffi::OsString, path::PathBuf, sync::Arc, time::Instant};
+
+/// Native-only fingerprint of the resolved installation and handoff route.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct InstallationIdentity(pub [u8; 32]);
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Candidate {
+    pub identity: InstallationIdentity,
+    pub target: ShareTarget,
+}
+
+pub(crate) enum Probe {
+    Installed(Candidate),
+    NotInstalled,
+    Failed(ShareErrorCode),
+}
+
+pub(crate) struct MessageAttachment {
+    pub file_name: OsString,
+    snapshot: ImmutableSnapshot,
+}
+
+impl MessageAttachment {
+    pub(crate) fn new(file_name: OsString, snapshot: ImmutableSnapshot) -> Self {
+        Self {
+            file_name,
+            snapshot,
+        }
+    }
+
+    pub fn byte_length(&self) -> u64 {
+        self.snapshot.byte_length()
+    }
+
+    pub fn read_range(&self, offset: u64, length: u64) -> Result<Vec<u8>, SnapshotError> {
+        self.snapshot.read_range(offset, length)
+    }
+}
+
+pub(crate) enum ShareResource {
+    Message(Arc<MessageAttachment>),
+    Agent(PathBuf),
+}
+
+pub(crate) struct ShareInput<'a> {
+    pub operation_id: &'a str,
+    pub action: ShareAction,
+    pub message: &'a str,
+    pub selection: Option<&'a str>,
+    pub resource: &'a ShareResource,
+}
+
+/// Encoded, target-owned input. Only dispatch may open a target or submit data.
+pub(crate) trait EncodedShare: Send {
+    fn encoded_bytes(&self) -> usize;
+    fn dispatch(self: Box<Self>, deadline: Instant) -> DispatchResult;
+}
+
+pub(crate) enum DispatchResult {
+    Rejected(ShareFailure),
+    HandedOff,
+    Accepted,
+    Sent,
+    Unknown,
+}
+
+pub(crate) enum PolledStatus {
+    Pending,
+    Rejected(ShareFailure),
+    HandedOff,
+    Accepted,
+    Sent,
+    Finished,
+    ExecutionFailed(ShareFailure),
+}
+
+/// Compiled-in ports. Probe and encode use no vendor side effects; dispatch
+/// must use the same verified installation and recheck it at the OS boundary.
+/// A deadline after a possible handoff yields Unknown. Poll is read-only and
+/// must query the exact installation/operation even if the app changed later.
+pub(crate) trait ShareAdapter: Send + Sync {
+    fn target_id(&self) -> TargetId;
+    fn probe(&self, deadline: Instant) -> Probe;
+    fn encode(
+        &self,
+        candidate: &Candidate,
+        input: ShareInput<'_>,
+    ) -> Result<Box<dyn EncodedShare>, ShareFailure>;
+
+    fn poll(
+        &self,
+        _identity: InstallationIdentity,
+        _operation_id: &str,
+        _deadline: Instant,
+    ) -> PolledStatus {
+        PolledStatus::Pending
+    }
+}
+
+/// Invoke the callback while holding the effective settings read/commit guard.
+/// Exactly one callback is required, including when effective state is unknown.
+pub(crate) trait RunPreference: Send + Sync {
+    fn with_effective(&self, check: &mut dyn FnMut(Option<EffectiveRunPreference>));
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct EffectiveRunPreference {
+    pub revision: u64,
+    pub execute_immediately: bool,
+}
