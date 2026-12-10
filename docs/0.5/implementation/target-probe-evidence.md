@@ -68,4 +68,6 @@ QF_TEST_CLAUDE_BIN=/absolute/path/to/claude npm run test:rust -- verified_claude
 QF_TEST_CLAUDE_BIN=/absolute/path/to/claude npm run test:rust -- real_claude_writes -- --ignored
 ```
 
-签名发布候选仍需复测 Finder 启动环境、真实账号鉴权、焦点和 QuickFile 可见刷新。可编辑草稿和 Windows 交接继续验证。
+在 macOS 27.2.1 Apple Silicon 上，用源码提交 `7af366c` 构建并签名独立调试包。通过 `open -a` 将合成 Markdown 打开到真实 WKWebView，从顶栏发现并派发 Claude Code。回环服务核对绝对路径及正文，源文件从 v1 写成 v2，QuickFile 的活动文档更新并保留活动文档身份。执行期间 13 次采样均保持 QuickFile 应用前台，结束时 WebView 保持焦点并显示任务完成。调试包可执行文件 SHA-256 为 `80331a36aa03588c1d929b580b5f7af29a1c6ddf460dbe79af485a52c2b6289b`。
+
+签名发布候选仍需复测 Finder 启动环境、真实账号鉴权、焦点和可见刷新。可编辑草稿和 Windows 交接继续验证。
