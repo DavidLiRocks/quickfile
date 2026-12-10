@@ -1,0 +1,21 @@
+{
+  "snapshots": [
+    { "value": { "schemaVersion": 1, "revision": 0, "executeImmediately": true }, "valid": true },
+    { "value": { "schemaVersion": 1.0, "revision": 9007199254740991, "executeImmediately": false }, "valid": true },
+    { "value": { "schemaVersion": 2, "revision": 0, "executeImmediately": true }, "valid": false },
+    { "value": { "schemaVersion": 1, "revision": -1, "executeImmediately": true }, "valid": false },
+    { "value": { "schemaVersion": 1, "revision": 0.5, "executeImmediately": true }, "valid": false },
+    { "value": { "schemaVersion": 1, "revision": 9007199254740992, "executeImmediately": true }, "valid": false },
+    { "value": { "schemaVersion": 1, "revision": 0, "executeImmediately": null }, "valid": false },
+    { "value": { "schemaVersion": 1, "revision": 0 }, "valid": false },
+    { "value": { "schemaVersion": 1, "revision": 0, "executeImmediately": true, "targetId": "fixture" }, "valid": false }
+  ],
+  "writes": [
+    { "value": { "operationId": "12345678-abcd-4321-8abc-1234567890ab", "expectedRevision": 0, "executeImmediately": false }, "valid": true },
+    { "value": { "operationId": "12345678-abcd-4321-8abc-1234567890ab", "expectedRevision": 2e0, "executeImmediately": true }, "valid": true },
+    { "value": { "operationId": "12345678-abcd-4321-8abc-1234567890ab", "expectedRevision": 9007199254740992, "executeImmediately": false }, "valid": false },
+    { "value": { "operationId": "invalid", "expectedRevision": 0, "executeImmediately": false }, "valid": false },
+    { "value": { "operationId": "12345678-abcd-4321-8abc-1234567890ab", "expectedRevision": "0", "executeImmediately": false }, "valid": false },
+    { "value": { "operationId": "12345678-abcd-4321-8abc-1234567890ab", "expectedRevision": 0, "executeImmediately": false, "revision": 0 }, "valid": false }
+  ]
+}

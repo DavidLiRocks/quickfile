@@ -69,6 +69,34 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(text => window.productTest.update(window.productTest.htmlPreviews.reportId, text), report('Report'));
 });
 
+test('Share with baseline reads static and scripted HTML selections in the opaque frame', async ({ page }) => {
+  await page.evaluate(() => window.productTest.update(window.productTest.htmlPreviews.reportId,
+    '<p><span id="alternate">StaticSelection</span></p><p><span id="sample">Pending</span></p>' +
+    '<button id="select">Select text</button><script>' +
+    'const sample = document.querySelector("#sample"); sample.textContent = "ScriptedSelection";' +
+    'document.querySelector("#select").onclick = () => getSelection().selectAllChildren(document.querySelector("#alternate"));</script>'));
+  await openReport(page);
+
+  for (const text of ['ScriptedSelection', 'StaticSelection']) {
+    const sample = frame(page).getByText(text, { exact: true });
+    await expect(sample).toBeVisible();
+    await sample.dblclick();
+    await expect.poll(() => sample.evaluate(element => element.ownerDocument.getSelection()?.toString())).toBe(text);
+    const iframe = page.locator('.rw-preview-root > div:not([inert]) iframe.html-reader');
+    expect(await iframe.evaluate((element: HTMLIFrameElement) => ({
+      childReadable: element.contentDocument !== null,
+      parentSelection: window.getSelection()?.toString(),
+    }))).toEqual({ childReadable: false, parentSelection: '' });
+    if (text === 'ScriptedSelection') {
+      await frame(page).getByRole('button', { name: 'Select text' }).click();
+      await expect.poll(() => sample.evaluate(element => element.ownerDocument.getSelection()?.toString())).toBe('StaticSelection');
+      await toolbarAction(page, disable).click();
+    }
+  }
+  await expect(scriptFrame(page)).toHaveCount(0);
+  await expect(frame(page).getByText('Pending', { exact: true })).toBeVisible();
+});
+
 test('local HTML runs authored and generated event attributes by default and can return to static', async ({ page }) => {
   await openReport(page);
   await expectInteractive(page);
