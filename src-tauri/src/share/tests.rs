@@ -222,6 +222,104 @@ fn query(service: &Arc<ShareService>, request: &SubmitShareRequest) -> ShareStat
 }
 
 #[test]
+fn completed_agent_runs_release_capacity_without_a_status_query() {
+    struct Receipt(Mutex<Option<Instant>>);
+    impl AgentRunReceipt for Receipt {
+        fn completion(&self) -> Option<(AgentRunCompletion, Instant)> {
+            self.0
+                .lock()
+                .unwrap()
+                .map(|at| (AgentRunCompletion::Finished, at))
+        }
+    }
+
+    let fixture = Fixture::new();
+    let ended = Arc::new(Receipt(Mutex::new(None)));
+    let unresolved = Arc::new(Receipt(Mutex::new(None)));
+    let dispatches = Arc::new(AtomicUsize::new(0));
+    let adapter = FakeAdapter::new(TargetId::Codex, {
+        let (ended, unresolved, dispatches) =
+            (ended.clone(), unresolved.clone(), dispatches.clone());
+        move |input| {
+            let accepted = input.message.is_empty();
+            let receipt = if accepted {
+                ended.clone()
+            } else {
+                unresolved.clone()
+            };
+            let dispatches = dispatches.clone();
+            Ok(encoded(1, move || {
+                dispatches.fetch_add(1, Ordering::Relaxed);
+                DispatchResult::AgentRun { accepted, receipt }
+            }))
+        }
+    });
+    let service = Arc::new(ShareService::new(
+        vec![Arc::new(adapter)],
+        Some(Arc::new(Preferences(Mutex::new(Some(
+            EffectiveRunPreference {
+                revision: 7,
+                execute_immediately: true,
+            },
+        ))))),
+    ));
+    let plan = fixture.prepare(&service, TargetId::Codex);
+    let mut pending = submit_request(&plan, ShareAction::AgentRun);
+    pending.message = "unresolved".into();
+    let submit = |request| service.submit("main", &fixture.broker, request);
+    assert_eq!(
+        submit(pending.clone()).unwrap().status,
+        ShareStatus::Unknown
+    );
+    let fresh_request = || {
+        submit_request(
+            &fixture.prepare(&service, TargetId::Codex),
+            ShareAction::AgentRun,
+        )
+    };
+    let completed = fresh_request();
+    assert_eq!(
+        submit(completed.clone()).unwrap().status,
+        ShareStatus::Accepted
+    );
+    for _ in 2..MAX_RECEIPTS {
+        assert_eq!(
+            submit(fresh_request()).unwrap().status,
+            ShareStatus::Accepted
+        );
+    }
+    let next = fresh_request();
+    assert_eq!(
+        submit(next.clone()).unwrap_err().code,
+        ShareErrorCode::ShareBusy
+    );
+
+    let expired = Instant::now() - RECEIPT_TTL - Duration::from_secs(1);
+    service
+        .lock()
+        .unwrap()
+        .records
+        .get_mut(&pending.operation_id.0)
+        .unwrap()
+        .updated = expired;
+    *ended.0.lock().unwrap() = Some(expired);
+
+    // Only the runner knows these tasks completed. Admission must reclaim
+    // them by completion time, even if nobody opened a status query.
+    assert_eq!(submit(pending).unwrap().status, ShareStatus::Unknown);
+    assert_eq!(
+        submit(completed).unwrap_err().code,
+        ShareErrorCode::PlanExpired
+    );
+    *ended.0.lock().unwrap() = None;
+    assert_eq!(submit(next.clone()).unwrap().status, ShareStatus::Accepted);
+    *ended.0.lock().unwrap() = Some(Instant::now());
+    assert_eq!(query(&service, &next), ShareStatus::Finished);
+    assert_eq!(submit(next).unwrap().status, ShareStatus::Finished);
+    assert_eq!(dispatches.load(Ordering::Relaxed), MAX_RECEIPTS + 1);
+}
+
+#[test]
 fn discovery_keeps_installed_results_when_other_probes_fail_or_time_out() {
     let (release, wait) = mpsc::channel();
     let wait = Mutex::new(wait);

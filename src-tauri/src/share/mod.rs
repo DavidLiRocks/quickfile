@@ -61,6 +61,7 @@ struct Record {
     plan_id: Id,
     status: ShareStatus,
     route: ReceiptRoute,
+    agent_run: Option<Arc<dyn AgentRunReceipt>>,
     dispatch_in_flight: bool,
     query_in_flight: bool,
     updated: Instant,
@@ -85,7 +86,23 @@ impl Record {
         use ShareStatus::*;
         self.dispatch_in_flight
             || self.query_in_flight
+            || self.agent_run.is_some()
             || matches!(self.status, Preparing | Dispatching | Accepted | Unknown)
+    }
+
+    fn refresh_agent_run(&mut self) {
+        let Some((completion, completed_at)) =
+            self.agent_run.as_ref().and_then(|run| run.completion())
+        else {
+            return;
+        };
+        self.status = match completion {
+            AgentRunCompletion::Finished => ShareStatus::Finished,
+            AgentRunCompletion::Failed(failure) => ShareStatus::ExecutionFailed { failure },
+            AgentRunCompletion::Rejected(failure) => ShareStatus::Rejected { failure },
+        };
+        self.updated = completed_at;
+        self.agent_run = None;
     }
 
     fn update(&mut self, status: ShareStatus) {
@@ -227,7 +244,8 @@ impl ShareService {
         let mut state = self.lock()?;
         let now = Instant::now();
         state.records.retain(|_, record| {
-            record.active() || now.duration_since(record.updated) < RECEIPT_TTL
+            record.refresh_agent_run();
+            record.active() || now.saturating_duration_since(record.updated) < RECEIPT_TTL
         });
         if let Some(record) = state.records.get(&request.operation_id.0) {
             record.check_owner(owner)?;
@@ -277,6 +295,7 @@ impl ShareService {
                 digest,
                 plan_id: request.plan_id.clone(),
                 route,
+                agent_run: None,
                 status: ShareStatus::Preparing,
                 dispatch_in_flight: false,
                 query_in_flight: false,
@@ -422,6 +441,16 @@ impl ShareService {
             DispatchResult::HandedOff if record.route.action != ShareAction::AgentRun => HandedOff,
             DispatchResult::Sent if record.route.kind == ReceiptKind::Send => Sent,
             DispatchResult::Accepted if record.route.action == ShareAction::AgentRun => Accepted,
+            DispatchResult::AgentRun { accepted, receipt }
+                if record.route.action == ShareAction::AgentRun =>
+            {
+                record.agent_run = Some(receipt);
+                if accepted {
+                    Accepted
+                } else {
+                    Unknown
+                }
+            }
             _ => Unknown,
         };
         record.dispatch_in_flight = false;
@@ -450,6 +479,7 @@ impl ShareService {
                 .get_mut(&id.0)
                 .ok_or(ShareErrorCode::OperationNotFound)?;
             record.check_owner(owner)?;
+            record.refresh_agent_run();
             if !record.active() && record.updated.elapsed() >= RECEIPT_TTL {
                 state.records.remove(&id.0);
                 return Err(ShareErrorCode::OperationNotFound.into());
