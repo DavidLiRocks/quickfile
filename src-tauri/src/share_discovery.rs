@@ -173,40 +173,7 @@ impl adapter::ShareAdapter for DiscoveryOnly {
     }
 
     fn probe(&self, deadline: Instant) -> adapter::Probe {
-        use contracts::{ActionAvailability, ActionCapability, ShareErrorCode, ShareTarget};
-        match probe(self.0, deadline) {
-            Probe::NotInstalled => adapter::Probe::NotInstalled,
-            Probe::Failed(reason) => adapter::Probe::Failed(match reason {
-                Reason::IdentityUnverified => ShareErrorCode::TargetUnverified,
-                Reason::ProbeFailed => ShareErrorCode::TargetProbeFailed,
-                Reason::ProbeTimeout => ShareErrorCode::TargetProbeTimeout,
-            }),
-            Probe::Installed(installs) => {
-                let mut digest = Sha256::new();
-                for install in installs {
-                    digest.update(install.identity);
-                }
-                let actions = self
-                    .1
-                    .actions()
-                    .iter()
-                    .map(|&action| ActionCapability {
-                        action,
-                        support: ActionAvailability::Unavailable {
-                            reason: ShareErrorCode::TargetUnverified,
-                        },
-                    })
-                    .collect();
-                adapter::Probe::Installed(adapter::Candidate {
-                    identity: adapter::InstallationIdentity(digest.finalize().into()),
-                    target: ShareTarget {
-                        target_id: self.1,
-                        actions,
-                        project_draft: false,
-                    },
-                })
-            }
-        }
+        unavailable_candidate(self.1, probe(self.0, deadline))
     }
 
     fn encode(
@@ -215,6 +182,42 @@ impl adapter::ShareAdapter for DiscoveryOnly {
         _: adapter::ShareInput<'_>,
     ) -> Result<Box<dyn adapter::EncodedShare>, contracts::ShareFailure> {
         Err(contracts::ShareErrorCode::TargetUnverified.into())
+    }
+}
+
+pub(crate) fn unavailable_candidate(id: contracts::TargetId, result: Probe) -> adapter::Probe {
+    use contracts::{ActionAvailability, ActionCapability, ShareErrorCode, ShareTarget};
+    match result {
+        Probe::NotInstalled => adapter::Probe::NotInstalled,
+        Probe::Failed(reason) => adapter::Probe::Failed(match reason {
+            Reason::IdentityUnverified => ShareErrorCode::TargetUnverified,
+            Reason::ProbeFailed => ShareErrorCode::TargetProbeFailed,
+            Reason::ProbeTimeout => ShareErrorCode::TargetProbeTimeout,
+        }),
+        Probe::Installed(installs) => {
+            let mut digest = Sha256::new();
+            for install in installs {
+                digest.update(install.identity);
+            }
+            let actions = id
+                .actions()
+                .iter()
+                .map(|&action| ActionCapability {
+                    action,
+                    support: ActionAvailability::Unavailable {
+                        reason: ShareErrorCode::TargetUnverified,
+                    },
+                })
+                .collect();
+            adapter::Probe::Installed(adapter::Candidate {
+                identity: adapter::InstallationIdentity(digest.finalize().into()),
+                target: ShareTarget {
+                    target_id: id,
+                    actions,
+                    project_draft: false,
+                },
+            })
+        }
     }
 }
 
@@ -234,12 +237,16 @@ pub(crate) fn adapters() -> Vec<Arc<dyn adapter::ShareAdapter>> {
                 Target::Workbuddy => TargetId::Workbuddy,
                 Target::Pi => TargetId::Pi,
             };
-            let discovery: Arc<dyn adapter::ShareAdapter> = Arc::new(DiscoveryOnly(target, id));
             #[cfg(target_os = "macos")]
-            if target == Target::Codex {
-                return crate::share_agent_run::adapter::codex(discovery);
+            {
+                use crate::share_agent_run::adapter::{agent_run, Agent};
+                match target {
+                    Target::Codex => return agent_run(Agent::Codex),
+                    Target::ClaudeCode => return agent_run(Agent::Claude),
+                    _ => (),
+                }
             }
-            discovery
+            Arc::new(DiscoveryOnly(target, id)) as Arc<dyn adapter::ShareAdapter>
         })
         .collect()
 }
