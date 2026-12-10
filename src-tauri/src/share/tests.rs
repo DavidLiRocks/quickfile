@@ -1,4 +1,6 @@
 use super::*;
+
+mod message;
 use crate::broker::{
     save::{SaveBeginRequest, SaveResult},
     RegisteredDto,
