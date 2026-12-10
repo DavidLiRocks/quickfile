@@ -96,7 +96,7 @@ impl ShareAdapter for TestAdapter {
         &self,
         candidate: &Candidate,
         input: ShareInput<'_>,
-    ) -> Result<Box<dyn EncodedShare>, ShareFailure> {
+    ) -> Result<Box<dyn EncodedShare>> {
         let ShareResource::Message(attachment) = input.resource else {
             return Err(ShareErrorCode::ActionUnavailable.into());
         };
