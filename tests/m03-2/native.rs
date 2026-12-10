@@ -1,6 +1,9 @@
 //! Real OS notifications against isolated fixtures. No injected events.
 use crate::{
-    active_watch::{ActiveFileWatchService, AuthorizedWatchTarget, WatchError, RECEIPT_CAPACITY},
+    active_watch::{
+        watch_trace_elapsed, ActiveFileWatchService, AuthorizedWatchTarget, WatchError,
+        RECEIPT_CAPACITY,
+    },
     contracts03::*,
 };
 use std::{
@@ -37,18 +40,25 @@ fn same_value<T: serde::Serialize>(a: &T, b: &T) -> bool {
     serde_json::to_value(a).unwrap() == serde_json::to_value(b).unwrap()
 }
 
-fn run_isolated_watch_test(name: &str, sample: &str) -> bool {
+fn run_isolated_watch_test(name: &str, sample: &str, trace_timing: bool) -> bool {
     const CHILD: &str = "QF_M03_2_WATCH_CHILD";
     if std::env::var(CHILD).as_deref() == Ok(name) {
         return false;
     }
     // Sample in a dedicated process so these measurements do not share native
     // notification streams or descriptor counts with the rest of the test suite.
-    let output = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", &format!("m03_watch_tests::{name}"), "--nocapture"])
-        .env(CHILD, name)
-        .output()
-        .unwrap();
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+    child
+        .args([
+            "--exact",
+            &format!("m03_watch_tests::{name}"),
+            "--nocapture",
+        ])
+        .env(CHILD, name);
+    if trace_timing {
+        child.env("QF_M03_2_TIMING", "1");
+    }
+    let output = child.output().unwrap();
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
@@ -392,6 +402,7 @@ fn continuous_real_writes_are_coalesced_while_writes_continue() {
     if run_isolated_watch_test(
         "continuous_real_writes_are_coalesced_while_writes_continue",
         "continuous-write events=",
+        true,
     ) {
         return;
     }
@@ -410,8 +421,11 @@ fn continuous_real_writes_are_coalesced_while_writes_continue() {
     // after emission and must not prolong the burst by delaying receipt.
     let (keep_writing, stop) = mpsc::channel::<()>();
     let writer_path = path.clone();
+    let trace_timing = std::env::var_os("QF_M03_2_TIMING").is_some();
     let began = Instant::now();
     let writer = thread::spawn(move || {
+        let interval = Duration::from_millis(45);
+        let mut next = began;
         let mut writes = 0;
         let mut longest_gap = Duration::ZERO;
         let mut previous_write = began;
@@ -421,7 +435,13 @@ fn continuous_real_writes_are_coalesced_while_writes_continue() {
             let completed = Instant::now();
             longest_gap = longest_gap.max(completed.duration_since(previous_write));
             previous_write = completed;
-            thread::sleep(Duration::from_millis(45));
+            if trace_timing {
+                eprintln!("watch timing write {writes} at {:?}", watch_trace_elapsed());
+            }
+            // Use scheduled deadlines so a late wake does not shift every
+            // later write and stretch the burst across more max-wait periods.
+            next += interval;
+            thread::sleep(next.saturating_duration_since(Instant::now()));
             if writes >= 32
                 && (emitted.load(Ordering::Acquire) > before
                     || matches!(stop.try_recv(), Err(mpsc::TryRecvError::Disconnected)))
@@ -439,15 +459,15 @@ fn continuous_real_writes_are_coalesced_while_writes_continue() {
     assert!(first.sequence.0 > before);
 
     let burst_end = h.quiet();
-    fs::write(path, b"after the burst").unwrap();
-    h.wait(&handle, burst_end);
-    let after = h.quiet();
+    let events = burst_end - before;
     assert!(
-        after - before <= 4,
-        "continuous writes were not merged: {} hints for {writes} writes, first received after {first_wait:?}, longest write gap {longest_gap:?}",
-        after - before,
+        events <= 4,
+        "continuous writes were not merged: {events} burst hints for {writes} writes, first received after {first_wait:?}, longest write gap {longest_gap:?}",
     );
-    println!("continuous-write events={}", after - before);
+    fs::write(path, b"after the burst").unwrap();
+    let later = h.wait(&handle, burst_end);
+    assert!(matches!(later.latest_hint, Some(Hint::Changed)));
+    println!("continuous-write events={events}");
 }
 
 #[test]
@@ -633,6 +653,7 @@ fn repeated_switch_stop_and_service_drop_release_native_descriptors() {
     if run_isolated_watch_test(
         "repeated_switch_stop_and_service_drop_release_native_descriptors",
         "fd-before=",
+        false,
     ) {
         return;
     }
