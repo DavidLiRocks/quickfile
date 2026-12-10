@@ -7,6 +7,7 @@ use crate::contracts03::{
     Id, ProbeLease, SetActiveWatchRequest, SetWatchResult, SetWatchStatus, WatchControlState,
     WatchHandle, WatchSnapshot, WatchState, MAX_SAFE_INTEGER,
 };
+use crate::native_fs;
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::{
     collections::HashMap,
@@ -32,32 +33,9 @@ const MAX_WAIT: Duration = Duration::from_secs(1);
 pub struct WatchError(pub &'static str);
 type Reply<T> = Result<T, WatchError>;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct ParentIdentity {
-    #[cfg(unix)]
-    device: u64,
-    #[cfg(unix)]
-    inode: u64,
-    #[cfg(not(unix))]
-    created: Option<std::time::SystemTime>,
-}
-fn parent_identity(path: &Path) -> Reply<ParentIdentity> {
-    let meta = fs::symlink_metadata(path).map_err(|_| WatchError("WATCH_UNAVAILABLE"))?;
-    if !meta.is_dir() || meta.file_type().is_symlink() {
-        return Err(WatchError("WATCH_UNAVAILABLE"));
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        Ok(ParentIdentity {
-            device: meta.dev(),
-            inode: meta.ino(),
-        })
-    }
-    #[cfg(not(unix))]
-    Ok(ParentIdentity {
-        created: meta.created().ok(),
-    })
+fn parent_identity(path: &Path) -> Reply<native_fs::FileIdentity> {
+    let directory = native_fs::open_canonical_directory(path).map_err(|_| WatchError("WATCH_UNAVAILABLE"))?;
+    native_fs::identity(&directory).map_err(|_| WatchError("WATCH_UNAVAILABLE"))
 }
 
 /// Private native target, obtained only after registration ownership validation.
@@ -66,16 +44,31 @@ fn parent_identity(path: &Path) -> Reply<ParentIdentity> {
 pub struct AuthorizedWatchTarget {
     path: PathBuf,
     parent: PathBuf,
-    identity: ParentIdentity,
+    identity: native_fs::FileIdentity,
 }
 impl AuthorizedWatchTarget {
-    /// This is a native integration seam, not a public path-taking IPC command.
-    /// Broker must supply its already normalized path for the exact ActiveBinding.
+    #[cfg(test)]
     pub fn from_authorized_path(path: PathBuf) -> Reply<Self> {
+        let parent = path.parent().ok_or(WatchError("DOCUMENT_NOT_REGISTERED"))?;
+        let identity = parent_identity(parent)?;
+        Self::with_parent_identity(path, identity)
+    }
+    /// The expected parent must be taken from the authorized directory handle.
+    pub(crate) fn from_authorized_parent(path: PathBuf, parent: &cap_std::fs::Dir) -> Reply<Self> {
+        let parent = parent.try_clone().map_err(|_| WatchError("WATCH_UNAVAILABLE"))?.into_std_file();
+        let identity = native_fs::identity(&parent).map_err(|_| WatchError("WATCH_UNAVAILABLE"))?;
+        Self::with_parent_identity(path, identity)
+    }
+    fn with_parent_identity(path: PathBuf, identity: native_fs::FileIdentity) -> Reply<Self> {
         if !path.is_absolute()
             || path
                 .components()
-                .any(|c| !matches!(c, Component::RootDir | Component::Normal(_)))
+                .any(|c| match c {
+                    #[cfg(windows)]
+                    Component::Prefix(_) => false,
+                    Component::RootDir | Component::Normal(_) => false,
+                    _ => true,
+                })
             || path.file_name().is_none()
         {
             return Err(WatchError("DOCUMENT_NOT_REGISTERED"));
@@ -84,16 +77,9 @@ impl AuthorizedWatchTarget {
             .parent()
             .ok_or(WatchError("DOCUMENT_NOT_REGISTERED"))?
             .to_owned();
-        // A Broker-normalized parent cannot contain symlink aliases or '..'.
-        if fs::canonicalize(&parent).map_err(|_| WatchError("WATCH_UNAVAILABLE"))? != parent {
-            return Err(WatchError("WATCH_UNAVAILABLE"));
-        }
-        let identity = parent_identity(&parent)?;
-        Ok(Self {
-            path,
-            parent,
-            identity,
-        })
+        let target = Self { path, parent, identity };
+        target.validate_parent()?;
+        Ok(target)
     }
     fn validate_parent(&self) -> Reply<()> {
         if parent_identity(&self.parent)? != self.identity
@@ -107,7 +93,7 @@ impl AuthorizedWatchTarget {
     fn hint(&self) -> Reply<Hint> {
         self.validate_parent()?;
         match fs::symlink_metadata(&self.path) {
-            Ok(meta) if meta.is_file() && !meta.file_type().is_symlink() => Ok(Hint::Changed),
+            Ok(meta) if native_fs::regular_file(&meta) => Ok(Hint::Changed),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Hint::Missing),
             _ => Err(WatchError("WATCH_UNAVAILABLE")),
         }
@@ -630,6 +616,21 @@ mod supplemental_boundary_tests {
             .canonicalize()
             .unwrap();
         AuthorizedWatchTarget::from_authorized_path(root.join("active-�.md")).unwrap()
+    }
+    #[test]
+    fn continuous_notifications_are_due_within_one_second() {
+        let start = Instant::now();
+        let mut mailbox = NativeMailbox::default();
+        mailbox.signal(start, false, false);
+        assert_eq!(mailbox.due(), Some(start + Duration::from_millis(200)));
+
+        mailbox.signal(start + Duration::from_millis(150), false, false);
+        assert_eq!(mailbox.due(), Some(start + Duration::from_millis(350)));
+
+        for elapsed in (300..=900).step_by(150) {
+            mailbox.signal(start + Duration::from_millis(elapsed), false, false);
+        }
+        assert_eq!(mailbox.due(), Some(start + Duration::from_secs(1)));
     }
     #[test]
     fn rescan_retains_one_slot_when_control_queue_is_full() {

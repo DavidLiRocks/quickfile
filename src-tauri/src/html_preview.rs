@@ -332,6 +332,7 @@ mod tests {
             .read(&broker, &format!("/{id}/__document__.html"))
             .is_err());
         pages.close(&id);
+        drop(broker);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -402,6 +403,7 @@ mod tests {
         assert_eq!(read(&second, reference).status(), 200);
         broker.close_document_resources(&token);
         assert_eq!(read(&second, reference).status(), 404);
+        drop(broker);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -467,6 +469,7 @@ mod tests {
                 .unwrap_err(),
             "RESOURCE_BUDGET"
         );
+        drop(broker);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

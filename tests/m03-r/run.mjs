@@ -21,7 +21,7 @@ const sourceInputs = await previewInputInventory(root);
 // Every first-party check, its local dependencies and fixture bytes run from
 // this frozen graph, including the three legacy unit-test entry points.
 for (const row of sourceInputs) { const file = path.join(snapshot, row.path); await mkdir(path.dirname(file), { recursive: true }); await cp(path.join(root, row.path), file); }
-await symlink(path.join(root, 'node_modules'), path.join(snapshot, 'node_modules'), 'dir');
+await symlink(path.join(root, 'node_modules'), path.join(snapshot, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
 await verifyPreviewInputs(sourceInputs, snapshot); await verifyOriginals(snapshot);
 const sourceFingerprint = sha256(JSON.stringify(sourceInputs));
 const commands = [];
@@ -61,7 +61,7 @@ try {
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   console.log(`Preview regression origin: http://127.0.0.1:${server.address().port}`);
-  await run(path.join(root, 'node_modules/.bin/playwright'), ['test', '--config', path.join(snapshot, 'tests/m03-r/playwright.config.ts')], {
+  await run(process.execPath, [path.join(root, 'node_modules/@playwright/test/cli.js'), 'test', '--config', path.join(snapshot, 'tests/m03-r/playwright.config.ts')], {
     QF_PREVIEW_ORIGIN: `http://127.0.0.1:${server.address().port}`, QF_PREVIEW_TEST_OUTPUT: path.join(temporary, 'browser-artifacts'), QF_PREVIEW_TEST_REPORT: browserReport, QF_PREVIEW_EXECUTION: JSON.stringify(execution),
   });
   const rawReport = await readFile(browserReport); browserReportSha256 = sha256(rawReport);

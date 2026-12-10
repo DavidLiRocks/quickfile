@@ -22,7 +22,7 @@ await writeFile(join(temp, 'Cargo.toml'), [
   // resolves them independently and does not replace the main Cargo.lock.
 ].join('\n'));
 await writeFile(join(temp, 'Cargo.toml'), (await readFile(join(temp, 'Cargo.toml'), 'utf8')).replace('[dev-dependencies]', 'cap-std = "4"\ncap-fs-ext = "4"\nsha2 = "0.10"\nlibc = "0.2"\n[dev-dependencies]'));
-const sources = ['src-tauri/src/active_watch.rs', 'src-tauri/src/contracts03.rs', 'src-tauri/src/contracts03_bulk.rs', 'tests/m03-2/native.rs', 'src-tauri/src/immutable_snapshot.rs', 'tests/m03-2/snapshot.rs', 'src-tauri/src/probe_receipts.rs', 'tests/m03-2/receipts.rs'];
+const sources = ['src-tauri/src/active_watch.rs', 'src-tauri/src/contracts03.rs', 'src-tauri/src/contracts03_bulk.rs', 'tests/m03-2/native.rs', 'src-tauri/src/immutable_snapshot.rs', 'tests/m03-2/snapshot.rs', 'src-tauri/src/probe_receipts.rs', 'tests/m03-2/receipts.rs', 'src-tauri/src/native_fs.rs', 'src-tauri/src/error.rs'];
 await writeFile(join(temp, 'src/lib.rs'), [
   '#[path = ' + JSON.stringify(join(root, sources[1])) + ']', 'pub mod contracts03;',
   '#[path = ' + JSON.stringify(join(root, sources[0])) + ']', 'pub mod active_watch;',
@@ -31,6 +31,8 @@ await writeFile(join(temp, 'src/lib.rs'), [
   '#[cfg(test)]', '#[path = ' + JSON.stringify(join(root, sources[5])) + ']', 'mod snapshot_tests;', '',
   '#[path = ' + JSON.stringify(join(root, sources[6])) + ']', 'pub mod probe_receipts;',
   '#[cfg(test)]', '#[path = ' + JSON.stringify(join(root, sources[7])) + ']', 'mod receipt_tests;', '',
+  '#[path = ' + JSON.stringify(join(root, sources[8])) + ']', 'pub mod native_fs;',
+  '#[path = ' + JSON.stringify(join(root, sources[9])) + ']', 'pub mod error;',
 ].join('\n'));
 const env = { ...process.env, PATH: `/Users/newmac/.cargo/bin:${process.env.PATH}`, RUSTUP_TOOLCHAIN: '1.100.1', CARGO_TARGET_DIR: join(temp, 'target'), QF_M03_2_FS_ROOT: join(temp, 'fs') };
 async function run(args, log) {

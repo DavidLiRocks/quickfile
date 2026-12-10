@@ -2,8 +2,8 @@
 
 ![QuickFile 品牌标识](docs/assets/brand/banner.png)
 
-面向快速阅读、review 大量文档、AI 生成报告和代码的本地 macOS 应用。
-基于 Tauri 2 与系统 WebKit，主要阅读功能离线运行。
+面向快速阅读、review 大量文档、AI 生成报告和代码的桌面应用。
+基于 Tauri 2，主要阅读功能离线运行。
 
 [English](README.md) · [贡献指南](CONTRIBUTING.md) · [文档](docs/README.md)
 
@@ -37,6 +37,8 @@ QuickFile 打开本地 HTML 时，默认在隔离预览中运行脚本。在工�
 从 0.4.0 起，安装和首次启动保留 Finder 默认应用。可在**设置 → 文件类型绑定**
 选择默认应用。Quick Look 的最终提供程序由 macOS 选择。
 各版本须分别说明签名与公证状态，不应通过关闭 SIP 或 Gatekeeper 安装。
+
+Windows 11 x64 已提供本地安装候选。参见 [Windows 安装与构建说明](docs/specs/windows/installation.md)。
 
 ## 开发
 

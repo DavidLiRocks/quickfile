@@ -12,6 +12,9 @@ import { abortHtml, type HtmlDocument, type HtmlParseService } from './model';
 import type { HtmlAdapterOptions, HtmlLinkLease, HtmlWebPageLease } from './services';
 import { createHtmlWorkerParser } from './worker-client';
 import { acceptHtmlMessage, HtmlMessageRateLimit, normalizeHtmlAnchor, type HtmlFrameEnvelope } from './product-protocol';
+import { packagedPreviewScript, usesWindowsPreviewRuntime } from '../preview-runtime';
+
+const packagedStaticBridge = packagedPreviewScript('staticHtml');
 
 function abortable<T>(task: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -69,7 +72,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     else diagnose('LINK_UNAVAILABLE');
   }
   const usesScriptedPage = () => !!(parsed?.localScripts || parsed?.hasEventHandlers);
-  function buildDocument(): string {
+  async function buildDocument(): Promise<string> {
     // The original HTML has already been parsed, stripped and URL-rewritten in a worker.
     // This second independent pass sees only inert structure and validated passive data.
     let safe: string;
@@ -114,9 +117,11 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     }
     const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'`;
     const policy = `<meta http-equiv="Content-Security-Policy" content="${csp}"><meta charset="utf-8">`;
-    const runner = new URL('/runtime/html-product-bridge.js', location.href).href;
-    const script = `<script nonce="${nonce}" src="${runner}" data-qf-token="${token}" data-qf-generation="${context!.generation}"></script>`;
-    return '<!doctype html>' + safe.replace(/<head[^>]*>/i, match => match + policy).replace(/<\/body>/i, script + '</body>');
+    const attributes = `nonce="${nonce}" data-qf-token="${token}" data-qf-generation="${context!.generation}"`;
+    const script = usesWindowsPreviewRuntime()
+      ? `<script ${attributes}>${await packagedStaticBridge()}</script>`
+      : `<script ${attributes} src="${new URL('/runtime/html-product-bridge.js', location.href).href}"></script>`;
+    return '<!doctype html>' + safe.replace(/<head[^>]*>/i, match => match + policy).replace(/<\/body>/i, () => script + '</body>');
   }
   async function prepareBytes(bytes: ArrayBuffer, input: ResourceAuthority, run: RenderContext): Promise<void> {
     authority = input;
@@ -170,7 +175,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     async mount(container) {
       check(); if (!prepared || frame) throw new Error('HTML_NOT_PREPARED');
       try {
-        const srcdoc = buildDocument(); check();
+        const srcdoc = await abortable(buildDocument(), signal); check();
         const current = document.createElement('iframe'); frame = current;
         const scripted = usesScriptedPage();
         current.title = scripted ? 'HTML 本地网页' : 'HTML 静态文档'; current.className = 'html-reader'; current.sandbox.add('allow-scripts');

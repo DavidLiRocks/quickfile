@@ -14,6 +14,7 @@ import type { SessionSnapshot } from '../../src/session/schema';
 import type { OutlineItem, OutlineTarget } from '../../src/domain/outline';
 import type { ProductReader } from '../../src/app/product-reader';
 import { readerError, ReaderFailure } from '../../src/domain/errors';
+import { appI18n } from '../../src/i18n/app';
 import type { AdoptProbeResult, FileChangeHint, ProbeResult, WatchControlState } from '../../src/contracts/v03';
 import type { ActiveDocumentClient } from '../../src/native/active-document-client';
 import { resourceAuthorityToken } from '../../src/renderers/contracts';
@@ -28,8 +29,9 @@ const docs = new Map<string, RegisteredDocument>([...disk.keys()].map(id => [id,
   displayPath: `/fixtures/${id}`, kind: id === 'md' || id === 'other' ? 'markdown' : id === 'code' ? 'code' : id === 'plain' ? 'text' : id as 'html' | 'pdf', language: id === 'code' ? 'json' : null, registrationId: `reg-${id}-0` }]));
 const boot: { disk?: Record<string, string>; previous?: string; coldOpen?: string[]; restoreDelayMs?: number; missing?: string } = JSON.parse(sessionStorage.getItem('reading-entrypaths') ?? '{}');
 for (const [id, text] of Object.entries(boot.disk ?? {})) disk.set(id, encode(text));
-const htmlScriptTests = new URLSearchParams(location.search).has('html-scripts');
-const watchFiles = new URLSearchParams(location.search).has('watch-files');
+const fixtureParams = new URLSearchParams(location.search);
+const htmlScriptTests = fixtureParams.has('html-scripts');
+const watchFiles = fixtureParams.has('watch-files');
 const htmlSessionKey = 'product-html-test-session';
 const counts = { textReads: 0, binaryReads: 0, transfers: 0, commits: 0, resourcesOpened: 0, resourcesClosed: 0, baselineReleaseCalls: 0, resourceCloseCalls: 0, readerClearCalls: 0, ownershipFlushCalls: 0, controllerFlushCalls: 0, released: [] as string[], finish: [] as boolean[], revealed: [] as { documentId: string; registrationId: string }[], navigations: [] as OutlineTarget[] };
 const reselection = { picked: [] as string[], released: [] as { id: string; registrationId?: string | null }[] };
@@ -38,7 +40,7 @@ let saved: SessionSnapshot = { schemaVersion: 2, revision: 0, documents: [], act
 const savedHtmlSession = htmlScriptTests ? sessionStorage.getItem(htmlSessionKey) : null;
 if (savedHtmlSession) saved = JSON.parse(savedHtmlSession);
 const reads = new Map<string, { id: string; bytes: Uint8Array }>(), baselines = new Map<string, { owner: string; bytes: Uint8Array }>();
-const attempts = new Map<string, { request: Record<string, unknown>; chunks: Uint8Array[]; token: string; result?: unknown }>();
+const attempts = new Map<string, { request: Record<string, unknown>; chunks: Uint8Array[]; token: string; result?: unknown; hideNextQuery?: boolean }>();
 let holdCommit: Promise<void> | undefined, releaseCommit: (() => void) | undefined;
 let transferGate: Promise<void> | undefined, releaseTransfer: (() => void) | undefined;
 let listGate: Promise<void> | undefined, releaseList: (() => void) | undefined;
@@ -125,7 +127,6 @@ const textClient = createTextNativeClient(async <T>(command: string, args?: Invo
   else if (command === 'end_document_read') reads.delete(String(a.readToken));
   else if (command === 'retain_text_baseline') { /* Transport records the retained native baseline above. */ }
   else if (command === 'release_text_baseline') { counts.baselineReleaseCalls++; await baselineReleaseGate; if (baselines.get(String(a.baseVersion))?.owner === a.registrationId) baselines.delete(String(a.baseVersion)); }
-  else if (command === 'transfer_text_baseline') { if (docs.get(String(a.documentId))?.registrationId !== a.registrationId) throw 'REGISTRATION_EXPIRED'; const baseline = baselines.get(String(a.baseVersion))!; if (baseline.owner !== a.previousRegistrationId) throw 'TOKEN_EXPIRED'; baseline.owner = String(a.registrationId); counts.transfers++; await transferGate; }
   else if (command === 'open_document_resources') { counts.resourcesOpened++; const token = crypto.randomUUID(); resourceTokens.add(token); result = { documentId: a.documentId, generation: a.generation, resourceScopeToken: token }; }
   else if (command === 'close_document_resources') { counts.resourceCloseCalls++; await resourceCloseGate; counts.resourcesClosed++; resourceTokens.delete(String(a.resourceScopeToken)); }
   else if (command === 'begin_document_save') {
@@ -143,13 +144,30 @@ const textClient = createTextNativeClient(async <T>(command: string, args?: Invo
     const id = String(attempt.request.documentId), baseVersion = crypto.randomUUID(); disk.set(id, bytes);
     baselines.delete(String(attempt.request.baseVersion)); baselines.set(baseVersion, { owner: String(attempt.request.registrationId), bytes }); counts.commits++;
     result = attempt.result = { ...identity(attempt.request), status: 'committed', bufferRevision: attempt.request.bufferRevision, baseVersion, sha256: await hash(bytes), durabilityWarning: null };
-    if (lostAfterCommit) { attempt.result = undefined; throw new Error('Commit executed but result was evicted'); }
+    if (lostAfterCommit) { attempt.hideNextQuery = true; throw new Error('Commit executed but acknowledgement was lost'); }
   } else if (command === 'get_document_save_result') {
     const attempt = [...attempts.values()].find(item => item.request.saveOperationId === a.saveOperationId);
-    result = attempt?.result ?? { ...identity(a), status: 'unknown' };
-  } else if (command === 'abort_document_save') { const attempt = attempts.get(String(a.saveToken))!; result = attempt.result ?? { ...identity(attempt.request), status: unknownSave ? 'unknown' : 'aborted' }; }
+    if (attempt?.hideNextQuery && !a.endUnconfirmed) {
+      attempt.hideNextQuery = false; result = { ...identity(a), status: 'unknown' };
+    } else if (attempt) {
+      if (a.endUnconfirmed) attempt.result ??= { ...identity(a), status: 'unconfirmed' };
+      result = attempt.result ?? { ...identity(a), status: 'unknown' };
+    } else result = { ...identity(a), status: a.endUnconfirmed ? 'unconfirmed' : 'unknown' };
+  } else if (command === 'abort_document_save') {
+    const attempt = attempts.get(String(a.saveToken))!;
+    result = attempt.result ??= { ...identity(attempt.request), status: unknownSave ? 'unconfirmed' : 'aborted' };
+  }
   return result as T;
 });
+// The short fixture IDs stand in for native document and registration IDs.
+textClient.transferBaseline = async ({ documentId, registrationId }, previousRegistrationId, baseVersion) => {
+  if (docs.get(documentId)?.registrationId !== registrationId) throw 'REGISTRATION_EXPIRED';
+  const baseline = baselines.get(baseVersion);
+  if (!baseline || baseline.owner !== previousRegistrationId) throw 'TOKEN_EXPIRED';
+  baseline.owner = registrationId;
+  counts.transfers++;
+  await transferGate;
+};
 // Raw request bodies remain raw bytes; this substitutes only the IPC transport.
 textClient.writeSaveChunk = async (token, offset, bytes) => {
   const attempt = attempts.get(token)!;
@@ -215,6 +233,9 @@ const desktop: DesktopClient = {
   async onFullscreen(handler) { fullscreenHandler = handler; return () => {}; },
 };
 const registry = new RendererRegistry(), source = nativeDocumentSource(client, error => app.shell.showError(error));
+if (!htmlScriptTests && fixtureParams.get('locale') !== 'en') {
+  await appI18n.configure('zh-Hans', ['zh-CN']);
+}
 const searched: string[][] = [];
 const app = new AppController(document.querySelector('#app')!, client, registry, source, {
   listSearch: async () => async (terms, targets, signal, report) => {
@@ -257,7 +278,7 @@ let latestOutline: readonly OutlineItem[] = [];
 const setOutline = app.shell.setOutline.bind(app.shell);
 app.shell.setOutline = items => { latestOutline = items; setOutline(items); };
 const clearReader = reader.clear.bind(reader);
-reader.clear = async generation => { counts.readerClearCalls++; await readerClearGate; return clearReader(generation); };
+reader.clear = async generation => { counts.readerClearCalls++; if (readerClearGate) await readerClearGate; return clearReader(generation); };
 const flushOwnership = app.editing!.session.flushOwnership.bind(app.editing!.session);
 app.editing!.session.flushOwnership = async () => { counts.ownershipFlushCalls++; await ownershipFlushGate; return flushOwnership(); };
 const flushController = app.flush.bind(app);
@@ -269,6 +290,11 @@ const testing = {
   outline: () => structuredClone(latestOutline),
   failReveal: (fail: boolean) => { failReveal = fail; },
   open: (ids: string[]) => app.acceptBatch(batch(ids)), picker: (ids: string[]) => { picker = batch(ids); },
+  publishFirstBatch: (id: string) => {
+    const store = (app as unknown as { store: DocumentStore }).store;
+    store.dispatch({ type: 'REGISTER_BATCH', batch: batch([id]), at: 1, activate: false });
+    store.dispatch({ type: 'ACTIVATE', documentId: id, at: 2 });
+  },
   command: (command: CommandIntent['command']) => commandHandler({ command, operationId: crypto.randomUUID() }),
   repeat: (id: string) => { const old = docs.get(id)!; docs.set(id, { ...old, registrationId: crypto.randomUUID() }); return app.acceptBatch(batch([id])); },
   update: (id: string, text: string) => disk.set(id, encode(text)),
@@ -300,6 +326,12 @@ const testing = {
   holdOwnershipFlush: (hold: boolean) => { if (hold) ownershipFlushGate = new Promise(resolve => { releaseOwnershipFlush = resolve; }); else { releaseOwnershipFlush?.(); ownershipFlushGate = undefined; } },
   hasBaseline: (baseVersion: string) => baselines.has(baseVersion), resourceTokens: () => [...resourceTokens],
   failRead: (id: string) => { failRead = id; }, failSession: (fail: boolean) => { failSession = fail; }, failFinish: (fail: boolean) => { failFinish = fail; }, unknownSave: (unknown: boolean) => { unknownSave = unknown; },
+  externalReplacementOfPendingSave: (id: string) => {
+    const attempt = [...attempts.values()].find(item => item.request.documentId === id && !item.result)!;
+    disk.set(id, Uint8Array.from(attempt.chunks.flatMap(chunk => Array.from(chunk))));
+    attempt.result = { documentId: id, saveOperationId: attempt.request.saveOperationId, status: 'conflict',
+      conflictToken: attempt.request.sha256, disk: { size: attempt.request.byteLength, modifiedNs: '1', sha256: attempt.request.sha256 } };
+  },
   watchedId: () => watch.snapshot?.binding.documentId,
   watchedDocuments: () => [...watchedDocuments],
   removeWatchedFile: () => {

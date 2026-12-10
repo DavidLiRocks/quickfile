@@ -5,6 +5,7 @@ import { tmpdir, homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sha256 } from './evidence.mjs';
+import { fdProbeEntry, freezeFdProbeSources } from './fd-probe-sources.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const withBudget=process.argv.includes('--with-budget');
 const argument=process.argv.slice(2).find(value=>value!=='--with-budget');
@@ -27,27 +28,20 @@ async function run(executable,args,label) {
 }
 try {
   await save('global-limit-before.json',limits());
-  const sources=new Map();const paths=manifest.inputs.map(input=>input.path);paths.push('src-tauri/src/fd_budget.rs');
-  for(const file of paths) {
-    const bytes=await readFile(withBudget || file.endsWith('/fd_budget.rs')?path.join(root,file):path.join(snapshot,'source-snapshot',file));
-    if(!withBudget && !file.endsWith('/fd_budget.rs')) {const expected=manifest.inputs.find(input=>input.path===file);assert.equal(bytes.length,expected.bytes);assert.equal(sha256(bytes),expected.sha256);}
-    sources.set(file,bytes);
-    if(file.endsWith('.rs'))for(const match of [...bytes.toString().matchAll(/#\[path\s*=\s*"([^"\n]+)"\]/g),...bytes.toString().matchAll(/include_(?:str|bytes)!\(\s*"([^"\n]+)"\s*\)/g)]) {
-      const reference=path.relative(root,path.resolve(root,path.dirname(file),match[1]));assert.ok(reference&&!reference.startsWith('..')&&!path.isAbsolute(reference));if(!paths.includes(reference))paths.push(reference);
-    }
-  }
+  const sources=await freezeFdProbeSources(root,snapshot,manifest.inputs,withBudget);
   const inputs=[];
   for(const [file,bytes] of sources) {
     const destination=path.join(temp,'snapshot',file),archive=path.join(out,'source-snapshot',file);await mkdir(path.dirname(destination),{recursive:true});await mkdir(path.dirname(archive),{recursive:true});await writeFile(destination,bytes,{flag:'wx'});await writeFile(archive,bytes,{flag:'wx'});inputs.push({path:file,bytes:bytes.length,sha256:sha256(bytes)});
   }
   if(withBudget) for(const input of inputs)assert.equal(sha256(await readFile(path.join(root,input.path))),input.sha256,`source changed while freezing ${input.path}`);
   const probeFile=path.join(root,'tests/m03-5/bulk-open-fd-child.rs'),probe=await readFile(probeFile),runner=await readFile(fileURLToPath(import.meta.url));
+  const sourceHelper=await readFile(new URL('./fd-probe-sources.mjs',import.meta.url));
   await writeFile(path.join(out,'bulk-open-fd-child.rs'),probe,{flag:'wx'});await writeFile(path.join(out,'run-fd-probe.mjs'),runner,{flag:'wx'});
-  await save('source-inputs.json',{sharedSnapshot:withBudget?null:snapshot,inputFingerprint:sha256(JSON.stringify(inputs)),inputs,probeSha256:sha256(probe),runnerSha256:sha256(runner),scope:withBudget?'current production dependency snapshot; FD-only necessary replay':'exact preserved production snapshot; no latest shared-source reread or all-suite rerun'});
+  await writeFile(path.join(out,'fd-probe-sources.mjs'),sourceHelper,{flag:'wx'});
+  await save('source-inputs.json',{sharedSnapshot:withBudget?null:snapshot,inputFingerprint:sha256(JSON.stringify(inputs)),inputs,probeSha256:sha256(probe),runnerSha256:sha256(runner),sourceHelperSha256:sha256(sourceHelper),scope:withBudget?'current production dependency snapshot; FD-only necessary replay':'exact preserved production snapshot; no latest shared-source reread or all-suite rerun'});
   const brokerFile=path.join(temp,'snapshot/src-tauri/src/broker.rs');await writeFile(brokerFile,(await readFile(brokerFile,'utf8'))+manifest.hook);
   await mkdir(path.join(temp,'src'));const modulePath=path.join(temp,'snapshot/tests/m03-5/bulk-open-fd-child.rs');await writeFile(modulePath,probe,{flag:'wx'});
-  const modules=[['error','error.rs'],['contracts03','contracts03.rs'],['active_watch','active_watch.rs'],['immutable_snapshot','immutable_snapshot.rs'],['probe_receipts','probe_receipts.rs'],['broker','broker.rs'],['fd_budget','fd_budget.rs']];
-  await writeFile(path.join(temp,'src/main.rs'),'#![allow(dead_code)]\n'+modules.map(([name,file])=>`#[path=${JSON.stringify(path.join(temp,'snapshot/src-tauri/src',file))}] pub mod ${name};\n`).join('')+`#[path=${JSON.stringify(modulePath)}] mod fd_probe;\nfn main(){fd_probe::run();}\n`);
+  await writeFile(path.join(temp,'src/main.rs'),fdProbeEntry(path.join(temp,'snapshot'),modulePath,sources));
   const cargo=(await readFile(path.join(snapshot,'probe-Cargo.toml'),'utf8')).replace('name = "quickfile-m03-5-bulk-native-probe"','name = "quickfile-m03-5-fd-probe"');
   await writeFile(path.join(temp,'Cargo.toml'),cargo+'\n[[bin]]\nname="fd-probe"\npath="src/main.rs"\n');
   await run((process.env.CARGO ?? path.join(homedir(), '.cargo', 'bin', 'cargo')),['generate-lockfile','--offline'],'resolve');

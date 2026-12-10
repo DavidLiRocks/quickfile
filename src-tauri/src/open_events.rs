@@ -31,7 +31,7 @@ struct Slot {
 pub struct OpenEventQueue {
     inner: Mutex<Queue>,
     ready: (Mutex<bool>, std::sync::Condvar),
-    pub bulk: crate::bulk_ingress::BulkIngress,
+    pub bulk: std::sync::Arc<crate::bulk_ingress::BulkIngress>,
 }
 #[derive(Default)]
 struct Queue {
@@ -69,6 +69,7 @@ impl OpenEventQueue {
             Err("OPEN_NOT_READY".into())
         }
     }
+    #[cfg(any(test, target_os = "macos"))]
     pub fn reject_input(&self) {
         if let Ok(mut queue) = self.inner.lock() {
             if queue.failures.len() < 128 {

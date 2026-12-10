@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { TextSession } from '../../src/app/text-session';
-import type { TextNativeClient } from '../../src/native/text-client';
+import { ExternalUpdateCoordinator } from '../../src/app/external-update-coordinator';
+import type { SaveBeginRequest, TextNativeClient } from '../../src/native/text-client';
 import type { ActiveDocumentClient } from '../../src/native/active-document-client';
-import type { AdoptProbeResult, ProbeResult, WatchHandle } from '../../src/contracts/v03';
+import type { AdoptProbeResult, ProbeRequest, ProbeResult, SetActiveWatchRequest, WatchControlState, WatchHandle } from '../../src/contracts/v03';
 import { defaultViewState, type DocumentEntry } from '../../src/domain/document';
 const uuid = () => crypto.randomUUID();
 function gate<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(ok => { resolve = ok; }); return { resolve, promise }; }
@@ -32,6 +33,58 @@ async function setup() {
   return { id, owner, oldBase, entry, session, client, active, candidate, result, options, abort, onOwnerRecovered };
 }
 describe('real TextSession external lifecycle', () => {
+  it('discards an unchanged probe received after saving the same active document', async () => {
+    const h = await setup();
+    const before = h.session.displayedDiskRevision(h.id)!;
+    const saved = uuid();
+    let request: SaveBeginRequest;
+    h.client.beginSave.mockImplementation(async (value: SaveBeginRequest) => {
+      request = value;
+      return { ...value, status: 'pending', saveToken: 'save-token', receivedBytes: 0 };
+    });
+    h.client.writeSaveChunk.mockImplementation(async (_token: string, offset: number, bytes: Uint8Array) => ({
+      ...request, status: 'pending', saveToken: 'save-token', receivedBytes: offset + bytes.length,
+    }));
+    h.client.commitSave.mockImplementation(async () => ({
+      ...request, status: 'committed', baseVersion: uuid(), diskRevision: saved, durabilityWarning: null,
+    }));
+    const stale = gate<ProbeResult>(), fresh = gate<ProbeResult>();
+    let control: WatchControlState = { activationEpoch: 0, snapshot: null };
+    const active = {
+      onWake: vi.fn(async () => () => {}),
+      getActiveWatchState: vi.fn(async () => control),
+      setActiveWatch: vi.fn(async (value: SetActiveWatchRequest) => {
+        const snapshot = value.binding ? { binding: { ...value.binding, watchId: uuid() }, sequence: 0, state: 'watching' as const, latestHint: null } : null;
+        control = { activationEpoch: value.activationEpoch, snapshot };
+        return { control, operationId: value.operationId, status: 'applied' as const };
+      }),
+      probe: vi.fn<(request: ProbeRequest) => Promise<ProbeResult>>().mockReturnValueOnce(stale.promise).mockReturnValueOnce(fresh.promise),
+    };
+    const onStatus = vi.fn();
+    const coordinator = new ExternalUpdateCoordinator({ client: active as unknown as ActiveDocumentClient, session: h.session,
+      entryFor: () => h.entry, onAdopt: vi.fn(), onStatus, loadDisk: vi.fn() });
+    try {
+      coordinator.select(h.entry);
+      await vi.waitFor(() => expect(active.probe).toHaveBeenCalledTimes(1));
+      const [first] = active.probe.mock.calls[0];
+      expect(first.displayedDiskRevision).toBe(before);
+      h.session.buffers.apply(h.id, { changes: { from: 0, insert: 'draft ' } });
+      await expect(h.session.save(h.id)).resolves.toMatchObject({ status: 'committed', diskRevision: saved });
+      stale.resolve({ status: 'unchanged', stamp: first.handle, diskRevision: before, writable: false });
+      await vi.waitFor(() => expect(active.probe).toHaveBeenCalledTimes(2));
+      const [second] = active.probe.mock.calls[1];
+      expect(second.handle).toEqual(first.handle);
+      expect(second.displayedDiskRevision).toBe(saved);
+      expect(h.session.displayedDiskRevision(h.id)).toBe(saved);
+      expect(h.session.buffers.get(h.id)).toMatchObject({ writable: true, dirty: false });
+      expect(onStatus).not.toHaveBeenCalledWith(h.id, 'ready');
+      fresh.resolve({ status: 'unchanged', stamp: second.handle, diskRevision: saved, writable: true });
+      await vi.waitFor(() => expect(onStatus).toHaveBeenCalledWith(h.id, 'ready'));
+    } finally {
+      await coordinator.dispose();
+    }
+  });
+
   it('commits clean bytes through real compare-and-replace and clears old history', async () => {
     const h = await setup(); const version = h.session.buffers.captureVersion(h.id);
     expect(await h.session.commitExternal(h.options)).toBe('committed');

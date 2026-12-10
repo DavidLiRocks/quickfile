@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
-    fs::{self, File, OpenOptions},
+    fs,
     io::{Read, Write},
     path::{Path, PathBuf},
     sync::Mutex,
@@ -13,6 +13,10 @@ use uuid::Uuid;
 
 const MAX_SESSION_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_SAFE: u64 = 9_007_199_254_740_991;
+
+pub fn valid_preview_event_id(id: &str) -> bool {
+    Uuid::parse_str(id).is_ok_and(|value| value.get_version_num() == 4 && value.to_string() == id)
+}
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -285,7 +289,7 @@ impl SessionSnapshot {
         }
         if self.preview_receipts.len() > 128
             || self.preview_receipts.iter().collect::<HashSet<_>>().len() != self.preview_receipts.len()
-            || self.preview_receipts.iter().any(|id| !crate::preview_history::valid_id(id)) {
+            || self.preview_receipts.iter().any(|id| !valid_preview_event_id(id)) {
             return Err("SESSION_CORRUPT".into());
         }
         let mut ids = HashSet::new();
@@ -497,13 +501,8 @@ pub fn identity_salt(root: &Path) -> Result<Vec<u8>, String> {
         Uuid::new_v4().as_bytes().as_slice(),
     ]
     .concat();
-    let mut options = OpenOptions::new();
+    let mut options = crate::native_fs::private_options();
     options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
     let mut file = options.open(path).map_err(|_| "SESSION_WRITE_FAILED")?;
     file.write_all(&bytes)
         .and_then(|()| file.sync_all())
@@ -676,7 +675,7 @@ impl SessionStore {
                         .unwrap_or_default()
                         .to_string_lossy()
                         .into_owned(),
-                    display_path: path.to_string_lossy().into_owned(),
+                    display_path: crate::native_fs::display_path(path),
                     error: None,
                     pending: true,
                 });
@@ -717,7 +716,7 @@ impl SessionStore {
                     .unwrap_or_default()
                     .to_string_lossy()
                     .into_owned(),
-                display_path: path.to_string_lossy().into_owned(),
+                display_path: crate::native_fs::display_path(&path),
                 error,
                 pending: false,
             });
@@ -740,7 +739,7 @@ impl SessionStore {
             }
             Err(_) => return Err("SESSION_CORRUPT".into()),
         };
-        let mut file = match File::open(&source) {
+        let mut file = match crate::native_fs::open_private_file(&source) {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(_) => return Err("SESSION_CORRUPT".into()),
@@ -843,6 +842,7 @@ impl SessionStore {
         Ok((inner.revision,committed_refs))
     }
     /// Verify the exact committed revision used by the current close barrier.
+    #[cfg(target_os = "macos")]
     pub fn has_close_revision(&self, revision: u64) -> bool {
         self.inner.lock().is_ok_and(|state| state.restored && state.writable && state.revision == revision)
     }
@@ -939,37 +939,25 @@ fn migration_time() -> f64 {
 }
 
 fn backup_copy(source: &Path, target: &Path) -> Result<(), String> {
-    let mut source = File::open(source).map_err(|_| "SESSION_WRITE_FAILED")?;
-    let mut options = OpenOptions::new();
+    let mut source = crate::native_fs::open_private_file(source).map_err(|_| "SESSION_WRITE_FAILED")?;
+    let mut options = crate::native_fs::private_options();
     options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
     let mut file = options.open(target).map_err(|_| "SESSION_WRITE_FAILED")?;
     std::io::copy(&mut source, &mut file)
         .and_then(|_| file.sync_all())
         .map_err(|_| "SESSION_WRITE_FAILED")?;
-    File::open(target.parent().ok_or("SESSION_WRITE_FAILED")?)
-        .and_then(|parent| parent.sync_all())
+    crate::native_fs::sync_directory(target.parent().ok_or("SESSION_WRITE_FAILED")?)
         .map_err(|_| "SESSION_WRITE_FAILED".into())
 }
 
 fn backup_bytes(target: &Path, bytes: &[u8]) -> Result<(), String> {
-    let mut options = OpenOptions::new();
+    let mut options = crate::native_fs::private_options();
     options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
     let mut file = options.open(target).map_err(|_| "SESSION_WRITE_FAILED")?;
     file.write_all(bytes)
         .and_then(|()| file.sync_all())
         .map_err(|_| "SESSION_WRITE_FAILED")?;
-    File::open(target.parent().ok_or("SESSION_WRITE_FAILED")?)
-        .and_then(|parent| parent.sync_all())
+    crate::native_fs::sync_directory(target.parent().ok_or("SESSION_WRITE_FAILED")?)
         .map_err(|_| "SESSION_WRITE_FAILED".into())
 }
 
@@ -1159,18 +1147,14 @@ pub(crate) fn atomic_write(target: &Path, content: &[u8]) -> Result<(), String> 
     fs::create_dir_all(root).map_err(|_| "SESSION_WRITE_FAILED")?;
     let temporary = root.join(format!(".session-{}.tmp", Uuid::new_v4()));
     let result = (|| {
-        let mut options = OpenOptions::new();
+        let mut options = crate::native_fs::private_options();
         options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
         let mut file = options.open(&temporary)?;
         file.write_all(content)?;
         file.sync_all()?;
-        fs::rename(&temporary, target)?;
-        File::open(root)?.sync_all()
+        drop(file);
+        crate::native_fs::replace_private_file(&temporary, target)?;
+        crate::native_fs::sync_directory(root)
     })();
     if result.is_err() {
         let _ = fs::remove_file(&temporary);
@@ -1307,6 +1291,7 @@ mod tests {
             migrated_bytes
         );
         assert_eq!(fs::read_dir(&root).unwrap().count(), file_count);
+        drop(broker);
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -1367,6 +1352,7 @@ mod tests {
             assert_eq!(doc.language, original.language);
             assert_eq!(doc.view_state, original.view_state);
         }
+        drop(broker);
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -1388,6 +1374,7 @@ mod tests {
         );
         assert_eq!(fs::read(root.join("session-v2.json")).unwrap(), bytes);
         assert_eq!(fs::read(root.join("session-v1.json")).unwrap(), legacy);
+        drop(broker);
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -1431,6 +1418,7 @@ mod tests {
             .unwrap()
             .remove("language");
         assert!(serde_json::from_value::<SessionSnapshot>(raw).is_err());
+        drop(broker);
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -1510,6 +1498,7 @@ mod tests {
         assert!(!fs::read_to_string(missing_store.target())
             .unwrap()
             .contains("sample.md"));
+        drop((broker, cold_broker, next_broker, missing_broker));
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -1539,6 +1528,7 @@ mod tests {
             json!({ "schemaVersion": 1, "path": "/etc/passwd" })
         )
         .is_err());
+        drop(broker);
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -1572,6 +1562,7 @@ mod tests {
         let disk: DiskSnapshot =
             serde_json::from_slice(&fs::read(store.target()).unwrap()).unwrap();
         assert_eq!(disk.revision, 2);
+        drop(broker);
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -1613,6 +1604,7 @@ mod tests {
             .any(|entry| entry.file_name().to_string_lossy().ends_with(".tmp")));
         fs::remove_dir(store.target()).unwrap();
         assert_eq!(store.save(&broker, snapshot).unwrap(), 1);
+        drop(broker);
         fs::remove_dir_all(root).unwrap();
     }
     #[test]
@@ -1652,6 +1644,7 @@ mod tests {
         let mut invalid = snapshot.clone();
         invalid.documents[9_999].id = invalid.documents[9_998].id.clone();
         assert_eq!(invalid.validate().unwrap_err(), "SESSION_CORRUPT");
+        drop(broker);
         fs::remove_dir_all(root).unwrap();
     }
 }

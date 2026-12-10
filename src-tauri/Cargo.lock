@@ -3392,6 +3392,7 @@ dependencies = [
 name = "quickfile"
 version = "0.4.0"
 dependencies = [
+ "base64 0.22.1",
  "block2",
  "cap-fs-ext",
  "cap-std",
@@ -3420,6 +3421,7 @@ dependencies = [
  "tokio-util",
  "url",
  "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

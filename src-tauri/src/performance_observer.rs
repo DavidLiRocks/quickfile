@@ -5,6 +5,7 @@ use crate::{
     error::ReaderError,
 };
 use serde::{Deserialize, Serialize};
+#[cfg(unix)]
 use std::{
     fs::{File, OpenOptions},
     io::Write,
@@ -41,15 +42,18 @@ impl Serialize for Event {
         })
     }
 }
+#[cfg(unix)]
 struct Output {
     file: File,
     bytes: usize,
     sequence: u64,
 }
+#[cfg(unix)]
 struct Observer {
     output: Mutex<Option<Output>>,
     error: Option<&'static str>,
 }
+#[cfg(unix)]
 impl Observer {
     fn shared() -> &'static Self {
         static OBSERVER: OnceLock<Observer> = OnceLock::new();
@@ -83,6 +87,7 @@ impl Observer {
         })
     }
 }
+#[cfg(unix)]
 fn open_output(root: &Path) -> Result<Output, &'static str> {
     use std::os::unix::fs::MetadataExt;
     use std::os::unix::fs::OpenOptionsExt;
@@ -135,6 +140,7 @@ fn open_output(root: &Path) -> Result<Output, &'static str> {
 }
 
 #[allow(deprecated)] // Same public SDK ABI as the external coalition observer; no new crate.
+#[cfg(unix)]
 fn mach_ns() -> u64 {
     #[cfg(target_os = "macos")]
     unsafe {
@@ -156,37 +162,46 @@ fn observe(
     if window.label() != "main" {
         return Err(fail("WINDOW_FORBIDDEN"));
     }
-    let observer = Observer::shared();
-    if let Some(code) = observer.error {
-        return Err(fail(code));
-    }
-    let mut output = observer.output.lock().map_err(|_| fail("INTERNAL"))?;
-    let enabled = output.is_some();
-    if let (Some(output), Some(observation)) = (output.as_mut(), observation) {
-        let value =
-            serde_json::to_value(&observation).map_err(|_| fail("OBSERVER_PAYLOAD_INVALID"))?;
-        if serde_json::to_vec(&value)
-            .map_err(|_| fail("OBSERVER_PAYLOAD_INVALID"))?
-            .len()
-            > 16 * 1024
-        {
-            return Err(fail("OBSERVER_PAYLOAD_INVALID"));
+    #[cfg(not(unix))]
+    let enabled = {
+        let _ = observation;
+        false
+    };
+    #[cfg(unix)]
+    let enabled = {
+        let observer = Observer::shared();
+        if let Some(code) = observer.error {
+            return Err(fail(code));
         }
-        let clock = NativeClock::shared();
-        let now = clock.now_ns();
-        let mut bytes=serde_json::to_vec(&serde_json::json!({"sequence":output.sequence,"pid":std::process::id(),"clockId":clock.id(),"observedAtNs":now.to_string(),"machAbsoluteNs":mach_ns().to_string(),"observation":value})).map_err(|_|fail("INTERNAL"))?;
-        bytes.push(b'\n');
-        if output.sequence >= 100_000 || output.bytes + bytes.len() > 64 * 1024 * 1024 {
-            return Err(fail("OBSERVER_CAPACITY"));
+        let mut output = observer.output.lock().map_err(|_| fail("INTERNAL"))?;
+        let enabled = output.is_some();
+        if let (Some(output), Some(observation)) = (output.as_mut(), observation) {
+            let value =
+                serde_json::to_value(&observation).map_err(|_| fail("OBSERVER_PAYLOAD_INVALID"))?;
+            if serde_json::to_vec(&value)
+                .map_err(|_| fail("OBSERVER_PAYLOAD_INVALID"))?
+                .len()
+                > 16 * 1024
+            {
+                return Err(fail("OBSERVER_PAYLOAD_INVALID"));
+            }
+            let clock = NativeClock::shared();
+            let now = clock.now_ns();
+            let mut bytes=serde_json::to_vec(&serde_json::json!({"sequence":output.sequence,"pid":std::process::id(),"clockId":clock.id(),"observedAtNs":now.to_string(),"machAbsoluteNs":mach_ns().to_string(),"observation":value})).map_err(|_|fail("INTERNAL"))?;
+            bytes.push(b'\n');
+            if output.sequence >= 100_000 || output.bytes + bytes.len() > 64 * 1024 * 1024 {
+                return Err(fail("OBSERVER_CAPACITY"));
+            }
+            output
+                .file
+                .write_all(&bytes)
+                .and_then(|()| output.file.flush())
+                .map_err(|_| fail("OBSERVER_WRITE_FAILED"))?;
+            output.bytes += bytes.len();
+            output.sequence += 1;
         }
-        output
-            .file
-            .write_all(&bytes)
-            .and_then(|()| output.file.flush())
-            .map_err(|_| fail("OBSERVER_WRITE_FAILED"))?;
-        output.bytes += bytes.len();
-        output.sequence += 1;
-    }
+        enabled
+    };
     Ok(
         serde_json::json!({"enabled":enabled,"method":"native-receipt-after-WK-paint; overhead retained; no input driver","clockId":NativeClock::shared().id()}),
     )
@@ -206,6 +221,7 @@ pub fn record_performance_observation(
     observe(window, Some(observation))
 }
 pub fn shutdown() {
+    #[cfg(unix)]
     if let Ok(mut output) = Observer::shared().output.lock() {
         if let Some(mut current) = output.take() {
             let _ = current.file.flush();
@@ -217,7 +233,9 @@ pub fn shutdown() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
+    #[cfg(unix)]
     fn root() -> std::path::PathBuf {
         let root = std::env::temp_dir()
             .canonicalize()
@@ -228,6 +246,7 @@ mod tests {
         root
     }
     #[test]
+    #[cfg(unix)]
     fn private_pinned_trace_is_create_new_no_follow_and_mode_600() {
         let root = root();
         let output = open_output(&root).unwrap();
@@ -247,6 +266,7 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
+    #[cfg(unix)]
     fn nonprivate_or_symlink_root_never_creates_trace() {
         let root = root();
         std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o755)).unwrap();

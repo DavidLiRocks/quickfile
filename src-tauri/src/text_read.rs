@@ -38,7 +38,7 @@ pub struct DiskVersion {
     pub modified_ns: String,
     pub sha256: String,
     #[serde(skip)]
-    pub identity: (u64, u64),
+    pub identity: FileIdentity,
     #[serde(skip)]
     pub change: (i64, i64),
 }
@@ -99,41 +99,17 @@ pub fn validate_text(bytes: &[u8]) -> Result<(), String> {
     }
     Ok(())
 }
-#[cfg(unix)]
-pub(super) fn identity(meta: &std::fs::Metadata) -> (u64, u64) {
-    use std::os::unix::fs::MetadataExt;
-    (meta.dev(), meta.ino())
-}
-#[cfg(not(unix))]
-pub(super) fn identity(_: &std::fs::Metadata) -> (u64, u64) {
-    (0, 0)
-}
-fn metadata_version(meta: &std::fs::Metadata) -> DiskVersion {
-    #[cfg(unix)]
-    let change = {
-        use std::os::unix::fs::MetadataExt;
-        (meta.ctime(), meta.ctime_nsec())
-    };
-    #[cfg(not(unix))]
-    let change = (0, 0);
-    DiskVersion {
-        size: meta.len(),
-        modified_ns: meta
-            .modified()
-            .unwrap_or(UNIX_EPOCH)
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos()
-            .to_string(),
-        sha256: String::new(),
-        identity: identity(meta),
-        change,
-    }
-}
-pub(super) fn version(meta: &std::fs::Metadata, bytes: &[u8]) -> DiskVersion {
-    DiskVersion { sha256: sha256(bytes), ..metadata_version(meta) }
-}
 impl AuthorizedDocument {
+    pub(super) fn verify_parent(&self) -> Result<(), String> {
+        let path = self.path.parent().ok_or("FILE_FORBIDDEN")?;
+        if !native_fs::verify_directory(&self.parent, path)
+            .map_err(|error| crate::error::io_code(&error, "FILE_MISSING"))?
+        {
+            return Err("FILE_REPLACED".into());
+        }
+        Ok(())
+    }
+    #[cfg(unix)]
     pub fn verify_path(&self) -> Result<(), String> {
         let canonical = self
             .path
@@ -142,46 +118,21 @@ impl AuthorizedDocument {
         if canonical != self.path {
             return Err("FILE_REPLACED".into());
         }
-        let mut parent_options = std::fs::OpenOptions::new();
-        parent_options.read(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            parent_options.custom_flags(
-                libc::O_DIRECTORY | libc::O_NONBLOCK | libc::O_NOFOLLOW | libc::O_NOCTTY,
-            );
-        }
-        let current = parent_options
-            .open(self.path.parent().ok_or("FILE_FORBIDDEN")?)
-            .map_err(|error| crate::error::io_code(&error, "FILE_FORBIDDEN"))?;
-        let fixed = self
-            .parent
-            .try_clone()
-            .map_err(|error| crate::error::io_code(&error, "FILE_FORBIDDEN"))?
-            .into_std_file();
-        if identity(&current.metadata().map_err(|_| "FILE_FORBIDDEN")?)
-            != identity(&fixed.metadata().map_err(|_| "FILE_FORBIDDEN")?)
-        {
-            return Err("FILE_REPLACED".into());
-        }
-        Ok(())
+        self.verify_parent()
+    }
+    #[cfg(windows)]
+    pub fn verify_path(&self) -> Result<(), String> {
+        self.open().map(drop)
     }
     pub fn open(&self) -> Result<File, String> {
-        self.verify_path()?;
-        let mut options = OpenOptions::new();
-        options.read(true).follow(FollowSymlinks::No);
         #[cfg(unix)]
-        {
-            use cap_std::fs::OpenOptionsExt;
-            options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
-        }
-        let file = self
-            .parent
-            .open_with(&self.name, &options)
-            .map_err(|error| crate::error::io_code(&error, "FILE_MISSING"))?
-            .into_std();
+        self.verify_path()?;
+        #[cfg(windows)]
+        self.verify_parent()?;
+        let file = native_fs::open_relative_file(&self.parent, Path::new(&self.name))
+            .map_err(|error| crate::error::io_code(&error, "FILE_MISSING"))?;
         let meta = file.metadata().map_err(|_| "FILE_FORBIDDEN")?;
-        if !meta.is_file() {
+        if !native_fs::regular_file(&meta) {
             return Err("FILE_REPLACED".into());
         }
         if meta.len() > MAX_TEXT {
@@ -190,26 +141,53 @@ impl AuthorizedDocument {
         Ok(file)
     }
     pub fn capture(&self) -> Result<(File, Vec<u8>, DiskVersion), String> {
-        let (file, bytes, mut disk) = self.capture_source()?;
-        disk.sha256 = sha256(&bytes);
+        let (file, bytes, version) = self.capture_version()?;
+        let disk = super::active_document::disk_version(&version);
         Ok((file, bytes, disk))
     }
-    pub(super) fn capture_source(&self) -> Result<(File, Vec<u8>, DiskVersion), String> {
+    pub(super) fn capture_version(
+        &self,
+    ) -> Result<(File, Vec<u8>, crate::immutable_snapshot::SnapshotVersion), String> {
+        let (file, bytes, stamp) = self.capture_source()?;
+        let version = crate::immutable_snapshot::SnapshotVersion {
+            file: stamp,
+            sha256: sha256(&bytes),
+        };
+        Ok((file, bytes, version))
+    }
+
+    pub(super) fn capture_source(&self) -> Result<(File, Vec<u8>, native_fs::FileStamp), String> {
         let mut file = self.open()?;
-        let before = metadata_version(&file.metadata().map_err(|_| "FILE_CHANGED")?);
+        let before = native_fs::FileStamp::of(&file).map_err(|_| "FILE_CHANGED")?;
+        if before.size > MAX_TEXT {
+            return Err("FILE_TOO_LARGE".into());
+        }
         let mut bytes = Vec::with_capacity(before.size as usize);
         Read::by_ref(&mut file)
             .take(MAX_TEXT + 1)
             .read_to_end(&mut bytes)
-            .map_err(|_| "FILE_CHANGED")?;
-        let after = metadata_version(&file.metadata().map_err(|_| "FILE_CHANGED")?);
-        if before != after || bytes.len() as u64 != before.size
-        {
+            .map_err(|error| crate::error::file_access_error(&error).unwrap_or("FILE_CHANGED"))?;
+        let after = native_fs::FileStamp::of(&file).map_err(|_| "FILE_CHANGED")?;
+        if before != after || bytes.len() as u64 != before.size {
             return Err("FILE_CHANGED".into());
         }
         let current = self.open()?;
-        if metadata_version(&current.metadata().map_err(|_| "FILE_CHANGED")?) != after {
+        if native_fs::FileStamp::of(&current).map_err(|_| "FILE_CHANGED")? != after {
             return Err("FILE_CHANGED".into());
+        }
+        #[cfg(windows)]
+        {
+            // NTFS can defer last-write updates while another writer is open.
+            let mut check = Vec::with_capacity(bytes.len());
+            (&current)
+                .take(MAX_TEXT + 1)
+                .read_to_end(&mut check)
+                .map_err(|error| crate::error::file_access_error(&error).unwrap_or("FILE_CHANGED"))?;
+            if check != bytes
+                || native_fs::FileStamp::of(&current).map_err(|_| "FILE_CHANGED")? != after
+            {
+                return Err("FILE_CHANGED".into());
+            }
         }
         validate_text(&bytes)?;
         Ok((file, bytes, after))
@@ -246,10 +224,13 @@ impl AuthorizedDocument {
             }
             false
         }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
         {
-            let _ = file;
-            false
+            // A transient lock can block saving. It need not prevent a draft or undo.
+            matches!(
+                super::save::check_write_access(self, file),
+                Ok(()) | Err("SAVE_SHARING_VIOLATION")
+            )
         }
     }
 }

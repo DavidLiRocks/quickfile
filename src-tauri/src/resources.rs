@@ -1,7 +1,6 @@
 use super::*;
 use percent_encoding::percent_decode_str;
 use serde::Serialize;
-use std::time::SystemTime;
 
 const MAX_RESOURCE: u64 = 20 * 1024 * 1024;
 const MAX_TOTAL: u64 = 100 * 1024 * 1024;
@@ -10,7 +9,7 @@ pub(super) struct Resource {
     path: PathBuf,
     file: File,
     size: u64,
-    modified: SystemTime,
+    stamp: native_fs::FileStamp,
     descriptor: ResourceDescriptor,
 }
 
@@ -70,6 +69,14 @@ pub(super) fn passive_path(root: &Dir, relative: &Path) -> Result<PathBuf, Strin
         let meta = root
             .symlink_metadata(&path)
             .map_err(|_| "RESOURCE_MISSING")?;
+        #[cfg(windows)]
+        {
+            use cap_std::fs::MetadataExt;
+            use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+            if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 && !meta.file_type().is_symlink() {
+                return Err("RESOURCE_OUTSIDE_ROOT".into());
+            }
+        }
         if meta.file_type().is_symlink() {
             symlinks += 1;
             if symlinks > 40 {
@@ -174,6 +181,8 @@ impl Broker {
         let relative = relative_path(url)?;
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
         let lease = inner.scope_mut(read_token)?;
+        #[cfg(windows)]
+        verify_root(lease)?;
         let base = match base_resource_id {
             None | Some("document") => PathBuf::new(),
             Some(id) => {
@@ -198,48 +207,41 @@ impl Broker {
         {
             return Ok(resource.descriptor.clone());
         }
-        let mut options = OpenOptions::new();
-        options.read(true).follow(FollowSymlinks::No);
-        #[cfg(unix)]
-        {
-            use cap_std::fs::OpenOptionsExt;
-            options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
-        }
-        let mut file = lease
-            .root
-            .open_with(&path, &options)
-            .map_err(|_| "RESOURCE_MISSING")?
-            .into_std();
+        let mut file = native_fs::open_relative_file(&lease.root, &path)
+            .map_err(|_| "RESOURCE_MISSING")?;
         let metadata = file.metadata().map_err(|_| "RESOURCE_MISSING")?;
-        if !metadata.is_file() {
+        if !native_fs::regular_file(&metadata) {
             return Err("RESOURCE_TYPE".into());
         }
-        if metadata.len() > MAX_RESOURCE {
+        let stamp = native_fs::FileStamp::of(&file).map_err(|_| "RESOURCE_MISSING")?;
+        if stamp.size > MAX_RESOURCE {
             return Err("RESOURCE_BUDGET".into());
         }
         let total = lease
             .resource_bytes
-            .checked_add(metadata.len())
+            .checked_add(stamp.size)
             .ok_or("RESOURCE_BUDGET")?;
         if total > MAX_TOTAL {
             return Err("RESOURCE_BUDGET".into());
         }
         let (mime, role) = mime(&path, &mut file)?;
-        let modified = metadata.modified().map_err(|_| "RESOURCE_MISSING")?;
+        if native_fs::FileStamp::of(&file).map_err(|_| "RESOURCE_MISSING")? != stamp {
+            return Err("FILE_CHANGED".into());
+        }
         let descriptor = ResourceDescriptor {
             resource_token: Uuid::new_v4().to_string(),
             resource_id: Uuid::new_v4().to_string(),
             mime: mime.into(),
             role: role.into(),
-            size_bytes: metadata.len(),
+            size_bytes: stamp.size,
         };
         lease.resources.insert(
             descriptor.resource_token.clone(),
             Resource {
                 path,
                 file,
-                size: metadata.len(),
-                modified,
+                size: stamp.size,
+                stamp,
                 descriptor: descriptor.clone(),
             },
         );
@@ -253,19 +255,18 @@ impl Broker {
         }
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
         let Inner { scopes, leases, .. } = &mut *inner;
-        let resource = scopes
+        let lease = scopes
             .values_mut()
             .chain(leases.values_mut().map(|lease| &mut lease.scope))
-            .find_map(|scope| scope.resources.get_mut(token))
+            .find(|scope| scope.resources.contains_key(token))
             .ok_or("TOKEN_EXPIRED")?;
+        #[cfg(windows)]
+        verify_root(lease)?;
+        let resource = lease.resources.get_mut(token).ok_or("TOKEN_EXPIRED")?;
         if offset.checked_add(length).ok_or("RANGE_INVALID")? > resource.size {
             return Err("RANGE_INVALID".into());
         }
-        let unchanged = |file: &File| {
-            file.metadata().is_ok_and(|meta| {
-                meta.len() == resource.size && meta.modified().ok() == Some(resource.modified)
-            })
-        };
+        let unchanged = |file: &File| native_fs::FileStamp::of(file).is_ok_and(|stamp| stamp == resource.stamp);
         if !unchanged(&resource.file) {
             return Err("FILE_CHANGED".into());
         }
@@ -282,6 +283,15 @@ impl Broker {
             return Err("FILE_CHANGED".into());
         }
         Ok(bytes)
+    }
+}
+
+#[cfg(windows)]
+fn verify_root(lease: &ResourceScope) -> Result<(), String> {
+    if native_fs::verify_directory(&lease.root, &lease.root_path).is_ok_and(|matches| matches) {
+        Ok(())
+    } else {
+        Err("RESOURCE_OUTSIDE_ROOT".into())
     }
 }
 
@@ -318,6 +328,7 @@ mod tests {
                 .unwrap_err(),
             "INVALID_UTF8"
         );
+        drop(broker);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -393,6 +404,7 @@ mod tests {
                 .unwrap_err(),
             "TOKEN_EXPIRED"
         );
+        drop(broker);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -427,6 +439,7 @@ mod tests {
         assert!(broker
             .resolve_resource(&read.read_token, None, "0.png")
             .is_ok());
+        drop(broker);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

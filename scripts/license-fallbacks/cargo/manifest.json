@@ -564,5 +564,77 @@
         "sourceUrl": "https://raw.githubusercontent.com/tauri-apps/tauri/9319e539f34237035cb4693bed9246660bc0a926/LICENSE-APACHE-2.0"
       }
     ]
+  },
+  {
+    "package": "webview2-com",
+    "version": "0.39.1",
+    "ecosystem": "cargo",
+    "sourceCommit": "edc2caf886175ccaebe86078c9cfe1ae2a187328",
+    "sourceUrl": "https://github.com/wravery/webview2-rs/tree/edc2caf886175ccaebe86078c9cfe1ae2a187328",
+    "files": [
+      {
+        "path": "cargo/webview2-rs/LICENSE",
+        "name": "LICENSE",
+        "sha256": "0dcf41516e608bbcb6cdc5229feb7b86fe4a643b85e7df251133c93408fdac73",
+        "sourceUrl": "https://raw.githubusercontent.com/wravery/webview2-rs/edc2caf886175ccaebe86078c9cfe1ae2a187328/LICENSE"
+      }
+    ]
+  },
+  {
+    "package": "webview2-com-macros",
+    "version": "0.8.1",
+    "ecosystem": "cargo",
+    "sourceCommit": "dffa41a8a46d3f5565eefbff2de57d38d399f158",
+    "sourceUrl": "https://github.com/wravery/webview2-rs/tree/dffa41a8a46d3f5565eefbff2de57d38d399f158",
+    "files": [
+      {
+        "path": "cargo/webview2-rs/LICENSE",
+        "name": "LICENSE",
+        "sha256": "0dcf41516e608bbcb6cdc5229feb7b86fe4a643b85e7df251133c93408fdac73",
+        "sourceUrl": "https://raw.githubusercontent.com/wravery/webview2-rs/dffa41a8a46d3f5565eefbff2de57d38d399f158/LICENSE"
+      }
+    ]
+  },
+  {
+    "package": "webview2-com-sys",
+    "version": "0.39.1",
+    "ecosystem": "cargo",
+    "sourceCommit": "edc2caf886175ccaebe86078c9cfe1ae2a187328",
+    "sourceUrl": "https://github.com/wravery/webview2-rs/tree/edc2caf886175ccaebe86078c9cfe1ae2a187328",
+    "files": [
+      {
+        "path": "cargo/webview2-rs/LICENSE",
+        "name": "LICENSE",
+        "sha256": "0dcf41516e608bbcb6cdc5229feb7b86fe4a643b85e7df251133c93408fdac73",
+        "sourceUrl": "https://raw.githubusercontent.com/wravery/webview2-rs/edc2caf886175ccaebe86078c9cfe1ae2a187328/LICENSE"
+      },
+      {
+        "path": "cargo/webview2-rs/SDK-LICENSE.txt",
+        "name": "SDK-LICENSE.txt",
+        "sha256": "0af8f1b807512aae39c2ac1aa4d0cae65cabecb6fd554b8439a5162a0d6eca55",
+        "sourceUrl": "https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3800.47"
+      },
+      {
+        "path": "cargo/webview2-rs/SDK-NOTICE.txt",
+        "name": "SDK-NOTICE.txt",
+        "sha256": "106423785c5b7eba0a8e61d1837f2132e9c828e20ad530f565d981c1df60dd90",
+        "sourceUrl": "https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3800.47"
+      }
+    ],
+    "notice": "Includes the statically linked WebView2 Loader from Microsoft WebView2 SDK 1.0.3800.47. The SDK license and third-party notices apply to the loader.",
+    "binaries": [
+      {
+        "path": "arm64/WebView2LoaderStatic.lib",
+        "sha256": "4a1ca4b518337c508aa0d778b220c6e59558fce21f4fd0d79a6ea944dd9d5208"
+      },
+      {
+        "path": "x64/WebView2LoaderStatic.lib",
+        "sha256": "89c6b872783b8f6c3cedbff618adb42082d455c615453ae10cfc753f1e8f25d8"
+      },
+      {
+        "path": "x86/WebView2LoaderStatic.lib",
+        "sha256": "0513f7e61304321f2d91e1851475be07e091042aa3640597e660608f72521e6c"
+      }
+    ]
   }
 ]

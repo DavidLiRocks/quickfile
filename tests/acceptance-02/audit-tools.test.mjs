@@ -195,7 +195,7 @@ test('31 associations plus two tags preserve exact special-name and Alternate ro
   assert.throws(() => inspectAssociations(plist, types), /ASSOCIATION_MATRIX_MISMATCH/);
 });
 test('the shipping macOS config groups .htm and .html under the same HTML association', async () => {
-  const { bundle } = await json(path.join(repo, 'src-tauri/tauri.conf.json'));
+  const { bundle } = await json(path.join(repo, 'src-tauri/tauri.macos.conf.json'));
   const associations = bundle.fileAssociations.filter(entry => entry.ext.includes('htm') || entry.ext.includes('html'));
   assert.equal(associations.length, 1);
   const [html] = associations;

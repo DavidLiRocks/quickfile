@@ -4,10 +4,11 @@ use cap_std::{ambient_authority, fs::Dir};
 use std::{
     fs::{self, File, FileTimes},
     io::{Seek, SeekFrom, Write},
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 struct Fixture {
     root: PathBuf,
 }
@@ -193,6 +194,17 @@ fn text_validation_handles_empty_chunked_utf8_crlf_controls_and_limits() {
 }
 
 #[test]
+fn removed_authorized_source_reports_file_missing() {
+    let f = Fixture::new();
+    let path = f.file("target.txt", b"allowed");
+    let source = f.source(&path, SnapshotKind::Text);
+    let storage = f.storage();
+    fs::remove_file(&path).unwrap();
+    assert_eq!(code(storage.capture(&source, &cancelled())), "FILE_MISSING");
+}
+
+#[test]
+#[cfg(unix)]
 fn symlink_directory_permission_and_changed_parent_never_produce_snapshot() {
     let f = Fixture::new();
     let outside = Fixture::new();
@@ -201,7 +213,6 @@ fn symlink_directory_permission_and_changed_parent_never_produce_snapshot() {
     let source = f.source(&path, SnapshotKind::Text);
     let storage = f.storage();
     fs::remove_file(&path).unwrap();
-    assert_eq!(code(storage.capture(&source, &cancelled())), "FILE_MISSING");
     std::os::unix::fs::symlink(secret, &path).unwrap();
     assert_eq!(
         code(storage.capture(&source, &cancelled())),
@@ -254,6 +265,7 @@ fn empty_candidates_use_slots_ranges_are_bounded_and_private_names_hold_no_body(
                 .starts_with("qf-snapshot-")
         })
         .unwrap();
+    #[cfg(unix)]
     assert_eq!(
         fs::metadata(&private).unwrap().permissions().mode() & 0o777,
         0o700

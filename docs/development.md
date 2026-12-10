@@ -16,6 +16,34 @@ npm run dev
 notices. `npm ci` does not automatically run Cargo or compile the native app.
 A complete release always re-collects JavaScript **and Rust** license notices.
 
+### Windows 11 x64 desktop development
+
+Use the pinned Node, npm and Rust versions with the x64 MSVC C++ tools, a
+Windows SDK, and Microsoft Edge WebView2. Make Cargo available on PATH. Run
+these commands from the workspace in PowerShell:
+
+```powershell
+npm ci
+npm run setup:frontend
+npm run check
+npm run tauri -- dev
+npm run tauri -- build --target x86_64-pc-windows-msvc --no-bundle -- --locked
+npm run test:rust -- --target x86_64-pc-windows-msvc
+```
+
+The standalone executable is under `src-tauri/target/x86_64-pc-windows-msvc/release/`.
+It uses its bundle identifier under Local AppData. For an isolated desktop
+test, pass `--config` with a JSON override containing a unique `identifier`.
+The x64 build collects Rust notices for its Tauri build target. When invoking
+the license collector directly, use `node scripts/licenses.mjs --target <triple>`
+to select a non-host target.
+
+The Windows CI job builds the x64 NSIS installer and checks the offline asset
+manifest. To archive the build from a clean, committed checkout with the same
+installer command, run `.\scripts\windows-candidate.ps1`. The installer, SHA-256,
+and source and payload receipt go under `artifacts/windows/`. Use the archived
+installer for local acceptance. See the [Windows installation guide](specs/windows/installation.md).
+
 ## Maintained checks
 
 ```sh
@@ -71,10 +99,10 @@ npm run release
 ```
 
 `build:frontend` omits the native license graph and is for frontend work.
-For a local release candidate, `release` runs the complete regression gate,
-builds the application and extension, checks offline assets and budgets, and
-writes versioned artifacts, hashes, and receipts below `artifacts/`. A local DMG
-can also be built with `npm run tauri -- build --target aarch64-apple-darwin`.
+On Apple Silicon, `release` runs the complete regression gate, builds the
+application and Quick Look extension, checks offline assets and budgets, and
+writes versioned artifacts, hashes, and receipts below `artifacts/`. To build a
+local DMG, run `npm run tauri -- build --target aarch64-apple-darwin`.
 
 The shell budget is measured from the real HTML entry and its static JavaScript
 closure. Worker, diagram, and dynamic-feature assets are separately accounted for.

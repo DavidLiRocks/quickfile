@@ -91,7 +91,10 @@ function codexFixture({ appendFileSync, readFileSync, writeFileSync, createInter
   });
 }
 
-test('resumes reassigned tasks in their existing chats and integrates the issue without attachments in the PR', { timeout: 30_000 }, async (t) => {
+test('resumes reassigned tasks in their existing chats and integrates the issue without attachments in the PR', {
+  timeout: 30_000,
+  skip: process.platform === 'win32' && 'requires POSIX executable fixtures',
+}, async (t) => {
   const directory = await mkdtemp(join(await realpath(tmpdir()), 'quickfile-issue-test-'));
   const repository = join(directory, 'repository');
   const remote = join(directory, 'remote.git');

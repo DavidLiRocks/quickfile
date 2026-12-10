@@ -1,9 +1,10 @@
 //! Actual production Broker + real temporary files. No fake registration backend.
 use crate::broker::{
     bulk_open::*,
-    save::{SaveBeginRequest, SaveResult},
     Broker,
 };
+#[cfg(unix)]
+use crate::broker::save::{SaveBeginRequest, SaveResult};
 use crate::contracts03::{
     bulk::{BulkAck, BulkProgress, CancelBatch},
     Counter, Id,
@@ -102,6 +103,7 @@ fn readable(broker: &Broker, id: &str, owner: &str) {
     );
     broker.end(&lease.read_token);
 }
+#[cfg(unix)]
 fn save_result(broker: &Broker, id: &str, owner: &str, base: &str) -> SaveResult {
     let bytes = b"saved dirty draft after cancellation\n";
     let result = broker
@@ -124,6 +126,7 @@ fn save_result(broker: &Broker, id: &str, owner: &str, base: &str) -> SaveResult
         .unwrap();
     broker.commit_document_save(&save_token).unwrap()
 }
+#[cfg(unix)]
 fn save_with_baseline(broker: &Broker, id: &str, owner: &str, base: &str, path: &Path) {
     let result = save_result(broker, id, owner, base);
     assert!(
@@ -255,6 +258,7 @@ fn preexisting_dirty_same_path_cancel_and_duplicate_ack_preserve_baseline_and_re
     );
     readable(&f.broker, &old.id, &old.registration_id);
     assert_eq!(f.port.pending_count(), 0);
+    #[cfg(unix)]
     save_with_baseline(
         &f.broker,
         &old.id,
@@ -347,6 +351,7 @@ fn two_new_batches_same_path_first_ack_wins_and_loser_cancel_cannot_release_winn
         .broker
         .begin_text_read(&b_document.id.0, &b_document.registration_id.0, 2)
         .is_err());
+    #[cfg(unix)]
     save_with_baseline(
         &f.broker,
         &a_document.id.0,
@@ -536,6 +541,30 @@ fn cancel_after_first_ack_keeps_accepted_and_releases_only_new_pending_registrat
         &first.successes[255].document.id.0,
         &first.successes[255].document.registration_id.0,
     );
+}
+
+#[test]
+fn unclaimed_ingress_survives_expiry_and_resumes_in_arrival_order() {
+    let f = Fixture::new();
+    let ingress = crate::bulk_ingress::BulkIngress::default();
+    ingress.attach(f.service.clone()).unwrap();
+    for (index, name) in ["first.md", "second.md"].iter().enumerate() {
+        ingress
+            .enqueue(f.service.capture_intent(Origin::Finder), vec![f.root.file(name)])
+            .unwrap();
+        f.clock.advance(IDLE_NS * (index as u64 + 2));
+        f.service.reap_expired().unwrap();
+    }
+    let (batches, failures) = ingress.discover().unwrap();
+    assert!(failures.is_empty());
+    assert_eq!(batches.len(), 2);
+    for (batch, name) in batches.iter().zip(["first.md", "second.md"]) {
+        assert_eq!(batch.status, "active");
+        let id = &batch.batch_id.0;
+        let segment = f.service.get_segment(id, 0).unwrap();
+        assert_eq!(segment.successes[0].document.display_name, name);
+        assert_eq!(f.service.ack(ack(id, 0)).unwrap().status, "completed");
+    }
 }
 
 #[test]
@@ -886,6 +915,7 @@ fn real_native_stamp_includes_work_after_confirmation_before_queue_and_registrat
 }
 
 #[test]
+#[cfg(unix)]
 fn real_permission_denial_does_not_touch_a_previous_registration_or_retained_baseline() {
     use std::os::unix::fs::PermissionsExt;
     let f = Fixture::new();

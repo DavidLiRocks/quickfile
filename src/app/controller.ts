@@ -53,7 +53,19 @@ export interface AppControllerOptions {
   listSearch?: () => Promise<ListSearchRun>;
   loadFileAssociationsPanel?: () => Promise<CreateFileAssociationsPanel>;
   recentGenerated?: () => Promise<RecentGeneratedClient>;
-  previewHistory?: () => Promise<import('../native/preview-history-client').PreviewHistoryClient>; rendererObservation?:ProductRendererObserver; observation?:PerformanceObservation; settings?: SettingsService; settingsRuntime?: AppSettingsService; bulk?:{client:BulkOpenClient;retire?:(request:RetireOpenBatch)=>Promise<RetireReply>;pick():Promise<BulkProgress|null>;link?(readToken:string,linkId:string,gestureId:string):Promise<BulkProgress>}; editing?: { textClient: TextNativeClient; desktop?: DesktopClient; activeClient?: ActiveDocumentClient; webPages?: HtmlWebPageService }
+  previewHistory?: () => Promise<import('../native/preview-history-client').PreviewHistoryClient>;
+  rendererObservation?: ProductRendererObserver;
+  observation?: PerformanceObservation;
+  settings?: SettingsService;
+  settingsRuntime?: AppSettingsService;
+  requestWindowClose?: () => Promise<void>;
+  bulk?: {
+    client: BulkOpenClient;
+    retire?(request: RetireOpenBatch): Promise<RetireReply>;
+    pick(): Promise<BulkProgress | null>;
+    link?(readToken: string, linkId: string, gestureId: string): Promise<BulkProgress>;
+  };
+  editing?: { textClient: TextNativeClient; desktop?: DesktopClient; activeClient?: ActiveDocumentClient; webPages?: HtmlWebPageService };
 }
 
 export class AppController {
@@ -155,7 +167,7 @@ export class AppController {
       this.loadLeave = () => lifecycle ??= import('./leave-coordinator').then(({ LeaveCoordinator, protectDocument, reselectDocument }) => ({
         protectDocument, reselectDocument, leave: new LeaveCoordinator({
           buffers: editing.session.buffers,
-          saves: { reconcile: id => editing.session.reconcile(id), save: id => editing.save(id) },
+          saves: { reconcile: id => editing.session.reconcile(id), save: id => editing.save(id), end: id => editing.session.cancelSave(id) },
           decide: request => {
             const grant = this.reloadDiscard;
             if (request.intent.kind === 'reload' && grant && request.dirty.length === 1 && request.dirty[0].documentId === grant.documentId && editing.session.buffers.matches(grant)) return Promise.resolve('discard');
@@ -284,6 +296,13 @@ export class AppController {
       }
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.defaultPrevented || this.closing) return;
       const key = event.key.toLowerCase();
+      // WebView2 can deliver Ctrl+Q to the page instead of the native menu.
+      // Closing the window still goes through the native close request gate.
+      if (key === 'q' && event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing && this.options.requestWindowClose) {
+        event.preventDefault();
+        if (!event.repeat) void this.options.requestWindowClose().catch(cause => this.shell.showError(normalizeError(cause, 'quit-shortcut')));
+        return;
+      }
       if (key === 'f' && !event.shiftKey && this.editing && (event.target as Element)?.closest?.('.sidebar')) {
         event.preventDefault(); this.editing.workspace.findCurrent(); return;
       }
@@ -752,9 +771,9 @@ export class AppController {
     }).finally(()=>{this.bulkFailures.delete(progress.batchId);this.bulkTasks.delete(progress.batchId);this.cleanupRetiredBulk(progress.batchId);});
     this.bulkTasks.set(progress.batchId,task);return task;
   }
-  private async stopBulk():Promise<void>{
+  private async stopBulk(closeRequestId?: string):Promise<void>{
     if(!this.bulk)return;
-    await Promise.all([...this.bulkTasks.keys()].map(id=>this.bulk!.cancel(id)));
+    await Promise.all([...this.bulkTasks.keys()].map(id=>this.bulk!.cancel(id,closeRequestId)));
     await Promise.all([...this.bulkTasks.values()]);
   }
 
@@ -1018,7 +1037,7 @@ export class AppController {
     this.settingsSessionOnly = false;
     this.closing = true; this.appUpdate?.setClosing(true); this.systemOpen?.pause();
     try {
-      await this.stopBulk();
+      await this.stopBulk(requestId);
       await this.waitComposition();
       if (!this.currentClose(requestId, epoch)) return;
       this.editing!.disableHtmlScripts();

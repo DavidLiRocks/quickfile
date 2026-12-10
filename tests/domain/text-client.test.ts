@@ -78,8 +78,18 @@ describe('0.2 text native client', () => {
     ]);
   });
 
-  it('rejects truncated/nonbinary reads and ends the lease without keeping an invalid buffer', async () => {
-    for (const reply of [new ArrayBuffer(1), [65, 66]]) {
+  it('accepts valid JSON bytes for a text snapshot and retains the same baseline', async () => {
+    const bytes = new TextEncoder().encode('中文 😀');
+    const { call, client } = setup(async name => name === 'begin_text_read' ? { ...lease, sizeBytes: bytes.length }
+      : name === 'read_document_bytes' ? Array.from(bytes) : undefined);
+    await expect(client.readTextSnapshot(binding, 7)).resolves.toMatchObject({ bytes });
+    expect(call.mock.calls.map(([name]) => name)).toEqual([
+      'begin_text_read', 'read_document_bytes', 'retain_text_baseline', 'end_document_read',
+    ]);
+  });
+
+  it('rejects truncated or invalid byte reads and ends the lease without keeping an invalid buffer', async () => {
+    for (const reply of [new ArrayBuffer(1), [65], [65, 256]]) {
       const { call, client } = setup(async name => name === 'begin_text_read' ? { ...lease, sizeBytes: 2 }
         : name === 'read_document_bytes' ? reply : undefined);
       await expect(client.readTextSnapshot(binding, 7)).rejects.toThrow();

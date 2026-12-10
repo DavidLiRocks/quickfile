@@ -3,7 +3,7 @@ import { assertReadRange } from '../domain/limits';
 import type { ReaderError } from '../domain/errors';
 import type { NativeClient } from '../native/client';
 import type { AuthorizedRead, DocumentSource } from '../renderers/contracts';
-import { NativeResourceScope } from '../resources/scope';
+import type { NativeResourceScope } from '../resources/scope';
 
 export interface ResourceSource extends DocumentSource {
   scopeFor(readToken: string): NativeResourceScope | undefined;
@@ -13,6 +13,8 @@ export function nativeDocumentSource(client: NativeClient, diagnose: (error: Rea
   return {
     scopeFor: readToken => scopes.get(readToken),
     async open(entry: DocumentEntry, { generation, signal }): Promise<AuthorizedRead> {
+      signal.throwIfAborted();
+      const { NativeResourceScope } = await import('../resources/scope');
       signal.throwIfAborted();
       const lease = await client.beginRead(entry.id, generation);
       if (signal.aborted) { await client.endRead(lease.readToken); signal.throwIfAborted(); }
