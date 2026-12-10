@@ -163,7 +163,7 @@ pub(crate) fn probe(target: Target, deadline: Instant) -> Probe {
     #[cfg(target_os = "macos")]
     let platform = macos::Mac;
     #[cfg(windows)]
-    let platform = windows::Windows;
+    let platform = windows::Windows::new();
     collect(&platform, target, deadline)
 }
 
