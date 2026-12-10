@@ -200,7 +200,7 @@ export class AppShell {
     this.sidebar.addEventListener('keydown', event => {
       if (!['ArrowUp', 'ArrowDown'].includes(event.key) || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing || event.keyCode === 229 || this.drag.active || document.documentElement.classList.contains('qf-interacting') || !this.sidebar.contains(document.activeElement)) return;
       const target = event.target as HTMLElement;
-      if (target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=menu],[role=dialog],[role=separator]') || document.querySelector('dialog[open],[aria-modal=true]:not([hidden])') || !this.state) return;
+      if (target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=menu],[role=dialog],[role=separator]') || document.querySelector('dialog[open],[aria-modal=true]:not(dialog,[hidden])') || !this.state) return;
       event.preventDefault();
       if (this.search?.view) this.search.focusResult(target.closest<HTMLElement>('.doc-row')?.dataset.documentId ?? null, event.key === 'ArrowUp' ? -1 : 1);
       else this.actions.adjacent(event.key === 'ArrowUp' ? 'previous' : 'next');

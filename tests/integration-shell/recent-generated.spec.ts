@@ -68,6 +68,37 @@ test('Shift+Cmd+O and the native command show recent files and open a report', a
   expect(await page.evaluate(() => window.shellTest.counts().pickerCalls)).toBe(0);
 });
 
+test('arrows enter and navigate the recent files list and Enter opens the focused file', async ({ page }) => {
+  await page.goto('/tests/integration-shell/fixture.html?recent-generated=configured');
+  await page.waitForFunction(() => !!window.shellTest);
+  await page.keyboard.press('Meta+Shift+o');
+  const dialog = page.getByRole('dialog', { name: 'Recently Generated', exact: true });
+  const notes = dialog.getByRole('button', { name: /notes\.md/ });
+  const report = dialog.getByRole('button', { name: /report\.md/ });
+  await expect(notes).toBeEnabled();
+  await expect(dialog.getByRole('heading', { name: 'Recently Generated' })).toBeFocused();
+
+  await page.keyboard.press('ArrowDown');
+  await expect(notes).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(report).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(notes).toBeFocused();
+
+  await dialog.getByRole('button', { name: 'Open by path…' }).press('Enter');
+  const path = dialog.getByRole('textbox', { name: 'File path or file URL' });
+  await expect(path).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(path).toBeFocused();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ArrowUp');
+  await expect(report).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Generated report', exact: true })).toBeVisible();
+});
+
 test('files in Recently Generated reflect folders added and removed in Settings', async ({ page }) => {
   await page.goto('/tests/integration-shell/fixture.html?recent-generated=unconfigured');
   await page.waitForFunction(() => !!window.shellTest);

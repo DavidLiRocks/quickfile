@@ -4,12 +4,13 @@
 
 ## Using QuickFile
 
+- [QuickFile Wiki home source (简体中文 / English)](wiki/Home.md)
 - [Installation and macOS integration](installation.md)
 - [Current release and validation status](release-status.md)
 - [Preview history and automatic reading-list updates](preview-history.md)
 - [Repository and local installation cleanup](cleanup.md)
 - [Changelog](../CHANGELOG.md)
-- [0.4.0 specification and draft release notes](specs/0.4.0/README.md)
+- [0.4.0 specification and release notes](specs/0.4.0/README.md)
 - [0.3.1 specification and validation](specs/0.3.1/README.md)
 
 ## Contributing
