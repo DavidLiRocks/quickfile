@@ -33,6 +33,8 @@
 
 原子替换后仍保留已退休的编辑基线。等待 `flushOwnership()` 后，`runtime.json` 的 `retiredBaselineStillOwned` 返回 `afterInPlace=false`、`afterAtomicReplace=true`、`afterInactiveAtomicReplace=true`。切回场景也复现，且该场景使用正常的原生回执。清理请求持有旧登记，原生采用已将旧基线转给新登记。正文刷新本身成功，残留占用原生基线配额。 [缺陷 #91](https://github.com/DavidLiRocks/quickfile/issues/91) · [修复 PR #92](https://github.com/DavidLiRocks/quickfile/pull/92)
 
+在独立分支将修复 `9bc4a64` 叠加到探针后，用同一套隔离 WKWebView 流程复验。`retiredBaselineStillOwned` 的三个字段均为 `false`，原地写入、静默刷新、草稿保留和切回检查均通过，共 28 项行为检查。 [修复提交](https://github.com/DavidLiRocks/quickfile/commit/9bc4a64)
+
 ## 复现命令
 
 在仓库根目录执行。原生探针需要 Apple Silicon macOS 的登录图形会话和可用的 Xcode 工具链。如需指定 Xcode，按本机路径设置 `DEVELOPER_DIR`。
