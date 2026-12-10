@@ -107,3 +107,17 @@
   font-size: 11px;
   pointer-events: none;
 }
+.agent-tasks-trigger { height: 30px; font-size: 12px; white-space: nowrap; }
+.agent-tasks-trigger.needs-attention { color: var(--accent); border-color: var(--accent); }
+.agent-tasks-notice {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.agent-tasks-dialog ul { margin: 0; padding: 0; list-style: none; }
+.agent-tasks-dialog li { padding-block: 10px; border-block-start: 1px solid var(--line); overflow-wrap: anywhere; }
+.agent-tasks-dialog li p { margin: 5px 0; }
+.agent-tasks-dialog summary { cursor: pointer; }
+.agent-task-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-block-start: 7px; }

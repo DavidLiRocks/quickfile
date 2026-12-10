@@ -1,12 +1,14 @@
 import type { DocumentEntry } from '../domain/document';
 import type { SharePreferences } from '../settings/share-preferences';
 import type { ShareReason } from './messages';
+import type { AgentQueue } from './agent-queue';
 
 export interface ShareFile {
   readonly documentId: string;
   readonly registrationId: string;
   readonly name: string;
   readonly dirty: boolean;
+  readonly kind?: DocumentEntry['kind'];
 }
 export interface ShareContext extends ShareFile {
   readonly selection?: string;
@@ -14,7 +16,7 @@ export interface ShareContext extends ShareFile {
 
 export function shareFile(entry: DocumentEntry | undefined, dirty: boolean): ShareFile | undefined {
   if (!entry?.registrationId || !entry.fileRef || entry.registrationPending || entry.fileMissing) return;
-  return { documentId: entry.id, registrationId: entry.registrationId, name: entry.displayName, dirty };
+  return { documentId: entry.id, registrationId: entry.registrationId, name: entry.displayName, dirty, kind: entry.kind };
 }
 
 // UI dependencies. The native adapter translates broker results into these view states.
@@ -22,20 +24,22 @@ export type ShareAction = 'compose' | 'draft' | 'run';
 export type ShareTarget = Readonly<{ id: string; name: string; group: 'message' | 'agents'; reason?: ShareReason }>;
 export type ShareResult =
   | Readonly<{ state: 'rejected'; reason: ShareReason; refreshPreferences?: boolean; retryable: boolean }>
-  | Readonly<{ state: 'finished'; reply?: string }>
-  | Readonly<{ state: 'unknown' | 'compose-opened' | 'draft-opened' | 'accepted' | 'sent' | 'execution-failed' }>;
+  | Readonly<{ state: 'finished'; reply?: string; resultToken?: string }>
+  | Readonly<{ state: 'draft-opened'; resultToken?: string }>
+  | Readonly<{ state: 'unknown' | 'compose-opened' | 'accepted' | 'sent' | 'execution-failed' }>;
 export interface ShareLimits {
   readonly messageBytes: number;
   readonly selectionBytes: number;
 }
 export interface SharePlan {
   readonly actions: Readonly<Partial<Record<ShareAction, ShareLimits | ShareReason>>>;
-  submit(input: Readonly<{ operationId: string; action: ShareAction; message: string; selection?: string; preferenceRevision?: number }>): Promise<ShareResult>;
+  submit(input: Readonly<{ operationId: string; action: ShareAction; message: string; selection?: string; preferenceRevision?: number; sourceBaseVersion?: string }>): Promise<ShareResult>;
 }
 export interface SharePort {
   discover(signal: AbortSignal): Promise<Readonly<{ targets: readonly ShareTarget[]; partial: boolean }>>;
   prepare(file: ShareFile, target: ShareTarget, signal: AbortSignal): Promise<SharePlan | Readonly<{ reason: ShareReason; retryable: boolean }>>;
   status(operationId: string, action: ShareAction): Promise<ShareResult>;
+  readAgentResult?(resultToken: string): Promise<Uint8Array | undefined>;
 }
 export type SharePreferenceSource = Pick<SharePreferences, 'snapshot' | 'subscribe' | 'refresh' | 'retry'>;
 export interface ShareDependencies {
@@ -53,6 +57,7 @@ export interface ShareMenu {
 type DraftStage =
   | { state: 'preparing' }
   | { state: 'ready'; plan: SharePlan }
+  | { state: 'queued'; operationId: string }
   | { state: 'submitting' | 'checking'; operationId: string; action: ShareAction }
   | { state: 'result'; operationId: string; action: ShareAction; result: ShareResult }
   | { state: 'blocked'; reason: ShareReason; retryable: boolean };
@@ -99,7 +104,7 @@ export class ShareFlow {
   private statusTimer?: ReturnType<typeof setTimeout>;
   private checkInFlight = false;
 
-  constructor(private readonly dependencies: ShareDependencies, private readonly changed: () => void) {}
+  constructor(private readonly dependencies: ShareDependencies, private readonly changed: () => void, private readonly queue?: AgentQueue) {}
 
   async open(context: ShareContext): Promise<void> {
     if (this.draft) return;
@@ -136,17 +141,18 @@ export class ShareFlow {
   async retry(): Promise<void> {
     const stage = this.draft?.stage;
     if (stage?.state === 'blocked' && stage.retryable ||
-        stage?.state === 'result' && stage.result.state === 'rejected' && stage.result.retryable) await this.prepare();
+        stage?.state === 'result' && stage.result.state === 'rejected' && stage.result.retryable ||
+        stage?.state === 'queued' && this.queue?.tasks().find(task => task.request.operationId === stage.operationId)?.state === 'failed') await this.prepare();
   }
 
   private async prepare(): Promise<void> {
     if (!this.draft) return;
-    const { context: { documentId, registrationId, name, dirty }, target } = this.draft;
+    const { context: { documentId, registrationId, name, dirty, kind }, target } = this.draft;
     const job = this.pending = new AbortController();
     this.setStage({ state: 'preparing' });
     let stage: DraftStage;
     try {
-      const reply = await this.dependencies.port.prepare({ documentId, registrationId, name, dirty }, target, job.signal);
+      const reply = await this.dependencies.port.prepare({ documentId, registrationId, name, dirty, kind }, target, job.signal);
       stage = 'submit' in reply ? { state: 'ready', plan: reply } : { state: 'blocked', ...reply };
     } catch { stage = { state: 'blocked', reason: 'prepareFailed', retryable: true }; }
     if (!job.signal.aborted) this.setStage(stage);
@@ -161,6 +167,13 @@ export class ShareFlow {
     const { plan } = draft.stage;
     if (exceedsBytes(message, active.limits.messageBytes) || (selection !== undefined && exceedsBytes(selection, active.limits.selectionBytes))) return;
     const operationId = crypto.randomUUID();
+    if (this.queue && draft.target.group === 'agents' && shown.action !== 'compose') {
+      this.setStage({ state: 'queued', operationId });
+      const { documentId, name } = draft.context;
+      this.queue.enqueue({ operationId, documentId, name, target: draft.target, action: shown.action,
+        message, selection, preferenceRevision: shown.preferenceRevision });
+      return;
+    }
     this.setStage({ state: 'submitting', operationId, action: shown.action });
     let result: ShareResult;
     try {

@@ -18,6 +18,7 @@ import { restoreDocumentState, sessionContent } from '../session/snapshot';
 import { AppShell } from '../ui/shell';
 import type { ShareUI } from '../share/share-ui';
 import type { ShareDependencies } from '../share/flow';
+import type { AgentQueue } from '../share/agent-queue';
 import { nativeDocumentSource } from './native-document-source';
 import type { ResourceSource } from './native-document-source';
 import { CommandRouter } from './command-router';
@@ -82,6 +83,7 @@ export class AppController {
   private readonly host: ProductReader;
   readonly editing?: EditingRuntime;
   private share?: ShareUI;
+  private agentQueue?: AgentQueue;
   private loadLeave?: () => Promise<DocumentLifecycle>;
   private external?: ExternalUpdateCoordinator;
   private loadExternal?: () => Promise<ExternalUpdateCoordinator | undefined>;
@@ -478,17 +480,30 @@ export class AppController {
   }
 
   private async mountShare(dependencies: NonNullable<AppControllerOptions['share']>): Promise<void> {
-    const [{ ShareUI }, share] = await Promise.all([
-      import('../share/share-ui'), typeof dependencies === 'function' ? dependencies() : dependencies,
+    const [{ ShareUI }, { AgentQueue }, { shareFile }, share] = await Promise.all([
+      import('../share/share-ui'), import('../share/agent-queue'), import('../share/flow'),
+      typeof dependencies === 'function' ? dependencies() : dependencies,
     ]);
     if (this.disposed) return;
+    const session = this.editing?.session, { port, preferences } = share;
+    const generation = () => this.store.getSnapshot().generation;
+    if (session && port.readAgentResult) {
+      this.agentQueue = new AgentQueue({ prepare: port.prepare.bind(port), status: port.status.bind(port), readAgentResult: port.readAgentResult.bind(port) }, {
+        capture: ({ documentId, registrationId }, signal) => session.captureAgentSource({ documentId, registrationId }, generation(), signal),
+        release: source => session.releaseAgentSource(source),
+        apply: (source, bytes, signal) => session.applyAgentResult(source, bytes, generation(), signal),
+      }, id => {
+        const entry = this.store.getSnapshot().documents.find(document => document.id === id);
+        return shareFile(entry, session.buffers.has(id) && session.buffers.get(id).dirty);
+      }, () => { void preferences.refresh(); });
+    }
     this.share = new ShareUI({ ...this.shell.shareSlots(), state: () => {
       const entry = this.initialized && !this.closing ? this.active() : undefined;
       const buffers = this.editing?.session.buffers;
       return { entry, generation: this.store.getSnapshot().generation,
         dirty: !!entry && !!buffers?.has(entry.id) && buffers.get(entry.id).dirty };
     }, surfaces: (id, generation) => this.host.shareSurfaces(id, generation),
-    canConfirm: () => !this.closing && !this.disposed }, share);
+    canConfirm: () => !this.closing && !this.disposed }, share, this.agentQueue);
     this.shell.setShare(this.share);
   }
 
@@ -1262,6 +1277,7 @@ export class AppController {
   }
   async dispose(): Promise<void> {
     this.disposed=true;this.shell.stopSearch();this.pendingBulkNotice=undefined;this.previewHistory?.dispose();
+    this.agentQueue?.dispose();
     this.recentGeneratedDialog?.close();
     this.linkedPublication=undefined;
     this.settingsExit=undefined;

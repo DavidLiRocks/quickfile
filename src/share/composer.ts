@@ -1,5 +1,6 @@
 import { shareText, type ShareReason } from './messages';
 import { confirmation, exceedsBytes, type Confirmation, type ShareDraft, type ShareFlow, type SharePreferenceSource, type ShareResult } from './flow';
+import { agentTaskLabel, type AgentQueue } from './agent-queue';
 
 const actionLabel = { compose: 'compose', draft: 'draft', run: 'run' } as const;
 const resultLabel: Readonly<Record<Exclude<ShareResult['state'], 'rejected'>, ShareReason>> = {
@@ -31,6 +32,7 @@ export class ShareComposer {
   private readonly cancel = button();
   private readonly alternate = button();
   private readonly submit = button('share-confirm');
+  private readonly tasks = button();
   private shown: Confirmation = {};
   private composing = false;
   private pressed?: Confirmation;
@@ -38,7 +40,8 @@ export class ShareComposer {
   get isComposing(): boolean { return this.composing; }
 
   constructor(parent: HTMLElement, id: string, private readonly flow: ShareFlow,
-    private readonly preferences: SharePreferenceSource, canConfirm: () => boolean) {
+    private readonly preferences: SharePreferenceSource, canConfirm: () => boolean,
+    private readonly queue?: AgentQueue, showTasks?: () => void) {
     this.node.className = 'share-dialog';
     this.title.id = `${id}-title`;
     this.node.setAttribute('aria-labelledby', this.title.id);
@@ -59,7 +62,8 @@ export class ShareComposer {
     this.reply.tabIndex = 0;
     this.submit.setAttribute('aria-describedby', this.status.id);
     const footer = document.createElement('footer');
-    footer.append(this.cancel, this.alternate, this.submit);
+    footer.append(this.cancel, this.tasks, this.alternate, this.submit);
+    this.tasks.onclick = () => { if (this.flow.closeDraft()) showTasks?.(); };
     this.node.append(this.title, files, this.messageLabel, this.message, this.status, this.reply, footer);
     this.cancel.onclick = () => this.flow.closeDraft();
     this.node.addEventListener('cancel', event => {
@@ -106,7 +110,7 @@ export class ShareComposer {
     this.title.textContent = shareText('withTarget', { target: target.name });
     this.fileLabel.textContent = shareText('file');
     this.file.textContent = context.name;
-    this.fileNote.textContent = shareText(target.group === 'message' ? 'fileAttachment' : 'filePath');
+    this.fileNote.textContent = shareText(target.group === 'message' ? 'fileAttachment' : this.queue ? 'agentCopy' : 'filePath');
     this.dirty.hidden = !context.dirty;
     this.dirty.textContent = shareText('diskVersion');
     this.selectionLabel.hidden = this.selectionRow.hidden = context.selection === undefined;
@@ -114,25 +118,28 @@ export class ShareComposer {
     if (this.selection.textContent !== (context.selection ?? '')) this.selection.textContent = context.selection ?? '';
     this.messageLabel.textContent = shareText('message');
     this.shown = confirmation(draft, this.preferences.snapshot());
-    const status = this.feedback(draft);
+    const task = stage.state === 'queued' ? this.queue?.tasks().find(item => item.request.operationId === stage.operationId) : undefined;
+    const status = task ? agentTaskLabel(task) : this.feedback(draft);
     const busy = stage.state === 'submitting' || stage.state === 'checking';
-    const settled = stage.state === 'result' && stage.result.state !== 'rejected';
+    const settled = stage.state === 'queued' || stage.state === 'result' && stage.result.state !== 'rejected';
     this.message.readOnly = busy || settled;
     this.status.textContent = status ? shareText(status) : '';
     this.status.hidden = !status;
-    const reply = stage.state === 'result' && stage.result.state === 'finished' ? stage.result.reply : undefined;
+    const reply = task?.reply ?? (stage.state === 'result' && stage.result.state === 'finished' ? stage.result.reply : undefined);
     this.reply.hidden = !reply;
     this.reply.setAttribute('role', 'region');
-    this.reply.setAttribute('aria-label', shareText('codexReply'));
+    this.reply.setAttribute('aria-label', shareText(task ? 'agentReply' : 'codexReply'));
     if (this.reply.textContent !== (reply ?? '')) this.reply.textContent = reply ?? '';
     this.cancel.disabled = busy;
     this.cancel.textContent = shareText(settled ? 'common.close' : 'common.cancel');
+    this.tasks.hidden = stage.state !== 'queued';
+    this.tasks.textContent = shareText('agentTasks');
     this.alternate.hidden = true;
     if (stage.state === 'result' && (stage.result.state === 'unknown' || stage.result.state === 'accepted')) {
       this.alternate.hidden = false;
       this.alternate.textContent = shareText('checkStatus');
       this.alternate.onclick = () => { void this.flow.checkStatus(); };
-    } else if ((stage.state === 'blocked' && stage.retryable) ||
+    } else if (task?.state === 'failed' || (stage.state === 'blocked' && stage.retryable) ||
                (stage.state === 'result' && stage.result.state === 'rejected' && stage.result.retryable)) {
       this.alternate.hidden = false;
       this.alternate.textContent = shareText('common.retry');
@@ -144,13 +151,15 @@ export class ShareComposer {
     }
     this.submit.hidden = !this.shown.action;
     this.submit.disabled = this.composing || status === 'selectionTooLarge' || status === 'messageTooLarge';
-    if (this.shown.action) this.submit.textContent = shareText(actionLabel[this.shown.action]);
+    const action = this.shown.action;
+    if (action) this.submit.textContent = shareText(this.queue && action !== 'compose' ? action === 'draft' ? 'queueDraft' : 'queueRun' : actionLabel[action]);
     if (!this.node.open) { this.node.showModal(); this.message.focus(); }
   }
 
   private feedback(draft: ShareDraft): ShareReason | undefined {
     const { stage, context, target } = draft;
     switch (stage.state) {
+      case 'queued': return 'queuedTask';
       case 'preparing': return 'preparing';
       case 'blocked': return stage.reason;
       case 'submitting': return 'submitting';
@@ -163,7 +172,7 @@ export class ShareComposer {
         const limits = this.shown.limits;
         if (limits && context.selection !== undefined && exceedsBytes(context.selection, limits.selectionBytes)) return 'selectionTooLarge';
         if (limits && exceedsBytes(this.message.value, limits.messageBytes)) return 'messageTooLarge';
-        return this.shown.hint ?? (target.id === 'codex' && this.shown.action === 'run' ? 'codexPermissions' : undefined);
+        return this.shown.hint ?? (!this.queue && target.id === 'codex' && this.shown.action === 'run' ? 'codexPermissions' : undefined);
       }
     }
   }

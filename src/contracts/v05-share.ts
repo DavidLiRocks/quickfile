@@ -35,8 +35,9 @@ export type SubmitShareRequest = {
   message: string;
   selection?: string;
 } & (
-  | { action: 'agent_run'; preferenceRevision: number }
-  | { action: 'agent_draft' | 'message_compose'; preferenceRevision?: never }
+  | { action: 'agent_run'; preferenceRevision: number; sourceBaseVersion?: string }
+  | { action: 'agent_draft'; preferenceRevision?: never; sourceBaseVersion?: string }
+  | { action: 'message_compose'; preferenceRevision?: never; sourceBaseVersion?: never }
 );
 export interface ShareStatusRequest { operationId: string }
 export interface ShareAgentResultRequest { resultToken: string }
@@ -68,6 +69,7 @@ export interface SharePlan extends Versioned {
   planId: string;
   expiresInMs: number;
   target: ShareTarget;
+  agentFileResults?: true;
 }
 const receiptStatuses = ['preparing', 'dispatching', 'accepted', 'sent', 'unknown'] as const;
 export type ShareReceipt = Versioned & {
@@ -170,15 +172,17 @@ const checks: Record<keyof ShareContracts, Check> = {
   prepare: value => object(value, { targetId, documentId: hash, registrationId: uuid }),
   submit: value => object(value, {
     ...submitFields, action: oneOf('agent_run'), preferenceRevision: uint(Number.MAX_SAFE_INTEGER),
-  }, optionalSelection) || object(value, {
-    ...submitFields, action: oneOf('agent_draft', 'message_compose'),
+  }, { ...optionalSelection, sourceBaseVersion: uuid }) || object(value, {
+    ...submitFields, action: oneOf('agent_draft'),
+  }, { ...optionalSelection, sourceBaseVersion: uuid }) || object(value, {
+    ...submitFields, action: oneOf('message_compose'),
   }, optionalSelection),
   status: value => object(value, { operationId: uuid }),
   agentResultRequest: value => object(value, { resultToken: uuid }),
   agentResult: value => typeof value === 'string' && value.length <= 5 * 1024 * 1024
     && validText(value) && encoder.encode(value).length <= 5 * 1024 * 1024,
   discovery,
-  plan: value => object(value, { ...version, planId: uuid, expiresInMs: uint(0xffffffff, 1), target }),
+  plan: value => object(value, { ...version, planId: uuid, expiresInMs: uint(0xffffffff, 1), target }, { agentFileResults: oneOf(true) }),
   receipt: value => object(value, { ...receiptFields, status: oneOf(...receiptStatuses) })
     || object(value, { ...receiptFields, status: oneOf('handedOff') }, { resultToken: uuid })
     || object(value, { ...receiptFields, status: oneOf('finished') }, { resultToken: uuid, reply: agentReply })

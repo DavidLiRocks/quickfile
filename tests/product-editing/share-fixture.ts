@@ -25,6 +25,7 @@ let releaseSubmit: (() => void) | undefined;
 let discoverWait: Promise<void> | undefined;
 let releaseDiscover: (() => void) | undefined;
 const calls = { discover: 0, prepared: [] as string[], submitted: [] as Parameters<SharePlan['submit']>[0][], checked: [] as string[] };
+const outputs = new Map<string, string>();
 
 export const shareDependencies: ShareDependencies = {
   preferences,
@@ -49,6 +50,26 @@ export const shareDependencies: ShareDependencies = {
   },
 };
 
+export function queuedShareDependencies(source: (baseVersion: string) => string | undefined): ShareDependencies {
+  const port: SharePort = {
+    ...shareDependencies.port,
+    async prepare(file, target, signal) {
+      const plan = await shareDependencies.port.prepare(file, target, signal);
+      if (!('submit' in plan)) return plan;
+      return { ...plan, async submit(input) {
+        if (input.sourceBaseVersion) queueInputs.push(source(input.sourceBaseVersion));
+        return plan.submit(input);
+      } };
+    },
+    async readAgentResult(token) {
+      const output = outputs.get(token);
+      return output === undefined ? undefined : new TextEncoder().encode(output);
+    },
+  };
+  return { preferences, port };
+}
+const queueInputs: (string | undefined)[] = [];
+
 export const shareTest = {
   calls: () => structuredClone(calls),
   holdSettings() { writeWait = new Promise(resolve => { releaseWrite = resolve; }); },
@@ -57,6 +78,8 @@ export const shareTest = {
   failSettingsRead(fail: boolean) { readFailed = fail; return preferences.refresh(); },
   result(value: typeof result) { result = value; },
   receipt(value: ShareResult) { status = value; },
+  output(token: string, text: string) { outputs.set(token, text); },
+  queueInputs: () => [...queueInputs],
   holdSubmit() { submitWait = new Promise(resolve => { releaseSubmit = resolve; }); },
   releaseSubmit() { releaseSubmit?.(); submitWait = undefined; },
   holdDiscover() { discoverWait = new Promise(resolve => { releaseDiscover = resolve; }); },
