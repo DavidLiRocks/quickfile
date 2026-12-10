@@ -8,8 +8,9 @@ mod tests;
 #[cfg(windows)]
 mod windows;
 
+use crate::share::{adapter, contracts};
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, path::PathBuf, time::Instant};
+use std::{collections::BTreeMap, path::PathBuf, sync::Arc, time::Instant};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Target {
@@ -162,6 +163,80 @@ pub(crate) fn probe(target: Target, deadline: Instant) -> Probe {
     #[cfg(windows)]
     let platform = windows::Windows;
     collect(&platform, target, deadline)
+}
+
+struct DiscoveryOnly(Target, contracts::TargetId);
+
+impl adapter::ShareAdapter for DiscoveryOnly {
+    fn target_id(&self) -> contracts::TargetId {
+        self.1
+    }
+
+    fn probe(&self, deadline: Instant) -> adapter::Probe {
+        use contracts::{ActionAvailability, ActionCapability, ShareErrorCode, ShareTarget};
+        match probe(self.0, deadline) {
+            Probe::NotInstalled => adapter::Probe::NotInstalled,
+            Probe::Failed(reason) => adapter::Probe::Failed(match reason {
+                Reason::IdentityUnverified => ShareErrorCode::TargetUnverified,
+                Reason::ProbeFailed => ShareErrorCode::TargetProbeFailed,
+                Reason::ProbeTimeout => ShareErrorCode::TargetProbeTimeout,
+            }),
+            Probe::Installed(installs) => {
+                let mut digest = Sha256::new();
+                for install in installs {
+                    digest.update(install.identity);
+                }
+                let actions = self
+                    .1
+                    .actions()
+                    .iter()
+                    .map(|&action| ActionCapability {
+                        action,
+                        support: ActionAvailability::Unavailable {
+                            reason: ShareErrorCode::TargetUnverified,
+                        },
+                    })
+                    .collect();
+                adapter::Probe::Installed(adapter::Candidate {
+                    identity: adapter::InstallationIdentity(digest.finalize().into()),
+                    target: ShareTarget {
+                        target_id: self.1,
+                        actions,
+                        project_draft: false,
+                    },
+                })
+            }
+        }
+    }
+
+    fn encode(
+        &self,
+        _: &adapter::Candidate,
+        _: adapter::ShareInput<'_>,
+    ) -> Result<Box<dyn adapter::EncodedShare>, contracts::ShareFailure> {
+        Err(contracts::ShareErrorCode::TargetUnverified.into())
+    }
+}
+
+pub(crate) fn adapters() -> Vec<Arc<dyn adapter::ShareAdapter>> {
+    use contracts::TargetId;
+    Target::ALL
+        .into_iter()
+        .map(|target| {
+            let id = match target {
+                Target::Feishu => TargetId::Feishu,
+                Target::Wechat => TargetId::Wechat,
+                Target::Dingtalk => TargetId::Dingtalk,
+                Target::Teams => TargetId::Teams,
+                Target::Slack => TargetId::Slack,
+                Target::ClaudeCode => TargetId::ClaudeCode,
+                Target::Codex => TargetId::Codex,
+                Target::Workbuddy => TargetId::Workbuddy,
+                Target::Pi => TargetId::Pi,
+            };
+            Arc::new(DiscoveryOnly(target, id)) as Arc<dyn adapter::ShareAdapter>
+        })
+        .collect()
 }
 
 const AGENT_UNVERIFIED: Capabilities = Capabilities::Agent {
