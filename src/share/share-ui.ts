@@ -5,6 +5,8 @@ import { shareText } from './messages';
 import { frameSelectionEvent, type FrameSelectionEvent } from '../renderers/html/share-selection';
 import { clamp, positionWorkspaceLayer } from '../ui/layout';
 import { button, ShareComposer } from './composer';
+import { AgentTasksUI } from './agent-tasks-ui';
+import type { AgentQueue } from './agent-queue';
 import { shareFile, ShareFlow, type ShareContext, type ShareDependencies } from './flow';
 import { frameSelection, intersects, previewSelection, sourceSelection, type ReaderSelection, type SelectionRect } from './selection';
 import './share-ui.css';
@@ -19,7 +21,7 @@ interface ReaderSurfaces {
   readonly preview?: HTMLElement;
   readonly scriptedHtml?: boolean;
 }
-interface ShareUIOptions {
+export interface ShareUIOptions {
   readonly toolbar: HTMLElement;
   readonly reader: HTMLElement;
   readonly overlay: HTMLElement;
@@ -38,6 +40,7 @@ export class ShareUI {
   private readonly scriptedHint = document.createElement('div');
   private readonly flow: ShareFlow;
   private readonly composer: ShareComposer;
+  private readonly tasks?: AgentTasksUI;
   private readonly events = new AbortController();
   private readonly unsubscribes: (() => void)[] = [];
   private readonly observer: ResizeObserver;
@@ -50,10 +53,15 @@ export class ShareUI {
   private ignoreSelection = false;
   private held?: ShareContext;
 
-  constructor(private readonly options: ShareUIOptions, dependencies: ShareDependencies) {
+  constructor(private readonly options: ShareUIOptions, dependencies: ShareDependencies, private readonly queue?: AgentQueue) {
     const id = `share-${++nextId}`;
-    this.flow = new ShareFlow(dependencies, () => this.render());
-    this.composer = new ShareComposer(options.overlay, id, this.flow, dependencies.preferences, options.canConfirm);
+    this.flow = new ShareFlow(dependencies, () => this.render(), queue);
+    if (queue) this.tasks = new AgentTasksUI(options.toolbar, options.overlay, `${id}-tasks`, queue);
+    this.composer = new ShareComposer(options.overlay, id, this.flow, dependencies.preferences, options.canConfirm, queue, () => this.tasks?.show());
+    if (queue) this.unsubscribes.push(queue.subscribe(() => {
+      this.tasks?.render();
+      this.composer.update();
+    }));
     this.menu.id = `${id}-targets`;
     this.menu.className = 'share-menu';
     this.menu.setAttribute('role', 'menu');
@@ -121,6 +129,7 @@ export class ShareUI {
 
   closeLayer(): boolean {
     if (this.flow.draft) { if (!this.composer.isComposing) this.flow.closeDraft(); return true; }
+    if (this.tasks?.hide()) return true;
     if (this.flow.menu) { this.closeMenu(true); return true; }
     if (this.current || !this.selectionStatus.hidden) {
       const focused = document.activeElement === this.selection;
@@ -137,8 +146,10 @@ export class ShareUI {
   }
 
   setClosing(closing: boolean): void {
+    this.queue?.setPaused(closing);
     this.composer.setSuspended(closing);
     if (!closing) return;
+    this.tasks?.hide(false);
     this.closeTransient();
     const stage = this.flow.draft?.stage.state;
     if (stage === 'preparing' || stage === 'ready' || stage === 'blocked') this.flow.closeDraft();
@@ -152,6 +163,7 @@ export class ShareUI {
     for (const unsubscribe of this.unsubscribes) unsubscribe();
     this.flow.dispose();
     this.composer.node.remove();
+    this.tasks?.dispose();
     this.toolbar.remove();
     this.selection.remove();
     this.selectionStatus.remove();
@@ -187,6 +199,7 @@ export class ShareUI {
   }
 
   private render(): void {
+    this.tasks?.render();
     this.toolbar.textContent = this.selection.textContent = shareText('label');
     this.menu.setAttribute('aria-label', shareText('label'));
     this.scriptedHint.textContent = shareText('scriptedHint');

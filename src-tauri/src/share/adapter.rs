@@ -1,9 +1,9 @@
 // Adapter implementations are added as each target passes #79.
 #![allow(dead_code)]
 
-use super::contracts::*;
+use super::{agent_task::AgentTask, contracts::*};
 use crate::immutable_snapshot::{ImmutableSnapshot, SnapshotError};
-use std::{ffi::OsString, path::PathBuf, sync::Arc, time::Instant};
+use std::{ffi::OsString, sync::Arc, time::Instant};
 
 /// Native-only fingerprint of the resolved installation and handoff route.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -45,7 +45,7 @@ impl MessageAttachment {
 
 pub(crate) enum ShareResource {
     Message(Arc<MessageAttachment>),
-    Agent(PathBuf),
+    Agent(Arc<AgentTask>),
 }
 
 pub(crate) struct ShareInput<'a> {
@@ -65,6 +65,7 @@ pub(crate) trait EncodedShare: Send {
 pub(crate) enum DispatchResult {
     Rejected(ShareFailure),
     HandedOff,
+    AgentDraft(Arc<AgentTask>),
     Accepted,
     AgentRun {
         accepted: bool,
@@ -75,13 +76,16 @@ pub(crate) enum DispatchResult {
 }
 
 pub(crate) enum AgentRunCompletion {
-    Finished(Option<String>),
+    Finished {
+        reply: Option<String>,
+        result: Option<Arc<str>>,
+    },
     Failed(ShareFailure),
     Rejected(ShareFailure),
 }
 
-/// An in-process receipt for the exact admitted run. Reading it must not
-/// block on the target or start external work.
+/// An in-process receipt for the exact admitted run. The service claims its
+/// terminal completion once. This never waits on the target.
 pub(crate) trait AgentRunReceipt: Send + Sync {
     fn completion(&self) -> Option<(AgentRunCompletion, Instant)>;
 }

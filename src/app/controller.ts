@@ -1,7 +1,7 @@
 import { documentEntry, DocumentStore, type DocumentAction, type DocumentState } from './document-store';
 import type { HostEvent } from './renderer-host';
 import { ProductReader } from './product-reader';
-import { createTextProductRendererFactory } from './text-product-renderers';
+import { lazyTextProductRendererFactory } from './lazy-text-product-renderers';
 import type { TextNativeClient } from '../native/text-client';
 import type { DesktopClient } from '../native/desktop-client';
 import type { LeaveCoordinator, LeaveIntent, protectDocument, reselectDocument } from './leave-coordinator';
@@ -18,6 +18,7 @@ import { restoreDocumentState, sessionContent } from '../session/snapshot';
 import { AppShell } from '../ui/shell';
 import type { ShareUI } from '../share/share-ui';
 import type { ShareDependencies } from '../share/flow';
+import type { AgentQueue } from '../share/agent-queue';
 import { nativeDocumentSource } from './native-document-source';
 import type { ResourceSource } from './native-document-source';
 import { CommandRouter } from './command-router';
@@ -82,6 +83,7 @@ export class AppController {
   private readonly host: ProductReader;
   readonly editing?: EditingRuntime;
   private share?: ShareUI;
+  private agentQueue?: AgentQueue;
   private loadLeave?: () => Promise<DocumentLifecycle>;
   private external?: ExternalUpdateCoordinator;
   private loadExternal?: () => Promise<ExternalUpdateCoordinator | undefined>;
@@ -149,7 +151,7 @@ export class AppController {
       editing: options.editing ? { client, settings: options.settings, textClient: options.editing.textClient, activeClient: options.editing.activeClient,
         htmlScriptsAvailable: !!options.editing.webPages || typeof client.createHtmlPreview === 'function' && typeof client.closeHtmlPreview === 'function',
         onOwnerRecovered: (id, previousOwner, binding) => this.publishExternalOwner(id, previousOwner, binding.registrationId),
-        factory: createTextProductRendererFactory({ client, shareSelection: !!options.share, observer:options.rendererObservation, webPages: options.editing.webPages,
+        factory: lazyTextProductRendererFactory({ client, shareSelection: !!options.share, observer:options.rendererObservation, webPages: options.editing.webPages,
           links: context => this.commands.links(client, context, () => this.host.isRendererInteractive(context.documentId, context.generation)),
           interactive: context => this.host.isRendererInteractive(context.documentId, context.generation), onLinkIntent: () => this.commands.beginLinkIntent() }),
         entryFor: id => this.store.getSnapshot().documents.find(entry => entry.id === id),
@@ -478,17 +480,20 @@ export class AppController {
   }
 
   private async mountShare(dependencies: NonNullable<AppControllerOptions['share']>): Promise<void> {
-    const [{ ShareUI }, share] = await Promise.all([
-      import('../share/share-ui'), typeof dependencies === 'function' ? dependencies() : dependencies,
+    const [{ mountShare }, share] = await Promise.all([
+      import('../share/mount'), typeof dependencies === 'function' ? dependencies() : dependencies,
     ]);
     if (this.disposed) return;
-    this.share = new ShareUI({ ...this.shell.shareSlots(), state: () => {
-      const entry = this.initialized && !this.closing ? this.active() : undefined;
-      const buffers = this.editing?.session.buffers;
-      return { entry, generation: this.store.getSnapshot().generation,
-        dirty: !!entry && !!buffers?.has(entry.id) && buffers.get(entry.id).dirty };
-    }, surfaces: (id, generation) => this.host.shareSurfaces(id, generation),
-    canConfirm: () => !this.closing && !this.disposed }, share);
+    const mounted = mountShare({
+      slots: this.shell.shareSlots(),
+      snapshot: () => this.store.getSnapshot(),
+      active: () => this.initialized && !this.closing ? this.active() : undefined,
+      session: this.editing?.session,
+      surfaces: (id, generation) => this.host.shareSurfaces(id, generation),
+      canConfirm: () => !this.closing && !this.disposed,
+    }, share);
+    this.share = mounted.ui;
+    this.agentQueue = mounted.queue;
     this.shell.setShare(this.share);
   }
 
@@ -1262,6 +1267,7 @@ export class AppController {
   }
   async dispose(): Promise<void> {
     this.disposed=true;this.shell.stopSearch();this.pendingBulkNotice=undefined;this.previewHistory?.dispose();
+    this.agentQueue?.dispose();
     this.recentGeneratedDialog?.close();
     this.linkedPublication=undefined;
     this.settingsExit=undefined;

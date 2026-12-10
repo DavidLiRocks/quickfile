@@ -73,7 +73,10 @@ pub(crate) async fn submit_share(
     request: Request<'_>,
 ) -> Result<ShareReceipt, ShareFailure> {
     let label = window.label();
-    let request = decode(label, request.body())?;
+    let request: SubmitShareRequest = decode(label, request.body())?;
+    if request.action == ShareAction::MessageCompose && request.source_base_version.is_some() {
+        return Err(ShareErrorCode::IpcPayloadInvalid.into());
+    }
     blocking(app, label.into(), move |service, broker, owner| {
         service.submit(owner, broker, request)
     })
@@ -90,6 +93,34 @@ pub(crate) async fn get_share_status(
     let request = decode(label, request.body())?;
     blocking(app, label.into(), move |service, _, owner| {
         service.status(owner, request)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn share_agent_read_result(
+    app: AppHandle,
+    window: WebviewWindow,
+    request: Request<'_>,
+) -> Result<String, ShareFailure> {
+    let label = window.label();
+    let request: ShareAgentResultRequest = decode(label, request.body())?;
+    blocking(app, label.into(), move |service, _, owner| {
+        service.read_agent_result(owner, &request.result_token)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn share_agent_release_result(
+    app: AppHandle,
+    window: WebviewWindow,
+    request: Request<'_>,
+) -> Result<(), ShareFailure> {
+    let label = window.label();
+    let request: ShareAgentResultRequest = decode(label, request.body())?;
+    blocking(app, label.into(), move |service, _, owner| {
+        service.release_agent_result(owner, &request.result_token)
     })
     .await
 }

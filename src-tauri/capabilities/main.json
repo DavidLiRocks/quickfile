@@ -101,6 +101,8 @@
     "allow-discover-share-targets",
     "allow-prepare-share",
     "allow-submit-share",
-    "allow-get-share-status"
+    "allow-get-share-status",
+    "allow-share-agent-read-result",
+    "allow-share-agent-release-result"
   ]
 }

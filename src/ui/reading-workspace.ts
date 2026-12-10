@@ -2,6 +2,7 @@ import { appI18n, uiText, displayMessage, messageRef, type MessageRef } from '..
 import type { MessageKey } from '../i18n/catalogs';
 import { bindPopupChrome, chromeLabel, refreshChrome } from '../i18n/dom';
 import type { DiagnosticsPopup } from './diagnostics-popup';
+import type { DocumentHistoryContext, DocumentHistoryPopup } from './document-history-popup';
 import { indentLess, indentMore } from '@codemirror/commands';
 import type { DocumentEntry, ViewMode, ViewState } from '../domain/document';
 import { DiagnosticStore } from '../app/diagnostic-store';
@@ -37,6 +38,7 @@ export interface ReadingWorkspaceOptions {
   readonly actions: {
     save(documentId: string): void | Promise<unknown>;
     reload(documentId: string): void | Promise<unknown>;
+    history?(documentId: string): DocumentHistoryContext | undefined;
     findPreview?(documentId: string): void | Promise<unknown>;
     toggleHtmlScripts?(documentId: string): void | Promise<unknown>;
     pdf?(documentId: string, command: PdfWorkspaceCommand, value?: number): void | Promise<unknown>;
@@ -47,9 +49,10 @@ export interface ReadingWorkspaceOptions {
   readonly onSourceActivity?: () => void;
 }
 type TextView = Exclude<ViewState, { kind: 'pdf' }>;
-type Glyph = 'source' | 'preview' | 'split' | 'save' | 'undo' | 'redo' | 'search' | 'replace' | 'wrap' | 'indent' | 'outdent' | 'format' | 'format-preview' | 'heading' | 'bold' | 'italic' | 'link' | 'list' | 'ordered' | 'task' | 'code' | 'fence' | 'quote' | 'sync' | 'tag' | 'image' | 'line' | 'more' | 'warning' | 'previous' | 'next' | 'minus' | 'plus' | 'fit' | 'play';
+type Glyph = 'source' | 'preview' | 'split' | 'save' | 'history' | 'undo' | 'redo' | 'search' | 'replace' | 'wrap' | 'indent' | 'outdent' | 'format' | 'format-preview' | 'heading' | 'bold' | 'italic' | 'link' | 'list' | 'ordered' | 'task' | 'code' | 'fence' | 'quote' | 'sync' | 'tag' | 'image' | 'line' | 'more' | 'warning' | 'previous' | 'next' | 'minus' | 'plus' | 'fit' | 'play';
 const paths: Record<Glyph, string> = {
   play: 'M7 4l14 8-14 8z',
+  history: 'M3 12a9 9 0 1 1 2.6 6.4 M3 6v6h6 M12 7v5l4 2',
   source: 'm8 5-6 7 6 7 M16 5l6 7-6 7', preview: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12 M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0', split: 'M3 4h18v16H3z M12 4v16',
   save: 'M4 3h13l4 4v14H3V3z M7 3v6h10V3 M7 21v-8h10v8', undo: 'M9 5 3 10l6 5 M3 10h11a6 6 0 0 1 0 12', redo: 'm15 5 6 5-6 5 M21 10H10a6 6 0 0 0 0 12',
   search: 'M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0 m-2 4 7 7', replace: 'M4 5h8 M8 2v6 M3 12h18 M13 17h8 m-3-3 3 3-3 3 M3 21l4-7 4 7 M4 19h6', wrap: 'M3 5h18 M3 10h13a4 4 0 0 1 0 8h-4 m3-3-3 3 3 3 M3 15h5',
@@ -97,6 +100,7 @@ export class ReadingWorkspace {
   private diagnosticsLoad?: Promise<typeof import('./diagnostics-popup')>;
   private popupEpoch = 0;
   private readonly saveButton: HTMLButtonElement;
+  private readonly historyButton: HTMLButtonElement;
   private readonly diagnosticButton: HTMLButtonElement;
   private readonly moreButton: HTMLButtonElement;
   private readonly pdfPageButton: HTMLButtonElement;
@@ -138,7 +142,8 @@ export class ReadingWorkspace {
     const task = this.formatTask; if (!task) return;
     this.formatTask = undefined; task.abort.abort(); this.sourceActivity();
   }
-  private popupKind?: 'diagnostics' | 'tool';
+  private popupKind?: 'diagnostics' | 'history' | 'tool';
+  private historyPopup?: DocumentHistoryPopup;
   private popupTrigger?: HTMLElement;
   private popupReturn?: HTMLElement;
   private moreReturn?: HTMLElement;
@@ -168,10 +173,14 @@ export class ReadingWorkspace {
       const button = iconButton(glyph, label, () => this.changeView({ mode })); button.setAttribute('aria-pressed', 'false'); this.modeButtons.set(mode, button); this.modeGroup.append(button);
     }
     this.saveButton = iconButton('save', uiText("common.save"), () => { if (this.entry) this.action(() => options.actions.save(this.entry!.id)); });
+    this.historyButton = iconButton('history', uiText('documentHistory.title'), () => { void this.openHistory(); });
+    this.historyButton.setAttribute('aria-haspopup', 'dialog');
+    this.historyButton.setAttribute('aria-expanded', 'false');
+    this.historyButton.setAttribute('aria-controls', this.popup.id);
     this.diagnosticButton = iconButton('warning', uiText("toolbar.diagnostics"), () => this.openDiagnostics()); this.diagnosticButton.setAttribute('aria-expanded', 'false'); this.diagnosticButton.setAttribute('aria-controls', this.popup.id);
     this.moreButton = iconButton('more', uiText("toolbar.more"), () => this.toggleMore()); this.moreButton.setAttribute('aria-haspopup', 'menu'); this.moreButton.setAttribute('aria-expanded', 'false'); this.moreButton.setAttribute('aria-controls', this.moreMenu.id);
     this.pdfPageButton = document.createElement('button'); this.pdfPageButton.type = 'button'; this.pdfPageButton.className = 'rw-page-button'; this.pdfPageButton.setAttribute('aria-label', uiText("pdf.goTo")); this.pdfPageButton.addEventListener('click', () => this.openPdfPage());
-    this.end.append(this.saveButton, this.diagnosticButton, this.moreButton); this.toolbar.append(this.modeGroup, this.pdfPageButton, this.secondary, this.end);
+    this.end.append(this.saveButton, this.historyButton, this.diagnosticButton, this.moreButton); this.toolbar.append(this.modeGroup, this.pdfPageButton, this.secondary, this.end);
     this.node.prepend(this.toolbar, this.body); this.node.append(this.feedback, this.popup, this.moreMenu); this.root.classList.add('rw-host'); this.root.replaceChildren(this.node);
     this.splitter = new ReadingSplitter(this.separator, { body: this.body, value: () => this.settings.get().split, preview: value => { this.splitPreview = value; this.layout(); }, commit: value => { this.splitPreview = undefined; this.settings.setSplit(value); this.publishSplit(); }, end: () => { this.splitPreview = undefined; this.layout(); } });
     this.cleanup.push(this.settings.subscribe(() => { this.splitPreview = undefined; this.layout(); }));
@@ -183,6 +192,7 @@ export class ReadingWorkspace {
     }), this.diagnostics.subscribe(documentId => {
       if (documentId !== this.entry?.id) return; this.updateDiagnostics();
       if (this.popupKind === 'diagnostics') this.renderDiagnostics();
+      if (this.popupKind === 'history') this.popup.setAttribute('aria-label', uiText('documentHistory.title'));
     }));
     this.root.addEventListener('keydown', this.key, true); document.addEventListener('pointerdown', this.outside, true); window.addEventListener('resize', this.resize);
     this.body.addEventListener('focusin', this.paneFocus); this.body.addEventListener('pointerdown', this.paneFocus);
@@ -219,6 +229,7 @@ export class ReadingWorkspace {
     if (nextText && !this.options.buffers.has(entry.id)) return this.blocked('BUFFER_NOT_READY');
     if (nextText && this.options.buffers.isComposing(entry.id) && entry.id !== currentId) return this.blocked('COMPOSING');
     const changing = entry?.id !== this.entry?.id || !!emptyState !== this.unavailable;
+    if (this.popupKind === 'history') this.closePopup(false);
     if (changing || viewChanged) { this.closeLayers(false); this.splitter.cancelDrag(); this.cancelFormat(); this.generation++; }
     if (changing) this.cancelSourceRestore?.();
     if (changing) { this.status = null; this.previewStatus.hidden = true; this.feedback.hidden = true; }
@@ -358,6 +369,11 @@ export class ReadingWorkspace {
     this.saveButton.hidden = !active || this.entry?.kind === 'pdf';
     const saveReason = !text ? uiText("editor.notReady") : !buffer?.writable ? uiText("editor.readonly") : this.composing ? uiText("editor.composing") : !buffer.dirty ? uiText("editor.noChanges") : null;
     this.saveButton.disabled = !!saveReason; const saveLabel = buffer?.dirty ? uiText("editor.saveDirty") : uiText("common.save"); this.saveButton.title = saveReason ?? saveLabel; this.saveButton.setAttribute('aria-label', saveReason ? `${saveLabel}：${saveReason}` : saveLabel); this.saveButton.classList.toggle('rw-dirty', !!buffer?.dirty);
+    this.historyButton.hidden = this.saveButton.hidden || !this.options.actions.history;
+    this.historyButton.disabled = !buffer?.writable || this.composing || !this.entry?.registrationId;
+    const historyLabel = uiText('documentHistory.title');
+    this.historyButton.setAttribute('aria-label', historyLabel);
+    this.historyButton.title = historyLabel;
     this.pdfPageButton.hidden = this.entry?.kind !== 'pdf' || this.unavailable;
     this.pdfPageButton.textContent = `${this.status?.page ?? '—'} / ${this.status?.pageCount ?? '—'}`; this.pdfPageButton.disabled = !this.options.actions.pdf;
     this.pdfPageButton.title = this.options.actions.pdf ? uiText("pdf.goTo") : uiText("error.adapter_unavailable");
@@ -376,7 +392,7 @@ export class ReadingWorkspace {
     if (this.disposed) return;
     const visible = this.tools.filter(tool => tool.supported()).map(tool => tool.button);
     const fixed = (this.modeGroup.hidden ? 0 : 88) + (this.pdfPageButton.hidden ? 0 : 80) + (this.saveButton.hidden ? 0 : 30) + (this.diagnosticButton.hidden ? 0 : 36);
-    const room = Math.max(0, this.toolbar.clientWidth - fixed - 20);
+    const room = Math.max(0, this.toolbar.clientWidth - fixed - (this.historyButton.hidden ? 0 : 30) - 20);
     let capacity = Math.floor(room / 30); if (visible.length > capacity) capacity = Math.max(0, Math.floor((room - 30) / 30));
     const inline = visible.slice(0, capacity), overflow = visible.slice(capacity);
     place(this.secondary, inline); place(this.moreMenu, overflow);
@@ -566,7 +582,35 @@ export class ReadingWorkspace {
     this.popup.setAttribute('aria-label', uiText('toolbar.diagnostics'));
     this.diagnosticsPopup?.render(this.diagnostics.list(this.entry.id));
   }
-  private openPopup(trigger: HTMLElement, kind: 'diagnostics' | 'tool', label: string): void {
+  private async openHistory(): Promise<void> {
+    if (this.popupKind === 'history') { this.closePopup(); return; }
+    const id = this.entry?.id;
+    const context = id && this.options.actions.history?.(id);
+    if (!id || !context || this.historyButton.disabled) return;
+    this.openPopup(this.historyButton, 'history', uiText('documentHistory.title'));
+    this.historyButton.setAttribute('aria-expanded', 'true');
+    this.popup.setAttribute('aria-busy', 'true');
+    const epoch = this.popupEpoch;
+    this.reposition();
+    this.popup.focus({ preventScroll: true });
+    try {
+      const { DocumentHistoryPopup } = await import('./document-history-popup');
+      if (epoch !== this.popupEpoch) return;
+      this.historyPopup = new DocumentHistoryPopup(this.popup, this.options.buffers, context, {
+        reposition: () => this.reposition(),
+        rejected: reason => this.reason(reason),
+        applied: message => {
+          this.closePopup();
+          this.showFeedback(message);
+        },
+      });
+    } catch {
+      if (epoch !== this.popupEpoch) return;
+      this.closePopup();
+      this.showFeedback(messageRef('documentHistory.loadFailed'));
+    }
+  }
+  private openPopup(trigger: HTMLElement, kind: 'diagnostics' | 'history' | 'tool', label: string): void {
     this.closeLayers(false); this.popupKind = kind; this.popupTrigger = trigger; this.popupReturn = trigger;
     this.popup.replaceChildren(); this.popup.setAttribute('role', 'dialog'); this.popup.setAttribute('aria-label', label); this.popup.hidden = false;
   }
@@ -576,7 +620,9 @@ export class ReadingWorkspace {
     if (this.popup.hidden) return;
     this.popupLocaleCleanup?.(); this.popupLocaleCleanup = undefined;
     const ownedFocus = this.popup.contains(document.activeElement);
+    this.historyPopup?.dispose(); this.historyPopup = undefined;
     this.popup.hidden = true; this.popupKind = undefined; this.diagnosticButton.setAttribute('aria-expanded', 'false');
+    this.historyButton.setAttribute('aria-expanded', 'false');
     this.diagnosticsPopup?.dispose(); this.diagnosticsPopup = undefined; this.popup.removeAttribute('aria-busy');
     if (restore && ownedFocus) this.focusVisible(this.popupReturn);
   }

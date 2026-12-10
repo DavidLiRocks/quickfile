@@ -161,6 +161,12 @@ pub struct SubmitShareRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub preference_revision: Option<u64>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub source_base_version: Option<Id>,
 }
 
 fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
@@ -284,6 +290,8 @@ pub struct SharePlan {
     pub plan_id: Id,
     pub expires_in_ms: u32,
     pub target: ShareTarget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_file_results: Option<bool>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -308,6 +316,14 @@ pub enum ShareStatus {
 pub struct ShareReceipt {
     pub schema_version: u8,
     pub operation_id: Id,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result_token: Option<Id>,
     #[serde(flatten)]
     pub status: ShareStatus,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareAgentResultRequest {
+    pub result_token: Id,
 }

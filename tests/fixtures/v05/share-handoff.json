@@ -49,6 +49,8 @@
     { "schemaVersion": 1, "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "status": "unknown" },
     { "schemaVersion": 1, "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "status": "finished" },
     { "schemaVersion": 1, "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "status": "finished", "reply": "工作区为只读。\n无法保存文件。" },
+    { "schemaVersion": 1, "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "status": "finished", "resultToken": "b3b8a5b9-a40c-4385-977c-1a91a14f6120", "reply": "已生成文件。" },
+    { "schemaVersion": 1, "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "status": "handedOff", "resultToken": "b3b8a5b9-a40c-4385-977c-1a91a14f6120" },
     { "schemaVersion": 1, "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "status": "rejected", "failure": { "code": "PAYLOAD_TOO_LARGE", "field": "encoded", "limitBytes": 25000 } },
     { "schemaVersion": 1, "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "status": "executionFailed", "failure": { "code": "TARGET_EXECUTION_FAILED" } }
   ]

@@ -97,6 +97,7 @@ export class TextSession {
 
   save(documentId: string, overwriteConflictToken: string | null = null): Promise<SaveOutcome> {
     if (this.ownershipUncertain.has(documentId)) return Promise.reject(new Error('BASELINE_UNCERTAIN'));
+    if (this.buffers.has(documentId) && this.buffers.isReplacing(documentId)) return Promise.reject(new Error('SAVE_PENDING'));
     // A repeated shortcut joins the existing actor and requests the latest snapshot after it.
     if (this.saves.isSaving(documentId) && !this.saves.hasUncertainResult(documentId)) {
       return this.saves.save(documentId, overwriteConflictToken);
@@ -143,6 +144,16 @@ export class TextSession {
     });
   }
   cancelSave(documentId: string): Promise<SaveOutcome | null> { return this.saves.cancel(documentId); }
+
+  agentAccess() {
+    return {
+      client: this.options.client,
+      entryFor: this.options.entryFor,
+      serialize: <T>(id: string, run: () => Promise<T>) => this.serial(id, run),
+      release: (source: OwnedBaseline) => this.release(source),
+      blocked: (id: string) => this.externalBlocked(id) || this.saveTasks.has(id),
+    };
+  }
 
   prepareReload(documentId: string, generation: number): Promise<DiskBufferInput> {
     return this.serial(documentId, async () => {
