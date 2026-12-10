@@ -76,3 +76,20 @@ QF_TEST_TEAMS_APP="/path/to/Microsoft Teams.app" QF_TEST_SLACK_APP="/path/to/Sla
 2. 分别从顶栏和选区启动分享。检查目标中能看到附件和可编辑的正文，选区入口还需逐行核对换行与缩进。确认目标无预设收件人。用户亲自选定测试收件人并确认发送。
 3. 用测试接收方打开附件并核对摘要、正文和选区。再走一次取消，核对测试收件方无新内容。记录目标回执区分撰写、已发送与未知的依据。
 4. 记录目标实际读取附件的时点、读取完成信号及迟读或回执超时行为，用该结果确定租约时长和释放条件。
+
+### Windows x64 的 Slack 与 Teams 安装发现
+
+Windows 使用 AppModel 查询当前用户登记的主包。包名、签名发行者 ID、架构和四段版本必须与预期格式匹配。开发模式注册和资源包不进入 Message 列表。已注册的官网 MSIX 在 Message 中显示，撰写能力保持未验证。
+
+| 官网分发 | Package Family Name | 安装包版本 |
+| --- | --- | --- |
+| Microsoft Teams x64 MSIX | `MSTeams_8wekyb3d8bbwe` | 26304.1215.5447.8183 |
+| Slack x64 MSIX | `com.tinyspeck.slackdesktop_8yrtsj140pw4g` | 4.53.304.0 |
+
+两份下载包的 `AppxManifest.xml`、块映射、文件内容和签名均已在 macOS 静态核对。Teams 的签名链使用 Microsoft 发布的根证书验证，Slack 的链使用 DigiCert 根证书验证。Windows 实机上可安装两个发行包，再验证注册查询、版本及能力标记。
+
+```powershell
+npm run test:rust -- official_windows_message_installations_are_discovery_only -- --ignored
+```
+
+已登录客户端内的撰写、附件交接及其他分发渠道继续验收。 [Teams 官方下载](https://learn.microsoft.com/en-us/microsoftteams/new-teams-bulk-install-client) · [Slack 官方下载](https://slack.com/downloads/windows)

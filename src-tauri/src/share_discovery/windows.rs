@@ -8,9 +8,35 @@ use windows_sys::Win32::{
     },
 };
 
-// #79 links OpenAI's package-based detection. Microsoft Store product
-// 9PLM9XGG6VKS confirms this package family and the x64 desktop variant.
-const CODEX_FAMILY: &str = "OpenAI.Codex_2p2nqsd0c76g0";
+struct DesktopPackage {
+    name: &'static str,
+    publisher_id: &'static str,
+    capabilities: Capabilities,
+}
+
+// Microsoft Store product 9PLM9XGG6VKS identifies the Codex x64 package.
+const CODEX: DesktopPackage = DesktopPackage {
+    name: "OpenAI.Codex",
+    publisher_id: "2p2nqsd0c76g0",
+    capabilities: AGENT_UNVERIFIED,
+};
+
+const MESSAGE_UNVERIFIED: Capabilities = Capabilities::Message {
+    compose: Capability::Unverified,
+};
+
+// These identities come from the vendors' official x64 MSIX packages.
+const TEAMS: DesktopPackage = DesktopPackage {
+    name: "MSTeams",
+    publisher_id: "8wekyb3d8bbwe",
+    capabilities: MESSAGE_UNVERIFIED,
+};
+const SLACK: DesktopPackage = DesktopPackage {
+    name: "com.tinyspeck.slackdesktop",
+    publisher_id: "8yrtsj140pw4g",
+    capabilities: MESSAGE_UNVERIFIED,
+};
+
 const MAX_NAMES: u32 = 32;
 const MAX_WIDE_PATH: u32 = 32_768;
 
@@ -18,10 +44,17 @@ pub(super) struct Windows;
 
 impl Platform for Windows {
     fn candidates(&self, target: Target, deadline: Instant) -> Result<Observations, Reason> {
-        if target != Target::Codex {
-            return Err(Reason::IdentityUnverified);
-        }
-        let family: Vec<u16> = CODEX_FAMILY.encode_utf16().chain([0]).collect();
+        check_deadline(deadline)?;
+        let package = match target {
+            Target::Codex => &CODEX,
+            Target::Teams => &TEAMS,
+            Target::Slack => &SLACK,
+            _ => return Err(Reason::IdentityUnverified),
+        };
+        let family: Vec<u16> = format!("{}_{}", package.name, package.publisher_id)
+            .encode_utf16()
+            .chain([0])
+            .collect();
         let mut count = 0;
         let mut length = 0;
         let status = unsafe {
@@ -60,7 +93,8 @@ impl Platform for Windows {
                 flags.as_mut_ptr(),
             )
         };
-        if status != ERROR_SUCCESS || count as usize > names.len() {
+        if status != ERROR_SUCCESS || count as usize > names.len() || length as usize > buffer.len()
+        {
             return Err(Reason::ProbeFailed);
         }
         names
@@ -72,8 +106,8 @@ impl Platform for Windows {
                 if flags & PACKAGE_PROPERTY_DEVELOPMENT_MODE != 0 {
                     return Ok(Err(Reason::IdentityUnverified));
                 }
-                let observation =
-                    read_name(&buffer, name).and_then(|name| inspect_package(name, deadline));
+                let observation = read_name(&buffer[..length as usize], name)
+                    .and_then(|name| inspect_package(package, name, deadline));
                 Ok(observation)
             })
             .collect()
@@ -94,9 +128,13 @@ fn read_name(buffer: &[u16], name: *const u16) -> Result<&[u16], Reason> {
     Ok(&tail[..end])
 }
 
-fn inspect_package(name: &[u16], deadline: Instant) -> Result<Option<Installation>, Reason> {
+fn inspect_package(
+    package: &DesktopPackage,
+    name: &[u16],
+    deadline: Instant,
+) -> Result<Option<Installation>, Reason> {
     let name = String::from_utf16(name).map_err(|_| Reason::ProbeFailed)?;
-    let Some(version) = package_version(&name) else {
+    let Some(version) = package_version(package, &name) else {
         return Err(Reason::IdentityUnverified);
     };
     let name_wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
@@ -127,24 +165,26 @@ fn inspect_package(name: &[u16], deadline: Instant) -> Result<Option<Installatio
         path,
         version.to_owned(),
         name.as_bytes(),
-        AGENT_UNVERIFIED,
+        package.capabilities,
     )))
 }
 
-fn package_version(full_name: &str) -> Option<&str> {
+fn package_version<'a>(package: &DesktopPackage, full_name: &'a str) -> Option<&'a str> {
     let mut fields = full_name.split('_');
     let name = fields.next()?;
     let version = fields.next()?;
     let architecture = fields.next()?;
     let resource = fields.next()?;
     let publisher = fields.next()?;
-    (name.eq_ignore_ascii_case("OpenAI.Codex")
+    (name.eq_ignore_ascii_case(package.name)
         && architecture == "x64"
         && resource.is_empty()
-        && publisher == "2p2nqsd0c76g0"
+        && publisher == package.publisher_id
         && fields.next().is_none()
         && version.split('.').count() == 4
-        && version.split('.').all(|part| part.parse::<u16>().is_ok()))
+        && version.split('.').all(|part| {
+            part.bytes().all(|byte| byte.is_ascii_digit()) && part.parse::<u16>().is_ok()
+        }))
     .then_some(version)
 }
 
@@ -155,7 +195,7 @@ mod tests {
     #[test]
     fn package_identity_checks_publisher_architecture_and_version() {
         assert_eq!(
-            package_version("OpenAI.Codex_42.1.3.0_x64__2p2nqsd0c76g0"),
+            package_version(&CODEX, "OpenAI.Codex_42.1.3.0_x64__2p2nqsd0c76g0"),
             Some("42.1.3.0")
         );
         for other in [
@@ -165,7 +205,74 @@ mod tests {
             "OpenAI.Codex_Preview_x64__2p2nqsd0c76g0",
             "OpenAI.ChatGPT_42.1.3.0_x64__2p2nqsd0c76g0",
         ] {
-            assert_eq!(package_version(other), None);
+            assert_eq!(package_version(&CODEX, other), None);
+        }
+    }
+
+    #[test]
+    fn windows_message_package_identities_match_the_verified_distributions() {
+        let teams = "MSTeams_26304.1215.5447.8183_x64__8wekyb3d8bbwe";
+        let slack = "com.tinyspeck.slackdesktop_4.53.304.0_x64__8yrtsj140pw4g";
+        assert_eq!(package_version(&TEAMS, teams), Some("26304.1215.5447.8183"));
+        assert_eq!(package_version(&SLACK, slack), Some("4.53.304.0"));
+        assert_eq!(TEAMS.capabilities, MESSAGE_UNVERIFIED);
+        assert_eq!(SLACK.capabilities, MESSAGE_UNVERIFIED);
+
+        for other in [
+            slack,
+            "MicrosoftTeams_26304.1215.5447.8183_x64__8wekyb3d8bbwe",
+            "MSTeams_26304.1215.5447.8183_arm64__8wekyb3d8bbwe",
+            "MSTeams_26304.1215.5447.8183_x64_en-us_8wekyb3d8bbwe",
+            "MSTeams_26304.1215.+5447.8183_x64__8wekyb3d8bbwe",
+            "MSTeams_26304.1215.65536.8183_x64__8wekyb3d8bbwe",
+            "MSTeams_26304.1215.5447.8183_x64__8yrtsj140pw4g",
+        ] {
+            assert_eq!(package_version(&TEAMS, other), None);
+        }
+        assert_eq!(package_version(&SLACK, teams), None);
+        assert_eq!(
+            package_version(
+                &SLACK,
+                "com.tinyspeck.slackdesktop_4.53.304.0_x64__8wekyb3d8bbwe"
+            ),
+            None
+        );
+    }
+
+    #[test]
+    #[ignore = "requires both verified Windows x64 MSIX packages installed for the current user"]
+    fn official_windows_message_installations_are_discovery_only() {
+        use contracts::{
+            ActionAvailability, ActionCapability, ShareAction, ShareErrorCode, TargetId,
+        };
+
+        for (target, id, package) in [
+            (Target::Teams, TargetId::Teams, &TEAMS),
+            (Target::Slack, TargetId::Slack, &SLACK),
+        ] {
+            let deadline = Instant::now() + std::time::Duration::from_secs(1);
+            let installed = probe(target, deadline);
+            let Probe::Installed(installations) = &installed else {
+                panic!("expected a registered x64 package for {}", package.name);
+            };
+            assert!(installations.iter().all(|installation| {
+                installation.route == Route::Desktop
+                    && installation.path.is_absolute()
+                    && installation.capabilities == MESSAGE_UNVERIFIED
+            }));
+            let adapter::Probe::Installed(candidate) = unavailable_candidate(id, installed) else {
+                panic!("expected to expose the registered package");
+            };
+            assert_eq!(candidate.target.target_id, id);
+            assert_eq!(
+                candidate.target.actions,
+                vec![ActionCapability {
+                    action: ShareAction::MessageCompose,
+                    support: ActionAvailability::Unavailable {
+                        reason: ShareErrorCode::TargetUnverified,
+                    },
+                }]
+            );
         }
     }
 }
