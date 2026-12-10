@@ -72,6 +72,8 @@ fn main() {
         "commit_document_save",
         "abort_document_save",
         "get_document_save_result",
+        "list_document_history",
+        "read_document_history",
         "list_pending_open_events",
         "ack_open_event",
         "set_reader_fullscreen",

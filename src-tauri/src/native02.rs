@@ -1,6 +1,7 @@
 //! Product IPC bindings. Test helpers below remain native-test only.
 use crate::{
     broker::{
+        document_history::{HistoryList, HistoryListRequest, HistoryRead, HistoryReadRequest},
         save::{SaveBeginRequest, SaveResult},
         text_read::{ResourceScopeDto, TextReadDto},
         Broker,
@@ -137,6 +138,34 @@ pub async fn get_document_save_result(
     .await
     .map_err(|_| "INTERNAL")?
 }
+#[tauri::command]
+pub async fn list_document_history(
+    window: tauri::WebviewWindow,
+    request: HistoryListRequest,
+) -> Result<HistoryList, String> {
+    if window.label() != "main" {
+        return Err("WINDOW_FORBIDDEN".into());
+    }
+    let broker = window.state::<Broker>().inner().clone();
+    tauri::async_runtime::spawn_blocking(move || broker.list_document_history(request))
+        .await
+        .map_err(|_| "INTERNAL")?
+}
+
+#[tauri::command]
+pub async fn read_document_history(
+    window: tauri::WebviewWindow,
+    request: HistoryReadRequest,
+) -> Result<HistoryRead, String> {
+    if window.label() != "main" {
+        return Err("WINDOW_FORBIDDEN".into());
+    }
+    let broker = window.state::<Broker>().inner().clone();
+    tauri::async_runtime::spawn_blocking(move || broker.read_document_history(request))
+        .await
+        .map_err(|_| "INTERNAL")?
+}
+
 #[tauri::command]
 pub async fn list_pending_open_events(app: tauri::AppHandle) -> Result<PendingOpens, String> {
     tauri::async_runtime::spawn_blocking(move || {
