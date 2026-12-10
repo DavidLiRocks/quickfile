@@ -1,11 +1,8 @@
-mod project;
-
-use project::DraftProject;
-
 use crate::{
     share::{
         adapter::*,
         agent_prompt::{encode_prompt, PromptError, MAX_PROMPT_BYTES},
+        agent_task::AgentTask,
         contracts::*,
     },
     share_agent_run::adapter::{agent_run, Agent},
@@ -72,7 +69,7 @@ impl ShareAdapter for PiAdapter {
             identity: InstallationIdentity(routes.identity()),
             target: ShareTarget {
                 target_id: TargetId::Pi,
-                project_draft: true,
+                project_draft: false,
                 actions: vec![
                     ActionCapability {
                         action: ShareAction::AgentDraft,
@@ -115,25 +112,23 @@ impl ShareAdapter for PiAdapter {
         if input.action == ShareAction::AgentRun {
             return self.run.encode(candidate, input);
         }
-        let ShareResource::Agent(original) = input.resource else {
+        let ShareResource::Agent(task) = input.resource else {
             return Err(ShareErrorCode::ActionUnavailable.into());
         };
         if input.action != ShareAction::AgentDraft {
             return Err(ShareErrorCode::ActionUnavailable.into());
         }
-        let prompt =
-            encode_prompt(original, input.message, input.selection).map_err(
-                |error| match error {
-                    PromptError::InvalidPath => ShareErrorCode::FileForbidden.into(),
-                    PromptError::TooLarge => {
-                        ShareFailure::too_large(PayloadField::Encoded, MAX_PROMPT_BYTES)
-                    }
-                },
-            )?;
+        let prompt = encode_prompt(task.attachment_name(), input.message, input.selection)
+            .map_err(|error| match error {
+                PromptError::InvalidPath => ShareErrorCode::FileForbidden.into(),
+                PromptError::TooLarge => {
+                    ShareFailure::too_large(PayloadField::Encoded, MAX_PROMPT_BYTES)
+                }
+            })?;
         Ok(Box::new(PiDraft {
             app: self.app.clone(),
             identity: candidate.identity,
-            original: original.to_path_buf(),
+            task: task.clone(),
             prompt,
         }))
     }
@@ -151,7 +146,7 @@ impl ShareAdapter for PiAdapter {
 struct PiDraft {
     app: tauri::AppHandle,
     identity: InstallationIdentity,
-    original: PathBuf,
+    task: Arc<AgentTask>,
     prompt: Vec<u8>,
 }
 
@@ -173,8 +168,7 @@ impl EncodedShare for PiDraft {
         };
         let route = Arc::new(route);
         let terminal_route = route.clone();
-        let project = DraftProject::locate(&self.original);
-        let Ok(args) = stage.arguments(&route.executable, project.as_ref()) else {
+        let Ok(args) = stage.arguments(&route.executable, self.task.cwd()) else {
             return DispatchResult::Rejected(ShareErrorCode::TargetRejected.into());
         };
         let (complete, completion) = mpsc::channel();
@@ -193,11 +187,10 @@ impl EncodedShare for PiDraft {
                     .deliver(&self.prompt, deadline, |stream| {
                         peer_executable(stream)
                             .is_some_and(|executable| route.accepts_peer(&executable))
-                            && project.as_ref().is_none_or(DraftProject::is_current)
                     })
                     .is_ok()
                 {
-                    DispatchResult::HandedOff
+                    DispatchResult::AgentDraft(self.task)
                 } else {
                     DispatchResult::Unknown
                 }
@@ -233,20 +226,19 @@ impl DraftStage {
         })
     }
 
-    fn arguments(
-        &self,
-        executable: &Path,
-        project: Option<&DraftProject>,
-    ) -> io::Result<Vec<String>> {
+    fn arguments(&self, executable: &Path, cwd: &Path) -> io::Result<Vec<String>> {
         let extension = self.directory.path().join("draft.mjs");
         let socket = self.directory.path().join("draft.sock");
-        let cwd = project.map_or(Path::new("/"), |project| project.directory.as_path());
         let arguments = [
             "--config-default-files=false",
             "--shell-integration=none",
             "--quit-after-last-window-closed=true",
             "-e",
             "/usr/bin/env",
+            "-u",
+            "PWD",
+            "-u",
+            "OLDPWD",
             "-C",
             path_arg(cwd)?,
             path_arg(executable)?,
@@ -264,14 +256,7 @@ impl DraftStage {
             "--quickfile-draft-cwd",
             path_arg(cwd)?,
         ];
-        let mut arguments: Vec<_> = arguments.into_iter().map(str::to_owned).collect();
-        if let Some(project) = project {
-            arguments.extend([
-                "--agent-dir".to_owned(),
-                path_arg(&project.agent_directory)?.to_owned(),
-            ]);
-        }
-        Ok(arguments)
+        Ok(arguments.into_iter().map(str::to_owned).collect())
     }
 
     fn deliver(
@@ -413,43 +398,135 @@ mod tests {
     use std::os::unix::{fs::PermissionsExt, net::UnixStream};
 
     #[test]
-    fn launch_uses_a_separate_cwd_and_the_verified_project_profile() {
-        let fixture = tempfile::tempdir().unwrap();
-        let root = fixture.path().canonicalize().unwrap();
-        let project = root.join("合成项目 + #");
-        let profile = root.join("Pi profile");
-        let source = project.join("原文件.txt");
-        std::fs::create_dir_all(project.join(".git")).unwrap();
-        std::fs::write(project.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
-        std::fs::write(&source, "synthetic").unwrap();
-        std::fs::create_dir(&profile).unwrap();
-        std::fs::write(
-            profile.join("trust.json"),
-            serde_json::json!({(project.to_str().unwrap()): true}).to_string(),
-        )
-        .unwrap();
-        let workspace = DraftProject::resolve(&source, &profile).unwrap();
+    fn launch_uses_the_task_cwd_without_a_source_project_profile() {
         let stage = DraftStage::new().unwrap();
-        let launch = stage
-            .arguments(Path::new("/verified/pi"), Some(&workspace))
-            .unwrap();
-        let ordinary = stage.arguments(Path::new("/verified/pi"), None).unwrap();
-
-        for (arguments, directory) in [(&launch, project.as_path()), (&ordinary, Path::new("/"))] {
-            let cwd = directory.to_str().unwrap();
-            assert!(arguments
-                .windows(3)
-                .any(|pair| pair == ["-C", cwd, "/verified/pi"]));
-            assert!(arguments
-                .windows(2)
-                .any(|pair| pair == ["--quickfile-draft-cwd", cwd]));
-            assert!(arguments.iter().any(|arg| arg == "--no-approve"));
-            assert!(arguments.iter().all(|arg| arg != source.to_str().unwrap()));
-        }
+        let cwd = Path::new("/private/tmp/QuickFile task");
+        let launch = stage.arguments(Path::new("/verified/pi"), cwd).unwrap();
+        let cwd = cwd.to_str().unwrap();
+        assert!(launch
+            .windows(3)
+            .any(|pair| pair == ["-C", cwd, "/verified/pi"]));
         assert!(launch
             .windows(2)
-            .any(|pair| pair == ["--agent-dir", profile.to_str().unwrap()]));
-        assert!(!ordinary.iter().any(|arg| arg == "--agent-dir"));
+            .any(|pair| pair == ["--quickfile-draft-cwd", cwd]));
+        assert!(launch.iter().any(|arg| arg == "--no-approve"));
+        assert!(!launch.iter().any(|arg| arg == "--agent-dir"));
+    }
+
+    #[test]
+    #[ignore = "requires the official Pi 1.9.0 standalone binary"]
+    fn real_pi_draft_collects_result_after_interactive_confirmation() {
+        use crate::share_agent_run::tests::{fixture_task, start_provider, FixtureChild};
+        use std::{
+            fs::{self, File},
+            os::fd::FromRawFd,
+            process::Command,
+        };
+
+        let executable = PathBuf::from(std::env::var_os("QF_TEST_PI_BIN").unwrap());
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path().canonicalize().unwrap();
+        let (source, task) = fixture_task(&root);
+        let prompt = encode_prompt(
+            task.attachment_name(),
+            "Process the saved document.",
+            Some("合成选区\n    缩进"),
+        )
+        .unwrap();
+        let expected = root.join("expected-prompt");
+        fs::write(&expected, &prompt).unwrap();
+        let (_provider, port) = start_provider("pi", &source, &expected, &root, "draft");
+        let config = root.join("config");
+        fs::create_dir(&config).unwrap();
+        fs::write(
+            config.join("models.json"),
+            serde_json::json!({"providers":{"probe":{
+                "baseUrl":format!("http://127.0.0.1:{port}/v1"),
+                "api":"openai-completions","apiKey":"local-test",
+                "models":[{"id":"probe"}]
+            }}})
+            .to_string(),
+        )
+        .unwrap();
+        fs::write(
+            config.join("settings.json"),
+            r#"{"defaultProvider":"probe","defaultModel":"probe"}"#,
+        )
+        .unwrap();
+
+        let stage = DraftStage::new().unwrap();
+        let args = stage.arguments(&executable, task.cwd()).unwrap();
+        let command = args.iter().position(|arg| arg == "-e").unwrap() + 1;
+        let mut master = -1;
+        let mut slave = -1;
+        let mut size = libc::winsize {
+            ws_row: 24,
+            ws_col: 100,
+            ws_xpixel: 0,
+            ws_ypixel: 0,
+        };
+        assert_eq!(
+            unsafe {
+                libc::openpty(
+                    &mut master,
+                    &mut slave,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    &mut size,
+                )
+            },
+            0
+        );
+        let master = unsafe { File::from_raw_fd(master) };
+        let slave = unsafe { File::from_raw_fd(slave) };
+        assert_eq!(
+            unsafe { libc::fcntl(master.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) },
+            0
+        );
+        assert_eq!(
+            unsafe { libc::fcntl(slave.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) },
+            0
+        );
+        let mut input = master.try_clone().unwrap();
+        let mut child = FixtureChild(
+            Command::new(&args[command])
+                .args(&args[command + 1..])
+                .env_clear()
+                .env("HOME", &root)
+                .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+                .env("TERM", "xterm-256color")
+                .env("PI_CODING_AGENT_DIR", &config)
+                .stdin(slave.try_clone().unwrap())
+                .stdout(slave.try_clone().unwrap())
+                .stderr(slave)
+                .spawn()
+                .unwrap(),
+        );
+        let terminal = thread::spawn(move || io::copy(&mut &master, &mut io::sink()));
+        stage
+            .deliver(
+                &prompt,
+                Instant::now() + Duration::from_secs(10),
+                |stream| peer_executable(stream).as_deref() == Some(executable.as_path()),
+            )
+            .unwrap();
+        drop(stage);
+        assert_eq!(task.read_result().unwrap(), None);
+        assert!(!root.join("provider-requested").exists());
+        input.write_all(b"\r").unwrap();
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let result = loop {
+            if let Some(result) = task.read_result().unwrap() {
+                break result;
+            }
+            assert!(Instant::now() < deadline && child.0.try_wait().unwrap().is_none());
+            thread::sleep(Duration::from_millis(25));
+        };
+        assert_eq!(result, "合成 v2\n");
+        assert_eq!(fs::read_to_string(&source).unwrap(), "合成 v1\n");
+        drop(child);
+        drop(input);
+        let _ = terminal.join().unwrap();
     }
 
     #[test]

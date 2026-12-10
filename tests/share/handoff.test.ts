@@ -53,6 +53,21 @@ describe('share handoff wire contract', () => {
     expect(invoke).toHaveBeenCalledExactlyOnceWith('discover_share_targets', { request });
   });
 
+  it('reads result text with only a task token and validates the response', async () => {
+    const call = vi.fn().mockResolvedValueOnce('完成\n').mockResolvedValueOnce({ path: '/private' });
+    const client = createShareClient(call);
+    const request = { resultToken: fixture.discovery.scanId };
+    await expect(client.readAgentResult({ resultToken: '/private' })).rejects.toMatchObject({
+      failure: { code: 'IPC_PAYLOAD_INVALID' },
+    });
+    expect(call).not.toHaveBeenCalled();
+    await expect(client.readAgentResult(request)).resolves.toBe('完成\n');
+    expect(call).toHaveBeenCalledExactlyOnceWith('share_agent_read_result', { request });
+    await expect(client.readAgentResult(request)).rejects.toMatchObject({
+      failure: { code: 'IPC_PAYLOAD_INVALID' },
+    });
+  });
+
   it('checks operation identity and leaves recovery from transport loss to status query', async () => {
     const invoke = vi.fn()
       .mockRejectedValueOnce(new Error('reply lost'))

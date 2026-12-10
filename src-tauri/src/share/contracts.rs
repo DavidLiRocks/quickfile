@@ -308,6 +308,14 @@ pub enum ShareStatus {
 pub struct ShareReceipt {
     pub schema_version: u8,
     pub operation_id: Id,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result_token: Option<Id>,
     #[serde(flatten)]
     pub status: ShareStatus,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareAgentResultRequest {
+    pub result_token: Id,
 }

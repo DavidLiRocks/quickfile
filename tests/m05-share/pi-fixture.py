@@ -32,6 +32,8 @@ class Provider(http.server.BaseHTTPRequestHandler):
         ):
             self.send_error(422)
             return
+        if mode == "draft":
+            expected.with_name("provider-requested").touch()
         if mode == "unauthorized":
             self.send_error(401, "Synthetic authentication denied")
             return
@@ -40,10 +42,10 @@ class Provider(http.server.BaseHTTPRequestHandler):
         Provider.requests += 1
         result = [message for message in messages if message.get("role") == "tool"]
         if index == 0:
-            tool, args = "read", {"path": str(source)}
+            tool, args = "read", {"path": "input.txt"}
         elif index == 1 and result and "合成 v1" in str(result[-1]):
-            tool, args = "write", {"path": str(source), "content": "合成 v2\n"}
-        elif index == 2 and len(result) == 2 and source.read_text() == "合成 v2\n":
+            tool, args = "write", {"path": "result.txt", "content": "合成 v2\n"}
+        elif index == 2 and len(result) == 2 and "Successfully wrote" in str(result[-1]):
             tool = None
         else:
             self.send_error(422)

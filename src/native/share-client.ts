@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import {
   shareTextFailure, validateShareContract, type DiscoverShareRequest, type PrepareShareRequest,
-  type ShareDiscovery, type ShareFailure, type SharePlan, type ShareReceipt, type ShareStatusRequest,
+  type ShareAgentResultRequest, type ShareDiscovery, type ShareFailure, type SharePlan, type ShareReceipt, type ShareStatusRequest,
   type SubmitShareRequest,
 } from '../contracts/v05-share';
 
@@ -70,6 +70,12 @@ export function createShareClient(call: ShareInvoke = invoke) {
       const { operationId } = request;
       const result = await command('get_share_status', { operationId });
       if (!validateShareContract('receipt', result) || result.operationId !== operationId) invalid();
+      return result;
+    },
+    async readAgentResult(request: ShareAgentResultRequest): Promise<string> {
+      if (!validateShareContract('agentResultRequest', request)) invalid();
+      const result = await command('share_agent_read_result', { resultToken: request.resultToken });
+      if (!validateShareContract('agentResult', result)) invalid();
       return result;
     },
   };

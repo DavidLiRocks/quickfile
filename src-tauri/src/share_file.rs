@@ -4,6 +4,7 @@ use crate::{
     immutable_snapshot::{AuthorizedSnapshotSource, FileStamp, SnapshotKind, MAX_PDF, MAX_TEXT},
     share::{
         adapter::{MessageAttachment, ShareResource},
+        agent_task::AgentTask,
         contracts::{ShareAction, ShareErrorCode, ShareFailure},
     },
 };
@@ -11,7 +12,7 @@ use std::sync::{atomic::AtomicBool, Arc};
 
 impl Broker {
     pub(crate) fn check_share_file(&self, id: &str, owner: &str) -> Result<(), ShareFailure> {
-        self.with_share_file(id, owner, |_, _, _, _| Ok(()))
+        self.with_share_file(id, owner, |_, _, _| Ok(()))
     }
 
     /// Keep the document gate through transaction admission to dispatch. The
@@ -24,20 +25,22 @@ impl Broker {
         prepare: impl FnOnce(ShareResource) -> Result<T, ShareFailure>,
         admit: impl FnOnce() -> Result<(), ShareFailure>,
     ) -> Result<T, ShareFailure> {
-        self.with_share_file(id, owner, |path, name, source, stamp| {
+        self.with_share_file(id, owner, |name, source, stamp| {
+            let snapshot = self
+                .snapshot_storage()
+                .map_err(|code| ShareFailure::file(&code))?
+                .capture(&source, &AtomicBool::new(false))
+                .map_err(|e| ShareFailure::file(e.0))?;
+            if snapshot.version().file != stamp {
+                return Err(ShareErrorCode::FileChanged.into());
+            }
             let resource = match action {
                 ShareAction::MessageCompose => {
-                    let snapshot = self
-                        .snapshot_storage()
-                        .map_err(|code| ShareFailure::file(&code))?
-                        .capture(&source, &AtomicBool::new(false))
-                        .map_err(|e| ShareFailure::file(e.0))?;
-                    if snapshot.version().file != stamp {
-                        return Err(ShareErrorCode::FileChanged.into());
-                    }
                     ShareResource::Message(Arc::new(MessageAttachment::new(name, snapshot)))
                 }
-                ShareAction::AgentDraft | ShareAction::AgentRun => ShareResource::Agent(path),
+                ShareAction::AgentDraft | ShareAction::AgentRun => {
+                    ShareResource::Agent(Arc::new(AgentTask::stage(&name, &snapshot)?))
+                }
             };
             let encoded = prepare(resource)?;
             source
@@ -53,7 +56,6 @@ impl Broker {
         id: &str,
         owner: &str,
         run: impl FnOnce(
-            PathBuf,
             std::ffi::OsString,
             AuthorizedSnapshotSource,
             FileStamp,
@@ -101,6 +103,6 @@ impl Broker {
         if stamp.identity != identity {
             return Err(ShareErrorCode::FileReplaced.into());
         }
-        run(path, name, source, stamp)
+        run(name, source, stamp)
     }
 }

@@ -9,13 +9,17 @@ import sys
 source, expected, marker = map(Path, sys.argv[1:4])
 mode = sys.argv[4]
 
-# Only the synthetic fixture uses a model tool call. The adapter sends the
-# user input via stdin. This tool opens the fixture and checks its prior bytes.
-write_file = "p.write_text('合成 v2\\n')"
+# Model tool paths are relative to Codex's actual job cwd, except for the
+# synthetic out-of-workspace write used to verify sandbox enforcement.
+write_file = "Path('result.txt').write_text('合成 v2\\n')"
 if mode == "atomic":
-    write_file = "t = p.with_suffix('.tmp'); t.write_text('合成 v2\\n'); t.replace(p)"
-python = f"from pathlib import Path; p = Path({str(source)!r}); assert p.read_text() == '合成 v1\\n'; {write_file}; print('fixture saved')"
-tool = {"cmd": shlex.join(["/usr/bin/python3", "-c", python]), "workdir": str(source.parent)}
+    write_file = "p = Path('result.tmp'); p.write_text('合成 v2\\n'); p.replace('result.txt')"
+if mode == "outside":
+    write_file = f"Path({str(source)!r}).write_text('outside fixture write')"
+if mode == "answer":
+    write_file = "pass"
+python = f"from pathlib import Path; assert Path('input.txt').read_text() == '合成 v1\\n'; {write_file}; print('fixture read')"
+tool = {"cmd": shlex.join(["/usr/bin/python3", "-c", python])}
 
 
 class Provider(http.server.BaseHTTPRequestHandler):
@@ -49,10 +53,10 @@ class Provider(http.server.BaseHTTPRequestHandler):
         elif request == 1:
             output = next((str(message.get("output")) for message in messages
                            if message.get("call_id") == "call_fixture" and "output" in message), "")
-            if mode == "read-only" and ("Operation not permitted" in output or "Permission denied" in output):
-                reply = "The workspace is read-only. The original file was not changed."
-            elif mode != "read-only" and "fixture saved" in output:
-                reply = "Saved"
+            if mode == "outside" and ("Operation not permitted" in output or "Permission denied" in output):
+                reply = "Outside write denied"
+            elif mode != "outside" and "fixture read" in output:
+                reply = "Read the attachment" if mode == "answer" else "Saved"
             else:
                 self.send_error(422)
                 return

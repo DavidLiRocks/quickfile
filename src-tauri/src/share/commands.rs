@@ -94,6 +94,20 @@ pub(crate) async fn get_share_status(
     .await
 }
 
+#[tauri::command]
+pub(crate) async fn share_agent_read_result(
+    app: AppHandle,
+    window: WebviewWindow,
+    request: Request<'_>,
+) -> Result<String, ShareFailure> {
+    let label = window.label();
+    let request: ShareAgentResultRequest = decode(label, request.body())?;
+    blocking(app, label.into(), move |service, _, owner| {
+        service.read_agent_result(owner, &request.result_token)
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

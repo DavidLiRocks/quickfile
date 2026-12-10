@@ -1,4 +1,8 @@
-use crate::share::agent_prompt::{PromptError, MAX_PROMPT_BYTES};
+use crate::share::{
+    agent_prompt::{PromptError, MAX_PROMPT_BYTES},
+    agent_task::AgentTask,
+    contracts::ShareFailure,
+};
 use serde_json::Value;
 use std::{
     io::{self, Read, Write},
@@ -16,15 +20,40 @@ const MAX_EVENT_BYTES: usize = 64 * 1024;
 const MAX_REPLY_BYTES: usize = 8 * 1024;
 const PROCESS_POLL_INTERVAL: Duration = Duration::from_millis(25);
 
-pub(crate) fn codex_command(executable: &Path, source_parent: &Path) -> Command {
+fn task_command(executable: &Path, cwd: &Path) -> Command {
     let mut command = Command::new(executable);
     command
-        .args(["exec", "--json", "--skip-git-repo-check", "-C"])
-        .arg(source_parent)
-        .arg("-")
+        .current_dir(cwd)
+        .env_remove("PWD")
+        .env_remove("OLDPWD")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
+    command
+}
+
+pub(crate) fn codex_command(executable: &Path, cwd: &Path) -> Command {
+    let mut command = task_command(executable, cwd);
+    command
+        .args([
+            "exec",
+            "--json",
+            "--ephemeral",
+            "--skip-git-repo-check",
+            "-C",
+        ])
+        .arg(cwd)
+        .args([
+            "--sandbox",
+            "workspace-write",
+            "-c",
+            "sandbox_workspace_write.writable_roots=[]",
+            "-c",
+            "sandbox_workspace_write.exclude_tmpdir_env_var=true",
+            "-c",
+            "sandbox_workspace_write.exclude_slash_tmp=true",
+            "-",
+        ]);
     command
 }
 
@@ -47,6 +76,8 @@ pub(crate) struct RunReceipt {
     pub(crate) updated: Instant,
     pub(crate) running: bool,
     pub(crate) reply: Option<Arc<str>>,
+    pub(crate) result: Option<Arc<str>>,
+    pub(crate) result_failure: Option<ShareFailure>,
 }
 
 #[derive(Default)]
@@ -61,24 +92,22 @@ pub(crate) enum RunProtocol {
     },
 }
 
-pub(crate) fn claude_command(executable: &Path, source_parent: &Path, session_id: &str) -> Command {
-    let mut command = Command::new(executable);
-    command
-        .current_dir(source_parent)
-        .args([
-            "--print",
-            "--verbose",
-            "--input-format",
-            "stream-json",
-            "--output-format",
-            "stream-json",
-            "--include-partial-messages",
-            "--session-id",
-            session_id,
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+pub(crate) fn claude_command(executable: &Path, cwd: &Path, session_id: &str) -> Command {
+    let mut command = task_command(executable, cwd);
+    command.args([
+        "--print",
+        "--verbose",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--include-partial-messages",
+        "--session-id",
+        session_id,
+        "--setting-sources",
+        "user",
+        "--no-session-persistence",
+    ]);
     command
 }
 
@@ -91,14 +120,15 @@ pub(crate) fn claude_input(prompt: &[u8]) -> Result<Vec<u8>, PromptError> {
     }))
 }
 
-pub(crate) fn pi_command(executable: &Path, source_parent: &Path) -> Command {
-    let mut command = Command::new(executable);
-    command
-        .current_dir(source_parent)
-        .args(["--mode", "rpc"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+pub(crate) fn pi_command(executable: &Path, cwd: &Path) -> Command {
+    let mut command = task_command(executable, cwd);
+    command.args([
+        "--mode",
+        "rpc",
+        "--no-session",
+        "--no-approve",
+        "--no-context-files",
+    ]);
     command
 }
 
@@ -131,6 +161,7 @@ impl AgentRun {
         prompt: Vec<u8>,
         deadline: Instant,
         protocol: RunProtocol,
+        task: Option<Arc<AgentTask>>,
     ) -> io::Result<Arc<Self>> {
         let run = Arc::new(Self {
             receipt: Mutex::new(RunReceipt {
@@ -138,6 +169,8 @@ impl AgentRun {
                 updated: Instant::now(),
                 running: true,
                 reply: None,
+                result: None,
+                result_failure: None,
             }),
             changed: Condvar::new(),
         });
@@ -193,7 +226,19 @@ impl AgentRun {
                     }
                     thread::sleep(PROCESS_POLL_INTERVAL);
                 }
-                let status = worker.receipt().status;
+                let mut status = worker.receipt().status;
+                if let Some(task) = task.as_ref().filter(|_| status == RunStatus::Finished) {
+                    let result = task.read_result();
+                    let mut receipt = worker.receipt.lock().unwrap();
+                    match result {
+                        Ok(result) => receipt.result = result.map(Arc::from),
+                        Err(failure) => {
+                            receipt.result_failure = Some(failure);
+                            status = RunStatus::Failed;
+                        }
+                    }
+                }
+                drop(task);
                 worker.set(
                     match status {
                         RunStatus::Finished
@@ -218,6 +263,10 @@ impl AgentRun {
 
     pub(crate) fn receipt(&self) -> RunReceipt {
         self.receipt.lock().unwrap().clone()
+    }
+
+    fn take_result(&self) -> Option<Arc<str>> {
+        self.receipt.lock().unwrap().result.take()
     }
 
     pub(crate) fn wait_for_acceptance(&self, deadline: Instant) -> RunStatus {
@@ -251,6 +300,11 @@ fn retryable(error: &io::Error) -> bool {
     )
 }
 
+fn bounded_reply(text: &str) -> Option<Arc<str>> {
+    let text = text.trim();
+    (!text.is_empty()).then(|| Arc::from(&text[..text.floor_char_boundary(MAX_REPLY_BYTES)]))
+}
+
 #[derive(Default)]
 struct EventReader {
     protocol: RunProtocol,
@@ -261,6 +315,7 @@ struct EventReader {
     turn_terminal: bool,
     codex_reply: Option<Arc<str>>,
     pi_result: Option<RunStatus>,
+    pi_reply: Option<Arc<str>>,
     pi_prompt_queued: bool,
 }
 
@@ -326,10 +381,10 @@ impl EventReader {
                 self.turn_started = true;
                 run.set(RunStatus::Accepted, true);
             }
-            Some("item.completed") if self.turn_started && event["item"]["type"] == "agent_message" => {
-                self.codex_reply = event["item"]["text"].as_str().map(str::trim)
-                    .filter(|text| !text.is_empty())
-                    .map(|text| Arc::from(&text[..text.floor_char_boundary(MAX_REPLY_BYTES)]));
+            Some("item.completed")
+                if self.turn_started && event["item"]["type"] == "agent_message" =>
+            {
+                self.codex_reply = event["item"]["text"].as_str().and_then(bounded_reply);
             }
             Some("turn.completed") if self.turn_started && event["usage"].is_object() => {
                 self.turn_terminal = true;
@@ -386,6 +441,9 @@ impl EventReader {
             _ => return,
         };
         self.turn_terminal = true;
+        if status == RunStatus::Finished {
+            run.receipt.lock().unwrap().reply = event["result"].as_str().and_then(bounded_reply);
+        }
         run.set(status, true);
     }
     fn pi_event(&mut self, event: &Value, matches_prompt: bool, run: &AgentRun) {
@@ -427,11 +485,13 @@ impl EventReader {
             Some("agent_start") => {
                 self.thread_started = true;
                 self.pi_result = None;
+                self.pi_reply = None;
             }
             Some("message_start")
                 if self.thread_started && event["message"]["role"] == "assistant" =>
             {
                 self.pi_result = None;
+                self.pi_reply = None;
             }
             Some("message_end")
                 if self.thread_started && event["message"]["role"] == "assistant" =>
@@ -441,6 +501,15 @@ impl EventReader {
                     Some("error" | "aborted" | "length") => Some(RunStatus::Failed),
                     _ => None,
                 };
+                self.pi_reply = event["message"]["content"].as_array().and_then(|parts| {
+                    let text = parts
+                        .iter()
+                        .filter(|part| part["type"] == "text")
+                        .filter_map(|part| part["text"].as_str())
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    bounded_reply(&text)
+                });
             }
             Some("agent_settled") if self.thread_started => {
                 let status = match event["aborted"].as_bool() {
@@ -449,6 +518,9 @@ impl EventReader {
                     None => return,
                 };
                 self.turn_terminal = true;
+                if status == RunStatus::Finished {
+                    run.receipt.lock().unwrap().reply = self.pi_reply.take();
+                }
                 run.set(status, true);
             }
             _ => (),
@@ -458,4 +530,4 @@ impl EventReader {
 
 pub(crate) mod adapter;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
