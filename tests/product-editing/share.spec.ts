@@ -135,6 +135,56 @@ test('renders draft-only capability and constrains the composer at a narrow view
   await expect(composer(page).getByRole('button', { name: 'Open conversation draft' })).toBeVisible();
 });
 
+test('quit recovery takes focus while an in-flight share retains its original operation', async ({ page }) => {
+  await open(page, 'md');
+  await toolbar(page).click();
+  await target(page, 'Fixture Messenger').click();
+  await composer(page).getByRole('textbox', { name: 'Message' }).fill('Keep this message');
+  await page.evaluate(() => {
+    window.productTest.share.holdSubmit();
+    window.productTest.share.result('transport-error');
+    window.productTest.share.receipt({ state: 'compose-opened' });
+  });
+  await composer(page).getByRole('button', { name: 'Compose in app' }).click();
+  await expect(composer(page)).toContainText('Submitting');
+  await page.evaluate(() => {
+    window.productTest.failFinish(true);
+    window.productTest.nativeClose('share-pending-quit-recovery');
+  });
+  const cancelQuit = page.getByRole('button', { name: 'Cancel quit', exact: true });
+  await expect(cancelQuit).toBeVisible();
+  await expect(composer(page)).toBeHidden();
+  await page.evaluate(() => window.productTest.failFinish(false));
+  await cancelQuit.click();
+  await expect(composer(page)).toContainText('Submitting');
+  await page.evaluate(() => window.productTest.share.releaseSubmit());
+  await expect(composer(page).getByRole('textbox', { name: 'Message' })).toHaveValue('Keep this message');
+  await composer(page).getByRole('button', { name: 'Check status' }).click();
+  const observed = await calls(page);
+  expect(observed.submitted).toHaveLength(1);
+  expect(observed.checked).toEqual([observed.submitted[0].operationId]);
+});
+
+test('quit discards an unconfirmed share draft without submitting it', async ({ page }) => {
+  await open(page, 'md');
+  await toolbar(page).click();
+  await target(page, 'Fixture Messenger').click();
+  await composer(page).getByRole('textbox', { name: 'Message' }).fill('Unconfirmed draft');
+  await page.evaluate(() => {
+    window.productTest.failFinish(true);
+    window.productTest.nativeClose('share-unconfirmed-quit');
+  });
+  await expect(composer(page)).toBeHidden();
+  const cancelQuit = page.getByRole('button', { name: 'Cancel quit', exact: true });
+  await expect(cancelQuit).toBeVisible();
+  await page.evaluate(() => window.productTest.failFinish(false));
+  await cancelQuit.click();
+  await toolbar(page).click();
+  await target(page, 'Fixture Messenger').click();
+  await expect(composer(page).getByRole('textbox', { name: 'Message' })).toHaveValue('');
+  expect((await calls(page)).submitted).toHaveLength(0);
+});
+
 test('captures visible Markdown, code, static HTML and PDF text layers', async ({ page }) => {
   for (const [id, selector] of [
     ['md', '.qf-md-preview-content p'],

@@ -136,6 +136,14 @@ export class ShareUI {
     this.closeMenu(false);
   }
 
+  setClosing(closing: boolean): void {
+    this.composer.setSuspended(closing);
+    if (!closing) return;
+    this.closeTransient();
+    const stage = this.flow.draft?.stage.state;
+    if (stage === 'preparing' || stage === 'ready' || stage === 'blocked') this.flow.closeDraft();
+  }
+
   dispose(): void {
     this.events.abort();
     this.observer.disconnect();

@@ -33,6 +33,7 @@ export class ShareComposer {
   private shown: Confirmation = {};
   private composing = false;
   private pressed?: Confirmation;
+  private suspended = false;
   get isComposing(): boolean { return this.composing; }
 
   constructor(parent: HTMLElement, id: string, private readonly flow: ShareFlow,
@@ -74,6 +75,17 @@ export class ShareComposer {
     parent.append(this.node);
   }
 
+  setSuspended(suspended: boolean): void {
+    this.suspended = suspended;
+    if (suspended) {
+      this.pressed = undefined;
+      this.composing = false;
+      if (this.node.open) this.node.close();
+      return;
+    }
+    this.update();
+  }
+
   update(): void {
     const draft = this.flow.draft;
     if (!draft) {
@@ -83,6 +95,7 @@ export class ShareComposer {
       this.composing = false;
       return;
     }
+    if (this.suspended) return;
     const { context, target, stage } = draft;
     this.title.textContent = shareText('withTarget', { target: target.name });
     this.fileLabel.textContent = shareText('file');
