@@ -1,0 +1,60 @@
+# Message 交接验证
+
+涉及 AC050-02、AC050-04 和 AC050-07。[#85](https://github.com/DavidLiRocks/quickfile/issues/85) · [#79 探针](https://github.com/DavidLiRocks/quickfile/issues/79#issuecomment-7573291228)
+
+## 实机结果
+
+2026-12-10，Apple Silicon，macOS 27.2.1（26B7131）。探针直接调用 AppKit 和 Launch Services。
+
+| 目标 | 观察结果 | `message_compose` |
+| --- | --- | --- |
+| 微信 | 4.2.1（270601），`com.tencent.xinWeChat`。系统注册了 `com.tencent.xinWeChat.WeChatMacShare`。文件、纯文本及混合载荷都没有列出该分享服务。`weixin://` 解析到微信。 | 受限。当前环境缺少可验证的附件及正文撰写入口。 |
+| 飞书 | 147.0.7727.149（7727.149），`com.electron.lark`，Team ID `XY6NLV7YTS`，包内产品名及可执行文件名 `Feishu`。两种负载的单项及混合测试均未列出飞书。`feishu://` 与 `lark://` 都解析到该飞书安装。 | 受限。需要证明同一入口带入附件及可编辑正文。国际 Lark 需用其实际安装包单独验证。 |
+| 钉钉 | 本机候选未找到，`dingtalk://` 无本地处理程序。 | 待目标客户端和具备会话权限的测试企业账号。 |
+| Microsoft Teams | 本机候选未找到，`msteams://` 无本地处理程序。 | 待已登录的桌面客户端及测试租户验证附件交接。 |
+| Slack | 本机候选未找到，`slack://` 无本地处理程序。 | 待已登录的桌面客户端及测试工作区验证附件交接。 |
+| Windows 11 x64 | 本次未取得此环境的交互会话。 | 需具有已安装客户端的 Windows 11 x64 桌面会话，核对安装身份、HWND 分享面板及目标是否支持混合载荷。 |
+
+### 复现 macOS 枚举
+
+```sh
+pluginkit -m -ADvv -i com.tencent.xinWeChat.WeChatMacShare
+xcrun swift - <<'SWIFT'
+import AppKit
+
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+defer { try? FileManager.default.removeItem(at: root) }
+let file = root.appendingPathComponent("测试 附件.txt")
+try Data("QuickFile #85 synthetic fixture\n".utf8).write(to: file)
+let selection = "选区第一行\n    保留缩进"
+let message = "正文第一行\n正文第二行"
+let cases: [(String, [Any])] = [
+    ("file", [file]),
+    ("selection", [selection]),
+    ("message", [message]),
+    ("file+combined-text", [file, selection + "\n\n" + message]),
+    ("file+selection+message", [file, selection, message]),
+]
+for (name, items) in cases {
+    print(name, NSSharingService.sharingServices(forItems: items).map(\.title))
+}
+for scheme in ["weixin", "feishu", "lark", "dingtalk", "msteams", "slack"] {
+    let appURL = URL(string: "\(scheme)://").flatMap {
+        NSWorkspace.shared.urlForApplication(toOpen: $0)
+    }
+    print(scheme, appURL.flatMap(Bundle.init(url:))?.bundleIdentifier ?? "(unresolved)")
+}
+SWIFT
+```
+
+对照 #79 的带窗口分享面板结果。本机测试只枚举入口。正文编辑、接收方核对和发送回执需要已登录的测试账号、明确的测试收件人，以及可打开带文件和正文的撰写入口。
+
+### 安装候选复验
+
+1. 记录 QuickFile 候选提交、安装包摘要、系统与目标分发版本。准备含中文、空格的无机密样本，记录 `shasum -a 256 '测试 附件.txt'`。
+2. 分别从顶栏和选区启动分享。检查目标中能看到附件和可编辑的正文，选区入口还需逐行核对换行与缩进。确认目标无预设收件人。用户亲自选定测试收件人并确认发送。
+3. 用测试接收方打开附件并核对摘要、正文和选区。再走一次取消，核对测试收件方无新内容。记录目标回执区分撰写、已发送与未知的依据。
+4. 记录目标实际读取附件的时点、读取完成信号及迟读或回执超时行为，用该结果确定租约时长和释放条件。
