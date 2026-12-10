@@ -141,7 +141,7 @@ export class AgentTasksUI {
       actions.append(file);
       add('importDraftFile', () => file.click());
     }
-    if (state === 'blocked' && !['sourceChanged', 'resultInvalid'].includes(task.reason ?? '')) {
+    if (state === 'blocked' && !['sourceChanged', 'resultInvalid', 'agentTextRequired'].includes(task.reason ?? '')) {
       add('retryResult', () => { void this.queue.retryResult(id); });
     }
     if (state === 'save-unknown') {

@@ -8,9 +8,8 @@ import { type AdoptProbeResult, type ProbeResult, type WatchHandle } from '../co
 import type { ActiveDocumentClient } from '../native/active-document-client';
 
 interface OwnedBaseline { binding: DocumentBinding; baseVersion: string }
-export interface AgentSource extends OwnedBaseline {
-  readonly diskRevision: string;
-}
+export type AgentSource = (OwnedBaseline & { readonly diskRevision: string })
+  | Readonly<{ binding: DocumentBinding; baseVersion?: never; diskRevision?: never }>;
 interface UncertainOwnership {
   operationId: string; baseVersion: string; expectedOwner: string;
   candidate?: { baseVersion: string; readToken: string };
@@ -152,6 +151,7 @@ export class TextSession {
   captureAgentSource(binding: DocumentBinding, generation: number, signal: AbortSignal): Promise<AgentSource> {
     return this.serial(binding.documentId, async () => {
       signal.throwIfAborted();
+      if (this.options.entryFor(binding.documentId)?.kind === 'pdf') return { binding };
       const { client } = this.options;
       const lease = await client.beginRead(binding, generation);
       const source = { binding, baseVersion: lease.baseVersion, diskRevision: lease.diskRevision ?? '' };
@@ -170,10 +170,14 @@ export class TextSession {
     });
   }
 
-  releaseAgentSource(source: AgentSource): void { this.release(source); }
+  releaseAgentSource(source: AgentSource): void {
+    if (source.baseVersion !== undefined) this.release(source);
+  }
 
-  async applyAgentResult(source: AgentSource, bytes: Uint8Array, generation: number, signal: AbortSignal): Promise<ReplacementSave | 'sourceChanged' | 'localDraft' | 'resultBlocked' | 'resultInvalid'> {
+  async applyAgentResult(source: AgentSource, bytes: Uint8Array, generation: number, signal: AbortSignal): Promise<ReplacementSave | 'sourceChanged' | 'localDraft' | 'resultBlocked' | 'resultInvalid' | 'agentTextRequired'> {
     const { binding } = source, id = binding.documentId;
+    const baseVersion = source.baseVersion;
+    if (baseVersion === undefined) return 'agentTextRequired';
     const entry = this.options.entryFor(id);
     if (!entry || entry.registrationId !== binding.registrationId || entry.registrationPending || entry.fileMissing) return 'sourceChanged';
     if (!this.buffers.has(id)) {
@@ -199,7 +203,7 @@ export class TextSession {
       if (this.externalBlocked(id) || this.saveTasks.has(id)) return 'resultBlocked';
       if (entry.kind === 'pdf') return 'resultBlocked';
       try {
-        return this.saves.saveReplacement(binding, { documentId: id, baseVersion: source.baseVersion,
+        return this.saves.saveReplacement(binding, { documentId: id, baseVersion,
           bytes, writable: true, kind: entry.kind, language: entry.language, extensions });
       } catch (cause) {
         return cause instanceof Error && ['SAVE_BUSY', 'REPLACEMENT_BLOCKED'].includes(cause.message) ? 'resultBlocked' : 'resultInvalid';

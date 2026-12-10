@@ -74,7 +74,7 @@ pub(crate) async fn submit_share(
 ) -> Result<ShareReceipt, ShareFailure> {
     let label = window.label();
     let request: SubmitShareRequest = decode(label, request.body())?;
-    if (request.action == ShareAction::MessageCompose) == request.source_base_version.is_some() {
+    if request.action == ShareAction::MessageCompose && request.source_base_version.is_some() {
         return Err(ShareErrorCode::IpcPayloadInvalid.into());
     }
     blocking(app, label.into(), move |service, broker, owner| {

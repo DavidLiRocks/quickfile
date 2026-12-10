@@ -90,7 +90,6 @@ export function nativeSharePort(client: ShareClient): SharePort {
     },
     async prepare(file, target, signal) {
       try {
-        if (target.group === 'agents' && file.kind === 'pdf') return { reason: 'agentTextRequired', retryable: false };
         const { planId, target: validated, agentFileResults } = await client.prepare({
           documentId: file.documentId, registrationId: file.registrationId, targetId: target.id as ShareTargetId,
         });
@@ -107,7 +106,7 @@ export function nativeSharePort(client: ShareClient): SharePort {
             const action: NativeAction = nativeActions[input.action];
             let request: SubmitShareRequest;
             if (action === 'message_compose') request = { ...base, action };
-            else if (!input.sourceBaseVersion) return { state: 'rejected', reason: 'prepareFailed', retryable: true };
+            else if (!input.sourceBaseVersion && file.kind !== 'pdf') return { state: 'rejected', reason: 'prepareFailed', retryable: true };
             else if (action === 'agent_run') {
               if (input.preferenceRevision === undefined) return { state: 'rejected', reason: 'preferencesUnavailable', retryable: true, refreshPreferences: true };
               request = { ...base, action, preferenceRevision: input.preferenceRevision, sourceBaseVersion: input.sourceBaseVersion };
