@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+pub(crate) mod agent_prompt;
 pub(crate) mod adapter;
 pub(crate) mod commands;
 pub(crate) mod contracts;

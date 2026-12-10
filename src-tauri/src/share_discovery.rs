@@ -3,6 +3,8 @@
 
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "macos")]
+pub(crate) use macos::pi;
 #[cfg(test)]
 mod tests;
 #[cfg(windows)]
@@ -218,7 +220,7 @@ impl adapter::ShareAdapter for DiscoveryOnly {
     }
 }
 
-pub(crate) fn adapters() -> Vec<Arc<dyn adapter::ShareAdapter>> {
+pub(crate) fn adapters(_app: &tauri::AppHandle) -> Vec<Arc<dyn adapter::ShareAdapter>> {
     use contracts::TargetId;
     Target::ALL
         .into_iter()
@@ -238,6 +240,10 @@ pub(crate) fn adapters() -> Vec<Arc<dyn adapter::ShareAdapter>> {
             #[cfg(target_os = "macos")]
             if target == Target::Codex {
                 return crate::share_agent_run::adapter::codex(discovery);
+            }
+            #[cfg(target_os = "macos")]
+            if target == Target::Pi {
+                return crate::share_pi_draft::adapter(_app.clone(), discovery);
             }
             discovery
         })

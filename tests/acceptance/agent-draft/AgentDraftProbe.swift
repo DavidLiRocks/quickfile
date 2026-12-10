@@ -118,10 +118,10 @@ func probeCodex() throws {
     }
 }
 
-func probePi(node: String, cli: String, extensionPath: String) throws {
-    guard [node, cli, extensionPath].allSatisfy({
+func probePi(command: [String], extensionPath: String) throws {
+    guard (command + [extensionPath]).allSatisfy({
         ($0 as NSString).isAbsolutePath && files.isReadableFile(atPath: $0)
-    }), files.isExecutableFile(atPath: node) else { throw ProbeError("Expected absolute paths to Node, the Pi CLI and the probe extension") }
+    }), files.isExecutableFile(atPath: command[0]) else { throw ProbeError("Expected absolute paths to the Pi launcher and the probe extension") }
 
     let bundleID = "com.mitchellh.ghostty"
     let app = try installation(bundleID)
@@ -134,20 +134,27 @@ func probePi(node: String, cli: String, extensionPath: String) throws {
         try Data(draft.utf8).write(to: request, options: .withoutOverwriting)
         let config = NSWorkspace.OpenConfiguration()
         config.createsNewApplicationInstance = true
+        config.allowsRunningApplicationSubstitution = false
         config.arguments = [
             "--config-default-files=false", "--shell-integration=none", "--quit-after-last-window-closed=true",
-            "-e", "/usr/bin/env", "-C", cwd.path, node, cli, "--offline", "--no-approve", "--no-session",
-            "--no-extensions", "--no-mcp", "--no-context-files", "--extension", extensionPath,
+            "-e", "/usr/bin/env", "-C", cwd.path,
+        ] + command + [
+            "--offline", "--no-approve", "--no-session", "--no-extensions", "--no-mcp", "--no-context-files", "--extension", extensionPath,
             "--quickfile-draft-probe", request.path,
         ]
         config.environment = ["HOME": home.path, "PI_CODING_AGENT_DIR": home.path, "PATH": "/usr/bin:/bin"]
+        let existingPids = Set(NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .map(\.processIdentifier))
         let running = try open(app, configuration: config)
-        guard running.bundleIdentifier == bundleID else { throw ProbeError("Unexpected terminal") }
-        defer { _ = running.terminate() }
+        guard running.bundleIdentifier == bundleID, !existingPids.contains(running.processIdentifier) else {
+            throw ProbeError("Expected a separate terminal probe instance")
+        }
+        defer { _ = running.forceTerminate() }
         guard spinUntil(Date().addingTimeInterval(8), { files.fileExists(atPath: receipt.path) }),
               let result = try JSONSerialization.jsonObject(with: Data(contentsOf: receipt)) as? [String: Any],
               result["exact"] as? Bool == true,
-              result["cwd"] as? String == cwd.path else {
+              let observedCwd = result["cwd"] as? String,
+              URL(fileURLWithPath: observedCwd).resolvingSymlinksInPath().path == cwd.resolvingSymlinksInPath().path else {
             throw ProbeError("Pi editor did not acknowledge exact text and working directory")
         }
         print("Pi \(cwd == project ? "project" : "ordinary"): exactEditorContents=true, matchingCwd=true")
@@ -156,7 +163,7 @@ func probePi(node: String, cli: String, extensionPath: String) throws {
 
 func run() throws {
     let args = Array(CommandLine.arguments.dropFirst())
-    guard !args.isEmpty else { throw ProbeError("Usage: AgentDraftProbe.swift codex | pi NODE CLI EXTENSION") }
+    guard !args.isEmpty else { throw ProbeError("Usage: AgentDraftProbe.swift codex | pi [NODE] CLI EXTENSION") }
     try files.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     defer { try? files.removeItem(at: root) }
     for directory in [project, ordinary] {
@@ -165,8 +172,9 @@ func run() throws {
     try "synthetic original v1\n".write(to: original, atomically: true, encoding: .utf8)
     switch args[0] {
     case "codex" where args.count == 1: try probeCodex()
-    case "pi" where args.count == 4: try probePi(node: args[1], cli: args[2], extensionPath: args[3])
-    default: throw ProbeError("Usage: AgentDraftProbe.swift codex | pi NODE CLI EXTENSION")
+    case "pi" where (3...4).contains(args.count):
+        try probePi(command: Array(args.dropFirst().dropLast()), extensionPath: args.last!)
+    default: throw ProbeError("Usage: AgentDraftProbe.swift codex | pi [NODE] CLI EXTENSION")
     }
 }
 

@@ -1,3 +1,4 @@
+use crate::share::agent_prompt::{encode_prompt, PromptError, PROMPT_PREFIX};
 use super::*;
 use std::{env, fs, os::unix::fs::MetadataExt, path::PathBuf, process::Child};
 

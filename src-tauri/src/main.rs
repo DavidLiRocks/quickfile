@@ -62,6 +62,8 @@ mod share;
 #[cfg(target_os = "macos")]
 mod share_agent_run;
 #[cfg(target_os = "macos")]
+mod share_pi_draft;
+#[cfg(target_os = "macos")]
 mod preview_history;
 mod preview_history_commands;
 #[cfg(target_os = "macos")]
@@ -780,7 +782,7 @@ fn main() {
             app.manage(active_document_resume::observe(app.handle(), &watch).map_err(std::io::Error::other)?);
             app.manage(broker);
             let share_preferences = share::adapter::SettingsRunPreference(app.handle().clone());
-            app.manage(Arc::new(share::ShareService::new(share_discovery::adapters(), Some(Arc::new(share_preferences)))));
+            app.manage(Arc::new(share::ShareService::new(share_discovery::adapters(app.handle()), Some(Arc::new(share_preferences)))));
             app.manage(watch);
             #[cfg(target_os = "macos")]
             app.manage(platform_associations::FileAssociations::new(root.clone()));

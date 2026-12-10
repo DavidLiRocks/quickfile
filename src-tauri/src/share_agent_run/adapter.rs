@@ -1,8 +1,9 @@
-use super::{
-    codex_command, encode_prompt, CodexRun, PromptError, RunStatus, MAX_PROMPT_BYTES,
-    VERIFIED_CODEX_VERSION,
+use super::{codex_command, CodexRun, RunStatus, VERIFIED_CODEX_VERSION};
+use crate::share::{
+    adapter::*,
+    agent_prompt::{encode_prompt, PromptError, MAX_PROMPT_BYTES},
+    contracts::*,
 };
-use crate::share::{adapter::*, contracts::*};
 use crate::share_discovery::{
     self, Capabilities, Capability, Installation, Probe as Discovery, Route, Target,
 };
