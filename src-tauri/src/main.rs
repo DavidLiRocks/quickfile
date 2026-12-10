@@ -58,6 +58,8 @@ mod open_events;
 mod probe_receipts;
 mod reveal;
 mod session;
+#[cfg(all(test, target_os = "macos"))]
+mod share_agent_run;
 #[cfg(target_os = "macos")]
 mod preview_history;
 mod preview_history_commands;
