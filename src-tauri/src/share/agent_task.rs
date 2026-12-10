@@ -14,10 +14,11 @@ use std::{
 pub(crate) const RESULT_NAME: &str = "result.txt";
 
 pub(crate) struct AgentTask {
-    _temporary: tempfile::TempDir,
     directory: Dir,
     cwd: PathBuf,
     attachment_name: String,
+    // Close the pinned directory before TempDir removes it on Windows.
+    _temporary: tempfile::TempDir,
 }
 
 impl AgentTask {
