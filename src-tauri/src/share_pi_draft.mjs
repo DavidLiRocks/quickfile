@@ -8,9 +8,16 @@ export default function (pi) {
     description: "Load an unsent QuickFile draft",
   });
 
+  pi.registerFlag("quickfile-draft-cwd", {
+    type: "string",
+    description: "Expected working directory for the QuickFile draft",
+  });
+
   pi.on("session_start", (event, ctx) => {
     const path = pi.getFlag("quickfile-draft");
+    const cwd = pi.getFlag("quickfile-draft-cwd");
     if (event.reason !== "startup" || !ctx.hasUI || typeof path !== "string") return;
+    if (typeof cwd !== "string" || cwd !== ctx.cwd) return;
 
     const socket = createConnection({ path, allowHalfOpen: true });
     const parts = [];
@@ -27,7 +34,7 @@ export default function (pi) {
     });
     socket.on("end", () => {
       const frame = Buffer.concat(parts, total);
-      if (frame.length < 4 || frame.readUInt32BE(0) !== frame.length - 4) {
+      if (cwd !== ctx.cwd || frame.length < 4 || frame.readUInt32BE(0) !== frame.length - 4) {
         socket.destroy();
         return;
       }

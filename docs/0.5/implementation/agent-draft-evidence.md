@@ -5,7 +5,7 @@
 | 目标 | 已实测的客户端行为 | 实施缺口 |
 | --- | --- | --- |
 | Codex macOS 26.1201.41126 | 传入合成项目和 `prompt` 后，出现可编辑草稿。继续省略或传空项目路径，客户端沿用刚打开的项目。亦在 `codex://new` 上复现。 | 需要可信的普通对话交接，避免让其他项目取得原路径。已知项目和普通对话需分别验证。 [#97](https://github.com/DavidLiRocks/quickfile/issues/97) |
-| Pi 1.9.0、Ghostty 1.4.0 | Apple Silicon macOS 的官方独立发行包支持普通对话草稿。公开编辑器扩展逐字读回原路径和正文。PTY 的合成回环模型按 Enter 前收到零请求，用户编辑并确认后读取及写回同一绝对路径。 | 尚待正式发布包、项目映射及 Windows 客户端验收。 |
+| Pi 1.9.0、Ghostty 1.4.0 | Apple Silicon macOS 的官方独立发行包支持普通对话及受信任 Git 项目的草稿。公开编辑器扩展逐字读回原路径和正文。PTY 的合成回环模型按 Enter 前收到零请求，用户编辑并确认后读取及写回同一绝对路径。 | 尚待正式发布包及 Windows 客户端验收。 |
 | Claude Code | 交互位置参数在编辑之前触发请求。 | 需要公开的可编辑草稿能力。 |
 | WorkBuddy | 已核对公开产品资料。 | 需要公开的草稿入口和项目参数，以及实际客户端。 |
 | Windows 11 x64 | 仍待已安装环境验证。 | 覆盖普通及项目内草稿、点击发送前零派发、原路径写回和 QuickFile 刷新。 |
@@ -36,3 +36,9 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml --bin quickfile \
 xcrun swift tests/acceptance/agent-draft/AgentDraftProbe.swift pi \
   "$QF_PI_BINARY" "$PWD/tests/acceptance/agent-draft/pi-probe.mjs"
 ```
+
+## macOS Pi 项目定位
+
+QuickFile 从登记的原文件位置向上查找最近的 Git 工作树。只有同一个 Pi 配置目录的 `trust.json` 明确记录信任该工作树，且对原文件目录适用的最近记录允许时，才把工作树作为 Pi 进程的工作目录。常规 Git 工作树、Git worktree 与子模块的 `.git` 文件走同一规则。缺少明确映射时使用普通对话。工作目录独立传入，草稿中的原文件绝对路径保持原值。项目和普通路线都以公开编辑器 API 预填，用户可在 Pi 内修改并确认发送。 [Pi 项目信任](https://github.com/earendil-works/pi/blob/v1.9.0/packages/coding-agent/docs/security.md)
+
+原生端在向已验证的 Pi 进程传输草稿前重新核对工作树和信任记录。编辑器扩展仅在预期目录中接收草稿并回执。实机用官方 Pi 1.9.0 和签名 Ghostty 1.4.0 核对多行草稿和两种工作目录。另用带 TTY 的真实 Pi 进程连接回环模型，覆盖项目工作目录和 `/` 普通回退。两次均在用户编辑并按 Enter 前收到零请求，确认后从原文件路径读到合成 v1 并在同一路径写回 v2。正式安装候选需从 QuickFile 顶栏和选区分别复验项目定位及写回刷新。
