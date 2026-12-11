@@ -6,7 +6,7 @@ import { exceedsBytes, type ShareFile, type SharePort, type ShareResult, type Sh
 import type { ShareReason } from './messages';
 
 type AgentAction = 'draft' | 'run';
-type AgentPort = Pick<SharePort, 'prepare' | 'status' | 'releaseAgentResult'> & {
+type AgentPort = Pick<SharePort, 'prepare' | 'status' | 'releaseAgentResult' | 'openCodexChat'> & {
   readAgentResult(resultToken: string): Promise<Uint8Array | undefined>;
 };
 interface AgentSourcePort {
@@ -31,6 +31,7 @@ export interface AgentTask {
   readonly state: TaskState;
   readonly reason?: ShareReason;
   readonly reply?: string;
+  readonly codexThreadId?: string;
   readonly canImport?: boolean;
   readonly hasOutput?: boolean;
   readonly checking?: boolean;
@@ -166,6 +167,12 @@ export class AgentQueue {
     return bytes && new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
   }
 
+  openCodexChat(id: string): Promise<void> | undefined {
+    if (this.paused || this.lifetime.signal.aborted) return undefined;
+    const thread = this.jobs.get(id)?.task.codexThreadId;
+    if (thread) return this.port.openCodexChat?.(thread);
+  }
+
   cancel(id: string): void {
     const job = this.jobs.get(id);
     if (job && canCancelAgentTask(job.task)) this.finish(job, 'cancelled');
@@ -249,7 +256,8 @@ export class AgentQueue {
         return;
       case 'finished':
         job.resultToken = result.resultToken;
-        this.update(job, { reply: result.reply, checking: false });
+        this.update(job, { reply: result.reply, checking: false,
+          codexThreadId: job.task.request.target.id === 'codex' && this.port.openCodexChat ? result.codexThreadId : undefined });
         if (job.task.request.action === 'draft') {
           this.update(job, { state: 'awaiting-result', canImport: !!result.resultToken });
         } else if (job.resultToken) await this.readResult(job);

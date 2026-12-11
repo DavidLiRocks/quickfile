@@ -58,7 +58,7 @@ function receipt(reply: ShareReceipt, action: ShareAction): ShareResult {
     case 'accepted':
       return { state: action === 'run' ? reply.status : 'unknown' };
     case 'finished':
-      return action === 'run' ? { state: 'finished', reply: reply.reply, resultToken: reply.resultToken } : { state: 'unknown' };
+      return action === 'run' ? { state: 'finished', reply: reply.reply, resultToken: reply.resultToken, codexThreadId: reply.codexThreadId } : { state: 'unknown' };
     case 'executionFailed':
       return { state: action === 'run' ? 'execution-failed' : 'unknown' };
     case 'rejected': return reject(reply.failure);
@@ -137,5 +137,6 @@ export function nativeSharePort(client: ShareClient): SharePort {
       }
     },
     releaseAgentResult: resultToken => client.releaseAgentResult({ resultToken }),
+    openCodexChat: threadId => client.openCodexChat(threadId),
   };
 }

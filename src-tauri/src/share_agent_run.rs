@@ -35,13 +35,7 @@ fn task_command(executable: &Path, cwd: &Path) -> Command {
 pub(crate) fn codex_command(executable: &Path, cwd: &Path) -> Command {
     let mut command = task_command(executable, cwd);
     command
-        .args([
-            "exec",
-            "--json",
-            "--ephemeral",
-            "--skip-git-repo-check",
-            "-C",
-        ])
+        .args(["exec", "--json", "--skip-git-repo-check", "-C"])
         .arg(cwd)
         .args([
             "--sandbox",
@@ -76,6 +70,7 @@ pub(crate) struct RunReceipt {
     pub(crate) updated: Instant,
     pub(crate) running: bool,
     pub(crate) reply: Option<Arc<str>>,
+    pub(crate) codex_thread_id: Option<uuid::Uuid>,
     pub(crate) result: Option<Arc<str>>,
     pub(crate) result_failure: Option<ShareFailure>,
 }
@@ -169,6 +164,7 @@ impl AgentRun {
                 updated: Instant::now(),
                 running: true,
                 reply: None,
+                codex_thread_id: None,
                 result: None,
                 result_failure: None,
             }),
@@ -372,10 +368,11 @@ impl EventReader {
             RunProtocol::Codex => (),
         }
         match event.get("type").and_then(Value::as_str) {
-            Some("thread.started")
-                if event["thread_id"].as_str().is_some_and(|id| !id.is_empty()) =>
-            {
-                self.thread_started = true;
+            Some("thread.started") if !self.thread_started => {
+                if let Some(id) = event["thread_id"].as_str().filter(|id| !id.is_empty()) {
+                    self.thread_started = true;
+                    run.receipt.lock().unwrap().codex_thread_id = uuid::Uuid::parse_str(id).ok();
+                }
             }
             Some("turn.started") if self.thread_started && !self.turn_started => {
                 self.turn_started = true;

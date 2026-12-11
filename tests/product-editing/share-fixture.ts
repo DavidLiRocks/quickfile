@@ -27,6 +27,7 @@ let releaseDiscover: (() => void) | undefined;
 const calls = { discover: 0, prepared: [] as string[], submitted: [] as Parameters<SharePlan['submit']>[0][], checked: [] as string[] };
 const outputs = new Map<string, string>();
 const releasedResults: string[] = [];
+const openedCodexChats: string[] = [];
 
 export const shareDependencies: ShareDependencies = {
   preferences,
@@ -70,6 +71,7 @@ export function queuedShareDependencies(source: (baseVersion: string) => string 
       releasedResults.push(token);
       outputs.delete(token);
     },
+    async openCodexChat(threadId) { openedCodexChats.push(threadId); },
   };
   return { preferences, port };
 }
@@ -85,6 +87,7 @@ export const shareTest = {
   receipt(value: ShareResult) { status = value; },
   output(token: string, text: string) { outputs.set(token, text); },
   releasedResults: () => [...releasedResults],
+  openedCodexChats: () => [...openedCodexChats],
   queueInputs: () => [...queueInputs],
   holdSubmit() { submitWait = new Promise(resolve => { releaseSubmit = resolve; }); },
   releaseSubmit() { releaseSubmit?.(); submitWait = undefined; },

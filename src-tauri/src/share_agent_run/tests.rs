@@ -6,7 +6,7 @@ use crate::share::{
 use std::{env, fs, os::unix::fs::MetadataExt, path::PathBuf, process::Child};
 
 const STARTED: &str =
-    "{\"type\":\"thread.started\",\"thread_id\":\"test\"}\n{\"type\":\"turn.started\"}\n";
+    "{\"type\":\"thread.started\",\"thread_id\":\"01910000-1234-7abc-9def-0123456789ab\"}\n{\"type\":\"turn.started\"}\n";
 const COMPLETED: &str = "{\"type\":\"turn.completed\",\"usage\":{}}\n";
 const FAILED: &str = "{\"type\":\"turn.failed\",\"error\":{\"message\":\"fixture\"}}\n";
 
@@ -34,6 +34,7 @@ fn prompt_preserves_message_and_selection_with_task_relative_references() {
     assert_eq!(command.get_program(), "/launcher/codex");
     assert_eq!(command.get_current_dir(), Some(cwd));
     let args: Vec<_> = command.get_args().collect();
+    assert!(!args.iter().any(|arg| *arg == "--ephemeral"));
     assert!(args
         .windows(2)
         .any(|pair| pair == ["-C", cwd.to_str().unwrap()]));
@@ -102,6 +103,10 @@ fn codex_receipt_retains_only_the_last_completed_reply_in_a_successful_turn() {
     let run = emit(&format!("{input}{COMPLETED}"));
     assert_eq!(await_exit(&run), RunStatus::Finished);
     let receipt = run.receipt();
+    assert_eq!(
+        receipt.codex_thread_id,
+        Some(uuid::uuid!("01910000-1234-7abc-9def-0123456789ab"))
+    );
     assert_eq!(
         receipt.reply.as_deref(),
         Some(&text[..text.floor_char_boundary(MAX_REPLY_BYTES)])
@@ -318,6 +323,7 @@ fn claude_requires_activity_for_the_expected_session_before_confirming_acceptanc
             updated: Instant::now(),
             running: true,
             reply: None,
+            codex_thread_id: None,
             result: None,
             result_failure: None,
         }),
@@ -457,6 +463,7 @@ fn pi_waits_for_the_correlated_prompt_and_final_settlement() {
             updated: Instant::now(),
             running: true,
             reply: None,
+            codex_thread_id: None,
             result: None,
             result_failure: None,
         }),

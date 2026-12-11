@@ -172,7 +172,8 @@ export class ShareComposer {
         const limits = this.shown.limits;
         if (limits && context.selection !== undefined && exceedsBytes(context.selection, limits.selectionBytes)) return 'selectionTooLarge';
         if (limits && exceedsBytes(this.message.value, limits.messageBytes)) return 'messageTooLarge';
-        return this.shown.hint ?? (!this.queue && target.id === 'codex' && this.shown.action === 'run' ? 'codexPermissions' : undefined);
+        return this.shown.hint ?? (target.id === 'codex' && this.shown.action === 'run'
+          ? this.queue ? 'codexHistory' : 'codexPermissions' : undefined);
       }
     }
   }

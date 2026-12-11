@@ -24,7 +24,7 @@ export type ShareAction = 'compose' | 'draft' | 'run';
 export type ShareTarget = Readonly<{ id: string; name: string; group: 'message' | 'agents'; reason?: ShareReason }>;
 export type ShareResult =
   | Readonly<{ state: 'rejected'; reason: ShareReason; refreshPreferences?: boolean; retryable: boolean }>
-  | Readonly<{ state: 'finished'; reply?: string; resultToken?: string }>
+  | Readonly<{ state: 'finished'; reply?: string; resultToken?: string; codexThreadId?: string }>
   | Readonly<{ state: 'draft-opened'; resultToken?: string }>
   | Readonly<{ state: 'unknown' | 'compose-opened' | 'accepted' | 'sent' | 'execution-failed' }>;
 export interface ShareLimits {
@@ -41,6 +41,7 @@ export interface SharePort {
   status(operationId: string, action: ShareAction): Promise<ShareResult>;
   readAgentResult?(resultToken: string): Promise<Uint8Array | undefined>;
   releaseAgentResult?(resultToken: string): Promise<void>;
+  openCodexChat?(threadId: string): Promise<void>;
 }
 export type SharePreferenceSource = Pick<SharePreferences, 'snapshot' | 'subscribe' | 'refresh' | 'retry'>;
 export interface ShareDependencies {

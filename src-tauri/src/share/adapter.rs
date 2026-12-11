@@ -79,6 +79,7 @@ pub(crate) enum AgentRunCompletion {
     Finished {
         reply: Option<String>,
         result: Option<Arc<str>>,
+        codex_thread_id: Option<uuid::Uuid>,
     },
     Failed(ShareFailure),
     Rejected(ShareFailure),

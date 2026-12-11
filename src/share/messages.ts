@@ -3,6 +3,9 @@ import type { MessageKey } from '../i18n/catalogs';
 import type { MessageParams } from '../i18n/service';
 
 const en = {
+  "codexHistory": "Codex keeps this conversation in its local history.",
+  "openCodexChat": "Open in Codex",
+  "openCodexChatFailed": "Could not open this conversation in Codex.",
   "agentCopy": "The agent will receive a copy of the saved file when its task starts.",
   "queueDraft": "Queue conversation draft",
   "queueRun": "Queue for execution",
@@ -93,6 +96,9 @@ const en = {
   "dingtalk": "DingTalk"
 } as const;
 const hans: Record<keyof typeof en, string> = {
+  "codexHistory": "Codex 会将此对话保存在本地历史中。",
+  "openCodexChat": "在 Codex 中打开",
+  "openCodexChatFailed": "无法在 Codex 中打开此对话。",
   "agentCopy": "轮到此任务时，Agent 将收到磁盘文件的副本。",
   "queueDraft": "将对话草稿加入队列",
   "queueRun": "加入执行队列",
@@ -183,6 +189,9 @@ const hans: Record<keyof typeof en, string> = {
   "dingtalk": "钉钉"
 };
 const hant: Record<keyof typeof en, string> = {
+  "codexHistory": "Codex 會將此對話保存在本機歷史中。",
+  "openCodexChat": "在 Codex 中開啟",
+  "openCodexChatFailed": "無法在 Codex 中開啟此對話。",
   "agentCopy": "輪到此工作時，Agent 將收到磁碟檔案的副本。",
   "queueDraft": "將對話草稿加入佇列",
   "queueRun": "加入執行佇列",
