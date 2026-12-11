@@ -19,14 +19,24 @@ import type { AdoptProbeResult, FileChangeHint, ProbeResult, WatchControlState }
 import type { ActiveDocumentClient } from '../../src/native/active-document-client';
 import { resourceAuthorityToken } from '../../src/renderers/contracts';
 import type { HtmlWebPageService } from '../../src/renderers/html/services';
+import { queuedShareDependencies, shareDependencies, shareTest } from './share-fixture';
 import { pdfSample } from '../pdf/samples';
 import type { InvokeArgs } from '@tauri-apps/api/core';
+import type { DocumentBinding } from '../../src/native/text-client';
 const encode = (text: string) => new TextEncoder().encode(text);
 const disk = new Map<string, Uint8Array>([['md', encode('# Alpha\n\nOriginal text.\n')], ['other', encode('# Other\n\nSecond document.\n')],
   ['code', encode('{"value":1}')], ['html', encode('<!doctype html><html><body><h1>HTML document</h1><p>Original HTML</p></body></html>')],
   ['plain', encode('Plain text\r\nsecond line\rthird line\n')], ['pdf', new Uint8Array(pdfSample({ pages: 3, outline: true }))]]);
 const docs = new Map<string, RegisteredDocument>([...disk.keys()].map(id => [id, { id, fileRef: `ref-${id}`, displayName: `${id}.${id === 'md' || id === 'other' ? 'md' : id === 'code' ? 'json' : id === 'plain' ? 'txt' : id}`,
   displayPath: `/fixtures/${id}`, kind: id === 'md' || id === 'other' ? 'markdown' : id === 'code' ? 'code' : id === 'plain' ? 'text' : id as 'html' | 'pdf', language: id === 'code' ? 'json' : null, registrationId: `reg-${id}-0` }]));
+const archives = new Map([['md', [
+  { version: 9, savedAtMs: Date.UTC(2026, 11, 2, 10), text: '# Oldest\n' },
+  { version: 7, savedAtMs: Date.UTC(2026, 11, 10, 10), text: '\uFEFF# Archived\r\n\r\nMixed endings.\rLast line\n' },
+  { version: 5, savedAtMs: Date.UTC(2026, 11, 5, 10), text: '# Intermediate\n' },
+]]]);
+const historyCalls: { command: string; request: DocumentBinding & { version?: number } }[] = [];
+const historyDelays = new Map<string, { promise: Promise<void>; resolve: () => void }>();
+const historyFailures = new Set<string>();
 const boot: { disk?: Record<string, string>; previous?: string; coldOpen?: string[]; restoreDelayMs?: number; missing?: string } = JSON.parse(sessionStorage.getItem('reading-entrypaths') ?? '{}');
 for (const [id, text] of Object.entries(boot.disk ?? {})) disk.set(id, encode(text));
 const fixtureParams = new URLSearchParams(location.search);
@@ -122,13 +132,31 @@ const textClient = createTextNativeClient(async <T>(command: string, args?: Invo
     if (id === failRead) throw 'FILE_MISSING';
     const bytes = disk.get(id)!.slice(), readToken = crypto.randomUUID(), baseVersion = crypto.randomUUID();
     reads.set(readToken, { id, bytes }); baselines.set(baseVersion, { owner: String(a.registrationId), bytes });
-    result = { documentId: id, generation: a.generation, readToken, baseVersion, sizeBytes: bytes.length, writable: true, disk: { size: bytes.length, modifiedNs: '0', sha256: await hash(bytes) } };
+    const sha256 = await hash(bytes);
+    result = { documentId: id, generation: a.generation, readToken, baseVersion, diskRevision: fixtureParams.has('agent-queue') ? sha256 : undefined,
+      sizeBytes: bytes.length, writable: true, disk: { size: bytes.length, modifiedNs: '0', sha256 } };
   } else if (command === 'read_document_bytes') result = reads.get(String(a.readToken))!.bytes.slice(Number(a.offset), Number(a.offset) + Number(a.length)).buffer;
   else if (command === 'end_document_read') reads.delete(String(a.readToken));
   else if (command === 'retain_text_baseline') { /* Transport records the retained native baseline above. */ }
   else if (command === 'release_text_baseline') { counts.baselineReleaseCalls++; await baselineReleaseGate; if (baselines.get(String(a.baseVersion))?.owner === a.registrationId) baselines.delete(String(a.baseVersion)); }
   else if (command === 'open_document_resources') { counts.resourcesOpened++; const token = crypto.randomUUID(); resourceTokens.add(token); result = { documentId: a.documentId, generation: a.generation, resourceScopeToken: token }; }
   else if (command === 'close_document_resources') { counts.resourceCloseCalls++; await resourceCloseGate; counts.resourcesClosed++; resourceTokens.delete(String(a.resourceScopeToken)); }
+  else if (command === 'list_document_history' || command === 'read_document_history') {
+    const request = a.request as DocumentBinding & { version?: number };
+    historyCalls.push({ command, request });
+    if (docs.get(request.documentId)?.registrationId !== request.registrationId) throw 'REGISTRATION_EXPIRED';
+    const key = `${request.documentId}:${request.version ?? 'list'}`;
+    await historyDelays.get(key)?.promise;
+    if (historyFailures.has(key)) throw 'NATIVE_FAILED';
+    const versions = archives.get(request.documentId) ?? [];
+    if (command === 'list_document_history') {
+      result = { versions: versions.map(({ version, savedAtMs, text }) => ({ version, savedAtMs, byteLength: encode(text).length })) };
+    } else {
+      const saved = versions.find(item => item.version === request.version);
+      if (!saved) throw 'FILE_MISSING';
+      result = { text: saved.text };
+    }
+  }
   else if (command === 'begin_document_save') {
     const request = a.request as Record<string, unknown>, baseline = baselines.get(String(request.baseVersion));
     const id = String(request.documentId), bytes = disk.get(id)!;
@@ -238,6 +266,10 @@ if (!htmlScriptTests && fixtureParams.get('locale') !== 'en') {
 }
 const searched: string[][] = [];
 const app = new AppController(document.querySelector('#app')!, client, registry, source, {
+  ...(fixtureParams.has('agent-queue') ? { share: queuedShareDependencies(base => {
+    const bytes = baselines.get(base)?.bytes;
+    return bytes && new TextDecoder().decode(bytes);
+  }) } : fixtureParams.has('share') ? { share: shareDependencies } : {}),
   listSearch: async () => async (terms, targets, signal, report) => {
     signal.throwIfAborted();
     searched.push(targets.map(target => target.documentId));
@@ -285,6 +317,17 @@ const flushController = app.flush.bind(app);
 app.flush = async () => { counts.controllerFlushCalls++; return flushController(); };
 const batch = (ids: string[]) => ({ successes: ids.map((id, inputIndex) => ({ inputIndex, document: docs.get(id)! })), failures: [] });
 const testing = {
+  share: shareTest,
+  history: {
+    calls: () => structuredClone(historyCalls),
+    hold: (key: string) => {
+      let release!: () => void;
+      const promise = new Promise<void>(resolve => { release = resolve; });
+      historyDelays.set(key, { promise, resolve: release });
+    },
+    release: (key: string) => { historyDelays.get(key)?.resolve(); historyDelays.delete(key); },
+    fail: (key: string, fail: boolean) => { if (fail) historyFailures.add(key); else historyFailures.delete(key); },
+  },
   searched: () => searched,
   app: () => app, snapshot: () => app.getSnapshot(), counts: () => structuredClone(counts), disk: (id: string) => [...disk.get(id)!],
   outline: () => structuredClone(latestOutline),

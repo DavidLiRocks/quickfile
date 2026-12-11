@@ -1,7 +1,7 @@
 import type { RatioAnchor } from '../../domain/document';
 export interface HtmlFrameEnvelope {
   version: 1; sessionToken: string; generation: number; requestId?: string;
-  type: 'READY' | 'POSITION' | 'LINK' | 'DIAGNOSTIC' | 'NAVIGATE' | 'MEASURE';
+  type: 'READY' | 'POSITION' | 'LINK' | 'DIAGNOSTIC' | 'NAVIGATE' | 'MEASURE' | 'SELECTION';
   payload: Record<string, unknown>;
 }
 /** Self-contained so exactly the same validator can be embedded in the nonce bridge. */
@@ -19,6 +19,18 @@ export function validHtmlEnvelope(value: unknown, direction: 'parent' | 'frame')
   if (direction === 'parent') {
     if (!value.requestId) return false;
     return value.type === 'MEASURE' ? exact(p, []) : value.type === 'NAVIGATE' && exact(p, ['anchorId', 'ratio', 'fallbackRatio']) && anchor();
+  }
+  if (value.type === 'SELECTION') {
+    if (value.requestId !== undefined || !exact(p, p.key === undefined ? ['sequence', 'selection'] : ['sequence', 'selection', 'key'])
+        || !Number.isSafeInteger(p.sequence) || (p.sequence as number) < 1 || (p.key !== undefined && p.key !== 'Tab' && p.key !== 'Escape')) return false;
+    if (p.selection === null) return p.key === undefined;
+    const s = p.selection;
+    if (!object(s) || !exact(s, ['left', 'top', 'right', 'bottom', 'text', 'tooLarge'])) return false;
+    const coordinate = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 32_768;
+    return coordinate(s.left) && coordinate(s.top) && coordinate(s.right) && coordinate(s.bottom)
+      && s.left <= s.right && s.top < s.bottom
+      && (s.tooLarge === true ? s.text === null : s.tooLarge === false && typeof s.text === 'string' &&
+        s.text.length > 0 && s.text.length <= 65_536 && new TextEncoder().encode(s.text).length <= 65_536);
   }
   if (value.type === 'READY') return value.requestId === undefined && exact(p, ['empty']) && typeof p.empty === 'boolean';
   if (value.type === 'POSITION') return exact(p, ['anchorId', 'ratio', 'fallbackRatio', 'headingId']) && anchor() && (p.headingId === null || id(p.headingId));
@@ -40,6 +52,6 @@ export class HtmlMessageRateLimit {
   accept(type: string, now = performance.now()): boolean {
     if (now - this.since >= 1000) { this.since = now; this.counts.clear(); }
     const count = (this.counts.get(type) ?? 0) + 1; this.counts.set(type, count);
-    return count <= (type === 'POSITION' ? 30 : type === 'LINK' ? 8 : 8);
+    return count <= (type === 'POSITION' ? 30 : type === 'SELECTION' ? 16 : 8);
   }
 }

@@ -1,0 +1,323 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import type {} from './fixture';
+
+const toolbar = (page: Page) => page.locator('.toolbar').getByRole('button', { name: 'Share with', exact: true });
+const selection = (page: Page) => page.locator('.share-selection');
+const target = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true });
+const composer = (page: Page) => page.locator('.share-dialog');
+const calls = (page: Page) => page.evaluate(() => window.productTest.share.calls());
+
+async function open(page: Page, ...ids: string[]) {
+  await page.evaluate(ids => window.productTest.open(ids), ids);
+}
+
+async function selectText(locator: Locator): Promise<string> {
+  return locator.evaluate(node => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return selection.toString();
+  });
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/tests/product-editing/fixture.html?share&locale=en');
+  await page.waitForFunction(() => !!window.productTest);
+});
+
+test('freezes the original source selection and registration and preserves the separate composed message', async ({ page }) => {
+  await expect(toolbar(page)).toBeDisabled();
+  await open(page, 'other', 'md');
+  await page.getByRole('button', { name: 'Source', exact: true }).click();
+  const editor = page.locator('.rw-source .cm-content');
+  await editor.fill('  alpha\n\tsecond  字');
+  await page.keyboard.press('Meta+a');
+  await expect(selection(page)).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(selection(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(target(page, 'Fixture Messenger')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(composer(page)).toContainText('The saved file will be attached.');
+  await expect(composer(page)).toContainText('unsaved changes');
+  expect(await composer(page).locator('pre').textContent()).toBe('  alpha\n\tsecond  字');
+  await composer(page).getByRole('textbox', { name: 'Message' }).fill('  Line 1\n  Line 2');
+  await page.evaluate(() => window.productTest.open(['other']));
+  await expect(page.locator('.toolbar h1')).toContainText('other');
+  await expect(composer(page)).toContainText('md.md');
+  await page.evaluate(() => window.productTest.share.result({ state: 'compose-opened' }));
+  await composer(page).getByRole('button', { name: 'Compose in app' }).click();
+  await expect(composer(page)).toContainText('Opened the compose window.');
+  expect((await calls(page)).prepared).toEqual(['md']);
+  expect((await calls(page)).submitted).toEqual([{
+    operationId: expect.any(String), action: 'compose', message: '  Line 1\n  Line 2', selection: '  alpha\n\tsecond  字',
+  }]);
+  await composer(page).getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.locator('.reader-area')).toBeFocused();
+});
+
+test('refreshes discovery, ignores an obsolete scan and supports keyboard navigation', async ({ page }) => {
+  await open(page, 'md');
+  await page.evaluate(() => window.productTest.share.holdDiscover());
+  await toolbar(page).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menu')).toContainText('Checking installed share targets');
+  await page.keyboard.press('Escape');
+  await expect(toolbar(page)).toBeFocused();
+  await page.evaluate(() => {
+    window.productTest.share.targets(true, true);
+    window.productTest.share.releaseDiscover();
+  });
+  await toolbar(page).click();
+  await expect(page.getByRole('menu')).toContainText('Some share targets could not be checked');
+  await expect(page.getByRole('group', { name: 'Agents' })).toHaveCount(0);
+  await page.evaluate(() => window.productTest.share.targets(false, false));
+  await target(page, 'Retry').click();
+  await expect(target(page, 'Fixture Messenger')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(target(page, 'Fixture Agent')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(composer(page).getByRole('button', { name: 'Execute immediately' })).toBeVisible();
+  expect((await calls(page)).discover).toBe(3);
+});
+
+test('rechecks the displayed preference and uses the same operation for an unknown result', async ({ page }) => {
+  await open(page, 'md');
+  await selectText(page.locator('.qf-md-preview-content p').first());
+  await toolbar(page).click();
+  await target(page, 'Fixture Agent').click();
+  await expect(composer(page).locator('pre')).toBeHidden();
+  await expect(composer(page)).toContainText('original file path');
+  const message = composer(page).getByRole('textbox', { name: 'Message' });
+  await message.fill('保留此消息');
+  const confirm = composer(page).locator('.share-confirm');
+  await message.dispatchEvent('compositionstart');
+  await expect(confirm).toBeDisabled();
+  await message.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
+  await expect(composer(page)).toBeVisible();
+  await message.dispatchEvent('compositionend');
+  await confirm.dispatchEvent('pointerdown');
+  await page.evaluate(() => { window.productTest.share.holdSettings(); window.productTest.share.settings(false); });
+  await expect(confirm).toHaveText('Open conversation draft');
+  await confirm.dispatchEvent('click', { detail: 1 });
+  expect((await calls(page)).submitted).toHaveLength(0);
+  await page.evaluate(() => window.productTest.share.releaseSettings());
+  await page.evaluate(() => {
+    window.productTest.share.holdSubmit();
+    window.productTest.share.result('transport-error');
+    window.productTest.share.receipt({ state: 'draft-opened' });
+  });
+  await confirm.click();
+  await expect(composer(page)).toContainText('Submitting');
+  await confirm.dispatchEvent('click');
+  await page.evaluate(() => window.productTest.share.releaseSubmit());
+  await expect(composer(page)).toContainText('receipt is pending confirmation');
+  await expect(message).toHaveValue('保留此消息');
+  await composer(page).getByRole('button', { name: 'Check status' }).click();
+  await expect(composer(page)).toContainText('Opened the conversation draft.');
+  const observed = await calls(page);
+  expect(observed.submitted).toEqual([{ operationId: expect.any(String), action: 'draft', message: '保留此消息' }]);
+  expect(observed.checked).toEqual([observed.submitted[0].operationId]);
+});
+
+test('renders draft-only capability and constrains the composer at a narrow viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 520 });
+  await open(page, 'md');
+  await toolbar(page).click();
+  await target(page, 'Fixture Draft Agent').click();
+  await expect(composer(page).getByRole('status')).toHaveText('This agent only supports conversation drafts.');
+  const box = (await composer(page).boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(box.y + box.height).toBeLessThanOrEqual(520);
+  await expect(composer(page).getByRole('button', { name: 'Open conversation draft' })).toBeVisible();
+});
+
+test('shows the Codex background result automatically without submitting twice', async ({ page }) => {
+  await open(page, 'md');
+  const reply = '<img src="invalid">\nThe workspace is read-only.';
+  await page.evaluate(reply => {
+    window.productTest.share.codex();
+    window.productTest.share.receipt({ state: 'finished', reply });
+  }, reply);
+  await toolbar(page).click();
+  await target(page, 'Codex').click();
+  await expect(composer(page).getByRole('status')).toContainText('File edits require workspace write access.');
+  await composer(page).getByRole('button', { name: 'Execute immediately' }).click();
+  await expect(composer(page).getByRole('status')).toHaveText('Codex is running in the background.');
+  const response = composer(page).getByRole('region', { name: 'Codex response' });
+  await expect(response).toBeVisible();
+  expect(await response.textContent()).toBe(reply);
+  await expect(response.locator('img')).toHaveCount(0);
+  const observed = await calls(page);
+  expect(observed.submitted).toHaveLength(1);
+  expect(observed.checked).toEqual([observed.submitted[0].operationId]);
+});
+
+test('quit recovery takes focus while an in-flight share retains its original operation', async ({ page }) => {
+  await open(page, 'md');
+  await toolbar(page).click();
+  await target(page, 'Fixture Messenger').click();
+  await composer(page).getByRole('textbox', { name: 'Message' }).fill('Keep this message');
+  await page.evaluate(() => {
+    window.productTest.share.holdSubmit();
+    window.productTest.share.result('transport-error');
+    window.productTest.share.receipt({ state: 'compose-opened' });
+  });
+  await composer(page).getByRole('button', { name: 'Compose in app' }).click();
+  await expect(composer(page)).toContainText('Submitting');
+  await page.evaluate(() => {
+    window.productTest.failFinish(true);
+    window.productTest.nativeClose('share-pending-quit-recovery');
+  });
+  const cancelQuit = page.getByRole('button', { name: 'Cancel quit', exact: true });
+  await expect(cancelQuit).toBeVisible();
+  await expect(composer(page)).toBeHidden();
+  await page.evaluate(() => window.productTest.failFinish(false));
+  await cancelQuit.click();
+  await expect(composer(page)).toContainText('Submitting');
+  await page.evaluate(() => window.productTest.share.releaseSubmit());
+  await expect(composer(page).getByRole('textbox', { name: 'Message' })).toHaveValue('Keep this message');
+  await composer(page).getByRole('button', { name: 'Check status' }).click();
+  const observed = await calls(page);
+  expect(observed.submitted).toHaveLength(1);
+  expect(observed.checked).toEqual([observed.submitted[0].operationId]);
+});
+
+test('quit discards an unconfirmed share draft without submitting it', async ({ page }) => {
+  await open(page, 'md');
+  await toolbar(page).click();
+  await target(page, 'Fixture Messenger').click();
+  await composer(page).getByRole('textbox', { name: 'Message' }).fill('Unconfirmed draft');
+  await page.evaluate(() => {
+    window.productTest.failFinish(true);
+    window.productTest.nativeClose('share-unconfirmed-quit');
+  });
+  await expect(composer(page)).toBeHidden();
+  const cancelQuit = page.getByRole('button', { name: 'Cancel quit', exact: true });
+  await expect(cancelQuit).toBeVisible();
+  await page.evaluate(() => window.productTest.failFinish(false));
+  await cancelQuit.click();
+  await toolbar(page).click();
+  await target(page, 'Fixture Messenger').click();
+  await expect(composer(page).getByRole('textbox', { name: 'Message' })).toHaveValue('');
+  expect((await calls(page)).submitted).toHaveLength(0);
+});
+
+test('captures visible Markdown, code, static HTML and PDF text layers', async ({ page }) => {
+  for (const [id, selector] of [
+    ['md', '.qf-md-preview-content p'],
+    ['code', '.qf-line-reading .cm-line'],
+    ['html', 'p'],
+    ['pdf', '.qf-pdf-page[data-state=ready] .qf-pdf-text span'],
+  ]) {
+    await open(page, id);
+    const text = id === 'html' ? page.frameLocator('iframe.html-reader').locator(selector).first() : page.locator(selector).first();
+    await expect(text).toBeVisible();
+    await text.click();
+    const raw = await selectText(text);
+    await expect(selection(page)).toBeVisible();
+    await selection(page).click();
+    await target(page, 'Fixture Messenger').click();
+    expect(await composer(page).locator('pre').textContent()).toBe(raw);
+    await composer(page).getByRole('button', { name: 'Cancel' }).click();
+  }
+});
+
+test('ignores obsolete HTML selections and messages from a different window', async ({ page }) => {
+  await open(page, 'html');
+  const frame = page.locator('iframe.html-reader');
+  const paragraph = page.frameLocator('iframe.html-reader').locator('p');
+  await paragraph.click();
+  const payload = await paragraph.evaluate(node => {
+    const script = document.querySelector<HTMLScriptElement>('script[data-qf-token]')!;
+    return { version: 1, sessionToken: script.dataset.qfToken, generation: Number(script.dataset.qfGeneration),
+      type: 'SELECTION', payload: { sequence: 999, selection: {
+        left: 20, right: 70, top: 20, bottom: 32, text: node.textContent, tooLarge: false,
+      } } };
+  });
+  await page.evaluate(message => window.postMessage(message, '*'), payload);
+  await expect(selection(page)).toBeHidden();
+  await selectText(paragraph);
+  await expect(selection(page)).toBeVisible();
+  await page.evaluate(() => window.productTest.open(['md']));
+  await expect(frame).toHaveCount(0);
+  await page.evaluate(message => window.postMessage(message, '*'), payload);
+  await expect(selection(page)).toBeHidden();
+  expect((await calls(page)).prepared).toEqual([]);
+  expect((await calls(page)).submitted).toEqual([]);
+});
+
+test('a confirmed rejection can retry with a new operation and preserves the typed text', async ({ page }) => {
+  await open(page, 'md');
+  await toolbar(page).click();
+  await target(page, 'Fixture Agent').click();
+  const confirm = composer(page).getByRole('button', { name: 'Execute immediately' });
+  const message = composer(page).getByRole('textbox', { name: 'Message' });
+  await message.fill('sample message');
+  await page.evaluate(() => window.productTest.share.result({ state: 'rejected', reason: 'error.file_changed', retryable: true }));
+  await confirm.click();
+  await expect(composer(page)).toContainText('The file changed');
+  await composer(page).getByRole('button', { name: 'Retry' }).click();
+  await expect(message).toHaveValue('sample message');
+  await page.evaluate(() => window.productTest.share.result({ state: 'accepted' }));
+  await confirm.click();
+  await expect(composer(page)).toContainText('Task submitted.');
+  const observed = await calls(page);
+  expect(observed.prepared).toEqual(['md', 'md']);
+  expect(observed.submitted[0].operationId).not.toBe(observed.submitted[1].operationId);
+  expect(observed.submitted.map(x => x.preferenceRevision)).toEqual([0, 0]);
+  await page.evaluate(() => window.productTest.share.receipt({ state: 'finished' }));
+  await composer(page).getByRole('button', { name: 'Check status' }).click();
+  await expect(composer(page)).toContainText('Task completed.');
+  expect((await calls(page)).checked).toEqual([observed.submitted[1].operationId]);
+});
+
+
+test('shows an empty local scan, then waits for readback before offering background execution', async ({ page }) => {
+  await open(page, 'md');
+  await page.evaluate(() => window.productTest.share.targets(true, false));
+  await toolbar(page).click();
+  await expect(page.getByRole('menu')).toContainText('No installed share targets found.');
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.evaluate(async () => {
+    window.productTest.share.targets(false, false);
+    await window.productTest.share.failSettingsRead(true);
+  });
+  await toolbar(page).click();
+  await target(page, 'Fixture Agent').click();
+  await expect(composer(page)).toContainText('Could not confirm the current Share with setting.');
+  await expect(composer(page).locator('.share-confirm')).toBeHidden();
+  await page.evaluate(() => window.productTest.share.failSettingsRead(false));
+  await expect(composer(page).getByRole('button', { name: 'Execute immediately' })).toBeVisible();
+  expect((await calls(page)).submitted).toHaveLength(0);
+});
+
+test('Escape closes Share with layers before leaving fullscreen', async ({ page }) => {
+  await open(page, 'md');
+  await page.getByRole('button', { name: 'Fullscreen preview', exact: true }).click();
+  await expect(page.locator('.app-shell')).toHaveClass(/reader-fullscreen/);
+  const paragraph = page.locator('.qf-md-preview-content p');
+  await paragraph.click();
+  await selectText(paragraph);
+  await expect(selection(page)).toBeVisible();
+  await selection(page).click();
+  await expect(target(page, 'Fixture Messenger')).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu', { name: 'Share with' })).toBeHidden();
+  await expect(page.locator('.app-shell')).toHaveClass(/reader-fullscreen/, { timeout: 2_000 });
+  await expect(selection(page)).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(selection(page)).toBeHidden();
+  await expect(page.locator('.reader-area')).toBeFocused();
+  await expect(page.locator('.app-shell')).toHaveClass(/reader-fullscreen/);
+
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.app-shell')).not.toHaveClass(/reader-fullscreen/);
+  expect((await calls(page)).submitted).toHaveLength(0);
+});

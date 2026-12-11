@@ -1,0 +1,114 @@
+# Message 交接验证
+
+涉及 AC050-02、AC050-04 和 AC050-07。[#85](https://github.com/DavidLiRocks/quickfile/issues/85) · [#79 探针](https://github.com/DavidLiRocks/quickfile/issues/79#issuecomment-7573291228)
+
+## 实机结果
+
+2026-12-10，Apple Silicon，macOS 27.2.1（26B7131）。探针直接调用 AppKit 和 Launch Services。
+
+| 目标 | 观察结果 | `message_compose` |
+| --- | --- | --- |
+| 微信 | 4.2.1（270601、270627），`com.tencent.xinWeChat`，Team ID `5A4RE8SF68`。两个安装均注册了 `com.tencent.xinWeChat.WeChatMacShare`。文件、纯文本及混合载荷都没有列出该分享服务。`weixin://` 解析到微信。 | 受限。当前环境缺少可验证的附件及正文撰写入口。 |
+| 飞书 | 147.0.7727.149（7727.149），`com.electron.lark`，Team ID `XY6NLV7YTS`，包内产品名及可执行文件名 `Feishu`。两种负载的单项及混合测试均未列出飞书。`feishu://` 与 `lark://` 都解析到该飞书安装。 | 受限。需要证明同一入口带入附件及可编辑正文。国际 Lark 需用其实际安装包单独验证。 |
+| 钉钉 | 本机候选未找到，`dingtalk://` 无本地处理程序。 | 待目标客户端和具备会话权限的测试企业账号。 |
+| Microsoft Teams | 本机候选未找到，`msteams://` 无本地处理程序。 | 待已登录的桌面客户端及测试租户验证附件交接。 |
+| Slack | 本机候选未找到，`slack://` 无本地处理程序。 | 待已登录的桌面客户端及测试工作区验证附件交接。 |
+| Windows 11 x64 | 本次未取得此环境的交互会话。 | 需具有已安装客户端的 Windows 11 x64 桌面会话，核对安装身份、HWND 分享面板及目标是否支持混合载荷。 |
+
+### 复现 macOS 枚举
+
+```sh
+pluginkit -m -ADvv -i com.tencent.xinWeChat.WeChatMacShare
+xcrun swift - <<'SWIFT'
+import AppKit
+
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+defer { try? FileManager.default.removeItem(at: root) }
+let file = root.appendingPathComponent("测试 附件.txt")
+try Data("QuickFile #85 synthetic fixture\n".utf8).write(to: file)
+let selection = "选区第一行\n    保留缩进"
+let message = "正文第一行\n正文第二行"
+let cases: [(String, [Any])] = [
+    ("file", [file]),
+    ("selection", [selection]),
+    ("message", [message]),
+    ("file+combined-text", [file, selection + "\n\n" + message]),
+    ("file+selection+message", [file, selection, message]),
+]
+for (name, items) in cases {
+    print(name, NSSharingService.sharingServices(forItems: items).map(\.title))
+}
+for scheme in ["weixin", "feishu", "lark", "dingtalk", "msteams", "slack"] {
+    let appURL = URL(string: "\(scheme)://").flatMap {
+        NSWorkspace.shared.urlForApplication(toOpen: $0)
+    }
+    print(scheme, appURL.flatMap(Bundle.init(url:))?.bundleIdentifier ?? "(unresolved)")
+}
+SWIFT
+```
+
+对照 #79 的带窗口分享面板结果。本机测试只枚举入口。正文编辑、接收方核对和发送回执需要已登录的测试账号、明确的测试收件人，以及可打开带文件和正文的撰写入口。
+
+### 复现 macOS 窗口分享面板
+
+在已登录的 macOS 图形桌面会话中，从仓库根目录运行下列命令。探针打开独立窗口，通过 `NSSharingServicePickerDelegate` 记录系统候选，过滤候选后关闭面板。探针使用临时合成文件和正文，不修改客户端或系统分享设置。
+
+```sh
+probe_dir=$(mktemp -d -t quickfile-message-picker)
+xcrun swiftc -warnings-as-errors -parse-as-library tests/acceptance/MessageSharePicker.swift -o "$probe_dir/probe"
+"$probe_dir/probe"
+unlink "$probe_dir/probe"
+rmdir "$probe_dir"
+```
+
+在 macOS 27.2.1（26B7131，arm64）上，附件加合并正文、附件加独立选区和正文，以及分别使用 `NSItemProvider` 提供附件和正文，三组均返回 AirDrop、Mail、Messages、Notes 等系统候选。三组都关闭了系统面板。微信（含 270627）和飞书都未出现在候选中，客户端撰写与取消仍待验证。 [#85 窗口复测](https://github.com/DavidLiRocks/quickfile/issues/85#issuecomment-7580699990)
+
+微信公开分享与收藏的 OpenSDK 文档覆盖移动端。macOS 上可观察到深链注册和分享扩展，暂未找到能合并交接附件和可编辑正文的公开入口。飞书本机的 `feishu://` 和 `lark://` 注册提供定位证据，包声明的文件打开关联为 `.eml` 和 `.msg` Viewer。飞书开放平台列出的上传文件和发送消息是服务端接口。 [微信分享与收藏文档](https://developers.weixin.qq.com/doc/oplatform/Mobile_App/Share_and_Favorites/iOS.html) · [飞书上传文件](https://open.feishu.cn/document/server-docs/im-v1/file/create) · [飞书发送消息](https://open.feishu.cn/document/server-docs/im-v1/message/create)
+
+### Slack 与 Teams 安装发现
+
+[#82](https://github.com/DavidLiRocks/quickfile/issues/82) 在 Apple Silicon 上从官方分发包提取应用并复验签名及版本。QuickFile 每次扫描通过 Launch Services 获取本机应用路径，再通过 Security.framework 核对开发者身份和签名版本字段。检测到安装时，`message_compose` 仍显示为未验证。
+
+| 分发 | 签名包标识 | Developer ID Team | 签名版本 |
+| --- | --- | --- | --- |
+| Slack 官网 Apple Silicon DMG | `com.tinyspeck.slackmacgap` | `BQR82RBBHL` | `4.53.304` |
+| Microsoft Teams 官网 macOS PKG | `com.microsoft.teams2` | `UBF8T346G9` | `26304.1206.5384.1209` |
+
+从官方下载文件提取应用后，可直接验证真实签名应用和返回的能力。Slack DMG 以只读方式挂载。Teams 安装包使用 `pkgutil --expand-full` 解开到临时目录。
+
+```sh
+QF_TEST_TEAMS_APP="/path/to/Microsoft Teams.app" QF_TEST_SLACK_APP="/path/to/Slack.app" \
+  npm run test:rust -- official_mac_message_clients_are_discovery_only -- --ignored
+```
+
+本轮覆盖官网分发的静态验签。安装候选仍需验证已登录客户端、实际撰写与附件交接。 [Slack 官方下载](https://slack.com/ssb/download-osx-silicon) · [Teams 官方下载](https://go.microsoft.com/fwlink/?linkid=2249065)
+
+### 安装候选复验
+
+1. 记录 QuickFile 候选提交、安装包摘要、系统与目标分发版本。准备含中文、空格的无机密样本，记录 `shasum -a 256 '测试 附件.txt'`。
+2. 分别从顶栏和选区启动分享。检查目标中能看到附件和可编辑的正文，选区入口还需逐行核对换行与缩进。确认目标无预设收件人。实发验收需各客户端内可唯一辨认的测试联系人或测试群别名。用户亲自选定测试收件人并确认发送。
+3. 用测试接收方打开附件并核对摘要、正文和选区。再走一次取消，核对测试收件方无新内容。记录目标回执区分撰写、已发送与未知的依据。
+4. 记录目标实际读取附件的时点、读取完成信号及迟读或回执超时行为，用该结果确定租约时长和释放条件。
+
+### Windows x64 的 Slack 与 Teams 安装发现
+
+QuickFile 用 AppModel 查询当前用户注册的主包，核对包名、发行者 ID、架构和四段版本，并排除开发模式注册和资源包。两个 Slack 发行渠道同时安装时，菜单显示一个 Slack 目标。任一渠道查询失败时，仍显示另一渠道已核实的安装。Slack 和 Teams 的撰写能力均为未验证。
+
+| 分发渠道 | Package Family Name | 取证版本 |
+| --- | --- | --- |
+| Microsoft Teams 官网 x64 MSIX | `MSTeams_8wekyb3d8bbwe` | 26304.1215.5447.8183 |
+| Slack 官网 x64 MSIX | `com.tinyspeck.slackdesktop_8yrtsj140pw4g` | 4.53.304.0 |
+| Slack Microsoft Store x64 | `91750D7E.Slack_8she8kybcnzg4` | 4.53.292.0 |
+
+Teams 与 Slack 的官网 MSIX 已通过静态检查。使用相应的可信根证书和 `osslsigncode` 核对文件内容、签名链及时间戳。Slack Store 的包身份和版本来自 Microsoft Store 目录。 [官网 MSIX 验证记录](https://github.com/DavidLiRocks/quickfile/commit/062f90c76149346e5295449be598e12ebe45c279) · [Microsoft Store 目录](https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=9WZDNCRDK3WP&market=US&languages=en-US)
+
+在 Windows x64 上为当前用户安装表内三个包后，可以运行专项测试，核对实际注册查询及动作状态。
+
+```powershell
+npm run test:rust -- official_windows_message_installations_are_discovery_only -- --ignored
+```
+
+Windows 桌面安装验收、已登录客户端内的撰写和附件交接仍待验证。

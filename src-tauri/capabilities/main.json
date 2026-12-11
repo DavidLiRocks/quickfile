@@ -63,6 +63,8 @@
     "allow-commit-document-save",
     "allow-abort-document-save",
     "allow-get-document-save-result",
+    "allow-list-document-history",
+    "allow-read-document-history",
     "allow-list-pending-open-events",
     "allow-ack-open-event",
     "allow-set-reader-fullscreen",
@@ -87,12 +89,21 @@
     "allow-open-html-background-settings",
     "allow-read-app-settings",
     "allow-write-app-settings",
+    "allow-read-share-preferences",
+    "allow-write-share-preferences",
     "allow-read-update-preferences",
     "allow-write-update-preferences",
     "allow-get-system-languages",
     "allow-show-main-window",
     "allow-next-preview-history",
     "allow-claim-preview-history",
-    "allow-ack-preview-history"
+    "allow-ack-preview-history",
+    "allow-discover-share-targets",
+    "allow-prepare-share",
+    "allow-submit-share",
+    "allow-get-share-status",
+    "allow-share-agent-read-result",
+    "allow-share-agent-release-result",
+    "allow-share-open-codex-chat"
   ]
 }

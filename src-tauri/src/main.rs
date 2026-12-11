@@ -58,6 +58,11 @@ mod open_events;
 mod probe_receipts;
 mod reveal;
 mod session;
+mod share;
+#[cfg(target_os = "macos")]
+mod share_agent_run;
+#[cfg(target_os = "macos")]
+mod share_pi_draft;
 #[cfg(target_os = "macos")]
 mod preview_history;
 mod preview_history_commands;
@@ -70,6 +75,7 @@ mod platform_associations;
 mod settings;
 #[allow(clippy::result_large_err)]
 mod settings_commands;
+mod share_discovery;
 mod window_geometry;
 #[cfg(target_os = "macos")]
 mod window_placement;
@@ -759,7 +765,7 @@ fn main() {
             app.manage(updates);
             #[cfg(target_os = "macos")]
             app.manage(updater::relay::FinderRelay::new(&root));
-            let broker = Broker::with_salt(ready.salt);
+            let broker = Broker::with_salt(ready.salt).with_document_history(&root);
             let bulk=broker::bulk_open::BulkOpenRuntime::new(std::sync::Arc::new(broker.clone())).map_err(std::io::Error::other)?;
             let bulk_wake_app=app.handle().clone();
             bulk.service.on_worker_available(move||{let _=bulk_wake_app.emit_to("main","quickfile:open-events-available",());}).map_err(std::io::Error::other)?;
@@ -775,6 +781,12 @@ fn main() {
             #[cfg(target_os = "macos")]
             app.manage(active_document_resume::observe(app.handle(), &watch).map_err(std::io::Error::other)?);
             app.manage(broker);
+            let share_preferences = share::adapter::SettingsRunPreference(app.handle().clone());
+            let share = Arc::new(share::ShareService::new(
+                share_discovery::adapters(app.handle()), Some(Arc::new(share_preferences))
+            ));
+            share.start_result_cleanup();
+            app.manage(share);
             app.manage(watch);
             #[cfg(target_os = "macos")]
             app.manage(platform_associations::FileAssociations::new(root.clone()));
@@ -984,6 +996,13 @@ fn main() {
                 preview_history_commands::next_preview_history,
                 preview_history_commands::claim_preview_history,
                 preview_history_commands::ack_preview_history,
+                share::commands::discover_share_targets,
+                share::commands::prepare_share,
+                share::commands::submit_share,
+                share::commands::get_share_status,
+                share::commands::share_agent_read_result,
+                share::commands::share_agent_release_result,
+                share::commands::share_open_codex_chat,
                 #[cfg(target_os = "macos")]
                 platform_associations::macos::list_file_associations,
                 #[cfg(target_os = "macos")]
@@ -1002,6 +1021,8 @@ fn main() {
                 platform_associations::macos::html_folders::open_html_background_settings,
                 settings_commands::read_app_settings,
                 settings_commands::write_app_settings,
+                settings_commands::read_share_preferences,
+                settings_commands::write_share_preferences,
                 #[cfg(target_os = "macos")]
                 settings_commands::read_update_preferences,
                 #[cfg(target_os = "macos")]
@@ -1032,6 +1053,8 @@ fn main() {
                 native02::commit_document_save,
                 native02::abort_document_save,
                 native02::get_document_save_result,
+                native02::list_document_history,
+                native02::read_document_history,
                 native02::list_pending_open_events,
                 native02::ack_open_event,
                 native02::get_reader_fullscreen_state,
@@ -1199,6 +1222,7 @@ fn main() {
                 }
             }
             if let tauri::RunEvent::Exit = event {
+                app.state::<Arc<share::ShareService>>().clear_agent_results();
                 #[cfg(target_os = "macos")]
                 if let Some(frame) = app.try_state::<window_placement::Placement>().and_then(|placement| placement.frame()) {
                     app.state::<settings::SettingsStore>().save_window_frame(frame);

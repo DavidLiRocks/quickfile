@@ -130,6 +130,7 @@ impl Broker {
             inner: std::sync::Arc::new(Mutex::new(Inner::default())),
             salt,
             saves: std::sync::Arc::new(super::save::SaveService::default()),
+            history: None,
             watch: Default::default(),
             snapshot_storage: Default::default(),
         }

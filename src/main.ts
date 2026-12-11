@@ -11,6 +11,7 @@ import { createActiveDocumentClient } from './native/active-document-client';
 import { createBulkOpenEntry } from './native/bulk-open-client';
 import { SettingsService } from './settings/service';
 import { nativeSettingsPort } from './settings/native-port';
+import type { SharePreferences } from './settings/share-preferences';
 import { messageRef } from './i18n/app';
 import { bindSettingsEnvironment, readySettingsEnvironment, appTheme, refreshSystemLanguages } from './settings/environment';
 
@@ -26,6 +27,16 @@ const loadUpdatePreferences = macos ? async () => {
   const { nativeUpdatePreferencesPort, UpdatePreferences } = await import('./settings/update-preferences');
   return new UpdatePreferences(nativeUpdatePreferencesPort(invoke));
 } : undefined;
+let sharePreferences: Promise<SharePreferences> | undefined;
+const loadSharePreferences = isNative() ? () => sharePreferences ??= import('./settings/share-preferences')
+  .then(({ nativeSharePreferencesPort, SharePreferences }) => new SharePreferences(nativeSharePreferencesPort(invoke)))
+  .catch(cause => { sharePreferences = undefined; throw cause; }) : undefined;
+const loadShare = loadSharePreferences && (async () => {
+  const [{ createShareClient }, { nativeSharePort }, preferences] = await Promise.all([
+    import('./native/share-client'), import('./share/native-port'), loadSharePreferences(),
+  ]);
+  return { port: nativeSharePort(createShareClient()), preferences };
+});
 const languages = async (): Promise<string[]> => {
   if (!isNative()) return [...navigator.languages];
   const value = await invoke<unknown>('get_system_languages');
@@ -36,7 +47,7 @@ const unsettings = bindSettingsEnvironment(settings, await languages().catch(() 
 const localeReadiness=await readySettingsEnvironment();
 const source = nativeDocumentSource(nativeClient, error => app.shell.showError(error));
 const app:AppController = new AppController(root, nativeClient, rendererRegistry, source, { settings, settingsRuntime: settings,
-  appUpdater: macos, loadUpdatePreferences,
+  appUpdater: macos, loadUpdatePreferences, loadSharePreferences, share: loadShare,
   loadFileAssociationsPanel: macos ? async () =>
     (await import('./settings/association-panel')).createFileAssociationsPanel : undefined,
   observation:performanceObserver?.events,rendererObservation:performanceObserver?.renderer,

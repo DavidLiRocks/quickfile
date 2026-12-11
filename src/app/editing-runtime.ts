@@ -69,6 +69,15 @@ export class EditingRuntime {
     this.workspace = new ReadingWorkspace(options.root, { buffers: this.session.buffers, diagnostics: this.diagnostics, settings: options.settings,
       onSourceActivity: () => options.onBuffersChanged?.(),
       actions: { save: id => this.save(id), reload: id => options.reload(id), findPreview: options.findPreview, pdf: options.pdf,
+        history: id => {
+          const run = this.active, registrationId = options.entryFor(id)?.registrationId;
+          if (!run || run.entry.id !== id || !registrationId) return;
+          return {
+            binding: { documentId: id, registrationId },
+            client: options.textClient,
+            current: () => this.current(run) && options.entryFor(id)?.registrationId === registrationId,
+          };
+        },
         toggleHtmlScripts: options.htmlScriptsAvailable ? id => this.toggleHtmlScripts(id) : undefined },
       onView: (view, id) => {
         options.onPreviewChanged?.(); options.onView(view, id);
@@ -248,6 +257,13 @@ export class EditingRuntime {
       && this.preview.isInteractive(documentId, run.rendererGeneration);
   }
   /** Text product links receive preview generations, while Controller receives domain generations. */
+  shareSurfaces(documentId: string, generation: number) {
+    const run = this.active;
+    if (!run || !this.current(run) || run.entry.id !== documentId || run.domainGeneration !== generation) return {};
+    const preview = this.preview.selectionContainer(documentId, run.rendererGeneration);
+    return { editor: this.workspace.shareEditor, preview,
+      scriptedHtml: run.entry.kind === 'html' && !!preview?.querySelector('iframe.html-reader[src]') && this.workspace.shareHtmlScriptHint };
+  }
   isPreviewInteractive(documentId: string, generation: number): boolean { return this.preview.isInteractive(documentId, generation); }
   async waitReady(signal: AbortSignal): Promise<void> {
     for (;;) {
