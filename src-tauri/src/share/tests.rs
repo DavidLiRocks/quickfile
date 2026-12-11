@@ -230,7 +230,7 @@ fn completed_agent_runs_release_capacity_without_a_status_query() {
             self.0
                 .lock()
                 .unwrap()
-                .map(|at| (AgentRunCompletion::Finished { reply: None, result: None }, at))
+                .map(|at| (AgentRunCompletion::Finished { reply: None, result: None, codex_thread_id: None }, at))
         }
     }
 
@@ -315,8 +315,8 @@ fn completed_agent_runs_release_capacity_without_a_status_query() {
     *ended.0.lock().unwrap() = None;
     assert_eq!(submit(next.clone()).unwrap().status, ShareStatus::Accepted);
     *ended.0.lock().unwrap() = Some(Instant::now());
-    assert_eq!(query(&service, &next), ShareStatus::Finished { reply: None });
-    assert_eq!(submit(next).unwrap().status, ShareStatus::Finished { reply: None });
+    assert_eq!(query(&service, &next), ShareStatus::Finished { reply: None, codex_thread_id: None });
+    assert_eq!(submit(next).unwrap().status, ShareStatus::Finished { reply: None, codex_thread_id: None });
     assert_eq!(dispatches.load(Ordering::Relaxed), MAX_RECEIPTS + 1);
 }
 
@@ -761,7 +761,7 @@ fn agent_terminal_receipt_resolves_unknown_even_if_the_acceptance_round_trip_was
             .status,
         ShareStatus::Unknown
     );
-    assert_eq!(query(&service, &request), ShareStatus::Finished { reply: None });
+    assert_eq!(query(&service, &request), ShareStatus::Finished { reply: None, codex_thread_id: None });
 }
 
 #[test]

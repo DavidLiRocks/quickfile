@@ -129,6 +129,22 @@ test('holds output while the editor has a draft and retries the same output once
   expect(await submitted(page)).toHaveLength(1);
 });
 
+test('opens the same saved Codex conversation only after the user requests it', async ({ page }) => {
+  const codexThreadId = '01910000-1234-7abc-9def-0123456789ab';
+  await page.evaluate(threadId => {
+    window.productTest.share.codex();
+    window.productTest.share.result({ state: 'finished', reply: 'Done', codexThreadId: threadId });
+  }, codexThreadId);
+  await confirm(page, 'Codex', 'example');
+  await openTasks(page);
+  const task = tasks(page).getByRole('listitem').first();
+  await expect(task).toContainText('Task completed.');
+  expect(await page.evaluate(() => window.productTest.share.openedCodexChats())).toEqual([]);
+  await task.getByRole('button', { name: 'Open in Codex' }).click();
+  expect(await page.evaluate(() => window.productTest.share.openedCodexChats())).toEqual([codexThreadId]);
+  expect(await submitted(page)).toHaveLength(1);
+});
+
 test('keeps a tokenless draft active until a result file is chosen', async ({ page }) => {
   await page.evaluate(() => { window.productTest.share.result({ state: 'draft-opened' }); });
   await confirm(page, 'Fixture Draft Agent', 'first', 'Queue conversation draft');

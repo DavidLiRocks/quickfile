@@ -1002,6 +1002,7 @@ fn main() {
                 share::commands::get_share_status,
                 share::commands::share_agent_read_result,
                 share::commands::share_agent_release_result,
+                share::commands::share_open_codex_chat,
                 #[cfg(target_os = "macos")]
                 platform_associations::macos::list_file_associations,
                 #[cfg(target_os = "macos")]

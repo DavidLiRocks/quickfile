@@ -118,6 +118,8 @@ Agent 提交携带出队时读取的 `sourceBaseVersion`。原生端基于同一
 
 草稿目录和未读结果随待处理任务保留。首次成功读取后，草稿目录立即清理，返回的内容可在回执期限内重复读取。QuickFile 接管结果后保留副本供冲突处理，任务结束时释放对应结果令牌。
 
+Codex CLI 使用默认会话持久化，完成回执携带同一次运行的 `thread.started` UUID。任务列表保留该 UUID。用户点击「在 Codex 中打开」时，主窗口调用 `share_open_codex_chat`，原生层只接受 UUID，并将固定的 `codex://threads/<uuid>` 链接定向到已校验的本机 Codex 桌面应用。 [Codex 本机会话链接](https://learn.chatgpt.com/docs/reference/commands#chats)
+
 IPC 不接受用户提供的历史文件路径。原生端要求主窗口和现行登记，历史版本按同一 UUID 查找。
 
 ## 4. 历史菜单和恢复

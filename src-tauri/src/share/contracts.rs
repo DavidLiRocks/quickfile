@@ -307,6 +307,8 @@ pub enum ShareStatus {
     Finished {
         #[serde(skip_serializing_if = "Option::is_none")]
         reply: Option<String>,
+        #[serde(rename = "codexThreadId", skip_serializing_if = "Option::is_none")]
+        codex_thread_id: Option<uuid::Uuid>,
     },
     ExecutionFailed { failure: ShareFailure },
 }

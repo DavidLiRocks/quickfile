@@ -82,6 +82,9 @@ export function createShareClient(call: ShareInvoke = invoke) {
       if (!validateShareContract('agentResultRequest', request)) invalid();
       await command('share_agent_release_result', { resultToken: request.resultToken });
     },
+    async openCodexChat(threadId: string): Promise<void> {
+      await command('share_open_codex_chat', { threadId });
+    },
   };
 }
 

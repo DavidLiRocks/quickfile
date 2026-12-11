@@ -206,6 +206,7 @@ impl AgentRunReceipt for AgentRun {
             RunStatus::Finished => AgentRunCompletion::Finished {
                 reply: receipt.reply.as_deref().map(str::to_owned),
                 result: self.take_result(),
+                codex_thread_id: receipt.codex_thread_id,
             },
             RunStatus::Failed | RunStatus::FailedBeforeAcceptance => AgentRunCompletion::Failed(
                 receipt

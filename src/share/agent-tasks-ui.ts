@@ -132,6 +132,19 @@ export class AgentTasksUI {
       actions.append(action);
     };
     if (state === 'unknown' || state === 'running') add('checkStatus', () => { void this.queue.check(id); });
+    if (task.codexThreadId) {
+      const error = document.createElement('p');
+      error.setAttribute('role', 'status');
+      error.hidden = true;
+      add('openCodexChat', () => {
+        error.hidden = true;
+        void this.queue.openCodexChat(id)?.catch(() => {
+          error.textContent = shareText('openCodexChatFailed');
+          error.hidden = false;
+        });
+      });
+      row.append(error);
+    }
     if (task.canImport) add('importResult', () => { void this.queue.importResult(id); });
     if (state === 'awaiting-result' && !task.canImport) {
       const file = document.createElement('input');

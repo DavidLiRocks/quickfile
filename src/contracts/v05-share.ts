@@ -77,7 +77,7 @@ export type ShareReceipt = Versioned & {
 } & (
   | { status: typeof receiptStatuses[number] }
   | { status: 'handedOff'; resultToken?: string }
-  | { status: 'finished'; resultToken?: string; reply?: string }
+  | { status: 'finished'; resultToken?: string; reply?: string; codexThreadId?: string }
   | { status: 'rejected' | 'executionFailed'; failure: ShareFailure }
 );
 
@@ -100,6 +100,8 @@ const bool: Check = value => typeof value === 'boolean';
 const uuid: Check = value => typeof value === 'string'
   && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)
   && value.length === 36;
+const codexThreadId: Check = value => typeof value === 'string'
+  && /^[0-9a-f]{8}-[0-9a-f]{4}-[47][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
 const hash: Check = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value) && value.length === 64;
 const uint = (max: number, min = 0): Check => value =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max;
@@ -185,7 +187,7 @@ const checks: Record<keyof ShareContracts, Check> = {
   plan: value => object(value, { ...version, planId: uuid, expiresInMs: uint(0xffffffff, 1), target }, { agentFileResults: oneOf(true) }),
   receipt: value => object(value, { ...receiptFields, status: oneOf(...receiptStatuses) })
     || object(value, { ...receiptFields, status: oneOf('handedOff') }, { resultToken: uuid })
-    || object(value, { ...receiptFields, status: oneOf('finished') }, { resultToken: uuid, reply: agentReply })
+    || object(value, { ...receiptFields, status: oneOf('finished') }, { resultToken: uuid, reply: agentReply, codexThreadId })
     || object(value, { ...receiptFields, status: oneOf('rejected', 'executionFailed'), failure }),
   failure,
 };

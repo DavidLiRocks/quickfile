@@ -116,11 +116,11 @@ impl Record {
             return;
         };
         self.status = match completion {
-            AgentRunCompletion::Finished { reply, result } => {
+            AgentRunCompletion::Finished { reply, result, codex_thread_id } => {
                 if let Some(text) = result {
                     self.set_agent_result(AgentResult::Output { text, unread: true });
                 }
-                ShareStatus::Finished { reply }
+                ShareStatus::Finished { reply, codex_thread_id }
             }
             AgentRunCompletion::Failed(failure) => ShareStatus::ExecutionFailed { failure },
             AgentRunCompletion::Rejected(failure) => ShareStatus::Rejected { failure },
@@ -654,7 +654,7 @@ impl ShareService {
             (Unknown, PolledStatus::Accepted) if record.route.action == ShareAction::AgentRun => {
                 Accepted
             }
-            (Accepted | Unknown, PolledStatus::Finished(reply)) if record.route.action == ShareAction::AgentRun => Finished { reply },
+            (Accepted | Unknown, PolledStatus::Finished(reply)) if record.route.action == ShareAction::AgentRun => Finished { reply, codex_thread_id: None },
             (Accepted | Unknown, PolledStatus::ExecutionFailed(failure)) if record.route.action == ShareAction::AgentRun => ExecutionFailed { failure },
             _ => return Ok(()),
         };

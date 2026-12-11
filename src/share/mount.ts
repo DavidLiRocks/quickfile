@@ -21,6 +21,7 @@ export function mountShare({ slots, snapshot, active, session, surfaces, canConf
     queue = new AgentQueue({
       prepare: port.prepare.bind(port), status: port.status.bind(port), readAgentResult: port.readAgentResult.bind(port),
       releaseAgentResult: port.releaseAgentResult?.bind(port),
+      openCodexChat: port.openCodexChat?.bind(port),
     },
       createAgentSource(session, generation), id => {
         const entry = snapshot().documents.find(document => document.id === id);
