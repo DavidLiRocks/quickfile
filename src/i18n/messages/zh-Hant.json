@@ -132,6 +132,8 @@
   "split.value": "原始碼 {percent}%",
   "toolbar.reveal": "在 Finder 開啟所在資料夾",
   "toolbar.revealExplorer": "在檔案總管中顯示檔案",
+  "toolbar.fileBack": "返回",
+  "toolbar.fileForward": "前進",
   "toolbar.back": "返回來源檔案",
   "toolbar.backNamed": "返回來源：{name}（{shortcut}）",
   "toolbar.fullscreen": "全螢幕預覽",

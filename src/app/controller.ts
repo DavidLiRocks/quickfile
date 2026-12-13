@@ -1,3 +1,4 @@
+import { FileNavigation } from './file-navigation';
 import { documentEntry, DocumentStore, type DocumentAction, type DocumentState } from './document-store';
 import type { HostEvent } from './renderer-host';
 import { ProductReader } from './product-reader';
@@ -51,6 +52,7 @@ type DocumentLifecycle = { leave: LeaveCoordinator; protectDocument: typeof prot
 import type { ListSearchRun } from './reading-list-search';
 import type { SettingsService } from '../ui/reading-preferences';
 export interface AppControllerOptions {
+  macosTitlebar?: boolean;
   appUpdater?: boolean;
   share?: ShareDependencies | (() => Promise<ShareDependencies>);
   loadUpdatePreferences?: () => Promise<UpdatePreferences>;
@@ -124,12 +126,15 @@ export class AppController {
   private registrationWaiting:string|null=null;
   private linkedPublication?:{batchId:string;segment:BulkSegment|null;current:()=>boolean;authorized:boolean;cancel:Promise<BulkProgress>|null};
   private settingsExit?:{requestId:string;epoch:number;task:Promise<SettingsExitChoice>};
+  private readonly fileNavigation?: FileNavigation;
   private readonly linkTrail: { source: string; target: string }[] = [];
 
   constructor(private readonly root: HTMLElement, private readonly client: NativeClient, private readonly registry: RendererRegistry,
     source?: ResourceSource, private readonly options: AppControllerOptions = {}) {
     const hasRecentGenerated = Boolean(options.bulk && options.recentGenerated);
+    if (options.macosTitlebar) this.fileNavigation = new FileNavigation();
     this.shell = new AppShell(root, {
+      navigateFile: this.fileNavigation ? direction => this.navigateFile(direction) : undefined,
       open: () => { void this.open(); }, listSearch: options.listSearch, activate: id => { void this.activate(id); },
       adjacent: direction => this.navigateAdjacent(direction), move: target => this.move(target),
       pin: id => { void this.pin(id); }, close: id => { void this.close(id); },
@@ -300,8 +305,16 @@ export class AppController {
       if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key === ',' && !event.defaultPrevented) {
         event.preventDefault(); this.commands.dispatch({ command: 'settings', operationId: crypto.randomUUID() }, 'keyboard'); return;
       }
-      if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.key === 'ArrowLeft' && !event.defaultPrevented && !document.querySelector('dialog[open]') && this.linkTrail.at(-1)?.target === this.store.getSnapshot().activeDocumentId) {
-        event.preventDefault(); void this.returnToLinkSource(); return;
+      if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.defaultPrevented
+        && !event.isComposing && !document.querySelector('dialog[open]') && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        const direction = event.key === 'ArrowLeft' ? -1 : 1;
+        if (this.fileNavigation) {
+          if (event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable=true],[role=textbox]')) return;
+          if (this.fileNavigation.target(direction)) { event.preventDefault(); this.navigateFile(direction); }
+        } else if (direction === -1 && this.linkTrail.at(-1)?.target === this.store.getSnapshot().activeDocumentId) {
+          event.preventDefault(); void this.returnToLinkSource();
+        }
+        return;
       }
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.defaultPrevented || this.closing) return;
       const key = event.key.toLowerCase();
@@ -435,6 +448,7 @@ export class AppController {
         for(let i=0;i<this.navigationIntent;i++)this.bulk.newNavigationIntent();
       }
       this.store.subscribe((snapshot, action) => this.changed(snapshot, action));
+      this.fileNavigation?.visit(this.store.getSnapshot().activeDocumentId);
       this.initialized = true; this.shell.setInitialized(true); this.shell.render(this.store.getSnapshot());
       const shareReady = this.options.share && this.mountShare(this.options.share).catch(() =>
         this.shell.showNotice(messageRef('error.adapter_unavailable')));
@@ -571,6 +585,17 @@ export class AppController {
     const intent = this.beginNavigationIntent();
     if (this.store.getSnapshot().activeDocumentId === documentId) return Promise.resolve();
     return this.navigationReady(intent, () => { this.capture(); this.store.dispatch({ type: 'ACTIVATE', documentId, at: Date.now() }); });
+  }
+  private navigateFile(direction: -1 | 1): void {
+    const history = this.fileNavigation, id = history?.target(direction);
+    if (!this.initialized || this.closing || !history || !id) return;
+    void this.navigationReady(this.beginNavigationIntent(), () => {
+      if (history.target(direction) !== id || !documentEntry(this.store.getSnapshot(), id)) return;
+      this.capture();
+      history.move(direction);
+      this.store.dispatch({ type: 'ACTIVATE', documentId: id, at: Date.now() });
+      this.shell.ensureDocumentVisible(id);
+    });
   }
   async returnToLinkSource(): Promise<void> {
     if (!this.initialized || this.closing) return;
@@ -863,7 +888,7 @@ export class AppController {
       // Resolve, accept or reclaim while holding the same queue as close/reselect.
       // No store adoption can race the release await or an earlier close flush.
       await this.commitBatch({ successes: [{ inputIndex: 0, document }], failures: [] }, this.navigationIntent);
-      if (origin && origin !== document.id && this.store.getSnapshot().activeDocumentId === document.id) {
+      if (!this.fileNavigation && origin && origin !== document.id && this.store.getSnapshot().activeDocumentId === document.id) {
         this.linkTrail?.push({ source: origin, target: document.id }); if (this.linkTrail?.length > 100) this.linkTrail.shift(); if (this.linkTrail) this.updateLinkSource();
       }
       return document;
@@ -888,7 +913,7 @@ export class AppController {
         if(!row)throw new ReaderFailure(segment?.failures[0]?.error??readerError('CANCELLED','document-link'));
         const document=documentEntry(this.store.getSnapshot(),row.document.id);
         if(!document||document.registrationId!==row.document.registrationId||document.fileRef!==row.document.fileRef)throw new ReaderFailure(readerError('BULK_PUBLICATION_RECOVERY','document-link'));
-        if(origin&&origin!==document.id&&this.store.getSnapshot().activeDocumentId===document.id){this.linkTrail.push({source:origin,target:document.id});if(this.linkTrail.length>100)this.linkTrail.shift();this.updateLinkSource();}
+        if(!this.fileNavigation&&origin&&origin!==document.id&&this.store.getSnapshot().activeDocumentId===document.id){this.linkTrail.push({source:origin,target:document.id});if(this.linkTrail.length>100)this.linkTrail.shift();this.updateLinkSource();}
         return {...row.document,language:row.document.language as RegisteredDocument['language']};
       }finally{if(this.linkedPublication===publication)this.linkedPublication=undefined;}
     });
@@ -917,7 +942,16 @@ export class AppController {
     if (!this.closing) this.watchDocument(documentEntry(state, state.activeDocumentId));
     if (action.type !== 'VIEW_CHANGED') this.shell.render(state);
     this.shell.searchMembershipChanged(action.type);
-    if (this.linkTrail) this.updateLinkSource();
+    const history = this.fileNavigation;
+    if (history) {
+      if (action.type === 'CLOSE') history.replace(action.documentId, null);
+      if (action.type === 'RESELECT_MERGE') history.replace(action.sourceId, action.document.id);
+      if (action.type !== 'VIEW_CHANGED') {
+        history.visit(state.activeDocumentId);
+        const name = (direction: -1 | 1) => documentEntry(state, history.target(direction) ?? null)?.displayName;
+        this.shell.setFileNavigation(name(-1), name(1));
+      }
+    } else if (this.linkTrail) this.updateLinkSource();
     if (!this.bulkPublishing && persisted.has(action.type)) this.coordinator?.updateLazy(() => sessionContent(state), action.type === 'VIEW_CHANGED' ? 'view' : 'immediate');
     if (['ACTIVATE', 'NAVIGATE_ADJACENT', 'REGISTER_BATCH', 'CLOSE', 'RESELECT_MERGE', 'RELOAD', 'PREVIEW_RECEIVED'].includes(action.type)) {
       if (this.closing || state.generation <= this.hostGeneration) return;

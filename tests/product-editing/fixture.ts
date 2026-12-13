@@ -266,6 +266,7 @@ if (!htmlScriptTests && fixtureParams.get('locale') !== 'en') {
 }
 const searched: string[][] = [];
 const app = new AppController(document.querySelector('#app')!, client, registry, source, {
+  macosTitlebar: fixtureParams.has('macos-titlebar'),
   ...(fixtureParams.has('agent-queue') ? { share: queuedShareDependencies(base => {
     const bytes = baselines.get(base)?.bytes;
     return bytes && new TextDecoder().decode(bytes);

@@ -132,6 +132,8 @@
   "split.value": "원문 {percent}%",
   "toolbar.reveal": "Finder에서 상위 폴더 열기",
   "toolbar.revealExplorer": "파일 탐색기에서 파일 표시",
+  "toolbar.fileBack": "뒤로",
+  "toolbar.fileForward": "앞으로",
   "toolbar.back": "원본 파일로 돌아가기",
   "toolbar.backNamed": "{name}(으)로 돌아가기({shortcut})",
   "toolbar.fullscreen": "전체 화면 미리보기",

@@ -132,6 +132,8 @@
   "split.value": "Fonte {percent}%",
   "toolbar.reveal": "Mostrar pasta no Finder",
   "toolbar.revealExplorer": "Mostrar arquivo no Explorador de Arquivos",
+  "toolbar.fileBack": "Voltar",
+  "toolbar.fileForward": "Avançar",
   "toolbar.back": "Voltar ao arquivo de origem",
   "toolbar.backNamed": "Voltar a {name} ({shortcut})",
   "toolbar.fullscreen": "Prévia em tela cheia",

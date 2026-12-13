@@ -132,6 +132,8 @@
   "split.value": "Sumber {percent}%",
   "toolbar.reveal": "Tampilkan folder di Finder",
   "toolbar.revealExplorer": "Tampilkan file di File Explorer",
+  "toolbar.fileBack": "Kembali",
+  "toolbar.fileForward": "Maju",
   "toolbar.back": "Kembali ke berkas asal",
   "toolbar.backNamed": "Kembali ke {name} ({shortcut})",
   "toolbar.fullscreen": "Pratinjau layar penuh",

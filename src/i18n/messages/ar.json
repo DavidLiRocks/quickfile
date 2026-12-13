@@ -132,6 +132,8 @@
   "split.value": "المصدر {percent}٪",
   "toolbar.reveal": "إظهار المجلد في Finder",
   "toolbar.revealExplorer": "إظهار الملف في مستكشف الملفات",
+  "toolbar.fileBack": "رجوع",
+  "toolbar.fileForward": "تقدّم",
   "toolbar.back": "العودة إلى الملف المصدر",
   "toolbar.backNamed": "العودة إلى {name} ({shortcut})",
   "toolbar.fullscreen": "معاينة بملء الشاشة",

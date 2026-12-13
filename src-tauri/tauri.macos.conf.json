@@ -3,6 +3,33 @@
   "build": {
     "beforeBuildCommand": "npm run build && npm run build:quicklook"
   },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "QuickFile",
+        "center": true,
+        "maximized": false,
+        "width": 1180,
+        "height": 800,
+        "minWidth": 800,
+        "minHeight": 560,
+        "visible": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": {
+          "x": 18,
+          "y": 24
+        }
+      }
+    ],
+    "security": {
+      "capabilities": [
+        "main",
+        "macos-titlebar"
+      ]
+    }
+  },
   "bundle": {
     "targets": [
       "app",

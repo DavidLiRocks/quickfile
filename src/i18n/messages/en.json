@@ -132,6 +132,8 @@
   "split.value": "Source {percent}%",
   "toolbar.reveal": "Show enclosing folder in Finder",
   "toolbar.revealExplorer": "Show file in File Explorer",
+  "toolbar.fileBack": "Back",
+  "toolbar.fileForward": "Forward",
   "toolbar.back": "Return to source file",
   "toolbar.backNamed": "Return to {name} ({shortcut})",
   "toolbar.fullscreen": "Fullscreen preview",

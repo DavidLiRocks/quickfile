@@ -1,7 +1,8 @@
 import type { DocumentKind } from '../domain/document';
 
-export type IconName = 'open' | 'open-path' | 'reveal' | 'pin' | 'unpin' | 'remove' | 'reload' | 'outline' | 'fullscreen' | 'exit-fullscreen' | 'left' | 'right' | 'warning' | 'source' | 'diagram' | 'fit' | 'minus' | 'plus' | 'appearance' | 'language' | 'share';
+export type IconName = 'sidebar' | 'open' | 'open-path' | 'reveal' | 'pin' | 'unpin' | 'remove' | 'reload' | 'outline' | 'fullscreen' | 'exit-fullscreen' | 'left' | 'right' | 'warning' | 'source' | 'diagram' | 'fit' | 'minus' | 'plus' | 'appearance' | 'language' | 'share';
 const paths: Record<IconName, string> = {
+  sidebar: 'M4.5 4.5h15a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z M9 5v14 M5.5 8h.5 M5.5 11h.5 M5.5 14h.5',
   share: 'M8 9H5v12h14V9h-3 M12 15V3 M8.5 6.5 12 3l3.5 3.5',
   open: 'M3 6h6l2 2h10l-3 11H3z M3 6V4h7l2 2h6v2',
   'open-path': 'M13 3h3l4 4v14H7v-4 M16 3v5h4 M3 12h10 M9 8l4 4-4 4',
