@@ -2,9 +2,17 @@
 
 For the Windows 11 x64 candidate, see the [Windows installation guide](specs/windows/installation.md).
 
-QuickFile targets macOS 13+ on Apple Silicon. Use the current release's published
-DMG and verify its checksum. Local development builds may be ad-hoc signed;
-strict signature validation does not imply Developer ID notarization.
+QuickFile targets macOS 13+ on Apple Silicon. Download the
+[0.4.1 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.1/QuickFile_0.4.1_aarch64.dmg)
+and its [SHA-256 checksum](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.1/QuickFile_0.4.1_aarch64.dmg.sha256).
+With both files in the same directory, run the following command there.
+
+```sh
+shasum -a 256 -c QuickFile_0.4.1_aarch64.dmg.sha256
+```
+
+The published DMG is signed with Developer ID and notarized by Apple.
+Local development builds may be ad-hoc signed.
 
 ## Install from the command line
 
@@ -29,8 +37,8 @@ registration and election separately. Records and the app backup live under
 
 ## Drag installation
 
-Open the DMG, drag QuickFile into Applications, and launch it. QuickFile 0.4.0
-preserves your Finder defaults on first launch.
+Quit QuickFile, open the DMG, drag QuickFile into Applications, and launch it.
+QuickFile preserves your Finder defaults on first launch.
 
 ## Set a default application
 
@@ -113,7 +121,7 @@ a closed app merges pending records at its next launch. Current reader, existing
 entries and edits are preserved. The built-in PDF preview does not emit QuickFile
 events. See [preview history](preview-history.md) for bounds and failure cases.
 
-## First launch and updates in 0.4.0
+## First launch and updates
 
 On first launch QuickFile centers its resizable main window and fits it within
 the usable screen area. On later launches it restores the last normal window
@@ -122,6 +130,7 @@ within a connected display's work area.
 
 QuickFile checks stable GitHub Releases. Automatic download and installation
 during a normal quit are enabled by default when no preference has been saved.
-Turn this off in **Settings → General** to approve downloads manually. The
-published beta is a separate manual download. See [release status](release-status.md)
-for the stable updater and installed verification status.
+Turn this off in **Settings → General** to approve downloads manually.
+QuickFile 0.4.0 users can update to 0.4.1 in the app. **Share with (Beta)**
+is optional and starts off on both upgrades and new installations.
+See [release status](release-status.md) for the stable updater and verification results.

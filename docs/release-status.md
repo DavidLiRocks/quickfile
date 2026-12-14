@@ -1,20 +1,29 @@
 # QuickFile release status
 
-## QuickFile 0.4.1 local candidate
+## QuickFile 0.4.1 stable release on 14 December 2026
 
-The [0.4.1 candidate](specs/0.4.1/README.md) includes document history, macOS
-file navigation and an opt-in **Share with (Beta)** feature. The feature starts
-off for new installations and upgrades. The [release notes](specs/0.4.1/release-notes.md)
-also supply the local updater manifest. Building locally leaves the published
-stable channel unchanged. The 0.4.0 notarization and installed acceptance
-results below apply only to that release.
+[QuickFile v0.4.1](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.1)
+ships for macOS 13+ on Apple Silicon from commit [`a0559c4`](https://github.com/DavidLiRocks/quickfile/commit/a0559c450e736401c343c7b0a94b7dfd2e36cce3).
+It adds document history, file navigation and an opt-in [Share with (Beta)](specs/0.4.1/README.md).
+The feature starts off for new installations and upgrades. See the
+[release notes](specs/0.4.1/release-notes.md) for all changes.
+
+| Check | Result |
+| --- | --- |
+| Distribution | Apple accepted the signed DMG. The stapled ticket and Gatekeeper assessments passed. The [DMG SHA-256](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.1/QuickFile_0.4.1_aarch64.dmg.sha256) is `c1e9bf6e81c9200e514fa61275e7c9cc63349f287af0af621ac2533d010a133f`. |
+| Stable channel | The public [latest.json](https://github.com/DavidLiRocks/quickfile/releases/latest/download/latest.json) returned 0.4.1. All five downloaded release assets matched the distribution files. The version-bound updater signature verified, and all 33 app files matched between the DMG and the update archive. |
+| [Outline alignment #151](https://github.com/DavidLiRocks/quickfile/issues/151) | WebKit and Chromium showed a 0px difference in both title bar layouts at 800px and 1180px. |
+| [Release tag CI](https://github.com/DavidLiRocks/quickfile/actions/runs/49305267129) | The frontend, macOS and Windows jobs passed on the tagged commit. |
+| Local regression tests | All 74 targeted browser tests passed. The wider editor suite passed 250 of 288 tests. All 38 failures also reproduced on the earlier branch at `93362af` and involve UI labels, reading navigation or exit handling. |
+
+The installed-system acceptance runs below apply to 0.4.0 only.
 
 ## QuickFile 0.4.0 status on 9 December 2026
 
 | Source or build | Status |
 | --- | --- |
-| Stable download | [v0.4.0](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.0) is the latest stable release for macOS 13+ on Apple Silicon. Apple notarized the Developer ID signed DMG. The release includes the DMG checksum and signed updater assets. |
-| Stable update channel | The public [latest.json](https://github.com/DavidLiRocks/quickfile/releases/latest/download/latest.json) resolves to 0.4.0. The downloaded archive, version-bound updater signature and DMG match the verified release candidate at `5622f5e`. [Release task #17](https://github.com/DavidLiRocks/quickfile/issues/17) |
+| Download | [v0.4.0](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.0) shipped for macOS 13+ on Apple Silicon. Apple notarized the Developer ID signed DMG. The release includes the DMG checksum and signed updater assets. |
+| Update channel at release | The [0.4.0 manifest](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.0/latest.json), archive, version-bound updater signature and DMG matched the verified release candidate at `5622f5e`. [Release task #17](https://github.com/DavidLiRocks/quickfile/issues/17) |
 | Same-package acceptance | The notarized candidate passed 0.3.1 migration, Finder, both Markdown Quick Look cases, system Simplified Pinyin and 180 measured search runs on isolated macOS 15.8.2 guests. [Acceptance run](https://github.com/DavidLiRocks/quickfile/actions/runs/48214107012) |
 | Earlier releases | [v0.3.1](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.3.1) remains available for download. [0.4.0 Alpha](https://github.com/DavidLiRocks/quickfile/releases/tag/0.4.0-preview) and [Beta](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.0-beta) are prereleases. |
 

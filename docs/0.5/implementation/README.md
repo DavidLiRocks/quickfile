@@ -1,6 +1,6 @@
 # QuickFile 0.5.0 Share with 实施设计
 
-[0.4.1 候选版](../../specs/0.4.1/README.md) 增加了默认关闭的 Share with Beta 总开关。
+[0.4.1](../../specs/0.4.1/README.md) 增加了默认关闭的 Share with Beta 总开关。
 下面的「立即执行」只在开启分享后可用。
 
 本目录将 F050-01 至 F050-05 拆解为组件、接口、平台适配和交付工作。产品基线是 0.5.0 草案，包含默认勾选的「设置 → Share with → 立即执行」。Agent 文件流程修订以实施分支 `9a022c5` 为基线。 [产品规格](../../specs/0.5.0/README.md)

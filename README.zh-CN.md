@@ -17,11 +17,11 @@
 - 自动/浅色/深色配色，14 种界面语言。
 - macOS 文件关联与随包 Quick Look 预览扩展。
 
-在 QuickFile 0.4.0 中，可用 **⌘⇧F** 按路径或已保存源文搜索阅读列表，用 **⌘⇧O** 打开
+可用 **⌘⇧F** 按路径或已保存源文搜索阅读列表，用 **⌘⇧O** 打开
 **设置 → 监控文件夹**中的近期 Markdown、HTML 和 PDF。**⌘O** 打开 macOS 文件
 选择器。PDF 预览还支持触控板双指缩放。 [0.4.0 更新记录](CHANGELOG.md#040--2026-12-09)
 
-## 0.4.1 候选版新功能
+## 0.4.1 新功能
 
 macOS 标题栏支持在最近查看的文件之间前进和后退。点击保存按钮旁的版本历史，
 可以预览旧版本，确认保存后才会替换磁盘文件。
@@ -40,7 +40,8 @@ QuickFile 打开本地 HTML 时，默认在隔离预览中运行脚本。在工�
 ## 安装
 
 支持 **macOS 13+ / Apple Silicon**。下载已通过 Apple 公证的
-[0.4.0 DMG](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.0)。
+[0.4.1 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.1/QuickFile_0.4.1_aarch64.dmg)。
+0.4.0 用户可通过应用内更新升级。
 安装方式、默认打开关联和 Quick Look 排查见
 [安装说明](docs/installation.md)。
 
@@ -74,7 +75,7 @@ Rust 工具链，然后运行 `npm run tauri -- dev`。
 0.3 开发期间新增的导入状态条已移除。Quick Look 完整预览不会唤醒 QuickFile，
 已打开时会自动更新阅读列表，未打开时在下次启动合并。扩展不直接写主应用会话；
 记录范围和后台持久化边界见[预览自动入列说明](docs/preview-history.md)。
-小窗预览隐藏大纲且不产生阅读列表事件。0.4.0 首次启动时主窗口居中，之后恢复上次普通窗口
+小窗预览隐藏大纲且不产生阅读列表事件。首次启动时主窗口居中，之后恢复上次普通窗口
 的大小和位置。 [0.4.0 规格与验收](docs/specs/0.4.0/README.md)
 
 源码仓库保留设计、可维护回归和必要样本，不包含本机中间构建、性能快照或测试安装包。

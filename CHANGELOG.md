@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.1 — Unreleased
+## 0.4.1 — 2026-12-14
 
 - Move back and forward between visited files from the macOS title bar.
 - Align the document outline divider with the Markdown toolbar on macOS.
@@ -16,7 +16,7 @@
   or Agent. Agents work on copies and queue tasks for the same file. The
   **Execute immediately** preference is separate from the Beta switch.
 
-[0.4.1 release notes](docs/specs/0.4.1/release-notes.md) · [Release status](docs/release-status.md)
+[GitHub Release](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.1) · [0.4.1 release notes](docs/specs/0.4.1/release-notes.md) · [Release status](docs/release-status.md)
 
 ## 0.4.0 — 2026-12-09
 

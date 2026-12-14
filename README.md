@@ -17,13 +17,13 @@ QuickFile is a desktop application built with Tauri 2.
 - Automatic/light/dark appearance and 14 interface languages.
 - macOS file associations and a bundled Quick Look preview extension.
 
-In QuickFile 0.4.0, use **Shift-Command-F** to search the reading
+Use **Shift-Command-F** to search the reading
 list by path or saved source, and **Shift-Command-O** to open recent Markdown,
 HTML and PDF files from **Settings → Monitored Folders**. **Command-O** opens
 the macOS file picker. PDF previews also support trackpad pinch-to-zoom.
 See the [0.4.0 changelog](CHANGELOG.md#040--2026-12-09) for details.
 
-## New in the 0.4.1 candidate
+## New in QuickFile 0.4.1
 
 Use the macOS title bar to move back and forward between files. Open version
 history next to Save to preview an earlier version, then save to restore it.
@@ -45,7 +45,8 @@ to static mode.
 ## Install
 
 The supported release target is **macOS 13+ on Apple Silicon**. Download the
-[notarized 0.4.0 DMG](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.0).
+[notarized 0.4.1 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.1/QuickFile_0.4.1_aarch64.dmg)
+or update from 0.4.0 in the app.
 Follow the [installation guide](docs/installation.md) for application installation,
 default-file setup, and Quick Look troubleshooting.
 
@@ -92,7 +93,7 @@ A running app updates the list automatically while preserving the current reader
 a closed app merges queued records at next startup. See
 [preview history and its limits](docs/preview-history.md).
 Compact Quick Look previews hide the outline and do not create reading-list
-events. In 0.4.0 the main window opens centered on first launch and restores
+events. The main window opens centered on first launch and restores
 its last normal size and position on later launches. See the
 [0.4.0 specification](docs/specs/0.4.0/README.md).
 
