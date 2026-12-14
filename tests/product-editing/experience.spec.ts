@@ -1,8 +1,12 @@
 import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import type {} from './fixture';
-const split = (page: Page) => page.getByRole('button', { name: '双栏视图', exact: true });
-const preview = (page: Page) => page.getByRole('button', { name: '预览视图', exact: true });
+const split = (page: Page) => page.getByRole('button', { name: '双栏', exact: true });
+const preview = (page: Page) => page.getByRole('button', { name: '预览', exact: true });
+// The catalog isolates interpolated filenames and shortcuts for bidirectional text.
+const linkBack = (page: Page, file: string) => page.getByRole('button', {
+  name: `返回来源：\u2068${file}\u2069（\u2068Alt+←\u2069）`, exact: true,
+});
 const ratio = (page: Page) => page.evaluate(() => (window.productTest.app().editing!.workspace.captureView() as { splitRatio: number }).splitRatio);
 async function open(page: Page, id: string) {
   await page.evaluate(id => window.productTest.open([id]), id);
@@ -175,9 +179,9 @@ test('real Markdown link navigation returns through a chain of source files and 
   await open(page, 'md'); await split(page).click(); await page.locator('.rw-source .cm-content').click(); await page.keyboard.press('Meta+End'); await page.keyboard.insertText('\n\nDraft retained');
   await expect(page.locator('.qf-md-preview')).toContainText('Draft retained');
   await page.locator('.qf-md-preview a').click(); await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('other');
-  await expect(page.getByRole('button', { name: '返回来源：md.md（Alt+←）', exact: true })).toBeVisible();
+  await expect(linkBack(page, 'md.md')).toBeVisible();
   await page.locator('.qf-md-preview a').click(); await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('plain');
-  await page.getByRole('button', { name: '返回来源：other.md（Alt+←）', exact: true }).click();
+  await linkBack(page, 'other.md').click();
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('other');
   await page.keyboard.press('Alt+ArrowLeft'); await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('md');
   expect(await page.evaluate(() => window.productTest.buffer('md').text)).toContain('Draft retained');
@@ -194,7 +198,7 @@ test('a parent-relative Markdown document link opens its target and returns to t
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('other');
   await expect(page.locator('.qf-md-preview').getByRole('heading', { name: '阅读记录', exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.productTest.buffer('other').text)).toBe(target);
-  await page.getByRole('button', { name: '返回来源：md.md（Alt+←）', exact: true }).click();
+  await linkBack(page, 'md.md').click();
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('md');
   await expect(page.locator('.qf-md-preview').getByRole('link', { name: '实施追踪', exact: true }).last()).toBeVisible();
 });
@@ -222,7 +226,7 @@ test('HTML reference links offer return and closing the source removes the stale
   await page.evaluate(() => window.productTest.update('html', '<h1>HTML source</h1><a href="other.md">Open reference</a>'));
   await open(page, 'html'); await page.frameLocator('.html-reader').getByRole('link', { name: 'Open reference' }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('other');
-  await page.getByRole('button', { name: '返回来源：html.html（Alt+←）', exact: true }).click();
+  await linkBack(page, 'html.html').click();
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('html');
   await page.frameLocator('.html-reader').getByRole('link', { name: 'Open reference' }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('other');

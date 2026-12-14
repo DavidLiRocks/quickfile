@@ -132,6 +132,8 @@
   "split.value": "Quelltext {percent}%",
   "toolbar.reveal": "Übergeordneten Ordner im Finder zeigen",
   "toolbar.revealExplorer": "Datei im Explorer anzeigen",
+  "toolbar.fileBack": "Zurück",
+  "toolbar.fileForward": "Vorwärts",
   "toolbar.back": "Zur Quelldatei zurück",
   "toolbar.backNamed": "Zurück zu {name} ({shortcut})",
   "toolbar.fullscreen": "Vollbildvorschau",

@@ -95,6 +95,13 @@ export function registerProductRenderers(registry: RendererRegistry, client: Nat
       onCurrentHeading: id => context.publish({ type: 'current-heading', id }),
     });
   });
+  registerPdfRenderer(registry, client, commands, interactive, observer);
+}
+
+// The desktop editing runtime supplies its own lazy text preview factories.
+// Only PDF needs the binary renderer registry in that entry point.
+export function registerPdfRenderer(registry: RendererRegistry, client: NativeClient, commands: CommandRouter,
+  interactive: (context: RenderContext) => boolean, observer?: ProductRendererObserver): void {
   registry.registerLoader('pdf', async context => {
     const { createPdfAdapter } = await import('../renderers/pdf/adapter');
     const links = commands.links(client, context, () => interactive(context));

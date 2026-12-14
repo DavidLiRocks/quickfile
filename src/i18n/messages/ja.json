@@ -132,6 +132,8 @@
   "split.value": "ソース {percent}%",
   "toolbar.reveal": "Finder で親フォルダを表示",
   "toolbar.revealExplorer": "エクスプローラーでファイルを表示",
+  "toolbar.fileBack": "戻る",
+  "toolbar.fileForward": "進む",
   "toolbar.back": "元のファイルに戻る",
   "toolbar.backNamed": "{name} に戻る（{shortcut}）",
   "toolbar.fullscreen": "全画面プレビュー",

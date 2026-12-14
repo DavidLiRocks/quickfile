@@ -132,6 +132,8 @@
   "split.value": "Fuente {percent}%",
   "toolbar.reveal": "Mostrar carpeta en Finder",
   "toolbar.revealExplorer": "Mostrar archivo en el Explorador de archivos",
+  "toolbar.fileBack": "Atrás",
+  "toolbar.fileForward": "Adelante",
   "toolbar.back": "Volver al archivo de origen",
   "toolbar.backNamed": "Volver a {name} ({shortcut})",
   "toolbar.fullscreen": "Vista previa a pantalla completa",
