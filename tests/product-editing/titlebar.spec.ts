@@ -11,6 +11,25 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => !!window.productTest);
 });
 
+test('macOS outline divider aligns with the reading toolbar', async ({ page }) => {
+  await page.evaluate(() => window.productTest.open(['md']));
+  await active(page, 'md');
+
+  const toolbar = page.locator('.rw-toolbar');
+  const outline = page.locator('.outline-panel > header');
+  const divider = (node: Element) => ({
+    bottom: node.getBoundingClientRect().bottom,
+    border: getComputedStyle(node).borderBottom,
+  });
+
+  for (const width of [1180, 800]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(toolbar).toBeVisible();
+    await expect(outline).toBeVisible();
+    expect(await outline.evaluate(divider)).toEqual(await toolbar.evaluate(divider));
+  }
+});
+
 test('macOS toolbar stays aligned across sidebar changes, narrow windows and fullscreen', async ({ page }) => {
   const bar = page.locator('.app-shell > .toolbar');
   await expect(bar).toHaveAttribute('data-tauri-drag-region', '');
