@@ -76,6 +76,10 @@ pub fn sha256(bytes: &[u8]) -> String {
         .collect()
 }
 pub fn validate_text(bytes: &[u8]) -> Result<(), String> {
+    decode_text(bytes).map(drop)
+}
+
+pub(super) fn decode_text(bytes: &[u8]) -> Result<&str, String> {
     if bytes.len() as u64 > MAX_TEXT {
         return Err("FILE_TOO_LARGE".into());
     }
@@ -97,7 +101,7 @@ pub fn validate_text(bytes: &[u8]) -> Result<(), String> {
     if lines > MAX_LINES {
         return Err("LINE_LIMIT".into());
     }
-    Ok(())
+    Ok(text)
 }
 impl AuthorizedDocument {
     pub(super) fn verify_parent(&self) -> Result<(), String> {

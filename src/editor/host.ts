@@ -60,19 +60,21 @@ export class EditorHost {
     this.unsubscribe = this.store.subscribe(event => {
       if (event.documentId !== this.id || this.dispatching || this.syncing) return;
       if (event.type === 'close') { this.unmount(); return; }
-      if (event.type === 'writable' || event.type === 'replace') this.configure();
+      if (event.type === 'writable' || event.type === 'replace' ||
+          event.type === 'save' && this.view.state.facet(EditorState.readOnly) !== this.readOnly()) this.configure();
       this.refresh();
     });
     this.sourceViewport.attach(this.view); this.configure(); this.restoreScroll(); return true;
   }
+  private readOnly(): boolean { return !this.store.get(this.id!).writable || this.store.isReplacing(this.id!); }
   extensions(): Extension[] {
-    const readonly = !this.store.get(this.id!).writable;
+    const readonly = this.readOnly();
     return [lineNumbers(), drawSelection(), EditorView.updateListener.of(update => { if (update.docChanged || update.geometryChanged) this.sourceViewport.layout(); }), sourceEditorLayout,
       EditorState.readOnly.of(readonly), EditorView.editable.of(!readonly), this.presentation().wrap ? EditorView.lineWrapping : [],
       Prec.highest(keymap.of([{ key: 'Mod-z', run: () => this.undo() }, { key: 'Mod-Shift-z', run: () => this.redo() }, { key: 'Mod-y', run: () => this.redo() }])),
       keymap.of([...defaultKeymap, indentWithTab, ...searchKeymap]),
       EditorView.domEventHandlers({
-        compositionstart: () => { if (this.store.mutationsFrozen) return true; clearTimeout(this.endingComposition); this.store.beginComposition(this.id!); appI18n.setComposing(true); return false; },
+        compositionstart: () => { if (this.store.mutationsFrozen || this.store.isReplacing(this.id!)) return true; clearTimeout(this.endingComposition); this.store.beginComposition(this.id!); appI18n.setComposing(true); return false; },
         compositionend: () => { this.endingComposition = setTimeout(() => this.finishComposition(), 0); return false; },
         beforeinput: event => { if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') { this.history(event.inputType === 'historyRedo'); event.preventDefault(); return true; } return false; },
       })];

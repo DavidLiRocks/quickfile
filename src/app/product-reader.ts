@@ -90,6 +90,12 @@ export class ProductReader {
     return this.editing && active.entry.kind !== 'pdf' ? this.editing.isInteractive(documentId, generation)
       : this.binary.isInteractive(documentId, active.binaryGeneration);
   }
+  shareSurfaces(documentId: string, generation: number) {
+    const active = this.active;
+    if (!active || active.entry.id !== documentId || active.domainGeneration !== generation) return {};
+    return this.editing && active.entry.kind !== 'pdf' ? this.editing.shareSurfaces(documentId, generation)
+      : { preview: this.binary.selectionContainer(documentId, active.binaryGeneration) };
+  }
   getSearchTarget(): PreviewSearchTarget | null {
     return this.editing && this.active?.entry.kind !== 'pdf' ? this.editing.getSearchTarget() : this.binary.getSearchTarget();
   }

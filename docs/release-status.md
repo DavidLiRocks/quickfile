@@ -1,5 +1,14 @@
 # QuickFile release status
 
+## QuickFile 0.4.1 local candidate
+
+The [0.4.1 candidate](specs/0.4.1/README.md) includes document history, macOS
+file navigation and an opt-in **Share with (Beta)** feature. The feature starts
+off for new installations and upgrades. The [release notes](specs/0.4.1/release-notes.md)
+also supply the local updater manifest. Building locally leaves the published
+stable channel unchanged. The 0.4.0 notarization and installed acceptance
+results below apply only to that release.
+
 ## QuickFile 0.4.0 status on 9 December 2026
 
 | Source or build | Status |
@@ -9,7 +18,7 @@
 | Same-package acceptance | The notarized candidate passed 0.3.1 migration, Finder, both Markdown Quick Look cases, system Simplified Pinyin and 180 measured search runs on isolated macOS 15.8.2 guests. [Acceptance run](https://github.com/DavidLiRocks/quickfile/actions/runs/48214107012) |
 | Earlier releases | [v0.3.1](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.3.1) remains available for download. [0.4.0 Alpha](https://github.com/DavidLiRocks/quickfile/releases/tag/0.4.0-preview) and [Beta](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.0-beta) are prereleases. |
 
-The [0.4.0 specification](specs/0.4.0/README.md) describes the current behavior.
+The [0.4.0 specification](specs/0.4.0/README.md) describes that stable release.
 Build-specific results for the updater, Finder, Quick Look, search, and later
 fixes are recorded under [integration evidence](0.4/implementation/08-integration-evidence.md).
 The legacy preview preflight failure remains tracked in

@@ -1,5 +1,6 @@
 //! Main-window settings adapter and native environment. No external processes.
 use crate::{contracts03::*, settings::SettingsStore};
+use crate::settings::share_preferences::{invalid_request, SharePreferencesV1, WriteSharePreferencesRequest};
 #[cfg(target_os = "macos")]
 use crate::settings::update_preferences::{UpdatePreferencesV1, WriteUpdatePreferencesRequest};
 use tauri::Manager;
@@ -206,6 +207,33 @@ pub async fn write_update_preferences(
     tauri::async_runtime::spawn_blocking(move || crate::updater::Service::preferences(&app, request))
         .await
         .map_err(|_| error("SETTINGS_UNCERTAIN", "update-preferences-write"))?
+}
+#[tauri::command]
+pub async fn read_share_preferences(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<SharePreferencesV1, ContractError> {
+    main_only(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<SettingsStore>().read_share_preferences()
+    })
+    .await
+    .map_err(|_| error("SETTINGS_READ_FAILED", "share-preferences-read"))?
+}
+#[tauri::command]
+pub async fn write_share_preferences(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    request: serde_json::Value,
+) -> Result<SharePreferencesV1, ContractError> {
+    main_only(&window)?;
+    let request: WriteSharePreferencesRequest = serde_json::from_value(request)
+        .map_err(|_| invalid_request())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<SettingsStore>().write_share_preferences(request)
+    })
+    .await
+    .map_err(|_| error("SETTINGS_UNCERTAIN", "share-preferences-write"))?
 }
 #[tauri::command]
 pub fn get_system_languages(window: tauri::WebviewWindow) -> Result<Vec<String>, ContractError> {

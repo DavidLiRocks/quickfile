@@ -36,7 +36,7 @@
 .rw-empty:dir(rtl){text-align:center}
 .app-shell:dir(rtl)>.sidebar-toggle-slot{left:auto;right:calc(var(--sidebar-width) - 14px)}
 .app-shell:dir(rtl).sidebar-hidden>.sidebar-toggle-slot{right:0}
-.app-shell:dir(rtl).sidebar-hidden .toolbar{padding-left:14px;padding-right:32px}
+.app-shell:dir(rtl).sidebar-hidden .workspace > .toolbar{padding-left:14px;padding-right:32px}
 .sidebar{border-right:0;border-inline-end:1px solid var(--line)}
 .outline-panel{border-left:0;border-inline-start:1px solid var(--line)}
 .doc-activate{text-align:start}:root[dir=rtl] .rw-empty{direction:rtl}
@@ -59,3 +59,34 @@
   cursor: default;
   opacity: .5;
 }
+
+/* The native macOS controls occupy the left edge of the first grid row. */
+.app-shell.macos-titlebar:not(.reader-fullscreen) {
+  --titlebar-height: 44px;
+  grid-template-rows: var(--titlebar-height) minmax(0, 1fr);
+}
+.app-shell.macos-titlebar > .toolbar {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  direction: ltr;
+  padding: 0 12px 0 86px;
+  /* Keep the divider out of layout so all controls center at 22pt. */
+  border-bottom: 0;
+  box-shadow: inset 0 -1px var(--line);
+  background: var(--surface);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.macos-titlebar .titlebar-controls { display: flex; align-items: center; gap: 2px; flex: none; }
+.macos-titlebar .sidebar-toggle { margin-right: 6px; border: 0; box-shadow: none; background: transparent; }
+.macos-titlebar .toolbar .icon-button { border-radius: 6px; }
+.macos-titlebar .toolbar .icon-button:enabled:hover { background: var(--hover); }
+.macos-titlebar .toolbar .icon-button:disabled { opacity: .36; }
+.macos-titlebar .titlebar-controls .qf-icon { height: 20px; width: 20px; }
+.macos-titlebar .document-title, .macos-titlebar .document-title h1,
+.macos-titlebar .document-title .filename-label { flex: 0 1 auto; }
+.macos-titlebar .document-title .path-basename { font-weight: 600; }
+.macos-titlebar .toolbar-end { margin-left: auto; padding-left: 16px; }
+.macos-titlebar > .sidebar-separator, .macos-titlebar > .outline-separator,
+.app-shell.macos-titlebar.outline-overlay > .outline-panel { top: var(--titlebar-height); }
+.app-shell.macos-titlebar.reader-fullscreen > .toolbar { display: none; }

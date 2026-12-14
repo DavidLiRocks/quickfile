@@ -5,6 +5,7 @@ import { createActiveDocumentClient } from './active-document-client';
 
 export type TextInvoke = <T>(command: string, args?: InvokeArgs, options?: InvokeOptions) => Promise<T>;
 export interface DocumentBinding { readonly documentId: string; readonly registrationId: string }
+export interface DocumentHistoryVersion { readonly version: number; readonly savedAtMs: number; readonly byteLength: number }
 export interface DiskVersion { readonly size: number; readonly modifiedNs: string; readonly sha256: string }
 export interface TextReadLease {
   readonly documentId: string;
@@ -68,6 +69,10 @@ export function createTextNativeClient(call: TextInvoke = invoke) {
     openResources: (binding: DocumentBinding, generation: number) =>
       command<ResourceLease>('open_document_resources', { ...binding, generation }),
     closeResources: (resourceScopeToken: string) => command<void>('close_document_resources', { resourceScopeToken }),
+    listHistory: (request: DocumentBinding) =>
+      command<{ versions: DocumentHistoryVersion[] }>('list_document_history', { request }),
+    readHistory: (request: DocumentBinding & { version: number }) =>
+      command<{ text: string }>('read_document_history', { request }),
     beginSave: (request: SaveBeginRequest) => command<SaveResult>('begin_document_save', { request }),
     writeSaveChunk(saveToken: string, offset: number, bytes: Uint8Array) {
       if (!Number.isSafeInteger(offset) || offset < 0 || bytes.byteLength ===  0 || bytes.byteLength > MAX_CHUNK) {

@@ -1,16 +1,20 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, writeFile, realpath, rename, unlink, utimes } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, realpath, rename, rm, stat, unlink, utimes } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { pdfSample } from '../pdf/samples.ts';
 const root = path.resolve(import.meta.dirname, '../..');
 const temporary = await mkdtemp(path.join(os.tmpdir(), 'quickfile-m03-2-product-'));
+const fixtures = path.join(temporary, '本地 Agent 文件');
+const report = path.join(fixtures, 'probe-result.json');
 const frontend = path.join(temporary, 'web'), appName = 'QuickFile M03-2 Product Probe';
 const target = process.env.QF_M03_2_TARGET ?? path.join(temporary, 'target');
-const evidence = path.join(root, 'docs/0.3/implementation/m03-2-attachments', new Date().toISOString().replaceAll(':', '-') + '-product');
+const evidence = process.env.QF_M03_2_EVIDENCE ? path.resolve(process.env.QF_M03_2_EVIDENCE)
+  : path.join(root, 'docs/0.3/implementation/m03-2-attachments', new Date().toISOString().replaceAll(':', '-') + '-product');
 await mkdir(evidence, { recursive: true });
-const env = { ...process.env, PATH: `/Users/newmac/.cargo/bin:${process.env.PATH}`, CARGO_TARGET_DIR: target, QF_M03_2_CACHE: path.join(temporary, 'vite-cache') };
+const env = { ...process.env, PATH: `${os.homedir()}/.cargo/bin:${process.env.PATH}`, CARGO_TARGET_DIR: target, QF_M03_2_CACHE: path.join(temporary, 'vite-cache') };
 const logs = [];
 async function command(binary, args, { record = true, timeout } = {}) {
   return new Promise((resolve, reject) => {
@@ -45,13 +49,15 @@ try {
   await command(path.join(root, 'node_modules/.bin/vite'), ['build', '--config', 'tests/m03-2/native-web/vite.config.ts', '--outDir', frontend]);
   const config = path.join(temporary, 'tauri.conf.json');
   await writeFile(config, JSON.stringify({ productName: appName, identifier: bundleId,
-    build: { beforeBuildCommand: '', frontendDist: frontend }, bundle: { targets: ['app'] } }));
+    build: { beforeBuildCommand: '', frontendDist: frontend }, bundle: { targets: ['app'], macOS: { files: null } } }));
   await command(path.join(root, 'node_modules/.bin/tauri'), ['build', '--debug', '--bundles', 'app', '--config', config]);
   await command('/usr/bin/ditto', [path.join(target, 'debug/bundle/macos', appName + '.app'), installed]);
   executable = await realpath(path.join(installed, 'Contents/MacOS/quickfile'));
   result.executableSha256 = createHash('sha256').update(await readFile(executable)).digest('hex');
   await command('/usr/bin/codesign', ['--verify', '--deep', '--strict', installed]);
-  const source = path.join(temporary, 'source.md'), other = path.join(temporary, 'other.md'), report = path.join(temporary, 'probe-result.json'), pdf = path.join(temporary, 'sample.pdf');
+  await mkdir(fixtures);
+  const source = path.join(fixtures, 'source.md'), other = path.join(fixtures, 'other.md');
+  const pdf = path.join(fixtures, 'sample.pdf');
   await writeFile(source, '# Original\nbody'); await writeFile(other, '# Other\nbackground'); await writeFile(report, '{}');
   await writeFile(pdf, pdfSample({ pages: 6, outline: true }));
   await command('/usr/bin/open', ['-n', '--stderr', path.join(evidence, 'stderr.log'), '-a', installed, source, other, pdf, report]);
@@ -64,13 +70,21 @@ try {
     if (data.stage === 'failed') { const error = new Error(JSON.stringify(data)); error.name = 'ProductProbeFailed'; throw error; }
     return (data.stage === stage || data.timeline?.some(row => row.stage === stage)) && data;
   }); }
-  await phase('await-clean-write'); await writeFile(source, '# Changed\nbody');
+  await phase('await-clean-write');
+  const originalInode = (await stat(source)).ino;
+  await writeFile(source, '# Changed\nbody');
+  assert.equal((await stat(source)).ino, originalInode);
   await phase('await-metadata-touch'); const now = new Date(); await utimes(source, now, now);
-  await phase('await-atomic-replace'); const temp = path.join(temporary, 'atomic.tmp'); await writeFile(temp, '# Atomic\nbody'); await rename(temp, source);
+  await phase('await-atomic-replace'); const temp = path.join(fixtures, 'atomic.tmp'); await writeFile(temp, '# Atomic\nbody'); await rename(temp, source);
+  assert.notEqual((await stat(source)).ino, originalInode);
   await phase('await-dirty-write'); await writeFile(source, '# Disk dirty\nbody');
   await phase('await-input-race-write'); await writeFile(source, '# Race\nbody');
   await phase('await-delete'); await unlink(source);
   await phase('await-recreate'); await writeFile(source, '# Recreated\nbody');
+  await phase('await-inactive-replace'); await writeFile(temp, '# Inactive replacement\nbody'); await rename(temp, source);
+  await writeFile(other, '# Other changed\nbackground');
+  await phase('await-inactive-dirty-write'); await writeFile(source, '# Inactive dirty disk\nbody');
+  await writeFile(other, '# Other changed again\nbackground');
   await phase('await-ime-write'); await writeFile(source, '# After IME\nbody');
   await phase('await-uncertain-write'); await writeFile(source, '# After uncertain\nbody');
   await phase('await-pdf-shrink'); await writeFile(pdf, pdfSample({ pages: 3, outline: true }));
@@ -83,7 +97,7 @@ try {
   result.status = 'passed';
 } catch (cause) {
   result.status = 'failed'; result.error = String(cause); process.exitCode = 1;
-  try { result.lastRuntime = JSON.parse(await readFile(path.join(temporary, 'probe-result.json'), 'utf8')); } catch { /* Bootstrap may not have registered the report yet. */ }
+  try { result.lastRuntime = JSON.parse(await readFile(report, 'utf8')); } catch { /* Bootstrap may not have registered the report yet. */ }
 }
 finally {
   if (pid && executable) try {
@@ -92,5 +106,7 @@ finally {
   } catch { /* Only the exact test-owned installed process is terminated. */ }
   await writeFile(path.join(evidence, 'build.json'), JSON.stringify(logs, null, 2));
   await writeFile(path.join(evidence, 'result.json'), JSON.stringify(result, null, 2));
+  const testData = ['Application Support', 'Caches', 'WebKit'].map(directory => path.join(os.homedir(), 'Library', directory, bundleId));
+  await Promise.all([temporary, ...testData].map(directory => rm(directory, { recursive: true, force: true })));
   console.log(JSON.stringify(result, null, 2));
 }

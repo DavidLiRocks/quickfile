@@ -1,0 +1,57 @@
+{
+  "requests": [
+    { "kind": "discover", "valid": true, "value": { "scanId": "d8f1a193-3a6d-4119-913d-239550023241" } },
+    { "kind": "discover", "valid": false, "value": { "scanId": "d8f1a193-3a6d-4119-913d-239550023241", "url": "https://example.invalid" } },
+    { "kind": "prepare", "valid": true, "value": { "targetId": "claude_code", "documentId": "4e268be54ace42417b0df6815f65a6ba2f445c1931fd13359b142a84153813ab", "registrationId": "d8f1a193-3a6d-4119-913d-239550023241" } },
+    { "kind": "prepare", "valid": false, "value": { "targetId": "codex", "documentId": "/private/secret.txt", "registrationId": "d8f1a193-3a6d-4119-913d-239550023241" } },
+    { "kind": "submit", "valid": true, "value": { "planId": "b3b8a5b9-a40c-4385-977c-1a91a14f6120", "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "action": "message_compose", "message": "" } },
+    { "kind": "submit", "valid": true, "value": { "planId": "b3b8a5b9-a40c-4385-977c-1a91a14f6120", "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "action": "agent_draft", "message": "", "selection": "  文本\r\n\t片段" } },
+    { "kind": "submit", "valid": true, "value": { "planId": "b3b8a5b9-a40c-4385-977c-1a91a14f6120", "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "action": "agent_run", "message": "  第一行\n\t第二行", "selection": "", "preferenceRevision": 0 } },
+    { "kind": "submit", "valid": false, "value": { "planId": "b3b8a5b9-a40c-4385-977c-1a91a14f6120", "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "action": "agent_run", "message": "" } },
+    { "kind": "submit", "valid": false, "value": { "planId": "b3b8a5b9-a40c-4385-977c-1a91a14f6120", "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "action": "agent_run", "message": "", "preferenceRevision": 9007199254740992 } },
+    { "kind": "submit", "valid": false, "value": { "planId": "b3b8a5b9-a40c-4385-977c-1a91a14f6120", "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "action": "agent_draft", "message": "", "preferenceRevision": 0 } },
+    { "kind": "submit", "valid": false, "value": { "planId": "b3b8a5b9-a40c-4385-977c-1a91a14f6120", "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "action": "message_compose", "message": "", "selection": null } },
+    { "kind": "submit", "valid": false, "value": { "planId": "b3b8a5b9-a40c-4385-977c-1a91a14f6120", "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "action": "agent_draft", "message": "", "path": "/private/secret.txt", "args": ["run"] } },
+    { "kind": "status", "valid": true, "value": { "operationId": "d8f1a193-3a6d-4119-913d-239550023241" } },
+    { "kind": "status", "valid": false, "value": { "operationId": "./x" } }
+  ],
+  "text": [
+    { "unit": "😀", "repeat": 16384, "field": "message", "valid": true },
+    { "unit": "😀", "repeat": 16385, "field": "message", "valid": false },
+    { "unit": "中", "repeat": 21845, "field": "selection", "valid": true },
+    { "unit": "中", "repeat": 21846, "field": "selection", "valid": false }
+  ],
+  "discovery": {
+    "schemaVersion": 1,
+    "scanId": "d8f1a193-3a6d-4119-913d-239550023241",
+    "targets": [{
+      "targetId": "codex",
+      "actions": [
+        { "action": "agent_draft", "support": { "availability": "unavailable", "reason": "TARGET_UNVERIFIED" } },
+        { "action": "agent_run", "support": { "availability": "available", "limits": { "messageBytes": 65536, "selectionBytes": 65536, "encodedBytes": 25000 }, "receipt": "task", "queryable": true } }
+      ],
+      "projectDraft": false
+    }],
+    "failures": [{ "targetId": "slack", "reason": "TARGET_PROBE_TIMEOUT" }]
+  },
+  "plan": {
+    "schemaVersion": 1,
+    "planId": "b3b8a5b9-a40c-4385-977c-1a91a14f6120",
+    "expiresInMs": 120000,
+    "target": {
+      "targetId": "slack",
+      "actions": [{ "action": "message_compose", "support": { "availability": "available", "limits": { "messageBytes": 65536, "selectionBytes": 65536 }, "receipt": "handoff", "queryable": false } }],
+      "projectDraft": false
+    }
+  },
+  "receipts": [
+    { "schemaVersion": 1, "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "status": "handedOff" },
+    { "schemaVersion": 1, "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "status": "unknown" },
+    { "schemaVersion": 1, "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "status": "finished" },
+    { "schemaVersion": 1, "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "status": "finished", "reply": "工作区为只读。\n无法保存文件。" },
+    { "schemaVersion": 1, "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "status": "finished", "resultToken": "b3b8a5b9-a40c-4385-977c-1a91a14f6120", "reply": "已生成文件。" },
+    { "schemaVersion": 1, "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "status": "handedOff", "resultToken": "b3b8a5b9-a40c-4385-977c-1a91a14f6120" },
+    { "schemaVersion": 1, "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "status": "rejected", "failure": { "code": "PAYLOAD_TOO_LARGE", "field": "encoded", "limitBytes": 25000 } },
+    { "schemaVersion": 1, "operationId": "d8f1a193-3a6d-4119-913d-239550023241", "status": "executionFailed", "failure": { "code": "TARGET_EXECUTION_FAILED" } }
+  ]
+}

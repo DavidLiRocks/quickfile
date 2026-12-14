@@ -18,7 +18,13 @@ test('200-page range input prepares hidden staging, copies selectable text, and 
   const rect = await text.boundingBox(); expect(rect!.width).toBeGreaterThan(100);
   await page.mouse.move(rect!.x + 1, rect!.y + rect!.height / 2); await page.mouse.down();
   await page.mouse.move(rect!.x + rect!.width - 1, rect!.y + rect!.height / 2, { steps: 12 }); await page.mouse.up();
-  expect(await page.evaluate(() => window.getSelection()?.toString())).toContain('QuickFile');
+  const picked = await text.evaluate(element => {
+    const selection = window.getSelection()!;
+    const layer = element.closest('.qf-pdf-text')!;
+    return { text: selection.toString(), inTextLayer: layer.contains(selection.anchorNode) && layer.contains(selection.focusNode) };
+  });
+  expect(picked.text).toContain('QuickFile');
+  expect(picked.inTextLayer).toBe(true);
   await page.evaluate(() => window.pdfTest.navigate({ kind: 'pdf', page: 150, x: null, y: null }));
   await expect.poll(async () => (await page.evaluate(() => window.pdfTest.stats())).view?.page).toBe(150);
   await expect(page.locator('[data-page="150"]')).toHaveAttribute('data-state', 'ready');

@@ -134,10 +134,10 @@ describe('UpdatePreferences', () => {
     await store.refresh();
     await store.setAutoUpdate(true);
     const settings = { flush: vi.fn(async () => ({ status: 'saved' } as const)), retry: vi.fn() };
-    await expect(flushSettingsForExit(settings, async () => 'cancel', store)).resolves.toBe('cancel');
-    await expect(flushSettingsForExit(settings, async () => 'session', store)).resolves.toBe('continue');
+    await expect(flushSettingsForExit(settings, async () => 'cancel', [store])).resolves.toBe('cancel');
+    await expect(flushSettingsForExit(settings, async () => 'session', [store])).resolves.toBe('continue');
     expect(store.snapshot().status).toBe('write-failed');
-    await expect(flushSettingsForExit(settings, async () => 'retry', store)).resolves.toBe('continue');
+    await expect(flushSettingsForExit(settings, async () => 'retry', [store])).resolves.toBe('continue');
     expect(store.snapshot().confirmed).toEqual(optedIn);
     expect(settings.retry).not.toHaveBeenCalled();
   });

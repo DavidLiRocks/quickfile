@@ -118,6 +118,9 @@ export class TextPreviewHost {
   isInteractive(documentId: string, generation: number): boolean {
     return !!this.committed && this.currentBody(this.committed) && documentId === this.entry?.id && generation === this.generation;
   }
+  selectionContainer(documentId: string, generation: number): HTMLElement | undefined {
+    return this.isInteractive(documentId, generation) ? this.committed?.container : undefined;
+  }
   async clear(generation: number): Promise<void> {
     this.advance(generation); this.cancel(); this.release(); this.entry = undefined; this.input = undefined; this.requested = undefined;
     await Promise.all([...this.cleanups]);

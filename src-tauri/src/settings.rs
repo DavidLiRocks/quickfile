@@ -2,6 +2,10 @@
 //! Calls are synchronous and serialized; invoke them on a blocking worker in the Tauri adapter.
 #[path = "settings/messages.rs"]
 pub mod messages;
+#[path = "settings/preference_file.rs"]
+mod preference_file;
+#[path = "settings/share_preferences.rs"]
+pub mod share_preferences;
 #[cfg(target_os = "macos")]
 #[path = "settings/update_preferences.rs"]
 pub mod update_preferences;
@@ -44,9 +48,29 @@ pub struct SettingsStore {
     root: PathBuf,
     state: Mutex<State>,
     #[cfg(target_os = "macos")]
-    update_receipts: Mutex<update_preferences::Receipts>,
+    update_preferences: preference_file::PreferenceFile<update_preferences::UpdatePreferencesV1>,
+    share_preferences: preference_file::PreferenceFile<share_preferences::SharePreferencesV1>,
     #[cfg(test)]
     fault: Mutex<Option<&'static str>>,
+}
+
+struct DiskLock(File);
+
+impl Drop for DiskLock {
+    fn drop(&mut self) {
+        // Windows can defer releasing a byte-range lock after the handle closes.
+        if let Err(cause) = self.0.unlock() {
+            report_io_failure("lock-release", &cause);
+        }
+    }
+}
+
+fn report_io_failure(stage: &str, cause: &std::io::Error) {
+    eprintln!(
+        "QuickFile settings {stage} failed ({:?}, OS code {:?})",
+        cause.kind(),
+        cause.raw_os_error(),
+    );
 }
 
 fn lock_settings(file: &File) -> std::io::Result<()> {
@@ -80,7 +104,8 @@ impl SettingsStore {
             root,
             state: Mutex::new(State::default()),
             #[cfg(target_os = "macos")]
-            update_receipts: Mutex::default(),
+            update_preferences: update_preferences::file(),
+            share_preferences: share_preferences::file(),
             #[cfg(test)]
             fault: Mutex::new(None),
         })
@@ -97,13 +122,20 @@ impl SettingsStore {
             eprintln!("QuickFile could not save the main window frame");
         }
     }
-    fn lock_disk(&self) -> Result<File> {
-        let f = native_fs::private_lock_options()
-            .open(self.root.join(".settings-v1.lock")).map_err(|_| error("SETTINGS_WRITE_FAILED", "settings-lock"))?;
-        if !f.metadata().is_ok_and(|meta| native_fs::regular_file(&meta)) || lock_settings(&f).is_err() {
+    fn lock_disk(&self) -> Result<DiskLock> {
+        let lock_error = |stage, cause| {
+            report_io_failure(stage, &cause);
+            error("SETTINGS_WRITE_FAILED", "settings-lock")
+        };
+        let file = native_fs::private_lock_options()
+            .open(self.root.join(".settings-v1.lock"))
+            .map_err(|cause| lock_error("lock-open", cause))?;
+        let metadata = file.metadata().map_err(|cause| lock_error("lock-metadata", cause))?;
+        if !native_fs::regular_file(&metadata) {
             return Err(error("SETTINGS_WRITE_FAILED", "settings-lock"));
         }
-        Ok(f)
+        lock_settings(&file).map_err(|cause| lock_error("lock-acquire", cause))?;
+        Ok(DiskLock(file))
     }
     pub fn read(&self) -> SettingsReadResult {
         let Ok(mut state) = self.state.lock() else { return unavailable("SETTINGS_READ_FAILED"); };
@@ -243,17 +275,30 @@ impl SettingsStore {
     fn publish(&self, name: &str, next: &impl serde::Serialize) -> std::result::Result<(), bool> {
         let temp = self.root.join(format!(".settings-{}.tmp", uuid::Uuid::new_v4()));
         let mut renamed = false;
+        let mut stage = "create";
         let result = (|| -> std::io::Result<()> {
-            self.step("create")?;
+            self.step(stage)?;
             let mut f = private_new(&temp)?;
-            self.step("write")?; f.write_all(&serde_json::to_vec(next)?)?;
-            self.step("flush")?; f.sync_all()?;
+            stage = "write";
+            self.step(stage)?;
+            f.write_all(&serde_json::to_vec(next)?)?;
+            stage = "flush";
+            self.step(stage)?;
+            f.sync_all()?;
             drop(f);
-            self.step("rename")?; native_fs::replace_private_file(&temp, &self.root.join(name))?; renamed = true;
-            self.step("directory-sync")?; self.sync_dir()
+            stage = "rename";
+            self.step(stage)?;
+            native_fs::replace_private_file(&temp, &self.root.join(name))?;
+            renamed = true;
+            stage = "directory-sync";
+            self.step(stage)?;
+            self.sync_dir()
         })();
-        if !renamed { let _ = fs::remove_file(&temp); }
-        result.map_err(|_| renamed)
+        result.map_err(|cause| {
+            report_io_failure(stage, &cause);
+            if !renamed { let _ = fs::remove_file(&temp); }
+            renamed
+        })
     }
 }
 fn private_new(path: &Path) -> std::io::Result<File> {
@@ -302,7 +347,7 @@ fn future_version_header(bytes: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
+    use std::sync::Barrier;
     struct Fixture(PathBuf);
     impl Fixture {
         fn new() -> Self { let p = std::env::temp_dir().join(format!("qf-settings-test-{}", uuid::Uuid::new_v4())); fs::create_dir(&p).unwrap(); Self(p) }
@@ -334,7 +379,11 @@ mod tests {
         let original = fixture.bytes();
         let shared = File::options().read(true).share_mode(FILE_SHARE_READ)
             .open(fixture.0.join(NAME)).unwrap();
-        assert_eq!(store.write(request(1, "light")).unwrap_err().code, "SETTINGS_WRITE_FAILED");
+        let attempt = request(1, "light");
+        let operation = attempt.operation_id.0.clone();
+        let failure = store.write(attempt).unwrap_err();
+        assert_eq!(failure.code, "SETTINGS_WRITE_FAILED");
+        assert_eq!(failure.operation_id, operation);
         assert_eq!(fixture.bytes(), original);
         drop(shared);
         assert_eq!(store.write(request(1, "light")).unwrap().revision.0, 2);
@@ -351,6 +400,10 @@ mod tests {
         let reading = store.read();
         assert!(!reading.writable);
         assert_eq!(reading.diagnostics[0].code, "SETTINGS_READ_FAILED");
+        let failure = store.write(request(1, "light")).unwrap_err();
+        assert_eq!(failure.code, "SETTINGS_WRITE_FAILED");
+        assert_eq!(failure.operation_id, "settings-lock");
+        held.unlock().unwrap();
         drop(held);
         assert_eq!(json(&store.read().value)["theme"], "dark");
     }
@@ -360,14 +413,50 @@ mod tests {
         let mut changed=a; changed.expected_revision=Counter(2); assert_eq!(s.write(changed).unwrap_err().code,"OPERATION_REUSED");
         assert_eq!(s.read().value.revision.0,2);
     }
-    #[test] fn cas_across_independent_store_instances() {
-        let f=Fixture::new(); let a=Arc::new(f.store()); let b=Arc::new(f.store());
-        let one=std::thread::spawn(move ||a.write(request(0,"dark")));
-        let two=std::thread::spawn(move ||b.write(request(0,"light")));
-        let results=[one.join().unwrap(),two.join().unwrap()];
-        assert_eq!(results.iter().filter(|r| r.is_ok()).count(),1);
-        assert_eq!(results.iter().find_map(|r| r.as_ref().err()).unwrap().code,"SETTINGS_REVISION");
-        assert_eq!(f.store().read().value.revision.0,1);
+    #[test]
+    fn disk_lock_releases_before_the_last_handle_closes() {
+        let fixture = Fixture::new();
+        let held = fixture.store().lock_disk().unwrap();
+        let retained = held.0.try_clone().unwrap();
+        let contender = native_fs::private_lock_options()
+            .open(fixture.0.join(".settings-v1.lock"))
+            .unwrap();
+        assert!(matches!(contender.try_lock(), Err(std::fs::TryLockError::WouldBlock)));
+        drop(held);
+        contender.try_lock().expect("settings lock remains held after the guard is dropped");
+        drop(retained);
+        contender.unlock().unwrap();
+    }
+    #[test]
+    fn cas_across_independent_store_instances() {
+        for revision in [0, 1] {
+            let fixture = Fixture::new();
+            if revision != 0 {
+                let mut persisted = defaults();
+                persisted.revision = Counter(revision);
+                fixture.put(&serde_json::to_vec(&persisted).unwrap());
+            }
+            let first = fixture.store();
+            let second = fixture.store();
+            let start = Barrier::new(2);
+            let results = std::thread::scope(|scope| {
+                let writer = scope.spawn(|| {
+                    start.wait();
+                    first.write(request(revision, "dark"))
+                });
+                start.wait();
+                let second_result = second.write(request(revision, "light"));
+                [writer.join().unwrap(), second_result]
+            });
+            assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1, "{results:?}");
+            let conflict = results.iter().find_map(|result| result.as_ref().err()).unwrap();
+            assert_eq!(conflict.code, "SETTINGS_REVISION", "{results:?}");
+            let committed = results.iter().find_map(|result| result.as_ref().ok()).unwrap();
+            assert_eq!(committed.revision.0, revision + 1);
+            let reopened = fixture.store().read();
+            assert!(reopened.writable, "{:?}", reopened.diagnostics);
+            assert_eq!(json(&reopened.value), json(committed));
+        }
     }
     #[test] fn corrupted_fields_are_salvaged_and_original_bytes_backed_up() {
         let f=Fixture::new(); let bytes=b"{\"schemaVersion\":1,\"revision\":7,\"theme\":\"dark\",\"locale\":\"xx\",\"split\":{\"mode\":\"ratio\",\"sourceRatio\":2},\"unknown\":1}\n";

@@ -16,7 +16,9 @@ test('macOS release guard checks the combined Tauri configuration', () => {
   assert.equal(effective.build.beforeBuildCommand, macos.build.beforeBuildCommand);
   assert.equal(effective.build.frontendDist, base.build.frontendDist);
   assert.deepEqual(effective.bundle.targets, ['app', 'dmg']);
-  assert.deepEqual(effective.app.security.capabilities, ['main']);
+  assert.deepEqual(effective.app.security.capabilities, ['main', 'macos-titlebar']);
+  assert.deepEqual(effective.app.windows, [{ ...base.app.windows[0], titleBarStyle: 'Overlay',
+    hiddenTitle: true, trafficLightPosition: { x: 18, y: 24 } }]);
 
   for (const overlay of [
     { identifier: 'dev.quickfile.native02' },

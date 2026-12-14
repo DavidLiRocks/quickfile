@@ -3,6 +3,8 @@ import { LANGUAGE_OPTIONS } from '../i18n/locale';
 import type { I18nService } from '../i18n/service';
 import { icon, setButtonIcon } from '../ui/icons';
 import { createRecentFoldersPanel, type RecentFoldersClient, type RecentFoldersPanel } from './recent-folders-panel';
+import { createSharePreferencesPanel } from './share-preferences-panel';
+import type { SharePreferences } from './share-preferences';
 import type { SettingsService } from './service';
 import type { UpdatePreferences } from './update-preferences';
 import './settings.css';
@@ -20,6 +22,7 @@ export interface SettingsDialogOptions {
   settings: SettingsService;
   i18n: I18nService;
   updatePreferences?: UpdatePreferences;
+  sharePreferences?: SharePreferences;
   createFileAssociationsPanel?: CreateFileAssociationsPanel;
   recentFoldersClient?: RecentFoldersClient;
   /** Adapter shows/activates the main window and awaits FullscreenCoordinator exit first. */
@@ -34,6 +37,7 @@ const sections = [
   { id: 'general', label: 'settings.general', icon: 'appearance' },
   { id: 'file-associations', label: 'settings.fileAssociations', icon: 'open' },
   { id: 'monitored-folders', label: 'recentGenerated.folders', icon: 'open-path' },
+  { id: 'share-with', label: 'settings.shareWith', icon: 'share' },
 ] as const;
 export type SettingsSection = (typeof sections)[number]['id'];
 /** Standalone UI component; app/menu/quit wiring is owned by the startup/controller adapter. */
@@ -47,10 +51,12 @@ export class SettingsDialog {
   private readonly theme: HTMLSelectElement;
   private readonly locale: HTMLSelectElement;
   private readonly tabs: HTMLButtonElement[];
+  private readonly sections: readonly (typeof sections)[number][];
   private readonly panelTitles: HTMLHeadingElement[];
   private readonly panels: HTMLElement[];
   private readonly associations?: FileAssociationsPanel;
   private readonly recentFolders?: RecentFoldersPanel;
+  private readonly sharePreferencesPanel?: ReturnType<typeof createSharePreferencesPanel>;
   private associationRefresh?: AbortController;
   private readonly associationsUnavailable?: HTMLParagraphElement;
   private selectedTab = 0;
@@ -139,8 +145,9 @@ export class SettingsDialog {
     const sidebar = make('div');
     sidebar.className = 'qf-settings-sidebar';
     sidebar.append(heading, tablist);
-    const availableSections = options.recentFoldersClient ? sections : sections.slice(0, 2);
-    this.panels = availableSections.map(section => {
+    this.sections = sections.filter(({ id }) => (id !== 'monitored-folders' || options.recentFoldersClient)
+      && (id !== 'share-with' || options.sharePreferences));
+    this.panels = this.sections.map(section => {
       const panel = make('div');
       panel.className = 'qf-settings-body';
       panel.id = `${this.title.id}-${section.id}`;
@@ -160,7 +167,7 @@ export class SettingsDialog {
       tab.setAttribute('role', 'tab');
       tab.setAttribute('aria-controls', panel.id);
       panel.setAttribute('aria-labelledby', tab.id);
-      tab.append(icon(availableSections[index].icon), make('span'));
+      tab.append(icon(this.sections[index].icon), make('span'));
       tab.addEventListener('click', () => this.selectTab(index, true));
       tablist.append(tab);
       return tab;
@@ -175,7 +182,7 @@ export class SettingsDialog {
       row(this.localeLabel, this.localeHint, selectControl(this.locale)),
       row(this.autoUpdateLabel, this.autoUpdateHint, updateControl));
     const updateFeedback = make('div');
-    updateFeedback.className = 'qf-settings-update-result';
+    updateFeedback.className = 'qf-settings-preference-result';
     updateFeedback.append(this.updateStatus, this.updateRetry);
     general.append(generalGroup, updateFeedback, footer);
     if (options.createFileAssociationsPanel) {
@@ -187,6 +194,10 @@ export class SettingsDialog {
     }
     if (options.recentFoldersClient) {
       this.recentFolders = createRecentFoldersPanel(recentFolders, options.i18n, options.recentFoldersClient);
+    }
+    if (options.sharePreferences) {
+      const sharePanel = this.panels[this.sections.findIndex(({ id }) => id === 'share-with')];
+      this.sharePreferencesPanel = createSharePreferencesPanel(sharePanel, options.i18n, options.sharePreferences);
     }
     this.node.append(sidebar, ...this.panels);
     this.selectTab(0);
@@ -229,13 +240,14 @@ export class SettingsDialog {
     this.cleanup = [options.settings.subscribe(() => this.refresh()), options.i18n.subscribe(() => this.refresh()),
       options.i18n.subscribeLoad(() => this.refresh()), () => doc.defaultView?.removeEventListener('focus', activated)];
     if (options.updatePreferences) this.cleanup.push(options.updatePreferences.subscribe(() => this.refreshUpdatePreferences()));
+    if (this.sharePreferencesPanel) this.cleanup.push(this.sharePreferencesPanel.dispose);
     this.refresh();
   }
   get isOpen(): boolean { return this.active || !!this.opening; }
   open(section?: SettingsSection): Promise<void> {
     if (this.disposed) return Promise.resolve();
     if (this.opening) return this.opening;
-    const index = sections.findIndex(({ id }, index) => id === section && index < this.tabs.length);
+    const index = this.sections.findIndex(({ id }) => id === section);
     if (this.node.open) {
       if (index >= 0) this.selectTab(index);
       this.focusSelected();
@@ -306,9 +318,10 @@ export class SettingsDialog {
   }
   private refreshSelectedSection(): void {
     if (!this.active) return;
-    const section = sections[this.selectedTab].id;
+    const section = this.sections[this.selectedTab].id;
     if (section === 'file-associations') this.refreshAssociations('shown');
     if (section === 'monitored-folders') this.recentFolders?.refresh();
+    if (section === 'share-with') void this.options.sharePreferences?.refresh();
   }
   private refreshAssociations(reason: 'shown' | 'window-focus'): void {
     if (!this.active || this.selectedTab !== 1 || !this.associations) return;
@@ -347,13 +360,14 @@ export class SettingsDialog {
     this.node.lang = i18n.snapshot().locale; this.node.dir = i18n.snapshot().direction;
     this.title.textContent = i18n.message('settings.title'); setButtonIcon(this.closeButton, 'remove', i18n.message('common.close'));
     this.tabs.forEach((tab, index) => {
-      const label = i18n.message(sections[index].label);
+      const label = i18n.message(this.sections[index].label);
       tab.lastElementChild!.textContent = label;
       this.panelTitles[index].textContent = label;
     });
     this.tabs[0].parentElement?.setAttribute('aria-label', i18n.message('settings.title'));
     if (this.associationsUnavailable) this.associationsUnavailable.textContent = i18n.message('settings.fileAssociationsUnavailable');
     this.refreshUpdatePreferences();
+    this.sharePreferencesPanel?.render();
     this.themeLabel.textContent = i18n.message('settings.theme'); this.localeLabel.textContent = i18n.message('settings.locale');
     this.themeHint.textContent = i18n.message('settings.themeHint'); this.localeHint.textContent = i18n.message('settings.localeHint');
     for (const option of this.theme.options) option.textContent = i18n.message(`settings.${option.value}`);

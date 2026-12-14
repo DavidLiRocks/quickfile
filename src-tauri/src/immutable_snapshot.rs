@@ -32,13 +32,14 @@ pub struct SnapshotError(pub &'static str);
 pub enum SnapshotKind {
     Text,
     Pdf,
+    Attachment { limit: u64 },
 }
 impl SnapshotKind {
     fn limit(self) -> u64 {
-        if self == Self::Pdf {
-            MAX_PDF
-        } else {
-            MAX_TEXT
+        match self {
+            Self::Pdf => MAX_PDF,
+            Self::Text => MAX_TEXT,
+            Self::Attachment { limit } => limit,
         }
     }
 }
@@ -122,9 +123,11 @@ impl AuthorizedSnapshotSource {
         }
         Ok(file)
     }
+    pub(crate) fn current_stamp(&self) -> Result<FileStamp> {
+        stamp(&self.open()?)
+    }
     pub(crate) fn verify_current(&self, expected: &FileStamp) -> Result<()> {
-        let current = self.open()?;
-        if &stamp(&current)? != expected {
+        if &self.current_stamp()? != expected {
             return Err(SnapshotError("FILE_CHANGED"));
         }
         Ok(())

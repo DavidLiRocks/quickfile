@@ -20,6 +20,8 @@ mod links;
 mod registry;
 #[path = "resources.rs"]
 mod resources;
+#[path = "share_file.rs"]
+mod share_file;
 pub use links::LinkDescriptor;
 pub use registry::{RegisteredDto, RegistrationBatch};
 #[cfg(test)]
@@ -29,6 +31,8 @@ pub use resources::ResourceDescriptor;
 pub mod active_document;
 #[path = "save.rs"]
 pub mod save;
+#[path = "document_history.rs"]
+pub mod document_history;
 #[path = "text_read.rs"]
 pub mod text_read;
 #[cfg(target_os = "macos")]
@@ -46,6 +50,7 @@ pub struct Broker {
     inner: std::sync::Arc<Mutex<Inner>>,
     salt: Vec<u8>,
     saves: std::sync::Arc<save::SaveService>,
+    history: Option<document_history::DocumentHistory>,
     watch: std::sync::Arc<Mutex<std::sync::Weak<crate::active_watch::ActiveFileWatchService>>>,
     snapshot_storage:
         std::sync::Arc<Mutex<Option<crate::immutable_snapshot::ImmutableSnapshotStorage>>>,

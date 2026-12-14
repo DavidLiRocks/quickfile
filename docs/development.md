@@ -109,6 +109,14 @@ closure. Worker, diagram, and dynamic-feature assets are separately accounted fo
 Performance comparison uses equivalent system WebKit rendering rather than
 requiring the app to outperform the browser's own allocation behavior.
 
+### Local 0.4.1 candidate
+
+Use the signing variables below with `QUICKFILE_UPDATE_NOTES_FILE=docs/specs/0.4.1/release-notes.md`.
+Run `npm run release` for a local signed build without submitting the DMG to
+Apple. Verify `SHA256SUMS` in the printed artifact directory. The generated
+`latest.json` uses the future versioned release URL. Keep it local until the
+corresponding archive and signature are published together.
+
 ### Developer ID release for direct distribution
 
 Set up signing and notarization once on the Mac that builds the release.
