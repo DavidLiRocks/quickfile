@@ -1,8 +1,8 @@
 .rw-host{min-width:0;min-height:0;overflow:hidden;color:var(--text,#27312e)}
-.rw-host>.rw-workspace{position:relative;display:grid;grid-template-rows:40px minmax(0,1fr);width:100%;height:100%;min-width:0;min-height:0;background:var(--surface,#fff)}
+.rw-host>.rw-workspace{position:relative;display:grid;grid-template-rows:var(--reading-toolbar-height,40px) minmax(0,1fr);width:100%;height:100%;min-width:0;min-height:0;background:var(--surface,#fff)}
 .rw-workspace *,.rw-dialog *{box-sizing:border-box}
 .rw-workspace [hidden],.rw-dialog [hidden]{display:none!important}
-.rw-toolbar{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;height:40px;padding:0 8px;border-bottom:1px solid var(--line,#dce1d8);white-space:nowrap;overflow:hidden;font-size:12px}
+.rw-toolbar{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;padding:0 8px;border-bottom:1px solid var(--line,#dce1d8);white-space:nowrap;overflow:hidden;font-size:12px}
 .rw-modes,.rw-secondary,.rw-toolbar-end{display:flex;align-items:center;gap:2px;flex-shrink:0;min-width:0}
 .rw-modes{padding-right:3px;border-right:1px solid var(--line,#dce1d8)}
 .rw-secondary{flex:1;overflow:hidden}

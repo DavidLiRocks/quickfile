@@ -6,12 +6,40 @@ async function active(page: Page, id: string) {
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
 }
 
-test.beforeEach(async ({ page }) => {
-  await page.goto('/tests/product-editing/fixture.html?macos-titlebar&share=enabled');
+async function openFixture(page: Page, query = 'macos-titlebar&share=enabled') {
+  await page.goto('/tests/product-editing/fixture.html?' + query);
   await page.waitForFunction(() => !!window.productTest);
-});
+}
+
+for (const layout of [
+  { name: 'macOS', query: 'macos-titlebar&share', toolbar: '.rw-toolbar' },
+  { name: 'workspace', query: 'share', toolbar: '.workspace > .toolbar' },
+]) {
+  test(`${layout.name} outline divider aligns with the adjacent toolbar`, async ({ page }) => {
+    await openFixture(page, layout.query);
+    await page.evaluate(() => window.productTest.open(['md']));
+    await active(page, 'md');
+
+    const toolbar = page.locator(layout.toolbar);
+    const outline = page.locator('.outline-panel > header');
+    const divider = (node: Element) => ({
+      bottom: node.getBoundingClientRect().bottom,
+      border: getComputedStyle(node).borderBottom,
+    });
+
+    for (const width of [1180, 800]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(toolbar).toBeVisible();
+      await expect(outline).toBeVisible();
+      const expected = await toolbar.evaluate(divider);
+      expect(expected.border).toMatch(/^1px solid /);
+      expect(await outline.evaluate(divider)).toEqual(expected);
+    }
+  });
+}
 
 test('macOS toolbar stays aligned across sidebar changes, narrow windows and fullscreen', async ({ page }) => {
+  await openFixture(page);
   const bar = page.locator('.app-shell > .toolbar');
   await expect(bar).toHaveAttribute('data-tauri-drag-region', '');
   await expect(page.locator('.brand,.sidebar-toggle-slot')).toHaveCount(0);
@@ -67,6 +95,7 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
 });
 
 test('macOS back and forward follow actual visits, prune closed files and branch on open', async ({ page }) => {
+  await openFixture(page);
   const back = page.locator('.file-back'), forward = page.locator('.file-forward');
   for (const id of ['md', 'other', 'plain']) {
     await page.evaluate(value => window.productTest.open([value]), id);

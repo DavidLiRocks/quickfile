@@ -3,6 +3,8 @@
 ## 0.4.1 — Unreleased
 
 - Move back and forward between visited files from the macOS title bar.
+- Align the document outline divider with the Markdown toolbar on macOS.
+  [#151](https://github.com/DavidLiRocks/quickfile/issues/151)
 - Render line breaks in Mermaid flowcharts and graphs while rejecting tags
   with attributes. [PR #153](https://github.com/DavidLiRocks/quickfile/pull/153)
 - Preview saved document versions and restore one by saving it. QuickFile
