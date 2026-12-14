@@ -23,8 +23,73 @@ async function selectText(locator: Locator): Promise<string> {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/tests/product-editing/fixture.html?share&locale=en');
+  await page.goto('/tests/product-editing/fixture.html?share=enabled&locale=en');
   await page.waitForFunction(() => !!window.productTest);
+});
+
+test('Share with Beta requires opt-in and removes both entry points immediately on opt-out', async ({ page }) => {
+  await page.goto('/tests/product-editing/fixture.html?share&locale=en&macos-titlebar');
+  await page.waitForFunction(() => !!window.productTest);
+  await open(page, 'md');
+  const paragraph = page.locator('.qf-md-preview-content p').first();
+  await paragraph.click();
+  await selectText(paragraph);
+  await expect(page.locator('.share-trigger')).toHaveCount(0);
+
+  const beta = page.getByRole('switch', { name: 'Enable Share with (Beta)' });
+  const execution = page.getByRole('checkbox', { name: 'Execute immediately' });
+  await page.evaluate(() => window.productTest.share.openSettings());
+  await expect(beta).not.toBeChecked();
+  await expect(execution).toBeDisabled();
+  await page.evaluate(() => window.productTest.share.holdSettings());
+  await beta.click();
+  await expect(beta).toBeChecked();
+  await expect(page.locator('.share-trigger')).toHaveCount(0);
+  await page.evaluate(() => window.productTest.share.releaseSettings());
+  await expect(execution).toBeEnabled();
+  await execution.uncheck();
+  await expect(beta).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(toolbar(page)).toBeVisible();
+  await paragraph.click();
+  await selectText(paragraph);
+  await expect(selection(page)).toBeVisible();
+
+  await page.evaluate(() => window.productTest.share.openSettings());
+  await expect(beta).toBeChecked();
+  await expect(execution).not.toBeChecked();
+  await page.evaluate(() => window.productTest.share.holdSettings());
+  await beta.click();
+  await expect(page.locator('.share-trigger')).toHaveCount(0);
+  await page.evaluate(() => window.productTest.share.releaseSettings());
+  await expect(beta).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await paragraph.click();
+  await selectText(paragraph);
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.share-trigger, .share-menu, .share-selection-status, .share-scripted-hint')).toHaveCount(0);
+  await page.evaluate(() => window.productTest.share.setEnabled(true));
+  await expect(toolbar(page)).toHaveCount(1);
+  await expect(selection(page)).toHaveCount(1);
+  expect((await calls(page)).discover).toBe(0);
+});
+
+test('toggles sharing in an already open static HTML document', async ({ page }) => {
+  await open(page, 'html');
+  const paragraph = page.frameLocator('iframe.html-reader').locator('p').first();
+  await paragraph.click();
+  await selectText(paragraph);
+  await expect(selection(page)).toBeVisible();
+  await page.evaluate(() => window.productTest.share.setEnabled(false));
+  await expect(page.locator('.share-trigger')).toHaveCount(0);
+  await paragraph.click();
+  await selectText(paragraph);
+  await page.keyboard.press('Tab');
+  await expect(page.locator('iframe.html-reader')).not.toBeFocused();
+  await page.evaluate(() => window.productTest.share.setEnabled(true));
+  await paragraph.click();
+  await selectText(paragraph);
+  await expect(selection(page)).toBeVisible();
 });
 
 test('freezes the original source selection and registration and preserves the separate composed message', async ({ page }) => {
@@ -287,11 +352,10 @@ test('shows an empty local scan, then waits for readback before offering backgro
     window.productTest.share.targets(false, false);
     await window.productTest.share.failSettingsRead(true);
   });
+  await expect(page.locator('.share-trigger')).toHaveCount(0);
+  await page.evaluate(() => window.productTest.share.failSettingsRead(false));
   await toolbar(page).click();
   await target(page, 'Fixture Agent').click();
-  await expect(composer(page)).toContainText('Could not confirm the current Share with setting.');
-  await expect(composer(page).locator('.share-confirm')).toBeHidden();
-  await page.evaluate(() => window.productTest.share.failSettingsRead(false));
   await expect(composer(page).getByRole('button', { name: 'Execute immediately' })).toBeVisible();
   expect((await calls(page)).submitted).toHaveLength(0);
 });

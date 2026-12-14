@@ -38,6 +38,8 @@
   "settings.updatePreferencesReadFailed": "Update-Einstellungen konnten nicht gelesen werden. Versuchen Sie es erneut.",
   "settings.updatePreferencesWriteFailed": "Die Änderung der automatischen Updates konnte nicht bestätigt werden. Versuchen Sie es erneut.",
   "settings.shareWith": "Teilen mit",
+  "settings.enableShareWith": "„Teilen mit“ aktivieren (Beta)",
+  "settings.enableShareWithHint": "„Teilen mit“ in der Symbolleiste und bei der Textauswahl anzeigen.",
   "settings.executeImmediately": "Sofort ausführen",
   "settings.executeImmediatelyHint": "Beim Bestätigen der Freigabe an einen geeigneten Agenten wird die Aufgabe standardmäßig im Hintergrund ausgeführt.",
   "settings.sharePreferencesReading": "Einstellungen zum Teilen werden gelesen…",

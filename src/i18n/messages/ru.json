@@ -38,6 +38,8 @@
   "settings.updatePreferencesReadFailed": "Не удалось прочитать настройки обновления. Повторите попытку.",
   "settings.updatePreferencesWriteFailed": "Не удалось подтвердить изменение автоматических обновлений. Повторите попытку.",
   "settings.shareWith": "Поделиться с",
+  "settings.enableShareWith": "Включить функцию «Поделиться с» (бета)",
+  "settings.enableShareWithHint": "Показывать кнопку «Поделиться с» на панели инструментов и при выделении текста.",
   "settings.executeImmediately": "Выполнять сразу",
   "settings.executeImmediatelyHint": "При подтверждении отправки совместимому агенту задача по умолчанию выполняется в фоновом режиме.",
   "settings.sharePreferencesReading": "Чтение настроек отправки…",

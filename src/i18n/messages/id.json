@@ -38,6 +38,8 @@
   "settings.updatePreferencesReadFailed": "Pengaturan pembaruan tidak dapat dibaca. Coba lagi.",
   "settings.updatePreferencesWriteFailed": "Perubahan pembaruan otomatis tidak dapat dikonfirmasi. Coba lagi.",
   "settings.shareWith": "Bagikan dengan",
+  "settings.enableShareWith": "Aktifkan Bagikan dengan (Beta)",
+  "settings.enableShareWithHint": "Tampilkan Bagikan dengan di bilah alat dan saat teks dipilih.",
   "settings.executeImmediately": "Jalankan segera",
   "settings.executeImmediatelyHint": "Setelah Anda mengonfirmasi berbagi dengan agen yang mendukungnya, tugas secara default berjalan di latar belakang.",
   "settings.sharePreferencesReading": "Membaca preferensi berbagi…",

@@ -18,9 +18,21 @@ async function openTasks(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/tests/product-editing/fixture.html?agent-queue&locale=en');
+  await page.goto('/tests/product-editing/fixture.html?agent-queue&share=enabled&locale=en');
   await page.waitForFunction(() => !!window.productTest);
   await page.evaluate(() => window.productTest.open(['md']));
+});
+
+test('hides Agent tasks when sharing is off and keeps the original receipt on re-enable', async ({ page }) => {
+  await page.evaluate(() => window.productTest.share.result('transport-error'));
+  await confirm(page, 'Fixture Agent', 'keep receipt');
+  await expect.poll(() => submitted(page)).toHaveLength(1);
+  await page.evaluate(() => window.productTest.share.setEnabled(false));
+  await expect(page.locator('.share-trigger, .agent-tasks-trigger, .agent-tasks-notice')).toHaveCount(0);
+  await page.evaluate(() => window.productTest.share.setEnabled(true));
+  await openTasks(page);
+  await expect(tasks(page).getByRole('button', { name: 'Check status' })).toBeVisible();
+  expect(await submitted(page)).toHaveLength(1);
 });
 
 test('holds the same file through an unknown save, refreshes preview, and gives the next Agent the committed input', async ({ page }) => {

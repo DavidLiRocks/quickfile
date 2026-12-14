@@ -64,7 +64,7 @@ test.beforeEach(async ({ page }) => {
       else await route.fulfill({ status: 404 });
     }
   });
-  await page.goto('/tests/product-editing/fixture.html?html-scripts&share');
+  await page.goto('/tests/product-editing/fixture.html?html-scripts&share=enabled');
   await page.waitForFunction(() => !!window.productTest);
   await page.evaluate(text => window.productTest.update(window.productTest.htmlPreviews.reportId, text), report('Report'));
 });

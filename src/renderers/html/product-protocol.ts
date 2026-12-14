@@ -1,7 +1,7 @@
 import type { RatioAnchor } from '../../domain/document';
 export interface HtmlFrameEnvelope {
   version: 1; sessionToken: string; generation: number; requestId?: string;
-  type: 'READY' | 'POSITION' | 'LINK' | 'DIAGNOSTIC' | 'NAVIGATE' | 'MEASURE' | 'SELECTION';
+  type: 'READY' | 'POSITION' | 'LINK' | 'DIAGNOSTIC' | 'NAVIGATE' | 'MEASURE' | 'SELECTION' | 'SHARE_SELECTION';
   payload: Record<string, unknown>;
 }
 /** Self-contained so exactly the same validator can be embedded in the nonce bridge. */
@@ -17,6 +17,7 @@ export function validHtmlEnvelope(value: unknown, direction: 'parent' | 'frame')
   const p = value.payload;
   const anchor = () => (p.anchorId === null || id(p.anchorId)) && ratio(p.ratio) && ratio(p.fallbackRatio);
   if (direction === 'parent') {
+    if (value.type === 'SHARE_SELECTION') return value.requestId === undefined && exact(p, ['enabled']) && typeof p.enabled === 'boolean';
     if (!value.requestId) return false;
     return value.type === 'MEASURE' ? exact(p, []) : value.type === 'NAVIGATE' && exact(p, ['anchorId', 'ratio', 'fallbackRatio']) && anchor();
   }

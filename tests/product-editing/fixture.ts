@@ -19,7 +19,7 @@ import type { AdoptProbeResult, FileChangeHint, ProbeResult, WatchControlState }
 import type { ActiveDocumentClient } from '../../src/native/active-document-client';
 import { resourceAuthorityToken } from '../../src/renderers/contracts';
 import type { HtmlWebPageService } from '../../src/renderers/html/services';
-import { queuedShareDependencies, shareDependencies, shareTest } from './share-fixture';
+import { preferences, queuedShareDependencies, shareDependencies, shareTest } from './share-fixture';
 import { pdfSample } from '../pdf/samples';
 import type { InvokeArgs } from '@tauri-apps/api/core';
 import type { DocumentBinding } from '../../src/native/text-client';
@@ -267,6 +267,7 @@ if (!htmlScriptTests && fixtureParams.get('locale') !== 'en') {
 const searched: string[][] = [];
 const app = new AppController(document.querySelector('#app')!, client, registry, source, {
   macosTitlebar: fixtureParams.has('macos-titlebar'),
+  loadSharePreferences: fixtureParams.has('share') ? async () => preferences : undefined,
   ...(fixtureParams.has('agent-queue') ? { share: queuedShareDependencies(base => {
     const bytes = baselines.get(base)?.bytes;
     return bytes && new TextDecoder().decode(bytes);

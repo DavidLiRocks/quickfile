@@ -35,7 +35,7 @@ pub(crate) struct ShareService {
     adapters: Vec<Arc<dyn ShareAdapter>>,
     probes: Workers,
     handoffs: Workers,
-    preferences: Option<Arc<dyn RunPreference>>,
+    preferences: Arc<dyn SharePreference>,
     state: Mutex<State>,
     dispatch_timeout: Duration,
     probe_timeout: Duration,
@@ -149,7 +149,7 @@ impl Record {
 impl ShareService {
     pub(crate) fn new(
         adapters: Vec<Arc<dyn ShareAdapter>>,
-        preferences: Option<Arc<dyn RunPreference>>,
+        preferences: Arc<dyn SharePreference>,
     ) -> Self {
         Self {
             adapters,
@@ -234,6 +234,7 @@ impl ShareService {
         broker: &Broker,
         request: PrepareShareRequest,
     ) -> Result<SharePlan> {
+        self.with_enabled_share(None, || Ok(()))?;
         broker.check_share_file(&request.document_id.0, &request.registration_id.0)?;
         let candidate = Self::inspect(
             request.target_id,
@@ -408,17 +409,19 @@ impl ShareService {
             record.update(ShareStatus::Dispatching);
             Ok(())
         };
-        let Some(expected) = request.preference_revision else {
-            return reserve();
-        };
-        let preferences = self
-            .preferences
-            .as_ref()
-            .ok_or(ShareErrorCode::PreferenceUnavailable)?;
+        self.with_enabled_share(request.preference_revision, reserve)
+    }
+
+    // Check every handoff under the same lock as Settings writes. Background
+    // execution additionally requires the revision the user confirmed.
+    fn with_enabled_share(&self, revision: Option<u64>, reserve: impl Fn() -> Result<()>) -> Result<()> {
         let mut result = Err(ShareErrorCode::PreferenceUnavailable.into());
-        preferences.with_effective(&mut |effective| {
+        self.preferences.with_effective(&mut |effective| {
             if let Some(effective) = effective {
-                result = if effective.execute_immediately && effective.revision == expected {
+                let allow_run = revision.is_none_or(|expected| {
+                    effective.execute_immediately && effective.revision == expected
+                });
+                result = if effective.enabled && allow_run {
                     reserve()
                 } else {
                     Err(ShareErrorCode::PreferenceChanged.into())

@@ -38,6 +38,8 @@
   "settings.updatePreferencesReadFailed": "Impossibile leggere le preferenze di aggiornamento. Riprova.",
   "settings.updatePreferencesWriteFailed": "Impossibile confermare la modifica agli aggiornamenti automatici. Riprova.",
   "settings.shareWith": "Condividi con",
+  "settings.enableShareWith": "Abilita “Condividi con” (beta)",
+  "settings.enableShareWithHint": "Mostra “Condividi con” nella barra degli strumenti e quando selezioni del testo.",
   "settings.executeImmediately": "Esegui subito",
   "settings.executeImmediatelyHint": "Quando confermi la condivisione con un agente compatibile, per impostazione predefinita l’attività viene eseguita in background.",
   "settings.sharePreferencesReading": "Lettura delle preferenze di condivisione…",

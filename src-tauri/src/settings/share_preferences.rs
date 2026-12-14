@@ -16,6 +16,9 @@ pub struct SharePreferencesV1 {
     schema_version: u64,
     #[serde(deserialize_with = "safe_integer")]
     pub revision: u64,
+    // Early development builds only persisted the Agent execution preference.
+    #[serde(default)]
+    pub enabled: bool,
     pub execute_immediately: bool,
 }
 
@@ -25,6 +28,7 @@ pub struct WriteSharePreferencesRequest {
     pub operation_id: Id,
     #[serde(deserialize_with = "safe_integer")]
     pub expected_revision: u64,
+    pub enabled: bool,
     pub execute_immediately: bool,
 }
 
@@ -33,22 +37,26 @@ impl Default for SharePreferencesV1 {
         Self {
             schema_version: 1,
             revision: 0,
+            enabled: false,
             execute_immediately: true,
         }
     }
 }
 
 impl PreferenceSnapshot for SharePreferencesV1 {
+    type Value = (bool, bool);
+
     fn revision(&self) -> u64 {
         self.revision
     }
-    fn enabled(&self) -> bool {
-        self.execute_immediately
+    fn value(&self) -> Self::Value {
+        (self.enabled, self.execute_immediately)
     }
-    fn changed(self, enabled: bool) -> Self {
+    fn changed(self, (enabled, execute_immediately): Self::Value) -> Self {
         Self {
             revision: self.revision + 1,
-            execute_immediately: enabled,
+            enabled,
+            execute_immediately,
             ..self
         }
     }
@@ -86,7 +94,7 @@ impl SettingsStore {
             self,
             &request.operation_id,
             request.expected_revision,
-            request.execute_immediately,
+            (request.enabled, request.execute_immediately),
         )
     }
 }

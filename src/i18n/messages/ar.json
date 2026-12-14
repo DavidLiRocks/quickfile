@@ -38,6 +38,8 @@
   "settings.updatePreferencesReadFailed": "تعذّرت قراءة تفضيلات التحديث. حاول مجددًا.",
   "settings.updatePreferencesWriteFailed": "تعذّر تأكيد تغيير إعداد التحديثات التلقائية. حاول مجددًا.",
   "settings.shareWith": "مشاركة مع",
+  "settings.enableShareWith": "تفعيل المشاركة مع الآخرين (تجريبي)",
+  "settings.enableShareWithHint": "إظهار خيار المشاركة في شريط الأدوات وعند تحديد نص.",
   "settings.executeImmediately": "التنفيذ فورًا",
   "settings.executeImmediatelyHint": "عند تأكيد المشاركة مع وكيل يدعم هذه الميزة، تُنفَّذ المهمة في الخلفية بشكل افتراضي.",
   "settings.sharePreferencesReading": "جارٍ قراءة تفضيلات المشاركة…",

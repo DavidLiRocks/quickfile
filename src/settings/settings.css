@@ -183,7 +183,7 @@
 }
 
 .qf-settings-switch:checked { justify-content: flex-end; background: var(--accent); }
-.qf-settings-row:has(> .qf-settings-checkbox) { grid-template-columns: minmax(0, 1fr) auto; }
+.qf-settings-row:has(> .qf-settings-checkbox, > .qf-settings-switch) { grid-template-columns: minmax(0, 1fr) auto; }
 .qf-settings-checkbox {
   justify-self: end;
   inline-size: 1rem;

@@ -38,6 +38,8 @@
   "settings.updatePreferencesReadFailed": "अपडेट की प्राथमिकताएँ पढ़ी नहीं जा सकीं। फिर से कोशिश करें।",
   "settings.updatePreferencesWriteFailed": "स्वचालित अपडेट के बदलाव की पुष्टि नहीं हो सकी। फिर से कोशिश करें।",
   "settings.shareWith": "इसके साथ साझा करें",
+  "settings.enableShareWith": "साझा करने की सुविधा चालू करें (बीटा)",
+  "settings.enableShareWithHint": "टूलबार में और टेक्स्ट चुनने पर साझा करने का विकल्प दिखाएँ।",
   "settings.executeImmediately": "तुरंत चलाएँ",
   "settings.executeImmediatelyHint": "समर्थित एजेंट के साथ साझा करने की पुष्टि करने पर काम डिफ़ॉल्ट रूप से पृष्ठभूमि में चलता है।",
   "settings.sharePreferencesReading": "साझा करने की प्राथमिकताएँ पढ़ी जा रही हैं…",

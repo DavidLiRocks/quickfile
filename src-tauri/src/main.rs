@@ -781,9 +781,9 @@ fn main() {
             #[cfg(target_os = "macos")]
             app.manage(active_document_resume::observe(app.handle(), &watch).map_err(std::io::Error::other)?);
             app.manage(broker);
-            let share_preferences = share::adapter::SettingsRunPreference(app.handle().clone());
+            let share_preferences = share::adapter::SettingsSharePreference(app.handle().clone());
             let share = Arc::new(share::ShareService::new(
-                share_discovery::adapters(app.handle()), Some(Arc::new(share_preferences))
+                share_discovery::adapters(app.handle()), Arc::new(share_preferences)
             ));
             share.start_result_cleanup();
             app.manage(share);

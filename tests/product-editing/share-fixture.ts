@@ -5,16 +5,17 @@ const devMessage: ShareTarget = { id: 'message', name: 'Fixture Messenger', grou
 const devAgent: ShareTarget = { id: 'agent', name: 'Fixture Agent', group: 'agents' };
 const draftOnly: ShareTarget = { id: 'draft', name: 'Fixture Draft Agent', group: 'agents' };
 const codex: ShareTarget = { id: 'codex', name: 'Codex', group: 'agents' };
-let stored: SharePreferencesV1 = { schemaVersion: 1, revision: 0, executeImmediately: true };
+const params = new URLSearchParams(location.search);
+let stored: SharePreferencesV1 = { schemaVersion: 1, revision: 0, enabled: params.get('share') === 'enabled', executeImmediately: true };
 let readFailed = false;
 let writeWait: Promise<void> | undefined;
 let releaseWrite: (() => void) | undefined;
-const preferences = new SharePreferences({
+export const preferences = new SharePreferences({
   async read() { if (readFailed) throw new Error('Synthetic preference read failure'); return stored; },
   async write(request) {
     await writeWait;
     if (request.expectedRevision !== stored.revision) throw new Error('Synthetic revision conflict');
-    return stored = { schemaVersion: 1, revision: stored.revision + 1, executeImmediately: request.executeImmediately };
+    return stored = { schemaVersion: 1, revision: stored.revision + 1, enabled: request.enabled, executeImmediately: request.executeImmediately };
   },
 });
 let discovery: Awaited<ReturnType<SharePort['discover']>> = { targets: [devMessage, devAgent, draftOnly], partial: false };
@@ -77,7 +78,25 @@ export function queuedShareDependencies(source: (baseVersion: string) => string 
 }
 const queueInputs: (string | undefined)[] = [];
 
+let settingsDialog: import('../../src/settings/dialog').SettingsDialog | undefined;
 export const shareTest = {
+  async openSettings() {
+    if (!settingsDialog) {
+      const [{ SettingsDialog }, { SettingsService }, { DEFAULT_SETTINGS }, { appI18n }] = await Promise.all([
+        import('../../src/settings/dialog'), import('../../src/settings/service'), import('../../src/contracts/v03'), import('../../src/i18n/app'),
+      ]);
+      const settings = await SettingsService.load({
+        read: async () => ({ value: DEFAULT_SETTINGS, writable: true, diagnostics: [] }),
+        write: async request => ({ ...request.value, revision: request.expectedRevision + 1 }),
+      });
+      settingsDialog = new SettingsDialog({
+        parent: document.body, settings, i18n: appI18n, sharePreferences: preferences,
+        async beforeOpen() {}, modalChanged() {}, fallbackFocus: () => document.querySelector('.sidebar-toggle'),
+      });
+    }
+    await settingsDialog.open('share-with');
+  },
+  setEnabled(value: boolean) { return preferences.setEnabled(value); },
   calls: () => structuredClone(calls),
   holdSettings() { writeWait = new Promise(resolve => { releaseWrite = resolve; }); },
   releaseSettings() { releaseWrite?.(); writeWait = undefined; },

@@ -189,10 +189,18 @@ fn encoded(
     })
 }
 
-struct Preferences(Mutex<Option<EffectiveRunPreference>>);
+struct Preferences(Mutex<Option<EffectiveSharePreference>>);
 
-impl RunPreference for Preferences {
-    fn with_effective(&self, check: &mut dyn FnMut(Option<EffectiveRunPreference>)) {
+fn enabled_preferences() -> Arc<Preferences> {
+    Arc::new(Preferences(Mutex::new(Some(EffectiveSharePreference {
+        enabled: true,
+        revision: 7,
+        execute_immediately: true,
+    }))))
+}
+
+impl SharePreference for Preferences {
+    fn with_effective(&self, check: &mut dyn FnMut(Option<EffectiveSharePreference>)) {
         let state = self.0.lock().unwrap();
         check(*state);
     }
@@ -257,12 +265,7 @@ fn completed_agent_runs_release_capacity_without_a_status_query() {
     });
     let service = Arc::new(ShareService::new(
         vec![Arc::new(adapter)],
-        Some(Arc::new(Preferences(Mutex::new(Some(
-            EffectiveRunPreference {
-                revision: 7,
-                execute_immediately: true,
-            },
-        ))))),
+        enabled_preferences(),
     ));
     let plan = fixture.prepare(&service, TargetId::Codex);
     let mut pending = submit_request(&plan, ShareAction::AgentRun);
@@ -353,7 +356,7 @@ fn discovery_keeps_installed_results_when_other_probes_fail_or_time_out() {
             Arc::new(restricted),
             Arc::new(failed),
         ],
-        None,
+        enabled_preferences(),
     );
     service.probe_timeout = Duration::from_millis(100);
     let scan_id = id();
@@ -402,7 +405,7 @@ fn message_receives_the_saved_version_as_a_read_only_snapshot_and_cleans_it_up()
             DispatchResult::Sent
         }))
     });
-    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], None));
+    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], enabled_preferences()));
     let plan = f.prepare(&service, TargetId::Slack);
     assert!(attachment.lock().unwrap().is_none());
     f.save_in_quickfile(b"new saved");
@@ -443,11 +446,8 @@ fn agents_receive_saved_copies_and_draft_result_is_read_by_token() {
             }
         }))
     });
-    let preferences = Arc::new(Preferences(Mutex::new(Some(EffectiveRunPreference {
-        revision: 7,
-        execute_immediately: true,
-    }))));
-    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], Some(preferences)));
+    let preferences = enabled_preferences();
+    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], preferences));
     for (action, expected) in [
         (ShareAction::AgentDraft, ShareStatus::HandedOff),
         (ShareAction::AgentRun, ShareStatus::Accepted),
@@ -493,7 +493,7 @@ fn ending_a_draft_releases_the_task_directory_and_keeps_the_receipt() {
         let task = task.clone();
         Ok(encoded(15, move || DispatchResult::AgentDraft(task)))
     });
-    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], None));
+    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], enabled_preferences()));
     let request = submit_request(&f.prepare(&service, TargetId::Codex), ShareAction::AgentDraft);
     let token = service.submit("main", &f.broker, request.clone()).unwrap().result_token.unwrap();
     let cwd = {
@@ -522,7 +522,7 @@ fn report_rejections_keep_the_request_replayable_and_require_a_new_plan() {
     });
     adapter.probe =
         Box::new(move || candidate(TargetId::Codex, identity.load(Ordering::SeqCst) as u8));
-    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], None));
+    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], enabled_preferences()));
 
     let plan = f.prepare(&service, TargetId::Codex);
     version.store(2, Ordering::SeqCst);
@@ -571,7 +571,7 @@ fn agent_submission_checks_the_retained_baseline_against_the_staged_snapshot() {
     let adapter = FakeAdapter::new(TargetId::Codex, |_| {
         Ok(encoded(1, || DispatchResult::HandedOff))
     });
-    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], None));
+    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], enabled_preferences()));
     let lease = f.broker.begin_text_read(&f.doc.id, &f.doc.registration_id, 1).unwrap();
     f.broker.retain_text_baseline(&f.doc.id, &f.doc.registration_id, &lease.base_version).unwrap();
     let baseline = Id(lease.base_version);
@@ -588,15 +588,35 @@ fn agent_submission_checks_the_retained_baseline_against_the_staged_snapshot() {
 }
 
 #[test]
+fn disabling_share_blocks_existing_plans_for_all_actions() {
+    for (target, action) in [
+        (TargetId::Slack, ShareAction::MessageCompose),
+        (TargetId::Codex, ShareAction::AgentDraft),
+        (TargetId::Codex, ShareAction::AgentRun),
+    ] {
+        let f = Fixture::new();
+        let preferences = enabled_preferences();
+        let adapter = FakeAdapter::new(target, |_| {
+            Ok(encoded(1, || panic!("disabled sharing must never dispatch")))
+        });
+        let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], preferences.clone()));
+        let request = submit_request(&f.prepare(&service, target), action);
+        preferences.0.lock().unwrap().as_mut().unwrap().enabled = false;
+        assert_eq!(
+            service.submit("main", &f.broker, request).unwrap().status,
+            ShareStatus::Rejected { failure: ShareErrorCode::PreferenceChanged.into() }
+        );
+    }
+}
+
+#[test]
 fn validates_effective_revision_at_dispatch_reservation() {
     let f = Fixture::new();
-    let preferences = Arc::new(Preferences(Mutex::new(Some(EffectiveRunPreference {
-        revision: 7,
-        execute_immediately: true,
-    }))));
+    let preferences = enabled_preferences();
     let during_encode = preferences.clone();
     let adapter = FakeAdapter::new(TargetId::Codex, move |_| {
-        *during_encode.0.lock().unwrap() = Some(EffectiveRunPreference {
+        *during_encode.0.lock().unwrap() = Some(EffectiveSharePreference {
+            enabled: true,
             revision: 8,
             execute_immediately: false,
         });
@@ -606,7 +626,7 @@ fn validates_effective_revision_at_dispatch_reservation() {
     });
     let service = Arc::new(ShareService::new(
         vec![Arc::new(adapter)],
-        Some(preferences),
+        preferences,
     ));
     let request = submit_request(&f.prepare(&service, TargetId::Codex), ShareAction::AgentRun);
     assert_eq!(
@@ -638,7 +658,7 @@ fn concurrent_requests_cannot_reuse_a_plan_or_redispatch_after_timeout() {
             DispatchResult::HandedOff
         }))
     });
-    let mut service = ShareService::new(vec![Arc::new(adapter)], None);
+    let mut service = ShareService::new(vec![Arc::new(adapter)], enabled_preferences());
     service.dispatch_timeout = Duration::from_millis(500);
     let service = Arc::new(service);
     let plan = f.prepare(&service, TargetId::Codex);
@@ -712,7 +732,7 @@ fn unknown_submissions_are_resolved_only_by_read_only_poll() {
         assert_eq!(id, *poll_id.lock().unwrap());
         PolledStatus::Sent
     });
-    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], None));
+    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], enabled_preferences()));
     let request = submit_request(
         &f.prepare(&service, TargetId::Slack),
         ShareAction::MessageCompose,
@@ -745,13 +765,10 @@ fn agent_terminal_receipt_resolves_unknown_even_if_the_acceptance_round_trip_was
         Ok(encoded(0, || DispatchResult::Unknown))
     });
     adapter.poll = Box::new(|_, _| PolledStatus::Finished(None));
-    let preferences = Arc::new(Preferences(Mutex::new(Some(EffectiveRunPreference {
-        revision: 7,
-        execute_immediately: true,
-    }))));
+    let preferences = enabled_preferences();
     let service = Arc::new(ShareService::new(
         vec![Arc::new(adapter)],
-        Some(preferences),
+        preferences,
     ));
     let request = submit_request(&f.prepare(&service, TargetId::Codex), ShareAction::AgentRun);
     assert_eq!(
@@ -784,11 +801,8 @@ fn agent_without_final_receipt_becomes_unknown_without_replaying_the_operation()
             PolledStatus::OutcomeUnknown
         }
     });
-    let preferences = Arc::new(Preferences(Mutex::new(Some(EffectiveRunPreference {
-        revision: 7,
-        execute_immediately: true,
-    }))));
-    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], Some(preferences)));
+    let preferences = enabled_preferences();
+    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], preferences));
     let request = submit_request(&f.prepare(&service, TargetId::Codex), ShareAction::AgentRun);
     let submit = || service.submit("main", &f.broker, request.clone()).unwrap();
     assert_eq!(submit().status, ShareStatus::Accepted);
@@ -807,7 +821,7 @@ fn revoked_registration_expired_plan_and_unrecognized_replacement_are_rejected()
         vec![Arc::new(FakeAdapter::new(TargetId::Codex, |_| {
             panic!("file rejected")
         }))],
-        None,
+        enabled_preferences(),
     ));
     let revoked = f.prepare(&service, TargetId::Codex);
     let expired = f.prepare(&service, TargetId::Codex);
@@ -948,7 +962,7 @@ fn attachment_budget_failure_is_retryable_and_does_not_dispatch() {
             DispatchResult::HandedOff
         }))
     });
-    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], None));
+    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], enabled_preferences()));
     let request = submit_request(
         &f.prepare(&service, TargetId::Slack),
         ShareAction::MessageCompose,
@@ -992,7 +1006,7 @@ fn message_preserves_disk_bytes_without_applying_reader_decoding() {
             DispatchResult::HandedOff
         }))
     });
-    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], None));
+    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], enabled_preferences()));
     let request = submit_request(
         &f.prepare(&service, TargetId::Slack),
         ShareAction::MessageCompose,
@@ -1011,7 +1025,7 @@ fn changed_file_during_encoding_is_rejected_before_dispatch() {
         fs::write(&path, b"modified during encoding").unwrap();
         Ok(encoded(1, || panic!("file changed before handoff")))
     });
-    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], None));
+    let service = Arc::new(ShareService::new(vec![Arc::new(adapter)], enabled_preferences()));
     let request = submit_request(
         &f.prepare(&service, TargetId::Codex),
         ShareAction::AgentDraft,
@@ -1033,7 +1047,7 @@ fn redirected_directory_and_replaced_leaf_with_symlink_are_rejected() {
         vec![Arc::new(FakeAdapter::new(TargetId::Codex, |_| {
             panic!("unexpected encoding")
         }))],
-        None,
+        enabled_preferences(),
     ));
     let leaf = f.prepare(&service, TargetId::Codex);
     let parent = f.prepare(&service, TargetId::Codex);

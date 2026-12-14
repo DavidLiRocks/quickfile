@@ -15,7 +15,7 @@ export interface FrameSelectionEvent {
   readonly key?: 'Tab' | 'Escape';
 }
 
-export function observeStaticSelection(post: (payload: Record<string, unknown>) => void): void {
+export function observeStaticSelection(post: (payload: Record<string, unknown>) => void): (enabled: boolean) => void {
   let sequence = 0, timer: ReturnType<typeof setTimeout> | undefined;
   let previous: string | undefined;
   const textEncoder = new TextEncoder();
@@ -51,16 +51,32 @@ export function observeStaticSelection(post: (payload: Record<string, unknown>) 
     return true;
   }
   const schedule = () => { timer ??= setTimeout(() => report(), 150); };
-  document.addEventListener('selectionchange', schedule);
-  window.addEventListener('scroll', schedule, { capture: true, passive: true });
-  window.addEventListener('resize', schedule);
-  window.addEventListener('keydown', event => {
+  const keydown = (event: KeyboardEvent) => {
     if (!event.isTrusted || event.isComposing || event.keyCode === 229 || event.shiftKey ||
         event.altKey || event.metaKey || event.ctrlKey || event.defaultPrevented) return;
     if ((event.key === 'Tab' || event.key === 'Escape') && report(event.key)) {
       event.preventDefault();
       if (event.key === 'Escape') document.getSelection()?.removeAllRanges();
     }
-  });
-  window.addEventListener('pagehide', () => { clearTimeout(timer); }, { once: true });
+  };
+  let events: AbortController | undefined;
+  function setEnabled(enabled: boolean) {
+    if (enabled === !!events) return;
+    if (!enabled) {
+      events?.abort();
+      events = undefined;
+      clearTimeout(timer);
+      timer = undefined;
+      previous = undefined;
+      return;
+    }
+    events = new AbortController();
+    const { signal } = events;
+    document.addEventListener('selectionchange', schedule, { signal });
+    window.addEventListener('scroll', schedule, { capture: true, passive: true, signal });
+    window.addEventListener('resize', schedule, { signal });
+    window.addEventListener('keydown', keydown, { signal });
+  }
+  window.addEventListener('pagehide', () => setEnabled(false), { once: true });
+  return setEnabled;
 }

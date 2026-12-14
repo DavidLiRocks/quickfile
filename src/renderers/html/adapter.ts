@@ -37,6 +37,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
   const commands = new Map<string, HtmlLinkLease>(); const linkTasks = new Set<Promise<unknown>>();
   const pending = new Map<string, { resolve(): void; reject(cause: unknown): void; timer: ReturnType<typeof setTimeout> }>();
   let requestId = 0, selectionSequence = 0, interactive = true;
+  let selectionEnabled = false;
   let previewStamp: PreviewStamp | undefined, searchTarget: PreviewSearchTarget | undefined;
   let authority: ResourceAuthority | undefined, webPage: HtmlWebPageLease | undefined, pageTask: Promise<HtmlWebPageLease> | undefined;
   function check(): void { if (disposed) throw abortHtml(); signal.throwIfAborted(); }
@@ -190,6 +191,16 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
           });
           current.src = (await abortable(pageTask, signal)).url; check();
         } else current.srcdoc = srcdoc;
+        const selection = !scripted && options.shareSelection;
+        function syncSelection() {
+          if (!selection || !mounted || !current.contentWindow) return;
+          const enabled = selection.snapshot().active;
+          if (enabled === selectionEnabled) return;
+          selectionEnabled = enabled;
+          current.contentWindow.postMessage({ version: 1, sessionToken: token, generation: context!.generation,
+            type: 'SHARE_SELECTION', payload: { enabled } }, '*');
+        }
+        if (selection) signal.addEventListener('abort', selection.subscribe(syncSelection), { once: true });
         await new Promise<void>((resolve, reject) => {
           let settled = false;
           const finish = (cause?: unknown) => { if (settled) return; settled = true; clearTimeout(timer); cancelMount = undefined; cause ? reject(cause) : resolve(); };
@@ -200,16 +211,17 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
             const data = event.data;
             if (data.type === 'READY' && !mounted) {
               if (data.payload.empty && scripted) { finish(new ReaderFailure(readerError('HTML_SCRIPT_FAILED', 'html-mount', { retryable: true }))); return; }
-              mounted = true; if (data.payload.empty) { diagnose('HTML_EMPTY'); context!.publish({ type: 'empty' }); } finish();
+              mounted = true; syncSelection(); if (data.payload.empty) { diagnose('HTML_EMPTY'); context!.publish({ type: 'empty' }); } finish();
             }
             else if (data.type === 'READY' && mounted && !replaying) {
               // Reparenting a staged surface can recreate its browsing context. Replay the cached position.
+              selectionEnabled = false; selectionSequence = 0; syncSelection();
               const anchor = state.anchor; replaying = true;
               void send('NAVIGATE', { anchorId: anchor.id, ratio: anchor.ratio, fallbackRatio: anchor.fallbackRatio })
                 .catch(cause => { if (!signal.aborted) diagnose(normalizeError(cause, 'html-replay').code); }).finally(() => { replaying = false; });
             }
             else if (data.type === 'POSITION' && mounted && (!replaying || data.requestId)) acceptPosition(data);
-            else if (data.type === 'SELECTION' && options.shareSelection && !scripted && mounted && interactive) {
+            else if (data.type === 'SELECTION' && selectionEnabled && !scripted && mounted && interactive) {
               const { sequence, selection, key } = data.payload as unknown as { sequence: number; selection: FrameSelection | null; key?: FrameSelectionEvent['key'] };
               if (sequence <= selectionSequence) return;
               selectionSequence = sequence;

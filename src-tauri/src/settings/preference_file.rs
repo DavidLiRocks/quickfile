@@ -22,9 +22,11 @@ pub(super) fn version_one<'de, D: Deserializer<'de>>(d: D) -> std::result::Resul
 }
 
 pub(super) trait PreferenceSnapshot: Clone + Default + Serialize + DeserializeOwned {
+    type Value: PartialEq + Serialize;
+
     fn revision(&self) -> u64;
-    fn enabled(&self) -> bool;
-    fn changed(self, enabled: bool) -> Self;
+    fn value(&self) -> Self::Value;
+    fn changed(self, value: Self::Value) -> Self;
 }
 
 pub(super) struct PreferenceFile<T> {
@@ -82,10 +84,10 @@ impl<T: PreferenceSnapshot> PreferenceFile<T> {
         store: &SettingsStore,
         operation_id: &Id,
         expected_revision: u64,
-        enabled: bool,
+        value: T::Value,
     ) -> Result<T> {
         let operation = &operation_id.0;
-        let identity = json(&(expected_revision, enabled));
+        let identity = json(&(expected_revision, &value));
         let mut receipts = self
             .receipts
             .lock()
@@ -121,12 +123,12 @@ impl<T: PreferenceSnapshot> PreferenceFile<T> {
             Ok(current) if current.revision() != expected_revision => {
                 Outcome::Complete(Err(error("SETTINGS_REVISION", operation)))
             }
-            Ok(current) if current.enabled() == enabled => Outcome::Complete(Ok(current)),
+            Ok(current) if current.value() == value => Outcome::Complete(Ok(current)),
             Ok(current) if current.revision() == MAX_SAFE_INTEGER => {
                 Outcome::Complete(Err(error("SETTINGS_REVISION_EXHAUSTED", operation)))
             }
             Ok(current) => {
-                let next = current.changed(enabled);
+                let next = current.changed(value);
                 match store.publish(self.name, &next) {
                     Ok(()) => Outcome::Complete(Ok(next)),
                     Err(true) => Outcome::Uncertain(next),

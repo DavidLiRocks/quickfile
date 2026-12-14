@@ -23,6 +23,7 @@ fn request(expected_revision: u64, execute_immediately: bool) -> WriteSharePrefe
     WriteSharePreferencesRequest {
         operation_id: Id(uuid::Uuid::new_v4().to_string()),
         expected_revision,
+        enabled: false,
         execute_immediately,
     }
 }
@@ -67,6 +68,7 @@ fn defaults_on_upgrade_and_persists_across_store_restart_without_changing_legacy
     fs::write(&updates_path, updates).unwrap();
 
     let defaults = store.read_share_preferences().unwrap();
+    assert!(!defaults.enabled);
     assert_eq!((defaults.revision, defaults.execute_immediately), (0, true));
     assert_eq!(
         store.write_share_preferences(request(0, true)).unwrap(),
@@ -97,6 +99,30 @@ fn defaults_on_upgrade_and_persists_across_store_restart_without_changing_legacy
             0o600
         );
     }
+}
+
+#[test]
+fn old_preferences_require_opt_in_and_preserve_the_agent_choice() {
+    let fixture = Fixture::new();
+    let store = fixture.store();
+    let old = br#"{"schemaVersion":1,"revision":3,"executeImmediately":false}"#;
+    fs::write(fixture.0.join(NAME), old).unwrap();
+    let loaded = store.read_share_preferences().unwrap();
+    assert!(!loaded.enabled && !loaded.execute_immediately);
+    assert_eq!(fs::read(fixture.0.join(NAME)).unwrap(), old);
+
+    let enable = WriteSharePreferencesRequest {
+        enabled: true,
+        ..request(3, false)
+    };
+    let on = store.write_share_preferences(enable.clone()).unwrap();
+    assert_eq!((on.revision, on.enabled, on.execute_immediately), (4, true, false));
+    assert_eq!(fixture.store().read_share_preferences().unwrap(), on);
+    let reused = WriteSharePreferencesRequest { enabled: false, ..enable };
+    assert_eq!(store.write_share_preferences(reused).unwrap_err().code, "OPERATION_REUSED");
+    let off = store.write_share_preferences(request(4, false)).unwrap();
+    assert_eq!((off.revision, off.enabled, off.execute_immediately), (5, false, false));
+    assert_eq!(fixture.store().read_share_preferences().unwrap(), off);
 }
 
 #[test]

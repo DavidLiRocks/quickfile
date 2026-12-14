@@ -178,7 +178,7 @@ impl MessageFixture {
         };
         Self {
             file: Fixture::new(),
-            service: Arc::new(ShareService::new(vec![Arc::new(adapter)], None)),
+            service: Arc::new(ShareService::new(vec![Arc::new(adapter)], enabled_preferences())),
             receiver,
         }
     }

@@ -39,10 +39,12 @@ impl Default for UpdatePreferencesV1 {
 }
 
 impl PreferenceSnapshot for UpdatePreferencesV1 {
+    type Value = bool;
+
     fn revision(&self) -> u64 {
         self.revision
     }
-    fn enabled(&self) -> bool {
+    fn value(&self) -> bool {
         self.auto_update
     }
     fn changed(self, enabled: bool) -> Self {

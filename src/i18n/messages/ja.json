@@ -38,6 +38,8 @@
   "settings.updatePreferencesReadFailed": "アップデート設定を読み込めませんでした。再試行してください。",
   "settings.updatePreferencesWriteFailed": "自動アップデート設定の変更を確認できませんでした。再試行してください。",
   "settings.shareWith": "共有先",
+  "settings.enableShareWith": "共有機能を有効にする（ベータ版）",
+  "settings.enableShareWithHint": "ツールバーとテキスト選択時に「共有先」を表示します。",
   "settings.executeImmediately": "すぐに実行",
   "settings.executeImmediatelyHint": "対応するエージェントへの共有を確定すると、既定でバックグラウンドでタスクを実行します。",
   "settings.sharePreferencesReading": "共有設定を読み込み中…",

@@ -127,25 +127,27 @@ pub(crate) trait ShareAdapter: Send + Sync {
 
 /// Invoke the callback while holding the effective settings read/commit guard.
 /// Exactly one callback is required, including when effective state is unknown.
-pub(crate) trait RunPreference: Send + Sync {
-    fn with_effective(&self, check: &mut dyn FnMut(Option<EffectiveRunPreference>));
+pub(crate) trait SharePreference: Send + Sync {
+    fn with_effective(&self, check: &mut dyn FnMut(Option<EffectiveSharePreference>));
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct EffectiveRunPreference {
+pub(crate) struct EffectiveSharePreference {
+    pub enabled: bool,
     pub revision: u64,
     pub execute_immediately: bool,
 }
 
-pub(crate) struct SettingsRunPreference(pub tauri::AppHandle);
+pub(crate) struct SettingsSharePreference(pub tauri::AppHandle);
 
-impl RunPreference for SettingsRunPreference {
-    fn with_effective(&self, check: &mut dyn FnMut(Option<EffectiveRunPreference>)) {
+impl SharePreference for SettingsSharePreference {
+    fn with_effective(&self, check: &mut dyn FnMut(Option<EffectiveSharePreference>)) {
         use tauri::Manager;
 
         let store = self.0.state::<crate::settings::SettingsStore>();
         if store.with_share_preferences(|value| {
-            check(Some(EffectiveRunPreference {
+            check(Some(EffectiveSharePreference {
+                enabled: value.enabled,
                 revision: value.revision,
                 execute_immediately: value.execute_immediately,
             }));

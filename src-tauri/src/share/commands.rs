@@ -47,6 +47,7 @@ pub(crate) async fn discover_share_targets(
     let label = window.label();
     let request = decode(label, request.body())?;
     blocking(app, label.into(), move |service, _, _| {
+        service.with_enabled_share(None, || Ok(()))?;
         Ok(service.discover(request))
     })
     .await
@@ -139,9 +140,11 @@ pub(crate) async fn share_open_codex_chat(
     let request: CodexChatRequest = decode(window.label(), request.body())?;
     #[cfg(target_os = "macos")]
     {
-        tauri::async_runtime::spawn_blocking(move || open_codex_chat(request.thread_id))
-            .await
-            .map_err(|_| ShareErrorCode::Internal)?
+        blocking(window.app_handle().clone(), window.label().into(), move |service, _, _| {
+            service.with_enabled_share(None, || Ok(()))?;
+            open_codex_chat(request.thread_id)
+        })
+        .await
     }
     #[cfg(not(target_os = "macos"))]
     {

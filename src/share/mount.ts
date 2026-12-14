@@ -28,10 +28,38 @@ export function mountShare({ slots, snapshot, active, session, surfaces, canConf
         return shareFile(entry, session.buffers.has(id) && session.buffers.get(id).dirty);
       }, () => { void preferences.refresh(); });
   }
-  const ui = new ShareUI({ ...slots, surfaces, canConfirm, state: () => {
+  const options: ShareUIOptions = { ...slots, surfaces, canConfirm, state: () => {
     const entry = active();
     const buffers = session?.buffers;
     return { entry, generation: generation(), dirty: !!entry && !!buffers?.has(entry.id) && buffers.get(entry.id).dirty };
-  } }, share, queue);
+  } };
+
+  // Keep accepted tasks and their receipts across toggles. Only an opted-in
+  // window owns selection listeners, keyboard shortcuts and share controls.
+  let current: ShareUI | undefined;
+  let closing = false;
+  function sync() {
+    const { active } = preferences.snapshot();
+    if (!active) {
+      queue?.setPaused(true);
+      current?.dispose();
+      current = undefined;
+    } else if (!current) {
+      current = new ShareUI(options, share, queue);
+      current.setClosing(closing);
+    }
+  }
+  const unsubscribe = preferences.subscribe(sync);
+  sync();
+  if (preferences.snapshot().status === 'idle') void preferences.refresh();
+  const ui = {
+    update() { current?.update(); },
+    closeTransient() { current?.closeTransient(); },
+    closeLayer() { return current?.closeLayer() ?? false; },
+    setClosing(value: boolean) { closing = value; current?.setClosing(value); },
+    dispose() { unsubscribe(); current?.dispose(); },
+  };
   return { ui, queue };
 }
+
+export type MountedShare = ReturnType<typeof mountShare>['ui'];

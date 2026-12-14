@@ -17,7 +17,7 @@ import type { NativeClient } from '../native/client';
 import { SessionCoordinator } from '../session/coordinator';
 import { restoreDocumentState, sessionContent } from '../session/snapshot';
 import { AppShell } from '../ui/shell';
-import type { ShareUI } from '../share/share-ui';
+import type { MountedShare } from '../share/mount';
 import type { ShareDependencies } from '../share/flow';
 import type { AgentQueue } from '../share/agent-queue';
 import { nativeDocumentSource } from './native-document-source';
@@ -84,7 +84,7 @@ export class AppController {
   private coordinator?: SessionCoordinator;
   private readonly host: ProductReader;
   readonly editing?: EditingRuntime;
-  private share?: ShareUI;
+  private share?: MountedShare;
   private agentQueue?: AgentQueue;
   private loadLeave?: () => Promise<DocumentLifecycle>;
   private external?: ExternalUpdateCoordinator;
@@ -156,7 +156,7 @@ export class AppController {
       editing: options.editing ? { client, settings: options.settings, textClient: options.editing.textClient, activeClient: options.editing.activeClient,
         htmlScriptsAvailable: !!options.editing.webPages || typeof client.createHtmlPreview === 'function' && typeof client.closeHtmlPreview === 'function',
         onOwnerRecovered: (id, previousOwner, binding) => this.publishExternalOwner(id, previousOwner, binding.registrationId),
-        factory: lazyTextProductRendererFactory({ client, shareSelection: !!options.share, observer:options.rendererObservation, webPages: options.editing.webPages,
+        factory: lazyTextProductRendererFactory({ client, loadSharePreferences: options.loadSharePreferences, observer:options.rendererObservation, webPages: options.editing.webPages,
           links: context => this.commands.links(client, context, () => this.host.isRendererInteractive(context.documentId, context.generation)),
           interactive: context => this.host.isRendererInteractive(context.documentId, context.generation), onLinkIntent: () => this.commands.beginLinkIntent() }),
         entryFor: id => this.store.getSnapshot().documents.find(entry => entry.id === id),

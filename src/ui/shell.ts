@@ -4,7 +4,7 @@ import { documentEntry, type DocumentAction, type DocumentState } from '../app/d
 import type { SidebarMenu, SidebarSearch } from './sidebar-search';
 import type { ListSearchRun } from '../app/reading-list-search';
 import type { DocumentEntry, LayoutState } from '../domain/document';
-import type { ShareUI } from '../share/share-ui';
+import type { MountedShare } from '../share/mount';
 import type { ReaderError } from '../domain/errors';
 import type { OutlineItem, OutlineTarget } from '../domain/outline';
 import type { ReaderFullscreenStatus } from '../app/fullscreen-coordinator';
@@ -102,7 +102,7 @@ export class AppShell {
   private menu?: SidebarMenu;
   private exitReturn: HTMLElement | null = null;
   private readonly cleanup: Array<() => void> = [];
-  private share?: ShareUI;
+  private share?: MountedShare;
   private readerFeedback?: { notice(message: string | MessageRef): void; diagnostic(error: ReaderError): void; closeLayer(): boolean };
   private dirty = new Set<string>();
   private fullscreenState?: ReaderFullscreenStatus;
@@ -436,7 +436,7 @@ export class AppShell {
         right: panel.left > bounds.left ? Math.min(bounds.right, panel.left) : bounds.right };
     } };
   }
-  setShare(share: ShareUI): void { this.share = share; }
+  setShare(share: MountedShare): void { this.share = share; }
   setReaderFeedback(feedback: NonNullable<AppShell['readerFeedback']>): void { this.readerFeedback = feedback; this.notice.hidden = true; this.diagnosticPanel.hidden = true; }
   setDirty(ids: Set<string>): void {
     this.dirty = ids;

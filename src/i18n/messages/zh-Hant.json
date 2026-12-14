@@ -38,6 +38,8 @@
   "settings.updatePreferencesReadFailed": "無法讀取更新偏好設定，請再試一次。",
   "settings.updatePreferencesWriteFailed": "無法確認自動更新設定的變更，請再試一次。",
   "settings.shareWith": "Share with",
+  "settings.enableShareWith": "啟用 Share with（Beta）",
+  "settings.enableShareWithHint": "在頂部工具列和選取文字時顯示分享按鈕。",
   "settings.executeImmediately": "立即執行",
   "settings.executeImmediatelyHint": "分享給支援背景執行的 Agent 時，確認後預設在背景執行任務。",
   "settings.sharePreferencesReading": "正在讀取 Share with 偏好設定…",

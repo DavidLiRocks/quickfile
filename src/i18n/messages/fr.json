@@ -38,6 +38,8 @@
   "settings.updatePreferencesReadFailed": "Impossible de lire les réglages de mise à jour. Réessayez.",
   "settings.updatePreferencesWriteFailed": "Impossible de confirmer la modification des mises à jour automatiques. Réessayez.",
   "settings.shareWith": "Partager avec",
+  "settings.enableShareWith": "Activer « Partager avec » (bêta)",
+  "settings.enableShareWithHint": "Affiche « Partager avec » dans la barre d’outils et lors de la sélection de texte.",
   "settings.executeImmediately": "Exécuter immédiatement",
   "settings.executeImmediatelyHint": "Après confirmation du partage avec un agent compatible, la tâche s’exécute par défaut en arrière-plan.",
   "settings.sharePreferencesReading": "Lecture des préférences de partage…",

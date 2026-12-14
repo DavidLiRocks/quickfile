@@ -38,6 +38,8 @@
   "settings.updatePreferencesReadFailed": "Não foi possível ler os ajustes de atualização. Tente novamente.",
   "settings.updatePreferencesWriteFailed": "Não foi possível confirmar a alteração das atualizações automáticas. Tente novamente.",
   "settings.shareWith": "Compartilhar com",
+  "settings.enableShareWith": "Ativar “Compartilhar com” (beta)",
+  "settings.enableShareWithHint": "Mostra “Compartilhar com” na barra de ferramentas e ao selecionar texto.",
   "settings.executeImmediately": "Executar imediatamente",
   "settings.executeImmediatelyHint": "Ao confirmar o compartilhamento com um agente compatível, a tarefa é executada em segundo plano por padrão.",
   "settings.sharePreferencesReading": "Lendo as preferências de compartilhamento…",

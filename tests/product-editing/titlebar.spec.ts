@@ -7,7 +7,7 @@ async function active(page: Page, id: string) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/tests/product-editing/fixture.html?macos-titlebar&share');
+  await page.goto('/tests/product-editing/fixture.html?macos-titlebar&share=enabled');
   await page.waitForFunction(() => !!window.productTest);
 });
 

@@ -38,6 +38,8 @@
   "settings.updatePreferencesReadFailed": "업데이트 설정을 읽을 수 없습니다. 다시 시도하세요.",
   "settings.updatePreferencesWriteFailed": "자동 업데이트 설정 변경을 확인할 수 없습니다. 다시 시도하세요.",
   "settings.shareWith": "공유 대상",
+  "settings.enableShareWith": "공유 기능 사용 (베타)",
+  "settings.enableShareWithHint": "도구 막대와 텍스트를 선택할 때 공유 버튼을 표시합니다.",
   "settings.executeImmediately": "즉시 실행",
   "settings.executeImmediatelyHint": "지원되는 에이전트로 공유를 확인하면 기본적으로 백그라운드에서 작업을 실행합니다.",
   "settings.sharePreferencesReading": "공유 환경설정을 읽는 중…",
