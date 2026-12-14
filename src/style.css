@@ -63,7 +63,12 @@
 /* The native macOS controls occupy the left edge of the first grid row. */
 .app-shell.macos-titlebar:not(.reader-fullscreen) {
   --titlebar-height: 44px;
+  --reading-toolbar-height: 40px;
   grid-template-rows: var(--titlebar-height) minmax(0, 1fr);
+}
+.macos-titlebar:has(> .workspace .rw-toolbar) > .outline-panel > header {
+  height: var(--reading-toolbar-height);
+  min-height: var(--reading-toolbar-height);
 }
 .app-shell.macos-titlebar > .toolbar {
   grid-column: 1 / -1;
