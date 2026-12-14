@@ -23,10 +23,18 @@ function statements(line: string): Array<{ text: string; offset: number }> {
   result.push({ text: line.slice(start), offset: start }); return result;
 }
 
-/** Mask only exact br tokens in recognized sequence text. Rendering keeps the
- * original tokens: LF and literal backslash-n are not equivalent in Mermaid 12. */
+function maskBreaks(chars: string[], text: string, baseOffset: number): void {
+  for (const match of text.matchAll(/<br>|<br\/>|<br \/>/g)) {
+    const offset = baseOffset + match.index;
+    chars.fill(' ', offset, offset + match[0].length);
+  }
+}
+
+/** Mask only exact br tokens in recognized passive text (sequence messages/notes
+ * and flowchart/graph statements). Rendering keeps the original tokens: LF and
+ * literal backslash-n are not equivalent in Mermaid 12. */
 function passiveView(source: string): string {
-  let type: 'unknown' | 'sequence' | 'other' = 'unknown', frontmatter = false;
+  let type: 'unknown' | 'sequence' | 'flowchart' | 'other' = 'unknown', frontmatter = false;
   const lines = source.split('\n');
   const first = lines.findIndex(line => line.trim());
   return lines.map((line, lineIndex) => {
@@ -34,16 +42,17 @@ function passiveView(source: string): string {
     if (frontmatter) { if (line.trim() === '---') frontmatter = false; return line; }
     const chars = line.split('');
     for (const statement of statements(line)) {
-      if (!statement.text.trim()) continue;
-      if (type === 'unknown') { type = statement.text.trim() === 'sequenceDiagram' ? 'sequence' : 'other'; continue; }
+      const trimmed = statement.text.trim();
+      if (!trimmed) continue;
+      if (type === 'unknown') {
+        type = trimmed === 'sequenceDiagram' ? 'sequence' : /^(?:flowchart|graph)\b/.test(trimmed) ? 'flowchart' : 'other';
+        continue;
+      }
+      if (type === 'flowchart') { maskBreaks(chars, statement.text, statement.offset); continue; }
       if (type !== 'sequence') continue;
       const header = note.exec(statement.text) ?? message.exec(statement.text);
       if (!header) continue;
-      const body = statement.text.slice(header[0].length);
-      for (const match of body.matchAll(/<br>|<br\/>|<br \/>/g)) {
-        const offset = statement.offset + header[0].length + match.index;
-        chars.fill(' ', offset, offset + match[0].length);
-      }
+      maskBreaks(chars, statement.text.slice(header[0].length), statement.offset + header[0].length);
     }
     return chars.join('');
   }).join('\n');
