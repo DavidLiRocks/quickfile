@@ -79,10 +79,20 @@ describe('M03-R passive sequence breaks and source positions', () => {
       }
     }
   });
+  it('allows exact passive br breaks in flowchart/graph labels while keeping all safety restrictions', () => {
+    for (const br of ['<br>', '<br/>', '<br />']) {
+      for (const source of [`flowchart TD\nA[Salary Certificate${br}工资证明]\nA-->B`, `graph LR\nA["x${br}y"]`]) {
+        expect(() => assertPassiveMermaid(source)).not.toThrow(); expect(prepareMermaidRender(source).source).toBe(source);
+      }
+    }
+    for (const badFlow of ['A["x<br onload=1>y"]', 'A["x<br id=x/>y"]', 'A["x<br  />y"]', 'A["x<BR/>y"]', 'A["x</br>y"]', 'A["<scr<br/>ipt>"]', 'A["x<br/>y"]; click A callback', 'A["x<br/>y"]\n%%{init:{}}%%']) {
+      expect(() => assertPassiveMermaid(`flowchart LR\n${badFlow}`), badFlow).toThrow('DIAGRAM_ACTIVE_CONTENT');
+    }
+  });
   it('does not admit attributes, active grammar, aliases, other diagrams or statement escapes', () => {
     const bad = ['Note over A: x<br onload="evil()">y', 'Note over A: x<br id=x/>y', 'Note over A: x<br  />y', 'Note over A: x<BR/>y', 'Note over A: x</br>y', 'Note over A: x<br/>y<script>evil()</script>', 'Note over A: x<img src="https://bad.invalid">', 'participant A as x<br/>y', 'title x<br/>y', 'Note over A: safe; participant B as <br/>', 'Note over A: x<br/>y\nclick A callback', 'Note over A: x<br/>y\n%%{init:{}}%%'];
     for (const text of bad) expect(() => assertPassiveMermaid(`sequenceDiagram\n${text}`), text).toThrow('DIAGRAM_ACTIVE_CONTENT');
-    expect(() => assertPassiveMermaid('flowchart LR\nA["x<br/>y"]')).toThrow('DIAGRAM_ACTIVE_CONTENT');
+    expect(() => assertPassiveMermaid('classDiagram\nclass A\nA : x<br/>y')).toThrow('DIAGRAM_ACTIVE_CONTENT');
     for (const edge of ['<-->', '<==>', '<-.->', '<--', '<|--', '<|..']) expect(() => assertPassiveMermaid(`flowchart TB\nA ${edge} B`)).not.toThrow();
   });
   it('retains all original body lines and columns when sanitizing scalar title frontmatter', () => {

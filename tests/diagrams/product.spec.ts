@@ -27,6 +27,35 @@ test('the system architecture flowchart renders its bidirectional IPC edge throu
   expect(labels).toContain('主窗口capability白名单IPC');
 });
 
+test('flowchart and graph diagrams render passive br line breaks while rejecting active br variants', async ({ page }) => {
+  await open(page);
+  const samples = [
+    { language: 'mermaid', source: 'flowchart TD\n    A[Salary Certificate<br/>工资证明]\n\n    A --> B[信用卡申请]\n    A --> C[个人贷款]\n\n    style A fill:#dbeafe,stroke:#2563eb,color:#172554', expected: ['SalaryCertificate', '工资证明', '信用卡申请'] },
+    { language: 'mermaid', source: 'graph LR\n    A[First<br>Second] -->|Edge<br />Break| B[Done]', expected: ['First', 'Second', 'Edge', 'Break', 'Done'] },
+  ];
+  await page.evaluate(values => window.diagramFixture.direct(values.map(({ language, source }) => ({ language, source }))), samples);
+  for (const [index, sample] of samples.entries()) {
+    await reveal(page, index);
+    const block = page.locator('.qf-diagram').nth(index);
+    await expect(block).toHaveAttribute('data-diagram-state', 'ready');
+    const clean = await svg(page, index);
+    expect(clean).not.toMatch(/<(?:script|foreignObject|image|animate)\b/i);
+    const text = await page.evaluate(raw => [...new DOMParser().parseFromString(raw, 'image/svg+xml').querySelectorAll('text')].map(n => n.textContent).join(' ').replace(/\s/g, ''), clean);
+    for (const part of sample.expected) expect(text).toContain(part);
+  }
+  const bad = [
+    { language: 'mermaid', source: 'flowchart TD\nA[x<br onload="evil()">y]' },
+    { language: 'mermaid', source: 'flowchart TD\nA[x<br  />y]' },
+    { language: 'mermaid', source: 'flowchart TD\nA[x</br>y]' },
+  ];
+  await page.evaluate(values => window.diagramFixture.direct(values), bad);
+  for (let i = 0; i < bad.length; i++) {
+    await reveal(page, i);
+    await expect(page.locator('.qf-diagram').nth(i)).toHaveAttribute('data-diagram-state', 'error');
+    await expect(page.locator('.qf-diagram').nth(i)).toContainText(/disallowed|不允许/i);
+  }
+});
+
 test('all 24 locked semantic samples render through product slots and Blob images offline', async ({ page }, info) => {
   const external: string[] = [];
   page.on('request', request => { if (/^https?:/.test(request.url()) && !request.url().startsWith('http://127.0.0.1:1433/')) external.push(request.url()); });
