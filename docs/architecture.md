@@ -26,6 +26,11 @@ flowchart LR
   created on demand.
 - A file watcher is active only for the current document. Saves use native atomic
   writes and version/conflict checks.
+- [Share with (Beta)](specs/0.4.1/README.md) uses one window-level preference
+  store. Confirmed opt-in mounts the toolbar and selection controls. Opt-out
+  removes them and stops static HTML selection events. The native service
+  checks the preference under the settings lock before dispatch. Agent tasks
+  use file copies and the normal save and version-history checks for results.
 - The reading list and session persist through the main application coordinator.
   A preview extension must not write that session file independently.
 - Quick Look is a separate read-only sandboxed process. File association setup

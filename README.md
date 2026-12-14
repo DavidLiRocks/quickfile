@@ -23,6 +23,17 @@ HTML and PDF files from **Settings → Monitored Folders**. **Command-O** opens
 the macOS file picker. PDF previews also support trackpad pinch-to-zoom.
 See the [0.4.0 changelog](CHANGELOG.md#040--2026-12-09) for details.
 
+## New in the 0.4.1 candidate
+
+Use the macOS title bar to move back and forward between files. Open version
+history next to Save to preview an earlier version, then save to restore it.
+
+**Share with (Beta)** is off by default. Turn it on in **Settings → Share with**
+to share a saved file from the toolbar or include text you select in the reader.
+Turning it off hides both controls immediately. **Execute immediately** controls
+how supported Agents handle a confirmed share.
+[0.4.1 release notes](docs/specs/0.4.1/release-notes.md#english)
+
 ## Interactive HTML previews
 
 QuickFile opens local HTML with scripts enabled in an isolated preview. Choose

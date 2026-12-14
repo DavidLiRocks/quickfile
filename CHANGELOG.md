@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.1 — Unreleased
+
+- Move back and forward between visited files from the macOS title bar.
+- Render line breaks in Mermaid flowcharts and graphs while rejecting tags
+  with attributes. [PR #153](https://github.com/DavidLiRocks/quickfile/pull/153)
+- Preview saved document versions and restore one by saving it. QuickFile
+  archives the previous disk contents before replacing a file.
+- Opt into **Share with (Beta)** in **Settings → Share with**. It starts off
+  on new installs and upgrades. Turning it off removes both the toolbar button
+  and the text-selection control, including in open static HTML previews.
+- Share a saved file and optional selected text with a supported messaging app
+  or Agent. Agents work on copies and queue tasks for the same file. The
+  **Execute immediately** preference is separate from the Beta switch.
+
+[0.4.1 release notes](docs/specs/0.4.1/release-notes.md) · [Release status](docs/release-status.md)
+
 ## 0.4.0 — 2026-12-09
 
 ### Reading and opening files
