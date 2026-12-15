@@ -16,6 +16,8 @@ fn main() {
         "share_agent_read_result",
         "share_agent_release_result",
         "share_open_codex_chat",
+        "share_open_wechat_settings",
+        "share_wechat_service_available",
         "start_list_search",
         "append_list_search_targets",
         "cancel_list_search",

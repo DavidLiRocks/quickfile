@@ -79,7 +79,7 @@ function targetRow(target: NativeTarget): ShareTarget {
 
 const definitelyRejected = new Set<ShareErrorCode>([
   'PLAN_EXPIRED', 'SHARE_BUSY', 'OPERATION_FORBIDDEN',
-  'ACTION_UNAVAILABLE', 'PAYLOAD_TOO_LARGE',
+  'ACTION_UNAVAILABLE', 'PAYLOAD_TOO_LARGE', 'WECHAT_SHARING_UNAVAILABLE',
 ]);
 
 /** Adapts the validated native client to the workspace. File paths stay in the broker. */
@@ -138,6 +138,8 @@ export function nativeSharePort(client: ShareClient): SharePort {
       }
     },
     releaseAgentResult: resultToken => client.releaseAgentResult({ resultToken }),
+    openWeChatSettings: () => client.openWeChatSettings(),
+    weChatServiceAvailable: () => client.weChatServiceAvailable(),
     openCodexChat: threadId => client.openCodexChat(threadId),
   };
 }

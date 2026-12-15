@@ -1,13 +1,13 @@
 import type { EditorView } from '@codemirror/view';
 import type { DocumentEntry } from '../domain/document';
 import { appI18n } from '../i18n/app';
-import { shareText } from './messages';
+import { shareText, type ShareReason } from './messages';
 import { frameSelectionEvent, type FrameSelectionEvent } from '../renderers/html/share-selection';
 import { clamp, positionWorkspaceLayer } from '../ui/layout';
 import { button, ShareComposer } from './composer';
 import { AgentTasksUI } from './agent-tasks-ui';
 import type { AgentQueue } from './agent-queue';
-import { shareFile, ShareFlow, type ShareContext, type ShareDependencies } from './flow';
+import { shareFile, ShareFlow, type ShareContext, type ShareDependencies, type ShareMenu, type ShareTarget } from './flow';
 import { frameSelection, intersects, previewSelection, sourceSelection, type ReaderSelection, type SelectionRect } from './selection';
 import './share-ui.css';
 
@@ -99,6 +99,10 @@ export class ShareUI {
     document.addEventListener('focusin', this.schedule, { signal });
     document.addEventListener('keydown', this.key, { capture: true, signal });
     window.addEventListener('blur', this.schedule, { signal });
+    window.addEventListener('focus', () => {
+      const menu = this.flow.menu;
+      if (menu?.wechat?.state === 'settings') void this.flow.open(menu.context, true);
+    }, { signal });
     window.addEventListener('resize', this.schedule, { signal });
     options.reader.addEventListener(frameSelectionEvent, this.receiveFrame, { signal });
     this.menu.addEventListener('keydown', this.menuKey, { signal });
@@ -204,21 +208,24 @@ export class ShareUI {
     this.menu.setAttribute('aria-label', shareText('label'));
     this.scriptedHint.textContent = shareText('scriptedHint');
     const { menu, draft } = this.flow;
+    const returning = !menu && !draft && !!this.menu.querySelector('.share-wechat:focus');
     this.menu.hidden = !menu;
     if (menu && this.opener?.node === this.toolbar) this.dismissSelection();
     for (const trigger of [this.toolbar, this.selection]) trigger.setAttribute('aria-expanded', String(!!menu && this.opener?.node === trigger));
     if (menu) {
       this.renderMenu(menu);
       if (this.opener) positionWorkspaceLayer(this.menu, this.opener.node);
-      (this.menu.querySelector<HTMLElement>('[role=menuitem]') ?? this.menu).focus({ preventScroll: true });
+      const active = menu.wechat || menu.recheckingWeChat ? this.menu.querySelector<HTMLElement>('.share-wechat') : null;
+      (active ?? this.menu.querySelector<HTMLElement>('[role=menuitem]') ?? this.menu).focus({ preventScroll: true });
     } else this.menu.replaceChildren();
     const wasOpen = this.composer.node.open;
     this.composer.update();
     if (draft && this.opener?.node !== this.selection) this.dismissSelection();
-    if (wasOpen && !draft) { this.restoreFocus(); this.schedule(); }
+    if (returning || wasOpen && !draft) { this.restoreFocus(); this.schedule(); }
   }
 
-  private renderMenu({ context, discovery }: NonNullable<ShareFlow['menu']>): void {
+  private renderMenu(menu: ShareMenu): void {
+    const { context, discovery } = menu;
     this.menu.replaceChildren();
     if (discovery.state === 'loading') { this.menuStatus(shareText('discovering')); return; }
     if (discovery.state === 'ready') {
@@ -235,7 +242,11 @@ export class ShareUI {
         group.setAttribute('aria-label', label.textContent);
         group.append(label);
         for (const target of targets) {
-          const item = this.menuItem(target.name, () => { void this.flow.select(target); });
+          if (target.id === 'wechat' && (!target.reason || target.reason === 'wechatSharingUnavailable')) {
+            this.appendWeChat(group, menu, target);
+            continue;
+          }
+          const item = this.menuItem(target.name, () => { void this.flow.select(target, this.options.canConfirm); });
           if (target.reason) {
             const reason = document.createElement('small'); reason.textContent = shareText(target.reason); item.append(reason);
             item.setAttribute('aria-disabled', 'true');
@@ -248,6 +259,44 @@ export class ShareUI {
     }
     this.menuStatus(shareText(discovery.state === 'failed' ? 'discoveryFailed' : 'discoveryPartial'));
     this.menu.append(this.menuItem(shareText('common.retry'), () => { void this.flow.open(context); }));
+  }
+
+  private appendWeChat(group: HTMLElement, menu: ShareMenu, target: ShareTarget): void {
+    const { context, wechat } = menu;
+    const settings = target.reason === 'wechatSharingUnavailable' || wechat?.state === 'settings' ||
+      wechat?.state === 'settingsFailed' || wechat?.state === 'blocked' && wechat.reason === 'wechatSharingUnavailable';
+    const busy = wechat?.state === 'preparing' || wechat?.state === 'submitting' || wechat?.state === 'checkingStatus';
+    const disabled = busy || !settings && wechat?.state === 'blocked' && !wechat.retryable;
+    const item = this.menuItem(target.name, () => {
+      if (disabled || menu !== this.flow.menu) return;
+      if (settings) void this.flow.openWeChatSettings();
+      else void this.flow.select(target, this.options.canConfirm);
+    });
+    item.className = 'share-wechat';
+    if (disabled) item.setAttribute('aria-disabled', 'true');
+    const action = settings ? 'wechatSettings' : wechat?.state === 'unknown' ? 'checkStatus'
+      : wechat?.state === 'blocked' && wechat.retryable ? 'common.retry' : undefined;
+    if (action) {
+      const link = document.createElement('span');
+      link.textContent = shareText(action);
+      if (settings) link.className = 'share-settings-link';
+      item.append(link);
+    }
+    const note = document.createElement('small');
+    note.id = this.menu.id + '-wechat-note';
+    let hint: ShareReason = context.dirty ? 'wechatDirty' : 'wechatFileOnly';
+    if (settings) hint = wechat?.state === 'settingsFailed' ? 'wechatSettingsPath' : 'wechatSharingUnavailable';
+    else if (wechat?.state === 'blocked') hint = wechat.reason;
+    else if (wechat && (busy || wechat.state === 'unknown')) hint = wechat.state;
+    note.textContent = shareText(hint);
+    if (wechat) note.setAttribute('role', 'status');
+    item.setAttribute('aria-label', action ? target.name + ' ' + shareText(action) : target.name);
+    item.setAttribute('aria-describedby', note.id);
+    item.append(note);
+    group.append(item);
+    if (settings && (wechat || menu.recheckingWeChat)) {
+      group.append(this.menuItem(shareText('wechatRecheck'), () => { void this.flow.open(context, true); }));
+    }
   }
 
   private menuItem(label: string, action: () => void): HTMLButtonElement {

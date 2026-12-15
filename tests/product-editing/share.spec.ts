@@ -386,45 +386,143 @@ test('Escape closes Share with layers before leaving fullscreen', async ({ page 
   expect((await calls(page)).submitted).toHaveLength(0);
 });
 
-test('WeChat shares only the saved file from both entry points and never claims delivery', async ({ page }) => {
+test('WeChat opens directly from the toolbar and selection without ever showing a composer', async ({ page }) => {
   await open(page, 'md');
   await page.evaluate(() => {
     window.productTest.share.wechat();
     window.productTest.share.result({ state: 'compose-opened' });
+    window.productTest.share.holdSubmit();
+    const show = HTMLDialogElement.prototype.showModal;
+    HTMLDialogElement.prototype.showModal = function () {
+      this.dataset.shown = 'true';
+      show.call(this);
+    };
   });
   await toolbar(page).click();
-  await target(page, 'WeChat').click();
-  const dialog = composer(page);
-  const confirm = dialog.getByRole('button', { name: 'Open WeChat file sharing' });
-  await expect(dialog).toContainText('md.md');
-  await expect(dialog).toContainText('Only the saved file');
-  await expect(dialog.getByRole('textbox')).toHaveCount(0);
-  await expect(confirm).toBeEnabled();
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  expect((await calls(page)).submitted).toEqual([]);
-  await toolbar(page).click();
-  await target(page, 'WeChat').click();
-  await confirm.click();
-  await expect(dialog).toContainText('WeChat file sharing opened');
-  await expect(dialog).not.toContainText('Message sent');
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  const wechat = target(page, 'WeChat');
+  await expect(wechat).toContainText('entire saved file');
+  await wechat.click();
+  await expect(wechat).toBeDisabled();
+  await page.keyboard.press('Enter');
+  expect((await calls(page)).submitted).toHaveLength(1);
+  await page.evaluate(() => window.productTest.share.releaseSubmit());
+  await expect(page.getByRole('menu')).toBeHidden();
+  await expect(toolbar(page)).toBeFocused();
 
   await page.getByRole('button', { name: 'Source', exact: true }).click();
   const editor = page.locator('.rw-source .cm-content');
   await editor.fill('unsaved private selection');
   await page.keyboard.press('Meta+a');
   await selection(page).click();
-  await target(page, 'WeChat').click();
-  await expect(dialog).toContainText('unsaved changes');
-  await expect(dialog).not.toContainText('unsaved private selection');
-  await expect(dialog.locator('pre')).toBeHidden();
-  await expect(dialog.getByRole('textbox')).toHaveCount(0);
-  await confirm.click();
-  await expect(dialog).toContainText('WeChat file sharing opened');
+  await expect(wechat).toContainText('unsaved changes');
+  await expect(page.getByRole('menu')).not.toContainText('unsaved private selection');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu')).toBeHidden();
   expect((await calls(page)).submitted).toEqual(Array.from({ length: 2 }, () =>
     ({ operationId: expect.any(String), action: 'compose', message: '' })));
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(composer(page)).not.toHaveAttribute('data-shown', 'true');
   await toolbar(page).click();
   await target(page, 'Fixture Messenger').click();
-  await expect(dialog.getByRole('textbox', { name: 'Message' })).toBeVisible();
+  await expect(composer(page).getByRole('textbox', { name: 'Message' })).toBeVisible();
+});
+
+test('disabled WeChat guides to Settings and refreshes on return without sharing', async ({ page }) => {
+  await open(page, 'html');
+  await page.evaluate(() => window.productTest.share.wechat(false));
+  await toolbar(page).click();
+  const settings = target(page, 'WeChat Open Settings');
+  await expect(settings).toBeFocused();
+  await expect(settings).toContainText('turn on Sharing');
+  await page.keyboard.press('Enter');
+  await expect(target(page, 'Check again')).toBeVisible();
+  expect((await calls(page)).settings).toBe(1);
+  await page.evaluate(() => {
+    window.productTest.share.wechat();
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect(target(page, 'WeChat')).toBeFocused();
+  expect((await calls(page)).prepared).toEqual([]);
+  expect((await calls(page)).submitted).toEqual([]);
+  await page.evaluate(() => window.productTest.share.result({ state: 'compose-opened' }));
+  await target(page, 'WeChat').click();
+  await expect(page.getByRole('menu')).toBeHidden();
+  expect((await calls(page)).submitted).toHaveLength(1);
+});
+
+test('WeChat gives manual directions if Settings cannot open and allows a rescan', async ({ page }) => {
+  await open(page, 'md');
+  await page.evaluate(() => window.productTest.share.wechat(false, true));
+  await toolbar(page).click();
+  await target(page, 'WeChat Open Settings').click();
+  await expect(page.getByRole('menu')).toContainText('General → Login Items & Extensions → WeChat');
+  await page.evaluate(() => window.productTest.share.wechat());
+  await target(page, 'Check again').click();
+  await expect(target(page, 'WeChat')).toBeVisible();
+  expect((await calls(page)).submitted).toEqual([]);
+});
+
+test('Escape cancels a pending WeChat preflight and an unknown receipt is only queried', async ({ page }) => {
+  await open(page, 'md');
+  await page.evaluate(() => {
+    window.productTest.share.wechat();
+    window.productTest.share.holdPrepare();
+  });
+  await toolbar(page).click();
+  await target(page, 'WeChat').click();
+  await expect(target(page, 'WeChat')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => {
+    window.productTest.share.releasePrepare();
+    window.productTest.share.result('transport-error');
+    window.productTest.share.receipt({ state: 'compose-opened' });
+  });
+  await toolbar(page).click();
+  await target(page, 'WeChat').click();
+  await target(page, 'WeChat Check status').click();
+  await expect(page.getByRole('menu')).toBeHidden();
+  const { submitted, checked } = await calls(page);
+  expect(submitted).toHaveLength(1);
+  expect(checked).toEqual([submitted[0].operationId]);
+});
+
+test('WeChat shows setup in place when access changes during handoff', async ({ page }) => {
+  await open(page, 'md');
+  await page.evaluate(() => {
+    window.productTest.share.wechat();
+    window.productTest.share.result({ state: 'rejected', reason: 'wechatSharingUnavailable', retryable: true });
+  });
+  await toolbar(page).click();
+  await target(page, 'WeChat').click();
+  await target(page, 'WeChat Open Settings').click();
+  await expect(composer(page)).toBeHidden();
+  expect((await calls(page)).settings).toBe(1);
+  expect((await calls(page)).submitted).toHaveLength(1);
+});
+
+test('WeChat detects an enabled service even if the webview never lost focus', async ({ page }) => {
+  await open(page, 'md');
+  await page.evaluate(() => window.productTest.share.wechat(false));
+  await toolbar(page).click();
+  await target(page, 'WeChat Open Settings').click();
+  await page.evaluate(() => window.productTest.share.wechat());
+  await expect(target(page, 'WeChat')).toBeFocused();
+  expect((await calls(page)).prepared).toEqual([]);
+  expect((await calls(page)).submitted).toEqual([]);
+});
+
+test('leaving the settings guide cancels the check without reopening the menu', async ({ page }) => {
+  await open(page, 'md');
+  await page.evaluate(() => window.productTest.share.wechat(false));
+  await toolbar(page).click();
+  await page.clock.install();
+  await target(page, 'WeChat Open Settings').click();
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => {
+    window.productTest.share.wechat();
+    window.dispatchEvent(new Event('focus'));
+  });
+  await page.clock.fastForward(5000);
+  await expect(page.getByRole('menu')).toBeHidden();
+  expect((await calls(page)).discover).toBe(1);
+  expect((await calls(page)).prepared).toEqual([]);
 });

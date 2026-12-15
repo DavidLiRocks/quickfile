@@ -121,3 +121,24 @@
 .agent-tasks-dialog li p { margin: 5px 0; }
 .agent-tasks-dialog summary { cursor: pointer; }
 .agent-task-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-block-start: 7px; }
+
+.share-menu .share-wechat {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.share-wechat span {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.share-wechat .share-settings-link::after { content: ' ↗'; }
+.share-menu .share-wechat small {
+  grid-column: 1 / -1;
+  padding: 0;
+  margin-top: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: normal;
+}

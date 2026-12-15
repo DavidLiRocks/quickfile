@@ -34,3 +34,18 @@ it('refreshes WeChat extension availability and submits a file-only handoff', as
     request: { action: 'message_compose', planId, operationId, message: '' },
   });
 });
+
+it('requests only the fixed WeChat settings destination with no file or URL', async () => {
+  const call = vi.fn().mockResolvedValue(undefined);
+  await nativeSharePort(createShareClient(call)).openWeChatSettings?.();
+  expect(call).toHaveBeenCalledExactlyOnceWith('share_open_wechat_settings', { request: {} });
+});
+
+it('accepts only a boolean when checking for the sharing service', async () => {
+  const call = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true).mockResolvedValueOnce('true');
+  const port = nativeSharePort(createShareClient(call));
+  await expect(port.weChatServiceAvailable?.()).resolves.toBe(false);
+  await expect(port.weChatServiceAvailable?.()).resolves.toBe(true);
+  await expect(port.weChatServiceAvailable?.()).rejects.toMatchObject({ failure: { code: 'IPC_PAYLOAD_INVALID' } });
+  expect(call).toHaveBeenLastCalledWith('share_wechat_service_available', { request: {} });
+});

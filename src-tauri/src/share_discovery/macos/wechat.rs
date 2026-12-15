@@ -12,7 +12,9 @@ use crate::share::{
     },
 };
 use objc2::{define_class, runtime::ProtocolObject, DefinedClass, MainThreadOnly};
-use objc2_app_kit::{NSSharingContentScope, NSSharingService, NSSharingServiceDelegate, NSWindow};
+use objc2_app_kit::{
+    NSSharingContentScope, NSSharingService, NSSharingServiceDelegate, NSWindow, NSWorkspace,
+};
 use objc2_foundation::{MainThreadMarker, NSArray, NSError, NSObject, NSObjectProtocol, NSURL};
 use std::{cell::RefCell, ptr::NonNull, sync::mpsc, time::Duration};
 use tauri::{AppHandle, Manager};
@@ -32,6 +34,21 @@ pub(crate) const FILE_ONLY: ActionAvailability = ActionAvailability::Available {
 
 pub(crate) fn adapter(app: AppHandle) -> Arc<dyn ShareAdapter> {
     Arc::new(WeChat(app))
+}
+
+// The Extensions preference pane maps to Login Items & Extensions on newer
+// macOS versions. Only the user can switch on the sharing extension there.
+pub(crate) fn open_settings() -> Result<(), ShareFailure> {
+    autoreleasepool(|_| {
+        let url = NSURL::URLWithString(&NSString::from_str(
+            "x-apple.systempreferences:com.apple.ExtensionsPreferences?ExtensionItems",
+        ))
+        .ok_or(Error::TargetRejected)?;
+        NSWorkspace::sharedWorkspace()
+            .openURL(&url)
+            .then_some(())
+            .ok_or_else(|| Error::TargetRejected.into())
+    })
 }
 
 struct WeChat(AppHandle);
@@ -56,6 +73,10 @@ fn identity(installs: &[Installation], deadline: Instant) -> Result<Installation
 
 fn service(_: MainThreadMarker) -> Option<Retained<NSSharingService>> {
     NSSharingService::sharingServiceNamed(&NSString::from_str(EXTENSION))
+}
+
+pub(crate) fn service_available() -> bool {
+    MainThreadMarker::new().and_then(service).is_some()
 }
 
 impl ShareAdapter for WeChat {
@@ -84,7 +105,7 @@ impl ShareAdapter for WeChat {
             .0
             .run_on_main_thread(move || {
                 if Instant::now() < deadline {
-                    let _ = sender.send(MainThreadMarker::new().and_then(service).is_some());
+                    let _ = sender.send(service_available());
                 }
             })
             .is_err()

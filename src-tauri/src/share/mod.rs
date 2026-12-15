@@ -369,6 +369,12 @@ impl ShareService {
         let probe = self.start_probe(adapter.clone())?.wait()?;
         let candidate = Self::inspect(plan.request.target_id, probe)?;
         if candidate != plan.candidate {
+            if candidate.identity == plan.candidate.identity
+                && plan.request.target_id == TargetId::Wechat
+            {
+                // Preserve the actionable reason when sharing was disabled after preflight.
+                action_support(&candidate.target, request.action)?;
+            }
             return Err(ShareErrorCode::TargetChanged.into());
         }
         broker.prepare_share_file(

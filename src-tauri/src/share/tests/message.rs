@@ -400,3 +400,38 @@ fn wechat_limits_and_file_lease_preserve_only_the_saved_file() {
     assert!(!path.exists());
     assert_eq!(fs::read(&fixture.path).unwrap(), b"new contents");
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn wechat_reports_extension_disabled_between_preparation_and_dispatch() {
+    let file = Fixture::new();
+    let enabled = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let probe = enabled.clone();
+    let mut adapter = FakeAdapter::new(TargetId::Wechat, |_| panic!("must not stage a file"));
+    adapter.probe = Box::new(move || {
+        let Probe::Installed(mut target) = candidate(TargetId::Wechat, 1) else {
+            unreachable!()
+        };
+        target.target.actions[0].support = if probe.load(std::sync::atomic::Ordering::SeqCst) {
+            crate::share_discovery::wechat::FILE_ONLY
+        } else {
+            ActionAvailability::Unavailable {
+                reason: ShareErrorCode::WechatSharingUnavailable,
+            }
+        };
+        Probe::Installed(target)
+    });
+    let service = Arc::new(ShareService::new(
+        vec![Arc::new(adapter)],
+        enabled_preferences(),
+    ));
+    let plan = file.prepare(&service, TargetId::Wechat);
+    enabled.store(false, std::sync::atomic::Ordering::SeqCst);
+    let request = submit_request(&plan, ShareAction::MessageCompose);
+    assert_eq!(
+        service.submit(MAIN, &file.broker, request).unwrap().status,
+        ShareStatus::Rejected {
+            failure: ShareErrorCode::WechatSharingUnavailable.into(),
+        }
+    );
+}
