@@ -4,7 +4,7 @@ import en from '../../i18n/messages/en.json';
 export const ENGINE_VERSIONS: Readonly<Record<EngineId, string>> = Object.freeze({
   mermaid: '12.4.0', dot: '3.31.0', flow: '1.18.0', sequence: '2.0.1',
 });
-export const DIAGRAM_CONFIG_VERSION = 'quickfile-theme-defaults-v2';
+export const DIAGRAM_CONFIG_VERSION = 'quickfile-theme-defaults-v3';
 export const SVG_POLICY_VERSION = 'quickfile-svg-v1';
 export type DiagramRoute =
   | { engine: EngineId; language: string }
@@ -35,13 +35,25 @@ export function resolveDiagram(language: string, source: string): DiagramRoute {
   return { engine: null, language: word, reason: en[word ? 'error.diagram_unsupported' : 'diagram.unmarked'], reasonKey: word ? 'error.diagram_unsupported' : 'diagram.unmarked' };
 }
 
-/** Skip leading comment tokens, without searching strings or later statements for a match. */
+/** Skip leading comment tokens, frontmatter and init directives, without searching strings or later statements for a match. */
 function firstStatement(source: string): string | null {
   let rest = source.replace(/^\uFEFF/, '');
+  let checkedFrontmatter = false;
   for (;;) {
     rest = rest.trimStart();
     if (!rest) return null;
-    if (/^(?:%%(?!\{)|\/\/|#)/.test(rest)) {
+    if (!checkedFrontmatter && /^---(?:\r?\n)/.test(rest)) {
+      checkedFrontmatter = true;
+      const close = rest.match(/^---(?:\r?\n)[\s\S]*?(?:\r?\n)---(?=\r?\n|$)/);
+      if (!close) return null;
+      rest = rest.slice(close[0].length); continue;
+    }
+    checkedFrontmatter = true;
+    if (rest.startsWith('%%{')) {
+      const end = rest.indexOf('}%%', 3); if (end < 0) return null;
+      rest = rest.slice(end + 3); continue;
+    }
+    if (/^(?:%%|\/\/|#)/.test(rest)) {
       const newline = rest.indexOf('\n'); if (newline < 0) return null;
       rest = rest.slice(newline + 1); continue;
     }

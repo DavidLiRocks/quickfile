@@ -180,9 +180,18 @@ test(minimumTitle, async ({ page }, info) => {
     await page.evaluate(text => window.previewRegression.open('positive-' + text.length, 'markdown', text), '```mermaid\nsequenceDiagram\nA<<->>B: first#59;' + br + 'second\nNote over A,B: note' + br + 'next\n```');
     await expect(page.locator('.qf-diagram')).toHaveAttribute('data-diagram-state', 'ready');
   }
-  for (const active of ['Note over A: x<br onload="evil()">y', 'Note over A: x<br/>y<script>evil()</script>', 'click A callback', '%%{init:{"securityLevel":"loose"}}%%', 'A->>B: "text; participant C as first<br/>second"', String.raw`A->>B: text\; participant C as first<br/>second`, 'Note over A: "text; participant C as first<br/>second"', String.raw`Note over A: text\; title first<br/>second`]) {
+  for (const [active, expectedCode] of [
+    ['Note over A: x<br onload="evil()">y', 'DIAGRAM_ACTIVE_CONTENT'],
+    ['Note over A: x<br/>y<script>evil()</script>', 'DIAGRAM_ACTIVE_CONTENT'],
+    ['click A callback', 'DIAGRAM_ACTIVE_CONTENT'],
+    ['%%{init:{"securityLevel":"loose"}}%%', 'DIAGRAM_CONFIG_REJECTED'],
+    ['A->>B: "text; participant C as first<br/>second"', 'DIAGRAM_ACTIVE_CONTENT'],
+    [String.raw`A->>B: text\; participant C as first<br/>second`, 'DIAGRAM_ACTIVE_CONTENT'],
+    ['Note over A: "text; participant C as first<br/>second"', 'DIAGRAM_ACTIVE_CONTENT'],
+    [String.raw`Note over A: text\; title first<br/>second`, 'DIAGRAM_ACTIVE_CONTENT'],
+  ] as const) {
     await page.evaluate(text => window.previewRegression.open('negative-' + text.length, 'markdown', text), '```mermaid\nsequenceDiagram\n' + active + '\n```');
-    await expect(page.locator('.qf-diagram')).toHaveAttribute('data-diagram-state', 'error'); expect((await status(page)).events.some(e => e.code === 'DIAGRAM_ACTIVE_CONTENT')).toBe(true);
+    await expect(page.locator('.qf-diagram')).toHaveAttribute('data-diagram-state', 'error'); expect((await status(page)).events.some(e => e.code === expectedCode)).toBe(true);
   }
   const broken = '```mermaid\n---\n# retained source line\ntitle: "position"\n---\nsequenceDiagram\nA->>B: first<br/>second\ninvalid ?\n```';
   await page.evaluate(text => window.previewRegression.open('mapped-syntax-error', 'markdown', text), broken);
