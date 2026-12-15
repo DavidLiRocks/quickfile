@@ -26,7 +26,8 @@
     "security": {
       "capabilities": [
         "main",
-        "macos-titlebar"
+        "macos-titlebar",
+        "update"
       ]
     }
   },

@@ -16,7 +16,7 @@ test('macOS release guard checks the combined Tauri configuration', () => {
   assert.equal(effective.build.beforeBuildCommand, macos.build.beforeBuildCommand);
   assert.equal(effective.build.frontendDist, base.build.frontendDist);
   assert.deepEqual(effective.bundle.targets, ['app', 'dmg']);
-  assert.deepEqual(effective.app.security.capabilities, ['main', 'macos-titlebar']);
+  assert.deepEqual(effective.app.security.capabilities, ['main', 'macos-titlebar', 'update']);
   assert.deepEqual(effective.app.windows, [{ ...base.app.windows[0], titleBarStyle: 'Overlay',
     hiddenTitle: true, trafficLightPosition: { x: 18, y: 24 } }]);
 
@@ -34,4 +34,14 @@ test('macOS release guard checks the combined Tauri configuration', () => {
     security: { capabilities: ['main', 'desktop-only'] } } });
   assert.equal(Object.hasOwn(cleaned.app, 'withGlobalTauri'), false);
   assert.deepEqual(cleaned.app.security.capabilities, ['main', 'desktop-only']);
+});
+
+test('the update webview has presentation-only commands', async () => {
+  const update = await readConfig('capabilities/update.json');
+  assert.deepEqual(update.webviews, ['update']);
+  assert.deepEqual(update.platforms, ['macOS']);
+  assert.deepEqual(update.permissions.slice().sort(), [
+    'allow-layout-update-window', 'allow-read-update-window', 'allow-update-window-action',
+    'core:event:allow-listen', 'core:event:allow-unlisten', 'core:window:allow-start-dragging',
+  ]);
 });

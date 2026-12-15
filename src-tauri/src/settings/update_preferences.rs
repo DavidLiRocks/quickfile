@@ -84,6 +84,42 @@ impl SettingsStore {
     }
 }
 
+// A reminder is not a general preference. Saving it must never advance the
+// revision used by the settings dialog or the exit commit proof.
+const REMINDER: &str = "update-reminder-v1.json";
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum UpdateReminder {
+    Skip { version: String },
+    Later { version: String, until: u64 },
+}
+
+impl UpdateReminder {
+    pub fn suppresses(&self, candidate: &str, now: u64) -> bool {
+        match self {
+            Self::Skip { version } => version == candidate,
+            Self::Later { version, until } => version == candidate && now < *until,
+        }
+    }
+}
+
+impl SettingsStore {
+    pub fn update_reminder(&self) -> Option<UpdateReminder> {
+        let bytes = super::read_private(&self.root.join(REMINDER)).ok()?;
+        serde_json::from_slice(&bytes).ok()
+    }
+
+    pub fn save_update_reminder(
+        &self,
+        reminder: &UpdateReminder,
+    ) -> std::result::Result<(), &'static str> {
+        let _disk = self.lock_disk().map_err(|_| "UPDATE_REMINDER_FAILED")?;
+        self.publish(REMINDER, reminder)
+            .map_err(|_| "UPDATE_REMINDER_FAILED")
+    }
+}
+
 #[cfg(all(test, target_os = "macos"))]
 use super::LIMIT;
 #[cfg(all(test, target_os = "macos"))]

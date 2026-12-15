@@ -6,11 +6,12 @@ pub mod relay;
 mod release;
 #[cfg(test)]
 mod tests;
+pub mod window;
 
 use crate::{
     contracts03::ContractError,
     settings::{
-        update_preferences::{UpdatePreferencesV1, WriteUpdatePreferencesRequest},
+        update_preferences::{UpdatePreferencesV1, UpdateReminder, WriteUpdatePreferencesRequest},
         SettingsStore,
     },
 };
@@ -31,6 +32,7 @@ pub type Result<T> = std::result::Result<T, &'static str>;
 const ARCHIVE_LIMIT: u64 = 64 * 1024 * 1024;
 const EXPANDED_LIMIT: u64 = 256 * 1024 * 1024;
 const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+const REMINDER_DELAY: Duration = Duration::from_secs(24 * 60 * 60);
 const EVENT: &str = "quickfile:update-state";
 
 #[derive(Clone)]
@@ -60,6 +62,7 @@ struct CandidateView<'a> {
     id: &'a str,
     version: &'a str,
     notes: &'a str,
+    published: Option<i64>,
 }
 
 #[derive(Clone, Serialize)]
@@ -78,6 +81,8 @@ struct View<'a> {
     received: u64,
     total: Option<u64>,
     automatic_download: bool,
+    automatic_pending: bool,
+    suppressed: bool,
 }
 
 struct Artifact {
@@ -99,6 +104,9 @@ struct State {
     revision: u64,
     phase: Phase,
     preferences: std::result::Result<UpdatePreferencesV1, ContractError>,
+    reminder: Option<UpdateReminder>,
+    cancelled_version: Option<String>,
+    manual_candidate: Option<String>,
     automatic: bool,
     automatic_generation: u64,
     manual_check_generation: u64,
@@ -122,7 +130,86 @@ pub struct InstallIntent {
     pub(crate) automatic_generation: Option<u64>,
 }
 
+fn now_seconds() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
 impl State {
+    fn suppressed(&self) -> bool {
+        self.candidate.as_ref().is_some_and(|item| {
+            self.cancelled_version.as_ref() == Some(&item.update.version)
+                || self
+                    .reminder
+                    .as_ref()
+                    .is_some_and(|rule| rule.suppresses(&item.update.version, now_seconds()))
+        })
+    }
+
+    fn should_download(&self) -> bool {
+        self.automatic
+            && !self.suppressed()
+            && self
+                .candidate
+                .as_ref()
+                .is_some_and(|item| self.manual_candidate.as_ref() != Some(&item.id))
+    }
+
+    fn dismiss(
+        &mut self,
+        candidate_id: &str,
+        download_id: Option<&str>,
+        action: Dismiss,
+    ) -> Result<Option<UpdateReminder>> {
+        let candidate = self
+            .candidate
+            .as_ref()
+            .filter(|item| item.id == candidate_id)
+            .ok_or("UPDATE_CANDIDATE_EXPIRED")?;
+        if self.download.as_ref().map(|job| job.id.as_str()) != download_id {
+            return Err("UPDATE_CANDIDATE_EXPIRED");
+        }
+        let version = candidate.update.version.clone();
+        let reminder = match action {
+            Dismiss::Cancel
+                if download_id.is_some()
+                    && matches!(
+                        self.phase,
+                        Phase::Downloading | Phase::Verifying | Phase::Ready
+                    ) =>
+            {
+                self.cancelled_version = Some(version);
+                None
+            }
+            Dismiss::Skip
+                if matches!(self.phase, Phase::Available | Phase::Ready | Phase::Error) =>
+            {
+                Some(UpdateReminder::Skip { version })
+            }
+            Dismiss::Later if self.phase == Phase::Available => Some(UpdateReminder::Later {
+                version,
+                until: now_seconds() + REMINDER_DELAY.as_secs(),
+            }),
+            _ => return Err("UPDATE_BUSY"),
+        };
+        if let Some(rule) = &reminder {
+            self.reminder = Some(rule.clone());
+        }
+        // A completion racing with Cancel must neither install nor restart an
+        // automatic job. An in-flight worker keeps ownership until cleanup.
+        if let Some(job) = &self.download {
+            job.cancel.cancel();
+        }
+        if !matches!(self.phase, Phase::Downloading | Phase::Verifying) {
+            self.download = None;
+            self.phase = Phase::Available;
+            self.error = None;
+        }
+        Ok(reminder)
+    }
+
     fn stop_automatic(&mut self) {
         self.automatic = false;
         self.automatic_generation += 1;
@@ -192,6 +279,7 @@ impl Service {
     pub fn new(
         app: &AppHandle,
         preferences: std::result::Result<UpdatePreferencesV1, ContractError>,
+        reminder: Option<UpdateReminder>,
     ) -> Self {
         let current_version = app.package_info().version.to_string();
         #[cfg(not(feature = "updater-fixture"))]
@@ -205,18 +293,14 @@ impl Service {
                 .path()
                 .home_dir()
                 .map_err(|_| "UPDATE_DESTINATION_UNSUPPORTED")
-                .and_then(|home| {
-                    Location::running(&home, &current_version, false)
-                });
+                .and_then(|home| Location::running(&home, &current_version, false));
             (key.and_then(|_| Source::production().ok()), key, location)
         };
         #[cfg(feature = "updater-fixture")]
         let (source, key, location) = (
             fixture::source().ok(),
             option_env!("QUICKFILE_FIXTURE_PUBLIC_KEY").filter(|value| !value.is_empty()),
-            fixture::root().and_then(|root| {
-                Location::running(&root, &current_version, true)
-            }),
+            fixture::root().and_then(|root| Location::running(&root, &current_version, true)),
         );
         Self {
             current_version,
@@ -228,6 +312,9 @@ impl Service {
             state: Mutex::new(State {
                 revision: 0,
                 phase: Phase::Idle,
+                reminder,
+                cancelled_version: None,
+                manual_candidate: None,
                 automatic: preferences.as_ref().is_ok_and(|value| value.auto_update),
                 automatic_generation: 0,
                 manual_check_generation: 0,
@@ -258,6 +345,7 @@ impl Service {
                 id: &item.id,
                 version: &item.update.version,
                 notes: item.update.body.as_deref().unwrap_or_default(),
+                published: item.update.date.map(|date| date.unix_timestamp()),
             }),
             preferences: state.preferences.as_ref().ok().cloned(),
             preference_error: state
@@ -269,6 +357,8 @@ impl Service {
             error: state.error,
             received: state.received,
             total: state.total,
+            suppressed: state.suppressed(),
+            automatic_pending: state.should_download(),
             automatic_download: state.download.as_ref().is_some_and(|job| job.automatic),
         }
     }
@@ -424,7 +514,7 @@ impl Service {
                         });
                         state.phase = Phase::Available;
                         service.changed(&app, &mut state);
-                        state.automatic.then_some(id)
+                        state.should_download().then_some(id)
                     }
                     Ok(None) => {
                         state.candidate = None;
@@ -487,7 +577,7 @@ impl Service {
                 .filter(|item| item.id == candidate_id)
                 .ok_or("UPDATE_CANDIDATE_EXPIRED")?
                 .clone();
-            if automatic && !state.automatic {
+            if automatic && !state.should_download() {
                 return Ok(());
             }
             if state.phase == Phase::Installing || state.phase == Phase::Checking {
@@ -529,7 +619,7 @@ impl Service {
             let result = Self::prepare(&app, source, &candidate, &job_id, &cancel).await;
             let service = app.state::<Self>();
             let mut state = service.state.lock().unwrap();
-            let automatic = state.automatic;
+            let automatic = state.should_download();
             let Some(job) = state.download.as_mut().filter(|job| job.id == job_id) else {
                 return;
             };
@@ -745,6 +835,7 @@ impl Service {
     pub fn preferences(
         app: &AppHandle,
         request: WriteUpdatePreferencesRequest,
+        future_for: Option<String>,
     ) -> std::result::Result<UpdatePreferencesV1, ContractError> {
         let service = app.state::<Self>();
         let _preference_write = service.preference_write.lock().unwrap();
@@ -752,6 +843,19 @@ impl Service {
         let auto = request.auto_update;
         let fresh_intent = {
             let mut state = service.state.lock().unwrap();
+            if let Some(id) = &future_for {
+                if state
+                    .candidate
+                    .as_ref()
+                    .is_none_or(|candidate| &candidate.id != id)
+                    || state.phase != Phase::Available
+                {
+                    return Err(crate::settings_commands::error(
+                        "UPDATE_CANDIDATE_EXPIRED",
+                        "update-preferences-write",
+                    ));
+                }
+            }
             let fresh = state
                 .preferences
                 .as_ref()
@@ -778,9 +882,11 @@ impl Service {
                     state.automatic_generation += 1;
                 }
                 state.automatic = value.auto_update;
+                state.manual_candidate = future_for;
             }
         }
-        let start = state.automatic && matches!(state.phase, Phase::Available | Phase::Error);
+        let start =
+            state.should_download() && matches!(state.phase, Phase::Available | Phase::Error);
         let candidate = state
             .candidate
             .as_ref()
@@ -802,6 +908,41 @@ fn main_window(window: &WebviewWindow) -> Result<()> {
     } else {
         Err("IPC_PAYLOAD_INVALID")
     }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Dismiss {
+    Cancel,
+    Later,
+    Skip,
+}
+
+#[tauri::command]
+pub async fn dismiss_app_update(
+    window: WebviewWindow,
+    app: AppHandle,
+    candidate_id: String,
+    download_id: Option<String>,
+    action: Dismiss,
+) -> Result<()> {
+    main_window(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let service = app.state::<Service>();
+        let _write = service.preference_write.lock().unwrap();
+        let rule = {
+            let mut state = service.state.lock().unwrap();
+            let rule = state.dismiss(&candidate_id, download_id.as_deref(), action)?;
+            service.changed(&app, &mut state);
+            rule
+        };
+        if let Some(rule) = rule {
+            app.state::<SettingsStore>().save_update_reminder(&rule)?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|_| "UPDATE_REMINDER_FAILED")?
 }
 
 #[tauri::command]

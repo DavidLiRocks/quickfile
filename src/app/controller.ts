@@ -464,7 +464,7 @@ export class AppController {
       }
       if (this.options.appUpdater) void import('./app-update').then(({ AppUpdate }) => {
         if (this.disposed) return;
-        this.appUpdate = new AppUpdate(this.root);
+        this.appUpdate = new AppUpdate(() => this.settingsDialog?.updatePreferences?.refresh());
         this.appUpdate.setClosing(this.closing);
         return this.appUpdate.start();
       }).catch(cause => console.error('QuickFile update initialization', cause));
@@ -1174,8 +1174,9 @@ export class AppController {
   private nativeCloseIntent(requestId: string, exit: boolean): Promise<void> {
     const sessionRevision = this.coordinator?.committedRevision;
     const settings = this.options.settingsRuntime?.snapshot();
-    const preferenceRevision = this.settingsDialog?.updatePreferences?.snapshot().confirmed?.revision
-      ?? this.appUpdate?.preferenceRevision;
+    const revisions = [this.settingsDialog?.updatePreferences?.snapshot().confirmed?.revision,
+      this.appUpdate?.preferenceRevision].filter((value): value is number => value !== undefined);
+    const preferenceRevision = revisions.length ? Math.max(...revisions) : undefined;
     let proof: UpdateCloseProof | undefined;
     if (exit && this.closeCommitFence?.requestId === requestId && !this.settingsSessionOnly
       && settings?.status === 'saved' && sessionRevision !== undefined && preferenceRevision !== undefined) {

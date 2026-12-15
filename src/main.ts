@@ -19,6 +19,11 @@ import { bindSettingsEnvironment, readySettingsEnvironment, appTheme, refreshSys
 // shared shell exports while bootstrap awaits them. All work stays in startup timing.
 async function bootstrap():Promise<void>{
 const root = document.querySelector<HTMLElement>('#app')!;
+const metadata = (window as Window & { __TAURI_INTERNALS__?: { metadata?: { currentWebview?: { label: string } } } }).__TAURI_INTERNALS__?.metadata;
+if (metadata?.currentWebview?.label === 'update') {
+  const { mountUpdateWindow } = await import('./app/update-window');
+  return mountUpdateWindow(root);
+}
 const observationEnabled=isNative()&&(await invoke<{enabled:boolean}>('performance_observer_state').catch(()=>({enabled:false}))).enabled;
 const performanceObserver=observationEnabled?(await import('./performance/observer')).createPerformanceObserver(():AppController=>app):undefined;
 const settings = await SettingsService.load(nativeSettingsPort(invoke));

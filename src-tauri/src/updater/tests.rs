@@ -219,6 +219,58 @@ fn signed_loopback_release_rejects_tampering_wrong_key_and_bundle_version() {
     state.download.as_mut().unwrap().candidate_id = "older candidate".into();
     assert!(state.ready_install().is_none());
 
+    state.download.as_mut().unwrap().candidate_id = "candidate".into();
+    assert!(state.should_download());
+    assert_eq!(
+        state
+            .dismiss("candidate", Some("first"), super::Dismiss::Skip)
+            .unwrap_err(),
+        "UPDATE_CANDIDATE_EXPIRED"
+    );
+    assert!(state.ready_install().is_some());
+    let cancelled = state.download.as_ref().unwrap().cancel.clone();
+    state
+        .dismiss("candidate", Some("second"), super::Dismiss::Skip)
+        .unwrap();
+    assert!(cancelled.is_cancelled());
+    assert!(state.ready_install().is_none());
+    assert!(state.download.is_none());
+    assert!(!state.should_download());
+    state.reminder = None;
+    state.manual_candidate = Some("candidate".into());
+    assert!(
+        !state.should_download(),
+        "future preference does not take over the visible offer"
+    );
+    state.manual_candidate = None;
+    state
+        .dismiss("candidate", None, super::Dismiss::Later)
+        .unwrap();
+    assert!(state.suppressed());
+    state.reminder = None;
+    state.phase = super::Phase::Verifying;
+    let token = CancellationToken::new();
+    state.download = Some(super::Download {
+        id: "third".into(),
+        candidate_id: "candidate".into(),
+        automatic: false,
+        cancel: token.clone(),
+        staging_path: None,
+        artifact: None,
+    });
+    state
+        .dismiss("candidate", Some("third"), super::Dismiss::Cancel)
+        .unwrap();
+    assert!(token.is_cancelled());
+    assert!(
+        !state.should_download(),
+        "cancel cannot restart an automatic task"
+    );
+    assert!(
+        state.automatic,
+        "cancel does not change the user's preference"
+    );
+
     let mut bytes = fs::read(file).unwrap();
     update.verify(&bytes).unwrap();
     let signed_for_other_version = json!({
@@ -431,6 +483,9 @@ fn fixture_state() -> super::State {
             json!({"schemaVersion":1,"revision":0,"autoUpdate":true}),
         )
         .unwrap()),
+        reminder: None,
+        cancelled_version: None,
+        manual_candidate: None,
         automatic: true,
         automatic_generation: 0,
         manual_check_generation: 0,
