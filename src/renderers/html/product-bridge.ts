@@ -1,5 +1,6 @@
 import { validHtmlEnvelope, type HtmlFrameEnvelope } from './product-protocol';
 import { observeStaticSelection } from './share-selection';
+import { observePresentation } from './slide-navigation';
 export interface BridgeConfig { token: string; generation: number; shareSelection?: boolean }
 /** Only the bundled application runner calls this inside the opaque frame. */
 export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEnvelope): void {
@@ -33,14 +34,28 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
   let started = false, scrollTimer: ReturnType<typeof setTimeout> | undefined, lastLink = -Infinity;
   let lastLinkId: string | null = null;
   let commandSince = 0, commandCount = 0;
+  const presentation = observePresentation(() => {
+    pointCache = undefined;
+    const requested = restoring?.anchorId ? byId.get(restoring.anchorId) : undefined;
+    if (requested && !visible(requested)) restoring = undefined;
+    report();
+  });
   function report(requestId?: string): void {
     if (!started) return;
+    const requested = restoring?.anchorId ? byId.get(restoring.anchorId) : undefined;
+    const slide = presentation?.current();
+    if (slide && !maxScroll()) {
+      // A fixed deck never scrolls. Persist its visible heading instead of the
+      // same top-of-document anchor for every page.
+      const headingId = requested?.hasAttribute('data-qf-heading') && visible(requested) ? requested.dataset.qfAnchor : slide.dataset.qfAnchor;
+      post('POSITION', { anchorId: headingId, ratio: 0, fallbackRatio: 0, headingId }, requestId);
+      return;
+    }
     const list = points(); let current: typeof list[number] | undefined, index = -1; let headingId: string | null = null;
     for (let i = 0; i < list.length; i++) if (list[i].top <= scrollY + 1) {
       current = list[i]; index = i;
       if (current.element.hasAttribute('data-qf-heading')) headingId = current.element.dataset.qfAnchor!;
     }
-    const requested = restoring?.anchorId ? byId.get(restoring.anchorId) : undefined;
     if (requested?.hasAttribute('data-qf-heading') && visible(requested)) headingId = requested.dataset.qfAnchor!;
     // Author margins can put the first heading below y=0; the initial outline
     // should still identify the first section without changing the HTML layout.
@@ -52,10 +67,9 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
   }
   function apply(anchor: { anchorId: string | null; ratio: number; fallbackRatio: number }): void {
     const element = anchor.anchorId ? byId.get(anchor.anchorId) : undefined;
-    // Explicit outline/fragment navigation can reveal a heading inside native
-    // collapsed details. Keep the author's initial folding until it is targeted.
+    // Reveal the target before measuring a hidden slide or collapsed details.
     if (element) {
-      let opened = false;
+      let opened = presentation?.reveal(element) ?? false;
       for (let parent = element.parentElement; parent; parent = parent.parentElement) {
         if (parent.tagName === 'DETAILS' && !(parent as HTMLDetailsElement).open) { (parent as HTMLDetailsElement).open = true; opened = true; }
       }
@@ -113,7 +127,11 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
   };
   document.addEventListener('toggle', toggled, true);
   const observer = new ResizeObserver(reflow); observer.observe(document.body);
-  addEventListener('pagehide', () => { started = false; observer.disconnect(); document.removeEventListener('toggle', toggled, true); removeEventListener('message', receive); if (scrollTimer !== undefined) clearTimeout(scrollTimer); }, { once: true });
+  addEventListener('pagehide', () => {
+    started = false; observer.disconnect(); presentation?.dispose();
+    document.removeEventListener('toggle', toggled, true); removeEventListener('message', receive);
+    if (scrollTimer !== undefined) clearTimeout(scrollTimer);
+  }, { once: true });
   addEventListener('resize', reflow);
   for (const image of document.images) {
     image.addEventListener('load', reflow, { once: true });

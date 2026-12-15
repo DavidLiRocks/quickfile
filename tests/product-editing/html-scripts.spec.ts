@@ -97,6 +97,68 @@ test('Share with baseline reads static and scripted HTML selections in the opaqu
   await expect(frame(page).getByText('Pending', { exact: true })).toBeVisible();
 });
 
+test('scripted slides keep notes, dialogs, keyboard controls and two-way outline navigation', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const source = `<style>.slide[aria-hidden=true]{display:none}</style>
+    <main>
+      <section class="slide" aria-hidden="false"><h1>First</h1><template>Note A</template></section>
+      <section class="slide" aria-hidden="true"><h1>Second</h1><h2>Details</h2><template>Note B</template></section>
+      <section class="slide" aria-hidden="true"><h1>Third</h1><template>Note C</template></section>
+    </main>
+    <select aria-label="Theme"><option>Auto</option><option>Light</option><option>Dark</option></select>
+    <select aria-label="Page" id="pages"></select><button id="next">Next</button>
+    <button id="notes">Notes</button><dialog><p></p><button>Close</button></dialog>
+    <dialog id="duplicate" style="display:none">Hidden duplicate</dialog>
+    <script>
+      const slides = [...document.querySelectorAll('.slide')], picker = document.querySelector('#pages');
+      const modal = document.querySelector('dialog');
+      modal.querySelector('button').onclick = () => modal.close();
+      slides.forEach((slide, i) => picker.add(new Option((i + 1) + ' · ' + slide.querySelector('h1').textContent, i)));
+      function show(index) {
+        picker.selectedIndex = index;
+        slides.forEach((slide, i) => slide.setAttribute('aria-hidden', String(index !== i)));
+        modal.querySelector('p').textContent = slides[index].querySelector('template').content.textContent;
+      }
+      picker.onchange = () => show(picker.selectedIndex);
+      document.querySelector('#next').onclick = () => show((picker.selectedIndex + 1) % slides.length);
+      const notes = document.querySelector('#notes');
+      notes.addEventListener('click', () => modal.showModal());
+      notes.addEventListener('click', () => document.querySelector('#duplicate').showModal());
+      addEventListener('keydown', event => { if (event.key === 'ArrowRight') document.querySelector('#next').click(); });
+      show(0);
+    </script>`;
+  await page.evaluate(text => window.productTest.update(window.productTest.htmlPreviews.reportId, text), source);
+  await openReport(page);
+  const preview = frame(page);
+  const outline = (name: string) => page.getByRole('treeitem', { name, exact: true });
+  await expect(preview.getByRole('heading', { name: 'First' })).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(preview.getByRole('heading', { name: 'Second' })).toBeVisible();
+  await expect(outline('Second')).toHaveAttribute('aria-current', 'location');
+  await preview.getByRole('button', { name: 'Notes' }).click();
+  await expect(preview.getByRole('dialog')).toContainText('Note B');
+  await preview.getByRole('button', { name: 'Close' }).click();
+  await expect(preview.getByRole('dialog')).toBeHidden();
+  await preview.getByRole('button', { name: 'Next' }).click();
+  await expect(outline('Third')).toHaveAttribute('aria-current', 'location');
+  await outline('Details').click();
+  await expect(preview.getByRole('heading', { name: 'Details' })).toBeVisible();
+  const picker = preview.getByRole('combobox', { name: 'Page' });
+  await expect(picker).toHaveValue('1');
+  await expect(preview.getByRole('combobox', { name: 'Theme' })).toHaveValue('Auto');
+  await expect(outline('Details')).toHaveAttribute('aria-current', 'location');
+  await page.keyboard.press('ArrowRight');
+  await expect(outline('Third')).toHaveAttribute('aria-current', 'location');
+  await picker.selectOption('0');
+  await expect(outline('First')).toHaveAttribute('aria-current', 'location');
+  await outline('Second').focus();
+  await page.keyboard.press('Enter');
+  await expect(picker).toHaveValue('1');
+  await expect(outline('Second')).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
 test('local HTML runs authored and generated event attributes by default and can return to static', async ({ page }) => {
   await openReport(page);
   await expectInteractive(page);

@@ -64,6 +64,25 @@ describe('non-executing HTML policy', () => {
     expect(result.html).not.toMatch(/<object|importmap|blocked\.invalid/);
     expect(result.html).toContain('disabled');
   });
+  it('keeps text templates and sanitized dialogs only for scripted reports, without accepting bridge markers', async () => {
+    const source = '<main data-slide="2" data-qf-anchor="spoof"><h1>Page</h1>'
+      + '<template class="notes" data-qf-script="0" shadowrootmode="open">Line 1\nA &amp; B</template>'
+      + '<template><img src="bad.png" onerror="bad()"><script>bad()</script></template></main>'
+      + '<aside hidden><h2 id="note-title"></h2></aside>'
+      + '<dialog id="detail"><h2>Detail</h2><iframe src="bad.html"></iframe><button data-title="Info" data-qf-html-events="spoof">Close</button></dialog>'
+      + '<script>show()</script>';
+    const result = await parseHtmlBytes(bytes(source), noLoad, signal(), { allowScripts: true });
+    expect(result.html).toContain('<template class="notes">Line 1\nA &amp; B</template>');
+    expect(result.html).toContain('<dialog id="detail"');
+    expect(result.html).toContain('data-slide="2"');
+    expect(result.html).toContain('data-title="Info"');
+    expect(result.html).not.toMatch(/spoof|bad|shadowrootmode|<iframe/);
+    expect(result.html.match(/data-qf-script=/g)).toHaveLength(1);
+    expect(result.inlineScripts).toEqual(['show()']);
+    expect(result.outline.map(item => item.label)).toEqual(['Page']);
+    expect(result.outline[0].children).toEqual([]);
+    expect((await parse(source)).html).not.toMatch(/<template|<dialog|data-slide|data-title|Line 1/);
+  });
   it('preserves bounded handler-only reports through inert markers only for interactive rendering', async () => {
     const html = '<button onclick="this.textContent = &quot;Clicked&quot;" data-qf-html-events="spoof">Click</button>'
       + '<input oninput="document.title = this.value">';
