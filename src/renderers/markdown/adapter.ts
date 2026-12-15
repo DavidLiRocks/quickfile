@@ -340,6 +340,17 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     target.addEventListener(type, guarded, options); this.cleanup.push(() => target.removeEventListener(type, guarded, options));
   }
   private installEvents(): void {
+    const content = this.content!, doc = content.ownerDocument;
+    // WebKit and Chromium target body for document-wide Select All, including
+    // native menu commands. Drag selections and editable fields target their own nodes.
+    this.listen(doc, 'selectstart', event => {
+      if (event.target !== doc.body || event.defaultPrevented || !this.interactive ||
+          doc.querySelector('dialog[open]') || content.closest('[inert]') || !content.getClientRects().length) return;
+      const selection = doc.getSelection();
+      if (!selection) return;
+      event.preventDefault();
+      selection.selectAllChildren(this.sourceText && this.source?.contains(doc.activeElement) ? this.sourceText : content);
+    });
     for (const pane of ['source', 'preview'] as const) {
       const node = this[pane]; if (!node) continue;
       // Settle any previous reflow before the new input's default scroll action.

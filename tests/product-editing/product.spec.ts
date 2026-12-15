@@ -17,6 +17,39 @@ const pageErrors = new WeakMap<Page, Error[]>();
 test.afterEach(async ({ page }) => { expect(pageErrors.get(page) ?? []).toEqual([]); });
 test.beforeEach(async ({ page }) => { const errors: Error[] = []; pageErrors.set(page, errors); page.on('pageerror', error => errors.push(error)); await page.goto('/tests/product-editing/fixture.html'); await page.waitForFunction(() => !!window.productTest); });
 
+test('Select All stays inside the rendered Markdown in preview and split mode', async ({ page }) => {
+  await page.evaluate(() => window.productTest.open(['md']));
+  const content = page.locator('.qf-md-preview-content');
+  await expect(content).toContainText('Original text.');
+  await expect(page.getByRole('treeitem', { name: 'Alpha' })).toBeVisible();
+  const selected = () => content.evaluate(node => {
+    const selection = window.getSelection()!;
+    return {
+      inside: node.contains(selection.anchorNode) && node.contains(selection.focusNode),
+      text: selection.toString().replace(/\s+/g, ' ').trim(),
+    };
+  });
+  const expected = { inside: true, text: 'Alpha Original text.' };
+  await content.locator('p').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await expect.poll(selected).toEqual(expected);
+
+  await page.locator('.rw-modes').getByRole('button', { name: '双栏', exact: true }).click();
+  await content.locator('p').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await expect.poll(selected).toEqual(expected);
+
+  // A native Edit menu command can run without a DOM keydown.
+  await content.locator('p').click();
+  await page.evaluate(() => document.execCommand('selectAll'));
+  await expect.poll(selected).toEqual(expected);
+
+  const search = page.getByRole('searchbox', { name: '搜索阅读列表' });
+  await search.fill('Alpha');
+  await search.press('ControlOrMeta+a');
+  expect(await search.evaluate((input: HTMLInputElement) => [input.selectionStart, input.selectionEnd])).toEqual([0, 5]);
+});
+
 test('Share with baseline reads CodeMirror and rendered Markdown selections', async ({ page, browserName }) => {
   const markdown = '# 选区\n\n```txt\n  first\n    second\n```\n';
   await page.evaluate(text => window.productTest.update('md', text), markdown);
@@ -336,9 +369,12 @@ test('reading-list search refreshes confirmed disk saves while Cmd+F still searc
 test('real preview find and PDF tools use committed capabilities through the lazy registry', async ({ page }) => {
   await open(page); await page.locator('.rw-modes').getByRole('button', { name: '预览', exact: true }).click();
   await page.getByRole('button', { name: '查找', exact: true }).click();
-  await page.getByRole('searchbox', { name: '查找预览文字' }).fill('Original');
+  const find = page.getByRole('searchbox', { name: '预览查找' });
+  await find.fill('Original');
   await expect(page.locator('.qf-preview-find output')).toContainText('1');
-  await page.getByRole('button', { name: '关闭预览查找', exact: true }).click();
+  await find.press('ControlOrMeta+a');
+  expect(await find.evaluate((input: HTMLInputElement) => input.value.slice(input.selectionStart!, input.selectionEnd!))).toBe('Original');
+  await page.getByRole('button', { name: '关闭查找', exact: true }).click();
   await open(page, ['pdf']);
   await expect(page.getByRole('button', { name: '跳转 PDF 页码', exact: true })).toContainText('1');
   await page.getByRole('button', { name: '下一页', exact: true }).click();
