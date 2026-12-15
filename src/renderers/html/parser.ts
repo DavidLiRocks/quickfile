@@ -114,7 +114,11 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
       });
       continue;
     }
-    if (dropTags.has(tag)) { remove(parent, node); continue; }
+    // A template's content lives in a separate fragment, outside the normal
+    // child traversal. Only retain inert text (e.g. speaker notes).
+    const textTemplate = allowScripts && tag === 'template' && node.namespaceURI === htmlNames.NS.HTML
+      && (node as P.Template).content.childNodes.every(child => child.nodeName === '#text');
+    if (dropTags.has(tag) && !textTemplate) { remove(parent, node); continue; }
     if (tag === 'svg') {
       const url = await resources.passive(`data:image/svg+xml,${encodeURIComponent(serializeOuter(node))}`, null, 'image');
       const attributes = node.attrs.filter(a => !a.namespace && !a.prefix && safeAttrs.has(a.name) && a.value.length <= 8192);
@@ -145,7 +149,9 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
       } else remove(parent, node);
       continue;
     }
-    if (!allowedTags.has(tag) || node.namespaceURI !== 'http://www.w3.org/1999/xhtml') { remove(parent, node); continue; }
+    if (node.namespaceURI !== htmlNames.NS.HTML || !(allowedTags.has(tag) || textTemplate || (allowScripts && tag === 'dialog'))) {
+      remove(parent, node); continue;
+    }
     const originalId = attr(node, 'id'), originalName = tag === 'a' ? attr(node, 'name') : '';
     const href = tag === 'a' ? attr(node, 'href').trim() : '';
     const imageReference = tag === 'img' ? attr(node, 'src').trim() : '';
@@ -159,7 +165,8 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
     node.attrs = node.attrs.filter(a => {
       if (a.namespace || a.prefix || a.value.length > 8192) return false;
       if (allowScripts && isHtmlEventAttribute(a.name)) handlers.push([a.name, a.value]);
-      return safeAttrs.has(a.name);
+      // Keep bounded presentation metadata, reserving all bridge attributes.
+      return safeAttrs.has(a.name) || (allowScripts && /^(?:data-(?!qf-)|aria-)[a-z0-9_-]+$/.test(a.name));
     });
     if (handlers.length) {
       hasEventHandlers = true;
@@ -185,7 +192,7 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
       anchorId = `${key}-${occurrence}`; anchors.push(anchorId); put(node, 'data-qf-anchor', anchorId);
       if (originalId && !originals.has(originalId)) originals.set(originalId, anchorId);
       if (originalName && !originals.has(originalName)) originals.set(originalName, anchorId);
-      if (heading) {
+      if (heading && (!allowScripts || label)) {
         put(node, 'data-qf-heading', ''); const level = Number(tag[1]);
         const item: MutableOutline = { id: anchorId, label, level, target: { kind: 'html', anchorId }, children: [] };
         while (outlineStack.length && outlineStack.at(-1)!.level >= level) outlineStack.pop();
@@ -203,7 +210,8 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
         put(node, 'data-qf-link', id); put(node, 'href', '#');
       }
     }
-    for (let i = node.childNodes.length - 1; i >= 0; i--) work.push({ node: node.childNodes[i], parent: node, body: inBody });
+    // Keep dialog titles out of the reading outline.
+    for (let i = node.childNodes.length - 1; i >= 0; i--) work.push({ node: node.childNodes[i], parent: node, body: inBody && tag !== 'dialog' });
   }
   const interactive = allowScripts && (scripts.length > 0 || hasEventHandlers);
   for (const { node, disabled } of controls) {

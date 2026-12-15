@@ -11,6 +11,7 @@ import type { OutlineItem, OutlineTarget } from '../../domain/outline';
 import { abortHtml, type HtmlDocument, type HtmlParseService } from './model';
 import type { HtmlAdapterOptions, HtmlLinkLease, HtmlWebPageLease } from './services';
 import { createHtmlWorkerParser } from './worker-client';
+import { presentationSlides } from './slide-navigation';
 import { acceptHtmlMessage, HtmlMessageRateLimit, normalizeHtmlAnchor, type HtmlFrameEnvelope } from './product-protocol';
 import { packagedPreviewScript, usesWindowsPreviewRuntime } from '../preview-runtime';
 
@@ -37,7 +38,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
   const commands = new Map<string, HtmlLinkLease>(); const linkTasks = new Set<Promise<unknown>>();
   const pending = new Map<string, { resolve(): void; reject(cause: unknown): void; timer: ReturnType<typeof setTimeout> }>();
   let requestId = 0, selectionSequence = 0, interactive = true;
-  let selectionEnabled = false;
+  let selectionEnabled = false, presentation = false;
   let previewStamp: PreviewStamp | undefined, searchTarget: PreviewSearchTarget | undefined;
   let authority: ResourceAuthority | undefined, webPage: HtmlWebPageLease | undefined, pageTask: Promise<HtmlWebPageLease> | undefined;
   function check(): void { if (disposed) throw abortHtml(); signal.throwIfAborted(); }
@@ -92,6 +93,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     }
     if (usesScriptedPage()) {
       const doc = new DOMParser().parseFromString(safe, 'text/html');
+      presentation = !!presentationSlides(doc);
       const markers = doc.querySelectorAll('template[data-qf-script]');
       const scripts = parsed!.localScripts ?? [];
       if (markers.length !== scripts.length) throw new Error('HTML_SCRIPT_FAILED');
@@ -247,6 +249,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     async navigate(target: OutlineTarget) {
       check(); if (target.kind !== 'html' || !parsed?.anchors.includes(target.anchorId)) { diagnose('ANCHOR_MISSING'); return; }
       await send('NAVIGATE', { anchorId: target.anchorId, ratio: 0, fallbackRatio: state.anchor.fallbackRatio });
+      if (presentation && interactive && document.activeElement?.matches('[role="treeitem"]:not(:focus-visible)')) frame?.focus({ preventScroll: true });
     },
     getSearchTarget() {
       if (!interactive || disposed || !mounted || !frame) return null;
@@ -254,7 +257,13 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
         stamp: previewStamp ?? { documentId: context!.documentId, rendererGeneration: context!.generation, bufferRevision: 0, requestId: `html-${context!.generation}` },
         signal, isCurrent: () => interactive && !disposed && mounted, timeoutMs: options.bridgeTimeoutMs });
     },
-    setInteractive(enabled) { interactive = enabled; if (!enabled) searchTarget?.clear(); },
+    setInteractive(enabled) {
+      interactive = enabled;
+      if (!enabled) searchTarget?.clear();
+      // On open the shell can leave focus on the current file's sidebar row.
+      // Don't take it from the editor, a dialog, or another control.
+      else if (presentation && document.activeElement?.matches('body, [aria-current="page"]')) frame?.focus({ preventScroll: true });
+    },
     dispose() {
       if (disposal) return disposal;
       searchTarget?.clear(); searchTarget = undefined;

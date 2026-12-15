@@ -73,7 +73,7 @@ for (const id of ['other', 'html']) test(`first ${id} navigation to the final he
 test('revealing source after preview navigation keeps the chapter and both directions of split scrolling work', async ({ page }) => {
   await page.evaluate(text => window.productTest.update('other', text), markdown('Fresh'));
   await open(page, 'other'); const chapter = page.getByRole('treeitem', { name: 'Chapter 12', exact: true });
-  await chapter.click(); await page.getByRole('button', { name: '双栏视图', exact: true }).click(); await settle(page);
+  await chapter.click(); await page.getByRole('button', { name: '双栏', exact: true }).click(); await settle(page);
   await expect(chapter).toHaveAttribute('aria-current', 'location');
   const source = page.locator('.rw-source .cm-scroller');
   expect(await source.evaluate(node => node.scrollTop)).toBeGreaterThan(100);
@@ -96,7 +96,7 @@ test('existing list entries keep their reading positions; removed and newly re-a
 
 test('hiding source with synchronization disabled preserves its independent logical reading position', async ({ page }) => {
   await page.evaluate(text => window.productTest.update('other', text), markdown('Fresh'));
-  await open(page, 'other'); await page.getByRole('button', { name: '双栏视图', exact: true }).click();
+  await open(page, 'other'); await page.getByRole('button', { name: '双栏', exact: true }).click();
   await page.getByRole('treeitem', { name: 'Chapter 12', exact: true }).click(); await settle(page);
   await page.getByRole('button', { name: '同步滚动', exact: true }).click();
   await expect(page.getByRole('button', { name: '同步滚动', exact: true })).toHaveAttribute('aria-pressed', 'false');
@@ -106,7 +106,7 @@ test('hiding source with synchronization disabled preserves its independent logi
     return viewport.yToLine(viewport.geometry().scrollTop);
   });
   expect(sourceLine).toBeGreaterThan(20);
-  await page.getByRole('button', { name: '预览视图', exact: true }).click();
+  await page.getByRole('button', { name: '预览', exact: true }).click();
   const preview = page.locator('.qf-md-preview'); await preview.hover(); await page.mouse.wheel(0, -20000); await settle(page);
   const saved = await page.evaluate(() => window.productTest.app().editing!.capture());
   expect(saved && 'sourceLine' in saved ? saved.sourceLine + saved.sourceLineRatio : null).toBeCloseTo(sourceLine, 0);
