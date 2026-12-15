@@ -64,6 +64,12 @@ Mermaid Tiny 官方明确移除了架构图、mindmap 等能力 [S11]，不能�
 - 架构图必须支持内置 `cloud`、`database`、`disk`、`internet`、`server` 图标。不内置完整 Iconify 图标库，不在线取图标；未知外部图标应降级成通用符号并保留名称/标签和关系，不能让整图空白。
 - 只保证表内类型和默认布局；外部布局插件、远程图标、自定义 JS、数学公式及手绘风格不在必须兼容范围内。其他图类型显示明确的未支持提示和源码。
 
+#### QuickFile Mermaid 兼容契约（白名单与安全边界）
+
+- **配置白名单**：支持 frontmatter `title`（`<= 256` 字符、无 `< > \r \n`）及 frontmatter `config:` / `%%{init: {...}}%%` 中的无害展示标量（`look: "classic"`、`flowchart.{rankSpacing, nodeSpacing, diagramPadding, padding, wrappingWidth, curve, useMaxWidth}`、`sequence.{actorMargin, boxMargin, messageMargin, diagramMarginX, diagramMarginY, width, height, mirrorActors, wrap, useMaxWidth}`、`state.{nodeSpacing, rankSpacing, padding, useMaxWidth}`、`er.{layoutDirection, entityPadding, minEntityWidth, minEntityHeight, useMaxWidth}`、`gantt.{barHeight, barGap, topPadding, leftPadding, useMaxWidth}`、`class/c4/architecture.useMaxWidth`）。当 `flowchart.rankSpacing` 或 `flowchart.nodeSpacing` 指定时，应用会自动切换内置 `dagre` 布局器使间距生效。所有安全关键项（`securityLevel: 'strict'`、`htmlLabels: false`、`theme`、`layout`、`maxTextSize`、`maxEdges`、`secure`、`themeCSS`、`themeVariables`、`fontFamily`、`elk`/外部布局器及原型键）一律由应用锁定或拒绝（`DIAGRAM_CONFIG_REJECTED`）。
+- **换行与文本边界**：所有无属性 `<br>` 变体（`<br>`、`<br/>`、`<br />` 及空格/大小写变体）在策略层按图表能力分流处理：`flowchart`/`graph`、`sequenceDiagram`（仅限 `Note`/消息体）、`stateDiagram`/`stateDiagram-v2`、`erDiagram`、`mindmap`、`journey`、`C4*`、`architecture-beta` 保留并归一化为 `<br/>` 实现真实换行；`timeline` 归一化为 `<br>` 实现换行；`classDiagram`、`gantt`、`pie`、`gitGraph` 在 `htmlLabels: false` 下不支持换行，渲染前自动降级为空格以避免 SVG 残留 `<br>` 字面量。正文里的普通比较符号（如 `延迟 < 200ms`、`a<b`）及普通文本中的 `click` / `icon:` 正常放行。
+- **永禁红线**：禁止任何非 `<br>` 的 HTML 标签（含 `<b>`、`<i>`、`<code>`、`<script>`、`<img>`、`</br>` 及带属性 `<br ...>`）、独立 `click` 回调语句、Markdown 图片 `![...](...)`、`icon(...)` 调用与 `@{ img: ... }` / `@{ icon: ... }` 属性块（`DIAGRAM_ACTIVE_CONTENT`）。
+
 ### 3.2 DOT、传统 flow 与 sequence
 
 | 围栏标识 | 引擎与必须行为 |
