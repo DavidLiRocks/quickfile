@@ -385,3 +385,46 @@ test('Escape closes Share with layers before leaving fullscreen', async ({ page 
   await expect(page.locator('.app-shell')).not.toHaveClass(/reader-fullscreen/);
   expect((await calls(page)).submitted).toHaveLength(0);
 });
+
+test('WeChat shares only the saved file from both entry points and never claims delivery', async ({ page }) => {
+  await open(page, 'md');
+  await page.evaluate(() => {
+    window.productTest.share.wechat();
+    window.productTest.share.result({ state: 'compose-opened' });
+  });
+  await toolbar(page).click();
+  await target(page, 'WeChat').click();
+  const dialog = composer(page);
+  const confirm = dialog.getByRole('button', { name: 'Open WeChat file sharing' });
+  await expect(dialog).toContainText('md.md');
+  await expect(dialog).toContainText('Only the saved file');
+  await expect(dialog.getByRole('textbox')).toHaveCount(0);
+  await expect(confirm).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  expect((await calls(page)).submitted).toEqual([]);
+  await toolbar(page).click();
+  await target(page, 'WeChat').click();
+  await confirm.click();
+  await expect(dialog).toContainText('WeChat file sharing opened');
+  await expect(dialog).not.toContainText('Message sent');
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+
+  await page.getByRole('button', { name: 'Source', exact: true }).click();
+  const editor = page.locator('.rw-source .cm-content');
+  await editor.fill('unsaved private selection');
+  await page.keyboard.press('Meta+a');
+  await selection(page).click();
+  await target(page, 'WeChat').click();
+  await expect(dialog).toContainText('unsaved changes');
+  await expect(dialog).not.toContainText('unsaved private selection');
+  await expect(dialog.locator('pre')).toBeHidden();
+  await expect(dialog.getByRole('textbox')).toHaveCount(0);
+  await confirm.click();
+  await expect(dialog).toContainText('WeChat file sharing opened');
+  expect((await calls(page)).submitted).toEqual(Array.from({ length: 2 }, () =>
+    ({ operationId: expect.any(String), action: 'compose', message: '' })));
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await toolbar(page).click();
+  await target(page, 'Fixture Messenger').click();
+  await expect(dialog.getByRole('textbox', { name: 'Message' })).toBeVisible();
+});

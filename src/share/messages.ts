@@ -92,6 +92,10 @@ const en = {
   "preferenceChanged": "The Share with setting changed. Review the action and confirm again.",
   "payloadTooLarge": "Shorten the message or select less text to fit the target’s limit.",
   "feishu": "Feishu",
+  "wechatFileOnly": "Only the saved file will be shared. Choose a recipient in WeChat.",
+  "wechatOpen": "Open WeChat file sharing",
+  "wechatHandoff": "WeChat file sharing opened. Delivery is unconfirmed.",
+  "wechatSharingUnavailable": "Enable WeChat sharing in System Settings → General → Login Items & Extensions → WeChat.",
   "wechat": "WeChat",
   "dingtalk": "DingTalk"
 } as const;
@@ -185,6 +189,10 @@ const hans: Record<keyof typeof en, string> = {
   "preferenceChanged": "分享设置已更改。请核对当前动作并重新确认。",
   "payloadTooLarge": "请缩短消息或缩小选区，以符合目标的大小限制。",
   "feishu": "飞书",
+  "wechatFileOnly": "仅分享已保存的文件。请在微信中选择收件人。",
+  "wechatOpen": "打开微信文件分享",
+  "wechatHandoff": "已调起微信文件分享，发送结果请在微信中查看。",
+  "wechatSharingUnavailable": "请在「系统设置 → 通用 → 登录项与扩展 → 微信」中开启共享。",
   "wechat": "微信",
   "dingtalk": "钉钉"
 };
@@ -278,6 +286,10 @@ const hant: Record<keyof typeof en, string> = {
   "preferenceChanged": "分享設定已變更。請核對目前的操作並重新確認。",
   "payloadTooLarge": "請縮短訊息或縮小選取範圍，以符合目標的大小限制。",
   "feishu": "飛書",
+  "wechatFileOnly": "只分享已儲存的檔案。請在微信中選擇收件人。",
+  "wechatOpen": "開啟微信檔案分享",
+  "wechatHandoff": "已開啟微信檔案分享，傳送結果請在微信中查看。",
+  "wechatSharingUnavailable": "請在「系統設定 → 一般 → 登入項目與延伸功能 → 微信」中開啟分享。",
   "wechat": "微信",
   "dingtalk": "釘釘"
 };

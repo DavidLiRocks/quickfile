@@ -24,6 +24,7 @@ const reasons: Partial<Record<ShareErrorCode, ShareReason>> = {
   TARGET_POLICY_RESTRICTED: 'targetPolicy',
   TARGET_UNSUPPORTED: 'targetUnsupported',
   TARGET_UNVERIFIED: 'targetUnsupported',
+  WECHAT_SHARING_UNAVAILABLE: 'wechatSharingUnavailable',
   TARGET_PROBE_FAILED: 'targetCheck',
   TARGET_PROBE_TIMEOUT: 'targetCheck',
   TARGET_REJECTED: 'targetRejected',

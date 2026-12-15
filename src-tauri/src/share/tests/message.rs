@@ -71,7 +71,7 @@ impl TestReceiver {
 
 impl ShareAdapter for TestAdapter {
     fn target_id(&self) -> TargetId {
-        TargetId::Wechat
+        TargetId::Slack
     }
 
     fn probe(&self, _: Instant) -> Probe {
@@ -184,7 +184,7 @@ impl MessageFixture {
     }
 
     fn compose(&self, selection: Option<&str>) -> SubmitShareRequest {
-        let plan = self.file.prepare(&self.service, TargetId::Wechat);
+        let plan = self.file.prepare(&self.service, TargetId::Slack);
         let mut request = submit_request(&plan, ShareAction::MessageCompose);
         request.message = MESSAGE.into();
         request.selection = selection.map(str::to_owned);
@@ -318,4 +318,85 @@ fn message_reports_snapshot_budget_and_can_retry_when_capacity_returns() {
     );
     assert_eq!(fixture.receiver.lock().unwrap().dispatches, 1);
     fixture.file.broker.end(&second.read_token);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn wechat_limits_and_file_lease_preserve_only_the_saved_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = Fixture::new();
+    let (send, receive) = mpsc::channel();
+    let mut adapter = FakeAdapter::new(TargetId::Wechat, move |input| {
+        assert!(input.message.is_empty() && input.selection.is_none());
+        let ShareResource::Message(attachment) = input.resource else {
+            panic!("expected attachment");
+        };
+        let staged = attachment.stage_file()?;
+        let send = send.clone();
+        Ok(encoded(0, move || {
+            send.send(staged).unwrap();
+            DispatchResult::HandedOff
+        }))
+    });
+    adapter.probe = Box::new(|| {
+        let Probe::Installed(mut target) = candidate(TargetId::Wechat, 1) else {
+            unreachable!()
+        };
+        target.target.actions[0].support = crate::share_discovery::wechat::FILE_ONLY;
+        Probe::Installed(target)
+    });
+    let service = Arc::new(ShareService::new(
+        vec![Arc::new(adapter)],
+        enabled_preferences(),
+    ));
+    let prepare = || {
+        submit_request(
+            &fixture.prepare(&service, TargetId::Wechat),
+            ShareAction::MessageCompose,
+        )
+    };
+    for field in [PayloadField::Message, PayloadField::Selection] {
+        let mut request = prepare();
+        match field {
+            PayloadField::Message => request.message = "正文".into(),
+            PayloadField::Selection => request.selection = Some("选区".into()),
+            _ => unreachable!(),
+        }
+        assert_eq!(
+            service.submit(MAIN, &fixture.broker, request).unwrap_err(),
+            ShareFailure::too_large(field, 0)
+        );
+    }
+    let request = prepare();
+    assert_eq!(
+        service
+            .submit(MAIN, &fixture.broker, request.clone())
+            .unwrap()
+            .status,
+        ShareStatus::HandedOff
+    );
+    assert_eq!(
+        service
+            .submit(MAIN, &fixture.broker, request)
+            .unwrap()
+            .status,
+        ShareStatus::HandedOff
+    );
+    let (lease, path) = receive.recv_timeout(Duration::from_secs(1)).unwrap();
+    assert!(receive.try_recv().is_err());
+    assert_ne!(path, fixture.path);
+    assert_eq!(path.file_name(), fixture.path.file_name());
+    assert_eq!(
+        fs::metadata(lease.path()).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    fs::write(&fixture.path, "new contents").unwrap();
+    assert_eq!(fs::read(&path).unwrap(), FILE_BYTES);
+    drop(lease);
+    assert!(!path.exists());
+    assert_eq!(fs::read(&fixture.path).unwrap(), b"new contents");
 }

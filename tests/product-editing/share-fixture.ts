@@ -1,6 +1,8 @@
 import type { ShareDependencies, SharePlan, SharePort, ShareResult, ShareTarget } from '../../src/share/flow';
+import { shareText } from '../../src/share/messages';
 import { SharePreferences, type SharePreferencesV1 } from '../../src/settings/share-preferences';
 
+const wechat: ShareTarget = { id: 'wechat', get name() { return shareText('wechat'); }, group: 'message' };
 const devMessage: ShareTarget = { id: 'message', name: 'Fixture Messenger', group: 'message' };
 const devAgent: ShareTarget = { id: 'agent', name: 'Fixture Agent', group: 'agents' };
 const draftOnly: ShareTarget = { id: 'draft', name: 'Fixture Draft Agent', group: 'agents' };
@@ -37,7 +39,8 @@ export const shareDependencies: ShareDependencies = {
     async prepare(file, target) {
       calls.prepared.push(file.documentId);
       const limits = { messageBytes: 256, selectionBytes: 64 * 1024 };
-      const actions: SharePlan['actions'] = target === devMessage ? { compose: limits } :
+      const actions: SharePlan['actions'] = target === wechat ? { compose: { messageBytes: 0, selectionBytes: 0 } } :
+        target === devMessage ? { compose: limits } :
         target === draftOnly ? { draft: limits, run: 'targetUnsupported' } : { run: limits, draft: limits };
       return {
         actions,
@@ -113,5 +116,6 @@ export const shareTest = {
   holdDiscover() { discoverWait = new Promise(resolve => { releaseDiscover = resolve; }); },
   releaseDiscover() { releaseDiscover?.(); discoverWait = undefined; },
   targets(empty: boolean, partial: boolean) { discovery = { targets: empty ? [] : [devMessage, devAgent, draftOnly], partial }; },
+  wechat() { discovery = { targets: [wechat, devMessage], partial: false }; },
   codex() { discovery = { targets: [codex], partial: false }; },
 };

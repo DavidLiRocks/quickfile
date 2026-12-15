@@ -4,7 +4,7 @@
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-pub(crate) use macos::pi;
+pub(crate) use macos::{pi, wechat};
 #[cfg(test)]
 mod tests;
 #[cfg(windows)]
@@ -58,6 +58,8 @@ pub(crate) enum Reason {
 pub(crate) enum Capability {
     Unverified,
     AttachmentAndTextUnavailable,
+    #[cfg(target_os = "macos")]
+    FileSharing,
     ProjectLocationProbed,
     RunProtocolProbed,
 }
@@ -243,6 +245,7 @@ pub(crate) fn adapters(_app: &tauri::AppHandle) -> Vec<Arc<dyn adapter::ShareAda
             {
                 use crate::share_agent_run::adapter::{agent_run, Agent};
                 match target {
+                    Target::Wechat => return wechat::adapter(_app.clone()),
                     Target::Codex => return agent_run(Agent::Codex),
                     Target::ClaudeCode => return agent_run(Agent::Claude),
                     _ => (),

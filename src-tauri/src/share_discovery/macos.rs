@@ -1,4 +1,5 @@
 pub(crate) mod pi;
+pub(crate) mod wechat;
 
 use super::*;
 use objc2::{
@@ -72,7 +73,9 @@ const WECHAT: App = App {
     team: "5A4RE8SF68",
     product: None,
     evidence_version: "4.2.1",
-    capabilities: MESSAGE_LIMITED,
+    capabilities: Capabilities::Message {
+        compose: Capability::FileSharing,
+    },
 };
 const MESSAGE_UNVERIFIED: Capabilities = Capabilities::Message {
     compose: Capability::Unverified,

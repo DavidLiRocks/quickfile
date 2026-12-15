@@ -110,7 +110,10 @@ export class ShareComposer {
     this.title.textContent = shareText('withTarget', { target: target.name });
     this.fileLabel.textContent = shareText('file');
     this.file.textContent = context.name;
-    this.fileNote.textContent = shareText(target.group === 'message' ? 'fileAttachment' : this.queue ? 'agentCopy' : 'filePath');
+    const fileOnly = target.id === 'wechat';
+    this.messageLabel.hidden = this.message.hidden = fileOnly;
+    const fileNote = target.group === 'message' ? 'fileAttachment' : this.queue ? 'agentCopy' : 'filePath';
+    this.fileNote.textContent = shareText(fileOnly ? 'wechatFileOnly' : fileNote);
     this.dirty.hidden = !context.dirty;
     this.dirty.textContent = shareText('diskVersion');
     this.selectionLabel.hidden = this.selectionRow.hidden = context.selection === undefined;
@@ -152,8 +155,14 @@ export class ShareComposer {
     this.submit.hidden = !this.shown.action;
     this.submit.disabled = this.composing || status === 'selectionTooLarge' || status === 'messageTooLarge';
     const action = this.shown.action;
-    if (action) this.submit.textContent = shareText(this.queue && action !== 'compose' ? action === 'draft' ? 'queueDraft' : 'queueRun' : actionLabel[action]);
-    if (!this.node.open) { this.node.showModal(); this.message.focus(); }
+    if (action) {
+      const label = this.queue && action !== 'compose' ? action === 'draft' ? 'queueDraft' : 'queueRun' : actionLabel[action];
+      this.submit.textContent = shareText(fileOnly ? 'wechatOpen' : label);
+    }
+    if (!this.node.open) {
+      this.node.showModal();
+      (fileOnly ? this.cancel : this.message).focus();
+    }
   }
 
   private feedback(draft: ShareDraft): ShareReason | undefined {
@@ -166,6 +175,7 @@ export class ShareComposer {
       case 'checking': return 'checkingStatus';
       case 'result':
         if (stage.result.state === 'rejected') return stage.result.reason;
+        if (target.id === 'wechat' && stage.result.state === 'compose-opened') return 'wechatHandoff';
         if (target.id === 'codex' && stage.result.state === 'accepted') return 'codexRunning';
         return resultLabel[stage.result.state];
       case 'ready': {

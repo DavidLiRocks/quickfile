@@ -34,6 +34,25 @@ impl MessageAttachment {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn stage_file(
+        &self,
+    ) -> Result<(tempfile::TempDir, std::path::PathBuf), ShareFailure> {
+        use std::os::unix::fs::PermissionsExt;
+        let name = std::path::Path::new(&self.file_name);
+        if name.file_name() != Some(self.file_name.as_os_str()) {
+            return Err(ShareErrorCode::AttachmentUnavailable.into());
+        }
+        let directory = tempfile::Builder::new()
+            .prefix("quickfile-share-")
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir()
+            .map_err(|_| ShareErrorCode::AttachmentUnavailable)?;
+        let path = directory.path().join(name);
+        copy_snapshot(&self.snapshot, &path)?;
+        Ok((directory, path))
+    }
+
     pub fn byte_length(&self) -> u64 {
         self.snapshot.byte_length()
     }
@@ -41,6 +60,31 @@ impl MessageAttachment {
     pub fn read_range(&self, offset: u64, length: u64) -> Result<Vec<u8>, SnapshotError> {
         self.snapshot.read_range(offset, length)
     }
+}
+
+pub(super) fn copy_snapshot(
+    snapshot: &ImmutableSnapshot,
+    path: &std::path::Path,
+) -> Result<(), ShareFailure> {
+    use crate::native_fs;
+    use std::io::Write;
+    let mut destination = native_fs::private_options()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|_| ShareErrorCode::AttachmentUnavailable)?;
+    let mut offset = 0;
+    while offset < snapshot.byte_length() {
+        let length = (snapshot.byte_length() - offset).min(crate::immutable_snapshot::CHUNK as u64);
+        let bytes = snapshot
+            .read_range(offset, length)
+            .map_err(|e| ShareFailure::file(e.0))?;
+        destination
+            .write_all(&bytes)
+            .map_err(|_| ShareErrorCode::AttachmentUnavailable)?;
+        offset += length;
+    }
+    Ok(())
 }
 
 pub(crate) enum ShareResource {

@@ -132,7 +132,10 @@ export class ShareFlow {
   async select(target: ShareTarget): Promise<void> {
     if (!this.menu || target.reason) return;
     this.pending?.abort();
-    this.draft = { context: this.menu.context, target, stage: { state: 'preparing' } };
+    const context = target.id === 'wechat'
+      ? Object.freeze({ ...this.menu.context, selection: undefined })
+      : this.menu.context;
+    this.draft = { context, target, stage: { state: 'preparing' } };
     this.menu = undefined;
     if (target.group === 'agents' && this.dependencies.preferences.snapshot().status === 'idle') {
       void this.dependencies.preferences.refresh();
@@ -165,6 +168,7 @@ export class ShareFlow {
     if (!draft || draft.stage.state !== 'ready' || !shown.action) return;
     const active = confirmation(draft, this.dependencies.preferences.snapshot());
     if (!active.limits || shown.action !== active.action || shown.preferenceRevision !== active.preferenceRevision) { this.changed(); return; }
+    if (draft.target.id === 'wechat') message = '';
     const { selection } = draft.context;
     const { plan } = draft.stage;
     if (exceedsBytes(message, active.limits.messageBytes) || (selection !== undefined && exceedsBytes(selection, active.limits.selectionBytes))) return;
