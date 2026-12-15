@@ -4,7 +4,7 @@ use crate::settings::share_preferences::{invalid_request, SharePreferencesV1, Wr
 #[cfg(target_os = "macos")]
 use crate::settings::update_preferences::{UpdatePreferencesV1, WriteUpdatePreferencesRequest};
 use tauri::Manager;
-fn error(code: &str, operation: &str) -> ContractError {
+pub(crate) fn error(code: &str, operation: &str) -> ContractError {
     ContractError {
         code: code.into(),
         scope: Scope::Session,
@@ -197,6 +197,7 @@ pub async fn read_update_preferences(
 #[cfg(target_os = "macos")]
 #[tauri::command]
 pub async fn write_update_preferences(
+    future_for: Option<String>,
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     request: serde_json::Value,
@@ -204,7 +205,7 @@ pub async fn write_update_preferences(
     main_only(&window)?;
     let request: WriteUpdatePreferencesRequest = serde_json::from_value(request)
         .map_err(|_| error("IPC_PAYLOAD_INVALID", "update-preferences-write"))?;
-    tauri::async_runtime::spawn_blocking(move || crate::updater::Service::preferences(&app, request))
+    tauri::async_runtime::spawn_blocking(move || crate::updater::Service::preferences(&app, request, future_for))
         .await
         .map_err(|_| error("SETTINGS_UNCERTAIN", "update-preferences-write"))?
 }

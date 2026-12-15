@@ -12,15 +12,40 @@ const server=createServer(async(req,res)=>{try{const file=path.resolve(dist,'.'+
 const origin=`http://127.0.0.1:${server.address().port}`,results=[];
 async function initialize(page, earlyMenu = false){
  await page.addInitScript(earlyMenu=>{
+  const secondary = window !== window.top;
+  let updateView;
   let serial=0,failWrite=false,updatePreferences={schemaVersion:1,revision:0,autoUpdate:true};
   let updateState={currentVersion:'0.4.0',stateRevision:earlyMenu?1:0,manualCheckGeneration:earlyMenu?1:0,downloadId:null,phase:'idle',candidate:null,preferences:updatePreferences,startupNotice:null,error:null,received:0,total:null,automaticDownload:false};
   const callbacks=new Map(),listeners=new Map(),calls=[],unknown=[];
   let heldUpdate, releaseUpdate, rejectUpdate=false;
   const emit=(event,payload)=>{for(const id of listeners.get(event)??[])callbacks.get(id)?.({event,payload,id});};
-  Object.assign(window,{__TAURI_EVENT_PLUGIN_INTERNALS__:{unregisterListener(){}},__TAURI_INTERNALS__:{metadata:{currentWindow:{label:'main'},currentWebview:{label:'main'}},transformCallback(fn){const id=++serial;callbacks.set(id,fn);return id;},unregisterCallback(id){callbacks.delete(id);},async invoke(command,args){calls.push({command,args});
+  Object.assign(window,{__TAURI_EVENT_PLUGIN_INTERNALS__:{unregisterListener(){}},__TAURI_INTERNALS__:{metadata:{currentWindow:{label:secondary?'update':'main'},currentWebview:{label:secondary?'update':'main'}},transformCallback(fn){const id=++serial;callbacks.set(id,fn);return id;},unregisterCallback(id){callbacks.delete(id);},async invoke(command,args){calls.push({command,args});
+   if(command==='publish_update_window'){
+    updateView=args.view;
+    let frame=document.querySelector('#update-window');
+    if(!frame && updateView){
+     frame=document.createElement('iframe');frame.id='update-window';frame.src='/index.html';
+     frame.style='position:fixed;inset:15px auto auto 15px;z-index:99;border:0';
+     document.body.append(frame);
+    }
+    if(frame){
+     frame.hidden=!updateView;
+     if(updateView)frame.contentWindow.exitDouble?.emit('quickfile:update-window',updateView);
+    }
+    return;
+   }
+   if(command==='read_update_window')return window.parent.exitDouble.view();
+   if(command==='update_window_action')return window.parent.exitDouble.emit('quickfile:update-action',args);
+   if(command==='layout_update_window'){
+    window.frameElement.width=window.parent.exitDouble.view().compact?412:550;
+    window.frameElement.height=Math.max(args.height,108);
+    return;
+   }
+   if(command==='dismiss_app_update')return;
    if(command==='performance_observer_state')return{enabled:false};
    if(command==='read_app_settings')return{value:{schemaVersion:1,revision:0,theme:'auto',locale:'en',split:{mode:'minimum'}},writable:true,diagnostics:[]};
    if(command==='write_app_settings'){if(failWrite)throw{code:'SETTINGS_WRITE_FAILED',scope:'session',messageKey:'error.settings_write_failed',retryable:true,operationId:args.request.operationId};return{...args.request.value,revision:args.request.expectedRevision+1};}
+   if(command==='read_share_preferences')return{schemaVersion:1,revision:0,enabled:false,executeImmediately:true};
    if(command==='read_update_preferences')return updatePreferences;
    if(command==='read_update_state')return updateState;
    if(command==='start_app_updater')return null;
@@ -28,7 +53,10 @@ async function initialize(page, earlyMenu = false){
     await heldUpdate;
     if(rejectUpdate)throw{code:'SETTINGS_WRITE_FAILED',scope:'session',messageKey:'error.settings_write_failed',retryable:true,operationId:args.request.operationId};
     if(args.request.expectedRevision!==updatePreferences.revision)throw Error('Unexpected update preferences revision');
-    return updatePreferences={...updatePreferences,revision:updatePreferences.revision+1,autoUpdate:args.request.autoUpdate};
+    updatePreferences={...updatePreferences,revision:updatePreferences.revision+1,autoUpdate:args.request.autoUpdate};
+    updateState={...updateState,preferences:updatePreferences,stateRevision:updateState.stateRevision+1};
+    emit('quickfile:update-state',updateState);
+    return updatePreferences;
    }
    if(command==='get_system_languages')return['en'];
    if(command==='next_preview_history')return null;
@@ -41,10 +69,10 @@ async function initialize(page, earlyMenu = false){
    if(command==='get_active_watch_state')return{activationEpoch:0,snapshot:null};
    if(command==='set_active_watch')return{operationId:args.request.operationId,status:'applied',control:{activationEpoch:args.request.activationEpoch,snapshot:null}};
    unknown.push(command);throw Error('Unexpected diagnostic IPC '+command);
-  }},exitDouble:{calls,unknown,failWrite(value){failWrite=value;},close(id){emit('quickfile:close-requested',id);},settings(){emit('quickfile:command',{command:'settings',operationId:crypto.randomUUID()});},
+  }},exitDouble:{calls,unknown,emit,view:()=>updateView,failWrite(value){failWrite=value;},close(id){emit('quickfile:close-requested',id);},settings(){emit('quickfile:command',{command:'settings',operationId:crypto.randomUUID()});},
     showUpdate(){updateState={...updateState,stateRevision:updateState.stateRevision+1,manualCheckGeneration:updateState.manualCheckGeneration+1};emit('quickfile:update-state',updateState);},
-    update(phase, error = null){
-      updateState={...updateState,stateRevision:updateState.stateRevision+1,phase,error,downloadId:'download',candidate:{id:'candidate',version:'0.4.10',notes:'<b>Release text</b>'}};
+    update(phase, error = null, automatic = false, details = {}){
+      updateState={...updateState,stateRevision:updateState.stateRevision+1,phase,error,automaticPending:automatic,automaticDownload:automatic,received:2400000,total:28000000,downloadId:phase==='available'?null:'download',candidate:{id:'candidate',version:'0.4.10',notes:'<b>Release text</b>'},...details};
       emit('quickfile:update-state',updateState);
     },
    holdUpdate(){heldUpdate=new Promise(resolve=>{releaseUpdate=resolve;});},releaseUpdate(){releaseUpdate();},
@@ -53,8 +81,8 @@ async function initialize(page, earlyMenu = false){
  await page.goto(origin+'/index.html');await page.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='start_app_updater')&&document.querySelector('.sidebar [role=searchbox]')?.disabled===false);
 }
 async function checkUpdateLanguages(page) {
-  await page.evaluate(() => window.exitDouble.update('ready'));
-  const panel = page.locator('.qf-app-update');
+  await page.evaluate(() => window.exitDouble.update('ready',null,true));
+  const panel = page.frameLocator('#update-window').locator('.qf-app-update');
   await panel.waitFor();
   await page.evaluate(() => window.exitDouble.settings());
   const picker = page.locator('dialog.qf-settings[open] select[id$="-locale"]');
@@ -69,18 +97,20 @@ async function checkUpdateLanguages(page) {
     await picker.selectOption(locale);
     await page.waitForFunction(wanted => document.documentElement.lang === wanted, locale);
     assert.equal(await page.locator('html').getAttribute('dir'), locale === 'ar' ? 'rtl' : 'ltr');
-    assert.equal(await panel.locator('h2').textContent(), catalog['update.version'].replace('{version}', '\u20680.4.10\u2069'), locale);
+    await page.waitForFunction(locale=>window.exitDouble.view()?.content.locale===locale,locale);
+    await panel.locator('h2').filter({hasText:catalog['update.readyVersion'].split('{')[0]}).waitFor();
+    assert.equal(await panel.locator('h2').textContent(), catalog['update.readyVersion'].replace('{version}', '\u20680.4.10\u2069'), locale);
     assert.equal(await panel.locator('.qf-app-update-current-version').textContent(), catalog['update.currentVersion'].replace('{version}', '\u20680.4.0\u2069'), locale);
     assert.equal(await panel.locator('[role=status]').textContent(), catalog['update.ready'], locale);
     assert.ok((await panel.locator('button').allTextContents()).includes(catalog['update.restart']), locale);
     await page.evaluate(() => window.exitDouble.update('error', 'UPDATE_SIGNATURE_INVALID'));
-    assert.equal(await panel.locator('[role=status]').textContent(), catalog['update.validation'], locale);
+    await panel.locator('[role=status]').filter({hasText:catalog['update.validation']}).waitFor();
     const actions = await panel.locator('button').allTextContents();
-    for (const key of ['update.download', 'update.release', 'update.later']) {
+    for (const key of ['update.retry', 'update.release']) {
       assert.ok(actions.includes(catalog[key]), `${locale} ${key}`);
     }
-    assert.equal(await panel.locator('.qf-app-update-notes').textContent(), '<b>Release text</b>', locale);
-    await page.evaluate(() => window.exitDouble.update('ready'));
+    assert.equal(await panel.locator('.qf-app-update-notes p').textContent(), '<b>Release text</b>', locale);
+    await page.evaluate(() => window.exitDouble.update('ready',null,true));
   }
   return languages;
 }
@@ -110,34 +140,109 @@ assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);asse
  record.checks.push('Settings shows automatic updates on by default and remembers an explicit opt-out on reopen');
  await update.close();
 
+ const auto=await fresh();
+ await auto.evaluate(()=>{for (const phase of ['available','downloading','verifying'])window.exitDouble.update(phase,null,true);});
+ assert.equal(await auto.locator('#update-window').count(),0);
+ await auto.evaluate(()=>window.exitDouble.update('ready',null,true));
+ const autoFrame=auto.frameLocator('#update-window');
+ await autoFrame.getByRole('button',{name:'Install on Quit'}).waitFor();
+ await autoFrame.getByRole('button',{name:'Skip This Version'}).click();
+ await auto.locator('#update-window').waitFor({state:'hidden'});
+ assert.ok(await auto.evaluate(()=>window.exitDouble.calls.some(c=>c.command==='dismiss_app_update'&&c.args.action==='skip'&&c.args.downloadId==='download')));
+ await auto.close();
+ record.checks.push('Silent automatic discovery, download and verification show only one full ready prompt with a version-bound skip');
  const early=await fresh(true);
- await early.getByRole('heading',{name:'QuickFile Updates'}).waitFor();
- assert.equal(await early.locator('.qf-app-update-current-version').textContent(),'Current version: \u20680.4.0\u2069');
- await early.getByRole('button',{name:'Later'}).click();
+ const earlyFrame=early.frameLocator('#update-window');
+ await earlyFrame.getByRole('heading',{name:'QuickFile Updates'}).waitFor();
+ assert.equal(await earlyFrame.locator('.qf-app-update-current-version').textContent(),'Current version: \u20680.4.0\u2069');
+ await earlyFrame.getByRole('button',{name:'Close'}).click();
  await early.evaluate(()=>window.exitDouble.update('available'));
- await early.locator('.qf-app-update:visible').waitFor();
- await early.getByRole('button',{name:'Later'}).click();
+ await early.locator('#update-window:visible').waitFor();
+ await earlyFrame.getByRole('button',{name:'Remind Me Later'}).click();
+ await early.locator('#update-window').waitFor({state:'hidden'});
  await early.evaluate(()=>window.exitDouble.update('downloading'));
- assert.equal(await early.locator('.qf-app-update:visible').count(),0);
+ assert.equal(await early.locator('#update-window:visible').count(),0);
  await early.evaluate(()=>window.exitDouble.showUpdate());
- await early.locator('.qf-app-update:visible').waitFor();
+ await early.locator('#update-window:visible').waitFor();
+ await earlyFrame.getByRole('button',{name:'Cancel'}).click();
+ await early.waitForFunction(()=>window.exitDouble.calls.some(c=>c.command==='dismiss_app_update'&&c.args.action==='cancel'));
  await early.close();
  record.checks.push('The updater reads early manual intent from native state, progress respects Later, and a new menu check reopens it');
 
  const notice=await fresh();
+ const dialog=notice.frameLocator('#update-window');
  await notice.evaluate(()=>window.exitDouble.update('available'));
- await notice.getByRole('heading',{name:/QuickFile .*0\.4\.10.* is available/}).waitFor();
- assert.equal(await notice.locator('.qf-app-update-notes').textContent(),'<b>Release text</b>');
- assert.equal(await notice.locator('.qf-app-update-notes b').count(),0);
- await notice.getByRole('button',{name:'Later'}).click();
+ await dialog.getByRole('heading',{name:/QuickFile .*0\.4\.10.* is available/}).waitFor();
+ assert.equal(await dialog.locator('.qf-app-update-notes p').textContent(),'<b>Release text</b>');
+ assert.equal(await dialog.locator('.qf-app-update-notes b').count(),0);
+ await dialog.getByRole('button',{name:'Remind Me Later'}).click();
+ await notice.locator('#update-window').waitFor({state:'hidden'});
  await notice.evaluate(()=>window.exitDouble.showUpdate());
- await notice.getByRole('button',{name:'Download and Update'}).click();
+ await dialog.getByRole('button',{name:'Download Update'}).click();
  await notice.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='download_app_update'&&row.args.candidateId==='candidate'));
+ await notice.evaluate(()=>window.exitDouble.update('downloading'));
+ await dialog.getByText('2.4 MB / 28.0 MB').waitFor();
+ assert.equal(await dialog.locator('.qf-app-update-notes:visible').count(),0);
+ await dialog.locator('.qf-app-update').screenshot({path:path.join(out,name+'-downloading.png')});
+ await notice.evaluate(()=>window.exitDouble.update('verifying'));
+ await dialog.getByText('Verifying the update…').waitFor();
  await notice.evaluate(()=>window.exitDouble.update('ready'));
- await notice.getByRole('button',{name:'Restart and Update'}).click();
+ await dialog.getByText('Ready to Install').waitFor();
+ await dialog.locator('.qf-app-update').screenshot({path:path.join(out,name+'-ready.png')});
+ assert.equal(await dialog.locator('[role=progressbar]').getAttribute('aria-valuenow'),'100');
+ await dialog.getByRole('button',{name:'Install and Relaunch'}).click();
  await notice.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='request_update_restart'&&row.args.candidateId==='candidate'&&row.args.downloadId==='download'));
  await notice.close();
  record.checks.push('An update appears with plain-text notes; Later keeps the candidate available from the menu, and download/restart use the same candidate ID');
+ const dark=await fresh();
+ const target={id:'preview',version:'0.4.1',published:1797206400,
+   notes:'## 新功能\n- 从标题栏前进或后退，快速切换最近查看的文件。\n- 在保存按钮旁查看版本历史，预览并恢复旧版本。\n\n## 问题修复\n- 修复部分 Mermaid 流程图无法预览的问题。'};
+ await dark.evaluate(()=>window.exitDouble.settings());
+ const settings=dark.locator('dialog.qf-settings[open]');
+ await settings.locator('select[id$="-locale"]').selectOption('zh-Hans');
+ await dark.waitForFunction(()=>document.documentElement.lang==='zh-Hans');
+ await settings.locator('select[id$="-theme"]').selectOption('dark');
+ await settings.locator('input[id$="-auto-update"]').click();
+ await dark.waitForFunction(()=>!window.exitDouble.updateSaved());
+ await dark.keyboard.press('Escape');
+ const preview=dark.frameLocator('#update-window');
+ const shot=async state=>dark.locator('#update-window').screenshot({path:path.join(out,name+'-zh-'+state+'.png')});
+ await dark.evaluate(candidate=>window.exitDouble.update('available',null,false,{candidate}),target);
+ await preview.getByRole('button',{name:'下载更新'}).waitFor();
+ assert.equal(await preview.locator('html').getAttribute('data-theme'),'dark');
+ assert.equal(await preview.locator('li').count(),3);
+ await shot('offer');
+ await preview.getByRole('checkbox').click();
+ await dark.waitForFunction(()=>window.exitDouble.updateSaved());
+ assert.equal(await dark.evaluate(()=>window.exitDouble.calls.some(c=>c.command==='download_app_update')),false);
+ assert.equal(await dark.evaluate(()=>window.exitDouble.calls.findLast(c=>c.command==='write_update_preferences').args.futureFor),'preview');
+ await preview.getByRole('button',{name:'下载更新'}).click();
+ await dark.evaluate(candidate=>window.exitDouble.update('downloading',null,false,{candidate}),target);
+ await preview.getByText('2.4 MB / 28.0 MB').waitFor();
+ await shot('downloading');
+ await dark.evaluate(candidate=>window.exitDouble.update('downloading',null,false,{candidate,total:null}),target);
+ await preview.getByText('2.4 MB',{exact:true}).waitFor();
+ assert.equal(await preview.locator('[role=progressbar]').getAttribute('aria-valuenow'),null);
+ await dark.evaluate(candidate=>window.exitDouble.update('error','UPDATE_DOWNLOAD_INTERRUPTED',false,{candidate,downloadId:null}),target);
+ await preview.getByRole('button',{name:'重新下载'}).waitFor();
+ await shot('interrupted');
+ await preview.getByRole('button',{name:'重新下载'}).click();
+ await dark.evaluate(candidate=>window.exitDouble.update('verifying',null,false,{candidate}),target);
+ await preview.getByText('正在校验更新…').waitFor();
+ await dark.evaluate(candidate=>window.exitDouble.update('ready',null,false,{candidate}),target);
+ await preview.getByText('更新已就绪',{exact:true}).waitFor();
+ assert.equal(await preview.locator('.compact .summary').isVisible(),false);
+ assert.equal(await preview.locator('.compact .size').isVisible(),false);
+ await shot('ready');
+ await dark.evaluate(()=>window.exitDouble.showUpdate());
+ await preview.getByRole('button',{name:'退出时安装'}).waitFor();
+ await shot('ready-full');
+ await preview.getByRole('button',{name:'退出时安装'}).click();
+ await dark.locator('#update-window').waitFor({state:'hidden'});
+ assert.equal(await dark.evaluate(()=>window.exitDouble.calls.some(c=>c.command==='request_update_restart')),false);
+ assert.equal(await dark.locator('#update-window').count(),1);
+ await dark.close();
+ record.checks.push('Chinese dark mode, future preference, unknown total, retry and reuse of a single window through verification, ready and install-on-quit');
  const localized=await fresh();
  const updateLocales=await checkUpdateLanguages(localized);
  record.checks.push({ name: 'Open updater follows all live Settings language changes, including RTL, status, validation errors and actions', updateLocales });

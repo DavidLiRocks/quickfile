@@ -38,6 +38,8 @@
     "allow-restore-session",
     "allow-save-session",
     "allow-finish-close",
+    "allow-publish-update-window",
+    "allow-dismiss-app-update",
     "allow-start-app-updater",
     "allow-read-update-state",
     "allow-check-app-update",

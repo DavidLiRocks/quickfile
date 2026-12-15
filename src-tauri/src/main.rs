@@ -699,16 +699,27 @@ fn main() {
     #[cfg(windows)]
     let context = windows_preview_runtimes::with_csp_hashes(context);
     let booted = AtomicBool::new(false);
+    #[cfg(target_os = "macos")]
+    let update_booted = AtomicBool::new(false);
     let startup_navigation = migration::StartupNavigation::default();
     let navigation_guard = startup_navigation.clone();
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
-    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    let builder = builder
+        .manage(updater::window::Presenter::default())
+        .plugin(tauri_plugin_updater::Builder::new().build());
     let builder = builder
         .manage(html_preview::HtmlPreviews::default())
         .plugin(
             tauri::plugin::Builder::<tauri::Wry, ()>::new("preview-navigation")
                 .on_navigation(move |_webview, url| {
+                    #[cfg(target_os = "macos")]
+                    if _webview.label() == updater::window::LABEL {
+                        return matches!(url.path(), "" | "/" | "/index.html")
+                            && matches!(url.scheme(), "tauri" | "http")
+                            && url.host_str() != Some("qf-html.localhost")
+                            && html_preview::allow_navigation(url, &update_booted);
+                    }
                     navigation_guard.allow(url) && html_preview::allow_navigation(url, &booted)
                 })
                 .build(),
@@ -759,7 +770,7 @@ fn main() {
             }
             let initial_locale = settings_commands::effective_locale(&settings.read().value);
             #[cfg(target_os = "macos")]
-            let updates = updater::Service::new(app.handle(), settings.read_update_preferences());
+            let updates = updater::Service::new(app.handle(), settings.read_update_preferences(), settings.update_reminder());
             app.manage(settings);
             #[cfg(target_os = "macos")]
             app.manage(updates);
@@ -940,6 +951,11 @@ fn main() {
                 updater::Service::schedule_check(app, true);
                 return;
             }
+            #[cfg(target_os = "macos")]
+            if command == "close" && app.get_webview_window(updater::window::LABEL).is_some_and(|w| w.is_focused().unwrap_or(false)) {
+                updater::window::close(app);
+                return;
+            }
             if matches!(
                 command,
                 "open" | "recent-generated" | "close" | "pin" | "save" | "undo" | "redo" | "settings" | "listSearch"
@@ -975,6 +991,11 @@ fn main() {
                     let stamp=broker::bulk_open::IntentStamp::capture(broker::bulk_open::Origin::Drop);
                     native02::enqueue_stamped(window.app_handle(),stamp,paths.clone());
                 }
+            }
+            #[cfg(target_os = "macos")]
+            tauri::WindowEvent::CloseRequested { api, .. } if window.label() == updater::window::LABEL => {
+                api.prevent_close();
+                updater::window::close(window.app_handle());
             }
             tauri::WindowEvent::CloseRequested { api, .. } if !is_preflight(window.app_handle()) => {
                 #[cfg(windows)]
@@ -1101,6 +1122,16 @@ fn main() {
                 performance_observer::record_performance_observation,
                 save_session,
                 close_gate::finish_close,
+                #[cfg(target_os = "macos")]
+                updater::window::publish_update_window,
+                #[cfg(target_os = "macos")]
+                updater::window::read_update_window,
+                #[cfg(target_os = "macos")]
+                updater::window::layout_update_window,
+                #[cfg(target_os = "macos")]
+                updater::window::update_window_action,
+                #[cfg(target_os = "macos")]
+                updater::dismiss_app_update,
                 #[cfg(target_os = "macos")]
                 updater::start_app_updater,
                 #[cfg(target_os = "macos")]

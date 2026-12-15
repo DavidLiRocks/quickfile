@@ -241,3 +241,32 @@ fn precommit_failure_and_postrename_uncertainty_can_recover() {
         2
     );
 }
+
+#[test]
+fn reminders_survive_relaunch_without_changing_update_preferences() {
+    let fixture = Fixture::new();
+    let store = fixture.store();
+    assert!(store.update_reminder().is_none());
+    store
+        .save_update_reminder(&UpdateReminder::Later {
+            version: "0.4.2".into(),
+            until: 86_500,
+        })
+        .unwrap();
+    let reminder = fixture.store().update_reminder().unwrap();
+    assert!(reminder.suppresses("0.4.2", 86_499));
+    assert!(!reminder.suppresses("0.4.2", 86_500));
+    assert!(!reminder.suppresses("0.4.3", 101));
+    store
+        .save_update_reminder(&UpdateReminder::Skip {
+            version: "0.4.2".into(),
+        })
+        .unwrap();
+    let reminder = fixture.store().update_reminder().unwrap();
+    assert!(reminder.suppresses("0.4.2", u64::MAX));
+    assert!(!reminder.suppresses("0.4.3", 0));
+    assert_eq!(
+        store.read_update_preferences().unwrap(),
+        UpdatePreferencesV1::default()
+    );
+}
