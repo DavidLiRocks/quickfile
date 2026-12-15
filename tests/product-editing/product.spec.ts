@@ -1,6 +1,14 @@
 import { test, expect, type Page } from '@playwright/test';
 import type {} from './fixture';
 const source = (page: Page) => page.locator('.rw-source .cm-content');
+const markdownHighlightMatches = (page: Page) => page.evaluate(() => {
+  const selection = window.getSelection()!, highlight = CSS.highlights.get('qf-markdown-selection');
+  if (!highlight || highlight.size !== 1 || !selection.rangeCount || selection.isCollapsed) return false;
+  const [painted] = highlight, selected = selection.getRangeAt(0);
+  return document.querySelector('.qf-md-preview-content.qf-markdown-selection')?.contains(selected.commonAncestorContainer) &&
+    painted.startContainer === selected.startContainer && painted.startOffset === selected.startOffset &&
+    painted.endContainer === selected.endContainer && painted.endOffset === selected.endOffset;
+});
 async function open(page: Page, ids = ['md']) {
   await page.evaluate(ids => window.productTest.open(ids), ids);
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
@@ -16,6 +24,75 @@ async function buffer(page: Page, id = 'md') { return page.evaluate(id => window
 const pageErrors = new WeakMap<Page, Error[]>();
 test.afterEach(async ({ page }) => { expect(pageErrors.get(page) ?? []).toEqual([]); });
 test.beforeEach(async ({ page }) => { const errors: Error[] = []; pageErrors.set(page, errors); page.on('pageerror', error => errors.push(error)); await page.goto('/tests/product-editing/fixture.html'); await page.waitForFunction(() => !!window.productTest); });
+
+test('Select All stays inside the rendered Markdown in preview and split mode', async ({ page }) => {
+  await page.evaluate(() => window.productTest.open(['md']));
+  const content = page.locator('.qf-md-preview-content');
+  await expect(content).toContainText('Original text.');
+  await expect(page.getByRole('treeitem', { name: 'Alpha' })).toBeVisible();
+  const selected = () => content.evaluate(node => {
+    const selection = window.getSelection()!;
+    return {
+      inside: node.contains(selection.anchorNode) && node.contains(selection.focusNode),
+      text: selection.toString().replace(/\s+/g, ' ').trim(),
+    };
+  });
+  const expected = { inside: true, text: 'Alpha Original text.' };
+  await content.locator('p').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await expect.poll(selected).toEqual(expected);
+  await expect.poll(() => markdownHighlightMatches(page)).toBe(true);
+
+  await page.locator('.rw-modes').getByRole('button', { name: '双栏', exact: true }).click();
+  await content.locator('p').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await expect.poll(selected).toEqual(expected);
+
+  // A native Edit menu command can run without a DOM keydown.
+  await content.locator('p').click();
+  await page.evaluate(() => document.execCommand('selectAll'));
+  await expect.poll(selected).toEqual(expected);
+  await expect.poll(() => markdownHighlightMatches(page)).toBe(true);
+
+  const search = page.getByRole('searchbox', { name: '搜索阅读列表' });
+  await search.fill('Alpha');
+  await search.press('ControlOrMeta+a');
+  expect(await search.evaluate((input: HTMLInputElement) => [input.selectionStart, input.selectionEnd])).toEqual([0, 5]);
+});
+
+test('Markdown highlights track a backwards drag, clear on click and release the previous document', async ({ page }) => {
+  await page.evaluate(() => window.productTest.open(['md']));
+  const content = page.locator('.qf-md-preview-content');
+  await expect(content.locator('p')).toHaveText('Original text.');
+  const start = (await content.locator('p').boundingBox())!, end = (await content.locator('h1').boundingBox())!;
+  await page.mouse.move(start.x + 65, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(end.x + 2, end.y + end.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(() => markdownHighlightMatches(page)).toBe(true);
+  expect(await page.evaluate(() => getSelection()?.toString())).toMatch(/Alpha\s+Orig/);
+  await content.locator('p').click();
+  const active = () => page.evaluate(() => CSS.highlights.has('qf-markdown-selection'));
+  await expect.poll(active).toBe(false);
+  await expect(content).not.toHaveClass(/qf-markdown-selection/);
+  await page.keyboard.press('ControlOrMeta+a');
+  await expect.poll(active).toBe(true);
+  await page.evaluate(() => window.productTest.open(['other']));
+  await expect(content.locator('h1')).toHaveText('Other');
+  await expect.poll(active).toBe(false);
+});
+
+test('Markdown keeps native selection when custom highlights are unavailable', async ({ page }) => {
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'Highlight', { value: undefined, configurable: true });
+    return window.productTest.open(['md']);
+  });
+  const content = page.locator('.qf-md-preview-content');
+  await content.locator('p').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  expect(await page.evaluate(() => getSelection()?.toString().trim())).toMatch(/^Alpha\s+Original text\.$/);
+  await expect(content).not.toHaveClass(/qf-markdown-selection/);
+});
 
 test('Share with baseline reads CodeMirror and rendered Markdown selections', async ({ page, browserName }) => {
   const markdown = '# 选区\n\n```txt\n  first\n    second\n```\n';
@@ -336,9 +413,12 @@ test('reading-list search refreshes confirmed disk saves while Cmd+F still searc
 test('real preview find and PDF tools use committed capabilities through the lazy registry', async ({ page }) => {
   await open(page); await page.locator('.rw-modes').getByRole('button', { name: '预览', exact: true }).click();
   await page.getByRole('button', { name: '查找', exact: true }).click();
-  await page.getByRole('searchbox', { name: '查找预览文字' }).fill('Original');
+  const find = page.getByRole('searchbox', { name: '预览查找' });
+  await find.fill('Original');
   await expect(page.locator('.qf-preview-find output')).toContainText('1');
-  await page.getByRole('button', { name: '关闭预览查找', exact: true }).click();
+  await find.press('ControlOrMeta+a');
+  expect(await find.evaluate((input: HTMLInputElement) => input.value.slice(input.selectionStart!, input.selectionEnd!))).toBe('Original');
+  await page.getByRole('button', { name: '关闭查找', exact: true }).click();
   await open(page, ['pdf']);
   await expect(page.getByRole('button', { name: '跳转 PDF 页码', exact: true })).toContainText('1');
   await page.getByRole('button', { name: '下一页', exact: true }).click();

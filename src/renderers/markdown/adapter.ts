@@ -24,6 +24,7 @@ export { MarkdownParseResultCache } from './parse-result-cache';
 type MarkdownState = Extract<ViewState, { kind: 'markdown' }>;
 type Cleanup = () => void | Promise<void>;
 const navigationKeys = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
+const selectionName = 'qf-markdown-selection';
 
 export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private context?: RenderContext;
@@ -45,6 +46,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private source?: HTMLElement;
   private preview?: HTMLElement;
   private content?: HTMLElement;
+  private selectionHighlight?: Highlight;
   private sourceText?: HTMLPreElement;
   private gutter?: HTMLElement;
   private syncInput?: HTMLInputElement;
@@ -129,7 +131,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   setInteractive(enabled: boolean): void {
     this.interactive = enabled;
     // The source editor owns its position; only react to later user input/layout.
-    if (!enabled) { this.cancelNavigation(); this.searchTarget?.clear(); }
+    if (!enabled) { this.cancelNavigation(); this.searchTarget?.clear(); this.clearSelectionHighlight(); }
   }
   private async parse(bytes: ArrayBuffer): Promise<void> {
     this.parser = (this.options.createParser ?? createMarkdownWorkerParser)();
@@ -279,6 +281,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
 
   dispose(): Promise<void> {
     if (this.disposal) return this.disposal;
+    this.clearSelectionHighlight();
     this.searchTarget?.clear(); this.searchTarget = undefined;
     this.disposed = true;
     const cleanups = this.cleanup.splice(0);
@@ -339,7 +342,49 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     const guarded: EventListener = event => { if (this.alive()) listener(event); };
     target.addEventListener(type, guarded, options); this.cleanup.push(() => target.removeEventListener(type, guarded, options));
   }
+  private clearSelectionHighlight(): void {
+    if (!this.selectionHighlight) return;
+    const registry = this.content!.ownerDocument.defaultView?.CSS?.highlights;
+    // A replacement preview can already own the document-wide name.
+    if (registry?.get(selectionName) === this.selectionHighlight) registry.delete(selectionName);
+    this.selectionHighlight = undefined;
+    this.content!.classList.remove(selectionName);
+  }
+  private paintSelection(): void {
+    const content = this.content!, selection = content.ownerDocument.getSelection();
+    if (!this.interactive || !selection || selection.isCollapsed || selection.rangeCount !== 1 ||
+        !content.contains(selection.anchorNode) || !content.contains(selection.focusNode)) {
+      this.clearSelectionHighlight();
+      return;
+    }
+    // One range follows line wrapping even in long documents. Leave the real
+    // selection intact for copying, keyboard extension and sharing.
+    const win = content.ownerDocument.defaultView!;
+    try {
+      const highlight = new win.Highlight(selection.getRangeAt(0).cloneRange());
+      win.CSS.highlights.set(selectionName, highlight);
+      this.selectionHighlight = highlight;
+      content.classList.add(selectionName);
+    } catch {
+      this.clearSelectionHighlight();
+    }
+  }
   private installEvents(): void {
+    const content = this.content!, doc = content.ownerDocument;
+    const win = doc.defaultView;
+    if (win?.CSS?.highlights && typeof win.Highlight === 'function' && win.CSS.supports(`selector(::highlight(${selectionName}))`)) {
+      this.listen(doc, 'selectionchange', () => this.paintSelection());
+    }
+    // WebKit and Chromium target body for document-wide Select All, including
+    // native menu commands. Drag selections and editable fields target their own nodes.
+    this.listen(doc, 'selectstart', event => {
+      if (event.target !== doc.body || event.defaultPrevented || !this.interactive ||
+          doc.querySelector('dialog[open]') || content.closest('[inert]') || !content.getClientRects().length) return;
+      const selection = doc.getSelection();
+      if (!selection) return;
+      event.preventDefault();
+      selection.selectAllChildren(this.sourceText && this.source?.contains(doc.activeElement) ? this.sourceText : content);
+    });
     for (const pane of ['source', 'preview'] as const) {
       const node = this[pane]; if (!node) continue;
       // Settle any previous reflow before the new input's default scroll action.
