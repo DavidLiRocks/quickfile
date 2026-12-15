@@ -30,7 +30,7 @@ export interface AuthorizedRead {
 }
 
 export interface DocumentSource {
-  open(entry: DocumentEntry, context: Readonly<{ generation: number; signal: AbortSignal }>): Promise<AuthorizedRead>;
+  open(entry: DocumentEntry, context: Readonly<{ generation: number; signal: AbortSignal; historyVersion?: number }>): Promise<AuthorizedRead>;
 }
 
 export type RendererEvent =

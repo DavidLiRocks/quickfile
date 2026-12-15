@@ -135,9 +135,14 @@ async fn begin_document_read(
     app: tauri::AppHandle,
     document_id: String,
     generation: u64,
+    history: Option<broker::document_history::PdfHistorySelection>,
 ) -> Result<ReadLeaseDto, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        app.state::<Broker>().begin(&document_id, generation)
+        let broker = app.state::<Broker>();
+        match history {
+            Some(selection) => broker.begin_pdf_history(&document_id, generation, selection),
+            None => broker.begin(&document_id, generation),
+        }
     })
     .await
     .map_err(|_| "INTERNAL".to_string())?

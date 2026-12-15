@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BufferStore, EDITOR_LIMITS } from '../../src/editor/buffers';
+import { decodeUtf8 } from '../../src/editor/eol';
 import { EditorSelection } from '@codemirror/state';
 
 const bytes = (value: string) => new TextEncoder().encode(value);
@@ -11,6 +12,29 @@ const raw = (store: BufferStore, id = 'a') => {
 const open = (store: BufferStore, source = 'a\r\nb\nc\rd', id = 'a', writable = true) => store.open({ documentId: id, bytes: bytes(source), baseVersion: 'base-1', writable });
 
 describe('CM public transactions, EOL and unified history', () => {
+  it('switches previews and the current save baseline without losing draft identity, BOM or mixed EOL', () => {
+    const store = new BufferStore(), original = '\uFEFFa\r\nb\nc\rd';
+    open(store, original);
+    const archived = bytes('a\nb\nc\nd');
+    const stamp = store.captureVersion('a');
+    expect(store.selectedHistoryVersion('a')).toBeNull();
+    expect(store.applyHistoryText(stamp, { ...decodeUtf8(archived), byteLength: archived.length, version: 3 }).accepted).toBe(true);
+    expect(store.selectedHistoryVersion('a')).toBe(3);
+    expect(store.applyHistoryText(stamp)).toEqual({ accepted: false, reason: 'CONTENT_CHANGED' });
+    store.apply('a', { changes: { from: 0, insert: 'draft' } });
+    expect(store.selectedHistoryVersion('a')).toBeUndefined();
+    store.undo('a');
+    expect(store.selectedHistoryVersion('a')).toBe(3);
+    expect(store.applyHistoryText(store.captureVersion('a')).accepted).toBe(true);
+    expect(raw(store)).toBe(original);
+    expect(store.get('a').dirty).toBe(false);
+    store.undo('a');
+    expect(raw(store)).toBe('a\nb\nc\nd');
+    expect(store.selectedHistoryVersion('a')).toBe(3);
+    store.redo('a');
+    expect(store.selectedHistoryVersion('a')).toBeNull();
+    expect(raw(store)).toBe(original);
+  });
   it.each(['', 'a', 'a\n', 'a\r', 'a\r\n', '\uFEFF一\r\n二\n三\r四\t😀'])('round-trips UTF8/BOM/EOL without implicit final newline: %j', source => {
     const store = new BufferStore(); open(store, source); expect(raw(store)).toBe(source);
   });

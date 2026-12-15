@@ -7,8 +7,9 @@ import { LazyPreviewFindPanel } from './lazy-preview-find';
 import { normalizeError } from '../domain/errors';
 import type { PreviewSearchTarget } from '../search/contracts';
 import type { PdfWorkspaceCommand } from '../ui/reading-workspace';
+import type { DocumentHistoryContext } from '../ui/document-history-popup';
 import { EditingRuntime, type EditingRuntimeOptions } from './editing-runtime';
-import { appI18n } from '../i18n/app';
+import { appI18n, messageRef } from '../i18n/app';
 
 export interface ProductReaderOptions {
   root: HTMLElement; source: DocumentSource; factory: RendererFactory;
@@ -30,6 +31,7 @@ export class ProductReader {
     if (options.editing) {
       this.find = new LazyPreviewFindPanel(document.body,appI18n,cause=>options.onDiagnostic(normalizeError(cause,'preview-find')));
       this.editing = new EditingRuntime({ ...options.editing, root: options.root, onEvent: event => options.onEvent(event),
+        pdfHistory: id => this.pdfHistory(id),
         onPreviewChanged: () => this.find?.close(false), findPreview: id => this.findPreview(id), pdf: (id, command, value) => this.pdfCommand(id, command, value) });
     }
     this.binary = new RendererHost({ source: options.source, factory: options.factory,
@@ -42,17 +44,51 @@ export class ProductReader {
         options.onEvent({ ...event, generation: active.domainGeneration });
       } });
     this.binary.subscribePreviewStatus(status => {
-      if (status && this.active?.entry.id === status.documentId && this.active.binaryGeneration === status.generation) this.editing?.workspace.setPreviewStatus({ documentId: status.documentId, page: status.page, pageCount: status.pageCount });
+      if (!status || this.active?.entry.id !== status.documentId || this.active.binaryGeneration !== status.generation) return;
+      const version = this.binary.historyVersion();
+      this.editing?.workspace.setPreviewStatus({
+        documentId: status.documentId, page: status.page, pageCount: status.pageCount,
+        message: version === null ? undefined : messageRef('documentHistory.version', { version }),
+      });
     });
   }
   async activate(entry: DocumentEntry, generation: number): Promise<void> { return this.load(entry, generation, false); }
   async reload(entry: DocumentEntry, generation: number): Promise<void> { return this.load(entry, generation, true); }
+  private pdfHistory(id: string): DocumentHistoryContext | undefined {
+    const active = this.active, editing = this.options.editing, entry = editing?.entryFor(id);
+    if (!active || !editing || active.entry.id !== id || entry?.kind !== 'pdf' || !entry.registrationId) return;
+    const registrationId = entry.registrationId;
+    const current = () => this.active === active && editing.entryFor(id)?.registrationId === registrationId;
+    return {
+      binding: { documentId: id, registrationId }, client: editing.textClient, current,
+      pdf: {
+        selected: this.binary.historyVersion(),
+        preview: async (version, signal) => {
+          const generation = ++this.binaryGeneration;
+          active.binaryGeneration = generation;
+          await this.binary.reload(entry, generation, {
+            historyVersion: version, signal,
+            async beforeCommit() {
+              if (!current()) throw new DOMException('Superseded PDF', 'AbortError');
+            },
+          });
+          if (generation !== active.binaryGeneration) throw new DOMException('Superseded PDF', 'AbortError');
+        },
+      },
+    };
+  }
   async reloadPdfCandidate(entry: DocumentEntry, read: AuthorizedRead, signal: AbortSignal, beforeCommit: () => Promise<void>): Promise<void> {
     const active = this.active;
     if (!active || active.entry.id !== entry.id || entry.kind !== 'pdf') { await read.dispose(); throw new DOMException('Superseded PDF', 'AbortError'); }
     this.ready = this.binary.isInteractive(entry.id, active.binaryGeneration);
-    active.binaryGeneration = ++this.binaryGeneration;
-    await this.binary.reloadCandidate(entry, active.binaryGeneration, read, beforeCommit, signal);
+    const generation = ++this.binaryGeneration;
+    active.binaryGeneration = generation;
+    this.editing?.workspace.setPdfHistoryBusy(true);
+    try {
+      await this.binary.reloadCandidate(entry, generation, read, beforeCommit, signal);
+    } finally {
+      if (this.active === active && generation === active.binaryGeneration) this.editing?.workspace.setPdfHistoryBusy(false);
+    }
   }
   private async load(entry: DocumentEntry, generation: number, reload: boolean): Promise<void> {
     this.find?.close(false);
@@ -70,7 +106,12 @@ export class ProductReader {
         if (intent !== this.intent) return;
       }
       if (intent !== this.intent) return;
-      await (reload ? this.binary.reload(entry, this.binaryGeneration) : this.binary.activate(entry, this.binaryGeneration));
+      this.editing?.workspace.setPdfHistoryBusy(true);
+      try {
+        await (reload ? this.binary.reload(entry, this.binaryGeneration) : this.binary.activate(entry, this.binaryGeneration));
+      } finally {
+        if (intent === this.intent) this.editing?.workspace.setPdfHistoryBusy(false);
+      }
     }
   }
   capture(): ViewState | null {

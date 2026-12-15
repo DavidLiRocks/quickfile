@@ -1,5 +1,6 @@
 {
   "documentHistory.title": "Riwayat versi",
+  "documentHistory.current": "Versi saat ini",
   "documentHistory.loading": "Memuat versi tersimpan…",
   "documentHistory.empty": "Belum ada versi tersimpan.",
   "documentHistory.loadFailed": "Riwayat versi tidak dapat dimuat.",

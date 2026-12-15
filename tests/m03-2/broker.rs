@@ -126,6 +126,60 @@ fn save(
 }
 
 #[test]
+fn pdf_history_records_only_adopted_external_changes_and_retains_the_live_watch_revision() {
+    use crate::broker::document_history::{HistoryListRequest, PdfHistorySelection};
+    let mut f = Fixture::new();
+    f.broker = f.broker.clone().with_document_history(&f.root);
+    let original = b"%PDF-1.7\noriginal\n%%EOF";
+    let doc = f.file("observed.pdf", original);
+    let live = f.broker.begin(&doc.id, 1).unwrap();
+    f.broker.end(&live.read_token);
+    let handle = f.bind(&doc, 1);
+    let replacement = f.root.join("replacement.pdf");
+    fs::write(&replacement, b"%PDF-1.7\nnew\n%%EOF").unwrap();
+    fs::rename(replacement, f.root.join("observed.pdf")).unwrap();
+    let candidate = f.probe(&handle, Some(live.disk_revision));
+    let list = |owner: &str| {
+        f.broker
+            .list_document_history(HistoryListRequest {
+                document_id: doc.id.clone(),
+                registration_id: owner.into(),
+            })
+            .unwrap()
+            .versions
+    };
+    assert!(list(&doc.registration_id).is_empty());
+    let adopted = f
+        .broker
+        .adopt_document_probe(f.adopt_request(&candidate, None))
+        .unwrap();
+    let owner = &adopted.binding.registration_id.0;
+    assert_eq!(list(owner).len(), 1);
+    let old = f
+        .broker
+        .begin_pdf_history(
+            &doc.id,
+            2,
+            PdfHistorySelection {
+                registration_id: owner.clone(),
+                version: 1,
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        f.broker.read(&old.read_token, 0, old.size_bytes).unwrap(),
+        original
+    );
+    assert_eq!(old.disk_revision, adopted.disk_revision.0);
+    f.broker.end(&old.read_token);
+    f.broker.end(&adopted.lease.read_token.0);
+    assert!(matches!(
+        f.probe(&adopted.binding, Some(old.disk_revision)),
+        ProbeResult::Unchanged { .. }
+    ));
+}
+
+#[test]
 fn product_pdf_ranges_are_immutable_across_restored_mtime_writes() {
     let f = Fixture::new();
     let before = b"%PDF-1.7\nAAAABBBB\n%%EOF\n";

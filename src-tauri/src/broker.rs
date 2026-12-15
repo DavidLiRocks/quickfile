@@ -97,6 +97,7 @@ pub struct ReadLeaseDto {
     pub kind: String,
     pub size_bytes: u64,
     pub modified_ms: u128,
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub disk_revision: String,
     pub resource_root_label: String,
 }
@@ -174,14 +175,35 @@ impl Broker {
                 .capture(&source, &std::sync::atomic::AtomicBool::new(false))
                 .map_err(|e| e.0.to_owned())?,
         );
+        let lease = self.lease_snapshot(&doc, generation, snapshot.clone(), false)?;
+        if doc.kind == "pdf" {
+            self.observe_pdf(&doc, &snapshot, &lease.disk_revision);
+        }
+        Ok(lease)
+    }
+    fn lease_snapshot(
+        &self,
+        doc: &text_read::AuthorizedDocument,
+        generation: u64,
+        snapshot: std::sync::Arc<crate::immutable_snapshot::ImmutableSnapshot>,
+        historical: bool,
+    ) -> Result<ReadLeaseDto, String> {
+        let id = doc.id.as_str();
         let root = doc.parent.try_clone().map_err(|error| crate::error::io_code(&error, "FILE_FORBIDDEN"))?;
         let root_path = doc.path.parent().ok_or("FORMAT_INVALID")?.to_owned();
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
-        Self::check_text_owner(&inner, id, &owner)?;
+        Self::check_text_owner(&inner, id, &doc.owner)?;
         if inner.leases.len() >= 128 {
             return Err("SNAPSHOT_LIMIT".into());
         }
-        let disk_revision = inner.active.revision(id, snapshot.version().clone()).0;
+        let disk_revision = if historical {
+            // Keep the file watcher anchored to the live file during preview.
+            inner.active.live_pdfs.get(id)
+                .map(|live| live.disk_revision.clone())
+                .unwrap_or_default()
+        } else {
+            inner.active.revision(id, snapshot.version().clone()).0
+        };
         let version = &snapshot.version().file;
         let modified_ms = (version.modified.0 as i128 * 1000
             + version.modified.1 as i128 / 1_000_000)

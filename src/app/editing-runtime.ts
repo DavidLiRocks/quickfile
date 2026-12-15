@@ -5,6 +5,7 @@ import type { NativeClient } from '../native/client';
 import type { TextNativeClient } from '../native/text-client';
 import type { PreviewSearchTarget } from '../search/contracts';
 import type { PdfWorkspaceCommand } from '../ui/reading-workspace';
+import type { DocumentHistoryContext } from '../ui/document-history-popup';
 import type { TextPreviewFactory } from '../renderers/contracts';
 import type { SettingsService } from '../ui/reading-preferences';
 import { ReadingWorkspace } from '../ui/reading-workspace';
@@ -39,6 +40,7 @@ export interface EditingRuntimeOptions {
   onPreviewChanged?(): void;
   findPreview?(documentId: string): void;
   pdf?(documentId: string, command: PdfWorkspaceCommand, value?: number): Promise<unknown>;
+  pdfHistory?(documentId: string): DocumentHistoryContext | undefined;
 }
 
 /** Product text lifecycle. The sole editable view lives outside the preview surface. */
@@ -70,6 +72,7 @@ export class EditingRuntime {
       onSourceActivity: () => options.onBuffersChanged?.(),
       actions: { save: id => this.save(id), reload: id => options.reload(id), findPreview: options.findPreview, pdf: options.pdf,
         history: id => {
+          if (options.entryFor(id)?.kind === 'pdf') return options.pdfHistory?.(id);
           const run = this.active, registrationId = options.entryFor(id)?.registrationId;
           if (!run || run.entry.id !== id || !registrationId) return;
           return {

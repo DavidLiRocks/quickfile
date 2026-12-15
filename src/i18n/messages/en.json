@@ -1,5 +1,6 @@
 {
   "documentHistory.title": "Version history",
+  "documentHistory.current": "Current version",
   "documentHistory.loading": "Loading saved versions…",
   "documentHistory.empty": "No saved versions yet.",
   "documentHistory.loadFailed": "Could not load version history.",

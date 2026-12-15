@@ -11,9 +11,13 @@ struct Fixture {
 
 impl Fixture {
     fn new(initial: &[u8]) -> Self {
+        Self::with_name("source.md", initial)
+    }
+
+    fn with_name(name: &str, initial: &[u8]) -> Self {
         let root = std::env::temp_dir().join(format!("quickfile-history-{}", Uuid::new_v4()));
         fs::create_dir(&root).unwrap();
-        let source = root.join("source.md");
+        let source = root.join(name);
         fs::write(&source, initial).unwrap();
         Self { root, source }
     }
@@ -82,6 +86,100 @@ fn read(broker: &Broker, doc: &RegisteredDto, version: u64) -> Result<HistoryRea
 fn commit(broker: &Broker, token: &str) {
     let result = broker.commit_document_save(token).unwrap();
     assert!(matches!(result, SaveResult::Committed { .. }), "{result:?}");
+}
+
+#[test]
+fn pdf_archive_failure_keeps_the_live_read_and_previous_version_available() {
+    let fixture = Fixture::with_name("source.pdf", b"%PDF-1.7\nold");
+    let (broker, doc) = fixture.open();
+    let old = broker.begin(&doc.id, 1).unwrap();
+    broker.end(&old.read_token);
+
+    let history = &broker.history.as_ref().unwrap().root;
+    let backup = fixture.root.join("original-history");
+    fs::rename(history, &backup).unwrap();
+    fs::write(history, "blocked").unwrap();
+    let updated = b"%PDF-1.7\nnew";
+    fs::write(&fixture.source, updated).unwrap();
+    let current = broker.begin(&doc.id, 2).unwrap();
+    assert_eq!(
+        broker
+            .read(&current.read_token, 0, current.size_bytes)
+            .unwrap(),
+        updated
+    );
+    broker.end(&current.read_token);
+    assert_eq!(list(&broker, &doc).unwrap_err(), READ_FAILED);
+    fs::remove_file(history).unwrap();
+    fs::rename(backup, history).unwrap();
+    assert_eq!(list(&broker, &doc).unwrap().versions[0].version, 1);
+}
+
+#[test]
+fn pdf_history_keeps_binary_versions_across_reopen_without_mutating_the_live_file() {
+    let mut original = vec![0xff; MAX_TEXT as usize + 100];
+    original[..9].copy_from_slice(b"%PDF-1.7\n");
+    let fixture = Fixture::with_name("source.pdf", &original);
+    let (broker, doc) = fixture.open();
+    let first = broker.begin(&doc.id, 1).unwrap();
+    broker.end(&first.read_token);
+    assert!(list(&broker, &doc).unwrap().versions.is_empty());
+    drop(broker);
+
+    let current = b"%PDF-1.7\n\0\xfe current\n%%EOF";
+    fs::write(&fixture.source, current).unwrap();
+    let (broker, doc) = fixture.open();
+    let live = broker.begin(&doc.id, 2).unwrap();
+    let again = broker.begin(&doc.id, 3).unwrap();
+    broker.end(&again.read_token);
+    let versions = list(&broker, &doc).unwrap().versions;
+    assert_eq!(versions.len(), 1);
+    assert_eq!(versions[0].version, 1);
+    assert_eq!(versions[0].byte_length, original.len() as u64);
+    assert_eq!(read(&broker, &doc, 1).unwrap_err(), "FORMAT_READ_ONLY");
+    let preview = |owner: &str, version| {
+        broker.begin_pdf_history(
+            &doc.id,
+            4,
+            PdfHistorySelection {
+                registration_id: owner.into(),
+                version,
+            },
+        )
+    };
+    assert_eq!(preview("expired", 1).unwrap_err(), "REGISTRATION_EXPIRED");
+    assert_eq!(
+        preview(&doc.registration_id, 0).unwrap_err(),
+        VERSION_NOT_FOUND
+    );
+    let old = preview(&doc.registration_id, 1).unwrap();
+    assert_eq!(old.disk_revision, live.disk_revision);
+    assert_eq!(
+        broker.read(&old.read_token, MAX_TEXT - 2, 4).unwrap(),
+        [0xff; 4]
+    );
+    assert_eq!(
+        broker.read(&live.read_token, 0, live.size_bytes).unwrap(),
+        current
+    );
+    assert_eq!(fs::read(&fixture.source).unwrap(), current);
+    assert_eq!(list(&broker, &doc).unwrap().versions.len(), 1);
+
+    let dir = broker
+        .history
+        .as_ref()
+        .unwrap()
+        .document_dir(&fixture.source.canonicalize().unwrap());
+    original[9] ^= 1;
+    fs::write(dir.join("1/1.bytes"), original).unwrap();
+    assert_eq!(broker.read(&old.read_token, 9, 1).unwrap(), [0xff]);
+    broker.end(&old.read_token);
+    assert_eq!(
+        broker.read(&old.read_token, 0, 1).unwrap_err(),
+        "TOKEN_EXPIRED"
+    );
+    assert_eq!(preview(&doc.registration_id, 1).unwrap_err(), READ_FAILED);
+    broker.end(&live.read_token);
 }
 
 #[test]

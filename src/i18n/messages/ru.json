@@ -1,5 +1,6 @@
 {
   "documentHistory.title": "История версий",
+  "documentHistory.current": "Текущая версия",
   "documentHistory.loading": "Загрузка сохранённых версий…",
   "documentHistory.empty": "Сохранённых версий пока нет.",
   "documentHistory.loadFailed": "Не удалось загрузить историю версий.",

@@ -101,6 +101,7 @@ export class ReadingWorkspace {
   private popupEpoch = 0;
   private readonly saveButton: HTMLButtonElement;
   private readonly historyButton: HTMLButtonElement;
+  private pdfHistoryBusy = false;
   private readonly diagnosticButton: HTMLButtonElement;
   private readonly moreButton: HTMLButtonElement;
   private readonly pdfPageButton: HTMLButtonElement;
@@ -260,6 +261,11 @@ export class ReadingWorkspace {
     if (status && status.documentId !== this.entry?.id) return;
     this.status = status; this.renderPreviewStatus(); this.updateControls();
   }
+  setPdfHistoryBusy(busy: boolean): void {
+    this.pdfHistoryBusy = busy;
+    if (busy && this.popupKind === 'history') this.closePopup(false);
+    this.updateControls();
+  }
   setHtmlScriptsEnabled(enabled: boolean): void {
     this.htmlScriptsEnabled = enabled;
     this.updateControls();
@@ -369,8 +375,9 @@ export class ReadingWorkspace {
     this.saveButton.hidden = !active || this.entry?.kind === 'pdf';
     const saveReason = !text ? uiText("editor.notReady") : !buffer?.writable ? uiText("editor.readonly") : this.composing ? uiText("editor.composing") : !buffer.dirty ? uiText("editor.noChanges") : null;
     this.saveButton.disabled = !!saveReason; const saveLabel = buffer?.dirty ? uiText("editor.saveDirty") : uiText("common.save"); this.saveButton.title = saveReason ?? saveLabel; this.saveButton.setAttribute('aria-label', saveReason ? `${saveLabel}：${saveReason}` : saveLabel); this.saveButton.classList.toggle('rw-dirty', !!buffer?.dirty);
-    this.historyButton.hidden = this.saveButton.hidden || !this.options.actions.history;
-    this.historyButton.disabled = !buffer?.writable || this.composing || !this.entry?.registrationId;
+    this.historyButton.hidden = !active || !this.options.actions.history;
+    this.historyButton.disabled = !this.entry?.registrationId || this.unavailable ||
+      (this.entry.kind === 'pdf' ? this.pdfHistoryBusy : !buffer?.writable || this.composing);
     const historyLabel = uiText('documentHistory.title');
     this.historyButton.setAttribute('aria-label', historyLabel);
     this.historyButton.title = historyLabel;
@@ -601,7 +608,8 @@ export class ReadingWorkspace {
         rejected: reason => this.reason(reason),
         applied: message => {
           this.closePopup();
-          this.showFeedback(message);
+          if (message) this.showFeedback(message);
+          else this.feedback.hidden = true;
         },
       });
     } catch {

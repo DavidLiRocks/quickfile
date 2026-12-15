@@ -12,11 +12,13 @@ export function nativeDocumentSource(client: NativeClient, diagnose: (error: Rea
   const scopes = new Map<string, NativeResourceScope>();
   return {
     scopeFor: readToken => scopes.get(readToken),
-    async open(entry: DocumentEntry, { generation, signal }): Promise<AuthorizedRead> {
+    async open(entry: DocumentEntry, { generation, signal, historyVersion }): Promise<AuthorizedRead> {
       signal.throwIfAborted();
       const { NativeResourceScope } = await import('../resources/scope');
       signal.throwIfAborted();
-      const lease = await client.beginRead(entry.id, generation);
+      if (historyVersion !== undefined && !entry.registrationId) throw new Error('REGISTRATION_REQUIRED');
+      const lease = historyVersion === undefined ? await client.beginRead(entry.id, generation)
+        : await client.beginRead(entry.id, generation, { registrationId: entry.registrationId!, version: historyVersion });
       if (signal.aborted) { await client.endRead(lease.readToken); signal.throwIfAborted(); }
       const resources = new NativeResourceScope(client, lease.readToken, signal, error => { if (!signal.aborted) diagnose(error); });
       scopes.set(lease.readToken, resources);
