@@ -50,7 +50,7 @@ test('a stable outline button uses the newest label and target after an update w
 });
 
 test('outline fold taps survive refreshes and keyboard Enter activates a heading only once', async ({ page }) => {
-  await start(page); const fold = page.getByRole('button', { name: '折叠 Root', exact: true });
+  await start(page); const fold = page.getByRole('button', { name: '收起 \u2068Root\u2069', exact: true });
   await fold.evaluate(node => node.addEventListener('pointerdown', () => {
     queueMicrotask(() => { const app = window.productTest.app(); app.shell.render(app.getSnapshot()); });
   }, { once: true }));
