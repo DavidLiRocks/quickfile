@@ -1025,6 +1025,10 @@ fn main() {
                 share::commands::share_agent_release_result,
                 share::commands::share_open_codex_chat,
                 #[cfg(target_os = "macos")]
+                share::commands::share_open_wechat_settings,
+                #[cfg(target_os = "macos")]
+                share::commands::share_wechat_service_available,
+                #[cfg(target_os = "macos")]
                 platform_associations::macos::list_file_associations,
                 #[cfg(target_os = "macos")]
                 platform_associations::macos::list_association_handlers,
@@ -1254,6 +1258,8 @@ fn main() {
             }
             if let tauri::RunEvent::Exit = event {
                 app.state::<Arc<share::ShareService>>().clear_agent_results();
+                #[cfg(target_os = "macos")]
+                share_discovery::wechat::clear();
                 #[cfg(target_os = "macos")]
                 if let Some(frame) = app.try_state::<window_placement::Placement>().and_then(|placement| placement.frame()) {
                     app.state::<settings::SettingsStore>().save_window_frame(frame);

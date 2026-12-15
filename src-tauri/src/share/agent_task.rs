@@ -7,7 +7,7 @@ use cap_std::fs::Dir;
 use std::{
     ffi::OsStr,
     fs::{self, File},
-    io::{self, Read, Write},
+    io::{self, Read},
     path::{Path, PathBuf},
 };
 
@@ -27,22 +27,7 @@ impl AgentTask {
         snapshot: &ImmutableSnapshot,
     ) -> Result<Self, ShareFailure> {
         let task = Self::new(file_name).map_err(|_| ShareErrorCode::AttachmentUnavailable)?;
-        let mut destination = native_fs::private_options()
-            .write(true)
-            .create_new(true)
-            .open(task.cwd.join(task.attachment_name()))
-            .map_err(|_| ShareErrorCode::AttachmentUnavailable)?;
-        let mut offset = 0;
-        while offset < snapshot.byte_length() {
-            let length = (snapshot.byte_length() - offset).min(1024 * 1024);
-            let bytes = snapshot
-                .read_range(offset, length)
-                .map_err(|e| ShareFailure::file(e.0))?;
-            destination
-                .write_all(&bytes)
-                .map_err(|_| ShareErrorCode::AttachmentUnavailable)?;
-            offset += length;
-        }
+        super::adapter::copy_snapshot(snapshot, &task.cwd.join(task.attachment_name()))?;
         Ok(task)
     }
 

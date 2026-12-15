@@ -126,6 +126,41 @@ pub(crate) async fn share_agent_release_result(
     .await
 }
 
+#[cfg(any(target_os = "macos", test))]
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WeChatSettingsRequest {}
+
+// A synchronous macOS command runs on the main thread. Only check the
+// named service here. Discovery and handoff still verify both signatures.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub(crate) fn share_wechat_service_available(
+    window: WebviewWindow,
+    request: Request<'_>,
+) -> Result<bool, ShareFailure> {
+    let _: WeChatSettingsRequest = decode(window.label(), request.body())?;
+    Ok(crate::share_discovery::wechat::service_available())
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub(crate) async fn share_open_wechat_settings(
+    window: WebviewWindow,
+    request: Request<'_>,
+) -> Result<(), ShareFailure> {
+    let _: WeChatSettingsRequest = decode(window.label(), request.body())?;
+    blocking(
+        window.app_handle().clone(),
+        window.label().into(),
+        |service, _, _| {
+            service.with_enabled_share(None, || Ok(()))?;
+            crate::share_discovery::wechat::open_settings()
+        },
+    )
+    .await
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CodexChatRequest {
@@ -180,6 +215,15 @@ fn open_codex_chat(thread_id: uuid::Uuid) -> Result<(), ShareFailure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wechat_settings_is_a_fixed_destination_for_the_main_window_only() {
+        let empty = InvokeBody::Json(serde_json::json!({"request": {}}));
+        assert!(decode::<WeChatSettingsRequest>("main", &empty).is_ok());
+        assert!(decode::<WeChatSettingsRequest>("html-preview", &empty).is_err());
+        let custom = InvokeBody::Json(serde_json::json!({"request": {"url": "other"}}));
+        assert!(decode::<WeChatSettingsRequest>("main", &custom).is_err());
+    }
 
     #[test]
     fn codex_chat_opening_requires_a_thread_id_and_the_main_window() {

@@ -51,6 +51,7 @@ pub enum ShareErrorCode {
     TargetNotInstalled,
     TargetChanged,
     TargetUnverified,
+    WechatSharingUnavailable,
     TargetUnsupported,
     TargetLoginRequired,
     TargetPolicyRestricted,

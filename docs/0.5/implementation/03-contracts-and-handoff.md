@@ -16,6 +16,8 @@
 | `prepare_share` | `targetId`、`documentId`、`registrationId` | 核对登记、探测目标，返回短期 `planId`、当前可用动作、失败原因和适用限额。前端据此渲染按钮。预检阶段不拉起目标、创建附件或传递分享内容。 |
 | `submit_share` | `planId`、`operationId`、`action`、`message`、可选 `selection`。后台动作另带 `preferenceRevision`。 | 重新校验动作、登记、目标身份及后台偏好，提交后返回带 `operationId` 的状态。 |
 | `get_share_status` | `operationId` | 只读取或通过目标进行无副作用查询。状态未知时不重新派发。 |
+| `share_open_wechat_settings` | 空对象 | 仅主窗口可用。打开 macOS 扩展设置，不接收路径或链接，不更改共享开关。 |
+| `share_wechat_service_available` | 空对象 | 仅主窗口可用。返回微信共享服务是否可见的布尔值，不读取文件。 |
 | `read_share_preferences` | 无 | 返回 `{schemaVersion: 1, revision, executeImmediately}`，文件缺失时为修订 `0` 和 `true`。 |
 | `write_share_preferences` | `operationId`、`expectedRevision`、`executeImmediately` | 返回实际提交的偏好和修订。并发写入使用比较修订，读回后重试冲突。 |
 
@@ -45,15 +47,17 @@ sequenceDiagram
     Service->>Target: 检查本机安装及能力
     Target-->>Service: 本轮发现结果
     Service-->>UI: 当前 scanId 的目标
-    User->>UI: 选择目标并编辑消息
+    User->>UI: 选择目标
     UI->>Service: prepare_share
     Service-->>UI: planId 与可用动作
-    User->>UI: 确认当前动作
+    opt 使用发送框的目标
+        User->>UI: 编辑消息并确认当前动作
+    end
     UI->>Service: submit_share
     Service->>File: 复核原登记和磁盘文件
     File-->>Service: 与当前登记匹配的已保存文件副本
     alt 预检通过
-        Service->>Target: Message 附件或待处理的 Agent 文件副本，加选区与消息
+        Service->>Target: 微信仅传文件，其他目标按能力传文件、选区与消息
         Target-->>Service: 明确回执或接收结果待确认
     else 预检失败
         Service->>Service: 释放暂存资源
@@ -67,13 +71,14 @@ sequenceDiagram
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Draft
+    [*] --> Preparing: 点选可用的微信
+    [*] --> Draft: 其他目标
     Draft --> Closed: 取消发送框
     Draft --> Preparing: 确认当前动作
     Preparing --> Rejected: 预检失败且尚未交接
     Preparing --> Dispatching: 取得唯一派发权
     Dispatching --> Rejected: 目标明确拒绝且确认未接收
-    Dispatching --> HandedOff: 已打开目标撰写或草稿
+    Dispatching --> HandedOff: 已打开文件分享、撰写或草稿
     Dispatching --> Accepted: 任务已被接收
     Dispatching --> Sent: 已取得发送回执
     Dispatching --> Unknown: 超时或回执丢失
@@ -90,7 +95,7 @@ stateDiagram-v2
 
 每个 `planId` 最多关联一次派发。可安全重试时为同一草稿重新预检并生成新计划，避免超时和迟到请求复用原计划。计划和回执分别限量，过期计划一律拒绝提交。回执只保存区分请求所需的摘要和有限的结果字段，完整消息交接后的清理随事务生命周期执行。活跃操作保留其回执，容量不足时暂停接收新操作，防止为了腾出空间而失去防重依据。
 
-`handedOff` 表示打开撰写界面或草稿，`accepted` 表示后台任务已接收，`sent` 表示消息已发送。创建子进程只能证明启动，接收和执行完成各需目标适配器定义的独立回执。调用可能已产生副作用而结果不明时返回 `unknown`，保留输入和操作 ID，仅查询状态。只有明确未交接可用新操作重试，已接收后执行失败仍保留原回执。进程退出后不自动重放。 [产品验收](../../specs/0.5.0/acceptance.md#6-取消与失败)
+`handedOff` 表示打开文件分享、撰写界面或草稿，`accepted` 表示后台任务已接收，`sent` 表示消息已发送。创建子进程只能证明启动，接收和执行完成各需目标适配器定义的独立回执。调用可能已产生副作用而结果不明时返回 `unknown`，保留输入和操作 ID，仅查询状态。只有明确未交接可用新操作重试，已接收后执行失败仍保留原回执。进程退出后不自动重放。 [产品验收](../../specs/0.5.0/acceptance.md#6-取消与失败)
 
 | 失败情形 | 处理 |
 | --- | --- |
@@ -106,6 +111,7 @@ stateDiagram-v2
 #82、#83 和目标适配器以 [Rust 契约](../../../src-tauri/src/share/contracts.rs)、[TypeScript 契约](../../../src/contracts/v05-share.ts) 和 [共享夹具](../../../tests/fixtures/v05/share-handoff.json) 为准。偏好读写由 #81 提供。
 
 - 四个分享命令只允许主 WebView 调用。请求套在 `{request: …}` 中，字段按上表定义。扫描、登记、计划和操作 ID 为小写 UUID v4，文档 ID 为 Broker 的小写 SHA-256。四类响应都带数字 `schemaVersion: 1`。`selection` 省略时表示无选区。空消息可与文件一起提交，正文及选区各以 UTF-8 字节计量。`agent_run` 必须带安全整数 `preferenceRevision`，草稿与 Message 请求省略该字段。
+- 微信菜单项直接触发预检，预检通过后沿用 `message_compose`，`messageBytes` 和 `selectionBytes` 均为 0。请求传入空字符串 `message`，省略 `selection`。回执为 `handoff`，不提供发送结果查询。扩展不可用时返回 `WECHAT_SHARING_UNAVAILABLE`。用户打开系统设置后，菜单在窗口重新获得焦点时刷新。若焦点未变化，最多两分钟内每 1.5 秒检查一次微信共享服务。可见后刷新目标能力，关闭菜单、切换文档或重新扫描时停止检测。私有文件副本由主线程独立持有，在分享结束、取消或应用退出时清理。缺少系统回调时最长保留 15 分钟。
 - #82 在发现结果中按 `targetId` 识别目标。Message 为 `feishu`、`wechat`、`dingtalk`、`teams`、`slack`，Agents 为 `claude_code`、`codex`、`workbuddy`、`pi`。已安装项进入 `targets`，受限动作在 `actions[].support.reason` 解释，探测失败在 `failures` 给出目标和原因，未安装项省略。每个目标仅注册一个编译时适配器，用它归并安装变体。
 - #83 可用 [`createShareClient`](../../../src/native/share-client.ts) 的 `discover`、`prepare`、`submit` 和 `getStatus`。关闭菜单可取消前端等待，原生探测仍受并发和截止时间限制。用 `plan.target.actions` 渲染可用动作。若失败带 `PAYLOAD_TOO_LARGE`，`field` 为 `message`、`selection` 或 `encoded`，`limitBytes` 为适用上限。保留发送框原文，明确拒绝后用新计划和操作 ID 重试。若提交回复中断、无效或状态为 `unknown`，保留原 ID 并用 `getStatus` 查询。若查无回执或原生进程重启，结果仍待用户确认。
 - 原生 [`ShareAdapter`](../../../src-tauri/src/share/adapter.rs) 的 `probe` 产生仅在原生端流转的安装身份与能力。它的安装摘要覆盖实际候选身份、版本和接入路线。`encode` 接收分别保留的用户消息、选区及当前动作资源，返回实际目标编码及字节计数。检测和编码阶段只能进行本地无副作用准备。派发前适配器须以同一候选校验实际系统入口。只有 `dispatch` 可启动交接，`poll` 按原安装身份和操作 ID 查询已有结果。无法证明未交接时返回 `Unknown`。共享编码入口不接收任何前端路径、URL 或进程参数。

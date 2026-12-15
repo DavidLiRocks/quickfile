@@ -1,6 +1,8 @@
 import type { ShareDependencies, SharePlan, SharePort, ShareResult, ShareTarget } from '../../src/share/flow';
+import { shareText } from '../../src/share/messages';
 import { SharePreferences, type SharePreferencesV1 } from '../../src/settings/share-preferences';
 
+const wechat: ShareTarget = { id: 'wechat', get name() { return shareText('wechat'); }, group: 'message' };
 const devMessage: ShareTarget = { id: 'message', name: 'Fixture Messenger', group: 'message' };
 const devAgent: ShareTarget = { id: 'agent', name: 'Fixture Agent', group: 'agents' };
 const draftOnly: ShareTarget = { id: 'draft', name: 'Fixture Draft Agent', group: 'agents' };
@@ -21,11 +23,14 @@ export const preferences = new SharePreferences({
 let discovery: Awaited<ReturnType<SharePort['discover']>> = { targets: [devMessage, devAgent, draftOnly], partial: false };
 let result: ShareResult | 'transport-error' = { state: 'accepted' };
 let status: ShareResult = { state: 'accepted' };
+let prepareWait: Promise<void> | undefined;
+let releasePrepare: (() => void) | undefined;
+let settingsFail = false;
 let submitWait: Promise<void> | undefined;
 let releaseSubmit: (() => void) | undefined;
 let discoverWait: Promise<void> | undefined;
 let releaseDiscover: (() => void) | undefined;
-const calls = { discover: 0, prepared: [] as string[], submitted: [] as Parameters<SharePlan['submit']>[0][], checked: [] as string[] };
+const calls = { discover: 0, settings: 0, prepared: [] as string[], submitted: [] as Parameters<SharePlan['submit']>[0][], checked: [] as string[] };
 const outputs = new Map<string, string>();
 const releasedResults: string[] = [];
 const openedCodexChats: string[] = [];
@@ -34,10 +39,19 @@ export const shareDependencies: ShareDependencies = {
   preferences,
   port: {
     async discover() { calls.discover++; const reply = discovery; await discoverWait; return reply; },
+    async weChatServiceAvailable() {
+      return discovery.targets.includes(wechat);
+    },
+    async openWeChatSettings() {
+      calls.settings++;
+      if (settingsFail) throw new Error('Synthetic settings failure');
+    },
     async prepare(file, target) {
       calls.prepared.push(file.documentId);
+      await prepareWait;
       const limits = { messageBytes: 256, selectionBytes: 64 * 1024 };
-      const actions: SharePlan['actions'] = target === devMessage ? { compose: limits } :
+      const actions: SharePlan['actions'] = target === wechat ? { compose: { messageBytes: 0, selectionBytes: 0 } } :
+        target === devMessage ? { compose: limits } :
         target === draftOnly ? { draft: limits, run: 'targetUnsupported' } : { run: limits, draft: limits };
       return {
         actions,
@@ -108,10 +122,17 @@ export const shareTest = {
   releasedResults: () => [...releasedResults],
   openedCodexChats: () => [...openedCodexChats],
   queueInputs: () => [...queueInputs],
+  holdPrepare() { prepareWait = new Promise(resolve => { releasePrepare = resolve; }); },
+  releasePrepare() { releasePrepare?.(); prepareWait = undefined; },
   holdSubmit() { submitWait = new Promise(resolve => { releaseSubmit = resolve; }); },
   releaseSubmit() { releaseSubmit?.(); submitWait = undefined; },
   holdDiscover() { discoverWait = new Promise(resolve => { releaseDiscover = resolve; }); },
   releaseDiscover() { releaseDiscover?.(); discoverWait = undefined; },
   targets(empty: boolean, partial: boolean) { discovery = { targets: empty ? [] : [devMessage, devAgent, draftOnly], partial }; },
+  wechat(enabled = true, failOpen = false) {
+    settingsFail = failOpen;
+    const row: ShareTarget = enabled ? wechat : { ...wechat, reason: 'wechatSharingUnavailable' };
+    discovery = { targets: [row, devMessage], partial: false };
+  },
   codex() { discovery = { targets: [codex], partial: false }; },
 };

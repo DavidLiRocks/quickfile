@@ -82,6 +82,14 @@ export function createShareClient(call: ShareInvoke = invoke) {
       if (!validateShareContract('agentResultRequest', request)) invalid();
       await command('share_agent_release_result', { resultToken: request.resultToken });
     },
+    async weChatServiceAvailable(): Promise<boolean> {
+      const value = await command('share_wechat_service_available', {});
+      if (typeof value !== 'boolean') invalid();
+      return value;
+    },
+    async openWeChatSettings(): Promise<void> {
+      await command('share_open_wechat_settings', {});
+    },
     async openCodexChat(threadId: string): Promise<void> {
       await command('share_open_codex_chat', { threadId });
     },

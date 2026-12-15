@@ -41,6 +41,8 @@ export interface SharePort {
   status(operationId: string, action: ShareAction): Promise<ShareResult>;
   readAgentResult?(resultToken: string): Promise<Uint8Array | undefined>;
   releaseAgentResult?(resultToken: string): Promise<void>;
+  openWeChatSettings?(): Promise<void>;
+  weChatServiceAvailable?(): Promise<boolean>;
   openCodexChat?(threadId: string): Promise<void>;
 }
 export type SharePreferenceSource = Pick<SharePreferences, 'snapshot' | 'subscribe' | 'refresh' | 'retry'>;
@@ -52,7 +54,14 @@ export interface ShareDependencies {
 type Discovery =
   | { state: 'loading' | 'failed' }
   | { state: 'ready'; targets: readonly ShareTarget[]; partial: boolean };
+type WeChatState =
+  | { state: 'preparing' | 'submitting' | 'checkingStatus' }
+  | { state: 'settings' | 'settingsFailed' }
+  | { state: 'unknown'; operationId: string }
+  | { state: 'blocked'; reason: ShareReason; retryable: boolean };
 export interface ShareMenu {
+  readonly wechat?: WeChatState;
+  readonly recheckingWeChat?: boolean;
   readonly context: ShareContext;
   readonly discovery: Discovery;
 }
@@ -105,14 +114,15 @@ export class ShareFlow {
   private pending?: AbortController;
   private statusTimer?: ReturnType<typeof setTimeout>;
   private checkInFlight = false;
+  private sharingFile = false;
 
   constructor(private readonly dependencies: ShareDependencies, private readonly changed: () => void, private readonly queue?: AgentQueue) {}
 
-  async open(context: ShareContext): Promise<void> {
+  async open(context: ShareContext, recheckingWeChat = false): Promise<void> {
     if (this.draft) return;
     this.pending?.abort();
     const job = this.pending = new AbortController();
-    this.menu = { context: Object.freeze({ ...context }), discovery: { state: 'loading' } };
+    this.menu = { context: Object.freeze({ ...context }), recheckingWeChat, discovery: { state: 'loading' } };
     this.changed();
     let discovery: Discovery;
     try { discovery = { state: 'ready', ...await this.dependencies.port.discover(job.signal) }; }
@@ -129,8 +139,96 @@ export class ShareFlow {
     this.changed();
   }
 
-  async select(target: ShareTarget): Promise<void> {
+  // WeChat is a direct file action. Keep all progress and recovery in the
+  // originating menu. No selection, message or draft enters this path.
+  private updateWeChat(wechat: WeChatState): void {
+    if (!this.menu) return;
+    this.menu = { ...this.menu, wechat };
+    this.changed();
+  }
+
+  async openWeChatSettings(): Promise<void> {
+    if (!this.menu) return;
+    this.pending?.abort();
+    const job = this.pending = new AbortController();
+    this.updateWeChat({ state: 'settings' });
+    const { port } = this.dependencies;
+    const { context } = this.menu;
+    try {
+      if (!port.openWeChatSettings) {
+        this.updateWeChat({ state: 'settingsFailed' });
+        return;
+      }
+      await port.openWeChatSettings();
+    } catch {
+      if (!job.signal.aborted) this.updateWeChat({ state: 'settingsFailed' });
+      return;
+    }
+    // WKWebView may keep focus while Settings is open. Watch only the
+    // named service for up to two minutes. Never stage a file on return.
+    const probe = port.weChatServiceAvailable?.bind(port);
+    if (job.signal.aborted || !probe) return;
+    const expires = Date.now() + 120_000;
+    const check = async () => {
+      if (job.signal.aborted || Date.now() >= expires) return;
+      const available = await probe().catch(() => false);
+      if (job.signal.aborted) return;
+      if (available) void this.open(context, true);
+      else timer = setTimeout(check, 1500);
+    };
+    let timer = setTimeout(check, 1500);
+    job.signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+  }
+
+  private async shareWeChat(target: ShareTarget, canConfirm: () => boolean): Promise<void> {
+    const menu = this.menu;
+    if (!menu || !canConfirm()) return;
+    if (this.sharingFile) {
+      this.updateWeChat({ state: 'blocked', reason: 'shareBusy', retryable: true });
+      return;
+    }
+    this.pending?.abort();
+    const job = this.pending = new AbortController();
+    const { port } = this.dependencies;
+    const previous = menu.wechat;
+    const operationId = previous?.state === 'unknown' ? previous.operationId : crypto.randomUUID();
+    let result: ShareResult;
+    if (previous?.state === 'unknown') {
+      this.updateWeChat({ state: 'checkingStatus' });
+      try { result = await port.status(operationId, 'compose'); }
+      catch { result = { state: 'unknown' }; }
+    } else {
+      this.updateWeChat({ state: 'preparing' });
+      const { documentId, registrationId, name, dirty, kind } = menu.context;
+      let plan: Awaited<ReturnType<SharePort['prepare']>>;
+      try { plan = await port.prepare({ documentId, registrationId, name, dirty, kind }, target, job.signal); }
+      catch { plan = { reason: 'prepareFailed', retryable: true }; }
+      if (job.signal.aborted) return;
+      if (!canConfirm()) { this.closeMenu(); return; }
+      if (!('submit' in plan)) {
+        this.updateWeChat({ state: 'blocked', reason: plan.reason, retryable: plan.retryable });
+        return;
+      }
+      const support = plan.actions.compose;
+      if (typeof support !== 'object') {
+        this.updateWeChat({ state: 'blocked', reason: support ?? 'actionUnavailable', retryable: true });
+        return;
+      }
+      this.sharingFile = true;
+      this.updateWeChat({ state: 'submitting' });
+      try { result = await plan.submit({ operationId, action: 'compose', message: '' }); }
+      catch { result = { state: 'unknown' }; }
+      finally { this.sharingFile = false; }
+    }
+    if (job.signal.aborted) return;
+    if (result.state === 'compose-opened') this.closeMenu();
+    else if (result.state === 'rejected') this.updateWeChat({ ...result, state: 'blocked' });
+    else this.updateWeChat({ state: 'unknown', operationId });
+  }
+
+  async select(target: ShareTarget, canConfirm: () => boolean): Promise<void> {
     if (!this.menu || target.reason) return;
+    if (target.id === 'wechat') return this.shareWeChat(target, canConfirm);
     this.pending?.abort();
     this.draft = { context: this.menu.context, target, stage: { state: 'preparing' } };
     this.menu = undefined;

@@ -92,6 +92,11 @@ const en = {
   "preferenceChanged": "The Share with setting changed. Review the action and confirm again.",
   "payloadTooLarge": "Shorten the message or select less text to fit the target’s limit.",
   "feishu": "Feishu",
+  "wechatDirty": "Share the saved file without unsaved changes",
+  "wechatSettings": "Open Settings",
+  "wechatSharingUnavailable": "Under Extensions, click ⓘ next to WeChat and turn on Sharing.",
+  "wechatSettingsPath": "In System Settings, go to General → Login Items & Extensions → WeChat and turn on Sharing.",
+  "wechatRecheck": "Check again",
   "wechat": "WeChat",
   "dingtalk": "DingTalk"
 } as const;
@@ -185,6 +190,11 @@ const hans: Record<keyof typeof en, string> = {
   "preferenceChanged": "分享设置已更改。请核对当前动作并重新确认。",
   "payloadTooLarge": "请缩短消息或缩小选区，以符合目标的大小限制。",
   "feishu": "飞书",
+  "wechatDirty": "分享完整文件，不含未保存的修改",
+  "wechatSettings": "打开系统设置",
+  "wechatSharingUnavailable": "点微信旁的 ⓘ，开启「共享」",
+  "wechatSettingsPath": "请前往「系统设置 → 通用 → 登录项与扩展 → 微信」，开启「共享」。",
+  "wechatRecheck": "重新检测",
   "wechat": "微信",
   "dingtalk": "钉钉"
 };
@@ -278,6 +288,11 @@ const hant: Record<keyof typeof en, string> = {
   "preferenceChanged": "分享設定已變更。請核對目前的操作並重新確認。",
   "payloadTooLarge": "請縮短訊息或縮小選取範圍，以符合目標的大小限制。",
   "feishu": "飛書",
+  "wechatDirty": "分享完整檔案，不含未儲存的變更",
+  "wechatSettings": "開啟系統設定",
+  "wechatSharingUnavailable": "按微信旁的 ⓘ，開啟「分享」",
+  "wechatSettingsPath": "請前往「系統設定 → 一般 → 登入項目與延伸功能 → 微信」，開啟「分享」。",
+  "wechatRecheck": "重新偵測",
   "wechat": "微信",
   "dingtalk": "釘釘"
 };
