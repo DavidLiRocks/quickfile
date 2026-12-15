@@ -282,17 +282,20 @@ export class ShareUI {
       if (settings) link.className = 'share-settings-link';
       item.append(link);
     }
-    const note = document.createElement('small');
-    note.id = this.menu.id + '-wechat-note';
-    let hint: ShareReason = context.dirty ? 'wechatDirty' : 'wechatFileOnly';
+    let hint: ShareReason | undefined;
     if (settings) hint = wechat?.state === 'settingsFailed' ? 'wechatSettingsPath' : 'wechatSharingUnavailable';
     else if (wechat?.state === 'blocked') hint = wechat.reason;
     else if (wechat && (busy || wechat.state === 'unknown')) hint = wechat.state;
-    note.textContent = shareText(hint);
-    if (wechat) note.setAttribute('role', 'status');
+    else if (context.dirty) hint = 'wechatDirty';
+    if (hint) {
+      const note = document.createElement('small');
+      note.id = this.menu.id + '-wechat-note';
+      note.textContent = shareText(hint);
+      if (wechat) note.setAttribute('role', 'status');
+      item.setAttribute('aria-describedby', note.id);
+      item.append(note);
+    }
     item.setAttribute('aria-label', action ? target.name + ' ' + shareText(action) : target.name);
-    item.setAttribute('aria-describedby', note.id);
-    item.append(note);
     group.append(item);
     if (settings && (wechat || menu.recheckingWeChat)) {
       group.append(this.menuItem(shareText('wechatRecheck'), () => { void this.flow.open(context, true); }));

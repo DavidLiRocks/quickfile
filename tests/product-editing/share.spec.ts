@@ -400,7 +400,9 @@ test('WeChat opens directly from the toolbar and selection without ever showing 
   });
   await toolbar(page).click();
   const wechat = target(page, 'WeChat');
-  await expect(wechat).toContainText('entire saved file');
+  await expect(wechat).toHaveText('WeChat');
+  await expect(wechat.locator('small')).toHaveCount(0);
+  await expect(wechat).not.toHaveAttribute('aria-describedby');
   await wechat.click();
   await expect(wechat).toBeDisabled();
   await page.keyboard.press('Enter');
@@ -441,6 +443,7 @@ test('disabled WeChat guides to Settings and refreshes on return without sharing
     window.dispatchEvent(new Event('focus'));
   });
   await expect(target(page, 'WeChat')).toBeFocused();
+  await expect(target(page, 'WeChat')).toHaveText('WeChat');
   expect((await calls(page)).prepared).toEqual([]);
   expect((await calls(page)).submitted).toEqual([]);
   await page.evaluate(() => window.productTest.share.result({ state: 'compose-opened' }));
