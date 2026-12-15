@@ -31,7 +31,16 @@ test('flowchart and graph diagrams render passive br line breaks while rejecting
   await open(page);
   const samples = [
     { language: 'mermaid', source: 'flowchart TD\n    A[Salary Certificate<br/>工资证明]\n\n    A --> B[信用卡申请]\n    A --> C[个人贷款]\n\n    style A fill:#dbeafe,stroke:#2563eb,color:#172554', expected: ['SalaryCertificate', '工资证明', '信用卡申请'] },
-    { language: 'mermaid', source: 'graph LR\n    A[First<br>Second] -->|Edge<br />Break| B[Done]', expected: ['First', 'Second', 'Edge', 'Break', 'Done'] },
+    { language: 'mermaid', source: 'graph LR\n    A[First<br>Second] -->|Edge<br  />Break| B[Done]', expected: ['First', 'Second', 'Edge', 'Break', 'Done'] },
+    { language: 'mermaid', source: '%%{init: {"flowchart": {"rankSpacing": 26, "nodeSpacing": 40}}}%%\nflowchart LR\n    A[延迟 < 200ms] --> B[Please click here]\n    B --> C[a<b]', expected: ['延迟<200ms', 'Pleaseclickhere', 'a<b'] },
+    { language: 'mermaid', source: 'flowchart TD\n    A["Save; click here"] --> B\n    B@{ shape: rect, label: "icon: none" }', expected: ['Save;clickhere', 'icon:none'] },
+    { language: 'mermaid', source: 'stateDiagram-v2\n    [*] --> Idle\n    Idle: Waiting<BR/>Ready', expected: ['Waiting', 'Ready'] },
+    { language: 'mermaid', source: 'timeline\n    2024 : Launch<br/>GA', expected: ['Launch', 'GA'] },
+    { language: 'mermaid', source: 'classDiagram\n    class Reader\n    Reader : open()<br/>close()', expected: ['open()close()'] },
+    { language: 'mermaid', source: '\n---\ntitle: Bounds\n---\nflowchart TD\nA["a<b and c>d"] --> B["p99<max && avg>min"]', expected: ['Bounds', 'a<bandc>d', 'p99<max&&avg>min'] },
+    { language: 'mermaid', source: 'sequenceDiagram\nA->>B: a<b\nNote over B: p99<max', expected: ['a<b', 'p99<max'] },
+    { language: 'mermaid', source: 'stateDiagram-v2\nA: a<b', expected: ['a<b'], nodes: 1 },
+    { language: 'mermaid', source: 'pie title Sales<br/>Report\n"a<b" : 100', expected: ['SalesReport', 'a<b'] },
   ];
   await page.evaluate(values => window.diagramFixture.direct(values.map(({ language, source }) => ({ language, source }))), samples);
   for (const [index, sample] of samples.entries()) {
@@ -40,13 +49,31 @@ test('flowchart and graph diagrams render passive br line breaks while rejecting
     await expect(block).toHaveAttribute('data-diagram-state', 'ready');
     const clean = await svg(page, index);
     expect(clean).not.toMatch(/<(?:script|foreignObject|image|animate)\b/i);
-    const text = await page.evaluate(raw => [...new DOMParser().parseFromString(raw, 'image/svg+xml').querySelectorAll('text')].map(n => n.textContent).join(' ').replace(/\s/g, ''), clean);
+    const { text, nodes } = await page.evaluate(raw => {
+      const doc = new DOMParser().parseFromString(raw, 'image/svg+xml');
+      const text = [...doc.querySelectorAll('text')].map(n => n.textContent).join(' ').replace(/\s/g, '');
+      return { text, nodes: doc.querySelectorAll('g.node').length };
+    }, clean);
+    if (sample.nodes !== undefined) expect(nodes).toBe(sample.nodes);
+    expect(text).not.toMatch(/<br/i);
     for (const part of sample.expected) expect(text).toContain(part);
   }
+  const spacing = [
+    { language: 'mermaid', source: '%%{init: {"flowchart": {"rankSpacing": 8, "nodeSpacing": 8}}}%%\nflowchart TD\n    A-->B\n    B-->C' },
+    { language: 'mermaid', source: '%%{init: {"flowchart": {"rankSpacing": 200, "nodeSpacing": 200}}}%%\nflowchart TD\n    A-->B\n    B-->C' },
+  ];
+  await page.evaluate(values => window.diagramFixture.direct(values), spacing);
+  await reveal(page, 0); await reveal(page, 1);
+  await expect(page.locator('.qf-diagram').nth(0)).toHaveAttribute('data-diagram-state', 'ready');
+  await expect(page.locator('.qf-diagram').nth(1)).toHaveAttribute('data-diagram-state', 'ready');
+  const boxHeight = (raw: string) => Number((/viewBox="[^"]*\s([\d.]+)"/.exec(raw)?.[1]) ?? 0);
+  expect(boxHeight(await svg(page, 1))).toBeGreaterThan(boxHeight(await svg(page, 0)) + 150);
   const bad = [
     { language: 'mermaid', source: 'flowchart TD\nA[x<br onload="evil()">y]' },
-    { language: 'mermaid', source: 'flowchart TD\nA[x<br  />y]' },
+    { language: 'mermaid', source: 'flowchart TD\nA[x<b>bold</b>y]' },
     { language: 'mermaid', source: 'flowchart TD\nA[x</br>y]' },
+    { language: 'mermaid', source: 'flowchart TD\nA@{ label: "Cost {USD}", icon: "example" }' },
+    { language: 'mermaid', source: 'flowchart TD\nA@{ "icon": "example" }' },
   ];
   await page.evaluate(values => window.diagramFixture.direct(values), bad);
   for (let i = 0; i < bad.length; i++) {
@@ -54,6 +81,25 @@ test('flowchart and graph diagrams render passive br line breaks while rejecting
     await expect(page.locator('.qf-diagram').nth(i)).toHaveAttribute('data-diagram-state', 'error');
     await expect(page.locator('.qf-diagram').nth(i)).toContainText(/disallowed|不允许/i);
   }
+});
+
+test('Mermaid applies state spacing independently and respects ER direction statements', async ({ page }) => {
+  await open(page);
+  const state = 'stateDiagram-v2\nA-->B\nA-->C\nB-->D\nC-->D';
+  const er = 'erDiagram\nA ||--o{ B : has';
+  const size = async (config: object, body: string) => {
+    await page.evaluate(values => window.diagramFixture.direct(values), definitions(`%%{init: ${JSON.stringify(config)}}%%\n${body}`));
+    await expect(page.locator('.qf-diagram')).toHaveAttribute('data-diagram-state', 'ready');
+    const [, , width, height] = /viewBox="([^"]+)"/.exec(await svg(page, 0))![1].split(/\s+/).map(Number);
+    return { width, height };
+  };
+  const compact = await size({ state: { rankSpacing: 8, nodeSpacing: 8 } }, state);
+  expect((await size({ state: { rankSpacing: 200, nodeSpacing: 8 } }, state)).height).toBeGreaterThan(compact.height + 150);
+  expect((await size({ state: { rankSpacing: 8, nodeSpacing: 200 } }, state)).width).toBeGreaterThan(compact.width + 150);
+  const horizontal = { er: { layoutDirection: 'LR' } };
+  const vertical = await size({ er: { layoutDirection: 'TB' } }, er);
+  expect((await size(horizontal, er)).width).toBeGreaterThan(vertical.width);
+  expect(await size(horizontal, er.replace('erDiagram', 'erDiagram\ndirection TB'))).toEqual(vertical);
 });
 
 test('all 24 locked semantic samples render through product slots and Blob images offline', async ({ page }, info) => {
@@ -130,13 +176,14 @@ test('real engines reject links, callbacks, resource loads and security configur
     { language: 'mermaid', source: 'flowchart LR\n A@{ img: "https://evil.invalid/image", label: "Image" }' },
     { language: 'mermaid', source: '%%{init: {"securityLevel":"loose"}}%%\nflowchart LR\n A-->B' },
     { language: 'mermaid', source: '---\nconfig:\n securityLevel: loose\n---\nflowchart LR\n A-->B' },
+    { language: 'mermaid', source: '%%{init: {}}%%---\nconfig:\n  fontFamily: monospace\n---\nflowchart LR\n A-->B' },
     { language: 'dot', source: 'digraph {a [image="https://evil.invalid/dot"]}' },
     { language: 'flow', source: 'a=>operation: Go:>https://evil.invalid/go' },
   ];
   await page.evaluate(values => window.diagramFixture.direct(values), bad);
   for (let i = 0; i < bad.length; i++) {
     await reveal(page, i); await expect(page.locator('.qf-diagram').nth(i)).toHaveAttribute('data-diagram-state', 'error');
-    await expect(page.locator('.qf-diagram').nth(i)).toContainText('不允许');
+    await expect(page.locator('.qf-diagram').nth(i)).toContainText(/不允许|不受支持|disallowed|unsupported/i);
   }
   expect(external).toEqual([]); await expect(page.locator('.qf-diagram-surface svg,.qf-diagram a')).toHaveCount(0);
 });

@@ -10,6 +10,8 @@ describe('explicit diagram routing', () => {
     ['flowchart', '\uFEFF\n%% comment\nflowchart LR\n A-->B', 'mermaid'],
     ['flowchart', '\n/* comment\n ignored */ // another\n# comment\ngraph TB; A-->B', 'mermaid'],
     ['flowchart', 'graph LR %% heading\n A-->B', 'mermaid'],
+    ['flowchart', '%%{init: {}}%%\nflowchart LR', 'mermaid'],
+    ['flowchart', '---\ntitle: Demo\n---\nflowchart LR', 'mermaid'],
     ['flowchart', '\n// comment\n st => start: Open\nst->e', 'flow'],
   ])('%s routes its actual first statement', (language, source, engine) => {
     expect(resolveDiagram(language, source).engine).toBe(engine);
@@ -19,7 +21,7 @@ describe('explicit diagram routing', () => {
     ['typescript mermaid', 'flowchart LR'], ['flowchart', 'const text = "a=>start: label"'],
     ['flowchart', '"a=>start: label"'], ['flowchart', 'graph = value'], ['flowchart', 'graph object'],
     ['flowchart', 'a->b\nst=>start: Open'], ['flowchart', '%% only comment'],
-    ['flowchart', '/* unfinished graph LR'], ['flowchart', '%%{init: {}}%%\nflowchart LR'],
+    ['flowchart', '/* unfinished graph LR'], ['flowchart', '%%{init: {}'],
     ['flowchart', 'a=>unknown: Label'], ['flowchart', ''],
   ])('%s does not guess ambiguous or ordinary code', (language, source) => {
     expect(resolveDiagram(language, source).engine).toBeNull();
