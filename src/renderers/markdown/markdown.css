@@ -12,6 +12,13 @@
 .qf-md-divider { position:relative; cursor:col-resize; touch-action:none; background:#8883; outline-offset:-2px; }
 .qf-md-divider:hover,.qf-md-divider:focus-visible { background:#477bca88; }
 .qf-md-preview-content { display:flow-root; padding:0 20px; min-height:100%; overflow-wrap:anywhere; }
+/* WebKit fills the margins between selected blocks. Suppress that paint only
+   while the matching text highlight is registered. Keep system contrast modes. */
+@media not (forced-colors: active) {
+  .qf-md-preview-content.qf-markdown-selection::selection,
+  .qf-md-preview-content.qf-markdown-selection *::selection { background-color:transparent; }
+  ::highlight(qf-markdown-selection) { background-color:rgb(31 122 255 / 33%); }
+}
 .qf-md-preview-content>:first-child { margin-top:0; }
 .qf-md-preview-content h1,.qf-md-preview-content h2,.qf-md-preview-content h3,.qf-md-preview-content h4,.qf-md-preview-content h5,.qf-md-preview-content h6 { line-height:1.35; margin:24px 0 12px; }
 .qf-md-preview-content p { margin:12px 0; }
