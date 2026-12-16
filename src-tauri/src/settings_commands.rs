@@ -244,16 +244,16 @@ pub fn get_system_languages(window: tauri::WebviewWindow) -> Result<Vec<String>,
 #[tauri::command]
 pub fn show_main_window(
     window: tauri::WebviewWindow,
-    theme: Option<String>,
+    theme: Option<Theme>,
 ) -> Result<(), ContractError> {
     main_only(&window)?;
-    let theme = match theme.as_deref() {
-        None => None,
-        Some("light") => Some(tauri::Theme::Light),
-        Some("dark") => Some(tauri::Theme::Dark),
-        _ => return Err(error("IPC_PAYLOAD_INVALID", "show-window")),
-    };
-    if theme.is_some() {
+    // A focus-only request omits the preference. Auto explicitly releases any override.
+    if let Some(theme) = theme {
+        let theme = match theme {
+            Theme::Auto => None,
+            Theme::Light => Some(tauri::Theme::Light),
+            Theme::Dark => Some(tauri::Theme::Dark),
+        };
         window
             .set_theme(theme)
             .map_err(|_| error("WINDOW_FAILED", "show-window"))?;

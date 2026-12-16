@@ -54,6 +54,7 @@
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "core:window:allow-close",
+    "core:window:allow-set-theme",
     "allow-begin-text-read",
     "allow-retain-text-baseline",
     "allow-release-text-baseline",
