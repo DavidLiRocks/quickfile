@@ -386,6 +386,68 @@ test('Escape closes Share with layers before leaving fullscreen', async ({ page 
   expect((await calls(page)).submitted).toHaveLength(0);
 });
 
+test('Feishu copies only the saved attachment from both entry points', async ({ page }) => {
+  await open(page, 'md');
+  await page.evaluate(() => {
+    window.productTest.share.feishu();
+    window.productTest.share.result({ state: 'compose-opened' });
+    window.productTest.share.holdSubmit();
+  });
+  const feishu = target(page, 'Feishu');
+  await toolbar(page).click();
+  await expect(feishu).toHaveAccessibleDescription('Copy the file, then press ⌘V in a chat.');
+  await feishu.click();
+  await expect(feishu).toBeDisabled();
+  await expect(target(page, 'WeChat')).toBeDisabled();
+  await expect(composer(page)).toBeHidden();
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => window.productTest.share.releaseSubmit());
+  await expect(page.getByRole('menu')).toBeHidden();
+  await expect(toolbar(page)).toBeFocused();
+
+  await page.getByRole('button', { name: 'Source', exact: true }).click();
+  await page.locator('.rw-source .cm-content').fill('private draft');
+  await page.keyboard.press('Meta+a');
+  await selection(page).click();
+  await expect(feishu).toContainText('without unsaved changes');
+  await expect(feishu).toContainText('⌘V');
+  await expect(target(page, 'WeChat')).not.toContainText('⌘V');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu')).toBeHidden();
+  await expect(composer(page)).toBeHidden();
+  expect((await calls(page)).submitted).toEqual(Array.from({ length: 2 }, () =>
+    ({ operationId: expect.any(String), action: 'compose', message: '' })));
+});
+
+test('Feishu cancels preflight and keeps recovery separate from WeChat', async ({ page }) => {
+  await open(page, 'md');
+  await page.evaluate(() => {
+    window.productTest.share.feishu();
+    window.productTest.share.holdPrepare();
+  });
+  await toolbar(page).click();
+  await target(page, 'Feishu').click();
+  await expect(target(page, 'Feishu')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => {
+    window.productTest.share.releasePrepare();
+    window.productTest.share.result('transport-error');
+  });
+  await toolbar(page).click();
+  await target(page, 'Feishu').click();
+  await expect(target(page, 'Feishu Check status')).toBeFocused();
+  await target(page, 'Feishu Check status').click();
+  await expect(target(page, 'Feishu Check status')).toBeFocused();
+  await page.evaluate(() => window.productTest.share.result({ state: 'compose-opened' }));
+  await target(page, 'WeChat').click();
+  await expect(page.getByRole('menu')).toBeHidden();
+  const { submitted, checked, settings } = await calls(page);
+  expect(submitted).toHaveLength(2);
+  expect(submitted[1].operationId).not.toBe(submitted[0].operationId);
+  expect(checked).toEqual([submitted[0].operationId]);
+  expect(settings).toBe(0);
+});
+
 test('WeChat opens directly from the toolbar and selection without ever showing a composer', async ({ page }) => {
   await open(page, 'md');
   await page.evaluate(() => {

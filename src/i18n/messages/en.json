@@ -61,6 +61,8 @@
   "settings.quitTitle": "Settings are not saved",
   "settings.quitHint": "Retry saving settings or use them for this session only. Document drafts still need to be handled separately.",
   "settings.sessionOnly": "Use for this session",
+  "share.feishuCopied": "Attachment copied",
+  "share.feishuPasteHint": "Choose a contact or chat, paste with ⌘V, then confirm sending.",
   "menu.settings": "Settings…",
   "menu.file": "File",
   "menu.edit": "Edit",

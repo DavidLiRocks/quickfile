@@ -1264,7 +1264,10 @@ fn main() {
             if let tauri::RunEvent::Exit = event {
                 app.state::<Arc<share::ShareService>>().clear_agent_results();
                 #[cfg(target_os = "macos")]
-                share_discovery::wechat::clear();
+                {
+                    share_discovery::wechat::clear();
+                    share_discovery::feishu::clear();
+                }
                 #[cfg(target_os = "macos")]
                 if let Some(frame) = app.try_state::<window_placement::Placement>().and_then(|placement| placement.frame()) {
                     app.state::<settings::SettingsStore>().save_window_frame(frame);

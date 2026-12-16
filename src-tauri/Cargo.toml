@@ -31,7 +31,11 @@ tauri-plugin-wdio-webdriver = { version = "=1.5.1", optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6" }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["NSSharingService", "NSWindow", "NSResponder", "NSWorkspace"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "NSSharingService", "NSWindow", "NSResponder", "NSWorkspace", "NSRunningApplication", "NSPasteboard", "block2",
+    "NSPanel", "NSScreen", "NSView", "NSGraphics", "NSVisualEffectView", "NSControl", "NSTextField", "NSFont",
+    "NSFontDescriptor", "NSColor", "NSImage", "NSImageView", "objc2-core-foundation", "objc2-quartz-core",
+] }
 objc2-foundation = { version = "0.3", features = ["NSNotification", "NSString", "NSOperation", "block2"] }
 block2 = { version = "0.6" }
 tauri-plugin-updater = { version = "=2.14.1", default-features = false }

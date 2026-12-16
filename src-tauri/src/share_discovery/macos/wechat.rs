@@ -4,12 +4,9 @@ use super::*;
 use crate::share::{
     adapter::{
         Candidate, DispatchResult, EncodedShare, InstallationIdentity, ShareAdapter, ShareInput,
-        ShareResource,
+        FILE_ONLY,
     },
-    contracts::{
-        ActionAvailability, ReceiptKind, ShareAction, ShareErrorCode as Error, ShareFailure,
-        ShareLimits, TargetId,
-    },
+    contracts::{ActionAvailability, ShareErrorCode as Error, ShareFailure, TargetId},
 };
 use objc2::{define_class, runtime::ProtocolObject, DefinedClass, MainThreadOnly};
 use objc2_app_kit::{
@@ -22,15 +19,6 @@ use tempfile::TempDir;
 
 const EXTENSION: &str = "com.tencent.xinWeChat.WeChatMacShare";
 const LEASE: Duration = Duration::from_secs(15 * 60);
-pub(crate) const FILE_ONLY: ActionAvailability = ActionAvailability::Available {
-    limits: ShareLimits {
-        message_bytes: 0,
-        selection_bytes: 0,
-        encoded_bytes: None,
-    },
-    receipt: ReceiptKind::Handoff,
-    queryable: false,
-};
 
 pub(crate) fn adapter(app: AppHandle) -> Arc<dyn ShareAdapter> {
     Arc::new(WeChat(app))
@@ -128,16 +116,7 @@ impl ShareAdapter for WeChat {
         candidate: &Candidate,
         input: ShareInput<'_>,
     ) -> Result<Box<dyn EncodedShare>, ShareFailure> {
-        let ShareResource::Message(attachment) = input.resource else {
-            return Err(Error::ActionUnavailable.into());
-        };
-        if input.action != ShareAction::MessageCompose
-            || !input.message.is_empty()
-            || input.selection.is_some()
-        {
-            return Err(Error::IpcPayloadInvalid.into());
-        }
-        let (directory, path) = attachment.stage_file()?;
+        let (directory, path) = input.stage_file_only()?;
         Ok(Box::new(FileShare {
             app: self.0.clone(),
             identity: candidate.identity,

@@ -61,6 +61,8 @@
   "settings.quitTitle": "Pengaturan belum tersimpan",
   "settings.quitHint": "Coba simpan lagi atau gunakan pengaturan hanya untuk sesi ini. Draf dokumen tetap harus ditangani terpisah.",
   "settings.sessionOnly": "Gunakan untuk sesi ini",
+  "share.feishuCopied": "Lampiran disalin",
+  "share.feishuPasteHint": "Pilih kontak atau obrolan, tempel dengan ⌘V, lalu konfirmasi pengiriman.",
   "menu.settings": "Pengaturan…",
   "menu.file": "Berkas",
   "menu.edit": "Sunting",

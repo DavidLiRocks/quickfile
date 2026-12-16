@@ -61,6 +61,8 @@
   "settings.quitTitle": "Réglages non enregistrés",
   "settings.quitHint": "Réessayez l’enregistrement ou gardez ces réglages pour cette session. Les brouillons doivent être traités séparément.",
   "settings.sessionOnly": "Utiliser pour cette session",
+  "share.feishuCopied": "Pièce jointe copiée",
+  "share.feishuPasteHint": "Choisissez un contact ou un chat, collez avec ⌘V et confirmez l’envoi.",
   "menu.settings": "Réglages…",
   "menu.file": "Fichier",
   "menu.edit": "Édition",
