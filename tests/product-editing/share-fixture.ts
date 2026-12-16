@@ -3,6 +3,7 @@ import { shareText } from '../../src/share/messages';
 import { SharePreferences, type SharePreferencesV1 } from '../../src/settings/share-preferences';
 
 const feishu: ShareTarget = { id: 'feishu', get name() { return shareText('feishu'); }, group: 'message' };
+const teams: ShareTarget = { id: 'teams', name: 'Microsoft Teams', group: 'message' };
 const wechat: ShareTarget = { id: 'wechat', get name() { return shareText('wechat'); }, group: 'message' };
 const devMessage: ShareTarget = { id: 'message', name: 'Fixture Messenger', group: 'message' };
 const devAgent: ShareTarget = { id: 'agent', name: 'Fixture Agent', group: 'agents' };
@@ -51,7 +52,7 @@ export const shareDependencies: ShareDependencies = {
       calls.prepared.push(file.documentId);
       await prepareWait;
       const limits = { messageBytes: 256, selectionBytes: 64 * 1024 };
-      const actions: SharePlan['actions'] = target === wechat || target === feishu ? { compose: { messageBytes: 0, selectionBytes: 0 } } :
+      const actions: SharePlan['actions'] = target === wechat || target === feishu || target === teams ? { compose: { messageBytes: 0, selectionBytes: 0 } } :
         target === devMessage ? { compose: limits } :
         target === draftOnly ? { draft: limits, run: 'targetUnsupported' } : { run: limits, draft: limits };
       return {
@@ -130,7 +131,10 @@ export const shareTest = {
   holdDiscover() { discoverWait = new Promise(resolve => { releaseDiscover = resolve; }); },
   releaseDiscover() { releaseDiscover?.(); discoverWait = undefined; },
   targets(empty: boolean, partial: boolean) { discovery = { targets: empty ? [] : [devMessage, devAgent, draftOnly], partial }; },
-  feishu() { discovery = { targets: [feishu, wechat], partial: false }; },
+  fileTargets(first: 'Feishu' | 'Microsoft Teams', verified = true) {
+    const client: ShareTarget = verified ? teams : { ...teams, reason: 'targetUnsupported' };
+    discovery = { targets: first === 'Feishu' ? [feishu, wechat, client] : [client, wechat, feishu], partial: false };
+  },
   wechat(enabled = true, failOpen = false) {
     settingsFail = failOpen;
     const row: ShareTarget = enabled ? wechat : { ...wechat, reason: 'wechatSharingUnavailable' };

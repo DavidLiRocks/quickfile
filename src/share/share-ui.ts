@@ -7,7 +7,7 @@ import { clamp, positionWorkspaceLayer } from '../ui/layout';
 import { button, ShareComposer } from './composer';
 import { AgentTasksUI } from './agent-tasks-ui';
 import type { AgentQueue } from './agent-queue';
-import { shareFile, ShareFlow, type ShareContext, type ShareDependencies, type ShareMenu, type ShareTarget } from './flow';
+import { shareFile, ShareFlow, usesClipboard, type ShareContext, type ShareDependencies, type ShareMenu, type ShareTarget } from './flow';
 import { frameSelection, intersects, previewSelection, sourceSelection, type ReaderSelection, type SelectionRect } from './selection';
 import './share-ui.css';
 
@@ -243,7 +243,7 @@ export class ShareUI {
         group.setAttribute('aria-label', label.textContent);
         group.append(label);
         for (const target of targets) {
-          if (target.id === 'feishu' && !target.reason ||
+          if (usesClipboard(target.id) && !target.reason ||
               target.id === 'wechat' && (!target.reason || target.reason === 'wechatSharingUnavailable')) {
             this.appendFileShare(group, menu, target);
             continue;
@@ -291,7 +291,7 @@ export class ShareUI {
     if (settings) hint = share?.state === 'settingsFailed' ? 'wechatSettingsPath' : 'wechatSharingUnavailable';
     else if (share?.state === 'blocked') hint = share.reason;
     else if (share && (busy || share.state === 'unknown')) hint = share.state;
-    else if (target.id === 'feishu') hint = context.dirty ? 'feishuDirty' : 'feishuPaste';
+    else if (usesClipboard(target.id)) hint = context.dirty ? 'copyFileDirty' : 'copyFilePaste';
     else if (context.dirty) hint = 'wechatDirty';
     if (hint) {
       const note = document.createElement('small');

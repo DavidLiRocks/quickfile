@@ -1,4 +1,4 @@
-//! A nonactivating, click-through panel keeps keyboard input in Feishu.
+//! A nonactivating, click-through panel keeps keyboard input in the selected client.
 use crate::settings::messages::message;
 use objc2::{rc::Retained, MainThreadOnly};
 use objc2_app_kit::{
@@ -42,8 +42,8 @@ pub(super) fn show(locale: &str) {
     let Some(screen) = NSScreen::mainScreen(mtm) else {
         return;
     };
-    let title = message(locale, "share.feishuCopied", &[]);
-    let message = message(locale, "share.feishuPasteHint", &[]);
+    let title = message(locale, "share.attachmentCopied", &[]);
+    let message = message(locale, "share.attachmentPasteHint", &[]);
     let title = NSTextField::labelWithString(&NSString::from_str(&title), mtm);
     title.setFont(Some(&NSFont::boldSystemFontOfSize(14.)));
     title.sizeToFit();
@@ -140,7 +140,7 @@ mod tests {
     #[test]
     fn paste_shortcut_is_present_in_every_locale() {
         for locale in crate::settings::messages::LOCALES {
-            let instruction = message(locale, "share.feishuPasteHint", &[]);
+            let instruction = message(locale, "share.attachmentPasteHint", &[]);
             assert!(instruction.contains("⌘V"), "{locale}");
         }
     }

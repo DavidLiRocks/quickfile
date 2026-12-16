@@ -2,13 +2,25 @@
 
 涉及 AC050-02、AC050-04 和 AC050-07。[#85](https://github.com/DavidLiRocks/quickfile/issues/85) · [#79 探针](https://github.com/DavidLiRocks/quickfile/issues/79#issuecomment-7573291228)
 
+## Teams 文件分享
+
+2026-12-16，Apple Silicon，macOS 27.2.1（26B131），Microsoft Teams 个人版会话。Launch Services 只找到一个 `com.microsoft.teams2` 安装，签名团队为 `UBF8T346G9`，产品名为 `Microsoft Teams`，可执行文件为 `MSTeams`，版本为 `26304.1206.5384.1209`。`msteams://` 能定位客户端。下文的 AppKit 窗口探针在三种混合载荷中都没有列出 Teams。此版本通过本机剪贴板交接单个文件，用户在 Teams 中自行选择会话和粘贴。
+
+1. 在隔离预览版的顶栏和 Markdown 选区菜单分别点选 Microsoft Teams。两次菜单均收起，系统报告 Teams 在前台。没有弹出 QuickFile 发送框。首次试验中，`NSRunningApplication.activate` 返回失败，修复后在文件已复制时通过 `NSWorkspace` 打开同一路径，不传 URL 或收件人。
+2. 每次剪贴板只有一项 `public.file-url`，指向独立的私有临时目录。两份 `QuickFile Teams 附件测试.md` 副本均与已保存的 369 字节样本一致，SHA-256 为 `75df54d44497e3fe9f8f1107fe10a456de93b5ac5f686f47695f72143d82e20d`。选中的部分正文没有写入剪贴板。
+3. 测试工具在确认剪贴板仍是本次合成文件后恢复测试前的内容。退出预览版后两份暂存文件均已清理。未在 Teams 内粘贴或发送。粘贴可能触发 OneDrive 上传，需在允许上传的测试环境中核对附件和取消行为。
+
+运行 `npm run test:rust -- installed_teams -- --ignored` 可验证本机签名和文件分享能力。独立剪贴板测试核对文件 URL、清理以及保留新复制的内容。Chromium 和 WebKit 覆盖顶栏和选区入口、未保存修改提示、取消预检、避免重复提交、查询原操作和未验证的客户端。
+
+![Teams 文件分享菜单](diagrams/teams-file-share.png)
+
 ## 飞书文件分享
 
 2026-12-16，Apple Silicon，macOS 27.2.1（26B131），飞书 147.0.7727.149（7727.149）。以下结果来自隔离的 QuickFile 0.5.0 预览版和已登录的本机飞书。
 
 1. 分别从顶栏和 Markdown 选区菜单点选飞书。QuickFile 收起菜单，飞书切到前台并打开全局搜索面板。两次均确认搜索框已有输入焦点，无预填搜索词。剪贴板均只有一项 `public.file-url`，指向保留原文件名的私有临时副本。`QuickFile 飞书附件测试.md` 和两份副本均为 372 字节，SHA-256 均为 `038385a7f41bf408e30f861b9ffacb13b574cba2593b4334aeccc7822126b59c`。
 2. 按 Esc 退出搜索，回到已打开的飞书本人会话，按 ⌘V。原生确认框显示一份同名附件、大小以及「发送」「取消」。两次都取消，确认没有新增消息或文字草稿。未实发，未验证收件或其他版本的客户端。
-3. 前一轮验证了退出预览版时清理两份暂存副本。独立剪贴板测试覆盖仅写文件 URL、启动期间剪贴板变更及清理时保留新内容。`npm run test:rust -- feishu -- --include-ignored` 包含本机签名和版本检查。
+3. 前一轮验证了退出预览版时清理两份暂存副本。独立剪贴板测试覆盖仅写文件 URL、启动期间剪贴板变更及清理时保留新内容。`npm run test:rust -- installed_feishu -- --ignored` 包含本机签名和版本检查。
 4. Chromium 和 WebKit 覆盖未保存修改提示、忽略选区、取消预检、防止重复提交、查询原操作及切换微信时隔离回执。
 
 在同一台 Mac 上单独运行浮层模块，核对 AppKit 窗口的可见性、位置和焦点。简体中文浮层为 330 × 70 点，距可用区域顶部和右侧各 16 点，未成为键盘焦点，允许鼠标点击穿透。间隔约 0.4 秒再次触发，第一条立即消失，第二条显示约 3 秒。截图仅包含 QuickFile 自身视图。
@@ -98,7 +110,7 @@ rmdir "$probe_dir"
 
 ### Slack 与 Teams 安装发现
 
-[#82](https://github.com/DavidLiRocks/quickfile/issues/82) 在 Apple Silicon 上从官方分发包提取应用并复验签名及版本。QuickFile 每次扫描通过 Launch Services 获取本机应用路径，再通过 Security.framework 核对开发者身份和签名版本字段。检测到安装时，`message_compose` 仍显示为未验证。
+[#82](https://github.com/DavidLiRocks/quickfile/issues/82) 在 Apple Silicon 上从官方分发包提取应用并复验签名及版本。QuickFile 每次扫描通过 Launch Services 获取本机应用路径，再通过 Security.framework 核对开发者身份和签名版本字段。早期探针仅验证安装。当前 Teams 的文件交接见[本机实测](#teams-文件分享)，Slack 仍为未验证。
 
 | 分发 | 签名包标识 | Developer ID Team | 签名版本 |
 | --- | --- | --- | --- |
@@ -109,7 +121,7 @@ rmdir "$probe_dir"
 
 ```sh
 QF_TEST_TEAMS_APP="/path/to/Microsoft Teams.app" QF_TEST_SLACK_APP="/path/to/Slack.app" \
-  npm run test:rust -- official_mac_message_clients_are_discovery_only -- --ignored
+  npm run test:rust -- official_mac_message_clients_match_verified_capabilities -- --ignored
 ```
 
 本轮覆盖官网分发的静态验签。安装候选仍需验证已登录客户端、实际撰写与附件交接。 [Slack 官方下载](https://slack.com/ssb/download-osx-silicon) · [Teams 官方下载](https://go.microsoft.com/fwlink/?linkid=2249065)

@@ -1,4 +1,4 @@
-//! Feishu consumes a local file URL when the user pastes in a chat. Launching
+//! Stage a local file URL for the user to paste in Feishu or Teams. Launching
 //! the client and preparing the pasteboard cannot establish delivery.
 mod hint;
 
@@ -22,15 +22,18 @@ use tempfile::TempDir;
 
 // This fixed AppLink opens the global search panel on the verified desktop
 // release. Neither the file name nor the selected text belongs in the URL.
-const SEARCH: &str = "feishu://applink.feishu.cn/client/search/open";
+const FEISHU_SEARCH: &str = "feishu://applink.feishu.cn/client/search/open";
 const LEASE: Duration = Duration::from_secs(15 * 60);
 const MAX_LEASES: usize = 16;
 
-pub(crate) fn adapter(app: AppHandle) -> Arc<dyn ShareAdapter> {
-    Arc::new(Feishu(app))
+pub(crate) fn adapter(app: AppHandle, target: Target) -> Arc<dyn ShareAdapter> {
+    Arc::new(ClipboardAdapter { app, target })
 }
 
-struct Feishu(AppHandle);
+struct ClipboardAdapter {
+    app: AppHandle,
+    target: Target,
+}
 
 fn supported(found: &Probe) -> Option<&Installation> {
     let Probe::Installed(installs) = found else {
@@ -39,24 +42,27 @@ fn supported(found: &Probe) -> Option<&Installation> {
     let [install] = installs.as_slice() else {
         return None;
     };
-    (install.route == Route::Desktop && install.capabilities == FEISHU.capabilities)
+    (install.route == Route::Desktop && install.capabilities == MESSAGE_FILE_ONLY)
         .then_some(install)
 }
 
-impl ShareAdapter for Feishu {
+pub(super) fn candidate(target: Target, found: Probe) -> adapter::Probe {
+    let identity = supported(&found).map(|install| InstallationIdentity(install.identity));
+    let mut result = unavailable_candidate(target.id(), found);
+    if let (Some(identity), adapter::Probe::Installed(candidate)) = (identity, &mut result) {
+        candidate.identity = identity;
+        candidate.target.actions[0].support = FILE_ONLY;
+    }
+    result
+}
+
+impl ShareAdapter for ClipboardAdapter {
     fn target_id(&self) -> TargetId {
-        TargetId::Feishu
+        self.target.id()
     }
 
     fn probe(&self, deadline: Instant) -> adapter::Probe {
-        let found = probe(Target::Feishu, deadline);
-        let identity = supported(&found).map(|install| InstallationIdentity(install.identity));
-        let mut result = unavailable_candidate(TargetId::Feishu, found);
-        if let (Some(identity), adapter::Probe::Installed(candidate)) = (identity, &mut result) {
-            candidate.identity = identity;
-            candidate.target.actions[0].support = FILE_ONLY;
-        }
-        result
+        candidate(self.target, probe(self.target, deadline))
     }
 
     fn encode(
@@ -66,7 +72,8 @@ impl ShareAdapter for Feishu {
     ) -> Result<Box<dyn EncodedShare>, ShareFailure> {
         let (directory, path) = input.stage_file_only()?;
         Ok(Box::new(FileShare {
-            app: self.0.clone(),
+            app: self.app.clone(),
+            target: self.target,
             identity: candidate.identity,
             directory,
             path,
@@ -76,6 +83,7 @@ impl ShareAdapter for Feishu {
 
 struct FileShare {
     app: AppHandle,
+    target: Target,
     identity: InstallationIdentity,
     directory: TempDir,
     path: PathBuf,
@@ -87,7 +95,7 @@ impl EncodedShare for FileShare {
     }
 
     fn dispatch(self: Box<Self>, deadline: Instant) -> DispatchResult {
-        let found = probe(Target::Feishu, deadline);
+        let found = probe(self.target, deadline);
         let Some(install) = supported(&found).filter(|i| i.identity == self.identity.0) else {
             return DispatchResult::Rejected(Error::TargetChanged.into());
         };
@@ -129,7 +137,7 @@ impl EncodedShare for FileShare {
     }
 }
 
-// A new copy must not delete a file that Feishu may still be uploading.
+// A new copy must not delete a file that a client may still be uploading.
 // Track ownership by pasteboard generation and release every copy on exit.
 thread_local! {
     static FILES: RefCell<BTreeMap<isize, TempDir>> = const { RefCell::new(BTreeMap::new()) };
@@ -179,7 +187,7 @@ fn launch(bundle: PathBuf, deadline: Instant, sender: mpsc::Sender<Result<Launch
     }
     let clipboard_generation = NSPasteboard::generalPasteboard().changeCount();
     let config = NSWorkspaceOpenConfiguration::configuration();
-    // The user can press ⌘V as soon as Feishu comes forward. Keep it in the
+    // The user can press ⌘V as soon as the client comes forward. Keep it in the
     // background until the clipboard holds this attachment.
     config.setActivates(false);
     config.setAllowsRunningApplicationSubstitution(false);
@@ -211,11 +219,22 @@ fn launch(bundle: PathBuf, deadline: Instant, sender: mpsc::Sender<Result<Launch
     );
 }
 
-fn open_search(client: &NSRunningApplication) {
-    let Some(bundle) = client.bundleURL() else {
-        return;
-    };
-    let Some(url) = NSURL::URLWithString(&NSString::from_str(SEARCH)) else {
+// Teams can decline NSRunningApplication activation even when it is
+// running. Ask Launch Services to reopen the same verified app after the
+// copy, so an immediate paste can never pick up the previous clipboard.
+// No file URL, account or conversation is passed to the application.
+fn activate_teams(bundle: &NSURL) {
+    let config = NSWorkspaceOpenConfiguration::configuration();
+    config.setActivates(true);
+    config.setAllowsRunningApplicationSubstitution(false);
+    config.setAddsToRecentItems(false);
+    config.setPromptsUserIfNeeded(false);
+    NSWorkspace::sharedWorkspace()
+        .openApplicationAtURL_configuration_completionHandler(bundle, &config, None);
+}
+
+fn open_feishu_search(bundle: &NSURL) {
+    let Some(url) = NSURL::URLWithString(&NSString::from_str(FEISHU_SEARCH)) else {
         return;
     };
     let config = NSWorkspaceOpenConfiguration::configuration();
@@ -224,7 +243,7 @@ fn open_search(client: &NSRunningApplication) {
     config.setPromptsUserIfNeeded(false);
     NSWorkspace::sharedWorkspace().openURLs_withApplicationAtURL_configuration_completionHandler(
         &NSArray::from_slice(&[&*url]),
-        &bundle,
+        bundle,
         &config,
         None,
     );
@@ -241,19 +260,23 @@ impl FileShare {
         if launch.client.isTerminated() {
             return Err(Error::TargetRejected);
         }
+        let bundle = launch.client.bundleURL().ok_or(Error::TargetChanged)?;
         let board = NSPasteboard::generalPasteboard();
         let generation = copy_file(&board, launch.clipboard_generation, &self.path)?;
-        if !launch
-            .client
-            .activateWithOptions(NSApplicationActivationOptions::empty())
-        {
-            clear_if_owned(&board, generation);
-            return Err(Error::TargetRejected);
+        if self.target == Target::Teams {
+            activate_teams(&bundle);
+        } else {
+            if !launch
+                .client
+                .activateWithOptions(NSApplicationActivationOptions::empty())
+            {
+                clear_if_owned(&board, generation);
+                return Err(Error::TargetRejected);
+            }
+            // Feishu search is optional. The user can still select a chat manually.
+            open_feishu_search(&bundle);
         }
         FILES.with(|files| files.borrow_mut().insert(generation, self.directory));
-        // Search is optional. Even if Feishu ignores the link, the user can
-        // choose a chat manually without copying or submitting a second time.
-        open_search(&launch.client);
         hint::show(locale);
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(LEASE).await;
@@ -277,7 +300,7 @@ mod tests {
 
     #[test]
     fn search_opens_the_unfiltered_panel_without_a_recipient_or_payload() {
-        let link = url::Url::parse(SEARCH).unwrap();
+        let link = url::Url::parse(FEISHU_SEARCH).unwrap();
         assert_eq!(link.scheme(), "feishu");
         assert_eq!(link.host_str(), Some("applink.feishu.cn"));
         assert_eq!(link.path(), "/client/search/open");
@@ -286,23 +309,39 @@ mod tests {
     }
 
     #[test]
-    fn only_a_single_verified_feishu_release_is_supported() {
-        let mut install = Installation::new(
-            Route::Desktop,
-            "/Feishu.app".into(),
-            FEISHU.evidence_version.into(),
-            b"fixture",
-            FEISHU.capabilities,
-        );
-        assert!(supported(&Probe::Installed(vec![install.clone()])).is_some());
-        assert!(supported(&Probe::Installed(vec![install.clone(), install.clone()])).is_none());
-        install.capabilities = MESSAGE_UNVERIFIED;
-        assert!(supported(&Probe::Installed(vec![install])).is_none());
-        assert!(supported(&Probe::NotInstalled).is_none());
+    fn only_a_single_verified_desktop_release_is_supported() {
+        for (target, app) in [(Target::Feishu, FEISHU), (Target::Teams, TEAMS)] {
+            let mut install = Installation::new(
+                Route::Desktop,
+                "/Client.app".into(),
+                app.evidence_version.into(),
+                b"fixture",
+                app.capabilities,
+            );
+            let check = |installs, expected| {
+                let adapter::Probe::Installed(row) = candidate(target, Probe::Installed(installs))
+                else {
+                    panic!("expected an installed client");
+                };
+                assert_eq!(row.target.target_id, target.id());
+                assert_eq!(row.target.actions[0].support, expected);
+            };
+            let unavailable = contracts::ActionAvailability::Unavailable {
+                reason: Error::TargetUnverified,
+            };
+            check(vec![install.clone()], FILE_ONLY);
+            check(vec![install.clone(), install.clone()], unavailable.clone());
+            install.capabilities = MESSAGE_UNVERIFIED;
+            check(vec![install], unavailable);
+            assert!(matches!(
+                candidate(target, Probe::NotInstalled),
+                adapter::Probe::NotInstalled
+            ));
+        }
     }
 
     #[test]
-    fn feishu_pasteboard_contains_only_a_file_and_respects_new_copies() {
+    fn pasteboard_contains_only_a_file_and_respects_new_copies() {
         autoreleasepool(|_| {
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join("飞书 测试 #1.md");
@@ -341,6 +380,22 @@ mod tests {
                 let _: () = msg_send![&*board, releaseGlobally];
             }
         });
+    }
+
+    #[test]
+    #[ignore = "requires a supported signed Teams installation on macOS"]
+    fn installed_teams_offers_only_a_file_handoff() {
+        let found = probe(Target::Teams, Instant::now() + Duration::from_secs(2));
+        let install = supported(&found).unwrap();
+        assert_eq!(install.version, TEAMS.evidence_version);
+        let expected = InstallationIdentity(install.identity);
+        let adapter::Probe::Installed(row) = candidate(Target::Teams, found) else {
+            panic!("expected the Teams installation");
+        };
+        assert_eq!(row.identity, expected);
+        assert_eq!(row.target.target_id, TargetId::Teams);
+        assert_eq!(row.target.actions.len(), 1);
+        assert_eq!(row.target.actions[0].support, FILE_ONLY);
     }
 
     #[test]

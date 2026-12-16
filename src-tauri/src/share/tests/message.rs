@@ -325,6 +325,7 @@ fn message_reports_snapshot_budget_and_can_retry_when_capacity_returns() {
 fn file_only_targets_preserve_only_the_saved_file() {
     check_file_only_share(TargetId::Wechat);
     check_file_only_share(TargetId::Feishu);
+    check_file_only_share(TargetId::Teams);
 }
 
 #[cfg(target_os = "macos")]
