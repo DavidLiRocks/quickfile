@@ -54,13 +54,13 @@ export interface ShareDependencies {
 type Discovery =
   | { state: 'loading' | 'failed' }
   | { state: 'ready'; targets: readonly ShareTarget[]; partial: boolean };
-type WeChatState =
+type FileShareState =
   | { state: 'preparing' | 'submitting' | 'checkingStatus' }
   | { state: 'settings' | 'settingsFailed' }
   | { state: 'unknown'; operationId: string }
   | { state: 'blocked'; reason: ShareReason; retryable: boolean };
 export interface ShareMenu {
-  readonly wechat?: WeChatState;
+  readonly fileShare?: FileShareState & { targetId: string };
   readonly recheckingWeChat?: boolean;
   readonly context: ShareContext;
   readonly discovery: Discovery;
@@ -139,11 +139,11 @@ export class ShareFlow {
     this.changed();
   }
 
-  // WeChat is a direct file action. Keep all progress and recovery in the
-  // originating menu. No selection, message or draft enters this path.
-  private updateWeChat(wechat: WeChatState): void {
+  // Keep file-only actions and recovery in the originating menu. Never
+  // reuse an operation ID when the user chooses a different application.
+  private updateFileShare(targetId: string, state: FileShareState): void {
     if (!this.menu) return;
-    this.menu = { ...this.menu, wechat };
+    this.menu = { ...this.menu, fileShare: { targetId, ...state } };
     this.changed();
   }
 
@@ -151,17 +151,17 @@ export class ShareFlow {
     if (!this.menu) return;
     this.pending?.abort();
     const job = this.pending = new AbortController();
-    this.updateWeChat({ state: 'settings' });
+    this.updateFileShare('wechat', { state: 'settings' });
     const { port } = this.dependencies;
     const { context } = this.menu;
     try {
       if (!port.openWeChatSettings) {
-        this.updateWeChat({ state: 'settingsFailed' });
+        this.updateFileShare('wechat', { state: 'settingsFailed' });
         return;
       }
       await port.openWeChatSettings();
     } catch {
-      if (!job.signal.aborted) this.updateWeChat({ state: 'settingsFailed' });
+      if (!job.signal.aborted) this.updateFileShare('wechat', { state: 'settingsFailed' });
       return;
     }
     // WKWebView may keep focus while Settings is open. Watch only the
@@ -180,25 +180,25 @@ export class ShareFlow {
     job.signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
   }
 
-  private async shareWeChat(target: ShareTarget, canConfirm: () => boolean): Promise<void> {
+  private async shareAttachment(target: ShareTarget, canConfirm: () => boolean): Promise<void> {
     const menu = this.menu;
     if (!menu || !canConfirm()) return;
     if (this.sharingFile) {
-      this.updateWeChat({ state: 'blocked', reason: 'shareBusy', retryable: true });
+      if (menu.fileShare?.state !== 'submitting') this.updateFileShare(target.id, { state: 'blocked', reason: 'shareBusy', retryable: true });
       return;
     }
     this.pending?.abort();
     const job = this.pending = new AbortController();
     const { port } = this.dependencies;
-    const previous = menu.wechat;
+    const previous = menu.fileShare?.targetId === target.id ? menu.fileShare : undefined;
     const operationId = previous?.state === 'unknown' ? previous.operationId : crypto.randomUUID();
     let result: ShareResult;
     if (previous?.state === 'unknown') {
-      this.updateWeChat({ state: 'checkingStatus' });
+      this.updateFileShare(target.id, { state: 'checkingStatus' });
       try { result = await port.status(operationId, 'compose'); }
       catch { result = { state: 'unknown' }; }
     } else {
-      this.updateWeChat({ state: 'preparing' });
+      this.updateFileShare(target.id, { state: 'preparing' });
       const { documentId, registrationId, name, dirty, kind } = menu.context;
       let plan: Awaited<ReturnType<SharePort['prepare']>>;
       try { plan = await port.prepare({ documentId, registrationId, name, dirty, kind }, target, job.signal); }
@@ -206,29 +206,29 @@ export class ShareFlow {
       if (job.signal.aborted) return;
       if (!canConfirm()) { this.closeMenu(); return; }
       if (!('submit' in plan)) {
-        this.updateWeChat({ state: 'blocked', reason: plan.reason, retryable: plan.retryable });
+        this.updateFileShare(target.id, { state: 'blocked', reason: plan.reason, retryable: plan.retryable });
         return;
       }
       const support = plan.actions.compose;
       if (typeof support !== 'object') {
-        this.updateWeChat({ state: 'blocked', reason: support ?? 'actionUnavailable', retryable: true });
+        this.updateFileShare(target.id, { state: 'blocked', reason: support ?? 'actionUnavailable', retryable: true });
         return;
       }
       this.sharingFile = true;
-      this.updateWeChat({ state: 'submitting' });
+      this.updateFileShare(target.id, { state: 'submitting' });
       try { result = await plan.submit({ operationId, action: 'compose', message: '' }); }
       catch { result = { state: 'unknown' }; }
       finally { this.sharingFile = false; }
     }
     if (job.signal.aborted) return;
     if (result.state === 'compose-opened') this.closeMenu();
-    else if (result.state === 'rejected') this.updateWeChat({ ...result, state: 'blocked' });
-    else this.updateWeChat({ state: 'unknown', operationId });
+    else if (result.state === 'rejected') this.updateFileShare(target.id, { ...result, state: 'blocked' });
+    else this.updateFileShare(target.id, { state: 'unknown', operationId });
   }
 
   async select(target: ShareTarget, canConfirm: () => boolean): Promise<void> {
     if (!this.menu || target.reason) return;
-    if (target.id === 'wechat') return this.shareWeChat(target, canConfirm);
+    if (target.id === 'wechat' || target.id === 'feishu') return this.shareAttachment(target, canConfirm);
     this.pending?.abort();
     this.draft = { context: this.menu.context, target, stage: { state: 'preparing' } };
     this.menu = undefined;

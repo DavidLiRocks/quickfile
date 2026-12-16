@@ -101,7 +101,7 @@ export class ShareUI {
     window.addEventListener('blur', this.schedule, { signal });
     window.addEventListener('focus', () => {
       const menu = this.flow.menu;
-      if (menu?.wechat?.state === 'settings') void this.flow.open(menu.context, true);
+      if (menu?.fileShare?.state === 'settings') void this.flow.open(menu.context, true);
     }, { signal });
     window.addEventListener('resize', this.schedule, { signal });
     options.reader.addEventListener(frameSelectionEvent, this.receiveFrame, { signal });
@@ -208,14 +208,15 @@ export class ShareUI {
     this.menu.setAttribute('aria-label', shareText('label'));
     this.scriptedHint.textContent = shareText('scriptedHint');
     const { menu, draft } = this.flow;
-    const returning = !menu && !draft && !!this.menu.querySelector('.share-wechat:focus');
+    const returning = !menu && !draft && !!this.menu.querySelector('.share-file:focus');
     this.menu.hidden = !menu;
     if (menu && this.opener?.node === this.toolbar) this.dismissSelection();
     for (const trigger of [this.toolbar, this.selection]) trigger.setAttribute('aria-expanded', String(!!menu && this.opener?.node === trigger));
     if (menu) {
       this.renderMenu(menu);
       if (this.opener) positionWorkspaceLayer(this.menu, this.opener.node);
-      const active = menu.wechat || menu.recheckingWeChat ? this.menu.querySelector<HTMLElement>('.share-wechat') : null;
+      const activeId = menu.fileShare?.targetId ?? (menu.recheckingWeChat ? 'wechat' : undefined);
+      const active = activeId ? this.menu.querySelector<HTMLElement>(`[data-file-target="${activeId}"]`) : null;
       (active ?? this.menu.querySelector<HTMLElement>('[role=menuitem]') ?? this.menu).focus({ preventScroll: true });
     } else this.menu.replaceChildren();
     const wasOpen = this.composer.node.open;
@@ -242,8 +243,9 @@ export class ShareUI {
         group.setAttribute('aria-label', label.textContent);
         group.append(label);
         for (const target of targets) {
-          if (target.id === 'wechat' && (!target.reason || target.reason === 'wechatSharingUnavailable')) {
-            this.appendWeChat(group, menu, target);
+          if (target.id === 'feishu' && !target.reason ||
+              target.id === 'wechat' && (!target.reason || target.reason === 'wechatSharingUnavailable')) {
+            this.appendFileShare(group, menu, target);
             continue;
           }
           const item = this.menuItem(target.name, () => { void this.flow.select(target, this.options.canConfirm); });
@@ -261,21 +263,24 @@ export class ShareUI {
     this.menu.append(this.menuItem(shareText('common.retry'), () => { void this.flow.open(context); }));
   }
 
-  private appendWeChat(group: HTMLElement, menu: ShareMenu, target: ShareTarget): void {
-    const { context, wechat } = menu;
-    const settings = target.reason === 'wechatSharingUnavailable' || wechat?.state === 'settings' ||
-      wechat?.state === 'settingsFailed' || wechat?.state === 'blocked' && wechat.reason === 'wechatSharingUnavailable';
-    const busy = wechat?.state === 'preparing' || wechat?.state === 'submitting' || wechat?.state === 'checkingStatus';
-    const disabled = busy || !settings && wechat?.state === 'blocked' && !wechat.retryable;
+  private appendFileShare(group: HTMLElement, menu: ShareMenu, target: ShareTarget): void {
+    const { context } = menu;
+    const share = menu.fileShare?.targetId === target.id ? menu.fileShare : undefined;
+    const settings = target.reason === 'wechatSharingUnavailable' || share?.state === 'settings' ||
+      share?.state === 'settingsFailed' || share?.state === 'blocked' && share.reason === 'wechatSharingUnavailable';
+    const busy = share?.state === 'preparing' || share?.state === 'submitting' || share?.state === 'checkingStatus';
+    const disabled = busy || menu.fileShare?.state === 'submitting' ||
+      !settings && share?.state === 'blocked' && !share.retryable;
     const item = this.menuItem(target.name, () => {
       if (disabled || menu !== this.flow.menu) return;
       if (settings) void this.flow.openWeChatSettings();
       else void this.flow.select(target, this.options.canConfirm);
     });
-    item.className = 'share-wechat';
+    item.className = 'share-file';
+    item.dataset.fileTarget = target.id;
     if (disabled) item.setAttribute('aria-disabled', 'true');
-    const action = settings ? 'wechatSettings' : wechat?.state === 'unknown' ? 'checkStatus'
-      : wechat?.state === 'blocked' && wechat.retryable ? 'common.retry' : undefined;
+    const action = settings ? 'wechatSettings' : share?.state === 'unknown' ? 'checkStatus'
+      : share?.state === 'blocked' && share.retryable ? 'common.retry' : undefined;
     if (action) {
       const link = document.createElement('span');
       link.textContent = shareText(action);
@@ -283,21 +288,22 @@ export class ShareUI {
       item.append(link);
     }
     let hint: ShareReason | undefined;
-    if (settings) hint = wechat?.state === 'settingsFailed' ? 'wechatSettingsPath' : 'wechatSharingUnavailable';
-    else if (wechat?.state === 'blocked') hint = wechat.reason;
-    else if (wechat && (busy || wechat.state === 'unknown')) hint = wechat.state;
+    if (settings) hint = share?.state === 'settingsFailed' ? 'wechatSettingsPath' : 'wechatSharingUnavailable';
+    else if (share?.state === 'blocked') hint = share.reason;
+    else if (share && (busy || share.state === 'unknown')) hint = share.state;
+    else if (target.id === 'feishu') hint = context.dirty ? 'feishuDirty' : 'feishuPaste';
     else if (context.dirty) hint = 'wechatDirty';
     if (hint) {
       const note = document.createElement('small');
-      note.id = this.menu.id + '-wechat-note';
+      note.id = this.menu.id + '-' + target.id + '-note';
       note.textContent = shareText(hint);
-      if (wechat) note.setAttribute('role', 'status');
+      if (share) note.setAttribute('role', 'status');
       item.setAttribute('aria-describedby', note.id);
       item.append(note);
     }
     item.setAttribute('aria-label', action ? target.name + ' ' + shareText(action) : target.name);
     group.append(item);
-    if (settings && (wechat || menu.recheckingWeChat)) {
+    if (settings && (share || menu.recheckingWeChat)) {
       group.append(this.menuItem(shareText('wechatRecheck'), () => { void this.flow.open(context, true); }));
     }
   }

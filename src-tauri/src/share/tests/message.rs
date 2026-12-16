@@ -322,27 +322,30 @@ fn message_reports_snapshot_budget_and_can_retry_when_capacity_returns() {
 
 #[cfg(target_os = "macos")]
 #[test]
-fn wechat_limits_and_file_lease_preserve_only_the_saved_file() {
+fn file_only_targets_preserve_only_the_saved_file() {
+    check_file_only_share(TargetId::Wechat);
+    check_file_only_share(TargetId::Feishu);
+}
+
+#[cfg(target_os = "macos")]
+fn check_file_only_share(target_id: TargetId) {
     use std::os::unix::fs::PermissionsExt;
     let fixture = Fixture::new();
     let (send, receive) = mpsc::channel();
-    let mut adapter = FakeAdapter::new(TargetId::Wechat, move |input| {
+    let mut adapter = FakeAdapter::new(target_id, move |input| {
         assert!(input.message.is_empty() && input.selection.is_none());
-        let ShareResource::Message(attachment) = input.resource else {
-            panic!("expected attachment");
-        };
-        let staged = attachment.stage_file()?;
+        let staged = input.stage_file_only()?;
         let send = send.clone();
         Ok(encoded(0, move || {
             send.send(staged).unwrap();
             DispatchResult::HandedOff
         }))
     });
-    adapter.probe = Box::new(|| {
-        let Probe::Installed(mut target) = candidate(TargetId::Wechat, 1) else {
+    adapter.probe = Box::new(move || {
+        let Probe::Installed(mut target) = candidate(target_id, 1) else {
             unreachable!()
         };
-        target.target.actions[0].support = crate::share_discovery::wechat::FILE_ONLY;
+        target.target.actions[0].support = crate::share::adapter::FILE_ONLY;
         Probe::Installed(target)
     });
     let service = Arc::new(ShareService::new(
@@ -351,7 +354,7 @@ fn wechat_limits_and_file_lease_preserve_only_the_saved_file() {
     ));
     let prepare = || {
         submit_request(
-            &fixture.prepare(&service, TargetId::Wechat),
+            &fixture.prepare(&service, target_id),
             ShareAction::MessageCompose,
         )
     };
@@ -413,7 +416,7 @@ fn wechat_reports_extension_disabled_between_preparation_and_dispatch() {
             unreachable!()
         };
         target.target.actions[0].support = if probe.load(std::sync::atomic::Ordering::SeqCst) {
-            crate::share_discovery::wechat::FILE_ONLY
+            crate::share::adapter::FILE_ONLY
         } else {
             ActionAvailability::Unavailable {
                 reason: ShareErrorCode::WechatSharingUnavailable,

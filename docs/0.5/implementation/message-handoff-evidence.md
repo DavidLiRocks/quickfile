@@ -2,6 +2,17 @@
 
 涉及 AC050-02、AC050-04 和 AC050-07。[#85](https://github.com/DavidLiRocks/quickfile/issues/85) · [#79 探针](https://github.com/DavidLiRocks/quickfile/issues/79#issuecomment-7573291228)
 
+## 飞书文件分享
+
+2026-12-16，Apple Silicon，macOS 27.2.1（26B131），飞书 147.0.7727.149（7727.149）。以下结果来自隔离的 QuickFile 0.5.0 预览版和已登录的本机飞书。
+
+1. 分别从顶栏和 Markdown 选区菜单点选飞书。QuickFile 收起菜单，飞书切到前台。剪贴板均只有一项 `public.file-url`，指向保留原文件名的私有临时副本。`QuickFile 飞书附件测试.md` 和两份副本均为 372 字节，SHA-256 均为 `038385a7f41bf408e30f861b9ffacb13b574cba2593b4334aeccc7822126b59c`。
+2. 在飞书本人会话按 ⌘V。原生确认框显示一份同名附件、大小以及「发送」「取消」。两次都取消，确认没有新增消息或文字草稿。未实发，未验证收件或其他版本的客户端。
+3. 退出预览版后，两份暂存副本均已清理。独立剪贴板测试覆盖仅写文件 URL、启动期间剪贴板变更及清理时保留新内容。`npm run test:rust -- feishu -- --include-ignored` 包含本机签名和版本检查。
+4. Chromium 和 WebKit 覆盖未保存修改提示、忽略选区、取消预检、防止重复提交、查询原操作及切换微信时隔离回执。
+
+![飞书文件分享菜单](diagrams/feishu-file-share.png)
+
 ## 微信文件分享
 
 2026-12-15，Apple Silicon，macOS 27.2.1（26B131），微信 4.2.1（270690）。本次范围为调起文件分享。下方历史记录中的混合载荷结果保留供对照。

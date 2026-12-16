@@ -1,3 +1,4 @@
+pub(crate) mod feishu;
 pub(crate) mod pi;
 pub(crate) mod wechat;
 
@@ -58,24 +59,22 @@ struct App {
     capabilities: Capabilities,
 }
 
-const MESSAGE_LIMITED: Capabilities = Capabilities::Message {
-    compose: Capability::AttachmentAndTextUnavailable,
+const MESSAGE_FILE_ONLY: Capabilities = Capabilities::Message {
+    compose: Capability::FileSharing,
 };
 const FEISHU: App = App {
     bundle: "com.electron.lark",
     team: "XY6NLV7YTS",
     product: Some("Feishu"),
     evidence_version: "147.0.7727.149",
-    capabilities: MESSAGE_LIMITED,
+    capabilities: MESSAGE_FILE_ONLY,
 };
 const WECHAT: App = App {
     bundle: "com.tencent.xinWeChat",
     team: "5A4RE8SF68",
     product: None,
     evidence_version: "4.2.1",
-    capabilities: Capabilities::Message {
-        compose: Capability::FileSharing,
-    },
+    capabilities: MESSAGE_FILE_ONLY,
 };
 const MESSAGE_UNVERIFIED: Capabilities = Capabilities::Message {
     compose: Capability::Unverified,

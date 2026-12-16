@@ -100,6 +100,35 @@ pub(crate) struct ShareInput<'a> {
     pub resource: &'a ShareResource,
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) const FILE_ONLY: ActionAvailability = ActionAvailability::Available {
+    limits: ShareLimits {
+        message_bytes: 0,
+        selection_bytes: 0,
+        encoded_bytes: None,
+    },
+    receipt: ReceiptKind::Handoff,
+    queryable: false,
+};
+
+#[cfg(target_os = "macos")]
+impl ShareInput<'_> {
+    pub(crate) fn stage_file_only(
+        &self,
+    ) -> Result<(tempfile::TempDir, std::path::PathBuf), ShareFailure> {
+        let ShareResource::Message(attachment) = self.resource else {
+            return Err(ShareErrorCode::ActionUnavailable.into());
+        };
+        if self.action != ShareAction::MessageCompose
+            || !self.message.is_empty()
+            || self.selection.is_some()
+        {
+            return Err(ShareErrorCode::IpcPayloadInvalid.into());
+        }
+        attachment.stage_file()
+    }
+}
+
 /// Encoded, target-owned input. Only dispatch may open a target or submit data.
 pub(crate) trait EncodedShare: Send {
     fn encoded_bytes(&self) -> usize;
