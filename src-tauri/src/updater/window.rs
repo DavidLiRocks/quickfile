@@ -104,11 +104,7 @@ pub fn layout_update_window(
         return Ok(());
     };
     let layout = || -> tauri::Result<()> {
-        window.set_theme(Some(if view.dark {
-            tauri::Theme::Dark
-        } else {
-            tauri::Theme::Light
-        }))?;
+        // On macOS set_theme affects the whole app. The reader owns that preference.
         window.set_title(&view.title)?;
         window.set_closable(!view.compact)?;
         window.set_size(LogicalSize::new(

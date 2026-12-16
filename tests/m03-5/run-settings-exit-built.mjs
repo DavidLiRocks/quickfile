@@ -61,7 +61,7 @@ async function initialize(page, earlyMenu = false){
    if(command==='get_system_languages')return['en'];
    if(command==='next_preview_history')return null;
    if(command==='plugin:event|listen'){const ids=listeners.get(args.event)??[];ids.push(args.handler);listeners.set(args.event,ids);return ++serial;}
-   if(['plugin:event|unlisten','show_main_window','restore_window_size','finish_close','download_app_update','request_update_restart'].includes(command))return null;
+   if(['plugin:event|unlisten','plugin:window|set_theme','show_main_window','restore_window_size','finish_close','download_app_update','request_update_restart'].includes(command))return null;
    if(command==='list_pending_open_events')return{events:[],failures:[],bulkBatches:[]};
    if(command==='restore_session')return{snapshot:{schemaVersion:2,revision:0,activeDocumentId:null,documents:[],order:{pinnedIds:[],readingIds:[]},layout:{sidebarVisible:true,outlineVisible:true,sidebarWidth:228,outlineWidth:216,windowWidth:1180,windowHeight:800}},references:[]};
    if(command==='save_session')return{committedRevision:args.revision};
@@ -79,6 +79,39 @@ async function initialize(page, earlyMenu = false){
    rejectUpdate(value){rejectUpdate=value;},updateSaved(){return updatePreferences.autoUpdate;}}});
  }, earlyMenu);
  await page.goto(origin+'/index.html');await page.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='start_app_updater')&&document.querySelector('.sidebar [role=searchbox]')?.disabled===false);
+}
+async function checkSystemTheme(page) {
+  const calls = command => page.evaluate(command => window.exitDouble.calls.filter(row => row.command === command).map(row => row.args), command);
+  assert.deepEqual(await calls('show_main_window'), [{ theme: 'auto' }]);
+  await page.evaluate(() => window.exitDouble.update('ready', null, true));
+  const update = page.frameLocator('#update-window');
+  await update.locator('.qf-app-update').waitFor();
+  const expectTheme = async theme => {
+    for (const view of [page, update]) {
+      await view.locator(`html[data-theme="${theme}"]`).waitFor();
+      assert.equal(await view.locator('html').evaluate(html => html.style.colorScheme), theme);
+    }
+  };
+  for (const colorScheme of ['dark', 'light']) {
+    await page.emulateMedia({ colorScheme });
+    await expectTheme(colorScheme);
+  }
+  assert.deepEqual(await calls('write_app_settings'), []);
+  assert.deepEqual(await calls('plugin:window|set_theme'), []);
+  await page.evaluate(() => window.exitDouble.settings());
+  const picker = page.locator('dialog.qf-settings[open] select[id$="-theme"]');
+  for (const theme of ['light', 'dark', 'auto']) {
+    await picker.selectOption(theme);
+    await page.waitForFunction(value => window.exitDouble.calls.some(row =>
+      row.command === 'plugin:window|set_theme' && row.args.value === value), theme === 'auto' ? null : theme);
+    await page.emulateMedia({ colorScheme: theme === 'light' ? 'dark' : 'light' });
+    await expectTheme(theme === 'auto' ? 'light' : theme);
+  }
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectTheme('dark');
+  assert.equal(await picker.inputValue(), 'auto');
+  assert.deepEqual((await calls('plugin:window|set_theme')).map(args => args.value), ['light', 'dark', null]);
+  assert.deepEqual((await calls('write_app_settings')).map(args => args.request.value.theme), ['light', 'dark', 'auto']);
 }
 async function checkUpdateLanguages(page) {
   await page.evaluate(() => window.exitDouble.update('ready',null,true));
@@ -125,6 +158,10 @@ try{
  assert.equal(committedExit.updateProof.preferenceRevision,0);
  assert.equal(committedExit.deferUpdate,undefined);
 assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);assert.deepEqual(await saved.evaluate(()=>window.exitDouble.unknown),[]);record.checks.push('Exact production main empty startup and normal successful settings flush/native close do not request optional decision chunk');await saved.close();
+ const appearance=await fresh();
+ await checkSystemTheme(appearance);
+ await appearance.close();
+ record.checks.push('System appearance changes reach the reader and update window without pinning or persisting the resolved theme');
  const update=await fresh();
  await update.evaluate(()=>window.exitDouble.settings());
  const updateSwitch=update.getByRole('switch',{name:'Automatic updates'});
