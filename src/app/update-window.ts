@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { UpdatePresentation } from './app-update';
+import { appTheme } from '../settings/environment';
 import icon from '../../src-tauri/icons/128x128.png';
 import './app-update.css';
 
@@ -81,7 +82,7 @@ export async function mountUpdateWindow(root: HTMLElement): Promise<void> {
     view = next;
     const { content, compact } = next;
     const html = document.documentElement;
-    html.dataset.theme = next.dark ? 'dark' : 'light';
+    appTheme.setPreference(next.dark ? 'dark' : 'light');
     html.dir = content.direction;
     html.lang = content.locale;
     panel.classList.toggle('compact', compact);
@@ -125,7 +126,7 @@ export async function mountUpdateWindow(root: HTMLElement): Promise<void> {
     }
     for (const button of buttons.querySelectorAll('button')) button.disabled = content.busy;
     const height = Math.ceil(panel.getBoundingClientRect().bottom);
-    const layout = JSON.stringify([next.id, compact, next.dark, next.title, height]);
+    const layout = JSON.stringify([next.id, compact, next.title, height]);
     if (lastLayout !== layout) {
       lastLayout = layout;
       void invoke('layout_update_window', { id: next.id, height }).catch(cause => {

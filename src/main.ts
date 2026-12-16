@@ -69,7 +69,20 @@ registerPdfRenderer(rendererRegistry, nativeClient, app.commands,
   context => app.isRendererInteractive(context.documentId, context.generation), { ...performanceObserver?.renderer,...observer, showPdfControls: false });
 if(localeReadiness.status==='failed')console.warn('QuickFile locale startup',localeReadiness.error);
 if (isNative()) {
-  await invoke('show_main_window', { theme: appTheme.snapshot().effective });
+  // An explicit native appearance also changes what WKWebView reports to matchMedia.
+  // Only a preference change should set it, never a system appearance change.
+  let preference = appTheme.snapshot().preference;
+  await invoke('show_main_window', { theme: preference });
+  let pending = Promise.resolve();
+  const untheme = appTheme.subscribe(theme => {
+    if (theme.preference === preference) return;
+    preference = theme.preference;
+    pending = pending.then(async () => {
+      const { getCurrentWindow } = await import('@tauri-apps/api/window');
+      await getCurrentWindow().setTheme(theme.preference === 'auto' ? null : theme.preference);
+    }).catch(cause => console.error('QuickFile window theme', cause));
+  });
+  window.addEventListener('pagehide', untheme, { once: true });
   void app.initialize();
 }
 else app.shell.showNotice(messageRef('app.desktopOnly'));
