@@ -61,6 +61,8 @@
   "settings.quitTitle": "Impostazioni non salvate",
   "settings.quitHint": "Riprova a salvare o usa le impostazioni solo per questa sessione. Le bozze richiedono una gestione separata.",
   "settings.sessionOnly": "Usa per questa sessione",
+  "share.feishuCopied": "Allegato copiato",
+  "share.feishuPasteHint": "Scegli un contatto o una chat, incolla con ⌘V e conferma l’invio.",
   "menu.settings": "Impostazioni…",
   "menu.file": "File",
   "menu.edit": "Modifica",

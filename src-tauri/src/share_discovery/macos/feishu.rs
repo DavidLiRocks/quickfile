@@ -1,5 +1,7 @@
 //! Feishu consumes a local file URL when the user pastes in a chat. Launching
 //! the client and preparing the pasteboard cannot establish delivery.
+mod hint;
+
 use super::*;
 use crate::share::{
     adapter::{
@@ -15,9 +17,12 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSArray, NSError, NSURL};
 use std::{cell::RefCell, sync::mpsc, time::Duration};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tempfile::TempDir;
 
+// This fixed AppLink opens the global search panel on the verified desktop
+// release. Neither the file name nor the selected text belongs in the URL.
+const SEARCH: &str = "feishu://applink.feishu.cn/client/search/open";
 const LEASE: Duration = Duration::from_secs(15 * 60);
 const MAX_LEASES: usize = 16;
 
@@ -86,6 +91,9 @@ impl EncodedShare for FileShare {
         let Some(install) = supported(&found).filter(|i| i.identity == self.identity.0) else {
             return DispatchResult::Rejected(Error::TargetChanged.into());
         };
+        let settings = self.app.state::<crate::settings::SettingsStore>().read();
+        let locale =
+            autoreleasepool(|_| crate::settings_commands::effective_locale(&settings.value));
         let bundle = install.path.clone();
         let (sender, receiver) = mpsc::channel();
         if self
@@ -107,7 +115,7 @@ impl EncodedShare for FileShare {
         let app = self.app.clone();
         if app
             .run_on_main_thread(move || {
-                let _ = sender.send(self.publish(launch, deadline));
+                let _ = sender.send(self.publish(launch, deadline, &locale));
             })
             .is_err()
         {
@@ -134,6 +142,7 @@ fn clear_if_owned(board: &NSPasteboard, generation: isize) {
 }
 
 pub(crate) fn clear() {
+    hint::hide();
     let files = FILES.with(RefCell::take);
     if let Some(&latest) = files.keys().next_back() {
         clear_if_owned(&NSPasteboard::generalPasteboard(), latest);
@@ -202,8 +211,27 @@ fn launch(bundle: PathBuf, deadline: Instant, sender: mpsc::Sender<Result<Launch
     );
 }
 
+fn open_search(client: &NSRunningApplication) {
+    let Some(bundle) = client.bundleURL() else {
+        return;
+    };
+    let Some(url) = NSURL::URLWithString(&NSString::from_str(SEARCH)) else {
+        return;
+    };
+    let config = NSWorkspaceOpenConfiguration::configuration();
+    config.setAllowsRunningApplicationSubstitution(false);
+    config.setAddsToRecentItems(false);
+    config.setPromptsUserIfNeeded(false);
+    NSWorkspace::sharedWorkspace().openURLs_withApplicationAtURL_configuration_completionHandler(
+        &NSArray::from_slice(&[&*url]),
+        &bundle,
+        &config,
+        None,
+    );
+}
+
 impl FileShare {
-    fn publish(self, launch: Launch, deadline: Instant) -> Result<(), Error> {
+    fn publish(self, launch: Launch, deadline: Instant, locale: &str) -> Result<(), Error> {
         if Instant::now() >= deadline {
             return Err(Error::TargetProbeTimeout);
         }
@@ -223,6 +251,10 @@ impl FileShare {
             return Err(Error::TargetRejected);
         }
         FILES.with(|files| files.borrow_mut().insert(generation, self.directory));
+        // Search is optional. Even if Feishu ignores the link, the user can
+        // choose a chat manually without copying or submitting a second time.
+        open_search(&launch.client);
+        hint::show(locale);
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(LEASE).await;
             let _ = self.app.run_on_main_thread(move || {
@@ -242,6 +274,16 @@ impl FileShare {
 mod tests {
     use super::*;
     use objc2_app_kit::{NSPasteboardTypeFileURL, NSPasteboardTypeString};
+
+    #[test]
+    fn search_opens_the_unfiltered_panel_without_a_recipient_or_payload() {
+        let link = url::Url::parse(SEARCH).unwrap();
+        assert_eq!(link.scheme(), "feishu");
+        assert_eq!(link.host_str(), Some("applink.feishu.cn"));
+        assert_eq!(link.path(), "/client/search/open");
+        assert_eq!(link.query(), None);
+        assert_eq!(link.fragment(), None);
+    }
 
     #[test]
     fn only_a_single_verified_feishu_release_is_supported() {

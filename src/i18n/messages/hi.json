@@ -61,6 +61,8 @@
   "settings.quitTitle": "सेटिंग सहेजी नहीं गईं",
   "settings.quitHint": "सेटिंग फिर सहेजें या केवल इस सत्र में उपयोग करें। दस्तावेज़ों के मसौदे अलग से संभालने होंगे।",
   "settings.sessionOnly": "केवल इस सत्र में उपयोग करें",
+  "share.feishuCopied": "अटैचमेंट कॉपी हो गया",
+  "share.feishuPasteHint": "संपर्क या चैट चुनें, ⌘V से पेस्ट करें और भेजने की पुष्टि करें।",
   "menu.settings": "सेटिंग…",
   "menu.file": "फ़ाइल",
   "menu.edit": "संपादन",

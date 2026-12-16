@@ -61,6 +61,8 @@
   "settings.quitTitle": "الإعدادات غير محفوظة",
   "settings.quitHint": "أعد محاولة الحفظ أو استخدم الإعدادات لهذه الجلسة فقط. يجب معالجة مسودات المستندات بشكل منفصل.",
   "settings.sessionOnly": "استخدام لهذه الجلسة",
+  "share.feishuCopied": "تم نسخ المرفق",
+  "share.feishuPasteHint": "اختر جهة اتصال أو محادثة، ثم الصق باستخدام ⌘V وأكّد الإرسال.",
   "menu.settings": "الإعدادات…",
   "menu.file": "ملف",
   "menu.edit": "تحرير",

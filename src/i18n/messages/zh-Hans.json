@@ -61,6 +61,8 @@
   "settings.quitTitle": "设置尚未保存",
   "settings.quitHint": "可重试保存设置，或仅保留本次设置；文档草稿仍需单独处理。",
   "settings.sessionOnly": "仅保留本次设置",
+  "share.feishuCopied": "附件已复制",
+  "share.feishuPasteHint": "选择联系人或会话，按 ⌘V 粘贴后确认发送。",
   "menu.settings": "设置…",
   "menu.file": "文件",
   "menu.edit": "编辑",
