@@ -396,7 +396,9 @@ for (const name of ['Feishu', 'Microsoft Teams'] as const) {
     }, name);
     const client = target(page, name);
     await toolbar(page).click();
-    await expect(client).toHaveAccessibleDescription('Copy the file, then press ⌘V in a chat.');
+    await expect(client).toHaveAccessibleDescription(name === 'Microsoft Teams'
+      ? 'Copy the file. Press ⌘V in chats that support pasting files.'
+      : 'Copy the file, then press ⌘V in a chat.');
     await client.click();
     await expect(client).toBeDisabled();
     await expect(target(page, name === 'Feishu' ? 'Microsoft Teams' : 'Feishu')).toBeDisabled();
@@ -413,6 +415,7 @@ for (const name of ['Feishu', 'Microsoft Teams'] as const) {
     await selection(page).click();
     await expect(client).toContainText('without unsaved changes');
     await expect(client).toContainText('⌘V');
+    if (name === 'Microsoft Teams') await expect(client).toContainText('chats that support pasting files');
     await expect(target(page, 'WeChat')).not.toContainText('⌘V');
     await page.keyboard.press('Enter');
     await expect(page.getByRole('menu')).toBeHidden();

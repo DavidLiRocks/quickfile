@@ -277,7 +277,7 @@ impl FileShare {
             open_feishu_search(&bundle);
         }
         FILES.with(|files| files.borrow_mut().insert(generation, self.directory));
-        hint::show(locale);
+        hint::show(locale, self.target);
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(LEASE).await;
             let _ = self.app.run_on_main_thread(move || {

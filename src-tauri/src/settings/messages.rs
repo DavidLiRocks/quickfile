@@ -2,7 +2,7 @@
 use serde_json::Value;
 use std::{collections::{HashMap, HashSet}, sync::OnceLock};
 pub const LOCALES: [&str; 14] = ["en","zh-Hans","zh-Hant","ja","ko","de","fr","es","pt-BR","it","ru","ar","hi","id"];
-pub const NATIVE_KEYS: [&str; 34] = ["update.check","share.attachmentCopied","share.attachmentPasteHint",
+pub const NATIVE_KEYS: [&str; 35] = ["update.check","share.attachmentCopied","share.feishuPasteHint","share.teamsPasteHint",
     "menu.settings","menu.file","menu.edit","menu.window","menu.open","menu.close","menu.quit","menu.pin","menu.openRecentGenerated",
     "common.save","common.undo","common.redo","common.retry","sidebar.search","picker.open","picker.reselect",
     "migration.title","migration.quit","migration.newSession","migration.legacyRunning","migration.permission","migration.diskFull",

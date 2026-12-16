@@ -1,4 +1,5 @@
 //! A nonactivating, click-through panel keeps keyboard input in the selected client.
+use super::Target;
 use crate::settings::messages::message;
 use objc2::{rc::Retained, MainThreadOnly};
 use objc2_app_kit::{
@@ -35,7 +36,16 @@ fn position(screen: NSRect, size: NSSize) -> NSRect {
     NSRect::new(origin, size)
 }
 
-pub(super) fn show(locale: &str) {
+fn paste_instruction(locale: &str, target: Target) -> String {
+    let key = if target == Target::Teams {
+        "share.teamsPasteHint"
+    } else {
+        "share.feishuPasteHint"
+    };
+    message(locale, key, &[])
+}
+
+pub(super) fn show(locale: &str, target: Target) {
     let Some(mtm) = MainThreadMarker::new() else {
         return;
     };
@@ -43,7 +53,7 @@ pub(super) fn show(locale: &str) {
         return;
     };
     let title = message(locale, "share.attachmentCopied", &[]);
-    let message = message(locale, "share.attachmentPasteHint", &[]);
+    let message = paste_instruction(locale, target);
     let title = NSTextField::labelWithString(&NSString::from_str(&title), mtm);
     title.setFont(Some(&NSFont::boldSystemFontOfSize(14.)));
     title.sizeToFit();
@@ -140,8 +150,10 @@ mod tests {
     #[test]
     fn paste_shortcut_is_present_in_every_locale() {
         for locale in crate::settings::messages::LOCALES {
-            let instruction = message(locale, "share.attachmentPasteHint", &[]);
-            assert!(instruction.contains("⌘V"), "{locale}");
+            let feishu = paste_instruction(locale, Target::Feishu);
+            let teams = paste_instruction(locale, Target::Teams);
+            assert!(feishu.contains("⌘V") && teams.contains("⌘V"), "{locale}");
+            assert_ne!(feishu, teams, "{locale}");
         }
     }
 }

@@ -4,14 +4,17 @@
 
 ## Teams 文件分享
 
-2026-12-16，Apple Silicon，macOS 27.2.1（26B131），Microsoft Teams 个人版会话。Launch Services 只找到一个 `com.microsoft.teams2` 安装，签名团队为 `UBF8T346G9`，产品名为 `Microsoft Teams`，可执行文件为 `MSTeams`，版本为 `26304.1206.5384.1209`。`msteams://` 能定位客户端。下文的 AppKit 窗口探针在三种混合载荷中都没有列出 Teams。此版本通过本机剪贴板交接单个文件，用户在 Teams 中自行选择会话和粘贴。
+2026-12-16，Apple Silicon，macOS 27.2.1（26B131），Microsoft Teams 个人版会话。Launch Services 只找到一个 `com.microsoft.teams2` 安装，签名团队为 `UBF8T346G9`，产品名为 `Microsoft Teams`，可执行文件为 `MSTeams`，版本为 `26304.1206.5384.1209`。`msteams://` 能定位客户端。下文的 AppKit 窗口探针在三种混合载荷中都没有列出 Teams。**已验证复制文件并切换到 Teams。个人账号的本人会话没有显示附件，尚未通过 AC050-04。** [#168](https://github.com/DavidLiRocks/quickfile/issues/168)
 
 1. 在隔离预览版的顶栏和 Markdown 选区菜单分别点选 Microsoft Teams。两次菜单均收起，系统报告 Teams 在前台。没有弹出 QuickFile 发送框。首次试验中，`NSRunningApplication.activate` 返回失败，修复后在文件已复制时通过 `NSWorkspace` 打开同一路径，不传 URL 或收件人。
 2. 每次剪贴板只有一项 `public.file-url`，指向独立的私有临时目录。两份 `QuickFile Teams 附件测试.md` 副本均与已保存的 369 字节样本一致，SHA-256 为 `75df54d44497e3fe9f8f1107fe10a456de93b5ac5f686f47695f72143d82e20d`。选中的部分正文没有写入剪贴板。
-3. 测试工具在确认剪贴板仍是本次合成文件后恢复测试前的内容。退出预览版后两份暂存文件均已清理。另用同一合成样本验证了 Teams 的空白新消息。
-4. 收件人为空时，在 Teams 的消息输入框按 ⌘V 后没有出现附件或文字。此时「操作和应用」菜单仅有格式和传递选项，没有附加文件入口。应先选会话再粘贴。此轮没有选择联系人或发送消息，未核实 OneDrive 存储状态。
+3. 收件人为空时，在 Teams 的新消息输入框按 ⌘V 后没有出现附件或文字。此时「操作和应用」菜单仅有格式和传递选项，没有附加文件入口。
+4. 在个人账号的本人会话中测试同一文件，按 ⌘V 和使用菜单粘贴均没有出现附件或文字。另从访达复制该样本，在同一会话按 ⌘V，结果相同。访达除文件 URL 外还提供了纯文本和图标。
+5. 本人会话的输入框保持为空，没有可移除的附件，没有发送消息。未核实 OneDrive 存储状态。测试工具仅在剪贴板仍是合成文件时恢复原内容。退出预览版后确认暂存副本已清理。
 
-运行 `npm run test:rust -- installed_teams -- --ignored` 可验证本机签名和文件分享能力。独立剪贴板测试核对文件 URL、清理以及保留新复制的内容。Chromium 和 WebKit 覆盖顶栏和选区入口、未保存修改提示、取消预检、避免重复提交、查询原操作和未验证的客户端。
+本轮仅覆盖上述个人账号、会话和文件类型。仍需在允许附加文件的会话中分别核对个人版与工作或学校版的粘贴和取消。不能从剪贴板写入成功推断 Teams 已收到文件。
+
+运行 `npm run test:rust -- installed_teams -- --ignored` 可核对本机签名、版本和 QuickFile 提供的仅文件操作。独立剪贴板测试核对文件 URL、清理以及保留新复制的内容。Chromium 和 WebKit 覆盖顶栏和选区入口、未保存修改提示、取消预检、避免重复提交、查询原操作和未验证的客户端。
 
 ![Teams 文件分享菜单](diagrams/teams-file-share.png)
 

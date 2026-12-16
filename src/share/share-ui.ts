@@ -291,7 +291,8 @@ export class ShareUI {
     if (settings) hint = share?.state === 'settingsFailed' ? 'wechatSettingsPath' : 'wechatSharingUnavailable';
     else if (share?.state === 'blocked') hint = share.reason;
     else if (share && (busy || share.state === 'unknown')) hint = share.state;
-    else if (usesClipboard(target.id)) hint = context.dirty ? 'copyFileDirty' : 'copyFilePaste';
+    else if (target.id === 'feishu') hint = context.dirty ? 'feishuDirty' : 'feishuPaste';
+    else if (target.id === 'teams') hint = context.dirty ? 'teamsDirty' : 'teamsPaste';
     else if (context.dirty) hint = 'wechatDirty';
     if (hint) {
       const note = document.createElement('small');
