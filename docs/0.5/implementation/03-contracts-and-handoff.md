@@ -57,7 +57,7 @@ sequenceDiagram
     Service->>File: 复核原登记和磁盘文件
     File-->>Service: 与当前登记匹配的已保存文件副本
     alt 预检通过
-        Service->>Target: 飞书和微信仅传文件，其他目标按能力传文件、选区与消息
+        Service->>Target: 飞书、微信和 Teams 仅传文件，其他目标按能力传文件、选区与消息
         Target-->>Service: 明确回执或接收结果待确认
     else 预检失败
         Service->>Service: 释放暂存资源
@@ -71,7 +71,7 @@ sequenceDiagram
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Preparing: 点选可用的飞书或微信
+    [*] --> Preparing: 点选可用的飞书、微信或 Teams
     [*] --> Draft: 其他目标
     Draft --> Closed: 取消发送框
     Draft --> Preparing: 确认当前动作
@@ -111,9 +111,11 @@ stateDiagram-v2
 #82、#83 和目标适配器以 [Rust 契约](../../../src-tauri/src/share/contracts.rs)、[TypeScript 契约](../../../src/contracts/v05-share.ts) 和 [共享夹具](../../../tests/fixtures/v05/share-handoff.json) 为准。偏好读写由 #81 提供。
 
 - 四个分享命令只允许主 WebView 调用。请求套在 `{request: …}` 中，字段按上表定义。扫描、登记、计划和操作 ID 为小写 UUID v4，文档 ID 为 Broker 的小写 SHA-256。四类响应都带数字 `schemaVersion: 1`。`selection` 省略时表示无选区。空消息可与文件一起提交，正文及选区各以 UTF-8 字节计量。`agent_run` 必须带安全整数 `preferenceRevision`，草稿与 Message 请求省略该字段。
-- 飞书和微信的菜单项直接触发预检，预检通过后沿用 `message_compose`，`messageBytes` 和 `selectionBytes` 均为 0。请求传入空字符串 `message`，省略 `selection`。回执为 `handoff`，不提供发送结果查询。
-- 飞书使用 `NSWorkspace` 打开已核验的客户端，核对启动回调中的应用路径后，将一份私有副本的文件 URL 写入仅本机使用的剪贴板，再激活客户端。启动期间剪贴板发生变化时停止交接。每份副本最多保留 15 分钟，最多同时持有 16 份，退出时一并清理。清理时仅在剪贴板的 `changeCount` 仍对应本次写入时清空剪贴板。飞书不向 QuickFile 回报粘贴、发送和取消。
-- 激活成功后，QuickFile 通过 `NSWorkspace` 向同一客户端发送固定的 `feishu://applink.feishu.cn/client/search/open`，不传搜索词、文件信息或收件人。无需模拟按键或获得辅助功能权限。搜索面板能否打开不影响已复制的附件和交接回执。
+- 飞书、微信和 Teams 的菜单项直接触发预检，预检通过后沿用 `message_compose`，`messageBytes` 和 `selectionBytes` 均为 0。请求传入空字符串 `message`，省略 `selection`。回执为 `handoff`，不提供发送结果查询。
+- 飞书和 Teams 使用 `NSWorkspace` 打开已核验的客户端，并核对启动回调中的应用路径。飞书将一份私有副本的文件 URL 写入仅本机使用的剪贴板，再激活客户端。启动期间剪贴板发生变化时停止交接。清理时仅在剪贴板的 `changeCount` 仍对应本次写入时清空剪贴板。
+- Teams 在前台打开，不传文件参数或会话地址。`handoff` 表示文件卡片已就绪。用户拖动时，`NSDraggingItem` 以暂存文件 URL 为唯一数据源，仅允许向其他应用拷贝。系统拖拽的落点由用户决定，QuickFile 无法限定目标会话。关闭、替换或闲置满 15 分钟时释放未交接的副本，正在拖动时等本次拖动结束。
+- 飞书复制后、Teams 拖放被接受后，各保留对应副本 15 分钟，供客户端异步读取。退出时统一清理。两个客户端均不向 QuickFile 回报发送和取消。
+- 仅在激活飞书后，QuickFile 通过 `NSWorkspace` 向同一客户端发送固定的 `feishu://applink.feishu.cn/client/search/open`，不传搜索词、文件信息或收件人。无需模拟按键或获得辅助功能权限。搜索面板能否打开不影响已复制的附件和交接回执。
 - 微信共享扩展不可用时返回 `WECHAT_SHARING_UNAVAILABLE`。用户打开系统设置后，菜单在窗口重新获得焦点时刷新。若焦点未变化，最多两分钟内每 1.5 秒检查一次微信共享服务。可见后刷新目标能力，关闭菜单、切换文档或重新扫描时停止检测。私有文件副本由主线程独立持有，在分享结束、取消或应用退出时清理。缺少系统回调时最长保留 15 分钟。
 - #82 在发现结果中按 `targetId` 识别目标。Message 为 `feishu`、`wechat`、`dingtalk`、`teams`、`slack`，Agents 为 `claude_code`、`codex`、`workbuddy`、`pi`。已安装项进入 `targets`，受限动作在 `actions[].support.reason` 解释，探测失败在 `failures` 给出目标和原因，未安装项省略。每个目标仅注册一个编译时适配器，用它归并安装变体。
 - #83 可用 [`createShareClient`](../../../src/native/share-client.ts) 的 `discover`、`prepare`、`submit` 和 `getStatus`。关闭菜单可取消前端等待，原生探测仍受并发和截止时间限制。用 `plan.target.actions` 渲染可用动作。若失败带 `PAYLOAD_TOO_LARGE`，`field` 为 `message`、`selection` 或 `encoded`，`limitBytes` 为适用上限。保留发送框原文，明确拒绝后用新计划和操作 ID 重试。若提交回复中断、无效或状态为 `unknown`，保留原 ID 并用 `getStatus` 查询。若查无回执或原生进程重启，结果仍待用户确认。

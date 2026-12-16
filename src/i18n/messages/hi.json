@@ -63,6 +63,7 @@
   "settings.sessionOnly": "केवल इस सत्र में उपयोग करें",
   "share.feishuCopied": "अटैचमेंट कॉपी हो गया",
   "share.feishuPasteHint": "संपर्क या चैट चुनें, ⌘V से पेस्ट करें और भेजने की पुष्टि करें।",
+  "share.teamsDragHint": "इस फ़ाइल को Teams चैट में खींचें",
   "menu.settings": "सेटिंग…",
   "menu.file": "फ़ाइल",
   "menu.edit": "संपादन",

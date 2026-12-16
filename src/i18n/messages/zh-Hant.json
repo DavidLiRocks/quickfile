@@ -63,6 +63,7 @@
   "settings.sessionOnly": "僅保留本次設定",
   "share.feishuCopied": "附件已複製",
   "share.feishuPasteHint": "選擇聯絡人或對話，按 ⌘V 貼上後確認傳送。",
+  "share.teamsDragHint": "將此檔案拖入 Teams 對話",
   "menu.settings": "設定…",
   "menu.file": "檔案",
   "menu.edit": "編輯",

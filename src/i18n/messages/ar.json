@@ -63,6 +63,7 @@
   "settings.sessionOnly": "استخدام لهذه الجلسة",
   "share.feishuCopied": "تم نسخ المرفق",
   "share.feishuPasteHint": "اختر جهة اتصال أو محادثة، ثم الصق باستخدام ⌘V وأكّد الإرسال.",
+  "share.teamsDragHint": "اسحب هذا الملف إلى محادثة Teams",
   "menu.settings": "الإعدادات…",
   "menu.file": "ملف",
   "menu.edit": "تحرير",

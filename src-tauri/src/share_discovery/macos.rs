@@ -1,4 +1,4 @@
-pub(crate) mod feishu;
+pub(crate) mod file_handoff;
 pub(crate) mod pi;
 pub(crate) mod wechat;
 
@@ -54,7 +54,7 @@ type Object = Retained<AnyObject>;
 struct App {
     bundle: &'static str,
     team: &'static str,
-    product: Option<&'static str>,
+    product: Option<(&'static str, &'static str)>,
     evidence_version: &'static str,
     capabilities: Capabilities,
 }
@@ -65,7 +65,7 @@ const MESSAGE_FILE_ONLY: Capabilities = Capabilities::Message {
 const FEISHU: App = App {
     bundle: "com.electron.lark",
     team: "XY6NLV7YTS",
-    product: Some("Feishu"),
+    product: Some(("Feishu", "Feishu")),
     evidence_version: "147.0.7727.149",
     capabilities: MESSAGE_FILE_ONLY,
 };
@@ -82,9 +82,9 @@ const MESSAGE_UNVERIFIED: Capabilities = Capabilities::Message {
 const TEAMS: App = App {
     bundle: "com.microsoft.teams2",
     team: "UBF8T346G9",
-    product: None,
+    product: Some(("Microsoft Teams", "MSTeams")),
     evidence_version: "26304.1206.5384.1209",
-    capabilities: MESSAGE_UNVERIFIED,
+    capabilities: MESSAGE_FILE_ONLY,
 };
 const SLACK: App = App {
     bundle: "com.tinyspeck.slackmacgap",
@@ -222,7 +222,7 @@ fn matches_distribution(
     bundle == Some(app.bundle)
         && app
             .product
-            .is_none_or(|product| name == Some(product) && executable == Some(product))
+            .is_none_or(|(product, binary)| name == Some(product) && executable == Some(binary))
 }
 
 fn inspect_npm_codex(deadline: Instant) -> Result<Option<Installation>, Reason> {
@@ -444,7 +444,7 @@ mod tests {
 
     #[test]
     #[ignore = "requires official Teams and Slack macOS release apps"]
-    fn official_mac_message_clients_are_discovery_only() {
+    fn official_mac_message_clients_match_verified_capabilities() {
         use contracts::{
             ActionAvailability, ActionCapability, ShareAction, ShareErrorCode, TargetId,
         };
@@ -463,8 +463,21 @@ mod tests {
                 let install = inspect_app(&path, product, deadline).unwrap().unwrap();
                 assert_eq!(install.route, Route::Desktop);
                 assert_eq!(install.version, expected_version);
-                assert_eq!(install.capabilities, MESSAGE_UNVERIFIED);
-                let candidate = unavailable_candidate(id, Probe::Installed(vec![install]));
+                let verified = id == TargetId::Teams && expected_version == TEAMS.evidence_version;
+                assert_eq!(
+                    install.capabilities,
+                    if verified {
+                        MESSAGE_FILE_ONLY
+                    } else {
+                        MESSAGE_UNVERIFIED
+                    }
+                );
+                let found = Probe::Installed(vec![install]);
+                let candidate = if id == TargetId::Teams {
+                    file_handoff::candidate(Target::Teams, found)
+                } else {
+                    unavailable_candidate(id, found)
+                };
                 let adapter::Probe::Installed(candidate) = candidate else {
                     panic!("expected a detected installation");
                 };
@@ -473,8 +486,12 @@ mod tests {
                     candidate.target.actions,
                     vec![ActionCapability {
                         action: ShareAction::MessageCompose,
-                        support: ActionAvailability::Unavailable {
-                            reason: ShareErrorCode::TargetUnverified,
+                        support: if verified {
+                            adapter::FILE_ONLY
+                        } else {
+                            ActionAvailability::Unavailable {
+                                reason: ShareErrorCode::TargetUnverified,
+                            }
                         },
                     }]
                 );
@@ -565,6 +582,16 @@ mod tests {
                 assert_eq!(candidate.target.actions, actions);
             });
         }
+    }
+
+    #[test]
+    fn teams_requires_the_signed_name_and_executable() {
+        let matches =
+            |name, executable| matches_distribution(&TEAMS, Some(TEAMS.bundle), name, executable);
+        assert!(matches(Some("Microsoft Teams"), Some("MSTeams")));
+        assert!(!matches(Some("Teams"), Some("MSTeams")));
+        assert!(!matches(Some("Microsoft Teams"), Some("Other")));
+        assert!(!matches(None, None));
     }
 
     #[test]

@@ -33,6 +33,7 @@ tauri-plugin-wdio-webdriver = { version = "=1.5.1", optional = true }
 objc2 = { version = "0.6" }
 objc2-app-kit = { version = "0.3", default-features = false, features = [
     "NSSharingService", "NSWindow", "NSResponder", "NSWorkspace", "NSRunningApplication", "NSPasteboard", "block2",
+    "NSButton", "NSCursor", "NSDragging", "NSDraggingItem", "NSDraggingSession", "NSEvent", "NSParagraphStyle",
     "NSPanel", "NSScreen", "NSView", "NSGraphics", "NSVisualEffectView", "NSControl", "NSTextField", "NSFont",
     "NSFontDescriptor", "NSColor", "NSImage", "NSImageView", "objc2-core-foundation", "objc2-quartz-core",
 ] }

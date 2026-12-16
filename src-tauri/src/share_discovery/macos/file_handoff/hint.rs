@@ -1,4 +1,4 @@
-//! A nonactivating, click-through panel keeps keyboard input in Feishu.
+//! Shared nonactivating panel and Feishu’s short, click-through paste hint.
 use crate::settings::messages::message;
 use objc2::{rc::Retained, MainThreadOnly};
 use objc2_app_kit::{
@@ -35,6 +35,46 @@ fn position(screen: NSRect, size: NSSize) -> NSRect {
     NSRect::new(origin, size)
 }
 
+pub(super) fn panel(
+    mtm: MainThreadMarker,
+    screen: NSRect,
+    size: NSSize,
+) -> (Retained<NSPanel>, Retained<NSVisualEffectView>) {
+    let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
+        NSPanel::alloc(mtm),
+        position(screen, size),
+        NSWindowStyleMask::NonactivatingPanel | NSWindowStyleMask::Borderless,
+        NSBackingStoreType::Buffered,
+        false,
+    );
+    panel.setLevel(NSStatusWindowLevel);
+    panel.setCollectionBehavior(
+        NSWindowCollectionBehavior::CanJoinAllSpaces
+            | NSWindowCollectionBehavior::FullScreenAuxiliary
+            | NSWindowCollectionBehavior::IgnoresCycle
+            | NSWindowCollectionBehavior::Transient,
+    );
+    panel.setExcludedFromWindowsMenu(true);
+    panel.setHidesOnDeactivate(false);
+    panel.setBecomesKeyOnlyIfNeeded(true);
+    panel.setOpaque(false);
+    panel.setBackgroundColor(Some(&NSColor::clearColor()));
+    panel.setHasShadow(true);
+    let content = NSVisualEffectView::initWithFrame(
+        NSVisualEffectView::alloc(mtm),
+        NSRect::new(NSPoint::new(0., 0.), size),
+    );
+    content.setMaterial(NSVisualEffectMaterial::Popover);
+    content.setState(NSVisualEffectState::Active);
+    content.setWantsLayer(true);
+    if let Some(layer) = content.layer() {
+        layer.setCornerRadius(16.);
+        layer.setMasksToBounds(true);
+    }
+    panel.setContentView(Some(&content));
+    (panel, content)
+}
+
 pub(super) fn show(locale: &str) {
     let Some(mtm) = MainThreadMarker::new() else {
         return;
@@ -58,37 +98,8 @@ pub(super) fn show(locale: &str) {
         .ceil()
         + 72.;
     let size = NSSize::new(width, 70.);
-    let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
-        NSPanel::alloc(mtm),
-        position(screen.visibleFrame(), size),
-        NSWindowStyleMask::NonactivatingPanel | NSWindowStyleMask::Borderless,
-        NSBackingStoreType::Buffered,
-        false,
-    );
-    panel.setLevel(NSStatusWindowLevel);
-    panel.setCollectionBehavior(
-        NSWindowCollectionBehavior::CanJoinAllSpaces
-            | NSWindowCollectionBehavior::FullScreenAuxiliary
-            | NSWindowCollectionBehavior::IgnoresCycle
-            | NSWindowCollectionBehavior::Transient,
-    );
-    panel.setExcludedFromWindowsMenu(true);
-    panel.setHidesOnDeactivate(false);
+    let (panel, content) = panel(mtm, screen.visibleFrame(), size);
     panel.setIgnoresMouseEvents(true);
-    panel.setOpaque(false);
-    panel.setBackgroundColor(Some(&NSColor::clearColor()));
-    panel.setHasShadow(true);
-    let content = NSVisualEffectView::initWithFrame(
-        NSVisualEffectView::alloc(mtm),
-        NSRect::new(NSPoint::new(0., 0.), size),
-    );
-    content.setMaterial(NSVisualEffectMaterial::Popover);
-    content.setState(NSVisualEffectState::Active);
-    content.setWantsLayer(true);
-    if let Some(layer) = content.layer() {
-        layer.setCornerRadius(16.);
-        layer.setMasksToBounds(true);
-    }
     if let Some(image) = NSImage::imageWithSystemSymbolName_accessibilityDescription(
         &NSString::from_str("checkmark.circle.fill"),
         None,
@@ -110,7 +121,6 @@ pub(super) fn show(locale: &str) {
     message.setFrameOrigin(NSPoint::new(54., 14.));
     content.addSubview(&title);
     content.addSubview(&message);
-    panel.setContentView(Some(&content));
     hide();
     panel.orderFrontRegardless();
     // A new handoff invalidates the previous timer before displaying its hint.
@@ -138,10 +148,12 @@ mod tests {
     }
 
     #[test]
-    fn paste_shortcut_is_present_in_every_locale() {
+    fn only_feishu_prompts_for_paste_in_every_locale() {
         for locale in crate::settings::messages::LOCALES {
-            let instruction = message(locale, "share.feishuPasteHint", &[]);
-            assert!(instruction.contains("⌘V"), "{locale}");
+            let feishu = message(locale, "share.feishuPasteHint", &[]);
+            let teams = message(locale, "share.teamsDragHint", &[]);
+            assert!(feishu.contains("⌘V"), "{locale}");
+            assert!(teams.contains("Teams") && !teams.contains("⌘V"), "{locale}");
         }
     }
 }

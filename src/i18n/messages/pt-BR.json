@@ -63,6 +63,7 @@
   "settings.sessionOnly": "Usar nesta sessão",
   "share.feishuCopied": "Anexo copiado",
   "share.feishuPasteHint": "Escolha um contato ou conversa, cole com ⌘V e confirme o envio.",
+  "share.teamsDragHint": "Arraste o arquivo para uma conversa do Teams",
   "menu.settings": "Ajustes…",
   "menu.file": "Arquivo",
   "menu.edit": "Editar",

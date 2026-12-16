@@ -63,6 +63,7 @@
   "settings.sessionOnly": "Utiliser pour cette session",
   "share.feishuCopied": "Pièce jointe copiée",
   "share.feishuPasteHint": "Choisissez un contact ou un chat, collez avec ⌘V et confirmez l’envoi.",
+  "share.teamsDragHint": "Faites glisser ce fichier dans un chat Teams",
   "menu.settings": "Réglages…",
   "menu.file": "Fichier",
   "menu.edit": "Édition",

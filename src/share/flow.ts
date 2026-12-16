@@ -22,6 +22,10 @@ export function shareFile(entry: DocumentEntry | undefined, dirty: boolean): Sha
 // UI dependencies. The native adapter translates broker results into these view states.
 export type ShareAction = 'compose' | 'draft' | 'run';
 export type ShareTarget = Readonly<{ id: string; name: string; group: 'message' | 'agents'; reason?: ShareReason }>;
+export function isFileOnlyTarget(id: string): boolean {
+  return id === 'feishu' || id === 'teams' || id === 'wechat';
+}
+
 export type ShareResult =
   | Readonly<{ state: 'rejected'; reason: ShareReason; refreshPreferences?: boolean; retryable: boolean }>
   | Readonly<{ state: 'finished'; reply?: string; resultToken?: string; codexThreadId?: string }>
@@ -228,7 +232,7 @@ export class ShareFlow {
 
   async select(target: ShareTarget, canConfirm: () => boolean): Promise<void> {
     if (!this.menu || target.reason) return;
-    if (target.id === 'wechat' || target.id === 'feishu') return this.shareAttachment(target, canConfirm);
+    if (isFileOnlyTarget(target.id)) return this.shareAttachment(target, canConfirm);
     this.pending?.abort();
     this.draft = { context: this.menu.context, target, stage: { state: 'preparing' } };
     this.menu = undefined;

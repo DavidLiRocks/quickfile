@@ -63,6 +63,7 @@
   "settings.sessionOnly": "Usa per questa sessione",
   "share.feishuCopied": "Allegato copiato",
   "share.feishuPasteHint": "Scegli un contatto o una chat, incolla con ⌘V e conferma l’invio.",
+  "share.teamsDragHint": "Trascina il file in una chat di Teams",
   "menu.settings": "Impostazioni…",
   "menu.file": "File",
   "menu.edit": "Modifica",

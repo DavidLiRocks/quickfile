@@ -63,6 +63,7 @@
   "settings.sessionOnly": "이번 실행에만 적용",
   "share.feishuCopied": "첨부 파일 복사 완료",
   "share.feishuPasteHint": "연락처나 채팅을 선택하고 ⌘V로 붙여넣은 후 전송을 확인하세요.",
+  "share.teamsDragHint": "이 파일을 Teams 채팅으로 드래그하세요",
   "menu.settings": "설정…",
   "menu.file": "파일",
   "menu.edit": "편집",

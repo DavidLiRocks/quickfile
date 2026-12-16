@@ -4,7 +4,7 @@
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-pub(crate) use macos::{feishu, pi, wechat};
+pub(crate) use macos::{file_handoff, pi, wechat};
 #[cfg(test)]
 mod tests;
 #[cfg(windows)]
@@ -28,6 +28,21 @@ pub(crate) enum Target {
 }
 
 impl Target {
+    fn id(self) -> contracts::TargetId {
+        use contracts::TargetId;
+        match self {
+            Self::Feishu => TargetId::Feishu,
+            Self::Wechat => TargetId::Wechat,
+            Self::Dingtalk => TargetId::Dingtalk,
+            Self::Teams => TargetId::Teams,
+            Self::Slack => TargetId::Slack,
+            Self::ClaudeCode => TargetId::ClaudeCode,
+            Self::Codex => TargetId::Codex,
+            Self::Workbuddy => TargetId::Workbuddy,
+            Self::Pi => TargetId::Pi,
+        }
+    }
+
     pub(crate) const ALL: [Self; 9] = [
         Self::Feishu,
         Self::Wechat,
@@ -225,33 +240,24 @@ pub(crate) fn unavailable_candidate(id: contracts::TargetId, result: Probe) -> a
 }
 
 pub(crate) fn adapters(_app: &tauri::AppHandle) -> Vec<Arc<dyn adapter::ShareAdapter>> {
-    use contracts::TargetId;
     Target::ALL
         .into_iter()
         .map(|target| {
-            let id = match target {
-                Target::Feishu => TargetId::Feishu,
-                Target::Wechat => TargetId::Wechat,
-                Target::Dingtalk => TargetId::Dingtalk,
-                Target::Teams => TargetId::Teams,
-                Target::Slack => TargetId::Slack,
-                Target::ClaudeCode => TargetId::ClaudeCode,
-                Target::Codex => TargetId::Codex,
-                Target::Workbuddy => TargetId::Workbuddy,
-                Target::Pi => TargetId::Pi,
-            };
             #[cfg(target_os = "macos")]
             {
                 use crate::share_agent_run::adapter::{agent_run, Agent};
                 match target {
-                    Target::Feishu => return feishu::adapter(_app.clone()),
+                    Target::Feishu | Target::Teams => {
+                        return file_handoff::adapter(_app.clone(), target)
+                    }
                     Target::Wechat => return wechat::adapter(_app.clone()),
                     Target::Codex => return agent_run(Agent::Codex),
                     Target::ClaudeCode => return agent_run(Agent::Claude),
                     _ => (),
                 }
             }
-            let discovery: Arc<dyn adapter::ShareAdapter> = Arc::new(DiscoveryOnly(target, id));
+            let discovery: Arc<dyn adapter::ShareAdapter> =
+                Arc::new(DiscoveryOnly(target, target.id()));
             #[cfg(target_os = "macos")]
             if target == Target::Pi {
                 return crate::share_pi_draft::adapter(_app.clone());
