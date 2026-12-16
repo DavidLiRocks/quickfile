@@ -53,6 +53,8 @@ pub(super) struct ActiveDocumentState {
     candidate: Option<Candidate>,
     preparing: Option<Preparation>,
     revisions: HashMap<String, Revision>,
+    // A probe can advance revisions before the reader accepts its candidate.
+    pub(super) live_pdfs: HashMap<String, document_history::LivePdf>,
     receipts: ProbeReceiptStore,
 }
 impl ActiveDocumentState {
@@ -103,6 +105,7 @@ impl ActiveDocumentState {
         snapshots.extend(self.reads.extract_if(|_, read| read.document_id == id)
             .map(|(_, read)| read.snapshot));
         self.revisions.remove(id);
+        self.live_pdfs.remove(id);
         // Terminal receipts deliberately survive document removal/re-registration.
         snapshots
     }
@@ -502,7 +505,8 @@ impl Broker {
         let broker = self.clone();
         let captured = candidate.clone();
         let original = request.clone();
-        self.watch_service()?
+        let result = self
+            .watch_service()?
             .commit_probe_adoption(
                 request.clone(),
                 next_registration,
@@ -575,7 +579,15 @@ impl Broker {
                     Ok(())
                 },
             )
-            .map_err(|e| e.0.into())
+            .map_err(|e| e.0.to_owned())?;
+        // Only adopted PDFs enter history. Probes can be rejected or superseded.
+        if matches!(candidate.lease.kind, LeaseKind::Pdf) && self.history.is_some() {
+            let binding = &result.binding;
+            if let Ok(doc) = self.authorize(&binding.document_id.0, &binding.registration_id.0) {
+                self.observe_pdf(&doc, &candidate.snapshot, &result.disk_revision.0);
+            }
+        }
+        Ok(result)
     }
     pub fn release_document_probe(
         &self,

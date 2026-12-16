@@ -29,8 +29,14 @@ export interface AuthorizedRead {
   dispose(): Promise<void>;
 }
 
+export interface DocumentReadContext {
+  readonly generation: number;
+  readonly signal: AbortSignal;
+  readonly historyVersion?: number;
+}
+
 export interface DocumentSource {
-  open(entry: DocumentEntry, context: Readonly<{ generation: number; signal: AbortSignal }>): Promise<AuthorizedRead>;
+  open(entry: DocumentEntry, context: DocumentReadContext): Promise<AuthorizedRead>;
 }
 
 export type RendererEvent =

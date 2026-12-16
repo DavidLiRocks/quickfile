@@ -1,5 +1,6 @@
 {
   "documentHistory.title": "Versionsverlauf",
+  "documentHistory.current": "Aktuelle Version",
   "documentHistory.loading": "Gespeicherte Versionen werden geladen…",
   "documentHistory.empty": "Noch keine gespeicherten Versionen.",
   "documentHistory.loadFailed": "Der Versionsverlauf konnte nicht geladen werden.",

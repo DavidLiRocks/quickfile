@@ -1,5 +1,6 @@
 {
   "documentHistory.title": "版本历史",
+  "documentHistory.current": "当前版本",
   "documentHistory.loading": "正在加载已保存的版本…",
   "documentHistory.empty": "暂无已保存的版本。",
   "documentHistory.loadFailed": "无法加载版本历史。",

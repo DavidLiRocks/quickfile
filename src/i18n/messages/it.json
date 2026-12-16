@@ -1,5 +1,6 @@
 {
   "documentHistory.title": "Cronologia delle versioni",
+  "documentHistory.current": "Versione attuale",
   "documentHistory.loading": "Caricamento delle versioni salvate…",
   "documentHistory.empty": "Non ci sono ancora versioni salvate.",
   "documentHistory.loadFailed": "Impossibile caricare la cronologia delle versioni.",

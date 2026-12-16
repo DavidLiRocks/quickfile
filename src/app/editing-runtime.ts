@@ -5,6 +5,7 @@ import type { NativeClient } from '../native/client';
 import type { TextNativeClient } from '../native/text-client';
 import type { PreviewSearchTarget } from '../search/contracts';
 import type { PdfWorkspaceCommand } from '../ui/reading-workspace';
+import type { DocumentHistoryContext } from '../ui/document-history-popup';
 import type { TextPreviewFactory } from '../renderers/contracts';
 import type { SettingsService } from '../ui/reading-preferences';
 import { ReadingWorkspace } from '../ui/reading-workspace';
@@ -15,7 +16,7 @@ import { DiagnosticStore } from './diagnostic-store';
 import { domRendererSurface, type HostEvent } from './renderer-host';
 import { TextPreviewHost, type TextPreviewHostEvent } from './text-preview-host';
 import { TextSession } from './text-session';
-import { textResourceSource, type TextResourceLease } from './text-resource-source';
+import type { TextResourceLease } from './text-resource-source';
 import type { BufferVersion } from '../editor/buffers';
 import { saveResultPending, type SaveOutcome } from './save-coordinator';
 import type { ActiveDocumentClient } from '../native/active-document-client';
@@ -39,6 +40,7 @@ export interface EditingRuntimeOptions {
   onPreviewChanged?(): void;
   findPreview?(documentId: string): void;
   pdf?(documentId: string, command: PdfWorkspaceCommand, value?: number): Promise<unknown>;
+  pdfHistory?(documentId: string): DocumentHistoryContext | undefined;
 }
 
 /** Product text lifecycle. The sole editable view lives outside the preview surface. */
@@ -70,6 +72,7 @@ export class EditingRuntime {
       onSourceActivity: () => options.onBuffersChanged?.(),
       actions: { save: id => this.save(id), reload: id => options.reload(id), findPreview: options.findPreview, pdf: options.pdf,
         history: id => {
+          if (options.entryFor(id)?.kind === 'pdf') return options.pdfHistory?.(id);
           const run = this.active, registrationId = options.entryFor(id)?.registrationId;
           if (!run || run.entry.id !== id || !registrationId) return;
           return {
@@ -134,6 +137,8 @@ export class EditingRuntime {
       run.revision = this.session.buffers.get(entry.id).revision;
       this.diagnostics.clear(entry.id, 'read');
       this.workspace.setPreviewStatus({ documentId: entry.id, pending: true, stale: true, message: messageRef('preview.updating') });
+      const { textResourceSource } = await import('./text-resource-source');
+      if (!this.current(run)) return;
       const lease = await textResourceSource(this.options.client, this.options.textClient, error => this.diagnose(error, entry.id, 'resource')).open(entry, domainGeneration, run.abort.signal);
       if (!this.current(run)) { await lease.dispose(); return; }
       run.resources = lease;

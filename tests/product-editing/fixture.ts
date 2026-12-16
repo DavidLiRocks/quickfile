@@ -34,6 +34,9 @@ const archives = new Map([['md', [
   { version: 7, savedAtMs: Date.UTC(2026, 11, 10, 10), text: '\uFEFF# Archived\r\n\r\nMixed endings.\rLast line\n' },
   { version: 5, savedAtMs: Date.UTC(2026, 11, 5, 10), text: '# Intermediate\n' },
 ]]]);
+const pdfArchives = [1, 2].map(version => ({
+  version, savedAtMs: Date.UTC(2026, 11, version + 3, 10), bytes: new Uint8Array(pdfSample({ pages: version })),
+}));
 const historyCalls: { command: string; request: DocumentBinding & { version?: number } }[] = [];
 const historyDelays = new Map<string, { promise: Promise<void>; resolve: () => void }>();
 const historyFailures = new Set<string>();
@@ -150,7 +153,9 @@ const textClient = createTextNativeClient(async <T>(command: string, args?: Invo
     if (historyFailures.has(key)) throw 'NATIVE_FAILED';
     const versions = archives.get(request.documentId) ?? [];
     if (command === 'list_document_history') {
-      result = { versions: versions.map(({ version, savedAtMs, text }) => ({ version, savedAtMs, byteLength: encode(text).length })) };
+      result = { versions: request.documentId === 'pdf'
+        ? pdfArchives.map(({ version, savedAtMs, bytes }) => ({ version, savedAtMs, byteLength: bytes.length }))
+        : versions.map(({ version, savedAtMs, text }) => ({ version, savedAtMs, byteLength: encode(text).length })) };
     } else {
       const saved = versions.find(item => item.version === request.version);
       if (!saved) throw 'FILE_MISSING';
@@ -203,7 +208,21 @@ textClient.writeSaveChunk = async (token, offset, bytes) => {
   attempt.chunks.push(bytes.slice()); return { documentId: String(attempt.request.documentId), saveOperationId: String(attempt.request.saveOperationId), status: 'pending', saveToken: token, receivedBytes: offset + bytes.length };
 };
 const client = {
-  async beginRead(documentId: string, generation: number): Promise<ReadLease> { counts.binaryReads++; const readToken = crypto.randomUUID(), bytes = disk.get(documentId)!; reads.set(readToken, { id: documentId, bytes }); return { documentId, generation, readToken, kind: docs.get(documentId)!.kind, sizeBytes: bytes.length, modifiedMs: 0, resourceRootLabel: 'fixture' }; },
+  async beginRead(documentId: string, generation: number, history?: { registrationId: string; version: number }): Promise<ReadLease> {
+    counts.binaryReads++;
+    const readToken = crypto.randomUUID();
+    let bytes = disk.get(documentId)!;
+    if (history) {
+      historyCalls.push({ command: 'begin_document_read', request: { documentId, ...history } });
+      const key = `${documentId}:${history.version}`;
+      await historyDelays.get(key)?.promise;
+      if (historyFailures.has(key)) throw 'HISTORY_READ_FAILED';
+      if (docs.get(documentId)?.registrationId !== history.registrationId) throw 'REGISTRATION_EXPIRED';
+      bytes = pdfArchives.find(item => item.version === history.version)!.bytes;
+    }
+    reads.set(readToken, { id: documentId, bytes });
+    return { documentId, generation, readToken, kind: docs.get(documentId)!.kind, sizeBytes: bytes.length, modifiedMs: 0, resourceRootLabel: 'fixture' };
+  },
   async readRange(token: string, offset: number, length: number) { return reads.get(token)!.bytes.slice(offset, offset + length).buffer; },
   async endRead(token: string) { reads.delete(token); }, async pickDocuments() { const result = picker; picker = { successes: [], failures: [] }; return result; },
   async reselectDocument(source: string) {
@@ -322,6 +341,14 @@ const testing = {
   share: shareTest,
   history: {
     calls: () => structuredClone(historyCalls),
+    pdfReads: () => [...reads.values()].filter(read => read.id === 'pdf').length,
+    async replacePdf() {
+      const entry = app.getSnapshot().documents.find(doc => doc.id === 'pdf')!;
+      const signal = new AbortController().signal;
+      disk.set('pdf', pdfSample({ pages: 4 }));
+      const read = await source.open(entry, { generation: 100, signal });
+      await reader.reloadPdfCandidate(entry, read, signal, async () => {});
+    },
     hold: (key: string) => {
       let release!: () => void;
       const promise = new Promise<void>(resolve => { release = resolve; });

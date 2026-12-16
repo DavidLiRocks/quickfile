@@ -12,6 +12,41 @@ const { parseDataImage } = dataImages;
 const lease: ReadLease = { readToken: 'read', documentId: 'A', generation: 1, kind: 'markdown', sizeBytes: 12, modifiedMs: 0, resourceRootLabel: 'sample' };
 
 describe('native client and authorized source lifecycle', () => {
+  it('does not request a PDF lease when a version switch is cancelled while the source loads', async () => {
+    const invoke = vi.fn();
+    const source = nativeDocumentSource(createNativeClient(invoke as Invoke), vi.fn());
+    const entry = { ...register(['A']).documents[0], kind: 'pdf' as const, registrationId: 'owner' };
+    const abort = new AbortController();
+    const opening = source.open(entry, { generation: 1, signal: abort.signal, historyVersion: 2 });
+    abort.abort();
+    await expect(opening).rejects.toMatchObject({ name: 'AbortError' });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('rejects a history read without a registration before requesting native bytes', async () => {
+    const invoke = vi.fn();
+    const source = nativeDocumentSource(createNativeClient(invoke as Invoke), vi.fn());
+    const entry = { ...register(['A']).documents[0], kind: 'pdf' as const, registrationId: undefined };
+    await expect(source.open(entry, { generation: 1, signal: new AbortController().signal, historyVersion: 2 }))
+      .rejects.toThrow('REGISTRATION_REQUIRED');
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('binds an archived PDF to its registration and uses the original range and release commands', async () => {
+    const invoke = vi.fn().mockResolvedValueOnce({ ...lease, kind: 'pdf' }).mockResolvedValueOnce([255, 0]);
+    const source = nativeDocumentSource(createNativeClient(invoke as Invoke), vi.fn());
+    const entry = { ...register(['A']).documents[0], kind: 'pdf' as const, registrationId: 'owner' };
+    const signal = new AbortController().signal;
+    const read = await source.open(entry, { generation: 1, signal, historyVersion: 2 });
+    expect(new Uint8Array(await read.document.readRange(0, 2, signal))).toEqual(new Uint8Array([255, 0]));
+    await read.dispose();
+    expect(invoke.mock.calls).toEqual([
+      ['begin_document_read', { documentId: entry.id, generation: 1, history: { registrationId: 'owner', version: 2 } }],
+      ['read_document_bytes', { readToken: 'read', offset: 0, length: 2 }],
+      ['end_document_read', { readToken: 'read' }],
+    ]);
+  });
+
   it('keeps raw document reads and accepts JSON bytes for a resource read', async () => {
     const raw = new Uint8Array([1, 2, 3]).buffer;
     const invoke = vi.fn().mockResolvedValueOnce(raw).mockResolvedValueOnce([0, 128, 255]);

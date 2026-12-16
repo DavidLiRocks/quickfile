@@ -16,7 +16,13 @@ export type HostEvent = Stamp & (
   | Readonly<{ type: 'renderer'; event: RendererEvent }>
 );
 
+type ReloadCandidate = ({ read: AuthorizedRead; historyVersion?: never } | { historyVersion: number | null; read?: never }) & {
+  beforeCommit(): Promise<void>;
+  signal: AbortSignal;
+};
+
 interface RenderRun {
+  readonly historyVersion?: number;
   readonly entry: DocumentEntry;
   readonly generation: number;
   readonly abort: AbortController;
@@ -90,21 +96,18 @@ export class RendererHost {
     return this.start(entry, generation, entry.viewState);
   }
 
-  reload(entry: DocumentEntry, generation: number): Promise<void> {
+  reload(entry: DocumentEntry, generation: number, candidate?: ReloadCandidate): Promise<void> {
     const retained = this.committed?.entry.id === entry.id ? this.committed : null;
     const viewState = retained ? this.captureRun(retained) ?? entry.viewState : entry.viewState;
     this.advance(generation, entry.id);
     this.cancelPending();
     if (!retained) this.releaseCommitted();
-    return this.start(entry, generation, viewState);
+    return this.start(entry, generation, viewState, candidate);
   }
   /** Prepare from an existing immutable candidate. Adopt only after full adapter
    * prepare/mount/restore succeeds; recheck selection again before surface swap. */
   reloadCandidate(entry: DocumentEntry, generation: number, read: AuthorizedRead, beforeCommit: () => Promise<void>, signal: AbortSignal): Promise<void> {
-    const retained = this.committed?.entry.id === entry.id ? this.committed : null;
-    const view = retained ? this.captureRun(retained) ?? entry.viewState : entry.viewState;
-    this.advance(generation, entry.id); this.cancelPending(); if (!retained) this.releaseCommitted();
-    return this.start(entry, generation, view, { read, beforeCommit, signal });
+    return this.reload(entry, generation, { read, beforeCommit, signal });
   }
 
   clear(generation: number): void {
@@ -117,6 +120,7 @@ export class RendererHost {
     return this.committed ? this.captureRun(this.committed) : null;
   }
   diskRevision(): string | null { return this.committed?.read?.document.diskRevision ?? null; }
+  historyVersion(): number | null { return this.committed?.historyVersion ?? null; }
 
   isInteractive(documentId: string, generation: number): boolean {
     return !!this.committed && this.generation === generation && this.committed.entry.id === documentId
@@ -200,16 +204,16 @@ export class RendererHost {
     this.publishStatus(this.getPreviewStatus());
   }
 
-  private async start(entry: DocumentEntry, generation: number, viewState: ViewState, candidate?: { read: AuthorizedRead; beforeCommit(): Promise<void>; signal: AbortSignal }): Promise<void> {
+  private async start(entry: DocumentEntry, generation: number, viewState: ViewState, candidate?: ReloadCandidate): Promise<void> {
     const run: RenderRun = { entry, generation, abort: new AbortController(), capabilitiesAbort: new AbortController(), restoreState: copyViewState(viewState),
-      viewRevision: 0, notices: [] };
+      viewRevision: 0, notices: [], historyVersion: candidate?.historyVersion ?? undefined };
     this.pending = run;
     const cancel = () => run.abort.abort();
     candidate?.signal.addEventListener('abort', cancel, { once: true });
     if (candidate?.signal.aborted) run.abort.abort();
     try {
       if (entry.fileRef === null) throw new ReaderFailure(entry.lastError ?? readerError('FILE_NOT_FOUND', this.operationId(run), { retryable: true }));
-      const read = candidate?.read ?? await this.options.source.open(entry, { generation, signal: run.abort.signal });
+      const read = candidate?.read ?? await this.options.source.open(entry, { generation, signal: run.abort.signal, historyVersion: run.historyVersion });
       if (!this.current(run)) {
         await this.cleanupRead(read, run);
         return;
@@ -255,6 +259,8 @@ export class RendererHost {
     } catch (cause) {
       if (this.current(run)) {
         this.pending = null;
+        // The history popup reports its own failure. Keep the live reader usable.
+        if (candidate?.historyVersion !== undefined) throw cause;
         const error = normalizeError(cause, this.operationId(run));
         this.emit({ type: 'failed', documentId: entry.id, generation,
           error, retainedBody: this.committed?.entry.id === entry.id });
@@ -262,6 +268,7 @@ export class RendererHost {
       if (candidate) throw cause;
     } finally {
       candidate?.signal.removeEventListener('abort', cancel);
+      if (this.pending === run) this.pending = null;
       if (this.committed !== run) this.disposeRun(run);
     }
   }

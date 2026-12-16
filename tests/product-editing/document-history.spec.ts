@@ -3,6 +3,7 @@ import type {} from './fixture';
 
 const history = (page: Page) => page.getByRole('button', { name: 'Version history', exact: true });
 const popup = (page: Page) => page.getByRole('dialog', { name: 'Version history' });
+const current = (page: Page) => popup(page).getByRole('button', { name: 'Current version', exact: true });
 const version = (page: Page, number: number) => popup(page).getByRole('button', { name: new RegExp(`^Version .?${number}`) });
 const source = (page: Page) => page.locator('.rw-source .cm-content');
 const buffer = (page: Page, id = 'md') => page.evaluate(id => window.productTest.buffer(id), id);
@@ -37,7 +38,8 @@ test('opens lazily, sorts by save time, previews as an undoable edit and saves e
   await page.keyboard.press('Enter');
   await expect(version(page, 7)).toBeFocused();
   await expect(popup(page).locator('time')).toHaveText([/Dec 10, 2026/, /Dec 5, 2026/, /Dec 2, 2026/]);
-  expect(await popup(page).locator('li span').allTextContents()).toEqual(['Version 7', 'Version 5', 'Version 9']);
+  expect(await popup(page).locator('li span').allTextContents()).toEqual(['Current version', 'Version 7', 'Version 5', 'Version 9']);
+  await expect(current(page)).toHaveAttribute('aria-current', 'true');
   await page.keyboard.press('Escape');
   await expect(popup(page)).toBeHidden();
   await expect(history(page)).toBeFocused();
@@ -63,6 +65,33 @@ test('opens lazily, sorts by save time, previews as an undoable edit and saves e
   await page.keyboard.press('Meta+s');
   await expect.poll(() => buffer(page)).toMatchObject({ dirty: false });
   expect(await disk(page)).toEqual([...archived]);
+});
+
+test('switches between archives and current in one click and keeps a genuine draft protected', async ({ page }) => {
+  await open(page);
+  const before = await buffer(page);
+  await history(page).click();
+  await version(page, 7).click();
+  await history(page).click();
+  await expect(version(page, 7)).toHaveAttribute('aria-current', 'true');
+  await version(page, 5).click();
+  await expect(popup(page)).toBeHidden();
+  expect((await buffer(page)).text).toBe('# Intermediate\n');
+  await history(page).click();
+  await expect(current(page)).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(version(page, 7)).toBeFocused();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Enter');
+  await expect(popup(page)).toBeHidden();
+  expect(await buffer(page)).toMatchObject({ dirty: false, baseVersion: before.baseVersion, text: before.text });
+  expect(await commits(page)).toBe(0);
+  await page.evaluate(() => window.productTest.app().editing!.session.buffers.apply('md', { changes: { from: 0, insert: 'Draft' } }));
+  await history(page).click();
+  await current(page).click();
+  await expect(popup(page).getByText(/replaces your unsaved edits/)).toBeVisible();
+  await popup(page).getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect((await buffer(page)).text).toBe('Draft' + before.text);
 });
 
 test('confirms dirty draft replacement, restores the draft with Undo, and uses normal save conflicts', async ({ page }) => {
@@ -109,7 +138,6 @@ test('ignores stale version reads after a second selection, new edits or a docum
   await page.evaluate(() => window.productTest.history.hold('md:7'));
   await history(page).click();
   await version(page, 7).click();
-  await popup(page).getByRole('button', { name: 'Preview version' }).click();
   await expect(popup(page).getByText('Loading this version…')).toBeVisible();
   await page.evaluate(() => {
     window.productTest.app().editing!.session.buffers.apply('md', { changes: { from: 0, insert: 'New edit\n' } });
@@ -141,13 +169,15 @@ test('discards a late list and handles empty, unavailable and retried history', 
   await history(page).click();
   await expect(popup(page).getByText('No saved versions yet.')).toBeVisible();
   await page.evaluate(() => window.productTest.history.release('md:list'));
-  await expect(popup(page).getByRole('button')).toHaveCount(0);
+  await expect(popup(page).getByRole('button')).toHaveCount(1);
+  await expect(current(page)).toBeVisible();
   await page.evaluate(() => {
     window.productTest.history.fail('md:list', true);
     return window.productTest.app().activate('md');
   });
   await history(page).click();
   await expect(popup(page).getByText('Could not load version history.')).toBeVisible();
+  await expect(current(page)).toBeVisible();
   await page.evaluate(() => {
     window.productTest.history.fail('md:list', false);
     window.productTest.history.fail('md:7', true);
@@ -157,4 +187,82 @@ test('discards a late list and handles empty, unavailable and retried history', 
   await version(page, 7).click();
   await expect(popup(page).getByText('Could not load this version.')).toBeVisible();
   expect(await buffer(page)).toEqual(before);
+});
+
+test('previews immutable PDFs and returns to the live file without a text read or save', async ({ page }) => {
+  await open(page, ['pdf']);
+  const pages = page.locator('.rw-page-button');
+  await expect(pages).toHaveText('1 / 3');
+  const original = await page.evaluate(() => window.productTest.disk('pdf'));
+  await history(page).click();
+  await expect(current(page)).toHaveAttribute('aria-current', 'true');
+  await version(page, 2).click();
+  await expect(pages).toHaveText('1 / 2');
+  await expect(popup(page)).toBeHidden();
+  await expect(page.locator('.rw-preview-status')).toHaveText('Version 2');
+  await history(page).click();
+  await expect(version(page, 2)).toHaveAttribute('aria-current', 'true');
+  await version(page, 1).click();
+  await expect(pages).toHaveText('1 / 1');
+  await history(page).click();
+  await current(page).click();
+  await expect(pages).toHaveText('1 / 3');
+  await expect(page.locator('.rw-preview-status')).toBeHidden();
+  await expect(popup(page)).toBeHidden();
+  expect(await page.evaluate(() => window.productTest.disk('pdf'))).toEqual(original);
+  expect(await page.evaluate(() => window.productTest.counts())).toMatchObject({ commits: 0, textReads: 0 });
+  expect(await page.evaluate(() => window.productTest.history.calls().filter(call => call.command !== 'list_document_history')))
+    .toEqual([2, 1].map(version => ({ command: 'begin_document_read', request: { documentId: 'pdf', registrationId: 'reg-pdf-0', version } })));
+  await expect.poll(() => page.evaluate(() => window.productTest.history.pdfReads())).toBe(1);
+});
+
+test('a live PDF replacement retires an in-flight preview and becomes the new current version', async ({ page }) => {
+  await open(page, ['pdf']);
+  const pages = page.locator('.rw-page-button');
+  await page.evaluate(() => window.productTest.history.hold('pdf:2'));
+  await history(page).click();
+  await version(page, 2).click();
+  await expect(popup(page).getByText('Loading this version…')).toBeVisible();
+  await page.evaluate(() => window.productTest.history.replacePdf());
+  await expect(popup(page)).toBeHidden();
+  await page.evaluate(() => window.productTest.history.release('pdf:2'));
+  await expect(pages).toHaveText('1 / 4');
+  await expect.poll(() => page.evaluate(() => window.productTest.history.pdfReads())).toBe(1);
+  await history(page).click();
+  await expect(current(page)).toHaveAttribute('aria-current', 'true');
+  await version(page, 1).click();
+  await expect(pages).toHaveText('1 / 1');
+  await history(page).click();
+  await current(page).click();
+  await expect(pages).toHaveText('1 / 4');
+});
+
+test('keeps the last good PDF after a failure and releases a superseded read', async ({ page }) => {
+  await open(page, ['pdf', 'md']);
+  const pages = page.locator('.rw-page-button');
+  await expect(pages).toHaveText('1 / 3');
+  await page.evaluate(() => window.productTest.history.fail('pdf:2', true));
+  await history(page).click();
+  await version(page, 2).click();
+  await expect(popup(page).getByText('Could not load this version.')).toBeVisible();
+  await expect(pages).toHaveText('1 / 3');
+  await page.evaluate(() => {
+    window.productTest.history.fail('pdf:2', false);
+    window.productTest.history.hold('pdf:2');
+  });
+  await version(page, 2).click();
+  await expect(popup(page).getByText('Loading this version…')).toBeVisible();
+  await version(page, 1).click();
+  await expect(pages).toHaveText('1 / 1');
+  await page.evaluate(() => window.productTest.history.release('pdf:2'));
+  await expect.poll(() => page.evaluate(() => window.productTest.history.pdfReads())).toBe(1);
+  await expect(pages).toHaveText('1 / 1');
+  await page.evaluate(() => window.productTest.history.hold('pdf:2'));
+  await history(page).click();
+  await version(page, 2).click();
+  await expect(popup(page).getByText('Loading this version…')).toBeVisible();
+  await page.evaluate(() => window.productTest.app().activate('md'));
+  await page.evaluate(() => window.productTest.history.release('pdf:2'));
+  await expect(page.locator('.rw-preview-root').getByRole('heading', { name: 'Alpha' })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.productTest.history.pdfReads())).toBe(0);
 });

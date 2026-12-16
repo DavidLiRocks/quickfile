@@ -1,5 +1,6 @@
 {
   "documentHistory.title": "Historial de versiones",
+  "documentHistory.current": "Versión actual",
   "documentHistory.loading": "Cargando las versiones guardadas…",
   "documentHistory.empty": "Aún no hay versiones guardadas.",
   "documentHistory.loadFailed": "No se pudo cargar el historial de versiones.",

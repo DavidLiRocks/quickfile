@@ -67,7 +67,8 @@ export function createNativeClient(call: Invoke = invoke) {
     return normalizeNativeRead(bytes, args.length);
   }
   return {
-  beginRead: (documentId: string, generation: number) => command<ReadLease>('begin_document_read', { documentId, generation }),
+  beginRead: (documentId: string, generation: number, history?: { registrationId: string; version: number }) =>
+    command<ReadLease>('begin_document_read', { documentId, generation, ...(history && { history }) }),
   async readRange(readToken: string, offset: number, length: number, signal?: AbortSignal): Promise<ArrayBuffer> {
     return binary('read_document_bytes', { readToken, offset, length }, signal);
   },

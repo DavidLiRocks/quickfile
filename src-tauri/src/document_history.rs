@@ -1,6 +1,7 @@
-//! Full snapshots of the disk text that a Broker save is about to replace.
+//! Full snapshots of replaced text and observed PDF revisions.
 use super::text_read::{decode_text, sha256, AuthorizedDocument, MAX_TEXT};
-use super::{Broker, Path, PathBuf};
+use super::{Broker, Dir, Path, PathBuf, ReadLeaseDto};
+use crate::immutable_snapshot::{AuthorizedSnapshotSource, ImmutableSnapshot, SnapshotKind, CHUNK};
 use crate::{contracts03::MAX_SAFE_INTEGER, native_fs};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -31,6 +32,13 @@ pub struct HistoryReadRequest {
     pub version: u64,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PdfHistorySelection {
+    pub registration_id: String,
+    pub version: u64,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryVersion {
@@ -54,13 +62,20 @@ pub(super) struct DocumentHistory {
     root: PathBuf,
 }
 
+pub(super) struct LivePdf {
+    pub disk_revision: String,
+    archived_version: Option<u64>,
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct VersionMetadata {
     saved_at_ms: u64,
     byte_length: u64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     save_operation_id: String,
     original_sha256: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     replacement_sha256: String,
 }
 
@@ -78,12 +93,23 @@ impl Broker {
     ) -> Result<HistoryList, String> {
         let gate = self.document_gate(&request.document_id)?;
         let _guard = gate.lock().map_err(|_| "INTERNAL")?;
-        let doc = self.authorize_history(&request.document_id, &request.registration_id)?;
+        let doc = self.authorize(&request.document_id, &request.registration_id)?;
         let store = self.history.as_ref().ok_or(READ_FAILED)?;
+        // Hide only the version actually archived for the live PDF. If the
+        // last write failed, the previous archive is still a valid choice.
+        let current = self
+            .inner
+            .lock()
+            .map_err(|_| "INTERNAL")?
+            .active
+            .live_pdfs
+            .get(&doc.id)
+            .and_then(|live| live.archived_version);
         let mut versions: Vec<_> = store
             .versions(&doc.path)
             .map_err(|_| READ_FAILED)?
             .into_iter()
+            .filter(|(number, _)| Some(*number) != current)
             .map(|(version, metadata)| HistoryVersion {
                 version,
                 saved_at_ms: metadata.saved_at_ms,
@@ -100,35 +126,122 @@ impl Broker {
     ) -> Result<HistoryRead, String> {
         let gate = self.document_gate(&request.document_id)?;
         let _guard = gate.lock().map_err(|_| "INTERNAL")?;
-        let doc = self.authorize_history(&request.document_id, &request.registration_id)?;
-        let store = self.history.as_ref().ok_or(READ_FAILED)?;
-        let path = store
-            .existing_document_dir(&doc.path)
-            .map_err(|_| READ_FAILED)?
-            .ok_or(VERSION_NOT_FOUND)?
-            .join(request.version.to_string());
-        if !(1..=MAX_SAFE_INTEGER).contains(&request.version)
-            || !directory_exists(&path).map_err(|_| READ_FAILED)?
-        {
-            return Err(VERSION_NOT_FOUND.into());
+        let doc = self.authorize(&request.document_id, &request.registration_id)?;
+        if doc.kind == "pdf" {
+            return Err("FORMAT_READ_ONLY".into());
         }
-        let metadata = read_metadata(&path).map_err(|_| READ_FAILED)?;
+        let store = self.history.as_ref().ok_or(READ_FAILED)?;
+        let (path, metadata) = store.version(&doc.path, request.version)?;
         let bytes = read_version(&path, request.version, &metadata).map_err(|_| READ_FAILED)?;
         Ok(HistoryRead {
             text: decode_text(&bytes)?.to_owned(),
         })
     }
 
-    fn authorize_history(&self, id: &str, owner: &str) -> Result<AuthorizedDocument, String> {
-        let doc = self.authorize(id, owner)?;
-        if doc.kind == "pdf" {
-            return Err("FORMAT_READ_ONLY".into());
+    // The document gate spans observation and publication, not the registry lock.
+    pub(super) fn observe_pdf(
+        &self,
+        doc: &AuthorizedDocument,
+        snapshot: &ImmutableSnapshot,
+        revision: &str,
+    ) {
+        let Some(history) = &self.history else { return };
+        // Failure to persist history must never block reading the live PDF.
+        let archived_version = history.archive_pdf(&doc.path, snapshot).ok();
+        if let Ok(mut inner) = self.inner.lock() {
+            inner.active.live_pdfs.insert(
+                doc.id.clone(),
+                LivePdf {
+                    disk_revision: revision.into(),
+                    archived_version,
+                },
+            );
         }
-        Ok(doc)
+    }
+
+    pub fn begin_pdf_history(
+        &self,
+        id: &str,
+        generation: u64,
+        selection: PdfHistorySelection,
+    ) -> Result<ReadLeaseDto, String> {
+        let gate = self.document_gate(id)?;
+        let _guard = gate.lock().map_err(|_| "INTERNAL")?;
+        let doc = self.authorize(id, &selection.registration_id)?;
+        if doc.kind != "pdf" {
+            return Err("FORMAT_INVALID".into());
+        }
+        let store = self.history.as_ref().ok_or(READ_FAILED)?;
+        let (path, metadata) = store.version(&doc.path, selection.version)?;
+        let dir = native_fs::open_directory(&path).map_err(|_| READ_FAILED)?;
+        let source = AuthorizedSnapshotSource::from_authorized_parent(
+            Dir::from_std_file(dir),
+            path.canonicalize().map_err(|_| READ_FAILED)?,
+            format!("{}.bytes", selection.version).into(),
+            SnapshotKind::Pdf,
+        )
+        .map_err(|_| READ_FAILED)?;
+        let snapshot = self
+            .snapshot_storage()?
+            .capture(&source, &std::sync::atomic::AtomicBool::new(false))
+            .map_err(|_| READ_FAILED)?;
+        if snapshot.version().sha256 != metadata.original_sha256
+            || snapshot.byte_length() != metadata.byte_length
+        {
+            return Err(READ_FAILED.into());
+        }
+        self.lease_snapshot(&doc, generation, std::sync::Arc::new(snapshot), true)
     }
 }
 
 impl DocumentHistory {
+    fn version(&self, source: &Path, version: u64) -> Result<(PathBuf, VersionMetadata), String> {
+        let path = self
+            .existing_document_dir(source)
+            .map_err(|_| READ_FAILED)?
+            .ok_or(VERSION_NOT_FOUND)?
+            .join(version.to_string());
+        if !(1..=MAX_SAFE_INTEGER).contains(&version)
+            || !directory_exists(&path).map_err(|_| READ_FAILED)?
+        {
+            return Err(VERSION_NOT_FOUND.into());
+        }
+        let metadata = read_metadata(&path).map_err(|_| READ_FAILED)?;
+        Ok((path, metadata))
+    }
+
+    // Called under the same document gate as text saves, never for previews.
+    fn archive_pdf(&self, source: &Path, snapshot: &ImmutableSnapshot) -> io::Result<u64> {
+        let latest = self.versions(source)?.into_iter().max_by_key(|(n, _)| *n);
+        let digest = &snapshot.version().sha256;
+        if let Some((number, meta)) = &latest {
+            if &meta.original_sha256 == digest {
+                return Ok(*number);
+            }
+        }
+        let version = latest.map_or(1, |(n, _)| n + 1);
+        let metadata = VersionMetadata {
+            saved_at_ms: timestamp()?,
+            byte_length: snapshot.byte_length(),
+            original_sha256: digest.clone(),
+            save_operation_id: String::new(),
+            replacement_sha256: String::new(),
+        };
+        self.publish(source, version, &metadata, |file| {
+            let mut offset = 0;
+            while offset < snapshot.byte_length() {
+                let length = (snapshot.byte_length() - offset).min(CHUNK as u64);
+                let bytes = snapshot
+                    .read_range(offset, length)
+                    .map_err(|e| io::Error::other(e.0))?;
+                file.write_all(&bytes)?;
+                offset += length;
+            }
+            Ok(())
+        })?;
+        Ok(version)
+    }
+
     fn document_dir(&self, source: &Path) -> PathBuf {
         // The registry supplies its canonical path. File identities and
         // registration IDs can both change while the history stays at this key.
@@ -205,26 +318,44 @@ impl DocumentHistory {
             .max()
             .unwrap_or(0)
             + 1;
-        if version > MAX_SAFE_INTEGER {
-            return Err(SAVE_FAILED.into());
-        }
-        let saved_at_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(|_| SAVE_FAILED)?
-            .as_millis();
         let metadata = VersionMetadata {
-            saved_at_ms: u64::try_from(saved_at_ms).map_err(|_| SAVE_FAILED)?,
+            saved_at_ms: timestamp().map_err(|_| SAVE_FAILED)?,
             byte_length: original.len() as u64,
             save_operation_id: operation.into(),
             original_sha256: original_sha256.into(),
             replacement_sha256: replacement_sha256.into(),
         };
-        ensure_directory(&self.root)
-            .and_then(|()| ensure_directory(&dir))
-            .and_then(|()| publish_version(&dir, version, original, &metadata))
-            .and_then(|()| sync_ancestors(&dir, &self.root, data_root))
+        self.publish(source, version, &metadata, |file| file.write_all(original))
             .map_err(|_| SAVE_FAILED.into())
     }
+
+    fn publish(
+        &self,
+        source: &Path,
+        version: u64,
+        metadata: &VersionMetadata,
+        write_bytes: impl FnOnce(&mut fs::File) -> io::Result<()>,
+    ) -> io::Result<()> {
+        if version > MAX_SAFE_INTEGER {
+            return Err(io::Error::other("history version limit"));
+        }
+        let dir = self.document_dir(source);
+        let data_root = self
+            .root
+            .parent()
+            .ok_or_else(|| io::Error::other("invalid history root"))?;
+        ensure_directory(&self.root)?;
+        ensure_directory(&dir)?;
+        publish_version(&dir, version, metadata, write_bytes)?;
+        sync_ancestors(&dir, &self.root, data_root)
+    }
+}
+
+fn timestamp() -> io::Result<u64> {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(io::Error::other)?;
+    u64::try_from(now.as_millis()).map_err(io::Error::other)
 }
 
 fn directory_exists(path: &Path) -> io::Result<bool> {
@@ -266,14 +397,16 @@ fn sync_ancestors(document: &Path, history: &Path, data: &Path) -> io::Result<()
 fn publish_version(
     dir: &Path,
     version: u64,
-    original: &[u8],
     metadata: &VersionMetadata,
+    write_bytes: impl FnOnce(&mut fs::File) -> io::Result<()>,
 ) -> io::Result<()> {
     let stage = dir.join(format!(".stage-{}", Uuid::new_v4()));
     private_directory().create(&stage)?;
     let result = (|| {
-        write_private(&stage.join(format!("{version}.bytes")), original)?;
-        write_private(&stage.join("metadata.json"), &serde_json::to_vec(metadata)?)?;
+        write_private(&stage.join(format!("{version}.bytes")), write_bytes)?;
+        write_private(&stage.join("metadata.json"), |file| {
+            file.write_all(&serde_json::to_vec(metadata)?)
+        })?;
         native_fs::sync_directory(&stage)?;
         // Publish the numbered bytes and their metadata as one directory entry.
         let target = dir.join(version.to_string());
@@ -288,12 +421,15 @@ fn publish_version(
     result
 }
 
-fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+fn write_private(
+    path: &Path,
+    write_bytes: impl FnOnce(&mut fs::File) -> io::Result<()>,
+) -> io::Result<()> {
     let mut file = native_fs::private_options()
         .write(true)
         .create_new(true)
         .open(path)?;
-    file.write_all(bytes)?;
+    write_bytes(&mut file)?;
     file.sync_all()
 }
 

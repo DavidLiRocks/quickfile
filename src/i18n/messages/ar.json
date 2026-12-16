@@ -1,5 +1,6 @@
 {
   "documentHistory.title": "سجل الإصدارات",
+  "documentHistory.current": "الإصدار الحالي",
   "documentHistory.loading": "جارٍ تحميل الإصدارات المحفوظة…",
   "documentHistory.empty": "لا توجد إصدارات محفوظة بعد.",
   "documentHistory.loadFailed": "تعذّر تحميل سجل الإصدارات.",

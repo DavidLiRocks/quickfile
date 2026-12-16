@@ -1,5 +1,6 @@
 {
   "documentHistory.title": "संस्करण इतिहास",
+  "documentHistory.current": "वर्तमान संस्करण",
   "documentHistory.loading": "सहेजे गए संस्करण लोड हो रहे हैं…",
   "documentHistory.empty": "अभी कोई सहेजा गया संस्करण नहीं है।",
   "documentHistory.loadFailed": "संस्करण इतिहास लोड नहीं हो सका।",

@@ -6,7 +6,27 @@
   padding: 0;
   list-style: none;
 }
-.rw-history-versions:empty { display: none; }
+.rw-history-versions li:first-child {
+  position: sticky;
+  top: 0;
+  background: var(--surface, #fff);
+}
+.rw-history-versions button[aria-current] {
+  background: var(--hover, #e8ece5);
+  font-weight: 600;
+}
+.rw-history-versions span::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 9px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  margin-inline: 2px 9px;
+  transform: rotate(45deg);
+  visibility: hidden;
+}
+.rw-history-versions button[aria-current] span::before { visibility: visible; }
 .rw-history-versions button {
   display: flex;
   flex-wrap: wrap;
