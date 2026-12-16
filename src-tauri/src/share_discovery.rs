@@ -4,7 +4,7 @@
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-pub(crate) use macos::{clipboard, pi, wechat};
+pub(crate) use macos::{file_handoff, pi, wechat};
 #[cfg(test)]
 mod tests;
 #[cfg(windows)]
@@ -248,7 +248,7 @@ pub(crate) fn adapters(_app: &tauri::AppHandle) -> Vec<Arc<dyn adapter::ShareAda
                 use crate::share_agent_run::adapter::{agent_run, Agent};
                 match target {
                     Target::Feishu | Target::Teams => {
-                        return clipboard::adapter(_app.clone(), target)
+                        return file_handoff::adapter(_app.clone(), target)
                     }
                     Target::Wechat => return wechat::adapter(_app.clone()),
                     Target::Codex => return agent_run(Agent::Codex),

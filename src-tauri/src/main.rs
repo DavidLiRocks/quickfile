@@ -1266,7 +1266,7 @@ fn main() {
                 #[cfg(target_os = "macos")]
                 {
                     share_discovery::wechat::clear();
-                    share_discovery::clipboard::clear();
+                    share_discovery::file_handoff::clear();
                 }
                 #[cfg(target_os = "macos")]
                 if let Some(frame) = app.try_state::<window_placement::Placement>().and_then(|placement| placement.frame()) {

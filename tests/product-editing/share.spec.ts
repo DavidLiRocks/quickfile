@@ -387,7 +387,7 @@ test('Escape closes Share with layers before leaving fullscreen', async ({ page 
 });
 
 for (const name of ['Feishu', 'Microsoft Teams'] as const) {
-  test(`${name} copies only the saved attachment from both entry points`, async ({ page }) => {
+  test(`${name} hands off only the saved attachment from both entry points`, async ({ page }) => {
     await open(page, 'md');
     await page.evaluate(first => {
       window.productTest.share.fileTargets(first);
@@ -397,7 +397,7 @@ for (const name of ['Feishu', 'Microsoft Teams'] as const) {
     const client = target(page, name);
     await toolbar(page).click();
     await expect(client).toHaveAccessibleDescription(name === 'Microsoft Teams'
-      ? 'Copy the file. Press ⌘V in chats that support pasting files.'
+      ? 'Drag the file card into a Teams chat.'
       : 'Copy the file, then press ⌘V in a chat.');
     await client.click();
     await expect(client).toBeDisabled();
@@ -414,8 +414,12 @@ for (const name of ['Feishu', 'Microsoft Teams'] as const) {
     await page.keyboard.press('Meta+a');
     await selection(page).click();
     await expect(client).toContainText('without unsaved changes');
-    await expect(client).toContainText('⌘V');
-    if (name === 'Microsoft Teams') await expect(client).toContainText('chats that support pasting files');
+    if (name === 'Microsoft Teams') {
+      await expect(client).toContainText('Drag the file card');
+      await expect(client).not.toContainText(/⌘V|copy|paste/i);
+    } else {
+      await expect(client).toContainText('⌘V');
+    }
     await expect(target(page, 'WeChat')).not.toContainText('⌘V');
     await page.keyboard.press('Enter');
     await expect(page.getByRole('menu')).toBeHidden();
@@ -454,13 +458,13 @@ for (const name of ['Feishu', 'Microsoft Teams'] as const) {
   });
 }
 
-test('unverified Teams cannot prepare or copy a file', async ({ page }) => {
+test('unverified Teams cannot prepare a file card', async ({ page }) => {
   await open(page, 'md');
   await page.evaluate(() => window.productTest.share.fileTargets('Microsoft Teams', false));
   await toolbar(page).click();
   const teams = page.getByRole('menuitem', { name: /Microsoft Teams/ });
   await expect(teams).toBeDisabled();
-  await expect(teams).not.toContainText('⌘V');
+  await expect(teams).not.toContainText(/⌘V|file card/i);
   await teams.focus();
   await page.keyboard.press('Enter');
   expect((await calls(page)).prepared).toHaveLength(0);

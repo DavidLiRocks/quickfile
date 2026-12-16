@@ -1,5 +1,4 @@
-//! A nonactivating, click-through panel keeps keyboard input in the selected client.
-use super::Target;
+//! Shared nonactivating panel and Feishu’s short, click-through paste hint.
 use crate::settings::messages::message;
 use objc2::{rc::Retained, MainThreadOnly};
 use objc2_app_kit::{
@@ -36,41 +35,14 @@ fn position(screen: NSRect, size: NSSize) -> NSRect {
     NSRect::new(origin, size)
 }
 
-fn paste_instruction(locale: &str, target: Target) -> String {
-    let key = if target == Target::Teams {
-        "share.teamsPasteHint"
-    } else {
-        "share.feishuPasteHint"
-    };
-    message(locale, key, &[])
-}
-
-pub(super) fn show(locale: &str, target: Target) {
-    let Some(mtm) = MainThreadMarker::new() else {
-        return;
-    };
-    let Some(screen) = NSScreen::mainScreen(mtm) else {
-        return;
-    };
-    let title = message(locale, "share.attachmentCopied", &[]);
-    let message = paste_instruction(locale, target);
-    let title = NSTextField::labelWithString(&NSString::from_str(&title), mtm);
-    title.setFont(Some(&NSFont::boldSystemFontOfSize(14.)));
-    title.sizeToFit();
-    let message = NSTextField::labelWithString(&NSString::from_str(&message), mtm);
-    message.setFont(Some(&NSFont::systemFontOfSize(13.)));
-    message.sizeToFit();
-    let width = title
-        .frame()
-        .size
-        .width
-        .max(message.frame().size.width)
-        .ceil()
-        + 72.;
-    let size = NSSize::new(width, 70.);
+pub(super) fn panel(
+    mtm: MainThreadMarker,
+    screen: NSRect,
+    size: NSSize,
+) -> (Retained<NSPanel>, Retained<NSVisualEffectView>) {
     let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
         NSPanel::alloc(mtm),
-        position(screen.visibleFrame(), size),
+        position(screen, size),
         NSWindowStyleMask::NonactivatingPanel | NSWindowStyleMask::Borderless,
         NSBackingStoreType::Buffered,
         false,
@@ -84,7 +56,7 @@ pub(super) fn show(locale: &str, target: Target) {
     );
     panel.setExcludedFromWindowsMenu(true);
     panel.setHidesOnDeactivate(false);
-    panel.setIgnoresMouseEvents(true);
+    panel.setBecomesKeyOnlyIfNeeded(true);
     panel.setOpaque(false);
     panel.setBackgroundColor(Some(&NSColor::clearColor()));
     panel.setHasShadow(true);
@@ -99,6 +71,35 @@ pub(super) fn show(locale: &str, target: Target) {
         layer.setCornerRadius(16.);
         layer.setMasksToBounds(true);
     }
+    panel.setContentView(Some(&content));
+    (panel, content)
+}
+
+pub(super) fn show(locale: &str) {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let Some(screen) = NSScreen::mainScreen(mtm) else {
+        return;
+    };
+    let title = message(locale, "share.feishuCopied", &[]);
+    let message = message(locale, "share.feishuPasteHint", &[]);
+    let title = NSTextField::labelWithString(&NSString::from_str(&title), mtm);
+    title.setFont(Some(&NSFont::boldSystemFontOfSize(14.)));
+    title.sizeToFit();
+    let message = NSTextField::labelWithString(&NSString::from_str(&message), mtm);
+    message.setFont(Some(&NSFont::systemFontOfSize(13.)));
+    message.sizeToFit();
+    let width = title
+        .frame()
+        .size
+        .width
+        .max(message.frame().size.width)
+        .ceil()
+        + 72.;
+    let size = NSSize::new(width, 70.);
+    let (panel, content) = panel(mtm, screen.visibleFrame(), size);
+    panel.setIgnoresMouseEvents(true);
     if let Some(image) = NSImage::imageWithSystemSymbolName_accessibilityDescription(
         &NSString::from_str("checkmark.circle.fill"),
         None,
@@ -120,7 +121,6 @@ pub(super) fn show(locale: &str, target: Target) {
     message.setFrameOrigin(NSPoint::new(54., 14.));
     content.addSubview(&title);
     content.addSubview(&message);
-    panel.setContentView(Some(&content));
     hide();
     panel.orderFrontRegardless();
     // A new handoff invalidates the previous timer before displaying its hint.
@@ -148,12 +148,12 @@ mod tests {
     }
 
     #[test]
-    fn paste_shortcut_is_present_in_every_locale() {
+    fn only_feishu_prompts_for_paste_in_every_locale() {
         for locale in crate::settings::messages::LOCALES {
-            let feishu = paste_instruction(locale, Target::Feishu);
-            let teams = paste_instruction(locale, Target::Teams);
-            assert!(feishu.contains("⌘V") && teams.contains("⌘V"), "{locale}");
-            assert_ne!(feishu, teams, "{locale}");
+            let feishu = message(locale, "share.feishuPasteHint", &[]);
+            let teams = message(locale, "share.teamsDragHint", &[]);
+            assert!(feishu.contains("⌘V"), "{locale}");
+            assert!(teams.contains("Teams") && !teams.contains("⌘V"), "{locale}");
         }
     }
 }

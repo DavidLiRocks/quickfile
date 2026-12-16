@@ -1,4 +1,4 @@
-pub(crate) mod clipboard;
+pub(crate) mod file_handoff;
 pub(crate) mod pi;
 pub(crate) mod wechat;
 
@@ -474,7 +474,7 @@ mod tests {
                 );
                 let found = Probe::Installed(vec![install]);
                 let candidate = if id == TargetId::Teams {
-                    clipboard::candidate(Target::Teams, found)
+                    file_handoff::candidate(Target::Teams, found)
                 } else {
                     unavailable_candidate(id, found)
                 };

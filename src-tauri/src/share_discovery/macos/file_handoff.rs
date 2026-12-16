@@ -1,6 +1,7 @@
-//! Stage a local file URL for the user to paste in Feishu or Teams. Launching
-//! the client and preparing the pasteboard cannot establish delivery.
+//! File-only handoffs share staging and verified app launch. Only Feishu
+//! uses the system clipboard. Teams gets a file when the user drags it.
 mod hint;
+mod teams;
 
 use super::*;
 use crate::share::{
@@ -19,6 +20,7 @@ use objc2_foundation::{NSArray, NSError, NSURL};
 use std::{cell::RefCell, sync::mpsc, time::Duration};
 use tauri::{AppHandle, Manager};
 use tempfile::TempDir;
+use uuid::Uuid;
 
 // This fixed AppLink opens the global search panel on the verified desktop
 // release. Neither the file name nor the selected text belongs in the URL.
@@ -27,10 +29,10 @@ const LEASE: Duration = Duration::from_secs(15 * 60);
 const MAX_LEASES: usize = 16;
 
 pub(crate) fn adapter(app: AppHandle, target: Target) -> Arc<dyn ShareAdapter> {
-    Arc::new(ClipboardAdapter { app, target })
+    Arc::new(FileAdapter { app, target })
 }
 
-struct ClipboardAdapter {
+struct FileAdapter {
     app: AppHandle,
     target: Target,
 }
@@ -56,7 +58,7 @@ pub(super) fn candidate(target: Target, found: Probe) -> adapter::Probe {
     result
 }
 
-impl ShareAdapter for ClipboardAdapter {
+impl ShareAdapter for FileAdapter {
     fn target_id(&self) -> TargetId {
         self.target.id()
     }
@@ -103,10 +105,11 @@ impl EncodedShare for FileShare {
         let locale =
             autoreleasepool(|_| crate::settings_commands::effective_locale(&settings.value));
         let bundle = install.path.clone();
+        let target = self.target;
         let (sender, receiver) = mpsc::channel();
         if self
             .app
-            .run_on_main_thread(move || launch(bundle, deadline, sender))
+            .run_on_main_thread(move || launch(target, bundle, deadline, sender))
             .is_err()
         {
             return DispatchResult::Rejected(Error::TargetRejected.into());
@@ -137,10 +140,15 @@ impl EncodedShare for FileShare {
     }
 }
 
-// A new copy must not delete a file that a client may still be uploading.
-// Track ownership by pasteboard generation and release every copy on exit.
+// Keep each handed-off copy alive independently while the client imports it.
+#[derive(Clone, Copy, PartialEq, Eq, Ord, PartialOrd)]
+enum Lease {
+    Feishu(isize),
+    Teams(Uuid),
+}
+
 thread_local! {
-    static FILES: RefCell<BTreeMap<isize, TempDir>> = const { RefCell::new(BTreeMap::new()) };
+    static FILES: RefCell<BTreeMap<Lease, TempDir>> = const { RefCell::new(BTreeMap::new()) };
 }
 
 fn clear_if_owned(board: &NSPasteboard, generation: isize) {
@@ -149,11 +157,34 @@ fn clear_if_owned(board: &NSPasteboard, generation: isize) {
     }
 }
 
+fn release(key: Lease) {
+    if FILES
+        .with(|files| files.borrow_mut().remove(&key))
+        .is_some()
+    {
+        if let Lease::Feishu(generation) = key {
+            clear_if_owned(&NSPasteboard::generalPasteboard(), generation);
+        }
+    }
+}
+
+fn keep_alive(app: AppHandle, key: Lease, directory: TempDir) {
+    FILES.with(|files| files.borrow_mut().insert(key, directory));
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(LEASE).await;
+        let _ = app.run_on_main_thread(move || release(key));
+    });
+}
+
 pub(crate) fn clear() {
     hint::hide();
+    teams::close();
     let files = FILES.with(RefCell::take);
-    if let Some(&latest) = files.keys().next_back() {
-        clear_if_owned(&NSPasteboard::generalPasteboard(), latest);
+    if let Some(generation) = files.keys().rev().find_map(|key| match key {
+        Lease::Feishu(generation) => Some(*generation),
+        Lease::Teams(_) => None,
+    }) {
+        clear_if_owned(&NSPasteboard::generalPasteboard(), generation);
     }
 }
 
@@ -173,10 +204,15 @@ fn copy_file(board: &NSPasteboard, expected: isize, path: &Path) -> Result<isize
 
 struct Launch {
     client: Retained<NSRunningApplication>,
-    clipboard_generation: isize,
+    clipboard_generation: Option<isize>,
 }
 
-fn launch(bundle: PathBuf, deadline: Instant, sender: mpsc::Sender<Result<Launch, Error>>) {
+fn launch(
+    target: Target,
+    bundle: PathBuf,
+    deadline: Instant,
+    sender: mpsc::Sender<Result<Launch, Error>>,
+) {
     let Some(url) = NSURL::from_file_path(&bundle) else {
         let _ = sender.send(Err(Error::TargetChanged));
         return;
@@ -185,11 +221,13 @@ fn launch(bundle: PathBuf, deadline: Instant, sender: mpsc::Sender<Result<Launch
         let _ = sender.send(Err(Error::TargetProbeTimeout));
         return;
     }
-    let clipboard_generation = NSPasteboard::generalPasteboard().changeCount();
+    // Feishu must not come forward until its file is ready to paste. Teams
+    // can activate directly because the user starts a separate drag gesture.
+    let clipboard_generation =
+        (target == Target::Feishu).then(|| NSPasteboard::generalPasteboard().changeCount());
     let config = NSWorkspaceOpenConfiguration::configuration();
-    // The user can press ⌘V as soon as the client comes forward. Keep it in the
-    // background until the clipboard holds this attachment.
-    config.setActivates(false);
+    config.setActivates(target == Target::Teams);
+    config.setPromptsUserIfNeeded(false);
     config.setAllowsRunningApplicationSubstitution(false);
     config.setAddsToRecentItems(false);
     let callback = block2::RcBlock::new(
@@ -219,20 +257,6 @@ fn launch(bundle: PathBuf, deadline: Instant, sender: mpsc::Sender<Result<Launch
     );
 }
 
-// Teams can decline NSRunningApplication activation even when it is
-// running. Ask Launch Services to reopen the same verified app after the
-// copy, so an immediate paste can never pick up the previous clipboard.
-// No file URL, account or conversation is passed to the application.
-fn activate_teams(bundle: &NSURL) {
-    let config = NSWorkspaceOpenConfiguration::configuration();
-    config.setActivates(true);
-    config.setAllowsRunningApplicationSubstitution(false);
-    config.setAddsToRecentItems(false);
-    config.setPromptsUserIfNeeded(false);
-    NSWorkspace::sharedWorkspace()
-        .openApplicationAtURL_configuration_completionHandler(bundle, &config, None);
-}
-
 fn open_feishu_search(bundle: &NSURL) {
     let Some(url) = NSURL::URLWithString(&NSString::from_str(FEISHU_SEARCH)) else {
         return;
@@ -254,41 +278,33 @@ impl FileShare {
         if Instant::now() >= deadline {
             return Err(Error::TargetProbeTimeout);
         }
-        if FILES.with(|files| files.borrow().len() >= MAX_LEASES) {
+        if teams::is_dragging() || FILES.with(|files| files.borrow().len() >= MAX_LEASES) {
             return Err(Error::ShareBusy);
         }
         if launch.client.isTerminated() {
             return Err(Error::TargetRejected);
         }
+        if self.target == Target::Teams {
+            return teams::show(self.app, self.directory, &self.path, locale);
+        }
+        let expected = launch.clipboard_generation.ok_or(Error::TargetRejected)?;
         let bundle = launch.client.bundleURL().ok_or(Error::TargetChanged)?;
         let board = NSPasteboard::generalPasteboard();
-        let generation = copy_file(&board, launch.clipboard_generation, &self.path)?;
-        if self.target == Target::Teams {
-            activate_teams(&bundle);
-        } else {
-            if !launch
-                .client
-                .activateWithOptions(NSApplicationActivationOptions::empty())
-            {
-                clear_if_owned(&board, generation);
-                return Err(Error::TargetRejected);
-            }
-            // Feishu search is optional. The user can still select a chat manually.
-            open_feishu_search(&bundle);
+        let generation = copy_file(&board, expected, &self.path)?;
+        if !launch
+            .client
+            .activateWithOptions(NSApplicationActivationOptions::empty())
+        {
+            clear_if_owned(&board, generation);
+            return Err(Error::TargetRejected);
         }
-        FILES.with(|files| files.borrow_mut().insert(generation, self.directory));
-        hint::show(locale, self.target);
-        tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(LEASE).await;
-            let _ = self.app.run_on_main_thread(move || {
-                if FILES
-                    .with(|files| files.borrow_mut().remove(&generation))
-                    .is_some()
-                {
-                    clear_if_owned(&NSPasteboard::generalPasteboard(), generation);
-                }
-            });
-        });
+        // Feishu search is optional. The user can still select a chat manually.
+        open_feishu_search(&bundle);
+        keep_alive(self.app, Lease::Feishu(generation), self.directory);
+        // Both surfaces occupy the same corner. Retire the previous card
+        // only after the new handoff succeeds.
+        teams::close();
+        hint::show(locale);
         Ok(())
     }
 }
