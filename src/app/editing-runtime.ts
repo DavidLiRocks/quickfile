@@ -16,7 +16,7 @@ import { DiagnosticStore } from './diagnostic-store';
 import { domRendererSurface, type HostEvent } from './renderer-host';
 import { TextPreviewHost, type TextPreviewHostEvent } from './text-preview-host';
 import { TextSession } from './text-session';
-import { textResourceSource, type TextResourceLease } from './text-resource-source';
+import type { TextResourceLease } from './text-resource-source';
 import type { BufferVersion } from '../editor/buffers';
 import { saveResultPending, type SaveOutcome } from './save-coordinator';
 import type { ActiveDocumentClient } from '../native/active-document-client';
@@ -137,6 +137,8 @@ export class EditingRuntime {
       run.revision = this.session.buffers.get(entry.id).revision;
       this.diagnostics.clear(entry.id, 'read');
       this.workspace.setPreviewStatus({ documentId: entry.id, pending: true, stale: true, message: messageRef('preview.updating') });
+      const { textResourceSource } = await import('./text-resource-source');
+      if (!this.current(run)) return;
       const lease = await textResourceSource(this.options.client, this.options.textClient, error => this.diagnose(error, entry.id, 'resource')).open(entry, domainGeneration, run.abort.signal);
       if (!this.current(run)) { await lease.dispose(); return; }
       run.resources = lease;
