@@ -73,6 +73,8 @@ macOS support claim.
 
 ## Native icon background check
 
+![macOS icons from the running apps, with the previous gray background on the left and the new near-white gradient on the right](assets/brand/macos-icon-comparison.png)
+
 The gradient icon was checked with macOS icon services at 32, 64 and 256 px
 and compared in the Dock using a separately installed preview build. Its ICNS
 matched the checked-in file. The comparison used the original signed app with
