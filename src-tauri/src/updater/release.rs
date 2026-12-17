@@ -1,11 +1,13 @@
-use super::{Result, ARCHIVE_LIMIT};
-use reqwest::{Client, Response};
+use super::{
+    transport::{self, Destination, Output},
+    Result, ARCHIVE_LIMIT,
+};
+use crate::settings::update_preferences::UpdateConnectionMode;
 use semver::Version;
 use serde::Deserialize;
 use serde_json::Value;
-use std::time::Duration;
+use std::{fs::OpenOptions, os::unix::fs::OpenOptionsExt, time::Duration};
 use tauri_plugin_updater::{Update, Updater};
-use tokio::io::AsyncWriteExt;
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
@@ -20,7 +22,6 @@ const NOTES_LIMIT: usize = 8 * 1024;
 
 #[derive(Clone)]
 pub struct Source {
-    client: Client,
     endpoint: Url,
     #[cfg(any(test, feature = "updater-fixture"))]
     test_origin: Option<Url>,
@@ -47,35 +48,19 @@ pub fn updater_endpoint() -> Url {
     ENDPOINT.parse().unwrap()
 }
 
+fn is_trusted_production_redirect(url: &Url) -> bool {
+    clean_https(url)
+        && match url.host_str() {
+            Some("github.com") => url.path().starts_with(ASSET_PREFIX),
+            Some("release-assets.githubusercontent.com" | "objects.githubusercontent.com") => true,
+            _ => false,
+        }
+}
+
 impl Source {
     #[cfg(not(feature = "updater-fixture"))]
     pub fn production() -> Result<Self> {
-        let client = Self::client();
-        let client = client
-            .redirect(reqwest::redirect::Policy::custom(|attempt| {
-                if attempt.previous().len() >= 5 {
-                    return attempt.error("redirect limit");
-                }
-                let url = attempt.url();
-                if clean_https(url)
-                    && match url.host_str() {
-                        Some("github.com") => url.path().starts_with(ASSET_PREFIX),
-                        Some(
-                            "release-assets.githubusercontent.com"
-                            | "objects.githubusercontent.com",
-                        ) => true,
-                        _ => false,
-                    }
-                {
-                    attempt.follow()
-                } else {
-                    attempt.error("untrusted release redirect")
-                }
-            }))
-            .build()
-            .map_err(|_| "UPDATE_NETWORK")?;
         Ok(Self {
-            client,
             endpoint: updater_endpoint(),
             #[cfg(test)]
             test_origin: None,
@@ -87,27 +72,46 @@ impl Source {
         self.endpoint.clone()
     }
 
-    fn client() -> reqwest::ClientBuilder {
-        Client::builder()
-            .user_agent(concat!("QuickFile/", env!("CARGO_PKG_VERSION")))
-            .connect_timeout(Duration::from_secs(8))
-            .timeout(Duration::from_secs(150))
-            .read_timeout(Duration::from_secs(20))
+    fn effective_mode(&self, mode: UpdateConnectionMode) -> UpdateConnectionMode {
+        #[cfg(any(test, feature = "updater-fixture"))]
+        if self.test_origin.is_some() {
+            return UpdateConnectionMode::Direct;
+        }
+        mode
     }
 
-    async fn response(&self, url: Url, timeout: Duration) -> Result<Response> {
-        let reply = self
-            .client
-            .get(url)
-            .timeout(timeout)
-            .send()
-            .await
-            .map_err(|_| "UPDATE_NETWORK")?;
-        match reply.status().as_u16() {
-            200 => Ok(reply),
-            404 => Err("UPDATE_ASSET_MISSING"),
-            429 | 403 => Err("UPDATE_RATE_LIMIT"),
-            _ => Err("UPDATE_NETWORK"),
+    fn redirect_policy(&self) -> Box<dyn Fn(&Url) -> bool + Send + Sync> {
+        #[cfg(any(test, feature = "updater-fixture"))]
+        if self.test_origin.is_some() {
+            return Box::new(|_| false);
+        }
+        Box::new(is_trusted_production_redirect)
+    }
+
+    async fn fetch_bytes(
+        &self,
+        url: &Url,
+        mode: UpdateConnectionMode,
+        timeout: Duration,
+        max_bytes: u64,
+        limit_error: &'static str,
+    ) -> Result<Vec<u8>> {
+        let output = transport::fetch(
+            url,
+            self.effective_mode(mode),
+            self.redirect_policy(),
+            timeout,
+            max_bytes,
+            Destination::Memory {
+                bytes: Vec::new(),
+                limit_error,
+            },
+            &CancellationToken::new(),
+        )
+        .await?;
+        match output {
+            Output::Memory(bytes) => Ok(bytes),
+            Output::File => Err("UPDATE_NETWORK"),
         }
     }
 
@@ -116,23 +120,17 @@ impl Source {
         updater: &Updater,
         current: &Version,
         system: &Version,
+        mode: UpdateConnectionMode,
     ) -> Result<Option<(Update, String)>> {
-        let mut response = self
-            .response(self.endpoint.clone(), Duration::from_secs(25))
+        let bytes = self
+            .fetch_bytes(
+                &self.endpoint,
+                mode,
+                Duration::from_secs(25),
+                MANIFEST_LIMIT,
+                "UPDATE_MANIFEST_INVALID",
+            )
             .await?;
-        if response
-            .content_length()
-            .is_some_and(|size| size > MANIFEST_LIMIT)
-        {
-            return Err("UPDATE_MANIFEST_INVALID");
-        }
-        let mut bytes = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(|_| "UPDATE_NETWORK")? {
-            if bytes.len() as u64 + chunk.len() as u64 > MANIFEST_LIMIT {
-                return Err("UPDATE_MANIFEST_INVALID");
-            }
-            bytes.extend_from_slice(&chunk);
-        }
         let manifest: Manifest =
             serde_json::from_slice(&bytes).map_err(|_| "UPDATE_MANIFEST_INVALID")?;
         let raw: Value = serde_json::from_slice(&bytes).map_err(|_| "UPDATE_MANIFEST_INVALID")?;
@@ -195,31 +193,39 @@ impl Source {
         &self,
         candidate: &Update,
         file: &std::path::Path,
+        mode: UpdateConnectionMode,
         cancel: &CancellationToken,
-        mut progress: impl FnMut(u64, Option<u64>),
+        progress: impl FnMut(u64, Option<u64>) + Send + 'static,
     ) -> Result<()> {
-        tokio::select! {
-            biased;
-            _ = cancel.cancelled() => Err("UPDATE_CANCELLED"),
-            result = async {
-                let mut response = self.response(candidate.download_url.clone(), Duration::from_secs(150)).await?;
-                let total = response.content_length();
-                if total.is_some_and(|length| length > ARCHIVE_LIMIT) { return Err("UPDATE_ARCHIVE_TOO_LARGE"); }
-                let mut output = tokio::fs::OpenOptions::new().write(true).create_new(true).mode(0o600)
-                    .open(file).await.map_err(|_| "UPDATE_STAGING_FAILED")?;
-                let mut received = 0;
-                while let Some(chunk) = response.chunk().await.map_err(|_| "UPDATE_DOWNLOAD_INTERRUPTED")? {
-                    received += chunk.len() as u64;
-                    if received > ARCHIVE_LIMIT { return Err("UPDATE_ARCHIVE_TOO_LARGE"); }
-                    output.write_all(&chunk).await.map_err(|_| "UPDATE_STAGING_FAILED")?;
-                    progress(received, total);
-                }
-                if received == 0 || total.is_some_and(|length| length != received) {
-                    return Err("UPDATE_DOWNLOAD_INTERRUPTED");
-                }
-                output.flush().await.map_err(|_| "UPDATE_STAGING_FAILED")
-            } => result,
+        if cancel.is_cancelled() {
+            return Err("UPDATE_CANCELLED");
         }
+        let output = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(file)
+            .map_err(|_| "UPDATE_STAGING_FAILED")?;
+        let result = transport::fetch(
+            &candidate.download_url,
+            self.effective_mode(mode),
+            self.redirect_policy(),
+            Duration::from_secs(150),
+            ARCHIVE_LIMIT,
+            Destination::File {
+                file: output,
+                received: 0,
+                total: None,
+                limit_error: "UPDATE_ARCHIVE_TOO_LARGE",
+                on_progress: Box::new(progress),
+            },
+            cancel,
+        )
+        .await;
+        if result.is_err() {
+            let _ = std::fs::remove_file(file);
+        }
+        result.map(|_| ())
     }
 
     #[cfg(any(test, feature = "updater-fixture"))]
@@ -239,11 +245,6 @@ impl Source {
             endpoint: origin
                 .join("latest.json")
                 .map_err(|_| "UPDATE_UNAVAILABLE")?,
-            client: Self::client()
-                .no_proxy()
-                .redirect(reqwest::redirect::Policy::none())
-                .build()
-                .map_err(|_| "UPDATE_NETWORK")?,
             test_origin: Some(origin),
         })
     }
@@ -315,9 +316,76 @@ mod tests {
             });
             let source = Source::loopback(origin).unwrap();
             assert!(matches!(
-                tauri::async_runtime::block_on(source.response(source.endpoint(), Duration::from_secs(3))),
+                tauri::async_runtime::block_on(source.fetch_bytes(
+                    &source.endpoint(),
+                    UpdateConnectionMode::System,
+                    Duration::from_secs(3),
+                    MANIFEST_LIMIT,
+                    "UPDATE_MANIFEST_INVALID",
+                )),
                 Err(code) if code == error
             ));
+            server.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn production_redirect_policy_enforces_trusted_hosts_and_https() {
+        assert!(is_trusted_production_redirect(
+            &"https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.1/latest.json"
+                .parse()
+                .unwrap()
+        ));
+        assert!(is_trusted_production_redirect(
+            &"https://release-assets.githubusercontent.com/some/path?token=abc"
+                .parse()
+                .unwrap()
+        ));
+        assert!(is_trusted_production_redirect(
+            &"https://objects.githubusercontent.com/github-production-release-asset-123"
+                .parse()
+                .unwrap()
+        ));
+        assert!(!is_trusted_production_redirect(
+            &"http://release-assets.githubusercontent.com/some/path"
+                .parse()
+                .unwrap()
+        ));
+        assert!(!is_trusted_production_redirect(
+            &"https://github.com/other/repo/releases/download/v1.0.0/file"
+                .parse()
+                .unwrap()
+        ));
+        assert!(!is_trusted_production_redirect(
+            &"https://evil.example.com/latest.json".parse().unwrap()
+        ));
+    }
+
+    #[test]
+    fn loopback_rejects_redirects_and_invalid_body_bounds() {
+        use std::io::{Read, Write};
+        for response in [
+            "HTTP/1.1 302 Found\r\nLocation: https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.1/latest.json\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nContent-Length: 131073\r\nConnection: close\r\n\r\n",
+        ] {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let origin = format!("http://{}/", listener.local_addr().unwrap())
+                .parse()
+                .unwrap();
+            let server = std::thread::spawn(move || {
+                let (mut socket, _) = listener.accept().unwrap();
+                let _ = socket.read(&mut [0; 1024]).unwrap();
+                let _ = write!(socket, "{response}");
+            });
+            let source = Source::loopback(origin).unwrap();
+            let result = tauri::async_runtime::block_on(source.fetch_bytes(
+                &source.endpoint(),
+                UpdateConnectionMode::Direct,
+                Duration::from_secs(3),
+                MANIFEST_LIMIT,
+                "UPDATE_MANIFEST_INVALID",
+            ));
+            assert!(result.is_err(), "{response}");
             server.join().unwrap();
         }
     }

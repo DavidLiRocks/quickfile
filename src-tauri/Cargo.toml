@@ -37,10 +37,10 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
     "NSPanel", "NSScreen", "NSView", "NSGraphics", "NSVisualEffectView", "NSControl", "NSTextField", "NSFont",
     "NSFontDescriptor", "NSColor", "NSImage", "NSImageView", "objc2-core-foundation", "objc2-quartz-core",
 ] }
-objc2-foundation = { version = "0.3", features = ["NSNotification", "NSString", "NSOperation", "block2"] }
+objc2-foundation = { version = "0.3", features = ["NSData", "NSDictionary", "NSError", "NSHTTPCookieStorage", "NSNotification", "NSOperation", "NSString", "NSURL", "NSURLCache", "NSURLRequest", "NSURLResponse", "NSURLSession", "block2"] }
 block2 = { version = "0.6" }
 tauri-plugin-updater = { version = "=2.14.1", default-features = false }
-reqwest = { version = "0.13", default-features = false, features = ["native-tls", "stream"] }
+reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }
 tokio = { version = "1", features = ["macros", "fs", "io-util"] }
 tokio-util = "0.7"
 semver = { version = "1", features = ["serde"] }

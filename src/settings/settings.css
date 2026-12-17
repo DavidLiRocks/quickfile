@@ -192,7 +192,7 @@
   accent-color: var(--accent);
   cursor: pointer;
 }
-.qf-settings-switch[aria-disabled=true], .qf-settings-checkbox[aria-disabled=true], .qf-settings-retry[aria-disabled=true] {
+.qf-settings-switch[aria-disabled=true], .qf-settings-checkbox[aria-disabled=true], .qf-settings-retry[aria-disabled=true], .qf-settings select[aria-disabled=true] {
   opacity: .6;
   cursor: default;
 }
