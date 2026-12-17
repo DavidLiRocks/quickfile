@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.4.2] - 2026-12-17
+
+### Added
+
+- Preview earlier PDFs read-only. Choose **Current version** in PDF or text
+  history to return to the current file. Recent entries show relative times.
+  [#162](https://github.com/DavidLiRocks/quickfile/pull/162) · [#170](https://github.com/DavidLiRocks/quickfile/pull/170)
+- With **Share with (Beta)** enabled on macOS, open WeChat sharing, paste a
+  file in Feishu or drag a file card into Teams. Each receives a copy of the
+  entire saved file, even from the selection menu. Confirm sending in the
+  receiving app. [#161](https://github.com/DavidLiRocks/quickfile/pull/161) · [#163](https://github.com/DavidLiRocks/quickfile/pull/163) · [#167](https://github.com/DavidLiRocks/quickfile/pull/167)
+
+### Changed
+
+- On first use, the reading list expands once a second distinct file appears.
+  The outline follows the document until you toggle it. QuickFile remembers
+  manual sidebar choices. [#170](https://github.com/DavidLiRocks/quickfile/pull/170)
+- Review release notes and installation progress in a dedicated macOS window.
+  Skip a version or ask for a reminder in 24 hours. Automatic updates download
+  before prompting. Manual downloads wait for your approval. [#159](https://github.com/DavidLiRocks/quickfile/pull/159)
+- The macOS app icon has a lighter gradient background. [#164](https://github.com/DavidLiRocks/quickfile/pull/164)
+
+### Fixed
+
+- Restore slide buttons, keyboard shortcuts and outline navigation in interactive
+  HTML presentations. [#155](https://github.com/DavidLiRocks/quickfile/pull/155)
+- Render Mermaid comparisons and line breaks correctly and accept supported
+  layout settings. [#157](https://github.com/DavidLiRocks/quickfile/pull/157)
+- Keep Select All inside the Markdown preview and selection highlights within
+  the text. [#158](https://github.com/DavidLiRocks/quickfile/pull/158)
+- Follow macOS light and dark appearance changes without reopening the app.
+  [#166](https://github.com/DavidLiRocks/quickfile/pull/166)
+
+[GitHub Release](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.2) · [Release notes](docs/specs/0.4.2/release-notes.md) · [Release status](docs/release-status.md)
+
 ## 0.4.1 — 2026-12-14
 
 - Move back and forward between visited files from the macOS title bar.
@@ -96,3 +131,5 @@
 
 System integration and distribution status must be verified for the final
 installer. Experimental measurements are not release acceptance results.
+
+[0.4.2]: https://github.com/DavidLiRocks/quickfile/compare/v0.4.1...v0.4.2

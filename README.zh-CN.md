@@ -21,15 +21,13 @@
 **设置 → 监控文件夹**中的近期 Markdown、HTML 和 PDF。**⌘O** 打开 macOS 文件
 选择器。PDF 预览还支持触控板双指缩放。 [0.4.0 更新记录](CHANGELOG.md#040--2026-12-09)
 
-## 0.4.1 新功能
+## 0.4.2 新功能
 
-macOS 标题栏支持在最近查看的文件之间前进和后退。点击保存按钮旁的版本历史，
-可以预览旧版本，确认保存后才会替换磁盘文件。
+在版本历史中只读预览旧版 PDF，点击「当前版本」即可切回。首次使用时，打开第二个不同的文件后才展开阅读列表。大纲按文档内容显隐，手动切换侧栏后会记住选择。
 
-**Share with（Beta）默认关闭**。在 **设置 → Share with** 开启后，可从顶部工具栏
-分享已保存的文件，也可以选中正文，将选区与文件一起分享。关闭后两个入口立即隐藏。
-「立即执行」单独控制支持该选项的 Agent 如何处理已确认的分享。
-[0.4.1 使用与验收](docs/specs/0.4.1/README.md)
+**Share with（Beta）默认关闭**。在「设置 → Share with」开启后，可用微信共享文件、在飞书会话中粘贴附件，或将浮动文件卡片拖入 Teams。即使从选区发起，这三个目标也只接收完整的已保存文件。请在目标应用内确认收件人并发送。
+
+[0.4.2 使用说明](docs/specs/0.4.2/README.md) · [演示文档、Markdown、Mermaid、外观和更新改进](docs/specs/0.4.2/release-notes.md)
 
 ## HTML 交互预览
 
@@ -40,8 +38,8 @@ QuickFile 打开本地 HTML 时，默认在隔离预览中运行脚本。在工�
 ## 安装
 
 支持 **macOS 13+ / Apple Silicon**。下载已通过 Apple 公证的
-[0.4.1 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.1/QuickFile_0.4.1_aarch64.dmg)。
-0.4.0 用户可通过应用内更新升级。
+[0.4.2 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.2/QuickFile_0.4.2_aarch64.dmg)。
+0.4.0 和 0.4.1 用户可通过应用内更新升级。
 安装方式、默认打开关联和 Quick Look 排查见
 [安装说明](docs/installation.md)。
 
@@ -72,7 +70,7 @@ Rust 工具链，然后运行 `npm run tauri -- dev`。
 
 ## 当前边界
 
-0.3 开发期间新增的导入状态条已移除。Quick Look 完整预览不会唤醒 QuickFile，
+由 QuickFile 处理的 Quick Look 完整预览不会唤醒主应用，
 已打开时会自动更新阅读列表，未打开时在下次启动合并。扩展不直接写主应用会话；
 记录范围和后台持久化边界见[预览自动入列说明](docs/preview-history.md)。
 小窗预览隐藏大纲且不产生阅读列表事件。首次启动时主窗口居中，之后恢复上次普通窗口

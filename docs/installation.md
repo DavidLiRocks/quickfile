@@ -3,12 +3,14 @@
 For the Windows 11 x64 candidate, see the [Windows installation guide](specs/windows/installation.md).
 
 QuickFile targets macOS 13+ on Apple Silicon. Download the
-[0.4.1 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.1/QuickFile_0.4.1_aarch64.dmg)
-and its [SHA-256 checksum](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.1/QuickFile_0.4.1_aarch64.dmg.sha256).
-With both files in the same directory, run the following command there.
+[0.4.2 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.2/QuickFile_0.4.2_aarch64.dmg)
+and its [SHA-256 checksum](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.2/QuickFile_0.4.2_aarch64.dmg.sha256).
+Save both files in the same directory and run the command below. After it
+reports `OK`, quit QuickFile, open the DMG and drag QuickFile into Applications.
+Confirm replacement if you are upgrading.
 
 ```sh
-shasum -a 256 -c QuickFile_0.4.1_aarch64.dmg.sha256
+shasum -a 256 -c QuickFile_0.4.2_aarch64.dmg.sha256
 ```
 
 The published DMG is signed with Developer ID and notarized by Apple.
@@ -128,9 +130,17 @@ the usable screen area. On later launches it restores the last normal window
 size and position. If the previous display is unavailable, the window opens
 within a connected display's work area.
 
-QuickFile checks stable GitHub Releases. Automatic download and installation
-during a normal quit are enabled by default when no preference has been saved.
-Turn this off in **Settings → General** to approve downloads manually.
-QuickFile 0.4.0 users can update to 0.4.1 in the app. **Share with (Beta)**
-is optional and starts off on both upgrades and new installations.
+Users of 0.4.0 and 0.4.1 can update to 0.4.2 in the app. The new update
+window applies to subsequent updates from 0.4.2.
+
+- With automatic updates enabled (the default), QuickFile downloads and
+  verifies the update in the background, then offers to install it now or
+  during a normal quit.
+- Turn automatic updates off in **Settings → General** to read the release
+  notes before choosing **Download Update**.
+- Choose **Remind Me Later** for a 24-hour reminder or **Skip This Version**
+  to dismiss the release. A manual update check shows skipped versions again.
+
+**Share with (Beta)** defaults to off. Upgrading preserves a previously saved
+choice. See the [0.4.2 release notes](specs/0.4.2/release-notes.md#english).
 See [release status](release-status.md) for the stable updater and verification results.
