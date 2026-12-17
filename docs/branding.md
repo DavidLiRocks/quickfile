@@ -31,10 +31,10 @@ from the supplied favicon PNG so that their centering and padding agree.
 
 - Preserve aspect ratio, gradients, document layers and the lightning mark.
 - Trim the supplied 1312 × 1199 artwork after removing noise at alpha 8 or below.
-  The macOS ICNS centers the mark at 75% of a 1024 × 1024 canvas with a soft
-  blue shadow. The near-white gradient runs from white at the upper left to ice
-  blue at the lower right and fills the canvas so macOS can mask the corners
-  without adding a gray background.
+  The macOS ICNS centers an 824 × 824 rounded tile on a transparent 1024 × 1024
+  canvas. The mark spans 75% of the tile and casts a soft blue shadow over the
+  near-white gradient. The tile's smooth corners and 100 px margins are encoded
+  in the alpha channel so they also appear when the Dock uses the unmasked icon.
 - The shared master keeps the transparent mark at 86% of the canvas. The update
   window displays `128x128.png` directly, and Android uses a separate foreground
   layer. Both need transparent edges. The sidebar and empty workspace also use
@@ -72,6 +72,20 @@ Tauri also emits platform icon variants; this does not expand QuickFile's curren
 macOS support claim.
 
 ## Native icon background check
+
+Inspect the ICNS directly as well as the system preview. macOS can round a
+fully opaque square in the preview, hiding a missing alpha mask. On macOS, run
+`iconutil -c iconset src-tauri/icons/icon.icns -o /tmp/QuickFile.iconset` and
+check the 1× and 2× images at 16, 32, 128, 256 and 512 pt. Each should have
+transparent corners and a centered rounded tile on both light and dark backgrounds.
+
+![Raw icons on dark and light backgrounds, with the old square on the left and the rounded tile on the right in each pair](assets/brand/macos-rounded-icon.png)
+
+The comparison shows the 128 px and 32 px images decoded from the ICNS. Tauri
+embeds the ICNS in the development executable, so the macOS build script tracks
+it as an input to rebuild that executable when the icon changes.
+
+### Previous gradient rollout
 
 ![macOS icons from the running apps, with the previous gray background on the left and the new near-white gradient on the right](assets/brand/macos-icon-comparison.png)
 

@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageFilter, __version__ as pillow_version
+from PIL import Image, ImageDraw, ImageFilter, __version__ as pillow_version
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "assets/brand/originals"
@@ -38,16 +38,37 @@ def square(image, size, fill):
     return result
 
 
+def macos_tile_mask(size):
+    # A slightly squared curve blends the corners into the straight edges.
+    # Draw at 4x for a smooth alpha edge before the CLI generates smaller sizes.
+    side = size * 4
+    radius = round(side * 0.30)
+    mask = Image.new("L", (side, side))
+    draw = ImageDraw.Draw(mask)
+    for y in range(radius):
+        t = (radius - y - 0.5) / radius
+        inset = round(radius * (1 - (1 - t**2.4)**(1 / 2.4)))
+        for row in (y, side - 1 - y):
+            draw.line((inset, row, side - 1 - inset, row), fill=255)
+    draw.rectangle((0, radius, side - 1, side - 1 - radius), fill=255)
+    return mask.resize((size, size), Image.Resampling.LANCZOS)
+
+
 def macos_icon(image):
-    # Cover the entire canvas so macOS applies its mask without a gray backdrop.
+    # Keep the rounded silhouette even when the Dock displays the raw ICNS.
+    size = 824
     background = Image.open(ROOT / "assets/brand/icon-background.png").convert("RGBA")
-    icon = background.resize((1024, 1024), Image.Resampling.BICUBIC)
-    mark = square(image, 1024, 0.75)
+    tile = background.resize((size, size), Image.Resampling.BICUBIC)
+    mark = square(image, size, 0.75)
     shadow = Image.new("RGBA", mark.size, (22, 83, 166))
     alpha = mark.getchannel("A").filter(ImageFilter.GaussianBlur(12))
     shadow.putalpha(alpha.point(lambda value: round(value * 0.03)))
-    icon.alpha_composite(shadow, (0, 6))
-    icon.alpha_composite(mark)
+    tile.alpha_composite(shadow, (0, 6))
+    tile.alpha_composite(mark)
+    tile.putalpha(macos_tile_mask(size))
+    icon = Image.new("RGBA", (1024, 1024))
+    inset = (icon.width - size) // 2
+    icon.alpha_composite(tile, (inset, inset))
     return icon
 
 
@@ -63,6 +84,12 @@ def generate_icns(document, destination):
         macos_icon(document).save(master)
         output = Path(directory) / "icons"
         generate_icons(master, output)
+        # Check the encoded 1024 px image before replacing the checked-in ICNS.
+        # The system preview can round an opaque square and conceal a regression.
+        with Image.open(output / "icon.icns") as icon:
+            alpha = icon.getchannel("A")
+            if alpha.getbbox() != (100, 100, 924, 924) or alpha.getpixel((128, 128)) != 0:
+                raise ValueError("Expected a rounded macOS icon with transparent margins")
         shutil.copyfile(output / "icon.icns", destination / "icon.icns")
 
 
