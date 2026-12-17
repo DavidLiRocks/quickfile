@@ -15,7 +15,48 @@ async function open(page: Page, id: string) {
 }
 test.beforeEach(async ({ page }) => { await page.goto('/tests/product-editing/fixture.html'); await page.waitForFunction(() => !!window.productTest); });
 
-test('header shows the full path with muted directories and preserves the basename at narrow widths', async ({ page }) => {
+function displayedDirectory(page: Page) {
+  return page.locator('.document-title .filename-text .path-prefix').evaluate(prefix =>
+    prefix.getAttribute('data-marker')! + prefix.lastChild!.textContent);
+}
+
+test('title keeps one folder unless matching filenames require a longer distinct suffix', async ({ page }) => {
+  await open(page, 'md');
+  await open(page, 'other');
+  await page.evaluate(() => window.productTest.app().shell.setHomeDirectory('/Users/demo'));
+  const show = (id: string, displayPath: string) => page.evaluate(async ({ id, displayPath }) => {
+    const app = window.productTest.app(), entry = app.getSnapshot().documents.find(doc => doc.id === id)!;
+    await app.acceptBatch({ successes: [{ inputIndex: 0, document: { ...entry, fileRef: entry.fileRef!, displayName: 'notes.md', displayPath } }], failures: [] });
+  }, { id, displayPath });
+  await show('md', '/Users/demo/notes.md');
+  await expect.poll(() => displayedDirectory(page)).toBe('~/');
+  await show('md', '/Users/demo/Desktop/notes.md');
+  await expect.poll(() => displayedDirectory(page)).toBe('~/Desktop/');
+  await expect(page.locator('.document-title .path-label')).toHaveAttribute('title', '/Users/demo/Desktop/notes.md');
+  await show('md', '/Users/demo2/Desktop/notes.md');
+  await expect.poll(() => displayedDirectory(page)).toBe('…/Desktop/');
+  await show('md', '/Users/demo/projects/docs/notes.md');
+  await expect.poll(() => displayedDirectory(page)).toBe('…/docs/');
+  await show('md', '/Users/demo/projects/alpha/docs/v1/notes.md');
+  await expect.poll(() => displayedDirectory(page)).toBe('…/v1/');
+  await show('other', '/Users/demo/projects/beta/docs/v2/notes.md');
+  await expect.poll(() => displayedDirectory(page)).toBe('…/v2/');
+  await show('other', '/Users/demo/projects/beta/docs/v1/notes.md');
+  await expect(page.locator('.document-title .path-label')).toHaveAttribute('title', '/Users/demo/projects/beta/docs/v1/notes.md');
+  await expect.poll(() => displayedDirectory(page)).toBe('…/beta/docs/v1/');
+  await page.evaluate(() => window.productTest.app().activate('md'));
+  const label = page.locator('.document-title .path-label');
+  await expect(label).toHaveAttribute('title', '/Users/demo/projects/alpha/docs/v1/notes.md');
+  await expect.poll(() => displayedDirectory(page)).toBe('…/alpha/docs/v1/');
+  await label.evaluate(node => { node.style.maxWidth = '125px'; });
+  await expect.poll(() => displayedDirectory(page)).toBe('…/v1/');
+  await label.evaluate(node => { node.style.maxWidth = ''; });
+  await expect.poll(() => displayedDirectory(page)).toBe('…/alpha/docs/v1/');
+  await page.evaluate(() => window.productTest.app().close('other'));
+  await expect.poll(() => displayedDirectory(page)).toBe('…/v1/');
+});
+
+test('header folds whole directories and keeps the filename visible as the title shrinks and grows', async ({ page }) => {
   await open(page, 'md');
   const path = '/Users/示例/Projects/' + 'long parent directory/'.repeat(12) + 'architecture.md';
   await page.evaluate(async path => {
@@ -25,19 +66,22 @@ test('header shows the full path with muted directories and preserves the basena
   await page.mouse.move(50, 750);
   const label = page.locator('.document-title .filename-label');
   await expect(label.locator('.filename-text')).toHaveText(path); await expect(label).toHaveAttribute('title', path);
+  await expect(page.locator('.document-title h1')).toHaveAccessibleName(path);
   await expect(label.locator('.filename-text > .path-basename')).toHaveText('architecture.md');
-  for (const width of [1180, 800]) {
-    await page.setViewportSize({ width, height: 800 });
+  const parent = '…/long parent directory/';
+  for (const [width, expected] of [[500, parent], [300, parent], [140, ''], [500, parent]] as const) {
+    await label.evaluate((node, width) => { node.style.maxWidth = `${width}px`; }, width);
+    await expect.poll(() => displayedDirectory(page)).toBe(expected);
     const style = await label.evaluate(node => {
       const prefix = node.querySelector<HTMLElement>('.path-prefix')!, name = node.querySelector<HTMLElement>('.path-basename')!;
       const bounds = node.getBoundingClientRect(), rect = name.getBoundingClientRect();
       return { muted: getComputedStyle(prefix).color, emphasized: getComputedStyle(name).color,
-        nameFits: name.scrollWidth <= name.clientWidth, visible: rect.left >= bounds.left && rect.right <= bounds.right + 1,
-        prefixTruncated: prefix.scrollWidth > prefix.clientWidth };
+        nameFits: name.scrollWidth <= name.clientWidth, visible: rect.left >= bounds.left && rect.right <= bounds.right + 1 };
     });
-    expect(style.muted).not.toBe(style.emphasized); expect(style.nameFits).toBe(true); expect(style.visible).toBe(true); expect(style.prefixTruncated).toBe(true);
+    expect(style.muted).not.toBe(style.emphasized); expect(style.nameFits).toBe(true); expect(style.visible).toBe(true);
   }
-  await label.hover(); await expect.poll(() => label.evaluate(node => node.getAnimations({ subtree: true }).length)).toBe(1);
+  await label.hover(); await page.waitForTimeout(400);
+  expect(await label.evaluate(node => node.getAnimations({ subtree: true }).length)).toBe(0);
   await page.mouse.move(50, 750); await expect(label.locator('.filename-text > .path-basename')).toHaveText('architecture.md');
   expect(await label.evaluate(node => node.getAnimations({ subtree: true }).length)).toBe(0);
 });
@@ -47,6 +91,7 @@ for (const clipped of [false, true]) test(`triple-click copies the entire ${clip
   const path = '/Users/测试 用户/Project  name/' + (clipped ? 'long parent  directory/'.repeat(12) : '') + 'report  final (draft).md';
   await page.evaluate(async path => {
     const app = window.productTest.app(), entry = app.getSnapshot().documents.find(entry => entry.id === 'md')!;
+    app.shell.setHomeDirectory('/Users/测试 用户');
     await app.acceptBatch({ successes: [{ inputIndex: 0, document: { ...entry, fileRef: entry.fileRef!, displayName: 'report  final (draft).md', displayPath: path } }], failures: [] });
   }, path);
   await page.mouse.move(50, 750);
@@ -56,7 +101,7 @@ for (const clipped of [false, true]) test(`triple-click copies the entire ${clip
     return { prefixTop: prefix.top, nameTop: name.top, prefixBottom: prefix.bottom, nameBottom: name.bottom };
   });
   expect(line.prefixTop).toBe(line.nameTop); expect(line.prefixBottom).toBe(line.nameBottom);
-  if (clipped) { await label.hover(); await expect.poll(() => label.evaluate(node => node.getAnimations({ subtree: true }).length)).toBe(1); }
+  if (clipped) await label.evaluate(node => { node.style.maxWidth = '180px'; });
   await label.click({ clickCount: 3, position: { x: 8, y: 5 } });
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(path);
   expect(await label.evaluate(node => node.getAnimations({ subtree: true }).length)).toBe(0);

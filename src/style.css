@@ -38,7 +38,18 @@
 .exit-panel{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#0006}.exit-panel>div{width:min(440px,90vw);background:var(--surface);border-radius:12px;padding:28px;box-shadow:0 12px 70px #0003}.exit-panel h2{font-size:18px;margin:0 0 14px}.exit-panel p{font-size:13px;line-height:1.8;color:var(--muted)}.exit-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}.document-menu{position:fixed;z-index:60;min-width:150px;padding:5px;border:1px solid var(--line);border-radius:8px;background:var(--surface);box-shadow:0 8px 28px #0003}.document-menu button{display:block;width:100%;border:0;text-align:left;background:transparent;font-size:13px}.resource-diagnostics{max-height:160px;overflow:auto;background:var(--active);border-bottom:1px solid var(--line);font-size:12px;padding:8px 16px}.resource-diagnostics summary{cursor:pointer}.resource-diagnostics summary:focus-visible{outline:2px solid var(--accent)}.resource-diagnostics ul{margin:10px 0;padding-left:22px;line-height:1.8;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){.filename-text{transform:none!important;animation:none!important}}
 
-.path-label{user-select:text;-webkit-user-select:text;cursor:text;line-height:20px}.path-label .filename-text{display:block;white-space:pre}.path-prefix{display:inline-block;vertical-align:top;max-width:max(0px,calc(100% - var(--path-basename-width,0px)));overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-weight:400}.path-basename{display:inline-block;vertical-align:top;max-width:100%;overflow:hidden;text-overflow:ellipsis;color:var(--text)}.path-label .filename-measure{white-space:pre;-webkit-user-select:none}.path-label.scrolling .path-prefix,.path-label.scrolling .path-basename,.path-label .filename-measure .path-prefix,.path-label .filename-measure .path-basename{max-width:none;overflow:visible}
+.path-label { user-select: text; -webkit-user-select: text; cursor: text; line-height: 20px; }
+/* The preferred path sets the intrinsic width even when the visible path
+   folds, so the title can expand again without a resize feedback loop. */
+.path-label .filename-measure { position: static; display: block; white-space: pre; -webkit-user-select: none; }
+.path-label .filename-measure .path-prefix:last-child { position: absolute; width: max-content; }
+.path-label .filename-text { position: absolute; inset: 0; white-space: pre; }
+.path-prefix, .path-basename { display: inline-block; vertical-align: top; }
+.path-prefix { color: var(--muted); font-weight: 400; }
+.path-prefix::before { content: attr(data-marker); }
+.path-hidden { font-size: 0; line-height: 0; }
+.path-basename { color: var(--text); font-weight: 600; }
+.filename-text .path-basename { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
 /* Complete logical geometry is shared with SidebarListModel (CSS pixels). */
 .windowed-list{padding:0;scrollbar-gutter:stable}
@@ -177,7 +188,6 @@
 .macos-titlebar .titlebar-controls .qf-icon { height: 20px; width: 20px; color: var(--muted); }
 .macos-titlebar .document-title, .macos-titlebar .document-title h1,
 .macos-titlebar .document-title .filename-label { flex: 0 1 auto; }
-.macos-titlebar .document-title .path-basename { font-weight: 600; }
 .macos-titlebar .toolbar-end { margin-left: auto; padding-left: 16px; gap: 8px; }
 .macos-titlebar .toolbar-end .share-trigger {
   border: 0;

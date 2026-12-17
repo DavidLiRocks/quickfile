@@ -186,7 +186,8 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
   await expect(bar.locator('.filename-text .path-basename')).toHaveText('architecture.md');
   await expect.poll(() => bar.locator('.filename-text').evaluate(label => {
     const prefix = label.firstElementChild!, name = label.lastElementChild!;
-    return prefix.scrollWidth > prefix.clientWidth && name.scrollWidth <= name.clientWidth
+    return prefix.getAttribute('data-marker') === '…' && prefix.lastChild?.textContent === '/folder/'
+      && name.scrollWidth <= name.clientWidth
       && name.getBoundingClientRect().right <= label.getBoundingClientRect().right + 1;
   })).toBe(true);
   expect((await geometry()).end).toBe(12);

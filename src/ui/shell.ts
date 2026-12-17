@@ -11,6 +11,7 @@ import type { ReaderFullscreenStatus } from '../app/fullscreen-coordinator';
 import { isNative } from '../native/client';
 import { errorMessage, errorMessageRef } from './messages';
 import { FilenameLabel } from './filename-label';
+import { TitlePath } from './title-path';
 import { setButtonIcon, setTypeIcon } from './icons';
 import { effectiveLayout, WidthSplitter, type EffectiveLayout } from './layout';
 import { SidebarDrag, type MoveTarget } from './sidebar-drag';
@@ -54,7 +55,8 @@ export class AppShell {
   private readonly recent: HTMLElement;
   private readonly pinnedSection: HTMLElement;
   private readonly recentSection: HTMLElement;
-  private readonly headerName = new FilenameLabel();
+  private readonly headerName = new TitlePath();
+  private homeDirectory = '';
   private readonly kind: HTMLElement;
   private readonly status: HTMLElement;
   private readonly searchInput: HTMLInputElement;
@@ -276,11 +278,13 @@ export class AppShell {
     if (pending) this.emptyOpenButton.setAttribute('aria-disabled', 'true');
     else this.emptyOpenButton.removeAttribute('aria-disabled');
   }
+  setHomeDirectory(path: string): void { this.homeDirectory = path; }
   render(state: DocumentState): void {
     this.state = state;
     this.renderRows();
     const active = documentEntry(state, state.activeDocumentId);
-    this.headerName.setPath(active?.displayPath || active?.displayName || 'QuickFile'); this.kind.hidden = !active;
+    this.headerName.setPath(active?.displayPath || active?.displayName || 'QuickFile', this.homeDirectory, state.documents);
+    this.kind.hidden = !active;
     if (active) setTypeIcon(this.kind, active.kind, active.language);
     this.reloadButton.disabled = !active || !!state.pending || !this.initialized; this.outlineButton.disabled = !active;
     this.revealButton.disabled = !active?.registrationId || !this.initialized || !this.actions.reveal;

@@ -72,7 +72,8 @@ if (isNative()) {
   // An explicit native appearance also changes what WKWebView reports to matchMedia.
   // Only a preference change should set it, never a system appearance change.
   let preference = appTheme.snapshot().preference;
-  await invoke('show_main_window', { theme: preference });
+  const home = await invoke<string | null>('show_main_window', { theme: preference });
+  if (home) app.shell.setHomeDirectory(home);
   let pending = Promise.resolve();
   const untheme = appTheme.subscribe(theme => {
     if (theme.preference === preference) return;

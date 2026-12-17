@@ -245,7 +245,7 @@ pub fn get_system_languages(window: tauri::WebviewWindow) -> Result<Vec<String>,
 pub fn show_main_window(
     window: tauri::WebviewWindow,
     theme: Option<Theme>,
-) -> Result<(), ContractError> {
+) -> Result<Option<String>, ContractError> {
     main_only(&window)?;
     // A focus-only request omits the preference. Auto explicitly releases any override.
     if let Some(theme) = theme {
@@ -262,5 +262,12 @@ pub fn show_main_window(
         .show()
         .and_then(|_| window.unminimize())
         .and_then(|_| window.set_focus())
-        .map_err(|_| error("WINDOW_FAILED", "show-window"))
+        .map_err(|_| error("WINDOW_FAILED", "show-window"))?;
+    // The main title bar can abbreviate this user's home without granting
+    // the webview general access to the path resolver.
+    Ok(window
+        .path()
+        .home_dir()
+        .ok()
+        .and_then(|path| path.into_os_string().into_string().ok()))
 }
