@@ -31,6 +31,12 @@ flowchart LR
   removes them and stops static HTML selection events. The native service
   checks the preference under the settings lock before dispatch. Agent tasks
   use file copies and the normal save and version-history checks for results.
+  The [macOS file handoffs](specs/0.4.2/README.md) give WeChat, Feishu and
+  Teams a copy of the saved file. The recipient and send action stay in the
+  receiving application.
+- The native history service records PDF snapshots when the reader opens a
+  file or accepts an external change. Older snapshots are read-only. Returning
+  to the current version reads the original PDF again.
 - The reading list and session persist through the main application coordinator.
   A preview extension must not write that session file independently.
 - Quick Look is a separate read-only sandboxed process. File association setup

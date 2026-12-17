@@ -23,16 +23,19 @@ HTML and PDF files from **Settings → Monitored Folders**. **Command-O** opens
 the macOS file picker. PDF previews also support trackpad pinch-to-zoom.
 See the [0.4.0 changelog](CHANGELOG.md#040--2026-12-09) for details.
 
-## New in QuickFile 0.4.1
+## New in QuickFile 0.4.2
 
-Use the macOS title bar to move back and forward between files. Open version
-history next to Save to preview an earlier version, then save to restore it.
+Preview older PDFs in version history and choose **Current version** to return.
+The reading list opens when you add a second file on a fresh install. The outline
+follows the document. QuickFile remembers your manual sidebar choices.
 
-**Share with (Beta)** is off by default. Turn it on in **Settings → Share with**
-to share a saved file from the toolbar or include text you select in the reader.
-Turning it off hides both controls immediately. **Execute immediately** controls
-how supported Agents handle a confirmed share.
-[0.4.1 release notes](docs/specs/0.4.1/release-notes.md#english)
+**Share with (Beta)** stays off by default. Enable it in **Settings → Share with**
+to use WeChat sharing, paste an attachment in Feishu, or drag a file card into
+Teams. All three share the entire saved file, even from a selection. Choose the
+recipient and confirm sending in the other app.
+
+See the [release notes](docs/specs/0.4.2/release-notes.md#english) for HTML
+slides, Markdown selection, Mermaid, appearance and update improvements.
 
 ## Interactive HTML previews
 
@@ -45,8 +48,8 @@ to static mode.
 ## Install
 
 The supported release target is **macOS 13+ on Apple Silicon**. Download the
-[notarized 0.4.1 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.1/QuickFile_0.4.1_aarch64.dmg)
-or update from 0.4.0 in the app.
+[notarized 0.4.2 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.2/QuickFile_0.4.2_aarch64.dmg)
+or update from 0.4.0 or 0.4.1 in the app.
 Follow the [installation guide](docs/installation.md) for application installation,
 default-file setup, and Quick Look troubleshooting.
 
@@ -87,8 +90,8 @@ security boundaries, and reproducible release commands.
 
 ## Project status
 
-The import status bar introduced during 0.3 development is removed. Successful
-full-size previews handled by QuickFile can join its reading list without launching it.
+Full-size Quick Look previews handled by QuickFile can join the reading list
+without launching the app.
 A running app updates the list automatically while preserving the current reader;
 a closed app merges queued records at next startup. See
 [preview history and its limits](docs/preview-history.md).
