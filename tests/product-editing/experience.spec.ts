@@ -92,7 +92,7 @@ test('sidebar toggle keeps its original position on the divider when expanded or
   await open(page, 'md');
   for (const width of [1180, 800]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const expanded of [true, false]) {
+    for (const expanded of [false, true]) {
       const toggle = page.getByRole('button', { name: expanded ? '收起侧栏' : '展开侧栏', exact: true });
       await expect(toggle).toBeVisible();
       const geometry = await toggle.evaluate(node => {
@@ -166,6 +166,7 @@ test('restored HTML wrap=true cannot re-enable wrapping after switching or reloa
 
 test('selected sidebar rows reveal actions only on hover and recover the full filename width afterward', async ({ page }) => {
   await open(page, 'md'); const row = page.locator('.doc-row[data-document-id="md"]');
+  await page.locator('.sidebar-toggle').click();
   await row.locator('.doc-activate').click(); await page.mouse.move(1100, 750);
   await expect(row.locator('.doc-actions')).toBeHidden(); const width = await row.locator('.filename-label').evaluate(node => node.clientWidth);
   await row.hover(); await expect(row.locator('.doc-actions')).toBeVisible();

@@ -99,7 +99,19 @@ pub enum ViewState {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Layout {
     sidebar_visible: bool,
+    #[serde(
+        default,
+        deserialize_with = "present_value",
+        skip_serializing_if = "Option::is_none"
+    )]
+    sidebar_auto_expand: Option<bool>,
     outline_visible: bool,
+    #[serde(
+        default,
+        deserialize_with = "present_value",
+        skip_serializing_if = "Option::is_none"
+    )]
+    outline_auto: Option<bool>,
     sidebar_width: f64,
     outline_width: f64,
     window_width: f64,
@@ -134,7 +146,7 @@ pub struct SessionDocument {
     last_activated_order: u64,
     #[serde(
         default,
-        deserialize_with = "present_fingerprint",
+        deserialize_with = "present_value",
         skip_serializing_if = "Option::is_none"
     )]
     fingerprint: Option<Fingerprint>,
@@ -175,7 +187,7 @@ struct DiskDocument {
     last_activated_order: u64,
     #[serde(
         default,
-        deserialize_with = "present_fingerprint",
+        deserialize_with = "present_value",
         skip_serializing_if = "Option::is_none"
     )]
     fingerprint: Option<Fingerprint>,
@@ -209,10 +221,10 @@ fn required_option<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
     Option::<T>::deserialize(deserializer)
 }
 
-fn present_fingerprint<'de, D: serde::Deserializer<'de>>(
+fn present_value<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
-) -> Result<Option<Fingerprint>, D::Error> {
-    Fingerprint::deserialize(deserializer).map(Some)
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
 }
 
 #[derive(Serialize)]
@@ -271,8 +283,10 @@ impl SessionSnapshot {
                 reading_ids: Vec::new(),
             },
             layout: Layout {
-                sidebar_visible: true,
-                outline_visible: true,
+                sidebar_visible: false,
+                sidebar_auto_expand: Some(true),
+                outline_visible: false,
+                outline_auto: Some(true),
                 sidebar_width: 228.0,
                 outline_width: 216.0,
                 window_width: 1180.0,
@@ -1303,6 +1317,8 @@ mod tests {
         let store = SessionStore::new(root.clone());
         store.restore(&broker).unwrap();
         let mut raw = serde_json::to_value(document(&root, &broker)).unwrap();
+        raw["layout"]["sidebarAutoExpand"] = json!(false);
+        raw["layout"]["outlineAuto"] = json!(true);
         let template = raw["documents"][0].clone();
         let mut reading = Vec::new();
         for (i, (name, kind, language, mode)) in [

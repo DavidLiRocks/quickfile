@@ -170,6 +170,7 @@ test('an unavailable recent list preserves the current reader and still offers B
   await page.goto('/tests/integration-shell/fixture.html?recent-generated=unavailable');
   await page.waitForFunction(() => !!window.shellTest);
   await page.evaluate(() => window.shellTest.open(['other']));
+  await page.locator('.sidebar-toggle').click();
   const activeRow = page.locator('.doc-activate');
   const dialog = page.getByRole('dialog', { name: 'Recently Generated', exact: true });
 

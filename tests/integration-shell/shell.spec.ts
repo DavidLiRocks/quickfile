@@ -105,9 +105,10 @@ test('minimum layout overlay closes on outside/Escape and dark theme remains rea
  await page.setViewportSize({width:800,height:560});await page.reload();await page.waitForFunction(()=>!!window.shellTest);await open(page,['md']);
  const panes=await page.locator('.qf-md-source,.qf-md-preview').evaluateAll(els=>els.map(el=>({width:el.getBoundingClientRect().width,x:el.getBoundingClientRect().x,y:el.getBoundingClientRect().y})));
  expect(panes[0].width).toBeGreaterThanOrEqual(260);expect(panes[1].width).toBeGreaterThanOrEqual(260);expect(panes[0].y).toBe(panes[1].y);
- await page.getByRole('button',{name:'大纲',exact:true}).click();await expect(page.locator('.outline-panel')).toBeVisible();
+ await page.locator('.sidebar-toggle').click();await expect(page.locator('.app-shell')).toHaveClass(/outline-overlay/);
+ await expect(page.locator('.outline-panel')).toBeVisible();
  await page.locator('.document-title').click();await expect(page.locator('.outline-panel')).toBeHidden();
- await page.getByRole('button',{name:'大纲',exact:true}).click();await page.keyboard.press('Escape');await expect(page.locator('.outline-panel')).toBeHidden();
+ await page.getByRole('button',{name:'Document outline',exact:true}).click();await page.keyboard.press('Escape');await expect(page.locator('.outline-panel')).toBeHidden();
  await page.emulateMedia({colorScheme:'dark'});await expect.poll(()=>page.locator('.workspace').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(32, 39, 34)');
 });
 

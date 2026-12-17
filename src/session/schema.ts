@@ -189,7 +189,7 @@ export function parseSessionSnapshot(value: unknown, migrationAt?: number): Sess
   const pinnedSet = new Set(pinnedIds), readingSet = new Set(readingIds);
   if (ordered.length !== ids.size || new Set(ordered).size !== ordered.length || ordered.some(id => !ids.has(id))
     || documents.some(doc => !(doc.group === 'pinned' ? pinnedSet : readingSet).has(doc.id))) return invalid();
-  const layout = object(data.layout, [...LAYOUT_KEYS, 'sidebarWidth', 'outlineWidth']);
+  const layout = object(data.layout, [...LAYOUT_KEYS, 'sidebarWidth', 'outlineWidth', 'sidebarAutoExpand', 'outlineAuto']);
   if (number(layout.sidebarWidth) <= 0 || number(layout.outlineWidth) <= 0) return invalid();
   const receipts = data.previewReceipts;
   if (receipts !== undefined && (!Array.isArray(receipts) || receipts.length > 128 || new Set(receipts).size !== receipts.length
@@ -198,6 +198,8 @@ export function parseSessionSnapshot(value: unknown, migrationAt?: number): Sess
     ...(receipts?.length ? { previewReceipts: Object.freeze([...receipts] as string[]) } : {}),
     order: Object.freeze({ pinnedIds, readingIds }),
     layout: Object.freeze({ sidebarVisible: boolean(layout.sidebarVisible), outlineVisible: boolean(layout.outlineVisible),
+      ...(layout.sidebarAutoExpand === undefined ? {} : { sidebarAutoExpand: boolean(layout.sidebarAutoExpand) }),
+      ...(layout.outlineAuto === undefined ? {} : { outlineAuto: boolean(layout.outlineAuto) }),
       sidebarWidth: number(layout.sidebarWidth), outlineWidth: number(layout.outlineWidth),
       windowWidth: Math.max(800, number(layout.windowWidth)), windowHeight: Math.max(560, number(layout.windowHeight)) }) });
 }

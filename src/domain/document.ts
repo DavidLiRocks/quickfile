@@ -89,7 +89,10 @@ export interface DocumentEntry {
 
 export interface LayoutState {
   readonly sidebarVisible: boolean;
+  readonly sidebarAutoExpand?: boolean;
+  /** Manual preference. In auto mode the current outline determines visibility. */
   readonly outlineVisible: boolean;
+  readonly outlineAuto?: boolean;
   readonly sidebarWidth: number;
   readonly outlineWidth: number;
   readonly windowWidth: number;
@@ -97,7 +100,7 @@ export interface LayoutState {
 }
 
 export function defaultLayout(windowWidth = 1180): LayoutState {
-  return Object.freeze({ sidebarVisible: true, outlineVisible: windowWidth >= 1100,
+  return Object.freeze({ sidebarVisible: false, sidebarAutoExpand: true, outlineVisible: false, outlineAuto: true,
     sidebarWidth: 228, outlineWidth: 216, windowWidth, windowHeight: 800 });
 }
 
