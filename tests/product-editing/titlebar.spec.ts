@@ -150,7 +150,10 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
     const controls = ['.sidebar-toggle', '.file-back', '.file-forward', '.header-type', '.filename-label'].map(box);
     const left = controls.map(rect => rect.left);
     const centers = controls.map(rect => rect.top + rect.height / 2);
+    const backInset = box('.file-back').left - node.parentElement!.querySelector('.workspace')!.getBoundingClientRect().left;
+    const revealInset = node.getBoundingClientRect().right - box('.toolbar-end .toolbar-button').right;
     return { left, centers, height: node.getBoundingClientRect().height, end: innerWidth - box('.toolbar-end').right,
+      backInset, revealInset,
       space: box('.toolbar-end').left - box('.filename-label').right };
   });
   const initial = await geometry();
@@ -170,7 +173,7 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
   expect(expanded.centers).toEqual(initial.centers);
   expect(expanded.end).toBe(initial.end);
   const workspace = page.locator('.workspace');
-  expect(expanded.left[1]).toBeGreaterThan((await workspace.boundingBox())!.x);
+  expect(expanded.backInset).toBe(expanded.revealInset);
   expect(expanded.left[1]).toBeGreaterThan(initial.left[1]);
   expect(expanded.left.slice(1).map((x, i) => x - initial.left[i + 1])).toEqual(Array(4).fill(expanded.left[1] - initial.left[1]));
   await bar.locator('.sidebar-toggle').click();
@@ -199,7 +202,9 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
   await bar.locator('.sidebar-toggle').click();
   await page.locator('.sidebar-separator').press('End');
   await expect(page.locator('.sidebar')).toHaveCSS('width', '420px');
-  expect((await geometry()).space).toBeGreaterThan(0);
+  const widestSidebar = await geometry();
+  expect(widestSidebar.backInset).toBe(widestSidebar.revealInset);
+  expect(widestSidebar.space).toBeGreaterThan(0);
   await expect(page.locator('.rw-toolbar-end button[aria-haspopup=menu]')).toBeVisible();
   await expect.poll(() => page.locator('.rw-secondary').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   for (const button of await page.locator('.toolbar-end button:visible, .rw-toolbar-end button:visible').all()) {

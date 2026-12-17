@@ -106,7 +106,8 @@
 .app-shell.macos-titlebar:not(.reader-fullscreen) {
   --titlebar-height: 44px;
   --reading-toolbar-height: 40px;
-  --frame-radius: 20px;
+  --window-radius: 16px;
+  --frame-radius: calc(var(--window-radius) - var(--frame-inset));
   margin-inline: var(--frame-inset);
   width: calc(100% - 2 * var(--frame-inset));
   height: calc(100% - var(--frame-inset));
@@ -158,10 +159,11 @@
 }
 .macos-titlebar .outline-tree { padding-top: 0; }
 .app-shell.macos-titlebar > .toolbar {
+  --toolbar-edge: 8px;
   grid-column: 1 / -1;
   grid-row: 1;
   direction: ltr;
-  padding: 0 8px 0 max(138px, calc(var(--sidebar-width) + 26px));
+  padding: 0 var(--toolbar-edge) 0 max(138px, calc(var(--sidebar-width) + var(--toolbar-edge)));
   container-type: inline-size;
   border: 0;
   background: transparent;
@@ -209,8 +211,8 @@
   .macos-titlebar .document-title { min-width: 64px; }
 }
 @container (max-width: 400px) {
-  .macos-titlebar .titlebar-controls { margin-left: -14px; gap: 0; }
-  .macos-titlebar .toolbar-end { max-width: calc(100% - 126px); }
+  .macos-titlebar .titlebar-controls { gap: 0; }
+  .macos-titlebar .toolbar-end { max-width: calc(100% - 140px); }
 }
 .macos-titlebar > .sidebar-separator { top: var(--titlebar-height); }
 .app-shell.macos-titlebar.outline-overlay > .outline-panel { box-shadow: none; }
