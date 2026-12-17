@@ -36,7 +36,7 @@ const settings = new MemorySettingsService();
 const workspace = new ReadingWorkspace(document.querySelector('#root')!, { buffers, settings,
   formatter: { format(request) { calls.push(`format:${request.stamp.documentId}`); if (delayFormat) return new Promise(resolve => { pending = { request, resolve }; });
     return Promise.resolve({ stamp: request.stamp, ok: true, text: '{\n  "value": 1\n}\n', durationMs: 0 }); } },
-  actions: { save(id) { calls.push(`save:${id}`); }, reload(id) { calls.push(`reload:${id}`); }, findPreview(id) { calls.push(`find:${id}`); } },
+  actions: { reload(id) { calls.push(`reload:${id}`); }, findPreview(id) { calls.push(`find:${id}`); } },
   onView(viewState, id) { entries.set(id, { ...entries.get(id)!, viewState }); },
   onEdit(result, id) { edits.push({ result, id }); }, onBlocked(reason) { blocked.push(reason); },
 });

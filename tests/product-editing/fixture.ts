@@ -174,7 +174,15 @@ const textClient = createTextNativeClient(async <T>(command: string, args?: Invo
     if (unknownSave) throw new Error('Lost commit result');
     const bytes = new Uint8Array(attempt.chunks.reduce((n, chunk) => n + chunk.length, 0)); let offset = 0;
     for (const chunk of attempt.chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-    const id = String(attempt.request.documentId), baseVersion = crypto.randomUUID(); disk.set(id, bytes);
+    const id = String(attempt.request.documentId), baseVersion = crypto.randomUUID();
+    const previous = disk.get(id)!;
+    if (previous.length !== bytes.length || previous.some((value, i) => value !== bytes[i])) {
+      const versions = archives.get(id) ?? [];
+      const version = Math.max(0, ...versions.map(item => item.version)) + 1;
+      versions.push({ version, savedAtMs: Date.now(), text: new TextDecoder('utf-8', { ignoreBOM: true }).decode(previous) });
+      archives.set(id, versions);
+    }
+    disk.set(id, bytes);
     baselines.delete(String(attempt.request.baseVersion)); baselines.set(baseVersion, { owner: String(attempt.request.registrationId), bytes }); counts.commits++;
     result = attempt.result = { ...identity(attempt.request), status: 'committed', bufferRevision: attempt.request.bufferRevision, baseVersion, sha256: await hash(bytes), durabilityWarning: null };
     if (lostAfterCommit) { attempt.hideNextQuery = true; throw new Error('Commit executed but acknowledgement was lost'); }

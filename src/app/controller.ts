@@ -164,7 +164,7 @@ export class AppController {
           this.store.dispatch({ type: 'VIEW_CHANGED', documentId, generation: this.store.getSnapshot().generation, viewState });
           this.shell.render(this.store.getSnapshot());
         }, reload: (id, discardVersion) => this.reloadDocument(id, discardVersion),
-        onDiskSaved: id => this.shell.searchDiskChanged(id),
+        onDiskSaved: id => { this.shell.searchDiskChanged(id); this.shell.showSaved(id); },
         onBuffersChanged: () => {
           this.shell.setDirty(new Set(this.editing?.session.buffers.listDirty().map(buffer => buffer.documentId) ?? []));
           const id = this.store.getSnapshot().activeDocumentId; if (id) this.external?.bufferSettled(id);

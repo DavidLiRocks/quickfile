@@ -299,7 +299,7 @@
   "error.migration_target_changed": "新資料夾已有不同資料，自動復原已停止；現有內容會保留。",
   "notice.close": "關閉提示",
   "status.needsAttention": "需要處理",
-  "status.unsaved": "未儲存變更",
+  "status.unsaved": "未儲存",
   "sidebar.movePinned": "移至釘選閱讀",
   "sidebar.moveReading": "移至閱讀清單",
   "sidebar.row": "{name}，{path}，{status}",

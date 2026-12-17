@@ -124,10 +124,11 @@ test('file actions stay in the title bar and content actions follow the active d
     await expect(file.getByRole('button', { name: 'Share with', exact: true })).toBeVisible();
     await expect(file.getByRole('button', { name: 'Show enclosing folder in Finder' })).toBeVisible();
     await expect(file.getByRole('button')).toHaveCount(2);
-    for (const name of ['Version history', 'Reload', 'Document outline', 'Fullscreen preview']) {
+    for (const name of ['Reload', 'Document outline', 'Fullscreen preview']) {
       await expect(content.getByRole('button', { name, exact: true })).toBeVisible();
     }
-    await expect(content.getByRole('button', { name: /^Save/ })).toHaveCount(id === 'pdf' ? 0 : 1);
+    await expect(content.getByRole('button', { name: 'Version history' })).toBeVisible({ visible: id !== 'other' });
+    await expect(content.getByRole('button', { name: /^Save/, includeHidden: true })).toHaveCount(0);
   }
   await page.evaluate(() => window.productTest.update('other', '# Reloaded content'));
   await content.getByRole('button', { name: 'Reload', exact: true }).click();

@@ -102,7 +102,7 @@ test('RV02-WORKSPACE-002 canceled capture permits another drag and dispose relea
   await expect(page.locator('.rw-resize-shield')).toHaveCount(0);
 });
 
-for (const command of [{ label: '任务列表', key: 'Space', width: 800 }, { label: '撤销', key: 'Enter', width: 340 }]) test(`RV02-WORKSPACE-003 ${command.label} via ${command.key} returns focus after a direct edit`, async ({ page }) => {
+for (const command of [{ label: '任务列表', key: 'Space', width: 800 }, { label: '撤销', key: 'Enter', width: 310 }]) test(`RV02-WORKSPACE-003 ${command.label} via ${command.key} returns focus after a direct edit`, async ({ page }) => {
   if (command.label === '撤销') await page.evaluate(() => window.workspaceTest.workspace.editor.execute({ type: 'insert', text: 'DIRTY' }));
   await page.setViewportSize({ width: command.width, height: 600 }); const more = page.getByRole('button', { name: '更多工具', exact: true }); await more.click();
   const button = page.locator(`.rw-more-menu button[data-label="${command.label}"]`); await expect(button).toBeVisible(); await button.focus(); await page.keyboard.press(command.key);
@@ -112,7 +112,7 @@ for (const command of [{ label: '任务列表', key: 'Space', width: 800 }, { la
 });
 
 test('RV02-WORKSPACE-003 a command opening a layer transfers focus into that layer', async ({ page }) => {
-  await page.setViewportSize({ width: 800, height: 600 }); await page.getByRole('button', { name: '更多工具', exact: true }).click();
+  await page.setViewportSize({ width: 760, height: 600 }); await page.getByRole('button', { name: '更多工具', exact: true }).click();
   await page.locator('.rw-more-menu button[data-label="标题级别"]').focus(); await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: '1 级标题', exact: true })).toBeFocused();
   await page.keyboard.press('Escape'); await expect(page.getByRole('button', { name: '更多工具', exact: true })).toBeFocused();

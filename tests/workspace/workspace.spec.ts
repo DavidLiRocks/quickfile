@@ -257,7 +257,8 @@ test('diagnostics remain document scoped, do not focus on arrival, and occupy no
 });
 
 test('narrow toolbar overflows, exposes accessible commands and restores trigger focus', async ({ page }) => {
-  await page.setViewportSize({ width: 800, height: 600 }); await expect(page.getByRole('button', { name: '更多工具', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 760, height: 600 }); await expect(page.getByRole('button', { name: '更多工具', exact: true })).toBeVisible();
+  await expect(page.locator('.rw-more-menu button[data-label="标题级别"]')).toHaveCount(1);
   const overflow = await page.evaluate(() => ({ height: document.querySelector('.rw-toolbar')!.getBoundingClientRect().height, scroll: document.querySelector('.rw-toolbar')!.scrollWidth, width: document.querySelector('.rw-toolbar')!.clientWidth }));
   expect(overflow.height).toBe(40); expect(overflow.scroll).toBeLessThanOrEqual(overflow.width);
   await clickTool(page, '标题级别'); await page.getByRole('button', { name: '2 级标题', exact: true }).click();

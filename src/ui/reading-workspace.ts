@@ -36,7 +36,6 @@ export interface ReadingWorkspaceOptions {
   readonly diagnostics?: DiagnosticStore;
   readonly formatter?: Pick<FormatterClient, 'format'>;
   readonly actions: {
-    save(documentId: string): void | Promise<unknown>;
     reload(documentId: string): void | Promise<unknown>;
     history?(documentId: string): DocumentHistoryContext | undefined;
     findPreview?(documentId: string): void | Promise<unknown>;
@@ -49,12 +48,12 @@ export interface ReadingWorkspaceOptions {
   readonly onSourceActivity?: () => void;
 }
 type TextView = Exclude<ViewState, { kind: 'pdf' }>;
-type Glyph = 'source' | 'preview' | 'split' | 'save' | 'history' | 'undo' | 'redo' | 'search' | 'replace' | 'wrap' | 'indent' | 'outdent' | 'format' | 'format-preview' | 'heading' | 'bold' | 'italic' | 'link' | 'list' | 'ordered' | 'task' | 'code' | 'fence' | 'quote' | 'sync' | 'tag' | 'image' | 'line' | 'more' | 'warning' | 'previous' | 'next' | 'minus' | 'plus' | 'fit' | 'play';
+type Glyph = 'source' | 'preview' | 'split' | 'history' | 'undo' | 'redo' | 'search' | 'replace' | 'wrap' | 'indent' | 'outdent' | 'format' | 'format-preview' | 'heading' | 'bold' | 'italic' | 'link' | 'list' | 'ordered' | 'task' | 'code' | 'fence' | 'quote' | 'sync' | 'tag' | 'image' | 'line' | 'more' | 'warning' | 'previous' | 'next' | 'minus' | 'plus' | 'fit' | 'play';
 const paths: Record<Glyph, string> = {
   play: 'M7 4l14 8-14 8z',
   history: 'M3 12a9 9 0 1 1 2.6 6.4 M3 6v6h6 M12 7v5l4 2',
   source: 'm8 5-6 7 6 7 M16 5l6 7-6 7', preview: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12 M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0', split: 'M3 4h18v16H3z M12 4v16',
-  save: 'M4 3h13l4 4v14H3V3z M7 3v6h10V3 M7 21v-8h10v8', undo: 'M9 5 3 10l6 5 M3 10h11a6 6 0 0 1 0 12', redo: 'm15 5 6 5-6 5 M21 10H10a6 6 0 0 0 0 12',
+  undo: 'M9 5 3 10l6 5 M3 10h11a6 6 0 0 1 0 12', redo: 'm15 5 6 5-6 5 M21 10H10a6 6 0 0 0 0 12',
   search: 'M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0 m-2 4 7 7', replace: 'M4 5h8 M8 2v6 M3 12h18 M13 17h8 m-3-3 3 3-3 3 M3 21l4-7 4 7 M4 19h6', wrap: 'M3 5h18 M3 10h13a4 4 0 0 1 0 8h-4 m3-3-3 3 3 3 M3 15h5',
   indent: 'M11 5h10 M11 12h10 M11 19h10 m-8-3 4-4-4-4', outdent: 'M11 5h10 M11 12h10 M11 19h10 m-4-3-4-4 4-4', format: 'M4 4h16 M12 4v16 M8 20h8 m8-9 4-4 4 4 M16 17l3 3 3-3',
   'format-preview': 'M3 4h8 M7 4v12 M4 16h6 M12 15s2-4 5-4 5 4 5 4-2 4-5 4-5-4-5-4 M17 14v2', heading: 'M5 4v16 M17 4v16 M5 12h12', bold: 'M6 3h7a5 5 0 0 1 0 9H6V3 M6 12h8a5 5 0 0 1 0 9H6v-9', italic: 'M11 3h9 M4 21h9 M15 3 8 21',
@@ -99,8 +98,8 @@ export class ReadingWorkspace {
   private diagnosticsPopup?: DiagnosticsPopup;
   private diagnosticsLoad?: Promise<typeof import('./diagnostics-popup')>;
   private popupEpoch = 0;
-  private readonly saveButton: HTMLButtonElement;
   private readonly historyButton: HTMLButtonElement;
+  private historyCheck = 0;
   private pdfHistoryBusy = false;
   private readonly diagnosticButton: HTMLButtonElement;
   private readonly moreButton: HTMLButtonElement;
@@ -173,15 +172,15 @@ export class ReadingWorkspace {
     for (const [mode, glyph, label] of [['preview', 'preview', uiText("mode.preview")], ['source', 'source', uiText("mode.source")], ['split', 'split', uiText("mode.split")]] as const) {
       const button = iconButton(glyph, label, () => this.changeView({ mode })); button.setAttribute('aria-pressed', 'false'); this.modeButtons.set(mode, button); this.modeGroup.append(button);
     }
-    this.saveButton = iconButton('save', uiText("common.save"), () => { if (this.entry) this.action(() => options.actions.save(this.entry!.id)); });
     this.historyButton = iconButton('history', uiText('documentHistory.title'), () => { void this.openHistory(); });
+    this.historyButton.hidden = true;
     this.historyButton.setAttribute('aria-haspopup', 'dialog');
     this.historyButton.setAttribute('aria-expanded', 'false');
     this.historyButton.setAttribute('aria-controls', this.popup.id);
     this.diagnosticButton = iconButton('warning', uiText("toolbar.diagnostics"), () => this.openDiagnostics()); this.diagnosticButton.setAttribute('aria-expanded', 'false'); this.diagnosticButton.setAttribute('aria-controls', this.popup.id);
     this.moreButton = iconButton('more', uiText("toolbar.more"), () => this.toggleMore()); this.moreButton.setAttribute('aria-haspopup', 'menu'); this.moreButton.setAttribute('aria-expanded', 'false'); this.moreButton.setAttribute('aria-controls', this.moreMenu.id);
     this.pdfPageButton = document.createElement('button'); this.pdfPageButton.type = 'button'; this.pdfPageButton.className = 'rw-page-button'; this.pdfPageButton.setAttribute('aria-label', uiText("pdf.goTo")); this.pdfPageButton.addEventListener('click', () => this.openPdfPage());
-    this.toolbarEnd.append(this.saveButton, this.historyButton, this.diagnosticButton, this.moreButton); this.toolbar.append(this.modeGroup, this.pdfPageButton, this.secondary, this.toolbarEnd);
+    this.toolbarEnd.append(this.historyButton, this.diagnosticButton, this.moreButton); this.toolbar.append(this.modeGroup, this.pdfPageButton, this.secondary, this.toolbarEnd);
     this.node.prepend(this.toolbar, this.body); this.node.append(this.feedback, this.popup, this.moreMenu); this.root.classList.add('rw-host'); this.root.replaceChildren(this.node);
     this.splitter = new ReadingSplitter(this.separator, { body: this.body, value: () => this.settings.get().split, preview: value => { this.splitPreview = value; this.layout(); }, commit: value => { this.splitPreview = undefined; this.settings.setSplit(value); this.publishSplit(); }, end: () => { this.splitPreview = undefined; this.layout(); } });
     this.cleanup.push(this.settings.subscribe(() => { this.splitPreview = undefined; this.layout(); }));
@@ -243,6 +242,10 @@ export class ReadingWorkspace {
       if (!mounted) return this.blocked('EDITOR_BUSY');
       if (!this.options.buffers.isComposing(entry.id)) this.editor.setWrap((entry.viewState as TextView).wrap);
     } else if (!nextText && !this.editor.unmount()) return this.blocked('COMPOSING');
+    if (changing || entry?.registrationId !== this.entry?.registrationId) {
+      this.historyCheck++;
+      this.historyButton.hidden = true;
+    }
     this.entry = entry; this.view = entry?.viewState ?? null; this.unavailable = !!emptyState;
     if (changing && this.view && this.view.kind !== 'pdf') this.view = { ...this.view, splitRatio: effectiveSplitRatio(this.settings.get().split, this.body.clientWidth) };
     if (changing) this.body.dataset.focusPane = 'preview';
@@ -268,6 +271,21 @@ export class ReadingWorkspace {
     this.pdfHistoryBusy = busy;
     if (busy && this.popupKind === 'history') this.closePopup(false);
     this.updateControls();
+    // The live PDF is excluded from history only after the new read is adopted.
+    if (!busy) void this.refreshHistory();
+  }
+  async refreshHistory(): Promise<void> {
+    const id = this.entry?.id;
+    if (!id || this.unavailable || this.disposed || !this.historyButton.hidden) return;
+    const context = this.options.actions.history?.(id);
+    if (!context) return;
+    const check = ++this.historyCheck;
+    try {
+      const { versions } = await context.client.listHistory(context.binding);
+      if (this.disposed || check !== this.historyCheck || !context.current() || !versions.length) return;
+      this.historyButton.hidden = false;
+      this.layoutTools();
+    } catch { /* History is optional. Retry on the next activation or save. */ }
   }
   setHtmlScriptsEnabled(enabled: boolean): void {
     this.htmlScriptsEnabled = enabled;
@@ -375,10 +393,6 @@ export class ReadingWorkspace {
     const active = !!this.entry, text = this.text, view = this.textView(), buffer = text ? this.options.buffers.get(this.entry!.id) : null;
     this.modeGroup.hidden = !active || this.entry?.kind === 'pdf';
     for (const [mode, button] of this.modeButtons) { button.disabled = !text || this.composing; button.setAttribute('aria-pressed', String(view?.mode === mode)); }
-    this.saveButton.hidden = !active || this.entry?.kind === 'pdf';
-    const saveReason = !text ? uiText("editor.notReady") : !buffer?.writable ? uiText("editor.readonly") : this.composing ? uiText("editor.composing") : !buffer.dirty ? uiText("editor.noChanges") : null;
-    this.saveButton.disabled = !!saveReason; const saveLabel = buffer?.dirty ? uiText("editor.saveDirty") : uiText("common.save"); this.saveButton.title = saveReason ?? saveLabel; this.saveButton.setAttribute('aria-label', saveReason ? `${saveLabel}：${saveReason}` : saveLabel); this.saveButton.classList.toggle('rw-dirty', !!buffer?.dirty);
-    this.historyButton.hidden = !active || !this.options.actions.history;
     this.historyButton.disabled = !this.entry?.registrationId || this.unavailable ||
       (this.entry.kind === 'pdf' ? this.pdfHistoryBusy : !buffer?.writable || this.composing);
     const historyLabel = uiText('documentHistory.title');

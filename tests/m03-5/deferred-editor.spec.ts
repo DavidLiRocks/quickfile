@@ -51,8 +51,7 @@ test('preview toolbar Undo and Redo preserve pre-mount draft history and baselin
   await page.evaluate(() => window.deferredEditorTest.tool('common.redo'));
   expect(await snapshot(page)).toMatchObject({ state: { dirty: true, baseVersion: 'base-md0' } });
   expect((await snapshot(page)).state?.text).toMatch(/^DRAFT/);
-  await page.evaluate(() => window.deferredEditorTest.tool('common.save'));
-  expect(await page.evaluate(() => window.deferredEditorTest.calls)).toContain('save:md0');
+  await expect(page.locator('.rw-toolbar').getByRole('button', { name: /^Save/ })).toHaveCount(0);
 });
 
 test('preview find keeps preview port; replace mounts source and all replacements undo once', async ({ page }) => {

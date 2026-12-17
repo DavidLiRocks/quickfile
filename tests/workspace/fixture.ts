@@ -45,7 +45,7 @@ let useRealFormatter = false;
 const realFormatter = new LazyFormatterClient();
 const root = document.querySelector<HTMLElement>('#root')!;
 const workspace = new ReadingWorkspace(root, { buffers, diagnostics, formatter: { format: (request, signal) => (useRealFormatter ? realFormatter : formatter).format(request, signal) },
-  actions: { save: id => { calls.push(`save:${id}`); }, reload: id => { calls.push(`reload:${id}`); }, findPreview: id => { calls.push(`find:${id}`); }, pdf: (id, command, value) => { calls.push(`pdf:${id}:${command}:${value ?? ''}`); } },
+  actions: { reload: id => { calls.push(`reload:${id}`); }, findPreview: id => { calls.push(`find:${id}`); }, pdf: (id, command, value) => { calls.push(`pdf:${id}:${command}:${value ?? ''}`); } },
   onView: (view, id) => { views.push({ id, view }); entries.set(id, { ...entries.get(id)!, viewState: view }); }, onBlocked: reason => blocked.push(reason),
 });
 const preview = document.createElement('iframe'); preview.title = 'Isolated author preview'; preview.sandbox.add('allow-scripts'); preview.srcdoc = '<!doctype html><body style="margin:0;height:2000px;background:#fafafa"><h1>Preview</h1><p>Author content</p></body>'; preview.style.cssText = 'display:block;border:0;width:100%;height:100%'; workspace.previewRoot.append(preview);

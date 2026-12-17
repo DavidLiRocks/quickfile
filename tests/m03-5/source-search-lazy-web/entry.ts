@@ -16,7 +16,7 @@ for (const id of ['first', 'other', 'readonly']) {
 }
 const workspace = new ReadingWorkspace(document.querySelector('#root')!, { buffers, settings: new MemorySettingsService(),
   formatter: { async format() { throw Error('not part of this fixture'); } },
-  actions: { save(id) { calls.push('save:' + id); }, reload() {}, findPreview(id) { calls.push('preview-find:' + id); } },
+  actions: { reload() {}, findPreview(id) { calls.push('preview-find:' + id); } },
   onView(view, id) { entries.set(id, { ...entries.get(id)!, viewState: view }); } });
 const show = (id = 'first', mode: 'preview' | 'source' | 'split' = 'preview') => workspace.setDocument({ ...entries.get(id)!, viewState: { ...entries.get(id)!.viewState, mode } as ViewState });
 const tool = (key: MessageKey) => {

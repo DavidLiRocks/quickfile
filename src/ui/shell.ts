@@ -56,6 +56,8 @@ export class AppShell {
   private readonly pinnedSection: HTMLElement;
   private readonly recentSection: HTMLElement;
   private readonly headerName = new TitlePath();
+  private readonly saveStatus = document.createElement('span');
+  private saved?: { id: string; timer: number };
   private homeDirectory = '';
   private readonly kind: HTMLElement;
   private readonly status: HTMLElement;
@@ -162,6 +164,12 @@ export class AppShell {
     this.workspace = find('.workspace'); this.sidebar = find('.sidebar'); this.sidebar.tabIndex = 0;
     this.pinnedSection = find('.pinned'); this.recentSection = find('.recent'); this.pinned = find('.pinned > div'); this.recent = find('.recent > div');
     find('.document-title h1').append(this.headerName.node); this.kind = find('.header-type');
+    const title = find('.document-title');
+    this.saveStatus.className = 'save-status';
+    this.saveStatus.setAttribute('role', 'status');
+    this.saveStatus.hidden = true;
+    title.append(this.saveStatus);
+    this.cleanup.push(() => clearTimeout(this.saved?.timer));
     this.status = find('.load-status'); this.rendererRoot = find('.renderer-mount'); this.empty = find('.empty-state');
     this.missingFile = find('.missing-file-state');
     this.error = find('.document-error'); this.errorText = find('.document-error p'); this.outline = find('.outline-tree'); this.notice = find('.notice');
@@ -299,6 +307,7 @@ export class AppShell {
     this.share?.update();
   }
   private renderReaderState(active?: DocumentEntry): void {
+    this.renderSaveStatus();
     const showMissingFile = !!active?.fileMissing && !active.reloadError && !this.state?.pending && !this.dirty.has(active.id);
     this.missingFile.hidden = !showMissingFile;
     this.error.hidden = !!this.readerFeedback || !(active?.reloadError ?? active?.lastError) || showMissingFile;
@@ -488,6 +497,27 @@ export class AppShell {
     for (const [id, row] of this.rows) row.root.dataset.dirty = String(ids.has(id));
     if (this.state) this.renderReaderState(documentEntry(this.state, this.state.activeDocumentId));
     this.share?.update();
+  }
+  showSaved(id: string): void {
+    if (this.state?.activeDocumentId !== id || this.dirty.has(id)) return;
+    clearTimeout(this.saved?.timer);
+    this.saved = { id, timer: window.setTimeout(() => {
+      this.saved = undefined;
+      this.renderSaveStatus();
+    }, 2_000) };
+    this.renderSaveStatus();
+  }
+  private renderSaveStatus(): void {
+    const id = this.state?.activeDocumentId;
+    const dirty = id && this.dirty.has(id);
+    if (this.saved && (dirty || this.saved.id !== id)) {
+      clearTimeout(this.saved.timer);
+      this.saved = undefined;
+    }
+    const label = dirty ? uiText('status.unsaved') : this.saved ? uiText('status.saved') : '';
+    if (this.saveStatus.textContent === label) return;
+    this.saveStatus.hidden = !label;
+    this.saveStatus.textContent = label;
   }
   setClosing(closing: boolean): void {
     for (const node of this.root.querySelectorAll<HTMLElement>('.sidebar,.workspace,.outline-panel,.sidebar-toggle-slot,.macos-titlebar > .toolbar')) node.inert = closing;

@@ -70,7 +70,7 @@ export class EditingRuntime {
       onOutcome: outcome => this.outcome(outcome), diagnose: error => this.diagnose(error, null) });
     this.workspace = new ReadingWorkspace(options.root, { buffers: this.session.buffers, diagnostics: this.diagnostics, settings: options.settings,
       onSourceActivity: () => options.onBuffersChanged?.(),
-      actions: { save: id => this.save(id), reload: id => options.reload(id), findPreview: options.findPreview, pdf: options.pdf,
+      actions: { reload: id => options.reload(id), findPreview: options.findPreview, pdf: options.pdf,
         history: id => {
           if (options.entryFor(id)?.kind === 'pdf') return options.pdfHistory?.(id);
           const run = this.active, registrationId = options.entryFor(id)?.registrationId;
@@ -133,6 +133,7 @@ export class EditingRuntime {
       if (!this.current(run)) return;
       const accepted = this.workspace.setDocument(entry);
       if (!accepted.accepted) throw new Error(accepted.reason);
+      void this.workspace.refreshHistory();
       this.releaseActive?.(); this.releaseActive = this.session.buffers.retain(entry.id);
       run.revision = this.session.buffers.get(entry.id).revision;
       this.diagnostics.clear(entry.id, 'read');
@@ -343,7 +344,7 @@ export class EditingRuntime {
     if (outcome.status === 'committed') {
       this.options.onDiskSaved?.(id);
       this.diagnostics.clear(id, 'save');
-      if (this.active?.entry.id === id) this.workspace.showFeedback(this.session.buffers.has(id) && this.session.buffers.get(id).dirty ? messageRef('status.savedNewChanges') : messageRef('status.saved'));
+      if (this.active?.entry.id === id) void this.workspace.refreshHistory();
       if (outcome.durabilityWarning) this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_DURABILITY', severity: 'warning', message: outcome.durabilityWarning, messageKey: 'error.save_durability' });
     } else if (outcome.status === 'failed') this.diagnose(outcome.error, id, 'save');
     else if (pending) this.diagnostics.add({ documentId: id, category: 'save', id: 'save-recovery', code: 'SAVE_UNRESOLVED', severity: 'error',

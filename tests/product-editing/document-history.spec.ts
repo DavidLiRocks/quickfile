@@ -8,6 +8,7 @@ const popup = (page: Page) => page.getByRole('dialog', { name: 'Version history'
 const current = (page: Page) => popup(page).getByRole('button', { name: 'Current version', exact: true });
 const version = (page: Page, number: number) => popup(page).getByRole('button', { name: new RegExp(`^Version .?${number}`) });
 const source = (page: Page) => page.locator('.rw-source .cm-content');
+const saveStatus = (page: Page) => page.locator('.document-title h1 + .save-status');
 const buffer = (page: Page, id = 'md') => page.evaluate(id => window.productTest.buffer(id), id);
 const disk = (page: Page) => page.evaluate(() => window.productTest.disk('md'));
 const commits = (page: Page) => page.evaluate(() => window.productTest.counts().commits);
@@ -28,14 +29,40 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => !!window.productTest);
 });
 
-test('opens lazily, sorts by save time, previews as an undoable edit and saves exact archived bytes', async ({ page }) => {
+test('only the first real save reveals history, and title feedback follows edits and undo', async ({ page }) => {
+  await page.clock.install();
+  await page.evaluate(() => window.productTest.open(['other']));
+  await page.getByRole('button', { name: 'Split view', exact: true }).click();
+  await expect(history(page)).toBeHidden();
+  await expect(saveStatus(page)).toBeHidden();
+  await expect(page.locator('.rw-toolbar button[data-label="Save"]')).toHaveCount(0);
+  await source(page).click();
+  await page.keyboard.insertText('draft');
+  await expect(saveStatus(page)).toHaveText('Unsaved changes');
+  await expect(history(page)).toBeHidden();
+  await page.keyboard.press('Meta+z');
+  await expect(saveStatus(page)).toBeHidden();
+  await page.keyboard.press('Meta+Shift+z');
+  await expect(saveStatus(page)).toHaveText('Unsaved changes');
+  await page.keyboard.press('Meta+s');
+  await expect(saveStatus(page)).toHaveText('Saved');
+  await expect(page.locator('.rw-feedback')).toBeHidden();
+  await expect(history(page)).toBeVisible();
+  await page.clock.fastForward(2_100);
+  await expect(saveStatus(page)).toBeHidden();
+  await history(page).click();
+  await expect(current(page)).toBeVisible();
+  await expect(version(page, 1)).toBeVisible();
+});
+
+test('checks history availability, sorts by save time, previews as an undoable edit and saves exact archived bytes', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-17T10:00:00Z'));
   await open(page);
   await page.getByRole('button', { name: 'Split view', exact: true }).click();
   const before = await buffer(page);
   const original = await disk(page);
-  expect(await page.evaluate(() => window.productTest.history.calls())).toEqual([]);
-  expect(await history(page).evaluate(button => button.previousElementSibling?.getAttribute('aria-label'))).toMatch(/^Save/);
+  const list = { command: 'list_document_history', request: { documentId: 'md', registrationId: 'reg-md-0' } };
+  expect(await page.evaluate(() => window.productTest.history.calls())).toEqual([list]);
 
   await history(page).focus();
   await page.keyboard.press('Enter');
@@ -58,8 +85,7 @@ test('opens lazily, sorts by save time, previews as an undoable edit and saves e
   expect(await disk(page)).toEqual(original);
   expect(await commits(page)).toBe(0);
   expect(await page.evaluate(() => window.productTest.history.calls())).toEqual([
-    { command: 'list_document_history', request: { documentId: 'md', registrationId: 'reg-md-0' } },
-    { command: 'list_document_history', request: { documentId: 'md', registrationId: 'reg-md-0' } },
+    list, list, list,
     { command: 'read_document_history', request: { documentId: 'md', registrationId: 'reg-md-0', version: 7 } },
   ]);
   await source(page).click();
@@ -122,7 +148,7 @@ test('confirms dirty draft replacement, restores the draft with Undo, and uses n
   await expect(popup(page).getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
   await popup(page).getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(await buffer(page)).toEqual(draft);
-  expect((await page.evaluate(() => window.productTest.history.calls())).map(call => call.command)).toEqual(['list_document_history']);
+  expect((await page.evaluate(() => window.productTest.history.calls())).map(call => call.command)).toEqual(['list_document_history', 'list_document_history']);
   await version(page, 7).click();
   await popup(page).getByRole('button', { name: 'Preview version' }).click();
   await expect(source(page)).toContainText('Archived');
@@ -131,8 +157,9 @@ test('confirms dirty draft replacement, restores the draft with Undo, and uses n
   await expect.poll(() => buffer(page)).toMatchObject({ text: draft.text, dirty: true });
   await page.keyboard.press('Meta+Shift+z');
   await page.evaluate(() => window.productTest.update('md', '# External change\n'));
-  await page.getByRole('button', { name: /^Save/ }).click();
+  await page.evaluate(() => window.productTest.command('save'));
   await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(saveStatus(page)).toHaveText('Unsaved changes');
   expect(await disk(page)).toEqual([...new TextEncoder().encode('# External change\n')]);
   expect(await commits(page)).toBe(0);
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -175,23 +202,28 @@ test('ignores stale version reads after a second selection, new edits or a docum
   expect((await buffer(page, 'other')).dirty).toBe(false);
 });
 
-test('discards a late list and handles empty, unavailable and retried history', async ({ page }) => {
-  await open(page, ['md', 'other']);
+test('discards a late history check and keeps the current-only document quiet', async ({ page }) => {
+  await page.evaluate(() => window.productTest.history.hold('md:list'));
+  await page.evaluate(() => window.productTest.open(['md']));
+  await expect.poll(() => page.evaluate(() => window.productTest.history.calls().length)).toBe(1);
+  await expect(history(page)).toBeHidden();
+  await page.evaluate(() => window.productTest.open(['other']));
+  await expect(page.locator('.rw-preview-root').getByRole('heading', { name: 'Other' })).toBeVisible();
+  await page.evaluate(() => window.productTest.history.release('md:list'));
+  await expect(history(page)).toBeHidden();
+  await expect(saveStatus(page)).toBeHidden();
+  await expect(popup(page)).toBeHidden();
+});
+
+test('keeps popup loading and retry behavior after history becomes available', async ({ page }) => {
+  await open(page);
   await page.evaluate(() => window.productTest.history.hold('md:list'));
   await history(page).click();
   await expect(popup(page).getByText('Loading saved versions…')).toBeVisible();
-  await page.evaluate(() => window.productTest.app().activate('other'));
-  await expect(history(page)).toBeEnabled();
-  await history(page).click();
-  await expect(popup(page).getByText('No saved versions yet.')).toBeVisible();
-  await page.evaluate(() => window.productTest.history.release('md:list'));
-  await expect(popup(page).getByRole('button')).toHaveCount(1);
-  await expect(current(page)).toBeVisible();
   await page.evaluate(() => {
     window.productTest.history.fail('md:list', true);
-    return window.productTest.app().activate('md');
+    window.productTest.history.release('md:list');
   });
-  await history(page).click();
   await expect(popup(page).getByText('Could not load version history.')).toBeVisible();
   await expect(current(page)).toBeVisible();
   await page.evaluate(() => {

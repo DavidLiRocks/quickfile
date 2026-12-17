@@ -24,7 +24,7 @@ const entry: DocumentEntry = { id: 'draft', registrationId: 'r', fileRef: 'r', k
 const shell = new AppShell(root, { open() {}, activate() {}, adjacent() {}, move() {}, pin() {}, close() {}, reload() {}, reselect() {}, layout() {}, navigate() {}, collapse() {} });
 shell.setInitialized(true); shell.render(createDocumentState([entry], entry.id));
 const buffers = new BufferStore(); buffers.open({ documentId: entry.id, kind: 'markdown', bytes: new TextEncoder().encode('# 作者\n\nAuthor /路径.md\n'), writable: true, baseVersion: 'original' });
-const workspace = new ReadingWorkspace(shell.rendererRoot, { buffers, settings, actions: { save() {}, reload() {} }, onView() {} }); workspace.setDocument(entry);
+const workspace = new ReadingWorkspace(shell.rendererRoot, { buffers, settings, actions: { reload() {} }, onView() {} }); workspace.setDocument(entry);
 const dialog = new SettingsDialog({ parent: root, settings, i18n: appI18n, beforeOpen: async () => {}, modalChanged() {}, fallbackFocus: () => root });
 const firstMount = { before, loaded: Object.keys(catalogs), ready, lang: document.documentElement.lang, dir: document.documentElement.dir, title: root.querySelector('.rw-workspace')?.getAttribute('aria-label') };
 root.hidden = false;

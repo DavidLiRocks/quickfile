@@ -143,13 +143,43 @@ test('real text session keeps drafts, baseline and undo across switching and dup
 
 test('save remains editable and repeated menu save serializes the latest content', async ({ page }) => {
   await open(page); await append(page, ' FIRST');
+  const status = page.locator('.document-title .save-status');
+  await expect(status).toHaveText('未保存');
   await page.evaluate(() => { window.productTest.holdCommit(true); window.productTest.command('save'); });
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.isSaving('md'))).toBe(true);
   await append(page, ' SECOND'); await page.evaluate(() => window.productTest.command('save'));
   await page.evaluate(() => window.productTest.holdCommit(false));
   await expect.poll(async () => (await buffer(page)).dirty).toBe(false);
+  await expect(status).toHaveText('已保存');
   expect(await page.evaluate(() => new TextDecoder().decode(new Uint8Array(window.productTest.disk('md'))))).toContain('FIRST SECOND');
   expect(await page.evaluate(() => window.productTest.counts().commits)).toBe(2);
+});
+
+test('title save status follows the active draft when typing during and after a save', async ({ page }) => {
+  const status = page.locator('.document-title .save-status');
+  await open(page);
+  await append(page, ' FIRST');
+  await page.evaluate(() => { window.productTest.holdCommit(true); window.productTest.command('save'); });
+  await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.buffers.hasPendingSave('md'))).toBe(true);
+  await append(page, ' SECOND');
+  await page.evaluate(() => window.productTest.holdCommit(false));
+  await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.isSaving('md'))).toBe(false);
+  await expect(status).toHaveText('未保存');
+  await expect(page.locator('.rw-feedback')).toBeHidden();
+  await open(page, ['other']);
+  await expect(status).toBeHidden();
+  await page.evaluate(() => window.productTest.app().activate('md'));
+  await expect(status).toHaveText('未保存');
+  await page.evaluate(() => window.productTest.command('save'));
+  await expect(status).toHaveText('已保存');
+  // Edit at the other end so adjacent typing cannot merge into one undo group.
+  await source(page).click();
+  await page.keyboard.press('Meta+Home');
+  await page.keyboard.insertText('THIRD ');
+  await expect(status).toHaveText('未保存');
+  await page.evaluate(() => window.productTest.command('undo'));
+  await expect.poll(async () => (await buffer(page)).dirty).toBe(false);
+  await expect(status).toBeHidden();
 });
 
 test('dirty removal cancels without losing source; explicit discard releases the right registration', async ({ page }) => {

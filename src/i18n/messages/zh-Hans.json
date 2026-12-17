@@ -299,7 +299,7 @@
   "error.migration_target_changed": "新目录已有不同数据，自动恢复已停止；现有内容会保留。",
   "notice.close": "关闭提示",
   "status.needsAttention": "需处理",
-  "status.unsaved": "未保存修改",
+  "status.unsaved": "未保存",
   "sidebar.movePinned": "移至固定阅读",
   "sidebar.moveReading": "移至阅读列表",
   "sidebar.row": "{name}，{path}，{status}",
