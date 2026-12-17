@@ -5,6 +5,7 @@
   "documentHistory.empty": "अभी कोई सहेजा गया संस्करण नहीं है।",
   "documentHistory.loadFailed": "संस्करण इतिहास लोड नहीं हो सका।",
   "documentHistory.version": "संस्करण {version}",
+  "documentHistory.justNow": "अभी",
   "documentHistory.reading": "यह संस्करण लोड हो रहा है…",
   "documentHistory.readFailed": "यह संस्करण लोड नहीं हो सका।",
   "documentHistory.draftWarning": "इस संस्करण का पूर्वावलोकन संपादक में सहेजे नहीं गए बदलावों की जगह लेगा। आप यह बदलाव पूर्ववत कर सकते हैं।",

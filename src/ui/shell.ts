@@ -16,7 +16,7 @@ import { effectiveLayout, WidthSplitter, type EffectiveLayout } from './layout';
 import { SidebarDrag, type MoveTarget } from './sidebar-drag';
 import { SidebarListModel, SIDEBAR_ROW_HEIGHT } from './sidebar-list-model';
 import { OutlineController } from './outline-controller';
-import { OutlineTreeView, type OutlineLabels } from './outline-tree-view';
+import type { OutlineTreeView, OutlineLabels } from './outline-tree-view';
 import brandMark from '../assets/brand/mark-64.png';
 import emptyBrandMark from '../assets/brand/mark-192.png';
 
@@ -86,10 +86,10 @@ export class AppShell {
   private readonly outlineSplitter: WidthSplitter;
   private effective: EffectiveLayout = { sidebar: 228, outline: 216, overlay: false, minimum: 521 };
   private previewLayout?: LayoutState;
-  private outlineItems: readonly OutlineItem[] = [];
-  private outlinePending = true;
+  private outlineDismissed = false;
   private readonly outlineControllers = new Map<string, OutlineController>();
   private treeView?: OutlineTreeView;
+  private loadingTree = false;
   private treeDocument: string | null = null;
   private currentHeading: string | null = null;
   private readonly listModel = new SidebarListModel();
@@ -174,8 +174,11 @@ export class AppShell {
     }
     this.emptyOpenButton = button(uiText("common.open"), actions.open, 'open-primary');
     find('.empty-state > div:last-child').append(this.emptyOpenButton);
-    this.sidebarButton = button('', () => this.changeLayout({ sidebarVisible: !this.effective.sidebar }), 'sidebar-toggle icon-button');
-    this.outlineButton = button('', () => this.changeLayout({ outlineVisible: !this.state?.layout.outlineVisible }), 'toolbar-button icon-button');
+    this.sidebarButton = button('', () => this.changeLayout({ sidebarVisible: !this.effective.sidebar, sidebarAutoExpand: false }), 'sidebar-toggle icon-button');
+    this.outlineButton = button('', () => {
+      this.outlineDismissed = false;
+      this.changeLayout({ outlineVisible: !this.effective.outline, outlineAuto: false });
+    }, 'toolbar-button icon-button');
     this.reloadButton = button('', actions.reload, 'toolbar-button icon-button');
     this.revealButton = button('', () => this.actions.reveal?.(), 'toolbar-button icon-button');
     setButtonIcon(this.revealButton, 'reveal', revealLabel());
@@ -248,8 +251,8 @@ export class AppShell {
       const target = event.target as Node;
       if (this.menu && !this.menu.node.contains(target)) this.menu.close(false);
       const panel = find('.outline-panel');
-      if (this.effective.overlay && this.state?.layout.outlineVisible && !panel.contains(target) && !this.outlineButton.contains(target) && !find('.outline-separator').contains(target)) {
-        const hadFocus = panel.contains(document.activeElement); this.changeLayout({ outlineVisible: false }); if (hadFocus) this.outlineButton.focus();
+      if (this.effective.overlay && !panel.contains(target) && !this.outlineButton.contains(target) && !find('.outline-separator').contains(target)) {
+        this.dismissOutline(panel.contains(document.activeElement));
       }
     };
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229 && this.closeTopLayer()) { event.preventDefault(); event.stopPropagation(); } };
@@ -278,9 +281,8 @@ export class AppShell {
     this.empty.hidden = !!active; const error = active?.reloadError ?? active?.lastError;
     this.errorText.textContent = error ? errorMessage(error) : '';
     this.renderReaderState(active);
-    this.updateFullscreen(); this.renderLayout();
+    this.updateFullscreen(); this.renderOutline(); this.renderLayout();
     if (this.menu?.id && !documentEntry(state, this.menu.id)) this.menu.close(false);
-    this.renderOutline();
     this.share?.update();
   }
   private renderReaderState(active?: DocumentEntry): void {
@@ -293,7 +295,10 @@ export class AppShell {
     if (!this.state) return;
     const layout = this.previewLayout ?? this.state.layout;
     const active = documentEntry(this.state, this.state.activeDocumentId);
-    this.effective = effectiveLayout(layout, window.innerWidth, !!active && active.viewState.kind !== 'pdf' && active.viewState.mode === 'split');
+    const outlineVisible = !!active && !this.outlineDismissed && (layout.outlineAuto
+      ? active.status !== 'error' && !!this.outlineModel?.hasItems : layout.outlineVisible);
+    this.effective = effectiveLayout({ ...layout, outlineVisible }, window.innerWidth, !!active && active.viewState.kind !== 'pdf' && active.viewState.mode === 'split');
+    if (this.effective.outline && !this.treeView && !this.loadingTree) void this.mountOutline();
     const shell = this.root.querySelector<HTMLElement>('.app-shell')!;
     const sidebarHadFocus = this.sidebar.contains(document.activeElement);
     shell.style.setProperty('--sidebar-width', `${this.effective.sidebar}px`); shell.style.setProperty('--outline-width', `${this.effective.outline}px`);
@@ -303,7 +308,9 @@ export class AppShell {
       const icon = this.actions.navigateFile ? 'sidebar' : this.effective.sidebar ? 'left' : 'right';
       setButtonIcon(this.sidebarButton, icon, sidebarLabel);
     }
-    this.sidebarButton.setAttribute('aria-expanded', String(!!this.effective.sidebar)); this.outlineButton.setAttribute('aria-expanded', String(layout.outlineVisible)); this.outlineButton.setAttribute('aria-pressed', String(layout.outlineVisible));
+    this.sidebarButton.setAttribute('aria-expanded', String(!!this.effective.sidebar));
+    this.outlineButton.setAttribute('aria-expanded', String(!!this.effective.outline));
+    this.outlineButton.setAttribute('aria-pressed', String(!!this.effective.outline));
     this.sidebarSplitter.update(); this.outlineSplitter.update();
     if (!this.effective.sidebar && sidebarHadFocus) this.sidebarButton.focus({ preventScroll: true });
   }
@@ -317,7 +324,7 @@ export class AppShell {
   }
   focusSearch(): void {
     if (this.searchInput.disabled || this.sidebar.inert) return;
-    if (!this.effective.sidebar) this.changeLayout({ sidebarVisible: true });
+    if (!this.effective.sidebar) this.changeLayout({ sidebarVisible: true, sidebarAutoExpand: false });
     if (!this.effective.sidebar) this.changeLayout({ sidebarWidth: 228 });
     this.searchInput.focus({ preventScroll: true });
   }
@@ -420,16 +427,18 @@ export class AppShell {
   }
   setOutline(items: readonly OutlineItem[], phase: 'pending' | 'committed' = 'committed'): void {
     if (phase === 'pending') return;
-    this.outlineItems = items; this.outlinePending = false; this.renderOutline();
+    this.outlineModel?.update(items);
+    this.outlineModel?.setCurrent(this.currentHeading);
+    if (this.state?.layout.outlineAuto) this.renderLayout();
   }
-  setCurrentHeading(id: string | null): void { this.currentHeading = id; this.treeView?.controller.setCurrent(id); }
+  setCurrentHeading(id: string | null): void { this.currentHeading = id; this.outlineModel?.setCurrent(id); }
   shareSlots() {
     const overlay = this.workspace;
     const reader = overlay.querySelector<HTMLElement>('.reader-area')!;
     return { toolbar: this.toolbar.querySelector<HTMLElement>('.toolbar-end')!, reader, overlay, bounds: () => {
       const bounds = reader.getBoundingClientRect();
       const outline = this.root.querySelector<HTMLElement>('.outline-panel')!;
-      if (!this.effective.overlay || !this.state?.layout.outlineVisible) return bounds;
+      if (!this.effective.overlay) return bounds;
       const panel = outline.getBoundingClientRect();
       return { top: bounds.top, bottom: bounds.bottom,
         left: panel.left <= bounds.left ? Math.max(bounds.left, panel.right) : bounds.left,
@@ -483,7 +492,7 @@ export class AppShell {
     this.notice.hidden = false;
   }
   showError(error: ReaderError): void { this.showNotice(errorMessageRef(error)); }
-  resetReader(): void { this.currentHeading = null; this.outlinePending = true; this.treeView?.controller.setCurrent(null); this.commitDiagnostics(); this.notice.hidden = true; }
+  resetReader(): void { this.setCurrentHeading(null); this.commitDiagnostics(); this.notice.hidden = true; }
   commitDiagnostics(): void { this.diagnostics.clear(); this.diagnosticPanel.replaceChildren(); this.diagnosticPanel.hidden = true; }
   addDiagnostic(error: ReaderError): void {
     if (this.readerFeedback) { this.readerFeedback.diagnostic(error); return; }
@@ -514,10 +523,14 @@ export class AppShell {
     const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
     if (dialog) { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); return true; }
     if (this.menu?.close()) return true;
-    if (this.effective.overlay && this.state?.layout.outlineVisible) {
-      this.changeLayout({ outlineVisible: false }); this.outlineButton.focus(); return true;
-    }
+    if (this.effective.overlay) { this.dismissOutline(true); return true; }
     return false;
+  }
+  private dismissOutline(focusButton: boolean): void {
+    // Closing an overlay to reach the reader should not change the next file's preference.
+    this.outlineDismissed = true;
+    this.renderLayout();
+    if (focusButton) this.outlineButton.focus();
   }
   showExit(message: string | MessageRef, choices: readonly { label: string | MessageRef; action: () => void }[]): void {
     this.exitMessage = message; this.exitChoices = choices;
@@ -552,26 +565,39 @@ export class AppShell {
   private changeLayout(patch: Partial<LayoutState>): void {
     if (this.state) this.actions.layout({ ...this.state.layout, ...patch });
   }
+  private get outlineModel(): OutlineController | undefined {
+    return this.treeDocument ? this.outlineControllers.get(this.treeDocument) : undefined;
+  }
+  private async mountOutline(): Promise<void> {
+    this.loadingTree = true;
+    try {
+      const { OutlineTreeView } = await import('./outline-tree-view');
+      // The user may have switched files, hidden the panel or closed the window while loading.
+      const model = this.outlineModel;
+      if (!model || !this.effective.outline) return;
+      this.treeView = new OutlineTreeView(this.outline, model, {
+        ...this.treeOptions, direction: this.treeOptions.direction ?? (() => appI18n.snapshot().direction),
+        labels: this.outlineLabels(), navigate: target => this.actions.navigate(target),
+      });
+    } catch {
+      if (this.outlineModel && this.effective.outline) this.outline.textContent = uiText('common.failed');
+    } finally { this.loadingTree = false; }
+  }
   private renderOutline(): void {
     const id = this.state?.activeDocumentId ?? null;
     const alive = new Set(this.state?.documents.map(entry => entry.id));
     for (const key of this.outlineControllers.keys()) if (!alive.has(key)) this.outlineControllers.delete(key);
     if (id !== this.treeDocument) {
-      this.outlinePending = true; this.currentHeading = null;
+      this.outlineDismissed = false; this.currentHeading = null;
       this.treeView?.dispose(); this.treeView = undefined; this.treeDocument = id;
-      if (id) {
-        let model = this.outlineControllers.get(id);
-        if (!model) { model = new OutlineController(); this.outlineControllers.set(id, model); }
-        this.treeView = new OutlineTreeView(this.outline, model, { ...this.treeOptions, direction: this.treeOptions.direction ?? (() => appI18n.snapshot().direction), labels: this.outlineLabels(), navigate: target => this.actions.navigate(target) });
-      }
+      this.outline.replaceChildren();
+      if (id && !this.outlineControllers.has(id)) this.outlineControllers.set(id, new OutlineController());
+      this.outlineModel?.setCurrent(null);
     }
-    if (!id) {
-      const empty = document.createElement('p'); empty.className = 'outline-empty'; empty.textContent = uiText("outline.openHint");
-      this.outline.replaceChildren(empty); return;
-    }
-    if (this.treeView) {
-      if (!this.outlinePending) this.treeView.controller.update(this.outlineItems);
-      this.treeView.controller.setCurrent(this.currentHeading);
+    if (!this.treeView && !this.outlineModel?.hasItems) {
+      const empty = document.createElement('p'); empty.className = 'outline-empty';
+      empty.textContent = id ? this.outlineLabels().empty : uiText('outline.openHint');
+      this.outline.replaceChildren(empty);
     }
   }
 }

@@ -5,6 +5,7 @@
   "documentHistory.empty": "Non ci sono ancora versioni salvate.",
   "documentHistory.loadFailed": "Impossibile caricare la cronologia delle versioni.",
   "documentHistory.version": "Versione {version}",
+  "documentHistory.justNow": "Poco fa",
   "documentHistory.reading": "Caricamento di questa versione…",
   "documentHistory.readFailed": "Impossibile caricare questa versione.",
   "documentHistory.draftWarning": "L’anteprima di questa versione sostituisce le modifiche non salvate nell’editor. Puoi annullare la sostituzione.",

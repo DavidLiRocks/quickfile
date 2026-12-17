@@ -128,20 +128,21 @@ test('menu sorting disables group edges and follows document focus', async ({ pa
 });
 
 test('side splitters use 8px steps, cancellation, default reset, and independent toggle hit regions', async ({ page }) => {
-  await start(page, ['md']); const divider = page.locator('.sidebar-separator'); await divider.focus(); await page.keyboard.press('ArrowRight');
+  await start(page, ['md']); await page.locator('.sidebar-toggle').click();
+  const divider = page.locator('.sidebar-separator'); await divider.focus(); await page.keyboard.press('ArrowRight');
   expect(await page.evaluate(() => window.shellTest.snapshot().layout.sidebarWidth)).toBe(236);
   const box = (await divider.boundingBox())!; await page.mouse.move(box.x + 4, 100); await page.mouse.down(); await page.mouse.move(box.x + 44, 100); await page.keyboard.press('Escape'); await page.mouse.up();
   expect(await page.locator('.sidebar').evaluate(el => el.getBoundingClientRect().width)).toBe(236);
   expect(await page.evaluate(() => window.shellTest.snapshot().layout.sidebarWidth)).toBe(236);
   await divider.dblclick({ position: { x: 4, y: 100 } }); expect(await page.evaluate(() => window.shellTest.snapshot().layout.sidebarWidth)).toBe(228);
-  await page.getByRole('button', { name: '收起侧栏', exact: true }).click(); expect(await page.evaluate(() => window.shellTest.snapshot().layout.sidebarWidth)).toBe(228);
-  await page.getByRole('button', { name: '展开侧栏', exact: true }).click(); await expect(page.locator('.sidebar')).toBeVisible();
+  await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click(); expect(await page.evaluate(() => window.shellTest.snapshot().layout.sidebarWidth)).toBe(228);
+  await page.getByRole('button', { name: 'Expand sidebar', exact: true }).click(); await expect(page.locator('.sidebar')).toBeVisible();
   const outline = page.locator('.outline-separator'); await outline.focus(); await page.keyboard.press('ArrowLeft');
   expect(await page.evaluate(() => window.shellTest.snapshot().layout.outlineWidth)).toBe(224);
 });
 
 test('narrow windows overlay outline before hiding sidebar and restore preferred widths', async ({ page }) => {
-  await start(page, ['md']);
+  await start(page, ['md']); await page.locator('.sidebar-toggle').click();
   await page.setViewportSize({ width: 940, height: 700 }); await expect(page.locator('.app-shell')).toHaveClass(/outline-overlay/); await expect(page.locator('.sidebar')).toBeVisible();
   await page.setViewportSize({ width: 800, height: 560 }); await page.locator('.sidebar-separator').focus(); await page.keyboard.press('End');
   const preferred = await page.evaluate(() => window.shellTest.snapshot().layout.sidebarWidth); expect(preferred).toBe(279);

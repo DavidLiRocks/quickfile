@@ -5,6 +5,7 @@
   "documentHistory.empty": "Belum ada versi tersimpan.",
   "documentHistory.loadFailed": "Riwayat versi tidak dapat dimuat.",
   "documentHistory.version": "Versi {version}",
+  "documentHistory.justNow": "Baru saja",
   "documentHistory.reading": "Memuat versi ini…",
   "documentHistory.readFailed": "Versi ini tidak dapat dimuat.",
   "documentHistory.draftWarning": "Pratinjau versi ini mengganti perubahan yang belum disimpan di editor. Anda dapat membatalkan penggantian ini.",

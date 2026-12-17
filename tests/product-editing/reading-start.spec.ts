@@ -34,9 +34,13 @@ for (const id of ['other', 'html', 'plain', 'code', 'pdf']) test(`new ${id} star
     expect(await page.locator(selector).evaluate(node => node.scrollTop)).toBeLessThanOrEqual(1);
   }
   if (['other', 'html', 'pdf'].includes(id)) {
+    await expect(page.locator('.outline-panel')).toBeVisible();
     await expect(page.getByRole('treeitem').first()).toHaveAttribute('aria-current', 'location');
     await expect(page.locator('.outline-item.current-heading')).toHaveCount(1);
-  } else await expect(page.locator('.outline-item')).toHaveCount(0);
+  } else {
+    await expect(page.locator('.outline-item')).toHaveCount(0);
+    await expect(page.locator('.outline-panel')).toBeHidden();
+  }
 });
 
 test('first HTML preview responds to wheel scrolling immediately after commit', async ({ page }) => {

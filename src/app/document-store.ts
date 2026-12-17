@@ -67,6 +67,12 @@ function freezeEntry(entry: DocumentEntry): DocumentEntry {
   });
 }
 
+function layoutForDocuments(layout: LayoutState, count: number): LayoutState {
+  return layout.sidebarAutoExpand && count > 1
+    ? Object.freeze({ ...layout, sidebarVisible: true, sidebarAutoExpand: false })
+    : layout;
+}
+
 export function createDocumentState(
   documents: readonly DocumentEntry[] = [], activeDocumentId: DocumentId | null = null,
   layout: LayoutState = defaultLayout(), order?: ReadingOrder,
@@ -84,7 +90,8 @@ export function createDocumentState(
     status: entry.lastError ? 'error' : 'idle', reloadError: null, fileMissing: isMissingFileError(entry.lastError) }))),
     activeDocumentId, generation: 0, pending: null,
     activationOrder: documents.reduce((order, entry) => Math.max(order, entry.lastActivatedOrder), 0),
-    pinOrder: documents.reduce((order, entry) => Math.max(order, entry.pinOrder ?? 0), 0), layout: Object.freeze({ ...layout }),
+    pinOrder: documents.reduce((order, entry) => Math.max(order, entry.pinOrder ?? 0), 0),
+    layout: layoutForDocuments(Object.freeze({ ...layout }), documents.length),
   });
 }
 
@@ -231,6 +238,7 @@ export function reduceDocumentState(state: DocumentState, action: DocumentAction
       }
       documentIndexes.set(documents, indexes);
       const registered = replace(state, { activationOrder, addedSequence,
+        layout: layoutForDocuments(state.layout, documents.length),
         order: newIds.length ? { pinnedIds: state.order.pinnedIds, readingIds: [...newIds.reverse(), ...readingIds] } : undefined }, documents);
       return action.activate === false ? registered : activate(registered, lastId, action.at);
     }

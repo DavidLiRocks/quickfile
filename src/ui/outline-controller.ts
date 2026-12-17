@@ -8,6 +8,7 @@ export class OutlineController {
   currentId: string | null = null;
   private nodes = new Map<string, OutlineNode>();
   private roots: readonly OutlineItem[] = [];
+  get hasItems(): boolean { return this.roots.length > 0; }
   private overrides = new Map<string, boolean>();
   private signature = '';
   private nextIdentity = 0;

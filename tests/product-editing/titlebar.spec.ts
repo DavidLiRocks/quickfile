@@ -65,11 +65,12 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
   expect(initial.left).toEqual([...initial.left].sort((a, b) => a - b));
   expect(initial.left.at(-1)).toBeLessThan(260);
   expect(initial.space).toBeGreaterThan(100);
-  await bar.locator('.sidebar-toggle').click();
   await expect(page.locator('.sidebar')).toBeHidden();
-  expect(await geometry()).toEqual(initial);
   await bar.locator('.sidebar-toggle').click();
   await expect(page.locator('.sidebar')).toBeVisible();
+  expect(await geometry()).toEqual(initial);
+  await bar.locator('.sidebar-toggle').click();
+  await expect(page.locator('.sidebar')).toBeHidden();
   await page.setViewportSize({ width: 800, height: 560 });
   await page.evaluate(async () => {
     const app = window.productTest.app(), entry = app.getSnapshot().documents.find(item => item.id === 'md')!;

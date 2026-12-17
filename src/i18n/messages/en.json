@@ -5,6 +5,7 @@
   "documentHistory.empty": "No saved versions yet.",
   "documentHistory.loadFailed": "Could not load version history.",
   "documentHistory.version": "Version {version}",
+  "documentHistory.justNow": "Just now",
   "documentHistory.reading": "Loading this version…",
   "documentHistory.readFailed": "Could not load this version.",
   "documentHistory.draftWarning": "Previewing this version replaces your unsaved edits in the editor. You can undo the change.",

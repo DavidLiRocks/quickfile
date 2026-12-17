@@ -5,6 +5,7 @@
   "documentHistory.empty": "Noch keine gespeicherten Versionen.",
   "documentHistory.loadFailed": "Der Versionsverlauf konnte nicht geladen werden.",
   "documentHistory.version": "Version {version}",
+  "documentHistory.justNow": "Gerade eben",
   "documentHistory.reading": "Diese Version wird geladen…",
   "documentHistory.readFailed": "Diese Version konnte nicht geladen werden.",
   "documentHistory.draftWarning": "Die Vorschau dieser Version ersetzt Ihre ungespeicherten Änderungen im Editor. Sie können dies rückgängig machen.",

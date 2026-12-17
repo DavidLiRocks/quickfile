@@ -41,7 +41,11 @@ export function restoreDocumentState(snapshot: SessionSnapshot, references: read
       displayPath: reference?.displayPath ?? '', status: error ? 'error' : 'idle',
       lastError: error, reloadError: null, collapsedOutlineIds: immutableIds() };
   });
+  // Legacy sessions only saved visibility. Keep the list and recognize the old width-based outline default.
+  const { layout } = validated;
+  const restoredLayout = { ...layout, sidebarAutoExpand: layout.sidebarAutoExpand ?? false,
+    outlineAuto: layout.outlineAuto ?? (layout.outlineVisible === (layout.windowWidth >= 1100)) };
   // The controller issues RELOAD for the active ID only, without changing restored MRU.
-  return Object.freeze({ ...createDocumentState(entries, validated.activeDocumentId, validated.layout, validated.order),
+  return Object.freeze({ ...createDocumentState(entries, validated.activeDocumentId, restoredLayout, validated.order),
     ...(validated.previewReceipts ? { previewReceipts: validated.previewReceipts } : {}) });
 }

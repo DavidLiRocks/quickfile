@@ -5,6 +5,7 @@
   "documentHistory.empty": "Сохранённых версий пока нет.",
   "documentHistory.loadFailed": "Не удалось загрузить историю версий.",
   "documentHistory.version": "Версия {version}",
+  "documentHistory.justNow": "Только что",
   "documentHistory.reading": "Загрузка этой версии…",
   "documentHistory.readFailed": "Не удалось загрузить эту версию.",
   "documentHistory.draftWarning": "При просмотре этой версии несохранённые изменения в редакторе будут заменены. Это действие можно отменить.",

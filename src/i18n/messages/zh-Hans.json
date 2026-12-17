@@ -5,6 +5,7 @@
   "documentHistory.empty": "暂无已保存的版本。",
   "documentHistory.loadFailed": "无法加载版本历史。",
   "documentHistory.version": "版本 {version}",
+  "documentHistory.justNow": "刚刚",
   "documentHistory.reading": "正在加载此版本…",
   "documentHistory.readFailed": "无法加载此版本。",
   "documentHistory.draftWarning": "预览此版本会替换编辑器中未保存的修改。你可以撤销这次替换。",

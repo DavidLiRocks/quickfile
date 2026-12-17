@@ -54,6 +54,7 @@ test('Select All stays inside the rendered Markdown in preview and split mode', 
   await expect.poll(selected).toEqual(expected);
   await expect.poll(() => markdownHighlightMatches(page)).toBe(true);
 
+  await page.locator('.sidebar-toggle').click();
   const search = page.getByRole('searchbox', { name: '搜索阅读列表' });
   await search.fill('Alpha');
   await search.press('ControlOrMeta+a');
@@ -270,6 +271,7 @@ test('restored missing text stays struck through and can be reopened without a r
   await page.evaluate(() => sessionStorage.setItem('reading-entrypaths', JSON.stringify({ previous: 'md', missing: 'md' })));
   await page.reload();
   await page.waitForFunction(() => !!window.productTest);
+  await page.locator('.sidebar-toggle').click();
   await expect(page.locator('[data-document-id="md"] .filename-text')).toHaveCSS('text-decoration-line', 'line-through');
   const missing = page.locator('.missing-file-state');
   await expect(missing.getByRole('heading', { name: '找不到文件', exact: true })).toBeVisible();

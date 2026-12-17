@@ -23,6 +23,27 @@ it('normalizes historical HTML wrapping while retaining its mode, anchor and spl
 });
 
 describe('v2 migration and strict session contract', () => {
+  it('expands once on distinct files, even across restarts and background registrations', () => {
+    const first = register(['A', 'A']);
+    expect(first.layout).toMatchObject({ sidebarVisible: false, sidebarAutoExpand: true });
+    const restored = restoreDocumentState({ ...sessionContent(first), revision: 1 }, []);
+    const second = reduce(restored, { type: 'REGISTER_BATCH', activate: false, at: 2,
+      batch: { successes: [{ inputIndex: 0, document: registration('B') }], failures: [] } });
+    expect(second.layout).toMatchObject({ sidebarVisible: true, sidebarAutoExpand: false });
+    const single = reduce(second, { type: 'CLOSE', documentId: 'B', at: 3 });
+    expect(single.layout.sidebarVisible).toBe(true);
+    const hidden = reduce(single, { type: 'LAYOUT_CHANGED', layout: { ...single.layout, sidebarVisible: false } });
+    expect(register(['B'], restoreDocumentState({ ...sessionContent(hidden), revision: 4 }, [])).layout.sidebarVisible).toBe(false);
+  });
+
+  it('preserves old sidebar choices and recognizes the old width-based outline default', () => {
+    const saved = snapshot();
+    const layout = { sidebarVisible: false, outlineVisible: true, sidebarWidth: 228, outlineWidth: 216, windowWidth: 1180, windowHeight: 800 };
+    expect(restoreDocumentState({ ...saved, layout }, []).layout).toMatchObject({ sidebarAutoExpand: false, outlineAuto: true });
+    expect(restoreDocumentState({ ...saved, layout: { ...layout, windowWidth: 900 } }, []).layout.outlineAuto).toBe(false);
+    expect(restoreDocumentState({ ...saved, layout: { ...layout, outlineVisible: false } }, []).layout.outlineAuto).toBe(false);
+  });
+
   it.each(fixture.cases)('preserves legacy visible order: $name', ({ source, expected }) => {
     const migrated = migrateSessionV1(legacy(source), fixture.migrationAt);
     expect(migrated.order).toEqual(expected);
@@ -67,6 +88,8 @@ describe('v2 migration and strict session contract', () => {
     (x: any) => { delete x.documents[0].viewState.wrap; },
     (x: any) => { x.layout.sidebarWidth = 0; },
     (x: any) => { x.layout.outlineWidth = Infinity; },
+    (x: any) => { x.layout.sidebarAutoExpand = 1; },
+    (x: any) => { x.layout.outlineAuto = null; },
     (x: any) => { x.documents[0].fingerprint = null; },
     (x: any) => { x.order.extra = []; },
   ])('rejects invalid v2 metadata before enqueue or restore', mutate => {
