@@ -73,6 +73,29 @@ test('an early manual collapse survives a batch while the outline follows commit
   await expect(outline).toBeHidden();
 });
 
+test('the first outline renders the latest document even when its view loads slowly', async ({ page }) => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let requested = false;
+  await page.route('**/src/ui/outline-tree-view.ts*', async route => {
+    requested = true;
+    await gate;
+    await route.continue();
+  });
+  try {
+    await open(page, 'other');
+    await expect(page.locator('.outline-empty')).toHaveText('No headings found');
+    await expect(page.locator('.outline-panel')).toBeHidden();
+    expect(requested).toBe(false);
+    await open(page, 'md');
+    await expect.poll(() => requested).toBe(true);
+    await page.evaluate(() => window.shellTest.update('other', '# New document'));
+    await open(page, 'other');
+  } finally { release(); }
+  await expect(page.getByRole('treeitem', { name: 'New document', exact: true })).toBeVisible();
+  await expect(page.getByRole('treeitem', { name: 'Root', exact: true })).toHaveCount(0);
+});
+
 test('dismissing a narrow overlay leaves automatic outline selection enabled for the next file', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 560 });
   await open(page, 'other', 'md');
