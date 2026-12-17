@@ -86,7 +86,7 @@ export class ReadingWorkspace {
   private readonly toolbar = document.createElement('div');
   private readonly modeGroup = document.createElement('div');
   private readonly secondary = document.createElement('div');
-  private readonly end = document.createElement('div');
+  readonly toolbarEnd = document.createElement('div');
   private readonly body = document.createElement('div');
   private readonly source = document.createElement('div');
   private readonly separator = document.createElement('div');
@@ -155,7 +155,7 @@ export class ReadingWorkspace {
     const id = `reading-workspace-${++workspaceSequence}`;
     this.node.className = 'rw-workspace'; this.node.setAttribute('aria-label', uiText("workspace.label")); this.toolbar.className = 'rw-toolbar'; this.toolbar.setAttribute('role', 'toolbar'); this.toolbar.setAttribute('aria-label', uiText("workspace.actions"));
     this.modeGroup.className = 'rw-modes'; this.modeGroup.setAttribute('role', 'group'); this.modeGroup.setAttribute('aria-label', uiText("mode.label"));
-    this.secondary.className = 'rw-secondary'; this.end.className = 'rw-toolbar-end';
+    this.secondary.className = 'rw-secondary'; this.toolbarEnd.className = 'rw-toolbar-end';
     this.body.className = 'rw-body'; this.source.className = 'rw-source'; this.source.setAttribute('aria-label', uiText("mode.source"));
     this.source.id = `${id}-source`; this.preview.className = 'rw-preview'; this.preview.setAttribute('aria-label', uiText("mode.preview")); this.preview.id = `${id}-preview`;
     this.previewRoot.className = 'rw-preview-root'; this.preview.append(this.previewRoot, this.previewStatus); this.previewStatus.className = 'rw-preview-status'; this.previewStatus.setAttribute('role', 'status'); this.previewStatus.hidden = true;
@@ -181,7 +181,7 @@ export class ReadingWorkspace {
     this.diagnosticButton = iconButton('warning', uiText("toolbar.diagnostics"), () => this.openDiagnostics()); this.diagnosticButton.setAttribute('aria-expanded', 'false'); this.diagnosticButton.setAttribute('aria-controls', this.popup.id);
     this.moreButton = iconButton('more', uiText("toolbar.more"), () => this.toggleMore()); this.moreButton.setAttribute('aria-haspopup', 'menu'); this.moreButton.setAttribute('aria-expanded', 'false'); this.moreButton.setAttribute('aria-controls', this.moreMenu.id);
     this.pdfPageButton = document.createElement('button'); this.pdfPageButton.type = 'button'; this.pdfPageButton.className = 'rw-page-button'; this.pdfPageButton.setAttribute('aria-label', uiText("pdf.goTo")); this.pdfPageButton.addEventListener('click', () => this.openPdfPage());
-    this.end.append(this.saveButton, this.historyButton, this.diagnosticButton, this.moreButton); this.toolbar.append(this.modeGroup, this.pdfPageButton, this.secondary, this.end);
+    this.toolbarEnd.append(this.saveButton, this.historyButton, this.diagnosticButton, this.moreButton); this.toolbar.append(this.modeGroup, this.pdfPageButton, this.secondary, this.toolbarEnd);
     this.node.prepend(this.toolbar, this.body); this.node.append(this.feedback, this.popup, this.moreMenu); this.root.classList.add('rw-host'); this.root.replaceChildren(this.node);
     this.splitter = new ReadingSplitter(this.separator, { body: this.body, value: () => this.settings.get().split, preview: value => { this.splitPreview = value; this.layout(); }, commit: value => { this.splitPreview = undefined; this.settings.setSplit(value); this.publishSplit(); }, end: () => { this.splitPreview = undefined; this.layout(); } });
     this.cleanup.push(this.settings.subscribe(() => { this.splitPreview = undefined; this.layout(); }));
@@ -191,7 +191,10 @@ export class ReadingWorkspace {
       if (event.documentId !== this.entry?.id) return;
       this.updateControls(); globalThis.queueMicrotask(() => { if (!this.disposed) this.search.refresh(); });
     }), this.diagnostics.subscribe(documentId => {
-      if (documentId !== this.entry?.id) return; this.updateDiagnostics();
+      if (documentId !== this.entry?.id) return;
+      const wasHidden = this.diagnosticButton.hidden;
+      this.updateDiagnostics();
+      if (wasHidden !== this.diagnosticButton.hidden) this.layoutTools();
       if (this.popupKind === 'diagnostics') this.renderDiagnostics();
       if (this.popupKind === 'history') this.popup.setAttribute('aria-label', uiText('documentHistory.title'));
     }));
@@ -398,9 +401,12 @@ export class ReadingWorkspace {
   private layoutTools(): void {
     if (this.disposed) return;
     const visible = this.tools.filter(tool => tool.supported()).map(tool => tool.button);
-    const fixed = (this.modeGroup.hidden ? 0 : 88) + (this.pdfPageButton.hidden ? 0 : 80) + (this.saveButton.hidden ? 0 : 30) + (this.diagnosticButton.hidden ? 0 : 36);
-    const room = Math.max(0, this.toolbar.clientWidth - fixed - (this.historyButton.hidden ? 0 : 30) - 20);
-    let capacity = Math.floor(room / 30); if (visible.length > capacity) capacity = Math.max(0, Math.floor((room - 30) / 30));
+    // Measure the flexible strip after file-type and reader controls take
+    // their space. Count More back in before deciding whether it is needed.
+    const slot = 30; // 28px button + 2px gap
+    const room = this.secondary.clientWidth + 2 + (this.moreButton.hidden ? 0 : slot);
+    let capacity = Math.floor(room / slot);
+    if (visible.length > capacity) capacity = Math.max(0, capacity - 1);
     const inline = visible.slice(0, capacity), overflow = visible.slice(capacity);
     place(this.secondary, inline); place(this.moreMenu, overflow);
     for (const button of inline) button.removeAttribute('role'); for (const button of overflow) button.setAttribute('role', 'menuitem');

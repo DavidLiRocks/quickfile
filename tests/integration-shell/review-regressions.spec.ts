@@ -59,6 +59,8 @@ for (const side of ['sidebar', 'outline'] as const) for (const cancel of ['Escap
     const widthField: 'sidebarWidth' | 'outlineWidth' = side === 'sidebar' ? 'sidebarWidth' : 'outlineWidth';
     const visibleField: 'sidebarVisible' | 'outlineVisible' = side === 'sidebar' ? 'sidebarVisible' : 'outlineVisible';
     const preferred = await page.evaluate((field: 'sidebarWidth' | 'outlineWidth') => window.shellTest.snapshot().layout[field], widthField);
+    // Wait for the opening transition before sampling a fixed drag coordinate.
+    await divider.hover({ trial: true, position: { x: 4, y: 160 } });
     const box = (await divider.boundingBox())!; await page.mouse.move(box.x + 4, 200); await page.mouse.down();
     await page.mouse.move(box.x + (side === 'sidebar' ? 44 : -36), 200);
     await expect.poll(() => panel.evaluate(el => el.getBoundingClientRect().width)).not.toBe(preferred);

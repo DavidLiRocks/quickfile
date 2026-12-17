@@ -1,10 +1,40 @@
-:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#27312e;background:#f8f9f6;font-synthesis:none;--surface:#fff;--sidebar:#f0f2ed;--text:#27312e;--muted:#6d7770;--line:#dce1d8;--accent:#2e6853;--active:#e1ece3;--hover:#e8ece5}
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-synthesis: none;
+  --surface: #fff;
+  --sidebar: #f8f8f8;
+  --text: #39393b;
+  --muted: #707074;
+  --line: #d7d7d9;
+  --active: #e6e6e9;
+  --hover: #eeeef0;
+  --accent: #176ac4;
+  --outline-toggle: #1683ee;
+  --heading-marker: #eb801e;
+  background: var(--sidebar);
+  color: var(--text);
+}
 *{box-sizing:border-box}html,body,#app{margin:0;width:100%;height:100%;overflow:hidden}button{color:inherit;font:inherit;cursor:pointer;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:7px 11px}button:hover{background:var(--hover)}button:disabled{cursor:default;opacity:.5}button:focus-visible,a:focus-visible,[role=separator]:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}[hidden]{display:none!important}
-.app-shell{--sidebar-width:228px;--outline-width:216px;display:grid;position:relative;grid-template-columns:var(--sidebar-width) minmax(0,1fr) var(--outline-width);grid-template-rows:minmax(0,1fr);width:100%;height:100%}.sidebar{grid-column:1;background:var(--sidebar);border-right:1px solid var(--line);display:flex;flex-direction:column;min-width:0;min-height:0;padding:0 8px 8px}.brand{height:44px;flex-shrink:0;display:flex;align-items:center;gap:8px;padding:0 12px;font-size:17px;font-weight:650;letter-spacing:-.5px}.open-primary{background:var(--accent);border-color:var(--accent);color:#fff;font-size:13px;padding:8px 16px}.open-primary:hover{background:#245740}.document-list{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 2px 12px;scrollbar-gutter:stable}.document-list section{min-height:56px;padding-block:1px 8px}.document-list h2{font-size:11px;font-weight:550;color:var(--muted);margin:15px 8px 7px;white-space:nowrap}.group-empty{margin:0;padding:10px 8px;font-size:11px;color:var(--muted)}.list-dragging .group-empty{min-height:50px;border:1px dashed var(--line);border-radius:5px}
+.app-shell{--sidebar-width:228px;--outline-width:216px;display:grid;position:relative;grid-template-columns:var(--sidebar-width) minmax(0,1fr) var(--outline-width);grid-template-rows:minmax(0,1fr);width:100%;height:100%}.sidebar{grid-column:1;background:var(--sidebar);border-right:1px solid var(--line);display:flex;flex-direction:column;min-width:0;min-height:0;padding:0 8px 8px}.brand{height:44px;flex-shrink:0;display:flex;align-items:center;gap:8px;padding:0 12px;font-size:17px;font-weight:650;letter-spacing:-.5px}.open-primary{background:var(--accent);border-color:var(--accent);color:#fff;font-size:13px;padding:8px 16px}.open-primary:hover{background:#135ca9}.document-list{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 2px 12px;scrollbar-gutter:stable}.document-list section{min-height:56px;padding-block:1px 8px}.document-list h2{font-size:11px;font-weight:550;color:var(--muted);margin:15px 8px 7px;white-space:nowrap}.group-empty{margin:0;padding:10px 8px;font-size:11px;color:var(--muted)}.list-dragging .group-empty{min-height:50px;border:1px dashed var(--line);border-radius:5px}
 .doc-row{display:flex;align-items:center;height:36px;border-radius:5px;border:1px solid transparent;min-width:0;position:relative}.doc-row.active{background:var(--active);border-color:var(--line)}.doc-activate{flex:1;min-width:0;height:34px;display:flex;align-items:center;gap:6px;text-align:left;border:0;padding:0 5px;background:transparent;touch-action:pan-y}.type-icon{width:20px;min-width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;font:600 9px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);letter-spacing:-.5px}.type-icon[data-kind=pdf]{color:#b45549}.type-icon[data-kind=html]{color:#b16c38}.type-icon[data-kind=code]{color:#5c6faa}.filename-label{position:relative;display:block;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:500}.filename-text{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.filename-measure{position:absolute;visibility:hidden;pointer-events:none;user-select:none;white-space:nowrap;width:max-content;top:0;left:0}.filename-label.scrolling .filename-text{width:max-content;overflow:visible;text-overflow:clip}.filename-label.scrolling{text-overflow:clip}.doc-actions{display:none;flex-shrink:0;align-items:center;gap:0}.doc-row:hover .doc-actions{display:flex}.icon-button{width:28px;height:28px;min-width:28px;display:inline-flex;align-items:center;justify-content:center;padding:5px;border:0;background:transparent;border-radius:4px}.qf-icon{width:18px;height:18px;display:block}.doc-action{color:var(--muted)}.doc-action:hover{color:var(--text)}.drag-placeholder{opacity:.35;border-style:dashed}.document-drag-ghost{position:fixed;z-index:85;pointer-events:none;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;padding:8px 12px;border:1px solid var(--accent);border-radius:6px;background:var(--surface);box-shadow:0 5px 20px #0002}.document-drag-ghost:after{content:attr(data-target-label);display:block;font-size:10px;color:var(--muted);margin-top:4px}.document-insertion-line{position:fixed;height:2px;z-index:86;background:var(--accent);pointer-events:none}.qf-interacting{user-select:none}
 .workspace{grid-column:2;background:var(--surface);display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}.toolbar{height:44px;min-height:44px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid var(--line)}.toolbar-end{display:flex;align-items:center;gap:4px;flex-shrink:0}.document-title{display:flex;align-items:center;gap:7px;min-width:0;flex:1}.document-title h1{font-size:13px;font-weight:550;margin:0;min-width:0;flex:1;display:flex;overflow:hidden;white-space:nowrap}.reader-area{position:relative;flex:1;min-height:0;overflow:hidden}.renderer-mount{height:100%;width:100%;position:relative;overflow:hidden}.renderer-mount>div{height:100%;width:100%}.empty-state{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px;text-align:center}.brand img{display:block;flex-shrink:0;object-fit:contain}.empty-mark{width:80px;height:80px;margin-bottom:22px}.empty-mark img{display:block;width:100%;height:100%;object-fit:contain}.empty-state h2{font-size:21px;font-weight:550;letter-spacing:-.4px;margin:0 0 14px}.empty-state p{font-size:13px;line-height:1.9;color:var(--muted);margin:0 0 27px}.load-status{position:absolute;right:16px;top:48px;z-index:3;font-size:11px;color:var(--muted);padding:5px 9px;background:var(--surface);border-radius:4px;pointer-events:none}.document-error{padding:12px 18px;background:#fff5e6;border-bottom:1px solid #e6cfa9;font-size:13px}.document-error>div{display:flex;gap:8px;flex-wrap:wrap}.notice{position:absolute;top:48px;left:12px;right:12px;z-index:35;font-size:12px;padding:10px 14px;border:1px solid var(--line);border-radius:6px;background:var(--active);box-shadow:0 4px 20px #0002;line-height:1.6;display:flex;justify-content:space-between;gap:12px}.text-button{font-size:10px;padding:4px;background:transparent;border:0;flex-shrink:0}
-.outline-panel{grid-column:3;background:var(--surface);border-left:1px solid var(--line);min-width:0;min-height:0;display:flex;flex-direction:column}.outline-panel>header{height:44px;min-height:44px;display:flex;align-items:center;padding:0 14px;border-bottom:1px solid var(--line)}.outline-panel h2{font-size:12px;font-weight:550;margin:0;white-space:nowrap}.outline-tree{overflow:auto;padding:13px 5px;min-height:0;overscroll-behavior:contain}.outline-empty{color:var(--muted);font-size:12px;padding:6px 10px}.outline-item{width:100%;text-align:left;border:0;font-size:12px;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:transparent;border-radius:4px;padding-block:8px}.outline-tree [role=none]{position:relative}.outline-fold{position:absolute;left:0;top:5px;z-index:1;width:18px;font-size:9px;border:0;padding:2px;color:var(--muted);background:transparent}.outline-item.current-heading{background:var(--active);font-weight:600;border-inline-start:2px solid var(--accent)}
-.sidebar-hidden>.sidebar{display:none}.outline-hidden>.outline-panel{display:none}.outline-overlay{grid-template-columns:var(--sidebar-width) minmax(0,1fr) 0}.outline-overlay>.outline-panel{position:absolute;z-index:20;inset:0 0 0 auto;width:var(--outline-width);box-shadow:-8px 0 28px #0002}.sidebar-separator,.outline-separator{position:absolute;z-index:24;top:0;bottom:0;width:8px;cursor:col-resize;touch-action:none}.sidebar-separator{left:calc(var(--sidebar-width) - 4px)}.outline-separator{right:calc(var(--outline-width) - 4px)}.sidebar-separator:before,.outline-separator:before{content:'';position:absolute;top:0;bottom:0;left:3.5px;width:1px;background:transparent}.sidebar-separator:hover:before,.outline-separator:hover:before{background:var(--accent)}.sidebar-hidden>.sidebar-separator,.outline-hidden>.outline-separator{display:none}.sidebar-toggle-slot{position:absolute;z-index:26;left:calc(var(--sidebar-width) - 14px);top:48%;height:28px;width:28px}.sidebar-toggle{border:1px solid var(--line);background:var(--surface);box-shadow:0 2px 6px #0001}.sidebar-hidden>.sidebar-toggle-slot{left:0}.sidebar-hidden .toolbar{padding-left:32px}.resize-shield{position:fixed;inset:0;z-index:80;cursor:col-resize;touch-action:none}
+.outline-panel{grid-column:3;background:var(--surface);border-left:1px solid var(--line);min-width:0;min-height:0;display:flex;flex-direction:column}.outline-panel>header{height:44px;min-height:44px;display:flex;align-items:center;padding:0 14px;border-bottom:1px solid var(--line)}.outline-panel h2{font-size:12px;font-weight:550;margin:0;white-space:nowrap}.outline-tree{overflow:auto;padding:13px 5px;min-height:0;overscroll-behavior:contain}.outline-empty{color:var(--muted);font-size:12px;padding:6px 10px}.outline-item{width:100%;text-align:left;border:0;font-size:12px;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:transparent;border-radius:4px;padding-block:8px}.outline-tree [role=none]{position:relative}.outline-fold{position:absolute;left:0;top:5px;z-index:1;width:18px;font-size:9px;border:0;padding:2px;color:var(--muted);background:transparent}
+
+.outline-item.current-heading { position: relative; font-weight: 600; }
+.outline-item.current-heading::before {
+  content: '';
+  position: absolute;
+  inset-block: 7px;
+  inset-inline-start: 0;
+  width: 2px;
+  background: var(--heading-marker);
+  border-radius: 1px;
+}
+.app-shell .outline-toggle[aria-expanded=true] { color: var(--outline-toggle); }
+
+.outline-overlay { grid-template-columns: var(--sidebar-width) minmax(0, 1fr) 0px; }
+.outline-overlay > .outline-panel { z-index: 20; box-shadow: -8px 0 28px #0002; }
+.sidebar-separator,.outline-separator{position:absolute;z-index:24;top:0;bottom:0;width:8px;cursor:col-resize;touch-action:none}.sidebar-separator{left:calc(var(--sidebar-width) - 4px)}.outline-separator{right:calc(var(--outline-width) - 4px)}.sidebar-separator:before,.outline-separator:before{content:'';position:absolute;top:0;bottom:0;left:3.5px;width:1px;background:transparent}.sidebar-separator:hover:before,.outline-separator:hover:before{background:var(--accent)}.sidebar-hidden>.sidebar-separator,.outline-hidden>.outline-separator{visibility:hidden}.sidebar-toggle-slot{position:absolute;z-index:26;left:calc(var(--sidebar-width) - 14px);top:48%;height:28px;width:28px}.sidebar-toggle{border:1px solid var(--line);background:var(--surface);box-shadow:0 2px 6px #0001}.sidebar-hidden>.sidebar-toggle-slot{left:0}.sidebar-hidden .toolbar{padding-left:32px}.resize-shield{position:fixed;inset:0;z-index:80;cursor:col-resize;touch-action:none}
 .exit-panel{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#0006}.exit-panel>div{width:min(440px,90vw);background:var(--surface);border-radius:12px;padding:28px;box-shadow:0 12px 70px #0003}.exit-panel h2{font-size:18px;margin:0 0 14px}.exit-panel p{font-size:13px;line-height:1.8;color:var(--muted)}.exit-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}.document-menu{position:fixed;z-index:60;min-width:150px;padding:5px;border:1px solid var(--line);border-radius:8px;background:var(--surface);box-shadow:0 8px 28px #0003}.document-menu button{display:block;width:100%;border:0;text-align:left;background:transparent;font-size:13px}.resource-diagnostics{max-height:160px;overflow:auto;background:var(--active);border-bottom:1px solid var(--line);font-size:12px;padding:8px 16px}.resource-diagnostics summary{cursor:pointer}.resource-diagnostics summary:focus-visible{outline:2px solid var(--accent)}.resource-diagnostics ul{margin:10px 0;padding-left:22px;line-height:1.8;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){.filename-text{transform:none!important;animation:none!important}}
 
@@ -30,7 +60,7 @@
 .outline-item{text-align:start}.outline-node:dir(rtl)[aria-expanded=false]>.outline-fold{transform:scaleX(-1)}
 .document-title,.filename-label,.rw-source{min-width:0}
 
-.app-shell:dir(rtl).outline-overlay>.outline-panel{inset:0 auto 0 0;box-shadow:8px 0 28px #0002}
+.app-shell:dir(rtl).outline-overlay>.outline-panel{box-shadow:8px 0 28px #0002}
 .app-shell:dir(rtl)>.sidebar-separator{left:auto;right:calc(var(--sidebar-width) - 4px)}
 .app-shell:dir(rtl)>.outline-separator{right:auto;left:calc(var(--outline-width) - 4px)}
 .rw-empty:dir(rtl){text-align:center}
@@ -60,38 +90,177 @@
   opacity: .5;
 }
 
-/* The native macOS controls occupy the left edge of the first grid row. */
+/* The drag region spans the window. Only the document columns get a
+   surface behind the title bar, including when the outline is open. */
 .app-shell.macos-titlebar:not(.reader-fullscreen) {
   --titlebar-height: 44px;
   --reading-toolbar-height: 40px;
+  --frame-radius: 20px;
+  margin-inline: var(--frame-inset);
+  width: calc(100% - 2 * var(--frame-inset));
+  height: calc(100% - var(--frame-inset));
   grid-template-rows: var(--titlebar-height) minmax(0, 1fr);
 }
-.macos-titlebar:has(> .workspace .rw-toolbar) > .outline-panel > header {
+.macos-titlebar:not(.reader-fullscreen)::before {
+  content: '';
+  grid-column: 2 / -1;
+  grid-row: 1;
+  margin-top: var(--frame-inset);
+  background: var(--surface);
+  border-radius: var(--frame-radius) var(--frame-radius) 0 0;
+  border-bottom: 1px solid var(--line);
+  pointer-events: none;
+}
+.macos-titlebar:not(.reader-fullscreen)::after {
+  content: '';
+  position: absolute;
+  inset: var(--frame-inset) 0 0;
+  inset-inline-start: var(--sidebar-width);
+  border: 1px solid var(--line);
+  border-radius: var(--frame-radius);
+  pointer-events: none;
+  z-index: 21;
+}
+.macos-titlebar > .sidebar { border-inline-end: 0; }
+/* A quiet hairline on the existing resize target, inside the frame corners. */
+.macos-titlebar > .sidebar-separator::before {
+  bottom: var(--frame-radius);
+  left: 4px;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+}
+.macos-titlebar > .sidebar-separator:hover::before { background: var(--accent); }
+.macos-titlebar .list-search-slot input { border-radius: 999px; }
+.macos-titlebar:not(.reader-fullscreen) > .workspace {
+  border-end-start-radius: var(--frame-radius);
+  overflow: clip;
+}
+.macos-titlebar:not(.reader-fullscreen):is(.outline-hidden, .outline-overlay, :has(.rw-host)) > .workspace,
+.macos-titlebar > .outline-panel {
+  border-end-end-radius: var(--frame-radius);
+  overflow: clip;
+}
+.macos-titlebar > .outline-panel > header {
   height: var(--reading-toolbar-height);
   min-height: var(--reading-toolbar-height);
+  color: var(--muted);
+  border-bottom: 0;
 }
+.macos-titlebar .outline-tree { padding-top: 0; }
 .app-shell.macos-titlebar > .toolbar {
   grid-column: 1 / -1;
   grid-row: 1;
   direction: ltr;
-  padding: 0 12px 0 86px;
-  /* Keep the divider out of layout so all controls center at 22pt. */
-  border-bottom: 0;
-  box-shadow: inset 0 -1px var(--line);
-  background: var(--surface);
+  padding: 0 8px 0 max(138px, calc(var(--sidebar-width) + 26px));
+  container-type: inline-size;
+  border: 0;
+  background: transparent;
   user-select: none;
   -webkit-user-select: none;
 }
-.macos-titlebar .titlebar-controls { display: flex; align-items: center; gap: 2px; flex: none; }
-.macos-titlebar .sidebar-toggle { margin-right: 6px; border: 0; box-shadow: none; background: transparent; }
+.app-shell.macos-titlebar:dir(rtl) > .toolbar {
+  padding-left: 138px;
+}
+.macos-titlebar .titlebar-controls { display: flex; align-items: center; gap: 4px; flex: none; }
+/* AppKit owns the traffic lights. Keep their adjacent toggle at the
+   same physical position in both reading directions and sidebar states. */
+.macos-titlebar .sidebar-toggle {
+  position: absolute;
+  left: 92px;
+  top: 8px;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
 .macos-titlebar .toolbar .icon-button { border-radius: 6px; }
 .macos-titlebar .toolbar .icon-button:enabled:hover { background: var(--hover); }
 .macos-titlebar .toolbar .icon-button:disabled { opacity: .36; }
-.macos-titlebar .titlebar-controls .qf-icon { height: 20px; width: 20px; }
+.macos-titlebar .titlebar-controls .qf-icon { height: 20px; width: 20px; color: var(--muted); }
 .macos-titlebar .document-title, .macos-titlebar .document-title h1,
 .macos-titlebar .document-title .filename-label { flex: 0 1 auto; }
 .macos-titlebar .document-title .path-basename { font-weight: 600; }
-.macos-titlebar .toolbar-end { margin-left: auto; padding-left: 16px; }
-.macos-titlebar > .sidebar-separator, .macos-titlebar > .outline-separator,
-.app-shell.macos-titlebar.outline-overlay > .outline-panel { top: var(--titlebar-height); }
+.macos-titlebar .toolbar-end { margin-left: auto; padding-left: 16px; gap: 8px; }
+.macos-titlebar .toolbar-end .share-trigger {
+  border: 0;
+  background: transparent;
+  font-weight: 500;
+}
+.macos-titlebar .toolbar-end .share-trigger:enabled:hover { background: var(--hover); }
+/* At the maximum list width the title may have less than 400px left.
+   Keep the complete button row reachable and leave space for the filename. */
+@container (max-width: 500px) {
+  .macos-titlebar .toolbar-end { gap: 2px; padding-left: 0; max-width: calc(100% - 144px); }
+  .macos-titlebar .toolbar-end :is(.share-trigger, .agent-tasks-trigger) {
+    min-width: 36px;
+    padding-inline: 5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .macos-titlebar .toolbar-end .icon-button { flex: none; }
+  .macos-titlebar .document-title { min-width: 64px; }
+}
+@container (max-width: 400px) {
+  .macos-titlebar .titlebar-controls { margin-left: -14px; gap: 0; }
+  .macos-titlebar .toolbar-end { max-width: calc(100% - 126px); }
+}
+.macos-titlebar > .sidebar-separator { top: var(--titlebar-height); }
+.app-shell.macos-titlebar.outline-overlay > .outline-panel { box-shadow: none; }
 .app-shell.macos-titlebar.reader-fullscreen > .toolbar { display: none; }
+
+/* The editor toolbar spans both columns. Reserve outline space only in
+   the row below it, and only when the outline is docked. */
+.app-shell {
+  --outline-top: 0px;
+  --panel-shift: 100%;
+  overflow: clip;
+}
+.app-shell:dir(rtl) { --panel-shift: -100%; }
+.app-shell.macos-titlebar { --outline-top: var(--titlebar-height); }
+.app-shell:not(.reader-fullscreen):has(.renderer-mount.rw-host:not([hidden])) {
+  --outline-top: calc(var(--titlebar-height, 44px) + var(--reading-toolbar-height, 40px));
+}
+.app-shell:not(.reader-fullscreen) > .workspace:has(.renderer-mount.rw-host:not([hidden])) {
+  grid-column: 2 / -1;
+}
+.app-shell:not(.reader-fullscreen, .outline-overlay) .rw-body {
+  margin-inline-end: var(--outline-width);
+}
+.app-shell > .outline-panel {
+  position: absolute;
+  grid-column: auto;
+  inset-inline-end: 0;
+  bottom: 0;
+  width: var(--outline-size, 216px);
+}
+.app-shell > .outline-panel, .app-shell > .outline-separator { top: var(--outline-top); }
+.app-shell > .sidebar {
+  width: var(--sidebar-size, 228px);
+  justify-self: start;
+}
+.sidebar-hidden > .sidebar, .outline-hidden > .outline-panel {
+  visibility: hidden;
+  pointer-events: none;
+}
+.sidebar-hidden > .sidebar { transform: translateX(calc(-1 * var(--panel-shift))); }
+.outline-hidden > .outline-panel { transform: translateX(var(--panel-shift)); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell.panel-motion:not(.reader-fullscreen) {
+    --slide: 210ms cubic-bezier(.22, .68, .28, 1);
+    transition: grid-template-columns var(--slide);
+  }
+  .panel-motion > .sidebar, .panel-motion > .outline-panel {
+    transition: transform var(--slide);
+  }
+  /* Reveal synchronously so keyboard shortcuts can focus the search box
+     on the same event. Delay visibility only on the way out. */
+  .panel-motion.sidebar-hidden > .sidebar, .panel-motion.outline-hidden > .outline-panel {
+    transition: transform var(--slide), visibility var(--slide);
+  }
+  .panel-motion > .sidebar-separator, .panel-motion > .outline-separator,
+  .panel-motion > .sidebar-toggle-slot {
+    transition: left var(--slide), right var(--slide);
+  }
+  .panel-motion.macos-titlebar::after { transition: inset-inline-start var(--slide); }
+  .panel-motion.macos-titlebar > .toolbar { transition: padding-left var(--slide); }
+  .panel-motion .rw-body { transition: margin-inline-end var(--slide); }
+}

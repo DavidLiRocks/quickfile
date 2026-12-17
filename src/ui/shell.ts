@@ -150,6 +150,7 @@ export class AppShell {
     if (actions.navigateFile) {
       const shell = find('.app-shell');
       shell.classList.add('macos-titlebar');
+      shell.style.setProperty('--frame-inset', `${this.frameInset}px`);
       shell.prepend(this.toolbar);
       this.toolbar.setAttribute('data-tauri-drag-region', '');
       find('.brand').remove();
@@ -178,11 +179,11 @@ export class AppShell {
     this.outlineButton = button('', () => {
       this.outlineDismissed = false;
       this.changeLayout({ outlineVisible: !this.effective.outline, outlineAuto: false });
-    }, 'toolbar-button icon-button');
-    this.reloadButton = button('', actions.reload, 'toolbar-button icon-button');
+    }, 'toolbar-button icon-button outline-toggle');
+    this.reloadButton = button('', actions.reload, 'toolbar-button icon-button reload-document');
     this.revealButton = button('', () => this.actions.reveal?.(), 'toolbar-button icon-button');
     setButtonIcon(this.revealButton, 'reveal', revealLabel());
-    this.fullscreenButton = button('', () => this.actions.fullscreen?.(), 'toolbar-button icon-button'); this.fullscreenButton.disabled = true;
+    this.fullscreenButton = button('', () => this.actions.fullscreen?.(), 'toolbar-button icon-button fullscreen-toggle'); this.fullscreenButton.disabled = true;
     const navigate = actions.navigateFile;
     if (navigate) {
       const controls = document.createElement('div');
@@ -204,7 +205,10 @@ export class AppShell {
     setButtonIcon(this.exitFullscreenButton, 'exit-fullscreen', uiText("toolbar.exitFullscreen")); find('.app-shell').append(this.exitFullscreenButton);
     setButtonIcon(this.reloadButton, 'reload', uiText("common.reload")); setButtonIcon(this.outlineButton, 'outline', uiText("outline.title"));
     setButtonIcon(this.fullscreenButton, 'fullscreen', uiText("toolbar.fullscreen"));
-    find('.toolbar-end').append(this.revealButton, this.reloadButton, this.outlineButton, this.fullscreenButton);
+    find('.toolbar-end').append(this.revealButton);
+    // The read-only shell has a single toolbar. The editing workspace
+    // provides its own content toolbar when it mounts.
+    this.mountReaderControls(find('.toolbar-end'));
     const removeActive = () => {
       if (this.state?.activeDocumentId) actions.close(this.state.activeDocumentId);
     };
@@ -225,7 +229,12 @@ export class AppShell {
     });
     const splitter = (side: 'sidebar' | 'outline') => new WidthSplitter(find(`.${side}-separator`), {
       value: () => this.effective[side], direction: () => (side === 'sidebar' ? 1 : -1) * (appI18n.snapshot().direction === 'rtl' ? -1 : 1) as 1 | -1, defaultValue: side === 'sidebar' ? 228 : 216,
-      bounds: () => [180, Math.max(180, Math.min(side === 'sidebar' ? 420 : 400, side === 'outline' && this.effective.overlay ? window.innerWidth - 320 : window.innerWidth - this.effective.minimum - (side === 'sidebar' ? (this.effective.overlay ? 0 : this.effective.outline) : this.effective.sidebar)))],
+      bounds: () => {
+        const { minimum, overlay, outline, sidebar } = this.effective;
+        const otherPanel = side === 'sidebar' ? (overlay ? 0 : outline) : sidebar;
+        const available = side === 'outline' && overlay ? this.layoutWidth - 320 : this.layoutWidth - minimum - otherPanel;
+        return [180, Math.max(180, Math.min(side === 'sidebar' ? 420 : 400, available))];
+      },
       preview: value => { if (this.state) { this.previewLayout = { ...this.state.layout, [`${side}Width`]: value }; this.renderLayout(); } },
       commit: value => { this.previewLayout = undefined; this.changeLayout({ [`${side}Width`]: value }); },
       end: () => { this.previewLayout = undefined; this.renderLayout(); },
@@ -256,7 +265,7 @@ export class AppShell {
       }
     };
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229 && this.closeTopLayer()) { event.preventDefault(); event.stopPropagation(); } };
-    const resize = () => { this.previewLayout = undefined; this.renderLayout(); };
+    const resize = () => { this.previewLayout = undefined; this.renderLayout(false); };
     window.addEventListener('pointerdown', outside); window.addEventListener('keydown', escape); window.addEventListener('resize', resize);
     this.cleanup.push(() => window.removeEventListener('pointerdown', outside), () => window.removeEventListener('keydown', escape), () => window.removeEventListener('resize', resize));
   }
@@ -290,18 +299,41 @@ export class AppShell {
     this.missingFile.hidden = !showMissingFile;
     this.error.hidden = !!this.readerFeedback || !(active?.reloadError ?? active?.lastError) || showMissingFile;
     this.rendererRoot.hidden = !active || showMissingFile;
+    // A missing file hides the whole editor. Keep retry available alongside Reopen.
+    if (showMissingFile && this.rendererRoot.contains(this.reloadButton)) {
+      this.missingFile.querySelector('.missing-file-actions')!.append(this.reloadButton);
+    } else if (!showMissingFile && this.missingFile.contains(this.reloadButton)) {
+      this.outlineButton.before(this.reloadButton);
+    }
   }
-  private renderLayout(): void {
+  mountReaderControls(toolbarEnd: HTMLElement): void {
+    toolbarEnd.append(this.reloadButton, this.outlineButton, this.fullscreenButton);
+  }
+  // Keep the split editor's minimum width and the drag limits in the same
+  // coordinate space as the inset macOS window grid.
+  private get frameInset(): number { return this.actions.navigateFile ? 4 : 0; }
+  private get layoutWidth(): number { return window.innerWidth - 2 * this.frameInset; }
+  private renderLayout(animate = true): void {
     if (!this.state) return;
     const layout = this.previewLayout ?? this.state.layout;
     const active = documentEntry(this.state, this.state.activeDocumentId);
     const outlineVisible = !!active && !this.outlineDismissed && (layout.outlineAuto
       ? active.status !== 'error' && !!this.outlineModel?.hasItems : layout.outlineVisible);
-    this.effective = effectiveLayout({ ...layout, outlineVisible }, window.innerWidth, !!active && active.viewState.kind !== 'pdf' && active.viewState.mode === 'split');
+    const previous = this.effective;
+    this.effective = effectiveLayout({ ...layout, outlineVisible }, this.layoutWidth, !!active && active.viewState.kind !== 'pdf' && active.viewState.mode === 'split');
     if (this.effective.outline && !this.treeView && !this.loadingTree) void this.mountOutline();
     const shell = this.root.querySelector<HTMLElement>('.app-shell')!;
     const sidebarHadFocus = this.sidebar.contains(document.activeElement);
-    shell.style.setProperty('--sidebar-width', `${this.effective.sidebar}px`); shell.style.setProperty('--outline-width', `${this.effective.outline}px`);
+    const { sidebar, outline, overlay } = this.effective;
+    // Keep each sliding panel at its open width. Only the space it occupies
+    // in the reader changes, so labels don't reflow during the transition.
+    if (!animate || this.previewLayout || previous.sidebar !== sidebar || previous.outline !== outline || previous.overlay !== overlay) {
+      const toggled = !!previous.sidebar !== !!sidebar || !!previous.outline !== !!outline;
+      shell.classList.toggle('panel-motion', animate && this.initialized && !this.previewLayout && toggled);
+    }
+    if (sidebar) shell.style.setProperty('--sidebar-size', `${sidebar}px`);
+    if (outline) shell.style.setProperty('--outline-size', `${outline}px`);
+    shell.style.setProperty('--sidebar-width', `${sidebar}px`); shell.style.setProperty('--outline-width', `${outline}px`);
     shell.classList.toggle('sidebar-hidden', !this.effective.sidebar); shell.classList.toggle('outline-hidden', !this.effective.outline); shell.classList.toggle('outline-overlay', this.effective.overlay);
     const sidebarLabel = uiText(this.effective.sidebar ? 'sidebar.collapse' : 'sidebar.expand');
     if (this.sidebarButton.title !== sidebarLabel) {
@@ -438,7 +470,7 @@ export class AppShell {
     return { toolbar: this.toolbar.querySelector<HTMLElement>('.toolbar-end')!, reader, overlay, bounds: () => {
       const bounds = reader.getBoundingClientRect();
       const outline = this.root.querySelector<HTMLElement>('.outline-panel')!;
-      if (!this.effective.overlay) return bounds;
+      if (!this.effective.outline) return bounds;
       const panel = outline.getBoundingClientRect();
       return { top: bounds.top, bottom: bounds.bottom,
         left: panel.left <= bounds.left ? Math.max(bounds.left, panel.right) : bounds.left,

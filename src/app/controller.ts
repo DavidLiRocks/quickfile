@@ -173,6 +173,7 @@ export class AppController {
     this.editing = this.host.editing;
     if (this.editing) {
       const editing = this.editing;
+      this.shell.mountReaderControls(editing.workspace.toolbarEnd);
       this.shell.setReaderFeedback({ notice: message => editing.workspace.showFeedback(message),
         diagnostic: error => editing.diagnose(error, this.store.getSnapshot().activeDocumentId, error.scope === 'resource' ? 'resource' : 'system'),
         closeLayer: () => editing.workspace.closeTopLayer() });

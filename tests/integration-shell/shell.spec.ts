@@ -109,7 +109,7 @@ test('minimum layout overlay closes on outside/Escape and dark theme remains rea
  await expect(page.locator('.outline-panel')).toBeVisible();
  await page.locator('.document-title').click();await expect(page.locator('.outline-panel')).toBeHidden();
  await page.getByRole('button',{name:'Document outline',exact:true}).click();await page.keyboard.press('Escape');await expect(page.locator('.outline-panel')).toBeHidden();
- await page.emulateMedia({colorScheme:'dark'});await expect.poll(()=>page.locator('.workspace').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(32, 39, 34)');
+ await page.emulateMedia({colorScheme:'dark'});await expect.poll(()=>page.locator('.workspace').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(37, 37, 39)');
 });
 
 test('resource details and trusted links, reload failures retain readable body and outline',async({page})=>{
