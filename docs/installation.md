@@ -142,5 +142,5 @@ window applies to subsequent updates from 0.4.2.
   to dismiss the release. A manual update check shows skipped versions again.
 
 **Share with (Beta)** defaults to off. Upgrading preserves a previously saved
-choice. See the [0.4.2 release notes](specs/0.4.2/release-notes.md#english).
-See [release status](release-status.md) for the stable updater and verification results.
+choice. See the [0.4.2 release notes](specs/0.4.2/release-notes.md#english)
+and [release status](release-status.md) for changes and verification results.
