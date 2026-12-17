@@ -151,11 +151,14 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
     const controls = ['.sidebar-toggle', '.file-back', '.file-forward', '.header-type', '.filename-label'].map(box);
     const left = controls.map(rect => rect.left);
     const centers = controls.map(rect => rect.top + rect.height / 2);
+    const before = box('.header-type').left - box('.titlebar-controls').right;
+    const after = box('.toolbar-end').left - box('.filename-text .path-basename').right;
+    const center = (box('.header-type').left + box('.filename-text .path-basename').right) / 2;
     const backInset = box('.file-back').left - node.parentElement!.querySelector('.workspace')!.getBoundingClientRect().left;
     const revealInset = node.getBoundingClientRect().right - box('.toolbar-end .toolbar-button').right;
     return { left, centers, height: node.getBoundingClientRect().height, end: innerWidth - box('.toolbar-end').right,
       backInset, revealInset,
-      space: box('.toolbar-end').left - box('.filename-label').right };
+      space: Math.min(before, after), slotOffset: Math.abs(before - after) / 2, windowOffset: Math.abs(center - innerWidth / 2) };
   });
   const initial = await geometry();
   expect(initial.height).toBe(44);
@@ -163,8 +166,12 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
   expect(initial.end).toBe(12);
   expect(initial.left[0]).toBeGreaterThan(75);
   expect(initial.left).toEqual([...initial.left].sort((a, b) => a - b));
-  expect(initial.left.at(-1)).toBeLessThan(260);
+  expect(initial.windowOffset).toBeLessThan(1);
   expect(initial.space).toBeGreaterThan(100);
+  expect(await bar.evaluate(node => {
+    const slot = node.querySelector('.document-title')!.getBoundingClientRect();
+    return [slot.left + 5, slot.right - 5].every(x => document.elementFromPoint(x, slot.top + 10) === node);
+  })).toBe(true);
   await expect(page.locator('.sidebar')).toBeHidden();
   await bar.locator('.sidebar-toggle').click();
   await expect(page.locator('.sidebar')).toBeVisible();
@@ -176,7 +183,8 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
   const workspace = page.locator('.workspace');
   expect(expanded.backInset).toBe(expanded.revealInset);
   expect(expanded.left[1]).toBeGreaterThan(initial.left[1]);
-  expect(expanded.left.slice(1).map((x, i) => x - initial.left[i + 1])).toEqual(Array(4).fill(expanded.left[1] - initial.left[1]));
+  expect(expanded.left[2] - initial.left[2]).toBe(expanded.left[1] - initial.left[1]);
+  expect(expanded.windowOffset).toBeLessThan(1);
   await bar.locator('.sidebar-toggle').click();
   await expect(page.locator('.sidebar')).toBeHidden();
   expect(await geometry()).toEqual(initial);
@@ -195,17 +203,29 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
       && name.getBoundingClientRect().right <= label.getBoundingClientRect().right + 1;
   })).toBe(true);
   expect((await geometry()).end).toBe(12);
+  expect((await geometry()).windowOffset).toBeLessThan(1);
   await bar.locator('.filename-text .path-basename').click({ clickCount: 3 });
   expect(await page.evaluate(() => getSelection()?.toString())).toBe('/Projects/' + 'folder/'.repeat(30) + 'architecture.md');
   const outline = page.locator('.rw-toolbar-end .outline-toggle');
   await outline.click();
   await expect(page.locator('.outline-panel')).toBeHidden();
   await bar.locator('.sidebar-toggle').click();
+  await settlePanels(page);
+  // The title fits between the controls, but would cover the forward
+  // button if it remained centered on this narrow window.
+  const narrow = await geometry();
+  expect(narrow.space).toBeGreaterThan(10);
+  expect(narrow.slotOffset).toBeLessThan(1);
+  expect(narrow.windowOffset).toBeGreaterThan(10);
+  await page.setViewportSize({ width: 1180, height: 560 });
+  await expect.poll(async () => (await geometry()).windowOffset).toBeLessThan(1);
+  await page.setViewportSize({ width: 800, height: 560 });
   await page.locator('.sidebar-separator').press('End');
   await expect(page.locator('.sidebar')).toHaveCSS('width', '420px');
   const widestSidebar = await geometry();
   expect(widestSidebar.backInset).toBe(widestSidebar.revealInset);
   expect(widestSidebar.space).toBeGreaterThan(0);
+  await expect.poll(async () => (await geometry()).slotOffset).toBeLessThan(1);
   await expect(page.locator('.rw-toolbar-end button[aria-haspopup=menu]')).toBeVisible();
   await expect.poll(() => page.locator('.rw-secondary').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   for (const button of await page.locator('.toolbar-end button:visible, .rw-toolbar-end button:visible').all()) {

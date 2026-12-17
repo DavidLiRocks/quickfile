@@ -48,9 +48,10 @@ test('title keeps one folder unless matching filenames require a longer distinct
   const label = page.locator('.document-title .path-label');
   await expect(label).toHaveAttribute('title', '/Users/demo/projects/alpha/docs/v1/notes.md');
   await expect.poll(() => displayedDirectory(page)).toBe('…/alpha/docs/v1/');
-  await label.evaluate(node => { node.style.maxWidth = '125px'; });
+  const slot = page.locator('.document-title');
+  await slot.evaluate(node => { node.style.maxWidth = '150px'; });
   await expect.poll(() => displayedDirectory(page)).toBe('…/v1/');
-  await label.evaluate(node => { node.style.maxWidth = ''; });
+  await slot.evaluate(node => { node.style.maxWidth = ''; });
   await expect.poll(() => displayedDirectory(page)).toBe('…/alpha/docs/v1/');
   await page.evaluate(() => window.productTest.app().close('other'));
   await expect.poll(() => displayedDirectory(page)).toBe('…/v1/');
@@ -69,9 +70,17 @@ test('header folds whole directories and keeps the filename visible as the title
   await expect(page.locator('.document-title h1')).toHaveAccessibleName(path);
   await expect(label.locator('.filename-text > .path-basename')).toHaveText('architecture.md');
   const parent = '…/long parent directory/';
-  for (const [width, expected] of [[500, parent], [300, parent], [140, ''], [500, parent]] as const) {
-    await label.evaluate((node, width) => { node.style.maxWidth = `${width}px`; }, width);
+  const slot = page.locator('.document-title');
+  for (const [width, expected] of [[500, parent], [320, parent], [165, ''], [500, parent]] as const) {
+    await slot.evaluate((node, width) => { node.style.maxWidth = `${width}px`; }, width);
     await expect.poll(() => displayedDirectory(page)).toBe(expected);
+    // ResizeObserver can update the offset even when the path text is unchanged.
+    await expect.poll(() => slot.evaluate(node => {
+      const icon = node.querySelector('.header-type')!.getBoundingClientRect();
+      const name = node.querySelector('.filename-text .path-basename')!.getBoundingClientRect();
+      const bounds = node.getBoundingClientRect();
+      return Math.abs(icon.left + name.right - bounds.left - bounds.right) / 2;
+    })).toBeLessThan(1);
     const style = await label.evaluate(node => {
       const prefix = node.querySelector<HTMLElement>('.path-prefix')!, name = node.querySelector<HTMLElement>('.path-basename')!;
       const bounds = node.getBoundingClientRect(), rect = name.getBoundingClientRect();
@@ -101,7 +110,7 @@ for (const clipped of [false, true]) test(`triple-click copies the entire ${clip
     return { prefixTop: prefix.top, nameTop: name.top, prefixBottom: prefix.bottom, nameBottom: name.bottom };
   });
   expect(line.prefixTop).toBe(line.nameTop); expect(line.prefixBottom).toBe(line.nameBottom);
-  if (clipped) await label.evaluate(node => { node.style.maxWidth = '180px'; });
+  if (clipped) await page.locator('.document-title').evaluate(node => { node.style.maxWidth = '200px'; });
   await label.click({ clickCount: 3, position: { x: 8, y: 5 } });
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(path);
   expect(await label.evaluate(node => node.getAnimations({ subtree: true }).length)).toBe(0);

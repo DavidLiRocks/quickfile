@@ -38,7 +38,7 @@ export class TitlePath {
   private readonly observer = new ResizeObserver(() => this.fit());
   private path?: ReturnType<typeof splitTitlePath>;
 
-  constructor() {
+  constructor(private readonly slot: HTMLElement, private readonly icon: HTMLElement, private readonly status: HTMLElement) {
     this.node.className = 'filename-label path-label';
     this.text.className = 'filename-text';
     this.prefix.className = 'path-prefix';
@@ -55,8 +55,11 @@ export class TitlePath {
     this.node.addEventListener('click', event => {
       if (event.button === 0 && event.detail === 3) document.getSelection()?.selectAllChildren(this.text);
     });
-    this.observer.observe(this.node);
+    this.observer.observe(this.slot);
+    this.observer.observe(this.icon);
+    this.observer.observe(this.status);
     this.observer.observe(this.measure);
+    this.observer.observe(document.documentElement);
   }
 
   setPath(path: string, home: string, documents: readonly DocumentEntry[]): void {
@@ -80,9 +83,18 @@ export class TitlePath {
 
   private fit(): void {
     if (!this.path) return;
-    const width = this.node.getBoundingClientRect().width + 0.01;
+    const bounds = this.slot.getBoundingClientRect();
+    const gap = parseFloat(getComputedStyle(this.slot).columnGap);
+    const occupied = (node: HTMLElement) => node.hidden ? 0 : node.getBoundingClientRect().width + gap;
+    const width = bounds.width - occupied(this.icon) - occupied(this.status) + 0.01;
+    const preferredWidth = this.measure.getBoundingClientRect().width;
+    // Start at the slot center. Shift to the window center only if the
+    // complete group fits there without crossing either control group.
+    const shift = (window.innerWidth - bounds.left - bounds.right) / 2;
+    const offset = preferredWidth + 2 * Math.abs(shift) <= width ? shift : 0;
+    this.slot.style.setProperty('--title-offset', `${offset}px`);
     let visible = this.path.preferred;
-    if (this.measure.getBoundingClientRect().width > width) {
+    if (preferredWidth > width) {
       const compact = this.path.compact;
       const fits = compact && this.measure.lastElementChild!.getBoundingClientRect().width + this.name.getBoundingClientRect().width <= width;
       visible = fits ? compact : { marker: '', tail: '' };

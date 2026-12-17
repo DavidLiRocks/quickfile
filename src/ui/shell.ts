@@ -55,7 +55,7 @@ export class AppShell {
   private readonly recent: HTMLElement;
   private readonly pinnedSection: HTMLElement;
   private readonly recentSection: HTMLElement;
-  private readonly headerName = new TitlePath();
+  private readonly headerName: TitlePath;
   private readonly saveStatus = document.createElement('span');
   private saved?: { id: string; timer: number };
   private homeDirectory = '';
@@ -163,13 +163,15 @@ export class AppShell {
     find('.empty-mark').replaceChildren(brandImage(emptyBrandMark, 80));
     this.workspace = find('.workspace'); this.sidebar = find('.sidebar'); this.sidebar.tabIndex = 0;
     this.pinnedSection = find('.pinned'); this.recentSection = find('.recent'); this.pinned = find('.pinned > div'); this.recent = find('.recent > div');
-    find('.document-title h1').append(this.headerName.node); this.kind = find('.header-type');
+    this.kind = find('.header-type');
     const title = find('.document-title');
     this.saveStatus.className = 'save-status';
     this.saveStatus.setAttribute('role', 'status');
     this.saveStatus.hidden = true;
     title.append(this.saveStatus);
     this.cleanup.push(() => clearTimeout(this.saved?.timer));
+    this.headerName = new TitlePath(title, this.kind, this.saveStatus);
+    find('.document-title h1').append(this.headerName.node);
     this.status = find('.load-status'); this.rendererRoot = find('.renderer-mount'); this.empty = find('.empty-state');
     this.missingFile = find('.missing-file-state');
     this.error = find('.document-error'); this.errorText = find('.document-error p'); this.outline = find('.outline-tree'); this.notice = find('.notice');
@@ -209,7 +211,7 @@ export class AppShell {
       this.linkBackButton = button('', () => this.actions.backToSource?.(), 'link-back icon-button');
       this.linkBackButton.hidden = true;
       setButtonIcon(this.linkBackButton, 'left', uiText('toolbar.back'));
-      find('.document-title').prepend(this.linkBackButton);
+      this.toolbar.prepend(this.linkBackButton);
     }
     this.exitFullscreenButton = button('', () => this.actions.exitFullscreen?.(), 'reader-fullscreen-exit icon-button'); this.exitFullscreenButton.hidden = true;
     setButtonIcon(this.exitFullscreenButton, 'exit-fullscreen', uiText("toolbar.exitFullscreen")); find('.app-shell').append(this.exitFullscreenButton);
@@ -291,9 +293,9 @@ export class AppShell {
     this.state = state;
     this.renderRows();
     const active = documentEntry(state, state.activeDocumentId);
-    this.headerName.setPath(active?.displayPath || active?.displayName || 'QuickFile', this.homeDirectory, state.documents);
     this.kind.hidden = !active;
     if (active) setTypeIcon(this.kind, active.kind, active.language);
+    this.headerName.setPath(active?.displayPath || active?.displayName || 'QuickFile', this.homeDirectory, state.documents);
     this.reloadButton.disabled = !active || !!state.pending || !this.initialized; this.outlineButton.disabled = !active;
     this.revealButton.disabled = !active?.registrationId || !this.initialized || !this.actions.reveal;
     this.searchInput.disabled = !this.initialized || !this.actions.listSearch;
