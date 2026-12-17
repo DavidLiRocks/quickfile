@@ -5,6 +5,7 @@
   "documentHistory.empty": "لا توجد إصدارات محفوظة بعد.",
   "documentHistory.loadFailed": "تعذّر تحميل سجل الإصدارات.",
   "documentHistory.version": "الإصدار {version}",
+  "documentHistory.justNow": "الآن",
   "documentHistory.reading": "جارٍ تحميل هذا الإصدار…",
   "documentHistory.readFailed": "تعذّر تحميل هذا الإصدار.",
   "documentHistory.draftWarning": "تستبدل معاينة هذا الإصدار التعديلات غير المحفوظة في المحرر. يمكنك التراجع عن التغيير.",

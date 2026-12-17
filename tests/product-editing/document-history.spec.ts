@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from './fixture';
 
+test.use({ timezoneId: 'Asia/Shanghai' });
+
 const history = (page: Page) => page.getByRole('button', { name: 'Version history', exact: true });
 const popup = (page: Page) => page.getByRole('dialog', { name: 'Version history' });
 const current = (page: Page) => popup(page).getByRole('button', { name: 'Current version', exact: true });
@@ -27,6 +29,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('opens lazily, sorts by save time, previews as an undoable edit and saves exact archived bytes', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-17T10:00:00Z'));
   await open(page);
   await page.getByRole('button', { name: 'Split view', exact: true }).click();
   const before = await buffer(page);
@@ -37,7 +40,9 @@ test('opens lazily, sorts by save time, previews as an undoable edit and saves e
   await history(page).focus();
   await page.keyboard.press('Enter');
   await expect(version(page, 7)).toBeFocused();
-  await expect(popup(page).locator('time')).toHaveText([/Dec 10, 2026/, /Dec 5, 2026/, /Dec 2, 2026/]);
+  await expect(popup(page).locator('time')).toHaveText(['Dec 10', 'Dec 5', 'Dec 2']);
+  await expect(popup(page).locator('time').first()).toHaveAttribute('title', /Dec 10, 2026/);
+  await expect(popup(page).locator('time').first()).toHaveAttribute('datetime', '2026-12-10T10:00:00.000Z');
   expect(await popup(page).locator('li span').allTextContents()).toEqual(['Current version', 'Version 7', 'Version 5', 'Version 9']);
   await expect(current(page)).toHaveAttribute('aria-current', 'true');
   await page.keyboard.press('Escape');
@@ -65,6 +70,17 @@ test('opens lazily, sorts by save time, previews as an undoable edit and saves e
   await page.keyboard.press('Meta+s');
   await expect.poll(() => buffer(page)).toMatchObject({ dirty: false });
   expect(await disk(page)).toEqual([...archived]);
+});
+
+test('Chinese history labels use relative time and a short local date in the same list', async ({ page }) => {
+  await page.goto('/tests/product-editing/fixture.html');
+  await page.waitForFunction(() => !!window.productTest);
+  await page.clock.install({ time: new Date('2026-12-10T10:59:10Z') });
+  await page.evaluate(() => window.productTest.open(['md']));
+  await page.getByRole('button', { name: '版本历史' }).click();
+  await expect(page.locator('.rw-history-versions time')).toHaveText(['59分钟前', '5天前', '12月2日']);
+  await page.clock.fastForward(60_000);
+  await expect(page.locator('.rw-history-versions time')).toHaveText(['1小时前', '5天前', '12月2日']);
 });
 
 test('switches between archives and current in one click and keeps a genuine draft protected', async ({ page }) => {

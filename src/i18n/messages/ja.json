@@ -5,6 +5,7 @@
   "documentHistory.empty": "保存済みのバージョンはありません。",
   "documentHistory.loadFailed": "バージョン履歴を読み込めませんでした。",
   "documentHistory.version": "バージョン {version}",
+  "documentHistory.justNow": "たった今",
   "documentHistory.reading": "このバージョンを読み込み中…",
   "documentHistory.readFailed": "このバージョンを読み込めませんでした。",
   "documentHistory.draftWarning": "このバージョンをプレビューすると、エディターの未保存の編集内容が置き換わります。この操作は取り消せます。",

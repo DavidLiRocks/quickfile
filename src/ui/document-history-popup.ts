@@ -4,6 +4,24 @@ import { appI18n, displayMessage, messageRef, uiText, type MessageRef } from '..
 import type { DocumentBinding, DocumentHistoryVersion, TextNativeClient } from '../native/text-client';
 import './document-history-popup.css';
 
+const minute = 60_000, hour = 60 * minute, day = 24 * hour;
+
+/** Share the clock and locale formatters across every row of the open menu. */
+export function historyTimeFormatter(locale: string, now: number, justNow: string) {
+  const relative = new Intl.RelativeTimeFormat(locale, { style: 'short' });
+  const monthDay = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'short' });
+  const year = new Date(now).getFullYear();
+  return (savedAt: number): string => {
+    const age = now - savedAt;
+    if (age < minute) return justNow;
+    if (age < hour) return relative.format(-Math.floor(age / minute), 'minute');
+    if (age < day) return relative.format(-Math.floor(age / hour), 'hour');
+    if (age < 7 * day) return relative.format(-Math.floor(age / day), 'day');
+    return (new Date(savedAt).getFullYear() === year ? monthDay : date).format(savedAt);
+  };
+}
+
 export interface DocumentHistoryContext {
   binding: DocumentBinding;
   client: Pick<TextNativeClient, 'listHistory' | 'readHistory'>;
@@ -26,6 +44,7 @@ export class DocumentHistoryPopup {
   private readonly lifetime = new AbortController();
   private readonly unsubscribe: () => void;
   private selection?: AbortController;
+  private refreshTimer?: number;
   private rows: { version: DocumentHistoryVersion; label: HTMLElement; time: HTMLTimeElement }[] = [];
   private message?: MessageRef;
 
@@ -75,16 +94,26 @@ export class DocumentHistoryPopup {
 
   private relabel(): void {
     this.currentLabel.textContent = uiText('documentHistory.current');
-    const dates = new Intl.DateTimeFormat(appI18n.snapshot().locale, { dateStyle: 'medium', timeStyle: 'medium' });
-    for (const { version, label, time } of this.rows) {
+    for (const { version, label } of this.rows) {
       label.textContent = uiText('documentHistory.version', { version: version.version });
-      time.textContent = dates.format(version.savedAtMs);
     }
+    this.refreshTimes();
     this.retry.textContent = uiText('common.retry');
     this.warning.textContent = uiText('documentHistory.draftWarning');
     this.proceed.textContent = uiText('documentHistory.previewDraft');
     this.cancel.textContent = uiText('common.cancel');
     this.status.textContent = this.message ? displayMessage(this.message) : '';
+  }
+
+  private refreshTimes(): void {
+    if (!this.rows.length) return;
+    const { locale } = appI18n.snapshot();
+    const format = historyTimeFormatter(locale, Date.now(), uiText('documentHistory.justNow'));
+    const full = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium' });
+    for (const { version, time } of this.rows) {
+      time.textContent = format(version.savedAtMs);
+      time.title = full.format(version.savedAtMs);
+    }
   }
 
   private setStatus(message?: MessageRef): void {
@@ -113,6 +142,7 @@ export class DocumentHistoryPopup {
         this.addRow(version.version, label, time);
       }
       this.relabel();
+      if (versions.length) this.refreshTimer = window.setInterval(() => this.refreshTimes(), minute);
       this.setStatus(versions.length ? undefined : messageRef('documentHistory.empty'));
       if (document.activeElement === this.popup) {
         const target = this.selected() === null && versions.length ? 'li:nth-child(2) button' : 'button';
@@ -199,6 +229,7 @@ export class DocumentHistoryPopup {
   }
 
   dispose(): void {
+    window.clearInterval(this.refreshTimer);
     this.lifetime.abort();
     this.selection?.abort();
     this.unsubscribe();

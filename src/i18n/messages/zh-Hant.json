@@ -5,6 +5,7 @@
   "documentHistory.empty": "尚無已儲存的版本。",
   "documentHistory.loadFailed": "無法載入版本記錄。",
   "documentHistory.version": "版本 {version}",
+  "documentHistory.justNow": "剛剛",
   "documentHistory.reading": "正在載入此版本…",
   "documentHistory.readFailed": "無法載入此版本。",
   "documentHistory.draftWarning": "預覽此版本會取代編輯器中未儲存的修改。你可以復原這次取代。",
