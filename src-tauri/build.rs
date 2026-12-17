@@ -1,4 +1,8 @@
 fn main() {
+    // Tauri embeds the ICNS in the macOS dev binary via a generated cache file.
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        println!("cargo:rerun-if-changed=icons/icon.icns");
+    }
     println!("cargo:rerun-if-env-changed=QUICKFILE_UPDATE_PUBLIC_KEY");
     if std::env::var_os("CARGO_FEATURE_UPDATER_FIXTURE").is_some() {
         for name in ["QUICKFILE_FIXTURE_ROOT", "QUICKFILE_FIXTURE_ORIGIN", "QUICKFILE_FIXTURE_PUBLIC_KEY"] {
