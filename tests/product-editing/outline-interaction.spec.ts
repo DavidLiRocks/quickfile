@@ -12,7 +12,8 @@ async function start(page: Page) {
     const text = '# Root\n\n' + 'A reading paragraph.\n\n'.repeat(80) + '## Destination\n\nTarget body.\n\n### Detail\n\nEnd.\n';
     window.productTest.update('md', text); await window.productTest.open(['md']);
   });
-  await page.locator('.outline-toggle').click();
+  await page.locator('.floating-outline-rail').hover();
+  await page.locator('.floating-outline-pin').click();
   await expect(destination(page)).toBeVisible(); await expect(page.locator('.qf-md-preview')).toContainText('Target body.');
 }
 
@@ -56,7 +57,7 @@ test('outline pin taps survive refreshes and keyboard Enter activates a heading 
     queueMicrotask(() => { const app = window.productTest.app(); app.shell.render(app.getSnapshot()); });
   }, { once: true }));
   await pin.tap(); await expect(destination(page)).toHaveCount(0);
-  await expect(page.locator('.outline-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.floating-outline-rail')).toBeVisible();
   expect(await page.evaluate(() => window.productTest.counts().navigations)).toEqual([]);
   await page.locator('.floating-outline-rail').press('Enter');
   await page.keyboard.press('ArrowDown');

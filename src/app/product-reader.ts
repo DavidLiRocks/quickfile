@@ -47,7 +47,7 @@ export class ProductReader {
       if (!status || this.active?.entry.id !== status.documentId || this.active.binaryGeneration !== status.generation) return;
       const version = this.binary.historyVersion();
       this.editing?.workspace.setPreviewStatus({
-        documentId: status.documentId, page: status.page, pageCount: status.pageCount,
+        ...status,
         message: version === null ? undefined : messageRef('documentHistory.version', { version }),
       });
     });
@@ -148,7 +148,8 @@ export class ProductReader {
   closeFind(): void { this.find?.close(false); }
   private async pdfCommand(documentId: string, command: PdfWorkspaceCommand, value?: number): Promise<void> {
     if (this.active?.entry.id !== documentId || this.active.entry.kind !== 'pdf') return;
-    const result = await this.binary.command(command === 'go-to-page' ? { type: command, page: value ?? 1 } : { type: command });
+    const result = await this.binary.command(command === 'go-to-page' ? { type: command, page: value ?? 1 }
+      : command === 'set-zoom' ? { type: command, value: value ?? 1 } : { type: command });
     if (!result.accepted) throw new Error(result.reason);
   }
   /** Legacy renderer contexts have their own generation, as do text preview contexts. */

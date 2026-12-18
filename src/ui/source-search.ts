@@ -23,6 +23,7 @@ export class SourceSearch {
   private readonly previousButton: HTMLButtonElement;
   private readonly nextButton: HTMLButtonElement;
   private readonly replaceButton: HTMLButtonElement;
+  private readonly toggleReplace: HTMLButtonElement;
   private readonly replaceAllButton: HTMLButtonElement;
   private readonly replaceRow = document.createElement('div');
   private readonly compartment = new Compartment();
@@ -46,15 +47,24 @@ export class SourceSearch {
     const row = document.createElement('div'); row.className = 'rw-search-row'; row.append(this.input, this.caseButton, this.previousButton, this.nextButton);
     this.replaceButton = control(uiText("search.replace"), () => { void this.replace(false); }); this.replaceAllButton = control(uiText("search.replaceAll"), () => { void this.replace(true); });
     this.replaceRow.className = 'rw-search-row'; this.replaceRow.append(this.replacement, this.replaceButton, this.replaceAllButton);
-    this.node.append(scope, row, this.count, this.replaceRow, control(uiText("search.close"), () => this.close())); this.options.parent.append(this.node);
+    this.toggleReplace = control(uiText('menu.findReplace'), () => {
+      this.setReplace(!!this.replaceRow.hidden);
+      this.reposition();
+      (this.replaceRow.hidden ? this.input : this.replacement).focus();
+    });
+    this.node.append(scope, row, this.count, this.replaceRow, this.toggleReplace, control(uiText("search.close"), () => this.close())); this.options.parent.append(this.node);
     this.input.addEventListener('input', () => this.updateQuery());
     this.input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); void this.navigate(event.shiftKey ? -1 : 1); } });
     this.cleanup.push(bindPopupChrome(this.node), appI18n.subscribe(() => { this.input.title = uiText('search.queryLimit', { limit: SOURCE_SEARCH_LIMITS.queryLength }); this.renderCount(); this.updateButtons(); this.reposition(); }));
   }
   get isOpen(): boolean { return !this.node.hidden; }
+  private setReplace(open: boolean): void {
+    this.replaceRow.hidden = !open;
+    this.toggleReplace.setAttribute('aria-expanded', String(open));
+  }
   open(trigger: HTMLElement, replace = false): void {
     if (!this.options.host.mounted) return;
-    this.trigger = trigger; this.replaceRow.hidden = !replace;
+    this.trigger = trigger; this.setReplace(replace);
     if (!this.isOpen) {
       const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null; this.returnFocus = focused?.closest('.cm-editor') ? focused : trigger;
       this.input.value = ''; this.replacement.value = ''; this.selected = -1; this.revision = -1;
@@ -126,6 +136,7 @@ export class SourceSearch {
     const host = this.options.host, writable = host.mounted && this.options.buffers.get(host.documentId!).writable;
     const composing = host.mounted && this.options.buffers.isComposing(host.documentId!);
     const available = !!this.index?.matches.length;
+    this.toggleReplace.disabled = !writable || composing;
     this.previousButton.disabled = this.nextButton.disabled = !available || composing;
     this.replacement.disabled = !writable || composing; this.replaceButton.disabled = !available || !writable || composing;
     this.replaceAllButton.disabled = !available || !writable || composing || !!this.index?.limited || (this.index?.matches.length ?? 0) > SOURCE_SEARCH_LIMITS.replaceMatches;

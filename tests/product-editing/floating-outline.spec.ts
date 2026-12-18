@@ -164,7 +164,7 @@ test('the rail follows the preview pane and never carries titles into another fi
 test('pin stays in the preview across modes and files and releases space when unavailable', async ({ page }) => {
   await start(page);
   await page.setViewportSize({ width: 780, height: 560 });
-  await page.locator('.outline-toggle').click();
+  await page.evaluate(() => window.productTest.command('view-outline'));
   const panel = page.locator('.floating-outline-panel');
   await expect(panel).toBeVisible();
   await page.getByRole('button', { name: '双栏', exact: true }).click();
@@ -175,7 +175,7 @@ test('pin stays in the preview across modes and files and releases space when un
   expect(pinned.x + pinned.width).toBeLessThan((await page.locator('.qf-md-preview-content').boundingBox())!.x);
   await page.getByRole('button', { name: '源文', exact: true }).click();
   await expect(panel).toBeHidden();
-  await expect(page.locator('.outline-toggle')).toBeDisabled();
+  await expect(page.locator('.floating-outline')).toHaveCount(0);
   await page.getByRole('button', { name: '预览', exact: true }).click();
   await expect(panel).toBeVisible();
   await page.evaluate(() => {
@@ -183,7 +183,7 @@ test('pin stays in the preview across modes and files and releases space when un
     return window.productTest.open(['other']);
   });
   await expect(page.locator('.floating-outline')).toHaveCount(0);
-  await expect(page.locator('.outline-toggle')).toBeDisabled();
+  await expect(page.locator('.outline-toggle')).toHaveCount(0);
   for (const id of ['pdf', 'html']) {
     await page.evaluate(id => window.productTest.open([id]), id);
     await expect(panel).toBeVisible();

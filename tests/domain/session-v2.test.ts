@@ -23,6 +23,12 @@ it('normalizes historical HTML wrapping while retaining its mode, anchor and spl
 });
 
 describe('v2 migration and strict session contract', () => {
+  it.each(['fit-width', 'fit-page'])('preserves PDF %s without accepting a fixed scale', mode => {
+    const view = { ...defaultViewState('pdf'), page: 7, zoom: { mode } };
+    expect(parseViewState(view, 'pdf')).toEqual(view);
+    expect(() => parseViewState({ ...view, zoom: { mode, value: 1 } }, 'pdf')).toThrow();
+  });
+
   it.each(['code', 'text'] as const)('restores legacy %s views in the editor, retaining wrapping and source position', kind => {
     for (const mode of ['preview', 'split']) {
       const view = { ...defaultViewState(kind), mode, driver: 'preview', codePreviewFormatting: true, syncEnabled: true,

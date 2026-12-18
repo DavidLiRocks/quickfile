@@ -8,6 +8,9 @@ export type ReadingGroup = 'reading' | 'pinned';
 export type ViewMode = 'source' | 'preview' | 'split';
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
 export type Pane = 'source' | 'preview';
+export const PDF_ZOOM_PRESETS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
+export const PDF_MIN_ZOOM = PDF_ZOOM_PRESETS[0], PDF_MAX_ZOOM = PDF_ZOOM_PRESETS[PDF_ZOOM_PRESETS.length - 1];
+export type PdfZoom = Readonly<{ mode: 'fit-width' | 'fit-page' }> | Readonly<{ mode: 'fixed'; value: number }>;
 
 export function isSourceOnly(kind: DocumentKind): kind is 'text' | 'code' {
   return kind === 'text' || kind === 'code';
@@ -35,8 +38,7 @@ export interface SourcePosition {
   readonly syncEnabled: boolean;
 }
 export type ViewState =
-  | Readonly<{ kind: 'pdf'; page: number; pageRatio: number;
-    zoom: Readonly<{ mode: 'fit-width' }> | Readonly<{ mode: 'fixed'; value: number }> }>
+  | Readonly<{ kind: 'pdf'; page: number; pageRatio: number; zoom: PdfZoom }>
   | Readonly<{ kind: 'markdown' } & SourcePosition & TextPreferences>
   | Readonly<{ kind: 'html'; anchor: RatioAnchor } & TextPreferences>
   | Readonly<{ kind: 'text' } & SourcePosition & TextPreferences>

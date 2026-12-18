@@ -23,9 +23,9 @@ test('blank/brand/heading focus, ordinary buttons and true hover ownership', asy
   await search.focus(); await page.keyboard.press('ArrowUp');
   expect(await active(page)).toBe('d3'); await expect(search).toBeFocused();
   await page.keyboard.press('Enter'); expect(await page.evaluate(() => window.m1.opens())).toBe(0);
-  const outline = page.locator('.toolbar-end .outline-toggle');
-  await outline.focus(); await page.locator('.sidebar').hover(); await page.keyboard.press('ArrowDown');
-  expect(await active(page)).toBe('d3'); await expect(outline).toBeFocused();
+  const toggle = page.locator('.sidebar-toggle');
+  await toggle.focus(); await page.locator('.sidebar').hover(); await page.keyboard.press('ArrowDown');
+  expect(await active(page)).toBe('d3'); await expect(toggle).toBeFocused();
   await page.locator('.document-list').click({ position: { x: 20, y: 500 } }); await expect(page.locator('.sidebar')).toBeFocused();
   await page.keyboard.press('ArrowDown'); expect(await active(page)).toBe('d3');
 });
@@ -192,15 +192,13 @@ test('split minimum, Home/doubleclick and ratio cancellation preserve full polic
 test('actual product keeps EditorState, new mode order and minimum source width', async ({ page }, testInfo) => {
   await page.goto('/tests/product-editing/fixture.html'); await page.waitForFunction(() => !!window.productTest);
   await page.evaluate(() => window.productTest.open(['md'])); await expect(page.locator('.qf-md-preview')).toBeVisible();
-  await expect(page.locator('.outline-tree').getByRole('treeitem').first()).toBeVisible();
-  await expect(page.locator('.outline-tree')).not.toContainText('打开文档后查看大纲');
-  expect(await page.locator('.outline-tree').evaluate(node => [...node.childNodes].filter(child => child.nodeType === Node.TEXT_NODE && child.textContent?.trim()).length)).toBe(0);
-  expect(await page.locator('.rw-modes button').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')))).toEqual(['预览视图', '源文视图', '双栏视图']);
-  await page.evaluate(() => { (window as any).m1EditorState = window.productTest.app().editing!.workspace.editor.view.state; });
-  await page.getByRole('button', { name: '双栏视图', exact: true }).click();
+  await expect(page.locator('.floating-outline-rail')).toBeVisible();
+  expect(await page.locator('.rw-modes button').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')))).toEqual(['源文', '双栏', '预览']);
+  await page.getByRole('button', { name: '双栏', exact: true }).click();
   await expect(page.locator('.rw-source')).toBeVisible(); expect((await page.locator('.rw-source').boundingBox())!.width).toBe(260);
   await testInfo.attach('product-split.png', { body: await page.screenshot(), contentType: 'image/png' });
-  await page.getByRole('button', { name: '预览视图', exact: true }).click();
+  await page.evaluate(() => { (window as any).m1EditorState = window.productTest.app().editing!.workspace.editor.view.state; });
+  await page.getByRole('button', { name: '预览', exact: true }).click();
   expect(await page.evaluate(() => (window as any).m1EditorState === window.productTest.app().editing!.workspace.editor.view.state)).toBe(true);
 });
 

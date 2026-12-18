@@ -50,9 +50,11 @@ test('preview wrap changes do not mount, and latest preference applies on first 
   expect(await snapshot(page)).toMatchObject({ mounted: true, wrap: true });
 });
 
-test('HTML preview toolbar Undo and Redo preserve pre-mount draft history and baseline', async ({ page }) => {
+test('HTML source toolbar Undo and Redo preserve pre-mount draft history and baseline', async ({ page }) => {
   await page.evaluate(() => { const h = window.deferredEditorTest; h.show('html'); h.buffers.apply('html', { changes: { from: 0, insert: 'DRAFT' } }); });
   expect((await snapshot(page)).mounted).toBe(false);
+  await expect(page.locator('.rw-toolbar').getByRole('button', { name: 'Undo' })).toHaveCount(0);
+  await page.evaluate(() => window.deferredEditorTest.mode('source'));
   await page.evaluate(() => window.deferredEditorTest.tool('common.undo'));
   expect(await snapshot(page)).toMatchObject({ mounted: true, state: { dirty: false, baseVersion: 'base-html' } });
   await page.evaluate(() => window.deferredEditorTest.tool('common.redo'));
@@ -135,7 +137,7 @@ test('actual EditingRuntime captures a ready preview without a physical source v
   await expect(page.locator('.qf-md-preview')).toContainText('Current preview');
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.capture())).not.toBeNull();
   expect(await page.evaluate(() => ({ mounted: window.productTest.app().editing!.workspace.editor.mounted, id: window.productTest.app().editing!.workspace.documentId }))).toEqual({ mounted: false, id: 'md' });
-  await page.locator('.rw-modes button').nth(1).click(); await expect(page.locator('.rw-source .cm-editor')).toHaveCount(1);
+  await page.locator('.rw-modes button').first().click(); await expect(page.locator('.rw-source .cm-editor')).toHaveCount(1);
   await page.evaluate(() => window.productTest.app().dispose());
 });
 
@@ -147,12 +149,13 @@ for (const mode of ['source', 'split'] as const) test(`actual preview navigation
     await h.open(['other']);
   });
   await expect(page.locator('.qf-md-preview')).toContainText('Chapter 12');
-  await page.getByRole('treeitem', { name: 'Chapter 12', exact: true }).click();
+  await page.locator('.floating-outline-rail').hover();
+  await page.locator('.floating-outline-list').getByRole('button', { name: 'Chapter 12', exact: true }).click();
   expect(await page.evaluate(() => window.productTest.app().editing!.workspace.editor.mounted)).toBe(false);
-  await page.locator('.rw-modes button').nth(mode === 'source' ? 1 : 2).click();
+  await page.locator('.rw-modes button').nth(mode === 'source' ? 0 : 1).click();
   await expect.poll(() => page.locator('.rw-source .cm-scroller').evaluate(node => node.scrollTop)).toBeGreaterThan(100);
   const before = await page.evaluate(() => window.productTest.app().editing!.capture());
-  await page.locator('.rw-modes button').first().click();
+  await page.locator('.rw-modes button').last().click();
   expect(await page.evaluate(() => window.productTest.app().editing!.capture())).toMatchObject({ sourceLine: before && 'sourceLine' in before ? before.sourceLine : -1 });
   await page.evaluate(() => window.productTest.app().dispose());
 });
@@ -171,7 +174,8 @@ test('Markdown shortcuts keep selection/history across first mount and preview r
 });
 
 test('first HTML source mount retains forced no-wrap and tag command is undoable', async ({ page }) => {
-  await page.evaluate(() => { const h = window.deferredEditorTest; h.show('html', { wrap: true }); h.mode('source'); h.tool('html.wrapTag'); });
+  await page.evaluate(() => { const h = window.deferredEditorTest; h.show('html', { wrap: true }); h.mode('source'); h.tool('menu.insert'); });
+  await page.getByRole('menuitem', { name: /Wrap in HTML Tag/ }).click();
   expect(await snapshot(page)).toMatchObject({ mounted: true, wrap: false, view: { wrap: false } });
   await page.locator('.rw-popover form input').first().fill('section'); await page.locator('.rw-popover form button').click();
   expect((await snapshot(page)).state?.text).toContain('<section>');

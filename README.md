@@ -24,8 +24,12 @@ HTML and PDF files from **Settings → Monitored Folders**. **Command-O** opens
 the macOS file picker. PDF previews also support trackpad pinch-to-zoom.
 See the [0.4.0 changelog](CHANGELOG.md#040--2026-12-09) for details.
 
+Right-click the filename to copy its path or reveal it in Finder. The second
+toolbar adapts to the file and view: **Source**, **Split View**, **Preview**.
+PDF has separate **Fit Width** and **Fit Page** buttons. Each file remembers its zoom mode.
+
 Hover over the short lines to the left of the preview and click a heading to jump
-to it. Use the pin or **Document outline** in the toolbar to keep the outline on
+to it. Use the pin in the floating outline to keep it on
 the left. It uses the existing margin first, sharing space with the text only
 when necessary. Click again to return to the short lines.
 

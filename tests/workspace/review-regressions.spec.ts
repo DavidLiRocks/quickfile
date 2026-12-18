@@ -28,14 +28,14 @@ test('RV02-WORKSPACE-002 Escape cancellation preserves the first following mode 
   const separator = page.locator('.rw-separator'), box = (await separator.boundingBox())!;
   await page.mouse.move(box.x, 220); await page.mouse.down(); await page.mouse.move(900, 240, { steps: 5 });
   await page.keyboard.press('Escape'); await page.mouse.up();
-  await page.getByRole('button', { name: '源文视图', exact: true }).click();
+  await page.getByRole('button', { name: '源文', exact: true }).click();
   await verify.poll(() => page.evaluate(() => window.workspaceTest.workspace.captureView())).toMatchObject({ mode: 'source', splitRatio: .5 });
   await expect(page.locator('.rw-resize-shield')).toHaveCount(0);
 });
 
 test('RV02-WORKSPACE-003 direct more command restores a visible keyboard owner', async ({ page }) => {
   await page.evaluate(() => window.workspaceTest.set('code', { wrap: true }));
-  await page.setViewportSize({ width: 330, height: 600 }); const more = page.getByRole('button', { name: '更多工具', exact: true }); await more.click();
+  await page.setViewportSize({ width: 315, height: 600 }); const more = page.getByRole('button', { name: '更多工具', exact: true }); await more.click();
   await page.locator('.rw-more-menu button[data-label="自动换行"]').focus(); await page.keyboard.press('Enter');
   expect(await page.evaluate(() => window.workspaceTest.workspace.captureView())).toMatchObject({ wrap: false });
   await verify(more).toBeFocused(); expect(await page.evaluate(() => !!document.activeElement?.closest('[hidden]'))).toBe(false);
@@ -84,7 +84,7 @@ for (const cancellation of ['pointercancel', 'lostpointercapture', 'switch-docum
   if (cancellation === 'switch-document') await page.evaluate(() => window.workspaceTest.set('other'));
   else await separator.evaluate((node, type) => node.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: Number((node as HTMLElement).dataset.pointer) })), cancellation);
   await expect(page.locator('.rw-resize-shield')).toHaveCount(0); await page.mouse.up();
-  await page.getByRole('button', { name: '源文视图', exact: true }).click();
+  await page.getByRole('button', { name: '源文', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.workspaceTest.workspace.captureView())).toMatchObject({ mode: 'source', splitRatio: .5 });
   expect(await separator.evaluate(node => node.hasPointerCapture(Number((node as HTMLElement).dataset.pointer)))).toBe(false);
 });
@@ -115,8 +115,9 @@ for (const command of [{ label: '增加缩进', key: 'Space', width: 410 }, { la
 
 test('RV02-WORKSPACE-003 a command opening a layer transfers focus into that layer', async ({ page }) => {
   await page.evaluate(() => window.workspaceTest.set('html', { mode: 'source' }));
-  await page.setViewportSize({ width: 480, height: 600 }); await page.getByRole('button', { name: '更多工具', exact: true }).click();
-  await page.locator('.rw-more-menu button[data-label="包裹 HTML 标签"]').focus(); await page.keyboard.press('Enter');
+  await page.setViewportSize({ width: 380, height: 600 }); await page.getByRole('button', { name: '更多工具', exact: true }).click();
+  await page.locator('.rw-more-menu button[data-label="插入"]').press('Enter');
+  await page.getByRole('menuitem', { name: '包裹 HTML 标签' }).press('Enter');
   await expect(page.getByRole('textbox', { name: '标签名' })).toBeFocused();
   await page.keyboard.press('Escape'); await expect(page.getByRole('button', { name: '更多工具', exact: true })).toBeFocused();
 });

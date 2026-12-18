@@ -29,7 +29,7 @@ test('Select All stays inside the rendered Markdown in preview and split mode', 
   await page.evaluate(() => window.productTest.open(['md']));
   const content = page.locator('.qf-md-preview-content');
   await expect(content).toContainText('Original text.');
-  await page.locator('.outline-toggle').click();
+  await page.evaluate(() => window.productTest.command('view-outline'));
   await expect(page.locator('.floating-outline-list').getByRole('button', { name: 'Alpha' })).toBeVisible();
   const selected = () => content.evaluate(node => {
     const selection = window.getSelection()!;
@@ -486,7 +486,7 @@ test('real preview find and PDF tools use committed capabilities through the laz
   expect(await find.evaluate((input: HTMLInputElement) => input.value.slice(input.selectionStart!, input.selectionEnd!))).toBe('Original');
   await page.getByRole('button', { name: '关闭查找', exact: true }).click();
   await open(page, ['pdf']);
-  for (const name of ['查找', '上一页', '下一页', '缩小', '放大', '适合宽度']) {
+  for (const name of ['查找', '上一页', '下一页', '缩小', '放大', '适合宽度', '适合整页', 'PDF 缩放']) {
     await expect(page.locator('.rw-toolbar').getByRole('button', { name, exact: true })).toBeVisible();
   }
   await expect(page.getByRole('button', { name: '跳转 PDF 页码', exact: true })).toContainText('1');

@@ -90,6 +90,37 @@ test('page controls, mixed and rotated pages, zoom, repeated restore and resize 
   await page.evaluate(state => window.pdfTest.restore(state), saved); await page.evaluate(state => window.pdfTest.restore(state), saved);
   const after = await page.evaluate(() => window.pdfTest.capture()); expect(after.page).toBe(saved.page); expect(after.pageRatio).toBeCloseTo(saved.pageRatio, 2);
 });
+test('Fit Page centers the current page through navigation, resize and restore', async ({ page }) => {
+  await ready(page);
+  await page.evaluate(() => window.pdfTest.restore({ kind: 'pdf', page: 8, pageRatio: .45, zoom: { mode: 'fixed', value: 1 } }));
+  const zoom = page.getByRole('combobox', { name: 'PDF zoom' });
+  await zoom.selectOption('fit-page');
+  const fits = async (n: number) => {
+    await expect.poll(() => page.evaluate(() => window.pdfTest.capture())).toMatchObject({ page: n, zoom: { mode: 'fit-page' } });
+    await expect.poll(() => page.locator(`[data-page="${n}"]`).evaluate(el => {
+      const rect = el.getBoundingClientRect(), viewport = el.closest('.qf-pdf-scroll')!.getBoundingClientRect();
+      return rect.height > 0 && rect.top >= viewport.top && rect.bottom <= viewport.bottom &&
+        rect.left >= viewport.left && rect.right <= viewport.right &&
+        Math.abs(rect.top + rect.bottom - viewport.top - viewport.bottom) < 2;
+    })).toBe(true);
+  };
+  await fits(8);
+  await page.getByRole('button', { name: 'Next page' }).click();
+  await fits(9);
+  const saved = await page.evaluate(() => window.pdfTest.capture());
+  await page.setViewportSize({ width: 1180, height: 510 });
+  await fits(9);
+  await page.setViewportSize({ width: 510, height: 900 });
+  await fits(9);
+  await zoom.selectOption('fit-width');
+  await page.evaluate(state => window.pdfTest.restore(state), saved);
+  await fits(9);
+  await page.setViewportSize({ width: 900, height: 410 });
+  await page.evaluate(() => window.pdfTest.navigate({ kind: 'pdf', page: 200, x: null, y: null }));
+  await fits(200);
+  await page.setViewportSize({ width: 900, height: 920 });
+  await fits(200);
+});
 test('native bookmarks, internal links and trusted external intent ignore active document actions', async ({ page }) => {
   await ready(page);
   const stats = await page.evaluate(() => window.pdfTest.stats());

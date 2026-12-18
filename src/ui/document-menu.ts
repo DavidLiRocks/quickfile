@@ -3,23 +3,7 @@ import type { DocumentEntry } from '../domain/document';
 import type { ReadingOrder } from '../app/document-store';
 import type { MoveTarget } from './sidebar-drag';
 import { icon } from './icons';
-
-async function copyPath(path: string): Promise<void> {
-  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(path);
-
-  // Some desktop WebViews don't expose the async clipboard. Supply plain
-  // text to the copy event without selecting or changing the editor contents.
-  const copy = (event: ClipboardEvent) => {
-    event.clipboardData?.setData('text/plain', path);
-    event.preventDefault();
-  };
-  document.addEventListener('copy', copy, { once: true });
-  try {
-    if (!document.execCommand('copy')) throw new Error('Copy unavailable');
-  } finally {
-    document.removeEventListener('copy', copy);
-  }
-}
+import { copyText } from './clipboard';
 
 export class DocumentMenu {
   readonly node = document.createElement('div');
@@ -45,7 +29,7 @@ export class DocumentMenu {
     const path = entry.displayPath;
     const copy = this.item(uiText('toolbar.copyFilePath'), () => {
       this.close();
-      void copyPath(path).catch(this.actions.copyFailed);
+      void copyText(path).catch(this.actions.copyFailed);
     }, !path || path.startsWith('…'));
     copy.prepend(icon('copy'));
     const show = this.item(revealLabel, () => { this.close(); reveal?.(); }, !reveal);

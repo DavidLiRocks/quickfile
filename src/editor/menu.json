@@ -20,9 +20,9 @@
   ],
   "view": [
     [
-      { "id": "view-preview", "label": "mode.preview", "check": true },
       { "id": "view-source", "label": "mode.source", "check": true },
-      { "id": "view-split", "label": "mode.split", "check": true }
+      { "id": "view-split", "label": "mode.split", "check": true },
+      { "id": "view-preview", "label": "mode.preview", "check": true }
     ],
     [
       { "id": "view-sync", "label": "preview.sync", "check": true },

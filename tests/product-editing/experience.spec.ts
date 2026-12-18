@@ -297,20 +297,24 @@ for (const clipped of [false, true]) test(`triple-click copies the entire ${clip
 });
 
 test('Finder action uses the current registration without saving or replacing the editor and reports failures', async ({ page }) => {
-  const reveal = page.locator('.toolbar-end').getByRole('button', { name: '在 Finder 中打开所在目录', exact: true }); await expect(reveal).toBeDisabled();
+  await expect(page.locator('.toolbar-end').getByRole('button', { name: /Finder/ })).toHaveCount(0);
+  const reveal = async () => {
+    await page.locator('.path-label').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: '在 Finder 中显示' }).click();
+  };
   await open(page, 'md'); await split(page).click();
   await page.locator('.rw-source .cm-content').click(); await page.keyboard.insertText('Draft ');
   await page.evaluate(() => { (window as unknown as { retainedEditor: unknown }).retainedEditor = window.productTest.app().editing!.workspace.editor.view; });
   const before = await page.evaluate(() => window.productTest.counts());
-  await reveal.click();
+  await reveal();
   expect(await page.evaluate(() => window.productTest.counts().revealed)).toEqual([{ documentId: 'md', registrationId: 'reg-md-0' }]);
-  await page.evaluate(() => window.productTest.repeat('md')); await reveal.click();
+  await page.evaluate(() => window.productTest.repeat('md')); await reveal();
   const current = await page.evaluate(() => ({ counts: window.productTest.counts(), owner: window.productTest.snapshot().documents.find(entry => entry.id === 'md')!.registrationId,
     sameEditor: (window as unknown as { retainedEditor: unknown }).retainedEditor === window.productTest.app().editing!.workspace.editor.view, buffer: window.productTest.buffer('md') }));
   expect(current.counts.revealed.at(-1)).toEqual({ documentId: 'md', registrationId: current.owner });
   expect(current.counts.textReads).toBe(before.textReads); expect(current.counts.commits).toBe(before.commits);
   expect(current.sameEditor).toBe(true); expect(current.buffer.dirty).toBe(true); expect(current.buffer.text).toContain('Draft ');
-  await page.evaluate(() => window.productTest.failReveal(true)); await reveal.click();
+  await page.evaluate(() => window.productTest.failReveal(true)); await reveal();
   await expect(page.locator('.rw-feedback')).toHaveText('无法在 Finder 中打开目录，请重试。');
 });
 
@@ -369,10 +373,12 @@ test('text and code open as one editor with source tools only, including after r
     await expect(button('格式化代码预览')).toHaveCount(0);
     await expect(button('格式化源文')).toHaveCount(id === 'code' ? 1 : 0);
     await expect(page.locator('button[data-label="定位源文行"]')).toHaveCount(0);
-    await expect(button('替换')).toBeEnabled();
+    await expect(button('替换')).toHaveCount(0);
     await button('自动换行').click();
     await expect(content).toHaveClass(/cm-lineWrapping/);
     await button('查找').click();
+    await page.locator('.rw-search button[aria-expanded=false]').click();
+    await expect(page.locator('.rw-search input[type=text]')).toBeVisible();
     await page.locator('.rw-search input[type=search]').fill(id === 'code' ? 'value' : 'Plain');
     await expect(page.locator('.rw-search output')).toContainText('1');
     await page.keyboard.press('Escape');
@@ -558,7 +564,7 @@ test('document issues retain concrete reason, resource, code and operation detai
 test('fullscreen has a floating exit button and restores the same editor and split layout', async ({ page }) => {
   await open(page, 'md'); await split(page).click();
   await page.evaluate(() => { (window as unknown as { experienceEditor: unknown }).experienceEditor = window.productTest.app().editing!.workspace.editor.view; });
-  await page.locator('.toolbar-end').getByRole('button', { name: '全屏预览', exact: true }).click();
+  await page.locator('.rw-toolbar-end').getByRole('button', { name: '全屏预览', exact: true }).click();
   const exit = page.getByRole('button', { name: '退出全屏预览', exact: true }); await expect(exit).toBeVisible();
   const box = await exit.boundingBox(); expect(box!.x).toBeGreaterThan(1100); expect(box!.y).toBeLessThan(30);
   await exit.click(); await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(false);

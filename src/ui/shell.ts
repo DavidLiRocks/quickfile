@@ -46,9 +46,8 @@ function place(parent: HTMLElement, children: readonly HTMLElement[]): void {
   for (const child of [...parent.children]) if (!keep.has(child as HTMLElement)) child.remove();
   children.forEach((child, index) => { if (parent.children[index] !== child) parent.insertBefore(child, parent.children[index] ?? null); });
 }
-function revealLabel(surface: 'toolbar' | 'menu' = 'toolbar'): string {
-  if (isNative() && navigator.platform.startsWith('Win')) return uiText('toolbar.revealExplorer');
-  return uiText(surface === 'menu' ? 'toolbar.revealInFinder' : 'toolbar.reveal');
+function revealLabel(): string {
+  return uiText(isNative() && navigator.platform.startsWith('Win') ? 'toolbar.revealExplorer' : 'toolbar.revealInFinder');
 }
 interface Row { root: HTMLElement; activate: HTMLButtonElement; pin: HTMLButtonElement; close: HTMLButtonElement; name: FilenameLabel; type: HTMLElement }
 export class AppShell {
@@ -72,10 +71,9 @@ export class AppShell {
   private loadSearch?: Promise<SidebarSearch>;
   private readonly emptyOpenButton: HTMLButtonElement;
   private reloadMenuEnabled?: boolean;
-  private readonly revealButton: HTMLButtonElement;
   private readonly sidebarButton: HTMLButtonElement;
   private readonly panelMenu = new ViewMenu<PanelCommand>();
-  private readonly outlineButton: HTMLButtonElement;
+  private outlineAvailable = false;
   private readonly fullscreenButton: HTMLButtonElement;
   private readonly exitFullscreenButton: HTMLButtonElement;
   private readonly toolbar: HTMLElement;
@@ -135,8 +133,7 @@ export class AppShell {
     else this.setLinkSource(this.linkSource);
     this.searchInput.setAttribute('aria-label', this.searchInput.placeholder = uiText('sidebar.search'));
     this.search?.labels();
-    setButtonIcon(this.revealButton, 'reveal', revealLabel());
-    setButtonIcon(this.outlineButton, 'outline', uiText('outline.title')); setButtonIcon(this.exitFullscreenButton, 'exit-fullscreen', uiText('toolbar.exitFullscreen'));
+    setButtonIcon(this.exitFullscreenButton, 'exit-fullscreen', uiText('toolbar.exitFullscreen'));
     if (this.state) this.render(this.state);
     if (!this.notice.hidden && this.noticeMessage && typeof this.noticeMessage !== 'string') this.showNotice(this.noticeMessage);
     if (this.exitMessage) this.exitText.textContent = displayMessage(this.exitMessage);
@@ -218,12 +215,7 @@ export class AppShell {
     this.emptyOpenButton = button(uiText("common.open"), actions.open, 'open-primary');
     find('.empty-state > div:last-child').append(this.emptyOpenButton);
     this.sidebarButton = button('', () => this.changeLayout({ sidebarVisible: !this.effective.sidebar, sidebarAutoExpand: false }), 'sidebar-toggle icon-button');
-    this.outlineButton = button('', () => {
-      this.changeLayout({ outlineVisible: !this.outlinePinned, outlineAuto: false });
-    }, 'toolbar-button icon-button outline-toggle');
-    this.revealButton = button('', () => this.actions.reveal?.(), 'toolbar-button icon-button');
-    setButtonIcon(this.revealButton, 'reveal', revealLabel());
-    this.fullscreenButton = button('', () => this.actions.fullscreen?.(), 'toolbar-button icon-button fullscreen-toggle'); this.fullscreenButton.disabled = true;
+    this.fullscreenButton = button('', () => this.actions.fullscreen?.(), 'rw-icon-button fullscreen-toggle'); this.fullscreenButton.disabled = true;
     const navigate = actions.navigateFile;
     if (navigate) {
       const controls = document.createElement('div');
@@ -243,9 +235,7 @@ export class AppShell {
     }
     this.exitFullscreenButton = button('', () => this.actions.exitFullscreen?.(), 'reader-fullscreen-exit icon-button'); this.exitFullscreenButton.hidden = true;
     setButtonIcon(this.exitFullscreenButton, 'exit-fullscreen', uiText("toolbar.exitFullscreen")); find('.app-shell').append(this.exitFullscreenButton);
-    setButtonIcon(this.outlineButton, 'outline', uiText("outline.title"));
     setButtonIcon(this.fullscreenButton, 'fullscreen', uiText("toolbar.fullscreen"));
-    find('.toolbar-end').append(this.revealButton, this.outlineButton, this.fullscreenButton);
     const removeActive = () => {
       if (this.state?.activeDocumentId) actions.close(this.state.activeDocumentId);
     };
@@ -323,7 +313,6 @@ export class AppShell {
     if (active) setTypeIcon(this.kind, active.kind, active.language);
     this.headerName.setPath(active?.displayPath || active?.displayName || '', this.homeDirectory, state.documents);
     this.syncFileMenu();
-    this.revealButton.disabled = !active?.registrationId || !this.initialized || !this.actions.reveal;
     this.searchInput.disabled = !this.initialized || !this.actions.listSearch;
     this.emptyOpenButton.disabled = !this.initialized;
     this.status.textContent = !this.initialized ? uiText("status.restoring") : state.pending?.mode === 'reload' ? uiText("status.reloading") : state.pending ? uiText("status.loading") : ''; this.status.hidden = !this.status.textContent;
@@ -342,11 +331,11 @@ export class AppShell {
     this.rendererRoot.hidden = !active || showMissingFile;
     if (this.readerControls) this.readerControls.hidden = this.rendererRoot.hidden;
   }
-  mountWorkspaceActions(controls: HTMLElement): void {
+  mountWorkspaceActions(controls: HTMLElement, fullscreenSlot: HTMLElement): void {
     this.readerControls = controls;
     controls.hidden = this.rendererRoot.hidden;
-    controls.append(this.outlineButton, this.fullscreenButton);
-    this.revealButton.after(controls);
+    this.toolbar.querySelector('.toolbar-end')!.append(controls);
+    fullscreenSlot.append(this.fullscreenButton);
   }
   // Keep the split editor's minimum width and the drag limits in the same
   // coordinate space as the inset macOS window grid.
@@ -357,6 +346,11 @@ export class AppShell {
     const layout = this.state?.layout;
     return !!layout?.outlineVisible && !layout.outlineAuto;
   }
+  private toggleOutline(): void {
+    if (this.outlineAvailable && !this.fullscreenState?.active) {
+      this.changeLayout({ outlineVisible: !this.outlinePinned, outlineAuto: false });
+    }
+  }
   private renderLayout(animate = true): void {
     if (!this.state) return;
     const layout = this.previewLayout ?? this.state.layout;
@@ -364,7 +358,7 @@ export class AppShell {
     const model = this.outlineModel;
     const mode = active && active.viewState.kind !== 'pdf' ? active.viewState.mode : 'preview';
     const hasOutline = active && active.status !== 'error' && !this.rendererRoot.hidden && mode !== 'source' && model?.hasItems;
-    this.outlineButton.disabled = !hasOutline;
+    this.outlineAvailable = !!hasOutline;
     this.syncFloatingOutline(hasOutline ? model : undefined);
     const previous = this.effective;
     this.effective = effectiveLayout(layout, this.layoutWidth, mode === 'split');
@@ -385,8 +379,6 @@ export class AppShell {
       setButtonIcon(this.sidebarButton, icon, sidebarLabel);
     }
     this.sidebarButton.setAttribute('aria-expanded', String(!!this.effective.sidebar));
-    this.outlineButton.setAttribute('aria-expanded', String(!!hasOutline && this.outlinePinned));
-    this.outlineButton.setAttribute('aria-pressed', String(!!hasOutline && this.outlinePinned));
     this.syncPanelMenu();
     this.sidebarSplitter.update();
     if (!this.effective.sidebar && sidebarHadFocus) this.sidebarButton.focus({ preventScroll: true });
@@ -564,12 +556,13 @@ export class AppShell {
     const available = this.initialized && !this.fullscreenState?.active;
     this.panelMenu.update({
       'view-sidebar': available ? !!this.effective.sidebar : null,
-      'view-outline': available && !this.outlineButton.disabled ? this.outlinePinned : null,
+      'view-outline': available && this.outlineAvailable ? this.outlinePinned : null,
     }, force);
   }
   panelCommand(command: PanelCommand, allowed: boolean): void {
     if (allowed && !this.fullscreenState?.active) {
-      (command === 'view-sidebar' ? this.sidebarButton : this.outlineButton).click();
+      if (command === 'view-sidebar') this.sidebarButton.click();
+      else this.toggleOutline();
     }
     this.syncPanelMenu(true);
   }
@@ -675,7 +668,7 @@ export class AppShell {
       move: this.actions.move, pin: this.actions.pin, remove: this.actions.close, copyFailed: () => this.showNotice(uiText('toolbar.copyPathFailed')) });
     if (trigger === this.headerName.node) {
       if (id !== this.state.activeDocumentId) return;
-      this.menu.openTitle(entry, trigger, x, y, revealLabel('menu'), this.revealButton.disabled ? undefined : this.actions.reveal);
+      this.menu.openTitle(entry, trigger, x, y, revealLabel(), entry.registrationId ? this.actions.reveal : undefined);
     } else {
       this.menu.openSidebar(entry, this.state.order, !!this.search?.view, trigger, x, y, request.offset);
     }
@@ -702,7 +695,7 @@ export class AppShell {
       const host = this.rendererRoot.querySelector('.rw-preview') ?? this.rendererRoot.parentElement!;
       this.floatingOutline = new FloatingOutline(model, {
         labels: this.outlineLabels(), navigate: target => this.actions.navigate(target),
-        togglePin: () => this.outlineButton.click(),
+        togglePin: () => this.toggleOutline(),
       });
       host.append(this.floatingOutline.node);
       this.floatingOutline.setPinned(this.outlinePinned);

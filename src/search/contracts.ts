@@ -1,4 +1,5 @@
 import type { PreviewStamp } from '../formatters/contracts';
+import type { PdfZoom } from '../domain/document';
 
 export type PreviewSearchScope = 'preview' | 'pdf';
 export interface PreviewSearchQuery { readonly text: string; readonly caseSensitive: boolean; readonly requestId: string }
@@ -27,9 +28,13 @@ export interface PreviewSearchTarget {
   navigate(result: PreviewSearchResult, index: number, signal?: AbortSignal): Promise<PreviewNavigationResult>;
   clear(): void;
 }
-export type PdfCommand = Readonly<{ type: 'previous-page' | 'next-page' | 'zoom-out' | 'zoom-in' | 'fit-width' }>
+export type PdfCommand = Readonly<{ type: 'previous-page' | 'next-page' | 'zoom-out' | 'zoom-in' | 'fit-width' | 'fit-page' }>
+  | Readonly<{ type: 'set-zoom'; value: number }>
   | Readonly<{ type: 'go-to-page'; page: number }>;
-export interface PdfPreviewStatus { readonly documentId: string; readonly generation: number; readonly page: number; readonly pageCount: number }
+export interface PdfPreviewStatus {
+  readonly documentId: string; readonly generation: number; readonly page: number; readonly pageCount: number;
+  readonly zoomMode?: PdfZoom['mode']; readonly zoomPercent?: number;
+}
 /** Optional adapter protocol; old adapters need not implement unsupported capabilities. */
 export interface PreviewCapabilities {
   getSearchTarget?(): PreviewSearchTarget | null;

@@ -72,6 +72,12 @@ export class EditingRuntime {
       capturePreview: () => this.preview.capture(),
       onSourceActivity: () => options.onBuffersChanged?.(),
       actions: { reload: id => options.reload(id), findPreview: options.findPreview, pdf: options.pdf,
+        refreshHtml: id => {
+          const run = this.active;
+          if (!run || !this.current(run) || run.entry.id !== id || run.entry.kind !== 'html' || !run.resources) return;
+          options.onPreviewChanged?.();
+          return this.render(run);
+        },
         history: id => {
           if (options.entryFor(id)?.kind === 'pdf') return options.pdfHistory?.(id);
           const run = this.active, registrationId = options.entryFor(id)?.registrationId;

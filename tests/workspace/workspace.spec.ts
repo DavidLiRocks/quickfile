@@ -2,6 +2,16 @@ import { expect, test, type Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => { await page.goto('/tests/workspace/fixture.html'); await page.waitForFunction(() => window.workspaceReady); });
 async function clickTool(page: Page, label: string) {
+  if (label === '包裹 HTML 标签') {
+    await clickTool(page, '插入');
+    await page.getByRole('menuitem', { name: label, exact: true }).click();
+    return;
+  }
+  if (label === '源文替换') {
+    await clickTool(page, '查找');
+    await page.locator('.rw-search button[aria-expanded=false]').click();
+    return;
+  }
   const button = page.locator(`button[data-label="${label}"]`);
   if (!await button.isVisible()) await page.getByRole('button', { name: '更多工具', exact: true }).click();
   await button.click();
@@ -173,7 +183,7 @@ test('composition rejects switch, hide, empty state and disposal until compositi
     return { switch: h.set('other'), empty: h.workspace.setDocument(null), dispose: h.workspace.dispose(), id: h.workspace.editor.documentId, blocked: h.blocked };
   });
   expect(result.switch).toEqual({ accepted: false, reason: 'COMPOSING' }); expect(result.empty.accepted).toBe(false); expect(result.dispose.accepted).toBe(false); expect(result.id).toBe('md');
-  await expect(page.getByRole('button', { name: '预览视图', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '预览', exact: true })).toBeDisabled();
   await page.evaluate(() => window.workspaceTest.workspace.editor.view.contentDOM.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })));
   await expect.poll(() => page.evaluate(() => window.workspaceTest.buffers.isComposing('md'))).toBe(false);
   expect(await page.evaluate(() => window.workspaceTest.set('other'))).toEqual({ accepted: true });
@@ -184,8 +194,11 @@ test('splitter keyboard boundaries, double click and resize preserve preferred r
   await separator.focus(); await page.keyboard.press('ArrowRight'); expect(await ratio(page)).toBeCloseTo(.52);
   await page.keyboard.press('Home'); expect(await page.locator('.rw-source').evaluate(node => node.getBoundingClientRect().width)).toBeCloseTo(260, 0);
   await page.keyboard.press('End'); expect(await page.locator('.rw-preview').evaluate(node => node.getBoundingClientRect().width)).toBeCloseTo(260, 0);
-  await separator.dblclick(); expect(await ratio(page)).toBe(.5);
-  await page.evaluate(() => window.workspaceTest.set('md', { splitRatio: .7 }));
+  await separator.dblclick(); expect(await page.evaluate(() => window.workspaceTest.settings.get().split)).toEqual({ mode: 'minimum' });
+  await page.evaluate(() => {
+    window.workspaceTest.settings.setSplit({ mode: 'ratio', sourceRatio: .7 });
+    window.workspaceTest.set('md', { splitRatio: .7 });
+  });
   await page.setViewportSize({ width: 800, height: 600 }); await expect.poll(() => page.locator('.rw-preview').evaluate(node => Math.round(node.getBoundingClientRect().width))).toBe(260);
   expect(await ratio(page)).toBe(.7); await separator.click(); expect(await ratio(page)).toBe(.7);
   await page.setViewportSize({ width: 1180, height: 800 }); await expect.poll(() => page.locator('.rw-source').evaluate(node => node.getBoundingClientRect().width)).toBeCloseTo(1019 * .7, 0);
@@ -232,9 +245,9 @@ test('preview search forwards to root, replacement changes to source and readonl
   expect(await page.evaluate(() => (window.workspaceTest.workspace.captureView() as { mode: string }).mode)).toBe('source');
   await page.keyboard.press('Escape'); await page.evaluate(() => window.workspaceTest.set('ro', { mode: 'preview' }));
   await expect(page.locator('.rw-modes')).toBeHidden();
-  await expect(page.locator('button[data-label="替换"]')).toBeDisabled();
   await expect(page.locator('.cm-content')).toHaveAttribute('contenteditable', 'false');
   await clickTool(page, '查找'); await page.getByRole('searchbox', { name: '源文查找' }).fill('only'); await expect(page.locator('.rw-search output')).toHaveText('0 / 1');
+  await expect(page.locator('.rw-search button[aria-expanded]')).toBeDisabled();
 });
 
 test('legacy split code views use one editor and format source CAS refuses late output', async ({ page }) => {
@@ -327,14 +340,15 @@ test('100KiB and 5MiB searches yield, cap results honestly, and cancel old queri
   expect(measures[2].count).toBe(0); expect(measures[2].ticks).toBeGreaterThan(2);
   for (const measured of measures) expect(measured.maxSliceMs).toBeLessThan(50);
   await page.evaluate(() => window.workspaceTest.largeDocument(5 * 1024 * 1024)); await clickTool(page, '源文替换');
-  await page.getByRole('searchbox', { name: '查找源文' }).fill('a'); await expect(page.locator('.rw-search output')).toContainText('50,000+');
+  const search = page.getByRole('searchbox', { name: '源文查找' });
+  await search.fill('a'); await expect(page.locator('.rw-search output')).toContainText('达到检索限额');
   await expect(page.getByRole('button', { name: '全部替换', exact: true })).toBeDisabled();
-  await page.getByRole('searchbox', { name: '查找源文' }).fill('z'); await page.getByRole('searchbox', { name: '查找源文' }).fill('a');
-  await expect(page.locator('.rw-search output')).toContainText('50,000+');
-  await page.getByRole('searchbox', { name: '查找源文' }).fill('z'); await page.keyboard.press('Escape');
+  await search.fill('z'); await search.fill('a');
+  await expect(page.locator('.rw-search output')).toContainText('达到检索限额');
+  await search.fill('z'); await page.keyboard.press('Escape');
   await page.evaluate(() => window.workspaceTest.set('other')); await expect(page.locator('.rw-search')).toBeHidden();
   await page.evaluate(() => window.workspaceTest.largeDocument(100 * 1024, true)); await clickTool(page, '源文替换');
-  await page.getByRole('searchbox', { name: '查找源文' }).fill('needle'); await expect(page.getByRole('button', { name: '全部替换', exact: true })).toBeEnabled();
+  await search.fill('needle'); await expect(page.getByRole('button', { name: '全部替换', exact: true })).toBeEnabled();
   await page.getByRole('textbox', { name: '替换为', exact: true }).fill('found'); await page.getByRole('button', { name: '全部替换', exact: true }).click();
   await expect(page.locator('.rw-search output')).toHaveText('无匹配');
   const commitMs = await page.locator('.rw-search output').evaluate(node => Number((node as HTMLElement).dataset.replaceCommitMs)); expect(commitMs).toBeLessThan(50);
@@ -346,7 +360,7 @@ test('Markdown/HTML tools use the same buffer history and HTML formatter rejecti
   await page.keyboard.press('ControlOrMeta+b'); expect(await sourceText(page)).toContain('**Heading**');
   await page.keyboard.press('ControlOrMeta+z'); expect(await page.evaluate(() => window.workspaceTest.buffers.get('md').dirty)).toBe(false);
   await page.evaluate(() => window.workspaceTest.set('html', { mode: 'source' })); const original = await page.evaluate(() => window.workspaceTest.buffers.get('html').state.doc.toString());
-  await clickTool(page, '包裹 HTML 标签'); await page.getByRole('textbox', { name: '标签名' }).fill('section'); await page.getByRole('button', { name: '插入', exact: true }).click();
+  await clickTool(page, '包裹 HTML 标签'); await page.getByRole('textbox', { name: '标签名' }).fill('section'); await page.locator('.rw-popover').getByRole('button', { name: '插入', exact: true }).click();
   expect(await page.evaluate(() => window.workspaceTest.buffers.get('html').state.doc.toString())).toContain('<section></section>'); await clickTool(page, '撤销');
   await clickTool(page, '格式化源文'); await expect(page.locator('.rw-feedback')).toContainText('protected HTML structure');
   expect(await page.evaluate(() => window.workspaceTest.buffers.get('html').state.doc.toString())).toBe(original);
@@ -400,13 +414,13 @@ test('diagnostics remain document scoped, do not focus on arrival, and occupy no
 
 test('narrow HTML toolbar exposes overflow commands and returns to the editor after insertion', async ({ page }) => {
   await page.evaluate(() => window.workspaceTest.set('html', { mode: 'source' }));
-  await page.setViewportSize({ width: 480, height: 600 }); await expect(page.getByRole('button', { name: '更多工具', exact: true })).toBeVisible();
-  await expect(page.locator('.rw-more-menu button[data-label="包裹 HTML 标签"]')).toHaveCount(1);
+  await page.setViewportSize({ width: 380, height: 600 }); await expect(page.getByRole('button', { name: '更多工具', exact: true })).toBeVisible();
+  await expect(page.locator('.rw-more-menu button[data-label="插入"]')).toHaveCount(1);
   const overflow = await page.evaluate(() => ({ height: document.querySelector('.rw-toolbar')!.getBoundingClientRect().height, scroll: document.querySelector('.rw-toolbar')!.scrollWidth, width: document.querySelector('.rw-toolbar')!.clientWidth }));
   expect(overflow.height).toBe(40); expect(overflow.scroll).toBeLessThanOrEqual(overflow.width);
   await clickTool(page, '包裹 HTML 标签');
   await page.getByRole('textbox', { name: '标签名' }).fill('section');
-  await page.getByRole('button', { name: '插入', exact: true }).click();
+  await page.locator('.rw-popover').getByRole('button', { name: '插入', exact: true }).click();
   await expect(page.locator('.cm-content')).toBeFocused();
   expect(await page.evaluate(() => window.workspaceTest.buffers.get('html').state.doc.toString())).toContain('<section></section>');
 });

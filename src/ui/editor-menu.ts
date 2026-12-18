@@ -11,6 +11,7 @@ import { markdownLanguage, markdownStatus, markdownTree, type MarkdownAction } f
 import definition from '../editor/menu.json';
 import { imageChooser, markdownForm, type MarkdownForm } from './markdown-form';
 import { uiText } from '../i18n/app';
+import type { MessageKey } from '../i18n/catalogs';
 
 export type EditorAction = MarkdownAction | MarkdownForm | 'html-tag' | 'indent' | 'outdent' | 'format-source';
 const items: { id: string; key?: string; macKey?: string }[] = [...definition.insert, ...definition.format].flat();
@@ -32,6 +33,7 @@ interface MenuOptions {
   available(toolbar: boolean): boolean;
   formatButton: HTMLButtonElement;
   formatting(): boolean;
+  updateStyles?(snapshot: typeof disabled): void;
   format(): void;
   owner(): string | undefined;
   popup(label: string, trigger: HTMLElement | undefined, render: (node: HTMLElement, finish: () => void) => void | Promise<void>): void;
@@ -79,6 +81,9 @@ export class EditorMenu {
         editor.view.dispatch({ effects: StateEffect.appendConfig.of(markdownLanguage) });
       }
       const snapshot = this.snapshot();
+      if (id && buffers.has(id) && buffers.get(id).kind === 'markdown') {
+        this.options.updateStyles?.(snapshot === disabled ? this.snapshot(true) : snapshot);
+      }
       const button = this.options.formatButton;
       if (formatShortcut && snapshot.enabled.includes('format-source')) {
         const hint = mac ? formatShortcut.replace('Alt+', '⌥').replace('Shift+', '⇧') : formatShortcut;
@@ -108,6 +113,19 @@ export class EditorMenu {
     const enabled = actions.filter(id => id !== 'html-tag' && id !== 'format-source' && (id !== 'task-status' || hasTask)
       && (!code || allText.includes(id) || id === 'clear' || id === 'code-block'));
     return { enabled, checked };
+  }
+  choices(group: 'heading' | 'lists' | 'insert') {
+    const html = this.options.buffers.get(this.options.editor.documentId!).kind === 'html';
+    const { enabled, checked } = this.snapshot(true);
+    const entries = group === 'insert' ? definition.insert.flat().filter(({ id }) =>
+      html ? ['link', 'image', 'html-tag'].includes(id) : id !== 'html-tag')
+      : definition.format.flat().filter(({ id }) => group === 'heading'
+        ? id === 'body' || id.startsWith('heading-') : id.endsWith('-list'));
+    return entries.map(({ id, label }) => ({
+      action: id as EditorAction, disabled: !enabled.includes(id), checked: checked.includes(id),
+      label: id.startsWith('heading-') ? uiText('menu.heading', { level: Number(id.slice(8)) })
+        : html && id === 'link' ? uiText('html.insertLink') : html && id === 'image' ? uiText('html.insertImage') : uiText(label as MessageKey),
+    }));
   }
   keyboard(event: KeyboardEvent) {
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
@@ -171,6 +189,6 @@ export class EditorMenu {
     if (action === 'indent') indentMore(editor.view);
     else if (action === 'outdent') indentLess(editor.view);
     else editor.execute(markdownCommand(action));
-    if (!trigger) editor.view.focus();
+    if (!trigger || !allText.includes(action)) editor.view.focus();
   }
 }

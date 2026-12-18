@@ -40,7 +40,7 @@ for (const id of ['other', 'html', 'plain', 'code', 'pdf']) test(`new ${id} star
     await expect(page.locator('.floating-outline-rail .current')).toHaveCount(1);
   } else {
     await expect(page.locator('.floating-outline')).toHaveCount(0);
-    await expect(page.locator('.outline-toggle')).toBeDisabled();
+    await expect(page.locator('.outline-toggle')).toHaveCount(0);
   }
 });
 
@@ -56,7 +56,7 @@ test('first HTML preview responds to wheel scrolling immediately after commit', 
 
 for (const input of ['click', 'tap', 'keyboard'] as const) test(`first outline ${input} highlights the requested heading and subsequent preview scrolling tracks the visible chapter`, async ({ page }) => {
   await page.evaluate(text => window.productTest.update('other', text), markdown('Fresh'));
-  await open(page, 'other'); await page.locator('.outline-toggle').click(); const chapter = heading(page, 'Chapter 12');
+  await open(page, 'other'); await page.evaluate(() => window.productTest.command('view-outline')); const chapter = heading(page, 'Chapter 12');
   if (input === 'keyboard') { await chapter.focus(); await page.keyboard.press('Enter'); }
   else if (input === 'tap') await chapter.tap(); else await chapter.click();
   await settle(page);
@@ -71,14 +71,14 @@ for (const id of ['other', 'html']) test(`first ${id} navigation to the final he
   await page.evaluate(id => window.productTest.update(id, id === 'html'
     ? '<h1>Start</h1>' + '<p>Paragraph.</p>'.repeat(70) + '<h2>Last heading</h2><p>End.</p>'
     : '# Start\n\n' + 'Paragraph.\n\n'.repeat(70) + '## Last heading\n\nEnd.'), id);
-  await open(page, id); await page.locator('.outline-toggle').click();
+  await open(page, id); await page.evaluate(() => window.productTest.command('view-outline'));
   const last = heading(page, 'Last heading'); await last.click(); await settle(page);
   await expect(last).toHaveAttribute('aria-current', 'location');
 });
 
 test('revealing source after preview navigation keeps the chapter and both directions of split scrolling work', async ({ page }) => {
   await page.evaluate(text => window.productTest.update('other', text), markdown('Fresh'));
-  await open(page, 'other'); await page.locator('.outline-toggle').click(); const chapter = heading(page, 'Chapter 12');
+  await open(page, 'other'); await page.evaluate(() => window.productTest.command('view-outline')); const chapter = heading(page, 'Chapter 12');
   await chapter.click(); await page.getByRole('button', { name: '双栏', exact: true }).click(); await settle(page);
   await expect(chapter).toHaveAttribute('aria-current', 'location');
   const source = page.locator('.rw-source .cm-scroller');
@@ -137,7 +137,7 @@ test('synchronized single panes follow the same Markdown chapter on first and re
 test('hiding source with synchronization disabled preserves its independent logical reading position', async ({ page }) => {
   await page.evaluate(text => window.productTest.update('other', text), markdown('Fresh'));
   await open(page, 'other'); await page.getByRole('button', { name: '双栏', exact: true }).click();
-  await page.locator('.outline-toggle').click();
+  await page.evaluate(() => window.productTest.command('view-outline'));
   await heading(page, 'Chapter 12').click(); await settle(page);
   await page.evaluate(() => window.productTest.command('view-sync'));
   expect(await page.evaluate(() => window.productTest.app().editing!.workspace.captureView())).toMatchObject({ syncEnabled: false });

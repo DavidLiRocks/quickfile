@@ -1,0 +1,153 @@
+import { expect, test, type Page } from '@playwright/test';
+import type {} from './fixture';
+
+const button = (page: Page, name: string) => page.locator('.rw-toolbar').getByRole('button', { name, exact: true });
+const choice = (page: Page, name: string) => page.locator('.rw-choices').getByRole('menuitem', { name, exact: true });
+async function open(page: Page, id: string) {
+  await page.evaluate(id => window.productTest.open([id]), id);
+  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
+}
+test.beforeEach(async ({ page }) => {
+  await page.goto('/tests/product-editing/fixture.html?macos-titlebar');
+  await page.waitForFunction(() => !!window.productTest);
+});
+
+test('Markdown buttons and menus edit the selection and share undo history', async ({ page }) => {
+  await open(page, 'md');
+  await button(page, '双栏').click();
+  const source = () => page.evaluate(() => window.productTest.buffer('md').text);
+  const select = () => page.evaluate(() => {
+    const { view } = window.productTest.app().editing!.workspace.editor;
+    view.focus(); view.dispatch({ selection: { anchor: 2, head: 7 } });
+  });
+  for (const [name, prefix] of [['加粗', '# **Alpha**'], ['斜体', '# *Alpha*']]) {
+    await select();
+    await button(page, name).click();
+    await expect.poll(source).toContain(prefix);
+    await expect(page.locator('.cm-content')).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(source).toContain('# Alpha');
+  }
+  await select();
+  await button(page, '标题级别').click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await expect.poll(source).toContain('###### Alpha');
+  await button(page, '撤销').click();
+  await button(page, '列表').click();
+  await choice(page, '任务列表').click();
+  await expect.poll(source).toContain('- [ ]');
+  await button(page, '撤销').click();
+  await select();
+  await button(page, '插入').click();
+  await expect(choice(page, 'Mermaid 图表')).toBeEnabled();
+  await choice(page, '行内公式').click();
+  await expect.poll(source).toContain('$Alpha$');
+  await button(page, '同步滚动').click();
+  await expect(button(page, '同步滚动')).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('Markdown copy menu has distinct icons and moves into More when the wider button cannot fit', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 560 });
+  await open(page, 'md');
+  const copy = button(page, '复制');
+  await expect(copy).toHaveCSS('width', '36px');
+  await expect(copy.locator('svg')).toHaveCSS('width', '16px');
+  await copy.click();
+  const icons = page.locator('.rw-choices [role=menuitem] > svg[aria-hidden=true]');
+  await expect(icons).toHaveCount(3);
+  for (const icon of await icons.all()) {
+    await expect(icon).toBeVisible();
+    await expect(icon).toHaveCSS('width', '16px');
+    await expect(icon).toHaveCSS('height', '16px');
+  }
+  expect(new Set(await icons.locator('path').evaluateAll(paths => paths.map(path => path.getAttribute('d')))).size).toBe(3);
+  const { x, y } = (await copy.boundingBox())!;
+  await page.screenshot({ path: test.info().outputPath('copy-menu.png'), clip: { x: x - 100, y: y - 8, width: 340, height: 175 } });
+  await page.keyboard.press('Escape');
+  await expect(copy).toBeFocused();
+
+  // Leave enough space for a regular button, but not the copy dropdown.
+  const toolbar = page.locator('.rw-toolbar');
+  await toolbar.evaluate(node => {
+    node.style.width = `${node.clientWidth - node.querySelector('.rw-secondary')!.clientWidth + 30}px`;
+  });
+  await button(page, '更多工具').click();
+  await page.locator('.rw-more-menu').getByRole('menuitem', { name: '复制', exact: true }).click();
+  await expect(choice(page, '复制 Markdown 原文')).toBeFocused();
+  await expect(icons).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await toolbar.evaluate(node => node.style.removeProperty('width'));
+  await expect(copy).toBeVisible();
+  await expect(button(page, '更多工具')).toBeHidden();
+});
+
+test('Markdown preview copies source, plain text or semantic rich text without editor chrome', async ({ page }) => {
+  const source = '# Title\n\n**Bold** body\n';
+  await page.evaluate(text => {
+    window.productTest.update('md', text);
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      async writeText(text: string) { document.body.dataset.plain = text; },
+      async write([item]: ClipboardItem[]) {
+        document.body.dataset.plain = await (await item.getType('text/plain')).text();
+        document.body.dataset.rich = await (await item.getType('text/html')).text();
+      },
+    } });
+  }, source);
+  await open(page, 'md');
+  await expect(page.locator('.qf-md-preview-content')).toContainText('Bold body');
+  const copy = async (name: string) => {
+    await button(page, '复制').click();
+    await choice(page, name).click();
+  };
+  await copy('复制 Markdown 原文');
+  await expect(page.locator('body')).toHaveAttribute('data-plain', source);
+  await copy('复制纯文本');
+  await expect(page.locator('body')).toHaveAttribute('data-plain', /^Title\s+Bold body\s*$/);
+  await copy('复制富文本');
+  await expect(page.locator('body')).toHaveAttribute('data-rich', /<strong>Bold<\/strong>/);
+  expect(await page.locator('body').getAttribute('data-rich')).not.toMatch(/class=|data-|<button|style=/);
+  expect(await page.evaluate(() => window.productTest.app().editing!.workspace.editor.mounted)).toBe(false);
+});
+
+test('HTML refresh renders the unsaved buffer without reloading the file', async ({ page }) => {
+  await open(page, 'html');
+  expect(await page.locator('.rw-modes button').evaluateAll(items => items.map(node => node.ariaLabel))).toEqual(['源文', '双栏', '预览']);
+  await button(page, '源文').click();
+  await expect(button(page, '刷新预览')).toHaveCount(0);
+  const draft = '<h1>Unsaved draft</h1>';
+  await page.locator('.cm-content').press('ControlOrMeta+a');
+  await page.keyboard.insertText(draft);
+  await button(page, '预览').click();
+  const preview = page.locator('.rw-preview-root > :not([inert]) iframe.html-reader');
+  await expect(preview.contentFrame().getByRole('heading')).toHaveText('Unsaved draft');
+  const previous = await preview.elementHandle();
+  await button(page, '刷新预览').click();
+  await expect.poll(() => previous!.evaluate(frame => frame.isConnected)).toBe(false);
+  await expect(preview.contentFrame().getByRole('heading')).toHaveText('Unsaved draft');
+  expect(await page.evaluate(() => window.productTest.buffer('html'))).toMatchObject({ dirty: true, text: draft });
+});
+
+test('PDF has separate fit controls, a zoom picker, and restores the selected fit per document', async ({ page }) => {
+  await open(page, 'pdf');
+  const width = button(page, '适合宽度'), whole = button(page, '适合整页'), zoom = button(page, 'PDF 缩放');
+  await expect(width).toHaveAttribute('aria-pressed', 'true');
+  await whole.click();
+  await expect(whole).toHaveAttribute('aria-pressed', 'true');
+  await expect(width).toHaveAttribute('aria-pressed', 'false');
+  await button(page, '下一页').click();
+  await expect(page.locator('.rw-page-button')).toHaveText('2 / 3');
+  await open(page, 'md');
+  await page.evaluate(() => window.productTest.app().activate('pdf'));
+  await expect(whole).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.rw-page-button')).toHaveText('2 / 3');
+  await zoom.click();
+  await choice(page, '200%').click();
+  await expect(zoom).toHaveText('200%');
+  await expect(button(page, '放大')).toBeDisabled();
+  await expect(whole).toHaveAttribute('aria-pressed', 'false');
+  await button(page, '缩小').click();
+  await expect(zoom).toHaveText('175%');
+  await width.click();
+  await expect(width).toHaveAttribute('aria-pressed', 'true');
+});

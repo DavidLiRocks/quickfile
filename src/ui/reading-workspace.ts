@@ -3,7 +3,7 @@ import type { MessageKey } from '../i18n/catalogs';
 import { bindPopupChrome, chromeLabel, refreshChrome } from '../i18n/dom';
 import type { DiagnosticsPopup } from './diagnostics-popup';
 import type { DocumentHistoryContext, DocumentHistoryPopup } from './document-history-popup';
-import { isSourceOnly, normalizeViewState, type DocumentEntry, type ViewMode, type ViewState } from '../domain/document';
+import { isSourceOnly, normalizeViewState, PDF_MAX_ZOOM, PDF_MIN_ZOOM, PDF_ZOOM_PRESETS, type DocumentEntry, type ViewMode, type ViewState } from '../domain/document';
 import { DiagnosticStore } from '../app/diagnostic-store';
 import type { ApplyResult, BufferStore } from '../editor/buffers';
 import { EditorHost } from '../editor/host';
@@ -12,6 +12,9 @@ import { invoke } from '@tauri-apps/api/core';
 import { isNative } from '../native/client';
 import { ViewMenu, type DocumentViewCommand } from './view-menu';
 import type { EditorAction, EditorMenu } from './editor-menu';
+import type { PdfCommand, PdfPreviewStatus } from '../search/contracts';
+import { copyText, markdownClipboard } from './clipboard';
+import { icon, type IconName } from './icons';
 import type { FormatterClient } from '../formatters/client';
 import { LazyFormatterClient } from '../formatters/lazy-client';
 import { FORMAT_LIMITS } from '../formatters/contracts';
@@ -27,8 +30,8 @@ export interface WorkspaceEmptyState {
   readonly title?: string | MessageRef; readonly message?: string | MessageRef;
   readonly actions?: readonly { label: string | MessageRef; run: () => void | Promise<unknown> }[];
 }
-export type PdfWorkspaceCommand = 'previous-page' | 'next-page' | 'zoom-out' | 'zoom-in' | 'fit-width' | 'go-to-page';
-export interface WorkspacePreviewStatus {
+export type PdfWorkspaceCommand = PdfCommand['type'];
+export interface WorkspacePreviewStatus extends Pick<PdfPreviewStatus, 'zoomMode' | 'zoomPercent'> {
   readonly documentId: string; readonly pending?: boolean; readonly stale?: boolean; readonly message?: string | MessageRef;
   readonly page?: number; readonly pageCount?: number;
 }
@@ -42,6 +45,7 @@ export interface ReadingWorkspaceOptions {
     history?(documentId: string): DocumentHistoryContext | undefined;
     findPreview?(documentId: string): void | Promise<unknown>;
     toggleHtmlScripts?(documentId: string): void | Promise<unknown>;
+    refreshHtml?(documentId: string): void | Promise<unknown>;
     pdf?(documentId: string, command: PdfWorkspaceCommand, value?: number): void | Promise<unknown>;
   };
   readonly onView: (viewState: ViewState, documentId: string) => void;
@@ -51,30 +55,38 @@ export interface ReadingWorkspaceOptions {
   readonly onSourceActivity?: () => void;
 }
 type TextView = Exclude<ViewState, { kind: 'pdf' }>;
-type Glyph = 'source' | 'preview' | 'split' | 'history' | 'undo' | 'redo' | 'search' | 'replace' | 'wrap' | 'indent' | 'outdent' | 'format' | 'link' | 'tag' | 'image' | 'more' | 'warning' | 'previous' | 'next' | 'minus' | 'plus' | 'fit' | 'play';
-const paths: Record<Glyph, string> = {
+const paths = {
+  heading: 'M5 4v16 M17 4v16 M5 12h12 M2 4h6 M14 4h6 M2 20h6 M14 20h6',
+  bold: 'M6 4h7a4 4 0 0 1 0 8H6z M6 12h9a4 4 0 0 1 0 8H6z',
+  italic: 'M10 4h10 M4 20h10 M15 4 9 20',
+  sync: 'M7 3v18 M3 7l4-4 4 4 M17 3v18 M13 17l4 4 4-4',
+  page: 'M5 2h14v20H5z M9 7l3-3 3 3 M12 4v16 M9 17l3 3 3-3',
   play: 'M7 4l14 8-14 8z',
   history: 'M3 12a9 9 0 1 1 2.6 6.4 M3 6v6h6 M12 7v5l4 2',
   source: 'm8 5-6 7 6 7 M16 5l6 7-6 7', preview: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12 M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0', split: 'M3 4h18v16H3z M12 4v16',
   undo: 'M9 5 3 10l6 5 M3 10h11a6 6 0 0 1 0 12', redo: 'm15 5 6 5-6 5 M21 10H10a6 6 0 0 0 0 12',
-  search: 'M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0 m-2 4 7 7', replace: 'M4 5h8 M8 2v6 M3 12h18 M13 17h8 m-3-3 3 3-3 3 M3 21l4-7 4 7 M4 19h6', wrap: 'M3 5h18 M3 10h13a4 4 0 0 1 0 8h-4 m3-3-3 3 3 3 M3 15h5',
+  search: 'M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0 m-2 4 7 7', wrap: 'M3 5h18 M3 10h13a4 4 0 0 1 0 8h-4 m3-3-3 3 3 3 M3 15h5',
   indent: 'M11 5h10 M11 12h10 M11 19h10 m-8-3 4-4-4-4', outdent: 'M11 5h10 M11 12h10 M11 19h10 m-4-3-4-4 4-4', format: 'M4 4h16 M12 4v16 M8 20h8 m8-9 4-4 4 4 M16 17l3 3 3-3',
-  link: 'm10 14 4-4 M9 17l-2 2a4 4 0 0 1-5-5l5-5a4 4 0 0 1 6 0 M15 7l2-2a4 4 0 0 1 5 5l-5 5a4 4 0 0 1-6 0',
-  tag: 'm8 5-6 7 6 7 M16 5l6 7-6 7', image: 'M3 3h18v18H3z m0 13 5-5 4 4 4-6 5 7 M9 7h.1',
   more: 'M4 12h1 M11 12h1 M18 12h1', warning: 'm12 3 10 18H2z M12 9v5 M12 17v1', previous: 'm15 5-7 7 7 7', next: 'm9 5 7 7-7 7', minus: 'M4 12h16', plus: 'M4 12h16 M12 4v16', fit: 'M3 5v14 M21 5v14 M4 12h16 m-12-4-4 4 4 4 M16 8l4 4-4 4',
 };
+type Glyph = keyof typeof paths | 'copy' | 'reload' | 'outline' | 'zoom';
+interface Choice { label: string; icon?: IconName; run(): void; disabled?: boolean; checked?: boolean }
 function iconButton(glyph: Glyph, label: string, run: () => void): HTMLButtonElement {
   const button = document.createElement('button'); button.type = 'button'; button.className = 'rw-icon-button';
   button.title = label; button.setAttribute('aria-label', label); button.dataset.label = label; chromeLabel(button, label, 'icon');
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS(svg.namespaceURI, 'path'); path.setAttribute('d', paths[glyph]); svg.append(path); button.append(svg);
+  if (glyph === 'zoom') button.append(document.createElement('span'));
+  else if (glyph === 'copy' || glyph === 'reload' || glyph === 'outline') button.append(icon(glyph));
+  else {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(svg.namespaceURI, 'path'); path.setAttribute('d', paths[glyph]); svg.append(path); button.append(svg);
+  }
   button.addEventListener('click', run); return button;
 }
 function place(parent: HTMLElement, children: readonly HTMLElement[]): void {
   const keep = new Set(children); for (const child of [...parent.children]) if (!keep.has(child as HTMLElement)) child.remove();
   children.forEach((child, index) => { if (parent.children[index] !== child) parent.insertBefore(child, parent.children[index] ?? null); });
 }
-interface Tool { readonly button: HTMLButtonElement; readonly supported: () => boolean; readonly blocked: () => string | null; readonly pressed?: () => boolean; readonly label?: () => string }
+interface Tool { readonly button: HTMLButtonElement; readonly supported: () => boolean; readonly blocked: () => string | null; readonly pressed?: () => boolean; readonly label: () => string }
 let workspaceSequence = 0;
 
 /** Owns layout and exactly one active source editor. File permissions remain in the caller. */
@@ -86,7 +98,9 @@ export class ReadingWorkspace {
   private readonly toolbar = document.createElement('div');
   private readonly modeGroup = document.createElement('div');
   private readonly secondary = document.createElement('div');
-  readonly toolbarEnd = document.createElement('div');
+  readonly fileActions = document.createElement('div');
+  readonly fullscreenSlot = document.createElement('div');
+  private readonly toolbarEnd = document.createElement('div');
   private readonly body = document.createElement('div');
   private readonly source = document.createElement('div');
   private readonly separator = document.createElement('div');
@@ -105,9 +119,10 @@ export class ReadingWorkspace {
   private readonly diagnosticButton: HTMLButtonElement;
   private readonly moreButton: HTMLButtonElement;
   private readonly pdfPageButton: HTMLButtonElement;
+  private readonly pdfNav = document.createElement('div');
   private readonly modeButtons = new Map<ViewMode, HTMLButtonElement>();
   private readonly tools: Tool[] = [];
-  private readonly toolButtons: Record<SearchCommand | 'format', HTMLButtonElement>;
+  private readonly toolButtons: ReturnType<ReadingWorkspace['buildTools']>;
   private readonly viewMenu = new ViewMenu<DocumentViewCommand>();
   private searchMenu?: Record<SearchCommand, boolean> = { find: false, replace: false };
   private fullscreenPreview = false;
@@ -162,6 +177,7 @@ export class ReadingWorkspace {
     this.node.className = 'rw-workspace'; this.node.setAttribute('aria-label', uiText("workspace.label")); this.toolbar.className = 'rw-toolbar'; this.toolbar.setAttribute('role', 'toolbar'); this.toolbar.setAttribute('aria-label', uiText("workspace.actions"));
     this.modeGroup.className = 'rw-modes'; this.modeGroup.setAttribute('role', 'group'); this.modeGroup.setAttribute('aria-label', uiText("mode.label"));
     this.secondary.className = 'rw-secondary'; this.toolbarEnd.className = 'rw-toolbar-end';
+    this.fileActions.className = 'rw-file-actions'; this.fullscreenSlot.className = 'rw-fullscreen-slot';
     this.body.className = 'rw-body'; this.source.className = 'rw-source'; this.source.setAttribute('aria-label', uiText("mode.source"));
     this.source.id = `${id}-source`; this.preview.className = 'rw-preview'; this.preview.setAttribute('aria-label', uiText("mode.preview")); this.preview.id = `${id}-preview`;
     this.previewRoot.className = 'rw-preview-root'; this.preview.append(this.previewRoot, this.previewStatus); this.previewStatus.className = 'rw-preview-status'; this.previewStatus.setAttribute('role', 'status'); this.previewStatus.hidden = true;
@@ -176,8 +192,8 @@ export class ReadingWorkspace {
     });
     this.search = new LazySourceSearch({ parent: this.node, host: this.editor, buffers: options.buffers, feedback: message => this.showFeedback(message),
       currentContext: () => !this.disposed && this.text && !this.composing ? `${this.entry!.id}:${this.textView()!.mode}` : undefined });
-    for (const [mode, glyph, label] of [['preview', 'preview', uiText("mode.preview")], ['source', 'source', uiText("mode.source")], ['split', 'split', uiText("mode.split")]] as const) {
-      const button = iconButton(glyph, label, () => this.changeView({ mode })); button.setAttribute('aria-pressed', 'false'); this.modeButtons.set(mode, button); this.modeGroup.append(button);
+    for (const mode of ['source', 'split', 'preview'] as const) {
+      const button = iconButton(mode, uiText(`mode.${mode}`), () => this.changeView({ mode })); button.setAttribute('aria-pressed', 'false'); this.modeButtons.set(mode, button); this.modeGroup.append(button);
     }
     this.historyButton = iconButton('history', uiText('documentHistory.title'), () => { void this.openHistory(); });
     this.historyButton.hidden = true;
@@ -186,22 +202,26 @@ export class ReadingWorkspace {
     this.historyButton.setAttribute('aria-controls', this.popup.id);
     this.diagnosticButton = iconButton('warning', uiText("toolbar.diagnostics"), () => this.openDiagnostics()); this.diagnosticButton.setAttribute('aria-expanded', 'false'); this.diagnosticButton.setAttribute('aria-controls', this.popup.id);
     this.moreButton = iconButton('more', uiText("toolbar.more"), () => this.toggleMore()); this.moreButton.setAttribute('aria-haspopup', 'menu'); this.moreButton.setAttribute('aria-expanded', 'false'); this.moreButton.setAttribute('aria-controls', this.moreMenu.id);
-    this.pdfPageButton = document.createElement('button'); this.pdfPageButton.type = 'button'; this.pdfPageButton.className = 'rw-page-button'; this.pdfPageButton.setAttribute('aria-label', uiText("pdf.goTo")); this.pdfPageButton.addEventListener('click', () => this.openPdfPage());
-    this.toolbarEnd.append(this.historyButton, this.diagnosticButton, this.moreButton); this.toolbar.append(this.modeGroup, this.pdfPageButton, this.secondary, this.toolbarEnd);
+    this.pdfPageButton = document.createElement('button'); this.pdfPageButton.type = 'button'; this.pdfPageButton.className = 'rw-page-button'; this.pdfPageButton.addEventListener('click', () => this.openPdfPage());
+    this.fileActions.append(this.historyButton, this.diagnosticButton);
+    this.toolButtons = this.buildTools();
+    this.toolbarEnd.append(this.toolButtons.find, this.fullscreenSlot, this.moreButton);
+    this.toolbar.append(this.modeGroup, this.pdfNav, this.secondary, this.fileActions, this.toolbarEnd);
     this.node.prepend(this.toolbar, this.body); this.node.append(this.feedback, this.popup, this.moreMenu); this.root.classList.add('rw-host'); this.root.replaceChildren(this.node);
     this.splitter = new ReadingSplitter(this.separator, { body: this.body, value: () => this.settings.get().split, preview: value => { this.splitPreview = value; this.layout(); }, commit: value => { this.splitPreview = undefined; this.settings.setSplit(value); this.publishSplit(); }, end: () => { this.splitPreview = undefined; this.layout(); } });
     this.cleanup.push(this.settings.subscribe(() => { this.splitPreview = undefined; this.layout(); }));
-    this.toolButtons = this.buildTools(); this.renderEmpty({ title: messageRef('home.title'), message: messageRef('home.hint') });
+    this.renderEmpty({ title: messageRef('home.title'), message: messageRef('home.hint') });
     let toolbarFrame = 0;
-    this.observer = new ResizeObserver(() => {
-      this.layout();
-      // Showing More can resize the title path. Update it before the next
-      // resize delivery, not in the middle of the title's own measurement.
+    this.observer = new ResizeObserver(entries => {
+      // Moving tools into More also resizes the tool strip. That doesn't
+      // change either document pane and must not trigger editor measurement.
+      if (entries.some(entry => entry.target !== this.secondary)) this.layout();
+      // Move overflow controls after the current resize delivery.
       if (!toolbarFrame) toolbarFrame = requestAnimationFrame(() => {
         toolbarFrame = 0; this.layoutTools(); this.reposition();
       });
     });
-    this.observer.observe(this.node); this.observer.observe(this.body);
+    this.observer.observe(this.node); this.observer.observe(this.body); this.observer.observe(this.secondary);
     this.cleanup.push(() => cancelAnimationFrame(toolbarFrame));
     this.cleanup.push(options.buffers.subscribe(event => {
       if (event.documentId !== this.entry?.id) return;
@@ -215,13 +235,16 @@ export class ReadingWorkspace {
       if (this.popupKind === 'history') this.popup.setAttribute('aria-label', uiText('documentHistory.title'));
     }));
     this.root.addEventListener('keydown', this.key, true); document.addEventListener('pointerdown', this.outside, true); window.addEventListener('resize', this.resize);
-    this.toolbarEnd.addEventListener('keydown', event => {
-      if (!this.root.contains(this.toolbarEnd)) this.key(event);
+    this.fileActions.addEventListener('keydown', event => {
+      if (!this.root.contains(this.fileActions)) this.key(event);
     });
     this.body.addEventListener('focusin', this.paneFocus); this.body.addEventListener('pointerdown', this.paneFocus);
     window.addEventListener('blur', this.frameFocus);
-    this.moreMenu.addEventListener('keydown', this.menuKey); this.updateControls(); this.layout();
+    this.moreMenu.addEventListener('keydown', this.menuKey);
+    this.popup.addEventListener('keydown', event => { if (this.popup.role === 'menu') this.menuKey(event); });
+    this.updateControls(); this.layout();
     this.cleanup.push(appI18n.subscribe(() => {
+      if (this.popup.role === 'menu') this.closePopup();
       refreshChrome(this.node); this.updateControls(); this.updateDiagnostics(); this.splitter.update();
       this.node.setAttribute('aria-label', uiText('workspace.label')); this.toolbar.setAttribute('aria-label', uiText('workspace.actions'));
       this.modeGroup.setAttribute('aria-label', uiText('mode.label')); this.source.setAttribute('aria-label', uiText('mode.source')); this.preview.setAttribute('aria-label', uiText('mode.preview'));
@@ -343,7 +366,7 @@ export class ReadingWorkspace {
     for (const cleanup of this.cleanup.splice(0)) cleanup(); clearTimeout(this.feedbackTimer);
     this.root.removeEventListener('keydown', this.key, true); document.removeEventListener('pointerdown', this.outside, true); window.removeEventListener('resize', this.resize);
     this.body.removeEventListener('focusin', this.paneFocus); this.body.removeEventListener('pointerdown', this.paneFocus); window.removeEventListener('blur', this.frameFocus);
-    this.moreMenu.removeEventListener('keydown', this.menuKey); this.toolbarEnd.remove(); this.node.remove(); this.root.classList.remove('rw-host'); return { accepted: true };
+    this.moreMenu.removeEventListener('keydown', this.menuKey); this.fileActions.remove(); this.node.remove(); this.root.classList.remove('rw-host'); return { accepted: true };
   }
   private textView(): TextView | null { return this.view && this.view.kind !== 'pdf' ? this.view : null; }
   private get text(): boolean { return !!this.entry && this.entry.kind !== 'pdf' && !this.unavailable && this.options.buffers.has(this.entry.id); }
@@ -384,45 +407,132 @@ export class ReadingWorkspace {
     return !this.options.buffers.get(this.entry!.id).writable ? uiText("editor.readonly") : null;
   }
   private buildTools() {
-    const text = () => this.text && this.entry?.kind !== 'markdown', html = () => this.text && this.entry?.kind === 'html';
+    const source = () => this.text && this.textView()?.mode !== 'preview';
+    const markdown = () => source() && this.entry?.kind === 'markdown';
+    const html = () => this.text && this.entry?.kind === 'html';
+    const plain = () => this.text && isSourceOnly(this.entry!.kind);
+    const ready = () => this.composing ? uiText('editor.composing') : null;
     const sourceBlocked = () => this.sourceBlocked();
-    type ToolGroup = 'preview' | 'history' | 'search' | 'format' | 'view' | 'insert' | 'page' | 'zoom';
-    const add = (group: ToolGroup, glyph: Glyph, label: string | (() => string), run: (button: HTMLButtonElement) => void, supported = text, blocked: () => string | null = sourceBlocked, pressed?: () => boolean) => {
-      const button = iconButton(glyph, typeof label === 'function' ? label() : label, () => {
+    type ToolGroup = 'preview' | 'history' | 'format' | 'view' | 'insert' | 'zoom' | 'fit' | 'more';
+    const add = (group: ToolGroup, glyph: Glyph, key: MessageKey | (() => string), run: (button: HTMLButtonElement) => void, supported = source, blocked: () => string | null = sourceBlocked, pressed?: () => boolean) => {
+      const label = typeof key === 'function' ? key : () => uiText(key);
+      const button = iconButton(glyph, label(), () => {
         const overflow = this.moreMenu.contains(button), trigger = overflow ? this.moreButton : button;
         // Direct commands keep a visible owner; a new layer may then take focus.
         this.closeMore(overflow); run(trigger);
       });
       button.dataset.group = group;
-      this.tools.push({ button, supported, blocked, pressed, label: typeof label === 'function' ? label : undefined });
+      this.tools.push({ button, supported, blocked, pressed, label });
       return button;
     };
+    const dropdown = (button: HTMLButtonElement) => {
+      button.setAttribute('aria-haspopup', 'menu'); button.setAttribute('aria-expanded', 'false');
+      button.setAttribute('aria-controls', this.popup.id);
+      return button;
+    };
+    add('preview', 'sync', 'preview.sync', () => this.viewCommand('view-sync'),
+      () => markdown() && this.textView()?.mode === 'split', ready, () => this.viewMenuState()['view-sync'] === true);
     add('preview', 'play', () => uiText(this.htmlScriptsEnabled ? 'preview.disableHtmlScripts' : 'preview.enableHtmlScripts'),
       () => { void this.options.actions.toggleHtmlScripts?.(this.entry!.id); },
       () => html() && this.textView()?.mode !== 'source' && !!this.options.actions.toggleHtmlScripts,
       () => this.htmlScriptsEnabled ? null : this.composing ? uiText('editor.composing') : this.status?.pending ? uiText('preview.updating') : null,
       () => this.htmlScriptsEnabled);
-    add('history', 'undo', uiText("common.undo"), () => { if (this.ensureEditor()) this.editor.undo(); }, text, () => this.editBlocked());
-    add('history', 'redo', uiText("common.redo"), () => { if (this.ensureEditor()) this.editor.redo(); }, text, () => this.editBlocked());
-    const find = add('search', 'search', uiText("search.find"), () => this.findCurrent('find'),
-      () => !!this.entry && !this.unavailable && this.entry.kind !== 'markdown', () => this.searchBlocked('find'));
-    const replace = add('search', 'replace', uiText("search.replace"), () => this.findCurrent('replace'),
-      () => text() && !this.fullscreenPreview, () => this.searchBlocked('replace'));
-    const format = add('format', 'format', uiText("toolbar.format"), () => { void this.formatSource(); },
-      () => text() && (this.entry?.kind === 'html' || this.entry?.kind === 'code'), () => this.editBlocked() ?? (this.formatTask ? uiText("editor.formatting") : null));
-    add('format', 'indent', uiText("editor.indent"), button => this.runTool('indent', button));
-    add('format', 'outdent', uiText("editor.outdent"), button => this.runTool('outdent', button));
-    add('view', 'wrap', uiText("toolbar.wrap"), () => this.changeView({ wrap: !this.textView()!.wrap }), () => text() && this.entry?.kind !== 'html', () => this.composing ? uiText("editor.composing") : null, () => !!this.textView()?.wrap);
-    add('insert', 'link', uiText("html.insertLink"), button => this.runTool('link', button), html);
-    add('insert', 'image', uiText("html.insertImage"), button => this.runTool('image', button), html);
-    add('insert', 'tag', uiText("html.wrapTag"), button => this.runTool('html-tag', button), html);
+    add('preview', 'reload', 'toolbar.refreshPreview', () => this.action(() => this.options.actions.refreshHtml!(this.entry!.id)),
+      () => html() && !source() && !!this.options.actions.refreshHtml, () => this.status?.pending ? uiText('preview.updating') : ready());
+    const copyMenu = dropdown(add('preview', 'copy', 'menu.copy', trigger => this.copyChoices(trigger),
+      () => this.text && this.entry?.kind === 'markdown' && !source(), ready));
+    copyMenu.classList.add('rw-copy-menu');
+    add('history', 'undo', 'common.undo', () => this.editor.undo());
+    add('history', 'redo', 'common.redo', () => this.editor.redo());
+    const find = iconButton('search', uiText('search.find'), () => this.findCurrent('find'));
+    const format = add('format', 'format', 'toolbar.format', () => { void this.formatSource(); },
+      () => source() && (html() || this.entry?.kind === 'code'), () => this.editBlocked() ?? (this.formatTask ? uiText("editor.formatting") : null));
+    dropdown(add('format', 'heading', 'markdown.heading', button => this.editorChoices('heading', button), markdown));
+    for (const style of ['bold', 'italic'] as const) {
+      const button = add('format', style, `markdown.${style}`, trigger => this.runTool(style, trigger), markdown);
+      button.dataset.style = style;
+    }
+    dropdown(add('format', 'outline', 'toolbar.lists', button => this.editorChoices('lists', button), markdown));
+    dropdown(add('insert', 'plus', 'menu.insert', button => this.editorChoices('insert', button), () => markdown() || source() && html()));
+    const wrap = () => this.viewCommand('view-wrap');
+    add('view', 'wrap', 'toolbar.wrap', wrap, plain, ready, () => !!this.textView()?.wrap);
+    add('view', 'copy', 'menu.copy', () => this.copyDocument('source'), plain, ready);
+    add('more', 'indent', 'editor.indent', button => this.runTool('indent', button));
+    add('more', 'outdent', 'editor.outdent', button => this.runTool('outdent', button));
+    add('more', 'wrap', 'toolbar.wrap', wrap, markdown, ready, () => !!this.textView()?.wrap);
     const pdf = () => this.entry?.kind === 'pdf' && !this.unavailable;
     const pdfBlocked = () => this.options.actions.pdf ? null : uiText("error.adapter_unavailable");
-    for (const [group, glyph, label, command] of [
-      ['page', 'previous', uiText("pdf.previous"), 'previous-page'], ['page', 'next', uiText("pdf.next"), 'next-page'],
-      ['zoom', 'minus', uiText("diagram.zoomOut"), 'zoom-out'], ['zoom', 'plus', uiText("diagram.zoomIn"), 'zoom-in'], ['zoom', 'fit', uiText("pdf.fitWidth"), 'fit-width'],
-    ] as const) add(group, glyph, label, () => this.pdfAction(command), pdf, () => pdfBlocked() ?? (command === 'previous-page' && (this.status?.page ?? 1) <= 1 || command === 'next-page' && this.status?.pageCount !== undefined && (this.status.page ?? 1) >= this.status.pageCount ? uiText("pdf.pageNumber") : null));
-    return { find, replace, format };
+    this.pdfNav.className = 'rw-pages';
+    const previous = iconButton('previous', uiText('pdf.previous'), () => this.pdfAction('previous-page'));
+    const next = iconButton('next', uiText('pdf.next'), () => this.pdfAction('next-page'));
+    this.pdfNav.append(previous, this.pdfPageButton, next);
+    const zoomOut = add('zoom', 'minus', 'diagram.zoomOut', () => this.pdfAction('zoom-out'), pdf, pdfBlocked);
+    const zoom = dropdown(add('zoom', 'zoom', 'pdf.zoom', trigger => {
+      this.openChoices(trigger, uiText('pdf.zoom'), PDF_ZOOM_PRESETS.map(value => ({
+        label: `${value * 100}%`, checked: this.status?.zoomMode === 'fixed' && this.status.zoomPercent === value * 100,
+        run: () => this.pdfAction('set-zoom', value),
+      })));
+    }, pdf, pdfBlocked));
+    zoom.classList.add('rw-zoom');
+    const zoomIn = add('zoom', 'plus', 'diagram.zoomIn', () => this.pdfAction('zoom-in'), pdf, pdfBlocked);
+    add('fit', 'fit', 'pdf.fitWidth', () => this.pdfAction('fit-width'), pdf, pdfBlocked, () => this.status?.zoomMode === 'fit-width');
+    add('fit', 'page', 'pdf.fitPage', () => this.pdfAction('fit-page'), pdf, pdfBlocked, () => this.status?.zoomMode === 'fit-page');
+    return { find, format, copyMenu, zoom, zoomIn, zoomOut, previous, next };
+  }
+  private openChoices(trigger: HTMLButtonElement, label: string, choices: Choice[]): void {
+    if (!this.popup.hidden && this.popupTrigger === trigger && this.popup.role === 'menu') {
+      this.closePopup(); return;
+    }
+    this.openPopup(trigger, 'tool', label);
+    this.popup.role = 'menu';
+    this.popup.classList.add('rw-choices');
+    trigger.setAttribute('aria-expanded', 'true');
+    for (const choice of choices) {
+      const item = document.createElement('button');
+      item.type = 'button'; item.role = 'menuitem'; item.disabled = !!choice.disabled;
+      item.textContent = choice.label;
+      if (choice.icon) item.prepend(icon(choice.icon));
+      if (choice.checked) item.setAttribute('aria-current', 'true');
+      item.onclick = () => { this.closePopup(); choice.run(); };
+      this.popup.append(item);
+    }
+    this.reposition();
+    (this.popup.querySelector<HTMLElement>('button[aria-current]:enabled') ??
+      this.popup.querySelector<HTMLElement>('button:enabled') ?? this.popup).focus({ preventScroll: true });
+  }
+  private editorChoices(group: 'heading' | 'lists' | 'insert', trigger: HTMLButtonElement): void {
+    const generation = this.generation;
+    const open = (menu?: EditorMenu) => {
+      if (!menu || generation !== this.generation || this.sourceBlocked() || this.disposed) return;
+      const labels = { heading: 'markdown.heading', lists: 'toolbar.lists', insert: 'menu.insert' } as const;
+      this.openChoices(trigger, uiText(labels[group]), menu.choices(group).map(choice => ({
+        ...choice, run: () => menu.run(choice.action, trigger),
+      })));
+    };
+    if (this.menu) open(this.menu);
+    else void this.loadMenu().then(open);
+  }
+  private copyChoices(trigger: HTMLButtonElement): void {
+    const disabled = !this.markdownContent();
+    this.openChoices(trigger, uiText('menu.copy'), [
+      { label: uiText('toolbar.copyMarkdown'), icon: 'markdown', run: () => this.copyDocument('source') },
+      { label: uiText('toolbar.copyPlain'), icon: 'plain-text', disabled, run: () => this.copyDocument('plain') },
+      { label: uiText('toolbar.copyRich'), icon: 'rich-text', disabled, run: () => this.copyDocument('rich') },
+    ]);
+  }
+  private markdownContent(): HTMLElement | null {
+    if (this.status?.pending || this.status?.stale) return null;
+    return this.previewRoot.querySelector(':scope > :not([inert]) .qf-md-preview-content');
+  }
+  private copyDocument(kind: 'source' | 'plain' | 'rich'): void {
+    if (!this.text || this.composing) return;
+    const id = this.entry!.id;
+    const content = kind === 'source' ? null : this.markdownContent();
+    if (kind !== 'source' && !content) { this.showFeedback(messageRef('preview.stale')); return; }
+    const { text, html } = content ? markdownClipboard(content) : { text: this.options.buffers.get(id).state.doc.toString(), html: undefined };
+    void copyText(text, kind === 'rich' ? html : undefined).then(
+      () => { if (this.entry?.id === id) this.showFeedback(messageRef('toolbar.copied')); },
+      () => { if (this.entry?.id === id) this.showFeedback(messageRef('common.failed')); });
   }
   private updateControls(): void {
     const text = this.text, view = this.textView(), buffer = text ? this.options.buffers.get(this.entry!.id) : null;
@@ -435,33 +545,55 @@ export class ReadingWorkspace {
     const historyLabel = uiText('documentHistory.title');
     this.historyButton.setAttribute('aria-label', historyLabel);
     this.historyButton.title = historyLabel;
-    this.pdfPageButton.hidden = this.entry?.kind !== 'pdf' || this.unavailable;
+    const { previous, next, zoom, zoomIn, zoomOut, find } = this.toolButtons;
+    find.hidden = !this.entry || this.unavailable;
+    find.disabled = !!this.searchBlocked('find');
+    this.pdfNav.hidden = this.entry?.kind !== 'pdf' || this.unavailable;
+    previous.disabled = !this.options.actions.pdf || (this.status?.page ?? 1) <= 1;
+    next.disabled = !this.options.actions.pdf || (this.status?.page ?? 1) >= (this.status?.pageCount ?? Infinity);
+    zoom.firstElementChild!.textContent = this.status?.zoomPercent === undefined ? '—' : `${this.status.zoomPercent}%`;
     this.pdfPageButton.textContent = `${this.status?.page ?? '—'} / ${this.status?.pageCount ?? '—'}`; this.pdfPageButton.disabled = !this.options.actions.pdf;
+    this.pdfPageButton.setAttribute('aria-label', uiText('pdf.goTo'));
     this.pdfPageButton.title = this.options.actions.pdf ? uiText("pdf.goTo") : uiText("error.adapter_unavailable");
     for (const tool of this.tools) {
       const supported = tool.supported(); tool.button.hidden = !supported;
-      if (tool.label) {
-        const label = tool.label();
+      if (!supported) continue;
+      const label = tool.label();
+      if (label !== tool.button.dataset.label) {
         tool.button.dataset.label = label; tool.button.setAttribute('aria-label', label);
       }
-      const reason = supported ? tool.blocked() : null;
+      const reason = tool.blocked();
       tool.button.disabled = !!reason;
-      tool.button.title = reason ? `${tool.button.dataset.label}：${reason}` : tool.button.dataset.label!;
+      tool.button.title = reason ? `${label}：${reason}` : label;
       if (tool.pressed) tool.button.setAttribute('aria-pressed', String(tool.pressed()));
+    }
+    if (this.status?.zoomPercent !== undefined) {
+      zoomIn.disabled ||= this.status.zoomPercent >= PDF_MAX_ZOOM * 100;
+      zoomOut.disabled ||= this.status.zoomPercent <= PDF_MIN_ZOOM * 100;
     }
     this.syncSearchMenu(); this.syncViewMenu(); this.updateDiagnostics(); this.layoutTools();
   }
   private layoutTools(): void {
     if (this.disposed) return;
-    const visible = this.tools.filter(tool => tool.supported()).map(tool => tool.button);
-    // Only a standalone workspace needs to reserve toolbar space for More.
-    const inlineMore = this.toolbarEnd.parentElement === this.toolbar;
+    const visible = this.tools.map(tool => tool.button).filter(button => !button.hidden);
     const style = getComputedStyle(this.secondary);
     const gap = parseFloat(style.columnGap);
-    const slot = parseFloat(style.getPropertyValue('--toolbar-button-size')) + gap;
-    const room = this.secondary.clientWidth + gap + (inlineMore && !this.moreButton.hidden ? slot : 0);
-    let capacity = Math.floor(room / slot);
-    if (inlineMore && visible.length > capacity) capacity = Math.max(0, capacity - 1);
+    const slot = parseFloat(style.getPropertyValue('--toolbar-button-size'));
+    const room = this.secondary.clientWidth + gap + (this.moreButton.hidden ? 0 : slot + gap);
+    const cost = (button: HTMLButtonElement) => {
+      if (button === this.toolButtons.zoom) return gap + parseFloat(style.getPropertyValue('--zoom-size'));
+      if (button === this.toolButtons.copyMenu) return gap + parseFloat(style.getPropertyValue('--copy-menu-size'));
+      return gap + slot;
+    };
+    let used = 0;
+    let capacity = 0;
+    for (const button of visible) {
+      if (button.dataset.group === 'more' || used + cost(button) > room) break;
+      used += cost(button); capacity++;
+    }
+    if (capacity < visible.length) {
+      while (capacity && used + slot + gap > room) used -= cost(visible[--capacity]);
+    }
     const inline = visible.slice(0, capacity), overflow = visible.slice(capacity);
     place(this.secondary, inline); place(this.moreMenu, overflow);
     for (const button of inline) button.removeAttribute('role');
@@ -529,6 +661,14 @@ export class ReadingWorkspace {
             this.textView()?.mode === 'source' && this.inToolbar(document.activeElement));
         },
         formatButton: this.toolButtons.format, formatting: () => !!this.formatTask, format: () => { void this.formatSource(); },
+        updateStyles: ({ enabled, checked }) => {
+          for (const { button } of this.tools) {
+            const style = button.dataset.style;
+            if (!style || button.hidden) continue;
+            button.disabled = !enabled.includes(style);
+            button.setAttribute('aria-pressed', String(checked.includes(style)));
+          }
+        },
         owner: () => this.entry?.registrationId,
         stale: () => this.showFeedback(messageRef('editor.changed')),
         popup: (label, trigger, render) => {
@@ -643,12 +783,7 @@ export class ReadingWorkspace {
     }
     this.closePopup(false);
     if (this.textView()?.mode === 'preview' && !this.changeView({ mode: 'source' }).accepted) return;
-    // Markdown has no search buttons. Anchor the search panel to its source or split mode.
-    const button = this.entry?.kind === 'markdown'
-      ? this.modeButtons.get(this.textView()?.mode === 'split' ? 'split' : 'source')!
-      : this.toolButtons[command];
-    const trigger = this.moreMenu.contains(button) ? this.moreButton : button;
-    this.search.open(trigger, command === 'replace');
+    this.search.open(this.toolButtons.find, command === 'replace');
   }
   private get findInPreview(): boolean {
     return this.fullscreenPreview || this.entry?.kind === 'pdf' || this.textView()?.mode === 'preview';
@@ -738,6 +873,12 @@ export class ReadingWorkspace {
     if (this.popup.hidden) return;
     this.popupLocaleCleanup?.(); this.popupLocaleCleanup = undefined;
     const ownedFocus = this.popup.contains(document.activeElement);
+    if (this.popup.role === 'menu') {
+      this.popupTrigger?.setAttribute('aria-expanded', 'false');
+      this.popup.classList.remove('rw-choices');
+      this.popup.replaceChildren();
+      this.popup.role = 'dialog';
+    }
     this.historyPopup?.dispose(); this.historyPopup = undefined;
     this.popup.hidden = true; this.popupKind = undefined; this.diagnosticButton.setAttribute('aria-expanded', 'false');
     this.historyButton.setAttribute('aria-expanded', 'false');
@@ -787,7 +928,7 @@ export class ReadingWorkspace {
     }
   };
   private inToolbar(target: Node | null): boolean {
-    return this.toolbar.contains(target) || this.toolbarEnd.contains(target);
+    return this.toolbar.contains(target) || this.fileActions.contains(target);
   }
   private readonly outside = (event: PointerEvent) => {
     const target = event.target as Node | null; if (!target) return;
@@ -797,9 +938,10 @@ export class ReadingWorkspace {
   };
   private readonly resize = () => this.reposition();
   private readonly menuKey = (event: KeyboardEvent) => {
-    if (event.key === 'Tab') { this.closeMore(false); return; }
+    const menu = event.currentTarget as HTMLElement;
+    if (event.key === 'Tab') { if (menu === this.popup) this.closePopup(); else this.closeMore(); return; }
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
-    event.preventDefault(); const enabled = [...this.moreMenu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')], index = enabled.indexOf(document.activeElement as HTMLButtonElement);
+    event.preventDefault(); const enabled = [...menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')], index = enabled.indexOf(document.activeElement as HTMLButtonElement);
     enabled[event.key === 'Home' ? 0 : event.key === 'End' ? enabled.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + enabled.length) % enabled.length]?.focus();
   };
 }

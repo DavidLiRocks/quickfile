@@ -1,4 +1,4 @@
-import { copyViewState, type DocumentKind, type Fingerprint, type LayoutState, type ReadingGroup, type ViewState } from '../domain/document';
+import { copyViewState, PDF_MAX_ZOOM, PDF_MIN_ZOOM, type DocumentKind, type Fingerprint, type LayoutState, type ReadingGroup, type ViewState } from '../domain/document';
 import { validLanguage, type CodeLanguage } from '../domain/file-types';
 import { ReaderFailure, readerError } from '../domain/errors';
 import { LIMITS } from '../domain/limits';
@@ -84,10 +84,10 @@ export function parseViewState(value: unknown, documentKind: DocumentKind): View
     const data = object(value, ['kind', 'page', 'pageRatio', 'zoom']);
     if (data.kind !== documentKind) return invalid();
     const zoom = object(data.zoom, ['mode', 'value']);
-    if (zoom.mode !== 'fit-width' && zoom.mode !== 'fixed') return invalid();
-    if (zoom.mode === 'fit-width' && zoom.value !== undefined) return invalid();
+    if (zoom.mode !== 'fit-width' && zoom.mode !== 'fit-page' && zoom.mode !== 'fixed') return invalid();
+    if (zoom.mode !== 'fixed' && zoom.value !== undefined) return invalid();
     return copyViewState({ kind: 'pdf', page: Math.min(LIMITS.pdfPages, integer(data.page, 1)), pageRatio: clamp(data.pageRatio),
-      zoom: zoom.mode === 'fixed' ? { mode: 'fixed', value: clamp(zoom.value, 0.5, 2) } : { mode: 'fit-width' } });
+      zoom: zoom.mode === 'fixed' ? { mode: 'fixed', value: clamp(zoom.value, PDF_MIN_ZOOM, PDF_MAX_ZOOM) } : { mode: zoom.mode } });
   }
   const data = object(value, ['kind', ...PREFERENCE_KEYS, ...(documentKind === 'html' ? ['anchor'] : POSITION_KEYS)]);
   if (data.kind !== documentKind || !['source', 'preview', 'split'].includes(data.mode as string)) return invalid();

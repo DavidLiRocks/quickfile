@@ -31,6 +31,7 @@ pub struct Anchor {
 #[serde(tag = "mode", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Zoom {
     FitWidth,
+    FitPage,
     Fixed { value: f64 },
 }
 
@@ -1181,6 +1182,15 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::sync::Arc;
+
+    #[test]
+    fn pdf_fit_modes_round_trip() {
+        for mode in ["fit-page", "fit-width"] {
+            let raw = json!({"kind":"pdf","page":3,"pageRatio":0.0,"zoom":{"mode":mode}});
+            let view: ViewState = serde_json::from_value(raw.clone()).unwrap();
+            assert_eq!(serde_json::to_value(view).unwrap(), raw);
+        }
+    }
 
     fn root() -> PathBuf {
         let root = std::env::temp_dir().join(format!("quickfile-session-{}", Uuid::new_v4()));
