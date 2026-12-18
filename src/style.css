@@ -34,7 +34,7 @@
 
 .outline-overlay { grid-template-columns: var(--sidebar-width) minmax(0, 1fr) 0px; }
 .outline-overlay > .outline-panel { z-index: 20; box-shadow: -8px 0 28px #0002; }
-.sidebar-separator,.outline-separator{position:absolute;z-index:24;top:0;bottom:0;width:8px;cursor:col-resize;touch-action:none}.sidebar-separator{left:calc(var(--sidebar-width) - 4px)}.outline-separator{right:calc(var(--outline-width) - 4px)}.sidebar-separator:before,.outline-separator:before{content:'';position:absolute;top:0;bottom:0;left:3.5px;width:1px;background:transparent}.sidebar-separator:hover:before,.outline-separator:hover:before{background:var(--accent)}.sidebar-hidden>.sidebar-separator,.outline-hidden>.outline-separator{visibility:hidden}.sidebar-toggle-slot{position:absolute;z-index:26;left:calc(var(--sidebar-width) - 14px);top:48%;height:28px;width:28px}.sidebar-toggle{border:1px solid var(--line);background:var(--surface);box-shadow:0 2px 6px #0001}.sidebar-hidden>.sidebar-toggle-slot{left:0}.sidebar-hidden .toolbar{padding-left:32px}.resize-shield{position:fixed;inset:0;z-index:80;cursor:col-resize;touch-action:none}
+.sidebar-separator,.outline-separator{position:absolute;z-index:24;top:0;bottom:0;width:8px;cursor:col-resize;touch-action:none}.sidebar-separator{left:calc(var(--sidebar-width) - 4px)}.outline-separator{right:calc(var(--outline-width) - 4px)}.sidebar-hidden>.sidebar-separator,.outline-hidden>.outline-separator{visibility:hidden}.sidebar-toggle-slot{position:absolute;z-index:26;left:calc(var(--sidebar-width) - 14px);top:48%;height:28px;width:28px}.sidebar-toggle{border:1px solid var(--line);background:var(--surface);box-shadow:0 2px 6px #0001}.sidebar-hidden>.sidebar-toggle-slot{left:0}.sidebar-hidden .toolbar{padding-left:32px}.resize-shield{position:fixed;inset:0;z-index:80;cursor:col-resize;touch-action:none}
 .exit-panel{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#0006}.exit-panel>div{width:min(440px,90vw);background:var(--surface);border-radius:12px;padding:28px;box-shadow:0 12px 70px #0003}.exit-panel h2{font-size:18px;margin:0 0 14px}.exit-panel p{font-size:13px;line-height:1.8;color:var(--muted)}.exit-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}.document-menu{position:fixed;z-index:60;min-width:150px;padding:5px;border:1px solid var(--line);border-radius:8px;background:var(--surface);box-shadow:0 8px 28px #0003}.document-menu button{display:block;width:100%;border:0;text-align:left;background:transparent;font-size:13px}.resource-diagnostics{max-height:160px;overflow:auto;background:var(--active);border-bottom:1px solid var(--line);font-size:12px;padding:8px 16px}.resource-diagnostics summary{cursor:pointer}.resource-diagnostics summary:focus-visible{outline:2px solid var(--accent)}.resource-diagnostics ul{margin:10px 0;padding-left:22px;line-height:1.8;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){.filename-text{transform:none!important;animation:none!important}}
 
@@ -132,7 +132,6 @@
   margin-top: var(--frame-inset);
   background: var(--surface);
   border-radius: var(--frame-radius) var(--frame-radius) 0 0;
-  border-bottom: 1px solid var(--line);
   pointer-events: none;
 }
 .macos-titlebar:not(.reader-fullscreen)::after {
@@ -146,13 +145,6 @@
   z-index: 21;
 }
 .macos-titlebar > .sidebar { border-inline-end: 0; }
-/* A quiet hairline on the existing resize target, inside the frame corners. */
-.macos-titlebar > .sidebar-separator::before {
-  bottom: var(--frame-radius);
-  left: 4px;
-  background: color-mix(in srgb, var(--text) 12%, transparent);
-}
-.macos-titlebar > .sidebar-separator:hover::before { background: var(--accent); }
 .macos-titlebar .list-search-slot input { border-radius: 999px; }
 .macos-titlebar:not(.reader-fullscreen) > .workspace {
   border-end-start-radius: var(--frame-radius);
