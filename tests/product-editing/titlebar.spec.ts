@@ -77,7 +77,7 @@ for (const layout of ['macos-titlebar&share', 'share']) {
       const handle = (await page.locator('.outline-separator').boundingBox())!;
       expect(outline.y).toBe(bar.y + bar.height);
       expect(handle.y).toBe(outline.y);
-      expect(body.y).toBe(outline.y);
+      expect(body.y).toBeLessThan(bar.y);
       expect(body.x + body.width).toBe(outline.x);
       expect(bar.x + bar.width).toBe(outline.x + outline.width);
     }
@@ -90,7 +90,7 @@ test('macOS outline shares the document surface below the full title bar in both
   await active(page, 'md');
   const toggle = page.locator('.toolbar-end .outline-toggle');
   const panel = page.locator('.outline-panel');
-  const workspace = page.locator('.rw-body');
+  const toolbar = page.locator('.rw-toolbar');
   const marker = page.locator('.outline-item.current-heading');
   await expect(marker).toBeVisible();
   for (const colorScheme of ['light', 'dark'] as const) {
@@ -102,7 +102,8 @@ test('macOS outline shares the document surface below the full title bar in both
     await expect(panel).toHaveCSS('background-color', await page.locator('.workspace').evaluate(node => getComputedStyle(node).backgroundColor));
     await expect(panel).toHaveCSS('border-inline-start-width', '1px');
     await expect(panel.locator('header')).toHaveCSS('border-bottom-width', '0px');
-    expect((await panel.boundingBox())!.y).toBe((await workspace.boundingBox())!.y);
+    const bar = (await toolbar.boundingBox())!;
+    expect((await panel.boundingBox())!.y).toBe(bar.y + bar.height);
     expect(await marker.evaluate(node => getComputedStyle(node, '::before').width)).toBe('2px');
     await toggle.click();
     await expect(panel).toBeHidden();
@@ -114,7 +115,114 @@ test('macOS outline shares the document surface below the full title bar in both
   }
 });
 
+async function expectDocumentStart(page: Page, pane: 'preview' | 'source') {
+  const scroller = page.locator(pane === 'preview' ? '.qf-md-preview' : '.rw-source .cm-scroller');
+  const position = await scroller.evaluate(async node => {
+    // Let the editor measure the new pane and split scrolling synchronize.
+    for (let i = 0; i < 5; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+    const toolbar = document.querySelector('.rw-toolbar')!.getBoundingClientRect();
+    const first = node.querySelector('.qf-md-preview-content > :first-child, .cm-line')!;
+    return { scroll: node.scrollTop, gap: first.getBoundingClientRect().top - toolbar.bottom };
+  });
+  expect(position.scroll).toBe(0);
+  expect(position.gap).toBeGreaterThanOrEqual(12 + 16); // fade extension + narrowest reading inset
+}
+
+test('Markdown, code and plain text show through both bars after scrolling', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await openFixture(page);
+  for (const id of ['md', 'code', 'plain']) {
+    await page.evaluate(id => window.productTest.update(id, id === 'md'
+      ? '# Start\n\n' + 'Reading paragraph.\n\n'.repeat(160)
+      : '12345\n'.repeat(200)), id);
+    await page.evaluate(id => window.productTest.open([id]), id);
+    await active(page, id);
+    await expectDocumentStart(page, id === 'md' ? 'preview' : 'source');
+    const scroller = page.locator(id === 'md' ? '.qf-md-preview' : '.rw-source .cm-scroller');
+    await scroller.evaluate(node => {
+      const content = node.querySelector<HTMLElement>('.qf-md-preview-content, .cm-content')!;
+      content.style.background = 'black';
+      node.scrollTop = 500;
+    });
+    await expect.poll(() => scroller.evaluate(node => node.scrollTop)).toBeGreaterThan(300);
+    await checkToolbarFade(page);
+    await scroller.evaluate(node => { node.scrollTop = 0; });
+    await expectDocumentStart(page, id === 'md' ? 'preview' : 'source');
+  }
+});
+
+async function checkToolbarFade(page: Page) {
+  const bar = (await page.locator('.rw-toolbar').boundingBox())!;
+  const bottom = bar.y + bar.height;
+
+  // A black document under the light surface makes the red channel a direct
+  // measure of background opacity. Sample a column clear of buttons and text.
+  const strip = await page.screenshot({ scale: 'css', clip: { x: bar.x + 300, y: 0, width: 1, height: bottom + 20 } });
+  const alpha = await page.evaluate(async png => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${png}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(image, 0, 0);
+    return Array.from({ length: image.height }, (_, y) => ctx.getImageData(0, y, 1, 1).data[0] / 255);
+  }, strip.toString('base64'));
+  expect(alpha[20]).toBeCloseTo(.9, 2);
+  expect(alpha[bar.y]).toBeCloseTo(.9, 2);
+  expect(alpha[bar.y + 20]).toBeLessThan(.9);
+  expect(alpha[bar.y + 20]).toBeGreaterThan(.7);
+  expect(alpha[bottom]).toBeLessThan(alpha[bar.y + 20]);
+  expect(alpha[bottom + 5]).toBeGreaterThan(0);
+  expect(alpha[bottom + 16]).toBe(0);
+}
+
 for (const layout of ['macos-titlebar', 'standard']) {
+  test(`${layout} Markdown keeps the first line below the fade when revealing source`, async ({ page }) => {
+    await openFixture(page, `${layout}&locale=en`);
+    const toolbar = page.locator('.rw-toolbar');
+    for (const [id, width, start] of [['md', 1180, ''], ['other', 820, '\n\n']] as const) {
+      await page.setViewportSize({ width, height: 700 });
+      await page.evaluate(({ id, start }) => {
+        window.productTest.update(id, start + '# First line\n\n' + 'Reading paragraph.\n\n'.repeat(160));
+        return window.productTest.open([id]);
+      }, { id, start });
+      await active(page, id);
+      await expectDocumentStart(page, 'preview');
+      await toolbar.getByRole('button', { name: 'Split View' }).click();
+      await expectDocumentStart(page, 'source');
+      await expectDocumentStart(page, 'preview');
+      await toolbar.getByRole('button', { name: 'Source', exact: true }).click();
+      await expectDocumentStart(page, 'source');
+    }
+  });
+
+  test(`${layout} only overlays the toolbar for Markdown, plain text and code`, async ({ page }) => {
+    await openFixture(page, `${layout}&locale=en`);
+    const toolbar = page.locator('.rw-toolbar');
+    for (const id of ['md', 'html', 'plain', 'pdf', 'code']) {
+      await page.evaluate(id => window.productTest.open([id]), id);
+      await active(page, id);
+      const bar = (await toolbar.boundingBox())!;
+      const body = (await page.locator('.rw-body').boundingBox())!;
+      const background = await toolbar.evaluate(node => getComputedStyle(node, '::before').backgroundImage);
+      if (id === 'html' || id === 'pdf') {
+        expect(background).toBe('none');
+        await expect(toolbar).toHaveCSS('background-color', await page.locator('.workspace').evaluate(node => getComputedStyle(node).backgroundColor));
+        expect(body.y).toBe(bar.y + bar.height);
+        const preview = page.locator(id === 'html' ? '.html-reader' : '.qf-pdf-scroll');
+        expect((await preview.boundingBox())!.y).toBe(body.y);
+        if (id === 'html') {
+          await toolbar.getByRole('button', { name: 'Split View' }).click();
+          expect((await page.locator('.rw-source').boundingBox())!.y).toBe(body.y);
+          expect((await preview.boundingBox())!.y).toBe(body.y);
+        }
+      } else {
+        expect(background).toContain('linear-gradient');
+        expect(body.y).toBeLessThan(bar.y);
+      }
+    }
+  });
+
   test(`${layout} groups file and reader actions in the title bar for the active document`, async ({ page }) => {
     await openFixture(page, `${layout}&share=enabled&locale=en`);
     const actions = page.locator('.toolbar .toolbar-end');

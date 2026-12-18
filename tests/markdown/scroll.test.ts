@@ -20,6 +20,11 @@ it('interpolates blank/reference gaps, skips zero height, and clamps sentinels',
   expect(m.sourceToPreview(1000)).toBe(260); expect(m.previewToSource(1000)).toBe(240);
   expect(m.sourceToPreview(20)).toBe(20); expect(m.sourceToPreview(220)).toBe(240);
 });
+it('keeps the document start when the preview omits leading source lines', () => {
+  const m = new BlockMap([block('first', 2, 4, 0, 60)], 20, 80, 60);
+  expect(m.previewToSource(0)).toBe(0);
+  expect(m.previewToSource(30)).toBe(60);
+});
 it('handles empty maps and stable block anchors with source fallback after content changes', () => {
   expect(new BlockMap([], 20, 20, 0).previewToSource(0)).toBe(20);
   const old = new BlockMap([block('x', 2, 4, 40, 100)], 20, 200, 240);

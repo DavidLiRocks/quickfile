@@ -46,10 +46,10 @@
 
 /* Product reading surface only; legacy source/preview geometry keeps its own rules. */
 .qf-md.qf-md-preview-only { font-size:16px; line-height:1.7; container-type:inline-size; }
-.qf-md-preview-only>.qf-md-preview { padding:24px 32px; }
+.qf-md-preview-only>.qf-md-preview { padding:calc(var(--rw-content-inset, 0px) + 24px) 32px 24px; }
 .qf-md-preview-only .qf-md-preview-content { padding:0; width:100%; max-width:800px; margin:0 auto; }
 .qf-md-preview-only .qf-md-preview-content p { margin:.9em 0; }
 .qf-md-preview-only .qf-md-preview-content>:first-child { margin-top:0; }
 .qf-md-preview-only .qf-md-preview-content :is(ul,ol) { margin:.9em 0; padding-inline-start:1.5em; }
 .qf-md-preview-only .qf-md-preview-content :is(pre,table) { max-width:100%; min-width:0; margin:.9em 0; }
-@container (max-width:480px) { .qf-md-preview-only>.qf-md-preview { padding:16px; } }
+@container (max-width:480px) { .qf-md-preview-only>.qf-md-preview { padding:calc(var(--rw-content-inset, 0px) + 16px) 16px 16px; } }

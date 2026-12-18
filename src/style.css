@@ -157,6 +157,7 @@
 .macos-titlebar > .sidebar { border-inline-end: 0; }
 .macos-titlebar .list-search-slot input { border-radius: 999px; }
 .macos-titlebar:not(.reader-fullscreen) > .workspace {
+  margin-top: calc(-1 * var(--rw-titlebar-overlap, 0px));
   border-end-start-radius: var(--frame-radius);
   overflow: clip;
 }
@@ -172,7 +173,7 @@
   border-bottom: 0;
 }
 .macos-titlebar .outline-tree { padding-top: 0; }
-.app-shell .toolbar { container-type: inline-size; }
+.app-shell .toolbar { container-type: inline-size; z-index: 10; }
 .app-shell.macos-titlebar > .toolbar {
   --toolbar-edge: 8px;
   grid-column: 1 / -1;
@@ -248,6 +249,29 @@
 }
 .app-shell:not(.reader-fullscreen) > .workspace:has(.renderer-mount.rw-host:not([hidden])) {
   grid-column: 2 / -1;
+}
+/* Use the active file type already displayed in the title bar, including
+   when the editor is reused or a preview has not mounted yet. */
+.app-shell:not(.reader-fullscreen):has(.header-type:not([hidden]):is([data-kind=markdown], [data-kind=text], [data-kind=code]))
+  > .workspace:has(.renderer-mount.rw-host:not([hidden])) {
+  --rw-titlebar-overlap: calc(var(--titlebar-height, 44px) - var(--frame-inset, 0px));
+  --rw-top-inset: calc(var(--rw-titlebar-overlap) + var(--reading-toolbar-height, 40px));
+  --rw-toolbar-row: 0px;
+  --rw-toolbar-background: transparent;
+  --rw-fade-height: 44px;
+  --rw-fade-extension: 12px;
+  /* Leave the usual document spacing below the entire fade on first open. */
+  --rw-content-inset: calc(var(--rw-top-inset) + var(--rw-fade-extension));
+  --rw-toolbar-gradient: linear-gradient(to bottom,
+    color-mix(in srgb, var(--surface) 90%, transparent) calc(100% - var(--rw-fade-height)),
+    color-mix(in srgb, var(--surface) 76%, transparent) calc(100% - var(--rw-fade-height) * .6),
+    transparent 100%);
+  border-start-start-radius: var(--frame-radius, 0px);
+  border-start-end-radius: var(--frame-radius, 0px);
+}
+.workspace > .toolbar {
+  margin-bottom: calc(-1 * var(--rw-titlebar-overlap, 0px));
+  border-bottom-color: var(--rw-toolbar-background, var(--line));
 }
 .app-shell:not(.reader-fullscreen, .outline-overlay) .rw-body {
   margin-inline-end: var(--outline-width);

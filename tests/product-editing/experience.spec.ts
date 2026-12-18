@@ -321,9 +321,11 @@ test('sidebar toggle keeps its original position on the divider when expanded or
     for (const expanded of [false, true]) {
       const toggle = page.getByRole('button', { name: expanded ? '收起侧栏' : '展开侧栏', exact: true });
       await expect(toggle).toBeVisible();
-      const geometry = await toggle.evaluate(node => {
+      const geometry = await toggle.evaluate(async node => {
+        const shell = document.querySelector('.app-shell')!;
+        await Promise.allSettled(shell.getAnimations().map(animation => animation.finished));
         const rect = node.getBoundingClientRect(), toolbar = document.querySelector('.toolbar')!.getBoundingClientRect();
-        const shell = document.querySelector('.app-shell')!, bounds = shell.getBoundingClientRect();
+        const bounds = shell.getBoundingClientRect();
         return { left: rect.left, center: rect.left + rect.width / 2, top: rect.top, expectedTop: bounds.top + bounds.height * .48,
           expectedLeft: shell.classList.contains('sidebar-hidden') ? bounds.left : toolbar.left - rect.width / 2 };
       });
@@ -425,6 +427,7 @@ for (const colorScheme of ['light', 'dark'] as const) test(`Markdown source and 
       // Allow CodeMirror to measure the document padding and position its gutter.
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const editor = number.closest('.cm-editor')!, frame = editor.getBoundingClientRect();
+      const toolbar = document.querySelector('.rw-toolbar')!.getBoundingClientRect();
       const line = editor.querySelector('.cm-line')!, rect = number.getBoundingClientRect();
       const style = getComputedStyle(number), content = getComputedStyle(line), rail = getComputedStyle(number.closest('.cm-gutters')!);
       const scroller = editor.querySelector('.cm-scroller')!;
@@ -435,7 +438,7 @@ for (const colorScheme of ['light', 'dark'] as const) test(`Markdown source and 
         font: style.fontFamily, size: style.fontSize, height: style.lineHeight, color: style.color,
         contentSize: content.fontSize, contentHeight: content.lineHeight,
         background: rail.backgroundColor, border: rail.borderRight, align: style.textAlign,
-        pinned, left: rect.left - frame.left, top: rect.top - frame.top, width: rect.width,
+        pinned, left: rect.left - frame.left, top: rect.top - toolbar.bottom, width: rect.width,
         gap: parseFloat(style.paddingRight) + line.getBoundingClientRect().left - rect.right + parseFloat(content.paddingLeft),
       };
     });
@@ -443,7 +446,7 @@ for (const colorScheme of ['light', 'dark'] as const) test(`Markdown source and 
   await open(page, 'md');
   await page.getByRole('button', { name: '源文', exact: true }).click();
   const source = await gutter();
-  expect(source).toMatchObject({ pinned: true, align: 'right', gap: 16, top: 20 });
+  expect(source).toMatchObject({ pinned: true, align: 'right', gap: 16, top: 12 + 20 });
   expect(parseFloat(source.size)).toBe(parseFloat(source.contentSize) - 1);
   expect(source.height).toBe(source.contentHeight);
   await page.evaluate(async () => {
@@ -470,15 +473,16 @@ test('source defaults to unwrapped horizontal scrolling and dims only while the 
   await page.evaluate(() => window.productTest.update('md', '# Long line\n\n' + 'word '.repeat(400)));
   await open(page, 'md'); await split(page).click();
   const source = page.locator('.rw-source'); await expect(source.locator('.cm-content')).not.toHaveClass(/cm-lineWrapping/);
+  const firstLine = source.locator('.cm-line').first();
   await expect(source).toHaveCSS('opacity', '0.45');
   expect(await source.locator('.cm-scroller').evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true);
-  await source.locator('.cm-scroller').click({ position: { x: 80, y: 14 } }); await expect(source).toHaveCSS('opacity', '1');
+  await firstLine.click(); await expect(source).toHaveCSS('opacity', '1');
   await preview(page).click(); await split(page).click(); await expect(source).toHaveCSS('opacity', '0.45');
-  await page.locator('.qf-md-preview').click({ position: { x: 30, y: 50 } }); await expect(source).toHaveCSS('opacity', '0.45');
-  await source.locator('.cm-scroller').click({ position: { x: 80, y: 14 } }); await expect(source).toHaveCSS('opacity', '1');
+  await page.locator('.qf-md-preview h1').click(); await expect(source).toHaveCSS('opacity', '0.45');
+  await firstLine.click(); await expect(source).toHaveCSS('opacity', '1');
   await open(page, 'html'); await split(page).click();
   await page.frameLocator('.html-reader').locator('body').click(); await expect(source).toHaveCSS('opacity', '0.45');
-  await source.locator('.cm-scroller').click({ position: { x: 80, y: 14 } }); await expect(source).toHaveCSS('opacity', '1');
+  await firstLine.click(); await expect(source).toHaveCSS('opacity', '1');
 });
 
 test('restored HTML wrap=true cannot re-enable wrapping after switching or reload, and split starts dimmed', async ({ page }) => {
@@ -494,7 +498,7 @@ test('restored HTML wrap=true cannot re-enable wrapping after switching or reloa
   await assertUnwrapped(); await expect(source).toHaveCSS('opacity', '0.45');
   await expect(page.locator('button[data-label="软换行"]')).toBeHidden();
   await scroller.evaluate(node => { node.scrollLeft = 500; }); expect(await scroller.evaluate(node => node.scrollLeft)).toBeGreaterThan(0);
-  await scroller.click({ position: { x: 80, y: 14 } }); await expect(source).toHaveCSS('opacity', '1');
+  await source.locator('.cm-line').first().click(); await expect(source).toHaveCSS('opacity', '1');
   await page.evaluate(() => window.productTest.app().editing!.workspace.editor.setWrap(true)); await assertUnwrapped();
   await open(page, 'other'); await page.evaluate(() => window.productTest.app().activate('html')); await assertUnwrapped();
   await expect(source).toHaveCSS('opacity', '0.45');
