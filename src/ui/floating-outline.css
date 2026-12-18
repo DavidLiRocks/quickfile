@@ -146,10 +146,9 @@
   color: color-mix(in srgb, var(--muted) 76%, black);
 }
 .floating-outline-pin .qf-icon { width: 16px; height: 16px; }
-.floating-outline-pin .qf-icon path { stroke-width: 2; }
 .floating-outline-pin[aria-pressed=false] .qf-icon { transform: rotate(40deg); }
 .floating-outline-pin[aria-pressed=true] { color: var(--accent); }
-.floating-outline-pin[aria-pressed=true] .qf-icon path { fill: currentColor; }
+.floating-outline-pin[aria-pressed=true] .qf-icon path:first-of-type { fill: currentColor; }
 @media (prefers-reduced-motion: no-preference) {
   .floating-outline:not(.is-pinned) > .floating-outline-panel { animation: outline-reveal 120ms ease-out; }
   @keyframes outline-reveal { from { opacity: 0; transform: translateY(-2px); } }

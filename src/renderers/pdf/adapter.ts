@@ -9,6 +9,7 @@ import { authorizedRangeSource } from './authorized-source';
 import { NativeRangeTransport, type RangeSource } from './range-transport';
 import { buildPdfOutline, currentBookmark, destinationHorizontalCoordinate, destinationPoint, DestinationResolver, safeExternalUrl, type BookmarkPosition } from './outline';
 import { canvasSize, clamp, CSS_UNITS, MAX_ZOOM, MIN_ZOOM, normalizeZoom, PageIndex, PageScheduler, validPageInput, type PageAnchor, type PdfZoom } from './page-scheduler';
+import { icon } from '../../ui/icons';
 import './pdf.css';
 import { createPassivePdfWorker } from './worker-policy';
 import { abortable, settleWithin } from './task-lifetime';
@@ -202,8 +203,12 @@ export class PdfAdapter implements RendererAdapter {
     };
     const root = this.root = make('section', 'qf-pdf'); this.label(root, 'pdf.reader', {}, 'aria-label');
     const controls = make('div', 'qf-pdf-controls'); controls.hidden = this.options.showControls === false; controls.setAttribute('role', 'toolbar'); this.label(controls, 'pdf.controls', {}, 'aria-label');
-    const button = (text: string, name: string) => { const node = make('button', ''); node.type = 'button'; node.textContent = text; node.setAttribute('aria-label', name); return node; };
-    this.previous = button('', ''); this.next = button('', ''); this.label(this.previous, 'pdf.previous'); this.label(this.previous, 'pdf.previous', {}, 'aria-label'); this.label(this.next, 'pdf.next'); this.label(this.next, 'pdf.next', {}, 'aria-label');
+    const button = (glyph?: 'minus' | 'plus') => {
+      const node = make('button', ''); node.type = 'button';
+      if (glyph) node.append(icon(glyph));
+      return node;
+    };
+    this.previous = button(); this.next = button(); this.label(this.previous, 'pdf.previous'); this.label(this.previous, 'pdf.previous', {}, 'aria-label'); this.label(this.next, 'pdf.next'); this.label(this.next, 'pdf.next', {}, 'aria-label');
     const label = make('label', 'qf-pdf-page-label'), pageCaption = make('span', ''); this.label(pageCaption, 'pdf.pageNumber'); label.append(pageCaption);
     const pageInput = this.pageInput = make('input', 'qf-pdf-page-input'); pageInput.type = 'text'; pageInput.inputMode = 'numeric';
     this.label(pageInput, 'pdf.pageNumber', {}, 'aria-label'); pageInput.setAttribute('autocomplete', 'off');
@@ -216,7 +221,7 @@ export class PdfAdapter implements RendererAdapter {
     for (const value of PDF_ZOOM_PRESETS) {
       const option = doc.createElement('option'); option.value = String(value); option.textContent = `${value * 100}%`; zoom.append(option);
     }
-    const zoomOut = button('−', ''); const zoomIn = button('+', ''); this.label(zoomOut, 'diagram.zoomOut', {}, 'aria-label'); this.label(zoomIn, 'diagram.zoomIn', {}, 'aria-label');
+    const zoomOut = button('minus'); const zoomIn = button('plus'); this.label(zoomOut, 'diagram.zoomOut', {}, 'aria-label'); this.label(zoomIn, 'diagram.zoomIn', {}, 'aria-label');
     controls.append(this.previous, label, this.next, zoomOut, zoom, zoomIn);
     const status = this.status = make('div', 'qf-pdf-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); status.hidden = true;
     const scroller = this.scroller = make('div', 'qf-pdf-scroll'); scroller.tabIndex = 0; scroller.setAttribute('role', 'region'); this.label(scroller, 'pdf.continuous', {}, 'aria-label');

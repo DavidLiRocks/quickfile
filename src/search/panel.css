@@ -3,6 +3,7 @@
 .qf-preview-find :is(input[type="search"],button) { color: inherit; background: transparent; border: 1px solid #8888; border-radius: 5px; padding: 4px 7px; font: inherit; min-height: 28px; }
 .qf-preview-find label { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
 .qf-preview-find button { cursor: pointer; min-width: 28px; }
+.qf-preview-find .qf-icon { display: block; width: 16px; height: 16px; }
 .qf-preview-find button:disabled { opacity: .4; cursor: default; }
 .qf-preview-find output { flex-basis: 100%; font-size: 12px; }
 .qf-preview-find :focus-visible { outline: 2px solid #176eff; outline-offset: 2px; }

@@ -7,7 +7,7 @@ html,body,#quicklook{margin:0;width:100%;height:100%;min-width:0;overflow:hidden
 .ql-run[data-preview=compact]{grid-template-rows:minmax(0,1fr) auto}
 .ql-run[data-preview=compact] .ql-toolbar,.ql-toolbar[hidden]{display:none}
 .ql-toggle{display:grid;place-items:center;width:32px;height:28px;flex:none;border:1px solid #8885;border-radius:5px;background:transparent;color:inherit;cursor:pointer}
-.ql-toggle[aria-pressed=true]{background:#8882}.ql-toggle svg{width:18px;height:18px;fill:currentColor}
+.ql-toggle[aria-pressed=true]{background:#8882}.ql-toggle svg{width:18px;height:18px}
 .ql-content{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 216px;min-width:0;min-height:0;overflow:hidden;direction:ltr}
 .ql-run[data-outline=false] .ql-content{grid-template-columns:minmax(0,1fr)}
 .ql-body{min-width:0;min-height:0;height:100%;overflow:hidden;direction:inherit}.ql-body>div{height:100%}

@@ -55,31 +55,13 @@ export interface ReadingWorkspaceOptions {
   readonly onSourceActivity?: () => void;
 }
 type TextView = Exclude<ViewState, { kind: 'pdf' }>;
-const paths = {
-  heading: 'M5 4v16 M17 4v16 M5 12h12 M2 4h6 M14 4h6 M2 20h6 M14 20h6',
-  bold: 'M6 4h7a4 4 0 0 1 0 8H6z M6 12h9a4 4 0 0 1 0 8H6z',
-  italic: 'M10 4h10 M4 20h10 M15 4 9 20',
-  sync: 'M7 3v18 M3 7l4-4 4 4 M17 3v18 M13 17l4 4 4-4',
-  page: 'M5 2h14v20H5z M9 7l3-3 3 3 M12 4v16 M9 17l3 3 3-3',
-  play: 'M7 4l14 8-14 8z',
-  history: 'M3 12a9 9 0 1 1 2.6 6.4 M3 6v6h6 M12 7v5l4 2',
-  source: 'm8 5-6 7 6 7 M16 5l6 7-6 7', preview: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12 M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0', split: 'M3 4h18v16H3z M12 4v16',
-  undo: 'M9 5 3 10l6 5 M3 10h11a6 6 0 0 1 0 12', redo: 'm15 5 6 5-6 5 M21 10H10a6 6 0 0 0 0 12',
-  search: 'M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0 m-2 4 7 7', wrap: 'M3 5h18 M3 10h13a4 4 0 0 1 0 8h-4 m3-3-3 3 3 3 M3 15h5',
-  indent: 'M11 5h10 M11 12h10 M11 19h10 m-8-3 4-4-4-4', outdent: 'M11 5h10 M11 12h10 M11 19h10 m-4-3-4-4 4-4', format: 'M4 4h16 M12 4v16 M8 20h8 m8-9 4-4 4 4 M16 17l3 3 3-3',
-  more: 'M4 12h1 M11 12h1 M18 12h1', warning: 'm12 3 10 18H2z M12 9v5 M12 17v1', previous: 'm15 5-7 7 7 7', next: 'm9 5 7 7-7 7', minus: 'M4 12h16', plus: 'M4 12h16 M12 4v16', fit: 'M3 5v14 M21 5v14 M4 12h16 m-12-4-4 4 4 4 M16 8l4 4-4 4',
-};
-type Glyph = keyof typeof paths | 'copy' | 'reload' | 'outline' | 'zoom';
+type Glyph = IconName | 'zoom';
 interface Choice { label: string; icon?: IconName; run(): void; disabled?: boolean; checked?: boolean }
 function iconButton(glyph: Glyph, label: string, run: () => void): HTMLButtonElement {
   const button = document.createElement('button'); button.type = 'button'; button.className = 'rw-icon-button';
   button.title = label; button.setAttribute('aria-label', label); button.dataset.label = label; chromeLabel(button, label, 'icon');
   if (glyph === 'zoom') button.append(document.createElement('span'));
-  else if (glyph === 'copy' || glyph === 'reload' || glyph === 'outline') button.append(icon(glyph));
-  else {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
-    const path = document.createElementNS(svg.namespaceURI, 'path'); path.setAttribute('d', paths[glyph]); svg.append(path); button.append(svg);
-  }
+  else button.append(icon(glyph));
   button.addEventListener('click', run); return button;
 }
 function place(parent: HTMLElement, children: readonly HTMLElement[]): void {
@@ -463,8 +445,8 @@ export class ReadingWorkspace {
     const pdf = () => this.entry?.kind === 'pdf' && !this.unavailable;
     const pdfBlocked = () => this.options.actions.pdf ? null : uiText("error.adapter_unavailable");
     this.pdfNav.className = 'rw-pages';
-    const previous = iconButton('previous', uiText('pdf.previous'), () => this.pdfAction('previous-page'));
-    const next = iconButton('next', uiText('pdf.next'), () => this.pdfAction('next-page'));
+    const previous = iconButton('left', uiText('pdf.previous'), () => this.pdfAction('previous-page'));
+    const next = iconButton('right', uiText('pdf.next'), () => this.pdfAction('next-page'));
     this.pdfNav.append(previous, this.pdfPageButton, next);
     const zoomOut = add('zoom', 'minus', 'diagram.zoomOut', () => this.pdfAction('zoom-out'), pdf, pdfBlocked);
     const zoom = dropdown(add('zoom', 'zoom', 'pdf.zoom', trigger => {
@@ -475,8 +457,8 @@ export class ReadingWorkspace {
     }, pdf, pdfBlocked));
     zoom.classList.add('rw-zoom');
     const zoomIn = add('zoom', 'plus', 'diagram.zoomIn', () => this.pdfAction('zoom-in'), pdf, pdfBlocked);
-    add('fit', 'fit', 'pdf.fitWidth', () => this.pdfAction('fit-width'), pdf, pdfBlocked, () => this.status?.zoomMode === 'fit-width');
-    add('fit', 'page', 'pdf.fitPage', () => this.pdfAction('fit-page'), pdf, pdfBlocked, () => this.status?.zoomMode === 'fit-page');
+    add('fit', 'fit-width', 'pdf.fitWidth', () => this.pdfAction('fit-width'), pdf, pdfBlocked, () => this.status?.zoomMode === 'fit-width');
+    add('fit', 'fit-page', 'pdf.fitPage', () => this.pdfAction('fit-page'), pdf, pdfBlocked, () => this.status?.zoomMode === 'fit-page');
     return { find, format, copyMenu, zoom, zoomIn, zoomOut, previous, next };
   }
   private openChoices(trigger: HTMLButtonElement, label: string, choices: Choice[]): void {

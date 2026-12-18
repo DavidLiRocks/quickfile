@@ -148,13 +148,13 @@
 .qf-settings-select::after {
   content: '';
   position: absolute;
-  inset-inline-end: .6875rem;
-  inset-block-start: calc(50% - .25rem);
-  inline-size: .375rem;
-  block-size: .375rem;
-  border: solid var(--muted);
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(45deg);
+  inset-inline-end: .375rem;
+  inset-block-start: calc(50% - .5rem);
+  inline-size: 1rem;
+  block-size: 1rem;
+  background: var(--muted);
+  -webkit-mask: url('../assets/icons/indicators/chevron-down.svg') center / contain no-repeat;
+  mask: url('../assets/icons/indicators/chevron-down.svg') center / contain no-repeat;
   pointer-events: none;
 }
 

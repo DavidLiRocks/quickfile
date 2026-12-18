@@ -63,7 +63,8 @@ test('hover reveals all levels without moving the reader; navigation, dismissal 
 
 test('pin shows a tilted gray outline or an upright filled accent in both themes', async ({ page }) => {
   await start(page);
-  const pin = page.locator('.floating-outline-pin'), icon = pin.locator('svg'), path = icon.locator('path');
+  const pin = page.locator('.floating-outline-pin'), icon = pin.locator('svg');
+  const path = icon.locator('path').first(), stem = icon.locator('path').nth(1);
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
@@ -78,6 +79,8 @@ test('pin shows a tilted gray outline or an upright filled accent in both themes
     await expect(icon).toHaveCSS('transform', 'none');
     await expect(path).toHaveCSS('fill', accent);
     await expect(path).toHaveCSS('stroke', accent);
+    await expect(stem).toHaveCSS('stroke', accent);
+    await expect(stem).toHaveCSS('fill', 'none');
     await pin.click();
     await expect(page.locator('.floating-outline-rail')).toBeVisible();
   }

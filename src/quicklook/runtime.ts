@@ -1,3 +1,4 @@
+import { icon } from '../ui/icons';
 import { defaultViewState } from '../domain/document';
 import type { ReaderError } from '../domain/errors';
 import type { RendererEvent, TextPreviewAdapter } from '../renderers/contracts';
@@ -136,7 +137,7 @@ export class QuickLookRuntime {
     const node = document.createElement('div'); node.className = 'ql-run'; node.dataset.preview = 'compact';
     node.dataset.generation = String(generation); node.dataset.requestId = input.requestId;
     node.innerHTML = `
-      <div class="ql-toolbar"><button class="ql-toggle" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h2v2H3zm4 0h10v2H7zM3 9h2v2H3zm4 0h10v2H7zM3 14h2v2H3zm4 0h10v2H7z"/></svg></button></div>
+      <div class="ql-toolbar"><button class="ql-toggle" type="button"></button></div>
       <div class="ql-content">
         <main class="ql-body" id="preview"></main>
         <aside class="ql-outline"><div class="ql-tree"></div></aside>
@@ -146,6 +147,7 @@ export class QuickLookRuntime {
         <details id="issues" hidden><summary></summary><ul></ul><button class="ql-language-retry" type="button" hidden></button></details>
       </div>`;
     const body = node.querySelector<HTMLElement>('.ql-body')!, outline = node.querySelector<HTMLElement>('.ql-outline')!, toggle = node.querySelector<HTMLButtonElement>('.ql-toggle')!;
+    toggle.append(icon('outline'));
     outline.id = `ql-outline-${generation}`; toggle.setAttribute('aria-controls', outline.id);
     const model = new OutlineController(), abort = new AbortController();
     const run = { input, generation, abort, node, body, outline, toggle, model, environment: input,

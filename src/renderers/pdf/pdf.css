@@ -2,6 +2,7 @@
 .qf-pdf-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; flex: 0 0 auto; font: 13px system-ui, sans-serif; border-bottom: 1px solid #8885; }
 .qf-pdf-controls button, .qf-pdf-controls select, .qf-pdf-controls input { font: inherit; color: inherit; background: var(--reader-control, Canvas); border: 1px solid #8888; border-radius: 4px; min-height: 28px; }
 .qf-pdf-controls button { padding: 2px 8px; cursor: pointer; }
+.qf-pdf-controls .qf-icon { display: block; width: 16px; height: 16px; }
 .qf-pdf-controls button:disabled { opacity: .45; cursor: default; }
 .qf-pdf-page-label { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
 .qf-pdf-page-input { width: 54px; text-align: center; box-sizing: border-box; }

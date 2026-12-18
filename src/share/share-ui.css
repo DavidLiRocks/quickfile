@@ -8,13 +8,13 @@
 .share-trigger::after {
   content: '';
   display: inline-block;
-  width: 5px;
-  height: 5px;
-  margin-inline-start: 8px;
-  margin-block-end: 3px;
-  border: solid currentColor;
-  border-width: 0 1px 1px 0;
-  transform: rotate(45deg);
+  width: 14px;
+  height: 14px;
+  margin-inline-start: 4px;
+  vertical-align: middle;
+  background: currentColor;
+  -webkit-mask: url('../assets/icons/indicators/chevron-down.svg') center / contain no-repeat;
+  mask: url('../assets/icons/indicators/chevron-down.svg') center / contain no-repeat;
 }
 .share-selection {
   position: fixed;
@@ -133,7 +133,17 @@
   font-size: 12px;
   font-weight: 600;
 }
-.share-file .share-settings-link::after { content: ' ↗'; }
+.share-file .share-settings-link::after {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline-start: 3px;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  -webkit-mask: url('../assets/icons/indicators/arrow-up-right.svg') center / contain no-repeat;
+  mask: url('../assets/icons/indicators/arrow-up-right.svg') center / contain no-repeat;
+}
 .share-menu .share-file small {
   grid-column: 1 / -1;
   padding: 0;

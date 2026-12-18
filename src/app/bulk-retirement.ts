@@ -12,9 +12,12 @@ export async function retirePublishedBatch(batch:RetirementBatch,options:BulkOpe
     if(ports.disposed())failure('CANCELLED');
     if(!options.retire||batch.retired)return;
     if(!batch.retirement){
-      // A terminal cancellation with no accepted rows still needs a real
-      // committed empty/current session before its native receipt may retire.
-      if(!options.session.committedRevision){options.session.updateLazy(()=>sessionContent(options.store.getSnapshot()),'immediate');await options.session.flush();}
+      // A restored revision predates this process. Without a published
+      // segment there may be no native commit proving the current bindings.
+      if(batch.published < 0 || !options.session.committedRevision){
+        options.session.updateLazy(()=>sessionContent(options.store.getSnapshot()),'immediate');
+        await options.session.flush();
+      }
       if(ports.disposed())failure('CANCELLED');
       const revision=options.session.committedRevision;
       if(!revision||!batch.progress||batch.progress.status==='active'||batch.published+1!==batch.progress.nextSegmentIndex)failure('BULK_SESSION_UNCOMMITTED');

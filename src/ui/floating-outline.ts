@@ -92,7 +92,7 @@ export class FloatingOutline {
 
   private updatePin(): void {
     const action = this.pinned ? 'unpin' : 'pin';
-    setButtonIcon(this.pin, 'outline-pin', uiText(`sidebar.${action}`, { name: this.options.labels.tree }));
+    setButtonIcon(this.pin, 'pin', uiText(`sidebar.${action}`, { name: this.options.labels.tree }));
     this.pin.setAttribute('aria-pressed', String(this.pinned));
   }
 

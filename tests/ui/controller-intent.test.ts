@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { AppController } from '../../src/app/controller';
 import { CommandRouter } from '../../src/app/command-router';
 import { DocumentStore } from '../../src/app/document-store';
-import type { RegistrationBatch } from '../../src/domain/document';
+import type { DocumentEntry, RegistrationBatch } from '../../src/domain/document';
 import { sessionContent } from '../../src/session/snapshot';
 import { deferred, register, registration, ticks } from '../domain/helpers';
 
@@ -115,4 +115,52 @@ it.each([false, true])('a native drop keeps its receipt intent through a stale c
   await initialization; if (!beforeRestore) receive('drop-1'); await ticks(); expect(client.claimDrop).toHaveBeenCalledWith('drop-1');
   h.app.navigateAdjacent('next'); claimed.resolve(batch('D')); await ticks();
   expect(h.app.getSnapshot().activeDocumentId).toBe('B'); expect(h.shell.ensureDocumentVisible).toHaveBeenLastCalledWith('B'); expect(h.shell.focusDocument).not.toHaveBeenCalled(); expect(h.app.getSnapshot().documents.find(entry => entry.id === 'D')?.registrationId).toBe('new-D');
+});
+
+it.each(['cancelled', 'transport failure'] as const)('settles restored rows after %s before the first registration', async outcome => {
+  const h = harness(['B', 'A']);
+  vi.stubGlobal('window', { innerWidth: 1180, innerHeight: 800 });
+  vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: vi.fn() });
+  const progress = { batchId: crypto.randomUUID(), origin: 'session', status: 'active', totalInputs: 2,
+    acceptedCount: 0, failedCount: 0, nextSegmentIndex: 0, sequence: 0, timing: { clockId: 'test', startedNs: '1' } };
+  const state = h.store.getSnapshot();
+  const saved = sessionContent(state);
+  const listen = async () => () => {};
+  const saveSession = vi.fn(async ({ revision }: { revision: number }) => ({ committedRevision: revision }));
+  Object.assign(h.client, { onDrop: listen, onClose: listen, onCommand: listen, saveSession,
+    restoreSession: async () => ({
+      snapshot: { ...saved, documents: saved.documents.map(doc => ({ ...doc, fileRef: null })), revision: 17 },
+      references: state.documents.map(({ id, displayName, displayPath }) => ({ id, displayName, displayPath, fileRef: null, pending: true })),
+      bulk: { progress, documentIds: ['A', 'B'] },
+    }) });
+  const retire = vi.fn(async (request: { committedRevision: number }) => {
+    if (request.committedRevision === 17) throw Error('BULK_SESSION_UNCOMMITTED');
+    return { ...request, retired: true };
+  });
+  const client = { getState: async () => {
+    if (outcome === 'transport failure') throw Error('offline');
+    return { ...progress, status: 'cancelled', sequence: 1 };
+  } };
+  Object.assign(h.shell, { render() {}, setInitialized() {}, resetReader() {} });
+  Object.assign(h.app, {
+    initialized: false, cleanups: [], pendingDrops: [], hostGeneration: -1, registry: { has: () => true },
+    options: { bulk: { client, retire } }, bulkTasks: new Map(), bulkSeen: new Set(), bulkCheckpoints: new Map(),
+    bulkFailures: new Map(), restoreBulkDocuments: new Map(), registrationWaiting: null,
+    host: { capture: () => null, clear: async () => {}, activate: async (entry: DocumentEntry, generation: number) => {
+      (h.app as unknown as { store: DocumentStore }).store.dispatch({ type: 'LOAD_FAILED', documentId: entry.id, generation,
+        error: entry.lastError! });
+    } },
+  });
+  await h.app.initialize();
+  expect(h.app.getSnapshot().pending).toBeNull();
+  expect(h.app.getSnapshot().documents.every(row => !row.registrationPending && row.lastError && !row.fileRef)).toBe(true);
+  if (outcome === 'cancelled') {
+    expect(saveSession).toHaveBeenCalledWith(expect.objectContaining({ revision: 18, order: saved.order }));
+    expect(retire).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ committedRevision: 18, publishedThrough: -1 }));
+  }
+  await h.app.activate('B');
+  expect(h.app.getSnapshot()).toMatchObject({ activeDocumentId: 'B', pending: null });
+  const reselect = vi.spyOn(h.app, 'reselect').mockResolvedValue();
+  await h.app.reload();
+  expect(reselect).toHaveBeenCalledWith(true);
 });

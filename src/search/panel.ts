@@ -1,5 +1,6 @@
 import { SEARCH_LIMITS, type PreviewSearchResult, type PreviewSearchTarget } from './contracts';
 import { I18nService } from '../i18n/service';
+import { icon, type IconName } from '../ui/icons';
 import './panel.css';
 
 /** Independent preview/PDF find popover. It never exposes source replacement. */
@@ -51,9 +52,9 @@ export class PreviewFindPanel {
     const input = this.input = doc.createElement('input'); input.type = 'search'; input.maxLength = SEARCH_LIMITS.query;
     input.autocomplete = 'off'; input.spellcheck = false;
     const caseLabel = doc.createElement('label'), sensitive = this.sensitive = doc.createElement('input'), caseText = doc.createElement('span'); caseText.className = 'qf-find-case'; sensitive.type = 'checkbox'; caseLabel.append(sensitive, caseText);
-    const button = (name: string, text: string, action: () => void) => { const node = doc.createElement('button'); node.type = 'button'; node.setAttribute('aria-label', name); node.textContent = text; node.addEventListener('click', action); return node; };
-    this.previous = button(this.i18n.message('search.previous'), '↑', () => { void this.move(-1); }); this.next = button(this.i18n.message('search.next'), '↓', () => { void this.move(1); });
-    const close = button(this.i18n.message('search.close'), '×', () => this.close()); close.className = 'qf-find-close';
+    const button = (name: string, glyph: IconName, action: () => void) => { const node = doc.createElement('button'); node.type = 'button'; node.setAttribute('aria-label', name); node.append(icon(glyph)); node.addEventListener('click', action); return node; };
+    this.previous = button(this.i18n.message('search.previous'), 'arrow-up', () => { void this.move(-1); }); this.next = button(this.i18n.message('search.next'), 'arrow-down', () => { void this.move(1); });
+    const close = button(this.i18n.message('search.close'), 'remove', () => this.close()); close.className = 'qf-find-close';
     const count = this.count = doc.createElement('output'); count.setAttribute('aria-live', 'polite'); this.status('search.prompt');
     root.append(scope, input, caseLabel, this.previous, this.next, close, count);
     input.addEventListener('input', () => this.schedule()); sensitive.addEventListener('change', () => this.schedule());

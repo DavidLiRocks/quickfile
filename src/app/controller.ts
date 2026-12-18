@@ -507,7 +507,17 @@ export class AppController {
         this.restoreBulkDocuments.set(restored.bulk.progress.batchId,restored.bulk.documentIds);
         const active=this.active();
         if(active?.registrationPending)this.store.dispatch({type:'RELOAD',documentId:active.id});
-        await this.acceptBulk(restored.bulk.progress,this.navigationIntent);
+        try {
+          await this.acceptBulk(restored.bulk.progress, this.navigationIntent);
+        } finally {
+          // A cancelled batch may never publish a segment. Even a failed
+          // checkpoint or retirement must release readers waiting for it.
+          this.restoreBulkDocuments.delete(restored.bulk.progress.batchId);
+          if (!this.disposed) {
+            this.store.dispatch({ type: 'RESTORE_FINISHED', error: readerError('FILE_NOT_READABLE', 'restore-batch', { retryable: true }) });
+            this.resumeRegisteredReader();
+          }
+        }
       }
       if (this.options.appUpdater) void import('./app-update').then(({ AppUpdate }) => {
         if (this.disposed) return;
@@ -732,6 +742,11 @@ export class AppController {
   private reloadDocument(target: string, discardVersion?: BufferVersion): Promise<void> {
     const intent = this.navigationIntent;
     if (this.closing) return Promise.resolve();
+    const entry = this.active();
+    if (entry?.id === target && !entry.fileRef && !entry.registrationPending &&
+      (entry.lastError?.code === 'FILE_NOT_READABLE' || entry.lastError?.code === 'FILE_FORBIDDEN')) {
+      return this.reselect(true);
+    }
     return this.queue(async () => {
       if (!this.initialized || this.closing || intent !== this.navigationIntent) return;
       await this.waitComposition(); if (this.fullscreen && !await this.fullscreen.exit('reload')) return;
@@ -832,8 +847,14 @@ export class AppController {
     }
     const ids=this.restoreBulkDocuments.get(progress.batchId);
     if(ids)for(const failure of segment.failures){const id=ids[segment.globalInputOffset+failure.inputIndex];if(id)this.store.dispatch({type:'RESTORE_REGISTRATION_FAILED',documentId:id,error:failure.error});}
-    const active=this.active();
-    if(active&&this.registrationWaiting===active.id&&!active.registrationPending){this.registrationWaiting=null;this.store.dispatch({type:'RELOAD',documentId:active.id});}
+    this.resumeRegisteredReader();
+  }
+  private resumeRegisteredReader(): void {
+    const active = this.active();
+    if (active && this.registrationWaiting === active.id && !active.registrationPending) {
+      this.registrationWaiting = null;
+      this.store.dispatch({ type: 'RELOAD', documentId: active.id });
+    }
   }
   private acceptBulk(progress:BulkProgress,navigation:number,freshPicker=false,canContinue?:()=>boolean):Promise<void> {
     if(!this.bulk||this.closing||this.settingsDialog?.isOpen)return Promise.resolve();
@@ -868,8 +889,6 @@ export class AppController {
         if(canContinue&&!canContinue())await this.bulk!.cancel(progress.batchId);
         await running;
       }
-      const restoreIds=this.restoreBulkDocuments.get(progress.batchId);
-      if(restoreIds){for(const id of restoreIds){if(documentEntry(this.store.getSnapshot(),id)?.registrationPending)this.store.dispatch({type:'RESTORE_REGISTRATION_FAILED',documentId:id,error:readerError('CANCELLED','restore-batch',{retryable:true})});}this.restoreBulkDocuments.delete(progress.batchId);}
       this.bulkSeen.add(progress.batchId);
       // Notices never hold a batch/close behind renderer work. An existing
       // host event may restore the latest notice after the reader changes.
