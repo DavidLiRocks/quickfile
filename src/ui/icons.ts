@@ -1,4 +1,5 @@
-import type { DocumentKind } from '../domain/document';
+import type { DocumentEntry } from '../domain/document';
+import { fileTypeForName } from '../domain/file-types';
 
 export const iconNames = [
   'appearance', 'arrow-down', 'arrow-up', 'bold', 'copy', 'diagram', 'exit-fullscreen',
@@ -8,6 +9,8 @@ export const iconNames = [
   'preview', 'redo', 'reload', 'remove', 'reveal', 'rich-text', 'right',
   'search', 'share', 'sidebar', 'source', 'split', 'sync', 'undo',
   'unpin', 'warning', 'wrap',
+  'type-config', 'type-css', 'type-file', 'type-go', 'type-html', 'type-javascript',
+  'type-json', 'type-log', 'type-markdown', 'type-pdf', 'type-python', 'type-table', 'type-typescript', 'type-xml',
 ] as const;
 export type IconName = typeof iconNames[number];
 
@@ -31,11 +34,43 @@ export function icon(name: IconName): SVGSVGElement {
   return svg.cloneNode(true) as SVGSVGElement;
 }
 
-const typeLabels: Record<DocumentKind, string> = { pdf: 'PDF', markdown: 'M↓', html: '<>', text: 'TXT', code: '{}' };
-const languages: Record<string, string> = { json: '{}', xml: '</>', javascript: 'JS', jsx: 'JSX', typescript: 'TS', tsx: 'TSX', css: '#', python: 'Py', go: 'Go' };
-export function setTypeIcon(node: HTMLElement, kind: DocumentKind, language: string | null = null): void {
-  node.classList.add('type-icon'); node.setAttribute('aria-hidden', 'true'); node.dataset.kind = kind;
-  node.textContent = language ? languages[language] ?? typeLabels[kind] : typeLabels[kind];
+type IconDocument = Pick<DocumentEntry, 'displayName' | 'kind' | 'language'>;
+const configNames = new Set(['.env', '.gitignore', 'package.json', 'tsconfig.json', 'jsconfig.json', 'pom.xml']);
+const languageIcons = new Map<string, IconName>([
+  ['json', 'type-json'], ['xml', 'type-xml'], ['css', 'type-css'],
+  ['javascript', 'type-javascript'], ['jsx', 'type-javascript'],
+  ['typescript', 'type-typescript'], ['tsx', 'type-typescript'],
+  ['python', 'type-python'], ['go', 'type-go'],
+]);
+
+// Refine the display only: a config file still opens with its registered language.
+export function typeIconFor({ displayName, kind, language }: IconDocument): IconName {
+  const name = displayName.toLowerCase();
+  if (configNames.has(name)) return 'type-config';
+  const type = fileTypeForName(displayName);
+  if (type?.kind === 'text') {
+    if (/\.(ini|conf|cfg|properties|ya?ml|toml)$/.test(name)) return 'type-config';
+    if (/\.[ct]sv$/.test(name)) return 'type-table';
+    if (name.endsWith('.log')) return 'type-log';
+    return 'plain-text';
+  }
+  switch (type?.kind ?? kind) {
+    case 'markdown': return 'type-markdown';
+    case 'html': return 'type-html';
+    case 'pdf': return 'type-pdf';
+    case 'code': return languageIcons.get(type?.language ?? language ?? '') ?? 'source';
+    default: return 'type-file';
+  }
+}
+
+export function setTypeIcon(node: HTMLElement, entry: IconDocument): void {
+  const name = typeIconFor(entry);
+  if (node.dataset.icon === name && node.dataset.kind === entry.kind) return;
+  node.classList.add('type-icon');
+  node.setAttribute('aria-hidden', 'true');
+  node.dataset.kind = entry.kind;
+  node.dataset.icon = name;
+  node.replaceChildren(icon(name));
 }
 export function setButtonIcon(node: HTMLButtonElement, name: IconName, label: string): void {
   node.replaceChildren(icon(name)); node.title = label; node.setAttribute('aria-label', label);

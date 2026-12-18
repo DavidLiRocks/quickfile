@@ -76,10 +76,38 @@ test('single rows, action width, end ellipsis and shared type icons', async ({ p
   await page.locator(selector).hover();
   const hover = await page.locator(selector).evaluate(el => el.querySelector('.filename-label')!.getBoundingClientRect().width);
   expect(idle.width - hover).toBe(56);
-  expect(await page.locator(selector + ' .type-icon').textContent()).toBe(await page.locator('.header-type').textContent());
+  const typeIcon = page.locator(selector + ' .type-icon');
+  await expect(typeIcon).toHaveCSS('width', '20px');
+  await expect(typeIcon.locator('svg.qf-icon')).toBeVisible();
+  await expect(typeIcon.locator('svg.qf-icon')).toHaveCSS('width', '14px');
+  await expect(typeIcon).toHaveAttribute('data-icon', 'type-markdown');
   await expect(page.locator('.outline-panel header button')).toHaveCount(0);
   expect(await page.locator('.toolbar').evaluate(el => el.getBoundingClientRect().height)).toBe(44);
   await testInfo.attach('single-line-product-shell', { body: await page.screenshot(), contentType: 'image/png' });
+});
+
+test('the title follows the selected file glyph and color when switching formats', async ({ page }) => {
+  await start(page, ['md', 'html', 'pdf']);
+  const header = page.locator('.header-type');
+  for (const [id, icon] of [['html', 'type-html'], ['pdf', 'type-pdf'], ['md', 'type-markdown']]) {
+    const button = row(page, id);
+    await button.click();
+    const type = button.locator('.type-icon');
+    await expect(type).toHaveAttribute('data-icon', icon);
+    await expect(header).toHaveAttribute('data-icon', icon);
+    for (const slot of [type, header]) {
+      const glyph = slot.locator('svg.qf-icon');
+      await expect(glyph).toBeVisible();
+      await expect(glyph).toHaveCSS('width', '14px');
+      const offsetY = await glyph.evaluate(svg => {
+        const centerY = ({ top, height }: DOMRect) => top + height / 2;
+        return centerY(svg.getBoundingClientRect()) - centerY(svg.parentElement!.getBoundingClientRect());
+      });
+      expect(offsetY).toBe(1);
+    }
+    expect(await header.innerHTML()).toBe(await type.innerHTML());
+    await expect(header).toHaveCSS('color', await type.evaluate(node => getComputedStyle(node).color));
+  }
 });
 
 test('sidebar highlights span the full row across the filename, pin and remove buttons', async ({ page }) => {

@@ -310,7 +310,7 @@ export class AppShell {
     this.menu?.syncTitle(active);
     this.headerName.node.tabIndex = active ? 0 : -1;
     this.kind.hidden = !active;
-    if (active) setTypeIcon(this.kind, active.kind, active.language);
+    if (active) setTypeIcon(this.kind, active);
     this.headerName.setPath(active?.displayPath || active?.displayName || '', this.homeDirectory, state.documents);
     this.syncFileMenu();
     this.searchInput.disabled = !this.initialized || !this.actions.listSearch;
@@ -456,7 +456,7 @@ export class AppShell {
       const status = missing ? uiText('reader.missingFileTitle') : entry.status === 'loading' ? uiText('status.loading')
         : entry.status === 'error' ? uiText('status.needsAttention') : '';
       row.activate.setAttribute('aria-label', uiText('sidebar.row', { name: entry.displayName, path: entry.displayPath, status }));
-      row.activate.title = `${entry.displayName}\n${entry.displayPath}`; row.name.set(entry.displayName, entry.displayPath); setTypeIcon(row.type, entry.kind, entry.language);
+      row.activate.title = `${entry.displayName}\n${entry.displayPath}`; row.name.set(entry.displayName, entry.displayPath); setTypeIcon(row.type, entry);
       setButtonIcon(row.pin, entry.group === 'reading' ? 'pin' : 'unpin', uiText(entry.group === 'reading' ? 'sidebar.pin' : 'sidebar.unpin', { name: entry.displayName }));
       row.pin.setAttribute('aria-pressed', String(entry.group === 'pinned')); setButtonIcon(row.close, 'remove', uiText('sidebar.remove', { name: entry.displayName }));
       row.root.dataset.kind = entry.kind; row.root.dataset.dirty = String(this.dirty.has(entry.id));
