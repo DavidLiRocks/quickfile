@@ -5,12 +5,13 @@
 .rw-workspace *,.rw-dialog *{box-sizing:border-box}
 .rw-workspace [hidden],.rw-dialog [hidden]{display:none!important}
 .rw-toolbar{
+  --toolbar-button-size:26px;
   position:relative;z-index:6;top:var(--rw-titlebar-overlap,0px);height:var(--reading-toolbar-height,40px);
   background:var(--rw-toolbar-background,var(--surface,#fff));
   display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;padding:0 8px;white-space:nowrap;font-size:12px
 }
-/* Keep 10% of the document visible behind the title and most of the
-   controls, then clear the background just past the toolbar edge. */
+/* Let the document show faintly behind the title and controls, then
+   clear the background just past the toolbar edge. */
 .rw-toolbar::before{
   content:'';
   position:absolute;
@@ -25,15 +26,15 @@
 .rw-secondary{flex:1;overflow:hidden}
 .rw-toolbar .rw-toolbar-end{margin-inline-start:auto}
 .toolbar-end .rw-toolbar-end{gap:inherit}
-.rw-icon-button{position:relative;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;min-width:28px;flex-shrink:0;padding:5px;border:0;border-radius:4px;background:transparent;color:var(--muted,#6d7770);font:inherit;cursor:pointer}
+.rw-icon-button{position:relative;display:inline-flex;align-items:center;justify-content:center;width:var(--toolbar-button-size);height:var(--toolbar-button-size);flex-shrink:0;padding:5px;border:0;border-radius:4px;background:transparent;color:var(--muted,#6d7770);font:inherit;cursor:pointer}
 .rw-icon-button svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .rw-toolbar .rw-icon-button svg{width:16px;height:16px;stroke-width:1.5}
-.rw-icon-button:hover,.rw-icon-button[aria-pressed=true]{color:var(--text,#27312e);background:var(--active,#e1ece3)}
+.rw-icon-button:enabled:hover,.rw-icon-button[aria-pressed=true]{background:var(--active,#e1ece3)}
 .rw-icon-button:disabled{opacity:.4;cursor:default}
 .rw-workspace button:focus-visible,.rw-workspace input:focus-visible,.rw-workspace [role=separator]:focus-visible,.rw-dialog button:focus-visible{outline:2px solid var(--accent,#2e6853);outline-offset:-2px}
 .rw-icon-button[data-count]:after{content:attr(data-count);position:absolute;right:-2px;top:0;min-width:12px;height:12px;padding:0 2px;border-radius:7px;background:var(--surface,#fff);font:600 9px/12px system-ui;color:var(--text,#27312e)}
-.rw-icon-button[data-severity=error]{color:#b74d43}.rw-icon-button[data-severity=warning]{color:#9b6b19}
-.rw-page-button{height:28px;max-width:80px;flex-shrink:0;padding:0 6px;border:0;border-radius:4px;background:transparent;color:inherit;font:12px/1 ui-monospace,monospace;white-space:nowrap;cursor:pointer}
+.rw-icon-button[data-severity=error]::after{color:#b74d43}.rw-icon-button[data-severity=warning]::after{color:#9b6b19}
+.rw-page-button{height:var(--toolbar-button-size);max-width:80px;flex-shrink:0;padding:0 6px;border:0;border-radius:4px;background:transparent;color:var(--muted,#6d7770);font:12px/1 ui-monospace,monospace;white-space:nowrap;cursor:pointer}
 .rw-body{position:relative;z-index:0;display:grid;min-width:0;min-height:0;overflow:hidden}
 .rw-body[data-mode=split]:not(.rw-unavailable){grid-template-columns:minmax(260px,var(--rw-source-width,calc((100% - 1px)/2))) 1px minmax(260px,1fr)}
 .rw-body[data-mode=source],.rw-body[data-mode=preview],.rw-body.rw-unavailable{grid-template-columns:minmax(0,1fr)}

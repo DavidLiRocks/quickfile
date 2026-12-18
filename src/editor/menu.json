@@ -1,7 +1,7 @@
 {
   "insert": [
     [
-      { "id": "link", "label": "menu.link", "key": "CmdOrCtrl+K" },
+      { "id": "link", "label": "menu.link", "key": "CmdOrCtrl+K", "macKey": "CmdOrCtrl+Alt+K" },
       { "id": "image", "label": "menu.image", "key": "CmdOrCtrl+Shift+I" },
       { "id": "html-tag", "label": "html.wrapTag" }
     ],

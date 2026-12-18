@@ -67,7 +67,7 @@ test('editor menu: Option-produced characters, IME, auto-repeat and busy formatt
     const markdown = press();
     h.set('code'); h.workspace.editor.view.focus(); h.delayed(true);
     const composing = press({ isComposing: true });
-    const listSearch = press({ key: 'F', metaKey: true, altKey: false });
+    const listSearch = press({ key: 'k', code: 'KeyK', metaKey: true, altKey: false, shiftKey: false });
     const extraModifier = press({ ctrlKey: true });
     const repeat = press({ repeat: true });
     const idle = !h.workspace.isFormatting('code');
@@ -84,7 +84,8 @@ test('editor menu: Option-produced characters, IME, auto-repeat and busy formatt
 
 test('editor menu: insert forms retain selected text and do not edit another document', async ({ page }) => {
   await selectTitle(page);
-  await page.keyboard.press('ControlOrMeta+k');
+  const mac = await page.evaluate(() => navigator.platform.startsWith('Mac'));
+  await page.keyboard.press(mac ? 'Meta+Alt+k' : 'Control+k');
   const popup = page.locator('.rw-popover[role=dialog]');
   await expect(popup.locator('input').nth(1)).toHaveValue('Heading');
   await popup.locator('input').first().fill('https://example.com/test');
@@ -383,8 +384,14 @@ test('diagnostics remain document scoped, do not focus on arrival, and occupy no
     h.diagnostics.begin({ documentId: 'md', category: 'parse', bufferRevision: 1, generation: 1, requestId: 'parse1' });
     for (let i = 0; i < 60; i++) h.diagnostics.add({ documentId: 'md', category: 'parse', bufferRevision: 1, generation: 1, requestId: 'parse1', code: 'SYNTAX', severity: 'error', message: `syntax ${i}`, location: { line: i + 1 } });
   });
-  await expect(page.locator('.cm-content')).toBeFocused(); await expect(page.locator('.rw-popover[aria-label="文档异常"]')).toBeHidden();
-  await page.getByRole('button', { name: '文档异常：60 项' }).click(); const popup = page.getByRole('dialog', { name: '文档异常', exact: true }); await expect(popup).toBeVisible();
+  const trigger = page.getByRole('button', { name: '文档异常：60 项' });
+  const popup = page.getByRole('dialog', { name: '诊断', exact: true });
+  await expect(page.locator('.cm-content')).toBeFocused();
+  await expect(popup).toBeHidden();
+  await expect(trigger).toHaveCSS('width', '26px');
+  await expect(trigger).toHaveCSS('color', await page.locator('.rw-modes button').first().evaluate(node => getComputedStyle(node).color));
+  await trigger.click();
+  await expect(popup).toBeVisible();
   expect(await popup.evaluate(node => node.getBoundingClientRect().height)).toBeLessThanOrEqual(360);
   expect(await page.locator('.rw-body').evaluate(node => node.clientHeight)).toBe(bodyHeight); await expect(popup).not.toContainText('other file');
   await page.keyboard.press('Escape'); await expect(popup).toBeHidden();

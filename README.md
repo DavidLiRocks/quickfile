@@ -18,12 +18,13 @@ QuickFile is a desktop application built with Tauri 2.
 - Automatic/light/dark appearance and 14 interface languages.
 - macOS file associations and a bundled Quick Look preview extension.
 
-Use **Shift-Command-F** to search the reading
+Use **Command-K** to search the reading
 list by path or saved source, and **Shift-Command-O** to open recent Markdown,
 HTML and PDF files from **Settings → Monitored Folders**. **Command-O** opens
 the macOS file picker. PDF previews also support trackpad pinch-to-zoom.
 See the [0.4.0 changelog](CHANGELOG.md#040--2026-12-09) for details.
 
+In Markdown or HTML source, press **Option-Command-K** (**Ctrl+K** on Windows) to insert a link.
 In the source editor for HTML or supported code files, choose **Format → Format Source**
 or press **Option-Shift-F** (**Alt+Shift+F** on Windows). You can undo the whole
 change in one step. The file on disk changes only when you save.

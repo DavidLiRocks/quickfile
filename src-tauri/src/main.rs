@@ -25,6 +25,8 @@ mod html_preview;
 mod immutable_snapshot;
 #[cfg(target_os = "macos")]
 mod list_search_commands;
+#[cfg(target_os = "macos")]
+mod list_search_shortcut;
 mod native_fs;
 // M03-0 limitation reproductions are preserved as historical evidence. M03-2
 // now asserts corrected production behavior, rather than rerunning mixed bytes.
@@ -349,6 +351,23 @@ async fn save_session(
     .map_err(|_| failure("INTERNAL".into(), "save-session"))?
     .map(|committed_revision| SaveReply { committed_revision })
     .map_err(|code| failure(code, "save-session"))
+}
+
+fn emit_command(app: &tauri::AppHandle, command: &str) {
+    #[derive(Clone, Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct CommandIntent<'a> {
+        command: &'a str,
+        operation_id: String,
+    }
+    let _ = app.emit_to(
+        "main",
+        "quickfile:command",
+        CommandIntent {
+            command,
+            operation_id: uuid::Uuid::new_v4().to_string(),
+        },
+    );
 }
 
 fn is_preflight(app: &tauri::AppHandle) -> bool {
@@ -875,8 +894,6 @@ fn main() {
                     &quit,
                 ],
             )?;
-            #[cfg(target_os = "macos")]
-            let list_search = MenuItem::with_id(app, "listSearch", "搜索阅读列表", true, Some("CmdOrCtrl+Shift+F"))?;
             let editor_menus = editor_menu::EditorMenus::new(app, &initial_locale)?;
             let file = Submenu::with_items(
                 app,
@@ -914,8 +931,6 @@ fn main() {
                     &PredefinedMenuItem::separator(app)?,
                     &editor_menus.find,
                     &editor_menus.replace,
-                    #[cfg(target_os = "macos")]
-                    &list_search,
                 ],
             )?;
             let window = Submenu::with_items(
@@ -944,8 +959,6 @@ fn main() {
                     (undo, "common.undo"),
                     (redo, "common.redo"),
                     (settings_item, "menu.settings"),
-                    #[cfg(target_os = "macos")]
-                    (list_search, "sidebar.search"),
                     #[cfg(target_os = "macos")]
                     (check_update, "update.check"),
                 ],
@@ -986,22 +999,9 @@ fn main() {
             }
             if editor_action || matches!(
                 command,
-                "open" | "recent-generated" | "close" | "pin" | "save" | "undo" | "redo" | "settings" | "listSearch"
+                "open" | "recent-generated" | "close" | "pin" | "save" | "undo" | "redo" | "settings"
             ) {
-                #[derive(Clone, Serialize)]
-                #[serde(rename_all = "camelCase")]
-                struct CommandIntent<'a> {
-                    command: &'a str,
-                    operation_id: String,
-                }
-                let _ = app.emit_to(
-                    "main",
-                    "quickfile:command",
-                    CommandIntent {
-                        command,
-                        operation_id: uuid::Uuid::new_v4().to_string(),
-                    },
-                );
+                emit_command(app, command);
             }
         })
         .on_window_event(|window, event| match event {
@@ -1225,9 +1225,20 @@ fn main() {
     let exit_update = committed_update.clone();
     #[cfg(target_os = "macos")]
     let mut check_verified_exit = false;
+    #[cfg(target_os = "macos")]
+    let mut search_shortcut = None;
     let exit_code = app.run_return(move |app, event| {
             #[cfg(target_os = "macos")]
             match &event {
+                tauri::RunEvent::Ready => {
+                    if let Some(main) = app.get_webview_window("main").and_then(|w| w.ns_window().ok()) {
+                        let app = app.clone();
+                        search_shortcut = list_search_shortcut::Shortcut::install(main.cast(), move || {
+                            emit_command(&app, "listSearch");
+                        });
+                    }
+                }
+                tauri::RunEvent::Exit => drop(search_shortcut.take()),
                 tauri::RunEvent::Opened { urls } => {
                     let id = uuid::Uuid::new_v4();
                     let stamp = broker::bulk_open::IntentStamp::capture_with_id(broker::bulk_open::Origin::Finder, id);

@@ -1,4 +1,5 @@
 import type { OutlineTarget } from '../domain/outline';
+import { icon } from './icons';
 import { OutlineController } from './outline-controller';
 
 export interface OutlineLabels {
@@ -77,7 +78,8 @@ export class OutlineTreeView {
       row.fold.hidden = !item.children.length; row.group.hidden = !this.controller.expanded(item.id);
       if (item.children.length) {
         const expanded = this.controller.expanded(item.id); row.root.setAttribute('aria-expanded', String(expanded));
-        row.fold.textContent = expanded ? '▾' : '▸'; row.fold.setAttribute('aria-label', expanded ? this.labels.collapse(label) : this.labels.expand(label));
+        if (!row.fold.firstChild) row.fold.append(icon('right'));
+        row.fold.setAttribute('aria-label', expanded ? this.labels.collapse(label) : this.labels.expand(label));
       } else row.root.removeAttribute('aria-expanded');
       row.root.removeAttribute('aria-disabled');
       if (!item.target) {

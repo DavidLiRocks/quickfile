@@ -2,11 +2,11 @@
 use serde_json::Value;
 use std::{collections::{HashMap, HashSet}, sync::OnceLock};
 pub const LOCALES: [&str; 14] = ["en","zh-Hans","zh-Hant","ja","ko","de","fr","es","pt-BR","it","ru","ar","hi","id"];
-pub const NATIVE_KEYS: [&str; 41] = ["update.check","share.feishuCopied","share.feishuPasteHint","share.teamsDragHint","common.close",
+pub const NATIVE_KEYS: [&str; 40] = ["update.check","share.feishuCopied","share.feishuPasteHint","share.teamsDragHint","common.close",
     "menu.view","menu.showSidebar","menu.showOutline",
     "menu.find","menu.findReplace",
     "menu.settings","menu.file","menu.edit","menu.window","menu.open","menu.quit","menu.pin","menu.openRecentGenerated",
-    "common.save","common.reload","common.undo","common.redo","common.retry","sidebar.search","picker.open","picker.reselect",
+    "common.save","common.reload","common.undo","common.redo","common.retry","picker.open","picker.reselect",
     "migration.title","migration.quit","migration.newSession","migration.legacyRunning","migration.permission","migration.diskFull",
     "migration.version","migration.sourceChanged","migration.stageChanged","migration.targetChanged","migration.busy","migration.corrupt",
     "migration.notReady","migration.startNewHint","migration.preserved"];

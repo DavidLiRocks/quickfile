@@ -456,8 +456,10 @@ export class ReadingWorkspace {
     const visible = this.tools.filter(tool => tool.supported()).map(tool => tool.button);
     // Only a standalone workspace needs to reserve toolbar space for More.
     const inlineMore = this.toolbarEnd.parentElement === this.toolbar;
-    const slot = 30; // 28px button + 2px gap
-    const room = this.secondary.clientWidth + 2 + (inlineMore && !this.moreButton.hidden ? slot : 0);
+    const style = getComputedStyle(this.secondary);
+    const gap = parseFloat(style.columnGap);
+    const slot = parseFloat(style.getPropertyValue('--toolbar-button-size')) + gap;
+    const room = this.secondary.clientWidth + gap + (inlineMore && !this.moreButton.hidden ? slot : 0);
     let capacity = Math.floor(room / slot);
     if (inlineMore && visible.length > capacity) capacity = Math.max(0, capacity - 1);
     const inline = visible.slice(0, capacity), overflow = visible.slice(capacity);

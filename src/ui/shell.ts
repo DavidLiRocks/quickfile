@@ -128,7 +128,7 @@ export class AppShell {
     text('.pinned .group-empty', 'sidebar.pinnedEmpty'); text('.recent .group-empty', 'sidebar.empty');
     text('.empty-state h2', 'home.title'); text('.empty-state p', 'home.hint');
     text('.missing-file-state h2', 'reader.missingFileTitle'); text('.missing-file-state p', 'reader.missingFileHint');
-    text('.outline-panel h2', 'outline.title'); label('.outline-panel', 'outline.title');
+    label('.outline-panel', 'outline.title');
     label('.sidebar-separator', 'sidebar.resize'); label('.outline-separator', 'outline.resize'); text('#exit-title', 'exit.title');
     refreshChrome(this.root);
     if (this.forwardButton) this.setFileNavigation(...this.navigationNames);
@@ -150,7 +150,7 @@ export class AppShell {
   }
 
   constructor(private readonly root: HTMLElement, private readonly actions: ShellActions, private readonly treeOptions: { labels?: OutlineLabels; direction?: () => 'ltr' | 'rtl' } = {}) {
-    root.innerHTML = '<div class="app-shell"><aside class="sidebar"><div class="brand">QuickFile</div><div class="list-search-slot"><input role="searchbox" maxlength="1024" autocomplete="off" spellcheck="false"></div><div class="document-list"><section class="pinned" data-reading-group="pinned"><h2></h2><div></div><p class="group-empty"></p></section><section class="recent" data-reading-group="reading"><h2></h2><div></div><p class="group-empty"></p></section></div></aside><main class="workspace"><header class="toolbar"><div class="document-title"><span class="header-type"></span><h1></h1></div><div class="toolbar-end"></div></header><div class="notice" role="status" hidden></div><div class="document-error" role="alert" hidden><p></p><div></div></div><div class="load-status" role="status"></div><section class="reader-area"><div class="renderer-mount"></div><div class="empty-state"><div class="empty-mark" aria-hidden="true"></div><h2></h2><p></p><div></div></div><div class="missing-file-state" hidden><div role="status"><h2></h2><p></p></div><div class="missing-file-actions"></div></div></section></main><aside class="outline-panel"><header><h2></h2></header><div class="outline-tree"></div></aside><div class="sidebar-separator"></div><div class="sidebar-toggle-slot"></div><div class="outline-separator"></div><div class="exit-panel" role="dialog" aria-modal="true" aria-labelledby="exit-title" hidden><div><h2 id="exit-title"></h2><p></p><div class="exit-actions"></div></div></div></div>';
+    root.innerHTML = '<div class="app-shell"><aside class="sidebar"><div class="brand">QuickFile</div><div class="list-search-slot"><input role="searchbox" maxlength="1024" autocomplete="off" spellcheck="false"></div><div class="document-list"><section class="pinned" data-reading-group="pinned"><h2></h2><div></div><p class="group-empty"></p></section><section class="recent" data-reading-group="reading"><h2></h2><div></div><p class="group-empty"></p></section></div></aside><main class="workspace"><header class="toolbar"><div class="document-title"><span class="header-type"></span><h1></h1></div><div class="toolbar-end"></div></header><div class="notice" role="status" hidden></div><div class="document-error" role="alert" hidden><p></p><div></div></div><div class="load-status" role="status"></div><section class="reader-area"><div class="renderer-mount"></div><div class="empty-state"><div class="empty-mark" aria-hidden="true"></div><h2></h2><p></p><div></div></div><div class="missing-file-state" hidden><div role="status"><h2></h2><p></p></div><div class="missing-file-actions"></div></div></section></main><aside class="outline-panel"><div class="outline-tree"></div></aside><div class="sidebar-separator"></div><div class="sidebar-toggle-slot"></div><div class="outline-separator"></div><div class="exit-panel" role="dialog" aria-modal="true" aria-labelledby="exit-title" hidden><div><h2 id="exit-title"></h2><p></p><div class="exit-actions"></div></div></div></div>';
     const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
     const brandImage = (source: string, size: number) => {
       const image = document.createElement('img'); image.src = source; image.alt = ''; image.draggable = false;
@@ -188,6 +188,14 @@ export class AppShell {
     this.workspace.insertBefore(this.diagnosticPanel, this.error);
     this.searchInput = find('.list-search-slot input');
     find('.list-search-slot').hidden = !actions.listSearch;
+    if (actions.listSearch) {
+      this.searchInput.setAttribute('aria-keyshortcuts', 'Meta+K');
+      const shortcut = document.createElement('kbd');
+      shortcut.textContent = '⌘K';
+      shortcut.dir = 'ltr';
+      shortcut.setAttribute('aria-hidden', 'true');
+      this.searchInput.after(shortcut);
+    }
     for (const type of ['focus', 'compositionstart', 'compositionend', 'input']) {
       this.searchInput.addEventListener(type, event => {
         if (!this.search) void this.startSearch().then(search => search.inputEvent(event)).catch(() => {});
@@ -304,7 +312,7 @@ export class AppShell {
     const active = documentEntry(state, state.activeDocumentId);
     this.kind.hidden = !active;
     if (active) setTypeIcon(this.kind, active.kind, active.language);
-    this.headerName.setPath(active?.displayPath || active?.displayName || 'QuickFile', this.homeDirectory, state.documents);
+    this.headerName.setPath(active?.displayPath || active?.displayName || '', this.homeDirectory, state.documents);
     this.syncFileMenu();
     this.outlineButton.disabled = !active;
     this.revealButton.disabled = !active?.registrationId || !this.initialized || !this.actions.reveal;

@@ -131,7 +131,7 @@ test('tree defaults, visible ancestor, nested focus collapse and keyboard naviga
   await expect(page.getByRole('treeitem', { name: 'B', exact: true })).toHaveAttribute('aria-current', 'location');
   await page.getByRole('treeitem', { name: 'B', exact: true }).focus(); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('treeitem', { name: 'C', exact: true })).toBeFocused();
-  await page.getByRole('button', { name: '折叠 B', exact: true }).click(); await expect(page.getByRole('treeitem', { name: 'B', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: /^Collapse .*B/ }).click(); await expect(page.getByRole('treeitem', { name: 'B', exact: true })).toBeFocused();
   await page.keyboard.press('Enter'); expect(await page.evaluate(() => window.m1.navigations().length)).toBe(1);
   await page.keyboard.press('Tab'); await expect(page.getByRole('treeitem', { name: 'B', exact: true })).not.toBeFocused();
 });
@@ -142,7 +142,7 @@ test('PDF group disables only its title navigation and retains enabled subtree s
     children: [{ id: 'pdf-child', label: 'Page 7', level: 2, target: { kind: 'pdf', page: 7, x: null, y: null }, children: [] }] }]));
   const group = page.getByRole('treeitem', { name: 'PDF Group', exact: true }), child = page.getByRole('treeitem', { name: 'Page 7', exact: true });
   await expect(group).not.toHaveAttribute('aria-disabled', 'true');
-  await expect(page.getByRole('button', { name: 'PDF Group（无有效目标）', exact: true })).toBeDisabled();
+  await expect(group.getByRole('button', { name: /PDF Group.*cannot be navigated to$/ })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Page 7', exact: true })).toBeEnabled();
   const snapshot = await page.getByRole('tree').ariaSnapshot();
   expect(snapshot).not.toMatch(/treeitem "PDF Group"[^\n]*\[disabled\]/);

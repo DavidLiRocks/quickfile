@@ -13,9 +13,14 @@ import { imageChooser, markdownForm, type MarkdownForm } from './markdown-form';
 import { uiText } from '../i18n/app';
 
 export type EditorAction = MarkdownAction | MarkdownForm | 'html-tag' | 'indent' | 'outdent' | 'format-source';
-const items = [...definition.insert, ...definition.format].flat();
+const items: { id: string; key?: string; macKey?: string }[] = [...definition.insert, ...definition.format].flat();
 const actions = items.map(item => item.id as EditorAction);
-const shortcuts = new Map(items.filter(item => item.key).map(item => [item.key, item.id as EditorAction]));
+const mac = navigator.platform.startsWith('Mac');
+const shortcuts = new Map<string, EditorAction>();
+for (const item of items) {
+  const key = mac ? item.macKey ?? item.key : item.key;
+  if (key) shortcuts.set(key, item.id as EditorAction);
+}
 const formatShortcut = items.find(item => item.id === 'format-source')?.key;
 const special: Record<string, string> = { BracketLeft: '[', BracketRight: ']', Backslash: '\\', Period: '.' };
 const allText = ['indent', 'outdent'];
@@ -76,7 +81,7 @@ export class EditorMenu {
       const snapshot = this.snapshot();
       const button = this.options.formatButton;
       if (formatShortcut && snapshot.enabled.includes('format-source')) {
-        const hint = navigator.platform.startsWith('Mac') ? formatShortcut.replace('Alt+', '⌥').replace('Shift+', '⇧') : formatShortcut;
+        const hint = mac ? formatShortcut.replace('Alt+', '⌥').replace('Shift+', '⇧') : formatShortcut;
         button.setAttribute('aria-keyshortcuts', formatShortcut);
         button.title = `${button.dataset.label} (${hint})`;
       } else {
@@ -106,7 +111,6 @@ export class EditorMenu {
   }
   keyboard(event: KeyboardEvent) {
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
-    const mac = navigator.platform.startsWith('Mac');
     const primary = mac ? event.metaKey : event.ctrlKey;
     if ((mac ? event.ctrlKey : event.metaKey) || (!primary && !event.altKey)) return;
     // Option can produce a different character on macOS. Match the physical letter in that case.

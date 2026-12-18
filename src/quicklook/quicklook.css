@@ -14,13 +14,15 @@ html,body,#quicklook{margin:0;width:100%;height:100%;min-width:0;overflow:hidden
 .ql-run[dir=rtl] .ql-outline{direction:rtl}
 .ql-body,.qf-md-source,.qf-diagram-source{direction:ltr;unicode-bidi:isolate}
 .ql-run[dir=rtl] .outline-node[aria-expanded=false]>.outline-fold{transform:scaleX(-1)}
-.ql-outline{box-sizing:border-box;width:216px;min-width:0;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr);border-inline-start:1px solid #8884;background:var(--reader-bg);color:var(--reader-fg)}
-.ql-outline[hidden]{display:none}.ql-outline h2{font-size:13px;font-weight:600;margin:0;padding:12px 10px;overflow-wrap:anywhere}
-.ql-tree{overflow:auto;min-height:0;padding:0 6px 12px;scrollbar-gutter:stable;font-size:12px}
+.ql-outline{box-sizing:border-box;width:216px;min-width:0;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);background:var(--reader-bg);color:var(--reader-fg)}
+.ql-outline[hidden]{display:none}
+.ql-tree{overflow:auto;min-height:0;padding:12px 6px;scrollbar-gutter:stable;font-size:12px}
 .ql-tree [role=group]{display:contents}.ql-tree [role=group][hidden]{display:none}
 .ql-tree .outline-node{position:relative;outline:none;min-width:0}
 .ql-tree .outline-item{box-sizing:border-box;display:block;min-height:28px;padding:6px 4px;padding-inline-start:calc(22px + (var(--outline-depth) - 1)*12px);border-radius:4px;overflow-wrap:anywhere;cursor:pointer;line-height:1.4}
 .ql-tree .outline-fold{position:absolute;inset-block-start:2px;inset-inline-start:calc((var(--outline-depth) - 1)*12px);width:22px;height:24px;padding:0;border:0;background:transparent;color:inherit;cursor:pointer}
+.ql-tree .outline-fold .qf-icon { width: 18px; height: 18px; vertical-align: middle; }
+.ql-tree .outline-node[aria-expanded=true] > .outline-fold .qf-icon { transform: rotate(90deg); }
 .ql-tree .outline-fold[hidden]{display:none}.ql-tree .outline-item:hover{background:#8882}
 .ql-tree .outline-item.current-heading{background:#477bca26;color:inherit;font-weight:600}
 .ql-tree .outline-node:focus-visible>.outline-item,.ql-toggle:focus-visible{outline:2px solid #477bca;outline-offset:-2px}

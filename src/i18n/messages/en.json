@@ -123,7 +123,7 @@
   "recentGenerated.openPath": "Open file",
   "recentGenerated.openingPath": "Opening file…",
   "sidebar.label": "Open documents",
-  "sidebar.search": "Search Reading List",
+  "sidebar.search": "Search reading list",
   "sidebar.searchClear": "Clear reading list search",
   "sidebar.searchCount": "Results ({count})",
   "sidebar.searchPartial": "Results ({count}) · Could not search {incomplete} files fully",

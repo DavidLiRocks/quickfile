@@ -221,11 +221,28 @@ test('editing in split view immediately drops the running preview and Undo stays
   await expectStatic(page);
 });
 
+test('native list search moves focus out of an HTML preview and respects modal focus', async ({ page }) => {
+  await openReport(page);
+  await expectInteractive(page);
+  await frame(page).getByRole('textbox', { name: 'Filter report' }).focus();
+  await expect(scriptFrame(page)).toBeFocused();
+  const search = page.getByRole('searchbox', { name: 'Search reading list' });
+  await page.evaluate(() => window.productTest.command('listSearch'));
+  await expect(search).toBeFocused();
+  await toolbarAction(page, disable).click();
+  await expectStatic(page);
+  await toolbarAction(page, enable).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => window.productTest.command('listSearch'));
+  expect(await dialog.evaluate(node => node.contains(document.activeElement))).toBe(true);
+});
+
 test('reading-list search refreshes an adopted external edit without changing the selection', async ({ page }) => {
   await openReport(page, true);
   await expectInteractive(page);
   const reportId = await page.evaluate(() => window.productTest.htmlPreviews.reportId);
-  const search = page.getByRole('searchbox', { name: 'Search Reading List' });
+  const search = page.getByRole('searchbox', { name: 'Search reading list' });
   const status = page.locator('.list-search-status');
   await search.fill('EXTERNAL_MARKER');
   await expect(status).toHaveText('No matches');

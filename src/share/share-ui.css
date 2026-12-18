@@ -108,7 +108,7 @@
   pointer-events: none;
 }
 .agent-tasks-trigger { height: 30px; font-size: 12px; white-space: nowrap; }
-.agent-tasks-trigger.needs-attention { color: var(--accent); border-color: var(--accent); }
+.agent-tasks-trigger.needs-attention { border-color: var(--accent); }
 .agent-tasks-notice {
   position: absolute;
   width: 1px;

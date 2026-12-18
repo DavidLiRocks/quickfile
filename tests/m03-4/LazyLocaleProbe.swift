@@ -27,7 +27,7 @@ struct LazyLocaleProbe {
             for(const locale of ['ar','de']) {
               if(!api.updateEnvironment({requestId,systemAppearance:'light',preferredLanguages:[locale]}))throw Error('environment rejected');
               await api.ready();
-              rows.push({locale,lang:document.documentElement.lang,dir:document.documentElement.dir,title:document.querySelector('.ql-outline h2').textContent,treeSame:tree===document.querySelector('.ql-tree'),bodySame:body===document.querySelector('.qf-md-preview'),authorSame:body.textContent===text});
+              rows.push({locale,lang:document.documentElement.lang,dir:document.documentElement.dir,title:document.querySelector('.ql-outline').getAttribute('aria-label'),treeSame:tree===document.querySelector('.ql-tree'),bodySame:body===document.querySelector('.qf-md-preview'),authorSame:body.textContent===text});
             }
             return JSON.stringify({rows,assets:performance.getEntriesByType('resource').map(x=>x.name)});
             """

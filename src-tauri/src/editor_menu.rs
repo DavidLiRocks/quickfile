@@ -19,10 +19,20 @@ struct Action {
     id: String,
     label: String,
     key: Option<String>,
+    #[serde(rename = "macKey")]
+    mac_key: Option<String>,
     #[serde(default)]
     check: bool,
 }
 impl Action {
+    fn shortcut(&self, macos: bool) -> Option<&str> {
+        if macos {
+            self.mac_key.as_deref().or(self.key.as_deref())
+        } else {
+            self.key.as_deref()
+        }
+    }
+
     fn title(&self, locale: &str) -> String {
         match self.id.strip_prefix("heading-") {
             Some(level) => message(locale, &self.label, &[("level", level)]),
@@ -88,7 +98,7 @@ impl EditorMenus {
                 }
                 for action in group {
                     let title = action.title(locale);
-                    let key = action.key.as_deref();
+                    let key = action.shortcut(cfg!(target_os = "macos"));
                     let item = if action.check {
                         let item = CheckMenuItem::with_id(app, &action.id, title, false, false, key)?;
                         menu.append(&item)?;
@@ -288,11 +298,15 @@ mod tests {
         let menus: Definition = serde_json::from_str(DEFINITIONS).unwrap();
         let mut ids = HashSet::new();
         let mut keys = HashSet::new();
+        let mut mac_keys = HashSet::from(["CmdOrCtrl+K"]); // Reserved for sidebar search.
         assert!(menus.view.iter().flatten().all(|a| a.check && a.id.starts_with("view-")));
         for action in menus.insert.iter().chain(&menus.format).chain(&menus.view).flatten() {
             assert!(ids.insert(&action.id));
-            if let Some(key) = &action.key {
+            if let Some(key) = action.shortcut(false) {
                 assert!(keys.insert(key));
+            }
+            if let Some(key) = action.shortcut(true) {
+                assert!(mac_keys.insert(key));
             }
             for locale in crate::settings::messages::LOCALES {
                 assert_ne!(action.title(locale), message(locale, "common.failed", &[]));
@@ -305,7 +319,7 @@ mod tests {
         let menus: Definition = serde_json::from_str(DEFINITIONS).unwrap();
         let actions = menus.insert.iter().chain(&menus.format).chain(&menus.view).flatten();
         let labels = crate::settings::messages::NATIVE_KEYS.into_iter()
-            .filter(|key| key.starts_with("menu.") || matches!(*key, "sidebar.search" | "update.check"))
+            .filter(|key| key.starts_with("menu.") || *key == "update.check")
             .map(|key| message("en", key, &[]))
             .chain(actions.map(|action| action.title("en")));
         for label in labels {

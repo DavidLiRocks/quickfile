@@ -84,35 +84,92 @@ for (const layout of ['macos-titlebar&share', 'share']) {
   });
 }
 
+async function expectToolbarButtons(page: Page) {
+  const colors = new Set<string>();
+  for (const [row, size, iconSize] of [['.toolbar', 28, 18], ['.rw-toolbar', 26, 16]] as const) {
+    const buttons = await page.locator(`${row} button:visible`).evaluateAll(nodes => nodes.map(node => {
+      const icon = node.querySelector('svg');
+      const { width, height } = node.getBoundingClientRect();
+      const box = icon?.getBoundingClientRect();
+      return { label: node.getAttribute('aria-label') ?? node.textContent ?? '', width, height,
+        icon: box && [box.width, box.height], color: getComputedStyle(icon ?? node).color };
+    }));
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const button of buttons) {
+      colors.add(button.color);
+      expect(button.height, button.label).toBe(size);
+      if (button.icon) {
+        expect(button.width, button.label).toBe(size);
+        expect(button.icon, button.label).toEqual([iconSize, iconSize]);
+      }
+    }
+  }
+  expect(colors.size).toBe(1);
+}
+
 test('macOS outline shares the document surface below the full title bar in both themes', async ({ page }) => {
-  await openFixture(page);
+  await openFixture(page, 'macos-titlebar&share=enabled&locale=en');
   await page.evaluate(() => window.productTest.open(['md']));
   await active(page, 'md');
   const toggle = page.locator('.toolbar-end .outline-toggle');
   const panel = page.locator('.outline-panel');
   const toolbar = page.locator('.rw-toolbar');
-  const marker = page.locator('.outline-item.current-heading');
-  await expect(marker).toBeVisible();
+  const current = panel.locator('.outline-item.current-heading');
+  await expect(current).toBeVisible();
+  await expect(panel.locator('header')).toHaveCount(0);
+  await expect(panel.getByRole('tree')).toHaveAccessibleName('Document outline');
+  expect(await current.evaluate(node => getComputedStyle(node, '::before').content)).toBe('none');
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expectToolbarButtons(page);
     const open = await toggle.boundingBox();
-    const color = await toggle.evaluate(node => getComputedStyle(node).color);
+    const background = await toggle.evaluate(node => getComputedStyle(node).backgroundColor);
     await expect(panel).toHaveCSS('background-color', await page.locator('.workspace').evaluate(node => getComputedStyle(node).backgroundColor));
-    await expect(panel).toHaveCSS('border-inline-start-width', '1px');
-    await expect(panel.locator('header')).toHaveCSS('border-bottom-width', '0px');
+    await expect(panel).toHaveCSS('border-inline-start-width', '0px');
+    await expect(current).toHaveCSS('color', colorScheme === 'light' ? 'rgb(191, 88, 0)' : 'rgb(255, 163, 64)');
     const bar = (await toolbar.boundingBox())!;
     expect((await panel.boundingBox())!.y).toBe(bar.y + bar.height);
-    expect(await marker.evaluate(node => getComputedStyle(node, '::before').width)).toBe('2px');
     await toggle.click();
     await expect(panel).toBeHidden();
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     expect(await toggle.boundingBox()).toEqual(open);
-    expect(await toggle.evaluate(node => getComputedStyle(node).color)).not.toBe(color);
+    await page.mouse.move(0, 0);
+    expect(await toggle.evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe(background);
+    await expectToolbarButtons(page);
     await toggle.click();
     await expect(panel).toBeVisible();
   }
+});
+
+test('outline labels match filename weight and fold arrows stay centered as the tree expands', async ({ page }) => {
+  await openFixture(page);
+  await page.evaluate(() => {
+    window.productTest.update('md', '# Intro\n\n## 章节\n\n### Details\n\n## Notes');
+    return window.productTest.open(['other', 'md']);
+  });
+  await active(page, 'md');
+  const chapter = page.getByRole('treeitem', { name: '章节' });
+  const fold = chapter.locator(':scope > .outline-fold');
+  const label = chapter.locator(':scope > .outline-item');
+  await expect(fold).toBeVisible();
+  await settlePanels(page);
+  const weight = await page.locator('.doc-row.active .filename-text').evaluate(node => getComputedStyle(node).fontWeight);
+  await expect(page.locator('.outline-item.current-heading')).toHaveCSS('font-weight', weight);
+  await expect(label).toHaveCSS('font-weight', weight);
+  for (const expanded of [false, true]) {
+    await expect(chapter).toHaveAttribute('aria-expanded', String(expanded));
+    const button = (await fold.boundingBox())!;
+    const arrow = (await fold.locator('svg').boundingBox())!;
+    const text = (await label.boundingBox())!;
+    expect(Math.min(button.width, button.height)).toBeGreaterThanOrEqual(24);
+    expect(arrow.width).toBeGreaterThanOrEqual(16);
+    expect(arrow.y + arrow.height / 2).toBeCloseTo(text.y + text.height / 2);
+    expect(button.x + button.width).toBeLessThanOrEqual(text.x);
+    await fold.click();
+  }
+  await expect(chapter).toHaveAttribute('aria-expanded', 'false');
 });
 
 async function expectDocumentStart(page: Page, pane: 'preview' | 'source') {
@@ -167,10 +224,10 @@ async function checkToolbarFade(page: Page) {
     ctx.drawImage(image, 0, 0);
     return Array.from({ length: image.height }, (_, y) => ctx.getImageData(0, y, 1, 1).data[0] / 255);
   }, strip.toString('base64'));
-  expect(alpha[20]).toBeCloseTo(.9, 2);
-  expect(alpha[bar.y]).toBeCloseTo(.9, 2);
-  expect(alpha[bar.y + 20]).toBeLessThan(.9);
-  expect(alpha[bar.y + 20]).toBeGreaterThan(.7);
+  expect(alpha[20]).toBeCloseTo(.95, 2);
+  expect(alpha[bar.y]).toBeCloseTo(.95, 2);
+  expect(alpha[bar.y + 20]).toBeLessThan(.95);
+  expect(alpha[bar.y + 20]).toBeGreaterThan(.85);
   expect(alpha[bottom]).toBeLessThan(alpha[bar.y + 20]);
   expect(alpha[bottom + 5]).toBeGreaterThan(0);
   expect(alpha[bottom + 16]).toBe(0);
@@ -227,6 +284,17 @@ for (const layout of ['macos-titlebar', 'standard']) {
     await expect(page.getByRole('menu')).toHaveCount(0);
     await page.locator('.doc-activate').click({ button: 'right' });
     await expect(page.getByRole('menu')).toBeVisible();
+  });
+
+  test(`${layout} leaves the title blank when no file is open`, async ({ page }) => {
+    await openFixture(page, layout);
+    const title = page.locator('.document-title .filename-text');
+    await expect(title).toHaveText('');
+    await page.evaluate(() => window.productTest.open(['md']));
+    await active(page, 'md');
+    await expect(title).toHaveText('/fixtures/md');
+    await page.evaluate(() => window.productTest.app().close('md'));
+    await expect(title).toHaveText('');
   });
 
   test(`${layout} Markdown keeps the first line below the fade when revealing source`, async ({ page }) => {
@@ -287,6 +355,7 @@ for (const layout of ['macos-titlebar', 'standard']) {
         await expect(actions.getByRole('button', { name, exact: true })).toBeVisible();
       }
       await expect(actions.getByRole('button', { name: 'Version history' })).toBeVisible({ visible: id !== 'other' });
+      await expectToolbarButtons(page);
       await expect(content.locator('.rw-toolbar-end, .outline-toggle, .fullscreen-toggle')).toHaveCount(0);
       await expect(actions.or(content).getByRole('button', { name: /^(Reload|Save)/, includeHidden: true })).toHaveCount(0);
     }
@@ -304,8 +373,9 @@ test('code tools keep Format Source ahead of indentation and group the overflow 
   const labels = ['Undo', 'Redo', 'Find', 'Replace', 'Format Source', 'Increase Indent', 'Decrease Indent', 'Wrap Lines'];
   await expect.poll(() => tools.locator('button').evaluateAll(items => items.map(item => item.getAttribute('aria-label')))).toEqual(labels);
   // Leave room for exactly the history and search pairs.
-  await tools.evaluate(node => { node.style.flex = '0 0 120px'; });
+  await tools.evaluate(node => { node.style.flex = '0 0 110px'; });
   await page.setViewportSize({ width: 800, height: 560 });
+  await expectToolbarButtons(page);
   await page.getByRole('button', { name: 'More Tools', exact: true }).click();
   const menu = page.getByRole('menu', { name: 'More Tools' });
   await expect(menu.getByRole('menuitem').first()).toHaveAccessibleName('Format Source');
@@ -342,12 +412,95 @@ test('Markdown keeps only mode controls across modes and window sizes, and short
   await expect(editor).not.toContainText('- [ ]');
 });
 
+test('macOS Command-K focuses sidebar search from source and the keycap follows the placeholder', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }));
+  await openFixture(page, 'macos-titlebar&locale=en');
+  await page.evaluate(() => window.productTest.open(['other', 'md']));
+  await active(page, 'md');
+  await page.getByRole('button', { name: 'Source', exact: true }).click();
+  const editor = page.locator('.rw-source .cm-content');
+  const search = page.getByRole('searchbox', { name: 'Search reading list', exact: true });
+  const shortcut = page.locator('.list-search-slot kbd');
+  const clear = page.getByRole('button', { name: 'Clear reading list search' });
+  await expect(search).toHaveAttribute('aria-keyshortcuts', 'Meta+K');
+  await expect(shortcut).toHaveText('⌘K');
+  await expect(shortcut).toBeVisible();
+  await editor.focus();
+  await page.keyboard.press('Meta+k');
+  await expect(search).toBeFocused();
+  await expect(shortcut).toBeVisible();
+  await expect(page.locator('.rw-popover[role=dialog]')).toBeHidden();
+  await search.fill('notes');
+  await expect(shortcut).toBeHidden();
+  await clear.click();
+  await expect(shortcut).toBeVisible();
+  await expect(clear).toBeHidden();
+  await editor.focus();
+  await page.keyboard.press('Meta+Alt+k');
+  await expect(page.locator('.rw-popover[role=dialog] input').first()).toBeFocused();
+});
+
+test('sidebar filenames match the search field weight and its English placeholder uses sentence case', async ({ page }) => {
+  await openFixture(page, 'macos-titlebar&locale=en');
+  await page.evaluate(() => window.productTest.open(['other', 'md']));
+  await active(page, 'md');
+  const search = page.locator('.list-search-slot input');
+  await expect(search).toHaveAttribute('placeholder', 'Search reading list');
+  const weight = await search.evaluate(input => getComputedStyle(input).fontWeight);
+  await expect(page.locator('.doc-row.active .filename-text')).toHaveCSS('font-weight', weight);
+  await expect(page.locator('.doc-row:not(.active) .filename-text')).toHaveCSS('font-weight', weight);
+});
+
+test('macOS sidebar search aligns with the editor toolbar, headings and selected row as the sidebar resizes', async ({ page }) => {
+  await openFixture(page, 'macos-titlebar&locale=en');
+  await page.evaluate(() => window.productTest.open(['plain', 'code', 'other', 'md']));
+  await active(page, 'md');
+  await page.evaluate(() => window.productTest.app().pin('other'));
+  await settlePanels(page);
+  const checkGaps = async () => {
+    const { gap, search, row, textStart, headings, searchCenter, iconCenters } = await page.evaluate(() => {
+      const list = document.querySelector<HTMLElement>('.document-list')!;
+      const input = document.querySelector<HTMLInputElement>('.list-search-slot input:placeholder-shown')!;
+      const centerY = (node: Element) => {
+        const box = node.getBoundingClientRect();
+        return box.top + box.height / 2;
+      };
+      const iconCenters = Array.from(document.querySelectorAll('.rw-toolbar button svg'), centerY);
+      const style = getComputedStyle(input);
+      const textStart = input.getBoundingClientRect().left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+      const headings = Array.from(list.querySelectorAll('h2'), heading => {
+        const range = document.createRange();
+        range.selectNodeContents(heading);
+        return range.getBoundingClientRect().left;
+      });
+      const edge = document.querySelector('.workspace')!.getBoundingClientRect().left;
+      const gaps = (selector: string) => {
+        const box = document.querySelector(selector)!.getBoundingClientRect();
+        return [box.left, edge - box.right];
+      };
+      return { textStart, headings, searchCenter: centerY(input), iconCenters, gap: 10 + (list.offsetWidth - list.clientWidth) / 2,
+        search: gaps('.list-search-slot input'), row: gaps('.doc-row.active') };
+    });
+    expect(iconCenters.length).toBeGreaterThan(0);
+    for (const center of iconCenters) expect(center).toBe(searchCenter);
+    expect(headings).toEqual([textStart, textStart]);
+    expect(search).toEqual([gap, gap]);
+    expect(row).toEqual(search);
+  };
+  await checkGaps();
+  await page.setViewportSize({ width: 1180, height: 220 });
+  expect(await page.locator('.document-list').evaluate(list => list.scrollHeight > list.clientHeight)).toBe(true);
+  for (const key of ['Home', 'End']) {
+    await page.locator('.sidebar-separator').press(key);
+    await checkGaps();
+  }
+});
+
 test('macOS toolbar stays aligned across sidebar changes, narrow windows and fullscreen', async ({ page }) => {
   await openFixture(page);
   const bar = page.locator('.app-shell > .toolbar');
   await expect(bar).toHaveAttribute('data-tauri-drag-region', '');
   await expect(page.locator('.brand,.sidebar-toggle-slot')).toHaveCount(0);
-  await expect(bar.locator('.filename-text')).toHaveText('QuickFile');
   await expect(bar.locator('.file-back,.file-forward')).toHaveCount(2);
   await expect(bar.locator('.file-back')).toBeDisabled();
   await expect(bar.locator('.file-forward')).toBeDisabled();
@@ -440,6 +593,7 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
     documentId: 'md', category: 'system', code: 'TEST', severity: 'warning', message: 'Title bar diagnostic',
   }));
   const diagnostics = bar.locator('.toolbar-end button[data-count]');
+  await expectToolbarButtons(page);
   await diagnostics.click();
   await expect(page.locator('.rw-diagnostics')).toContainText('Title bar diagnostic');
   await page.keyboard.press('Escape');

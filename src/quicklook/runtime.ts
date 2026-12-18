@@ -60,7 +60,7 @@ export class QuickLookRuntime {
     document.documentElement.lang = presentation.language; document.documentElement.dir = presentation.direction; run.node.dir = presentation.direction;
     run.body.setAttribute('aria-label', labels.preview); run.body.querySelector('.qf-md-preview')?.setAttribute('aria-label', labels.preview);
     run.toggle.title = labels.toggleOutline; run.toggle.setAttribute('aria-label', labels.toggleOutline);
-    run.outline.setAttribute('aria-label', labels.outline.tree); run.outline.querySelector('h2')!.textContent = labels.outline.tree;
+    run.outline.setAttribute('aria-label', labels.outline.tree);
     run.issues.querySelector('summary')!.textContent = labels.details; run.tree.setLabels(labels.outline);
     run.imageAccess.textContent = labels.chooseImageFolder;
     this.diagnostics(run);
@@ -139,7 +139,7 @@ export class QuickLookRuntime {
       <div class="ql-toolbar"><button class="ql-toggle" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h2v2H3zm4 0h10v2H7zM3 9h2v2H3zm4 0h10v2H7zM3 14h2v2H3zm4 0h10v2H7z"/></svg></button></div>
       <div class="ql-content">
         <main class="ql-body" id="preview"></main>
-        <aside class="ql-outline"><h2></h2><div class="ql-tree"></div></aside>
+        <aside class="ql-outline"><div class="ql-tree"></div></aside>
       </div>
       <div>
         <button class="ql-image-access" type="button" hidden></button>

@@ -25,7 +25,9 @@ try{
   for(const locale of ['en','zh-Hans','zh-Hant','ja','ko','de','fr','es','pt-BR','it','ru','ar','hi','id']){const c=JSON.parse(await fs.readFile(path.join(source,`src/i18n/messages/${locale}.json`),'utf8'));
    assert.equal(await page.evaluate(value=>window.quickFileQuickLook.updateEnvironment(value),{requestId:input.requestId,systemAppearance:'light',preferredLanguages:['xx-ZZ',locale]}),true);
    await page.evaluate(()=>window.quickFileQuickLook.ready());
-   assert.equal(await page.locator('html').getAttribute('lang'),locale);assert.equal(await page.locator('.ql-toggle').getAttribute('aria-label'),c['quicklook.outline']);assert.equal(await page.locator('.ql-outline h2').textContent(),c['outline.title']);
+   assert.equal(await page.locator('html').getAttribute('lang'),locale);assert.equal(await page.locator('.ql-toggle').getAttribute('aria-label'),c['quicklook.outline']);
+   assert.equal(await page.locator('.ql-outline').getAttribute('aria-label'),c['outline.title']);
+   assert.equal(await page.locator('.ql-outline h2').count(),0);
    assert.equal(await tree.evaluate(n=>n.isConnected),true);assert.equal(await preview.evaluate(n=>n.isConnected),true);assert.equal(await authorText(),contentBefore);assert.equal(await page.locator('.outline-item').first().textContent(),'作者 Root');
    assert.equal(await page.locator('.qf-diagram [data-diagram-action=expand]').getAttribute('title'),c['diagram.expand']);
   }result.checks.push('all 14 system languages update extension-owned labels, existing diagnostics and diagram tools; author text/tree/preview DOM preserved');

@@ -382,7 +382,7 @@ func isInstalledSearchField(_ field: AXUIElement) -> Bool {
     let role = attribute(field, kAXRoleAttribute) as? String ?? ""
     return ["AXTextField", "AXSearchField"].contains(role) &&
         [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute].contains {
-            attribute(field, $0) as? String == "Search Reading List"
+            (attribute(field, $0) as? String)?.caseInsensitiveCompare("Search reading list") == .orderedSame
         }
 }
 
@@ -472,7 +472,7 @@ func focusInstalledSearch() throws -> AXUIElement {
         while !app.isActive && Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
     }
     guard app.isActive else { throw ObserverError(message: "Activate the installed QuickFile window before focusing search") }
-    _ = try key(3, flags: [.maskCommand, .maskShift])
+    _ = try key(40, flags: [.maskCommand]) // K
     let deadline = Date().addingTimeInterval(8)
     repeat {
         if let field = installedSearchField() { return field }
@@ -495,7 +495,7 @@ func focusInstalledSearch() throws -> AXUIElement {
             pending.append(contentsOf: (attribute(node, kAXChildrenAttribute) as? [AXUIElement] ?? []).reversed())
         }
     }
-    throw ObserverError(message: "Cmd-Shift-F did not focus the English Search Reading List field")
+    throw ObserverError(message: "Cmd-K did not focus the English Search reading list field")
 }
 
 func observeInstalled(_ endpoints: [InstalledPlan.InstalledEndpoint], plan: InstalledPlan, query: String,

@@ -283,7 +283,8 @@ export class AppController {
     this.shell.render(this.store.getSnapshot());
     this.commands = new CommandRouter({
       listSearch: () => {
-        if (this.closing || this.disposed || this.settingsDialog?.isOpen || document.querySelector('dialog[open]')) return;
+        if (!options.listSearch || this.closing || this.disposed || this.composing() ||
+            this.settingsDialog?.isOpen || this.recentGeneratedDialog?.isOpen || document.querySelector('dialog[open]')) return;
         void this.navigationReady(this.navigationIntent, () => this.shell.focusSearch());
       },
       settings: () => this.openSettings(),
@@ -364,8 +365,11 @@ export class AppController {
       }
       const editor = this.editing?.workspace.editor;
       const sourceHistory = editor?.mounted && editor.view.hasFocus && editor.view.dom.contains(document.activeElement) && !this.composing();
+      const listSearch = options.listSearch && key === 'k' && event.metaKey && !event.ctrlKey &&
+        !event.shiftKey && !event.isComposing && event.keyCode !== 229;
       const command = key === 'o' && event.shiftKey && hasRecentGenerated ? 'recent-generated'
-        : key === 'f' && event.shiftKey && !event.isComposing && event.keyCode !== 229 ? 'listSearch' : key === 'z' && sourceHistory ? (event.shiftKey ? 'redo' : 'undo') : key === 's' && !event.shiftKey && this.editing ? 'save' : key === 'o' && !event.shiftKey ? 'open' : key === 'w' && !event.shiftKey ? 'close' : key === 'p' && event.shiftKey ? 'pin' : null;
+        : listSearch ? 'listSearch'
+        : key === 'z' && sourceHistory ? (event.shiftKey ? 'redo' : 'undo') : key === 's' && !event.shiftKey && this.editing ? 'save' : key === 'o' && !event.shiftKey ? 'open' : key === 'w' && !event.shiftKey ? 'close' : key === 'p' && event.shiftKey ? 'pin' : null;
       if (command) {
         event.preventDefault();
         if (command === 'undo' || command === 'redo' || command === 'listSearch') event.stopImmediatePropagation();
