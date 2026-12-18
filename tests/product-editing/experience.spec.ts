@@ -35,7 +35,7 @@ test('View menu follows toolbar changes, panel visibility and per-document Markd
   await page.evaluate(() => window.productTest.command('view-source'));
   await expect(page.getByRole('button', { name: '源文', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.evaluate(() => window.productTest.command('view-wrap'));
-  await expect(page.locator('button[data-label="自动换行"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.rw-source .cm-content')).toHaveClass(/cm-lineWrapping/);
   const sidebar = page.locator('.sidebar-toggle');
   const expanded = await sidebar.getAttribute('aria-expanded') === 'true';
   await page.evaluate(() => window.productTest.command('view-sidebar'));
@@ -366,7 +366,7 @@ test('text and code open as one editor with source tools only, including after r
     await expect(button('同步滚动')).toHaveCount(0);
     await expect(button('格式化代码预览')).toHaveCount(0);
     await expect(button('格式化源文')).toHaveCount(id === 'code' ? 1 : 0);
-    await expect(button('定位源文行')).toBeEnabled();
+    await expect(page.locator('button[data-label="定位源文行"]')).toHaveCount(0);
     await expect(button('替换')).toBeEnabled();
     await button('自动换行').click();
     await expect(content).toHaveClass(/cm-lineWrapping/);

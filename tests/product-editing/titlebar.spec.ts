@@ -136,36 +136,32 @@ for (const layout of ['macos-titlebar', 'standard']) {
   });
 }
 
-test('the title bar overflow uses the full editor strip and returns focus after editing', async ({ page }) => {
+test('Markdown keeps only mode controls across modes and window sizes, and shortcuts still edit', async ({ page }) => {
   await openFixture(page, 'macos-titlebar&share=enabled&locale=en');
   await page.evaluate(() => window.productTest.open(['md']));
   await active(page, 'md');
   const more = page.locator('.toolbar-end').getByRole('button', { name: 'More tools' });
-  const tools = page.locator('.rw-secondary');
-  await page.getByRole('button', { name: 'Source', exact: true }).click();
-  await expect(tools.getByRole('button', { name: 'Task List' })).toBeVisible();
-  await expect(more).toBeHidden();
-  await page.setViewportSize({ width: 800, height: 560 });
-  await page.locator('.sidebar-toggle').click();
-  await settlePanels(page);
-  await page.locator('.sidebar-separator').press('End');
-  await expect(more).toBeVisible();
-  await expect.poll(() => tools.evaluate(strip => {
-    const free = strip.getBoundingClientRect().right - strip.lastElementChild!.getBoundingClientRect().right;
-    return free >= 0 && free < 30;
-  })).toBe(true);
-  await more.click();
-  await page.getByRole('menuitem', { name: 'Task List' }).click();
-  await expect(page.locator('.rw-source .cm-content')).toContainText('- [ ]');
-  await expect(more).toBeFocused();
-  await expect(page.locator('.save-status')).toBeVisible();
-  await expect(page.locator('.toolbar-end .fullscreen-toggle')).toBeInViewport({ ratio: 1 });
+  const toolbar = page.locator('.rw-toolbar');
+  for (const width of [1180, 800]) {
+    await page.setViewportSize({ width, height: 560 });
+    for (const name of ['Preview', 'Split view', 'Source']) {
+      const mode = toolbar.getByRole('button', { name, exact: true });
+      await mode.click();
+      await expect(mode).toHaveAttribute('aria-pressed', 'true');
+      await expect(toolbar.getByRole('button')).toHaveCount(3);
+      await expect(page.locator('.rw-more-menu button')).toHaveCount(0);
+      await expect(more).toBeHidden();
+    }
+  }
+  const editor = page.locator('.rw-source .cm-content');
+  await editor.focus();
   const modifier = await page.evaluate(() => navigator.platform.startsWith('Mac') ? 'Meta' : 'Control');
   await page.keyboard.press(`${modifier}+Shift+Digit9`);
-  await expect(page.locator('.rw-source .cm-content')).not.toContainText('- [ ]');
-  await page.locator('.sidebar-toggle').click();
-  await expect(more).toBeHidden();
-  await expect(tools.getByRole('button', { name: 'Task List' })).toBeVisible();
+  await expect(editor).toContainText('- [ ]');
+  await expect(page.locator('.save-status')).toBeVisible();
+  await expect(page.locator('.toolbar-end .fullscreen-toggle')).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press(`${modifier}+Shift+Digit9`);
+  await expect(editor).not.toContainText('- [ ]');
 });
 
 test('macOS toolbar stays aligned across sidebar changes, narrow windows and fullscreen', async ({ page }) => {
@@ -256,7 +252,7 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
   await page.locator('.sidebar-separator').press('End');
   await expect(page.locator('.sidebar')).toHaveCSS('width', '420px');
   const more = bar.locator('.rw-toolbar-end button[aria-haspopup=menu]');
-  await expect(more).toBeVisible();
+  await expect(more).toBeHidden();
   await expect.poll(async () => (await geometry()).slotOffset).toBeLessThan(1);
   const widestSidebar = await geometry();
   expect(widestSidebar.backInset).toBe(widestSidebar.endInset);
@@ -270,10 +266,7 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
   await expect(page.locator('.rw-diagnostics')).toContainText('Title bar diagnostic');
   await page.keyboard.press('Escape');
   await expect(diagnostics).toBeFocused();
-  await more.click();
-  await expect(page.locator('.rw-more-menu')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(more).toBeFocused();
+  await expect(more).toBeHidden();
   for (const button of await bar.locator('.toolbar-end button:visible').all()) {
     await expect(button).toBeInViewport({ ratio: 1 });
     const rect = (await button.boundingBox())!;

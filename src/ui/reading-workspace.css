@@ -5,6 +5,7 @@
 .rw-toolbar{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;padding:0 8px;white-space:nowrap;overflow:hidden;font-size:12px}
 .rw-modes,.rw-secondary,.rw-toolbar-end{display:flex;align-items:center;gap:2px;flex-shrink:0;min-width:0}
 .rw-modes{padding-right:3px;border-right:1px solid var(--line,#dce1d8)}
+.rw-toolbar:has(.rw-secondary:empty) .rw-modes{border-right-color:transparent}
 .rw-secondary{flex:1;overflow:hidden}
 .rw-toolbar .rw-toolbar-end{margin-inline-start:auto}
 .toolbar-end .rw-toolbar-end{gap:inherit}

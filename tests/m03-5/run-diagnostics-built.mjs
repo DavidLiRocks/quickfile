@@ -101,7 +101,7 @@ try {
           if (mode === 'close') await page.keyboard.press('Escape');
           if (mode === 'document') await page.evaluate(() => window.diagnosticsTest.show('md1'));
           if (mode === 'dispose') await page.evaluate(() => window.diagnosticsTest.workspace.dispose());
-          if (mode === 'tool') await page.evaluate(() => window.diagnosticsTest.tool('search.replace'));
+          if (mode === 'tool') await page.evaluate(() => window.diagnosticsTest.workspace.findCurrent('replace'));
           if (mode === 'new-popup') { await page.keyboard.press('Escape'); await open(page); }
           if (mode === 'empty-issues') await page.evaluate(() => window.diagnosticsTest.diagnostics.clear('md0'));
           if (mode === 'outside-focus') {

@@ -29,7 +29,6 @@ interface MenuOptions {
   owner(): string | undefined;
   popup(label: string, trigger: HTMLElement | undefined, render: (node: HTMLElement, finish: () => void) => void | Promise<void>): void;
   stale(): void;
-  changed(checked: string[]): void;
 }
 
 /** The same selection snapshot drives menu validation, marks and toolbar actions. */
@@ -55,7 +54,6 @@ export class EditorMenu {
     this.publish(disabled);
   }
   private publish(snapshot: typeof disabled) {
-    this.options.changed(snapshot.checked);
     if (!this.native) return;
     const key = JSON.stringify(snapshot);
     if (this.last === key) return;
@@ -110,21 +108,6 @@ export class EditorMenu {
     this.last = '';
     if (this.gate.accept(intent, 'native')) this.run(action);
     this.refresh();
-  }
-  heading(trigger: HTMLElement) {
-    const { checked, enabled } = this.snapshot(true);
-    this.options.popup(uiText('markdown.heading'), trigger, (node, finish) => {
-      for (const level of [1, 2, 3, 4, 5, 6, 0] as const) {
-        const action = level ? `heading-${level}` as const : 'body';
-        const button = document.createElement('button');
-        button.type = 'button'; button.textContent = level ? `H${level}` : uiText('menu.body');
-        button.setAttribute('aria-label', level ? uiText('markdown.headingLevel', { level }) : uiText('menu.body'));
-        button.setAttribute('aria-pressed', String(checked.includes(action)));
-        button.disabled = !enabled.includes(action);
-        button.addEventListener('click', () => { this.run(action, trigger); finish(); });
-        node.append(button);
-      }
-    });
   }
   private form(type: MarkdownForm | 'tag', trigger?: HTMLElement) {
     const { editor, buffers } = this.options;

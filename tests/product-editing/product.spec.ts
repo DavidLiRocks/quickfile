@@ -477,7 +477,7 @@ test('reading-list search refreshes confirmed disk saves while Cmd+F still searc
 
 test('real preview find and PDF tools use committed capabilities through the lazy registry', async ({ page }) => {
   await open(page); await page.locator('.rw-modes').getByRole('button', { name: '预览', exact: true }).click();
-  await page.getByRole('button', { name: '查找', exact: true }).click();
+  await page.evaluate(() => window.productTest.command('find'));
   const find = page.getByRole('searchbox', { name: '预览查找' });
   await find.fill('Original');
   await expect(page.locator('.qf-preview-find output')).toContainText('1');
@@ -485,6 +485,9 @@ test('real preview find and PDF tools use committed capabilities through the laz
   expect(await find.evaluate((input: HTMLInputElement) => input.value.slice(input.selectionStart!, input.selectionEnd!))).toBe('Original');
   await page.getByRole('button', { name: '关闭查找', exact: true }).click();
   await open(page, ['pdf']);
+  for (const name of ['查找', '上一页', '下一页', '缩小', '放大', '适合宽度']) {
+    await expect(page.locator('.rw-toolbar').getByRole('button', { name, exact: true })).toBeVisible();
+  }
   await expect(page.getByRole('button', { name: '跳转 PDF 页码', exact: true })).toContainText('1');
   await page.getByRole('button', { name: '下一页', exact: true }).click();
   await expect(page.getByRole('button', { name: '跳转 PDF 页码', exact: true })).toContainText('2');

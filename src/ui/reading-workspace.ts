@@ -51,7 +51,7 @@ export interface ReadingWorkspaceOptions {
   readonly onSourceActivity?: () => void;
 }
 type TextView = Exclude<ViewState, { kind: 'pdf' }>;
-type Glyph = 'source' | 'preview' | 'split' | 'history' | 'undo' | 'redo' | 'search' | 'replace' | 'wrap' | 'indent' | 'outdent' | 'format' | 'heading' | 'bold' | 'italic' | 'link' | 'list' | 'ordered' | 'task' | 'code' | 'fence' | 'quote' | 'tag' | 'image' | 'line' | 'more' | 'warning' | 'previous' | 'next' | 'minus' | 'plus' | 'fit' | 'play';
+type Glyph = 'source' | 'preview' | 'split' | 'history' | 'undo' | 'redo' | 'search' | 'replace' | 'wrap' | 'indent' | 'outdent' | 'format' | 'link' | 'tag' | 'image' | 'more' | 'warning' | 'previous' | 'next' | 'minus' | 'plus' | 'fit' | 'play';
 const paths: Record<Glyph, string> = {
   play: 'M7 4l14 8-14 8z',
   history: 'M3 12a9 9 0 1 1 2.6 6.4 M3 6v6h6 M12 7v5l4 2',
@@ -59,10 +59,8 @@ const paths: Record<Glyph, string> = {
   undo: 'M9 5 3 10l6 5 M3 10h11a6 6 0 0 1 0 12', redo: 'm15 5 6 5-6 5 M21 10H10a6 6 0 0 0 0 12',
   search: 'M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0 m-2 4 7 7', replace: 'M4 5h8 M8 2v6 M3 12h18 M13 17h8 m-3-3 3 3-3 3 M3 21l4-7 4 7 M4 19h6', wrap: 'M3 5h18 M3 10h13a4 4 0 0 1 0 8h-4 m3-3-3 3 3 3 M3 15h5',
   indent: 'M11 5h10 M11 12h10 M11 19h10 m-8-3 4-4-4-4', outdent: 'M11 5h10 M11 12h10 M11 19h10 m-4-3-4-4 4-4', format: 'M4 4h16 M12 4v16 M8 20h8 m8-9 4-4 4 4 M16 17l3 3 3-3',
-  heading: 'M5 4v16 M17 4v16 M5 12h12', bold: 'M6 3h7a5 5 0 0 1 0 9H6V3 M6 12h8a5 5 0 0 1 0 9H6v-9', italic: 'M11 3h9 M4 21h9 M15 3 8 21',
-  link: 'm10 14 4-4 M9 17l-2 2a4 4 0 0 1-5-5l5-5a4 4 0 0 1 6 0 M15 7l2-2a4 4 0 0 1 5 5l-5 5a4 4 0 0 1-6 0', list: 'M8 5h13 M8 12h13 M8 19h13 M3 5h1 M3 12h1 M3 19h1', ordered: 'M9 5h12 M9 12h12 M9 19h12 M3 3h1v5 M2 11h3l-3 5h3 M2 19h3v3H2',
-  task: 'M9 5h12 M9 12h12 M9 19h12 m-7-9 2 2 4-5 M2 3h4v4H2z M2 17h4v4H2z', code: 'm8 6-6 6 6 6 M16 6l6 6-6 6 M14 3l-4 18', fence: 'M3 3h18v18H3z m6 5-4 4 4 4 M15 8l4 4-4 4', quote: 'M3 5h7v7H3z M10 12c0 5-2 7-5 7 M14 5h7v7h-7z M21 12c0 5-2 7-5 7',
-  tag: 'm8 5-6 7 6 7 M16 5l6 7-6 7', image: 'M3 3h18v18H3z m0 13 5-5 4 4 4-6 5 7 M9 7h.1', line: 'M10 5h11 M10 12h11 M10 19h11 M3 3h2v18 M2 21h5',
+  link: 'm10 14 4-4 M9 17l-2 2a4 4 0 0 1-5-5l5-5a4 4 0 0 1 6 0 M15 7l2-2a4 4 0 0 1 5 5l-5 5a4 4 0 0 1-6 0',
+  tag: 'm8 5-6 7 6 7 M16 5l6 7-6 7', image: 'M3 3h18v18H3z m0 13 5-5 4 4 4-6 5 7 M9 7h.1',
   more: 'M4 12h1 M11 12h1 M18 12h1', warning: 'm12 3 10 18H2z M12 9v5 M12 17v1', previous: 'm15 5-7 7 7 7', next: 'm9 5 7 7-7 7', minus: 'M4 12h16', plus: 'M4 12h16 M12 4v16', fit: 'M3 5v14 M21 5v14 M4 12h16 m-12-4-4 4 4 4 M16 8l4 4-4 4',
 };
 function iconButton(glyph: Glyph, label: string, run: () => void): HTMLButtonElement {
@@ -115,7 +113,6 @@ export class ReadingWorkspace {
   private fullscreenPreview = false;
   private menu?: EditorMenu;
   private loadingMenu?: Promise<EditorMenu | undefined>;
-  private readonly styleButtons = new Map<string, HTMLButtonElement>();
   private readonly splitter: ReadingSplitter;
   private readonly settings: SettingsService;
   private splitPreview?: SplitPreference;
@@ -387,7 +384,7 @@ export class ReadingWorkspace {
     return !this.options.buffers.get(this.entry!.id).writable ? uiText("editor.readonly") : null;
   }
   private buildTools() {
-    const text = () => this.text, md = () => this.text && this.entry?.kind === 'markdown', html = () => this.text && this.entry?.kind === 'html';
+    const text = () => this.text && this.entry?.kind !== 'markdown', html = () => this.text && this.entry?.kind === 'html';
     const sourceBlocked = () => this.sourceBlocked();
     const add = (glyph: Glyph, label: string | (() => string), run: (button: HTMLButtonElement) => void, supported = text, blocked: () => string | null = sourceBlocked, pressed?: () => boolean) => {
       const button = iconButton(glyph, typeof label === 'function' ? label() : label, () => {
@@ -403,19 +400,13 @@ export class ReadingWorkspace {
       () => this.htmlScriptsEnabled ? null : this.composing ? uiText('editor.composing') : this.status?.pending ? uiText('preview.updating') : null,
       () => this.htmlScriptsEnabled);
     add('undo', uiText("common.undo"), () => { if (this.ensureEditor()) this.editor.undo(); }, text, () => this.editBlocked()); add('redo', uiText("common.redo"), () => { if (this.ensureEditor()) this.editor.redo(); }, text, () => this.editBlocked());
-    const find = add('search', uiText("search.find"), button => this.find(button), () => !!this.entry && !this.unavailable, () => this.composing ? uiText("editor.composing") : this.findInPreview ? this.options.actions.findPreview ? null : uiText("error.adapter_unavailable") : this.text ? null : uiText("editor.notReady"));
-    const replace = add('replace', uiText("search.replace"), button => this.openSearch(button, true),
-      () => text() && !this.fullscreenPreview, () => this.editBlocked());
+    const find = add('search', uiText("search.find"), () => this.findCurrent('find'),
+      () => !!this.entry && !this.unavailable && this.entry.kind !== 'markdown', () => this.searchBlocked('find'));
+    const replace = add('replace', uiText("search.replace"), () => this.findCurrent('replace'),
+      () => text() && !this.fullscreenPreview, () => this.searchBlocked('replace'));
     add('wrap', uiText("toolbar.wrap"), () => this.changeView({ wrap: !this.textView()!.wrap }), () => text() && this.entry?.kind !== 'html', () => this.composing ? uiText("editor.composing") : null, () => !!this.textView()?.wrap);
     add('indent', uiText("editor.indent"), button => this.runTool('indent', button)); add('outdent', uiText("editor.outdent"), button => this.runTool('outdent', button));
-    add('line', uiText("editor.goLine"), button => this.openLine(button), () => text() && ['text', 'code'].includes(this.entry!.kind), () => this.composing ? uiText("editor.composing") : null);
     add('format', uiText("toolbar.format"), () => { void this.formatSource(); }, () => text() && (this.entry?.kind === 'html' || this.entry?.kind === 'code'), () => this.editBlocked() ?? (this.formatTask ? uiText("editor.formatting") : null));
-    for (const [glyph, label, action] of [['bold', uiText("markdown.bold"), 'bold'], ['italic', uiText("markdown.italic"), 'italic'], ['link', uiText("markdown.link"), 'link'], ['list', uiText("markdown.bullet"), 'bullet-list'], ['ordered', uiText("markdown.ordered"), 'ordered-list'], ['code', uiText("markdown.inlineCode"), 'inline-code'], ['fence', uiText("markdown.fencedCode"), 'code-block'], ['quote', uiText("markdown.quote"), 'quote']] as const) {
-      add(glyph, label, button => this.runTool(action, button), md);
-      if (['bold', 'italic', 'inline-code'].includes(action)) this.styleButtons.set(action, this.tools.at(-1)!.button);
-    }
-    add('heading', uiText("markdown.heading"), button => this.runTool('heading', button), md);
-    add('task', uiText("markdown.task"), button => this.runTool('task-list', button), md);
     add('tag', uiText("html.wrapTag"), button => this.runTool('html-tag', button), html); add('link', uiText("html.insertLink"), button => this.runTool('link', button), html); add('image', uiText("html.insertImage"), button => this.runTool('image', button), html);
     const pdf = () => this.entry?.kind === 'pdf' && !this.unavailable;
     const pdfBlocked = () => this.options.actions.pdf ? null : uiText("error.adapter_unavailable");
@@ -538,9 +529,6 @@ export class ReadingWorkspace {
             if (epoch === this.popupEpoch) { this.closePopup(); this.showFeedback(messageRef('common.failed')); }
           });
         },
-        changed: checked => {
-          for (const [id, button] of this.styleButtons) button.setAttribute('aria-pressed', String(checked.includes(id)));
-        },
       });
     }).catch(() => {
       this.loadingMenu = undefined;
@@ -572,11 +560,10 @@ export class ReadingWorkspace {
     // Native checkboxes toggle before dispatch, even for an already selected mode.
     if (this.viewMenuState()[command] === checked) this.viewMenu.update(state, true);
   }
-  private runTool(action: EditorAction | 'heading', button: HTMLElement) {
-    const run = (menu: EditorMenu) => action === 'heading' ? menu.heading(button) : menu.run(action, button);
-    if (this.menu) return run(this.menu);
+  private runTool(action: EditorAction, button: HTMLElement) {
+    if (this.menu) return this.menu.run(action, button);
     const generation = this.generation;
-    void this.loadMenu().then(menu => { if (menu && generation === this.generation && !this.sourceBlocked()) run(menu); });
+    void this.loadMenu().then(menu => { if (menu && generation === this.generation && !this.sourceBlocked()) menu.run(action, button); });
   }
   private async formatSource(): Promise<void> {
     if (this.editBlocked() || !this.entry || !this.ensureEditor()) return;
@@ -612,13 +599,16 @@ export class ReadingWorkspace {
       if (this.formatTask === task) { this.formatTask = undefined; this.updateControls(); this.sourceActivity(); }
     }
   }
-  private canSearch(command: SearchCommand): boolean {
-    const button = this.searchButtons[command];
-    return !this.disposed && !button.hidden && !button.disabled;
+  private searchBlocked(command: SearchCommand): string | null {
+    if (this.disposed || !this.entry || this.unavailable) return uiText('editor.notReady');
+    if (command === 'replace') return this.fullscreenPreview ? uiText('editor.needSource') : this.editBlocked();
+    if (this.composing) return uiText('editor.composing');
+    if (this.findInPreview) return this.options.actions.findPreview ? null : uiText('error.adapter_unavailable');
+    return this.text ? null : uiText('editor.notReady');
   }
   private syncSearchMenu(): void {
     if (!isNative()) return;
-    const find = this.canSearch('find'), replace = this.canSearch('replace');
+    const find = !this.searchBlocked('find'), replace = !this.searchBlocked('replace');
     if (this.searchMenu?.find === find && this.searchMenu.replace === replace) return;
     const state = this.searchMenu = { find, replace };
     void invoke('sync_search_menu', state).catch(() => {
@@ -626,30 +616,23 @@ export class ReadingWorkspace {
     });
   }
   findCurrent(command: SearchCommand = 'find'): void {
-    if (this.canSearch(command)) this.searchButtons[command].click();
+    if (this.searchBlocked(command)) return;
+    this.closeMore();
+    if (command === 'find' && this.findInPreview) {
+      this.action(() => this.options.actions.findPreview!(this.entry!.id));
+      return;
+    }
+    this.closePopup(false);
+    if (this.textView()?.mode === 'preview' && !this.changeView({ mode: 'source' }).accepted) return;
+    // Markdown has no search buttons. Anchor the search panel to its source or split mode.
+    const button = this.entry?.kind === 'markdown'
+      ? this.modeButtons.get(this.textView()?.mode === 'split' ? 'split' : 'source')!
+      : this.searchButtons[command];
+    const trigger = this.moreMenu.contains(button) ? this.moreButton : button;
+    this.search.open(trigger, command === 'replace');
   }
   private get findInPreview(): boolean {
     return this.fullscreenPreview || this.entry?.kind === 'pdf' || this.textView()?.mode === 'preview';
-  }
-  private find(trigger: HTMLButtonElement): void {
-    if (!this.entry) return;
-    if (this.findInPreview) {
-      if (this.options.actions.findPreview) this.action(() => this.options.actions.findPreview!(this.entry!.id));
-      else this.showFeedback(messageRef('error.adapter_unavailable'));
-    } else this.openSearch(trigger, false);
-  }
-  private openSearch(trigger: HTMLButtonElement, replace: boolean): void {
-    if (this.composing || !this.text) return;
-    this.closePopup(false); this.closeMore(false);
-    if (replace && this.textView()?.mode === 'preview' && !this.changeView({ mode: 'source' }).accepted) return;
-    this.search.open(trigger, replace);
-  }
-  private openLine(trigger: HTMLButtonElement): void {
-    if (!this.ensureEditor()) return;
-    this.openPopup(trigger, 'tool', uiText("editor.goLine")); const form = document.createElement('form'), input = document.createElement('input'), button = document.createElement('button');
-    input.type = 'number'; input.min = '1'; input.max = String(this.editor.view.state.doc.lines); input.required = true; input.value = String(this.editor.view.state.doc.lineAt(this.editor.view.state.selection.main.head).number); input.setAttribute('aria-label', uiText("editor.lineNumber")); button.type = 'submit'; button.textContent = uiText("common.go"); form.append(input, button);
-    form.addEventListener('submit', event => { event.preventDefault(); if (this.composing) return; if (this.textView()?.mode === 'preview') this.changeView({ mode: 'source' }); const line = this.editor.view.state.doc.line(Math.max(1, Math.min(this.editor.view.state.doc.lines, Number(input.value)))); this.editor.view.dispatch({ selection: { anchor: line.from }, scrollIntoView: true }); this.closePopup(); this.editor.view.focus(); });
-    this.popup.append(form); this.finishPopup(); input.focus(); input.select();
   }
   private openPdfPage(): void {
     if (!this.options.actions.pdf) return;

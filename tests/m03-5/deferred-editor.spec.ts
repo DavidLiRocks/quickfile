@@ -44,41 +44,42 @@ for (const mode of ['source', 'split'] as const) test(`first ${mode} restores se
 });
 
 test('preview wrap changes do not mount, and latest preference applies on first source view', async ({ page }) => {
-  await page.evaluate(() => window.deferredEditorTest.tool('toolbar.wrap'));
+  await page.evaluate(() => window.deferredEditorTest.workspace.viewCommand('view-wrap'));
   expect(await snapshot(page)).toMatchObject({ mounted: false, view: { wrap: true } });
   await page.evaluate(() => window.deferredEditorTest.mode('source'));
   expect(await snapshot(page)).toMatchObject({ mounted: true, wrap: true });
 });
 
-test('preview toolbar Undo and Redo preserve pre-mount draft history and baseline', async ({ page }) => {
-  await page.evaluate(() => { const h = window.deferredEditorTest; h.buffers.apply('md0', { changes: { from: 0, insert: 'DRAFT' } }); });
+test('HTML preview toolbar Undo and Redo preserve pre-mount draft history and baseline', async ({ page }) => {
+  await page.evaluate(() => { const h = window.deferredEditorTest; h.show('html'); h.buffers.apply('html', { changes: { from: 0, insert: 'DRAFT' } }); });
   expect((await snapshot(page)).mounted).toBe(false);
   await page.evaluate(() => window.deferredEditorTest.tool('common.undo'));
-  expect(await snapshot(page)).toMatchObject({ mounted: true, state: { dirty: false, baseVersion: 'base-md0' } });
+  expect(await snapshot(page)).toMatchObject({ mounted: true, state: { dirty: false, baseVersion: 'base-html' } });
   await page.evaluate(() => window.deferredEditorTest.tool('common.redo'));
-  expect(await snapshot(page)).toMatchObject({ state: { dirty: true, baseVersion: 'base-md0' } });
+  expect(await snapshot(page)).toMatchObject({ state: { dirty: true, baseVersion: 'base-html' } });
   expect((await snapshot(page)).state?.text).toMatch(/^DRAFT/);
   await expect(page.locator('.rw-toolbar').getByRole('button', { name: /^Save/ })).toHaveCount(0);
 });
 
 test('preview find keeps preview port; replace mounts source and all replacements undo once', async ({ page }) => {
-  await page.evaluate(() => window.deferredEditorTest.tool('search.find'));
+  await page.evaluate(() => window.deferredEditorTest.workspace.findCurrent('find'));
   expect((await snapshot(page)).mounted).toBe(false); expect(await page.evaluate(() => window.deferredEditorTest.calls)).toContain('find:md0');
-  await page.evaluate(() => window.deferredEditorTest.tool('search.replace'));
+  await page.evaluate(() => window.deferredEditorTest.workspace.findCurrent('replace'));
   expect(await snapshot(page)).toMatchObject({ mounted: true, view: { mode: 'source' } });
   await page.locator('.rw-search input[type="search"]').fill('hello'); await expect(page.locator('.rw-search output')).toContainText('220');
   await page.locator('.rw-search input[type="text"]').fill('FOUND'); await page.locator('.rw-search-row button').last().click();
   await expect.poll(async () => (await snapshot(page)).state?.text.includes('FOUND')).toBe(true);
-  await page.keyboard.press('Escape'); await page.evaluate(() => window.deferredEditorTest.tool('common.undo'));
+  await page.keyboard.press('Escape'); await page.locator('.cm-content').press('ControlOrMeta+z');
   expect(await page.evaluate(() => window.deferredEditorTest.buffers.get('md0').state.doc.toString() === window.deferredEditorTest.originals.get('md0'))).toBe(true);
 });
 
-test('plain text go-line navigates the editor to the exact logical line', async ({ page }) => {
-  await page.evaluate(() => { const h = window.deferredEditorTest; h.show('text'); h.tool('editor.goLine'); });
-  expect((await snapshot(page)).mounted).toBe(true);
-  await page.locator('.rw-popover input[type="number"]').fill('101'); await page.locator('.rw-popover form button').click();
-  await expect.poll(() => page.evaluate(() => { const state = window.deferredEditorTest.workspace.editor.view.state; return state.doc.lineAt(state.selection.main.head).number; })).toBe(101);
-  expect((await snapshot(page)).view).toMatchObject({ mode: 'source' });
+test('source-only files omit go-line from both the toolbar and overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 200, height: 540 });
+  for (const id of ['text', 'code']) {
+    await page.evaluate(id => window.deferredEditorTest.show(id), id);
+    await expect(page.locator('.rw-more-menu button').first()).toBeAttached();
+    await expect(page.locator('button[data-label="Go to source line"]')).toHaveCount(0);
+  }
 });
 
 test('code format keeps CAS/Undo and late result cannot edit a different document', async ({ page }) => {
@@ -116,7 +117,7 @@ test('first-mounted IME blocks mode/switch/dispose and commits one undoable comp
   expect(await page.evaluate(() => { const h = window.deferredEditorTest; return [h.show('md1'), h.workspace.setDocument(null), h.workspace.dispose()]; })).toEqual(Array.from({ length: 3 }, () => ({ accepted: false, reason: 'COMPOSING' })));
   await page.evaluate(() => window.deferredEditorTest.workspace.editor.view.contentDOM.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })));
   await expect.poll(() => page.evaluate(() => window.deferredEditorTest.buffers.isComposing('md0'))).toBe(false);
-  await page.evaluate(() => window.deferredEditorTest.tool('common.undo'));
+  await page.locator('.cm-content').press('ControlOrMeta+z');
   expect(await page.evaluate(() => window.deferredEditorTest.buffers.get('md0').state.doc.toString() === window.deferredEditorTest.originals.get('md0'))).toBe(true);
 });
 
@@ -156,12 +157,16 @@ for (const mode of ['source', 'split'] as const) test(`actual preview navigation
   await page.evaluate(() => window.productTest.app().dispose());
 });
 
-test('source toolbar commands keep selection/history across first mount and preview reuse', async ({ page }) => {
-  await page.evaluate(() => { const h = window.deferredEditorTest; h.mode('source'); h.tool('markdown.bold'); });
+test('Markdown shortcuts keep selection/history across first mount and preview reuse', async ({ page }) => {
+  await page.evaluate(() => window.deferredEditorTest.mode('source'));
+  const editor = page.locator('.cm-content');
+  await editor.press('ControlOrMeta+b');
   await expect.poll(async () => (await snapshot(page)).state?.text.slice(0, 24)).toContain('lin**e 0:** hello');
-  await page.evaluate(() => { const h = window.deferredEditorTest; h.mode('preview'); h.tool('common.undo'); h.mode('source'); h.tool('editor.indent'); });
+  await page.evaluate(() => { const h = window.deferredEditorTest; h.mode('preview'); h.mode('source'); });
+  await editor.press('ControlOrMeta+z');
+  await editor.press('ControlOrMeta+]');
   await expect.poll(async () => (await snapshot(page)).state?.text.slice(0, 24)).toMatch(/^\s+line 0/);
-  await page.evaluate(() => window.deferredEditorTest.tool('common.undo'));
+  await editor.press('ControlOrMeta+z');
   expect(await page.evaluate(() => window.deferredEditorTest.buffers.get('md0').state.doc.toString() === window.deferredEditorTest.originals.get('md0'))).toBe(true);
 });
 
