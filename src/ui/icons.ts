@@ -1,11 +1,12 @@
 import type { DocumentKind } from '../domain/document';
 
-export type IconName = 'sidebar' | 'open' | 'open-path' | 'reveal' | 'pin' | 'unpin' | 'outline-pin' | 'remove' | 'reload' | 'outline' | 'fullscreen' | 'exit-fullscreen' | 'left' | 'right' | 'warning' | 'source' | 'diagram' | 'fit' | 'minus' | 'plus' | 'appearance' | 'language' | 'share';
+export type IconName = 'sidebar' | 'open' | 'open-path' | 'copy' | 'reveal' | 'pin' | 'unpin' | 'outline-pin' | 'remove' | 'reload' | 'outline' | 'fullscreen' | 'exit-fullscreen' | 'left' | 'right' | 'warning' | 'source' | 'diagram' | 'fit' | 'minus' | 'plus' | 'appearance' | 'language' | 'share';
 const paths: Record<IconName, string> = {
   sidebar: 'M4.5 4.5h15a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z M9 5v14 M5.5 8h.5 M5.5 11h.5 M5.5 14h.5',
   share: 'M8 9H5v12h14V9h-3 M12 15V3 M8.5 6.5 12 3l3.5 3.5',
   open: 'M3 6h6l2 2h10l-3 11H3z M3 6V4h7l2 2h6v2',
   'open-path': 'M13 3h3l4 4v14H7v-4 M16 3v5h4 M3 12h10 M9 8l4 4-4 4',
+  copy: 'M6 15Q4 15 4 11V8Q4 4 8 4H11Q15 4 15 6 M9 13Q9 9 13 9H16Q20 9 20 13V16Q20 20 16 20H13Q9 20 9 16Z',
   reveal: 'M3 7V4h7l2 3h9v13H3z M8 13h8 M13 10l3 3-3 3',
   pin: 'm9 3 6 0-1 6 4 4v2h-5v6l-2-3v-3H6v-2l4-4z',
   unpin: 'M3 3l18 18 M9 3h6l-1 6 4 4v2h-3 M11 15v6l2-3 M6 15v-2l2-2',

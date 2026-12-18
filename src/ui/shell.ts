@@ -2,7 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { appI18n, uiText, displayMessage, type MessageRef } from '../i18n/app';
 import { chromeLabel, refreshChrome } from '../i18n/dom';
 import { documentEntry, type DocumentAction, type DocumentState } from '../app/document-store';
-import type { SidebarMenu, SidebarSearch } from './sidebar-search';
+import type { SidebarSearch } from './sidebar-search';
+import type { DocumentMenu } from './document-menu';
 import type { ListSearchRun } from '../app/reading-list-search';
 import type { DocumentEntry, LayoutState } from '../domain/document';
 import type { MountedShare } from '../share/mount';
@@ -45,8 +46,9 @@ function place(parent: HTMLElement, children: readonly HTMLElement[]): void {
   for (const child of [...parent.children]) if (!keep.has(child as HTMLElement)) child.remove();
   children.forEach((child, index) => { if (parent.children[index] !== child) parent.insertBefore(child, parent.children[index] ?? null); });
 }
-function revealLabel(): string {
-  return uiText(isNative() && navigator.platform.startsWith('Win') ? 'toolbar.revealExplorer' : 'toolbar.reveal');
+function revealLabel(surface: 'toolbar' | 'menu' = 'toolbar'): string {
+  if (isNative() && navigator.platform.startsWith('Win')) return uiText('toolbar.revealExplorer');
+  return uiText(surface === 'menu' ? 'toolbar.revealInFinder' : 'toolbar.reveal');
 }
 interface Row { root: HTMLElement; activate: HTMLButtonElement; pin: HTMLButtonElement; close: HTMLButtonElement; name: FilenameLabel; type: HTMLElement }
 export class AppShell {
@@ -106,7 +108,7 @@ export class AppShell {
   private focusFrame = 0;
   private readonly diagnostics = new Map<string, ReaderError>();
   private readonly diagnosticPanel: HTMLDetailsElement;
-  private menu?: SidebarMenu;
+  private menu?: DocumentMenu;
   private openingMenu?: { offset: number };
   private exitReturn: HTMLElement | null = null;
   private readonly cleanup: Array<() => void> = [];
@@ -119,6 +121,7 @@ export class AppShell {
   private exitMessage?: string | MessageRef;
   private exitChoices: readonly { label: string | MessageRef; action: () => void }[] = [];
   private refreshLabels(): void {
+    this.menu?.close(false);
     this.root.dir = appI18n.snapshot().direction;
     const text = (selector: string, key: Parameters<typeof uiText>[0]) => { const node = this.root.querySelector(selector); if (node) node.textContent = uiText(key); };
     const label = (selector: string, key: Parameters<typeof uiText>[0]) => this.root.querySelector(selector)?.setAttribute('aria-label', uiText(key));
@@ -177,6 +180,20 @@ export class AppShell {
     this.cleanup.push(() => clearTimeout(this.saved?.timer));
     this.headerName = new TitlePath(title, this.kind, this.saveStatus);
     find('.document-title h1').append(this.headerName.node);
+    const path = this.headerName.node;
+    path.setAttribute('aria-haspopup', 'menu');
+    path.setAttribute('aria-keyshortcuts', 'Shift+F10');
+    const openTitleMenu = (event: MouseEvent | KeyboardEvent) => {
+      const id = this.state?.activeDocumentId;
+      if (!id || event.target === title) return;
+      event.preventDefault();
+      const rect = path.getBoundingClientRect();
+      void this.openMenu(id, path, event instanceof MouseEvent ? event.clientX : rect.left, rect.bottom + 4);
+    };
+    title.addEventListener('contextmenu', openTitleMenu);
+    path.addEventListener('keydown', event => {
+      if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) openTitleMenu(event);
+    });
     this.status = find('.load-status'); this.rendererRoot = find('.renderer-mount'); this.empty = find('.empty-state');
     this.missingFile = find('.missing-file-state');
     this.error = find('.document-error'); this.errorText = find('.document-error p'); this.notice = find('.notice');
@@ -281,7 +298,10 @@ export class AppShell {
       if (this.floatingOutline && !this.floatingOutline.node.contains(target)) this.floatingOutline.close();
     };
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229 && this.closeTopLayer()) { event.preventDefault(); event.stopPropagation(); } };
-    const resize = () => { this.previewLayout = undefined; this.renderLayout(false); };
+    const dismissMenu = () => { this.openingMenu = undefined; this.menu?.close(false); };
+    const resize = () => { dismissMenu(); this.previewLayout = undefined; this.renderLayout(false); };
+    window.addEventListener('blur', dismissMenu);
+    this.cleanup.push(() => window.removeEventListener('blur', dismissMenu));
     window.addEventListener('pointerdown', outside); window.addEventListener('keydown', escape); window.addEventListener('resize', resize);
     this.cleanup.push(() => window.removeEventListener('pointerdown', outside), () => window.removeEventListener('keydown', escape), () => window.removeEventListener('resize', resize));
   }
@@ -297,6 +317,8 @@ export class AppShell {
     this.state = state;
     this.renderRows();
     const active = documentEntry(state, state.activeDocumentId);
+    this.menu?.syncTitle(active);
+    this.headerName.node.tabIndex = active ? 0 : -1;
     this.kind.hidden = !active;
     if (active) setTypeIcon(this.kind, active.kind, active.language);
     this.headerName.setPath(active?.displayPath || active?.displayName || '', this.homeDirectory, state.documents);
@@ -643,15 +665,20 @@ export class AppShell {
   private async openMenu(id: string, trigger: HTMLElement, x: number, y: number): Promise<void> {
     // Arrows immediately after Shift+F10 belong to the menu, even on its first lazy load.
     const request = this.openingMenu = { offset: 0 };
-    const module = await import('./sidebar-search').catch(() => undefined);
+    const module = await import('./document-menu').catch(() => undefined);
     if (this.openingMenu !== request) return;
     this.openingMenu = undefined;
-    if (!module || !this.initialized || !this.state || this.sidebar.inert || !trigger.isConnected) return;
+    if (!module || !this.initialized || !this.state || !trigger.isConnected || trigger.closest('[inert]')) return;
     const entry = documentEntry(this.state, id);
     if (!entry) return;
-    this.menu ??= new module.SidebarMenu(this.root, { focus: id => this.focusDocument(id), fallback: () => this.focusSidebar(),
-      move: this.actions.move, pin: this.actions.pin, remove: this.actions.close });
-    this.menu.open(entry, this.state.order, !!this.search?.view, trigger, x, y, request.offset);
+    this.menu ??= new module.DocumentMenu(this.root, { focus: id => this.focusDocument(id), fallback: () => this.focusSidebar(),
+      move: this.actions.move, pin: this.actions.pin, remove: this.actions.close, copyFailed: () => this.showNotice(uiText('toolbar.copyPathFailed')) });
+    if (trigger === this.headerName.node) {
+      if (id !== this.state.activeDocumentId) return;
+      this.menu.openTitle(entry, trigger, x, y, revealLabel('menu'), this.revealButton.disabled ? undefined : this.actions.reveal);
+    } else {
+      this.menu.openSidebar(entry, this.state.order, !!this.search?.view, trigger, x, y, request.offset);
+    }
   }
 
   private changeLayout(patch: Partial<LayoutState>): void {

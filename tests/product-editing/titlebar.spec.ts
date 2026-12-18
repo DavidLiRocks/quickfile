@@ -243,7 +243,76 @@ test('HTML and PDF backgrounds suppress WebView menus without disabling source e
   expect(await page.locator('.cm-content .cm-line').first().evaluate(contextMenuPrevented)).toBe(false);
 });
 
+test('title menu dismisses outside and reports clipboard errors without revealing the file', async ({ page }, testInfo) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await openFixture(page);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => { throw new Error('Unavailable'); } } });
+    return window.productTest.open(['md']);
+  });
+  await active(page, 'md');
+  const folder = page.locator('.document-title .filename-text .path-prefix');
+  const menu = page.getByRole('menu');
+  await folder.click({ button: 'right' });
+  await expect(menu.getByRole('menuitem')).toHaveText(['复制文件路径', '在 Finder 中显示']);
+  await page.screenshot({ path: testInfo.outputPath('title-menu-dark.png'), clip: { x: 320, y: 0, width: 600, height: 144 } });
+  await page.locator('.qf-md-preview').click();
+  await expect(menu).toHaveCount(0);
+  await folder.click({ button: 'right' });
+  await menu.getByRole('menuitem', { name: '复制文件路径' }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.locator('.rw-feedback')).toHaveText('无法复制文件路径。');
+  expect(await page.evaluate(() => window.productTest.counts().revealed)).toEqual([]);
+});
+
 for (const layout of ['macos-titlebar', 'standard']) {
+  test(`${layout} title menu copies the complete path and reveals the current file`, async ({ page }, testInfo) => {
+    await openFixture(page, `${layout}&locale=en`);
+    const title = page.locator('.document-title .path-label');
+    const menu = page.getByRole('menu');
+    await page.locator('.toolbar').click({ button: 'right' });
+    await expect(menu).toHaveCount(0);
+    await page.evaluate(() => window.productTest.open(['md']));
+    await active(page, 'md');
+    const path = '/Users/demo/工作资料/Project A/notes final.md';
+    await page.evaluate(async displayPath => {
+      const app = window.productTest.app();
+      const entry = app.getSnapshot().documents.find(doc => doc.id === 'md')!;
+      await app.acceptBatch({ successes: [{ inputIndex: 0, document: { ...entry, fileRef: entry.fileRef!, displayPath } }], failures: [] });
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => { document.body.dataset.copied = text; } } });
+    }, path);
+    const name = title.locator('.filename-text .path-basename');
+    await expect(title.locator('.filename-text .path-prefix')).toHaveAttribute('data-marker', '…');
+    await name.click({ button: 'right' });
+    const items = menu.getByRole('menuitem');
+    await expect(items).toHaveText(['Copy File Path', 'Reveal in Finder']);
+    await expect(items.locator('svg[aria-hidden=true]')).toHaveCount(2);
+    await expect(page.locator('body')).not.toHaveAttribute('data-copied');
+    expect((await menu.boundingBox())!.y).toBeGreaterThanOrEqual(await title.evaluate(node => node.getBoundingClientRect().bottom));
+    await page.screenshot({ path: testInfo.outputPath('title-menu.png'), clip: { x: 320, y: 0, width: 600, height: 144 } });
+    await items.first().click();
+    await expect(page.locator('body')).toHaveAttribute('data-copied', path);
+    await expect(menu).toHaveCount(0);
+
+    await page.locator('.header-type').click({ button: 'right' });
+    await items.last().click();
+    await expect(menu).toHaveCount(0);
+    expect(await page.evaluate(() => window.productTest.counts().revealed)).toEqual([{ documentId: 'md', registrationId: 'reg-md-0' }]);
+
+    await title.press('Shift+F10');
+    await expect(items.first()).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(items.last()).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(title).toBeFocused();
+    await expect(menu).toHaveCount(0);
+    await name.click({ button: 'right' });
+    await expect(menu).toBeVisible();
+    await page.evaluate(() => window.productTest.open(['other']));
+    await active(page, 'other');
+    await expect(menu).toHaveCount(0);
+  });
+
   test(`${layout} suppresses WebView menus on bars and blank areas but keeps the file menu`, async ({ page }) => {
     await openFixture(page, layout);
     await expect(page.locator('.empty-state')).toBeVisible();
@@ -255,11 +324,12 @@ for (const layout of ['macos-titlebar', 'standard']) {
     await expect(page.locator('.floating-outline-panel')).toBeVisible();
     await settlePanels(page);
     for (const selector of [
-      '#app', '.toolbar', '.document-title .filename-text', '.toolbar-end .outline-toggle', '.rw-toolbar', '.rw-modes button:first-child',
+      '#app', '.toolbar', '.document-title', '.toolbar-end .outline-toggle', '.rw-toolbar', '.rw-modes button:first-child',
       '.sidebar-separator', '.floating-outline-list', '.floating-outline-pin',
     ]) {
       expect(await page.locator(selector).evaluate(contextMenuPrevented), selector).toBe(true);
     }
+    await expect(page.getByRole('menu')).toHaveCount(0);
     expect(await page.getByRole('searchbox').evaluate(contextMenuPrevented)).toBe(false);
 
     const clicks = await page.evaluateHandle(() => {

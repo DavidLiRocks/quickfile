@@ -64,6 +64,24 @@
 .windowed-list .doc-row { position: absolute; inset-inline: 0; }
 .windowed-list .group-empty{position:absolute;inset:32px 2px auto;height:48px}
 .document-menu hr{margin:4px;border:0;border-top:1px solid var(--line)}
+.document-menu.title-menu {
+  width: max-content;
+  min-width: 168px;
+  max-width: calc(100vw - 8px);
+  box-shadow: 0 6px 24px #0002, 0 1px 4px #0001;
+}
+.document-menu.title-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 5px 10px;
+  text-align: start;
+}
+.title-menu .qf-icon { width: 16px; height: 16px; flex: none; }
+.title-menu .qf-icon path { stroke-width: 2; }
+.title-menu button:enabled:is(:hover, :focus-visible) { background: var(--hover); }
+.path-label:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
 .sidebar:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 
 /* 0.3: layout follows UI direction; document paths, code and physical source/preview stay LTR. */
@@ -230,7 +248,7 @@
 .macos-titlebar .toolbar :is(.icon-button, .rw-icon-button) { border-radius: 6px; }
 /* Let the draggable toolbar receive clicks in the empty space on both sides. */
 .macos-titlebar .document-title { pointer-events: none; }
-.macos-titlebar .path-label { pointer-events: auto; }
+.macos-titlebar .document-title :is(.header-type, .path-label, .save-status) { pointer-events: auto; }
 .macos-titlebar .toolbar-end { gap: 8px; }
 .macos-titlebar .toolbar-end .share-trigger {
   border: 0;

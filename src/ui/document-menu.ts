@@ -2,11 +2,30 @@ import { uiText } from '../i18n/app';
 import type { DocumentEntry } from '../domain/document';
 import type { ReadingOrder } from '../app/document-store';
 import type { MoveTarget } from './sidebar-drag';
+import { icon } from './icons';
 
-export class SidebarMenu {
+async function copyPath(path: string): Promise<void> {
+  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(path);
+
+  // Some desktop WebViews don't expose the async clipboard. Supply plain
+  // text to the copy event without selecting or changing the editor contents.
+  const copy = (event: ClipboardEvent) => {
+    event.clipboardData?.setData('text/plain', path);
+    event.preventDefault();
+  };
+  document.addEventListener('copy', copy, { once: true });
+  try {
+    if (!document.execCommand('copy')) throw new Error('Copy unavailable');
+  } finally {
+    document.removeEventListener('copy', copy);
+  }
+}
+
+export class DocumentMenu {
   readonly node = document.createElement('div');
   private trigger?: HTMLElement;
   id?: string;
+  private titleEntry?: DocumentEntry;
 
   constructor(root: HTMLElement, private readonly actions: {
     focus(id: string): void;
@@ -14,6 +33,7 @@ export class SidebarMenu {
     move(target: MoveTarget): void;
     pin(id: string): void;
     remove(id: string): void;
+    copyFailed(): void;
   }) {
     this.node.className = 'document-menu';
     this.node.setAttribute('role', 'menu');
@@ -21,10 +41,28 @@ export class SidebarMenu {
     root.append(this.node);
   }
 
-  open(entry: DocumentEntry, order: ReadingOrder, filtered: boolean, trigger: HTMLElement, x: number, y: number, initialOffset = 0): void {
+  openTitle(entry: DocumentEntry, trigger: HTMLElement, x: number, y: number, revealLabel: string, reveal?: () => void): void {
+    const path = entry.displayPath;
+    const copy = this.item(uiText('toolbar.copyFilePath'), () => {
+      this.close();
+      void copyPath(path).catch(this.actions.copyFailed);
+    }, !path || path.startsWith('…'));
+    copy.prepend(icon('copy'));
+    const show = this.item(revealLabel, () => { this.close(); reveal?.(); }, !reveal);
+    show.prepend(icon('reveal'));
+    this.titleEntry = entry;
+    this.show(entry.id, trigger, x, y, [copy, show]);
+  }
+
+  syncTitle(active: DocumentEntry | undefined): void {
+    const target = this.titleEntry;
+    if (target && (target.id !== active?.id || target.displayPath !== active.displayPath || target.registrationId !== active.registrationId)) {
+      this.close(false);
+    }
+  }
+
+  openSidebar(entry: DocumentEntry, order: ReadingOrder, filtered: boolean, trigger: HTMLElement, x: number, y: number, initialOffset = 0): void {
     const { id, group } = entry;
-    this.id = id;
-    this.trigger = trigger;
     const ids = group === 'pinned' ? order.pinnedIds : order.readingIds;
     const index = ids.indexOf(id);
     const move = (beforeId: string | null) => { this.close(); this.actions.move({ documentId: id, targetGroup: group, beforeId }); this.actions.focus(id); };
@@ -34,11 +72,19 @@ export class SidebarMenu {
       this.item(uiText(group === 'reading' ? 'sidebar.movePinned' : 'sidebar.moveReading'), () => { this.close(); this.actions.pin(id); this.actions.focus(id); }),
     ];
     const remove = this.item(uiText('common.remove'), () => { this.close(); this.actions.remove(id); });
-    this.node.replaceChildren(...moves, document.createElement('hr'), remove);
+    this.titleEntry = undefined;
+    this.show(id, trigger, x, y, [...moves, document.createElement('hr'), remove], initialOffset);
+  }
+
+  private show(id: string, trigger: HTMLElement, x: number, y: number, items: HTMLElement[], initialOffset = 0): void {
+    this.id = id;
+    this.trigger = trigger;
+    this.node.classList.toggle('title-menu', !!this.titleEntry);
+    this.node.replaceChildren(...items);
     this.node.hidden = false;
     this.node.style.left = `${Math.max(4, Math.min(x, window.innerWidth - this.node.offsetWidth - 4))}px`;
     this.node.style.top = `${Math.max(4, Math.min(y, window.innerHeight - this.node.offsetHeight - 4))}px`;
-    const enabled = [...moves, remove].filter(control => !control.disabled);
+    const enabled = items.filter(control => control instanceof HTMLButtonElement && !control.disabled);
     const focus = (index: number) => enabled[(index % enabled.length + enabled.length) % enabled.length]?.focus();
     this.node.onkeydown = event => {
       if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
@@ -54,6 +100,7 @@ export class SidebarMenu {
     if (this.node.hidden) return false;
     this.node.hidden = true;
     this.id = undefined;
+    this.titleEntry = undefined;
     if (restore) {
       if (this.trigger?.isConnected) this.trigger.focus({ preventScroll: true });
       else this.actions.fallback();
