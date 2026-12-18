@@ -34,6 +34,54 @@ test('editor menu: native commands, shortcuts and undo use the same selection', 
   expect(await sourceText(page)).toMatch(/^\*\*\*Heading\*\*\*/);
 });
 
+test('editor menu: Alt+Shift+F formats source once, without taking over Find or list search', async ({ page }) => {
+  const original = await page.evaluate(() => {
+    const h = window.workspaceTest;
+    h.set('code');
+    h.workspace.editor.view.focus();
+    return h.buffers.get('code').state.doc.toString();
+  });
+  const format = page.getByRole('button', { name: '格式化源文', exact: true });
+  await expect(format).toHaveAttribute('aria-keyshortcuts', 'Alt+Shift+F');
+  await expect(format).toHaveAttribute('title', /⌥⇧F|Alt\+Shift\+F/);
+  await page.keyboard.press('Alt+Shift+f');
+  const state = () => page.evaluate(() => {
+    const buffer = window.workspaceTest.buffers.get('code');
+    return { text: buffer.state.doc.toString(), revision: buffer.revision };
+  });
+  await expect.poll(state).toEqual({ text: '{\n  "b": 2,\n  "a": 1\n}\n', revision: 1 });
+  await page.evaluate(() => window.workspaceTest.workspace.menuCommand({ command: 'format-source', operationId: 'echo' }));
+  await page.keyboard.press('ControlOrMeta+z');
+  expect(await state()).toEqual({ text: original, revision: 2 });
+  await page.keyboard.press('ControlOrMeta+f');
+  await expect(page.getByRole('searchbox', { name: '源文查找' })).toBeFocused();
+});
+
+test('editor menu: Option-produced characters, IME, auto-repeat and busy formatting', async ({ page }) => {
+  await selectTitle(page);
+  const results = await page.evaluate(() => {
+    const h = window.workspaceTest;
+    const press = (extra: KeyboardEventInit = {}) => h.workspace.editor.view.contentDOM.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Ï', code: 'KeyF', altKey: true, shiftKey: true, ...extra }),
+    );
+    const markdown = press();
+    h.set('code'); h.workspace.editor.view.focus(); h.delayed(true);
+    const composing = press({ isComposing: true });
+    const listSearch = press({ key: 'F', metaKey: true, altKey: false });
+    const extraModifier = press({ ctrlKey: true });
+    const repeat = press({ repeat: true });
+    const idle = !h.workspace.isFormatting('code');
+    const format = press();
+    const busy = h.workspace.isFormatting('code');
+    const held = press({ repeat: true });
+    h.finishFormat();
+    return { markdown, composing, listSearch, extraModifier, repeat, idle, format, busy, held };
+  });
+  // dispatchEvent returns false when the editor consumes the keystroke.
+  expect(results).toEqual({ markdown: true, composing: true, listSearch: true, extraModifier: true,
+    repeat: false, idle: true, format: false, busy: true, held: false });
+});
+
 test('editor menu: insert forms retain selected text and do not edit another document', async ({ page }) => {
   await selectTitle(page);
   await page.keyboard.press('ControlOrMeta+k');

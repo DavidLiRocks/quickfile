@@ -6,7 +6,7 @@ test('the sidebar has no open buttons and menu commands open the intended destin
   await page.goto('/tests/integration-shell/fixture.html?recent-generated=unconfigured');
   await page.waitForFunction(() => !!window.shellTest);
 
-  await expect(page.locator('.sidebar').getByRole('button', { name: /^(Open files|Open Recently Generated Files)$/i })).toHaveCount(0);
+  await expect(page.locator('.sidebar').getByRole('button', { name: /^(Open files|Open Recently Generated Files)…?$/i })).toHaveCount(0);
   const emptyOpen = page.locator('.empty-state').getByRole('button', { name: 'Open files', exact: true });
   await expect(emptyOpen).toBeVisible();
   await page.evaluate(() => window.shellTest.command('open'));

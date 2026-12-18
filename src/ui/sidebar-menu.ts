@@ -21,33 +21,33 @@ export class SidebarMenu {
     root.append(this.node);
   }
 
-  open(entry: DocumentEntry, order: ReadingOrder, filtered: boolean, trigger: HTMLElement, x: number, y: number): void {
+  open(entry: DocumentEntry, order: ReadingOrder, filtered: boolean, trigger: HTMLElement, x: number, y: number, initialOffset = 0): void {
     const { id, group } = entry;
     this.id = id;
     this.trigger = trigger;
     const ids = group === 'pinned' ? order.pinnedIds : order.readingIds;
     const index = ids.indexOf(id);
     const move = (beforeId: string | null) => { this.close(); this.actions.move({ documentId: id, targetGroup: group, beforeId }); this.actions.focus(id); };
-    const controls = [
+    const moves = [
       this.item(uiText('sidebar.moveUp'), () => move(ids[index - 1]), filtered || index <= 0),
       this.item(uiText('sidebar.moveDown'), () => move(ids[index + 2] ?? null), filtered || index >= ids.length - 1),
       this.item(uiText(group === 'reading' ? 'sidebar.movePinned' : 'sidebar.moveReading'), () => { this.close(); this.actions.pin(id); this.actions.focus(id); }),
-      this.item(uiText('common.remove'), () => { this.close(); this.actions.remove(id); }),
     ];
-    this.node.replaceChildren(...controls);
+    const remove = this.item(uiText('common.remove'), () => { this.close(); this.actions.remove(id); });
+    this.node.replaceChildren(...moves, document.createElement('hr'), remove);
     this.node.hidden = false;
     this.node.style.left = `${Math.max(4, Math.min(x, window.innerWidth - this.node.offsetWidth - 4))}px`;
     this.node.style.top = `${Math.max(4, Math.min(y, window.innerHeight - this.node.offsetHeight - 4))}px`;
-    const enabled = controls.filter(control => !control.disabled);
+    const enabled = [...moves, remove].filter(control => !control.disabled);
+    const focus = (index: number) => enabled[(index % enabled.length + enabled.length) % enabled.length]?.focus();
     this.node.onkeydown = event => {
       if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
         event.preventDefault();
         const index = enabled.indexOf(document.activeElement as HTMLButtonElement);
-        enabled[event.key === 'Home' ? 0 : event.key === 'End' ? enabled.length - 1
-          : (index + (event.key === 'ArrowDown' ? 1 : -1) + enabled.length) % enabled.length]?.focus();
+        focus(event.key === 'Home' ? 0 : event.key === 'End' ? -1 : index + (event.key === 'ArrowDown' ? 1 : -1));
       } else if (event.key === 'Tab') this.close();
     };
-    enabled[0]?.focus();
+    focus(initialOffset);
   }
 
   close(restore = true): boolean {

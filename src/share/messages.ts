@@ -63,7 +63,7 @@ const en = {
   "selectionTooLarge": "Select less text, or share the file from the toolbar.",
   "messageTooLarge": "Shorten the message to continue.",
   "submitting": "Submitting…",
-  "checkStatus": "Check status",
+  "checkStatus": "Check Status",
   "checkingStatus": "Checking status…",
   "unknown": "The target’s receipt is pending confirmation.",
   "composeOpened": "Opened the compose window.",
@@ -100,7 +100,7 @@ const en = {
   "wechatSettings": "Open Settings",
   "wechatSharingUnavailable": "Under Extensions, click ⓘ next to WeChat and turn on Sharing.",
   "wechatSettingsPath": "In System Settings, go to General → Login Items & Extensions → WeChat and turn on Sharing.",
-  "wechatRecheck": "Check again",
+  "wechatRecheck": "Check Again",
   "wechat": "WeChat",
   "dingtalk": "DingTalk"
 } as const;

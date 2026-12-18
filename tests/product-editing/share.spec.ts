@@ -444,9 +444,9 @@ for (const name of ['Feishu', 'Microsoft Teams'] as const) {
     });
     await toolbar(page).click();
     await target(page, name).click();
-    await expect(target(page, `${name} Check status`)).toBeFocused();
-    await target(page, `${name} Check status`).click();
-    await expect(target(page, `${name} Check status`)).toBeFocused();
+    await expect(target(page, `${name} Check Status`)).toBeFocused();
+    await target(page, `${name} Check Status`).click();
+    await expect(target(page, `${name} Check Status`)).toBeFocused();
     await page.evaluate(() => window.productTest.share.result({ state: 'compose-opened' }));
     await target(page, 'WeChat').click();
     await expect(page.getByRole('menu')).toBeHidden();
@@ -521,7 +521,7 @@ test('disabled WeChat guides to Settings and refreshes on return without sharing
   await expect(settings).toBeFocused();
   await expect(settings).toContainText('turn on Sharing');
   await page.keyboard.press('Enter');
-  await expect(target(page, 'Check again')).toBeVisible();
+  await expect(target(page, 'Check Again')).toBeVisible();
   expect((await calls(page)).settings).toBe(1);
   await page.evaluate(() => {
     window.productTest.share.wechat();
@@ -544,7 +544,7 @@ test('WeChat gives manual directions if Settings cannot open and allows a rescan
   await target(page, 'WeChat Open Settings').click();
   await expect(page.getByRole('menu')).toContainText('General → Login Items & Extensions → WeChat');
   await page.evaluate(() => window.productTest.share.wechat());
-  await target(page, 'Check again').click();
+  await target(page, 'Check Again').click();
   await expect(target(page, 'WeChat')).toBeVisible();
   expect((await calls(page)).submitted).toEqual([]);
 });
@@ -566,7 +566,7 @@ test('Escape cancels a pending WeChat preflight and an unknown receipt is only q
   });
   await toolbar(page).click();
   await target(page, 'WeChat').click();
-  await target(page, 'WeChat Check status').click();
+  await target(page, 'WeChat Check Status').click();
   await expect(page.getByRole('menu')).toBeHidden();
   const { submitted, checked } = await calls(page);
   expect(submitted).toHaveLength(1);

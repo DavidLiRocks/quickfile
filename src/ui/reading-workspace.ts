@@ -107,7 +107,7 @@ export class ReadingWorkspace {
   private readonly pdfPageButton: HTMLButtonElement;
   private readonly modeButtons = new Map<ViewMode, HTMLButtonElement>();
   private readonly tools: Tool[] = [];
-  private readonly searchButtons: Record<SearchCommand, HTMLButtonElement>;
+  private readonly toolButtons: Record<SearchCommand | 'format', HTMLButtonElement>;
   private readonly viewMenu = new ViewMenu<DocumentViewCommand>();
   private searchMenu?: Record<SearchCommand, boolean> = { find: false, replace: false };
   private fullscreenPreview = false;
@@ -191,7 +191,7 @@ export class ReadingWorkspace {
     this.node.prepend(this.toolbar, this.body); this.node.append(this.feedback, this.popup, this.moreMenu); this.root.classList.add('rw-host'); this.root.replaceChildren(this.node);
     this.splitter = new ReadingSplitter(this.separator, { body: this.body, value: () => this.settings.get().split, preview: value => { this.splitPreview = value; this.layout(); }, commit: value => { this.splitPreview = undefined; this.settings.setSplit(value); this.publishSplit(); }, end: () => { this.splitPreview = undefined; this.layout(); } });
     this.cleanup.push(this.settings.subscribe(() => { this.splitPreview = undefined; this.layout(); }));
-    this.searchButtons = this.buildTools(); this.renderEmpty({ title: messageRef('home.title'), message: messageRef('home.hint') });
+    this.toolButtons = this.buildTools(); this.renderEmpty({ title: messageRef('home.title'), message: messageRef('home.hint') });
     let toolbarFrame = 0;
     this.observer = new ResizeObserver(() => {
       this.layout();
@@ -386,32 +386,43 @@ export class ReadingWorkspace {
   private buildTools() {
     const text = () => this.text && this.entry?.kind !== 'markdown', html = () => this.text && this.entry?.kind === 'html';
     const sourceBlocked = () => this.sourceBlocked();
-    const add = (glyph: Glyph, label: string | (() => string), run: (button: HTMLButtonElement) => void, supported = text, blocked: () => string | null = sourceBlocked, pressed?: () => boolean) => {
+    type ToolGroup = 'preview' | 'history' | 'search' | 'format' | 'view' | 'insert' | 'page' | 'zoom';
+    const add = (group: ToolGroup, glyph: Glyph, label: string | (() => string), run: (button: HTMLButtonElement) => void, supported = text, blocked: () => string | null = sourceBlocked, pressed?: () => boolean) => {
       const button = iconButton(glyph, typeof label === 'function' ? label() : label, () => {
         const overflow = this.moreMenu.contains(button), trigger = overflow ? this.moreButton : button;
         // Direct commands keep a visible owner; a new layer may then take focus.
         this.closeMore(overflow); run(trigger);
-      }); this.tools.push({ button, supported, blocked, pressed, label: typeof label === 'function' ? label : undefined });
+      });
+      button.dataset.group = group;
+      this.tools.push({ button, supported, blocked, pressed, label: typeof label === 'function' ? label : undefined });
       return button;
     };
-    add('play', () => uiText(this.htmlScriptsEnabled ? 'preview.disableHtmlScripts' : 'preview.enableHtmlScripts'),
+    add('preview', 'play', () => uiText(this.htmlScriptsEnabled ? 'preview.disableHtmlScripts' : 'preview.enableHtmlScripts'),
       () => { void this.options.actions.toggleHtmlScripts?.(this.entry!.id); },
       () => html() && this.textView()?.mode !== 'source' && !!this.options.actions.toggleHtmlScripts,
       () => this.htmlScriptsEnabled ? null : this.composing ? uiText('editor.composing') : this.status?.pending ? uiText('preview.updating') : null,
       () => this.htmlScriptsEnabled);
-    add('undo', uiText("common.undo"), () => { if (this.ensureEditor()) this.editor.undo(); }, text, () => this.editBlocked()); add('redo', uiText("common.redo"), () => { if (this.ensureEditor()) this.editor.redo(); }, text, () => this.editBlocked());
-    const find = add('search', uiText("search.find"), () => this.findCurrent('find'),
+    add('history', 'undo', uiText("common.undo"), () => { if (this.ensureEditor()) this.editor.undo(); }, text, () => this.editBlocked());
+    add('history', 'redo', uiText("common.redo"), () => { if (this.ensureEditor()) this.editor.redo(); }, text, () => this.editBlocked());
+    const find = add('search', 'search', uiText("search.find"), () => this.findCurrent('find'),
       () => !!this.entry && !this.unavailable && this.entry.kind !== 'markdown', () => this.searchBlocked('find'));
-    const replace = add('replace', uiText("search.replace"), () => this.findCurrent('replace'),
+    const replace = add('search', 'replace', uiText("search.replace"), () => this.findCurrent('replace'),
       () => text() && !this.fullscreenPreview, () => this.searchBlocked('replace'));
-    add('wrap', uiText("toolbar.wrap"), () => this.changeView({ wrap: !this.textView()!.wrap }), () => text() && this.entry?.kind !== 'html', () => this.composing ? uiText("editor.composing") : null, () => !!this.textView()?.wrap);
-    add('indent', uiText("editor.indent"), button => this.runTool('indent', button)); add('outdent', uiText("editor.outdent"), button => this.runTool('outdent', button));
-    add('format', uiText("toolbar.format"), () => { void this.formatSource(); }, () => text() && (this.entry?.kind === 'html' || this.entry?.kind === 'code'), () => this.editBlocked() ?? (this.formatTask ? uiText("editor.formatting") : null));
-    add('tag', uiText("html.wrapTag"), button => this.runTool('html-tag', button), html); add('link', uiText("html.insertLink"), button => this.runTool('link', button), html); add('image', uiText("html.insertImage"), button => this.runTool('image', button), html);
+    const format = add('format', 'format', uiText("toolbar.format"), () => { void this.formatSource(); },
+      () => text() && (this.entry?.kind === 'html' || this.entry?.kind === 'code'), () => this.editBlocked() ?? (this.formatTask ? uiText("editor.formatting") : null));
+    add('format', 'indent', uiText("editor.indent"), button => this.runTool('indent', button));
+    add('format', 'outdent', uiText("editor.outdent"), button => this.runTool('outdent', button));
+    add('view', 'wrap', uiText("toolbar.wrap"), () => this.changeView({ wrap: !this.textView()!.wrap }), () => text() && this.entry?.kind !== 'html', () => this.composing ? uiText("editor.composing") : null, () => !!this.textView()?.wrap);
+    add('insert', 'link', uiText("html.insertLink"), button => this.runTool('link', button), html);
+    add('insert', 'image', uiText("html.insertImage"), button => this.runTool('image', button), html);
+    add('insert', 'tag', uiText("html.wrapTag"), button => this.runTool('html-tag', button), html);
     const pdf = () => this.entry?.kind === 'pdf' && !this.unavailable;
     const pdfBlocked = () => this.options.actions.pdf ? null : uiText("error.adapter_unavailable");
-    for (const [glyph, label, command] of [['previous', uiText("pdf.previous"), 'previous-page'], ['next', uiText("pdf.next"), 'next-page'], ['minus', uiText("diagram.zoomOut"), 'zoom-out'], ['plus', uiText("diagram.zoomIn"), 'zoom-in'], ['fit', uiText("pdf.fitWidth"), 'fit-width']] as const) add(glyph, label, () => this.pdfAction(command), pdf, () => pdfBlocked() ?? (command === 'previous-page' && (this.status?.page ?? 1) <= 1 || command === 'next-page' && this.status?.pageCount !== undefined && (this.status.page ?? 1) >= this.status.pageCount ? uiText("pdf.pageNumber") : null));
-    return { find, replace };
+    for (const [group, glyph, label, command] of [
+      ['page', 'previous', uiText("pdf.previous"), 'previous-page'], ['page', 'next', uiText("pdf.next"), 'next-page'],
+      ['zoom', 'minus', uiText("diagram.zoomOut"), 'zoom-out'], ['zoom', 'plus', uiText("diagram.zoomIn"), 'zoom-in'], ['zoom', 'fit', uiText("pdf.fitWidth"), 'fit-width'],
+    ] as const) add(group, glyph, label, () => this.pdfAction(command), pdf, () => pdfBlocked() ?? (command === 'previous-page' && (this.status?.page ?? 1) <= 1 || command === 'next-page' && this.status?.pageCount !== undefined && (this.status.page ?? 1) >= this.status.pageCount ? uiText("pdf.pageNumber") : null));
+    return { find, replace, format };
   }
   private updateControls(): void {
     const text = this.text, view = this.textView(), buffer = text ? this.options.buffers.get(this.entry!.id) : null;
@@ -433,7 +444,9 @@ export class ReadingWorkspace {
         const label = tool.label();
         tool.button.dataset.label = label; tool.button.setAttribute('aria-label', label);
       }
-      const reason = supported ? tool.blocked() : null; tool.button.disabled = !!reason; tool.button.title = reason ? `${tool.button.dataset.label}：${reason}` : tool.button.dataset.label!;
+      const reason = supported ? tool.blocked() : null;
+      tool.button.disabled = !!reason;
+      tool.button.title = reason ? `${tool.button.dataset.label}：${reason}` : tool.button.dataset.label!;
       if (tool.pressed) tool.button.setAttribute('aria-pressed', String(tool.pressed()));
     }
     this.syncSearchMenu(); this.syncViewMenu(); this.updateDiagnostics(); this.layoutTools();
@@ -449,7 +462,11 @@ export class ReadingWorkspace {
     if (inlineMore && visible.length > capacity) capacity = Math.max(0, capacity - 1);
     const inline = visible.slice(0, capacity), overflow = visible.slice(capacity);
     place(this.secondary, inline); place(this.moreMenu, overflow);
-    for (const button of inline) button.removeAttribute('role'); for (const button of overflow) button.setAttribute('role', 'menuitem');
+    for (const button of inline) button.removeAttribute('role');
+    overflow.forEach((button, index) => {
+      button.setAttribute('role', 'menuitem');
+      button.classList.toggle('rw-group-start', index > 0 && button.dataset.group !== overflow[index - 1].dataset.group);
+    });
     this.moreButton.hidden = !overflow.length; if (!overflow.length) this.closeMore(false);
   }
   private layout(): void {
@@ -509,7 +526,7 @@ export class ReadingWorkspace {
           return this.popup.hidden && this.moreMenu.hidden && (this.editor.view.hasFocus ||
             this.textView()?.mode === 'source' && this.inToolbar(document.activeElement));
         },
-        formatting: () => !!this.formatTask, format: () => { void this.formatSource(); },
+        formatButton: this.toolButtons.format, formatting: () => !!this.formatTask, format: () => { void this.formatSource(); },
         owner: () => this.entry?.registrationId,
         stale: () => this.showFeedback(messageRef('editor.changed')),
         popup: (label, trigger, render) => {
@@ -627,7 +644,7 @@ export class ReadingWorkspace {
     // Markdown has no search buttons. Anchor the search panel to its source or split mode.
     const button = this.entry?.kind === 'markdown'
       ? this.modeButtons.get(this.textView()?.mode === 'split' ? 'split' : 'source')!
-      : this.searchButtons[command];
+      : this.toolButtons[command];
     const trigger = this.moreMenu.contains(button) ? this.moreButton : button;
     this.search.open(trigger, command === 'replace');
   }

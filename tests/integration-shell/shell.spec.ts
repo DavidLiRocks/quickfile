@@ -91,9 +91,9 @@ test('outline tree supports parent/child keys, collapse ancestor highlighting an
 test('context menu, shortcut echo and modal close preserve document and focus',async({page})=>{
  await open(page,['md','other']);const row=page.locator('[data-document-id=md] .doc-activate');await row.focus();await page.keyboard.press('Shift+F10');
  await expect(page.getByRole('menu')).toBeVisible();await page.keyboard.press('Escape');await expect(row).toBeFocused();
- await page.keyboard.press('Shift+F10');await page.getByRole('menuitem',{name:'移至固定阅读',exact:true}).click();
+ await page.keyboard.press('Shift+F10');await page.getByRole('menuitem',{name:'Move to Pinned Reading',exact:true}).click();
  await expect(page.locator('.pinned [data-document-id=md]')).toBeVisible();await expect(row).toBeFocused();await row.click();await ready(page);
- await expect(page.locator('.qf-diagram-image')).toBeVisible();await page.getByRole('button',{name:/放大/}).click();
+ await expect(page.locator('.qf-diagram-image')).toBeVisible();await page.getByRole('button',{name:/Enlarge diagram/}).click();
  await expect(page.locator('dialog[open]')).toBeVisible();await page.keyboard.press('Meta+w');
  await expect(page.locator('dialog[open]')).toHaveCount(0);expect(await page.locator('.doc-row').count()).toBe(2);
  await page.evaluate(()=>window.shellTest.command('close'));

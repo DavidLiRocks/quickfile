@@ -53,6 +53,8 @@
 .rw-popover button[aria-pressed=true]{background:var(--active);color:var(--accent)}
 .rw-more-menu{min-width:180px;padding:5px}
 .rw-more-menu .rw-icon-button{display:flex;justify-content:flex-start;gap:9px;width:100%;height:32px;padding:6px 9px;border:0;background:transparent}
+.rw-more-menu .rw-group-start{margin-top:9px}
+.rw-more-menu .rw-group-start:before{content:'';position:absolute;inset-inline:4px;top:-5px;border-top:1px solid var(--line,#dce1d8)}
 .rw-more-menu .rw-icon-button:after{content:attr(data-label);font:12px/1.5 system-ui;text-align:left;white-space:nowrap}
 .rw-more-menu .rw-icon-button[aria-pressed=true]{background:var(--active,#e1ece3)}
 .rw-search{width:min(460px,calc(100vw - 16px))}

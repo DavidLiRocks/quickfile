@@ -142,9 +142,14 @@ test('drag cancellation, invalid drop, and same-group insertion preserve active 
 
 test('menu sorting disables group edges and follows document focus', async ({ page }) => {
   await start(page, ['md', 'other']); await row(page, 'other').focus(); await page.keyboard.press('Shift+F10');
-  await expect(page.getByRole('menuitem', { name: '上移', exact: true })).toBeDisabled();
-  await page.getByRole('menuitem', { name: '下移', exact: true }).click(); expect(await order(page)).toEqual({ pinnedIds: [], readingIds: ['md', 'other'] }); await expect(row(page, 'other')).toBeFocused();
-  await page.keyboard.press('Shift+F10'); await page.getByRole('menuitem', { name: '移至固定阅读', exact: true }).click();
+  await expect(page.getByRole('menu').getByRole('separator')).toHaveCount(1);
+  await page.keyboard.press('End');
+  await expect(page.getByRole('menuitem', { name: 'Remove from List', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('menuitem', { name: 'Move to Pinned Reading', exact: true })).toBeFocused();
+  await expect(page.getByRole('menuitem', { name: 'Move Up', exact: true })).toBeDisabled();
+  await page.getByRole('menuitem', { name: 'Move Down', exact: true }).click(); expect(await order(page)).toEqual({ pinnedIds: [], readingIds: ['md', 'other'] }); await expect(row(page, 'other')).toBeFocused();
+  await page.keyboard.press('Shift+F10'); await page.getByRole('menuitem', { name: 'Move to Pinned Reading', exact: true }).click();
   expect(await order(page)).toEqual({ pinnedIds: ['other'], readingIds: ['md'] }); await expect(row(page, 'other')).toBeFocused();
 });
 

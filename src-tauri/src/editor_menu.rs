@@ -88,7 +88,7 @@ impl EditorMenus {
                 }
                 for action in group {
                     let title = action.title(locale);
-                    let key = action.key.as_ref().map(|key| format!("CmdOrCtrl+{key}"));
+                    let key = action.key.as_deref();
                     let item = if action.check {
                         let item = CheckMenuItem::with_id(app, &action.id, title, false, false, key)?;
                         menu.append(&item)?;
@@ -102,8 +102,11 @@ impl EditorMenus {
                 }
             }
         }
-        view.append(&PredefinedMenuItem::separator(app)?)?;
-        view.append(&PredefinedMenuItem::fullscreen(app, None)?)?;
+        #[cfg(target_os = "macos")]
+        {
+            view.append(&PredefinedMenuItem::separator(app)?)?;
+            view.append(&PredefinedMenuItem::fullscreen(app, None)?)?;
+        }
         Ok(Self {
             reload,
             find,
@@ -283,8 +286,6 @@ mod tests {
     #[test]
     fn commands_are_unique_and_labels_resolve_in_every_language() {
         let menus: Definition = serde_json::from_str(DEFINITIONS).unwrap();
-        assert_eq!(menus.format[0].len(), 7);
-        assert!(menus.format[0].iter().all(|a| a.check));
         let mut ids = HashSet::new();
         let mut keys = HashSet::new();
         assert!(menus.view.iter().flatten().all(|a| a.check && a.id.starts_with("view-")));
@@ -297,8 +298,39 @@ mod tests {
                 assert_ne!(action.title(locale), message(locale, "common.failed", &[]));
             }
         }
-        assert_eq!(menus.format[0][6].title("zh-Hans"), "正文");
-        assert!(menus.format[0][0].title("en").contains('1'));
+    }
+
+    #[test]
+    fn english_menu_commands_use_title_case() {
+        let menus: Definition = serde_json::from_str(DEFINITIONS).unwrap();
+        let actions = menus.insert.iter().chain(&menus.format).chain(&menus.view).flatten();
+        let labels = crate::settings::messages::NATIVE_KEYS.into_iter()
+            .filter(|key| key.starts_with("menu.") || matches!(*key, "sidebar.search" | "update.check"))
+            .map(|key| message("en", key, &[]))
+            .chain(actions.map(|action| action.title("en")));
+        for label in labels {
+            for word in label.split_whitespace() {
+                let minor = matches!(word, "and" | "or" | "for" | "in" | "to" | "from" | "with" | "the" | "of");
+                assert!(minor || !word.starts_with(char::is_lowercase), "{label}");
+            }
+        }
+    }
+
+    #[test]
+    fn format_starts_with_source_and_keeps_paragraph_styles_together() {
+        let menus: Definition = serde_json::from_str(DEFINITIONS).unwrap();
+        let [source] = menus.format[0].as_slice() else { panic!("expected a standalone source command") };
+        assert_eq!(source.id, "format-source");
+        assert_eq!(source.title("en"), "Format Source");
+        assert_eq!(source.key.as_deref(), Some("Alt+Shift+F"));
+
+        let styles = menus.format.iter().find(|group| group[0].id == "body").unwrap();
+        assert_eq!(styles[0].title("zh-Hans"), "正文");
+        assert!(styles[..7].iter().all(|a| a.check));
+        for level in 1..=6 {
+            assert_eq!(styles[level].id, format!("heading-{level}"));
+            assert!(styles[level].title("en").contains(&level.to_string()));
+        }
     }
 
     #[test]

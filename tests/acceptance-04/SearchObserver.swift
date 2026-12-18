@@ -382,7 +382,7 @@ func isInstalledSearchField(_ field: AXUIElement) -> Bool {
     let role = attribute(field, kAXRoleAttribute) as? String ?? ""
     return ["AXTextField", "AXSearchField"].contains(role) &&
         [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute].contains {
-            attribute(field, $0) as? String == "Search reading list"
+            attribute(field, $0) as? String == "Search Reading List"
         }
 }
 
@@ -495,7 +495,7 @@ func focusInstalledSearch() throws -> AXUIElement {
             pending.append(contentsOf: (attribute(node, kAXChildrenAttribute) as? [AXUIElement] ?? []).reversed())
         }
     }
-    throw ObserverError(message: "Cmd-Shift-F did not focus the English Search reading list field")
+    throw ObserverError(message: "Cmd-Shift-F did not focus the English Search Reading List field")
 }
 
 func observeInstalled(_ endpoints: [InstalledPlan.InstalledEndpoint], plan: InstalledPlan, query: String,

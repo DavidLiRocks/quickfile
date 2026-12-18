@@ -32,7 +32,7 @@ test.beforeEach(async ({ page }) => {
 test('only the first real save reveals history, and title feedback follows edits and undo', async ({ page }) => {
   await page.clock.install();
   await page.evaluate(() => window.productTest.open(['other']));
-  await page.getByRole('button', { name: 'Split view', exact: true }).click();
+  await page.getByRole('button', { name: 'Split View', exact: true }).click();
   await expect(history(page)).toBeHidden();
   await expect(saveStatus(page)).toBeHidden();
   await expect(page.locator('.rw-toolbar button[data-label="Save"]')).toHaveCount(0);
@@ -58,7 +58,7 @@ test('only the first real save reveals history, and title feedback follows edits
 test('checks history availability, sorts by save time, previews as an undoable edit and saves exact archived bytes', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-17T10:00:00Z'));
   await open(page);
-  await page.getByRole('button', { name: 'Split view', exact: true }).click();
+  await page.getByRole('button', { name: 'Split View', exact: true }).click();
   const before = await buffer(page);
   const original = await disk(page);
   const list = { command: 'list_document_history', request: { documentId: 'md', registrationId: 'reg-md-0' } };
@@ -138,7 +138,7 @@ test('switches between archives and current in one click and keeps a genuine dra
 
 test('confirms dirty draft replacement, restores the draft with Undo, and uses normal save conflicts', async ({ page }) => {
   await open(page);
-  await page.getByRole('button', { name: 'Split view', exact: true }).click();
+  await page.getByRole('button', { name: 'Split View', exact: true }).click();
   await source(page).click();
   await page.keyboard.insertText('draft');
   const draft = await buffer(page);

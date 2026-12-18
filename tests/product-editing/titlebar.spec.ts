@@ -136,15 +136,33 @@ for (const layout of ['macos-titlebar', 'standard']) {
   });
 }
 
+test('code tools keep Format Source ahead of indentation and group the overflow menu', async ({ page }) => {
+  await openFixture(page, 'macos-titlebar&locale=en');
+  await page.evaluate(() => window.productTest.open(['code']));
+  await active(page, 'code');
+  const tools = page.locator('.rw-secondary');
+  const labels = ['Undo', 'Redo', 'Find', 'Replace', 'Format Source', 'Increase Indent', 'Decrease Indent', 'Wrap Lines'];
+  await expect.poll(() => tools.locator('button').evaluateAll(items => items.map(item => item.getAttribute('aria-label')))).toEqual(labels);
+  // Leave room for exactly the history and search pairs.
+  await tools.evaluate(node => { node.style.flex = '0 0 120px'; });
+  await page.setViewportSize({ width: 800, height: 560 });
+  await page.getByRole('button', { name: 'More Tools', exact: true }).click();
+  const menu = page.getByRole('menu', { name: 'More Tools' });
+  await expect(menu.getByRole('menuitem').first()).toHaveAccessibleName('Format Source');
+  await expect(menu.locator('.rw-group-start')).toHaveAccessibleName('Wrap Lines');
+  await menu.getByRole('menuitem', { name: 'Format Source' }).click();
+  await expect(page.locator('.cm-content')).toContainText('"value": 1');
+});
+
 test('Markdown keeps only mode controls across modes and window sizes, and shortcuts still edit', async ({ page }) => {
   await openFixture(page, 'macos-titlebar&share=enabled&locale=en');
   await page.evaluate(() => window.productTest.open(['md']));
   await active(page, 'md');
-  const more = page.locator('.toolbar-end').getByRole('button', { name: 'More tools' });
+  const more = page.locator('.toolbar-end').getByRole('button', { name: 'More Tools' });
   const toolbar = page.locator('.rw-toolbar');
   for (const width of [1180, 800]) {
     await page.setViewportSize({ width, height: 560 });
-    for (const name of ['Preview', 'Split view', 'Source']) {
+    for (const name of ['Preview', 'Split View', 'Source']) {
       const mode = toolbar.getByRole('button', { name, exact: true });
       await mode.click();
       await expect(mode).toHaveAttribute('aria-pressed', 'true');

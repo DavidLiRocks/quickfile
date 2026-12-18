@@ -24,6 +24,10 @@ HTML and PDF files from **Settings → Monitored Folders**. **Command-O** opens
 the macOS file picker. PDF previews also support trackpad pinch-to-zoom.
 See the [0.4.0 changelog](CHANGELOG.md#040--2026-12-09) for details.
 
+In the source editor for HTML or supported code files, choose **Format → Format Source**
+or press **Option-Shift-F** (**Alt+Shift+F** on Windows). You can undo the whole
+change in one step. The file on disk changes only when you save.
+
 ## New in QuickFile 0.4.2
 
 Preview older PDFs in version history and choose **Current version** to return.
@@ -41,8 +45,8 @@ slides, Markdown selection, Mermaid, appearance and update improvements.
 ## Interactive HTML previews
 
 QuickFile opens local HTML with scripts enabled in an isolated preview. Choose
-**Return to static preview** in the toolbar to stop scripts for that file for the
-rest of the app session. To resume, choose **Enable HTML scripts** and confirm.
+**Return to Static Preview** in the toolbar to stop scripts for that file for the
+rest of the app session. To resume, choose **Enable HTML Scripts** and confirm.
 Editing the source or loading an external change switches the current preview
 to static mode.
 

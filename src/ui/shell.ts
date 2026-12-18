@@ -108,6 +108,7 @@ export class AppShell {
   private readonly diagnostics = new Map<string, ReaderError>();
   private readonly diagnosticPanel: HTMLDetailsElement;
   private menu?: SidebarMenu;
+  private openingMenu?: { offset: number };
   private exitReturn: HTMLElement | null = null;
   private readonly cleanup: Array<() => void> = [];
   private share?: MountedShare;
@@ -260,6 +261,7 @@ export class AppShell {
       const target = event.target as HTMLElement;
       if (target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=menu],[role=dialog],[role=separator]') || document.querySelector('dialog[open],[aria-modal=true]:not(dialog,[hidden])') || !this.state) return;
       event.preventDefault();
+      if (this.openingMenu) { this.openingMenu.offset += event.key === 'ArrowUp' ? -1 : 1; return; }
       if (this.search?.view) this.search.focusResult(target.closest<HTMLElement>('.doc-row')?.dataset.documentId ?? null, event.key === 'ArrowUp' ? -1 : 1);
       else this.actions.adjacent(event.key === 'ArrowUp' ? 'previous' : 'next');
     });
@@ -273,6 +275,7 @@ export class AppShell {
     this.cleanup.push(appI18n.subscribe(() => this.refreshLabels())); this.refreshLabels();
     const outside = (event: PointerEvent) => {
       const target = event.target as Node;
+      this.openingMenu = undefined;
       if (this.menu && !this.menu.node.contains(target)) this.menu.close(false);
       const panel = find('.outline-panel');
       if (this.effective.overlay && !panel.contains(target) && !this.outlineButton.contains(target) && !find('.outline-separator').contains(target)) {
@@ -617,6 +620,7 @@ export class AppShell {
     if (this.readerFeedback?.closeLayer()) return true;
     const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
     if (dialog) { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); return true; }
+    if (this.openingMenu) { this.openingMenu = undefined; return true; }
     if (this.menu?.close()) return true;
     if (this.effective.overlay) { this.dismissOutline(true); return true; }
     return false;
@@ -648,13 +652,17 @@ export class AppShell {
   dispose(): void { this.share?.dispose(); this.stopSearch(); this.initialized = false; cancelAnimationFrame(this.focusFrame); this.actionFocus = undefined; for (const cleanup of this.cleanup.splice(0)) cleanup(); this.menu?.close(false); this.drag.dispose(); this.sidebarSplitter.dispose(); this.outlineSplitter.dispose(); this.headerName.dispose(); this.treeView?.dispose(); this.outlineControllers.clear(); for (const row of this.rows.values()) row.name.dispose(); }
 
   private async openMenu(id: string, trigger: HTMLElement, x: number, y: number): Promise<void> {
-    const { SidebarMenu } = await import('./sidebar-search');
-    if (!this.state || this.sidebar.inert || !trigger.isConnected) return;
+    // Arrows immediately after Shift+F10 belong to the menu, even on its first lazy load.
+    const request = this.openingMenu = { offset: 0 };
+    const module = await import('./sidebar-search').catch(() => undefined);
+    if (this.openingMenu !== request) return;
+    this.openingMenu = undefined;
+    if (!module || !this.initialized || !this.state || this.sidebar.inert || !trigger.isConnected) return;
     const entry = documentEntry(this.state, id);
     if (!entry) return;
-    this.menu ??= new SidebarMenu(this.root, { focus: id => this.focusDocument(id), fallback: () => this.focusSidebar(),
+    this.menu ??= new module.SidebarMenu(this.root, { focus: id => this.focusDocument(id), fallback: () => this.focusSidebar(),
       move: this.actions.move, pin: this.actions.pin, remove: this.actions.close });
-    this.menu.open(entry, this.state.order, !!this.search?.view, trigger, x, y);
+    this.menu.open(entry, this.state.order, !!this.search?.view, trigger, x, y, request.offset);
   }
 
   private changeLayout(patch: Partial<LayoutState>): void {

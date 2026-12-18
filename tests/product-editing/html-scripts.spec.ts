@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from './fixture';
 
-const enable = 'Enable HTML scripts', disable = 'Return to static preview';
+const enable = 'Enable HTML Scripts', disable = 'Return to Static Preview';
 const frame = (page: Page) => page.frameLocator('.rw-preview-root > div:not([inert]) iframe.html-reader');
 const scriptFrame = (page: Page) => page.locator('iframe[src*="/__product-html/"]');
 const toolbarAction = (page: Page, name: string) => page.getByRole('toolbar').getByRole('button', { name, exact: true });
@@ -211,7 +211,7 @@ test('switching and closing revoke the old lease while new previews follow the s
 
 test('editing in split view immediately drops the running preview and Undo stays static', async ({ page }) => {
   await openReport(page);
-  await toolbarAction(page, 'Split view').click();
+  await toolbarAction(page, 'Split View').click();
   await expectInteractive(page);
   await page.locator('.rw-source .cm-content').click();
   await page.keyboard.insertText('edited');
@@ -225,7 +225,7 @@ test('reading-list search refreshes an adopted external edit without changing th
   await openReport(page, true);
   await expectInteractive(page);
   const reportId = await page.evaluate(() => window.productTest.htmlPreviews.reportId);
-  const search = page.getByRole('searchbox', { name: 'Search reading list' });
+  const search = page.getByRole('searchbox', { name: 'Search Reading List' });
   const status = page.locator('.list-search-status');
   await search.fill('EXTERNAL_MARKER');
   await expect(status).toHaveText('No matches');

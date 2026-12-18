@@ -860,13 +860,18 @@ fn main() {
                 true,
                 &[
                     &PredefinedMenuItem::about(app, None, None)?,
-                    &PredefinedMenuItem::separator(app)?,
-                    &PredefinedMenuItem::hide(app, None)?,
-                    &PredefinedMenuItem::hide_others(app, None)?,
-                    &PredefinedMenuItem::separator(app)?,
-                    &settings_item,
                     #[cfg(target_os = "macos")]
                     &check_update,
+                    &PredefinedMenuItem::separator(app)?,
+                    &settings_item,
+                    // The predefined Hide shortcut would shadow Find and Replace (Ctrl+H) on Windows.
+                    #[cfg(target_os = "macos")]
+                    &PredefinedMenuItem::separator(app)?,
+                    #[cfg(target_os = "macos")]
+                    &PredefinedMenuItem::hide(app, None)?,
+                    #[cfg(target_os = "macos")]
+                    &PredefinedMenuItem::hide_others(app, None)?,
+                    &PredefinedMenuItem::separator(app)?,
                     &quit,
                 ],
             )?;
@@ -884,11 +889,10 @@ fn main() {
                     &PredefinedMenuItem::separator(app)?,
                     &save,
                     &editor_menus.reload,
-                    &close,
                     &PredefinedMenuItem::separator(app)?,
                     &pin,
-                    #[cfg(target_os = "macos")]
-                    &list_search,
+                    &PredefinedMenuItem::separator(app)?,
+                    &close,
                 ],
             )?;
             // Custom history items dispatch one intent to CodeMirror. AppKit's
@@ -910,6 +914,8 @@ fn main() {
                     &PredefinedMenuItem::separator(app)?,
                     &editor_menus.find,
                     &editor_menus.replace,
+                    #[cfg(target_os = "macos")]
+                    &list_search,
                 ],
             )?;
             let window = Submenu::with_items(

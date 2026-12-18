@@ -16,6 +16,7 @@ export type EditorAction = MarkdownAction | MarkdownForm | 'html-tag' | 'indent'
 const items = [...definition.insert, ...definition.format].flat();
 const actions = items.map(item => item.id as EditorAction);
 const shortcuts = new Map(items.filter(item => item.key).map(item => [item.key, item.id as EditorAction]));
+const formatShortcut = items.find(item => item.id === 'format-source')?.key;
 const special: Record<string, string> = { BracketLeft: '[', BracketRight: ']', Backslash: '\\', Period: '.' };
 const allText = ['indent', 'outdent'];
 const disabled = { enabled: [] as string[], checked: [] as string[] };
@@ -24,6 +25,7 @@ interface MenuOptions {
   editor: EditorHost;
   buffers: BufferStore;
   available(toolbar: boolean): boolean;
+  formatButton: HTMLButtonElement;
   formatting(): boolean;
   format(): void;
   owner(): string | undefined;
@@ -71,7 +73,17 @@ export class EditorMenu {
           !editor.view.state.facet(language)) {
         editor.view.dispatch({ effects: StateEffect.appendConfig.of(markdownLanguage) });
       }
-      this.publish(this.snapshot());
+      const snapshot = this.snapshot();
+      const button = this.options.formatButton;
+      if (formatShortcut && snapshot.enabled.includes('format-source')) {
+        const hint = navigator.platform.startsWith('Mac') ? formatShortcut.replace('Alt+', '⌥').replace('Shift+', '⇧') : formatShortcut;
+        button.setAttribute('aria-keyshortcuts', formatShortcut);
+        button.title = `${button.dataset.label} (${hint})`;
+      } else {
+        button.removeAttribute('aria-keyshortcuts');
+        if (!button.disabled) button.title = button.dataset.label!;
+      }
+      this.publish(snapshot);
     });
   };
   snapshot(toolbar = false) {
@@ -93,10 +105,19 @@ export class EditorMenu {
     return { enabled, checked };
   }
   keyboard(event: KeyboardEvent) {
-    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey ||
-        (navigator.platform.startsWith('Mac') ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey)) return;
-    const key = special[event.code] ?? (/^Digit[0-9]$/.test(event.code) ? event.code.slice(-1) : event.key.toUpperCase());
-    const command = shortcuts.get((event.shiftKey ? 'Shift+' : '') + key);
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+    const mac = navigator.platform.startsWith('Mac');
+    const primary = mac ? event.metaKey : event.ctrlKey;
+    if ((mac ? event.ctrlKey : event.metaKey) || (!primary && !event.altKey)) return;
+    // Option can produce a different character on macOS. Match the physical letter in that case.
+    const useCode = /^Digit[0-9]$/.test(event.code) || event.altKey && /^Key[A-Z]$/.test(event.code);
+    const key = special[event.code] ?? (useCode ? event.code.slice(-1) : event.key.toUpperCase());
+    const command = shortcuts.get(`${primary ? 'CmdOrCtrl+' : ''}${event.altKey ? 'Alt+' : ''}${event.shiftKey ? 'Shift+' : ''}${key}`);
+    // The native item is disabled during formatting. A held Option shortcut
+    // must not fall through as text and invalidate the pending source edit.
+    if (command === 'format-source' && this.options.formatting() && this.options.available(false)) {
+      event.preventDefault(); event.stopPropagation(); return;
+    }
     if (!command || !this.snapshot().enabled.includes(command)) return;
     event.preventDefault(); event.stopPropagation();
     if (!event.repeat && this.gate.accept({ command, operationId: crypto.randomUUID() }, 'keyboard')) this.run(command);
