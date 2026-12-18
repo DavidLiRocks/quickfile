@@ -1,5 +1,5 @@
 import manifest from './file-types.json';
-import type { DocumentKind, ViewMode } from './document';
+import { isSourceOnly, type DocumentKind, type ViewMode } from './document';
 
 export type CodeLanguage = 'json' | 'xml' | 'javascript' | 'jsx' | 'typescript' | 'tsx' | 'css' | 'python' | 'go';
 export interface FileType {
@@ -42,7 +42,7 @@ export function capabilitiesFor(kind: DocumentKind, language: CodeLanguage | nul
   if (!type) throw new TypeError('Unknown document type/language');
   const editable = kind !== 'pdf';
   return Object.freeze({ editable, save: editable, search: true, replace: editable,
-    wrap: editable, viewModes: Object.freeze(editable ? ['preview', 'source', 'split'] as const : ['preview'] as const),
-    formatSource: type.format, formatPreview: kind === 'code', outline: type.outline,
+    wrap: editable, viewModes: Object.freeze(isSourceOnly(kind) ? ['source'] as const : editable ? ['preview', 'source', 'split'] as const : ['preview'] as const),
+    formatSource: type.format, formatPreview: false, outline: type.outline,
     defaultMode: type.defaultMode, icon: type.icon });
 }

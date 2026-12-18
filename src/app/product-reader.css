@@ -9,12 +9,12 @@
 .app-shell.reader-fullscreen .workspace > .document-error,
 .app-shell.reader-fullscreen .workspace > .notice,
 .app-shell.reader-fullscreen .rw-toolbar,
-.app-shell.reader-fullscreen .rw-source,
+.app-shell.reader-fullscreen .rw-body:not(.rw-source-only) .rw-source,
 .app-shell.reader-fullscreen .rw-separator { display: none !important; }
 .app-shell.reader-fullscreen { grid-template-columns: minmax(0, 1fr) !important; }
 .app-shell.reader-fullscreen .workspace { grid-column: 1 / -1; }
 .app-shell.reader-fullscreen .rw-body { display: block !important; }
-.app-shell.reader-fullscreen .rw-preview { display: block !important; width: 100% !important; height: 100%; }
+.app-shell.reader-fullscreen .rw-body:not(.rw-source-only) .rw-preview { display: block !important; width: 100% !important; height: 100%; }
 .app-shell.reader-fullscreen .rw-preview-root { display: block !important; height: 100%; }
 .app-shell.reader-fullscreen .rw-feedback { display: none !important; }
 .app-shell.reader-fullscreen .rw-workspace { grid-template-rows: minmax(0, 1fr); }

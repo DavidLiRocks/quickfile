@@ -3,7 +3,7 @@ import fixture from '../fixtures/session/v1-order.json';
 import { reduceDocumentState as reduce } from '../../src/app/document-store';
 import { defaultViewState } from '../../src/domain/document';
 import { ReaderFailure } from '../../src/domain/errors';
-import { migrateSessionV1, parseSessionSnapshot } from '../../src/session/schema';
+import { migrateSessionV1, parseSessionSnapshot, parseViewState } from '../../src/session/schema';
 import { restoreDocumentState, sessionContent } from '../../src/session/snapshot';
 import { register, registration } from './helpers';
 
@@ -23,6 +23,14 @@ it('normalizes historical HTML wrapping while retaining its mode, anchor and spl
 });
 
 describe('v2 migration and strict session contract', () => {
+  it.each(['code', 'text'] as const)('restores legacy %s views in the editor, retaining wrapping and source position', kind => {
+    for (const mode of ['preview', 'split']) {
+      const view = { ...defaultViewState(kind), mode, driver: 'preview', codePreviewFormatting: true, syncEnabled: true,
+        wrap: true, sourceLine: 42, sourceLineRatio: .5, sourceX: 16 };
+      expect(parseViewState(view, kind)).toEqual({ ...view, mode: 'source', driver: 'source', codePreviewFormatting: false, syncEnabled: false });
+    }
+  });
+
   it('expands once on distinct files, even across restarts and background registrations', () => {
     const first = register(['A', 'A']);
     expect(first.layout).toMatchObject({ sidebarVisible: false, sidebarAutoExpand: true });
@@ -70,8 +78,8 @@ describe('v2 migration and strict session contract', () => {
     const restored = restoreDocumentState(saved, []);
     expect(restored.order).toEqual(state.order);
     expect(restored.layout).toEqual(state.layout);
-    expect(restored.documents[2].viewState).toMatchObject({ kind: 'text', mode: 'preview', wrap: false, splitRatio: .7, sourceLine: 15 });
-    expect(restored.documents[1]).toMatchObject({ kind: 'code', language: 'json', viewState: { kind: 'code', codePreviewFormatting: true, wrap: false } });
+    expect(restored.documents[2].viewState).toMatchObject({ kind: 'text', mode: 'source', wrap: false, splitRatio: .7, sourceLine: 15 });
+    expect(restored.documents[1]).toMatchObject({ kind: 'code', language: 'json', viewState: { kind: 'code', mode: 'source', codePreviewFormatting: false, wrap: false } });
   });
 
   it.each([

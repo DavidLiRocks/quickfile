@@ -1,4 +1,4 @@
-import type { DocumentEntry, ViewState } from '../domain/document';
+import { isSourceOnly, type DocumentEntry, type ViewState } from '../domain/document';
 import { normalizeError, readerError, ReaderFailure, type ReaderError } from '../domain/errors';
 import type { OutlineTarget } from '../domain/outline';
 import type { NativeClient } from '../native/client';
@@ -137,6 +137,14 @@ export class EditingRuntime {
       this.releaseActive?.(); this.releaseActive = this.session.buffers.retain(entry.id);
       run.revision = this.session.buffers.get(entry.id).revision;
       this.diagnostics.clear(entry.id, 'read');
+      // The editor is the entire document surface. No resource lease or
+      // second, read-only CodeMirror instance is needed for these files.
+      if (isSourceOnly(entry.kind)) {
+        this.readyStamp = { documentId: entry.id, generation: domainGeneration, bufferRevision: run.revision };
+        this.options.onEvent({ type: 'ready', documentId: entry.id, generation: domainGeneration, outline: [] });
+        this.notify();
+        return;
+      }
       this.workspace.setPreviewStatus({ documentId: entry.id, pending: true, stale: true, message: messageRef('preview.updating') });
       const { textResourceSource } = await import('./text-resource-source');
       if (!this.current(run)) return;
@@ -259,8 +267,10 @@ export class EditingRuntime {
   navigate(target: OutlineTarget): Promise<void> { return this.preview.navigate(target); }
   isInteractive(documentId: string, generation: number): boolean {
     const run = this.active;
-    return !!run && this.current(run) && run.entry.id === documentId && run.domainGeneration === generation
-      && this.preview.isInteractive(documentId, run.rendererGeneration);
+    if (!run || !this.current(run) || run.entry.id !== documentId || run.domainGeneration !== generation) return false;
+    return isSourceOnly(run.entry.kind)
+      ? !!this.readyStamp && this.workspace.editor.documentId === documentId
+      : this.preview.isInteractive(documentId, run.rendererGeneration);
   }
   /** Text product links receive preview generations, while Controller receives domain generations. */
   shareSurfaces(documentId: string, generation: number) {
@@ -276,8 +286,8 @@ export class EditingRuntime {
       signal.throwIfAborted();
       const run = this.active;
       if (!run || !this.current(run)) throw new DOMException('No current preview', 'AbortError');
-      const revision = this.session.buffers.get(run.entry.id).revision;
-      if (this.readyStamp?.documentId === run.entry.id && this.readyStamp.generation === run.domainGeneration && this.readyStamp.bufferRevision === revision) return;
+      if (this.readyStamp?.documentId === run.entry.id && this.readyStamp.generation === run.domainGeneration &&
+          (isSourceOnly(run.entry.kind) || this.readyStamp.bufferRevision === this.session.buffers.get(run.entry.id).revision)) return;
       if (this.previewFailure) throw this.previewFailure;
       await new Promise<void>((resolve, reject) => {
         const done = () => { signal.removeEventListener('abort', abort); this.waiters.delete(done); resolve(); };

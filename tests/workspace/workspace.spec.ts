@@ -177,18 +177,22 @@ test('literal source search counts without moving selection and replaces all wit
 });
 
 test('preview search forwards to root, replacement changes to source and readonly prevents mutation', async ({ page }) => {
-  await page.getByRole('button', { name: '预览视图', exact: true }).click(); await clickTool(page, '查找');
+  await page.getByRole('button', { name: '预览', exact: true }).click(); await clickTool(page, '查找');
   expect(await page.evaluate(() => window.workspaceTest.calls)).toContain('find:md'); await expect(page.locator('.rw-search')).toBeHidden();
-  await clickTool(page, '源文替换'); expect(await page.evaluate(() => (window.workspaceTest.workspace.captureView() as { mode: string }).mode)).toBe('source');
-  await page.keyboard.press('Escape'); await page.evaluate(() => window.workspaceTest.set('ro'));
-  const readonly = page.locator('button[data-label="源文替换"]'); await expect(readonly).toBeDisabled(); await expect(page.locator('.cm-content')).toHaveAttribute('contenteditable', 'false');
-  await clickTool(page, '查找'); await page.getByRole('searchbox', { name: '查找源文' }).fill('only'); await expect(page.locator('.rw-search output')).toHaveText('1 处匹配');
+  await clickTool(page, '替换'); expect(await page.evaluate(() => (window.workspaceTest.workspace.captureView() as { mode: string }).mode)).toBe('source');
+  await page.keyboard.press('Escape'); await page.evaluate(() => window.workspaceTest.set('ro', { mode: 'preview' }));
+  await expect(page.locator('.rw-modes')).toBeHidden();
+  await expect(page.locator('button[data-label="替换"]')).toBeDisabled();
+  await expect(page.locator('.cm-content')).toHaveAttribute('contenteditable', 'false');
+  await clickTool(page, '查找'); await page.getByRole('searchbox', { name: '源文查找' }).fill('only'); await expect(page.locator('.rw-search output')).toHaveText('0 / 1');
 });
 
-test('format source CAS refuses late output and formatting preview never edits source', async ({ page }) => {
-  await page.evaluate(() => window.workspaceTest.set('code'));
+test('legacy split code views use one editor and format source CAS refuses late output', async ({ page }) => {
+  await page.evaluate(() => window.workspaceTest.set('code', { mode: 'split', codePreviewFormatting: true }));
   const original = await page.evaluate(() => window.workspaceTest.buffers.get('code').state.doc.toString());
-  await clickTool(page, '格式化代码预览'); expect(await page.evaluate(() => window.workspaceTest.buffers.get('code').state.doc.toString())).toBe(original);
+  await expect(page.locator('.rw-body')).toHaveAttribute('data-mode', 'source');
+  await expect(page.locator('.rw-modes')).toBeHidden();
+  await expect(page.locator('button[data-label="格式化代码预览"]')).toHaveCount(0);
   expect(await page.evaluate(() => window.workspaceTest.buffers.get('code').dirty)).toBe(false);
   await clickTool(page, '格式化源文'); await expect.poll(() => page.evaluate(() => window.workspaceTest.buffers.get('code').dirty)).toBe(true);
   expect(await page.evaluate(() => window.workspaceTest.buffers.get('code').state.doc.toString())).toContain('\n  "b": 2');

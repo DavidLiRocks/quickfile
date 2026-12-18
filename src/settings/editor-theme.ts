@@ -10,11 +10,21 @@ export function editorTheme(theme: EffectiveTheme): Extension {
   const cached = editorThemes.get(theme);
   if (cached) return cached;
   const dark = theme === 'dark';
+  const backgroundColor = dark ? '#202722' : '#fff';
   const extension = [EditorView.theme({
-    '&': { backgroundColor: dark ? '#202722' : '#fff', color: dark ? '#dce5dc' : '#25372c', direction: 'ltr' },
+    '&': {
+      backgroundColor, color: dark ? '#dce5dc' : '#25372c', direction: 'ltr',
+      height: '100%', minHeight: '0', minWidth: '0', boxSizing: 'border-box', overflow: 'hidden',
+      '--qf-editor-inset': '20px', paddingInline: 'var(--qf-editor-inset)',
+    },
+    '@container (max-width: 480px)': { '&': { '--qf-editor-inset': '16px' } },
+    // Resolve line height here so the smaller line numbers inherit the same spacing.
+    '.cm-scroller': { overflow: 'auto', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '13px', lineHeight: '1.6em' },
     '.cm-content': { caretColor: dark ? '#dce5dc' : '#25372c' },
     '.cm-cursor, .cm-dropCursor': { borderLeftColor: dark ? '#dce5dc' : '#25372c' },
-    '.cm-gutters': { backgroundColor: dark ? '#19211c' : '#f4f6f2', color: dark ? '#aab9ad' : '#68756a', borderColor: dark ? '#354238' : '#dce2d8' },
+    // The sticky gutter must cover code scrolling behind it.
+    '.cm-gutters': { backgroundColor, color: `var(--muted, ${dark ? '#aab9ad' : '#68756a'})`, border: 'none' },
+    '.cm-lineNumbers .cm-gutterElement': { fontSize: 'calc(1em - 1px)', minWidth: '36px', padding: '0 10px 0 0', textAlign: 'right' },
     '&.cm-focused .cm-selectionBackground, .cm-selectionBackground': { backgroundColor: dark ? '#405d4b' : '#cee4d5' },
     '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: dark ? '#29382e' : '#edf4ed' },
     '.cm-matchingBracket': { outline: `1px solid ${dark ? '#8fbda0' : '#477656'}` },
@@ -30,21 +40,23 @@ export function editorTheme(theme: EffectiveTheme): Extension {
   editorThemes.set(theme, extension);
   return extension;
 }
+// A buffer's EditorState survives view unmounts. Reuse its theme slot on remount.
+const themeSlot = new Compartment();
+
 /** Own one instance per editor view. Reconfiguration transactions preserve history and selection. */
 export class EditorThemeBinding {
-  private readonly compartment = new Compartment();
   private pending?: EffectiveTheme;
-  private applied?: EffectiveTheme;
   constructor(private readonly view: EditorView, private readonly composing: () => boolean = () => view.composing) {}
   set(theme: EffectiveTheme): void {
     this.pending = theme;
     if (this.composing()) return;
-    if (this.applied === theme && this.compartment.get(this.view.state) !== undefined) { this.pending = undefined; return; }
+    const current = themeSlot.get(this.view.state);
     const extension = editorTheme(theme);
-    this.view.dispatch({ effects: this.compartment.get(this.view.state) === undefined
-      ? StateEffect.appendConfig.of(this.compartment.of(extension)) : this.compartment.reconfigure(extension),
+    if (current === extension) { this.pending = undefined; return; }
+    this.view.dispatch({ effects: current === undefined
+      ? StateEffect.appendConfig.of(themeSlot.of(extension)) : themeSlot.reconfigure(extension),
       annotations: Transaction.addToHistory.of(false) });
-    this.applied = theme; this.pending = undefined;
+    this.pending = undefined;
   }
   /** Call after the existing BufferStore composition-end transaction, never force a composition commit. */
   compositionEnded(): void { if (this.pending) this.set(this.pending); }

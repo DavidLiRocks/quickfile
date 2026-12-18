@@ -11,7 +11,7 @@ const ratio = (page: Page) => page.evaluate(() => (window.productTest.app().edit
 async function open(page: Page, id: string) {
   await page.evaluate(id => window.productTest.open([id]), id);
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending), { timeout: 30000 }).toBeNull();
-  await expect(preview(page)).toBeEnabled();
+  await expect.poll(() => page.evaluate(id => window.productTest.app().isInteractive(id, window.productTest.snapshot().generation), id)).toBe(true);
 }
 test.beforeEach(async ({ page }) => { await page.goto('/tests/product-editing/fixture.html'); await page.waitForFunction(() => !!window.productTest); });
 
@@ -202,8 +202,8 @@ test('sidebar toggle keeps its original position on the divider when expanded or
   }
 });
 
-test('all editable types open in preview and process-global split preferences ignore legacy storage on reload', async ({ page }) => {
-  for (const id of ['md', 'plain', 'code', 'html']) {
+test('Markdown and HTML open in preview and process-global split preferences ignore legacy storage on reload', async ({ page }) => {
+  for (const id of ['md', 'html']) {
     await open(page, id); await expect(preview(page)).toHaveAttribute('aria-pressed', 'true'); await expect(page.locator('.rw-source')).toBeHidden();
   }
   await split(page).click();
@@ -215,8 +215,121 @@ test('all editable types open in preview and process-global split preferences ig
   await preview(page).click(); await split(page).click(); expect(await ratio(page)).toBe(remembered);
   // Native persistence is injected by M4. Old localStorage cannot seed the new policy.
   await page.evaluate(value => localStorage.setItem('quickfile.reading.split-ratio', String(value)), remembered);
-  await page.reload(); await page.waitForFunction(() => !!window.productTest); await open(page, 'plain');
+  await page.reload(); await page.waitForFunction(() => !!window.productTest); await open(page, 'md');
   await split(page).click(); expect((await page.locator('.rw-source').boundingBox())!.width).toBe(260);
+});
+
+test('text and code open as one editor with source tools only, including after reload', async ({ page }) => {
+  const content = page.locator('.rw-source .cm-content');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  for (const id of ['plain', 'code']) {
+    await open(page, id);
+    await expect(page.locator('.rw-modes')).toBeHidden();
+    await expect(page.locator('.rw-preview')).toBeHidden();
+    await expect(page.locator('.rw-separator')).toBeHidden();
+    await expect(page.locator('.cm-editor')).toHaveCount(1);
+    await expect(content).toBeEditable();
+    await expect(button('同步滚动')).toHaveCount(0);
+    await expect(button('格式化代码预览')).toHaveCount(0);
+    await expect(button('格式化源文')).toHaveCount(id === 'code' ? 1 : 0);
+    await expect(button('定位源文行')).toBeEnabled();
+    await expect(button('替换')).toBeEnabled();
+    await button('自动换行').click();
+    await expect(content).toHaveClass(/cm-lineWrapping/);
+    await button('查找').click();
+    await page.locator('.rw-search input[type=search]').fill(id === 'code' ? 'value' : 'Plain');
+    await expect(page.locator('.rw-search output')).toContainText('1');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.productTest.app().reload());
+    await expect(page.locator('.rw-modes')).toBeHidden();
+    await expect(content).toHaveClass(/cm-lineWrapping/);
+    expect(await page.evaluate(() => window.productTest.resourceTokens())).toEqual([]);
+    expect(await page.evaluate(id => window.productTest.buffer(id).dirty, id)).toBe(false);
+  }
+  await expect(content).toHaveText('{"value":1}');
+  await button('格式化源文').click();
+  await expect(content).toContainText('"value": 1');
+  await button('撤销').click();
+  await expect(content).toHaveText('{"value":1}');
+  await open(page, 'md');
+  await expect(page.locator('.rw-modes')).toBeVisible();
+  await expect(preview(page)).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('fullscreen keeps the live source editor, search and cursor after editing code', async ({ page }) => {
+  await open(page, 'code');
+  const content = page.locator('.rw-source .cm-content');
+  await content.fill('{"draft":2}');
+  await page.getByRole('button', { name: '全屏预览', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(true);
+  await expect(content).toBeVisible();
+  await expect(content).toHaveText('{"draft":2}');
+  await expect(page.locator('.rw-preview')).toBeHidden();
+  await page.keyboard.press('ControlOrMeta+f');
+  await page.locator('.rw-search input[type=search]').fill('draft');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.workspace.editor.view.state.selection.main.from)).toBe(2);
+  await page.getByRole('button', { name: '退出全屏预览', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(false);
+  await expect(page.locator('.rw-toolbar')).toBeVisible();
+  expect(await page.evaluate(() => window.productTest.app().editing!.workspace.editor.view.state.selection.main.from)).toBe(2);
+});
+
+for (const colorScheme of ['light', 'dark'] as const) test(`Markdown source and text/code editors share the same line numbers in ${colorScheme} mode`, async ({ page }) => {
+  await page.emulateMedia({ colorScheme });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+  await page.evaluate(() => {
+    const value = 'x'.repeat(300);
+    window.productTest.update('md', '# Example\n\n' + value + '\nline'.repeat(100));
+    window.productTest.update('plain', `name: example\nvalue: ${value}`);
+    window.productTest.update('code', JSON.stringify({ value }));
+  });
+  const gutter = async () => {
+    const first = page.locator('.cm-lineNumbers .cm-gutterElement:visible').first();
+    await expect(first).toHaveText('1');
+    return first.evaluate(async number => {
+      // Allow CodeMirror to measure the document padding and position its gutter.
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const editor = number.closest('.cm-editor')!, frame = editor.getBoundingClientRect();
+      const line = editor.querySelector('.cm-line')!, rect = number.getBoundingClientRect();
+      const style = getComputedStyle(number), content = getComputedStyle(line), rail = getComputedStyle(number.closest('.cm-gutters')!);
+      const scroller = editor.querySelector('.cm-scroller')!;
+      scroller.scrollLeft = 100;
+      const pinned = scroller.scrollLeft > 0 && number.getBoundingClientRect().left === rect.left;
+      scroller.scrollLeft = 0;
+      return {
+        font: style.fontFamily, size: style.fontSize, height: style.lineHeight, color: style.color,
+        contentSize: content.fontSize, contentHeight: content.lineHeight,
+        background: rail.backgroundColor, border: rail.borderRight, align: style.textAlign,
+        pinned, left: rect.left - frame.left, top: rect.top - frame.top, width: rect.width,
+        gap: parseFloat(style.paddingRight) + line.getBoundingClientRect().left - rect.right + parseFloat(content.paddingLeft),
+      };
+    });
+  };
+  await open(page, 'md');
+  await page.getByRole('button', { name: '源文', exact: true }).click();
+  const source = await gutter();
+  expect(source).toMatchObject({ pinned: true, align: 'right', gap: 16, top: 20 });
+  expect(parseFloat(source.size)).toBe(parseFloat(source.contentSize) - 1);
+  expect(source.height).toBe(source.contentHeight);
+  await page.evaluate(async () => {
+    window.productTest.update('md', '# Reloaded\n\n' + 'x'.repeat(300));
+    await window.productTest.app().reload();
+  });
+  await expect(page.locator('.rw-source .cm-content')).toContainText('Reloaded');
+  expect(await gutter()).toEqual(source);
+  for (const id of ['plain', 'code']) {
+    await open(page, id);
+    expect(await gutter()).toEqual(source);
+  }
+  const otherScheme = colorScheme === 'light' ? 'dark' : 'light';
+  await page.emulateMedia({ colorScheme: otherScheme });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', otherScheme);
+  const switched = await gutter();
+  expect(switched.background).not.toBe(source.background);
+  await page.evaluate(() => window.productTest.app().activate('md'));
+  await expect(page.locator('.rw-source')).toBeVisible();
+  expect(await gutter()).toEqual(switched);
 });
 
 test('source defaults to unwrapped horizontal scrolling and dims only while the preview owns focus', async ({ page }) => {
@@ -308,7 +421,7 @@ test('fullscreen has a floating exit button and restores the same editor and spl
   await open(page, 'md'); await split(page).click();
   await page.evaluate(() => { (window as unknown as { experienceEditor: unknown }).experienceEditor = window.productTest.app().editing!.workspace.editor.view; });
   await page.getByRole('button', { name: '全屏预览', exact: true }).click();
-  const exit = page.getByRole('button', { name: '退出全屏预览（Esc）', exact: true }); await expect(exit).toBeVisible();
+  const exit = page.getByRole('button', { name: '退出全屏预览', exact: true }); await expect(exit).toBeVisible();
   const box = await exit.boundingBox(); expect(box!.x).toBeGreaterThan(1100); expect(box!.y).toBeLessThan(30);
   await exit.click(); await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(false);
   await expect(split(page)).toHaveAttribute('aria-pressed', 'true'); await expect(exit).toBeHidden();

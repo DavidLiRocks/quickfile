@@ -5,16 +5,23 @@ import type {} from '../product-editing/fixture';
 const snapshot = (page: Page) => page.evaluate(() => window.deferredEditorTest.snapshot());
 test.beforeEach(async ({ page }) => { await page.goto('/tests/m03-5/deferred-editor-web/'); await page.waitForFunction(() => !!window.deferredEditorTest); });
 
-test('20 logical preview buffers keep their states and create no source EditorView', async ({ page }) => {
+test('Markdown and HTML preview buffers defer their editor until a source-only file opens', async ({ page }) => {
   const result = await page.evaluate(() => {
     const h = window.deferredEditorTest;
-    for (const id of h.entries.keys()) {
+    for (const [id, entry] of h.entries) {
+      if (entry.kind !== 'markdown' && entry.kind !== 'html') continue;
       if (!h.show(id).accepted || h.workspace.editor.mounted || h.buffers.get(id).state !== h.initialStates.get(id)) throw Error(id);
     }
     return { count: h.buffers.list().length, snapshot: h.snapshot() };
   });
-  expect(result.count).toBe(20); expect(result.snapshot).toMatchObject({ mounted: false, count: 0, id: 'readonly' });
+  expect(result.count).toBe(20); expect(result.snapshot).toMatchObject({ mounted: false, count: 0, id: 'html' });
   await expect(page.locator('.rw-preview')).toBeVisible(); await expect(page.getByRole('button', { name: 'Source', exact: true })).toBeEnabled();
+  for (const id of ['code', 'text', 'readonly']) {
+    await page.evaluate(id => window.deferredEditorTest.show(id, { mode: 'preview' }), id);
+    expect(await snapshot(page)).toMatchObject({ id, mounted: true, count: 1, readonly: id === 'readonly', view: { mode: 'source' } });
+    await expect(page.locator('.rw-modes')).toBeHidden();
+    await expect(page.locator('.rw-preview')).toBeHidden();
+  }
 });
 
 test('preview capture keeps source line/fraction/X and accepts actual preview position', async ({ page }) => {
@@ -66,7 +73,7 @@ test('preview find keeps preview port; replace mounts source and all replacement
   expect(await page.evaluate(() => window.deferredEditorTest.buffers.get('md0').state.doc.toString() === window.deferredEditorTest.originals.get('md0'))).toBe(true);
 });
 
-test('preview go-line mounts on demand and navigates exact logical line', async ({ page }) => {
+test('plain text go-line navigates the editor to the exact logical line', async ({ page }) => {
   await page.evaluate(() => { const h = window.deferredEditorTest; h.show('text'); h.tool('editor.goLine'); });
   expect((await snapshot(page)).mounted).toBe(true);
   await page.locator('.rw-popover input[type="number"]').fill('101'); await page.locator('.rw-popover form button').click();
@@ -74,7 +81,7 @@ test('preview go-line mounts on demand and navigates exact logical line', async 
   expect((await snapshot(page)).view).toMatchObject({ mode: 'source' });
 });
 
-test('preview format keeps CAS/Undo and late result cannot edit a different document', async ({ page }) => {
+test('code format keeps CAS/Undo and late result cannot edit a different document', async ({ page }) => {
   await page.evaluate(() => { const h = window.deferredEditorTest; h.show('code'); h.tool('toolbar.format'); });
   await expect.poll(async () => (await snapshot(page)).state?.dirty).toBe(true);
   expect((await snapshot(page)).state?.text).toBe('{\n  "value": 1\n}\n');
@@ -84,7 +91,7 @@ test('preview format keeps CAS/Undo and late result cannot edit a different docu
 });
 
 test('readonly before mount and clean external replace preserve exact current state', async ({ page }) => {
-  await page.evaluate(() => { const h = window.deferredEditorTest; h.show('readonly'); h.mode('source'); });
+  await page.evaluate(() => window.deferredEditorTest.show('readonly'));
   expect(await snapshot(page)).toMatchObject({ readonly: true, state: { dirty: false } });
   await expect(page.locator('.rw-source .cm-content')).toHaveAttribute('contenteditable', 'false');
   await page.evaluate(() => {
@@ -151,9 +158,9 @@ for (const mode of ['source', 'split'] as const) test(`actual preview navigation
 
 test('source toolbar commands keep selection/history across first mount and preview reuse', async ({ page }) => {
   await page.evaluate(() => { const h = window.deferredEditorTest; h.mode('source'); h.tool('markdown.bold'); });
-  expect((await snapshot(page)).state?.text).toContain('**e 0: **');
+  await expect.poll(async () => (await snapshot(page)).state?.text.slice(0, 24)).toContain('lin**e 0:** hello');
   await page.evaluate(() => { const h = window.deferredEditorTest; h.mode('preview'); h.tool('common.undo'); h.mode('source'); h.tool('editor.indent'); });
-  expect((await snapshot(page)).state?.text).toMatch(/^\s+line 0/);
+  await expect.poll(async () => (await snapshot(page)).state?.text.slice(0, 24)).toMatch(/^\s+line 0/);
   await page.evaluate(() => window.deferredEditorTest.tool('common.undo'));
   expect(await page.evaluate(() => window.deferredEditorTest.buffers.get('md0').state.doc.toString() === window.deferredEditorTest.originals.get('md0'))).toBe(true);
 });
@@ -167,14 +174,18 @@ test('first HTML source mount retains forced no-wrap and tag command is undoable
   expect((await snapshot(page)).state?.text).toBe('<p>hello HTML</p>');
 });
 
-test('actual line preview capture keeps source coordinates and real preview scroll before first source mount', async ({ page }) => {
+test('actual plain text editor captures its visible source line and restores it on return', async ({ page }) => {
   await page.goto('/tests/product-editing/fixture.html'); await page.waitForFunction(() => !!window.productTest);
   await page.evaluate(async () => { const h = window.productTest; h.update('plain', 'Plain hello line\n'.repeat(500)); await h.open(['plain']); });
-  const preview = page.locator('.qf-line-reading .cm-scroller'); await expect(preview).toBeVisible();
-  await preview.evaluate(node => { node.scrollTop = 1400; });
-  await expect.poll(() => preview.evaluate(node => node.scrollTop)).toBeGreaterThan(1000);
-  expect(await page.evaluate(() => ({ mounted: window.productTest.app().editing!.workspace.editor.mounted, capture: window.productTest.app().editing!.capture() })))
-    .toMatchObject({ mounted: false, capture: { sourceLine: 0, sourceLineRatio: 0, sourceX: 0, preview: { id: expect.stringMatching(/^line:[1-9]/) } } });
-  await page.locator('.rw-modes button').nth(2).click(); await expect(page.locator('.rw-source .cm-editor')).toHaveCount(1);
+  const source = page.locator('.rw-source .cm-scroller'); await expect(source).toBeVisible();
+  await source.hover(); await page.mouse.wheel(0, 1400);
+  await expect.poll(() => source.evaluate(node => node.scrollTop)).toBeGreaterThan(1000);
+  const captured = await page.evaluate(() => window.productTest.app().editing!.capture());
+  expect(captured).toMatchObject({ mode: 'source', driver: 'source', kind: 'text' });
+  expect(captured && 'sourceLine' in captured && captured.sourceLine).toBeGreaterThan(30);
+  await page.evaluate(() => window.productTest.open(['code']));
+  await expect(source).toContainText('value');
+  await page.evaluate(() => window.productTest.app().activate('plain'));
+  await expect.poll(() => source.evaluate(node => node.scrollTop)).toBeGreaterThan(1000);
   await page.evaluate(() => window.productTest.app().dispose());
 });

@@ -13,7 +13,7 @@ const binding = new Compartment();
 const owners = new WeakMap<BufferStore, EditorHost>();
 const presentations = new WeakMap<Readonly<BufferHandle>, { scroll?: ReturnType<EditorView['scrollSnapshot']>; wrap: boolean }>();
 // Mounted style modules live for the document, so reuse the fixed layout rules.
-const sourceEditorLayout = EditorView.theme({ '&': { height: '100%' }, '.cm-scroller': { overflow: 'auto', fontFamily: 'monospace', lineHeight: '1.6' }, '.cm-content': { padding: '16px' } });
+const sourceEditorLayout = EditorView.theme({ '.cm-content': { padding: 'var(--qf-editor-inset) 0' } });
 export interface EditorOptions { wrap?: boolean }
 
 /** One active view. Per-buffer state keeps its original language/extensions and history. */
@@ -55,7 +55,6 @@ export class EditorHost {
       } finally { this.dispatching = false; }
     } });
     this.themeBinding = new EditorThemeBinding(this.view, () => this.store.isComposing(this.id!));
-    this.themeBinding.set(appTheme.snapshot().effective);
     this.untheme = appTheme.subscribe(theme => this.themeBinding?.set(theme.effective));
     this.unsubscribe = this.store.subscribe(event => {
       if (event.documentId !== this.id || this.dispatching || this.syncing) return;
@@ -86,6 +85,8 @@ export class EditorHost {
       const state = this.store.get(this.id!).state;
       if (this.view.state !== state) this.view.setState(state);
       this.view.dispatch({ effects: binding.get(state) === undefined ? importAppend(binding.of(this.extensions())) : binding.reconfigure(this.extensions()) });
+      // Reload replaces the entire state, including its theme compartment.
+      this.themeBinding?.set(appTheme.snapshot().effective);
     } finally { this.syncing = false; }
   }
   setWrap(wrap: boolean): boolean {
@@ -135,7 +136,7 @@ export class EditorHost {
     if (id === this.id) return true;
     const next = this.store.get(id).state;
     this.unbind(); this.release?.(); this.id = id; this.release = this.store.retain(id);
-    this.view.setState(next); this.configure(); this.themeBinding?.set(appTheme.snapshot().effective); this.restoreScroll(); this.sourceViewport.layout(); return true;
+    this.view.setState(next); this.configure(); this.restoreScroll(); this.sourceViewport.layout(); return true;
   }
   refresh(): void {
     if (!this.mounted || this.store.isComposing(this.id!)) return;

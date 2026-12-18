@@ -11,7 +11,8 @@ QuickFile is a desktop application built with Tauri 2.
 
 - PDF, Markdown, HTML, plain text, and common programming languages.
 - Reading and pinned lists, hierarchical outlines, and region keyboard navigation.
-- Preview, source, and split views; explicit saving with draft and Undo protection.
+- Preview, source, and split views for Markdown and HTML. Code and plain text open directly in a single editor.
+- Explicit saving, draft protection, and undo/redo.
 - Automatic updates for the currently open file.
 - Offline diagrams and LaTeX formulas, formatting, preview search, and source search/replace.
 - Automatic/light/dark appearance and 14 interface languages.

@@ -30,7 +30,7 @@ for (const id of ['other', 'html', 'plain', 'code', 'pdf']) test(`new ${id} star
   await scrollOldDocument(page); await open(page, id); await settle(page);
   if (id === 'html') expect(await page.frameLocator('.html-reader').locator('body').evaluate(() => scrollY)).toBe(0);
   else {
-    const selector = id === 'other' ? '.qf-md-preview' : id === 'pdf' ? '.qf-pdf-scroll' : '.qf-line-reading .cm-scroller';
+    const selector = id === 'other' ? '.qf-md-preview' : id === 'pdf' ? '.qf-pdf-scroll' : '.rw-source .cm-scroller';
     expect(await page.locator(selector).evaluate(node => node.scrollTop)).toBeLessThanOrEqual(1);
   }
   if (['other', 'html', 'pdf'].includes(id)) {

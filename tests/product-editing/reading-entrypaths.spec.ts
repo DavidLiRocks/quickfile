@@ -13,7 +13,7 @@ async function ready(page: Page, id: string) {
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 }
 async function atTop(page: Page, id: string) {
-  const selector = id === 'other' ? '.qf-md-preview' : id === 'pdf' ? '.qf-pdf-scroll' : '.qf-line-reading .cm-scroller';
+  const selector = id === 'other' ? '.qf-md-preview' : id === 'pdf' ? '.qf-pdf-scroll' : '.rw-source .cm-scroller';
   // Observe beyond the initial ready frame to catch delayed restore/reflow writes.
   for (let i = 0; i < 6; i++) {
     const top = id === 'html' ? await page.frameLocator('.html-reader').locator('body').evaluate(() => scrollY)
@@ -48,7 +48,7 @@ for (const id of ['other', 'html', 'plain', 'code', 'pdf']) {
     await ready(page, 'md'); const link = page.locator('.qf-md-preview').getByRole('link', { name: 'Next', exact: true });
     await link.scrollIntoViewIfNeeded(); const sourceTop = await page.locator('.qf-md-preview').evaluate(node => node.scrollTop);
     await link.click(); await ready(page, id); await atTop(page, id);
-    await page.getByRole('button', { name: '返回来源：md.md（Alt+←）', exact: true }).click(); await ready(page, 'md');
+    await page.getByRole('button', { name: '返回来源：\u2068md.md\u2069（\u2068Alt+←\u2069）', exact: true }).click(); await ready(page, 'md');
     await expect.poll(() => page.locator('.qf-md-preview').evaluate((node, top) => Math.abs(node.scrollTop - top), sourceTop)).toBeLessThan(40);
   });
 }

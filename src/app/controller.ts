@@ -11,7 +11,7 @@ import { createReadingFullscreen } from './reading-fullscreen';
 import type { BufferVersion } from '../editor/buffers';
 import type { EditingRuntime } from './editing-runtime';
 import { RendererRegistry } from './renderer-registry';
-import { defaultLayout, type DocumentEntry, type RegistrationBatch, type RegisteredDocument } from '../domain/document';
+import { defaultLayout, isSourceOnly, type DocumentEntry, type RegistrationBatch, type RegisteredDocument } from '../domain/document';
 import { isMissingFileError, normalizeError, readerError, ReaderFailure } from '../domain/errors';
 import type { NativeClient } from '../native/client';
 import { SessionCoordinator } from '../session/coordinator';
@@ -329,7 +329,13 @@ export class AppController {
       if (key === 'f' && !event.shiftKey && this.editing && (event.target as Element)?.closest?.('.sidebar')) {
         event.preventDefault(); this.editing.workspace.findCurrent(); return;
       }
-      if (key === 'f' && !event.shiftKey && this.fullscreen?.state.active) { event.preventDefault(); const id = this.active()?.id; if (id) this.host.findPreview(id); return; }
+      if (key === 'f' && !event.shiftKey && this.fullscreen?.state.active) {
+        event.preventDefault(); event.stopPropagation();
+        const entry = this.active();
+        if (entry && isSourceOnly(entry.kind)) this.editing?.workspace.findCurrent();
+        else if (entry) this.host.findPreview(entry.id);
+        return;
+      }
       const editor = this.editing?.workspace.editor;
       const sourceHistory = editor?.mounted && editor.view.hasFocus && editor.view.dom.contains(document.activeElement) && !this.composing();
       const command = key === 'o' && event.shiftKey && hasRecentGenerated ? 'recent-generated'

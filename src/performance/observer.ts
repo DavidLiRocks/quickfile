@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type { AppController } from '../app/controller';
 import type { PerformanceObservation } from '../performance-observation';
 import type { ProductRendererObserver } from '../app/product-renderers';
-import type { DocumentEntry } from '../domain/document';
+import { isSourceOnly, type DocumentEntry } from '../domain/document';
 const cancelled=Symbol('observation-cancelled');
 const cancellable=<T>(promise:Promise<T>,signal:AbortSignal)=>new Promise<T|typeof cancelled>((resolve,reject)=>{
   let done=false;
@@ -81,7 +81,8 @@ export function createPerformanceObserver(app: () => AppController): { events: P
   async function body(entry:DocumentEntry,generation:number){
     if(disposed)return;
     const instance=app(),stamp=capture(entry,generation);
-    const surface=root(),bodyNode=surface.firstElementChild,canvas=surface.querySelector<HTMLCanvasElement>('.qf-pdf-canvas');
+    const surface=(isSourceOnly(entry.kind) ? instance.editing?.workspace.shareEditor?.contentDOM : undefined) ?? root();
+    const bodyNode=surface.firstElementChild,canvas=surface.querySelector<HTMLCanvasElement>('.qf-pdf-canvas');
     const current=()=>matches(stamp)&&instance.isInteractive(entry.id,generation)&&surface.isConnected&&surface.firstElementChild===bodyNode
       &&(!canvas||canvas.isConnected&&surface.querySelector('.qf-pdf-canvas')===canvas);
     if(!current())return;

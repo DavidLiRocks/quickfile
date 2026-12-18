@@ -274,7 +274,7 @@ test('quit discards an unconfirmed share draft without submitting it', async ({ 
 test('captures visible Markdown, code, static HTML and PDF text layers', async ({ page }) => {
   for (const [id, selector] of [
     ['md', '.qf-md-preview-content p'],
-    ['code', '.qf-line-reading .cm-line'],
+    ['code', '.rw-source .cm-line'],
     ['html', 'p'],
     ['pdf', '.qf-pdf-page[data-state=ready] .qf-pdf-text span'],
   ]) {

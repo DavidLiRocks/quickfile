@@ -3,7 +3,7 @@ import type { MessageKey } from '../i18n/catalogs';
 import { bindPopupChrome, chromeLabel, refreshChrome } from '../i18n/dom';
 import type { DiagnosticsPopup } from './diagnostics-popup';
 import type { DocumentHistoryContext, DocumentHistoryPopup } from './document-history-popup';
-import type { DocumentEntry, ViewMode, ViewState } from '../domain/document';
+import { isSourceOnly, normalizeViewState, type DocumentEntry, type ViewMode, type ViewState } from '../domain/document';
 import { DiagnosticStore } from '../app/diagnostic-store';
 import type { ApplyResult, BufferStore } from '../editor/buffers';
 import { EditorHost } from '../editor/host';
@@ -47,7 +47,7 @@ export interface ReadingWorkspaceOptions {
   readonly onSourceActivity?: () => void;
 }
 type TextView = Exclude<ViewState, { kind: 'pdf' }>;
-type Glyph = 'source' | 'preview' | 'split' | 'history' | 'undo' | 'redo' | 'search' | 'replace' | 'wrap' | 'indent' | 'outdent' | 'format' | 'format-preview' | 'heading' | 'bold' | 'italic' | 'link' | 'list' | 'ordered' | 'task' | 'code' | 'fence' | 'quote' | 'sync' | 'tag' | 'image' | 'line' | 'more' | 'warning' | 'previous' | 'next' | 'minus' | 'plus' | 'fit' | 'play';
+type Glyph = 'source' | 'preview' | 'split' | 'history' | 'undo' | 'redo' | 'search' | 'replace' | 'wrap' | 'indent' | 'outdent' | 'format' | 'heading' | 'bold' | 'italic' | 'link' | 'list' | 'ordered' | 'task' | 'code' | 'fence' | 'quote' | 'sync' | 'tag' | 'image' | 'line' | 'more' | 'warning' | 'previous' | 'next' | 'minus' | 'plus' | 'fit' | 'play';
 const paths: Record<Glyph, string> = {
   play: 'M7 4l14 8-14 8z',
   history: 'M3 12a9 9 0 1 1 2.6 6.4 M3 6v6h6 M12 7v5l4 2',
@@ -55,7 +55,7 @@ const paths: Record<Glyph, string> = {
   undo: 'M9 5 3 10l6 5 M3 10h11a6 6 0 0 1 0 12', redo: 'm15 5 6 5-6 5 M21 10H10a6 6 0 0 0 0 12',
   search: 'M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0 m-2 4 7 7', replace: 'M4 5h8 M8 2v6 M3 12h18 M13 17h8 m-3-3 3 3-3 3 M3 21l4-7 4 7 M4 19h6', wrap: 'M3 5h18 M3 10h13a4 4 0 0 1 0 8h-4 m3-3-3 3 3 3 M3 15h5',
   indent: 'M11 5h10 M11 12h10 M11 19h10 m-8-3 4-4-4-4', outdent: 'M11 5h10 M11 12h10 M11 19h10 m-4-3-4-4 4-4', format: 'M4 4h16 M12 4v16 M8 20h8 m8-9 4-4 4 4 M16 17l3 3 3-3',
-  'format-preview': 'M3 4h8 M7 4v12 M4 16h6 M12 15s2-4 5-4 5 4 5 4-2 4-5 4-5-4-5-4 M17 14v2', heading: 'M5 4v16 M17 4v16 M5 12h12', bold: 'M6 3h7a5 5 0 0 1 0 9H6V3 M6 12h8a5 5 0 0 1 0 9H6v-9', italic: 'M11 3h9 M4 21h9 M15 3 8 21',
+  heading: 'M5 4v16 M17 4v16 M5 12h12', bold: 'M6 3h7a5 5 0 0 1 0 9H6V3 M6 12h8a5 5 0 0 1 0 9H6v-9', italic: 'M11 3h9 M4 21h9 M15 3 8 21',
   link: 'm10 14 4-4 M9 17l-2 2a4 4 0 0 1-5-5l5-5a4 4 0 0 1 6 0 M15 7l2-2a4 4 0 0 1 5 5l-5 5a4 4 0 0 1-6 0', list: 'M8 5h13 M8 12h13 M8 19h13 M3 5h1 M3 12h1 M3 19h1', ordered: 'M9 5h12 M9 12h12 M9 19h12 M3 3h1v5 M2 11h3l-3 5h3 M2 19h3v3H2',
   task: 'M9 5h12 M9 12h12 M9 19h12 m-7-9 2 2 4-5 M2 3h4v4H2z M2 17h4v4H2z', code: 'm8 6-6 6 6 6 M16 6l6 6-6 6 M14 3l-4 18', fence: 'M3 3h18v18H3z m6 5-4 4 4 4 M15 8l4 4-4 4', quote: 'M3 5h7v7H3z M10 12c0 5-2 7-5 7 M14 5h7v7h-7z M21 12c0 5-2 7-5 7',
   sync: 'M4 8h16 m-4-4 4 4-4 4 M20 16H4 m4-4-4 4 4 4', tag: 'm8 5-6 7 6 7 M16 5l6 7-6 7', image: 'M3 3h18v18H3z m0 13 5-5 4 4 4-6 5 7 M9 7h.1', line: 'M10 5h11 M10 12h11 M10 19h11 M3 3h2v18 M2 21h5',
@@ -223,7 +223,7 @@ export class ReadingWorkspace {
   }
   setDocument(input: DocumentEntry | null, emptyState?: WorkspaceEmptyState): WorkspaceResult {
     if (this.disposed) return this.blocked('WORKSPACE_DISPOSED');
-    const entry = input?.viewState.kind === 'html' && input.viewState.wrap ? { ...input, viewState: { ...input.viewState, wrap: false } } : input;
+    const entry = input && { ...input, viewState: normalizeViewState(input.viewState) };
     const currentId = this.entry?.id;
     const nextText = entry && entry.kind !== 'pdf' && !emptyState;
     const nextView = entry?.viewState;
@@ -250,7 +250,7 @@ export class ReadingWorkspace {
     }
     this.entry = entry; this.view = entry?.viewState ?? null; this.unavailable = !!emptyState;
     if (changing && this.view && this.view.kind !== 'pdf') this.view = { ...this.view, splitRatio: effectiveSplitRatio(this.settings.get().split, this.body.clientWidth) };
-    if (changing) this.body.dataset.focusPane = 'preview';
+    if (changing) this.body.dataset.focusPane = entry && isSourceOnly(entry.kind) ? 'source' : 'preview';
     if (!entry || emptyState) this.renderEmpty(emptyState ? { ...emptyState, actions: emptyState.actions ?? (entry ? [{ label: messageRef('common.reload'), run: () => this.options.actions.reload(entry.id) }] : []) } : { title: messageRef('home.title'), message: messageRef('home.hint') });
     if (firstMount) this.restoreSourcePosition();
     this.updateControls(); this.layout(); return { accepted: true };
@@ -345,7 +345,11 @@ export class ReadingWorkspace {
     const measure = () => { if (frame === undefined) frame = requestAnimationFrame(() => {
       frame = undefined;
       if (!current()) cancel();
-      else if (source.geometry().clientHeight) { const y = source.lineToY(position.sourceLine + position.sourceLineRatio); cancel(); source.scrollTo(y, position.sourceX); }
+      else if (source.geometry().clientHeight) {
+        // At the document start, keep the inset above the first line visible.
+        const line = position.sourceLine + position.sourceLineRatio;
+        cancel(); source.scrollTo(line === 0 ? 0 : source.lineToY(line), position.sourceX);
+      }
     }); };
     const unsubscribe = source.subscribe(event => { if (event === 'intent') cancel(); else if (event === 'layout') measure(); });
     this.cancelSourceRestore = cancel; measure();
@@ -379,7 +383,6 @@ export class ReadingWorkspace {
     add('indent', uiText("editor.indent"), button => this.runTool('indent', button)); add('outdent', uiText("editor.outdent"), button => this.runTool('outdent', button));
     add('line', uiText("editor.goLine"), button => this.openLine(button), () => text() && ['text', 'code'].includes(this.entry!.kind), () => this.composing ? uiText("editor.composing") : null);
     add('format', uiText("toolbar.format"), () => { void this.formatSource(); }, () => text() && (this.entry?.kind === 'html' || this.entry?.kind === 'code'), () => this.editBlocked() ?? (this.formatTask ? uiText("editor.formatting") : null));
-    add('format-preview', uiText("preview.formatCode"), () => this.changeView({ codePreviewFormatting: !this.textView()!.codePreviewFormatting }), () => text() && this.entry?.kind === 'code', () => this.composing ? uiText("editor.composing") : null, () => !!this.textView()?.codePreviewFormatting);
     for (const [glyph, label, action] of [['bold', uiText("markdown.bold"), 'bold'], ['italic', uiText("markdown.italic"), 'italic'], ['link', uiText("markdown.link"), 'link'], ['list', uiText("markdown.bullet"), 'bullet-list'], ['ordered', uiText("markdown.ordered"), 'ordered-list'], ['code', uiText("markdown.inlineCode"), 'inline-code'], ['fence', uiText("markdown.fencedCode"), 'code-block'], ['quote', uiText("markdown.quote"), 'quote']] as const) {
       add(glyph, label, button => this.runTool(action, button), md);
       if (['bold', 'italic', 'inline-code'].includes(action)) this.styleButtons.set(action, this.tools.at(-1)!.button);
@@ -388,18 +391,18 @@ export class ReadingWorkspace {
     add('task', uiText("markdown.task"), button => this.runTool('task-list', button), md);
     add('sync', uiText("preview.sync"), () => {
       const view = this.textView(); if (view && 'syncEnabled' in view) this.changeView({ syncEnabled: !view.syncEnabled });
-    }, () => text() && (md() || this.entry?.kind === 'text' || this.entry?.kind === 'code' && !this.textView()?.codePreviewFormatting), () => this.composing ? uiText("editor.composing") : null, () => { const view = this.textView(); return !!view && 'syncEnabled' in view && view.syncEnabled; });
+    }, md, () => this.composing ? uiText("editor.composing") : null, () => { const view = this.textView(); return !!view && 'syncEnabled' in view && view.syncEnabled; });
     add('tag', uiText("html.wrapTag"), button => this.runTool('html-tag', button), html); add('link', uiText("html.insertLink"), button => this.runTool('link', button), html); add('image', uiText("html.insertImage"), button => this.runTool('image', button), html);
     const pdf = () => this.entry?.kind === 'pdf' && !this.unavailable;
     const pdfBlocked = () => this.options.actions.pdf ? null : uiText("error.adapter_unavailable");
     for (const [glyph, label, command] of [['previous', uiText("pdf.previous"), 'previous-page'], ['next', uiText("pdf.next"), 'next-page'], ['minus', uiText("diagram.zoomOut"), 'zoom-out'], ['plus', uiText("diagram.zoomIn"), 'zoom-in'], ['fit', uiText("pdf.fitWidth"), 'fit-width']] as const) add(glyph, label, () => this.pdfAction(command), pdf, () => pdfBlocked() ?? (command === 'previous-page' && (this.status?.page ?? 1) <= 1 || command === 'next-page' && this.status?.pageCount !== undefined && (this.status.page ?? 1) >= this.status.pageCount ? uiText("pdf.pageNumber") : null));
   }
   private updateControls(): void {
-    const active = !!this.entry, text = this.text, view = this.textView(), buffer = text ? this.options.buffers.get(this.entry!.id) : null;
+    const text = this.text, view = this.textView(), buffer = text ? this.options.buffers.get(this.entry!.id) : null;
     if (this.menu) this.menu.refresh();
     else if (text && view?.mode !== 'preview') void this.loadMenu();
-    this.modeGroup.hidden = !active || this.entry?.kind === 'pdf';
-    for (const [mode, button] of this.modeButtons) { button.disabled = !text || this.composing; button.setAttribute('aria-pressed', String(view?.mode === mode)); }
+    this.modeGroup.hidden = !view || isSourceOnly(view.kind);
+    for (const [mode, button] of this.modeButtons) { button.disabled = this.modeGroup.hidden || !text || this.composing; button.setAttribute('aria-pressed', String(view?.mode === mode)); }
     this.historyButton.disabled = !this.entry?.registrationId || this.unavailable ||
       (this.entry.kind === 'pdf' ? this.pdfHistoryBusy : !buffer?.writable || this.composing);
     const historyLabel = uiText('documentHistory.title');
@@ -437,6 +440,7 @@ export class ReadingWorkspace {
     const preference = this.splitPreview ?? this.settings.get().split;
     const ratio = effectiveSplitRatio(preference, this.body.clientWidth);
     const mode = this.entry?.kind === 'pdf' ? 'preview' : this.textView()?.mode ?? 'preview';
+    this.body.classList.toggle('rw-source-only', !!this.entry && isSourceOnly(this.entry.kind));
     this.body.dataset.mode = mode; this.body.classList.toggle('rw-unavailable', !this.entry || this.unavailable);
     this.source.hidden = !this.text || mode === 'preview'; this.preview.hidden = !this.entry || this.unavailable || mode === 'source'; this.separator.hidden = !this.text || mode !== 'split'; this.empty.hidden = !!this.entry && !this.unavailable;
     const effective = ratio; this.body.style.setProperty('--rw-ratio', String(effective));
