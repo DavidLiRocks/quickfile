@@ -14,7 +14,7 @@ async function initialize(page, earlyMenu = false){
  await page.addInitScript(earlyMenu=>{
   const secondary = window !== window.top;
   let updateView;
-  let serial=0,failWrite=false,updatePreferences={schemaVersion:1,revision:0,autoUpdate:true};
+  let serial=0,failWrite=false,updatePreferences={schemaVersion:1,revision:0,autoUpdate:true,connectionMode:'system'};
   let updateState={currentVersion:'0.4.0',stateRevision:earlyMenu?1:0,manualCheckGeneration:earlyMenu?1:0,downloadId:null,phase:'idle',candidate:null,preferences:updatePreferences,startupNotice:null,error:null,received:0,total:null,automaticDownload:false};
   const callbacks=new Map(),listeners=new Map(),calls=[],unknown=[];
   let heldUpdate, releaseUpdate, rejectUpdate=false;
@@ -53,7 +53,7 @@ async function initialize(page, earlyMenu = false){
     await heldUpdate;
     if(rejectUpdate)throw{code:'SETTINGS_WRITE_FAILED',scope:'session',messageKey:'error.settings_write_failed',retryable:true,operationId:args.request.operationId};
     if(args.request.expectedRevision!==updatePreferences.revision)throw Error('Unexpected update preferences revision');
-    updatePreferences={...updatePreferences,revision:updatePreferences.revision+1,autoUpdate:args.request.autoUpdate};
+    updatePreferences={...updatePreferences,revision:updatePreferences.revision+1,autoUpdate:args.request.autoUpdate,connectionMode:args.request.connectionMode};
     updateState={...updateState,preferences:updatePreferences,stateRevision:updateState.stateRevision+1};
     emit('quickfile:update-state',updateState);
     return updatePreferences;
@@ -165,16 +165,21 @@ assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);asse
  const update=await fresh();
  await update.evaluate(()=>window.exitDouble.settings());
  const updateSwitch=update.getByRole('switch',{name:'Automatic updates'});
+ const connectionSelect=update.getByRole('combobox',{name:'Update connection'});
  await update.waitForFunction(()=>document.querySelector('input[role=switch]')?.checked);
  await updateSwitch.click();
  await update.waitForFunction(()=>window.exitDouble.updateSaved() === false);
+ assert.equal(await connectionSelect.inputValue(),'system');
+ await connectionSelect.selectOption('direct');
+ await update.waitForFunction(()=>window.exitDouble.calls.filter(row=>row.command==='write_update_preferences').length===2);
  await update.keyboard.press('Escape');
  await update.evaluate(()=>window.exitDouble.settings());
  await update.waitForFunction(()=>window.exitDouble.calls.filter(row=>row.command==='read_update_preferences').length===2);
  assert.equal(await updateSwitch.isChecked(),false);
- assert.equal(await update.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='write_update_preferences').length),1);
+ assert.equal(await connectionSelect.inputValue(),'direct');
+ assert.equal(await update.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='write_update_preferences').length),2);
  assert.deepEqual(await update.evaluate(()=>window.exitDouble.unknown),[]);
- record.checks.push('Settings shows automatic updates on by default and remembers an explicit opt-out on reopen');
+ record.checks.push('Settings shows automatic updates on by default, follow-system connection, and remembers explicit changes on reopen');
  await update.close();
 
  const auto=await fresh();
