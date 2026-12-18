@@ -176,7 +176,59 @@ async function checkToolbarFade(page: Page) {
   expect(alpha[bottom + 16]).toBe(0);
 }
 
+function contextMenuPrevented(node: Element) {
+  const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 });
+  node.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
+test('HTML and PDF backgrounds suppress WebView menus without disabling source editing menus', async ({ page }) => {
+  await openFixture(page);
+  await page.evaluate(() => window.productTest.open(['html']));
+  await active(page, 'html');
+  expect(await page.frameLocator('.html-reader').locator('body').evaluate(contextMenuPrevented)).toBe(true);
+  await page.evaluate(() => window.productTest.open(['pdf']));
+  await active(page, 'pdf');
+  expect(await page.locator('.qf-pdf-scroll').evaluate(contextMenuPrevented)).toBe(true);
+  await page.evaluate(() => window.productTest.open(['plain']));
+  await active(page, 'plain');
+  expect(await page.locator('.cm-content .cm-line').first().evaluate(contextMenuPrevented)).toBe(false);
+});
+
 for (const layout of ['macos-titlebar', 'standard']) {
+  test(`${layout} suppresses WebView menus on bars and blank areas but keeps the file menu`, async ({ page }) => {
+    await openFixture(page, layout);
+    await expect(page.locator('.empty-state')).toBeVisible();
+    expect(await page.locator('.empty-state').evaluate(contextMenuPrevented)).toBe(true);
+    await page.evaluate(() => window.productTest.open(['md']));
+    await active(page, 'md');
+    await page.locator('.sidebar-toggle').click();
+    await expect(page.locator('.outline-panel')).toBeVisible();
+    await settlePanels(page);
+    for (const selector of [
+      '#app', '.toolbar', '.document-title .filename-text', '.toolbar-end .outline-toggle', '.rw-toolbar', '.rw-modes button:first-child',
+      '.sidebar-separator', '.outline-separator', '.outline-tree',
+    ]) {
+      expect(await page.locator(selector).evaluate(contextMenuPrevented), selector).toBe(true);
+    }
+    expect(await page.getByRole('searchbox').evaluate(contextMenuPrevented)).toBe(false);
+
+    const clicks = await page.evaluateHandle(() => {
+      const results: boolean[] = [];
+      window.addEventListener('contextmenu', event => results.push(event.defaultPrevented));
+      return results;
+    });
+    for (const selector of ['.document-list', '.qf-md-preview', '.outline-panel']) {
+      const { x, y, width, height } = (await page.locator(selector).boundingBox())!;
+      const offsets = selector === '.qf-md-preview' ? [20, width - 20] : [width / 2];
+      for (const offset of offsets) await page.mouse.click(x + offset, y + height / 2, { button: 'right' });
+    }
+    expect(await clicks.jsonValue()).toEqual([true, true, true, true]);
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await page.locator('.doc-activate').click({ button: 'right' });
+    await expect(page.getByRole('menu')).toBeVisible();
+  });
+
   test(`${layout} Markdown keeps the first line below the fade when revealing source`, async ({ page }) => {
     await openFixture(page, `${layout}&locale=en`);
     const toolbar = page.locator('.rw-toolbar');

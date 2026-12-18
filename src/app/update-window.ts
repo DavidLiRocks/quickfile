@@ -37,6 +37,7 @@ export async function mountUpdateWindow(root: HTMLElement): Promise<void> {
   const panel = element('main', 'qf-app-update');
   const titleBar = element('header', 'update-titlebar');
   titleBar.setAttribute('data-tauri-drag-region', '');
+  titleBar.addEventListener('contextmenu', event => event.preventDefault());
   const image = element('img');
   image.src = icon;
   image.alt = '';

@@ -10,6 +10,7 @@ import type { ReaderError } from '../domain/errors';
 import type { OutlineItem, OutlineTarget } from '../domain/outline';
 import type { ReaderFullscreenStatus } from '../app/fullscreen-coordinator';
 import { isNative } from '../native/client';
+import { preventWebViewMenu } from '../shared/context-menu';
 import { ViewMenu, type PanelCommand } from './view-menu';
 import { errorMessage, errorMessageRef } from './messages';
 import { FilenameLabel } from './filename-label';
@@ -155,6 +156,8 @@ export class AppShell {
       const image = document.createElement('img'); image.src = source; image.alt = ''; image.draggable = false;
       image.width = size; image.height = size; image.decoding = 'async'; return image;
     };
+    root.addEventListener('contextmenu', preventWebViewMenu);
+    this.cleanup.push(() => root.removeEventListener('contextmenu', preventWebViewMenu));
     this.toolbar = find('.toolbar');
     if (actions.navigateFile) {
       const shell = find('.app-shell');
