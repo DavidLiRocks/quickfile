@@ -11,6 +11,7 @@ import { abortError, clamp, type MeasuredBlock, type ParsedMarkdown } from './mo
 import { ScrollCoordinator } from './scroll';
 import { isImageResourceCandidate, type MarkdownAdapterOptions, type MarkdownDiagramHandle } from './services';
 import { createMarkdownWorkerParser } from './worker-client';
+import '../../settings/theme.css';
 import './markdown.css';
 import 'katex/dist/katex.min.css';
 import { interaction } from '../../ui/layout';

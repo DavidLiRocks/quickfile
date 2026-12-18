@@ -1,6 +1,7 @@
 import { SEARCH_LIMITS, type PreviewSearchResult, type PreviewSearchTarget } from './contracts';
 import { I18nService } from '../i18n/service';
 import { icon, type IconName } from '../ui/icons';
+import '../settings/theme.css';
 import './panel.css';
 
 /** Independent preview/PDF find popover. It never exposes source replacement. */

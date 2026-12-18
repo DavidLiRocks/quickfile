@@ -12,6 +12,34 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => !!window.productTest);
 });
 
+test('preview and source search share theme colors and Insert uses the primary button palette', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await open(page, 'md');
+  await page.evaluate(() => window.productTest.command('find'));
+  const panelColors = (selector: string) => page.locator(selector).evaluate(node =>
+    [node, node.querySelector('input[type=search]')!, node.querySelector('output')!].map(element => {
+      const style = getComputedStyle(element);
+      return [style.backgroundColor, style.color, style.borderTopColor];
+    }));
+  const preview = await panelColors('.qf-preview-find');
+  await page.keyboard.press('Escape');
+  await button(page, '源文').click();
+  await page.evaluate(() => window.productTest.command('find'));
+  expect(await panelColors('.rw-search')).toEqual(preview);
+  await page.keyboard.press('Escape');
+  await button(page, '插入').click();
+  await page.locator('.rw-choices').getByRole('menuitem', { name: /表格/ }).click();
+  const submit = page.locator('.rw-insert-form button[type=submit]');
+  await expect(submit).toBeVisible();
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+    const surface = await page.locator('.rw-workspace').evaluate(node => getComputedStyle(node).backgroundColor);
+    await expect(submit).toHaveCSS('color', surface);
+    await expect(submit).not.toHaveCSS('background-color', surface);
+  }
+});
+
 test('Markdown buttons and menus edit the selection and share undo history', async ({ page }) => {
   await open(page, 'md');
   await button(page, '双栏').click();

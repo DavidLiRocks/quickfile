@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import '../settings/theme.css';
 import { appI18n, uiText, displayMessage, type MessageRef } from '../i18n/app';
 import { chromeLabel, refreshChrome } from '../i18n/dom';
 import { documentEntry, type DocumentAction, type DocumentState } from '../app/document-store';

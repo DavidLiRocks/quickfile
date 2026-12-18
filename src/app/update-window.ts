@@ -45,7 +45,7 @@ export async function mountUpdateWindow(root: HTMLElement): Promise<void> {
   const current = element('span', 'qf-app-update-current-version');
   const status = element('span');
   status.setAttribute('role', 'status');
-  const notice = element('p', 'notice');
+  const notice = element('p', 'qf-app-update-notice');
   const notes = element('section', 'qf-app-update-notes');
   const rail = element('div', 'rail');
   const fill = element('div');

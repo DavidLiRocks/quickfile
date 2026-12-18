@@ -1,9 +1,22 @@
 import { DisposableScope } from '../../shared/scope';
 import { cleanSvg } from './svg-policy';
-import type { DiagramInput, DiagramOutput } from './contracts';
+import type { DiagramColors, DiagramInput, DiagramOutput } from './contracts';
 import { packagedPreviewScript, usesWindowsPreviewRuntime } from '../preview-runtime';
+import '../../settings/theme.css';
 
 const packagedDiagramRunner = packagedPreviewScript('diagram');
+
+// Workers and sandboxed frames cannot inherit CSS. Graphviz needs full hex values.
+function diagramColors(theme: DiagramInput['theme'] = 'light'): DiagramColors {
+  const root = document.documentElement;
+  const style = getComputedStyle(root);
+  const read = (token: string) => style.getPropertyValue(token).trim().replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3');
+  const current = (root.dataset.theme ?? 'light') === theme;
+  return {
+    background: read(current ? '--reader-bg' : `--surface-${theme}`),
+    foreground: read(current ? '--reader-fg' : `--reader-fg-${theme}`),
+  };
+}
 
 export class FrameEngine {
   private scope = new DisposableScope();
@@ -58,7 +71,8 @@ export class FrameEngine {
       // DOM layouts share the WebView thread. This is an error watchdog, NOT a hard timeout.
       const timer = window.setTimeout(() => { this.pending = undefined; reject(new Error('DOM_LAYOUT_WATCHDOG')); }, 15000);
       this.pending = { requestId, resolve, reject, timer };
-      this.frame.contentWindow!.postMessage({ token: this.token, requestId, type: 'RENDER', payload: input }, '*');
+      const payload = { ...input, colors: diagramColors(input.theme) };
+      this.frame.contentWindow!.postMessage({ token: this.token, requestId, type: 'RENDER', payload }, '*');
     });
   }
   dispose(): void {
@@ -84,7 +98,7 @@ export function renderDotWithWorker(worker: Worker, source: string, signal?: Abo
     worker.onmessage = event => {
       if(event.data.type === 'READY') {
         clearTimeout(timer); timer=window.setTimeout(()=>{cleanup();reject(new Error('DOT_HARD_TIMEOUT'));},timeoutMs);
-        worker.postMessage({source,theme}); return;
+        worker.postMessage({ source, colors: diagramColors(theme) }); return;
       }
       cleanup();
       if(event.data.error) { reject(new Error(event.data.error)); return; }

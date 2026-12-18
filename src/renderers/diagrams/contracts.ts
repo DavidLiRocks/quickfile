@@ -1,5 +1,10 @@
 export type EngineId = 'mermaid' | 'dot' | 'flow' | 'sequence';
 export interface DiagramInput { source: string; engine: EngineId; theme?: 'light' | 'dark' }
+export interface DiagramColors { foreground: string; background: string }
+export function validateDiagramColors(colors: DiagramColors): void {
+  const hex = /^#[0-9a-f]{6}$/i;
+  if (!hex.test(colors?.foreground) || !hex.test(colors?.background)) throw new Error('IPC_PAYLOAD_INVALID');
+}
 export interface DiagramModel { diagramType: string; itemCount: number; edgeCount: number; warnings: string[] }
 export interface DiagramOutput { model: DiagramModel; svg: string; parseMs: number; layoutMs: number; svgNodes: number }
 export function validateInput(source: string): void {

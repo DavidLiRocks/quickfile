@@ -417,7 +417,7 @@ test('fullscreen keeps the live source editor, search and cursor after editing c
   expect(await page.evaluate(() => window.productTest.app().editing!.workspace.editor.view.state.selection.main.from)).toBe(2);
 });
 
-for (const colorScheme of ['light', 'dark'] as const) test(`Markdown source and text/code editors share the same line numbers in ${colorScheme} mode`, async ({ page }) => {
+for (const colorScheme of ['light', 'dark'] as const) test(`Markdown source and text/code editors share the same line numbers and reader background in ${colorScheme} mode`, async ({ page }) => {
   await page.emulateMedia({ colorScheme });
   await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
   await page.evaluate(() => {
@@ -442,17 +442,24 @@ for (const colorScheme of ['light', 'dark'] as const) test(`Markdown source and 
       scroller.scrollLeft = 0;
       return {
         font: style.fontFamily, size: style.fontSize, height: style.lineHeight, color: style.color,
-        contentSize: content.fontSize, contentHeight: content.lineHeight,
-        background: rail.backgroundColor, border: rail.borderRight, align: style.textAlign,
+        contentSize: content.fontSize, contentHeight: content.lineHeight, foreground: content.color,
+        background: rail.backgroundColor, editorBackground: getComputedStyle(editor).backgroundColor,
+        border: rail.borderRight, align: style.textAlign,
         pinned, left: rect.left - frame.left, top: rect.top - toolbar.bottom, width: rect.width,
         gap: parseFloat(style.paddingRight) + line.getBoundingClientRect().left - rect.right + parseFloat(content.paddingLeft),
       };
     });
   };
   await open(page, 'md');
+  const { surface, foreground } = await page.locator('.qf-md').evaluate(node => {
+    const style = getComputedStyle(node);
+    return { surface: style.backgroundColor, foreground: style.color };
+  });
   await page.getByRole('button', { name: '源文', exact: true }).click();
   const source = await gutter();
-  expect(source).toMatchObject({ pinned: true, align: 'right', gap: 16, top: 12 + 20 });
+  expect(source).toMatchObject({ background: surface, editorBackground: surface, foreground, pinned: true, align: 'right', gap: 16, top: 12 + 20 });
+  await page.evaluate(() => window.productTest.app().editing!.workspace.editor.view.focus());
+  await expect(page.locator('.cm-cursor').first()).toHaveCSS('border-left-color', foreground);
   expect(parseFloat(source.size)).toBe(parseFloat(source.contentSize) - 1);
   expect(source.height).toBe(source.contentHeight);
   await page.evaluate(async () => {
@@ -470,9 +477,24 @@ for (const colorScheme of ['light', 'dark'] as const) test(`Markdown source and 
   await expect(page.locator('html')).toHaveAttribute('data-theme', otherScheme);
   const switched = await gutter();
   expect(switched.background).not.toBe(source.background);
+  expect(switched.foreground).not.toBe(source.foreground);
   await page.evaluate(() => window.productTest.app().activate('md'));
   await expect(page.locator('.rw-source')).toBeVisible();
   expect(await gutter()).toEqual(switched);
+  await split(page).click();
+  const splitSurface = await page.locator('.qf-md').evaluate(node => getComputedStyle(node).backgroundColor);
+  await expect(page.locator('.rw-source .cm-editor')).toHaveCSS('background-color', splitSurface);
+  await expect(page.locator('.rw-source .cm-gutters')).toHaveCSS('background-color', splitSurface);
+  await expect(page.locator('.qf-md')).toHaveCSS('color', switched.foreground);
+  await page.evaluate(() => {
+    const { view } = window.productTest.app().editing!.workspace.editor;
+    view.focus();
+    view.dispatch({ selection: { anchor: 2, head: 7 } });
+  });
+  const selection = page.locator('.cm-selectionBackground').first();
+  const before = await selection.evaluate(node => getComputedStyle(node).backgroundColor);
+  await page.locator('.cm-editor').evaluate(node => (node as HTMLElement).style.setProperty('--accent', 'red'));
+  await expect(selection).not.toHaveCSS('background-color', before);
 });
 
 test('source defaults to unwrapped horizontal scrolling and dims only while the preview owns focus', async ({ page }) => {

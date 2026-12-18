@@ -354,16 +354,20 @@ test('ten mixed Chinese/emoji diagrams stay readable at narrow width, support ke
     await expect(block).toHaveAttribute('data-diagram-state', 'ready'); await expect(block).toHaveAttribute('data-theme', 'dark');
     expect(await svg(page, i)).toMatch(/中文|文档/);
     const geometry = await block.locator('.qf-diagram-surface').evaluate(surface => ({ width: surface.clientWidth, image: surface.querySelector('img')!.getBoundingClientRect().width, background: getComputedStyle(surface).backgroundColor }));
-    expect(geometry.image).toBeLessThanOrEqual(geometry.width + 1); expect(geometry.background).toBe('rgb(255, 255, 255)');
-    await block.getByRole('button', { name: /查看源码/ }).focus(); await page.keyboard.press('Space');
-    await expect(block.locator('pre')).toBeVisible(); await block.getByRole('button', { name: /返回图表/ }).focus(); await page.keyboard.press('Enter');
+    expect(geometry.image).toBeLessThanOrEqual(geometry.width + 1);
+    expect(geometry.background).toBe(await block.evaluate(node => getComputedStyle(node).backgroundColor));
+    const toggle = block.locator('[data-diagram-action=source]');
+    await toggle.focus(); await page.keyboard.press('Space');
+    await expect(block.locator('pre')).toBeVisible(); await toggle.focus(); await page.keyboard.press('Enter');
     await expect(block).toHaveAttribute('data-diagram-state', 'ready');
   }
   expect(await page.evaluate(() => window.diagramFixture.headings().map(h => h.label))).toEqual(['Reader']);
   const block = page.locator('.qf-diagram').last();
+  const darkSurface = await block.locator('.qf-diagram-surface').evaluate(node => getComputedStyle(node).backgroundColor);
   await info.attach('narrow-dark-chinese', { body: await block.screenshot(), contentType: 'image/png' });
   await page.emulateMedia({ colorScheme: 'light' }); await expect(block).toHaveAttribute('data-theme', 'light');
   await expect(block).toHaveAttribute('data-diagram-state', 'ready');
+  await expect(block.locator('.qf-diagram-surface')).not.toHaveCSS('background-color', darkSurface);
 });
 
 test('duplicates reuse clean SVG by theme and release every Blob on disposal', async ({ page }) => {

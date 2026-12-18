@@ -3,6 +3,7 @@ import { EditorView } from '@codemirror/view';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
 import type { EffectiveTheme } from './theme';
+import './theme.css';
 
 // CodeMirror keeps mounted style modules for the lifetime of their document.
 const editorThemes = new Map<EffectiveTheme, Extension>();
@@ -10,24 +11,28 @@ export function editorTheme(theme: EffectiveTheme): Extension {
   const cached = editorThemes.get(theme);
   if (cached) return cached;
   const dark = theme === 'dark';
-  const backgroundColor = dark ? '#202722' : '#fff';
-  const extension = [EditorView.theme({
+  const backgroundColor = 'var(--reader-bg)';
+  const color = 'var(--reader-fg)';
+  const extension = [EditorView.editorAttributes.of({ 'data-theme': theme }), EditorView.theme({
     '&': {
-      backgroundColor, color: dark ? '#dce5dc' : '#25372c', direction: 'ltr',
+      backgroundColor, color, direction: 'ltr',
       height: '100%', minHeight: '0', minWidth: '0', boxSizing: 'border-box', overflow: 'hidden',
       '--qf-editor-inset': '20px', paddingInline: 'var(--qf-editor-inset)',
     },
     '@container (max-width: 480px)': { '&': { '--qf-editor-inset': '16px' } },
     // Resolve line height here so the smaller line numbers inherit the same spacing.
     '.cm-scroller': { overflow: 'auto', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '13px', lineHeight: '1.6em' },
-    '.cm-content': { caretColor: dark ? '#dce5dc' : '#25372c' },
-    '.cm-cursor, .cm-dropCursor': { borderLeftColor: dark ? '#dce5dc' : '#25372c' },
+    '.cm-content': { caretColor: color },
+    '.cm-cursor, .cm-dropCursor': { borderLeftColor: color },
     // The sticky gutter must cover code scrolling behind it.
-    '.cm-gutters': { backgroundColor, color: `var(--muted, ${dark ? '#aab9ad' : '#68756a'})`, border: 'none' },
+    '.cm-gutters': { backgroundColor, color: 'var(--muted)', border: 'none' },
     '.cm-lineNumbers .cm-gutterElement': { fontSize: 'calc(1em - 1px)', minWidth: '36px', padding: '0 10px 0 0', textAlign: 'right' },
-    '&.cm-focused .cm-selectionBackground, .cm-selectionBackground': { backgroundColor: dark ? '#405d4b' : '#cee4d5' },
-    '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: dark ? '#29382e' : '#edf4ed' },
-    '.cm-matchingBracket': { outline: `1px solid ${dark ? '#8fbda0' : '#477656'}` },
+    // Match CodeMirror's focused selection selector so its default cannot win.
+    '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': {
+      backgroundColor: 'color-mix(in srgb, var(--accent) 23%, transparent)',
+    },
+    '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'var(--hover)' },
+    '.cm-matchingBracket': { outline: '1px solid var(--accent)' },
   }, { dark }), syntaxHighlighting(HighlightStyle.define([
     { tag: [tags.keyword, tags.operatorKeyword], color: dark ? '#dcb3f4' : '#754097' },
     { tag: [tags.string, tags.special(tags.string)], color: dark ? '#b8d99e' : '#376321' },

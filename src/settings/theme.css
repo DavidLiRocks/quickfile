@@ -1,12 +1,36 @@
-:root[data-theme] {
+/* Shared by the application and Quick Look. Standalone renderers may request
+   a different theme; otherwise inherit the host's tokens and any overrides. */
+:root {
+  --surface-light: #fff;
+  --surface-dark: #252527;
+  --reader-fg-light: #24292f;
+  --reader-fg-dark: #d8dee7;
+}
+:root,
+:root[data-theme=dark] [data-theme=light],
+:root:not([data-theme=dark]) [data-theme=dark] {
+  --surface: var(--surface-light);
+  --sidebar: #f8f8f8;
+  --text: #39393b;
+  --muted: #707074;
+  --line: #d7d7d9;
+  --active: #e6e6e9;
+  --hover: #eeeef0;
+  --accent: #176ac4;
+  --heading-marker: #bf5800;
+  --reader-fg: var(--reader-fg-light);
   --reader-bg: var(--surface);
   --reader-control: var(--surface);
   --reader-text: var(--reader-fg);
+  --warning-bg: #fff4de;
+  --warning-line: #dfc78c;
+  --warning-text: #684710;
 }
-:root[data-theme=light] { color-scheme: light; --reader-fg: #24292f; }
-:root[data-theme=dark] {
+[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark],
+:root:not([data-theme=dark]) [data-theme=dark] {
   color-scheme: dark;
-  --surface: #252527;
+  --surface: var(--surface-dark);
   --sidebar: #1b1b1d;
   --text: #e8e8ea;
   --muted: #adadb2;
@@ -15,11 +39,8 @@
   --hover: #333336;
   --accent: #78baff;
   --heading-marker: #ffa340;
-  --reader-fg: #d8dee7;
+  --reader-fg: var(--reader-fg-dark);
+  --warning-bg: #3f321d;
+  --warning-line: #5d4a2c;
+  --warning-text: #ead6b2;
 }
-:root[data-theme=dark] .open-primary { color: var(--sidebar); }
-:root[data-theme=dark] .open-primary:hover { background: #a0cfff; }
-:root[data-theme=light] .document-error{background:#fff4de;border-color:#dfc78c;color:#684710}:root[data-theme=dark] .document-error{background:#3f321d;border-color:#5d4a2c;color:#ead6b2}
-/* Only application chrome and known Markdown DOM; HTML author frames and PDF pages are untouched. */
-:root[data-theme=light] .qf-md-preview-content a[data-qf-resource]{color:#1769aa}:root[data-theme=dark] .qf-md-preview-content a[data-qf-resource]{color:#8bbaff}
-:root[data-theme] .qf-pdf-controls{color-scheme:inherit}

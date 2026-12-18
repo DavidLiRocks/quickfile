@@ -10,6 +10,7 @@ import { NativeRangeTransport, type RangeSource } from './range-transport';
 import { buildPdfOutline, currentBookmark, destinationHorizontalCoordinate, destinationPoint, DestinationResolver, safeExternalUrl, type BookmarkPosition } from './outline';
 import { canvasSize, clamp, CSS_UNITS, MAX_ZOOM, MIN_ZOOM, normalizeZoom, PageIndex, PageScheduler, validPageInput, type PageAnchor, type PdfZoom } from './page-scheduler';
 import { icon } from '../../ui/icons';
+import '../../settings/theme.css';
 import './pdf.css';
 import { createPassivePdfWorker } from './worker-policy';
 import { abortable, settleWithin } from './task-lifetime';

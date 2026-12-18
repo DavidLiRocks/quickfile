@@ -3,7 +3,7 @@ import flowchart from 'flowchart.js';
 import Raphael from 'raphael';
 import underscore from 'underscore';
 import { countMermaid, normalizeArchitectureIcons } from './mermaid-model';
-import { validateInput, validateModel, type DiagramInput, type DiagramOutput } from './contracts';
+import { validateDiagramColors, validateInput, validateModel, type DiagramColors, type DiagramInput, type DiagramOutput } from './contracts';
 import { cleanSvg } from './svg-policy';
 import { prepareMermaidRender, mermaidErrorMessage, type PreparedMermaidSource } from './mermaid-policy';
 
@@ -22,9 +22,10 @@ function withSpacing(section: Readonly<Record<string, unknown>> = {}) {
   return section.rankSpacing !== undefined || section.nodeSpacing !== undefined ? { ...section, layout: 'dagre' } : section;
 }
 
-async function render(input: DiagramInput): Promise<DiagramOutput> {
+async function render(input: DiagramInput & { colors: DiagramColors }): Promise<DiagramOutput> {
   if (input.theme !== undefined && !['light', 'dark'].includes(input.theme)) throw new Error('IPC_PAYLOAD_INVALID');
-  const dark = input.theme === 'dark', foreground = dark ? '#d8dee7' : '#24292f', background = dark ? '#171b21' : '#ffffff';
+  validateDiagramColors(input.colors);
+  const { foreground, background } = input.colors;
   validateInput(input.source);
   preparedMermaid = undefined;
   measurement.replaceChildren();
@@ -40,7 +41,8 @@ async function render(input: DiagramInput): Promise<DiagramOutput> {
       htmlLabels: false,
       maxTextSize: 32768,
       maxEdges: 400,
-      theme: dark ? 'dark' : 'default',
+      theme: input.theme === 'dark' ? 'dark' : 'default',
+      themeVariables: { background, textColor: foreground },
       ...(cfg.look ? { look: cfg.look } : {}),
       ...(cfg.sequence ? { sequence: cfg.sequence } : {}),
       ...(cfg.state ? { state: withSpacing(cfg.state) } : {}),
@@ -93,7 +95,7 @@ async function render(input: DiagramInput): Promise<DiagramOutput> {
       parsed.drawSVG(measurement, { theme: 'simple', 'font-family': 'monospace' });
       const svg = measurement.querySelector('svg')!;
       // The fixed simple engine has no author color directives. Only its known defaults change.
-      if (dark) for (const node of svg.querySelectorAll('[stroke],[fill]')) for (const name of ['stroke','fill']) {
+      for (const node of svg.querySelectorAll('[stroke],[fill]')) for (const name of ['stroke','fill']) {
         const current = node.getAttribute(name)?.toLowerCase();
         if (current === '#000' || current === '#000000' || current === 'black') node.setAttribute(name, foreground);
         if (name === 'fill' && ['#fff','#ffffff','white'].includes(current ?? '')) node.setAttribute(name, background);

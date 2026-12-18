@@ -32,7 +32,15 @@ try{
    assert.equal(await page.locator('.qf-diagram [data-diagram-action=expand]').getAttribute('title'),c['diagram.expand']);
   }result.checks.push('all 14 system languages update extension-owned labels, existing diagnostics and diagram tools; author text/tree/preview DOM preserved');
   await page.locator('.qf-diagram [data-diagram-action=expand]').click();const modal=page.locator('.qf-diagram-modal');await modal.locator('input').fill('160');await modal.locator('input').dispatchEvent('input');await modal.locator('input').focus();
-  for(let i=0;i<20;i++){const appearance=i%2?'light':'dark';await page.evaluate(value=>window.quickFileQuickLook.updateEnvironment(value),{requestId:input.requestId,systemAppearance:appearance,preferredLanguages:[i%2?'de':'ar']});await page.waitForTimeout(30);assert.equal(await modal.locator('input').inputValue(),'160');assert.equal(await modal.locator('input').evaluate(n=>document.activeElement===n),true);}
+  const backgrounds=new Set();
+  for(let i=0;i<20;i++){
+   const appearance=i%2?'light':'dark';
+   await page.evaluate(value=>window.quickFileQuickLook.updateEnvironment(value),{requestId:input.requestId,systemAppearance:appearance,preferredLanguages:[i%2?'de':'ar']});
+   await page.waitForTimeout(30);assert.equal(await modal.locator('input').inputValue(),'160');assert.equal(await modal.locator('input').evaluate(n=>document.activeElement===n),true);
+   const colors=await page.evaluate(()=>['html','.ql-run','.ql-outline','.qf-md','.qf-diagram-surface','.qf-diagram-modal','.qf-diagram-modal-viewport'].map(selector=>getComputedStyle(document.querySelector(selector)).backgroundColor));
+   assert.equal(new Set(colors).size,1);backgrounds.add(colors[0]);
+  }
+  assert.equal(backgrounds.size,2);result.checks.push('Quick Look, outline, Markdown and diagram surfaces share both reader backgrounds');
   await page.waitForTimeout(500);await page.screenshot({path:path.join(out,name+'-modal.png')});await page.keyboard.press('Escape');assert.equal(await page.locator('.qf-diagram-image').count(),1);result.checks.push('20 system theme/locale updates preserve enlarged diagram zoom and focus');
   assert.equal(await page.evaluate(value=>window.quickFileQuickLook.updateEnvironment(value),{...input,requestId:randomUUID(),systemAppearance:'dark',preferredLanguages:['ja']}),false);assert.equal(await page.locator('html').getAttribute('lang'),'de');
   for(const width of [535,535.75,535.99,536,536.01,537]){await page.locator('#quicklook').evaluate((n,width)=>n.style.width=width+'px',width);await page.waitForTimeout(40);const geometry=await page.locator('.ql-run').evaluate(n=>({w:n.getBoundingClientRect().width,narrow:n.dataset.narrow,position:getComputedStyle(n.querySelector('.ql-outline')).position}));assert.equal(geometry.narrow,String(geometry.w<536));assert.equal(geometry.position,geometry.w<536?'absolute':'static');}result.checks.push('late request environment rejected; fractional <536 ResizeObserver boundary retained');

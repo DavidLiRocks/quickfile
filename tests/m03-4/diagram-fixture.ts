@@ -32,7 +32,7 @@ function mount(fake = false) {
 }
 Object.assign(window, { m034diagrams: { theme, i18n, mount,
   result: () => ({ output, calls: calls.map(call => call.input), snapshot: service?.snapshot(), urls: urls.size, reservations: [...reservations.values()] }),
-  resolve: (index: number) => calls[index].resolve({ model: { diagramType: 'flowchart', itemCount: 2, edgeCount: 1, warnings: [] }, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000"><rect x="1" y="1" width="998" height="998" fill="${calls[index].input.theme === 'dark' ? '#171b21' : '#ffffff'}" stroke="#888888"/></svg>`, parseMs: 1, layoutMs: 1, svgNodes: 2 }),
+  resolve: (index: number) => calls[index].resolve({ model: { diagramType: 'flowchart', itemCount: 2, edgeCount: 1, warnings: [] }, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000"><rect x="1" y="1" width="998" height="998" fill="${getComputedStyle(document.documentElement).getPropertyValue('--surface-' + calls[index].input.theme)}" stroke="#888888"/></svg>`, parseMs: 1, layoutMs: 1, svgNodes: 2 }),
   reject: (index: number) => calls[index].reject(Error('DIAGRAM_PARSE_FAILED')),
   holdDecode: (hold: boolean) => { holdDecode = hold; if (!hold) for (const resolve of decodes.splice(0)) resolve(); },
   dispose: () => { abort.abort(); service?.dispose(); },
