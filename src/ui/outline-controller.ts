@@ -1,6 +1,6 @@
 import type { OutlineItem } from '../domain/outline';
 
-export interface OutlineNode { readonly item: OutlineItem; readonly parentId: string | null; readonly depth: number; readonly identity: number }
+export interface OutlineNode { readonly item: OutlineItem; readonly parentId: string | null; readonly depth: number; readonly index: number; readonly identity: number }
 /** Per-document/request runtime. Expansion is deliberately not session-persistent. */
 export class OutlineController {
   initialized = false;
@@ -9,6 +9,8 @@ export class OutlineController {
   private nodes = new Map<string, OutlineNode>();
   private roots: readonly OutlineItem[] = [];
   get hasItems(): boolean { return this.roots.length > 0; }
+  /** Document order, independent of the Quick Look tree's expansion state. */
+  get orderedNodes(): ReadonlyMap<string, OutlineNode> { return this.nodes; }
   private overrides = new Map<string, boolean>();
   private signature = '';
   private nextIdentity = 0;
@@ -23,7 +25,7 @@ export class OutlineController {
     const visit = (items: readonly OutlineItem[], parentId: string | null, depth: number) => {
       for (const item of items) {
         if (next.has(item.id)) throw new TypeError('Duplicate outline ID');
-        next.set(item.id, { item, parentId, depth, identity: 0 }); labels.set(item.label, (labels.get(item.label) ?? 0) + 1);
+        next.set(item.id, { item, parentId, depth, index: next.size, identity: 0 }); labels.set(item.label, (labels.get(item.label) ?? 0) + 1);
         visit(item.children, item.id, depth + 1);
       }
     };

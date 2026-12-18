@@ -19,7 +19,7 @@ async function atTop(page: Page, id: string) {
     const top = id === 'html' ? await page.frameLocator('.html-reader').locator('body').evaluate(() => scrollY)
       : await page.locator(selector).evaluate(node => node.scrollTop);
     expect(top, `sample ${i}`).toBeLessThanOrEqual(1);
-    if (['other', 'html', 'pdf'].includes(id)) await expect(page.getByRole('treeitem').first()).toHaveAttribute('aria-current', 'location');
+    if (['other', 'html', 'pdf'].includes(id)) await expect(page.locator('.floating-outline-rail span').first()).toHaveClass(/current/);
     await page.waitForTimeout(300);
   }
 }

@@ -29,7 +29,8 @@ test('Select All stays inside the rendered Markdown in preview and split mode', 
   await page.evaluate(() => window.productTest.open(['md']));
   const content = page.locator('.qf-md-preview-content');
   await expect(content).toContainText('Original text.');
-  await expect(page.getByRole('treeitem', { name: 'Alpha' })).toBeVisible();
+  await page.locator('.outline-toggle').click();
+  await expect(page.locator('.floating-outline-list').getByRole('button', { name: 'Alpha' })).toBeVisible();
   const selected = () => content.evaluate(node => {
     const selection = window.getSelection()!;
     return {

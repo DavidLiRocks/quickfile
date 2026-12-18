@@ -131,10 +131,11 @@ test('scripted slides keep notes, dialogs, keyboard controls and two-way outline
   await page.evaluate(text => window.productTest.update(window.productTest.htmlPreviews.reportId, text), source);
   await openReport(page);
   const preview = frame(page);
-  const outline = (name: string) => page.getByRole('treeitem', { name, exact: true });
+  const outline = (name: string) => page.locator('.floating-outline-list').getByRole('button', { name, exact: true });
   await expect(preview.getByRole('heading', { name: 'First' })).toBeVisible();
   await page.keyboard.press('ArrowRight');
   await expect(preview.getByRole('heading', { name: 'Second' })).toBeVisible();
+  await page.locator('.outline-toggle').click();
   await expect(outline('Second')).toHaveAttribute('aria-current', 'location');
   await preview.getByRole('button', { name: 'Notes' }).click();
   await expect(preview.getByRole('dialog')).toContainText('Note B');

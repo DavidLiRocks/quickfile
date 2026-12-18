@@ -5,14 +5,11 @@ export function positionWorkspaceLayer(node: HTMLElement, trigger: HTMLElement):
   node.style.top = `${Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - node.offsetHeight - 8))}px`;
 }
 export const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
-export interface EffectiveLayout { sidebar: number; outline: number; overlay: boolean; minimum: number }
+export interface EffectiveLayout { sidebar: number; minimum: number }
 export function effectiveLayout(layout: LayoutState, width: number, split: boolean): EffectiveLayout {
   const minimum = split ? 521 : 320;
   const sidebar = layout.sidebarVisible ? clamp(layout.sidebarWidth, 180, 420) : 0;
-  const outline = layout.outlineVisible ? clamp(layout.outlineWidth, 180, 400) : 0;
-  const overlay = outline > 0 && width - sidebar - outline < minimum;
-  return { minimum, overlay, sidebar: width - sidebar < minimum ? 0 : sidebar,
-    outline: overlay ? Math.min(outline, Math.max(0, width - 320)) : outline };
+  return { minimum, sidebar: width - sidebar < minimum ? 0 : sidebar };
 }
 export function interaction(active: boolean): void {
   document.documentElement.classList.toggle('qf-interacting', active);

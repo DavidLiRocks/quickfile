@@ -1,6 +1,6 @@
 import type { DocumentKind } from '../domain/document';
 
-export type IconName = 'sidebar' | 'open' | 'open-path' | 'reveal' | 'pin' | 'unpin' | 'remove' | 'reload' | 'outline' | 'fullscreen' | 'exit-fullscreen' | 'left' | 'right' | 'warning' | 'source' | 'diagram' | 'fit' | 'minus' | 'plus' | 'appearance' | 'language' | 'share';
+export type IconName = 'sidebar' | 'open' | 'open-path' | 'reveal' | 'pin' | 'unpin' | 'outline-pin' | 'remove' | 'reload' | 'outline' | 'fullscreen' | 'exit-fullscreen' | 'left' | 'right' | 'warning' | 'source' | 'diagram' | 'fit' | 'minus' | 'plus' | 'appearance' | 'language' | 'share';
 const paths: Record<IconName, string> = {
   sidebar: 'M4.5 4.5h15a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z M9 5v14 M5.5 8h.5 M5.5 11h.5 M5.5 14h.5',
   share: 'M8 9H5v12h14V9h-3 M12 15V3 M8.5 6.5 12 3l3.5 3.5',
@@ -9,6 +9,7 @@ const paths: Record<IconName, string> = {
   reveal: 'M3 7V4h7l2 3h9v13H3z M8 13h8 M13 10l3 3-3 3',
   pin: 'm9 3 6 0-1 6 4 4v2h-5v6l-2-3v-3H6v-2l4-4z',
   unpin: 'M3 3l18 18 M9 3h6l-1 6 4 4v2h-3 M11 15v6l2-3 M6 15v-2l2-2',
+  'outline-pin': 'M12 16v5 M9 3h6C17.5 3 17.5 6 15 6v4.5C15 11.5 19 12 19 15Q19 16 18 16H6Q5 16 5 15C5 12 9 11.5 9 10.5V6C6.5 6 6.5 3 9 3Z',
   remove: 'm6 6 12 12 M18 6 6 18', reload: 'M20 11a8 8 0 1 0-2 6 M20 4v7h-7',
   outline: 'M8 5h13 M8 12h13 M8 19h13 M3 5h1 M3 12h1 M3 19h1',
   fullscreen: 'M9 3H3v6 M15 3h6v6 M3 15v6h6 M21 15v6h-6',

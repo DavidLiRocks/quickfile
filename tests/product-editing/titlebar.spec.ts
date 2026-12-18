@@ -14,21 +14,22 @@ async function openFixture(page: Page, query = 'macos-titlebar&share=enabled') {
 async function settlePanels(page: Page) {
   await page.locator('.app-shell').evaluate(async shell => {
     const animations = shell.getAnimations({ subtree: true }).filter(animation =>
-      animation instanceof CSSTransition && ['transform', 'grid-template-columns', 'margin-inline-end', 'padding-left'].includes(animation.transitionProperty));
+      animation instanceof CSSTransition && ['transform', 'grid-template-columns', 'padding-left'].includes(animation.transitionProperty));
     await Promise.allSettled(animations.map(animation => animation.finished));
   });
 }
 
-test('both side panels slide with the reader, and reduced motion skips the transition', async ({ page }) => {
+test('the reading list slides with the reader, and reduced motion skips the transition', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await openFixture(page);
   await page.evaluate(() => window.productTest.open(['md']));
   await active(page, 'md');
-  await expect(page.locator('.outline-panel')).toBeVisible();
+  await page.locator('.outline-toggle').click();
+  await expect(page.locator('.floating-outline-panel')).toBeVisible();
   await settlePanels(page);
-  const move = (side: 'sidebar' | 'outline') => page.evaluate(side => {
-    const panel = document.querySelector(side === 'sidebar' ? '.sidebar' : '.outline-panel')!;
-    const toggle = document.querySelector<HTMLButtonElement>(side === 'sidebar' ? '.sidebar-toggle' : '.toolbar-end .outline-toggle')!;
+  const move = () => page.evaluate(() => {
+    const panel = document.querySelector('.sidebar')!;
+    const toggle = document.querySelector<HTMLButtonElement>('.sidebar-toggle')!;
     const body = document.querySelector('.rw-body')!;
     const measure = () => ({ x: panel.getBoundingClientRect().x, width: body.getBoundingClientRect().width });
     const start = measure();
@@ -42,30 +43,27 @@ test('both side panels slide with the reader, and reduced motion skips the trans
     const middle = measure();
     for (const animation of transitions) animation.finish();
     return { start, middle, end: measure() };
-  }, side);
-  for (const side of ['sidebar', 'outline'] as const) {
-    for (let i = 0; i < 2; i++) {
-      const { start, middle, end } = await move(side);
-      for (const key of ['x', 'width'] as const) {
-        expect(middle[key]).toBeGreaterThan(Math.min(start[key], end[key]));
-        expect(middle[key]).toBeLessThan(Math.max(start[key], end[key]));
-      }
+  });
+  for (let i = 0; i < 2; i++) {
+    const { start, middle, end } = await move();
+    for (const key of ['x', 'width'] as const) {
+      expect(middle[key]).toBeGreaterThan(Math.min(start[key], end[key]));
+      expect(middle[key]).toBeLessThan(Math.max(start[key], end[key]));
     }
   }
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  for (const side of ['sidebar', 'outline'] as const) {
-    const { start, middle, end } = await move(side);
-    expect(end).not.toEqual(start);
-    expect(middle).toEqual(end);
-  }
+  const { start, middle, end } = await move();
+  expect(end).not.toEqual(start);
+  expect(middle).toEqual(end);
 });
 
 for (const layout of ['macos-titlebar&share', 'share']) {
-  test(`${layout} outline and resize handle start below the full editor toolbar`, async ({ page }) => {
+  test(`${layout} pinned outline stays left of the article below the full editor toolbar`, async ({ page }) => {
     await openFixture(page, layout);
     await page.evaluate(() => window.productTest.open(['md']));
     await active(page, 'md');
-    await expect(page.locator('.outline-panel')).toBeVisible();
+    await page.locator('.outline-toggle').click();
+    await expect(page.locator('.floating-outline-panel')).toBeVisible();
     await settlePanels(page);
     const toolbar = page.locator('.rw-toolbar');
     await expect(toolbar).toHaveCSS('border-bottom-width', '0px');
@@ -73,13 +71,13 @@ for (const layout of ['macos-titlebar&share', 'share']) {
       await page.setViewportSize({ width, height: 800 });
       const bar = (await toolbar.boundingBox())!;
       const body = (await page.locator('.rw-body').boundingBox())!;
-      const outline = (await page.locator('.outline-panel').boundingBox())!;
-      const handle = (await page.locator('.outline-separator').boundingBox())!;
-      expect(outline.y).toBe(bar.y + bar.height);
-      expect(handle.y).toBe(outline.y);
+      const outline = (await page.locator('.floating-outline-panel').boundingBox())!;
+      const article = (await page.locator('.qf-md-preview-content').boundingBox())!;
+      expect(outline.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+      expect(outline.x).toBeGreaterThanOrEqual(body.x);
+      expect(outline.x + outline.width).toBeLessThan(article.x);
       expect(body.y).toBeLessThan(bar.y);
-      expect(body.x + body.width).toBe(outline.x);
-      expect(bar.x + bar.width).toBe(outline.x + outline.width);
+      expect(bar.x + bar.width).toBe(body.x + body.width);
     }
   });
 }
@@ -112,13 +110,14 @@ test('macOS outline shares the document surface below the full title bar in both
   await page.evaluate(() => window.productTest.open(['md']));
   await active(page, 'md');
   const toggle = page.locator('.toolbar-end .outline-toggle');
-  const panel = page.locator('.outline-panel');
+  const panel = page.locator('.floating-outline-panel');
   const toolbar = page.locator('.rw-toolbar');
-  const current = panel.locator('.outline-item.current-heading');
+  const current = panel.locator('[aria-current]');
+  await toggle.click();
   await expect(current).toBeVisible();
   await expect(panel.locator('header')).toHaveCount(0);
-  await expect(panel.getByRole('tree')).toHaveAccessibleName('Document outline');
-  expect(await current.evaluate(node => getComputedStyle(node, '::before').content)).toBe('none');
+  await expect(page.locator('.floating-outline')).toHaveAccessibleName('Document outline');
+  await page.mouse.move(0, 0);
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
@@ -126,11 +125,11 @@ test('macOS outline shares the document surface below the full title bar in both
     await expectToolbarButtons(page);
     const open = await toggle.boundingBox();
     const background = await toggle.evaluate(node => getComputedStyle(node).backgroundColor);
-    await expect(panel).toHaveCSS('background-color', await page.locator('.workspace').evaluate(node => getComputedStyle(node).backgroundColor));
+    await expect(panel).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(panel).toHaveCSS('border-inline-start-width', '0px');
-    await expect(current).toHaveCSS('color', colorScheme === 'light' ? 'rgb(191, 88, 0)' : 'rgb(255, 163, 64)');
+    expect(await current.evaluate(node => getComputedStyle(node, '::before').backgroundColor)).toBe(colorScheme === 'light' ? 'rgb(191, 88, 0)' : 'rgb(255, 163, 64)');
     const bar = (await toolbar.boundingBox())!;
-    expect((await panel.boundingBox())!.y).toBe(bar.y + bar.height);
+    expect((await panel.boundingBox())!.y).toBeGreaterThan(bar.y + bar.height);
     await toggle.click();
     await expect(panel).toBeHidden();
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
@@ -143,33 +142,25 @@ test('macOS outline shares the document surface below the full title bar in both
   }
 });
 
-test('outline labels match filename weight and fold arrows stay centered as the tree expands', async ({ page }) => {
+test('outline keeps the same row spacing, weight and indentation when pinned', async ({ page }) => {
   await openFixture(page);
   await page.evaluate(() => {
     window.productTest.update('md', '# Intro\n\n## 章节\n\n### Details\n\n## Notes');
     return window.productTest.open(['other', 'md']);
   });
   await active(page, 'md');
-  const chapter = page.getByRole('treeitem', { name: '章节' });
-  const fold = chapter.locator(':scope > .outline-fold');
-  const label = chapter.locator(':scope > .outline-item');
-  await expect(fold).toBeVisible();
   await settlePanels(page);
-  const weight = await page.locator('.doc-row.active .filename-text').evaluate(node => getComputedStyle(node).fontWeight);
-  await expect(page.locator('.outline-item.current-heading')).toHaveCSS('font-weight', weight);
-  await expect(label).toHaveCSS('font-weight', weight);
-  for (const expanded of [false, true]) {
-    await expect(chapter).toHaveAttribute('aria-expanded', String(expanded));
-    const button = (await fold.boundingBox())!;
-    const arrow = (await fold.locator('svg').boundingBox())!;
-    const text = (await label.boundingBox())!;
-    expect(Math.min(button.width, button.height)).toBeGreaterThanOrEqual(24);
-    expect(arrow.width).toBeGreaterThanOrEqual(16);
-    expect(arrow.y + arrow.height / 2).toBeCloseTo(text.y + text.height / 2);
-    expect(button.x + button.width).toBeLessThanOrEqual(text.x);
-    await fold.click();
-  }
-  await expect(chapter).toHaveAttribute('aria-expanded', 'false');
+  await page.locator('.floating-outline-rail').hover();
+  const rows = page.locator('.floating-outline-list button');
+  await expect(rows).toHaveText(['Intro', '章节', 'Details', 'Notes']);
+  const styles = () => rows.evaluateAll(nodes => nodes.map(node => {
+    const { height, fontSize, fontWeight, paddingInlineStart } = getComputedStyle(node);
+    return { height, fontSize, fontWeight, paddingInlineStart };
+  }));
+  const floating = await styles();
+  expect(floating.map(row => row.paddingInlineStart)).toEqual(['28px', '40px', '52px', '40px']);
+  await page.locator('.floating-outline-pin').click();
+  expect(await styles()).toEqual(floating);
 });
 
 async function expectDocumentStart(page: Page, pane: 'preview' | 'source') {
@@ -260,11 +251,12 @@ for (const layout of ['macos-titlebar', 'standard']) {
     await page.evaluate(() => window.productTest.open(['md']));
     await active(page, 'md');
     await page.locator('.sidebar-toggle').click();
-    await expect(page.locator('.outline-panel')).toBeVisible();
+    await page.locator('.outline-toggle').click();
+    await expect(page.locator('.floating-outline-panel')).toBeVisible();
     await settlePanels(page);
     for (const selector of [
       '#app', '.toolbar', '.document-title .filename-text', '.toolbar-end .outline-toggle', '.rw-toolbar', '.rw-modes button:first-child',
-      '.sidebar-separator', '.outline-separator', '.outline-tree',
+      '.sidebar-separator', '.floating-outline-list', '.floating-outline-pin',
     ]) {
       expect(await page.locator(selector).evaluate(contextMenuPrevented), selector).toBe(true);
     }
@@ -275,7 +267,7 @@ for (const layout of ['macos-titlebar', 'standard']) {
       window.addEventListener('contextmenu', event => results.push(event.defaultPrevented));
       return results;
     });
-    for (const selector of ['.document-list', '.qf-md-preview', '.outline-panel']) {
+    for (const selector of ['.document-list', '.qf-md-preview', '.floating-outline-panel']) {
       const { x, y, width, height } = (await page.locator(selector).boundingBox())!;
       const offsets = selector === '.qf-md-preview' ? [20, width - 20] : [width / 2];
       for (const offset of offsets) await page.mouse.click(x + offset, y + height / 2, { button: 'right' });
@@ -567,8 +559,7 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
   await bar.locator('.filename-text .path-basename').click({ clickCount: 3 });
   expect(await page.evaluate(() => getSelection()?.toString())).toBe('/Projects/' + 'folder/'.repeat(30) + 'architecture.md');
   const outline = bar.locator('.outline-toggle');
-  await outline.click();
-  await expect(page.locator('.outline-panel')).toBeHidden();
+  await expect(page.locator('.floating-outline-rail')).toBeVisible();
   await bar.locator('.sidebar-toggle').click();
   await settlePanels(page);
   // The title fits between the controls, but would cover the forward
@@ -605,19 +596,23 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
     expect(rect.y + rect.height / 2).toBe(22);
   }
   await outline.click();
-  await expect(page.locator('.app-shell')).toHaveClass(/outline-overlay/);
-  await expect(page.locator('.outline-panel')).toHaveCSS('top', '84px');
-  await expect(page.locator('.outline-separator')).toHaveCSS('top', '84px');
+  const panel = page.locator('.floating-outline-panel');
+  await expect(panel).toBeVisible();
+  const pinned = (await panel.boundingBox())!;
+  expect(pinned.x + pinned.width).toBeLessThan((await page.locator('.qf-md-preview-content').boundingBox())!.x);
   await page.keyboard.press('Escape');
-  await expect(page.locator('.outline-panel')).toBeHidden();
+  await expect(panel).toBeVisible();
   await bar.locator('.share-trigger').click();
   await expect(page.locator('.share-menu')).toBeVisible();
   await page.keyboard.press('Escape');
   await bar.locator('.fullscreen-toggle').click();
   await expect(bar).toBeHidden();
+  await expect(panel).toBeHidden();
   await expect(workspace).toHaveCSS('border-bottom-left-radius', '0px');
   expect((await workspace.boundingBox())!.width).toBe(800);
+  expect((await page.locator('.qf-md-preview-content').boundingBox())!.x).toBe(32);
   await page.locator('.reader-fullscreen-exit').click();
+  await expect(panel).toBeVisible();
   await expect(bar).toBeVisible();
 });
 

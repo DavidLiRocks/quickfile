@@ -55,16 +55,16 @@ export function domRendererSurface(root: HTMLElement): RendererSurface {
       container.style.cssText = '';
       for (const child of [...root.childNodes]) if (child !== container) child.remove();
       for (const frame of container.querySelectorAll('iframe')) {
-        // WebKit/WKWebView can leave wheel scrolling inactive when an iframe is
-        // first laid out inside a hidden/inert stage; a synchronous 1px height
-        // reflow refreshes its nested scroll area without reparenting.
-        const height = frame.clientHeight;
-        if (height > 0) {
-          const previous = frame.style.height;
-          frame.style.height = `${height + 1}px`;
-          frame.getBoundingClientRect();
-          frame.style.height = previous;
-        }
+        // WebKit can keep the hidden stage's inactive scroll area until the
+        // visible frame actually resizes. A synchronous reflow alone is not
+        // reliable when opening the outline no longer resizes the preview.
+        // Leave the authored height intact and lift the cap after one paint.
+        if (!frame.clientHeight) continue;
+        const previous = frame.style.maxHeight;
+        frame.style.maxHeight = 'calc(100% - 1px)';
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (frame.style.maxHeight === 'calc(100% - 1px)') frame.style.maxHeight = previous;
+        }));
       }
     },
     remove(container) { container.remove(); },

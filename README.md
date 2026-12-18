@@ -24,6 +24,11 @@ HTML and PDF files from **Settings → Monitored Folders**. **Command-O** opens
 the macOS file picker. PDF previews also support trackpad pinch-to-zoom.
 See the [0.4.0 changelog](CHANGELOG.md#040--2026-12-09) for details.
 
+Hover over the short lines to the left of the preview and click a heading to jump
+to it. Use the pin or **Document outline** in the toolbar to keep the outline on
+the left. It uses the existing margin first, sharing space with the text only
+when necessary. Click again to return to the short lines.
+
 In Markdown or HTML source, press **Option-Command-K** (**Ctrl+K** on Windows) to insert a link.
 In the source editor for HTML or supported code files, choose **Format → Format Source**
 or press **Option-Shift-F** (**Alt+Shift+F** on Windows). You can undo the whole

@@ -20,7 +20,8 @@ import { effectiveLayout, WidthSplitter, type EffectiveLayout } from './layout';
 import { SidebarDrag, type MoveTarget } from './sidebar-drag';
 import { SidebarListModel, SIDEBAR_ROW_HEIGHT } from './sidebar-list-model';
 import { OutlineController } from './outline-controller';
-import type { OutlineTreeView, OutlineLabels } from './outline-tree-view';
+import type { FloatingOutline } from './floating-outline';
+import type { OutlineLabels } from './outline-tree-view';
 import brandMark from '../assets/brand/mark-64.png';
 import emptyBrandMark from '../assets/brand/mark-192.png';
 
@@ -84,7 +85,6 @@ export class AppShell {
   private readonly missingFile: HTMLElement;
   private readonly error: HTMLElement;
   private readonly errorText: HTMLElement;
-  private readonly outline: HTMLElement;
   private readonly notice: HTMLElement;
   private readonly exitPanel: HTMLElement;
   private readonly exitText: HTMLElement;
@@ -92,13 +92,11 @@ export class AppShell {
   private readonly workspace: HTMLElement;
   private readonly drag: SidebarDrag;
   private readonly sidebarSplitter: WidthSplitter;
-  private readonly outlineSplitter: WidthSplitter;
-  private effective: EffectiveLayout = { sidebar: 228, outline: 216, overlay: false, minimum: 521 };
+  private effective: EffectiveLayout = { sidebar: 228, minimum: 521 };
   private previewLayout?: LayoutState;
-  private outlineDismissed = false;
   private readonly outlineControllers = new Map<string, OutlineController>();
-  private treeView?: OutlineTreeView;
-  private loadingTree = false;
+  private floatingModel?: OutlineController;
+  private floatingOutline?: FloatingOutline;
   private treeDocument: string | null = null;
   private currentHeading: string | null = null;
   private readonly listModel = new SidebarListModel();
@@ -128,8 +126,7 @@ export class AppShell {
     text('.pinned .group-empty', 'sidebar.pinnedEmpty'); text('.recent .group-empty', 'sidebar.empty');
     text('.empty-state h2', 'home.title'); text('.empty-state p', 'home.hint');
     text('.missing-file-state h2', 'reader.missingFileTitle'); text('.missing-file-state p', 'reader.missingFileHint');
-    label('.outline-panel', 'outline.title');
-    label('.sidebar-separator', 'sidebar.resize'); label('.outline-separator', 'outline.resize'); text('#exit-title', 'exit.title');
+    label('.sidebar-separator', 'sidebar.resize'); text('#exit-title', 'exit.title');
     refreshChrome(this.root);
     if (this.forwardButton) this.setFileNavigation(...this.navigationNames);
     else this.setLinkSource(this.linkSource);
@@ -142,7 +139,7 @@ export class AppShell {
     if (this.exitMessage) this.exitText.textContent = displayMessage(this.exitMessage);
     [...this.exitActions.querySelectorAll('button')].forEach((button, index) => { const choice = this.exitChoices[index]; if (choice) button.textContent = displayMessage(choice.label); });
     if (this.diagnostics.size) { const item = [...this.diagnostics.values()].at(-1)!; this.diagnostics.delete(item.detail?.resourceLabel ?? item.code); this.addDiagnostic(item); }
-    this.treeView?.setLabels(this.outlineLabels());
+    this.floatingOutline?.setLabels(this.outlineLabels());
   }
   private outlineLabels(): OutlineLabels {
     return this.treeOptions.labels ?? { tree: uiText('outline.title'), untitled: uiText('outline.untitled'), empty: documentEntry(this.state!, this.treeDocument)?.kind === 'pdf' ? uiText('outline.pdfEmpty') : uiText('outline.empty'),
@@ -150,7 +147,7 @@ export class AppShell {
   }
 
   constructor(private readonly root: HTMLElement, private readonly actions: ShellActions, private readonly treeOptions: { labels?: OutlineLabels; direction?: () => 'ltr' | 'rtl' } = {}) {
-    root.innerHTML = '<div class="app-shell"><aside class="sidebar"><div class="brand">QuickFile</div><div class="list-search-slot"><input role="searchbox" maxlength="1024" autocomplete="off" spellcheck="false"></div><div class="document-list"><section class="pinned" data-reading-group="pinned"><h2></h2><div></div><p class="group-empty"></p></section><section class="recent" data-reading-group="reading"><h2></h2><div></div><p class="group-empty"></p></section></div></aside><main class="workspace"><header class="toolbar"><div class="document-title"><span class="header-type"></span><h1></h1></div><div class="toolbar-end"></div></header><div class="notice" role="status" hidden></div><div class="document-error" role="alert" hidden><p></p><div></div></div><div class="load-status" role="status"></div><section class="reader-area"><div class="renderer-mount"></div><div class="empty-state"><div class="empty-mark" aria-hidden="true"></div><h2></h2><p></p><div></div></div><div class="missing-file-state" hidden><div role="status"><h2></h2><p></p></div><div class="missing-file-actions"></div></div></section></main><aside class="outline-panel"><div class="outline-tree"></div></aside><div class="sidebar-separator"></div><div class="sidebar-toggle-slot"></div><div class="outline-separator"></div><div class="exit-panel" role="dialog" aria-modal="true" aria-labelledby="exit-title" hidden><div><h2 id="exit-title"></h2><p></p><div class="exit-actions"></div></div></div></div>';
+    root.innerHTML = '<div class="app-shell"><aside class="sidebar"><div class="brand">QuickFile</div><div class="list-search-slot"><input role="searchbox" maxlength="1024" autocomplete="off" spellcheck="false"></div><div class="document-list"><section class="pinned" data-reading-group="pinned"><h2></h2><div></div><p class="group-empty"></p></section><section class="recent" data-reading-group="reading"><h2></h2><div></div><p class="group-empty"></p></section></div></aside><main class="workspace"><header class="toolbar"><div class="document-title"><span class="header-type"></span><h1></h1></div><div class="toolbar-end"></div></header><div class="notice" role="status" hidden></div><div class="document-error" role="alert" hidden><p></p><div></div></div><div class="load-status" role="status"></div><section class="reader-area"><div class="renderer-mount"></div><div class="empty-state"><div class="empty-mark" aria-hidden="true"></div><h2></h2><p></p><div></div></div><div class="missing-file-state" hidden><div role="status"><h2></h2><p></p></div><div class="missing-file-actions"></div></div></section></main><div class="sidebar-separator"></div><div class="sidebar-toggle-slot"></div><div class="exit-panel" role="dialog" aria-modal="true" aria-labelledby="exit-title" hidden><div><h2 id="exit-title"></h2><p></p><div class="exit-actions"></div></div></div></div>';
     const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
     const brandImage = (source: string, size: number) => {
       const image = document.createElement('img'); image.src = source; image.alt = ''; image.draggable = false;
@@ -182,7 +179,7 @@ export class AppShell {
     find('.document-title h1').append(this.headerName.node);
     this.status = find('.load-status'); this.rendererRoot = find('.renderer-mount'); this.empty = find('.empty-state');
     this.missingFile = find('.missing-file-state');
-    this.error = find('.document-error'); this.errorText = find('.document-error p'); this.outline = find('.outline-tree'); this.notice = find('.notice');
+    this.error = find('.document-error'); this.errorText = find('.document-error p'); this.notice = find('.notice');
     this.exitPanel = find('.exit-panel'); this.exitText = find('.exit-panel p'); this.exitActions = find('.exit-actions');
     this.diagnosticPanel = document.createElement('details'); this.diagnosticPanel.className = 'resource-diagnostics'; this.diagnosticPanel.hidden = true;
     this.workspace.insertBefore(this.diagnosticPanel, this.error);
@@ -205,8 +202,7 @@ export class AppShell {
     find('.empty-state > div:last-child').append(this.emptyOpenButton);
     this.sidebarButton = button('', () => this.changeLayout({ sidebarVisible: !this.effective.sidebar, sidebarAutoExpand: false }), 'sidebar-toggle icon-button');
     this.outlineButton = button('', () => {
-      this.outlineDismissed = false;
-      this.changeLayout({ outlineVisible: !this.effective.outline, outlineAuto: false });
+      this.changeLayout({ outlineVisible: !this.outlinePinned, outlineAuto: false });
     }, 'toolbar-button icon-button outline-toggle');
     this.revealButton = button('', () => this.actions.reveal?.(), 'toolbar-button icon-button');
     setButtonIcon(this.revealButton, 'reveal', revealLabel());
@@ -254,19 +250,13 @@ export class AppShell {
       const selection = document.getSelection(); if (selection && !selection.isCollapsed) return;
       this.sidebar.focus({ preventScroll: true });
     });
-    const splitter = (side: 'sidebar' | 'outline') => new WidthSplitter(find(`.${side}-separator`), {
-      value: () => this.effective[side], direction: () => (side === 'sidebar' ? 1 : -1) * (appI18n.snapshot().direction === 'rtl' ? -1 : 1) as 1 | -1, defaultValue: side === 'sidebar' ? 228 : 216,
-      bounds: () => {
-        const { minimum, overlay, outline, sidebar } = this.effective;
-        const otherPanel = side === 'sidebar' ? (overlay ? 0 : outline) : sidebar;
-        const available = side === 'outline' && overlay ? this.layoutWidth - 320 : this.layoutWidth - minimum - otherPanel;
-        return [180, Math.max(180, Math.min(side === 'sidebar' ? 420 : 400, available))];
-      },
-      preview: value => { if (this.state) { this.previewLayout = { ...this.state.layout, [`${side}Width`]: value }; this.renderLayout(); } },
-      commit: value => { this.previewLayout = undefined; this.changeLayout({ [`${side}Width`]: value }); },
+    this.sidebarSplitter = new WidthSplitter(find('.sidebar-separator'), {
+      value: () => this.effective.sidebar, direction: () => appI18n.snapshot().direction === 'rtl' ? -1 : 1, defaultValue: 228,
+      bounds: () => [180, Math.max(180, Math.min(420, this.layoutWidth - this.effective.minimum))],
+      preview: value => { if (this.state) { this.previewLayout = { ...this.state.layout, sidebarWidth: value }; this.renderLayout(); } },
+      commit: value => { this.previewLayout = undefined; this.changeLayout({ sidebarWidth: value }); },
       end: () => { this.previewLayout = undefined; this.renderLayout(); },
     });
-    this.sidebarSplitter = splitter('sidebar'); this.outlineSplitter = splitter('outline');
     this.sidebar.addEventListener('keydown', event => {
       if (!['ArrowUp', 'ArrowDown'].includes(event.key) || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing || event.keyCode === 229 || this.drag.active || document.documentElement.classList.contains('qf-interacting') || !this.sidebar.contains(document.activeElement)) return;
       const target = event.target as HTMLElement;
@@ -288,10 +278,7 @@ export class AppShell {
       const target = event.target as Node;
       this.openingMenu = undefined;
       if (this.menu && !this.menu.node.contains(target)) this.menu.close(false);
-      const panel = find('.outline-panel');
-      if (this.effective.overlay && !panel.contains(target) && !this.outlineButton.contains(target) && !find('.outline-separator').contains(target)) {
-        this.dismissOutline(panel.contains(document.activeElement));
-      }
+      if (this.floatingOutline && !this.floatingOutline.node.contains(target)) this.floatingOutline.close();
     };
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229 && this.closeTopLayer()) { event.preventDefault(); event.stopPropagation(); } };
     const resize = () => { this.previewLayout = undefined; this.renderLayout(false); };
@@ -314,7 +301,6 @@ export class AppShell {
     if (active) setTypeIcon(this.kind, active.kind, active.language);
     this.headerName.setPath(active?.displayPath || active?.displayName || '', this.homeDirectory, state.documents);
     this.syncFileMenu();
-    this.outlineButton.disabled = !active;
     this.revealButton.disabled = !active?.registrationId || !this.initialized || !this.actions.reveal;
     this.searchInput.disabled = !this.initialized || !this.actions.listSearch;
     this.emptyOpenButton.disabled = !this.initialized;
@@ -344,38 +330,43 @@ export class AppShell {
   // coordinate space as the inset macOS window grid.
   private get frameInset(): number { return this.actions.navigateFile ? 4 : 0; }
   private get layoutWidth(): number { return window.innerWidth - 2 * this.frameInset; }
+  // Existing sessions store a manual outline preference. Auto now starts with the rail.
+  private get outlinePinned(): boolean {
+    const layout = this.state?.layout;
+    return !!layout?.outlineVisible && !layout.outlineAuto;
+  }
   private renderLayout(animate = true): void {
     if (!this.state) return;
     const layout = this.previewLayout ?? this.state.layout;
     const active = documentEntry(this.state, this.state.activeDocumentId);
-    const outlineVisible = !!active && !this.outlineDismissed && (layout.outlineAuto
-      ? active.status !== 'error' && !!this.outlineModel?.hasItems : layout.outlineVisible);
+    const model = this.outlineModel;
+    const mode = active && active.viewState.kind !== 'pdf' ? active.viewState.mode : 'preview';
+    const hasOutline = active && active.status !== 'error' && !this.rendererRoot.hidden && mode !== 'source' && model?.hasItems;
+    this.outlineButton.disabled = !hasOutline;
+    this.syncFloatingOutline(hasOutline ? model : undefined);
     const previous = this.effective;
-    this.effective = effectiveLayout({ ...layout, outlineVisible }, this.layoutWidth, !!active && active.viewState.kind !== 'pdf' && active.viewState.mode === 'split');
-    if (this.effective.outline && !this.treeView && !this.loadingTree) void this.mountOutline();
+    this.effective = effectiveLayout(layout, this.layoutWidth, mode === 'split');
     const shell = this.root.querySelector<HTMLElement>('.app-shell')!;
     const sidebarHadFocus = this.sidebar.contains(document.activeElement);
-    const { sidebar, outline, overlay } = this.effective;
-    // Keep each sliding panel at its open width. Only the space it occupies
-    // in the reader changes, so labels don't reflow during the transition.
-    if (!animate || this.previewLayout || previous.sidebar !== sidebar || previous.outline !== outline || previous.overlay !== overlay) {
-      const toggled = !!previous.sidebar !== !!sidebar || !!previous.outline !== !!outline;
+    const { sidebar } = this.effective;
+    // Keep the sliding sidebar at its open width so labels don't reflow.
+    if (!animate || this.previewLayout || previous.sidebar !== sidebar) {
+      const toggled = !!previous.sidebar !== !!sidebar;
       shell.classList.toggle('panel-motion', animate && this.initialized && !this.previewLayout && toggled);
     }
     if (sidebar) shell.style.setProperty('--sidebar-size', `${sidebar}px`);
-    if (outline) shell.style.setProperty('--outline-size', `${outline}px`);
-    shell.style.setProperty('--sidebar-width', `${sidebar}px`); shell.style.setProperty('--outline-width', `${outline}px`);
-    shell.classList.toggle('sidebar-hidden', !this.effective.sidebar); shell.classList.toggle('outline-hidden', !this.effective.outline); shell.classList.toggle('outline-overlay', this.effective.overlay);
+    shell.style.setProperty('--sidebar-width', `${sidebar}px`);
+    shell.classList.toggle('sidebar-hidden', !sidebar);
     const sidebarLabel = uiText(this.effective.sidebar ? 'sidebar.collapse' : 'sidebar.expand');
     if (this.sidebarButton.title !== sidebarLabel) {
       const icon = this.actions.navigateFile ? 'sidebar' : this.effective.sidebar ? 'left' : 'right';
       setButtonIcon(this.sidebarButton, icon, sidebarLabel);
     }
     this.sidebarButton.setAttribute('aria-expanded', String(!!this.effective.sidebar));
-    this.outlineButton.setAttribute('aria-expanded', String(!!this.effective.outline));
-    this.outlineButton.setAttribute('aria-pressed', String(!!this.effective.outline));
+    this.outlineButton.setAttribute('aria-expanded', String(!!hasOutline && this.outlinePinned));
+    this.outlineButton.setAttribute('aria-pressed', String(!!hasOutline && this.outlinePinned));
     this.syncPanelMenu();
-    this.sidebarSplitter.update(); this.outlineSplitter.update();
+    this.sidebarSplitter.update();
     if (!this.effective.sidebar && sidebarHadFocus) this.sidebarButton.focus({ preventScroll: true });
   }
   private startSearch(): Promise<SidebarSearch> {
@@ -477,7 +468,10 @@ export class AppShell {
     if (!this.actionFocus || this.focusFrame) return;
     this.focusFrame = requestAnimationFrame(() => { this.focusFrame = 0; this.repairActionFocus(); });
   }
-  setOutlineLabels(labels: OutlineLabels): void { this.treeOptions.labels = labels; this.treeView?.setLabels(labels); }
+  setOutlineLabels(labels: OutlineLabels): void {
+    this.treeOptions.labels = labels;
+    this.floatingOutline?.setLabels(labels);
+  }
   ensureDocumentVisible(id: string | null): void {
     if (!id) return;
     const offset = this.listModel.offset(id); if (offset === null) return;
@@ -493,21 +487,13 @@ export class AppShell {
     if (phase === 'pending') return;
     this.outlineModel?.update(items);
     this.outlineModel?.setCurrent(this.currentHeading);
-    if (this.state?.layout.outlineAuto) this.renderLayout();
+    this.renderLayout();
   }
   setCurrentHeading(id: string | null): void { this.currentHeading = id; this.outlineModel?.setCurrent(id); }
   shareSlots() {
     const overlay = this.workspace;
     const reader = overlay.querySelector<HTMLElement>('.reader-area')!;
-    return { toolbar: this.toolbar.querySelector<HTMLElement>('.toolbar-end')!, reader, overlay, bounds: () => {
-      const bounds = reader.getBoundingClientRect();
-      const outline = this.root.querySelector<HTMLElement>('.outline-panel')!;
-      if (!this.effective.outline) return bounds;
-      const panel = outline.getBoundingClientRect();
-      return { top: bounds.top, bottom: bounds.bottom,
-        left: panel.left <= bounds.left ? Math.max(bounds.left, panel.right) : bounds.left,
-        right: panel.left > bounds.left ? Math.min(bounds.right, panel.left) : bounds.right };
-    } };
+    return { toolbar: this.toolbar.querySelector<HTMLElement>('.toolbar-end')!, reader, overlay, bounds: () => reader.getBoundingClientRect() };
   }
   setShare(share: MountedShare): void { this.share = share; }
   setReaderFeedback(feedback: NonNullable<AppShell['readerFeedback']>): void { this.readerFeedback = feedback; this.notice.hidden = true; this.diagnosticPanel.hidden = true; }
@@ -539,7 +525,7 @@ export class AppShell {
     this.saveStatus.textContent = label;
   }
   setClosing(closing: boolean): void {
-    for (const node of this.root.querySelectorAll<HTMLElement>('.sidebar,.workspace,.outline-panel,.sidebar-toggle-slot,.macos-titlebar > .toolbar')) node.inert = closing;
+    for (const node of this.root.querySelectorAll<HTMLElement>('.sidebar,.workspace,.sidebar-toggle-slot,.macos-titlebar > .toolbar')) node.inert = closing;
   }
   get canReload(): boolean {
     return this.initialized && !!this.state?.activeDocumentId && !this.state.pending;
@@ -556,7 +542,7 @@ export class AppShell {
     const available = this.initialized && !this.fullscreenState?.active;
     this.panelMenu.update({
       'view-sidebar': available ? !!this.effective.sidebar : null,
-      'view-outline': available && !this.outlineButton.disabled ? !!this.effective.outline : null,
+      'view-outline': available && !this.outlineButton.disabled ? this.outlinePinned : null,
     }, force);
   }
   panelCommand(command: PanelCommand, allowed: boolean): void {
@@ -589,6 +575,7 @@ export class AppShell {
     if (!this.readerFeedback || !this.actions.fullscreen) return;
     this.fullscreenButton.disabled = !this.initialized || !this.state?.activeDocumentId;
     const active = this.fullscreenState?.actual === true || this.fullscreenState?.desired || this.fullscreenState?.active;
+    if (active) this.floatingOutline?.close();
     this.exitFullscreenButton.hidden = !active;
     this.exitFullscreenButton.disabled = this.fullscreenState?.phase === 'exiting';
     setButtonIcon(this.fullscreenButton, active ? 'exit-fullscreen' : 'fullscreen', active ? uiText("toolbar.exitFullscreen") : uiText("toolbar.fullscreen"));
@@ -633,14 +620,7 @@ export class AppShell {
     if (dialog) { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); return true; }
     if (this.openingMenu) { this.openingMenu = undefined; return true; }
     if (this.menu?.close()) return true;
-    if (this.effective.overlay) { this.dismissOutline(true); return true; }
-    return false;
-  }
-  private dismissOutline(focusButton: boolean): void {
-    // Closing an overlay to reach the reader should not change the next file's preference.
-    this.outlineDismissed = true;
-    this.renderLayout();
-    if (focusButton) this.outlineButton.focus();
+    return this.floatingOutline?.close() ?? false;
   }
   showExit(message: string | MessageRef, choices: readonly { label: string | MessageRef; action: () => void }[]): void {
     this.exitMessage = message; this.exitChoices = choices;
@@ -650,17 +630,15 @@ export class AppShell {
     this.menu?.close(false);
     this.exitText.textContent = displayMessage(message); this.exitActions.replaceChildren(...choices.map(choice => button(displayMessage(choice.label), choice.action)));
     this.exitPanel.hidden = false; this.toolbar.inert = this.workspace.inert = this.sidebar.inert = true;
-    this.root.querySelector<HTMLElement>('.outline-panel')!.inert = true;
     this.exitActions.querySelector('button')?.focus();
     if (!choices.length) { this.exitPanel.tabIndex = -1; this.exitPanel.focus(); }
   }
   hideExit(): void {
     this.exitPanel.hidden = true; this.toolbar.inert = this.workspace.inert = this.sidebar.inert = false;
-    this.root.querySelector<HTMLElement>('.outline-panel')!.inert = false;
     if (this.exitReturn?.isConnected) this.exitReturn.focus({ preventScroll: true });
   }
 
-  dispose(): void { this.share?.dispose(); this.stopSearch(); this.initialized = false; cancelAnimationFrame(this.focusFrame); this.actionFocus = undefined; for (const cleanup of this.cleanup.splice(0)) cleanup(); this.menu?.close(false); this.drag.dispose(); this.sidebarSplitter.dispose(); this.outlineSplitter.dispose(); this.headerName.dispose(); this.treeView?.dispose(); this.outlineControllers.clear(); for (const row of this.rows.values()) row.name.dispose(); }
+  dispose(): void { this.share?.dispose(); this.stopSearch(); this.initialized = false; cancelAnimationFrame(this.focusFrame); this.actionFocus = undefined; for (const cleanup of this.cleanup.splice(0)) cleanup(); this.menu?.close(false); this.drag.dispose(); this.sidebarSplitter.dispose(); this.headerName.dispose(); this.syncFloatingOutline(undefined); this.outlineControllers.clear(); for (const row of this.rows.values()) row.name.dispose(); }
 
   private async openMenu(id: string, trigger: HTMLElement, x: number, y: number): Promise<void> {
     // Arrows immediately after Shift+F10 belong to the menu, even on its first lazy load.
@@ -682,36 +660,38 @@ export class AppShell {
   private get outlineModel(): OutlineController | undefined {
     return this.treeDocument ? this.outlineControllers.get(this.treeDocument) : undefined;
   }
-  private async mountOutline(): Promise<void> {
-    this.loadingTree = true;
-    try {
-      const { OutlineTreeView } = await import('./outline-tree-view');
-      // The user may have switched files, hidden the panel or closed the window while loading.
-      const model = this.outlineModel;
-      if (!model || !this.effective.outline) return;
-      this.treeView = new OutlineTreeView(this.outline, model, {
-        ...this.treeOptions, direction: this.treeOptions.direction ?? (() => appI18n.snapshot().direction),
+  private syncFloatingOutline(model: OutlineController | undefined): void {
+    if (this.floatingModel === model) {
+      this.floatingOutline?.setPinned(this.outlinePinned);
+      return;
+    }
+    this.floatingOutline?.dispose();
+    this.floatingOutline = undefined;
+    this.floatingModel = model;
+    if (!model) return;
+    void import('./floating-outline').then(({ FloatingOutline }) => {
+      if (this.floatingModel !== model || this.floatingOutline) return;
+      // The preview pane follows the splitter and is hidden in source mode.
+      const host = this.rendererRoot.querySelector('.rw-preview') ?? this.rendererRoot.parentElement!;
+      this.floatingOutline = new FloatingOutline(model, {
         labels: this.outlineLabels(), navigate: target => this.actions.navigate(target),
+        togglePin: () => this.outlineButton.click(),
       });
-    } catch {
-      if (this.outlineModel && this.effective.outline) this.outline.textContent = uiText('common.failed');
-    } finally { this.loadingTree = false; }
+      host.append(this.floatingOutline.node);
+      this.floatingOutline.setPinned(this.outlinePinned);
+    }).catch(() => {
+      if (this.floatingModel === model) this.showNotice(uiText('common.failed'));
+    });
   }
   private renderOutline(): void {
     const id = this.state?.activeDocumentId ?? null;
     const alive = new Set(this.state?.documents.map(entry => entry.id));
     for (const key of this.outlineControllers.keys()) if (!alive.has(key)) this.outlineControllers.delete(key);
     if (id !== this.treeDocument) {
-      this.outlineDismissed = false; this.currentHeading = null;
-      this.treeView?.dispose(); this.treeView = undefined; this.treeDocument = id;
-      this.outline.replaceChildren();
+      this.currentHeading = null;
+      this.treeDocument = id;
       if (id && !this.outlineControllers.has(id)) this.outlineControllers.set(id, new OutlineController());
       this.outlineModel?.setCurrent(null);
-    }
-    if (!this.treeView && !this.outlineModel?.hasItems) {
-      const empty = document.createElement('p'); empty.className = 'outline-empty';
-      empty.textContent = id ? this.outlineLabels().empty : uiText('outline.openHint');
-      this.outline.replaceChildren(empty);
     }
   }
 }
