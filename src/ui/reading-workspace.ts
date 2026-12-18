@@ -192,7 +192,17 @@ export class ReadingWorkspace {
     this.splitter = new ReadingSplitter(this.separator, { body: this.body, value: () => this.settings.get().split, preview: value => { this.splitPreview = value; this.layout(); }, commit: value => { this.splitPreview = undefined; this.settings.setSplit(value); this.publishSplit(); }, end: () => { this.splitPreview = undefined; this.layout(); } });
     this.cleanup.push(this.settings.subscribe(() => { this.splitPreview = undefined; this.layout(); }));
     this.searchButtons = this.buildTools(); this.renderEmpty({ title: messageRef('home.title'), message: messageRef('home.hint') });
-    this.observer = new ResizeObserver(() => { this.layout(); this.layoutTools(); this.reposition(); }); this.observer.observe(this.node); this.observer.observe(this.body);
+    let toolbarFrame = 0;
+    this.observer = new ResizeObserver(() => {
+      this.layout();
+      // Showing More can resize the title path. Update it before the next
+      // resize delivery, not in the middle of the title's own measurement.
+      if (!toolbarFrame) toolbarFrame = requestAnimationFrame(() => {
+        toolbarFrame = 0; this.layoutTools(); this.reposition();
+      });
+    });
+    this.observer.observe(this.node); this.observer.observe(this.body);
+    this.cleanup.push(() => cancelAnimationFrame(toolbarFrame));
     this.cleanup.push(options.buffers.subscribe(event => {
       if (event.documentId !== this.entry?.id) return;
       this.updateControls(); globalThis.queueMicrotask(() => { if (!this.disposed) this.search.refresh(); });
@@ -205,6 +215,9 @@ export class ReadingWorkspace {
       if (this.popupKind === 'history') this.popup.setAttribute('aria-label', uiText('documentHistory.title'));
     }));
     this.root.addEventListener('keydown', this.key, true); document.addEventListener('pointerdown', this.outside, true); window.addEventListener('resize', this.resize);
+    this.toolbarEnd.addEventListener('keydown', event => {
+      if (!this.root.contains(this.toolbarEnd)) this.key(event);
+    });
     this.body.addEventListener('focusin', this.paneFocus); this.body.addEventListener('pointerdown', this.paneFocus);
     window.addEventListener('blur', this.frameFocus);
     this.moreMenu.addEventListener('keydown', this.menuKey); this.updateControls(); this.layout();
@@ -330,7 +343,7 @@ export class ReadingWorkspace {
     for (const cleanup of this.cleanup.splice(0)) cleanup(); clearTimeout(this.feedbackTimer);
     this.root.removeEventListener('keydown', this.key, true); document.removeEventListener('pointerdown', this.outside, true); window.removeEventListener('resize', this.resize);
     this.body.removeEventListener('focusin', this.paneFocus); this.body.removeEventListener('pointerdown', this.paneFocus); window.removeEventListener('blur', this.frameFocus);
-    this.moreMenu.removeEventListener('keydown', this.menuKey); this.node.remove(); this.root.classList.remove('rw-host'); return { accepted: true };
+    this.moreMenu.removeEventListener('keydown', this.menuKey); this.toolbarEnd.remove(); this.node.remove(); this.root.classList.remove('rw-host'); return { accepted: true };
   }
   private textView(): TextView | null { return this.view && this.view.kind !== 'pdf' ? this.view : null; }
   private get text(): boolean { return !!this.entry && this.entry.kind !== 'pdf' && !this.unavailable && this.options.buffers.has(this.entry.id); }
@@ -437,12 +450,12 @@ export class ReadingWorkspace {
   private layoutTools(): void {
     if (this.disposed) return;
     const visible = this.tools.filter(tool => tool.supported()).map(tool => tool.button);
-    // Measure the flexible strip after file-type and reader controls take
-    // their space. Count More back in before deciding whether it is needed.
+    // Only a standalone workspace needs to reserve toolbar space for More.
+    const inlineMore = this.toolbarEnd.parentElement === this.toolbar;
     const slot = 30; // 28px button + 2px gap
-    const room = this.secondary.clientWidth + 2 + (this.moreButton.hidden ? 0 : slot);
+    const room = this.secondary.clientWidth + 2 + (inlineMore && !this.moreButton.hidden ? slot : 0);
     let capacity = Math.floor(room / slot);
-    if (visible.length > capacity) capacity = Math.max(0, capacity - 1);
+    if (inlineMore && visible.length > capacity) capacity = Math.max(0, capacity - 1);
     const inline = visible.slice(0, capacity), overflow = visible.slice(capacity);
     place(this.secondary, inline); place(this.moreMenu, overflow);
     for (const button of inline) button.removeAttribute('role'); for (const button of overflow) button.setAttribute('role', 'menuitem');
@@ -496,7 +509,7 @@ export class ReadingWorkspace {
           if (this.sourceBlocked() || this.entry?.id !== this.editor.documentId) return false;
           if (toolbar) return true;
           return this.popup.hidden && this.moreMenu.hidden && (this.editor.view.hasFocus ||
-            this.textView()?.mode === 'source' && this.toolbar.contains(document.activeElement));
+            this.textView()?.mode === 'source' && this.inToolbar(document.activeElement));
         },
         formatting: () => !!this.formatTask, format: () => { void this.formatSource(); },
         owner: () => this.entry?.registrationId,
@@ -741,11 +754,14 @@ export class ReadingWorkspace {
       if (!event.repeat) this.findCurrent(command);
     }
   };
+  private inToolbar(target: Node | null): boolean {
+    return this.toolbar.contains(target) || this.toolbarEnd.contains(target);
+  }
   private readonly outside = (event: PointerEvent) => {
     const target = event.target as Node | null; if (!target) return;
     if (!this.popup.hidden && !this.popup.contains(target) && !this.popupTrigger?.contains(target)) this.closePopup(false);
     if (!this.moreMenu.hidden && !this.moreMenu.contains(target) && !this.moreButton.contains(target)) this.closeMore(false);
-    if (this.search.isOpen && !this.search.contains(target) && !this.toolbar.contains(target)) this.search.close(false);
+    if (this.search.isOpen && !this.search.contains(target) && !this.inToolbar(target)) this.search.close(false);
   };
   private readonly resize = () => this.reposition();
   private readonly menuKey = (event: KeyboardEvent) => {

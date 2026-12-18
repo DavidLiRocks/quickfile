@@ -107,13 +107,13 @@ describe('M1 product shell on real macOS WKWebView (' + phase + ')', () => {
     it('reloads changed content and retains readable body on native IO failure', async () => {
       await activate(fixture.bId, 'Native B');
       await writeFile(fixture.b, fixture.bText + '\n\nReloaded Native B');
-      await browser.$('.toolbar-end button').click(); await waitReady('Reloaded Native B');
+      await browser.keys(['Meta', 'r']); await waitReady('Reloaded Native B');
       await rm(fixture.b);
-      await browser.$('.toolbar-end button').click();
+      await browser.keys(['Meta', 'r']);
       await browser.waitUntil(() => browser.execute(() => !document.querySelector('.document-error').hidden), { timeout: 15000 });
       assert.ok(await browser.execute(() => document.querySelector('.qf-md-source pre').textContent.includes('Reloaded Native B')));
       await writeFile(fixture.b, fixture.bText);
-      await browser.$('.toolbar-end button').click(); await waitReady('Native B');
+      await browser.keys(['Meta', 'r']); await waitReady('Native B');
       const { pdfSample } = await import('../../tests/pdf/samples.ts');
       const pdf = path.join(fixture.root, 'sample.pdf');
       await writeFile(pdf, pdfSample({ pages: 3, outline: true }));

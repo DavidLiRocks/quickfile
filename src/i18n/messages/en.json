@@ -95,7 +95,6 @@
   "menu.window": "Window",
   "menu.open": "Open files…",
   "menu.openRecentGenerated": "Open Recently Generated Files",
-  "menu.close": "Close document",
   "menu.quit": "Quit QuickFile",
   "menu.pin": "Pin or unpin",
   "picker.open": "Open document",

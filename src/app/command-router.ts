@@ -5,7 +5,7 @@ import type { RegisteredDocument } from '../domain/document';
 import type { EditorAction } from '../ui/editor-menu';
 
 export type SearchCommand = 'find' | 'replace';
-export type AppCommand = 'open' | 'recent-generated' | 'close' | 'pin' | 'save' | 'undo' | 'redo' | 'settings' | 'listSearch' | SearchCommand;
+export type AppCommand = 'open' | 'recent-generated' | 'close' | 'pin' | 'save' | 'reload' | 'undo' | 'redo' | 'settings' | 'listSearch' | SearchCommand;
 export interface CommandIntent { command: AppCommand | EditorAction; operationId: string }
 type Origin = 'keyboard' | 'native' | 'ui';
 

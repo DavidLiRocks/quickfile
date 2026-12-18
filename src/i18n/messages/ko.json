@@ -95,7 +95,6 @@
   "menu.window": "윈도우",
   "menu.open": "파일 열기…",
   "menu.openRecentGenerated": "최근 생성된 파일 열기",
-  "menu.close": "문서 닫기",
   "menu.quit": "QuickFile 종료",
   "menu.pin": "고정 또는 고정 해제",
   "picker.open": "문서 열기",

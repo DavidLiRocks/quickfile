@@ -146,7 +146,7 @@ async function run() {
   await report('await-dirty-write');
   await until(() => app.editing!.diagnostics.list(first.id).some(issue => issue.code === 'EXTERNAL_CHANGED'));
   check(text() === draft && buffers.get(first.id).baseVersion === base, 'dirty text/old baseline survives real external rewrite');
-  const diagnosticButton = [...document.querySelectorAll<HTMLButtonElement>('.rw-toolbar button')].find(button => button.dataset.label === uiText('toolbar.diagnostics'))!;
+  const diagnosticButton = [...document.querySelectorAll<HTMLButtonElement>('.toolbar-end button')].find(button => button.dataset.label === uiText('toolbar.diagnostics'))!;
   diagnosticButton.click(); await until(() => document.querySelector('.rw-diagnostics li'));
   check(!!document.querySelector('.rw-diagnostic-details dd') && text() === draft && buffers.get(first.id).baseVersion === base, 'first real native-WK diagnostic detail import renders the saved issue without changing dirty bytes or baseline');
   diagnosticButton.click();

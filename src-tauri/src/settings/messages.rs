@@ -4,8 +4,8 @@ use std::{collections::{HashMap, HashSet}, sync::OnceLock};
 pub const LOCALES: [&str; 14] = ["en","zh-Hans","zh-Hant","ja","ko","de","fr","es","pt-BR","it","ru","ar","hi","id"];
 pub const NATIVE_KEYS: [&str; 38] = ["update.check","share.feishuCopied","share.feishuPasteHint","share.teamsDragHint","common.close",
     "menu.find","menu.findReplace",
-    "menu.settings","menu.file","menu.edit","menu.window","menu.open","menu.close","menu.quit","menu.pin","menu.openRecentGenerated",
-    "common.save","common.undo","common.redo","common.retry","sidebar.search","picker.open","picker.reselect",
+    "menu.settings","menu.file","menu.edit","menu.window","menu.open","menu.quit","menu.pin","menu.openRecentGenerated",
+    "common.save","common.reload","common.undo","common.redo","common.retry","sidebar.search","picker.open","picker.reselect",
     "migration.title","migration.quit","migration.newSession","migration.legacyRunning","migration.permission","migration.diskFull",
     "migration.version","migration.sourceChanged","migration.stageChanged","migration.targetChanged","migration.busy","migration.corrupt",
     "migration.notReady","migration.startNewHint","migration.preserved"];

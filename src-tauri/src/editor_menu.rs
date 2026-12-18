@@ -35,6 +35,7 @@ enum Item {
     Check(CheckMenuItem<Wry>),
 }
 pub struct EditorMenus {
+    pub reload: MenuItem<Wry>,
     pub find: MenuItem<Wry>,
     pub replace: MenuItem<Wry>,
     pub insert: Submenu<Wry>,
@@ -44,6 +45,13 @@ pub struct EditorMenus {
 impl EditorMenus {
     pub fn new(app: &tauri::App, locale: &str) -> tauri::Result<Self> {
         let definitions: Definition = serde_json::from_str(DEFINITIONS).expect("valid editor menus");
+        let reload = MenuItem::with_id(
+            app,
+            "reload",
+            message(locale, "common.reload", &[]),
+            false,
+            Some("CmdOrCtrl+R"),
+        )?;
         let find = MenuItem::with_id(
             app,
             "find",
@@ -88,6 +96,7 @@ impl EditorMenus {
             }
         }
         Ok(Self {
+            reload,
             find,
             replace,
             insert,
@@ -96,6 +105,7 @@ impl EditorMenus {
         })
     }
     pub fn update_locale(&self, locale: &str) {
+        let _ = self.reload.set_text(message(locale, "common.reload", &[]));
         let _ = self.find.set_text(message(locale, "menu.find", &[]));
         let _ = self.replace.set_text(message(locale, "menu.findReplace", &[]));
         let _ = self.insert.set_text(message(locale, "menu.insert", &[]));
@@ -109,8 +119,20 @@ impl EditorMenus {
         }
     }
     pub fn contains(&self, id: &str) -> bool {
-        matches!(id, "find" | "replace") || self.items.iter().any(|(action, _)| action.id == id)
+        matches!(id, "reload" | "find" | "replace") || self.items.iter().any(|(action, _)| action.id == id)
     }
+}
+
+#[tauri::command]
+pub fn sync_file_menu(
+    window: tauri::WebviewWindow,
+    menus: tauri::State<EditorMenus>,
+    reload: bool,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("WINDOW_FORBIDDEN".into());
+    }
+    menus.reload.set_enabled(reload).map_err(|e| e.to_string())
 }
 
 // Search is available in previews and PDFs even when the source editor isn't loaded.

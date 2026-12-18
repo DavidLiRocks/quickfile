@@ -6,11 +6,8 @@
 .rw-modes,.rw-secondary,.rw-toolbar-end{display:flex;align-items:center;gap:2px;flex-shrink:0;min-width:0}
 .rw-modes{padding-right:3px;border-right:1px solid var(--line,#dce1d8)}
 .rw-secondary{flex:1;overflow:hidden}
-.rw-toolbar-end{margin-inline-start:auto}
-.rw-toolbar-end .icon-button{color:var(--muted)}
-.rw-toolbar-end .icon-button:enabled:hover{background:var(--active)}
-.rw-toolbar-end .icon-button svg{width:16px;height:16px;pointer-events:none}
-.rw-toolbar-end .icon-button path{stroke-width:1.5}
+.rw-toolbar .rw-toolbar-end{margin-inline-start:auto}
+.toolbar-end .rw-toolbar-end{gap:inherit}
 .rw-icon-button{position:relative;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;min-width:28px;flex-shrink:0;padding:5px;border:0;border-radius:4px;background:transparent;color:var(--muted,#6d7770);font:inherit;cursor:pointer}
 .rw-icon-button svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .rw-toolbar .rw-icon-button svg{width:16px;height:16px;stroke-width:1.5}

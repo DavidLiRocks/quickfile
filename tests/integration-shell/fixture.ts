@@ -97,7 +97,7 @@ const listSearch: ListSearchRun = (terms, targets, signal, results) => new Promi
  searches.push({ terms, targets: targets.map(target => target.documentId), signal,
   complete: rows => { results(rows); resolve(); } });
 });
-function create(){const registry=new LegacySplitRegistry();app=new AppController(document.querySelector('#app')!,client,registry,source,{ ...recent?.options, settingsRuntime, listSearch: async () => listSearch });registerProductRenderers(registry,client,source,app.commands,context=>app.isInteractive(context.documentId,context.generation));return app;}
+function create(){const registry=new LegacySplitRegistry();app=new AppController(document.querySelector('#app')!,client,registry,source,{ ...recent?.options, settingsRuntime, listSearch: async () => listSearch });registerProductRenderers(registry,client,source,app.commands,context=>app.isRendererInteractive(context.documentId,context.generation));return app;}
 create();
 await app.initialize();
 const testing={

@@ -23,8 +23,9 @@ test('blank/brand/heading focus, ordinary buttons and true hover ownership', asy
   await search.focus(); await page.keyboard.press('ArrowUp');
   expect(await active(page)).toBe('d3'); await expect(search).toBeFocused();
   await page.keyboard.press('Enter'); expect(await page.evaluate(() => window.m1.opens())).toBe(0);
-  await page.locator('.toolbar-end button').nth(2).focus(); await page.locator('.sidebar').hover(); await page.keyboard.press('ArrowDown');
-  expect(await active(page)).toBe('d3'); await expect(page.locator('.toolbar-end button').nth(2)).toBeFocused();
+  const outline = page.locator('.toolbar-end .outline-toggle');
+  await outline.focus(); await page.locator('.sidebar').hover(); await page.keyboard.press('ArrowDown');
+  expect(await active(page)).toBe('d3'); await expect(outline).toBeFocused();
   await page.locator('.document-list').click({ position: { x: 20, y: 500 } }); await expect(page.locator('.sidebar')).toBeFocused();
   await page.keyboard.press('ArrowDown'); expect(await active(page)).toBe('d3');
 });

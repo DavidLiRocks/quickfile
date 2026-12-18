@@ -842,7 +842,7 @@ fn main() {
                 Some("CmdOrCtrl+Shift+O"),
             )?;
             let save = MenuItem::with_id(app, "save", "保存", true, Some("CmdOrCtrl+S"))?;
-            let close = MenuItem::with_id(app, "close", "关闭文档", true, Some("CmdOrCtrl+W"))?;
+            let close = MenuItem::with_id(app, "close", "关闭", true, Some("CmdOrCtrl+W"))?;
             let quit = MenuItem::with_id(app, "quit", "退出 QuickFile", true, Some("CmdOrCtrl+Q"))?;
             let settings_item = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
             #[cfg(target_os = "macos")]
@@ -872,12 +872,21 @@ fn main() {
             )?;
             #[cfg(target_os = "macos")]
             let list_search = MenuItem::with_id(app, "listSearch", "搜索阅读列表", true, Some("CmdOrCtrl+Shift+F"))?;
+            let editor_menus = editor_menu::EditorMenus::new(app, &initial_locale)?;
             let file = Submenu::with_items(
-                app, "文件", true, &[
+                app,
+                "文件",
+                true,
+                &[
                     &open,
                     #[cfg(target_os = "macos")]
                     &recent_generated,
-                    &save, &close, &pin,
+                    &PredefinedMenuItem::separator(app)?,
+                    &save,
+                    &editor_menus.reload,
+                    &close,
+                    &PredefinedMenuItem::separator(app)?,
+                    &pin,
                     #[cfg(target_os = "macos")]
                     &list_search,
                 ],
@@ -886,7 +895,6 @@ fn main() {
             // predefined Undo/Redo would also invoke the WebView undo manager.
             let undo = MenuItem::with_id(app, "undo", "撤销", true, Some("CmdOrCtrl+Z"))?;
             let redo = MenuItem::with_id(app, "redo", "重做", true, Some("CmdOrCtrl+Shift+Z"))?;
-            let editor_menus = editor_menu::EditorMenus::new(app, &initial_locale)?;
             let edit = Submenu::with_items(
                 app,
                 "编辑",
@@ -925,7 +933,7 @@ fn main() {
                     #[cfg(target_os = "macos")]
                     (recent_generated, "menu.openRecentGenerated"),
                     (save, "common.save"),
-                    (close, "menu.close"),
+                    (close, "common.close"),
                     (quit, "menu.quit"),
                     (pin, "menu.pin"),
                     (undo, "common.undo"),
@@ -1030,6 +1038,7 @@ fn main() {
         ($($test:path),* $(,)?) => {
             tauri::generate_handler![
                 editor_menu::sync_editor_menu,
+                editor_menu::sync_file_menu,
                 editor_menu::sync_search_menu,
                 editor_menu::pick_editor_image,
                 preview_history_commands::next_preview_history,

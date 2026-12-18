@@ -11,6 +11,7 @@ fn main() {
     }
     let mut commands = vec![
         "sync_editor_menu",
+        "sync_file_menu",
         "sync_search_menu",
         "pick_editor_image",
         "next_preview_history",

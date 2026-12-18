@@ -243,7 +243,7 @@ for (const clipped of [false, true]) test(`triple-click copies the entire ${clip
 });
 
 test('Finder action uses the current registration without saving or replacing the editor and reports failures', async ({ page }) => {
-  const reveal = page.getByRole('button', { name: '在 Finder 中打开所在目录', exact: true }); await expect(reveal).toBeDisabled();
+  const reveal = page.locator('.toolbar-end').getByRole('button', { name: '在 Finder 中打开所在目录', exact: true }); await expect(reveal).toBeDisabled();
   await open(page, 'md'); await split(page).click();
   await page.locator('.rw-source .cm-content').click(); await page.keyboard.insertText('Draft ');
   await page.evaluate(() => { (window as unknown as { retainedEditor: unknown }).retainedEditor = window.productTest.app().editing!.workspace.editor.view; });
@@ -257,7 +257,7 @@ test('Finder action uses the current registration without saving or replacing th
   expect(current.counts.textReads).toBe(before.textReads); expect(current.counts.commits).toBe(before.commits);
   expect(current.sameEditor).toBe(true); expect(current.buffer.dirty).toBe(true); expect(current.buffer.text).toContain('Draft ');
   await page.evaluate(() => window.productTest.failReveal(true)); await reveal.click();
-  await expect(page.locator('.rw-feedback')).toContainText('无法在 Finder 中打开所在目录');
+  await expect(page.locator('.rw-feedback')).toHaveText('无法在 Finder 中打开目录，请重试。');
 });
 
 test('sidebar toggle keeps its original position on the divider when expanded or collapsed', async ({ page }) => {
@@ -491,8 +491,8 @@ test('a parent-relative Markdown document link opens its target and returns to t
 
 test('document issues retain concrete reason, resource, code and operation details', async ({ page }) => {
   await page.evaluate(() => window.productTest.update('html', '<h1>Body</h1><img src="https://example.invalid/image.png">'));
-  await open(page, 'html'); await page.getByRole('button', { name: /^文档异常/ }).click();
-  const panel = page.getByRole('dialog', { name: '文档异常', exact: true });
+  await open(page, 'html'); await page.locator('.toolbar-end').getByRole('button', { name: /^文档异常/ }).click();
+  const panel = page.getByRole('dialog', { name: '诊断', exact: true });
   await expect(panel).toContainText('https://example.invalid/image.png'); await expect(panel).toContainText('RESOURCE_REMOTE');
   await expect(panel).toContainText('远程资源不会自动联网加载'); await expect(panel).toContainText('html-reader');
 });
@@ -500,7 +500,7 @@ test('document issues retain concrete reason, resource, code and operation detai
 test('fullscreen has a floating exit button and restores the same editor and split layout', async ({ page }) => {
   await open(page, 'md'); await split(page).click();
   await page.evaluate(() => { (window as unknown as { experienceEditor: unknown }).experienceEditor = window.productTest.app().editing!.workspace.editor.view; });
-  await page.getByRole('button', { name: '全屏预览', exact: true }).click();
+  await page.locator('.toolbar-end').getByRole('button', { name: '全屏预览', exact: true }).click();
   const exit = page.getByRole('button', { name: '退出全屏预览', exact: true }); await expect(exit).toBeVisible();
   const box = await exit.boundingBox(); expect(box!.x).toBeGreaterThan(1100); expect(box!.y).toBeLessThan(30);
   await exit.click(); await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(false);
@@ -522,7 +522,8 @@ test('HTML reference links offer return and closing the source removes the stale
 test('a failed Markdown diagram exposes its rendering reason in document issue details', async ({ page }) => {
   await page.evaluate(() => window.productTest.update('md', '# Broken diagram\n\n```mermaid\nflowchart LR\nA-->B\nclick A "https://example.invalid"\n```'));
   await open(page, 'md'); await expect(page.locator('.qf-diagram')).toHaveAttribute('data-diagram-state', 'error');
-  await page.getByRole('button', { name: /^文档异常/ }).click(); const panel = page.getByRole('dialog', { name: '文档异常', exact: true });
+  await page.locator('.toolbar-end').getByRole('button', { name: /^文档异常/ }).click();
+  const panel = page.getByRole('dialog', { name: '诊断', exact: true });
   await expect(panel).toContainText('DIAGRAM_ACTIVE_CONTENT'); await expect(panel).toContainText('不允许的链接');
   await expect(panel).toContainText('源文第'); await panel.screenshot({ path: test.info().outputPath('diagnostic-details.png') });
 });

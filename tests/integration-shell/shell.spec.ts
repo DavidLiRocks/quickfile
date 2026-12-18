@@ -116,8 +116,9 @@ test('resource details and trusted links, reload failures retain readable body a
  await open(page,['md']);await expect(page.locator('.resource-diagnostics summary')).toContainText('2');await page.locator('.resource-diagnostics summary').click();
  await expect(page.locator('.resource-diagnostics')).toContainText('missing.png');await expect(page.locator('.resource-diagnostics')).toContainText('https://invalid.example/image.png');
  const link=page.locator('.qf-md-preview a').first();await link.evaluate(el=>(el as HTMLElement).click());expect((await page.evaluate(()=>window.shellTest.counts())).gestures).toBe(0);
- await page.getByRole('link',{name:'Outside',exact:true}).click();await expect(page.locator('.resource-diagnostics')).toContainText('../outside.md');await expect(page.locator('.resource-diagnostics')).toContainText('文件选择器');
- await page.evaluate(()=>window.shellTest.fail('md',true));await page.getByRole('button',{name:'重新加载',exact:true}).click();
+ await page.getByRole('link',{name:'Outside',exact:true}).click();await expect(page.locator('.resource-diagnostics')).toContainText('../outside.md');await expect(page.locator('.resource-diagnostics')).toContainText('file picker');
+ await expect(page.locator('.toolbar .reload-document')).toHaveCount(0);
+ await page.evaluate(()=>window.shellTest.fail('md',true));await page.keyboard.press('Control+r');
  await expect(page.locator('.document-error')).toBeVisible();await expect(page.locator('.qf-md-source')).toBeVisible();await expect(page.locator('.outline-item').first()).toContainText('Root');
  await link.focus();await page.keyboard.press('Enter');await ready(page,'html');expect((await page.evaluate(()=>window.shellTest.counts())).gestures).toBe(2);
 });
@@ -149,11 +150,15 @@ test('HTML READY under the production parent CSP',async({page},testInfo)=>{
 });
 
 test('reselect merges into an existing identity and retains target group and position',async({page})=>{
- await open(page,['md','other']);await page.locator('.qf-md-source').evaluate(el=>{el.scrollTop=650;});await page.locator('[data-document-id=md] .doc-activate').click();await ready(page);
+ await open(page,['md','other']);
+ const source=page.locator('.qf-md-source');
+ await source.hover();await page.mouse.wheel(0,650);
+ await expect.poll(()=>source.evaluate(el=>el.scrollTop)).toBeGreaterThan(500);
+ await page.locator('[data-document-id=md] .doc-activate').click();await ready(page);
  await page.locator('[data-document-id=md]').hover();await page.locator('[data-document-id=md] .doc-action').first().click();
  await page.locator('.qf-md-source').evaluate(el=>{el.scrollTop=800;});
- await page.evaluate(()=>window.shellTest.fail('md',true));await page.getByRole('button',{name:'重新加载',exact:true}).click();await expect(page.locator('.document-error')).toBeVisible();
- await page.getByRole('button',{name:'重新选择文件',exact:true}).click();await ready(page);
+ await page.evaluate(()=>{window.shellTest.fail('md',true);window.shellTest.command('reload');});await expect(page.locator('.document-error')).toBeVisible();
+ await page.getByRole('button',{name:'Choose file again',exact:true}).click();await ready(page);
  await expect(page.locator('.doc-row')).toHaveCount(1);await expect(page.locator('.recent [data-document-id=other]')).toBeVisible();
  await expect.poll(()=>page.locator('.qf-md-source').evaluate(el=>el.scrollTop)).toBeGreaterThan(500);
  await expect(page.locator('[data-document-id=other] .doc-activate')).toBeFocused();

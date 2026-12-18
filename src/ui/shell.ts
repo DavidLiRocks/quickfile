@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import { appI18n, uiText, displayMessage, type MessageRef } from '../i18n/app';
 import { chromeLabel, refreshChrome } from '../i18n/dom';
 import { documentEntry, type DocumentAction, type DocumentState } from '../app/document-store';
@@ -65,13 +66,14 @@ export class AppShell {
   private search?: SidebarSearch;
   private loadSearch?: Promise<SidebarSearch>;
   private readonly emptyOpenButton: HTMLButtonElement;
-  private readonly reloadButton: HTMLButtonElement;
+  private reloadMenuEnabled?: boolean;
   private readonly revealButton: HTMLButtonElement;
   private readonly sidebarButton: HTMLButtonElement;
   private readonly outlineButton: HTMLButtonElement;
   private readonly fullscreenButton: HTMLButtonElement;
   private readonly exitFullscreenButton: HTMLButtonElement;
   private readonly toolbar: HTMLElement;
+  private readerControls?: HTMLElement;
   private readonly linkBackButton: HTMLButtonElement;
   private readonly forwardButton?: HTMLButtonElement;
   private navigationNames: [string?, string?] = [];
@@ -129,7 +131,7 @@ export class AppShell {
     else this.setLinkSource(this.linkSource);
     this.searchInput.setAttribute('aria-label', this.searchInput.placeholder = uiText('sidebar.search'));
     this.search?.labels();
-    setButtonIcon(this.revealButton, 'reveal', revealLabel()); setButtonIcon(this.reloadButton, 'reload', uiText('common.reload'));
+    setButtonIcon(this.revealButton, 'reveal', revealLabel());
     setButtonIcon(this.outlineButton, 'outline', uiText('outline.title')); setButtonIcon(this.exitFullscreenButton, 'exit-fullscreen', uiText('toolbar.exitFullscreen'));
     if (this.state) this.render(this.state);
     if (!this.notice.hidden && this.noticeMessage && typeof this.noticeMessage !== 'string') this.showNotice(this.noticeMessage);
@@ -192,7 +194,6 @@ export class AppShell {
       this.outlineDismissed = false;
       this.changeLayout({ outlineVisible: !this.effective.outline, outlineAuto: false });
     }, 'toolbar-button icon-button outline-toggle');
-    this.reloadButton = button('', actions.reload, 'toolbar-button icon-button reload-document');
     this.revealButton = button('', () => this.actions.reveal?.(), 'toolbar-button icon-button');
     setButtonIcon(this.revealButton, 'reveal', revealLabel());
     this.fullscreenButton = button('', () => this.actions.fullscreen?.(), 'toolbar-button icon-button fullscreen-toggle'); this.fullscreenButton.disabled = true;
@@ -215,17 +216,16 @@ export class AppShell {
     }
     this.exitFullscreenButton = button('', () => this.actions.exitFullscreen?.(), 'reader-fullscreen-exit icon-button'); this.exitFullscreenButton.hidden = true;
     setButtonIcon(this.exitFullscreenButton, 'exit-fullscreen', uiText("toolbar.exitFullscreen")); find('.app-shell').append(this.exitFullscreenButton);
-    setButtonIcon(this.reloadButton, 'reload', uiText("common.reload")); setButtonIcon(this.outlineButton, 'outline', uiText("outline.title"));
+    setButtonIcon(this.outlineButton, 'outline', uiText("outline.title"));
     setButtonIcon(this.fullscreenButton, 'fullscreen', uiText("toolbar.fullscreen"));
-    find('.toolbar-end').append(this.revealButton);
-    // The read-only shell has a single toolbar. The editing workspace
-    // provides its own content toolbar when it mounts.
-    this.mountReaderControls(find('.toolbar-end'));
+    find('.toolbar-end').append(this.revealButton, this.outlineButton, this.fullscreenButton);
     const removeActive = () => {
       if (this.state?.activeDocumentId) actions.close(this.state.activeDocumentId);
     };
-    find('.document-error > div').append(button(uiText("common.retry"), actions.reload), button(uiText("common.reselect"), actions.reselect), button(uiText("common.remove"), removeActive));
-    find('.missing-file-actions').append(button(uiText('reader.closeFile'), removeActive), button(uiText('reader.reopenFile'), () => actions.reselect(true)));
+    find('.document-error > div').append(button(uiText('common.retry'), actions.reload),
+      button(uiText('common.reselect'), () => actions.reselect()), button(uiText('common.remove'), removeActive));
+    find('.missing-file-actions').append(button(uiText('reader.closeFile'), removeActive),
+      button(uiText('reader.reopenFile'), () => actions.reselect(true)), button(uiText('common.reload'), actions.reload));
     const list = this.list = find('.document-list'); list.classList.add('windowed-list');
     this.drag = new SidebarDrag(list, target => this.actions.move(target), dragging => {
       find('.app-shell').classList.toggle('list-dragging', dragging); this.renderRows();
@@ -296,7 +296,8 @@ export class AppShell {
     this.kind.hidden = !active;
     if (active) setTypeIcon(this.kind, active.kind, active.language);
     this.headerName.setPath(active?.displayPath || active?.displayName || 'QuickFile', this.homeDirectory, state.documents);
-    this.reloadButton.disabled = !active || !!state.pending || !this.initialized; this.outlineButton.disabled = !active;
+    this.syncFileMenu();
+    this.outlineButton.disabled = !active;
     this.revealButton.disabled = !active?.registrationId || !this.initialized || !this.actions.reveal;
     this.searchInput.disabled = !this.initialized || !this.actions.listSearch;
     this.emptyOpenButton.disabled = !this.initialized;
@@ -314,15 +315,13 @@ export class AppShell {
     this.missingFile.hidden = !showMissingFile;
     this.error.hidden = !!this.readerFeedback || !(active?.reloadError ?? active?.lastError) || showMissingFile;
     this.rendererRoot.hidden = !active || showMissingFile;
-    // A missing file hides the whole editor. Keep retry available alongside Reopen.
-    if (showMissingFile && this.rendererRoot.contains(this.reloadButton)) {
-      this.missingFile.querySelector('.missing-file-actions')!.append(this.reloadButton);
-    } else if (!showMissingFile && this.missingFile.contains(this.reloadButton)) {
-      this.outlineButton.before(this.reloadButton);
-    }
+    if (this.readerControls) this.readerControls.hidden = this.rendererRoot.hidden;
   }
-  mountReaderControls(toolbarEnd: HTMLElement): void {
-    toolbarEnd.append(this.reloadButton, this.outlineButton, this.fullscreenButton);
+  mountWorkspaceActions(controls: HTMLElement): void {
+    this.readerControls = controls;
+    controls.hidden = this.rendererRoot.hidden;
+    controls.append(this.outlineButton, this.fullscreenButton);
+    this.revealButton.after(controls);
   }
   // Keep the split editor's minimum width and the drag limits in the same
   // coordinate space as the inset macOS window grid.
@@ -523,6 +522,17 @@ export class AppShell {
   }
   setClosing(closing: boolean): void {
     for (const node of this.root.querySelectorAll<HTMLElement>('.sidebar,.workspace,.outline-panel,.sidebar-toggle-slot,.macos-titlebar > .toolbar')) node.inert = closing;
+  }
+  get canReload(): boolean {
+    return this.initialized && !!this.state?.activeDocumentId && !this.state.pending;
+  }
+  private syncFileMenu(): void {
+    const reload = this.canReload;
+    if (!isNative() || this.reloadMenuEnabled === reload) return;
+    this.reloadMenuEnabled = reload;
+    void invoke('sync_file_menu', { reload }).catch(() => {
+      if (this.reloadMenuEnabled === reload) this.reloadMenuEnabled = undefined;
+    });
   }
   setFullscreen(status: ReaderFullscreenStatus): void { this.fullscreenState = status; this.updateFullscreen(); }
   setFileNavigation(back?: string, forward?: string): void {

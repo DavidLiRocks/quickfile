@@ -173,7 +173,7 @@ export class AppController {
     this.editing = this.host.editing;
     if (this.editing) {
       const editing = this.editing;
-      this.shell.mountReaderControls(editing.workspace.toolbarEnd);
+      this.shell.mountWorkspaceActions(editing.workspace.toolbarEnd);
       this.shell.setReaderFeedback({ notice: message => editing.workspace.showFeedback(message),
         diagnostic: error => editing.diagnose(error, this.store.getSnapshot().activeDocumentId, error.scope === 'resource' ? 'resource' : 'system'),
         closeLayer: () => editing.workspace.closeTopLayer() });
@@ -290,6 +290,11 @@ export class AppController {
         if (active) void this.close(active);
       },
       save: () => { const id = this.active()?.id; if (!this.recentGeneratedDialog?.isOpen && !this.settingsDialog?.consumeCommand('save') && !this.closing && id && this.editing?.session.buffers.has(id)) void this.editing.save(id).catch(cause => this.shell.showError(normalizeError(cause, 'save'))); },
+      reload: () => {
+        if (!this.shell.canReload || this.closing || this.disposed || this.pickerPending || this.composing() ||
+            this.settingsDialog?.isOpen || this.recentGeneratedDialog?.isOpen || document.querySelector('dialog[open]')) return;
+        void this.reload();
+      },
       undo: () => this.history(false), redo: () => this.history(true),
       find: () => this.search('find'), replace: () => this.search('replace'),
       pin: () => {
@@ -318,7 +323,16 @@ export class AppController {
         }
         return;
       }
-      if (!(event.metaKey || event.ctrlKey) || event.defaultPrevented || this.closing) return;
+      if (!(event.metaKey || event.ctrlKey) || event.defaultPrevented) return;
+      // Consume the WebView refresh shortcut even when document reload is unavailable.
+      if (event.metaKey !== event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'r') {
+        event.preventDefault(); event.stopImmediatePropagation();
+        if (!event.repeat && !event.isComposing && event.keyCode !== 229) {
+          this.commands.dispatch({ command: 'reload', operationId: crypto.randomUUID() }, 'keyboard');
+        }
+        return;
+      }
+      if (this.closing) return;
       const search = this.editing && searchShortcut(event);
       if (search) {
         event.preventDefault(); event.stopImmediatePropagation();
@@ -429,7 +443,7 @@ export class AppController {
         this.client.onClose(id => { void this.requestClose(id); }),
         this.client.onCommand(intent => {
           if (typeof intent.operationId !== 'string') return;
-          if (['open', 'recent-generated', 'close', 'pin', 'save', 'undo', 'redo', 'find', 'replace', 'settings', 'listSearch'].includes(intent.command)) this.commands.dispatch(intent, 'native');
+          if (['open', 'recent-generated', 'close', 'pin', 'save', 'reload', 'undo', 'redo', 'find', 'replace', 'settings', 'listSearch'].includes(intent.command)) this.commands.dispatch(intent, 'native');
           else if (!this.closing && !this.disposed && !this.settingsDialog?.isOpen && !this.recentGeneratedDialog?.isOpen) this.editing?.workspace.menuCommand(intent);
         }),
       ]);

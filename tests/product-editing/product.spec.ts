@@ -193,9 +193,41 @@ test('dirty removal cancels without losing source; explicit discard releases the
   expect(await page.evaluate(() => window.productTest.counts().released)).toEqual(['md']);
 });
 
+test('File > Reload is unavailable while reading or without a document', async ({ page }) => {
+  await page.evaluate(() => {
+    Object.assign(window, { __TAURI_INTERNALS__: {
+      async invoke(command: string, state: { reload: boolean }) {
+        if (command === 'sync_file_menu') document.body.dataset.reloadEnabled = String(state.reload);
+      },
+    } });
+    window.productTest.holdRead('md');
+    return window.productTest.open(['md']);
+  });
+  const enabled = (value: boolean) => expect(page.locator('body')).toHaveAttribute('data-reload-enabled', String(value));
+  await enabled(false);
+  await page.evaluate(() => window.productTest.command('reload'));
+  await page.evaluate(() => window.productTest.holdRead(null));
+  await enabled(true);
+  expect(await page.evaluate(() => window.productTest.counts().textReads)).toBe(1);
+  await page.evaluate(() => window.productTest.command('close'));
+  await enabled(false);
+});
+
+test('reload shortcuts protect unsaved text and cancel leaves the draft intact', async ({ page }) => {
+  await open(page); await append(page, ' DRAFT'); const before = await buffer(page);
+  for (const shortcut of ['Meta+r', 'Control+r']) {
+    await page.keyboard.press(shortcut);
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('md.md');
+    await dialog.getByRole('button', { name: '取消', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await buffer(page)).toEqual(before);
+  }
+});
+
 test('reload prepares before replacement and failed reads retain the dirty buffer and history', async ({ page }) => {
   await open(page); await append(page, ' DRAFT'); const before = await buffer(page);
-  await page.evaluate(() => { window.productTest.failRead('md'); void window.productTest.app().reload(); });
+  await page.evaluate(() => { window.productTest.failRead('md'); window.productTest.command('reload'); });
   await page.getByRole('button', { name: '放弃修改', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.diagnostics.list('md').length)).toBeGreaterThan(0);
   await expect(page.locator('.missing-file-state')).toBeHidden();
@@ -215,6 +247,7 @@ test('opening a missing reading-list file strikes through its name until a succe
   await expect(filename).toHaveCSS('text-decoration-line', 'line-through');
   await expect(missing.getByRole('heading', { name: '找不到文件', exact: true })).toBeVisible();
   await expect(missing.getByRole('button', { name: '重新打开', exact: true })).toBeVisible();
+  await expect(missing.getByRole('button', { name: '重新加载', exact: true })).toBeVisible();
 
   await page.locator('[data-document-id="other"] .doc-activate').click();
   await expect(missing).toBeHidden();
