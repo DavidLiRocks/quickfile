@@ -75,6 +75,7 @@ mod platform_associations;
 mod settings;
 #[allow(clippy::result_large_err)]
 mod settings_commands;
+mod editor_menu;
 mod share_discovery;
 mod window_geometry;
 #[cfg(target_os = "macos")]
@@ -909,10 +910,12 @@ fn main() {
                     &PredefinedMenuItem::fullscreen(app, None)?,
                 ],
             )?;
+            let editor_menus = editor_menu::EditorMenus::new(app, &initial_locale)?;
             app.set_menu(Menu::with_items(
                 app,
-                &[&application, &file, &edit, &window],
+                &[&application, &file, &edit, &editor_menus.insert, &editor_menus.format, &window],
             )?)?;
+            app.manage(editor_menus);
             let menu_labels = settings_commands::NativeMenuLabels {
                 items: vec![
                     (open, "menu.open"),
@@ -961,7 +964,11 @@ fn main() {
                 updater::window::close(app);
                 return;
             }
-            if matches!(
+            let editor_action = app.try_state::<editor_menu::EditorMenus>().is_some_and(|menus| menus.contains(command));
+            if editor_action && !app.get_webview_window("main").is_some_and(|w| w.is_focused().unwrap_or(false)) {
+                return;
+            }
+            if editor_action || matches!(
                 command,
                 "open" | "recent-generated" | "close" | "pin" | "save" | "undo" | "redo" | "settings" | "listSearch"
             ) {
@@ -1019,6 +1026,8 @@ fn main() {
     macro_rules! product_handler {
         ($($test:path),* $(,)?) => {
             tauri::generate_handler![
+                editor_menu::sync_editor_menu,
+                editor_menu::pick_editor_image,
                 preview_history_commands::next_preview_history,
                 preview_history_commands::claim_preview_history,
                 preview_history_commands::ack_preview_history,

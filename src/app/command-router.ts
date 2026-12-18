@@ -2,30 +2,41 @@ import type { NativeClient } from '../native/client';
 import { readerError, ReaderFailure } from '../domain/errors';
 import type { RenderContext } from '../renderers/contracts';
 import type { RegisteredDocument } from '../domain/document';
+import type { EditorAction } from '../ui/editor-menu';
 
 export type AppCommand = 'open' | 'recent-generated' | 'close' | 'pin' | 'save' | 'undo' | 'redo' | 'settings' | 'listSearch';
-export interface CommandIntent { command: AppCommand; operationId: string }
+export interface CommandIntent { command: AppCommand | EditorAction; operationId: string }
 type Origin = 'keyboard' | 'native' | 'ui';
 
 /** Both native menus and DOM shortcuts enter here. Only a cross-origin echo is
  * coalesced; distinct repeated commands from the same origin remain usable. */
-export class CommandRouter {
+export class CommandGate {
   private readonly seen = new Set<string>();
-  private previous?: { command: AppCommand; origin: Origin; at: number };
-  private linkEpoch = 0;
-  private linkLifecycle?: { begin(): void; resolve(operation: () => Promise<RegisteredDocument>, current: () => boolean): Promise<RegisteredDocument>;
-    resolveIntent?(readToken:string,linkId:string,gestureId:string,current:()=>boolean):Promise<RegisteredDocument> };
-  constructor(private readonly actions: Pick<Record<AppCommand, () => void>, 'open' | 'close' | 'pin'> & Partial<Record<AppCommand, () => void>>, private readonly now = () => performance.now()) {}
-
-  dispatch(intent: CommandIntent, origin: Origin): void {
-    if (this.seen.has(intent.operationId)) return;
+  private previous?: { command: CommandIntent['command']; origin: Origin; at: number };
+  constructor(private readonly now = () => performance.now()) {}
+  accept(intent: CommandIntent, origin: Origin): boolean {
+    if (this.seen.has(intent.operationId)) return false;
     this.seen.add(intent.operationId);
     if (this.seen.size > 256) this.seen.delete(this.seen.values().next().value!);
     const at = this.now(), previous = this.previous;
     if (previous?.command === intent.command && previous.origin !== origin && origin !== 'ui'
-      && previous.origin !== 'ui' && at - previous.at < 250) return;
+      && previous.origin !== 'ui' && at - previous.at < 250) return false;
     this.previous = { command: intent.command, origin, at };
-    this.actions[intent.command]?.();
+    return true;
+  }
+}
+
+export class CommandRouter {
+  private readonly gate: CommandGate;
+  private linkEpoch = 0;
+  private linkLifecycle?: { begin(): void; resolve(operation: () => Promise<RegisteredDocument>, current: () => boolean): Promise<RegisteredDocument>;
+    resolveIntent?(readToken:string,linkId:string,gestureId:string,current:()=>boolean):Promise<RegisteredDocument> };
+  constructor(private readonly actions: Pick<Record<AppCommand, () => void>, 'open' | 'close' | 'pin'> & Partial<Record<AppCommand, () => void>>, now = () => performance.now()) {
+    this.gate = new CommandGate(now);
+  }
+
+  dispatch(intent: CommandIntent, origin: Origin): void {
+    if (this.gate.accept(intent, origin) && Object.hasOwn(this.actions, intent.command)) this.actions[intent.command as AppCommand]?.();
   }
 
   configureLinks(lifecycle: NonNullable<CommandRouter['linkLifecycle']>): void { this.linkLifecycle = lifecycle; }

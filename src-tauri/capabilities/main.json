@@ -6,6 +6,8 @@
     "main"
   ],
   "permissions": [
+    "allow-sync-editor-menu",
+    "allow-pick-editor-image",
     "allow-start-list-search",
     "allow-append-list-search-targets",
     "allow-cancel-list-search",

@@ -8,6 +8,87 @@ async function clickTool(page: Page, label: string) {
 }
 const ratio = (page: Page) => page.evaluate(() => (window.workspaceTest.workspace.captureView() as { splitRatio: number }).splitRatio);
 
+async function selectTitle(page: Page) {
+  await page.evaluate(() => {
+    const { view } = window.workspaceTest.workspace.editor;
+    view.focus(); view.dispatch({ selection: { anchor: 2, head: 9 } });
+  });
+  await expect(page.locator('button[data-label="加粗"]')).toHaveAttribute('aria-pressed', 'false');
+}
+const sourceText = (page: Page) => page.evaluate(() => window.workspaceTest.buffers.get('md').state.doc.toString());
+
+test('editor menu: native commands, toolbar ticks, shortcuts and undo use the same selection', async ({ page }) => {
+  await selectTitle(page);
+  await page.evaluate(() => window.workspaceTest.workspace.menuCommand({ command: 'heading-3', operationId: 'heading' }));
+  expect(await sourceText(page)).toMatch(/^### Heading/);
+  await page.keyboard.press('ControlOrMeta+b');
+  await page.evaluate(() => window.workspaceTest.workspace.menuCommand({ command: 'bold', operationId: 'echo' }));
+  expect(await sourceText(page)).toMatch(/^### \*\*Heading\*\*/);
+  await expect(page.locator('button[data-label="加粗"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('ControlOrMeta+i');
+  expect(await sourceText(page)).toMatch(/^### \*\*\*Heading\*\*\*/);
+  await page.keyboard.press('ControlOrMeta+0');
+  expect(await sourceText(page)).toMatch(/^\*\*\*Heading\*\*\*/);
+  await page.keyboard.press('ControlOrMeta+z');
+  await clickTool(page, '标题级别');
+  await expect(page.getByRole('button', { name: '3 级标题', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '正文', exact: true }).click();
+  expect(await sourceText(page)).toMatch(/^\*\*\*Heading\*\*\*/);
+});
+
+test('editor menu: insert forms retain selected text and do not edit another document', async ({ page }) => {
+  await selectTitle(page);
+  await page.keyboard.press('ControlOrMeta+k');
+  const popup = page.locator('.rw-popover[role=dialog]');
+  await expect(popup.locator('input').nth(1)).toHaveValue('Heading');
+  await popup.locator('input').first().fill('https://example.com/test');
+  await popup.getByRole('button', { name: '插入', exact: true }).click();
+  expect(await sourceText(page)).toMatch(/^# \[Heading\]\(https:\/\/example.com\/test\)/);
+  await expect(page.locator('.cm-content')).toBeFocused();
+  await page.evaluate(() => window.workspaceTest.workspace.menuCommand({ command: 'table', operationId: 'table' }));
+  await popup.getByRole('spinbutton', { name: '行数' }).fill('2');
+  await popup.getByRole('spinbutton', { name: '列数' }).fill('2');
+  await popup.getByRole('button', { name: '插入', exact: true }).click();
+  expect(await sourceText(page)).toContain('|  |  |\n| --- | --- |\n|  |  |');
+  await page.keyboard.press('ControlOrMeta+Shift+i');
+  await expect(popup.locator('input').first()).toBeVisible();
+  await page.evaluate(() => window.workspaceTest.set('other'));
+  await expect(popup).toBeHidden();
+  expect(await page.evaluate(() => window.workspaceTest.buffers.get('other').dirty)).toBe(false);
+});
+
+test('editor menu: an empty style can be cancelled before typing', async ({ page }) => {
+  await selectTitle(page);
+  const before = await sourceText(page);
+  await page.evaluate(() => {
+    const { view } = window.workspaceTest.workspace.editor;
+    view.dispatch({ selection: { anchor: view.state.doc.length } });
+  });
+  await page.keyboard.press('ControlOrMeta+b');
+  expect(await sourceText(page)).toBe(before + '****');
+  await expect(page.locator('button[data-label="加粗"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('ControlOrMeta+b');
+  expect(await sourceText(page)).toBe(before);
+  await page.keyboard.press('ControlOrMeta+Shift+x');
+  await page.keyboard.press('ControlOrMeta+Shift+x');
+  expect(await sourceText(page)).toBe(before);
+});
+
+test('editor menu: rejects preview, sidebar, composition, and non-Markdown targets', async ({ page }) => {
+  await selectTitle(page);
+  const dirty = await page.evaluate(() => {
+    const { workspace, set, buffers } = window.workspaceTest;
+    const send = () => workspace.menuCommand({ command: 'bold', operationId: crypto.randomUUID() });
+    buffers.beginComposition('md'); send(); buffers.endComposition('md');
+    document.querySelector<HTMLButtonElement>('#sidebar')!.focus(); send();
+    set('md', { mode: 'preview' }); send();
+    for (const id of ['ro', 'html', 'code']) { set(id, { mode: 'source' }); workspace.editor.view.focus(); send(); }
+    set('pdf'); send();
+    return buffers.listDirty().length;
+  });
+  expect(dirty).toBe(0);
+});
+
 test('one toolbar, one EditorView, one pixel layout and six pixel target', async ({ page }) => {
   const geometry = await page.evaluate(() => {
     const separator = document.querySelector<HTMLElement>('.rw-separator')!, body = document.querySelector<HTMLElement>('.rw-body')!;

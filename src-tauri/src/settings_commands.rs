@@ -178,6 +178,9 @@ pub async fn write_app_settings(
         if let Some(menu) = app.try_state::<NativeMenuLabels>() {
             menu.update(&effective_locale(&value));
         }
+        if let Some(menu) = app.try_state::<crate::editor_menu::EditorMenus>() {
+            menu.update_locale(&effective_locale(&value));
+        }
         Ok(value)
     })
     .await

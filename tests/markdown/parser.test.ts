@@ -9,6 +9,18 @@ import MarkdownIt from 'markdown-it';
 const bytes = (s: string) => new TextEncoder().encode(s).buffer;
 const parse = (s: string) => parseMarkdownBytes(bytes(s));
 
+it('previews highlights without interpreting escaped markers, code, math or link destinations', () => {
+  const result = parse('# ==**Important**==\n\n[==name==](a==b) `==code==` $x==y$ \\==no==\n\n```\n==literal==\n```');
+  const html = result.chunks.join('');
+  expect(html).toContain('<mark><strong>Important</strong></mark>');
+  expect(html).toContain('<mark>name</mark>');
+  expect(html.match(/<mark>/g)).toHaveLength(2);
+  expect(html).toContain('<code>==code==</code>');
+  expect(result.resources[0].destination).toBe('a==b');
+  expect(result.math?.[0].source).toBe('x==y');
+  expect(result.headings[0].label).toBe('Important');
+});
+
 describe('UTF-8 and capacity', () => {
   it('strips BOM, normalizes CRLF/CR and preserves the last logical empty line', () => {
     const r = decodeMarkdown(bytes('\uFEFF中文\r\nx\ry\n'));

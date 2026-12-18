@@ -10,6 +10,8 @@ fn main() {
         }
     }
     let mut commands = vec![
+        "sync_editor_menu",
+        "pick_editor_image",
         "next_preview_history",
         "claim_preview_history",
         "ack_preview_history",

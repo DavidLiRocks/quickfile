@@ -424,7 +424,9 @@ export class AppController {
         }),
         this.client.onClose(id => { void this.requestClose(id); }),
         this.client.onCommand(intent => {
-          if (['open', 'recent-generated', 'close', 'pin', 'save', 'undo', 'redo', 'settings', 'listSearch'].includes(intent.command) && typeof intent.operationId === 'string') this.commands.dispatch(intent, 'native');
+          if (typeof intent.operationId !== 'string') return;
+          if (['open', 'recent-generated', 'close', 'pin', 'save', 'undo', 'redo', 'settings', 'listSearch'].includes(intent.command)) this.commands.dispatch(intent, 'native');
+          else if (!this.closing && !this.disposed && !this.settingsDialog?.isOpen && !this.recentGeneratedDialog?.isOpen) this.editing?.workspace.menuCommand(intent);
         }),
       ]);
       for (const listener of listeners) if (listener.status === 'fulfilled') this.cleanups.push(listener.value);

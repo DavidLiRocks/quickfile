@@ -3,12 +3,12 @@ import type { MessageKey } from '../i18n/catalogs';
 import { bindPopupChrome, chromeLabel, refreshChrome } from '../i18n/dom';
 import type { DiagnosticsPopup } from './diagnostics-popup';
 import type { DocumentHistoryContext, DocumentHistoryPopup } from './document-history-popup';
-import { indentLess, indentMore } from '@codemirror/commands';
 import type { DocumentEntry, ViewMode, ViewState } from '../domain/document';
 import { DiagnosticStore } from '../app/diagnostic-store';
 import type { ApplyResult, BufferStore } from '../editor/buffers';
 import { EditorHost } from '../editor/host';
-import type { SourceCommand } from '../editor/commands';
+import type { CommandIntent } from '../app/command-router';
+import type { EditorAction, EditorMenu } from './editor-menu';
 import type { FormatterClient } from '../formatters/client';
 import { LazyFormatterClient } from '../formatters/lazy-client';
 import { FORMAT_LIMITS } from '../formatters/contracts';
@@ -16,7 +16,6 @@ import { ReadingSplitter, effectiveSplitRatio } from './reading-splitter';
 import { readingSettings, type SettingsService } from './reading-preferences';
 import type { SplitPreference } from '../contracts/v03';
 import { LazySourceSearch } from './lazy-source-search';
-import type { HtmlEditTool } from './html-edit-tool';
 import { positionWorkspaceLayer } from './layout';
 import './reading-workspace.css';
 
@@ -106,6 +105,9 @@ export class ReadingWorkspace {
   private readonly pdfPageButton: HTMLButtonElement;
   private readonly modeButtons = new Map<ViewMode, HTMLButtonElement>();
   private readonly tools: Tool[] = [];
+  private menu?: EditorMenu;
+  private loadingMenu?: Promise<EditorMenu | undefined>;
+  private readonly styleButtons = new Map<string, HTMLButtonElement>();
   private readonly splitter: ReadingSplitter;
   private readonly settings: SettingsService;
   private splitPreview?: SplitPreference;
@@ -314,7 +316,7 @@ export class ReadingWorkspace {
     if (this.disposed) return { accepted: true };
     if (this.composing) return this.blocked('COMPOSING');
     this.closeLayers(false); this.cancelSourceRestore?.(); if (!this.editor.destroy()) return this.blocked('COMPOSING');
-    this.disposed = true; this.cancelFormat(); this.ownedFormatter?.dispose();
+    this.disposed = true; this.menu?.dispose(); this.cancelFormat(); this.ownedFormatter?.dispose();
     this.splitter.dispose(); this.observer.disconnect(); this.closeLayers(false); this.search.dispose();
     for (const cleanup of this.cleanup.splice(0)) cleanup(); clearTimeout(this.feedbackTimer);
     this.root.removeEventListener('keydown', this.key, true); document.removeEventListener('pointerdown', this.outside, true); window.removeEventListener('resize', this.resize);
@@ -374,23 +376,28 @@ export class ReadingWorkspace {
     add('search', uiText("search.find"), button => this.find(button), () => !!this.entry && !this.unavailable, () => this.composing ? uiText("editor.composing") : this.entry?.kind === 'pdf' || this.textView()?.mode === 'preview' ? this.options.actions.findPreview ? null : uiText("error.adapter_unavailable") : this.text ? null : uiText("editor.notReady"));
     add('replace', uiText("search.replace"), button => this.openSearch(button, true), text, () => this.composing ? uiText("editor.composing") : this.options.buffers.get(this.entry!.id).writable ? null : uiText("editor.readonly"));
     add('wrap', uiText("toolbar.wrap"), () => this.changeView({ wrap: !this.textView()!.wrap }), () => text() && this.entry?.kind !== 'html', () => this.composing ? uiText("editor.composing") : null, () => !!this.textView()?.wrap);
-    add('indent', uiText("editor.indent"), () => indentMore(this.editor.view)); add('outdent', uiText("editor.outdent"), () => indentLess(this.editor.view));
+    add('indent', uiText("editor.indent"), button => this.runTool('indent', button)); add('outdent', uiText("editor.outdent"), button => this.runTool('outdent', button));
     add('line', uiText("editor.goLine"), button => this.openLine(button), () => text() && ['text', 'code'].includes(this.entry!.kind), () => this.composing ? uiText("editor.composing") : null);
     add('format', uiText("toolbar.format"), () => { void this.formatSource(); }, () => text() && (this.entry?.kind === 'html' || this.entry?.kind === 'code'), () => this.editBlocked() ?? (this.formatTask ? uiText("editor.formatting") : null));
     add('format-preview', uiText("preview.formatCode"), () => this.changeView({ codePreviewFormatting: !this.textView()!.codePreviewFormatting }), () => text() && this.entry?.kind === 'code', () => this.composing ? uiText("editor.composing") : null, () => !!this.textView()?.codePreviewFormatting);
-    for (const [glyph, label, action] of [['bold', uiText("markdown.bold"), 'bold'], ['italic', uiText("markdown.italic"), 'italic'], ['link', uiText("markdown.link"), 'link'], ['list', uiText("markdown.bullet"), 'bullet-list'], ['ordered', uiText("markdown.ordered"), 'ordered-list'], ['code', uiText("markdown.inlineCode"), 'inline-code'], ['fence', uiText("markdown.fencedCode"), 'code-block'], ['quote', uiText("markdown.quote"), 'quote']] as const) add(glyph, label, () => this.execute({ type: 'markdown', action }), md);
-    add('heading', uiText("markdown.heading"), button => this.openHeading(button), md);
-    add('task', uiText("markdown.task"), () => this.taskList(), md);
+    for (const [glyph, label, action] of [['bold', uiText("markdown.bold"), 'bold'], ['italic', uiText("markdown.italic"), 'italic'], ['link', uiText("markdown.link"), 'link'], ['list', uiText("markdown.bullet"), 'bullet-list'], ['ordered', uiText("markdown.ordered"), 'ordered-list'], ['code', uiText("markdown.inlineCode"), 'inline-code'], ['fence', uiText("markdown.fencedCode"), 'code-block'], ['quote', uiText("markdown.quote"), 'quote']] as const) {
+      add(glyph, label, button => this.runTool(action, button), md);
+      if (['bold', 'italic', 'inline-code'].includes(action)) this.styleButtons.set(action, this.tools.at(-1)!.button);
+    }
+    add('heading', uiText("markdown.heading"), button => this.runTool('heading', button), md);
+    add('task', uiText("markdown.task"), button => this.runTool('task-list', button), md);
     add('sync', uiText("preview.sync"), () => {
       const view = this.textView(); if (view && 'syncEnabled' in view) this.changeView({ syncEnabled: !view.syncEnabled });
     }, () => text() && (md() || this.entry?.kind === 'text' || this.entry?.kind === 'code' && !this.textView()?.codePreviewFormatting), () => this.composing ? uiText("editor.composing") : null, () => { const view = this.textView(); return !!view && 'syncEnabled' in view && view.syncEnabled; });
-    add('tag', uiText("html.wrapTag"), button => this.openHtml(button, 'tag'), html); add('link', uiText("html.insertLink"), button => this.openHtml(button, 'link'), html); add('image', uiText("html.insertImage"), button => this.openHtml(button, 'image'), html);
+    add('tag', uiText("html.wrapTag"), button => this.runTool('html-tag', button), html); add('link', uiText("html.insertLink"), button => this.runTool('link', button), html); add('image', uiText("html.insertImage"), button => this.runTool('image', button), html);
     const pdf = () => this.entry?.kind === 'pdf' && !this.unavailable;
     const pdfBlocked = () => this.options.actions.pdf ? null : uiText("error.adapter_unavailable");
     for (const [glyph, label, command] of [['previous', uiText("pdf.previous"), 'previous-page'], ['next', uiText("pdf.next"), 'next-page'], ['minus', uiText("diagram.zoomOut"), 'zoom-out'], ['plus', uiText("diagram.zoomIn"), 'zoom-in'], ['fit', uiText("pdf.fitWidth"), 'fit-width']] as const) add(glyph, label, () => this.pdfAction(command), pdf, () => pdfBlocked() ?? (command === 'previous-page' && (this.status?.page ?? 1) <= 1 || command === 'next-page' && this.status?.pageCount !== undefined && (this.status.page ?? 1) >= this.status.pageCount ? uiText("pdf.pageNumber") : null));
   }
   private updateControls(): void {
     const active = !!this.entry, text = this.text, view = this.textView(), buffer = text ? this.options.buffers.get(this.entry!.id) : null;
+    if (this.menu) this.menu.refresh();
+    else if (text && view?.mode !== 'preview') void this.loadMenu();
     this.modeGroup.hidden = !active || this.entry?.kind === 'pdf';
     for (const [mode, button] of this.modeButtons) { button.disabled = !text || this.composing; button.setAttribute('aria-pressed', String(view?.mode === mode)); }
     this.historyButton.disabled = !this.entry?.registrationId || this.unavailable ||
@@ -446,7 +453,7 @@ export class ReadingWorkspace {
     if (this.composing) return this.blocked('COMPOSING');
     if (patch.mode && patch.mode !== 'preview' && !this.ensureEditor()) return this.blocked('EDITOR_BUSY');
     if (patch.wrap !== undefined && this.editor.mounted && !this.editor.setWrap(patch.wrap)) return this.blocked('EDITOR_BUSY');
-    if (patch.mode !== undefined && patch.mode !== this.textView()?.mode) this.search.close(false);
+    if (patch.mode !== undefined && patch.mode !== this.textView()?.mode) this.closeLayers(false);
     if (patch.mode === 'split') {
       patch = { ...patch, splitRatio: effectiveSplitRatio(this.settings.get().split, this.body.clientWidth) };
       if (this.textView()?.mode !== 'split') this.body.dataset.focusPane = 'preview';
@@ -464,14 +471,53 @@ export class ReadingWorkspace {
     // Focus inside an opaque HTML iframe appears as window blur in its parent.
     queueMicrotask(() => { if (!this.disposed && this.preview.contains(document.activeElement)) this.body.dataset.focusPane = 'preview'; });
   };
-  private execute(command: SourceCommand): void { if (this.ensureEditor()) this.editor.execute(command); this.updateControls(); }
-  private taskList(): void {
-    const buffer = this.options.buffers.get(this.entry!.id), state = buffer.state, lines = new Set<number>();
-    for (const range of state.selection.ranges) {
-      const end = range.to > range.from && state.doc.lineAt(range.to).from === range.to ? range.to - 1 : range.to;
-      for (let line = state.doc.lineAt(range.from).number; line <= state.doc.lineAt(end).number; line++) lines.add(line);
-    }
-    this.execute({ type: 'replace', expectedRevision: buffer.revision, ranges: [...lines].sort((a, b) => a - b).map(line => ({ from: state.doc.line(line).from, to: state.doc.line(line).from, text: '- [ ] ' })) });
+  private loadMenu() {
+    return this.loadingMenu ??= import('./editor-menu').then(({ EditorMenu }) => {
+      if (this.disposed) return;
+      return this.menu = new EditorMenu({
+        editor: this.editor, buffers: this.options.buffers,
+        available: toolbar => {
+          if (this.sourceBlocked() || this.entry?.id !== this.editor.documentId) return false;
+          if (toolbar) return true;
+          return this.popup.hidden && this.moreMenu.hidden && (this.editor.view.hasFocus ||
+            this.textView()?.mode === 'source' && this.toolbar.contains(document.activeElement));
+        },
+        formatting: () => !!this.formatTask, format: () => { void this.formatSource(); },
+        owner: () => this.entry?.registrationId,
+        stale: () => this.showFeedback(messageRef('editor.changed')),
+        popup: (label, trigger, render) => {
+          this.openPopup(trigger ?? this.toolbar, 'tool', label);
+          if (!trigger) this.popupReturn = this.editor.view.contentDOM;
+          const result = render(this.popup, () => this.closePopup());
+          if (!result) return this.finishPopup();
+          const epoch = this.popupEpoch;
+          this.popup.setAttribute('aria-busy', 'true');
+          this.reposition(); this.popup.focus({ preventScroll: true });
+          void result.then(() => {
+            if (epoch !== this.popupEpoch) return;
+            const focus = this.popup.contains(document.activeElement);
+            this.popup.removeAttribute('aria-busy'); this.finishPopup(focus);
+            if (focus) this.popup.querySelector('input')?.select();
+          }).catch(() => {
+            if (epoch === this.popupEpoch) { this.closePopup(); this.showFeedback(messageRef('common.failed')); }
+          });
+        },
+        changed: checked => {
+          for (const [id, button] of this.styleButtons) button.setAttribute('aria-pressed', String(checked.includes(id)));
+        },
+      });
+    }).catch(() => {
+      this.loadingMenu = undefined;
+      this.showFeedback(messageRef('common.failed'));
+      return undefined;
+    });
+  }
+  menuCommand(intent: CommandIntent): void { this.menu?.nativeCommand(intent); }
+  private runTool(action: EditorAction | 'heading', button: HTMLElement) {
+    const run = (menu: EditorMenu) => action === 'heading' ? menu.heading(button) : menu.run(action, button);
+    if (this.menu) return run(this.menu);
+    const generation = this.generation;
+    void this.loadMenu().then(menu => { if (menu && generation === this.generation && !this.sourceBlocked()) run(menu); });
   }
   private async formatSource(): Promise<void> {
     if (this.editBlocked() || !this.entry || !this.ensureEditor()) return;
@@ -524,37 +570,6 @@ export class ReadingWorkspace {
     this.closeLayers(false);
     if (replace && this.textView()?.mode === 'preview' && !this.changeView({ mode: 'source' }).accepted) return;
     this.search.open(trigger, replace);
-  }
-  private openHeading(trigger: HTMLButtonElement): void {
-    this.openPopup(trigger, 'tool', uiText("markdown.heading"));
-    for (const level of [1, 2, 3, 4, 5, 6] as const) {
-      const button = document.createElement('button'); button.type = 'button'; button.textContent = `H${level}`; button.setAttribute('aria-label', uiText('markdown.headingLevel', { level }));
-      button.addEventListener('click', () => { this.execute({ type: 'heading', level }); this.closePopup(); }); this.popup.append(button);
-    }
-    this.finishPopup();
-  }
-  private openHtml(trigger: HTMLButtonElement, type: HtmlEditTool): void {
-    this.openPopup(trigger, 'tool', uiText(type === 'tag' ? 'html.wrapTag' : type === 'link' ? 'html.insertLink' : 'html.insertImage'));
-    const epoch = this.popupEpoch;
-    this.popup.setAttribute('aria-busy', 'true');
-    this.reposition();
-    this.popup.focus({ preventScroll: true });
-    void import('./html-edit-tool').then(({ htmlEditForm }) => {
-      if (epoch !== this.popupEpoch) return;
-      const ownedFocus = this.popup.contains(document.activeElement);
-      const form = htmlEditForm(type, this.editor, () => !!this.sourceBlocked() || !this.ensureEditor(), () => {
-        this.updateControls();
-        this.closePopup();
-      });
-      this.popup.removeAttribute('aria-busy');
-      this.popup.append(form);
-      this.finishPopup(ownedFocus);
-      if (ownedFocus) form.querySelector('input')?.select();
-    }).catch(() => {
-      if (epoch !== this.popupEpoch) return;
-      this.closePopup();
-      this.showFeedback(messageRef('common.failed'));
-    });
   }
   private openLine(trigger: HTMLButtonElement): void {
     if (!this.ensureEditor()) return;
@@ -689,6 +704,8 @@ export class ReadingWorkspace {
   }
   private readonly key = (event: KeyboardEvent) => {
     if (event.key === 'Escape' && this.closeTopLayer()) { event.preventDefault(); event.stopPropagation(); return; }
+    this.menu?.keyboard(event);
+    if (event.defaultPrevented) return;
     if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && !event.isComposing && (event.key.toLowerCase() === 'f' || event.key.toLowerCase() === 'h')) {
       event.preventDefault(); event.stopPropagation(); if (this.composing) return;
       if (event.key.toLowerCase() === 'f') { this.findCurrent(); return; }

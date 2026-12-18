@@ -3,7 +3,7 @@ import { drawSelection, EditorView, keymap, lineNumbers } from '@codemirror/view
 import { defaultKeymap, indentWithTab } from '@codemirror/commands';
 import { searchKeymap } from '@codemirror/search';
 import { BufferStore, type ApplyResult, type BufferHandle } from './buffers';
-import { executeSourceCommand, type SourceCommand } from './commands';
+import { executeBaseCommand, type BaseCommand } from './base-commands';
 import { SourceEditorViewport } from './source-viewport';
 import { appTheme } from '../settings/environment';
 import { EditorThemeBinding } from '../settings/editor-theme';
@@ -112,9 +112,9 @@ export class EditorHost {
     const result = redo ? this.store.redo(this.id!) : this.store.undo(this.id!);
     this.notify(result); return true;
   }
-  execute(command: SourceCommand): ApplyResult {
+  execute(command: BaseCommand): ApplyResult {
     if (!this.mounted) return { accepted: false, reason: 'EDITOR_UNMOUNTED' };
-    const result = executeSourceCommand(this.store, this.id!, command); this.notify(result); return result;
+    const result = executeBaseCommand(this.store, this.id!, command); this.notify(result); return result;
   }
   private saveScroll(): void {
     if (!this.mounted || !this.store.has(this.id!)) return;

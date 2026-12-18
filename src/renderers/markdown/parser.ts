@@ -1,4 +1,4 @@
-import MarkdownIt, { type Token } from 'markdown-it';
+import MarkdownIt, { type MarkdownIt as MarkdownParser, type Token } from 'markdown-it';
 import taskLists from 'markdown-it-task-lists';
 import type { OutlineItem } from '../../domain/outline';
 import { LIMITS } from '../../domain/limits';
@@ -51,6 +51,35 @@ export function buildOutline(headings: MarkdownHeading[]): OutlineItem[] {
   return roots;
 }
 
+/** Pair == like emphasis. Let markdown-it protect escaped text, link URLs,
+ * inline code and math, and balance nested styles before creating <mark>. */
+function markdownHighlight(md: MarkdownParser) {
+  md.inline.ruler.before('emphasis', 'qf_highlight', (state, silent) => {
+    const start = state.pos;
+    if (silent || state.src[start] !== '=' || state.src[start + 1] !== '=' ||
+        state.src[start - 1] === '=' || state.src[start + 2] === '=') return false;
+    const token = state.push('text', '', 0);
+    token.content = '==';
+    state.delimiters.push({ marker: 61, token: state.tokens.length - 1, end: -1,
+      open: /\S/.test(state.src[start + 2] ?? ''), close: /\S/.test(state.src[start - 1] ?? '') });
+    state.pos += 2;
+    return true;
+  });
+  md.inline.ruler2.before('emphasis', 'qf_highlight', state => {
+    const pair = (markers: typeof state.delimiters) => {
+      for (const m of markers) {
+        if (m.marker !== 61 || m.end < 0) continue;
+        const open = state.tokens[m.token], close = state.tokens[markers[m.end].token];
+        open.type = 'mark_open'; close.type = 'mark_close';
+        open.tag = close.tag = 'mark'; open.nesting = 1; close.nesting = -1;
+        open.content = close.content = '';
+      }
+    };
+    pair(state.delimiters);
+    for (const meta of state.tokens_meta) if (meta?.delimiters) pair(meta.delimiters);
+  });
+}
+
 export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
   const decoded = decodeMarkdown(bytes);
   // CommonMark preset with only the required GFM extensions enabled.
@@ -63,6 +92,7 @@ export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
   // checks (including javascript/vbscript) intact.
   md.validateLink = url => /^data:/i.test(url) ? isImageResourceCandidate(url) : defaultValidateLink(url);
   md.use(taskLists, { enabled: false, label: false });
+  md.use(markdownHighlight);
   const math: MathExpression[] = [];
   md.use(markdownMath, math);
   const tokens = md.parse(decoded.text, {});

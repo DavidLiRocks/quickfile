@@ -24,6 +24,7 @@
 .qf-md-preview-content p { margin:12px 0; }
 .qf-md-preview-content pre { overflow:auto; padding:12px; background:#8881; white-space:pre; overflow-wrap:normal; line-height:1.5; }
 .qf-md-preview-content code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
+.qf-md-preview-content mark { color:inherit; background:rgba(255,198,32,.38); border-radius:.14em; }
 .qf-md-preview-content table { border-collapse:collapse; display:block; overflow:auto; }
 .qf-md-preview-content th,.qf-md-preview-content td { border:1px solid #8886; padding:5px 10px; }
 .qf-md-preview-content blockquote { margin:12px 0; padding-left:16px; border-left:3px solid #8885; }

@@ -15,6 +15,44 @@ async function open(page: Page, id: string) {
 }
 test.beforeEach(async ({ page }) => { await page.goto('/tests/product-editing/fixture.html'); await page.waitForFunction(() => !!window.productTest); });
 
+test('Insert and Format: application commands update native checks and live preview without saving', async ({ page }) => {
+  await open(page, 'md');
+  const disk = await page.evaluate(() => window.productTest.disk('md'));
+  await page.evaluate(() => {
+    Object.assign(window, { __TAURI_INTERNALS__: {
+      async invoke(command: string, state: { checked: string[]; enabled: string[] }) {
+        if (command === 'sync_editor_menu') {
+          document.body.dataset.menuChecks = state.checked.join(',');
+          document.body.dataset.menuEnabled = state.enabled.join(',');
+        }
+      },
+    } });
+  });
+  await split(page).click();
+  await page.evaluate(() => {
+    const { view } = window.productTest.app().editing!.workspace.editor;
+    view.focus(); view.dispatch({ selection: { anchor: 2, head: 7 } });
+  });
+  const body = page.locator('body');
+  await expect(body).toHaveAttribute('data-menu-checks', 'heading-1');
+  await page.evaluate(() => {
+    window.productTest.command('heading-2');
+    window.productTest.command('highlight');
+  });
+  await expect(body).toHaveAttribute('data-menu-checks', 'heading-2,highlight');
+  await expect(page.locator('.qf-md-preview h2 mark')).toHaveText('Alpha');
+  await page.evaluate(() => window.productTest.command('body'));
+  await expect(body).toHaveAttribute('data-menu-checks', 'body,highlight');
+  await expect(page.locator('.qf-md-preview p mark')).toHaveText('Alpha');
+  await page.evaluate(() => window.productTest.command('undo'));
+  await expect(body).toHaveAttribute('data-menu-checks', 'heading-2,highlight');
+  await page.evaluate(() => window.productTest.command('code-block'));
+  await expect(page.locator('.qf-md-preview pre code')).toContainText('Alpha');
+  await preview(page).click();
+  await expect(body).toHaveAttribute('data-menu-enabled', '');
+  expect(await page.evaluate(() => window.productTest.disk('md'))).toEqual(disk);
+});
+
 function displayedDirectory(page: Page) {
   return page.locator('.document-title .filename-text .path-prefix').evaluate(prefix =>
     prefix.getAttribute('data-marker')! + prefix.lastChild!.textContent);

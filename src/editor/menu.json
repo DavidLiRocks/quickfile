@@ -1,0 +1,56 @@
+{
+  "insert": [
+    [
+      { "id": "link", "label": "menu.link", "key": "K" },
+      { "id": "image", "label": "menu.image", "key": "Shift+I" },
+      { "id": "table", "label": "menu.table" },
+      { "id": "html-tag", "label": "html.wrapTag" }
+    ],
+    [
+      { "id": "code-block", "label": "markdown.fencedCode", "key": "Shift+E" },
+      { "id": "mermaid", "label": "menu.mermaid" }
+    ],
+    [
+      { "id": "inline-math", "label": "menu.inlineMath" },
+      { "id": "math-block", "label": "menu.mathBlock" }
+    ],
+    [
+      { "id": "rule", "label": "menu.rule" }
+    ]
+  ],
+  "format": [
+    [
+      { "id": "heading-1", "label": "menu.heading", "key": "1", "check": true },
+      { "id": "heading-2", "label": "menu.heading", "key": "2", "check": true },
+      { "id": "heading-3", "label": "menu.heading", "key": "3", "check": true },
+      { "id": "heading-4", "label": "menu.heading", "key": "4", "check": true },
+      { "id": "heading-5", "label": "menu.heading", "key": "5", "check": true },
+      { "id": "heading-6", "label": "menu.heading", "key": "6", "check": true },
+      { "id": "body", "label": "menu.body", "key": "0", "check": true }
+    ],
+    [
+      { "id": "bold", "label": "markdown.bold", "key": "B", "check": true },
+      { "id": "italic", "label": "markdown.italic", "key": "I", "check": true },
+      { "id": "strike", "label": "menu.strike", "key": "Shift+X", "check": true },
+      { "id": "highlight", "label": "menu.highlight", "key": "Shift+H", "check": true },
+      { "id": "inline-code", "label": "menu.code", "key": "E", "check": true },
+      { "id": "sup", "label": "menu.sup", "check": true },
+      { "id": "sub", "label": "menu.sub", "check": true }
+    ],
+    [
+      { "id": "quote", "label": "markdown.quote", "key": "Shift+." },
+      { "id": "bullet-list", "label": "markdown.bullet", "key": "Shift+8" },
+      { "id": "ordered-list", "label": "markdown.ordered", "key": "Shift+7" },
+      { "id": "task-list", "label": "markdown.task", "key": "Shift+9" },
+      { "id": "task-status", "label": "menu.taskStatus" }
+    ],
+    [
+      { "id": "indent", "label": "editor.indent", "key": "]" },
+      { "id": "outdent", "label": "editor.outdent", "key": "[" }
+    ],
+    [
+      { "id": "clear", "label": "menu.clear", "key": "\\" },
+      { "id": "format-source", "label": "toolbar.format" }
+    ]
+  ]
+}
