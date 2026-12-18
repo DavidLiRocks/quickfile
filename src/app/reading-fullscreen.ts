@@ -37,7 +37,10 @@ export function createReadingFullscreen(options: {
         return { focus: document.activeElement instanceof HTMLElement ? document.activeElement : null,
           selection: editor?.mounted ? editor.view.state.selection : undefined, view: options.reader.capture() };
       },
-      showPreviewOnly() { shell().classList.add('reader-fullscreen'); },
+      showPreviewOnly() {
+        shell().classList.add('reader-fullscreen');
+        options.reader.editing?.workspace.setFullscreenPreview(true);
+      },
       async ensurePreview(expected, signal) {
         options.root.getBoundingClientRect(); signal.throwIfAborted(); await options.reader.waitReady(signal);
         const target = current();
@@ -55,7 +58,9 @@ export function createReadingFullscreen(options: {
       },
       captureAnchor() { return options.reader.capture(); },
       async restore(snapshot, { sameDocument, anchor, target }) {
-        shell().classList.remove('reader-fullscreen'); options.root.getBoundingClientRect();
+        shell().classList.remove('reader-fullscreen');
+        options.reader.editing?.workspace.setFullscreenPreview(false);
+        options.root.getBoundingClientRect();
         if (!sameDocument || current()?.documentId !== target.documentId) return;
         const editor = options.reader.editing?.workspace.editor;
         // A source-only editor stayed visible; keep its live cursor and scroll.

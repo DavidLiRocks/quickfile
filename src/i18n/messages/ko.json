@@ -68,6 +68,8 @@
   "menu.settings": "설정…",
   "menu.file": "파일",
   "menu.edit": "편집",
+  "menu.find": "찾기…",
+  "menu.findReplace": "찾기 및 바꾸기…",
   "menu.insert": "삽입",
   "menu.format": "서식",
   "menu.link": "링크…",

@@ -68,6 +68,8 @@
   "menu.settings": "Настройки…",
   "menu.file": "Файл",
   "menu.edit": "Правка",
+  "menu.find": "Найти…",
+  "menu.findReplace": "Найти и заменить…",
   "menu.insert": "Вставка",
   "menu.format": "Формат",
   "menu.link": "Ссылка…",

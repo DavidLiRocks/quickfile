@@ -54,11 +54,13 @@ export class SourceSearch {
   get isOpen(): boolean { return !this.node.hidden; }
   open(trigger: HTMLElement, replace = false): void {
     if (!this.options.host.mounted) return;
+    this.trigger = trigger; this.replaceRow.hidden = !replace;
     if (!this.isOpen) {
       const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null; this.returnFocus = focused?.closest('.cm-editor') ? focused : trigger;
       this.input.value = ''; this.replacement.value = ''; this.selected = -1; this.revision = -1;
+      this.node.hidden = false; this.install(); this.updateQuery();
     }
-    this.trigger = trigger; this.replaceRow.hidden = !replace; this.node.hidden = false; this.install(); this.updateQuery(); positionWorkspaceLayer(this.node, trigger); this.input.focus();
+    this.reposition(); this.input.focus(); this.input.select();
   }
   close(restore = true): void {
     this.task?.abort.abort(); this.task = undefined; this.index = undefined;

@@ -68,6 +68,8 @@
   "menu.settings": "सेटिंग…",
   "menu.file": "फ़ाइल",
   "menu.edit": "संपादन",
+  "menu.find": "खोजें…",
+  "menu.findReplace": "खोजें और बदलें…",
   "menu.insert": "सम्मिलित करें",
   "menu.format": "फ़ॉर्मैट",
   "menu.link": "लिंक…",

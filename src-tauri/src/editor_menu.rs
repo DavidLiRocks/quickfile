@@ -35,6 +35,8 @@ enum Item {
     Check(CheckMenuItem<Wry>),
 }
 pub struct EditorMenus {
+    pub find: MenuItem<Wry>,
+    pub replace: MenuItem<Wry>,
     pub insert: Submenu<Wry>,
     pub format: Submenu<Wry>,
     items: Vec<(Action, Item)>,
@@ -42,6 +44,25 @@ pub struct EditorMenus {
 impl EditorMenus {
     pub fn new(app: &tauri::App, locale: &str) -> tauri::Result<Self> {
         let definitions: Definition = serde_json::from_str(DEFINITIONS).expect("valid editor menus");
+        let find = MenuItem::with_id(
+            app,
+            "find",
+            message(locale, "menu.find", &[]),
+            false,
+            Some("CmdOrCtrl+F"),
+        )?;
+        let replace_key = if cfg!(target_os = "macos") {
+            "CmdOrCtrl+Alt+F"
+        } else {
+            "Ctrl+H"
+        };
+        let replace = MenuItem::with_id(
+            app,
+            "replace",
+            message(locale, "menu.findReplace", &[]),
+            false,
+            Some(replace_key),
+        )?;
         let insert = Submenu::new(app, message(locale, "menu.insert", &[]), true)?;
         let format = Submenu::new(app, message(locale, "menu.format", &[]), true)?;
         let mut items = vec![];
@@ -67,12 +88,16 @@ impl EditorMenus {
             }
         }
         Ok(Self {
+            find,
+            replace,
             insert,
             format,
             items,
         })
     }
     pub fn update_locale(&self, locale: &str) {
+        let _ = self.find.set_text(message(locale, "menu.find", &[]));
+        let _ = self.replace.set_text(message(locale, "menu.findReplace", &[]));
         let _ = self.insert.set_text(message(locale, "menu.insert", &[]));
         let _ = self.format.set_text(message(locale, "menu.format", &[]));
         for (action, item) in &self.items {
@@ -84,8 +109,23 @@ impl EditorMenus {
         }
     }
     pub fn contains(&self, id: &str) -> bool {
-        self.items.iter().any(|(action, _)| action.id == id)
+        matches!(id, "find" | "replace") || self.items.iter().any(|(action, _)| action.id == id)
     }
+}
+
+// Search is available in previews and PDFs even when the source editor isn't loaded.
+#[tauri::command]
+pub fn sync_search_menu(
+    window: tauri::WebviewWindow,
+    menus: tauri::State<EditorMenus>,
+    find: bool,
+    replace: bool,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("WINDOW_FORBIDDEN".into());
+    }
+    menus.find.set_enabled(find).map_err(|e| e.to_string())?;
+    menus.replace.set_enabled(replace).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

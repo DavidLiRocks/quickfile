@@ -15,6 +15,86 @@ async function open(page: Page, id: string) {
 }
 test.beforeEach(async ({ page }) => { await page.goto('/tests/product-editing/fixture.html'); await page.waitForFunction(() => !!window.productTest); });
 
+test('Edit menu follows preview, source permissions, PDF and empty workspace', async ({ page }) => {
+  await page.evaluate(() => {
+    Object.assign(window, { __TAURI_INTERNALS__: {
+      async invoke(command: string, state: { find: boolean; replace: boolean }) {
+        if (command === 'sync_search_menu') document.body.dataset.searchMenu = JSON.stringify(state);
+      },
+    } });
+  });
+  const menu = (find: boolean, replace: boolean) =>
+    expect(page.locator('body')).toHaveAttribute('data-search-menu', JSON.stringify({ find, replace }));
+  const source = page.locator('.rw-search input[type=search]');
+  const replacement = page.locator('.rw-search input[type=text]');
+  await open(page, 'md');
+  await menu(true, true);
+  await page.evaluate(() => window.productTest.command('find'));
+  await expect(page.locator('.qf-preview-find input[type=search]')).toBeFocused();
+  await page.evaluate(() => window.productTest.command('replace'));
+  await expect(page.locator('.qf-preview-find')).toBeHidden();
+  await expect(source).toBeFocused();
+  await expect(replacement).toBeVisible();
+  await source.press('Escape');
+  await page.evaluate(() => window.productTest.app().editing!.session.buffers.setWritable('md', false));
+  await menu(true, false);
+  await page.evaluate(() => window.productTest.command('replace'));
+  await expect(source).toBeHidden();
+  await page.evaluate(() => window.productTest.command('find'));
+  await expect(source).toBeFocused();
+  await expect(replacement).toBeHidden();
+  await page.evaluate(() => window.productTest.app().close('md'));
+  await menu(false, false);
+  await open(page, 'pdf');
+  await menu(true, false);
+  await page.evaluate(() => window.productTest.command('find'));
+  await expect(page.locator('.qf-preview-find input[type=search]')).toBeFocused();
+});
+
+test('Edit menu searches only the visible preview in fullscreen and restores replacement on exit', async ({ page }) => {
+  await open(page, 'md');
+  await split(page).click();
+  await page.getByRole('button', { name: '全屏预览', exact: true }).click();
+  const exit = page.getByRole('button', { name: '退出全屏预览', exact: true });
+  await expect(exit).toBeVisible();
+  await page.evaluate(() => window.productTest.command('find'));
+  await expect(page.locator('.qf-preview-find input[type=search]')).toBeFocused();
+  await page.evaluate(() => window.productTest.command('replace'));
+  await expect(page.locator('.rw-search')).toBeHidden();
+  await exit.click();
+  await expect(split(page)).toBeVisible();
+  await page.evaluate(() => window.productTest.command('replace'));
+  await expect(page.locator('.rw-search input[type=text]')).toBeVisible();
+});
+
+for (const platform of ['MacIntel', 'Win32']) {
+  test(`Edit shortcuts on ${platform} keep Hide free, preserve the query and support undo`, async ({ page }) => {
+    await page.evaluate(platform => Object.defineProperty(navigator, 'platform', { value: platform }), platform);
+    await open(page, 'plain');
+    await page.locator('.cm-content').focus();
+    const source = page.locator('.rw-search input[type=search]');
+    const replacement = page.locator('.rw-search input[type=text]');
+    expect(await page.evaluate(() => document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'h', code: 'KeyH', metaKey: true, bubbles: true, cancelable: true }),
+    ))).toBe(true);
+    await page.keyboard.press(platform === 'MacIntel' ? 'Meta+f' : 'Control+f');
+    await expect(source).toBeFocused();
+    await expect(replacement).toBeHidden();
+    await source.fill('Plain');
+    await page.keyboard.press(platform === 'MacIntel' ? 'Meta+Alt+f' : 'Control+h');
+    await expect(replacement).toBeVisible();
+    await expect(source).toBeFocused();
+    await expect(source).toHaveValue('Plain');
+    await replacement.fill('Changed');
+    await page.getByRole('button', { name: '全部替换', exact: true }).click();
+    await expect(page.locator('.cm-content')).toContainText('Changed text');
+    await page.keyboard.press('Escape');
+    await page.locator('.cm-content').focus();
+    await page.evaluate(() => window.productTest.command('undo'));
+    await expect(page.locator('.cm-content')).toContainText('Plain text');
+  });
+}
+
 test('Insert and Format: application commands update native checks and live preview without saving', async ({ page }) => {
   await open(page, 'md');
   const disk = await page.evaluate(() => window.productTest.disk('md'));

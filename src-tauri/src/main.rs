@@ -886,6 +886,7 @@ fn main() {
             // predefined Undo/Redo would also invoke the WebView undo manager.
             let undo = MenuItem::with_id(app, "undo", "撤销", true, Some("CmdOrCtrl+Z"))?;
             let redo = MenuItem::with_id(app, "redo", "重做", true, Some("CmdOrCtrl+Shift+Z"))?;
+            let editor_menus = editor_menu::EditorMenus::new(app, &initial_locale)?;
             let edit = Submenu::with_items(
                 app,
                 "编辑",
@@ -898,6 +899,9 @@ fn main() {
                     &PredefinedMenuItem::copy(app, None)?,
                     &PredefinedMenuItem::paste(app, None)?,
                     &PredefinedMenuItem::select_all(app, None)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &editor_menus.find,
+                    &editor_menus.replace,
                 ],
             )?;
             let window = Submenu::with_items(
@@ -910,7 +914,6 @@ fn main() {
                     &PredefinedMenuItem::fullscreen(app, None)?,
                 ],
             )?;
-            let editor_menus = editor_menu::EditorMenus::new(app, &initial_locale)?;
             app.set_menu(Menu::with_items(
                 app,
                 &[&application, &file, &edit, &editor_menus.insert, &editor_menus.format, &window],
@@ -1027,6 +1030,7 @@ fn main() {
         ($($test:path),* $(,)?) => {
             tauri::generate_handler![
                 editor_menu::sync_editor_menu,
+                editor_menu::sync_search_menu,
                 editor_menu::pick_editor_image,
                 preview_history_commands::next_preview_history,
                 preview_history_commands::claim_preview_history,

@@ -68,6 +68,8 @@
   "menu.settings": "الإعدادات…",
   "menu.file": "ملف",
   "menu.edit": "تحرير",
+  "menu.find": "بحث…",
+  "menu.findReplace": "بحث واستبدال…",
   "menu.insert": "إدراج",
   "menu.format": "تنسيق",
   "menu.link": "رابط…",

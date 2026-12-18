@@ -68,6 +68,8 @@
   "menu.settings": "Ajustes…",
   "menu.file": "Arquivo",
   "menu.edit": "Editar",
+  "menu.find": "Buscar…",
+  "menu.findReplace": "Buscar e substituir…",
   "menu.insert": "Inserir",
   "menu.format": "Formato",
   "menu.link": "Link…",

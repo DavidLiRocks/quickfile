@@ -7,7 +7,9 @@ import { isSourceOnly, normalizeViewState, type DocumentEntry, type ViewMode, ty
 import { DiagnosticStore } from '../app/diagnostic-store';
 import type { ApplyResult, BufferStore } from '../editor/buffers';
 import { EditorHost } from '../editor/host';
-import type { CommandIntent } from '../app/command-router';
+import { searchShortcut, type CommandIntent, type SearchCommand } from '../app/command-router';
+import { invoke } from '@tauri-apps/api/core';
+import { isNative } from '../native/client';
 import type { EditorAction, EditorMenu } from './editor-menu';
 import type { FormatterClient } from '../formatters/client';
 import { LazyFormatterClient } from '../formatters/lazy-client';
@@ -105,6 +107,9 @@ export class ReadingWorkspace {
   private readonly pdfPageButton: HTMLButtonElement;
   private readonly modeButtons = new Map<ViewMode, HTMLButtonElement>();
   private readonly tools: Tool[] = [];
+  private readonly searchButtons: Record<SearchCommand, HTMLButtonElement>;
+  private searchMenu?: Record<SearchCommand, boolean> = { find: false, replace: false };
+  private fullscreenPreview = false;
   private menu?: EditorMenu;
   private loadingMenu?: Promise<EditorMenu | undefined>;
   private readonly styleButtons = new Map<string, HTMLButtonElement>();
@@ -186,7 +191,7 @@ export class ReadingWorkspace {
     this.node.prepend(this.toolbar, this.body); this.node.append(this.feedback, this.popup, this.moreMenu); this.root.classList.add('rw-host'); this.root.replaceChildren(this.node);
     this.splitter = new ReadingSplitter(this.separator, { body: this.body, value: () => this.settings.get().split, preview: value => { this.splitPreview = value; this.layout(); }, commit: value => { this.splitPreview = undefined; this.settings.setSplit(value); this.publishSplit(); }, end: () => { this.splitPreview = undefined; this.layout(); } });
     this.cleanup.push(this.settings.subscribe(() => { this.splitPreview = undefined; this.layout(); }));
-    this.buildTools(); this.renderEmpty({ title: messageRef('home.title'), message: messageRef('home.hint') });
+    this.searchButtons = this.buildTools(); this.renderEmpty({ title: messageRef('home.title'), message: messageRef('home.hint') });
     this.observer = new ResizeObserver(() => { this.layout(); this.layoutTools(); this.reposition(); }); this.observer.observe(this.node); this.observer.observe(this.body);
     this.cleanup.push(options.buffers.subscribe(event => {
       if (event.documentId !== this.entry?.id) return;
@@ -293,6 +298,10 @@ export class ReadingWorkspace {
     this.htmlScriptsEnabled = enabled;
     this.updateControls();
   }
+  setFullscreenPreview(active: boolean): void {
+    this.fullscreenPreview = active && !!this.entry && !isSourceOnly(this.entry.kind);
+    this.updateControls();
+  }
   private renderPreviewStatus(): void {
     const status = this.status, message = status?.message ? displayMessage(status.message) : (status?.stale ? uiText("preview.stale") : status?.pending ? uiText("preview.updating") : '');
     this.previewStatus.textContent = message; this.previewStatus.hidden = !message;
@@ -316,7 +325,7 @@ export class ReadingWorkspace {
     if (this.disposed) return { accepted: true };
     if (this.composing) return this.blocked('COMPOSING');
     this.closeLayers(false); this.cancelSourceRestore?.(); if (!this.editor.destroy()) return this.blocked('COMPOSING');
-    this.disposed = true; this.menu?.dispose(); this.cancelFormat(); this.ownedFormatter?.dispose();
+    this.disposed = true; this.syncSearchMenu(); this.menu?.dispose(); this.cancelFormat(); this.ownedFormatter?.dispose();
     this.splitter.dispose(); this.observer.disconnect(); this.closeLayers(false); this.search.dispose();
     for (const cleanup of this.cleanup.splice(0)) cleanup(); clearTimeout(this.feedbackTimer);
     this.root.removeEventListener('keydown', this.key, true); document.removeEventListener('pointerdown', this.outside, true); window.removeEventListener('resize', this.resize);
@@ -361,7 +370,7 @@ export class ReadingWorkspace {
     if (!this.text) return uiText("editor.notReady"); if (this.composing) return uiText("editor.composing");
     return !this.options.buffers.get(this.entry!.id).writable ? uiText("editor.readonly") : null;
   }
-  private buildTools(): void {
+  private buildTools() {
     const text = () => this.text, md = () => this.text && this.entry?.kind === 'markdown', html = () => this.text && this.entry?.kind === 'html';
     const sourceBlocked = () => this.sourceBlocked();
     const add = (glyph: Glyph, label: string | (() => string), run: (button: HTMLButtonElement) => void, supported = text, blocked: () => string | null = sourceBlocked, pressed?: () => boolean) => {
@@ -370,6 +379,7 @@ export class ReadingWorkspace {
         // Direct commands keep a visible owner; a new layer may then take focus.
         this.closeMore(overflow); run(trigger);
       }); this.tools.push({ button, supported, blocked, pressed, label: typeof label === 'function' ? label : undefined });
+      return button;
     };
     add('play', () => uiText(this.htmlScriptsEnabled ? 'preview.disableHtmlScripts' : 'preview.enableHtmlScripts'),
       () => { void this.options.actions.toggleHtmlScripts?.(this.entry!.id); },
@@ -377,8 +387,9 @@ export class ReadingWorkspace {
       () => this.htmlScriptsEnabled ? null : this.composing ? uiText('editor.composing') : this.status?.pending ? uiText('preview.updating') : null,
       () => this.htmlScriptsEnabled);
     add('undo', uiText("common.undo"), () => { if (this.ensureEditor()) this.editor.undo(); }, text, () => this.editBlocked()); add('redo', uiText("common.redo"), () => { if (this.ensureEditor()) this.editor.redo(); }, text, () => this.editBlocked());
-    add('search', uiText("search.find"), button => this.find(button), () => !!this.entry && !this.unavailable, () => this.composing ? uiText("editor.composing") : this.entry?.kind === 'pdf' || this.textView()?.mode === 'preview' ? this.options.actions.findPreview ? null : uiText("error.adapter_unavailable") : this.text ? null : uiText("editor.notReady"));
-    add('replace', uiText("search.replace"), button => this.openSearch(button, true), text, () => this.composing ? uiText("editor.composing") : this.options.buffers.get(this.entry!.id).writable ? null : uiText("editor.readonly"));
+    const find = add('search', uiText("search.find"), button => this.find(button), () => !!this.entry && !this.unavailable, () => this.composing ? uiText("editor.composing") : this.findInPreview ? this.options.actions.findPreview ? null : uiText("error.adapter_unavailable") : this.text ? null : uiText("editor.notReady"));
+    const replace = add('replace', uiText("search.replace"), button => this.openSearch(button, true),
+      () => text() && !this.fullscreenPreview, () => this.editBlocked());
     add('wrap', uiText("toolbar.wrap"), () => this.changeView({ wrap: !this.textView()!.wrap }), () => text() && this.entry?.kind !== 'html', () => this.composing ? uiText("editor.composing") : null, () => !!this.textView()?.wrap);
     add('indent', uiText("editor.indent"), button => this.runTool('indent', button)); add('outdent', uiText("editor.outdent"), button => this.runTool('outdent', button));
     add('line', uiText("editor.goLine"), button => this.openLine(button), () => text() && ['text', 'code'].includes(this.entry!.kind), () => this.composing ? uiText("editor.composing") : null);
@@ -396,6 +407,7 @@ export class ReadingWorkspace {
     const pdf = () => this.entry?.kind === 'pdf' && !this.unavailable;
     const pdfBlocked = () => this.options.actions.pdf ? null : uiText("error.adapter_unavailable");
     for (const [glyph, label, command] of [['previous', uiText("pdf.previous"), 'previous-page'], ['next', uiText("pdf.next"), 'next-page'], ['minus', uiText("diagram.zoomOut"), 'zoom-out'], ['plus', uiText("diagram.zoomIn"), 'zoom-in'], ['fit', uiText("pdf.fitWidth"), 'fit-width']] as const) add(glyph, label, () => this.pdfAction(command), pdf, () => pdfBlocked() ?? (command === 'previous-page' && (this.status?.page ?? 1) <= 1 || command === 'next-page' && this.status?.pageCount !== undefined && (this.status.page ?? 1) >= this.status.pageCount ? uiText("pdf.pageNumber") : null));
+    return { find, replace };
   }
   private updateControls(): void {
     const text = this.text, view = this.textView(), buffer = text ? this.options.buffers.get(this.entry!.id) : null;
@@ -420,7 +432,7 @@ export class ReadingWorkspace {
       const reason = supported ? tool.blocked() : null; tool.button.disabled = !!reason; tool.button.title = reason ? `${tool.button.dataset.label}：${reason}` : tool.button.dataset.label!;
       if (tool.pressed) tool.button.setAttribute('aria-pressed', String(tool.pressed()));
     }
-    this.updateDiagnostics(); this.layoutTools();
+    this.syncSearchMenu(); this.updateDiagnostics(); this.layoutTools();
   }
   private layoutTools(): void {
     if (this.disposed) return;
@@ -557,21 +569,35 @@ export class ReadingWorkspace {
       if (this.formatTask === task) { this.formatTask = undefined; this.updateControls(); this.sourceActivity(); }
     }
   }
-  findCurrent(): void {
-    if (this.composing) return;
-    const trigger = this.tools.find(tool => tool.button.dataset.label === uiText('search.find'))?.button;
-    if (trigger) this.find(trigger);
+  private canSearch(command: SearchCommand): boolean {
+    const button = this.searchButtons[command];
+    return !this.disposed && !button.hidden && !button.disabled;
+  }
+  private syncSearchMenu(): void {
+    if (!isNative()) return;
+    const find = this.canSearch('find'), replace = this.canSearch('replace');
+    if (this.searchMenu?.find === find && this.searchMenu.replace === replace) return;
+    const state = this.searchMenu = { find, replace };
+    void invoke('sync_search_menu', state).catch(() => {
+      if (this.searchMenu === state) this.searchMenu = undefined;
+    });
+  }
+  findCurrent(command: SearchCommand = 'find'): void {
+    if (this.canSearch(command)) this.searchButtons[command].click();
+  }
+  private get findInPreview(): boolean {
+    return this.fullscreenPreview || this.entry?.kind === 'pdf' || this.textView()?.mode === 'preview';
   }
   private find(trigger: HTMLButtonElement): void {
     if (!this.entry) return;
-    if (this.entry.kind === 'pdf' || this.textView()?.mode === 'preview') {
+    if (this.findInPreview) {
       if (this.options.actions.findPreview) this.action(() => this.options.actions.findPreview!(this.entry!.id));
       else this.showFeedback(messageRef('error.adapter_unavailable'));
     } else this.openSearch(trigger, false);
   }
   private openSearch(trigger: HTMLButtonElement, replace: boolean): void {
     if (this.composing || !this.text) return;
-    this.closeLayers(false);
+    this.closePopup(false); this.closeMore(false);
     if (replace && this.textView()?.mode === 'preview' && !this.changeView({ mode: 'source' }).accepted) return;
     this.search.open(trigger, replace);
   }
@@ -709,12 +735,10 @@ export class ReadingWorkspace {
   private readonly key = (event: KeyboardEvent) => {
     if (event.key === 'Escape' && this.closeTopLayer()) { event.preventDefault(); event.stopPropagation(); return; }
     this.menu?.keyboard(event);
-    if (event.defaultPrevented) return;
-    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && !event.isComposing && (event.key.toLowerCase() === 'f' || event.key.toLowerCase() === 'h')) {
-      event.preventDefault(); event.stopPropagation(); if (this.composing) return;
-      if (event.key.toLowerCase() === 'f') { this.findCurrent(); return; }
-      const trigger = this.tools.find(tool => tool.button.dataset.label === uiText("search.replace"))?.button;
-      if (trigger) this.openSearch(trigger, true);
+    const command = searchShortcut(event);
+    if (command) {
+      event.preventDefault(); event.stopPropagation();
+      if (!event.repeat) this.findCurrent(command);
     }
   };
   private readonly outside = (event: PointerEvent) => {

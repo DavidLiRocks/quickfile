@@ -68,6 +68,8 @@
   "menu.settings": "设置…",
   "menu.file": "文件",
   "menu.edit": "编辑",
+  "menu.find": "查找…",
+  "menu.findReplace": "查找和替换…",
   "menu.insert": "插入",
   "menu.format": "格式",
   "menu.link": "链接…",

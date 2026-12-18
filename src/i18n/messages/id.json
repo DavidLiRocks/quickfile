@@ -68,6 +68,8 @@
   "menu.settings": "Pengaturan…",
   "menu.file": "Berkas",
   "menu.edit": "Sunting",
+  "menu.find": "Cari…",
+  "menu.findReplace": "Cari dan ganti…",
   "menu.insert": "Sisipkan",
   "menu.format": "Format",
   "menu.link": "Tautan…",

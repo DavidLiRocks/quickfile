@@ -68,6 +68,8 @@
   "menu.settings": "設定…",
   "menu.file": "ファイル",
   "menu.edit": "編集",
+  "menu.find": "検索…",
+  "menu.findReplace": "検索と置換…",
   "menu.insert": "挿入",
   "menu.format": "フォーマット",
   "menu.link": "リンク…",

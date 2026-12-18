@@ -11,7 +11,7 @@ import { createReadingFullscreen } from './reading-fullscreen';
 import type { BufferVersion } from '../editor/buffers';
 import type { EditingRuntime } from './editing-runtime';
 import { RendererRegistry } from './renderer-registry';
-import { defaultLayout, isSourceOnly, type DocumentEntry, type RegistrationBatch, type RegisteredDocument } from '../domain/document';
+import { defaultLayout, type DocumentEntry, type RegistrationBatch, type RegisteredDocument } from '../domain/document';
 import { isMissingFileError, normalizeError, readerError, ReaderFailure } from '../domain/errors';
 import type { NativeClient } from '../native/client';
 import { SessionCoordinator } from '../session/coordinator';
@@ -22,7 +22,7 @@ import type { ShareDependencies } from '../share/flow';
 import type { AgentQueue } from '../share/agent-queue';
 import { nativeDocumentSource } from './native-document-source';
 import type { ResourceSource } from './native-document-source';
-import { CommandRouter } from './command-router';
+import { CommandRouter, searchShortcut, type SearchCommand } from './command-router';
 import type { ExternalUpdateCoordinator, ExternalStatus } from './external-update-coordinator';
 import type { ActiveDocumentClient } from '../native/active-document-client';
 import type { AdoptProbeResult } from '../contracts/v03';
@@ -291,6 +291,7 @@ export class AppController {
       },
       save: () => { const id = this.active()?.id; if (!this.recentGeneratedDialog?.isOpen && !this.settingsDialog?.consumeCommand('save') && !this.closing && id && this.editing?.session.buffers.has(id)) void this.editing.save(id).catch(cause => this.shell.showError(normalizeError(cause, 'save'))); },
       undo: () => this.history(false), redo: () => this.history(true),
+      find: () => this.search('find'), replace: () => this.search('replace'),
       pin: () => {
         if (this.recentGeneratedDialog?.isOpen || this.settingsDialog?.consumeCommand('pin')) return;
         const active = this.store.getSnapshot().activeDocumentId;
@@ -317,23 +318,20 @@ export class AppController {
         }
         return;
       }
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.defaultPrevented || this.closing) return;
+      if (!(event.metaKey || event.ctrlKey) || event.defaultPrevented || this.closing) return;
+      const search = this.editing && searchShortcut(event);
+      if (search) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        if (!event.repeat) this.commands.dispatch({ command: search, operationId: crypto.randomUUID() }, 'keyboard');
+        return;
+      }
+      if (event.altKey) return;
       const key = event.key.toLowerCase();
       // WebView2 can deliver Ctrl+Q to the page instead of the native menu.
       // Closing the window still goes through the native close request gate.
       if (key === 'q' && event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing && this.options.requestWindowClose) {
         event.preventDefault();
         if (!event.repeat) void this.options.requestWindowClose().catch(cause => this.shell.showError(normalizeError(cause, 'quit-shortcut')));
-        return;
-      }
-      if (key === 'f' && !event.shiftKey && this.editing && (event.target as Element)?.closest?.('.sidebar')) {
-        event.preventDefault(); this.editing.workspace.findCurrent(); return;
-      }
-      if (key === 'f' && !event.shiftKey && this.fullscreen?.state.active) {
-        event.preventDefault(); event.stopPropagation();
-        const entry = this.active();
-        if (entry && isSourceOnly(entry.kind)) this.editing?.workspace.findCurrent();
-        else if (entry) this.host.findPreview(entry.id);
         return;
       }
       const editor = this.editing?.workspace.editor;
@@ -431,7 +429,7 @@ export class AppController {
         this.client.onClose(id => { void this.requestClose(id); }),
         this.client.onCommand(intent => {
           if (typeof intent.operationId !== 'string') return;
-          if (['open', 'recent-generated', 'close', 'pin', 'save', 'undo', 'redo', 'settings', 'listSearch'].includes(intent.command)) this.commands.dispatch(intent, 'native');
+          if (['open', 'recent-generated', 'close', 'pin', 'save', 'undo', 'redo', 'find', 'replace', 'settings', 'listSearch'].includes(intent.command)) this.commands.dispatch(intent, 'native');
           else if (!this.closing && !this.disposed && !this.settingsDialog?.isOpen && !this.recentGeneratedDialog?.isOpen) this.editing?.workspace.menuCommand(intent);
         }),
       ]);
@@ -652,6 +650,10 @@ export class AppController {
         unsubscribe(); setTimeout(resolve, 0);
       });
     });
+  }
+  private search(command: SearchCommand): void {
+    if (this.closing || this.disposed || this.settingsDialog?.isOpen || this.recentGeneratedDialog?.isOpen || document.querySelector('dialog[open]')) return;
+    this.editing?.workspace.findCurrent(command);
   }
   private history(redo: boolean): void {
     if (this.recentGeneratedDialog?.isOpen || this.settingsDialog?.consumeCommand(redo ? 'redo' : 'undo')) return;

@@ -4,9 +4,20 @@ import type { RenderContext } from '../renderers/contracts';
 import type { RegisteredDocument } from '../domain/document';
 import type { EditorAction } from '../ui/editor-menu';
 
-export type AppCommand = 'open' | 'recent-generated' | 'close' | 'pin' | 'save' | 'undo' | 'redo' | 'settings' | 'listSearch';
+export type SearchCommand = 'find' | 'replace';
+export type AppCommand = 'open' | 'recent-generated' | 'close' | 'pin' | 'save' | 'undo' | 'redo' | 'settings' | 'listSearch' | SearchCommand;
 export interface CommandIntent { command: AppCommand | EditorAction; operationId: string }
 type Origin = 'keyboard' | 'native' | 'ui';
+
+export function searchShortcut(event: KeyboardEvent): SearchCommand | undefined {
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.shiftKey || event.metaKey === event.ctrlKey) return;
+  const key = event.key.toLowerCase();
+  if (!event.altKey && key === 'f') return 'find';
+  if (navigator.platform.startsWith('Mac')) {
+    // Option can change event.key to “ƒ” even when the F key was pressed.
+    if (event.metaKey && event.altKey && (event.code === 'KeyF' || key === 'f')) return 'replace';
+  } else if (event.ctrlKey && !event.altKey && key === 'h') return 'replace';
+}
 
 /** Both native menus and DOM shortcuts enter here. Only a cross-origin echo is
  * coalesced; distinct repeated commands from the same origin remain usable. */
