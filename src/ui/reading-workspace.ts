@@ -10,6 +10,7 @@ import { EditorHost } from '../editor/host';
 import { searchShortcut, type CommandIntent, type SearchCommand } from '../app/command-router';
 import { invoke } from '@tauri-apps/api/core';
 import { isNative } from '../native/client';
+import { ViewMenu, type DocumentViewCommand } from './view-menu';
 import type { EditorAction, EditorMenu } from './editor-menu';
 import type { FormatterClient } from '../formatters/client';
 import { LazyFormatterClient } from '../formatters/lazy-client';
@@ -44,12 +45,13 @@ export interface ReadingWorkspaceOptions {
     pdf?(documentId: string, command: PdfWorkspaceCommand, value?: number): void | Promise<unknown>;
   };
   readonly onView: (viewState: ViewState, documentId: string) => void;
+  readonly capturePreview?: () => ViewState | null;
   readonly onEdit?: (result: ApplyResult, documentId: string) => void;
   readonly onBlocked?: (reason: string, documentId: string | null) => void;
   readonly onSourceActivity?: () => void;
 }
 type TextView = Exclude<ViewState, { kind: 'pdf' }>;
-type Glyph = 'source' | 'preview' | 'split' | 'history' | 'undo' | 'redo' | 'search' | 'replace' | 'wrap' | 'indent' | 'outdent' | 'format' | 'heading' | 'bold' | 'italic' | 'link' | 'list' | 'ordered' | 'task' | 'code' | 'fence' | 'quote' | 'sync' | 'tag' | 'image' | 'line' | 'more' | 'warning' | 'previous' | 'next' | 'minus' | 'plus' | 'fit' | 'play';
+type Glyph = 'source' | 'preview' | 'split' | 'history' | 'undo' | 'redo' | 'search' | 'replace' | 'wrap' | 'indent' | 'outdent' | 'format' | 'heading' | 'bold' | 'italic' | 'link' | 'list' | 'ordered' | 'task' | 'code' | 'fence' | 'quote' | 'tag' | 'image' | 'line' | 'more' | 'warning' | 'previous' | 'next' | 'minus' | 'plus' | 'fit' | 'play';
 const paths: Record<Glyph, string> = {
   play: 'M7 4l14 8-14 8z',
   history: 'M3 12a9 9 0 1 1 2.6 6.4 M3 6v6h6 M12 7v5l4 2',
@@ -60,7 +62,7 @@ const paths: Record<Glyph, string> = {
   heading: 'M5 4v16 M17 4v16 M5 12h12', bold: 'M6 3h7a5 5 0 0 1 0 9H6V3 M6 12h8a5 5 0 0 1 0 9H6v-9', italic: 'M11 3h9 M4 21h9 M15 3 8 21',
   link: 'm10 14 4-4 M9 17l-2 2a4 4 0 0 1-5-5l5-5a4 4 0 0 1 6 0 M15 7l2-2a4 4 0 0 1 5 5l-5 5a4 4 0 0 1-6 0', list: 'M8 5h13 M8 12h13 M8 19h13 M3 5h1 M3 12h1 M3 19h1', ordered: 'M9 5h12 M9 12h12 M9 19h12 M3 3h1v5 M2 11h3l-3 5h3 M2 19h3v3H2',
   task: 'M9 5h12 M9 12h12 M9 19h12 m-7-9 2 2 4-5 M2 3h4v4H2z M2 17h4v4H2z', code: 'm8 6-6 6 6 6 M16 6l6 6-6 6 M14 3l-4 18', fence: 'M3 3h18v18H3z m6 5-4 4 4 4 M15 8l4 4-4 4', quote: 'M3 5h7v7H3z M10 12c0 5-2 7-5 7 M14 5h7v7h-7z M21 12c0 5-2 7-5 7',
-  sync: 'M4 8h16 m-4-4 4 4-4 4 M20 16H4 m4-4-4 4 4 4', tag: 'm8 5-6 7 6 7 M16 5l6 7-6 7', image: 'M3 3h18v18H3z m0 13 5-5 4 4 4-6 5 7 M9 7h.1', line: 'M10 5h11 M10 12h11 M10 19h11 M3 3h2v18 M2 21h5',
+  tag: 'm8 5-6 7 6 7 M16 5l6 7-6 7', image: 'M3 3h18v18H3z m0 13 5-5 4 4 4-6 5 7 M9 7h.1', line: 'M10 5h11 M10 12h11 M10 19h11 M3 3h2v18 M2 21h5',
   more: 'M4 12h1 M11 12h1 M18 12h1', warning: 'm12 3 10 18H2z M12 9v5 M12 17v1', previous: 'm15 5-7 7 7 7', next: 'm9 5 7 7-7 7', minus: 'M4 12h16', plus: 'M4 12h16 M12 4v16', fit: 'M3 5v14 M21 5v14 M4 12h16 m-12-4-4 4 4 4 M16 8l4 4-4 4',
 };
 function iconButton(glyph: Glyph, label: string, run: () => void): HTMLButtonElement {
@@ -108,6 +110,7 @@ export class ReadingWorkspace {
   private readonly modeButtons = new Map<ViewMode, HTMLButtonElement>();
   private readonly tools: Tool[] = [];
   private readonly searchButtons: Record<SearchCommand, HTMLButtonElement>;
+  private readonly viewMenu = new ViewMenu<DocumentViewCommand>();
   private searchMenu?: Record<SearchCommand, boolean> = { find: false, replace: false };
   private fullscreenPreview = false;
   private menu?: EditorMenu;
@@ -279,7 +282,7 @@ export class ReadingWorkspace {
     if (!previewState || previewState.kind !== this.view.kind) return this.view;
     if (previewState.kind === 'pdf' || this.view.kind === 'pdf') return this.view = previewState;
     return this.view = { ...previewState, mode: this.view.mode, wrap: this.view.wrap, splitRatio: this.view.splitRatio, codePreviewFormatting: this.view.codePreviewFormatting,
-      ...('sourceLine' in this.view && !this.editor.sourceViewport.geometry().clientHeight
+      ...('sourceLine' in this.view && !this.view.syncEnabled && !this.editor.sourceViewport.geometry().clientHeight
         ? { sourceLine: this.view.sourceLine, sourceLineRatio: this.view.sourceLineRatio, sourceX: this.view.sourceX } : {}),
       ...('syncEnabled' in this.view ? { syncEnabled: this.view.syncEnabled } : {}) } as ViewState;
   }
@@ -338,7 +341,7 @@ export class ReadingWorkspace {
     if (this.disposed) return { accepted: true };
     if (this.composing) return this.blocked('COMPOSING');
     this.closeLayers(false); this.cancelSourceRestore?.(); if (!this.editor.destroy()) return this.blocked('COMPOSING');
-    this.disposed = true; this.syncSearchMenu(); this.menu?.dispose(); this.cancelFormat(); this.ownedFormatter?.dispose();
+    this.disposed = true; this.syncSearchMenu(); this.syncViewMenu(); this.menu?.dispose(); this.cancelFormat(); this.ownedFormatter?.dispose();
     this.splitter.dispose(); this.observer.disconnect(); this.closeLayers(false); this.search.dispose();
     for (const cleanup of this.cleanup.splice(0)) cleanup(); clearTimeout(this.feedbackTimer);
     this.root.removeEventListener('keydown', this.key, true); document.removeEventListener('pointerdown', this.outside, true); window.removeEventListener('resize', this.resize);
@@ -413,9 +416,6 @@ export class ReadingWorkspace {
     }
     add('heading', uiText("markdown.heading"), button => this.runTool('heading', button), md);
     add('task', uiText("markdown.task"), button => this.runTool('task-list', button), md);
-    add('sync', uiText("preview.sync"), () => {
-      const view = this.textView(); if (view && 'syncEnabled' in view) this.changeView({ syncEnabled: !view.syncEnabled });
-    }, md, () => this.composing ? uiText("editor.composing") : null, () => { const view = this.textView(); return !!view && 'syncEnabled' in view && view.syncEnabled; });
     add('tag', uiText("html.wrapTag"), button => this.runTool('html-tag', button), html); add('link', uiText("html.insertLink"), button => this.runTool('link', button), html); add('image', uiText("html.insertImage"), button => this.runTool('image', button), html);
     const pdf = () => this.entry?.kind === 'pdf' && !this.unavailable;
     const pdfBlocked = () => this.options.actions.pdf ? null : uiText("error.adapter_unavailable");
@@ -445,7 +445,7 @@ export class ReadingWorkspace {
       const reason = supported ? tool.blocked() : null; tool.button.disabled = !!reason; tool.button.title = reason ? `${tool.button.dataset.label}：${reason}` : tool.button.dataset.label!;
       if (tool.pressed) tool.button.setAttribute('aria-pressed', String(tool.pressed()));
     }
-    this.syncSearchMenu(); this.updateDiagnostics(); this.layoutTools();
+    this.syncSearchMenu(); this.syncViewMenu(); this.updateDiagnostics(); this.layoutTools();
   }
   private layoutTools(): void {
     if (this.disposed) return;
@@ -478,8 +478,15 @@ export class ReadingWorkspace {
     this.layout(); this.options.onView(this.view, this.entry.id);
   }
   private changeView(patch: Partial<TextView>): WorkspaceResult {
-    if (!this.textView() || !this.entry) return this.blocked('VIEW_UNAVAILABLE');
+    const current = this.textView();
+    if (!current || !this.entry) return this.blocked('VIEW_UNAVAILABLE');
     if (this.composing) return this.blocked('COMPOSING');
+    if (current.kind === 'markdown' && current.syncEnabled && patch.mode && patch.mode !== current.mode) {
+      // Capture before hiding the current pane, even if its last scroll frame is pending.
+      this.captureView(this.options.capturePreview?.());
+      // ensureEditor restores the initial mount; a previously hidden editor needs the new line too.
+      if (current.mode === 'preview' && this.editor.mounted) this.restoreSourcePosition();
+    }
     if (patch.mode && patch.mode !== 'preview' && !this.ensureEditor()) return this.blocked('EDITOR_BUSY');
     if (patch.wrap !== undefined && this.editor.mounted && !this.editor.setWrap(patch.wrap)) return this.blocked('EDITOR_BUSY');
     if (patch.mode !== undefined && patch.mode !== this.textView()?.mode) this.closeLayers(false);
@@ -542,6 +549,29 @@ export class ReadingWorkspace {
     });
   }
   menuCommand(intent: CommandIntent): void { this.menu?.nativeCommand(intent); }
+  private viewMenuState(): Record<DocumentViewCommand, boolean | null> {
+    const view = !this.disposed && this.text && !this.composing && !this.fullscreenPreview ? this.textView() : null;
+    const mode = view && !isSourceOnly(view.kind) ? view.mode : null;
+    return {
+      'view-preview': mode && mode === 'preview',
+      'view-source': mode && mode === 'source',
+      'view-split': mode && mode === 'split',
+      'view-sync': view?.kind === 'markdown' ? view.syncEnabled : null,
+      'view-wrap': view && view.kind !== 'html' ? view.wrap : null,
+    };
+  }
+  private syncViewMenu(): void { this.viewMenu.update(this.viewMenuState()); }
+  viewCommand(command: DocumentViewCommand, allowed = true): void {
+    const state = this.viewMenuState();
+    const checked = state[command];
+    if (allowed && checked != null) {
+      if (command === 'view-sync') this.changeView({ syncEnabled: !checked });
+      else if (command === 'view-wrap') this.changeView({ wrap: !checked });
+      else if (!checked) this.changeView({ mode: command.slice(5) as ViewMode });
+    }
+    // Native checkboxes toggle before dispatch, even for an already selected mode.
+    if (this.viewMenuState()[command] === checked) this.viewMenu.update(state, true);
+  }
   private runTool(action: EditorAction | 'heading', button: HTMLElement) {
     const run = (menu: EditorMenu) => action === 'heading' ? menu.heading(button) : menu.run(action, button);
     if (this.menu) return run(this.menu);

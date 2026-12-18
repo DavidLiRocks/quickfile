@@ -241,14 +241,14 @@ for (const stallWorker of [true, false]) {
 }
 
 test('workspace preserves its synchronization preference and newest captured reading position', async ({ page }) => {
-  await clickTool(page, '同步滚动');
+  await page.evaluate(() => window.workspaceTest.workspace.viewCommand('view-sync'));
   const merged = await page.evaluate(() => {
     const h = window.workspaceTest, old = h.entries.get('md')!.viewState;
     const captured = h.workspace.captureView({ ...old, sourceLine: 15, syncEnabled: true } as typeof old);
     return captured;
   });
   expect(merged).toMatchObject({ syncEnabled: false, sourceLine: 15 });
-  await clickTool(page, '软换行'); expect(await page.evaluate(() => window.workspaceTest.views.at(-1)!.view)).toMatchObject({ syncEnabled: false, sourceLine: 15 });
+  await clickTool(page, '自动换行'); expect(await page.evaluate(() => window.workspaceTest.views.at(-1)!.view)).toMatchObject({ syncEnabled: false, sourceLine: 15 });
 });
 
 test('real formatter worker formats JSON and preserves HTML raw text without a disk action', async ({ page }) => {

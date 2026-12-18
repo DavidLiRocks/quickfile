@@ -919,12 +919,11 @@ fn main() {
                 &[
                     &PredefinedMenuItem::minimize(app, None)?,
                     &PredefinedMenuItem::maximize(app, None)?,
-                    &PredefinedMenuItem::fullscreen(app, None)?,
                 ],
             )?;
             app.set_menu(Menu::with_items(
                 app,
-                &[&application, &file, &edit, &editor_menus.insert, &editor_menus.format, &window],
+                &[&application, &file, &edit, &editor_menus.insert, &editor_menus.format, &editor_menus.view, &window],
             )?)?;
             app.manage(editor_menus);
             let menu_labels = settings_commands::NativeMenuLabels {
@@ -1040,6 +1039,7 @@ fn main() {
                 editor_menu::sync_editor_menu,
                 editor_menu::sync_file_menu,
                 editor_menu::sync_search_menu,
+                editor_menu::sync_view_menu,
                 editor_menu::pick_editor_image,
                 preview_history_commands::next_preview_history,
                 preview_history_commands::claim_preview_history,

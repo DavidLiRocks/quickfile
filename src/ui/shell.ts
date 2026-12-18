@@ -10,6 +10,7 @@ import type { ReaderError } from '../domain/errors';
 import type { OutlineItem, OutlineTarget } from '../domain/outline';
 import type { ReaderFullscreenStatus } from '../app/fullscreen-coordinator';
 import { isNative } from '../native/client';
+import { ViewMenu, type PanelCommand } from './view-menu';
 import { errorMessage, errorMessageRef } from './messages';
 import { FilenameLabel } from './filename-label';
 import { TitlePath } from './title-path';
@@ -69,6 +70,7 @@ export class AppShell {
   private reloadMenuEnabled?: boolean;
   private readonly revealButton: HTMLButtonElement;
   private readonly sidebarButton: HTMLButtonElement;
+  private readonly panelMenu = new ViewMenu<PanelCommand>();
   private readonly outlineButton: HTMLButtonElement;
   private readonly fullscreenButton: HTMLButtonElement;
   private readonly exitFullscreenButton: HTMLButtonElement;
@@ -227,6 +229,7 @@ export class AppShell {
     find('.missing-file-actions').append(button(uiText('reader.closeFile'), removeActive),
       button(uiText('reader.reopenFile'), () => actions.reselect(true)), button(uiText('common.reload'), actions.reload));
     const list = this.list = find('.document-list'); list.classList.add('windowed-list');
+    list.style.setProperty('--sidebar-row-height', `${SIDEBAR_ROW_HEIGHT}px`);
     this.drag = new SidebarDrag(list, target => this.actions.move(target), dragging => {
       find('.app-shell').classList.toggle('list-dragging', dragging); this.renderRows();
     }, { model: this.listModel, enabled: () => !this.search?.view, refresh: () => this.renderRows(), fallbackFocus: () => this.sidebar.focus({ preventScroll: true }) });
@@ -357,6 +360,7 @@ export class AppShell {
     this.sidebarButton.setAttribute('aria-expanded', String(!!this.effective.sidebar));
     this.outlineButton.setAttribute('aria-expanded', String(!!this.effective.outline));
     this.outlineButton.setAttribute('aria-pressed', String(!!this.effective.outline));
+    this.syncPanelMenu();
     this.sidebarSplitter.update(); this.outlineSplitter.update();
     if (!this.effective.sidebar && sidebarHadFocus) this.sidebarButton.focus({ preventScroll: true });
   }
@@ -534,7 +538,20 @@ export class AppShell {
       if (this.reloadMenuEnabled === reload) this.reloadMenuEnabled = undefined;
     });
   }
-  setFullscreen(status: ReaderFullscreenStatus): void { this.fullscreenState = status; this.updateFullscreen(); }
+  private syncPanelMenu(force = false): void {
+    const available = this.initialized && !this.fullscreenState?.active;
+    this.panelMenu.update({
+      'view-sidebar': available ? !!this.effective.sidebar : null,
+      'view-outline': available && !this.outlineButton.disabled ? !!this.effective.outline : null,
+    }, force);
+  }
+  panelCommand(command: PanelCommand, allowed: boolean): void {
+    if (allowed && !this.fullscreenState?.active) {
+      (command === 'view-sidebar' ? this.sidebarButton : this.outlineButton).click();
+    }
+    this.syncPanelMenu(true);
+  }
+  setFullscreen(status: ReaderFullscreenStatus): void { this.fullscreenState = status; this.updateFullscreen(); this.syncPanelMenu(); }
   setFileNavigation(back?: string, forward?: string): void {
     if (!this.forwardButton) return;
     this.navigationNames = [back, forward];

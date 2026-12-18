@@ -34,9 +34,9 @@ test('RV02-WORKSPACE-002 Escape cancellation preserves the first following mode 
 });
 
 test('RV02-WORKSPACE-003 direct more command restores a visible keyboard owner', async ({ page }) => {
-  await page.setViewportSize({ width: 800, height: 600 }); const more = page.getByRole('button', { name: '更多工具', exact: true }); await more.click();
-  await page.locator('button[data-label="同步滚动"]').focus(); await page.keyboard.press('Enter');
-  expect(await page.evaluate(() => window.workspaceTest.workspace.captureView())).toMatchObject({ syncEnabled: false });
+  await page.setViewportSize({ width: 440, height: 600 }); const more = page.getByRole('button', { name: '更多工具', exact: true }); await more.click();
+  await page.locator('.rw-more-menu button[data-label="自动换行"]').focus(); await page.keyboard.press('Enter');
+  expect(await page.evaluate(() => window.workspaceTest.workspace.captureView())).toMatchObject({ wrap: false });
   await verify(more).toBeFocused(); expect(await page.evaluate(() => !!document.activeElement?.closest('[hidden]'))).toBe(false);
 });
 

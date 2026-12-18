@@ -13,6 +13,7 @@ fn main() {
         "sync_editor_menu",
         "sync_file_menu",
         "sync_search_menu",
+        "sync_view_menu",
         "pick_editor_image",
         "next_preview_history",
         "claim_preview_history",

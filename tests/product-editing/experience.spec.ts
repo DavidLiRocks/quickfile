@@ -15,6 +15,42 @@ async function open(page: Page, id: string) {
 }
 test.beforeEach(async ({ page }) => { await page.goto('/tests/product-editing/fixture.html'); await page.waitForFunction(() => !!window.productTest); });
 
+test('View menu follows toolbar changes, panel visibility and per-document Markdown preferences', async ({ page }) => {
+  await page.evaluate(() => {
+    Object.assign(window, { __TAURI_INTERNALS__: {
+      async invoke(command: string, payload: { state: Record<string, boolean | null> }) {
+        if (command !== 'sync_view_menu') return;
+        const menu = JSON.parse(document.body.dataset.viewMenu ?? '{}');
+        document.body.dataset.viewMenu = JSON.stringify({ ...menu, ...payload.state });
+      },
+    } });
+  });
+  const menu = () => page.evaluate(() => JSON.parse(document.body.dataset.viewMenu ?? '{}'));
+  await open(page, 'md');
+  expect(await menu()).toMatchObject({ 'view-preview': true, 'view-source': false, 'view-split': false, 'view-sync': true });
+  await page.evaluate(() => window.productTest.command('view-sync'));
+  await expect.poll(menu).toMatchObject({ 'view-sync': false });
+  await split(page).click();
+  expect(await menu()).toMatchObject({ 'view-preview': false, 'view-split': true });
+  await page.evaluate(() => window.productTest.command('view-source'));
+  await expect(page.getByRole('button', { name: '源文', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.evaluate(() => window.productTest.command('view-wrap'));
+  await expect(page.locator('button[data-label="自动换行"]')).toHaveAttribute('aria-pressed', 'true');
+  const sidebar = page.locator('.sidebar-toggle');
+  const expanded = await sidebar.getAttribute('aria-expanded') === 'true';
+  await page.evaluate(() => window.productTest.command('view-sidebar'));
+  await expect(sidebar).toHaveAttribute('aria-expanded', String(!expanded));
+  expect(await menu()).toMatchObject({ 'view-sidebar': !expanded, 'view-wrap': true, 'view-sync': false });
+  await open(page, 'other');
+  expect(await menu()).toMatchObject({ 'view-sync': true });
+  await page.evaluate(() => window.productTest.app().activate('md'));
+  await expect.poll(menu).toMatchObject({ 'view-source': true, 'view-sync': false });
+  await open(page, 'html');
+  expect(await menu()).toMatchObject({ 'view-preview': true, 'view-sync': null, 'view-wrap': null });
+  await open(page, 'pdf');
+  expect(await menu()).toMatchObject({ 'view-preview': null, 'view-source': null, 'view-split': null, 'view-sync': null });
+});
+
 test('Edit menu follows preview, source permissions, PDF and empty workspace', async ({ page }) => {
   await page.evaluate(() => {
     Object.assign(window, { __TAURI_INTERNALS__: {
@@ -49,6 +85,24 @@ test('Edit menu follows preview, source permissions, PDF and empty workspace', a
   await menu(true, false);
   await page.evaluate(() => window.productTest.command('find'));
   await expect(page.locator('.qf-preview-find input[type=search]')).toBeFocused();
+});
+
+test('macOS fullscreen shortcut from source and preview search restores the original mode', async ({ page }) => {
+  await page.evaluate(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }));
+  await open(page, 'md');
+  await page.evaluate(() => window.productTest.command('view-source'));
+  const editor = page.locator('.cm-content');
+  await editor.focus();
+  const fullscreen = () => page.evaluate(() => window.productTest.fullscreen().actual);
+  await page.keyboard.press('Control+Meta+f');
+  await expect.poll(fullscreen).toBe(true);
+  await expect(editor).toBeHidden();
+  await page.keyboard.press('Meta+f');
+  await expect(page.locator('.qf-preview-find input[type=search]')).toBeFocused();
+  await page.keyboard.press('Control+Meta+f');
+  await expect.poll(fullscreen).toBe(false);
+  await expect(editor).toBeFocused();
+  await expect(page.getByRole('button', { name: '源文', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('Edit menu searches only the visible preview in fullscreen and restores replacement on exit', async ({ page }) => {

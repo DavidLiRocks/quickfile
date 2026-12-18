@@ -69,6 +69,7 @@ export class EditingRuntime {
       activityBlocked: id => this.workspace?.isFormatting(id) ?? false,
       onOutcome: outcome => this.outcome(outcome), diagnose: error => this.diagnose(error, null) });
     this.workspace = new ReadingWorkspace(options.root, { buffers: this.session.buffers, diagnostics: this.diagnostics, settings: options.settings,
+      capturePreview: () => this.preview.capture(),
       onSourceActivity: () => options.onBuffersChanged?.(),
       actions: { reload: id => options.reload(id), findPreview: options.findPreview, pdf: options.pdf,
         history: id => {

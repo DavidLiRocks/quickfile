@@ -12,6 +12,7 @@ const DEFINITIONS: &str = include_str!("../../src/editor/menu.json");
 struct Definition {
     insert: Vec<Vec<Action>>,
     format: Vec<Vec<Action>>,
+    view: Vec<Vec<Action>>,
 }
 #[derive(Deserialize)]
 struct Action {
@@ -40,6 +41,7 @@ pub struct EditorMenus {
     pub replace: MenuItem<Wry>,
     pub insert: Submenu<Wry>,
     pub format: Submenu<Wry>,
+    pub view: Submenu<Wry>,
     items: Vec<(Action, Item)>,
 }
 impl EditorMenus {
@@ -73,8 +75,13 @@ impl EditorMenus {
         )?;
         let insert = Submenu::new(app, message(locale, "menu.insert", &[]), true)?;
         let format = Submenu::new(app, message(locale, "menu.format", &[]), true)?;
+        let view = Submenu::new(app, message(locale, "menu.view", &[]), true)?;
         let mut items = vec![];
-        for (menu, groups) in [(&insert, definitions.insert), (&format, definitions.format)] {
+        for (menu, groups) in [
+            (&insert, definitions.insert),
+            (&format, definitions.format),
+            (&view, definitions.view),
+        ] {
             for (index, group) in groups.into_iter().enumerate() {
                 if index != 0 {
                     menu.append(&PredefinedMenuItem::separator(app)?)?;
@@ -95,12 +102,15 @@ impl EditorMenus {
                 }
             }
         }
+        view.append(&PredefinedMenuItem::separator(app)?)?;
+        view.append(&PredefinedMenuItem::fullscreen(app, None)?)?;
         Ok(Self {
             reload,
             find,
             replace,
             insert,
             format,
+            view,
             items,
         })
     }
@@ -110,6 +120,7 @@ impl EditorMenus {
         let _ = self.replace.set_text(message(locale, "menu.findReplace", &[]));
         let _ = self.insert.set_text(message(locale, "menu.insert", &[]));
         let _ = self.format.set_text(message(locale, "menu.format", &[]));
+        let _ = self.view.set_text(message(locale, "menu.view", &[]));
         for (action, item) in &self.items {
             let title = action.title(locale);
             let _ = match item {
@@ -161,8 +172,37 @@ pub fn sync_editor_menu(
         return Err("WINDOW_FORBIDDEN".into());
     }
     for (action, item) in &menus.items {
-        let on = enabled.contains(&action.id);
-        match item {
+        if !action.id.starts_with("view-") {
+            item.sync(enabled.contains(&action.id), checked.contains(&action.id))?;
+        }
+    }
+    Ok(())
+}
+
+// Workspace and window controls publish independently. An omitted command is
+// unchanged; a null value disables it and clears any previous checkmark.
+#[tauri::command]
+pub fn sync_view_menu(
+    window: tauri::WebviewWindow,
+    menus: tauri::State<EditorMenus>,
+    state: std::collections::HashMap<String, Option<bool>>,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("WINDOW_FORBIDDEN".into());
+    }
+    for (action, item) in &menus.items {
+        if action.id.starts_with("view-") {
+            if let Some(value) = state.get(&action.id) {
+                item.sync(value.is_some(), *value == Some(true))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+impl Item {
+    fn sync(&self, on: bool, checked: bool) -> Result<(), String> {
+        match self {
             Item::Plain(i) => {
                 if i.is_enabled().ok() != Some(on) {
                     i.set_enabled(on).map_err(|e| e.to_string())?;
@@ -173,14 +213,14 @@ pub fn sync_editor_menu(
                     i.set_enabled(on).map_err(|e| e.to_string())?;
                 }
                 // A native click toggles a checkbox even if the edit was a no-op.
-                let tick = on && checked.contains(&action.id);
+                let tick = on && checked;
                 if i.is_checked().ok() != Some(tick) {
                     i.set_checked(tick).map_err(|e| e.to_string())?;
                 }
             }
         }
+        Ok(())
     }
-    Ok(())
 }
 
 #[tauri::command]
@@ -247,7 +287,8 @@ mod tests {
         assert!(menus.format[0].iter().all(|a| a.check));
         let mut ids = HashSet::new();
         let mut keys = HashSet::new();
-        for action in menus.insert.iter().chain(&menus.format).flatten() {
+        assert!(menus.view.iter().flatten().all(|a| a.check && a.id.starts_with("view-")));
+        for action in menus.insert.iter().chain(&menus.format).chain(&menus.view).flatten() {
             assert!(ids.insert(&action.id));
             if let Some(key) = &action.key {
                 assert!(keys.insert(key));

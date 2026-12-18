@@ -71,7 +71,8 @@ test('single rows, action width, end ellipsis and shared type icons', async ({ p
   const idle = await page.locator(selector).evaluate(el => ({ height: el.getBoundingClientRect().height,
     actions: getComputedStyle(el.querySelector('.doc-actions')!).display, width: el.querySelector('.filename-label')!.getBoundingClientRect().width,
     overflow: getComputedStyle(el.querySelector('.filename-text')!).textOverflow, textWidth: el.querySelector('.filename-text')!.getBoundingClientRect().width }));
-  expect(idle.height).toBe(36); expect(idle.actions).toBe('none'); expect(idle.overflow).toBe('ellipsis'); expect(idle.textWidth).toBe(idle.width);
+  expect(idle.height).toBe(32); expect(idle.actions).toBe('none'); expect(idle.overflow).toBe('ellipsis'); expect(idle.textWidth).toBe(idle.width);
+  await expect(page.locator('.doc-row.active')).toHaveCSS('border-radius', '8px');
   await page.locator(selector).hover();
   const hover = await page.locator(selector).evaluate(el => el.querySelector('.filename-label')!.getBoundingClientRect().width);
   expect(idle.width - hover).toBe(56);
@@ -79,6 +80,26 @@ test('single rows, action width, end ellipsis and shared type icons', async ({ p
   await expect(page.locator('.outline-panel header button')).toHaveCount(0);
   expect(await page.locator('.toolbar').evaluate(el => el.getBoundingClientRect().height)).toBe(44);
   await testInfo.attach('single-line-product-shell', { body: await page.screenshot(), contentType: 'image/png' });
+});
+
+test('sidebar highlights span the full row across the filename, pin and remove buttons', async ({ page }) => {
+  await start(page, ['md', 'other']);
+  const transparent = 'rgba(0, 0, 0, 0)';
+  for (const selector of ['.doc-row:not(.active)', '.doc-row.active']) {
+    const item = page.locator(selector);
+    await page.mouse.move(650, 100);
+    const idle = await item.evaluate(el => ({ width: el.getBoundingClientRect().width, background: getComputedStyle(el).backgroundColor }));
+    await item.locator('.doc-activate').hover();
+    const highlight = await item.evaluate(el => getComputedStyle(el).backgroundColor);
+    expect(highlight).not.toBe(transparent);
+    if (idle.background !== transparent) expect(highlight).toBe(idle.background);
+    for (const button of await item.locator('button').all()) {
+      await button.hover();
+      await expect(button).toHaveCSS('background-color', transparent);
+      await expect(item).toHaveCSS('background-color', highlight);
+      expect(await item.evaluate(el => el.getBoundingClientRect().width)).toBe(idle.width);
+    }
+  }
 });
 
 test('filename waits 300ms then travels at 30px per second and resets on exit', async ({ page }) => {

@@ -9,6 +9,7 @@
     "allow-sync-editor-menu",
     "allow-sync-file-menu",
     "allow-sync-search-menu",
+    "allow-sync-view-menu",
     "allow-pick-editor-image",
     "allow-start-list-search",
     "allow-append-list-search-targets",

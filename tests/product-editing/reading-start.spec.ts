@@ -98,12 +98,46 @@ test('existing list entries keep their reading positions; removed and newly re-a
   expect(await page.locator('.qf-md-preview').evaluate(node => node.scrollTop)).toBe(0);
 });
 
+test('synchronized single panes follow the same Markdown chapter on first and repeated switches', async ({ page }) => {
+  await page.evaluate(text => window.productTest.update('other', text), markdown('Fresh'));
+  await open(page, 'other'); await settle(page);
+  await expect(page.locator('button[data-label="同步滚动"]')).toHaveCount(0);
+  const source = page.getByRole('button', { name: '源文', exact: true });
+  const preview = page.getByRole('button', { name: '预览', exact: true });
+  // Match the reading inset used by outline navigation and split scrolling.
+  const headingOffset = (chapter: number, scroll = false) => page.getByRole('heading', { name: `Chapter ${chapter}`, exact: true }).evaluate((node, scroll) => {
+    const pane = node.closest('.qf-md-preview')!;
+    const offset = node.getBoundingClientRect().top - pane.getBoundingClientRect().top - parseFloat(getComputedStyle(pane).paddingTop);
+    if (scroll) pane.scrollTop += offset;
+    return offset;
+  }, scroll);
+  const line = (chapter: number) => markdown('Fresh').split('\n').indexOf(`## Chapter ${chapter}`);
+  const topLine = () => page.evaluate(() => {
+    const viewport = window.productTest.app().editing!.workspace.editor.sourceViewport;
+    return viewport.yToLine(viewport.geometry().scrollTop);
+  });
+  await headingOffset(12, true);
+  await source.click(); await settle(page);
+  expect(await topLine()).toBeCloseTo(line(12), 0);
+
+  await page.evaluate(target => {
+    const viewport = window.productTest.app().editing!.workspace.editor.sourceViewport;
+    viewport.scrollTo(viewport.lineToY(target));
+  }, line(18));
+  await preview.click(); await settle(page);
+  expect(Math.abs(await headingOffset(18))).toBeLessThan(4);
+
+  await headingOffset(6, true);
+  await source.click(); await settle(page);
+  expect(await topLine()).toBeCloseTo(line(6), 0);
+});
+
 test('hiding source with synchronization disabled preserves its independent logical reading position', async ({ page }) => {
   await page.evaluate(text => window.productTest.update('other', text), markdown('Fresh'));
   await open(page, 'other'); await page.getByRole('button', { name: '双栏', exact: true }).click();
   await page.getByRole('treeitem', { name: 'Chapter 12', exact: true }).click(); await settle(page);
-  await page.getByRole('button', { name: '同步滚动', exact: true }).click();
-  await expect(page.getByRole('button', { name: '同步滚动', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await page.evaluate(() => window.productTest.command('view-sync'));
+  expect(await page.evaluate(() => window.productTest.app().editing!.workspace.captureView())).toMatchObject({ syncEnabled: false });
   await expect(page.locator('.rw-preview-status')).toBeHidden(); await settle(page);
   const sourceLine = await page.evaluate(() => {
     const viewport = window.productTest.app().editing!.workspace.editor.sourceViewport;

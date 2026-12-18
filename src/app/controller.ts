@@ -22,7 +22,8 @@ import type { ShareDependencies } from '../share/flow';
 import type { AgentQueue } from '../share/agent-queue';
 import { nativeDocumentSource } from './native-document-source';
 import type { ResourceSource } from './native-document-source';
-import { CommandRouter, searchShortcut, type SearchCommand } from './command-router';
+import { CommandGate, CommandRouter, searchShortcut, type SearchCommand } from './command-router';
+import type { ViewCommand } from '../ui/view-menu';
 import type { ExternalUpdateCoordinator, ExternalStatus } from './external-update-coordinator';
 import type { ActiveDocumentClient } from '../native/active-document-client';
 import type { AdoptProbeResult } from '../contracts/v03';
@@ -80,6 +81,7 @@ export class AppController {
   private previewHistory?: import('./preview-history-coordinator').PreviewHistoryCoordinator;
   readonly shell: AppShell;
   readonly commands: CommandRouter;
+  private readonly viewGate = new CommandGate();
   private store = new DocumentStore();
   private coordinator?: SessionCoordinator;
   private readonly host: ProductReader;
@@ -132,6 +134,10 @@ export class AppController {
   constructor(private readonly root: HTMLElement, private readonly client: NativeClient, private readonly registry: RendererRegistry,
     source?: ResourceSource, private readonly options: AppControllerOptions = {}) {
     const hasRecentGenerated = Boolean(options.bulk && options.recentGenerated);
+    const toggleFullscreen = () => {
+      if (!this.initialized || this.closing || this.disposed || this.composing() || document.querySelector('dialog[open]')) return;
+      if (this.active() || this.fullscreen?.state.actual) void this.fullscreen?.toggle();
+    };
     if (options.macosTitlebar) this.fileNavigation = new FileNavigation();
     this.shell = new AppShell(root, {
       navigateFile: this.fileNavigation ? direction => this.navigateFile(direction) : undefined,
@@ -139,7 +145,7 @@ export class AppController {
       adjacent: direction => this.navigateAdjacent(direction), move: target => this.move(target),
       pin: id => { void this.pin(id); }, close: id => { void this.close(id); },
       reload: () => { void this.reload(); }, reselect: keepPosition => { void this.reselect(keepPosition); },
-      fullscreen: () => { if (!this.closing) void this.fullscreen?.toggle(); },
+      fullscreen: toggleFullscreen,
       exitFullscreen: () => { if (!this.closing) void this.fullscreen?.exit('button'); },
       backToSource: () => { void this.returnToLinkSource(); },
       reveal: () => { void this.revealActiveDocument(); },
@@ -333,6 +339,14 @@ export class AppController {
         return;
       }
       if (this.closing) return;
+      // AppKit normally handles ⌃⌘F in View. Handle it here if WebKit receives it instead.
+      if (this.fullscreen && event.ctrlKey && event.metaKey && !event.altKey && !event.shiftKey &&
+          !event.isComposing && event.keyCode !== 229 && navigator.platform.startsWith('Mac') &&
+          (event.code === 'KeyF' || event.key.toLowerCase() === 'f')) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        if (!event.repeat) toggleFullscreen();
+        return;
+      }
       const search = this.editing && searchShortcut(event);
       if (search) {
         event.preventDefault(); event.stopImmediatePropagation();
@@ -443,6 +457,14 @@ export class AppController {
         this.client.onClose(id => { void this.requestClose(id); }),
         this.client.onCommand(intent => {
           if (typeof intent.operationId !== 'string') return;
+          if (intent.command.startsWith('view-')) {
+            const command = intent.command as ViewCommand;
+            const allowed = this.viewGate.accept(intent, 'native') && this.initialized && !this.closing && !this.disposed &&
+              !this.settingsDialog?.isOpen && !this.recentGeneratedDialog?.isOpen && !document.querySelector('dialog[open]');
+            if (command === 'view-sidebar' || command === 'view-outline') this.shell.panelCommand(command, allowed);
+            else this.editing?.workspace.viewCommand(command, allowed);
+            return;
+          }
           if (['open', 'recent-generated', 'close', 'pin', 'save', 'reload', 'undo', 'redo', 'find', 'replace', 'settings', 'listSearch'].includes(intent.command)) this.commands.dispatch(intent, 'native');
           else if (!this.closing && !this.disposed && !this.settingsDialog?.isOpen && !this.recentGeneratedDialog?.isOpen) this.editing?.workspace.menuCommand(intent);
         }),

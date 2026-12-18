@@ -493,6 +493,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private rememberPosition(): void { this.layoutAnchor.remember(this.map, this.sourceGeometry().scrollTop, this.preview!.scrollTop); }
   private reconcileLayout(): void {
     if (!this.preview || (!this.needMeasure && this.layoutSize === this.sizeSignature())) return;
+    const revealingPreview = this.previewOnly && !this.map.previewHeight && this.preview.clientHeight > 0;
     this.measure();
     this.scroll.driver = this.readingPane();
     if (this.applyNavigation()) { this.needSync = false; this.rememberPosition(); return; }
@@ -502,7 +503,11 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     // CodeMirror preserves its logical reading anchor while its virtual geometry
     // settles. Never replace that authoritative source position with old pixels.
     if (saved && this.previewOnly) {
-      if (this.scroll.driver === 'preview') this.write('preview', saved.previewY);
+      if (revealingPreview && this.scroll.enabled && !this.sourceVisible()) {
+        // The old preview had no geometry. Map the last visible source line with the new layout.
+        const line = this.state.sourceLine + this.state.sourceLineRatio;
+        this.write('preview', line === 0 ? 0 : this.map.sourceToPreview(this.lineY(line)));
+      } else if (this.scroll.driver === 'preview') this.write('preview', saved.previewY);
     } else if (saved) { this.write('source', saved.sourceY); this.write('preview', saved.previewY); }
     if (this.scroll.enabled) this.synchronize();
     this.needSync = false; this.rememberPosition();

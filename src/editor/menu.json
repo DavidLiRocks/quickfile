@@ -18,6 +18,21 @@
       { "id": "rule", "label": "menu.rule" }
     ]
   ],
+  "view": [
+    [
+      { "id": "view-preview", "label": "mode.preview", "check": true },
+      { "id": "view-source", "label": "mode.source", "check": true },
+      { "id": "view-split", "label": "mode.split", "check": true }
+    ],
+    [
+      { "id": "view-sync", "label": "preview.sync", "check": true },
+      { "id": "view-wrap", "label": "toolbar.wrap", "check": true }
+    ],
+    [
+      { "id": "view-sidebar", "label": "menu.showSidebar", "check": true },
+      { "id": "view-outline", "label": "menu.showOutline", "check": true }
+    ]
+  ],
   "format": [
     [
       { "id": "heading-1", "label": "menu.heading", "key": "1", "check": true },

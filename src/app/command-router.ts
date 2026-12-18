@@ -3,10 +3,11 @@ import { readerError, ReaderFailure } from '../domain/errors';
 import type { RenderContext } from '../renderers/contracts';
 import type { RegisteredDocument } from '../domain/document';
 import type { EditorAction } from '../ui/editor-menu';
+import type { ViewCommand } from '../ui/view-menu';
 
 export type SearchCommand = 'find' | 'replace';
 export type AppCommand = 'open' | 'recent-generated' | 'close' | 'pin' | 'save' | 'reload' | 'undo' | 'redo' | 'settings' | 'listSearch' | SearchCommand;
-export interface CommandIntent { command: AppCommand | EditorAction; operationId: string }
+export interface CommandIntent { command: AppCommand | EditorAction | ViewCommand; operationId: string }
 type Origin = 'keyboard' | 'native' | 'ui';
 
 export function searchShortcut(event: KeyboardEvent): SearchCommand | undefined {
