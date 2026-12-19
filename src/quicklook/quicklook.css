@@ -6,7 +6,7 @@ html,body,#quicklook{margin:0;width:100%;height:100%;min-width:0;overflow:hidden
 .ql-toolbar{display:flex;justify-content:flex-end;align-items:center;padding-inline:8px;min-width:0;border-bottom:1px solid var(--line)}
 .ql-run[data-preview=compact]{grid-template-rows:minmax(0,1fr) auto}
 .ql-run[data-preview=compact] .ql-toolbar,.ql-toolbar[hidden]{display:none}
-.ql-toggle{display:grid;place-items:center;width:32px;height:28px;flex:none;border:1px solid var(--line);border-radius:5px;background:transparent;color:var(--muted);cursor:pointer}
+.ql-toggle{display:grid;place-items:center;width:32px;height:28px;flex:none;border:1px solid var(--line);border-radius:var(--button-radius);background:transparent;color:var(--muted);cursor:pointer}
 .ql-toggle[aria-pressed=true]{background:var(--active)}.ql-toggle svg{width:18px;height:18px}
 .ql-content{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 216px;min-width:0;min-height:0;overflow:hidden;direction:ltr}
 .ql-run[data-outline=false] .ql-content{grid-template-columns:minmax(0,1fr)}
@@ -19,7 +19,7 @@ html,body,#quicklook{margin:0;width:100%;height:100%;min-width:0;overflow:hidden
 .ql-tree{overflow:auto;min-height:0;padding:12px 6px;scrollbar-gutter:stable;font-size:12px}
 .ql-tree [role=group]{display:contents}.ql-tree [role=group][hidden]{display:none}
 .ql-tree .outline-node{position:relative;outline:none;min-width:0}
-.ql-tree .outline-item{box-sizing:border-box;display:block;min-height:28px;padding:6px 4px;padding-inline-start:calc(22px + (var(--outline-depth) - 1)*12px);border-radius:4px;overflow-wrap:anywhere;cursor:pointer;line-height:1.4}
+.ql-tree .outline-item{box-sizing:border-box;display:block;min-height:28px;padding:6px 4px;padding-inline-start:calc(22px + (var(--outline-depth) - 1)*12px);border-radius:var(--button-radius);overflow-wrap:anywhere;cursor:pointer;line-height:1.4}
 .ql-tree .outline-fold{position:absolute;inset-block-start:2px;inset-inline-start:calc((var(--outline-depth) - 1)*12px);width:22px;height:24px;padding:0;border:0;background:transparent;color:inherit;cursor:pointer}
 .ql-tree .outline-fold .qf-icon { width: 18px; height: 18px; vertical-align: middle; }
 .ql-tree .outline-node[aria-expanded=true] > .outline-fold .qf-icon { transform: rotate(90deg); }
@@ -27,7 +27,7 @@ html,body,#quicklook{margin:0;width:100%;height:100%;min-width:0;overflow:hidden
 .ql-tree .outline-item.current-heading{background:var(--active);color:inherit;font-weight:600}
 .ql-tree .outline-node:focus-visible>.outline-item,.ql-toggle:focus-visible,.ql-image-access:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .ql-tree .outline-empty{padding:4px 6px;opacity:.7}
-.ql-image-access{margin:8px 16px;padding:4px 10px;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:5px}
+.ql-image-access{margin:8px 16px;padding:4px 10px;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:var(--button-radius)}
 .ql-image-access:enabled:hover,.ql-toggle:hover{background:var(--hover)}
 #issues{font-size:12px;box-sizing:border-box;max-height:130px;overflow:auto;border-top:1px solid var(--line);padding:8px 16px}#issues[hidden]{display:none}
 .ql-failure{padding:24px;overflow-wrap:anywhere}

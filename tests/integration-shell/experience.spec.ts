@@ -72,10 +72,16 @@ test('single rows, action width, end ellipsis and shared type icons', async ({ p
     actions: getComputedStyle(el.querySelector('.doc-actions')!).display, width: el.querySelector('.filename-label')!.getBoundingClientRect().width,
     overflow: getComputedStyle(el.querySelector('.filename-text')!).textOverflow, textWidth: el.querySelector('.filename-text')!.getBoundingClientRect().width }));
   expect(idle.height).toBe(32); expect(idle.actions).toBe('none'); expect(idle.overflow).toBe('ellipsis'); expect(idle.textWidth).toBe(idle.width);
-  await expect(page.locator('.doc-row.active')).toHaveCSS('border-radius', '8px');
+  await expect(page.locator('.doc-row.active')).toHaveCSS('border-radius', '10px');
   await page.locator(selector).hover();
   const hover = await page.locator(selector).evaluate(el => el.querySelector('.filename-label')!.getBoundingClientRect().width);
-  expect(idle.width - hover).toBe(56);
+  expect(idle.width - hover).toBe(54);
+  await expect(page.locator(selector + ' .doc-actions')).toHaveCSS('gap', '2px');
+  for (const action of await page.locator(selector + ' .doc-actions .icon-button').all()) {
+    await expect(action).toHaveCSS('width', '26px');
+    await expect(action).toHaveCSS('height', '26px');
+    await expect(action).toHaveCSS('border-radius', '10px');
+  }
   const typeIcon = page.locator(selector + ' .type-icon');
   await expect(typeIcon).toHaveCSS('width', '20px');
   await expect(typeIcon.locator('svg.qf-icon')).toBeVisible();

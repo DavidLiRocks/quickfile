@@ -7,6 +7,20 @@ async function open(page: Page, id: string) {
   await page.evaluate(id => window.productTest.open([id]), id);
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
 }
+async function expectMenuCorners(page: Page) {
+  const menu = page.getByRole('menu');
+  await expect(menu).toHaveCSS('border-radius', '15px');
+  const corners = await menu.evaluate(panel => {
+    const rect = panel.getBoundingClientRect();
+    const items = panel.querySelectorAll('[role=menuitem]');
+    return [items[0], items[items.length - 1]].map((item, index) => {
+      const box = item.getBoundingClientRect();
+      const radius = parseFloat(getComputedStyle(item).borderRadius);
+      return { radius, x: box.left - rect.left + radius, y: (index ? rect.bottom - box.bottom : box.top - rect.top) + radius };
+    });
+  });
+  for (const corner of corners) expect(corner).toEqual({ radius: 9, x: 15, y: 15 });
+}
 async function expectChoiceIcons(page: Page, count: number) {
   const items = page.locator('.rw-choices [role=menuitem]');
   await expect(items).toHaveCount(count);
@@ -22,6 +36,32 @@ async function expectChoiceIcons(page: Page, count: number) {
 test.beforeEach(async ({ page }) => {
   await page.goto('/tests/product-editing/fixture.html?macos-titlebar');
   await page.waitForFunction(() => !!window.productTest);
+});
+
+test('Wrap Lines keeps its blue icon when hovered and moved into More Tools', async ({ page }) => {
+  await open(page, 'md');
+  await button(page, '双栏').click();
+  const wrap = button(page, '自动换行');
+  const idle = await wrap.locator('svg').evaluate(icon => getComputedStyle(icon).color);
+  await wrap.hover();
+  await expect(wrap).toHaveCSS('border-radius', '8px');
+  await expect(wrap.locator('svg')).toHaveCSS('color', idle);
+  await wrap.click();
+  await expect(wrap).toHaveAttribute('aria-pressed', 'true');
+  await expect(wrap.locator('svg')).toHaveCSS('color', 'rgb(23, 106, 196)');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(wrap.locator('svg')).toHaveCSS('color', 'rgb(120, 186, 255)');
+  await page.locator('.rw-secondary').evaluate(strip => { strip.style.flex = '0 0 82px'; });
+  await button(page, '更多工具').click();
+  const item = page.getByRole('menuitem', { name: '自动换行' });
+  await item.hover();
+  await expect(item).toHaveCSS('border-radius', '9px');
+  await expect(item.locator('svg')).toHaveCSS('color', 'rgb(120, 186, 255)');
+  await expectMenuCorners(page);
+  await item.click();
+  await page.locator('.rw-secondary').evaluate(strip => strip.style.removeProperty('flex'));
+  await expect(wrap).toHaveAttribute('aria-pressed', 'false');
+  await expect(wrap.locator('svg')).toHaveCSS('color', 'rgb(173, 173, 178)');
 });
 
 test('preview and source search share theme colors and Insert uses the primary button palette', async ({ page }) => {
@@ -99,6 +139,7 @@ test('editor dropdowns match Copy and only the heading picker uses a check inste
   for (const name of ['标题级别', '列表', '插入']) expect(await geometry(name)).toEqual(copy);
   await button(page, '标题级别').click();
   await expect(page.locator('.rw-choices [aria-current=true]')).toBeFocused();
+  await expectMenuCorners(page);
   await expect(page.locator('.rw-choices svg')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await button(page, '列表').click();
@@ -137,6 +178,7 @@ test('Markdown copy menu stays beside Find even with the widest sidebar', async 
   await expect(copy.locator('svg')).toHaveCSS('width', '16px');
   await copy.click();
   await expectChoiceIcons(page, 3);
+  await expectMenuCorners(page);
   const { x, y } = (await copy.boundingBox())!;
   await page.screenshot({ path: test.info().outputPath('copy-menu.png'), clip: { x: x - 180, y: y - 8, width: 280, height: 175 } });
   await page.keyboard.press('Escape');
@@ -222,6 +264,7 @@ test('PDF has separate fit controls, a zoom picker, and restores the selected fi
   await expect(whole).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.rw-page-button')).toHaveText('2 / 3');
   await zoom.click();
+  await expectMenuCorners(page);
   await choice(page, '200%').click();
   await expect(zoom).toHaveText('200%');
   await expect(button(page, '放大')).toBeDisabled();

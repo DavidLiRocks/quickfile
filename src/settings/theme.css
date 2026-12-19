@@ -1,6 +1,10 @@
 /* Shared by the application and Quick Look. Standalone renderers may request
    a different theme; otherwise inherit the host's tokens and any overrides. */
 :root {
+  /* Match the curvature of 32px rows, 28px controls and 26px tools. */
+  --button-radius: 10px;
+  --button-radius-medium: 9px;
+  --button-radius-small: 8px;
   --surface-light: #fff;
   --surface-dark: #252527;
   --reader-fg-light: #24292f;
@@ -43,4 +47,19 @@
   --warning-bg: #3f321d;
   --warning-line: #5d4a2c;
   --warning-text: #ead6b2;
+}
+
+/* Keep labels and file-type colors independent of the control's state. */
+button:is([aria-pressed=true], [aria-selected=true], [aria-expanded=true], [aria-current=true]) > .qf-icon {
+  color: var(--accent);
+}
+
+/* Measure the outer curve from the item's edge, including the panel stroke. */
+:where(.rw-popover, .document-menu, .share-menu, .floating-outline-panel, .qf-preview-find) {
+  --button-radius: var(--button-radius-medium);
+  --popover-padding: 5px;
+  --popover-border: 1px;
+  padding: var(--popover-padding);
+  border: var(--popover-border) solid var(--line);
+  border-radius: calc(var(--button-radius) + var(--popover-padding) + var(--popover-border));
 }

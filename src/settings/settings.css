@@ -65,13 +65,13 @@
   gap: .5rem;
   padding: .4375rem .5rem;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--button-radius);
   text-align: start;
   color: inherit;
   background: transparent;
 }
 
-.qf-settings-tabs .qf-icon { flex: 0 0 1rem; block-size: 1rem; color: var(--accent); }
+.qf-settings-tabs .qf-icon { flex: 0 0 1rem; block-size: 1rem; color: var(--muted); }
 .qf-settings-tabs button:hover { background: var(--hover); }
 .qf-settings-tabs button[aria-selected=true] { background: var(--active); font-weight: 600; }
 
@@ -134,7 +134,7 @@
   padding: 0 .5rem;
   padding-inline-end: 1.75rem;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--button-radius);
   color: inherit;
   background: var(--sidebar);
   font: inherit;

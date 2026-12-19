@@ -3,7 +3,7 @@
 .qf-diagram [hidden],.qf-diagram-modal [hidden] { display:none!important; }
 .qf-diagram-toolbar,.qf-diagram-modal-controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
 .qf-diagram-label { flex:1 1 120px; font-size:12px; }
-.qf-diagram button,.qf-diagram-modal button { font:inherit; font-size:12px; padding:4px 8px; border:1px solid var(--line); border-radius:4px; color:inherit; background:transparent; cursor:pointer; }
+.qf-diagram button,.qf-diagram-modal button { font:inherit; font-size:12px; padding:4px 8px; border:1px solid var(--line); border-radius:var(--button-radius); color:inherit; background:transparent; cursor:pointer; }
 .qf-diagram button:enabled:hover,.qf-diagram-modal button:enabled:hover { background:var(--hover); }
 .qf-diagram button:disabled,.qf-diagram button[aria-disabled="true"] { opacity:.5; cursor:default; }
 .qf-diagram-status { font-size:12px; padding:4px 0; overflow-wrap:anywhere; }

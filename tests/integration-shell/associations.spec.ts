@@ -34,6 +34,8 @@ test('the Settings dialog and file binding controls follow the app theme', async
     }, theme);
     await expect(dialog).toHaveCSS('background-color', colors.surface);
     await expect(tab).toHaveCSS('background-color', colors.active);
+    await expect(tab.locator('.qf-icon')).toHaveCSS('color', colors.accent);
+    await expect(dialog.getByRole('tab', { name: 'General' }).locator('.qf-icon')).not.toHaveCSS('color', colors.accent);
     await expect(select).toHaveCSS('background-color', colors.sidebar);
     await expect(apply).toHaveCSS('color', colors.accent);
   }

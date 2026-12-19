@@ -21,6 +21,7 @@
 .doc-row[data-dirty=true] .doc-activate::after { content: ''; position: absolute; right: 8px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .reader-fullscreen-exit.rw-icon-button {
   --toolbar-button-size: 26px;
+  --button-radius: var(--button-radius-small);
   position: fixed;
   z-index: 100;
   top: max(16px, env(safe-area-inset-top));

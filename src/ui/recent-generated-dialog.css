@@ -51,7 +51,7 @@
   width: 100%;
   padding: 6px 8px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--button-radius);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -70,7 +70,7 @@
   margin: 12px 0 0;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: calc(var(--button-radius) + 1px);
   list-style: none;
 }
 
@@ -88,7 +88,7 @@
   width: 100%;
   padding: 9px 11px;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--button-radius);
   text-align: start;
 }
 

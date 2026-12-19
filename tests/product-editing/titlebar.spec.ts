@@ -83,18 +83,22 @@ for (const layout of ['macos-titlebar&share', 'share']) {
 }
 
 async function expectToolbarButtons(page: Page) {
-  const colors = new Set<string>();
-  for (const [row, size, iconSize] of [['.toolbar', 28, 18], ['.rw-toolbar', 26, 16]] as const) {
+  const dark = await page.locator('html').getAttribute('data-theme') === 'dark';
+  const accent = dark ? 'rgb(120, 186, 255)' : 'rgb(23, 106, 196)';
+  const muted = dark ? 'rgb(173, 173, 178)' : 'rgb(112, 112, 116)';
+  for (const [row, size, iconSize, radius] of [['.toolbar', 28, 18, '9px'], ['.rw-toolbar', 26, 16, '8px']] as const) {
     const buttons = await page.locator(`${row} button:visible`).evaluateAll(nodes => nodes.map(node => {
       const icon = node.querySelector('svg');
       const { width, height } = node.getBoundingClientRect();
       const box = icon?.getBoundingClientRect();
       return { label: node.getAttribute('aria-label') ?? node.textContent ?? '', width, height, dropdown: node.matches('.rw-dropdown'),
+        active: node.matches('[aria-pressed=true], [aria-expanded=true]'), radius: getComputedStyle(node).borderRadius,
         icon: box && [box.width, box.height], color: getComputedStyle(icon ?? node).color };
     }));
     expect(buttons.length).toBeGreaterThan(0);
     for (const button of buttons) {
-      colors.add(button.color);
+      expect(button.color, button.label).toBe(button.active && button.icon ? accent : muted);
+      expect(button.radius, button.label).toBe(radius);
       expect(button.height, button.label).toBe(size);
       if (button.icon) {
         expect(button.width, button.label).toBe(button.dropdown ? 36 : size);
@@ -102,7 +106,6 @@ async function expectToolbarButtons(page: Page) {
       }
     }
   }
-  expect(colors.size).toBe(1);
 }
 
 test('macOS outline shares the document surface below the full title bar in both themes', async ({ page }) => {
@@ -467,6 +470,7 @@ test('Markdown adapts tools by mode, preserves their order and keeps shortcuts',
       const mode = toolbar.getByRole('button', { name, exact: true });
       await mode.click();
       await expect(mode).toHaveAttribute('aria-pressed', 'true');
+      await expectToolbarButtons(page);
       const tools = name === 'Preview' ? [] : [...edits, 'Wrap Lines'];
       if (name === 'Split View') tools.push('Sync Scrolling');
       await expect.poll(() => toolbar.locator('.rw-secondary button:visible').evaluateAll(nodes => nodes.map(node => node.ariaLabel))).toEqual(tools);
@@ -531,6 +535,11 @@ test('macOS sidebar search aligns with the editor toolbar, headings and selected
   await active(page, 'md');
   await page.evaluate(() => window.productTest.app().pin('other'));
   await settlePanels(page);
+  await expect(page.locator('.list-search-slot input')).toHaveCSS('border-radius', '10px');
+  await expect(page.locator('.doc-row.active')).toHaveCSS('border-radius', '10px');
+  const row = page.locator('.doc-row:not(.active)').first();
+  await row.hover();
+  await expect(row).toHaveCSS('border-radius', '10px');
   const checkGaps = async () => {
     const { gap, search, row, textStart, headings, searchCenter, iconCenters } = await page.evaluate(() => {
       const list = document.querySelector<HTMLElement>('.document-list')!;

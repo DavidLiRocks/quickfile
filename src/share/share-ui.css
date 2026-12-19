@@ -16,6 +16,7 @@
   -webkit-mask: url('../assets/icons/indicators/chevron-down.svg') center / contain no-repeat;
   mask: url('../assets/icons/indicators/chevron-down.svg') center / contain no-repeat;
 }
+.share-trigger[aria-expanded=true]::after { background: var(--accent); }
 .share-selection {
   position: fixed;
   z-index: 21;
@@ -39,11 +40,8 @@
   max-height: min(460px, calc(100dvh - 16px));
   overflow: auto;
   z-index: 61;
-  border: 1px solid var(--line);
-  border-radius: 9px;
   background: var(--surface);
   box-shadow: 0 8px 28px #0003;
-  padding: 5px;
   font-size: 13px;
 }
 .share-menu [role=group] + [role=group] {

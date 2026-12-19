@@ -87,9 +87,8 @@
   display: flex;
   flex-direction: column;
   max-height: min(100%, 460px);
-  padding: 4px;
-  border: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
-  border-radius: 10px;
+  --popover-padding: 4px;
+  border-color: color-mix(in srgb, var(--line) 65%, transparent);
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 4px 20px #0002, 0 1px 4px #0001;
@@ -136,8 +135,8 @@
 .floating-outline button:enabled:not(.floating-outline-rail):hover { background: var(--hover); }
 .floating-outline .floating-outline-pin {
   position: absolute;
-  inset-block-start: 4px;
-  inset-inline-end: 5px;
+  inset-block-start: var(--popover-padding);
+  inset-inline-end: var(--popover-padding);
   width: 24px;
   height: 24px;
   display: grid;
