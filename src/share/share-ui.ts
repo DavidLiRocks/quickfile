@@ -382,7 +382,9 @@ export class ShareUI {
             void this.flow.select(target, this.options.canConfirm);
           }, target.id);
           if (target.reason) {
-            const reason = document.createElement('small'); reason.textContent = shareText(target.reason); item.append(reason);
+            const reason = document.createElement('small');
+            reason.textContent = shareText(target.reason);
+            item.querySelector('.share-menu-content')?.append(reason);
             item.setAttribute('aria-disabled', 'true');
           }
           group.append(item);
@@ -411,6 +413,7 @@ export class ShareUI {
     }, target.id);
     item.className = 'share-file';
     item.dataset.fileTarget = target.id;
+    const content = item.querySelector<HTMLElement>('.share-menu-content')!;
     if (disabled) item.setAttribute('aria-disabled', 'true');
     const action = settings ? 'wechatSettings' : share?.state === 'unknown' ? 'checkStatus'
       : share?.state === 'blocked' && share.retryable ? 'common.retry' : undefined;
@@ -418,7 +421,7 @@ export class ShareUI {
       const link = document.createElement('span');
       link.textContent = shareText(action);
       link.className = settings ? 'share-settings-link' : 'share-file-action';
-      item.append(link);
+      content.append(link);
     }
     let hint: ShareReason | undefined;
     if (settings) hint = share?.state === 'settingsFailed' ? 'wechatSettingsPath' : 'wechatSharingUnavailable';
@@ -433,7 +436,7 @@ export class ShareUI {
       note.textContent = shareText(hint);
       if (share) note.setAttribute('role', 'status');
       item.setAttribute('aria-describedby', note.id);
-      item.append(note);
+      content.append(note);
     }
     item.setAttribute('aria-label', action ? target.name + ' ' + shareText(action) : target.name);
     group.append(item);
@@ -445,10 +448,14 @@ export class ShareUI {
   private menuItem(label: string, action: () => void, targetId?: string): HTMLButtonElement {
     const item = button();
     if (targetId) item.append(this.targetIcon(targetId));
+    const content = document.createElement('span');
+    content.className = 'share-menu-content';
+    if (!targetId) content.classList.add('share-menu-content-only');
     const name = document.createElement('span');
     name.className = 'share-target-name';
     name.textContent = label;
-    item.append(name);
+    content.append(name);
+    item.append(content);
     item.tabIndex = -1;
     item.setAttribute('role', 'menuitem');
     item.onclick = action;

@@ -284,7 +284,6 @@
 .macos-titlebar .toolbar-end .share-trigger {
   border: 0;
   background: transparent;
-  font-weight: 500;
 }
 /* At the maximum list width the title may have less than 400px left.
    Keep the complete button row reachable and leave space for the filename. */

@@ -109,15 +109,33 @@
 }
 .share-menu-label { font-size: 11px; font-weight: 550; }
 .share-menu button {
-  display: flex;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
   gap: 8px;
   width: 100%;
   text-align: start;
   border: 0;
   padding: 7px 8px;
 }
-.share-menu small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; }
+.share-menu-content {
+  display: grid;
+  grid-column: 2;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 8px;
+  min-width: 0;
+}
+.share-menu-content-only { grid-column: 1 / -1; }
+.share-target-name { min-width: 0; }
+.share-menu-content small {
+  grid-column: 1 / -1;
+  display: block;
+  margin-top: 1px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.35;
+}
 .share-dialog {
   width: min(488px, calc(100% - 24px));
   max-height: calc(100% - 24px);
@@ -181,12 +199,6 @@
 .agent-tasks-dialog summary { cursor: pointer; }
 .agent-task-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-block-start: 7px; }
 
-.share-menu .share-file {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 4px 8px;
-}
 .share-file .share-file-action,
 .share-file .share-settings-link {
   color: var(--accent);
@@ -205,7 +217,6 @@
   mask: url('../assets/icons/indicators/arrow-up-right.svg') center / contain no-repeat;
 }
 .share-menu .share-file small {
-  grid-column: 1 / -1;
   padding: 0;
   margin-top: 0;
   font-size: 10px;
