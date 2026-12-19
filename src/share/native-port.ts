@@ -89,6 +89,7 @@ export function nativeSharePort(client: ShareClient): SharePort {
       const result = await client.discover({ scanId: crypto.randomUUID() }, signal);
       return { targets: result.targets.map(targetRow), partial: result.failures.length > 0 };
     },
+    targetIcon: targetId => client.targetIcon(targetId as ShareTargetId),
     async prepare(file, target, signal) {
       try {
         const { planId, target: validated, agentFileResults } = await client.prepare({

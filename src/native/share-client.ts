@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import {
   shareTextFailure, validateShareContract, type DiscoverShareRequest, type PrepareShareRequest,
   type ShareAgentResultRequest, type ShareDiscovery, type ShareFailure, type SharePlan, type ShareReceipt, type ShareStatusRequest,
-  type SubmitShareRequest,
+  type ShareTargetId, SHARE_TARGETS, type SubmitShareRequest,
 } from '../contracts/v05-share';
 
 export class ShareIpcError extends Error {
@@ -47,6 +47,13 @@ export function createShareClient(call: ShareInvoke = invoke) {
       const result = await abortable(command('discover_share_targets', { scanId }), signal);
       signal?.throwIfAborted();
       if (!validateShareContract('discovery', result) || result.scanId !== scanId) invalid();
+      return result;
+    },
+    async targetIcon(targetId: ShareTargetId): Promise<string | undefined> {
+      if (!SHARE_TARGETS.includes(targetId)) invalid();
+      const result = await command('share_target_icon', { targetId });
+      if (result === null || result === undefined) return undefined;
+      if (typeof result !== 'string' || !/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(result)) invalid();
       return result;
     },
     async prepare(request: PrepareShareRequest): Promise<SharePlan> {

@@ -19,6 +19,7 @@ fn main() {
         "claim_preview_history",
         "ack_preview_history",
         "discover_share_targets",
+        "share_target_icon",
         "prepare_share",
         "submit_share",
         "get_share_status",

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type {} from './fixture';
 
-const toolbar = (page: Page) => page.locator('.toolbar').getByRole('button', { name: 'Share with', exact: true });
+const toolbar = (page: Page) => page.locator('.toolbar').getByRole('button', { name: 'Choose a share target', exact: true });
 const selection = (page: Page) => page.locator('.share-selection');
 const target = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true });
 const composer = (page: Page) => page.locator('.share-dialog');
@@ -90,6 +90,28 @@ test('toggles sharing in an already open static HTML document', async ({ page })
   await paragraph.click();
   await selectText(paragraph);
   await expect(selection(page)).toBeVisible();
+});
+
+test('the split toolbar shortcut uses the first discovered target and keeps the menu on the arrow', async ({ page }) => {
+  await open(page, 'md');
+  await page.evaluate(() => {
+    window.productTest.share.fileTargets('Feishu');
+    window.productTest.share.result({ state: 'compose-opened' });
+    window.productTest.share.holdSubmit();
+  });
+  const shortcut = page.locator('.share-split-trigger > .share-trigger');
+  const menuTrigger = page.locator('.share-trigger-menu');
+  await expect(shortcut).toHaveAttribute('data-target', 'feishu');
+  await expect(shortcut.locator('.share-target-icon svg.qf-icon')).toBeVisible();
+  await expect(menuTrigger).toHaveAttribute('aria-label', 'Choose a share target');
+  await menuTrigger.click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await shortcut.click();
+  await expect.poll(async () => (await calls(page)).submitted.length).toBe(1);
+  expect((await calls(page)).submitted[0]).toMatchObject({ action: 'compose', message: '' });
+  await page.evaluate(() => window.productTest.share.releaseSubmit());
+  await expect(page.getByRole('menu')).toBeHidden();
 });
 
 test('freezes the original source selection and registration and preserves the separate composed message', async ({ page }) => {

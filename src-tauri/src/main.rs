@@ -1051,6 +1051,7 @@ fn main() {
                 preview_history_commands::claim_preview_history,
                 preview_history_commands::ack_preview_history,
                 share::commands::discover_share_targets,
+                share::commands::share_target_icon,
                 share::commands::prepare_share,
                 share::commands::submit_share,
                 share::commands::get_share_status,

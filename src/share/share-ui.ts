@@ -1,10 +1,12 @@
 import type { EditorView } from '@codemirror/view';
 import type { DocumentEntry } from '../domain/document';
+import { SHARE_TARGETS, type ShareTargetId } from '../contracts/v05-share';
 import { appI18n } from '../i18n/app';
 import { shareText, type ShareReason } from './messages';
 import { frameSelectionEvent, type FrameSelectionEvent } from '../renderers/html/share-selection';
 import { clamp, positionWorkspaceLayer } from '../ui/layout';
 import { button, ShareComposer } from './composer';
+import { icon } from '../ui/icons';
 import { AgentTasksUI } from './agent-tasks-ui';
 import type { AgentQueue } from './agent-queue';
 import { shareFile, ShareFlow, isFileOnlyTarget, type ShareContext, type ShareDependencies, type ShareMenu, type ShareTarget } from './flow';
@@ -31,9 +33,31 @@ export interface ShareUIOptions {
   readonly canConfirm: () => boolean;
 }
 let nextId = 0;
+const LAST_TARGET_KEY = 'quickfile.share.last-target.v1';
+const targetNames: Readonly<Record<ShareTargetId, string>> = {
+  feishu: 'Feishu', wechat: 'WeChat', dingtalk: 'DingTalk', teams: 'Microsoft Teams', slack: 'Slack',
+  claude_code: 'Claude Code', codex: 'Codex', workbuddy: 'WorkBuddy', pi: 'Pi',
+};
+
+function storedTarget(): ShareTargetId | undefined {
+  try {
+    const value = localStorage.getItem(LAST_TARGET_KEY);
+    return SHARE_TARGETS.includes(value as ShareTargetId) ? value as ShareTargetId : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function knownTarget(value: string): value is ShareTargetId {
+  return SHARE_TARGETS.includes(value as ShareTargetId);
+}
 
 export class ShareUI {
   private readonly toolbar = button('share-trigger');
+  private readonly toolbarSplit = document.createElement('span');
+  private readonly toolbarLabel = document.createElement('span');
+  private readonly toolbarIcon = document.createElement('span');
+  private readonly toolbarMenu = button('share-trigger-menu');
   private readonly selection = button('share-trigger share-selection');
   private readonly menu = document.createElement('div');
   private readonly selectionStatus = document.createElement('div');
@@ -52,8 +76,14 @@ export class ShareUI {
   private selectionFrame = 0;
   private ignoreSelection = false;
   private held?: ShareContext;
+  private readonly port: ShareDependencies['port'];
+  private lastTargetId = storedTarget();
+  private readonly targetIcons = new Map<string, string>();
+  private readonly requestedTargetIcons = new Set<string>();
+  private directSharing = false;
 
   constructor(private readonly options: ShareUIOptions, dependencies: ShareDependencies, private readonly queue?: AgentQueue) {
+    this.port = dependencies.port;
     const id = `share-${++nextId}`;
     this.flow = new ShareFlow(dependencies, () => this.render(), queue);
     if (queue) this.tasks = new AgentTasksUI(options.toolbar, options.overlay, `${id}-tasks`, queue);
@@ -67,20 +97,35 @@ export class ShareUI {
     this.menu.setAttribute('role', 'menu');
     this.menu.hidden = true;
     this.menu.tabIndex = -1;
+    this.toolbarSplit.className = 'share-split-trigger';
+    this.toolbarIcon.className = 'share-target-icon';
+    this.toolbarIcon.setAttribute('aria-hidden', 'true');
+    this.toolbar.append(this.toolbarLabel, this.toolbarIcon);
+    this.toolbarMenu.setAttribute('aria-label', shareText('chooseTarget'));
+    this.toolbarMenu.setAttribute('aria-haspopup', 'menu');
+    this.toolbarMenu.setAttribute('aria-expanded', 'false');
+    this.toolbarMenu.setAttribute('aria-controls', this.menu.id);
+    this.toolbarSplit.append(this.toolbar, this.toolbarMenu);
     this.selection.hidden = true;
     this.selectionStatus.className = 'share-selection-status';
     this.selectionStatus.setAttribute('role', 'status');
     this.selectionStatus.hidden = true;
     this.scriptedHint.className = 'share-scripted-hint';
     this.scriptedHint.hidden = true;
-    for (const trigger of [this.toolbar, this.selection]) {
+    this.toolbar.onclick = () => { void this.shareShortcut(); };
+    this.toolbarMenu.onclick = () => this.open(this.toolbarMenu);
+    this.toolbarMenu.addEventListener('keydown', event => {
+      if (event.key === 'ArrowDown' && !this.inComposition(event)) { event.preventDefault(); this.open(this.toolbarMenu); }
+    });
+    this.selection.onclick = () => this.open(this.selection);
+    this.selection.addEventListener('keydown', event => {
+      if (event.key === 'ArrowDown' && !this.inComposition(event)) { event.preventDefault(); this.open(this.selection); }
+    });
+    options.toolbar.prepend(this.toolbarSplit);
+    for (const trigger of [this.toolbarMenu, this.selection]) {
       trigger.setAttribute('aria-haspopup', 'menu');
       trigger.setAttribute('aria-expanded', 'false');
       trigger.setAttribute('aria-controls', this.menu.id);
-      trigger.onclick = () => this.open(trigger);
-      trigger.addEventListener('keydown', event => {
-        if (event.key === 'ArrowDown' && !this.inComposition(event)) { event.preventDefault(); this.open(trigger); }
-      });
     }
     // Preserve selection across the browser's pointer-induced focus change.
     this.selection.addEventListener('pointerdown', event => {
@@ -88,7 +133,6 @@ export class ShareUI {
     });
     this.selection.addEventListener('pointercancel', () => { this.held = undefined; });
     this.selection.addEventListener('pointerleave', () => { this.held = undefined; });
-    options.toolbar.prepend(this.toolbar);
     options.overlay.append(this.selection, this.selectionStatus, this.scriptedHint, this.menu);
     options.reader.tabIndex = -1;
     const signal = this.events.signal;
@@ -127,7 +171,8 @@ export class ShareUI {
       this.ignoreSelection = false;
       this.flow.closeMenu();
     }
-    this.toolbar.disabled = !file;
+    this.toolbar.disabled = this.directSharing || !file;
+    this.toolbarMenu.disabled = this.toolbar.disabled;
     this.schedule();
   }
 
@@ -168,7 +213,7 @@ export class ShareUI {
     this.flow.dispose();
     this.composer.node.remove();
     this.tasks?.dispose();
-    this.toolbar.remove();
+    this.toolbarSplit.remove();
     this.selection.remove();
     this.selectionStatus.remove();
     this.scriptedHint.remove();
@@ -178,7 +223,7 @@ export class ShareUI {
   private context(trigger: HTMLButtonElement): ShareContext | undefined {
     const { entry, dirty } = this.options.state(), file = shareFile(entry, dirty);
     if (!file) return;
-    if (trigger === this.toolbar) return file;
+    if (trigger === this.toolbar || trigger === this.toolbarMenu) return file;
     const current = this.readSelection();
     // Focusing the floating button can clear the browser's native selection.
     const text = (document.activeElement === this.selection ? current ?? this.current : current)?.text;
@@ -195,8 +240,27 @@ export class ShareUI {
     void this.flow.open(context);
   }
 
+  private async shareShortcut(): Promise<void> {
+    if (this.directSharing || this.flow.draft || this.toolbar.disabled) return;
+    const context = this.context(this.toolbar);
+    if (!context) return;
+    this.opener = { node: this.toolbar, documentId: context.documentId, generation: this.options.state().generation };
+    this.directSharing = true;
+    this.render();
+    await this.flow.open(context);
+    const menu = this.flow.menu;
+    const target = menu?.discovery.state === 'ready' ? this.shortcutTarget(menu.discovery.targets) : undefined;
+    if (target) {
+      this.rememberTarget(target.id);
+      await this.flow.select(target, this.options.canConfirm);
+    }
+    this.directSharing = false;
+    this.render();
+  }
+
   private closeMenu(focus: boolean): void {
     if (!this.flow.menu) return;
+    this.directSharing = false;
     this.flow.closeMenu();
     if (focus) this.restoreFocus();
     this.schedule();
@@ -204,25 +268,90 @@ export class ShareUI {
 
   private render(): void {
     this.tasks?.render();
-    this.toolbar.textContent = this.selection.textContent = shareText('label');
+    this.toolbarLabel.textContent = this.selection.textContent = shareText('label');
+    this.renderShortcut();
     this.menu.setAttribute('aria-label', shareText('label'));
     this.scriptedHint.textContent = shareText('scriptedHint');
     const { menu, draft } = this.flow;
     const returning = !menu && !draft && !!this.menu.querySelector('.share-file:focus');
-    this.menu.hidden = !menu;
+    this.menu.hidden = !menu || this.directSharing;
     if (menu && this.opener?.node === this.toolbar) this.dismissSelection();
-    for (const trigger of [this.toolbar, this.selection]) trigger.setAttribute('aria-expanded', String(!!menu && this.opener?.node === trigger));
+    this.toolbar.disabled = this.directSharing || !shareFile(this.options.state().entry, this.options.state().dirty);
+    this.toolbarMenu.disabled = this.directSharing || this.toolbar.disabled;
+    this.toolbarMenu.setAttribute('aria-label', shareText('chooseTarget'));
+    for (const trigger of [this.toolbarMenu, this.selection]) trigger.setAttribute('aria-expanded', String(!!menu && this.opener?.node === trigger));
     if (menu) {
       this.renderMenu(menu);
-      if (this.opener) positionWorkspaceLayer(this.menu, this.opener.node);
+      if (!this.directSharing && this.opener) positionWorkspaceLayer(this.menu, this.opener.node);
       const activeId = menu.fileShare?.targetId ?? (menu.recheckingWeChat ? 'wechat' : undefined);
       const active = activeId ? this.menu.querySelector<HTMLElement>(`[data-file-target="${activeId}"]`) : null;
-      (active ?? this.menu.querySelector<HTMLElement>('[role=menuitem]') ?? this.menu).focus({ preventScroll: true });
+      if (!this.directSharing) (active ?? this.menu.querySelector<HTMLElement>('[role=menuitem]') ?? this.menu).focus({ preventScroll: true });
     } else this.menu.replaceChildren();
     const wasOpen = this.composer.node.open;
     this.composer.update();
     if (draft && this.opener?.node !== this.selection) this.dismissSelection();
     if (returning || wasOpen && !draft) { this.restoreFocus(); this.schedule(); }
+  }
+
+  private renderShortcut(): void {
+    const menu = this.flow.menu?.discovery;
+    const target = menu?.state === 'ready' ? this.shortcutTarget(menu.targets) : undefined;
+    const targetId = target?.id ?? this.lastTargetId ?? SHARE_TARGETS[0];
+    const name = target?.name ?? this.targetName(targetId);
+    this.toolbar.dataset.target = targetId;
+    this.toolbar.title = shareText('withTarget', { target: name });
+    this.renderTargetIcon(this.toolbarIcon, targetId);
+  }
+
+  private shortcutTarget(targets: readonly ShareTarget[]): ShareTarget | undefined {
+    return targets.find(target => target.id === this.lastTargetId) ?? targets[0];
+  }
+
+  private targetName(targetId: string): string {
+    if (targetId === 'feishu' || targetId === 'wechat' || targetId === 'dingtalk') return shareText(targetId);
+    return knownTarget(targetId) ? targetNames[targetId] : targetId;
+  }
+
+  private loadTargetIcon(targetId: string): void {
+    if (!knownTarget(targetId) || !this.port.targetIcon || this.requestedTargetIcons.has(targetId)) return;
+    this.requestedTargetIcons.add(targetId);
+    void this.port.targetIcon(targetId).then(source => {
+      if (source) this.targetIcons.set(targetId, source);
+      this.renderShortcut();
+      for (const node of this.menu.querySelectorAll<HTMLElement>('[data-share-target-icon]')) {
+        if (node.dataset.shareTargetIcon === targetId) this.renderTargetIcon(node, targetId);
+      }
+    }).catch(() => { /* The local fallback remains visible. */ });
+  }
+
+  private renderTargetIcon(container: HTMLElement, targetId: string): void {
+    container.dataset.shareTargetIcon = targetId;
+    container.replaceChildren();
+    const source = this.targetIcons.get(targetId);
+    if (source) {
+      const image = document.createElement('img');
+      image.src = source;
+      image.alt = '';
+      image.draggable = false;
+      container.append(image);
+    } else {
+      container.append(icon('share'));
+      this.loadTargetIcon(targetId);
+    }
+  }
+
+  private targetIcon(targetId: string): HTMLElement {
+    const node = document.createElement('span');
+    node.className = 'share-target-icon share-menu-target-icon';
+    this.renderTargetIcon(node, targetId);
+    return node;
+  }
+
+  private rememberTarget(targetId: string): void {
+    if (!knownTarget(targetId)) return;
+    this.lastTargetId = targetId;
+    try { localStorage.setItem(LAST_TARGET_KEY, targetId); } catch { /* Storage is optional. */ }
+    this.renderShortcut();
   }
 
   private renderMenu(menu: ShareMenu): void {
@@ -248,7 +377,10 @@ export class ShareUI {
             this.appendFileShare(group, menu, target);
             continue;
           }
-          const item = this.menuItem(target.name, () => { void this.flow.select(target, this.options.canConfirm); });
+          const item = this.menuItem(target.name, () => {
+            this.rememberTarget(target.id);
+            void this.flow.select(target, this.options.canConfirm);
+          }, target.id);
           if (target.reason) {
             const reason = document.createElement('small'); reason.textContent = shareText(target.reason); item.append(reason);
             item.setAttribute('aria-disabled', 'true');
@@ -273,9 +405,10 @@ export class ShareUI {
       !settings && share?.state === 'blocked' && !share.retryable;
     const item = this.menuItem(target.name, () => {
       if (disabled || menu !== this.flow.menu) return;
+      this.rememberTarget(target.id);
       if (settings) void this.flow.openWeChatSettings();
       else void this.flow.select(target, this.options.canConfirm);
-    });
+    }, target.id);
     item.className = 'share-file';
     item.dataset.fileTarget = target.id;
     if (disabled) item.setAttribute('aria-disabled', 'true');
@@ -284,7 +417,7 @@ export class ShareUI {
     if (action) {
       const link = document.createElement('span');
       link.textContent = shareText(action);
-      if (settings) link.className = 'share-settings-link';
+      link.className = settings ? 'share-settings-link' : 'share-file-action';
       item.append(link);
     }
     let hint: ShareReason | undefined;
@@ -309,9 +442,13 @@ export class ShareUI {
     }
   }
 
-  private menuItem(label: string, action: () => void): HTMLButtonElement {
+  private menuItem(label: string, action: () => void, targetId?: string): HTMLButtonElement {
     const item = button();
-    item.textContent = label;
+    if (targetId) item.append(this.targetIcon(targetId));
+    const name = document.createElement('span');
+    name.className = 'share-target-name';
+    name.textContent = label;
+    item.append(name);
     item.tabIndex = -1;
     item.setAttribute('role', 'menuitem');
     item.onclick = action;
@@ -363,7 +500,7 @@ export class ShareUI {
 
   private readonly pointer = (event: PointerEvent) => {
     const target = event.target as Node;
-    if (this.selection.contains(target) || this.toolbar.contains(target) || this.menu.contains(target) || this.composer.node.contains(target)) return;
+    if (this.selection.contains(target) || this.toolbarSplit.contains(target) || this.menu.contains(target) || this.composer.node.contains(target)) return;
     this.closeMenu(false);
     this.dismissSelection();
     if (this.options.reader.contains(target)) this.ignoreSelection = false;
@@ -405,7 +542,7 @@ export class ShareUI {
     if (!this.selectionFrame) this.selectionFrame = requestAnimationFrame(() => {
       this.selectionFrame = 0;
       this.refreshSelection();
-      if (this.flow.menu && this.opener) positionWorkspaceLayer(this.menu, this.opener.node);
+      if (this.flow.menu && !this.directSharing && this.opener) positionWorkspaceLayer(this.menu, this.opener.node);
     });
   };
 

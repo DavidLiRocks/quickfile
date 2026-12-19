@@ -14,6 +14,12 @@ struct Envelope<T> {
     request: T,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TargetIconRequest {
+    target_id: TargetId,
+}
+
 fn decode<'a, T: Deserialize<'a>>(label: &str, body: &'a InvokeBody) -> Result<T, ShareFailure> {
     if label != "main" {
         return Err(ShareErrorCode::OperationForbidden.into());
@@ -51,6 +57,31 @@ pub(crate) async fn discover_share_targets(
         Ok(service.discover(request))
     })
     .await
+}
+
+// AppKit supplies the exact icon for the verified installed application. The
+// non-macOS fallback keeps the command part of the shared IPC surface; the UI
+// uses its local share glyph when no platform icon is available.
+#[tauri::command]
+pub(crate) async fn share_target_icon(
+    app: AppHandle,
+    window: WebviewWindow,
+    request: Request<'_>,
+) -> Result<Option<String>, ShareFailure> {
+    let request: TargetIconRequest = decode(window.label(), request.body())?;
+    #[cfg(target_os = "macos")]
+    {
+        blocking(app, window.label().into(), move |_, _, _| {
+            Ok(crate::share_discovery::target_icon(request.target_id))
+        })
+        .await
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        let _ = request;
+        Ok(None)
+    }
 }
 
 #[tauri::command]

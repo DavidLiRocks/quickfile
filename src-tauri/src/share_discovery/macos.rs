@@ -7,8 +7,11 @@ use objc2::{
     class, msg_send,
     rc::{autoreleasepool, Retained},
     runtime::AnyObject,
+    AnyThread,
 };
-use objc2_foundation::NSString;
+use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSWorkspace};
+use objc2_foundation::{NSDictionary, NSString};
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use std::{ffi::c_void, os::unix::fs::PermissionsExt, path::Path, ptr};
 
 #[link(name = "AppKit", kind = "framework")]
@@ -166,6 +169,39 @@ fn app_paths(bundle: &str) -> Vec<Result<PathBuf, Reason>> {
                 .ok_or(Reason::ProbeFailed)
         })
         .collect()
+}
+
+pub(crate) fn target_icon(id: contracts::TargetId) -> Option<String> {
+    let target = match id {
+        contracts::TargetId::Feishu => Target::Feishu,
+        contracts::TargetId::Wechat => Target::Wechat,
+        contracts::TargetId::Dingtalk => Target::Dingtalk,
+        contracts::TargetId::Teams => Target::Teams,
+        contracts::TargetId::Slack => Target::Slack,
+        contracts::TargetId::ClaudeCode => Target::ClaudeCode,
+        contracts::TargetId::Codex => Target::Codex,
+        contracts::TargetId::Workbuddy => Target::Workbuddy,
+        contracts::TargetId::Pi => Target::Pi,
+    };
+    let Probe::Installed(installations) =
+        probe(target, Instant::now() + std::time::Duration::from_secs(1))
+    else {
+        return None;
+    };
+    let route = (id == contracts::TargetId::ClaudeCode).then_some(Route::Cli);
+    let path = installations
+        .into_iter()
+        .find(|installation| route.is_none_or(|route| installation.route == route))?
+        .path;
+    let path = NSString::from_str(path.to_string_lossy().as_ref());
+    let image = NSWorkspace::sharedWorkspace().iconForFile(&path);
+    let tiff = image.TIFFRepresentation()?;
+    let bitmap = NSBitmapImageRep::initWithData(NSBitmapImageRep::alloc(), &tiff)?;
+    let properties = NSDictionary::new();
+    let png = unsafe {
+        bitmap.representationUsingType_properties(NSBitmapImageFileType::PNG, &properties)
+    }?;
+    Some(format!("data:image/png;base64,{}", STANDARD.encode(png.to_vec())))
 }
 
 fn inspect_app(path: &Path, app: &App, deadline: Instant) -> Result<Option<Installation>, Reason> {

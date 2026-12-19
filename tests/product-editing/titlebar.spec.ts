@@ -91,7 +91,8 @@ async function expectToolbarButtons(page: Page) {
       const icon = node.querySelector('svg');
       const { width, height } = node.getBoundingClientRect();
       const box = icon?.getBoundingClientRect();
-      return { label: node.getAttribute('aria-label') ?? node.textContent ?? '', width, height, dropdown: node.matches('.rw-dropdown'),
+      const joined = !!node.closest('.share-split-trigger');
+      return { label: node.getAttribute('aria-label') ?? node.textContent ?? '', width, height, dropdown: node.matches('.rw-dropdown'), joined,
         accented: !node.matches('.sidebar-toggle') && node.matches('[aria-pressed=true], [aria-expanded=true]'),
         radius: getComputedStyle(node).borderRadius,
         icon: box && [box.width, box.height], color: getComputedStyle(icon ?? node).color };
@@ -99,9 +100,13 @@ async function expectToolbarButtons(page: Page) {
     expect(buttons.length).toBeGreaterThan(0);
     for (const button of buttons) {
       expect(button.color, button.label).toBe(button.accented && button.icon ? accent : muted);
-      expect(button.radius, button.label).toBe(radius);
-      expect(button.height, button.label).toBe(size);
-      if (button.icon) {
+      if (button.joined) {
+        expect(button.height, button.label).toBe(28);
+      } else {
+        expect(button.radius, button.label).toBe(radius);
+        expect(button.height, button.label).toBe(size);
+      }
+      if (button.icon && !button.joined) {
         expect(button.width, button.label).toBe(button.dropdown ? 36 : size);
         expect(button.icon, button.label).toEqual([iconSize, iconSize]);
       }
@@ -801,7 +806,7 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
   expect(pinned.x + pinned.width).toBeLessThan((await page.locator('.qf-md-preview-content').boundingBox())!.x);
   await page.keyboard.press('Escape');
   await expect(panel).toBeVisible();
-  await bar.locator('.share-trigger').click();
+  await bar.locator('.share-trigger-menu').click();
   await expect(page.locator('.share-menu')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.locator('.rw-toolbar .fullscreen-toggle').click();
