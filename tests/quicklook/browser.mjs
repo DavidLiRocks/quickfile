@@ -162,7 +162,7 @@ try {
       await page.evaluate(({ text, requestId }) => window.quickFileQuickLook.render({ requestId, name: 'demo.md', text,
         systemAppearance: 'light', preferredLanguages: ['zh-Hans', 'en'] }), { text, requestId: randomUUID() });
       assert.equal(await page.locator('h1').textContent(), 'Quick Look'); assert.equal(await page.locator('table').count(), 1);
-      assert.equal(await page.locator('h1.qf-md-document-title').evaluate(node => getComputedStyle(node).fontSize), '44px');
+      assert.equal(await page.locator('h1.qf-md-document-title').evaluate(node => getComputedStyle(node).fontSize), '36px');
       assert.equal(await page.locator('.ql-toolbar').count(), 0);
       const toggle = page.locator('.floating-outline-rail'), outline = page.locator('.floating-outline-panel');
       const list = outline.locator('.floating-outline-list');
@@ -210,14 +210,14 @@ try {
         assert(await preview.evaluate(node => document.activeElement === node));
       };
       assert(!await outline.isVisible());
-      assert.equal(await preview.locator('h1').nth(1).evaluate(node => getComputedStyle(node).fontSize), '32px');
+      assert.equal(await preview.locator('h1').nth(1).evaluate(node => getComputedStyle(node).fontSize), '28px');
       const geometry = () => preview.evaluate(node => {
         const rect = node.querySelector('.qf-md-preview-content').getBoundingClientRect();
         return { left: rect.left, width: rect.width, height: node.clientHeight, scroll: node.scrollTop };
       });
       const start = await geometry();
       assert.equal(start.height, 700);
-      assert(start.width >= 780 && start.width <= 800);
+      assert(start.width >= 740 && start.width <= 760);
       const buttonBox = await toggle.boundingBox();
       assert(buttonBox.x + buttonBox.width <= start.left);
       assert.equal(await page.locator('.floating-outline-pin').count(), 0);
@@ -352,7 +352,7 @@ try {
       await page.evaluate(requestId => window.quickFileQuickLook.render({ requestId, name: 'compact.md', text: '# Compact\n\n## Child\n\nBody',
         systemAppearance: 'light', preferredLanguages: ['en'] }), randomUUID());
       await page.waitForFunction(() => document.querySelector('.ql-run')?.getAttribute('data-preview') === 'compact');
-      assert.equal(await preview.locator('h1.qf-md-document-title').evaluate(node => getComputedStyle(node).fontSize), '36px');
+      assert.equal(await preview.locator('h1.qf-md-document-title').evaluate(node => getComputedStyle(node).fontSize), '30px');
       assert.equal(await preview.locator('p').evaluate(node => getComputedStyle(node).fontSize), '16px');
       assert.equal(await preview.evaluate(node => node.scrollTop), 0);
       assert(!await outline.isVisible() && !await toggle.isVisible());

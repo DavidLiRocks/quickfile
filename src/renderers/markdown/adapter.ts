@@ -188,6 +188,12 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
           FORBID_TAGS: ['style', 'script', 'iframe', 'svg', 'math', 'form', 'object', 'embed', 'link', 'meta', 'base'],
           FORBID_ATTR: ['href', 'src', 'srcset', 'style', 'id', 'name', 'action', 'formaction', 'poster', 'background'],
         });
+        // Keep native table layout and scroll only its viewport, including for raw HTML.
+        for (const table of fragment.querySelectorAll('table')) {
+          const viewport = element('div', 'qf-md-table-scroll');
+          table.replaceWith(viewport);
+          viewport.append(table);
+        }
         // Author HTML never receives this policy. Only the worker's KaTeX output
         // for an opaque parser-owned slot may retain math layout styles/MathML.
         for (const slot of fragment.querySelectorAll<HTMLElement>('[data-qf-math]')) {

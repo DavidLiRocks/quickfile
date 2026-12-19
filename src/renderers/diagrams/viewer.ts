@@ -80,6 +80,9 @@ export class DiagramViewer {
   setImage(image: HTMLImageElement): void {
     if (this.disposed) return;
     this.image = image; image.className = 'qf-diagram-image'; image.alt = this.label;
+    // Limit downscaling in the reading column (15px labels stay near 12px).
+    // The modal has independent zoom controls.
+    image.style.setProperty('--diagram-min-width', `${image.naturalWidth * .8}px`);
     this.element.style.minHeight = ''; this.surface.style.minHeight = '';
     if (this.replaceModalImage) this.replaceModalImage(image); else this.surface.replaceChildren(image);
     this.refresh(); this.options.layoutChanged();

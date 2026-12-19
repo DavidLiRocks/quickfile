@@ -15,6 +15,7 @@
 .qf-diagram[data-diagram-state="cancelled"] .qf-diagram-status { display:none; }
 .qf-diagram-surface { min-height:120px; overflow:auto; border-radius:3px; text-align:center; }
 .qf-diagram .qf-diagram-image { display:block; width:auto; max-width:100%; height:auto; margin:0 auto; }
+.qf-md-preview-only .qf-diagram-surface .qf-diagram-image { min-width:var(--diagram-min-width,0); }
 .qf-diagram pre.qf-diagram-source,.qf-diagram-modal pre.qf-diagram-source { text-align:left; padding:12px 0; margin:0; max-height:420px; overflow:auto; white-space:pre; overflow-wrap:normal; font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace; background:transparent; color:inherit; }
 .qf-diagram[data-diagram-state="ready"] { min-height:0; }
 .qf-diagram button:focus-visible,.qf-diagram-modal button:focus-visible { outline:0; box-shadow:none; }

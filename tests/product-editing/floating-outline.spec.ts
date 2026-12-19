@@ -181,9 +181,9 @@ test('pin borrows the left margin, then shifts and finally narrows the article o
     if (width === 1800) expect(body).toEqual(before);
     else {
       expect(pinned.x - preview.x).toBeLessThan(10);
-      if (width === 1280) expect(body.width).toBe(800);
+      if (width === 1280) expect(body.width).toBe(760);
       else {
-        expect(body.width).toBeLessThan(800);
+        expect(body.width).toBeLessThan(760);
         expect(preview.x + preview.width - body.x - body.width).toBeCloseTo(32, 0);
       }
     }

@@ -36,8 +36,8 @@
 .qf-md-preview-only .qf-md-preview-content {
   container:md-article / inline-size;
   padding:0;
-  max-width:var(--article-width, 800px);
+  max-width:var(--article-width, 760px);
   margin:0;
-  margin-inline-start:max(var(--pinned-width, 0px), (100% - var(--article-width, 800px)) / 2);
+  margin-inline-start:max(var(--pinned-width, 0px), (100% - var(--article-width, 760px)) / 2);
 }
 @container (max-width:480px) { .qf-md-preview-only>.qf-md-preview { padding:calc(var(--rw-content-inset, 0px) + 16px) 16px 16px; } }
