@@ -80,7 +80,7 @@ test('source-only files show the editing toolbar without go-line', async ({ page
   for (const id of ['text', 'code']) {
     await page.evaluate(id => window.deferredEditorTest.show(id), id);
     await expect(page.locator('.rw-toolbar').getByRole('button', { name: 'Wrap Lines' })).toBeInViewport({ ratio: 1 });
-    await expect(page.locator('button[data-label="Go to source line"]')).toHaveCount(0);
+    await expect(page.locator('button[data-label="Go To Source Line"]')).toHaveCount(0);
   }
 });
 

@@ -91,9 +91,9 @@ test('outline tree supports parent/child keys, collapse ancestor highlighting an
 test('context menu, shortcut echo and modal close preserve document and focus',async({page})=>{
  await open(page,['md','other']);const row=page.locator('[data-document-id=md] .doc-activate');await row.focus();await page.keyboard.press('Shift+F10');
  await expect(page.getByRole('menu')).toBeVisible();await page.keyboard.press('Escape');await expect(row).toBeFocused();
- await page.keyboard.press('Shift+F10');await page.getByRole('menuitem',{name:'Move to Pinned Reading',exact:true}).click();
+ await page.keyboard.press('Shift+F10');await page.getByRole('menuitem',{name:'Pin',exact:true}).click();
  await expect(page.locator('.pinned [data-document-id=md]')).toBeVisible();await expect(row).toBeFocused();await row.click();await ready(page);
- await expect(page.locator('.qf-diagram-image')).toBeVisible();await page.getByRole('button',{name:/Enlarge diagram/}).click();
+ await expect(page.locator('.qf-diagram-image')).toBeVisible();await page.getByRole('button',{name:/Enlarge Diagram/}).click();
  await expect(page.locator('dialog[open]')).toBeVisible();await page.keyboard.press('Meta+w');
  await expect(page.locator('dialog[open]')).toHaveCount(0);expect(await page.locator('.doc-row').count()).toBe(2);
  await page.evaluate(()=>window.shellTest.command('close'));
@@ -158,7 +158,7 @@ test('reselect merges into an existing identity and retains target group and pos
  await page.locator('[data-document-id=md]').hover();await page.locator('[data-document-id=md] .doc-action').first().click();
  await page.locator('.qf-md-source').evaluate(el=>{el.scrollTop=800;});
  await page.evaluate(()=>{window.shellTest.fail('md',true);window.shellTest.command('reload');});await expect(page.locator('.document-error')).toBeVisible();
- await page.getByRole('button',{name:'Choose file again',exact:true}).click();await ready(page);
+ await page.getByRole('button',{name:'Choose File Again',exact:true}).click();await ready(page);
  await expect(page.locator('.doc-row')).toHaveCount(1);await expect(page.locator('.recent [data-document-id=other]')).toBeVisible();
  await expect.poll(()=>page.locator('.qf-md-source').evaluate(el=>el.scrollTop)).toBeGreaterThan(500);
  await expect(page.locator('[data-document-id=other] .doc-activate')).toBeFocused();

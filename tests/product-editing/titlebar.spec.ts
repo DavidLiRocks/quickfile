@@ -410,7 +410,7 @@ for (const layout of ['macos-titlebar', 'standard']) {
       }, { id, start });
       await active(page, id);
       await expectDocumentStart(page, 'preview');
-      await toolbar.getByRole('button', { name: 'Split View' }).click();
+      await toolbar.getByRole('button', { name: 'Split view' }).click();
       await expectDocumentStart(page, 'source');
       await expectDocumentStart(page, 'preview');
       await toolbar.getByRole('button', { name: 'Source', exact: true }).click();
@@ -434,7 +434,7 @@ for (const layout of ['macos-titlebar', 'standard']) {
         const preview = page.locator(id === 'html' ? '.html-reader' : '.qf-pdf-scroll');
         expect((await preview.boundingBox())!.y).toBe(body.y);
         if (id === 'html') {
-          await toolbar.getByRole('button', { name: 'Split View' }).click();
+          await toolbar.getByRole('button', { name: 'Split view' }).click();
           expect((await page.locator('.rw-source').boundingBox())!.y).toBe(body.y);
           expect((await preview.boundingBox())!.y).toBe(body.y);
         }
@@ -484,7 +484,7 @@ async function expectEditorGroups(page: Page, groups: string[][]) {
 
 const historyTools = ['Undo', 'Redo'];
 const indentTools = ['Decrease Indent', 'Increase Indent'];
-const markdownGroups = [historyTools, ['Heading level', 'Lists', ...indentTools], ['Bold', 'Italic'], ['Insert'], ['Wrap Lines']];
+const markdownGroups = [historyTools, ['Heading Level', 'Lists', ...indentTools], ['Bold', 'Italic'], ['Insert'], ['Wrap Lines']];
 
 test('HTML and plain text share indentation order and only show the relevant groups', async ({ page }) => {
   await openFixture(page, 'macos-titlebar&locale=en');
@@ -524,7 +524,7 @@ for (const [layout, frame] of [['macos-titlebar', 8], ['standard', 0]] as const)
     await page.locator('.sidebar-toggle').click();
     await divider.press('End');
     await expect(sidebar).toHaveCSS('width', '420px');
-    for (const name of ['Source', 'Split View']) {
+    for (const name of ['Source', 'Split view']) {
       await toolbar.getByRole('button', { name, exact: true }).click();
       await expect(sidebar).toHaveCSS('width', `${260 - frame}px`);
       await expect(divider).toHaveAttribute('aria-valuemax', String(260 - frame));
@@ -560,14 +560,14 @@ test('Markdown adapts tools by mode, preserves their order and keeps shortcuts',
   await page.evaluate(() => window.productTest.open(['md']));
   await active(page, 'md');
   const toolbar = page.locator('.rw-toolbar');
-  expect(await toolbar.locator('.rw-modes button').evaluateAll(nodes => nodes.map(node => node.ariaLabel))).toEqual(['Source', 'Split View', 'Preview']);
+  expect(await toolbar.locator('.rw-modes button').evaluateAll(nodes => nodes.map(node => node.ariaLabel))).toEqual(['Source', 'Split view', 'Preview']);
   for (const width of [1180, 800]) {
     await page.setViewportSize({ width, height: 560 });
     if (width === 800) {
       await page.locator('.sidebar-toggle').click();
       await settlePanels(page);
     }
-    for (const name of ['Preview', 'Split View', 'Source']) {
+    for (const name of ['Preview', 'Split view', 'Source']) {
       const mode = toolbar.getByRole('button', { name, exact: true });
       await mode.click();
       await expect(mode).toHaveAttribute('aria-pressed', 'true');
@@ -595,9 +595,9 @@ test('macOS Command-K focuses sidebar search from source and the keycap follows 
   await active(page, 'md');
   await page.getByRole('button', { name: 'Source', exact: true }).click();
   const editor = page.locator('.rw-source .cm-content');
-  const search = page.getByRole('searchbox', { name: 'Search reading list', exact: true });
+  const search = page.getByRole('searchbox', { name: 'Search files', exact: true });
   const shortcut = page.locator('.list-search-slot kbd');
-  const clear = page.getByRole('button', { name: 'Clear reading list search' });
+  const clear = page.getByRole('button', { name: 'Clear Search' });
   await expect(search).toHaveAttribute('aria-keyshortcuts', 'Meta+K');
   await expect(shortcut).toHaveText('⌘K');
   await expect(shortcut).toBeVisible();
@@ -621,7 +621,7 @@ test('sidebar filenames match the search field weight and its English placeholde
   await page.evaluate(() => window.productTest.open(['other', 'md']));
   await active(page, 'md');
   const search = page.locator('.list-search-slot input');
-  await expect(search).toHaveAttribute('placeholder', 'Search reading list');
+  await expect(search).toHaveAttribute('placeholder', 'Search files');
   const weight = await search.evaluate(input => getComputedStyle(input).fontWeight);
   await expect(page.locator('.doc-row.active .filename-text')).toHaveCSS('font-weight', weight);
   await expect(page.locator('.doc-row:not(.active) .filename-text')).toHaveCSS('font-weight', weight);

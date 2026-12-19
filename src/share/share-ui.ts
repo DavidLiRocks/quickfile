@@ -101,7 +101,7 @@ export class ShareUI {
     this.toolbarIcon.className = 'share-target-icon';
     this.toolbarIcon.setAttribute('aria-hidden', 'true');
     this.toolbar.append(this.toolbarLabel, this.toolbarIcon);
-    this.toolbarMenu.setAttribute('aria-label', shareText('chooseTarget'));
+    this.toolbarMenu.setAttribute('aria-label', shareText('share.chooseTarget'));
     this.toolbarMenu.setAttribute('aria-haspopup', 'menu');
     this.toolbarMenu.setAttribute('aria-expanded', 'false');
     this.toolbarMenu.setAttribute('aria-controls', this.menu.id);
@@ -268,9 +268,9 @@ export class ShareUI {
 
   private render(): void {
     this.tasks?.render();
-    this.toolbarLabel.textContent = this.selection.textContent = shareText('label');
+    this.toolbarLabel.textContent = this.selection.textContent = shareText('settings.shareWith');
     this.renderShortcut();
-    this.menu.setAttribute('aria-label', shareText('label'));
+    this.menu.setAttribute('aria-label', shareText('settings.shareWith'));
     this.scriptedHint.textContent = shareText('scriptedHint');
     const { menu, draft } = this.flow;
     const returning = !menu && !draft && !!this.menu.querySelector('.share-file:focus');
@@ -278,7 +278,7 @@ export class ShareUI {
     if (menu && this.opener?.node === this.toolbar) this.dismissSelection();
     this.toolbar.disabled = this.directSharing || !shareFile(this.options.state().entry, this.options.state().dirty);
     this.toolbarMenu.disabled = this.directSharing || this.toolbar.disabled;
-    this.toolbarMenu.setAttribute('aria-label', shareText('chooseTarget'));
+    this.toolbarMenu.setAttribute('aria-label', shareText('share.chooseTarget'));
     for (const trigger of [this.toolbarMenu, this.selection]) trigger.setAttribute('aria-expanded', String(!!menu && this.opener?.node === trigger));
     if (menu) {
       this.renderMenu(menu);
@@ -299,7 +299,7 @@ export class ShareUI {
     const targetId = target?.id ?? this.lastTargetId ?? SHARE_TARGETS[0];
     const name = target?.name ?? this.targetName(targetId);
     this.toolbar.dataset.target = targetId;
-    this.toolbar.title = shareText('withTarget', { target: name });
+    this.toolbar.title = shareText('share.withTarget', { target: name });
     this.renderTargetIcon(this.toolbarIcon, targetId);
   }
 
@@ -357,9 +357,9 @@ export class ShareUI {
   private renderMenu(menu: ShareMenu): void {
     const { context, discovery } = menu;
     this.menu.replaceChildren();
-    if (discovery.state === 'loading') { this.menuStatus(shareText('discovering')); return; }
+    if (discovery.state === 'loading') { this.menuStatus(shareText('share.discovering')); return; }
     if (discovery.state === 'ready') {
-      if (!discovery.targets.length && !discovery.partial) this.menuStatus(shareText('empty'));
+      if (!discovery.targets.length && !discovery.partial) this.menuStatus(shareText('share.empty'));
       for (const type of ['message', 'agents'] as const) {
         const targets = discovery.targets.filter(target => target.group === type);
         if (!targets.length) continue;
@@ -367,7 +367,7 @@ export class ShareUI {
         const label = document.createElement('p');
         label.className = 'share-menu-label';
         label.setAttribute('aria-hidden', 'true');
-        label.textContent = shareText(type === 'message' ? 'groupMessage' : 'groupAgents');
+        label.textContent = shareText(type === 'message' ? 'share.groupMessage' : 'share.groupAgents');
         group.setAttribute('role', 'group');
         group.setAttribute('aria-label', label.textContent);
         group.append(label);
@@ -393,7 +393,7 @@ export class ShareUI {
       }
       if (!discovery.partial) return;
     }
-    this.menuStatus(shareText(discovery.state === 'failed' ? 'discoveryFailed' : 'discoveryPartial'));
+    this.menuStatus(shareText(discovery.state === 'failed' ? 'share.discoveryFailed' : 'share.discoveryPartial'));
     this.menu.append(this.menuItem(shareText('common.retry'), () => { void this.flow.open(context); }));
   }
 
@@ -415,7 +415,7 @@ export class ShareUI {
     item.dataset.fileTarget = target.id;
     const content = item.querySelector<HTMLElement>('.share-menu-content')!;
     if (disabled) item.setAttribute('aria-disabled', 'true');
-    const action = settings ? 'wechatSettings' : share?.state === 'unknown' ? 'checkStatus'
+    const action = settings ? 'share.wechatSettings' : share?.state === 'unknown' ? 'share.checkStatus'
       : share?.state === 'blocked' && share.retryable ? 'common.retry' : undefined;
     if (action) {
       const link = document.createElement('span');
@@ -426,7 +426,7 @@ export class ShareUI {
     let hint: ShareReason | undefined;
     if (settings) hint = share?.state === 'settingsFailed' ? 'wechatSettingsPath' : 'wechatSharingUnavailable';
     else if (share?.state === 'blocked') hint = share.reason;
-    else if (share && (busy || share.state === 'unknown')) hint = share.state;
+    else if (share && (busy || share.state === 'unknown')) hint = share.state === 'unknown' ? 'share.unknown' : share.state;
     else if (target.id === 'feishu') hint = context.dirty ? 'feishuDirty' : 'feishuPaste';
     else if (target.id === 'teams') hint = context.dirty ? 'teamsDirty' : 'teamsDrag';
     else if (context.dirty) hint = 'wechatDirty';
@@ -441,7 +441,7 @@ export class ShareUI {
     item.setAttribute('aria-label', action ? target.name + ' ' + shareText(action) : target.name);
     group.append(item);
     if (settings && (share || menu.recheckingWeChat)) {
-      group.append(this.menuItem(shareText('wechatRecheck'), () => { void this.flow.open(context, true); }));
+      group.append(this.menuItem(shareText('share.wechatRecheck'), () => { void this.flow.open(context, true); }));
     }
   }
 

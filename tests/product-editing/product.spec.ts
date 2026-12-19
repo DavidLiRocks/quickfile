@@ -25,7 +25,7 @@ const pageErrors = new WeakMap<Page, Error[]>();
 test.afterEach(async ({ page }) => { expect(pageErrors.get(page) ?? []).toEqual([]); });
 test.beforeEach(async ({ page }) => { const errors: Error[] = []; pageErrors.set(page, errors); page.on('pageerror', error => errors.push(error)); await page.goto('/tests/product-editing/fixture.html'); await page.waitForFunction(() => !!window.productTest); });
 
-test('Select All stays inside the rendered Markdown in preview and split mode', async ({ page }) => {
+test('Select all stays inside the rendered Markdown in preview and split mode', async ({ page }) => {
   await page.evaluate(() => window.productTest.open(['md']));
   const content = page.locator('.qf-md-preview-content');
   await expect(content).toContainText('Original text.');
@@ -56,7 +56,7 @@ test('Select All stays inside the rendered Markdown in preview and split mode', 
   await expect.poll(() => markdownHighlightMatches(page)).toBe(true);
 
   await page.locator('.sidebar-toggle').click();
-  const search = page.getByRole('searchbox', { name: '搜索阅读列表' });
+  const search = page.getByRole('searchbox', { name: '搜索文件' });
   await search.fill('Alpha');
   await search.press('ControlOrMeta+a');
   expect(await search.evaluate((input: HTMLInputElement) => [input.selectionStart, input.selectionEnd])).toEqual([0, 5]);
@@ -349,8 +349,8 @@ test('restored missing text stays struck through and can be reopened without a r
 test('conflict requires a current overwrite choice and then commits the draft', async ({ page }) => {
   await open(page); await append(page, ' DRAFT');
   await page.evaluate(() => { window.productTest.update('md', '# External version'); window.productTest.command('save'); });
-  await expect(page.getByRole('dialog')).toContainText('磁盘文件已变化');
-  await page.getByRole('button', { name: '覆盖磁盘文件', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('文件已在 QuickFile 外部更改');
+  await page.getByRole('button', { name: '覆盖文件', exact: true }).click();
   await expect.poll(async () => (await buffer(page)).dirty).toBe(false);
   expect(await page.evaluate(() => new TextDecoder().decode(new Uint8Array(window.productTest.disk('md'))))).toContain('DRAFT');
 });
@@ -378,7 +378,7 @@ test('reselect merge protects only removed source and preserves target draft and
   await open(page, ['other']); await append(page, ' SOURCE');
   await page.evaluate(() => { void window.productTest.reselect('md'); });
   await expect(page.getByRole('dialog')).toContainText('other.md');
-  await page.getByRole('button', { name: /^(放弃修改|Discard changes)$/ }).click();
+  await page.getByRole('button', { name: /^(放弃修改|Discard Changes)$/ }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('md');
   await expect(source(page)).toContainText('TARGET'); expect(await buffer(page)).toEqual(target);
 });
@@ -461,7 +461,7 @@ test('reading-list search refreshes confirmed disk saves while Cmd+F still searc
   await page.evaluate(() => window.productTest.open(['other', 'md']));
   await page.getByRole('button', { name: '双栏', exact: true }).click();
   await append(page, ' UNIQUE_DRAFT_MARKER');
-  const search = page.getByRole('searchbox', { name: '搜索阅读列表' });
+  const search = page.getByRole('searchbox', { name: '搜索文件' });
   const status = page.locator('.list-search-status');
   await search.fill('UNIQUE_DRAFT_MARKER');
   await expect.poll(() => page.evaluate(() => window.productTest.searched())).toEqual([['md', 'other']]);
@@ -556,7 +556,7 @@ test('failed fullscreen exit retains the system queue head until the real exit c
 test('conflict reload grants discard only to the version shown and completes without a duplicate prompt', async ({ page }) => {
   await open(page); await append(page, ' DRAFT');
   await page.evaluate(() => { window.productTest.update('md', '# External reload'); window.productTest.command('save'); });
-  await expect(page.getByRole('dialog')).toContainText('磁盘文件已变化');
+  await expect(page.getByRole('dialog')).toContainText('文件已在 QuickFile 外部更改');
   await page.getByRole('button', { name: '重新加载', exact: true }).last().click();
   await expect.poll(async () => (await buffer(page)).text).toBe('# External reload');
   await expect(page.getByRole('dialog')).toHaveCount(0); expect((await buffer(page)).dirty).toBe(false);
@@ -631,7 +631,7 @@ test('disk check recovers a native commit receipt and retains newer edits', asyn
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.hasUncertainResult('md'))).toBe(true);
   await append(page, ' NEWER');
   await page.getByRole('button', { name: /文档异常/ }).click();
-  await page.getByRole('button', { name: '核对磁盘结果', exact: true }).click();
+  await page.getByRole('button', { name: '检查保存状态', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.hasUncertainResult('md'))).toBe(false);
   expect((await buffer(page)).dirty).toBe(true); expect((await buffer(page)).text).toContain('NEWER');
   expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.hasPendingSave('md'))).toBe(false);
@@ -660,8 +660,8 @@ test('disk check honours a native conflict for an external file with the same by
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.hasUncertainResult('md'))).toBe(true);
   await page.evaluate(() => window.productTest.externalReplacementOfPendingSave('md'));
   await page.getByRole('button', { name: /文档异常/ }).click();
-  await page.getByRole('button', { name: '核对磁盘结果', exact: true }).click();
-  await expect(page.getByRole('dialog')).toContainText('磁盘文件已变化');
+  await page.getByRole('button', { name: '检查保存状态', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('文件已在 QuickFile 外部更改');
   expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.hasPendingSave('md'))).toBe(false);
   expect(await buffer(page)).toMatchObject({ dirty: true, baseVersion: initial.baseVersion });
   await page.getByRole('dialog').getByRole('button', { name: '重新加载', exact: true }).click();

@@ -178,13 +178,24 @@ test('menu sorting disables group edges and follows document focus', async ({ pa
   await start(page, ['md', 'other']); await row(page, 'other').focus(); await page.keyboard.press('Shift+F10');
   await expect(page.getByRole('menu').getByRole('separator')).toHaveCount(1);
   await page.keyboard.press('End');
-  await expect(page.getByRole('menuitem', { name: 'Remove from List', exact: true })).toBeFocused();
+  await expect(page.getByRole('menuitem', { name: 'Close File', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowUp');
-  await expect(page.getByRole('menuitem', { name: 'Move to Pinned Reading', exact: true })).toBeFocused();
+  await expect(page.getByRole('menuitem', { name: 'Pin', exact: true })).toBeFocused();
   await expect(page.getByRole('menuitem', { name: 'Move Up', exact: true })).toBeDisabled();
   await page.getByRole('menuitem', { name: 'Move Down', exact: true }).click(); expect(await order(page)).toEqual({ pinnedIds: [], readingIds: ['md', 'other'] }); await expect(row(page, 'other')).toBeFocused();
-  await page.keyboard.press('Shift+F10'); await page.getByRole('menuitem', { name: 'Move to Pinned Reading', exact: true }).click();
+  await page.keyboard.press('Shift+F10'); await page.getByRole('menuitem', { name: 'Pin', exact: true }).click();
   expect(await order(page)).toEqual({ pinnedIds: ['other'], readingIds: ['md'] }); await expect(row(page, 'other')).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Pinned', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Recently opened', exact: true })).toBeVisible();
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Unpin', exact: true }).click();
+  expect(await order(page)).toEqual({ pinnedIds: [], readingIds: ['other', 'md'] });
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Close File', exact: true }).click();
+  await expect(row(page, 'other')).toHaveCount(0);
+  await row(page, 'md').hover();
+  await page.getByRole('button', { name: /^Close File .*readme\.md/ }).click();
+  await expect(page.getByText('No recently opened files', { exact: true })).toBeVisible();
 });
 
 test('side splitters use 8px steps, cancellation, default reset, and independent toggle hit regions', async ({ page }) => {
@@ -195,8 +206,8 @@ test('side splitters use 8px steps, cancellation, default reset, and independent
   expect(await page.locator('.sidebar').evaluate(el => el.getBoundingClientRect().width)).toBe(236);
   expect(await page.evaluate(() => window.shellTest.snapshot().layout.sidebarWidth)).toBe(236);
   await divider.dblclick({ position: { x: 4, y: 100 } }); expect(await page.evaluate(() => window.shellTest.snapshot().layout.sidebarWidth)).toBe(228);
-  await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click(); expect(await page.evaluate(() => window.shellTest.snapshot().layout.sidebarWidth)).toBe(228);
-  await page.getByRole('button', { name: 'Expand sidebar', exact: true }).click(); await expect(page.locator('.sidebar')).toBeVisible();
+  await page.getByRole('button', { name: 'Collapse Sidebar', exact: true }).click(); expect(await page.evaluate(() => window.shellTest.snapshot().layout.sidebarWidth)).toBe(228);
+  await page.getByRole('button', { name: 'Expand Sidebar', exact: true }).click(); await expect(page.locator('.sidebar')).toBeVisible();
   const outline = page.locator('.outline-separator'); await outline.focus(); await page.keyboard.press('ArrowLeft');
   expect(await page.evaluate(() => window.shellTest.snapshot().layout.outlineWidth)).toBe(224);
 });

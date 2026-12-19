@@ -111,7 +111,7 @@ async function run(): Promise<void> {
   await report('ready-external');
   await until(() => entry('source.md')!.registrationId !== ownerBeforeConflict);
   await until(() => !app.getSnapshot().pending);
-  const saving = app.editing!.save(id); await clickChoice('覆盖磁盘文件');
+  const saving = app.editing!.save(id); await clickChoice('覆盖文件');
   const overwritten = await saving; result.overwrite = overwritten.status;
   check(overwritten.status === 'committed' && buffers.get(id).state.doc.toString() === conflictDraft, 'real external conflict requires explicit single-use overwrite choice');
   append('\nkeep-on-cancel'); const beforeCancel = buffers.get(id).state.doc.toString();

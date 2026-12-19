@@ -10,7 +10,7 @@
   "update.installing": "अपडेट इंस्टॉल हो रहा है…",
   "update.download": "अपडेट डाउनलोड करें",
   "update.restart": "इंस्टॉल करके फिर खोलें",
-  "update.release": "आधिकारिक रिलीज़",
+  "update.release": "रिलीज़ पेज खोलें",
   "update.later": "बाद में याद दिलाएँ",
   "update.rateLimit": "GitHub ने अपडेट अनुरोधों की संख्या सीमित कर दी है। बाद में फिर कोशिश करें।",
   "update.missing": "इस रिलीज़ में ज़रूरी अपडेट फ़ाइल उपलब्ध नहीं है।",

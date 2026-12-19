@@ -212,7 +212,7 @@ test('switching and closing revoke the old lease while new previews follow the s
 
 test('editing in split view immediately drops the running preview and Undo stays static', async ({ page }) => {
   await openReport(page);
-  await toolbarAction(page, 'Split View').click();
+  await toolbarAction(page, 'Split view').click();
   await expectInteractive(page);
   await page.locator('.rw-source .cm-content').click();
   await page.keyboard.insertText('edited');
@@ -227,7 +227,7 @@ test('native list search moves focus out of an HTML preview and respects modal f
   await expectInteractive(page);
   await frame(page).getByRole('textbox', { name: 'Filter report' }).focus();
   await expect(scriptFrame(page)).toBeFocused();
-  const search = page.getByRole('searchbox', { name: 'Search reading list' });
+  const search = page.getByRole('searchbox', { name: 'Search files' });
   await page.evaluate(() => window.productTest.command('listSearch'));
   await expect(search).toBeFocused();
   await toolbarAction(page, disable).click();
@@ -243,7 +243,7 @@ test('reading-list search refreshes an adopted external edit without changing th
   await openReport(page, true);
   await expectInteractive(page);
   const reportId = await page.evaluate(() => window.productTest.htmlPreviews.reportId);
-  const search = page.getByRole('searchbox', { name: 'Search reading list' });
+  const search = page.getByRole('searchbox', { name: 'Search files' });
   const status = page.locator('.list-search-status');
   await search.fill('EXTERNAL_MARKER');
   await expect(status).toHaveText('No matches');

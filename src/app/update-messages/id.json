@@ -10,7 +10,7 @@
   "update.installing": "Sedang memasang pembaruan…",
   "update.download": "Unduh pembaruan",
   "update.restart": "Pasang dan mulai ulang",
-  "update.release": "Rilis Resmi",
+  "update.release": "Buka halaman rilis",
   "update.later": "Ingatkan nanti",
   "update.rateLimit": "GitHub sedang membatasi permintaan pembaruan. Coba lagi nanti.",
   "update.missing": "Rilis ini tidak memuat berkas pembaruan yang diperlukan.",

@@ -10,7 +10,7 @@ QuickFile is a desktop application built with Tauri 2.
 ## Features
 
 - PDF, Markdown, HTML, plain text, and common programming languages.
-- Reading and pinned lists, hierarchical outlines, and region keyboard navigation.
+- A sortable file sidebar, hierarchical outlines, and keyboard navigation.
 - Preview, source, and split views for Markdown and HTML. Code and plain text open directly in a single editor.
 - Explicit saving, draft protection, and undo/redo.
 - Automatic updates for the currently open file.
@@ -18,14 +18,18 @@ QuickFile is a desktop application built with Tauri 2.
 - Automatic/light/dark appearance and 14 interface languages.
 - macOS file associations and a bundled Quick Look preview extension.
 
-Use **Command-K** to search the reading
-list by path or saved source, and **Shift-Command-O** to open recent Markdown,
-HTML and PDF files from **Settings → Monitored Folders**. **Command-O** opens
+New files appear at the top of **Recently opened**. Pin a file to move it to
+**Pinned**, or drag files to reorder them. Switching files or restarting QuickFile
+keeps the order you chose. Closing a file removes it from the sidebar.
+
+Use **Command-K** to search both groups by path or saved content.
+**Shift-Command-O** shows recently created Markdown, HTML and PDF files
+from **Settings → Monitored folders**. **Command-O** opens
 the macOS file picker. PDF previews also support trackpad pinch-to-zoom.
 See the [0.4.0 changelog](CHANGELOG.md#040--2026-12-09) for details.
 
 Right-click the filename to copy its path or reveal it in Finder. The second
-toolbar adapts to the file and view: **Source**, **Split View**, **Preview**.
+toolbar adapts to the file and view: **Source**, **Split view**, **Preview**.
 PDF has separate **Fit Width** and **Fit Page** buttons. Each file remembers its zoom mode.
 
 Hover over the short lines to the left of the preview and click a heading to jump
@@ -41,7 +45,7 @@ change in one step. The file on disk changes only when you save.
 ## New in QuickFile 0.4.2
 
 Preview older PDFs in version history and choose **Current version** to return.
-The reading list opens when you add a second file on a fresh install. The outline
+On first use, the sidebar opens when you add a second distinct file. The outline
 follows the document. QuickFile remembers your manual sidebar choices.
 
 **Share with (Beta)** stays off by default. Enable it in **Settings → Share with**
@@ -69,7 +73,7 @@ Follow the [installation guide](docs/installation.md) for application installati
 default-file setup, and Quick Look troubleshooting.
 
 Starting with 0.4.0, installation and first launch preserve Finder defaults.
-Choose a default app in **Settings → File Associations**. macOS controls Quick
+Choose a default app in **Settings → File associations**. macOS controls Quick
 Look provider selection.
 Build and signing status are stated with each release. Do not disable SIP or
 Gatekeeper to install the application.
@@ -105,13 +109,12 @@ security boundaries, and reproducible release commands.
 
 ## Project status
 
-Full-size Quick Look previews handled by QuickFile can join the reading list
-without launching the app.
-A running app updates the list automatically while preserving the current reader;
-a closed app merges queued records at next startup. See
+Files you preview in a full-size Quick Look window with QuickFile can appear
+in **Recently opened**. If QuickFile is running, the sidebar updates without
+switching files. Otherwise, the files appear the next time you launch the app. See
 [preview history and its limits](docs/preview-history.md).
-Compact Quick Look previews hide the outline and do not create reading-list
-events. The main window opens centered on first launch and restores
+Compact Quick Look previews hide the outline and don’t add files to the sidebar.
+The main window opens centered on first launch and restores
 its last normal size and position on later launches. See the
 [0.4.0 specification](docs/specs/0.4.0/README.md).
 

@@ -10,7 +10,7 @@
   "update.installing": "جارٍ تثبيت التحديث…",
   "update.download": "تنزيل التحديث",
   "update.restart": "تثبيت وإعادة التشغيل",
-  "update.release": "الإصدار الرسمي",
+  "update.release": "فتح صفحة الإصدار",
   "update.later": "ذكّرني لاحقًا",
   "update.rateLimit": "يفرض GitHub حدًا على طلبات التحديث. حاول مرة أخرى لاحقًا.",
   "update.missing": "ملف التحديث المطلوب غير متوفر في هذا الإصدار.",

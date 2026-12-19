@@ -69,9 +69,9 @@ for (const side of ['sidebar', 'outline'] as const) for (const cancel of ['Escap
     await page.mouse.up(); await expect(page.locator('.resize-shield')).toHaveCount(0);
     expect(await page.evaluate((field: 'sidebarWidth' | 'outlineWidth') => window.shellTest.snapshot().layout[field], widthField)).toBe(preferred);
     expect(await panel.evaluate(el => el.getBoundingClientRect().width)).toBe(preferred);
-    const toggle = side === 'sidebar' ? page.getByRole('button', { name: 'Collapse sidebar', exact: true }) : page.getByRole('button', { name: 'Document outline', exact: true });
+    const toggle = side === 'sidebar' ? page.getByRole('button', { name: 'Collapse Sidebar', exact: true }) : page.getByRole('button', { name: 'Document outline', exact: true });
     await toggle.click(); expect(await page.evaluate((field: 'sidebarVisible' | 'outlineVisible') => window.shellTest.snapshot().layout[field], visibleField)).toBe(false); await expect(panel).toBeHidden();
-    await (side === 'sidebar' ? page.getByRole('button', { name: 'Expand sidebar', exact: true }) : toggle).click(); await expect(panel).toBeVisible();
+    await (side === 'sidebar' ? page.getByRole('button', { name: 'Expand Sidebar', exact: true }) : toggle).click(); await expect(panel).toBeVisible();
     await divider.focus(); await page.keyboard.press(side === 'sidebar' ? 'ArrowRight' : 'ArrowLeft');
     expect(await page.evaluate((field: 'sidebarWidth' | 'outlineWidth') => window.shellTest.snapshot().layout[field], widthField)).toBe(preferred + 8);
     expect(await panel.evaluate(el => el.getBoundingClientRect().width)).toBe(preferred + 8);

@@ -128,7 +128,7 @@ struct InstalledObservation {
 
     func ready(control: String) -> [String: Any]? {
         guard !snapshot.truncated, value == "", statuses.isEmpty,
-              !snapshot.rows.contains(where: { $0.fields[0] == "AXButton" && $0.fields.dropFirst().contains("Clear reading list search") }),
+              !snapshot.rows.contains(where: { $0.fields[0] == "AXButton" && $0.fields.dropFirst().contains("Clear Search") }),
               let control = document(control) else { return nil }
         return ["focusedSearchValue": "", "restoredControlRow": control.text]
     }
@@ -382,7 +382,7 @@ func isInstalledSearchField(_ field: AXUIElement) -> Bool {
     let role = attribute(field, kAXRoleAttribute) as? String ?? ""
     return ["AXTextField", "AXSearchField"].contains(role) &&
         [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute].contains {
-            (attribute(field, $0) as? String)?.caseInsensitiveCompare("Search reading list") == .orderedSame
+            (attribute(field, $0) as? String)?.caseInsensitiveCompare("Search files") == .orderedSame
         }
 }
 
@@ -397,7 +397,7 @@ func installedSidebar(_ field: AXUIElement) -> AXUIElement? {
     for _ in 0..<24 {
         guard let parent = axElement(attribute(node, kAXParentAttribute)) else { return nil }
         if ["AXLandmarkComplementary", "AXGroup"].contains(attribute(parent, kAXRoleAttribute) as? String ?? ""),
-           [kAXTitleAttribute, kAXDescriptionAttribute].contains(where: { attribute(parent, $0) as? String == "Open documents" }) {
+           [kAXTitleAttribute, kAXDescriptionAttribute].contains(where: { attribute(parent, $0) as? String == "Open files" }) {
             return parent
         }
         node = parent
@@ -426,7 +426,7 @@ func installedSnapshot(field: AXUIElement, sidebar: AXUIElement, feedback: Strin
         for child in children { walk(child, depth: depth + 1, limit: limit) }
     }
     func feedbackRows(_ metric: String, children: [AXUIElement]) -> Bool {
-        // WebKit exposes the search slot before the two reading-list sections.
+        // WebKit exposes the search slot before the two sidebar sections.
         // Stop before the virtual rows, except for the first pinned row on clear.
         for (index, child) in children.enumerated() {
             guard rows.count < 24, let (row, descendants) = read(child, depth: 1) else { return false }
@@ -436,11 +436,11 @@ func installedSnapshot(field: AXUIElement, sidebar: AXUIElement, feedback: Strin
                 if truncated { return false }
                 continue
             }
-            guard ["Pinned reading", "Reading list"].contains(row.fields[1]) else { return false }
+            guard ["Pinned", "Recently opened"].contains(row.fields[1]) else { return false }
             if metric == "input-feedback" { return true }
-            guard row.fields[1] == "Pinned reading", index + 1 < children.count,
+            guard row.fields[1] == "Pinned", index + 1 < children.count,
                   let (list, items) = read(children[index + 1], depth: 1),
-                  list.fields[0] == "AXList", list.fields[1] == "Pinned reading",
+                  list.fields[0] == "AXList", list.fields[1] == "Pinned",
                   let first = items.first else { return false }
             rows.append(row)
             rows.append(list)
@@ -495,7 +495,7 @@ func focusInstalledSearch() throws -> AXUIElement {
             pending.append(contentsOf: (attribute(node, kAXChildrenAttribute) as? [AXUIElement] ?? []).reversed())
         }
     }
-    throw ObserverError(message: "Cmd-K did not focus the English Search reading list field")
+    throw ObserverError(message: "Cmd-K did not focus the English Search files field")
 }
 
 func observeInstalled(_ endpoints: [InstalledPlan.InstalledEndpoint], plan: InstalledPlan, query: String,
@@ -631,7 +631,7 @@ func measureInstalled(_ plan: InstalledPlan, query: String, count: Int, expected
     let field = try focusInstalledSearch()
     guard let sidebar = installedSidebar(field) else {
         try emit(["event": "unrecognized-sidebar", "tree": try snapshot().tree])
-        throw ObserverError(message: "Could not scope the focused search field to the Open documents AX ancestor")
+        throw ObserverError(message: "Could not scope the focused search field to the Open files AX ancestor")
     }
     for sample in 1...count {
         let baselineStart = DispatchTime.now().uptimeNanoseconds
@@ -676,7 +676,7 @@ func testCheckpoints(_ plan: Plan) throws {
         AXRow(depth: depth, fields: [role, title, "", ""])
     }
     let query = "qfpathsignal"
-    let results = row(1, "AXGroup", "Filtered reading list")
+    let results = row(1, "AXGroup", "Filtered files")
     let queryRow = row(2, "AXStaticText", "Results for \(query)")
     let hit = row(2, "AXRow", "Path match display")
     let fullList = [row(1, "AXGroup", "Full list"), hit, row(2, "AXStaticText", "1 result")]
@@ -750,7 +750,7 @@ func testInstalledObservation() throws {
     }
     let searching = row("AXStaticText", "Searching…"), one = row("AXStaticText", "Results (1)")
     precondition(frame("", [controlRow, hitRow]).ready(control: control) != nil)
-    precondition(frame("", [controlRow, row("AXButton", "Clear reading list search")]).ready(control: control) == nil)
+    precondition(frame("", [controlRow, row("AXButton", "Clear Search")]).ready(control: control) == nil)
     precondition(frame("", [differentControl, hitRow]).ready(control: control) == nil)
     precondition(frame("", [isolateInPath]).document(pathWithIsolate) != nil)
     precondition(frame("", [isolateInPath]).document("\(root)/directory/same-name.txt") == nil)

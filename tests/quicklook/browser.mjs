@@ -70,7 +70,7 @@ async function checkImageAuthorization(page) {
     requestId, systemAppearance: 'dark', preferredLanguages: ['en'],
   }), requestId));
   await page.evaluate(() => window.quickFileQuickLook.ready());
-  assert.equal(await action.textContent(), 'Choose a folder to load local images…');
+  assert.equal(await action.textContent(), 'Choose a Folder to Load Local Images…');
   await unavailable();
   await action.evaluate(button => button.click());
   const original = await messages(requestId);

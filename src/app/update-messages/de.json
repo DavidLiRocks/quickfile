@@ -10,7 +10,7 @@
   "update.installing": "Update wird installiert…",
   "update.download": "Laden",
   "update.restart": "Installieren und neu starten",
-  "update.release": "Offizielle Veröffentlichung",
+  "update.release": "Versionsseite öffnen",
   "update.later": "Später erinnern",
   "update.rateLimit": "GitHub begrenzt derzeit Update-Anfragen. Versuche es später erneut.",
   "update.missing": "Die erforderliche Update-Datei fehlt in dieser Veröffentlichung.",

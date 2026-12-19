@@ -29,7 +29,7 @@ Before adding a label, divider, or accent color, check what the layout, wording,
 and controls already communicate. If they tell the whole story, leave the space
 for the document.
 
-For example, the **Pinned reading** heading already explains why those files
+For example, the **Pinned** heading already explains why those files
 appear together. A permanent pin on every row gives readers one more shape to
 scan without telling them anything new. They should still be able to find
 **Unpin** when they interact with a file.
@@ -59,8 +59,8 @@ look identical now but behave differently a moment later?**
 | --- | --- | --- |
 | Wrap Lines | All the lines are short. Will a long line wrap? | Use blue when on. Short lines give no clue. |
 | Outline pin | Will the outline stay open when I move the pointer away? | Use blue when pinned. A temporary outline is visible too. |
-| Source, Split View, Preview | Which of these views am I in? | Mark the current view in blue so users can see their selection where they switch views. |
-| Title bar sidebar toggle | Is the reading list open? | Keep the icon neutral. The list itself answers the question. See [D-001](#d-001-keep-the-title-bar-sidebar-toggle-neutral). |
+| Source, Split view, Preview | Which of these views am I in? | Mark the current view in blue so users can see their selection where they switch views. |
+| Title bar sidebar toggle | Is the sidebar open? | Keep the icon neutral. The sidebar itself answers the question. See [D-001](#d-001-keep-the-title-bar-sidebar-toggle-neutral). |
 
 Active state, pointer hover, and keyboard focus answer different questions.
 Removing the active color must preserve interaction feedback, visible focus,
@@ -88,8 +88,8 @@ tell you whether readers lose their place.
 ### 5. Does this command need to be visible all the time?
 
 Start with what the command acts on. People need a predictable place to switch
-files. **Fit Page** is useful only when reading a PDF. The command to remove a
-file from the reading list belongs next to that file. Infrequent actions can
+files. **Fit Page** is useful only when reading a PDF. **Close File** belongs
+next to the file in the sidebar. Infrequent actions can
 live in a menu if people know where to look and can reach them without hovering
 with a mouse.
 
@@ -101,7 +101,7 @@ Never hide the only way to exit the current mode just to keep a row of buttons t
 ### 6. Did the user choose this layout, or did the window run out of room?
 
 Keep the user's preferred layout separate from what currently fits. Dragging
-the divider sets the preferred width of the reading list. **Split View** may
+the divider sets the preferred width of the sidebar. **Split view** may
 need to narrow the list temporarily. When the user returns to **Preview** and
 there's room again, restore the width they chose.
 
@@ -113,7 +113,7 @@ made a deliberate choice along the way, which preference should the app keep?
 ### 7. Which kind of consistency makes the next action predictable?
 
 Keep the meaning, relative position, and feedback of shared actions consistent.
-Markdown and HTML both offer **Source**, **Split View**, and **Preview**.
+Markdown and HTML both offer **Source**, **Split view**, and **Preview**.
 Keeping them in the same order lets people carry familiar habits from one file
 to the next. Only [offer views that serve distinct tasks](#d-007-offer-views-only-when-they-serve-distinct-tasks).
 PDFs have no equivalent source editing task, so there's no reason to leave
@@ -159,19 +159,19 @@ an earlier one, keep the original rationale and link to the new entry.
 
 ### D-001: Keep the title bar sidebar toggle neutral
 
-**Decision.** The reading list toggle on the left of the macOS title bar uses
+**Decision.** The sidebar toggle on the left of the macOS title bar uses
 the toolbar's neutral icon color whether the sidebar is open or closed. Keep
 hover feedback, visible keyboard focus, and `aria-expanded`.
 
 **Rationale.** The only state this button needs to convey is whether the
-reading list is open. The list itself answers that question. A persistent blue
+sidebar is open. The sidebar itself answers that question. A persistent blue
 icon would draw attention to a layout choice that needs no further action.
 
-**Scope.** This exception applies only to the reading list toggle in the title
+**Scope.** This exception applies only to the sidebar toggle in the title
 bar. In particular, keep the outline pin blue when pinned. Seeing the outline
 doesn't tell readers whether it will stay open.
 
-**When to revisit.** If the reading list gains a temporary preview, auto-hide,
+**When to revisit.** If the sidebar gains a temporary preview, auto-hide,
 or a pin, two identical layouts could behave differently. Reconsider which
 state the control needs to communicate.
 
@@ -199,7 +199,7 @@ fullscreen in the meantime, respect that choice.
 decide which window owns the reading position and which one to restore.
 
 **Verification.** Check the [workspace round trip](../tests/product-editing/floating-outline.spec.ts)
-with Split View, the reading list, and a pinned outline, including an
+with Split view, the sidebar, and a pinned outline, including an
 [explicit system fullscreen exit](../tests/system/fullscreen-coordinator.test.ts).
 
 ### D-003: Group commands by what they act on
@@ -227,7 +227,7 @@ and [copy an unsaved edit in each Markdown view](../tests/product-editing/toolba
 
 **Decision.** Once the toolbar contains only tools relevant to the current
 task, keep its primary controls in their usual groups. Temporarily narrow
-the reading list before moving those controls into a **More Tools** menu.
+the sidebar before moving those controls into a **More Tools** menu.
 Restore the preferred list width when space allows.
 
 **Rationale.** A narrower list may shorten some filenames. An overflow menu
@@ -243,7 +243,7 @@ to distinguish or the document hard to read, reconsider which tools belong
 in the primary group before taking more space from either pane.
 
 **Verification.** [Narrow-window tests](../tests/product-editing/titlebar.spec.ts)
-start with a wide reading list, switch Markdown views, and exercise a PDF
+start with a wide sidebar, switch Markdown views, and exercise a PDF
 with a four-digit page count. Check both tool visibility and the saved width.
 
 ### D-005: Show enough of the path to identify the file
@@ -291,7 +291,7 @@ and compare [row spacing and indentation before and after pinning](../tests/prod
 
 ### D-007: Offer views only when they serve distinct tasks
 
-**Decision.** Offer **Source**, **Split View**, and **Preview** for Markdown
+**Decision.** Offer **Source**, **Split view**, and **Preview** for Markdown
 and HTML. Open plain text and code in a single editor. Give PDFs page
 navigation and zoom controls.
 

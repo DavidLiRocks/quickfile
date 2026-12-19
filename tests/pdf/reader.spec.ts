@@ -70,9 +70,9 @@ test('page controls, mixed and rotated pages, zoom, repeated restore and resize 
   await expect(input).toHaveValue('1'); await expect(page.getByRole('status')).toContainText('Enter an integer page number');
   await input.fill('8'); await input.press('Enter'); await expect(page.locator('[data-page="8"]')).toHaveAttribute('data-state', 'ready');
   await input.blur();
-  await page.getByRole('button', { name: 'Next page' }).click();
+  await page.getByRole('button', { name: 'Next Page' }).click();
   await expect.poll(async () => (await page.evaluate(() => window.pdfTest.stats())).view?.page).toBe(9);
-  await page.getByRole('button', { name: 'Previous page' }).click();
+  await page.getByRole('button', { name: 'Previous Page' }).click();
   await expect.poll(async () => (await page.evaluate(() => window.pdfTest.stats())).view?.page).toBe(8);
   await page.evaluate(() => window.pdfTest.restore({ kind: 'pdf', page: 10, pageRatio: .35, zoom: { mode: 'fixed', value: 1 } }));
   for (const value of [.5, 2, 'fit-width'] as const) {
@@ -90,7 +90,7 @@ test('page controls, mixed and rotated pages, zoom, repeated restore and resize 
   await page.evaluate(state => window.pdfTest.restore(state), saved); await page.evaluate(state => window.pdfTest.restore(state), saved);
   const after = await page.evaluate(() => window.pdfTest.capture()); expect(after.page).toBe(saved.page); expect(after.pageRatio).toBeCloseTo(saved.pageRatio, 2);
 });
-test('Fit Page centers the current page through navigation, resize and restore', async ({ page }) => {
+test('Fit page centers the current page through navigation, resize and restore', async ({ page }) => {
   await ready(page);
   await page.evaluate(() => window.pdfTest.restore({ kind: 'pdf', page: 8, pageRatio: .45, zoom: { mode: 'fixed', value: 1 } }));
   const zoom = page.getByRole('combobox', { name: 'PDF zoom' });
@@ -105,7 +105,7 @@ test('Fit Page centers the current page through navigation, resize and restore',
     })).toBe(true);
   };
   await fits(8);
-  await page.getByRole('button', { name: 'Next page' }).click();
+  await page.getByRole('button', { name: 'Next Page' }).click();
   await fits(9);
   const saved = await page.evaluate(() => window.pdfTest.capture());
   await page.setViewportSize({ width: 1180, height: 510 });
@@ -136,7 +136,7 @@ test('native bookmarks, internal links and trusted external intent ignore active
   expect((await page.evaluate(() => window.pdfTest.stats())).intents).toHaveLength(1);
   await external.focus(); await page.keyboard.press('Enter');
   expect((await page.evaluate(() => window.pdfTest.stats())).intents).toHaveLength(2);
-  await page.getByRole('link', { name: 'Go to page 150' }).focus(); await page.keyboard.press('Enter');
+  await page.getByRole('link', { name: 'Go To Page 150' }).focus(); await page.keyboard.press('Enter');
   await expect.poll(async () => (await page.evaluate(() => window.pdfTest.stats())).view?.page).toBe(150);
   const after = await page.evaluate(() => window.pdfTest.stats()); expect(after.currentOutline).toBe(stats.outline[2].id);
 });

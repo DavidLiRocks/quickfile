@@ -8,12 +8,12 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('tab', { name: 'File Associations' })).toBeFocused();
+  await expect(page.getByRole('tab', { name: 'File associations' })).toBeFocused();
 });
 
 test('the Settings dialog and file binding controls follow the app theme', async ({ page }) => {
   const dialog = page.getByRole('dialog');
-  const tab = dialog.getByRole('tab', { name: 'File Associations' });
+  const tab = dialog.getByRole('tab', { name: 'File associations' });
   const select = dialog.getByRole('combobox', { name: 'Finder default .md · .markdown' });
   await expect(select).toBeEnabled();
   await select.selectOption('quickfile');
@@ -78,7 +78,7 @@ test('HTML uses System and QuickFile folder rules without issuing a shared type 
   await select.selectOption('system');
   await expect(add).toHaveCount(0);
   await select.selectOption('quickfile');
-  await html.getByRole('button', { name: 'Remove folder /example/Reports' }).click();
+  await html.getByRole('button', { name: 'Remove Folder /example/Reports' }).click();
   await expect(html.getByText('/example/Reports', { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => window.associationFixture.requests())).toEqual([]);
 });
@@ -120,7 +120,7 @@ test('one row waits and reconciles a completion received before the setter reply
     expectedHandler: 'editor', handlerId: 'quickfile' })]);
 
   await page.evaluate(() => window.associationFixture.complete('pending'));
-  await expect(markdown.getByText('macOS has yet to confirm', { exact: false })).toBeVisible();
+  await expect(markdown.getByText('macOS hasn’t confirmed the change yet', { exact: false })).toBeVisible();
   await page.evaluate(() => {
     window.associationFixture.complete('confirmed');
     window.associationFixture.release();
@@ -203,9 +203,9 @@ test('delayed candidates show the current app and leave navigation focus alone',
   await expect(select).toBeEnabled();
   await page.getByRole('tab', { name: 'General' }).click();
   await page.evaluate(() => window.associationFixture.holdChoices());
-  await page.getByRole('tab', { name: 'File Associations' }).click();
+  await page.getByRole('tab', { name: 'File associations' }).click();
   await expect(select.locator('option:checked')).toHaveText('Fixture Editor');
-  const tab = page.getByRole('tab', { name: 'File Associations' });
+  const tab = page.getByRole('tab', { name: 'File associations' });
   await expect(tab).toBeFocused();
   await page.evaluate(() => window.associationFixture.releaseChoices());
   await expect(select).toBeEnabled();

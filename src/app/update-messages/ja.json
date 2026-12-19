@@ -10,7 +10,7 @@
   "update.installing": "アップデートをインストール中…",
   "update.download": "ダウンロード",
   "update.restart": "インストールして再起動",
-  "update.release": "公式リリース",
+  "update.release": "リリースページを開く",
   "update.later": "後で通知",
   "update.rateLimit": "GitHub がアップデートのリクエストを制限しています。しばらくしてからもう一度お試しください。",
   "update.missing": "このリリースには、アップデートに必要なファイルが含まれていません。",

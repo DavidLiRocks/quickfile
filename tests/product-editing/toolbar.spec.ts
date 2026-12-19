@@ -38,7 +38,7 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => !!window.productTest);
 });
 
-test('Wrap Lines keeps its blue icon on hover and at the minimum editor width', async ({ page }) => {
+test('Wrap lines keeps its blue icon on hover and at the minimum editor width', async ({ page }) => {
   await open(page, 'md');
   await button(page, '双栏').click();
   const wrap = button(page, '自动换行');

@@ -32,7 +32,7 @@ test.beforeEach(async ({ page }) => {
 test('only the first real save reveals history, and title feedback follows edits and undo', async ({ page }) => {
   await page.clock.install();
   await page.evaluate(() => window.productTest.open(['other']));
-  await page.getByRole('button', { name: 'Split View', exact: true }).click();
+  await page.getByRole('button', { name: 'Split view', exact: true }).click();
   await expect(history(page)).toBeHidden();
   await expect(saveStatus(page)).toBeHidden();
   await expect(page.locator('.rw-toolbar button[data-label="Save"]')).toHaveCount(0);
@@ -58,7 +58,7 @@ test('only the first real save reveals history, and title feedback follows edits
 test('checks history availability, sorts by save time, previews as an undoable edit and saves exact archived bytes', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-17T10:00:00Z'));
   await open(page);
-  await page.getByRole('button', { name: 'Split View', exact: true }).click();
+  await page.getByRole('button', { name: 'Split view', exact: true }).click();
   const before = await buffer(page);
   const original = await disk(page);
   const list = { command: 'list_document_history', request: { documentId: 'md', registrationId: 'reg-md-0' } };
@@ -138,7 +138,7 @@ test('switches between archives and current in one click and keeps a genuine dra
 
 test('confirms dirty draft replacement, restores the draft with Undo, and uses normal save conflicts', async ({ page }) => {
   await open(page);
-  await page.getByRole('button', { name: 'Split View', exact: true }).click();
+  await page.getByRole('button', { name: 'Split view', exact: true }).click();
   await source(page).click();
   await page.keyboard.insertText('draft');
   const draft = await buffer(page);
@@ -150,7 +150,7 @@ test('confirms dirty draft replacement, restores the draft with Undo, and uses n
   expect(await buffer(page)).toEqual(draft);
   expect((await page.evaluate(() => window.productTest.history.calls())).map(call => call.command)).toEqual(['list_document_history', 'list_document_history']);
   await version(page, 7).click();
-  await popup(page).getByRole('button', { name: 'Preview version' }).click();
+  await popup(page).getByRole('button', { name: 'Preview Version' }).click();
   await expect(source(page)).toContainText('Archived');
   await source(page).click();
   await page.keyboard.press('Meta+z');
@@ -192,7 +192,7 @@ test('ignores stale version reads after a second selection, new edits or a docum
 
   await page.evaluate(() => window.productTest.history.hold('md:7'));
   await version(page, 7).click();
-  await popup(page).getByRole('button', { name: 'Preview version' }).click();
+  await popup(page).getByRole('button', { name: 'Preview Version' }).click();
   await expect(popup(page).getByText('Loading this version…')).toBeVisible();
   await page.evaluate(() => window.productTest.app().activate('other'));
   await expect(page.locator('.rw-preview-root').getByRole('heading', { name: 'Other' })).toBeVisible();

@@ -10,7 +10,7 @@
   "update.installing": "업데이트 설치 중…",
   "update.download": "업데이트 다운로드",
   "update.restart": "설치 후 재시작",
-  "update.release": "공식 릴리스",
+  "update.release": "릴리스 페이지 열기",
   "update.later": "나중에 알림",
   "update.rateLimit": "GitHub에서 업데이트 요청을 제한하고 있습니다. 나중에 다시 시도하세요.",
   "update.missing": "이 릴리스에 필요한 업데이트 파일이 없습니다.",

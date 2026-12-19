@@ -131,7 +131,7 @@ export class AgentTasksUI {
       action.onclick = run;
       actions.append(action);
     };
-    if (state === 'unknown' || state === 'running') add('checkStatus', () => { void this.queue.check(id); });
+    if (state === 'unknown' || state === 'running') add('share.checkStatus', () => { void this.queue.check(id); });
     if (task.codexThreadId) {
       const error = document.createElement('p');
       error.setAttribute('role', 'status');

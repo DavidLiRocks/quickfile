@@ -44,19 +44,19 @@ QuickFile preserves your Finder defaults on first launch.
 
 ## Set a default application
 
-Open **QuickFile → Settings → File Associations**, choose an application for
+Open **QuickFile → Settings → File associations**, choose an application for
 the file type, and select **Apply**. Each row shows the scope and the app macOS
 currently uses. Some types require a separate macOS confirmation. For a
 read-only type or a special filename, Control-click the file in Finder and
 choose **Open With**.
 
-For `.html` and `.htm`, the File Associations panel offers **System** and
+For `.html` and `.htm`, the File associations panel offers **System** and
 **QuickFile**. Choose **QuickFile** and add folders to apply a per-file default
 to HTML in each folder and its subfolders. Allow the QuickFile background item
 in **System Settings → General → Login Items & Extensions** if macOS requests
 it. The item applies the rule to new HTML files while QuickFile is closed.
 Web URLs continue to use the default browser.
-File Associations shows the number of confirmed files during the first scan.
+File associations shows the number of confirmed files during the first scan.
 Application bundles and their contents are skipped.
 
 Choose **System** to restore the previous per-file choices or return files to
@@ -115,13 +115,13 @@ really reaches QuickFile rather than treating a successful command as proof.
 Use the command-line installer if you need explicit registration and
 readback of the embedded Quick Look extension after replacing QuickFile.
 
-## Previewed files and the reading list
+## Quick Look previews in the sidebar
 
-Successful full-size previews handled by QuickFile record a small durable inbox without
-launching the main app. A running app updates its reading list automatically;
-a closed app merges pending records at its next launch. Current reader, existing
-entries and edits are preserved. The built-in PDF preview does not emit QuickFile
-events. See [preview history](preview-history.md) for bounds and failure cases.
+When QuickFile’s Quick Look extension displays a full-size preview, the file
+appears in **Recently opened**. If QuickFile isn’t running, the file appears
+the next time you launch it. Previewing a file already in the sidebar won’t
+change its position, pin status or edits. The built-in macOS PDF preview
+doesn’t add files. See [preview history](preview-history.md) for details.
 
 ## First launch and updates
 

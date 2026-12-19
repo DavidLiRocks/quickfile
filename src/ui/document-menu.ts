@@ -55,7 +55,7 @@ export class DocumentMenu {
       this.item(uiText('sidebar.moveDown'), () => move(ids[index + 2] ?? null), filtered || index >= ids.length - 1),
       this.item(uiText(group === 'reading' ? 'sidebar.movePinned' : 'sidebar.moveReading'), () => { this.close(); this.actions.pin(id); this.actions.focus(id); }),
     ];
-    const remove = this.item(uiText('common.remove'), () => { this.close(); this.actions.remove(id); });
+    const remove = this.item(uiText('reader.closeFile'), () => { this.close(); this.actions.remove(id); });
     this.titleEntry = undefined;
     this.show(id, trigger, x, y, [...moves, document.createElement('hr'), remove], initialOffset);
   }

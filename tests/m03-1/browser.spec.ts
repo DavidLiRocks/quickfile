@@ -19,7 +19,7 @@ test('blank/brand/heading focus, ordinary buttons and true hover ownership', asy
     await page.keyboard.press('ArrowDown');
   }
   expect(await active(page)).toBe('d3');
-  const search = page.getByRole('searchbox', { name: 'Search reading list' });
+  const search = page.getByRole('searchbox', { name: 'Search files' });
   await search.focus(); await page.keyboard.press('ArrowUp');
   expect(await active(page)).toBe('d3'); await expect(search).toBeFocused();
   await page.keyboard.press('Enter'); expect(await page.evaluate(() => window.m1.opens())).toBe(0);

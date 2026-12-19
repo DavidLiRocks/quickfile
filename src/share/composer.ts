@@ -2,9 +2,9 @@ import { shareText, type ShareReason } from './messages';
 import { confirmation, exceedsBytes, type Confirmation, type ShareDraft, type ShareFlow, type SharePreferenceSource, type ShareResult } from './flow';
 import { agentTaskLabel, type AgentQueue } from './agent-queue';
 
-const actionLabel = { compose: 'compose', draft: 'draft', run: 'run' } as const;
+const actionLabel = { compose: 'share.compose', draft: 'share.draft', run: 'share.run' } as const;
 const resultLabel: Readonly<Record<Exclude<ShareResult['state'], 'rejected'>, ShareReason>> = {
-  unknown: 'unknown', 'compose-opened': 'composeOpened', 'draft-opened': 'draftOpened',
+  unknown: 'share.unknown', 'compose-opened': 'composeOpened', 'draft-opened': 'draftOpened',
   accepted: 'accepted', sent: 'sent', finished: 'finished', 'execution-failed': 'executionFailed',
 };
 
@@ -107,16 +107,16 @@ export class ShareComposer {
     }
     if (this.suspended) return;
     const { context, target, stage } = draft;
-    this.title.textContent = shareText('withTarget', { target: target.name });
-    this.fileLabel.textContent = shareText('file');
+    this.title.textContent = shareText('share.withTarget', { target: target.name });
+    this.fileLabel.textContent = shareText('share.file');
     this.file.textContent = context.name;
     this.fileNote.textContent = shareText(target.group === 'message' ? 'fileAttachment' : this.queue ? 'agentCopy' : 'filePath');
     this.dirty.hidden = !context.dirty;
-    this.dirty.textContent = shareText('diskVersion');
+    this.dirty.textContent = shareText('share.diskVersion');
     this.selectionLabel.hidden = this.selectionRow.hidden = context.selection === undefined;
-    this.selectionLabel.textContent = shareText('selection');
+    this.selectionLabel.textContent = shareText('share.selection');
     if (this.selection.textContent !== (context.selection ?? '')) this.selection.textContent = context.selection ?? '';
-    this.messageLabel.textContent = shareText('message');
+    this.messageLabel.textContent = shareText('share.message');
     this.shown = confirmation(draft, this.preferences.snapshot());
     const task = stage.state === 'queued' ? this.queue?.tasks().find(item => item.request.operationId === stage.operationId) : undefined;
     const status = task ? agentTaskLabel(task) : this.feedback(draft);
@@ -137,7 +137,7 @@ export class ShareComposer {
     this.alternate.hidden = true;
     if (stage.state === 'result' && (stage.result.state === 'unknown' || stage.result.state === 'accepted')) {
       this.alternate.hidden = false;
-      this.alternate.textContent = shareText('checkStatus');
+      this.alternate.textContent = shareText('share.checkStatus');
       this.alternate.onclick = () => { void this.flow.checkStatus(); };
     } else if (task?.state === 'failed' || (stage.state === 'blocked' && stage.retryable) ||
                (stage.state === 'result' && stage.result.state === 'rejected' && stage.result.retryable)) {

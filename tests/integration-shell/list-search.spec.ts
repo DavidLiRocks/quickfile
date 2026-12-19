@@ -9,7 +9,7 @@ test('reading-list query handles IME, all virtual rows, ordering, focus, cancell
     await window.shellTest.app().pin('sidebar-1');
     await window.shellTest.app().activate('sidebar-0');
   });
-  const search = page.getByRole('searchbox', { name: 'Search reading list', exact: true });
+  const search = page.getByRole('searchbox', { name: 'Search files', exact: true });
   const status = page.locator('.list-search-status');
   const list = page.locator('.document-list');
   const active = () => page.evaluate(() => window.shellTest.snapshot().activeDocumentId);

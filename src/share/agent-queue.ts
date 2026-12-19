@@ -47,7 +47,7 @@ interface Job {
 }
 const labels: Readonly<Record<AgentTask['state'], ShareReason>> = {
   queued: 'queuedTask', preparing: 'preparing', submitting: 'submitting', running: 'taskRunning',
-  unknown: 'unknown', 'awaiting-result': 'taskAwaiting', importing: 'taskImporting',
+  unknown: 'share.unknown', 'awaiting-result': 'taskAwaiting', importing: 'taskImporting',
   applying: 'taskApplying', 'save-unknown': 'saveUnknown', blocked: 'resultBlocked',
   applied: 'taskApplied', finished: 'finished', failed: 'taskFailed', cancelled: 'taskCancelled',
 };

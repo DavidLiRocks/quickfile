@@ -246,7 +246,7 @@ export class AppShell {
       if (this.state?.activeDocumentId) actions.close(this.state.activeDocumentId);
     };
     find('.document-error > div').append(button(uiText('common.retry'), actions.reload),
-      button(uiText('common.reselect'), () => actions.reselect()), button(uiText('common.remove'), removeActive));
+      button(uiText('common.reselect'), () => actions.reselect()), button(uiText('reader.closeFile'), removeActive));
     find('.missing-file-actions').append(button(uiText('reader.closeFile'), removeActive),
       button(uiText('reader.reopenFile'), () => actions.reselect(true)), button(uiText('common.reload'), actions.reload));
     const list = this.list = find('.document-list'); list.classList.add('windowed-list');

@@ -865,7 +865,8 @@ fn main() {
             let quit = MenuItem::with_id(app, "quit", "退出 QuickFile", true, Some("CmdOrCtrl+Q"))?;
             let settings_item = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
             #[cfg(target_os = "macos")]
-            let check_update = MenuItem::with_id(app, "check-update", "Check for Updates…", true, None::<&str>)?;
+            let check_update = MenuItem::with_id(app, "check-update",
+                settings::messages::message(&initial_locale, "update.check", &[]), true, None::<&str>)?;
             let pin = MenuItem::with_id(
                 app,
                 "pin",

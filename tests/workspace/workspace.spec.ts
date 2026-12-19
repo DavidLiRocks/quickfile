@@ -442,8 +442,8 @@ test('leave dialog returns real choices, traps focus, Escape cancels and restore
 });
 
 test('conflict choices are explicit and unknown save outcomes never offer discard', async ({ page }) => {
-  for (const [label, result] of [['重新加载', 'reload'], ['覆盖磁盘文件', 'overwrite'], ['取消', 'cancel']]) {
-    await page.evaluate(() => window.workspaceTest.conflict()); await page.getByRole('dialog', { name: '磁盘文件已变化' }).getByRole('button', { name: label, exact: true }).click();
+  for (const [label, result] of [['重新加载', 'reload'], ['覆盖文件', 'overwrite'], ['取消', 'cancel']]) {
+    await page.evaluate(() => window.workspaceTest.conflict()); await page.getByRole('dialog', { name: '文件已在 QuickFile 外部更改' }).getByRole('button', { name: label, exact: true }).click();
     await expect.poll(() => page.evaluate(() => window.workspaceTest.decision)).toBe(result);
   }
   await page.evaluate(() => window.workspaceTest.leave('unknown')); const unresolved = page.getByRole('dialog', { name: '保存结果尚未确定' }); await expect(unresolved.getByRole('button')).toHaveCount(1); await expect(unresolved).not.toContainText('放弃');
