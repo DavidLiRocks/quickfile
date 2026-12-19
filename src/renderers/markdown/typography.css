@@ -60,9 +60,12 @@
 }
 
 .qf-md-preview-content :where(h1.qf-md-document-title) {
-  margin-block: 0 28px;
+  /* Keep the title visually separate from the article body. The title's
+     line box is 1.08em tall, so this gap remains larger than the title
+     itself at every responsive title size. */
+  margin-block: 0 1.35em;
   font-size: var(--md-document-title);
-  font-weight: 500;
+  font-weight: 400;
   letter-spacing: -.035em;
   line-height: 1.08;
 }
@@ -94,7 +97,7 @@
   }
   .qf-md-preview-content :where(h1) { margin-block-start: 32px; }
   .qf-md-preview-content :where(h1.qf-md-document-title) {
-    margin-block: 0 24px;
+    margin-block: 0 1.35em;
     font-size: 2.25em;
   }
 }
@@ -182,20 +185,23 @@
 
 .qf-md-preview-content table {
   display: block;
+  width: 100%;
+  border: 0;
   border-collapse: collapse;
-  font-size: .9375em;
+  font-size: var(--md-small);
   line-height: 1.55;
   font-variant-numeric: tabular-nums;
 }
 .qf-md-preview-content :where(th, td) {
   min-inline-size: 4em;
   padding: .5em .8em;
+  border: 0;
   border-block-end: 1px solid var(--md-rule);
   vertical-align: top;
   text-align: start;
 }
 .qf-md-preview-content th {
-  background: var(--md-fill);
+  background: transparent;
   font-weight: var(--md-semibold);
 }
 .qf-md-preview-content .qf-md-align-left { text-align: left; }

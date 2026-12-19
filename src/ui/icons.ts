@@ -11,6 +11,7 @@ export const iconNames = [
   'unpin', 'warning', 'wrap',
   'type-config', 'type-css', 'type-file', 'type-go', 'type-html', 'type-javascript',
   'type-json', 'type-log', 'type-markdown', 'type-pdf', 'type-python', 'type-table', 'type-typescript', 'type-xml',
+  'zoom-in', 'zoom-out',
 ] as const;
 export type IconName = typeof iconNames[number];
 
@@ -27,6 +28,10 @@ export function icon(name: IconName): SVGSVGElement {
     // Only local, bundled assets are used here. Document SVGs never enter this cache.
     if (assets) template.innerHTML = assets[`../assets/icons/${name}.svg`];
     svg = template.content.querySelector('svg')!;
+    const walker = svg.ownerDocument!.createTreeWalker(svg, NodeFilter.SHOW_TEXT);
+    const textNodes: Text[] = [];
+    while (walker.nextNode()) textNodes.push(walker.currentNode as Text);
+    for (const text of textNodes) text.remove();
     svg.classList.add('qf-icon');
     svg.setAttribute('aria-hidden', 'true');
     templates.set(name, svg);
