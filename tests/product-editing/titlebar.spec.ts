@@ -694,7 +694,8 @@ test('macOS title path toggles compact width and restores the previous width', a
 test('macOS toolbar stays aligned across sidebar changes, narrow windows and fullscreen', async ({ page }) => {
   await openFixture(page);
   const bar = page.locator('.app-shell > .toolbar');
-  await expect(bar).toHaveAttribute('data-tauri-drag-region', 'deep');
+  await expect(bar).toHaveAttribute('data-tauri-drag-region', '');
+  await expect(bar.locator('.path-label')).toHaveAttribute('data-tauri-drag-region', 'deep');
   await expect(page.locator('.brand,.sidebar-toggle-slot')).toHaveCount(0);
   await expect(bar.locator('.file-back,.file-forward')).toHaveCount(2);
   await expect(bar.locator('.file-back')).toBeDisabled();

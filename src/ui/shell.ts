@@ -164,10 +164,10 @@ export class AppShell {
       shell.classList.add('macos-titlebar');
       shell.style.setProperty('--frame-inset', `${this.frameInset}px`);
       shell.prepend(this.toolbar);
-      // Deep drag regions include the path label. The default (self-only)
-      // region makes the filename feel like a web page because its child
-      // spans stop native window dragging.
-      this.toolbar.setAttribute('data-tauri-drag-region', 'deep');
+      // Keep the outer region self-only so nested reader controls always
+      // receive the click. The path label below opts into deep dragging for
+      // its own child spans.
+      this.toolbar.setAttribute('data-tauri-drag-region', '');
       if (actions.toggleWindowWidth) {
         const isInteractive = (target: EventTarget | null): boolean => target instanceof Element &&
           !!target.closest('button,a,input,textarea,select,[contenteditable],[role=button],[role=link]');
