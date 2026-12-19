@@ -187,7 +187,7 @@ export class ReadingWorkspace {
     this.pdfPageButton = document.createElement('button'); this.pdfPageButton.type = 'button'; this.pdfPageButton.className = 'rw-page-button'; this.pdfPageButton.addEventListener('click', () => this.openPdfPage());
     this.fileActions.append(this.historyButton, this.diagnosticButton);
     this.toolButtons = this.buildTools();
-    this.toolbarEnd.append(this.toolButtons.find, this.fullscreenSlot, this.moreButton);
+    this.toolbarEnd.append(this.toolButtons.markdownCopy, this.toolButtons.find, this.fullscreenSlot);
     this.toolbar.append(this.modeGroup, this.pdfNav, this.secondary, this.fileActions, this.toolbarEnd);
     this.node.prepend(this.toolbar, this.body); this.node.append(this.feedback, this.popup, this.moreMenu); this.root.classList.add('rw-host'); this.root.replaceChildren(this.node);
     this.splitter = new ReadingSplitter(this.separator, { body: this.body, value: () => this.settings.get().split, preview: value => { this.splitPreview = value; this.layout(); }, commit: value => { this.splitPreview = undefined; this.settings.setSplit(value); this.publishSplit(); }, end: () => { this.splitPreview = undefined; this.layout(); } });
@@ -396,7 +396,7 @@ export class ReadingWorkspace {
     const plain = () => this.text && isSourceOnly(this.entry!.kind);
     const ready = () => this.composing ? uiText('editor.composing') : null;
     const sourceBlocked = () => this.sourceBlocked();
-    type ToolGroup = 'preview' | 'history' | 'format' | 'view' | 'insert' | 'zoom' | 'fit' | 'more';
+    type ToolGroup = 'preview' | 'history' | 'format' | 'view' | 'insert' | 'zoom' | 'fit';
     const add = (group: ToolGroup, glyph: Glyph, key: MessageKey | (() => string), run: (button: HTMLButtonElement) => void, supported = source, blocked: () => string | null = sourceBlocked, pressed?: () => boolean) => {
       const label = typeof key === 'function' ? key : () => uiText(key);
       const button = iconButton(glyph, label(), () => {
@@ -409,12 +409,11 @@ export class ReadingWorkspace {
       return button;
     };
     const dropdown = (button: HTMLButtonElement) => {
+      button.classList.add('rw-dropdown');
       button.setAttribute('aria-haspopup', 'menu'); button.setAttribute('aria-expanded', 'false');
       button.setAttribute('aria-controls', this.popup.id);
       return button;
     };
-    add('preview', 'sync', 'preview.sync', () => this.viewCommand('view-sync'),
-      () => markdown() && this.textView()?.mode === 'split', ready, () => this.viewMenuState()['view-sync'] === true);
     add('preview', 'play', () => uiText(this.htmlScriptsEnabled ? 'preview.disableHtmlScripts' : 'preview.enableHtmlScripts'),
       () => { void this.options.actions.toggleHtmlScripts?.(this.entry!.id); },
       () => html() && this.textView()?.mode !== 'source' && !!this.options.actions.toggleHtmlScripts,
@@ -422,8 +421,6 @@ export class ReadingWorkspace {
       () => this.htmlScriptsEnabled);
     add('preview', 'reload', 'toolbar.refreshPreview', () => this.action(() => this.options.actions.refreshHtml!(this.entry!.id)),
       () => html() && !source() && !!this.options.actions.refreshHtml, () => this.status?.pending ? uiText('preview.updating') : ready());
-    dropdown(add('preview', 'copy', 'menu.copy', trigger => this.copyChoices(trigger),
-      () => this.text && this.entry?.kind === 'markdown' && !source(), ready));
     add('history', 'undo', 'common.undo', () => this.editor.undo());
     add('history', 'redo', 'common.redo', () => this.editor.redo());
     const find = iconButton('search', uiText('search.find'), () => this.findCurrent('find'));
@@ -435,13 +432,15 @@ export class ReadingWorkspace {
       button.dataset.style = style;
     }
     dropdown(add('format', 'outline', 'toolbar.lists', button => this.editorChoices('lists', button), markdown));
+    add('format', 'indent', 'editor.indent', button => this.runTool('indent', button));
+    add('format', 'outdent', 'editor.outdent', button => this.runTool('outdent', button));
     dropdown(add('insert', 'plus', 'menu.insert', button => this.editorChoices('insert', button), () => markdown() || source() && html()));
-    const wrap = () => this.viewCommand('view-wrap');
-    add('view', 'wrap', 'toolbar.wrap', wrap, plain, ready, () => !!this.textView()?.wrap);
+    add('view', 'wrap', 'toolbar.wrap', () => this.viewCommand('view-wrap'),
+      () => markdown() || plain(), ready, () => !!this.textView()?.wrap);
+    add('view', 'sync', 'preview.sync', () => this.viewCommand('view-sync'),
+      () => markdown() && this.textView()?.mode === 'split', ready, () => this.viewMenuState()['view-sync'] === true);
     add('view', 'copy', 'menu.copy', () => this.copyDocument('source'), plain, ready);
-    add('more', 'indent', 'editor.indent', button => this.runTool('indent', button));
-    add('more', 'outdent', 'editor.outdent', button => this.runTool('outdent', button));
-    add('more', 'wrap', 'toolbar.wrap', wrap, markdown, ready, () => !!this.textView()?.wrap);
+    const markdownCopy = dropdown(iconButton('copy', uiText('menu.copy'), () => this.copyChoices(markdownCopy)));
     const pdf = () => this.entry?.kind === 'pdf' && !this.unavailable;
     const pdfBlocked = () => this.options.actions.pdf ? null : uiText("error.adapter_unavailable");
     this.pdfNav.className = 'rw-pages';
@@ -459,7 +458,7 @@ export class ReadingWorkspace {
     const zoomIn = add('zoom', 'plus', 'diagram.zoomIn', () => this.pdfAction('zoom-in'), pdf, pdfBlocked);
     add('fit', 'fit-width', 'pdf.fitWidth', () => this.pdfAction('fit-width'), pdf, pdfBlocked, () => this.status?.zoomMode === 'fit-width');
     add('fit', 'fit-page', 'pdf.fitPage', () => this.pdfAction('fit-page'), pdf, pdfBlocked, () => this.status?.zoomMode === 'fit-page');
-    return { find, format, zoom, zoomIn, zoomOut, previous, next };
+    return { find, markdownCopy, format, zoom, zoomIn, zoomOut, previous, next };
   }
   private openChoices(trigger: HTMLButtonElement, label: string, choices: Choice[]): void {
     if (!this.popup.hidden && this.popupTrigger === trigger && this.popup.role === 'menu') {
@@ -527,7 +526,9 @@ export class ReadingWorkspace {
     const historyLabel = uiText('documentHistory.title');
     this.historyButton.setAttribute('aria-label', historyLabel);
     this.historyButton.title = historyLabel;
-    const { previous, next, zoom, zoomIn, zoomOut, find } = this.toolButtons;
+    const { previous, next, zoom, zoomIn, zoomOut, find, markdownCopy } = this.toolButtons;
+    markdownCopy.hidden = !text || view?.kind !== 'markdown';
+    markdownCopy.disabled = this.composing;
     find.hidden = !this.entry || this.unavailable;
     find.disabled = !!this.searchBlocked('find');
     this.pdfNav.hidden = this.entry?.kind !== 'pdf' || this.unavailable;
@@ -562,29 +563,31 @@ export class ReadingWorkspace {
     const gap = parseFloat(style.columnGap);
     const slot = parseFloat(style.getPropertyValue('--toolbar-button-size'));
     const dropdown = parseFloat(style.getPropertyValue('--dropdown-size'));
-    const room = this.secondary.clientWidth + gap + (this.moreButton.hidden ? 0 : slot + gap);
+    // Each cost includes a leading gap, but the first button needs none.
+    const room = this.secondary.clientWidth + gap;
     const cost = (button: HTMLButtonElement) => {
       if (button === this.toolButtons.zoom) return gap + parseFloat(style.getPropertyValue('--zoom-size'));
-      if (button.getAttribute('aria-haspopup') === 'menu') return gap + dropdown;
+      if (button.classList.contains('rw-dropdown')) return gap + dropdown;
       return gap + slot;
     };
     let used = 0;
     let capacity = 0;
     for (const button of visible) {
-      if (button.dataset.group === 'more' || used + cost(button) > room) break;
+      if (used + cost(button) > room) break;
       used += cost(button); capacity++;
     }
     if (capacity < visible.length) {
       while (capacity && used + slot + gap > room) used -= cost(visible[--capacity]);
     }
     const inline = visible.slice(0, capacity), overflow = visible.slice(capacity);
-    place(this.secondary, inline); place(this.moreMenu, overflow);
+    this.moreButton.hidden = !overflow.length;
+    place(this.secondary, [...inline, this.moreButton]); place(this.moreMenu, overflow);
     for (const button of inline) button.removeAttribute('role');
     overflow.forEach((button, index) => {
       button.setAttribute('role', 'menuitem');
       button.classList.toggle('rw-group-start', index > 0 && button.dataset.group !== overflow[index - 1].dataset.group);
     });
-    this.moreButton.hidden = !overflow.length; if (!overflow.length) this.closeMore(false);
+    if (!overflow.length) this.closeMore(false);
   }
   private layout(): void {
     const preference = this.splitPreview ?? this.settings.get().split;

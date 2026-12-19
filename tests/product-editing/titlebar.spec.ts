@@ -89,7 +89,7 @@ async function expectToolbarButtons(page: Page) {
       const icon = node.querySelector('svg');
       const { width, height } = node.getBoundingClientRect();
       const box = icon?.getBoundingClientRect();
-      return { label: node.getAttribute('aria-label') ?? node.textContent ?? '', width, height, dropdown: node.matches('.rw-secondary [aria-haspopup=menu]'),
+      return { label: node.getAttribute('aria-label') ?? node.textContent ?? '', width, height, dropdown: node.matches('.rw-dropdown'),
         icon: box && [box.width, box.height], color: getComputedStyle(icon ?? node).color };
     }));
     expect(buttons.length).toBeGreaterThan(0);
@@ -434,10 +434,11 @@ test('code tools keep Format Source ahead of indentation and group the overflow 
   await page.evaluate(() => window.productTest.open(['code']));
   await active(page, 'code');
   const tools = page.locator('.rw-secondary');
-  const labels = ['Undo', 'Redo', 'Format Source', 'Wrap Lines', 'Copy'];
-  await expect.poll(() => tools.locator('button').evaluateAll(items => items.map(item => item.getAttribute('aria-label')))).toEqual(labels);
-  // Leave room for exactly the history pair.
-  await tools.evaluate(node => { node.style.flex = '0 0 54px'; });
+  const labels = ['Undo', 'Redo', 'Format Source', 'Increase Indent', 'Decrease Indent', 'Wrap Lines', 'Copy'];
+  await expect.poll(() => tools.locator('button:visible').evaluateAll(items => items.map(item => item.getAttribute('aria-label')))).toEqual(labels);
+  await expect(page.getByRole('button', { name: 'More Tools' })).toBeHidden();
+  // Leave room for exactly the history pair and the overflow button.
+  await tools.evaluate(node => { node.style.flex = '0 0 82px'; });
   await page.setViewportSize({ width: 800, height: 560 });
   await expectToolbarButtons(page);
   await page.getByRole('button', { name: 'More Tools', exact: true }).click();
@@ -453,19 +454,25 @@ test('Markdown adapts tools by mode, preserves their order and keeps shortcuts',
   await openFixture(page, 'macos-titlebar&share=enabled&locale=en');
   await page.evaluate(() => window.productTest.open(['md']));
   await active(page, 'md');
-  const more = page.locator('.rw-toolbar-end').getByRole('button', { name: 'More Tools' });
   const toolbar = page.locator('.rw-toolbar');
+  const edits = ['Undo', 'Redo', 'Heading level', 'Bold', 'Italic', 'Lists', 'Increase Indent', 'Decrease Indent', 'Insert'];
   expect(await toolbar.locator('.rw-modes button').evaluateAll(nodes => nodes.map(node => node.ariaLabel))).toEqual(['Source', 'Split View', 'Preview']);
   for (const width of [1180, 800]) {
     await page.setViewportSize({ width, height: 560 });
+    if (width === 800) {
+      await page.locator('.sidebar-toggle').click();
+      await settlePanels(page);
+    }
     for (const name of ['Preview', 'Split View', 'Source']) {
       const mode = toolbar.getByRole('button', { name, exact: true });
       await mode.click();
       await expect(mode).toHaveAttribute('aria-pressed', 'true');
-      await expect(toolbar.getByRole('button', { name: 'Copy', exact: true })).toBeVisible({ visible: name === 'Preview' });
-      await expect(toolbar.getByRole('button', { name: 'Bold', exact: true })).toBeVisible({ visible: name !== 'Preview' });
-      await expect(toolbar.getByRole('button', { name: 'Sync Scrolling' })).toBeVisible({ visible: name === 'Split View' });
-      await expect(more).toBeVisible({ visible: name !== 'Preview' });
+      const tools = name === 'Preview' ? [] : [...edits, 'Wrap Lines'];
+      if (name === 'Split View') tools.push('Sync Scrolling');
+      await expect.poll(() => toolbar.locator('.rw-secondary button:visible').evaluateAll(nodes => nodes.map(node => node.ariaLabel))).toEqual(tools);
+      await expect(toolbar.getByRole('button', { name: 'More Tools' })).toBeHidden();
+      await expect(toolbar.locator('.rw-toolbar-end').getByRole('button', { name: 'Copy', exact: true })).toBeInViewport({ ratio: 1 });
+      await expect.poll(() => toolbar.locator('.rw-secondary').evaluate(strip => strip.scrollWidth - strip.clientWidth)).toBe(0);
     }
   }
   const editor = page.locator('.rw-source .cm-content');
@@ -648,7 +655,7 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
   await page.setViewportSize({ width: 800, height: 560 });
   await page.locator('.sidebar-separator').press('End');
   await expect(page.locator('.sidebar')).toHaveCSS('width', '420px');
-  const more = page.locator('.rw-toolbar-end button[aria-haspopup=menu]');
+  const more = page.locator('.rw-toolbar').getByRole('button', { name: '更多工具' });
   await expect(more).toBeHidden();
   await expect.poll(async () => (await geometry()).slotOffset).toBeLessThan(1);
   const widestSidebar = await geometry();

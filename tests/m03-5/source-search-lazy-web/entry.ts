@@ -22,7 +22,7 @@ const show = (id = 'first', mode: 'preview' | 'source' | 'split' = 'preview') =>
 const tool = (key: MessageKey) => {
   const button = [...document.querySelectorAll<HTMLButtonElement>('button[data-label]')].find(b => b.dataset.label === uiText(key));
   if (!button || button.disabled) throw Error('TOOL_UNAVAILABLE:' + key);
-  if (button.closest('[hidden]')) document.querySelector<HTMLButtonElement>('.rw-toolbar-end button[aria-haspopup="menu"]')!.click();
+  if (button.closest('[hidden]')) document.querySelector<HTMLButtonElement>('.rw-toolbar button[data-ui-message="toolbar.more"]')!.click();
   button.focus(); button.click();
 };
 show();

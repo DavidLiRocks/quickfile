@@ -48,7 +48,7 @@ const show = (id: string, patch: Record<string, unknown> = {}) => {
 const tool = (key: MessageKey) => {
   const button = [...document.querySelectorAll<HTMLButtonElement>('button[data-label]')].find(node => node.dataset.label === uiText(key));
   if (!button || button.disabled || button.hidden) throw Error(`UNAVAILABLE_TOOL:${key}`);
-  if (button.closest('[hidden]')) document.querySelector<HTMLButtonElement>('.rw-toolbar-end button[aria-haspopup="menu"]')!.click();
+  if (button.closest('[hidden]')) document.querySelector<HTMLButtonElement>('.rw-toolbar button[data-ui-message="toolbar.more"]')!.click();
   button.click();
 };
 const ids = new WeakMap<EditorView, number>(); let identity = 0;

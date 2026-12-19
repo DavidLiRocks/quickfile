@@ -107,7 +107,7 @@ test('editor dropdowns match Copy and only the heading picker uses a check inste
 
   // Leave room for a regular button at the end of the strip, but not Insert.
   await page.locator('.rw-secondary').evaluate(strip => {
-    const end = strip.lastElementChild!.getBoundingClientRect().right;
+    const end = strip.querySelector('[data-group=insert]')!.getBoundingClientRect().right;
     strip.style.flex = `0 0 ${end - strip.getBoundingClientRect().left - 5}px`;
   });
   await expect(button(page, '插入')).toHaveCount(0);
@@ -126,35 +126,33 @@ test('editor dropdowns match Copy and only the heading picker uses a check inste
   await expectChoiceIcons(page, 3);
 });
 
-test('Markdown copy menu has distinct icons and moves into More when the wider button cannot fit', async ({ page }) => {
+test('Markdown copy menu stays beside Find even with the widest sidebar', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 560 });
   await open(page, 'md');
+  await page.locator('.sidebar-toggle').click();
+  await page.locator('.sidebar-separator').press('End');
+  await expect(page.locator('.sidebar')).toHaveCSS('width', '420px');
   const copy = button(page, '复制');
   await expect(copy).toHaveCSS('width', '36px');
   await expect(copy.locator('svg')).toHaveCSS('width', '16px');
   await copy.click();
   await expectChoiceIcons(page, 3);
   const { x, y } = (await copy.boundingBox())!;
-  await page.screenshot({ path: test.info().outputPath('copy-menu.png'), clip: { x: x - 100, y: y - 8, width: 340, height: 175 } });
+  await page.screenshot({ path: test.info().outputPath('copy-menu.png'), clip: { x: x - 180, y: y - 8, width: 280, height: 175 } });
   await page.keyboard.press('Escape');
   await expect(copy).toBeFocused();
 
-  // Leave enough space for a regular button, but not the copy dropdown.
-  const toolbar = page.locator('.rw-toolbar');
-  await toolbar.evaluate(node => {
-    node.style.width = `${node.clientWidth - node.querySelector('.rw-secondary')!.clientWidth + 30}px`;
-  });
-  await button(page, '更多工具').click();
-  await page.locator('.rw-more-menu').getByRole('menuitem', { name: '复制', exact: true }).click();
+  await button(page, '源文').click();
+  await expect(copy).toBeInViewport({ ratio: 1 });
+  await expect(copy).toHaveCSS('width', '36px');
+  await copy.click();
   await expect(choice(page, '复制 Markdown 原文')).toBeFocused();
   await expectChoiceIcons(page, 3);
   await page.keyboard.press('Escape');
-  await toolbar.evaluate(node => node.style.removeProperty('width'));
-  await expect(copy).toBeVisible();
-  await expect(button(page, '更多工具')).toBeHidden();
+  await expect(copy).toBeFocused();
 });
 
-test('Markdown preview copies source, plain text or semantic rich text without editor chrome', async ({ page }) => {
+test('all Markdown modes copy the current source, plain text or semantic rich text without editor chrome', async ({ page }) => {
   const source = '# Title\n\n**Bold** body\n';
   await page.evaluate(text => {
     window.productTest.update('md', text);
@@ -172,14 +170,24 @@ test('Markdown preview copies source, plain text or semantic rich text without e
     await button(page, '复制').click();
     await choice(page, name).click();
   };
-  await copy('复制 Markdown 原文');
-  await expect(page.locator('body')).toHaveAttribute('data-plain', source);
-  await copy('复制纯文本');
-  await expect(page.locator('body')).toHaveAttribute('data-plain', /^Title\s+Bold body\s*$/);
-  await copy('复制富文本');
-  await expect(page.locator('body')).toHaveAttribute('data-rich', /<strong>Bold<\/strong>/);
-  expect(await page.locator('body').getAttribute('data-rich')).not.toMatch(/class=|data-|<button|style=/);
-  expect(await page.evaluate(() => window.productTest.app().editing!.workspace.editor.mounted)).toBe(false);
+  const body = page.locator('body');
+  for (const [mode, word] of [['预览', 'Bold'], ['双栏', 'Split'], ['源文', 'Source']]) {
+    const draft = source.replace('Bold', word);
+    if (mode !== '预览') {
+      await button(page, mode).click();
+      await page.locator('.cm-content').press('ControlOrMeta+a');
+      await page.keyboard.insertText(draft);
+    }
+    await copy('复制 Markdown 原文');
+    await expect(body).toHaveAttribute('data-plain', draft);
+    await expect(page.locator('.qf-md-preview-content strong')).toHaveText(word);
+    await copy('复制纯文本');
+    await expect(body).toHaveAttribute('data-plain', new RegExp(`^Title\\s+${word} body\\s*$`));
+    await copy('复制富文本');
+    await expect(body).toHaveAttribute('data-rich', new RegExp(`<strong>${word}</strong>`));
+    expect(await body.getAttribute('data-rich')).not.toMatch(/class=|data-|<button|style=/);
+    expect(await page.evaluate(() => window.productTest.app().editing!.workspace.editor.mounted)).toBe(mode !== '预览');
+  }
 });
 
 test('HTML refresh renders the unsaved buffer without reloading the file', async ({ page }) => {
