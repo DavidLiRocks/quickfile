@@ -34,7 +34,6 @@ export interface ShellActions {
   move(target: MoveTarget): void; pin(id: string): void; close(id: string): void;
   reload(): void; reselect(keepSourcePosition?: boolean): void; fullscreen?(): void; layout(layout: LayoutState): void;
   navigateFile?(direction: -1 | 1): void;
-  toggleWindowWidth?(): void;
   backToSource?(): void; exitFullscreen?(): void; reveal?(): void;
   navigate(target: OutlineTarget): void; collapse(ids: ReadonlySet<string>): void;
 }
@@ -168,27 +167,6 @@ export class AppShell {
       // receive the click. The path label below opts into deep dragging for
       // its own child spans.
       this.toolbar.setAttribute('data-tauri-drag-region', '');
-      if (actions.toggleWindowWidth) {
-        const isInteractive = (target: EventTarget | null): boolean => target instanceof Element &&
-          !!target.closest('button,a,input,textarea,select,[contenteditable],[role=button],[role=link]');
-        const blockNativeDoubleClick = (event: MouseEvent) => {
-          if (event.button !== 0 || event.detail !== 2 || isInteractive(event.target)) return;
-          // Tauri's drag-region script normally maps a double click to
-          // maximize. Let the shell own that gesture instead.
-          event.stopImmediatePropagation();
-        };
-        const toggleWidth = (event: MouseEvent) => {
-          if (event.button !== 0 || isInteractive(event.target)) return;
-          event.preventDefault();
-          actions.toggleWindowWidth!();
-        };
-        this.toolbar.addEventListener('mousedown', blockNativeDoubleClick, true);
-        this.toolbar.addEventListener('dblclick', toggleWidth);
-        this.cleanup.push(
-          () => this.toolbar.removeEventListener('mousedown', blockNativeDoubleClick, true),
-          () => this.toolbar.removeEventListener('dblclick', toggleWidth),
-        );
-      }
       find('.brand').remove();
       find('.sidebar-toggle-slot').remove();
     } else find('.brand').prepend(brandImage(brandMark, 24));

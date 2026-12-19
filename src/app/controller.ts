@@ -46,7 +46,6 @@ import type {PerformanceObservation} from '../performance-observation';
 import type {ProductRendererObserver} from './product-renderers';
 import type { HtmlWebPageService } from '../renderers/html/services';
 
-const MIN_WINDOW_WIDTH = 800;
 const persisted = new Set<DocumentAction['type']>(['REGISTER_BATCH', 'PREVIEW_RECEIVED', 'PREVIEW_ACKED', 'ACTIVATE', 'TOGGLE_PIN', 'CLOSE',
   'RESELECT_MERGE', 'LAYOUT_CHANGED', 'VIEW_CHANGED', 'MOVE_DOCUMENT', 'NAVIGATE_ADJACENT']);
 type DocumentLifecycle = { leave: LeaveCoordinator; protectDocument: typeof protectDocument; reselectDocument: typeof reselectDocument };
@@ -131,8 +130,6 @@ export class AppController {
   private settingsExit?:{requestId:string;epoch:number;task:Promise<SettingsExitChoice>};
   private readonly fileNavigation?: FileNavigation;
   private readonly linkTrail: { source: string; target: string }[] = [];
-  private titlebarRestoreWidth?: number;
-  private titlebarResize?: Promise<void>;
 
   constructor(private readonly root: HTMLElement, private readonly client: NativeClient, private readonly registry: RendererRegistry,
     source?: ResourceSource, private readonly options: AppControllerOptions = {}) {
@@ -149,7 +146,6 @@ export class AppController {
       pin: id => { void this.pin(id); }, close: id => { void this.close(id); },
       reload: () => { void this.reload(); }, reselect: keepPosition => { void this.reselect(keepPosition); },
       fullscreen: options.editing?.desktop ? toggleFocusMode : undefined,
-      toggleWindowWidth: () => { this.toggleWindowWidth(); },
       exitFullscreen: () => { if (!this.closing) void this.fullscreen?.exit('button'); },
       backToSource: () => { void this.returnToLinkSource(); },
       reveal: () => { void this.revealActiveDocument(); },
@@ -433,20 +429,6 @@ export class AppController {
       if (this.initialized && active?.lastError?.code === 'ADAPTER_UNAVAILABLE' && registry.has(active.kind)) void this.reload();
     }));
   }
-  private toggleWindowWidth(): void {
-    if (!this.options.macosTitlebar || !this.initialized || this.closing || this.disposed) return;
-    const request = async () => {
-      const previous = this.titlebarRestoreWidth;
-      const current = Math.max(window.innerWidth, MIN_WINDOW_WIDTH);
-      const width = previous ?? MIN_WINDOW_WIDTH;
-      await this.client.setWindowSize(width, window.innerHeight);
-      this.titlebarRestoreWidth = previous === undefined ? current : undefined;
-    };
-    this.titlebarResize = (this.titlebarResize ?? Promise.resolve()).then(request).catch(cause => {
-      this.shell.showError(normalizeError(cause, 'toggle-window-width'));
-    });
-  }
-
   getSnapshot(): DocumentState { return this.store.getSnapshot(); }
   isInteractive(documentId: string, generation: number): boolean { return this.host.isInteractive(documentId, generation); }
   isRendererInteractive(documentId: string, generation: number): boolean { return this.host.isRendererInteractive(documentId, generation); }

@@ -309,3 +309,31 @@ adding another mode to every text file.
 
 **Verification.** Check [which views open and survive a reload](../tests/product-editing/experience.spec.ts)
 and [how PDF controls follow the active document](../tests/product-editing/toolbar.spec.ts).
+
+### D-008: Honor familiar platform gestures
+
+**Decision.** When an operating system already defines a familiar gesture,
+let that gesture keep its platform meaning. Do not replace it with an
+application-specific action just because the application uses custom chrome.
+For example, double-clicking the macOS title bar keeps the system window
+behavior instead of toggling a QuickFile-specific compact width.
+
+**Rationale.** People bring habits from every other window they use. A custom
+response to a familiar gesture makes the same action mean something different
+in QuickFile and forces the user to learn an exception. The cost is especially
+high for gestures used frequently and without visible labels.
+
+**Scope.** This applies to title-bar gestures, window movement, standard
+window controls, keyboard conventions, and other interactions whose meaning
+is established by the host platform. QuickFile may add a custom action only
+when there is no established platform meaning or when the user explicitly
+chooses a different mode.
+
+**When to revisit.** If custom window chrome prevents delegation to the
+platform, preserve the platform's semantic behavior in the replacement and
+document the exception before introducing a new gesture meaning.
+
+**Verification.** The [title bar tests](../tests/product-editing/titlebar.spec.ts)
+verify that double-clicking the title bar does not request an
+application-specific window width. Native builds must retain the platform
+drag-region handling that receives the gesture.

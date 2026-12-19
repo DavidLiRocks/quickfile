@@ -670,25 +670,21 @@ test('macOS sidebar search aligns with the editor toolbar, headings and selected
   }
 });
 
-test('macOS title path toggles compact width and restores the previous width', async ({ page }) => {
+test('macOS titlebar double-click does not request an app-specific width', async ({ page }) => {
   await openFixture(page, 'macos-titlebar&locale=en');
   await page.evaluate(() => window.productTest.open(['md']));
   await active(page, 'md');
   const title = page.locator('.document-title .path-label');
   await expect(title).toHaveCSS('cursor', 'default');
   const width = await page.evaluate(() => window.innerWidth);
-  const height = await page.evaluate(() => window.innerHeight);
 
   await title.dblclick();
-  await expect.poll(() => page.evaluate(() => window.productTest.counts().windowSizes)).toEqual([
-    { width: 800, height, fitScreen: false },
-  ]);
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().windowSizes)).toEqual([]);
+  expect(await page.evaluate(() => window.innerWidth)).toBe(width);
 
   await title.dblclick();
-  await expect.poll(() => page.evaluate(() => window.productTest.counts().windowSizes)).toEqual([
-    { width: 800, height, fitScreen: false },
-    { width, height, fitScreen: false },
-  ]);
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().windowSizes)).toEqual([]);
+  expect(await page.evaluate(() => window.innerWidth)).toBe(width);
 });
 
 test('macOS toolbar stays aligned across sidebar changes, narrow windows and fullscreen', async ({ page }) => {
