@@ -1,6 +1,4 @@
 import type { OutlineTarget } from '../domain/outline';
-import { uiText } from '../i18n/app';
-import { setButtonIcon } from './icons';
 import type { OutlineController, OutlineNode } from './outline-controller';
 import type { OutlineLabels } from './outline-tree-view';
 import './floating-outline.css';
@@ -13,7 +11,7 @@ export class FloatingOutline {
   private readonly trigger = document.createElement('button');
   private readonly panel = document.createElement('div');
   private readonly list = document.createElement('div');
-  private readonly pin = document.createElement('button');
+  private readonly pin?: HTMLButtonElement;
   private readonly unsubscribe: () => void;
   private hoverTimer?: number;
   private nodes?: ReadonlyMap<string, OutlineNode>;
@@ -21,18 +19,23 @@ export class FloatingOutline {
   private pinned = false;
 
   constructor(private readonly controller: OutlineController, private readonly options: {
-    labels: OutlineLabels; navigate(target: OutlineTarget): void; togglePin(): void;
+    labels: OutlineLabels; navigate(target: OutlineTarget): void;
+    configurePin?(button: HTMLButtonElement, pinned: boolean, name: string): void;
   }) {
     this.node.className = 'floating-outline';
     this.trigger.className = 'floating-outline-rail';
-    this.trigger.type = this.pin.type = 'button';
+    this.trigger.type = 'button';
     this.trigger.setAttribute('aria-expanded', 'false');
     this.panel.className = 'floating-outline-panel';
     this.panel.hidden = true;
     this.list.className = 'floating-outline-list';
-    this.pin.className = 'floating-outline-pin';
-    this.pin.onclick = () => { if (this.node.isConnected) options.togglePin(); };
-    this.panel.append(this.list, this.pin);
+    this.panel.append(this.list);
+    if (options.configurePin) {
+      this.pin = document.createElement('button');
+      this.pin.type = 'button';
+      this.pin.className = 'floating-outline-pin';
+      this.panel.append(this.pin);
+    }
     this.node.append(this.trigger, this.panel);
     this.setLabels(options.labels);
 
@@ -72,16 +75,16 @@ export class FloatingOutline {
     this.update();
   }
 
-  setLabels(labels: OutlineLabels): void {
+  setLabels(labels: OutlineLabels, triggerLabel = labels.expand(labels.tree)): void {
     this.options.labels = labels;
     this.node.setAttribute('aria-label', labels.tree);
-    this.trigger.setAttribute('aria-label', labels.expand(labels.tree));
+    this.trigger.setAttribute('aria-label', triggerLabel);
     this.updatePin();
     if (!this.panel.hidden) this.renderList();
   }
 
   setPinned(pinned: boolean): void {
-    if (this.pinned === pinned) return;
+    if (!this.pin || this.pinned === pinned) return;
     this.pinned = pinned;
     this.node.classList.toggle('is-pinned', pinned);
     this.trigger.hidden = pinned;
@@ -91,8 +94,8 @@ export class FloatingOutline {
   }
 
   private updatePin(): void {
-    const action = this.pinned ? 'unpin' : 'pin';
-    setButtonIcon(this.pin, 'pin', uiText(`sidebar.${action}`, { name: this.options.labels.tree }));
+    if (!this.pin) return;
+    this.options.configurePin?.(this.pin, this.pinned, this.options.labels.tree);
     this.pin.setAttribute('aria-pressed', String(this.pinned));
   }
 
@@ -158,6 +161,7 @@ export class FloatingOutline {
   private open(focus: boolean): void {
     clearTimeout(this.hoverTimer);
     this.hoverTimer = undefined;
+    if (this.node.hidden || !this.node.isConnected) return;
     if (this.panel.hidden) {
       this.renderList();
       this.panel.hidden = false;
@@ -165,7 +169,7 @@ export class FloatingOutline {
       const current = this.list.children[this.current] as HTMLElement | undefined;
       this.list.scrollTop = current ? current.offsetTop - (this.list.clientHeight - current.offsetHeight) / 2 : 0;
     }
-    if (focus) (this.list.querySelector<HTMLButtonElement>('[tabindex="0"]') ?? this.pin).focus();
+    if (focus) (this.list.querySelector<HTMLButtonElement>('[tabindex="0"]') ?? this.pin)?.focus();
   }
 
   private key(event: KeyboardEvent): void {
@@ -181,11 +185,11 @@ export class FloatingOutline {
     rows[Math.max(0, Math.min(next, rows.length - 1))]?.focus();
   }
 
-  close(): boolean {
+  close(restoreFocus = false): boolean {
     clearTimeout(this.hoverTimer);
     this.hoverTimer = undefined;
     if (this.pinned || this.panel.hidden) return false;
-    if (this.panel.contains(document.activeElement)) this.trigger.focus({ preventScroll: true });
+    if (restoreFocus || this.panel.contains(document.activeElement)) this.trigger.focus({ preventScroll: true });
     this.panel.hidden = true;
     this.trigger.setAttribute('aria-expanded', 'false');
     this.list.replaceChildren();

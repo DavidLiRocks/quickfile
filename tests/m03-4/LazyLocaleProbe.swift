@@ -21,13 +21,13 @@ struct LazyLocaleProbe {
             guard error == nil, let web = controller.view.subviews.compactMap({ $0 as? WKWebView }).first else { finish("prepare failed: \(String(describing: error))"); return }
             let script = """
             const api=window.quickFileQuickLook, requestId=document.querySelector('.ql-run').dataset.requestId;
-            const tree=document.querySelector('.ql-tree'), body=document.querySelector('.qf-md-preview');
+            const tree=document.querySelector('.floating-outline'), body=document.querySelector('.qf-md-preview');
             const text=body.textContent;
             const rows=[];
             for(const locale of ['ar','de']) {
               if(!api.updateEnvironment({requestId,systemAppearance:'light',preferredLanguages:[locale]}))throw Error('environment rejected');
               await api.ready();
-              rows.push({locale,lang:document.documentElement.lang,dir:document.documentElement.dir,title:document.querySelector('.ql-outline').getAttribute('aria-label'),treeSame:tree===document.querySelector('.ql-tree'),bodySame:body===document.querySelector('.qf-md-preview'),authorSame:body.textContent===text});
+              rows.push({locale,lang:document.documentElement.lang,dir:document.documentElement.dir,title:tree.getAttribute('aria-label'),treeSame:tree===document.querySelector('.floating-outline'),bodySame:body===document.querySelector('.qf-md-preview'),authorSame:body.textContent===text});
             }
             return JSON.stringify({rows,assets:performance.getEntriesByType('resource').map(x=>x.name)});
             """

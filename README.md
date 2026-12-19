@@ -113,7 +113,11 @@ Files you preview in a full-size Quick Look window with QuickFile can appear
 in **Recently opened**. If QuickFile is running, the sidebar updates without
 switching files. Otherwise, the files appear the next time you launch the app. See
 [preview history and its limits](docs/preview-history.md).
-Compact Quick Look previews hide the outline and don’t add files to the sidebar.
+In a full preview, hover over or click the short lines on the left to open the
+outline. The orange line tracks your current section. The outline closes when
+you move away or jump to a section and can’t be pinned in Quick Look.
+It appears for Markdown files with at least two headings and PDFs with at least
+two internal bookmarks. Compact previews hide the outline and don’t add files to the sidebar.
 The main window opens centered on first launch and restores
 its last normal size and position on later launches. See the
 [0.4.0 specification](docs/specs/0.4.0/README.md).

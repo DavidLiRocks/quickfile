@@ -9,7 +9,7 @@ export class OutlineController {
   private nodes = new Map<string, OutlineNode>();
   private roots: readonly OutlineItem[] = [];
   get hasItems(): boolean { return this.roots.length > 0; }
-  /** Document order, independent of the Quick Look tree's expansion state. */
+  /** Document order, independent of tree expansion state. */
   get orderedNodes(): ReadonlyMap<string, OutlineNode> { return this.nodes; }
   private overrides = new Map<string, boolean>();
   private signature = '';

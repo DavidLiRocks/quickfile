@@ -1,9 +1,8 @@
-import { icon } from '../ui/icons';
 import { defaultViewState } from '../domain/document';
 import type { ReaderError } from '../domain/errors';
 import type { RendererEvent, TextPreviewAdapter } from '../renderers/contracts';
 import { OutlineController } from '../ui/outline-controller';
-import { OutlineTreeView } from '../ui/outline-tree-view';
+import { FloatingOutline } from '../ui/floating-outline';
 import { isEnvironment, isPreviewInput, type PreviewInput, type QuickLookEnvironment } from './protocol';
 import { defaultQuickLookPresentation, resolveQuickLookPresentation, type QuickLookPresentation, type QuickLookPresentationResolver } from './presentation';
 import { I18nService } from '../i18n/service';
@@ -23,12 +22,11 @@ export interface RunContext {
 }
 interface Run {
   input: PreviewInput; generation: number; abort: AbortController; node: HTMLElement; body: HTMLElement;
-  outline: HTMLElement; toggle: HTMLButtonElement; issues: HTMLDetailsElement; tree: OutlineTreeView; model: OutlineController;
+  outline: FloatingOutline; issues: HTMLDetailsElement; model: OutlineController;
   services: RunServices; environment: QuickLookEnvironment; presentation: QuickLookPresentation;
   i18n: I18nService; languageEpoch: number; environmentReady: Promise<void>;
   languageRetry: HTMLButtonElement; imageAccess: HTMLButtonElement;
-  fullPreview: boolean; hasOutline: boolean;
-  userVisibility: boolean | undefined; shown: boolean; disposed: boolean; resize?: ResizeObserver; disposal?: Promise<void>; diagnostics: ReaderError[]; external: boolean;
+  disposed: boolean; resize?: ResizeObserver; disposal?: Promise<void>; diagnostics: ReaderError[]; external: boolean;
 }
 /** Each continuation owns one run. No asynchronous cleanup mutates the common host. */
 export class QuickLookRuntime {
@@ -44,25 +42,26 @@ export class QuickLookRuntime {
   /** ResizeObserver is available on the macOS 13 WebKit deployment baseline. */
   private viewport(run: Run): void {
     const { width, height } = run.node.getBoundingClientRect();
-    run.fullPreview = isFullPreview(width, height);
-    run.node.dataset.preview = run.fullPreview ? 'full' : 'compact';
-    run.node.querySelector<HTMLElement>('.ql-toolbar')!.hidden = !run.fullPreview;
-    run.toggle.disabled = !run.fullPreview;
-    run.node.dataset.narrow = String(width < 536); this.visibility(run, run.userVisibility ?? run.hasOutline);
+    run.node.dataset.preview = isFullPreview(width, height) ? 'full' : 'compact';
+    run.node.dataset.narrow = String(width < 536);
+    this.updateOutlineAvailability(run);
   }
   private focusBody(run: Run): void { if (this.active(run)) run.body.querySelector<HTMLElement>('.qf-md-preview')?.focus({ preventScroll: true }); }
-  private visibility(run: Run, shown: boolean): void {
-    shown = shown && run.fullPreview;
-    run.shown = shown; run.outline.hidden = !shown; run.node.dataset.outline = String(shown);
-    run.toggle.setAttribute('aria-expanded', String(shown)); run.toggle.setAttribute('aria-pressed', String(shown));
+  private updateOutlineAvailability(run: Run): void {
+    // Count all Markdown headings, including children of a single document title.
+    const available = run.node.dataset.preview === 'full' && run.model.orderedNodes.size >= 2;
+    if (!available) {
+      if (run.outline.node.contains(document.activeElement)) this.focusBody(run);
+      run.outline.close();
+    }
+    run.outline.node.hidden = !available;
   }
   private labels(run: Run): void {
     const presentation = run.presentation = this.resolver(run.environment, run.i18n), labels = presentation.labels;
     document.documentElement.lang = presentation.language; document.documentElement.dir = presentation.direction; run.node.dir = presentation.direction;
     run.body.setAttribute('aria-label', labels.preview); run.body.querySelector('.qf-md-preview')?.setAttribute('aria-label', labels.preview);
-    run.toggle.title = labels.toggleOutline; run.toggle.setAttribute('aria-label', labels.toggleOutline);
-    run.outline.setAttribute('aria-label', labels.outline.tree);
-    run.issues.querySelector('summary')!.textContent = labels.details; run.tree.setLabels(labels.outline);
+    run.outline.setLabels(labels.outline, labels.toggleOutline);
+    run.issues.querySelector('summary')!.textContent = labels.details;
     run.imageAccess.textContent = labels.chooseImageFolder;
     this.diagnostics(run);
   }
@@ -117,7 +116,7 @@ export class QuickLookRuntime {
   }
   private retire(run: Run): Promise<void> {
     if (run.disposal) return run.disposal;
-    run.disposed = true; run.resize?.disconnect(); run.node.remove(); run.tree.dispose();
+    run.disposed = true; run.resize?.disconnect(); run.node.remove(); run.outline.dispose();
     // Install the promise before abort listeners can synchronously re-enter.
     run.disposal = Promise.resolve().then(async () => {
       await run.services.adapter.dispose();
@@ -137,33 +136,31 @@ export class QuickLookRuntime {
     const node = document.createElement('div'); node.className = 'ql-run'; node.dataset.preview = 'compact';
     node.dataset.generation = String(generation); node.dataset.requestId = input.requestId;
     node.innerHTML = `
-      <div class="ql-toolbar"><button class="ql-toggle" type="button"></button></div>
       <div class="ql-content">
         <main class="ql-body" id="preview"></main>
-        <aside class="ql-outline"><div class="ql-tree"></div></aside>
       </div>
       <div>
         <button class="ql-image-access" type="button" hidden></button>
         <details id="issues" hidden><summary></summary><ul></ul><button class="ql-language-retry" type="button" hidden></button></details>
       </div>`;
-    const body = node.querySelector<HTMLElement>('.ql-body')!, outline = node.querySelector<HTMLElement>('.ql-outline')!, toggle = node.querySelector<HTMLButtonElement>('.ql-toggle')!;
-    toggle.append(icon('outline'));
-    outline.id = `ql-outline-${generation}`; toggle.setAttribute('aria-controls', outline.id);
+    const body = node.querySelector<HTMLElement>('.ql-body')!;
     const model = new OutlineController(), abort = new AbortController();
-    const run = { input, generation, abort, node, body, outline, toggle, model, environment: input,
+    const run = { input, generation, abort, node, body, model, environment: input,
       i18n: this.options.createI18n?.(input) ?? new I18nService({ languages: input.preferredLanguages }), languageEpoch: 0, environmentReady: Promise.resolve(),
-      presentation: defaultQuickLookPresentation, userVisibility: undefined, fullPreview: false, hasOutline: false, shown: false, disposed: false, diagnostics: [], external: false,
+      presentation: defaultQuickLookPresentation, disposed: false, diagnostics: [], external: false,
       issues: node.querySelector<HTMLDetailsElement>('details')!,
       languageRetry: node.querySelector<HTMLButtonElement>('.ql-language-retry')!,
       imageAccess: node.querySelector<HTMLButtonElement>('.ql-image-access')!,
     } as unknown as Run;
-    run.tree = new OutlineTreeView(node.querySelector('.ql-tree')!, model, {
-      direction: () => run.presentation.direction,
+    const outline = run.outline = new FloatingOutline(model, {
+      labels: run.presentation.labels.outline,
       navigate: target => {
-        if (!this.active(run) || !run.fullPreview) return;
+        if (!this.active(run) || outline.node.hidden) return;
+        this.focusBody(run);
         void run.services.adapter.navigate(target).catch(() => {});
       },
     });
+    body.before(outline.node);
     const diagnose = (error: ReaderError) => {
       if (!this.active(run)) return;
       if (run.diagnostics.length < 20) run.diagnostics.push(error); this.diagnostics(run);
@@ -171,13 +168,13 @@ export class QuickLookRuntime {
     const publish = (event: RendererEvent) => {
       if (!this.active(run)) return;
       if (event.type === 'diagnostic') diagnose(event.error);
-      else if (event.type === 'outline') { model.update(event.outline); run.hasOutline = event.outline.length > 0; this.visibility(run, run.userVisibility ?? run.hasOutline); }
+      else if (event.type === 'outline') { model.update(event.outline); this.updateOutlineAvailability(run); }
       else if (event.type === 'current-heading') model.setCurrent(event.id);
     };
     run.services = this.options.createServices({ input, generation, i18n: run.i18n, signal: abort.signal, active: () => this.active(run), publish, diagnose,
       setImageAccessNeeded: needed => { if (this.active(run)) run.imageAccess.hidden = !needed; },
     });
-    this.current = run; document.title = input.name; this.environment(run); this.visibility(run, false);
+    this.current = run; document.title = input.name; this.environment(run);
     run.languageRetry.addEventListener('click', () => { if (this.active(run)) void this.retryLanguage(); }, { signal: abort.signal });
     run.imageAccess.addEventListener('click', async event => {
       if (!event.isTrusted || !this.active(run) || run.imageAccess.hidden || run.imageAccess.disabled || !run.services.authorizeImages) return;
@@ -185,10 +182,14 @@ export class QuickLookRuntime {
       try { await run.services.authorizeImages(); }
       finally { if (this.active(run)) run.imageAccess.disabled = false; }
     }, { signal: abort.signal });
-    toggle.addEventListener('click', () => {
-      if (this.active(run) && run.fullPreview) {
-        run.userVisibility = !run.shown; this.visibility(run, !run.shown); if (!run.shown) this.focusBody(run);
-      }
+    const dismissOutside = (event: Event) => {
+      if (event.target instanceof Node && !outline.node.contains(event.target)) outline.close();
+    };
+    node.addEventListener('pointerdown', dismissOutside, { capture: true, signal: abort.signal });
+    node.addEventListener('focusin', dismissOutside, { signal: abort.signal });
+    // Hover does not move focus into the preview; Escape can target document.body.
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented && outline.close(true)) event.preventDefault();
     }, { signal: abort.signal });
     try {
       await this.ready(); if (!this.active(run)) return;

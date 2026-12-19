@@ -162,7 +162,11 @@ try {
       await page.evaluate(({ text, requestId }) => window.quickFileQuickLook.render({ requestId, name: 'demo.md', text,
         systemAppearance: 'light', preferredLanguages: ['zh-Hans', 'en'] }), { text, requestId: randomUUID() });
       assert.equal(await page.locator('h1').textContent(), 'Quick Look'); assert.equal(await page.locator('table').count(), 1);
-      assert.equal(await page.locator('h1').evaluate(node => getComputedStyle(node).fontSize), '32px');
+      assert.equal(await page.locator('h1.qf-md-document-title').evaluate(node => getComputedStyle(node).fontSize), '44px');
+      assert.equal(await page.locator('.ql-toolbar').count(), 0);
+      const toggle = page.locator('.floating-outline-rail'), outline = page.locator('.floating-outline-panel');
+      const list = outline.locator('.floating-outline-list');
+      assert(!await toggle.isVisible(), 'a title alone does not need navigation');
       assert.equal(await page.locator('table').evaluate(node => getComputedStyle(node).fontVariantNumeric), 'tabular-nums');
       await page.waitForFunction(() => document.querySelectorAll('[data-diagram-state="ready"]').length === 4, { timeout: 30_000 });
       await page.locator('[data-diagram-action="expand"]').first().click();
@@ -188,7 +192,7 @@ try {
         window.qlHeadingMeasurements = 0;
         first.getBoundingClientRect = () => { window.qlHeadingMeasurements++; return rect(); };
         window.qlScrollSamples = [];
-        document.querySelector('.ql-tree').addEventListener('click', () => {
+        document.querySelector('.floating-outline-list').addEventListener('click', () => {
           const start = performance.now();
           function sample() {
             window.qlScrollSamples.push(preview.scrollTop);
@@ -197,8 +201,35 @@ try {
           sample();
         }, { capture: true, once: true });
       });
-      const outlineItem = label => page.locator('.outline-item').filter({ hasText: new RegExp(`^${label}$`) });
       const preview = page.locator('.qf-md-preview');
+      const jump = async label => {
+        await toggle.click();
+        await list.getByRole('button', { name: label, exact: true }).click();
+        assert(!await outline.isVisible());
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+        assert(await preview.evaluate(node => document.activeElement === node));
+      };
+      assert(!await outline.isVisible());
+      assert.equal(await preview.locator('h1').nth(1).evaluate(node => getComputedStyle(node).fontSize), '32px');
+      const geometry = () => preview.evaluate(node => {
+        const rect = node.querySelector('.qf-md-preview-content').getBoundingClientRect();
+        return { left: rect.left, width: rect.width, height: node.clientHeight, scroll: node.scrollTop };
+      });
+      const start = await geometry();
+      assert.equal(start.height, 700);
+      assert(start.width >= 780 && start.width <= 800);
+      const buttonBox = await toggle.boundingBox();
+      assert(buttonBox.x + buttonBox.width <= start.left);
+      assert.equal(await page.locator('.floating-outline-pin').count(), 0);
+      assert.equal(await toggle.locator('span').count(), 4);
+      await toggle.hover();
+      await outline.waitFor({ state: 'visible' });
+      assert.equal(await list.locator('button').count(), 4);
+      await list.locator('button').last().hover();
+      await page.mouse.move(500, 200);
+      await outline.waitFor({ state: 'hidden' });
+      assert.equal(await list.locator('button').count(), 0);
+      assert.deepEqual(await geometry(), start);
       const waitForHeading = async label => {
         await page.waitForFunction(label => {
           const preview = document.querySelector('.qf-md-preview');
@@ -207,16 +238,38 @@ try {
           const top = Math.min(heading.getBoundingClientRect().top - content.getBoundingClientRect().top, preview.scrollHeight - preview.clientHeight);
           return Math.abs(preview.scrollTop - top) <= 1;
         }, label);
-        assert.equal(await page.locator('.outline-item.current-heading').textContent(), label);
+        const index = ['Start', 'Middle', 'Far', 'End'].indexOf(label);
+        await toggle.locator(`.current:nth-child(${index + 1})`).waitFor();
       };
-      await outlineItem('Far').click();
+      await jump('Far');
       await waitForHeading('Far');
       const farTop = await preview.evaluate(node => node.scrollTop);
       assert((await page.evaluate(() => window.qlScrollSamples)).some(top => top > 1 && top < farTop - 1), 'outline navigation must animate');
       assert.equal(await page.evaluate(() => window.qlHeadingMeasurements), 0, 'stable navigation must reuse the measured block map');
+      // waitForHeading allows a 1px rounding error; let the last smooth-scroll
+      // frame finish before checking that the popover moves nothing at all.
+      await page.waitForFunction(async () => {
+        const node = document.querySelector('.qf-md-preview'), top = node.scrollTop;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return node.scrollTop === top;
+      });
+      const scrolled = await geometry();
+      await toggle.press('Enter');
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+      assert.equal((await outline.boundingBox()).width, 320);
+      assert.equal((await outline.boundingBox()).x, buttonBox.x);
+      assert.deepEqual(await geometry(), scrolled);
+      assert.equal(await list.locator('button[aria-current]:focus').textContent(), 'Far');
+      await page.keyboard.press('Escape');
+      assert(!await outline.isVisible());
+      assert(await toggle.evaluate(node => document.activeElement === node));
+      await toggle.click();
+      await preview.click({ position: { x: 500, y: 200 } });
+      assert(!await outline.isVisible());
+      assert.deepEqual(await geometry(), scrolled);
       // A newer click wins, including a destination clamped at the document end.
-      await outlineItem('Start').click();
-      await outlineItem('End').click();
+      await jump('Start');
+      await jump('End');
       // Delayed content growth both during and after navigation preserves the
       // requested destination.
       await preview.locator('p').first().evaluate(node => { node.style.paddingBottom = '400px'; });
@@ -227,7 +280,7 @@ try {
       await page.evaluate(() => {
         const preview = document.querySelector('.qf-md-preview');
         window.qlInterruptedTop = undefined;
-        document.querySelector('.ql-tree').addEventListener('click', () => {
+        document.querySelector('.floating-outline-list').addEventListener('click', () => {
           const startTop = preview.scrollTop, start = performance.now();
           function interrupt() {
             if (preview.scrollTop > 1 && preview.scrollTop < startTop - 1) {
@@ -238,65 +291,109 @@ try {
           requestAnimationFrame(interrupt);
         }, { once: true, capture: true });
       });
-      await outlineItem('Start').click();
+      await jump('Start');
       await page.waitForFunction(() => window.qlInterruptedTop !== undefined);
       const interrupted = await page.evaluate(() => window.qlInterruptedTop);
       await page.waitForTimeout(750);
       assert(Math.abs(await preview.evaluate(node => node.scrollTop) - interrupted) <= 1, 'manual input must cancel the animation');
       // Keyboard navigation respects the system reduced-motion preference.
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.locator('[role=treeitem][aria-label="Middle"]').focus();
+      await toggle.press('Enter');
+      await page.keyboard.press('Home');
+      await page.keyboard.press('ArrowDown');
+      assert.equal(await list.locator('button:focus').textContent(), 'Middle');
       await page.evaluate(() => {
-        document.addEventListener('keydown', () => {
+        // A native button dispatches click after the Enter keydown default action.
+        document.addEventListener('click', () => {
           window.qlTopAfterKey = document.querySelector('.qf-md-preview').scrollTop;
         }, { once: true });
       });
       await page.keyboard.press('Enter');
       await waitForHeading('Middle');
+      assert(!await outline.isVisible());
       assert(Math.abs(await preview.evaluate(node => node.scrollTop) - await page.evaluate(() => window.qlTopAfterKey)) <= 1, 'reduced motion must locate immediately');
       await page.emulateMedia({ reducedMotion: 'no-preference' });
-      await outlineItem('Far').click();
+      await jump('Far');
+      // In the smallest full panel, keyboard traversal scrolls only the popup.
+      await page.setViewportSize({ width: 536, height: 400 });
+      await page.evaluate(requestId => window.quickFileQuickLook.render({
+        requestId, name: 'chapters.md', systemAppearance: 'dark', preferredLanguages: ['en'],
+        text: Array.from({ length: 50 }, (_, i) => `# Chapter ${i + 1}\n\nBody`).join('\n\n') + '\n\nTail'.repeat(14),
+      }), randomUUID());
+      assert(!await outline.isVisible());
+      const initial = await geometry();
+      assert.equal(await toggle.locator('span').count(), 40);
+      await toggle.press('ArrowDown');
+      assert.equal(await list.locator('button').count(), 50);
+      await page.keyboard.press('End');
+      const menu = await outline.boundingBox();
+      assert(menu.y + menu.height <= 400);
+      assert(await list.evaluate(tree => {
+        const last = tree.querySelector('button:focus');
+        return tree.scrollTop > 0 && last?.textContent === 'Chapter 50'
+          && last.getBoundingClientRect().bottom <= tree.getBoundingClientRect().bottom + 1;
+      }));
+      await page.keyboard.press('Escape');
+      assert(!await outline.isVisible());
+      assert.deepEqual(await geometry(), initial);
+      // Scrolling the document updates the sampled rail without opening the list.
+      await preview.evaluate(node => { node.dispatchEvent(new Event('wheel')); node.scrollTop = node.scrollHeight; });
+      await toggle.locator('.current:last-child').waitFor();
+      assert(!await outline.isVisible());
+      await toggle.hover();
+      await outline.waitFor({ state: 'visible' });
+      assert.equal(await list.locator('[aria-current]').textContent(), 'Chapter 50');
+      assert(await list.evaluate(node => node.querySelector('[aria-current]').getBoundingClientRect().bottom <= node.getBoundingClientRect().bottom + 1));
+      await page.keyboard.press('Escape');
+      assert(!await outline.isVisible());
       // Compact host views are content-only. Test initial sizing, both dimensions,
-      // fractional boundaries, promotion and preserving an explicit full-panel toggle.
+      // fractional boundaries, promotion and dismissing overlays on demotion.
       await page.setViewportSize({ width: 320, height: 600 });
       await page.evaluate(requestId => window.quickFileQuickLook.render({ requestId, name: 'compact.md', text: '# Compact\n\n## Child\n\nBody',
         systemAppearance: 'light', preferredLanguages: ['en'] }), randomUUID());
       await page.waitForFunction(() => document.querySelector('.ql-run')?.getAttribute('data-preview') === 'compact');
-      assert.equal(await preview.locator('h1').evaluate(node => getComputedStyle(node).fontSize), '27px');
+      assert.equal(await preview.locator('h1.qf-md-document-title').evaluate(node => getComputedStyle(node).fontSize), '36px');
       assert.equal(await preview.locator('p').evaluate(node => getComputedStyle(node).fontSize), '16px');
       assert.equal(await preview.evaluate(node => node.scrollTop), 0);
-      assert(!await page.locator('.ql-outline').isVisible()); assert(!await page.locator('.ql-toggle').isVisible());
-      await page.locator('.ql-toggle').evaluate(button => button.dispatchEvent(new Event('click')));
-      assert(!await page.locator('.ql-outline').isVisible());
+      assert(!await outline.isVisible() && !await toggle.isVisible());
+      await toggle.evaluate(button => button.click());
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
       const content = await page.locator('.qf-md-preview-content').elementHandle();
       for (const [width, height, full] of [[900, 300, false], [536, 400, true], [535.99, 700, false], [900, 399.99, false], [900, 700, true]]) {
         await page.setViewportSize({ width: 1000, height: 800 });
         await page.locator('#quicklook').evaluate((host, size) => { host.style.width = size[0] + 'px'; host.style.height = size[1] + 'px'; }, [width, height]);
         await page.waitForFunction(full => document.querySelector('.ql-run')?.getAttribute('data-preview') === (full ? 'full' : 'compact'), full);
-        assert.equal(await page.locator('.ql-outline').isVisible(), full);
-        assert.equal(await page.locator('.ql-toggle').isVisible(), full);
+        assert(!await outline.isVisible());
+        assert.equal(await toggle.isVisible(), full);
         assert.equal(await content.evaluate(node => node.isConnected), true);
-        if (!full) assert(await page.locator('.ql-content').evaluate(node => Math.abs(node.getBoundingClientRect().height - node.parentElement.getBoundingClientRect().height) < 0.02));
+        assert(await page.locator('.ql-content').evaluate(node => Math.abs(node.getBoundingClientRect().height - node.parentElement.getBoundingClientRect().height) < 0.02));
+        if (full) {
+          await toggle.click();
+          assert(await outline.isVisible());
+          assert.equal(await toggle.locator('.top-level').count(), 1);
+          assert.deepEqual(await list.locator('button').allTextContents(), ['Compact', 'Child']);
+          assert.deepEqual(await list.locator('button').evaluateAll(rows => rows.map(row => getComputedStyle(row).paddingInlineStart)), ['28px', '40px']);
+        }
       }
-      await page.locator('.ql-toggle').click();
       await page.locator('#quicklook').evaluate(host => { host.style.width = '320px'; });
       await page.waitForFunction(() => document.querySelector('.ql-run')?.getAttribute('data-preview') === 'compact');
       await page.locator('#quicklook').evaluate(host => { host.style.width = '900px'; });
       await page.waitForFunction(() => document.querySelector('.ql-run')?.getAttribute('data-preview') === 'full');
-      assert(!await page.locator('.ql-outline').isVisible());
-      await page.locator('.ql-toggle').click(); assert(await page.locator('.ql-outline').isVisible());
+      assert(!await outline.isVisible());
+      await toggle.click(); assert(await outline.isVisible());
       await page.locator('#quicklook').evaluate(host => { host.style.width = ''; host.style.height = ''; });
       await page.evaluate(requestId => window.quickFileQuickLook.render({ requestId, name: 'next.markdown',
         systemAppearance: 'light', preferredLanguages: ['zh-Hans', 'en'],
         text: '# 下一篇\n\n<script>window.compromised=true</script>\n![remote](https://example.com/a.png)\n' }), randomUUID());
       assert.equal(await page.locator('h1').textContent(), '下一篇'); assert.equal(await page.locator('.qf-diagram-modal').count(), 0);
+      assert(!await toggle.isVisible() && !await outline.isVisible());
       assert.equal(await page.evaluate(() => window.compromised), undefined);
       assert.equal(await page.locator('.qf-md-controls,.qf-md-source,.cm-editor').count(), 0);
       await checkImageAuthorization(page);
       await page.evaluate(() => window.quickFileQuickLook.dispose());
       assert.equal(await page.locator('.ql-run,#preview').count(), 0);
       assert.deepEqual(errors, []); assert.deepEqual(outbound, []);
-      reports.push({ browser: name, passed: ['Markdown/table', 'four-real-diagram-engines', 'diagram-modal', 'system-owned-open-control', 'smooth-outline-navigation', 'navigation-map-reuse', 'latest-target-and-reflow', 'manual-takeover', 'keyboard-and-reduced-motion-navigation', 'compact-content-only', 'width-height-boundaries', 'resize-promotion-and-user-toggle', 'replace-and-release', 'passive-markdown', 'no-editor', 'local-image-permission-cancel-grant-and-stale', 'dispose', 'no-pageerror', 'no-outbound-requests'] });
+      reports.push({ browser: name, passed: ['Markdown/table', 'four-real-diagram-engines', 'diagram-modal', 'system-owned-open-control', 'floating-outline-hover-no-pin-no-reflow', 'sampled-rail-and-current-row', 'smooth-outline-navigation', 'navigation-map-reuse', 'latest-target-and-reflow', 'manual-takeover', 'keyboard-and-reduced-motion-navigation', 'compact-content-only', 'width-height-boundaries', 'resize-dismissal-and-promotion', 'replace-and-release', 'passive-markdown', 'no-editor', 'local-image-permission-cancel-grant-and-stale', 'dispose', 'no-pageerror', 'no-outbound-requests'] });
     } finally { await browser.close(); }
   }
 } finally { await new Promise(resolve => server.close(resolve)); }

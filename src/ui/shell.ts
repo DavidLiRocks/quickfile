@@ -721,7 +721,10 @@ export class AppShell {
       const host = this.rendererRoot.querySelector('.rw-preview') ?? this.rendererRoot.parentElement!;
       this.floatingOutline = new FloatingOutline(model, {
         labels: this.outlineLabels(), navigate: target => this.actions.navigate(target),
-        togglePin: () => this.toggleOutline(),
+        configurePin: (button, pinned, name) => {
+          setButtonIcon(button, 'pin', uiText(pinned ? 'sidebar.unpin' : 'sidebar.pin', { name }));
+          button.onclick = () => { if (button.isConnected) this.toggleOutline(); };
+        },
       });
       host.append(this.floatingOutline.node);
       this.floatingOutline.setPinned(this.outlinePinned);
