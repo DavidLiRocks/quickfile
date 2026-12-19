@@ -91,7 +91,6 @@ export class ReadingWorkspace {
   private readonly previewStatus = document.createElement('div');
   private readonly feedback = document.createElement('div');
   private readonly popup = document.createElement('div');
-  private readonly moreMenu = document.createElement('div');
   private diagnosticsPopup?: DiagnosticsPopup;
   private diagnosticsLoad?: Promise<typeof import('./diagnostics-popup')>;
   private popupEpoch = 0;
@@ -99,7 +98,6 @@ export class ReadingWorkspace {
   private historyCheck = 0;
   private pdfHistoryBusy = false;
   private readonly diagnosticButton: HTMLButtonElement;
-  private readonly moreButton: HTMLButtonElement;
   private readonly pdfPageButton: HTMLButtonElement;
   private readonly pdfNav = document.createElement('div');
   private readonly modeButtons = new Map<ViewMode, HTMLButtonElement>();
@@ -150,7 +148,6 @@ export class ReadingWorkspace {
   private historyPopup?: DocumentHistoryPopup;
   private popupTrigger?: HTMLElement;
   private popupReturn?: HTMLElement;
-  private moreReturn?: HTMLElement;
   constructor(private readonly root: HTMLElement, private readonly options: ReadingWorkspaceOptions) {
     this.settings = options.settings ?? readingSettings;
     this.diagnostics = options.diagnostics ?? new DiagnosticStore();
@@ -167,7 +164,6 @@ export class ReadingWorkspace {
     this.empty.className = 'rw-empty'; this.body.append(this.source, this.separator, this.preview, this.empty);
     this.feedback.className = 'rw-feedback'; this.feedback.setAttribute('role', 'status'); this.feedback.setAttribute('aria-live', 'polite'); this.feedback.hidden = true;
     this.popup.className = 'rw-popover'; this.popup.hidden = true; this.popup.id = `${id}-popover`; this.popup.tabIndex = -1;
-    this.moreMenu.className = 'rw-popover rw-more-menu'; this.moreMenu.setAttribute('role', 'menu'); this.moreMenu.setAttribute('aria-label', uiText("toolbar.more")); this.moreMenu.hidden = true; this.moreMenu.id = `${id}-more`;
     this.editor = new EditorHost(options.buffers, undefined, undefined, result => {
       const documentId = this.editor.documentId; if (documentId) options.onEdit?.(result, documentId);
       if (!result.accepted) this.showFeedback(this.reason(result.reason));
@@ -183,36 +179,27 @@ export class ReadingWorkspace {
     this.historyButton.setAttribute('aria-expanded', 'false');
     this.historyButton.setAttribute('aria-controls', this.popup.id);
     this.diagnosticButton = iconButton('warning', uiText("toolbar.diagnostics"), () => this.openDiagnostics()); this.diagnosticButton.setAttribute('aria-expanded', 'false'); this.diagnosticButton.setAttribute('aria-controls', this.popup.id);
-    this.moreButton = iconButton('more', uiText("toolbar.more"), () => this.toggleMore()); this.moreButton.setAttribute('aria-haspopup', 'menu'); this.moreButton.setAttribute('aria-expanded', 'false'); this.moreButton.setAttribute('aria-controls', this.moreMenu.id);
     this.pdfPageButton = document.createElement('button'); this.pdfPageButton.type = 'button'; this.pdfPageButton.className = 'rw-page-button'; this.pdfPageButton.addEventListener('click', () => this.openPdfPage());
     this.fileActions.append(this.historyButton, this.diagnosticButton);
     this.toolButtons = this.buildTools();
-    this.toolbarEnd.append(this.toolButtons.markdownCopy, this.toolButtons.find, this.fullscreenSlot);
+    this.secondary.append(this.toolButtons.markdownCopy);
+    this.toolbarEnd.append(this.toolButtons.find, this.fullscreenSlot);
     this.toolbar.append(this.modeGroup, this.pdfNav, this.secondary, this.fileActions, this.toolbarEnd);
-    this.node.prepend(this.toolbar, this.body); this.node.append(this.feedback, this.popup, this.moreMenu); this.root.classList.add('rw-host'); this.root.replaceChildren(this.node);
+    this.node.prepend(this.toolbar, this.body); this.node.append(this.feedback, this.popup); this.root.classList.add('rw-host'); this.root.replaceChildren(this.node);
     this.splitter = new ReadingSplitter(this.separator, { body: this.body, value: () => this.settings.get().split, preview: value => { this.splitPreview = value; this.layout(); }, commit: value => { this.splitPreview = undefined; this.settings.setSplit(value); this.publishSplit(); }, end: () => { this.splitPreview = undefined; this.layout(); } });
     this.cleanup.push(this.settings.subscribe(() => { this.splitPreview = undefined; this.layout(); }));
     this.renderEmpty({ title: messageRef('home.title'), message: messageRef('home.hint') });
-    let toolbarFrame = 0;
-    this.observer = new ResizeObserver(entries => {
-      // Moving tools into More also resizes the tool strip. That doesn't
-      // change either document pane and must not trigger editor measurement.
-      if (entries.some(entry => entry.target !== this.secondary)) this.layout();
-      // Move overflow controls after the current resize delivery.
-      if (!toolbarFrame) toolbarFrame = requestAnimationFrame(() => {
-        toolbarFrame = 0; this.layoutTools(); this.reposition();
-      });
+    this.observer = new ResizeObserver(() => {
+      this.layout();
+      this.reposition();
     });
-    this.observer.observe(this.node); this.observer.observe(this.body); this.observer.observe(this.secondary);
-    this.cleanup.push(() => cancelAnimationFrame(toolbarFrame));
+    this.observer.observe(this.node); this.observer.observe(this.body);
     this.cleanup.push(options.buffers.subscribe(event => {
       if (event.documentId !== this.entry?.id) return;
       this.updateControls(); globalThis.queueMicrotask(() => { if (!this.disposed) this.search.refresh(); });
     }), this.diagnostics.subscribe(documentId => {
       if (documentId !== this.entry?.id) return;
-      const wasHidden = this.diagnosticButton.hidden;
       this.updateDiagnostics();
-      if (wasHidden !== this.diagnosticButton.hidden) this.layoutTools();
       if (this.popupKind === 'diagnostics') this.renderDiagnostics();
       if (this.popupKind === 'history') this.popup.setAttribute('aria-label', uiText('documentHistory.title'));
     }));
@@ -222,7 +209,6 @@ export class ReadingWorkspace {
     });
     this.body.addEventListener('focusin', this.paneFocus); this.body.addEventListener('pointerdown', this.paneFocus);
     window.addEventListener('blur', this.frameFocus);
-    this.moreMenu.addEventListener('keydown', this.menuKey);
     this.popup.addEventListener('keydown', event => { if (this.popup.role === 'menu') this.menuKey(event); });
     this.updateControls(); this.layout();
     this.cleanup.push(appI18n.subscribe(() => {
@@ -230,7 +216,6 @@ export class ReadingWorkspace {
       refreshChrome(this.node); this.updateControls(); this.updateDiagnostics(); this.splitter.update();
       this.node.setAttribute('aria-label', uiText('workspace.label')); this.toolbar.setAttribute('aria-label', uiText('workspace.actions'));
       this.modeGroup.setAttribute('aria-label', uiText('mode.label')); this.source.setAttribute('aria-label', uiText('mode.source')); this.preview.setAttribute('aria-label', uiText('mode.preview'));
-      this.moreMenu.setAttribute('aria-label', uiText('toolbar.more'));
       if (this.feedbackMessage && !this.feedback.hidden) this.renderFeedback();
       if (this.status) this.renderPreviewStatus();
       if (this.emptyState && this.unavailable) {
@@ -241,7 +226,7 @@ export class ReadingWorkspace {
       }
       if (this.popupKind === 'diagnostics') this.renderDiagnostics();
       if (!this.entry) { const heading = this.empty.querySelector('h2'), hint = this.empty.querySelector('p'); if (heading) heading.textContent = uiText('home.title'); if (hint) hint.textContent = uiText('home.hint'); }
-      this.layoutTools(); this.reposition();
+      this.reposition();
     }));
   }
   setDocument(input: DocumentEntry | null, emptyState?: WorkspaceEmptyState): WorkspaceResult {
@@ -309,7 +294,6 @@ export class ReadingWorkspace {
       const { versions } = await context.client.listHistory(context.binding);
       if (this.disposed || check !== this.historyCheck || !context.current() || !versions.length) return;
       this.historyButton.hidden = false;
-      this.layoutTools();
     } catch { /* History is optional. Retry on the next activation or save. */ }
   }
   setHtmlScriptsEnabled(enabled: boolean): void {
@@ -337,7 +321,6 @@ export class ReadingWorkspace {
   closeTopLayer(): boolean {
     if (!this.popup.hidden) { this.closePopup(); return true; }
     if (this.search.isOpen) { this.search.close(); return true; }
-    if (!this.moreMenu.hidden) { this.closeMore(); return true; }
     return false;
   }
   dispose(): WorkspaceResult {
@@ -349,7 +332,7 @@ export class ReadingWorkspace {
     for (const cleanup of this.cleanup.splice(0)) cleanup(); clearTimeout(this.feedbackTimer);
     this.root.removeEventListener('keydown', this.key, true); document.removeEventListener('pointerdown', this.outside, true); window.removeEventListener('resize', this.resize);
     this.body.removeEventListener('focusin', this.paneFocus); this.body.removeEventListener('pointerdown', this.paneFocus); window.removeEventListener('blur', this.frameFocus);
-    this.moreMenu.removeEventListener('keydown', this.menuKey); this.fileActions.remove(); this.node.remove(); this.root.classList.remove('rw-host'); return { accepted: true };
+    this.fileActions.remove(); this.node.remove(); this.root.classList.remove('rw-host'); return { accepted: true };
   }
   private textView(): TextView | null { return this.view && this.view.kind !== 'pdf' ? this.view : null; }
   private get text(): boolean { return !!this.entry && this.entry.kind !== 'pdf' && !this.unavailable && this.options.buffers.has(this.entry.id); }
@@ -396,15 +379,12 @@ export class ReadingWorkspace {
     const plain = () => this.text && isSourceOnly(this.entry!.kind);
     const ready = () => this.composing ? uiText('editor.composing') : null;
     const sourceBlocked = () => this.sourceBlocked();
-    type ToolGroup = 'preview' | 'history' | 'format' | 'view' | 'insert' | 'zoom' | 'fit';
+    type ToolGroup = 'preview' | 'history' | 'format' | 'block' | 'inline' | 'insert' | 'view' | 'copy' | 'zoom' | 'fit';
     const add = (group: ToolGroup, glyph: Glyph, key: MessageKey | (() => string), run: (button: HTMLButtonElement) => void, supported = source, blocked: () => string | null = sourceBlocked, pressed?: () => boolean) => {
       const label = typeof key === 'function' ? key : () => uiText(key);
-      const button = iconButton(glyph, label(), () => {
-        const overflow = this.moreMenu.contains(button), trigger = overflow ? this.moreButton : button;
-        // Direct commands keep a visible owner; a new layer may then take focus.
-        this.closeMore(overflow); run(trigger);
-      });
+      const button = iconButton(glyph, label(), () => run(button));
       button.dataset.group = group;
+      this.secondary.append(button);
       this.tools.push({ button, supported, blocked, pressed, label });
       return button;
     };
@@ -426,21 +406,20 @@ export class ReadingWorkspace {
     const find = iconButton('search', uiText('search.find'), () => this.findCurrent('find'));
     const format = add('format', 'format', 'toolbar.format', () => { void this.formatSource(); },
       () => source() && (html() || this.entry?.kind === 'code'), () => this.editBlocked() ?? (this.formatTask ? uiText("editor.formatting") : null));
-    dropdown(add('format', 'heading', 'markdown.heading', button => this.editorChoices('heading', button), markdown));
+    dropdown(add('block', 'heading', 'markdown.heading', button => this.editorChoices('heading', button), markdown));
+    dropdown(add('block', 'outline', 'toolbar.lists', button => this.editorChoices('lists', button), markdown));
+    add('block', 'outdent', 'editor.outdent', button => this.runTool('outdent', button));
+    add('block', 'indent', 'editor.indent', button => this.runTool('indent', button));
     for (const style of ['bold', 'italic'] as const) {
-      const button = add('format', style, `markdown.${style}`, trigger => this.runTool(style, trigger), markdown);
+      const button = add('inline', style, `markdown.${style}`, trigger => this.runTool(style, trigger), markdown);
       button.dataset.style = style;
     }
-    dropdown(add('format', 'outline', 'toolbar.lists', button => this.editorChoices('lists', button), markdown));
-    add('format', 'indent', 'editor.indent', button => this.runTool('indent', button));
-    add('format', 'outdent', 'editor.outdent', button => this.runTool('outdent', button));
     dropdown(add('insert', 'plus', 'menu.insert', button => this.editorChoices('insert', button), () => markdown() || source() && html()));
     add('view', 'wrap', 'toolbar.wrap', () => this.viewCommand('view-wrap'),
       () => markdown() || plain(), ready, () => !!this.textView()?.wrap);
-    add('view', 'sync', 'preview.sync', () => this.viewCommand('view-sync'),
-      () => markdown() && this.textView()?.mode === 'split', ready, () => this.viewMenuState()['view-sync'] === true);
-    add('view', 'copy', 'menu.copy', () => this.copyDocument('source'), plain, ready);
+    add('copy', 'copy', 'menu.copy', () => this.copyDocument('source'), plain, ready).classList.add('rw-align-end');
     const markdownCopy = dropdown(iconButton('copy', uiText('menu.copy'), () => this.copyChoices(markdownCopy)));
+    markdownCopy.classList.add('rw-align-end');
     const pdf = () => this.entry?.kind === 'pdf' && !this.unavailable;
     const pdfBlocked = () => this.options.actions.pdf ? null : uiText("error.adapter_unavailable");
     this.pdfNav.className = 'rw-pages';
@@ -538,9 +517,13 @@ export class ReadingWorkspace {
     this.pdfPageButton.textContent = `${this.status?.page ?? '—'} / ${this.status?.pageCount ?? '—'}`; this.pdfPageButton.disabled = !this.options.actions.pdf;
     this.pdfPageButton.setAttribute('aria-label', uiText('pdf.goTo'));
     this.pdfPageButton.title = this.options.actions.pdf ? uiText("pdf.goTo") : uiText("error.adapter_unavailable");
+    let previousGroup: string | undefined;
     for (const tool of this.tools) {
       const supported = tool.supported(); tool.button.hidden = !supported;
       if (!supported) continue;
+      const group = tool.button.dataset.group;
+      tool.button.classList.toggle('rw-group-start', text && !!previousGroup && group !== previousGroup);
+      previousGroup = group;
       const label = tool.label();
       if (label !== tool.button.dataset.label) {
         tool.button.dataset.label = label; tool.button.setAttribute('aria-label', label);
@@ -554,40 +537,7 @@ export class ReadingWorkspace {
       zoomIn.disabled ||= this.status.zoomPercent >= PDF_MAX_ZOOM * 100;
       zoomOut.disabled ||= this.status.zoomPercent <= PDF_MIN_ZOOM * 100;
     }
-    this.syncSearchMenu(); this.syncViewMenu(); this.updateDiagnostics(); this.layoutTools();
-  }
-  private layoutTools(): void {
-    if (this.disposed) return;
-    const visible = this.tools.map(tool => tool.button).filter(button => !button.hidden);
-    const style = getComputedStyle(this.secondary);
-    const gap = parseFloat(style.columnGap);
-    const slot = parseFloat(style.getPropertyValue('--toolbar-button-size'));
-    const dropdown = parseFloat(style.getPropertyValue('--dropdown-size'));
-    // Each cost includes a leading gap, but the first button needs none.
-    const room = this.secondary.clientWidth + gap;
-    const cost = (button: HTMLButtonElement) => {
-      if (button === this.toolButtons.zoom) return gap + parseFloat(style.getPropertyValue('--zoom-size'));
-      if (button.classList.contains('rw-dropdown')) return gap + dropdown;
-      return gap + slot;
-    };
-    let used = 0;
-    let capacity = 0;
-    for (const button of visible) {
-      if (used + cost(button) > room) break;
-      used += cost(button); capacity++;
-    }
-    if (capacity < visible.length) {
-      while (capacity && used + slot + gap > room) used -= cost(visible[--capacity]);
-    }
-    const inline = visible.slice(0, capacity), overflow = visible.slice(capacity);
-    this.moreButton.hidden = !overflow.length;
-    place(this.secondary, [...inline, this.moreButton]); place(this.moreMenu, overflow);
-    for (const button of inline) button.removeAttribute('role');
-    overflow.forEach((button, index) => {
-      button.setAttribute('role', 'menuitem');
-      button.classList.toggle('rw-group-start', index > 0 && button.dataset.group !== overflow[index - 1].dataset.group);
-    });
-    if (!overflow.length) this.closeMore(false);
+    this.syncSearchMenu(); this.syncViewMenu(); this.updateDiagnostics();
   }
   private layout(): void {
     const preference = this.splitPreview ?? this.settings.get().split;
@@ -643,7 +593,7 @@ export class ReadingWorkspace {
         available: toolbar => {
           if (this.sourceBlocked() || this.entry?.id !== this.editor.documentId) return false;
           if (toolbar) return true;
-          return this.popup.hidden && this.moreMenu.hidden && (this.editor.view.hasFocus ||
+          return this.popup.hidden && (this.editor.view.hasFocus ||
             this.textView()?.mode === 'source' && this.inToolbar(document.activeElement));
         },
         formatButton: this.toolButtons.format, formatting: () => !!this.formatTask, format: () => { void this.formatSource(); },
@@ -762,7 +712,6 @@ export class ReadingWorkspace {
   }
   findCurrent(command: SearchCommand = 'find'): void {
     if (this.searchBlocked(command)) return;
-    this.closeMore();
     if (command === 'find' && this.findInPreview) {
       this.action(() => this.options.actions.findPreview!(this.entry!.id));
       return;
@@ -871,19 +820,13 @@ export class ReadingWorkspace {
     this.diagnosticsPopup?.dispose(); this.diagnosticsPopup = undefined; this.popup.removeAttribute('aria-busy');
     if (restore && ownedFocus) this.focusVisible(this.popupReturn);
   }
-  private toggleMore(): void {
-    if (!this.moreMenu.hidden) { this.closeMore(); return; }
-    this.closeLayers(false); this.moreReturn = this.moreButton; this.moreMenu.hidden = false; this.moreButton.setAttribute('aria-expanded', 'true'); this.reposition();
-    this.moreMenu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
-  }
-  private closeMore(restore = true): void { if (this.moreMenu.hidden) return; this.moreMenu.hidden = true; this.moreButton.setAttribute('aria-expanded', 'false'); if (restore) this.focusVisible(this.moreReturn); }
   private focusVisible(preferred?: HTMLElement): void {
     const visible = (node: HTMLElement) => node.isConnected && !node.closest('[hidden],[inert]') && !!node.getClientRects().length && !(node instanceof HTMLButtonElement && node.disabled);
     const target = preferred && visible(preferred) ? preferred : [...this.toolbar.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')].find(visible);
     if (target) target.focus({ preventScroll: true }); else { this.node.tabIndex = -1; this.node.focus({ preventScroll: true }); }
   }
-  private closeLayers(restore = true): void { this.closePopup(restore); this.search.close(restore); this.closeMore(restore); }
-  private reposition(): void { if (!this.popup.hidden && this.popupTrigger) positionWorkspaceLayer(this.popup, this.popupTrigger); if (!this.moreMenu.hidden) positionWorkspaceLayer(this.moreMenu, this.moreButton); this.search.reposition(); }
+  private closeLayers(restore = true): void { this.closePopup(restore); this.search.close(restore); }
+  private reposition(): void { if (!this.popup.hidden && this.popupTrigger) positionWorkspaceLayer(this.popup, this.popupTrigger); this.search.reposition(); }
   private renderEmpty(state: WorkspaceEmptyState): void {
     this.emptyState = state;
     const title = document.createElement('h2'), message = document.createElement('p'), actions = document.createElement('div'); title.textContent = state.title ? displayMessage(state.title) : uiText("error.render_failed"); message.textContent = state.message ? displayMessage(state.message) : '';
@@ -919,13 +862,12 @@ export class ReadingWorkspace {
   private readonly outside = (event: PointerEvent) => {
     const target = event.target as Node | null; if (!target) return;
     if (!this.popup.hidden && !this.popup.contains(target) && !this.popupTrigger?.contains(target)) this.closePopup(false);
-    if (!this.moreMenu.hidden && !this.moreMenu.contains(target) && !this.moreButton.contains(target)) this.closeMore(false);
     if (this.search.isOpen && !this.search.contains(target) && !this.inToolbar(target)) this.search.close(false);
   };
   private readonly resize = () => this.reposition();
   private readonly menuKey = (event: KeyboardEvent) => {
     const menu = event.currentTarget as HTMLElement;
-    if (event.key === 'Tab') { if (menu === this.popup) this.closePopup(); else this.closeMore(); return; }
+    if (event.key === 'Tab') { this.closePopup(); return; }
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault(); const enabled = [...menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')], index = enabled.indexOf(document.activeElement as HTMLButtonElement);
     enabled[event.key === 'Home' ? 0 : event.key === 'End' ? enabled.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + enabled.length) % enabled.length]?.focus();

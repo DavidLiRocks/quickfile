@@ -75,11 +75,11 @@ test('preview find keeps preview port; replace mounts source and all replacement
   expect(await page.evaluate(() => window.deferredEditorTest.buffers.get('md0').state.doc.toString() === window.deferredEditorTest.originals.get('md0'))).toBe(true);
 });
 
-test('source-only files omit go-line from both the toolbar and overflow', async ({ page }) => {
-  await page.setViewportSize({ width: 200, height: 540 });
+test('source-only files show the editing toolbar without go-line', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 560 });
   for (const id of ['text', 'code']) {
     await page.evaluate(id => window.deferredEditorTest.show(id), id);
-    await expect(page.locator('.rw-more-menu button').first()).toBeAttached();
+    await expect(page.locator('.rw-toolbar').getByRole('button', { name: 'Wrap Lines' })).toBeInViewport({ ratio: 1 });
     await expect(page.locator('button[data-label="Go to source line"]')).toHaveCount(0);
   }
 });

@@ -111,7 +111,7 @@ export class FullscreenCoordinator<Snapshot, Anchor> {
     if (operationId && this.requestIds.has(operationId)) return this.whenSettled().then(() => this.state.active);
     return this.desired || this.context ? this.exit('toggle', operationId) : this.enter(operationId);
   }
-  /** WebKit fallback for the macOS View menu shortcut, never an entry to Focus Mode. */
+  /** The macOS window shortcut toggles native fullscreen, never entry to Focus Mode. */
   toggleWindow(): void {
     if (this.disposed || this.inFlight) return;
     if (this.context || this.desired) {

@@ -145,7 +145,7 @@ export class AppController {
       adjacent: direction => this.navigateAdjacent(direction), move: target => this.move(target),
       pin: id => { void this.pin(id); }, close: id => { void this.close(id); },
       reload: () => { void this.reload(); }, reselect: keepPosition => { void this.reselect(keepPosition); },
-      fullscreen: toggleFocusMode,
+      fullscreen: options.editing?.desktop ? toggleFocusMode : undefined,
       exitFullscreen: () => { if (!this.closing) void this.fullscreen?.exit('button'); },
       backToSource: () => { void this.returnToLinkSource(); },
       reveal: () => { void this.revealActiveDocument(); },
@@ -340,7 +340,7 @@ export class AppController {
         return;
       }
       if (this.closing) return;
-      // AppKit normally handles ⌃⌘F in View. Handle it here if WebKit receives it instead.
+      // Keep ⌃⌘F for the macOS window without a separate View menu item.
       if (this.fullscreen && event.ctrlKey && event.metaKey && !event.altKey && !event.shiftKey &&
           !event.isComposing && event.keyCode !== 229 && navigator.platform.startsWith('Mac') &&
           (event.code === 'KeyF' || event.key.toLowerCase() === 'f')) {
@@ -467,7 +467,7 @@ export class AppController {
             const command = intent.command as ViewCommand;
             const allowed = this.viewGate.accept(intent, 'native') && this.initialized && !this.closing && !this.disposed &&
               !this.settingsDialog?.isOpen && !this.recentGeneratedDialog?.isOpen && !document.querySelector('dialog[open]');
-            if (command === 'view-sidebar' || command === 'view-outline') this.shell.panelCommand(command, allowed);
+            if (command === 'view-sidebar' || command === 'view-outline' || command === 'view-focus-mode') this.shell.viewCommand(command, allowed);
             else this.editing?.workspace.viewCommand(command, allowed);
             return;
           }

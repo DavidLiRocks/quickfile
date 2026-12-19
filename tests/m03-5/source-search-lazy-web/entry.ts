@@ -20,9 +20,8 @@ const workspace = new ReadingWorkspace(document.querySelector('#root')!, { buffe
   onView(view, id) { entries.set(id, { ...entries.get(id)!, viewState: view }); } });
 const show = (id = 'first', mode: 'preview' | 'source' | 'split' = 'preview') => workspace.setDocument({ ...entries.get(id)!, viewState: { ...entries.get(id)!.viewState, mode } as ViewState });
 const tool = (key: MessageKey) => {
-  const button = [...document.querySelectorAll<HTMLButtonElement>('button[data-label]')].find(b => b.dataset.label === uiText(key));
+  const button = [...document.querySelectorAll<HTMLButtonElement>('.rw-toolbar button[data-label]')].find(b => !b.closest('[hidden]') && b.dataset.label === uiText(key));
   if (!button || button.disabled) throw Error('TOOL_UNAVAILABLE:' + key);
-  if (button.closest('[hidden]')) document.querySelector<HTMLButtonElement>('.rw-toolbar button[data-ui-message="toolbar.more"]')!.click();
   button.focus(); button.click();
 };
 show();

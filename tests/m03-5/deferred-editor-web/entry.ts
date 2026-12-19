@@ -46,9 +46,8 @@ const show = (id: string, patch: Record<string, unknown> = {}) => {
   const result = workspace.setDocument(entry); if (result.accepted) entries.set(id, entry); return result;
 };
 const tool = (key: MessageKey) => {
-  const button = [...document.querySelectorAll<HTMLButtonElement>('button[data-label]')].find(node => node.dataset.label === uiText(key));
-  if (!button || button.disabled || button.hidden) throw Error(`UNAVAILABLE_TOOL:${key}`);
-  if (button.closest('[hidden]')) document.querySelector<HTMLButtonElement>('.rw-toolbar button[data-ui-message="toolbar.more"]')!.click();
+  const button = [...document.querySelectorAll<HTMLButtonElement>('.rw-toolbar button[data-label]')].find(node => !node.closest('[hidden]') && node.dataset.label === uiText(key));
+  if (!button || button.disabled) throw Error(`UNAVAILABLE_TOOL:${key}`);
   button.click();
 };
 const ids = new WeakMap<EditorView, number>(); let identity = 0;

@@ -7,6 +7,7 @@ use tauri::{
 };
 
 const DEFINITIONS: &str = include_str!("../../src/editor/menu.json");
+const FOCUS_MODE: &str = "view-focus-mode";
 
 #[derive(Deserialize)]
 struct Definition {
@@ -45,6 +46,20 @@ enum Item {
     Plain(MenuItem<Wry>),
     Check(CheckMenuItem<Wry>),
 }
+
+#[derive(Clone, PartialEq)]
+struct FocusModeLabel {
+    locale: String,
+    active: bool,
+}
+
+impl FocusModeLabel {
+    fn title(&self) -> String {
+        let key = if self.active { "toolbar.exitFullscreen" } else { "toolbar.fullscreen" };
+        message(&self.locale, key, &[])
+    }
+}
+
 pub struct EditorMenus {
     pub reload: MenuItem<Wry>,
     pub find: MenuItem<Wry>,
@@ -52,6 +67,8 @@ pub struct EditorMenus {
     pub insert: Submenu<Wry>,
     pub format: Submenu<Wry>,
     pub view: Submenu<Wry>,
+    focus_mode: MenuItem<Wry>,
+    focus_label: std::sync::Mutex<FocusModeLabel>,
     items: Vec<(Action, Item)>,
 }
 impl EditorMenus {
@@ -112,11 +129,10 @@ impl EditorMenus {
                 }
             }
         }
-        #[cfg(target_os = "macos")]
-        {
-            view.append(&PredefinedMenuItem::separator(app)?)?;
-            view.append(&PredefinedMenuItem::fullscreen(app, None)?)?;
-        }
+        let focus_label = FocusModeLabel { locale: locale.to_owned(), active: false };
+        let focus_mode = MenuItem::with_id(app, FOCUS_MODE, focus_label.title(), false, None::<&str>)?;
+        view.append(&PredefinedMenuItem::separator(app)?)?;
+        view.append(&focus_mode)?;
         Ok(Self {
             reload,
             find,
@@ -124,8 +140,24 @@ impl EditorMenus {
             insert,
             format,
             view,
+            focus_mode,
+            focus_label: std::sync::Mutex::new(focus_label),
             items,
         })
+    }
+    fn update_focus_label(&self, update: impl FnOnce(&mut FocusModeLabel) + Send + 'static) {
+        // Serialize language and reader state changes on the UI thread.
+        let app = self.view.app_handle().clone();
+        let _ = self.view.app_handle().run_on_main_thread(move || {
+            let menus = app.state::<EditorMenus>();
+            let Ok(mut label) = menus.focus_label.lock() else { return };
+            let previous = label.clone();
+            update(&mut label);
+            if *label == previous { return; }
+            let title = label.title();
+            drop(label);
+            let _ = menus.focus_mode.set_text(title);
+        });
     }
     pub fn update_locale(&self, locale: &str) {
         let _ = self.reload.set_text(message(locale, "common.reload", &[]));
@@ -134,6 +166,10 @@ impl EditorMenus {
         let _ = self.insert.set_text(message(locale, "menu.insert", &[]));
         let _ = self.format.set_text(message(locale, "menu.format", &[]));
         let _ = self.view.set_text(message(locale, "menu.view", &[]));
+        {
+            let locale = locale.to_owned();
+            self.update_focus_label(move |label| label.locale = locale);
+        }
         for (action, item) in &self.items {
             let title = action.title(locale);
             let _ = match item {
@@ -143,7 +179,7 @@ impl EditorMenus {
         }
     }
     pub fn contains(&self, id: &str) -> bool {
-        matches!(id, "reload" | "find" | "replace") || self.items.iter().any(|(action, _)| action.id == id)
+        matches!(id, "reload" | "find" | "replace" | FOCUS_MODE) || self.items.iter().any(|(action, _)| action.id == id)
     }
 }
 
@@ -202,6 +238,10 @@ pub fn sync_view_menu(
 ) -> Result<(), String> {
     if window.label() != "main" {
         return Err("WINDOW_FORBIDDEN".into());
+    }
+    if let Some(&value) = state.get(FOCUS_MODE) {
+        menus.focus_mode.set_enabled(value.is_some()).map_err(|e| e.to_string())?;
+        menus.update_focus_label(move |label| label.active = value == Some(true));
     }
     for (action, item) in &menus.items {
         if action.id.starts_with("view-") {
@@ -294,14 +334,26 @@ mod tests {
     use std::{collections::HashSet, path::Path};
 
     #[test]
+    fn focus_mode_menu_names_the_next_action_in_the_current_language() {
+        let mut label = FocusModeLabel { locale: "en".into(), active: false };
+        assert_eq!(label.title(), "Enter Focus Mode");
+        label.active = true;
+        assert_eq!(label.title(), "Exit Focus Mode");
+        label.locale = "zh-Hans".into();
+        assert_eq!(label.title(), "退出沉浸阅读模式");
+        label.active = false;
+        assert_eq!(label.title(), "进入沉浸阅读模式");
+    }
+
+    #[test]
     fn commands_are_unique_and_labels_resolve_in_every_language() {
         let menus: Definition = serde_json::from_str(DEFINITIONS).unwrap();
-        let mut ids = HashSet::new();
+        let mut ids = HashSet::from([FOCUS_MODE]);
         let mut keys = HashSet::new();
         let mut mac_keys = HashSet::from(["CmdOrCtrl+K"]); // Reserved for sidebar search.
         assert!(menus.view.iter().flatten().all(|a| a.check && a.id.starts_with("view-")));
         for action in menus.insert.iter().chain(&menus.format).chain(&menus.view).flatten() {
-            assert!(ids.insert(&action.id));
+            assert!(ids.insert(action.id.as_str()));
             if let Some(key) = action.shortcut(false) {
                 assert!(keys.insert(key));
             }

@@ -38,7 +38,7 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => !!window.productTest);
 });
 
-test('Wrap Lines keeps its blue icon when hovered and moved into More Tools', async ({ page }) => {
+test('Wrap Lines keeps its blue icon on hover and at the minimum editor width', async ({ page }) => {
   await open(page, 'md');
   await button(page, '双栏').click();
   const wrap = button(page, '自动换行');
@@ -51,15 +51,13 @@ test('Wrap Lines keeps its blue icon when hovered and moved into More Tools', as
   await expect(wrap.locator('svg')).toHaveCSS('color', 'rgb(23, 106, 196)');
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(wrap.locator('svg')).toHaveCSS('color', 'rgb(120, 186, 255)');
-  await page.locator('.rw-secondary').evaluate(strip => { strip.style.flex = '0 0 82px'; });
-  await button(page, '更多工具').click();
-  const item = page.getByRole('menuitem', { name: '自动换行' });
-  await item.hover();
-  await expect(item).toHaveCSS('border-radius', '9px');
-  await expect(item.locator('svg')).toHaveCSS('color', 'rgb(120, 186, 255)');
-  await expectMenuCorners(page);
-  await item.click();
-  await page.locator('.rw-secondary').evaluate(strip => strip.style.removeProperty('flex'));
+  await page.setViewportSize({ width: 800, height: 560 });
+  await page.locator('.sidebar-toggle').click();
+  await page.locator('.sidebar-separator').press('End');
+  await expect(page.locator('.rw-toolbar')).toHaveCSS('width', '540px');
+  await wrap.hover();
+  await expect(wrap.locator('svg')).toHaveCSS('color', 'rgb(120, 186, 255)');
+  await wrap.click();
   await expect(wrap).toHaveAttribute('aria-pressed', 'false');
   await expect(wrap.locator('svg')).toHaveCSS('color', 'rgb(173, 173, 178)');
 });
@@ -123,8 +121,18 @@ test('Markdown buttons and menus edit the selection and share undo history', asy
   await expect(choice(page, 'Mermaid 图表')).toBeEnabled();
   await choice(page, '行内公式').click();
   await expect.poll(source).toContain('$Alpha$');
-  await button(page, '同步滚动').click();
-  await expect(button(page, '同步滚动')).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('Markdown split view starts synchronized and only the View menu toggles scrolling', async ({ page }) => {
+  await open(page, 'md');
+  await button(page, '双栏').click();
+  const view = () => page.evaluate(() => window.productTest.app().editing!.workspace.captureView());
+  await expect(page.locator('button[data-label="同步滚动"]')).toHaveCount(0);
+  expect(await view()).toMatchObject({ syncEnabled: true });
+  await page.evaluate(() => window.productTest.command('view-sync'));
+  expect(await view()).toMatchObject({ syncEnabled: false });
+  await page.evaluate(() => window.productTest.command('view-sync'));
+  expect(await view()).toMatchObject({ syncEnabled: true });
 });
 
 test('editor dropdowns match Copy and only the heading picker uses a check instead of icons', async ({ page }) => {
@@ -146,19 +154,10 @@ test('editor dropdowns match Copy and only the heading picker uses a check inste
   await expectChoiceIcons(page, 3);
   await page.keyboard.press('Escape');
 
-  // Leave room for a regular button at the end of the strip, but not Insert.
-  await page.locator('.rw-secondary').evaluate(strip => {
-    const end = strip.querySelector('[data-group=insert]')!.getBoundingClientRect().right;
-    strip.style.flex = `0 0 ${end - strip.getBoundingClientRect().left - 5}px`;
-  });
-  await expect(button(page, '插入')).toHaveCount(0);
-  await expect(button(page, '列表')).toBeVisible();
-  await button(page, '更多工具').click();
-  await page.locator('.rw-more-menu').getByRole('menuitem', { name: '插入', exact: true }).click();
+  await button(page, '插入').click();
   await expectChoiceIcons(page, 8);
   await page.keyboard.press('Escape');
-  await page.locator('.rw-secondary').evaluate(strip => strip.style.removeProperty('flex'));
-  await expect(button(page, '插入')).toBeVisible();
+  await expect(button(page, '插入')).toBeFocused();
 
   await open(page, 'html');
   await button(page, '源文').click();
@@ -167,13 +166,15 @@ test('editor dropdowns match Copy and only the heading picker uses a check inste
   await expectChoiceIcons(page, 3);
 });
 
-test('Markdown copy menu stays beside Find even with the widest sidebar', async ({ page }) => {
+test('Markdown copy menu stays at the end of the editor tools even with the widest sidebar', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 560 });
   await open(page, 'md');
   await page.locator('.sidebar-toggle').click();
   await page.locator('.sidebar-separator').press('End');
   await expect(page.locator('.sidebar')).toHaveCSS('width', '420px');
   const copy = button(page, '复制');
+  await expect(page.locator('.rw-secondary').getByRole('button', { name: '复制', exact: true })).toHaveCount(1);
+  await expect(page.locator('.rw-toolbar-end').getByRole('button', { name: '复制', exact: true })).toHaveCount(0);
   await expect(copy).toHaveCSS('width', '36px');
   await expect(copy.locator('svg')).toHaveCSS('width', '16px');
   await copy.click();

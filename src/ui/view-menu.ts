@@ -3,8 +3,8 @@ import { isNative } from '../native/client';
 import type { ViewMode } from '../domain/document';
 
 export type DocumentViewCommand = `view-${ViewMode}` | 'view-sync' | 'view-wrap';
-export type PanelCommand = 'view-sidebar' | 'view-outline';
-export type ViewCommand = DocumentViewCommand | PanelCommand;
+export type ShellViewCommand = 'view-sidebar' | 'view-outline' | 'view-focus-mode';
+export type ViewCommand = DocumentViewCommand | ShellViewCommand;
 
 // Each owner updates just its part of the native menu. Null means unavailable.
 export class ViewMenu<T extends ViewCommand> {

@@ -1,4 +1,4 @@
-import type { LayoutState } from '../domain/document';
+import type { DocumentKind, LayoutState, ViewMode } from '../domain/document';
 export function positionWorkspaceLayer(node: HTMLElement, trigger: HTMLElement): void {
   const rect = trigger.getBoundingClientRect();
   node.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - node.offsetWidth - 8))}px`;
@@ -6,10 +6,14 @@ export function positionWorkspaceLayer(node: HTMLElement, trigger: HTMLElement):
 }
 export const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 export interface EffectiveLayout { sidebar: number; minimum: number }
-export function effectiveLayout(layout: LayoutState, width: number, split: boolean): EffectiveLayout {
-  const minimum = split ? 521 : 320;
-  const sidebar = layout.sidebarVisible ? clamp(layout.sidebarWidth, 180, 420) : 0;
-  return { minimum, sidebar: width - sidebar < minimum ? 0 : sidebar };
+export function effectiveLayout(layout: LayoutState, width: number, mode: ViewMode, toolbarKind?: DocumentKind): EffectiveLayout {
+  // Reserve the full editing strip or the widest PDF page counter. Only cap
+  // the displayed sidebar; the saved width still applies in wider views.
+  const toolbar = toolbarKind === 'markdown' && mode !== 'preview' ? 540 : toolbarKind === 'pdf' ? 400 : 0;
+  const minimum = Math.max(mode === 'split' ? 521 : 320, toolbar);
+  const preferred = clamp(layout.sidebarWidth, 180, 420);
+  const sidebar = Math.min(preferred, width - toolbar);
+  return { minimum, sidebar: layout.sidebarVisible && sidebar >= 180 && width - sidebar >= minimum ? sidebar : 0 };
 }
 export function interaction(active: boolean): void {
   document.documentElement.classList.toggle('qf-interacting', active);

@@ -15,7 +15,7 @@ async function open(page: Page, id: string) {
 }
 test.beforeEach(async ({ page }) => { await page.goto('/tests/product-editing/fixture.html'); await page.waitForFunction(() => !!window.productTest); });
 
-test('View menu follows toolbar changes, panel visibility and per-document Markdown preferences', async ({ page }) => {
+async function trackViewMenu(page: Page) {
   await page.evaluate(() => {
     Object.assign(window, { __TAURI_INTERNALS__: {
       async invoke(command: string, payload: { state: Record<string, boolean | null> }) {
@@ -25,7 +25,11 @@ test('View menu follows toolbar changes, panel visibility and per-document Markd
       },
     } });
   });
-  const menu = () => page.evaluate(() => JSON.parse(document.body.dataset.viewMenu ?? '{}'));
+  return () => page.evaluate(() => JSON.parse(document.body.dataset.viewMenu ?? '{}'));
+}
+
+test('View menu follows toolbar changes, panel visibility and per-document Markdown preferences', async ({ page }) => {
+  const menu = await trackViewMenu(page);
   await open(page, 'md');
   expect(await menu()).toMatchObject({ 'view-preview': true, 'view-source': false, 'view-split': false, 'view-sync': true });
   await page.evaluate(() => window.productTest.command('view-sync'));
@@ -48,7 +52,46 @@ test('View menu follows toolbar changes, panel visibility and per-document Markd
   await open(page, 'html');
   expect(await menu()).toMatchObject({ 'view-preview': true, 'view-sync': null, 'view-wrap': null });
   await open(page, 'pdf');
-  expect(await menu()).toMatchObject({ 'view-preview': null, 'view-source': null, 'view-split': null, 'view-sync': null });
+  expect(await menu()).toMatchObject({ 'view-preview': null, 'view-source': null, 'view-split': null, 'view-sync': null, 'view-focus-mode': false });
+});
+
+test('View menu toggles Focus Mode without taking over an existing fullscreen window', async ({ page }) => {
+  const menu = await trackViewMenu(page);
+  const toggle = () => page.evaluate(() => window.productTest.command('view-focus-mode'));
+  const fullscreen = () => page.evaluate(() => window.productTest.fullscreen().actual);
+  await open(page, 'md');
+  await split(page).click();
+  await page.evaluate(() => window.productTest.systemFullscreen(true));
+  await expect.poll(menu).toMatchObject({ 'view-focus-mode': false });
+  await toggle();
+  await expect(page.locator('.reader-fullscreen-exit')).toBeVisible();
+  await expect.poll(menu).toMatchObject({ 'view-focus-mode': true, 'view-sidebar': null });
+  await toggle();
+  await expect(split(page)).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(menu).toMatchObject({ 'view-focus-mode': false });
+  expect(await fullscreen()).toBe(true);
+
+  await page.evaluate(() => window.productTest.systemFullscreen(false));
+  await page.locator('.fullscreen-toggle').click();
+  await expect.poll(fullscreen).toBe(true);
+  await expect.poll(menu).toMatchObject({ 'view-focus-mode': true });
+  await page.keyboard.press('Escape');
+  await expect.poll(menu).toMatchObject({ 'view-focus-mode': false });
+  expect(await fullscreen()).toBe(false);
+
+  await page.evaluate(() => window.productTest.app().close('md'));
+  await expect.poll(menu).toMatchObject({ 'view-focus-mode': null });
+  await toggle();
+  await expect(page.locator('.reader-fullscreen-exit')).toBeHidden();
+  expect(await fullscreen()).toBe(false);
+
+  await open(page, 'pdf');
+  await toggle();
+  await expect.poll(fullscreen).toBe(true);
+  await expect.poll(menu).toMatchObject({ 'view-focus-mode': true });
+  await page.locator('.reader-fullscreen-exit').click();
+  await expect.poll(menu).toMatchObject({ 'view-focus-mode': false });
+  expect(await fullscreen()).toBe(false);
 });
 
 test('Edit menu follows preview, source permissions, PDF and empty workspace', async ({ page }) => {

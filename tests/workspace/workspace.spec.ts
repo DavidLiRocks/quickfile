@@ -12,9 +12,7 @@ async function clickTool(page: Page, label: string) {
     await page.locator('.rw-search button[aria-expanded=false]').click();
     return;
   }
-  const button = page.locator(`button[data-label="${label}"]`);
-  if (!await button.isVisible()) await page.getByRole('button', { name: '更多工具', exact: true }).click();
-  await button.click();
+  await page.locator('.rw-toolbar').getByRole('button', { name: label, exact: true }).click();
 }
 const ratio = (page: Page) => page.evaluate(() => (window.workspaceTest.workspace.captureView() as { splitRatio: number }).splitRatio);
 
@@ -412,10 +410,10 @@ test('diagnostics remain document scoped, do not focus on arrival, and occupy no
   await page.evaluate(() => window.workspaceTest.set('other')); await page.getByRole('button', { name: '文档异常：1 项' }).click(); await expect(popup).toContainText('other file save failed');
 });
 
-test('narrow HTML toolbar exposes overflow commands and returns to the editor after insertion', async ({ page }) => {
+test('HTML toolbar exposes Insert directly and returns to the editor after insertion', async ({ page }) => {
   await page.evaluate(() => window.workspaceTest.set('html', { mode: 'source' }));
-  await page.setViewportSize({ width: 380, height: 600 }); await expect(page.getByRole('button', { name: '更多工具', exact: true })).toBeVisible();
-  await expect(page.locator('.rw-more-menu button[data-label="插入"]')).toHaveCount(1);
+  await page.setViewportSize({ width: 800, height: 560 });
+  await expect(page.locator('.rw-toolbar').getByRole('button', { name: '插入' })).toBeInViewport({ ratio: 1 });
   const overflow = await page.evaluate(() => ({ height: document.querySelector('.rw-toolbar')!.getBoundingClientRect().height, scroll: document.querySelector('.rw-toolbar')!.scrollWidth, width: document.querySelector('.rw-toolbar')!.clientWidth }));
   expect(overflow.height).toBe(40); expect(overflow.scroll).toBeLessThanOrEqual(overflow.width);
   await clickTool(page, '包裹 HTML 标签');

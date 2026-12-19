@@ -418,7 +418,7 @@ for (const layout of ['macos-titlebar', 'standard']) {
       await page.evaluate(id => window.productTest.open([id]), id);
       await active(page, id);
       await expect(actions.getByRole('button', { name: 'Share with', exact: true })).toBeVisible();
-      await expect(actions.getByRole('button', { name: /Finder|Document outline|Fullscreen|More Tools/ })).toHaveCount(0);
+      await expect(actions.getByRole('button', { name: /Finder|Document outline|Fullscreen/ })).toHaveCount(0);
       await expect(content.getByRole('button', { name: 'Enter Focus Mode', exact: true })).toBeVisible();
       await expect(content.getByRole('button', { name: 'Find', exact: true })).toBeVisible();
       await expect(actions.getByRole('button', { name: 'Version history' })).toBeVisible({ visible: id !== 'other' });
@@ -432,33 +432,98 @@ for (const layout of ['macos-titlebar', 'standard']) {
   });
 }
 
-test('code tools keep Format Source ahead of indentation and group the overflow menu', async ({ page }) => {
+async function expectEditorGroups(page: Page, groups: string[][]) {
+  const toolbar = page.locator('.rw-toolbar');
+  const buttons = toolbar.locator('.rw-secondary button:visible:not(.rw-align-end)');
+  const labels = groups.flat();
+  await expect.poll(() => buttons.evaluateAll(nodes => nodes.map(node => node.ariaLabel))).toEqual(labels);
+  const gaps = await buttons.evaluateAll(nodes => nodes.slice(1).map((node, index) =>
+    node.getBoundingClientRect().left - nodes[index].getBoundingClientRect().right));
+  expect(gaps).toEqual(groups.flatMap(group => group.map((_, index) => index ? 2 : 8)).slice(1));
+  if (!labels.includes('Wrap Lines')) return;
+  const wrap = await toolbar.getByRole('button', { name: 'Wrap Lines', exact: true }).boundingBox();
+  const copy = await toolbar.getByRole('button', { name: 'Copy', exact: true }).boundingBox();
+  expect(copy!.x - wrap!.x - wrap!.width).toBeGreaterThanOrEqual(2);
+}
+
+const historyTools = ['Undo', 'Redo'];
+const indentTools = ['Decrease Indent', 'Increase Indent'];
+const markdownGroups = [historyTools, ['Heading level', 'Lists', ...indentTools], ['Bold', 'Italic'], ['Insert'], ['Wrap Lines']];
+
+test('HTML and plain text share indentation order and only show the relevant groups', async ({ page }) => {
+  await openFixture(page, 'macos-titlebar&locale=en');
+  await page.evaluate(() => window.productTest.open(['html']));
+  await active(page, 'html');
+  await page.locator('.rw-toolbar').getByRole('button', { name: 'Source', exact: true }).click();
+  await expectEditorGroups(page, [historyTools, ['Format Source'], indentTools, ['Insert']]);
+  await page.evaluate(() => window.productTest.open(['plain']));
+  await active(page, 'plain');
+  await expectEditorGroups(page, [historyTools, indentTools, ['Wrap Lines']]);
+});
+
+test('code tools keep Format Source directly accessible ahead of indentation', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 560 });
   await openFixture(page, 'macos-titlebar&locale=en');
   await page.evaluate(() => window.productTest.open(['code']));
   await active(page, 'code');
-  const tools = page.locator('.rw-secondary');
-  const labels = ['Undo', 'Redo', 'Format Source', 'Increase Indent', 'Decrease Indent', 'Wrap Lines', 'Copy'];
-  await expect.poll(() => tools.locator('button:visible').evaluateAll(items => items.map(item => item.getAttribute('aria-label')))).toEqual(labels);
-  await expect(page.getByRole('button', { name: 'More Tools' })).toBeHidden();
-  // Leave room for exactly the history pair and the overflow button.
-  await tools.evaluate(node => { node.style.flex = '0 0 82px'; });
-  await page.setViewportSize({ width: 800, height: 560 });
+  await page.locator('.sidebar-toggle').click();
+  await page.locator('.sidebar-separator').press('End');
+  await expect(page.locator('.sidebar')).toHaveCSS('width', '420px');
+  await expectEditorGroups(page, [historyTools, ['Format Source'], indentTools, ['Wrap Lines']]);
   await expectToolbarButtons(page);
-  await page.getByRole('button', { name: 'More Tools', exact: true }).click();
-  const menu = page.getByRole('menu', { name: 'More Tools' });
-  await expect(menu.getByRole('menuitem').first()).toHaveAccessibleName('Format Source');
-  await expect(menu.locator('.rw-group-start').first()).toHaveAccessibleName('Wrap Lines');
-  await expect(menu.getByRole('menuitem', { name: 'Increase Indent' })).toBeVisible();
-  await menu.getByRole('menuitem', { name: 'Format Source' }).click();
+  await page.getByRole('button', { name: 'Format Source' }).click();
   await expect(page.locator('.cm-content')).toContainText('"value": 1');
 });
+
+for (const [layout, frame] of [['macos-titlebar', 8], ['standard', 0]] as const) {
+  test(`${layout} keeps all tools visible without overwriting the preferred sidebar width`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 800, height: 560 });
+    await openFixture(page, `${layout}&locale=en`);
+    await page.evaluate(() => window.productTest.open(['md']));
+    await active(page, 'md');
+    const toolbar = page.locator('.rw-toolbar');
+    const sidebar = page.locator('.sidebar');
+    const divider = page.locator('.sidebar-separator');
+    await page.locator('.sidebar-toggle').click();
+    await divider.press('End');
+    await expect(sidebar).toHaveCSS('width', '420px');
+    for (const name of ['Source', 'Split View']) {
+      await toolbar.getByRole('button', { name, exact: true }).click();
+      await expect(sidebar).toHaveCSS('width', `${260 - frame}px`);
+      await expect(divider).toHaveAttribute('aria-valuemax', String(260 - frame));
+      await expect(toolbar).toHaveCSS('width', '540px');
+      await expectEditorGroups(page, markdownGroups);
+      expect(await toolbar.locator('.rw-secondary').evaluate(strip => strip.scrollWidth - strip.clientWidth)).toBe(0);
+      await toolbar.getByRole('button', { name: 'Preview', exact: true }).click();
+      await expect(sidebar).toHaveCSS('width', '420px');
+    }
+    await toolbar.getByRole('button', { name: 'Source', exact: true }).click();
+    await page.setViewportSize({ width: 960 + frame, height: 560 });
+    await expect(sidebar).toHaveCSS('width', '420px');
+    await page.setViewportSize({ width: 800, height: 560 });
+    await expect(sidebar).toHaveCSS('width', `${260 - frame}px`);
+
+    await page.evaluate(() => window.productTest.open(['pdf']));
+    await active(page, 'pdf');
+    await expect(toolbar.getByRole('button', { name: 'Next Page' })).toBeEnabled();
+    await page.evaluate(() => window.productTest.app().editing!.workspace.setPreviewStatus({
+      documentId: 'pdf', page: 1000, pageCount: 1000, zoomPercent: 100, zoomMode: 'fit-width',
+    }));
+    await expect(toolbar.locator('.rw-page-button')).toHaveText('1000 / 1000');
+    await expect(sidebar).toHaveCSS('width', `${400 - frame}px`);
+    await expect(toolbar).toHaveCSS('width', '400px');
+    await expect(toolbar.locator('.rw-secondary button:visible')).toHaveCount(5);
+    expect(await toolbar.locator('.rw-secondary').evaluate(strip => strip.scrollWidth - strip.clientWidth)).toBe(0);
+    expect(await page.evaluate(() => window.productTest.snapshot().layout.sidebarWidth)).toBe(420);
+  });
+}
 
 test('Markdown adapts tools by mode, preserves their order and keeps shortcuts', async ({ page }) => {
   await openFixture(page, 'macos-titlebar&share=enabled&locale=en');
   await page.evaluate(() => window.productTest.open(['md']));
   await active(page, 'md');
   const toolbar = page.locator('.rw-toolbar');
-  const edits = ['Undo', 'Redo', 'Heading level', 'Bold', 'Italic', 'Lists', 'Increase Indent', 'Decrease Indent', 'Insert'];
   expect(await toolbar.locator('.rw-modes button').evaluateAll(nodes => nodes.map(node => node.ariaLabel))).toEqual(['Source', 'Split View', 'Preview']);
   for (const width of [1180, 800]) {
     await page.setViewportSize({ width, height: 560 });
@@ -471,11 +536,8 @@ test('Markdown adapts tools by mode, preserves their order and keeps shortcuts',
       await mode.click();
       await expect(mode).toHaveAttribute('aria-pressed', 'true');
       await expectToolbarButtons(page);
-      const tools = name === 'Preview' ? [] : [...edits, 'Wrap Lines'];
-      if (name === 'Split View') tools.push('Sync Scrolling');
-      await expect.poll(() => toolbar.locator('.rw-secondary button:visible').evaluateAll(nodes => nodes.map(node => node.ariaLabel))).toEqual(tools);
-      await expect(toolbar.getByRole('button', { name: 'More Tools' })).toBeHidden();
-      await expect(toolbar.locator('.rw-toolbar-end').getByRole('button', { name: 'Copy', exact: true })).toBeInViewport({ ratio: 1 });
+      await expectEditorGroups(page, name === 'Preview' ? [] : markdownGroups);
+      await expect(toolbar.locator('.rw-secondary').getByRole('button', { name: 'Copy', exact: true })).toBeInViewport({ ratio: 1 });
       await expect.poll(() => toolbar.locator('.rw-secondary').evaluate(strip => strip.scrollWidth - strip.clientWidth)).toBe(0);
     }
   }
@@ -664,8 +726,6 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
   await page.setViewportSize({ width: 800, height: 560 });
   await page.locator('.sidebar-separator').press('End');
   await expect(page.locator('.sidebar')).toHaveCSS('width', '420px');
-  const more = page.locator('.rw-toolbar').getByRole('button', { name: '更多工具' });
-  await expect(more).toBeHidden();
   await expect.poll(async () => (await geometry()).slotOffset).toBeLessThan(1);
   const widestSidebar = await geometry();
   expect(widestSidebar.backInset).toBe(widestSidebar.endInset);
@@ -680,7 +740,6 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
   await expect(page.locator('.rw-diagnostics')).toContainText('Title bar diagnostic');
   await page.keyboard.press('Escape');
   await expect(diagnostics).toBeFocused();
-  await expect(more).toBeHidden();
   for (const button of await bar.locator('.toolbar-end button:visible').all()) {
     await expect(button).toBeInViewport({ ratio: 1 });
     const rect = (await button.boundingBox())!;

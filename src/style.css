@@ -111,7 +111,7 @@
 
 /* 0.3: layout follows UI direction; document paths, code and physical source/preview stay LTR. */
 .filename-label,.document-title h1,.rw-source,.cm-editor,.rw-body{direction:ltr;unicode-bidi:isolate}
-.rw-toolbar,.rw-popover,.rw-more-menu{direction:inherit}
+.rw-toolbar,.rw-popover{direction:inherit}
 .app-shell:dir(rtl) .sidebar-toggle .qf-icon,.app-shell:dir(rtl) .link-back .qf-icon{transform:scaleX(-1)}
 .document-title,.filename-label,.rw-source{min-width:0}
 

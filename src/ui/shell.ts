@@ -13,7 +13,7 @@ import type { OutlineItem, OutlineTarget } from '../domain/outline';
 import type { ReaderFullscreenStatus } from '../app/fullscreen-coordinator';
 import { isNative } from '../native/client';
 import { preventWebViewMenu } from '../shared/context-menu';
-import { ViewMenu, type PanelCommand } from './view-menu';
+import { ViewMenu, type ShellViewCommand } from './view-menu';
 import { errorMessage, errorMessageRef } from './messages';
 import { FilenameLabel } from './filename-label';
 import { TitlePath } from './title-path';
@@ -73,7 +73,7 @@ export class AppShell {
   private readonly emptyOpenButton: HTMLButtonElement;
   private reloadMenuEnabled?: boolean;
   private readonly sidebarButton: HTMLButtonElement;
-  private readonly panelMenu = new ViewMenu<PanelCommand>();
+  private readonly viewMenu = new ViewMenu<ShellViewCommand>();
   private outlineAvailable = false;
   private readonly fullscreenButton: HTMLButtonElement;
   private readonly exitFullscreenButton: HTMLButtonElement;
@@ -368,7 +368,7 @@ export class AppShell {
     this.outlineAvailable = !!hasOutline;
     this.syncFloatingOutline(hasOutline ? model : undefined);
     const previous = this.effective;
-    this.effective = effectiveLayout(layout, this.layoutWidth, mode === 'split');
+    this.effective = effectiveLayout(layout, this.layoutWidth, mode, this.readerControls && !this.focusMode ? active?.kind : undefined);
     const shell = this.root.querySelector<HTMLElement>('.app-shell')!;
     const sidebarHadFocus = this.sidebar.contains(document.activeElement);
     const { sidebar } = this.effective;
@@ -386,7 +386,7 @@ export class AppShell {
       setButtonIcon(this.sidebarButton, icon, sidebarLabel);
     }
     this.sidebarButton.setAttribute('aria-expanded', String(!!this.effective.sidebar));
-    this.syncPanelMenu();
+    this.syncViewMenu();
     this.sidebarSplitter.update();
     if (!this.effective.sidebar && sidebarHadFocus) this.sidebarButton.focus({ preventScroll: true });
   }
@@ -559,18 +559,29 @@ export class AppShell {
       if (this.reloadMenuEnabled === reload) this.reloadMenuEnabled = undefined;
     });
   }
-  private syncPanelMenu(force = false): void {
-    this.panelMenu.update({
+  private get canEnterFocusMode(): boolean {
+    return this.initialized && !!this.actions.fullscreen && !!this.readerFeedback && !this.rendererRoot.hidden &&
+      !!this.state && !this.state.pending && documentEntry(this.state, this.state.activeDocumentId)?.status === 'ready';
+  }
+  private syncViewMenu(force = false): void {
+    this.viewMenu.update({
       'view-sidebar': this.initialized && !this.focusMode ? !!this.effective.sidebar : null,
       'view-outline': this.initialized && this.outlineAvailable ? this.outlinePinned : null,
+      'view-focus-mode': this.focusMode ? true : this.canEnterFocusMode ? false : null,
     }, force);
   }
-  panelCommand(command: PanelCommand, allowed: boolean): void {
+  viewCommand(command: ShellViewCommand, allowed: boolean): void {
+    if (command === 'view-focus-mode') {
+      if (!allowed || this.exitFullscreenButton.disabled) return;
+      if (this.focusMode) this.actions.exitFullscreen?.();
+      else if (this.canEnterFocusMode) this.actions.fullscreen?.();
+      return;
+    }
     if (allowed) {
       if (command === 'view-outline') this.toggleOutline();
       else if (!this.focusMode) this.sidebarButton.click();
     }
-    this.syncPanelMenu(true);
+    this.syncViewMenu(true);
   }
   setFullscreen(status: ReaderFullscreenStatus): void {
     this.exitFullscreenButton.disabled = status.phase === 'exiting';
@@ -602,8 +613,7 @@ export class AppShell {
     this.linkBackButton.title = label; this.linkBackButton.setAttribute('aria-label', label);
   }
   private updateFullscreen(): void {
-    if (!this.readerFeedback || !this.actions.fullscreen) return;
-    this.fullscreenButton.disabled = !this.initialized || !this.state?.activeDocumentId;
+    this.fullscreenButton.disabled = !this.canEnterFocusMode;
     this.exitFullscreenButton.hidden = !this.focusMode;
     this.fullscreenButton.setAttribute('aria-pressed', String(!!this.focusMode));
   }
