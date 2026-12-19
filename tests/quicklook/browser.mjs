@@ -162,6 +162,8 @@ try {
       await page.evaluate(({ text, requestId }) => window.quickFileQuickLook.render({ requestId, name: 'demo.md', text,
         systemAppearance: 'light', preferredLanguages: ['zh-Hans', 'en'] }), { text, requestId: randomUUID() });
       assert.equal(await page.locator('h1').textContent(), 'Quick Look'); assert.equal(await page.locator('table').count(), 1);
+      assert.equal(await page.locator('h1').evaluate(node => getComputedStyle(node).fontSize), '32px');
+      assert.equal(await page.locator('table').evaluate(node => getComputedStyle(node).fontVariantNumeric), 'tabular-nums');
       await page.waitForFunction(() => document.querySelectorAll('[data-diagram-state="ready"]').length === 4, { timeout: 30_000 });
       await page.locator('[data-diagram-action="expand"]').first().click();
       assert.equal(await page.locator('dialog[open]').count(), 1);
@@ -260,6 +262,8 @@ try {
       await page.evaluate(requestId => window.quickFileQuickLook.render({ requestId, name: 'compact.md', text: '# Compact\n\n## Child\n\nBody',
         systemAppearance: 'light', preferredLanguages: ['en'] }), randomUUID());
       await page.waitForFunction(() => document.querySelector('.ql-run')?.getAttribute('data-preview') === 'compact');
+      assert.equal(await preview.locator('h1').evaluate(node => getComputedStyle(node).fontSize), '27px');
+      assert.equal(await preview.locator('p').evaluate(node => getComputedStyle(node).fontSize), '16px');
       assert.equal(await preview.evaluate(node => node.scrollTop), 0);
       assert(!await page.locator('.ql-outline').isVisible()); assert(!await page.locator('.ql-toggle').isVisible());
       await page.locator('.ql-toggle').evaluate(button => button.dispatchEvent(new Event('click')));

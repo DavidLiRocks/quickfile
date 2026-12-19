@@ -328,7 +328,14 @@ test(`real Host switches retain independent preview gaps before images load, lat
   await page.evaluate(() => window.markdownHostFixture.settled());
   await page.evaluate(() => window.markdownHostFixture.sync(false));
   await page.evaluate(() => window.markdownHostFixture.scroll('source', 900));
-  await page.evaluate(() => window.markdownHostFixture.scroll('preview', 1300));
+  // Anchor in a real inter-paragraph gap even when font metrics or spacing change.
+  const gap = await page.locator('.qf-md-preview').evaluate(node => {
+    const paragraphs = node.querySelectorAll('p');
+    const end = paragraphs[33].getBoundingClientRect().bottom;
+    const start = paragraphs[34].getBoundingClientRect().top;
+    return node.scrollTop + (end + start) / 2 - node.getBoundingClientRect().top;
+  });
+  await page.evaluate(y => window.markdownHostFixture.scroll('preview', y), gap);
   // An independent DOM oracle records the two actual paragraph edges surrounding
   // the viewport top, rather than trusting capture's own map/ratio calculations.
   const before = await page.locator('.qf-md-preview').evaluate(node => {

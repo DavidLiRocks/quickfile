@@ -93,6 +93,17 @@ describe('pre-DOM text layout complexity', () => {
 });
 
 describe('CommonMark, extensions, outlines and safe output', () => {
+  it('retains GFM column alignment without allowing author styles or classes', () => {
+    const html = parse('| A | B | C | D |\n| :-- | :-: | --: | --- |\n| 1 | 2 | 3 | 4 |\n\n'
+      + '<table><tr><td class="qf-md-align-right" style="text-align:right">raw</td></tr></table>').chunks.join('');
+    for (const alignment of ['left', 'center', 'right']) {
+      expect(html).toContain(`<th class="qf-md-align-${alignment}">`);
+      expect(html).toContain(`<td class="qf-md-align-${alignment}">`);
+    }
+    expect(html).toContain('<th>D</th>');
+    expect(html).toContain('<td>raw</td>');
+    expect(html).not.toContain('style=');
+  });
   it('supports references, tables, tasks, strike, fenced code without guessing unmarked diagrams', () => {
     const r = parse('# Hi *there*\n\n- [x] done\n- [ ] next\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n~~removed~~ [ref][x]\n\n[x]: ./other.md\n\n```\n# not a heading\n```\n');
     const html = r.chunks.join('');

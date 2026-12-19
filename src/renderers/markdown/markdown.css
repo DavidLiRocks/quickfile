@@ -19,43 +19,25 @@
   .qf-md-preview-content.qf-markdown-selection *::selection { background-color:transparent; }
   ::highlight(qf-markdown-selection) { background-color:color-mix(in srgb, var(--accent) 33%, transparent); }
 }
-.qf-md-preview-content>:first-child { margin-top:0; }
-.qf-md-preview-content h1,.qf-md-preview-content h2,.qf-md-preview-content h3,.qf-md-preview-content h4,.qf-md-preview-content h5,.qf-md-preview-content h6 { line-height:1.35; margin:24px 0 12px; }
-.qf-md-preview-content p { margin:12px 0; }
-.qf-md-preview-content pre { overflow:auto; padding:12px; background:var(--hover); white-space:pre; overflow-wrap:normal; line-height:1.5; }
-.qf-md-preview-content code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
-.qf-md-preview-content mark { color:inherit; background:rgba(255,198,32,.38); border-radius:.14em; }
-.qf-md-preview-content table { border-collapse:collapse; display:block; overflow:auto; }
-.qf-md-preview-content th,.qf-md-preview-content td { border:1px solid var(--line); padding:5px 10px; }
-.qf-md-preview-content blockquote { margin:12px 0; padding-left:16px; border-left:3px solid var(--line); }
 .qf-md-preview-content img { max-width:100%; height:auto; }
-.qf-md-math-display { max-width:100%; overflow-x:auto; overflow-y:hidden; margin:1em 0; }
+.qf-md-math-display { max-width:100%; overflow-x:auto; overflow-y:hidden; }
 .qf-md-math .katex-display { margin:.25em 0; }
-.qf-md-math-error { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap; }
 .qf-md-preview-content img:not([src]) { display:inline-block; min-width:80px; min-height:24px; }
-.qf-md-preview-content a[data-qf-resource] { color:var(--accent); text-decoration:underline; cursor:pointer; }
-.qf-md-preview-content .task-list-item { list-style:none; }
-.qf-md-diagram { min-height:120px; border:1px solid var(--line); padding:8px; margin:12px 0; }
+.qf-md-diagram { min-height:120px; border:1px solid var(--line); padding:8px; }
 .qf-md :focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 
 .qf-md-divider::after { content:""; position:absolute; z-index:2; inset:0 auto 0 -2.5px; width:6px; background:transparent; cursor:col-resize; touch-action:none; }
 
-.qf-md.qf-md-preview-only { min-width:0; display:block; }
-.qf-md-preview-only>.qf-md-preview { width:100%; }
-
 /* Product reading surface only; legacy source/preview geometry keeps its own rules. */
-.qf-md.qf-md-preview-only { font-size:16px; line-height:1.7; container-type:inline-size; }
-.qf-md-preview-only>.qf-md-preview { padding:calc(var(--rw-content-inset, 0px) + 24px) 32px 24px; }
+.qf-md.qf-md-preview-only { min-width:0; display:block; container-type:inline-size; }
+.qf-md-preview-only>.qf-md-preview { width:100%; padding:calc(var(--rw-content-inset, 0px) + 24px) 32px 24px; }
 /* Keep the article centered in the whole preview until the pinned outline
    needs more than the existing margin. Auto width then absorbs the shortfall. */
 .qf-md-preview-only .qf-md-preview-content {
+  container:md-article / inline-size;
   padding:0;
   max-width:var(--article-width, 800px);
   margin:0;
   margin-inline-start:max(var(--pinned-width, 0px), (100% - var(--article-width, 800px)) / 2);
 }
-.qf-md-preview-only .qf-md-preview-content p { margin:.9em 0; }
-.qf-md-preview-only .qf-md-preview-content>:first-child { margin-top:0; }
-.qf-md-preview-only .qf-md-preview-content :is(ul,ol) { margin:.9em 0; padding-inline-start:1.5em; }
-.qf-md-preview-only .qf-md-preview-content :is(pre,table) { max-width:100%; min-width:0; margin:.9em 0; }
 @container (max-width:480px) { .qf-md-preview-only>.qf-md-preview { padding:calc(var(--rw-content-inset, 0px) + 16px) 16px 16px; } }

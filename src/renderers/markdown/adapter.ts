@@ -13,6 +13,7 @@ import { isImageResourceCandidate, type MarkdownAdapterOptions, type MarkdownDia
 import { createMarkdownWorkerParser } from './worker-client';
 import '../../settings/theme.css';
 import './markdown.css';
+import './typography.css';
 import 'katex/dist/katex.min.css';
 import { interaction } from '../../ui/layout';
 import type { PreviewStamp } from '../../formatters/contracts';

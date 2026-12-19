@@ -1,0 +1,190 @@
+/* The app (including split view) and Quick Look share this reading surface.
+   Keep the legacy source/preview harness at its inherited 14px base. */
+.qf-md.qf-md-preview-only {
+  --md-body-size: 16px;
+  --md-leading: 1.7;
+  font-size: var(--md-body-size);
+  line-height: var(--md-leading);
+}
+
+.qf-md-preview-content {
+  --md-sans: system-ui, sans-serif;
+  --md-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --md-h1: 2em;
+  --md-h2: 1.5em;
+  --md-h3: 1.25em;
+  --md-h4: 1.0625em;
+  --md-small: .875em;
+  --md-semibold: 600;
+  --md-block-gap: calc(var(--md-body-size, 14px) * .9);
+  --md-section-gap: 36px;
+  --md-subsection-gap: 26px;
+  --md-item-gap: 4px;
+  --md-quote: var(--reader-fg);
+  --md-rule: var(--line);
+  --md-fill: var(--hover);
+  --md-inline-fill: var(--hover);
+  font-family: var(--md-sans);
+  text-autospace: ideograph-alpha ideograph-numeric;
+}
+
+/* Derive ink and paper tints from the current reader, not a fixed appearance. */
+@supports (color: color-mix(in srgb, black, white)) {
+  .qf-md-preview-content {
+    --md-quote: color-mix(in srgb, var(--reader-fg) 78%, var(--reader-bg));
+    --md-rule: color-mix(in srgb, var(--reader-fg) 14%, var(--reader-bg));
+    --md-fill: color-mix(in srgb, var(--reader-fg) 5%, var(--reader-bg));
+    --md-inline-fill: color-mix(in srgb, var(--reader-fg) 8%, var(--reader-bg));
+  }
+}
+
+/* Use trailing gaps so a paragraph never overrides the heading-to-body gap.
+   The larger leading margin before a heading collapses with the previous gap. */
+.qf-md-preview-content :where(p, ul, ol, dl, pre, table, blockquote, details, div[data-qf-node], .qf-md-math-display) {
+  margin: 0 0 var(--md-block-gap);
+}
+
+.qf-md-preview-content :where(h1, h2, h3, h4, h5, h6) {
+  margin: 20px 0 6px;
+  font-weight: var(--md-semibold);
+  line-height: 1.45;
+  text-wrap: balance;
+}
+
+.qf-md-preview-content :where(h1) {
+  margin-block: 40px var(--md-block-gap);
+  font-size: var(--md-h1);
+  font-weight: 700;
+  line-height: 1.22;
+}
+
+.qf-md-preview-content :where(h2) {
+  margin-block: var(--md-section-gap) 10px;
+  font-size: var(--md-h2);
+  line-height: 1.3;
+}
+
+.qf-md-preview-content :where(h3) {
+  margin-block-start: var(--md-subsection-gap);
+  font-size: var(--md-h3);
+  line-height: 1.4;
+}
+
+.qf-md-preview-content :where(h4) { font-size: var(--md-h4); }
+.qf-md-preview-content :where(h5) { font-size: 1em; }
+.qf-md-preview-content :where(h6) { font-size: .9375em; color: var(--md-quote); }
+
+/* Respond to the remaining column after pinning the outline, not window width. */
+@container md-article (max-width: 448px) {
+  .qf-md-preview-content :where(h1, h2, h3) {
+    --md-h1: 1.6875em;
+    --md-h2: 1.375em;
+    --md-h3: 1.1875em;
+    --md-section-gap: 28px;
+    --md-subsection-gap: 22px;
+  }
+  .qf-md-preview-content :where(h1) { margin-block-start: 32px; }
+}
+
+.qf-md-preview-content :where(h1, h2, h3, h4, h5, h6) + :where(h1, h2, h3, h4, h5, h6) {
+  margin-block-start: 16px;
+}
+.qf-md-preview-content > :first-child,
+.qf-md-preview-content :where(li, blockquote, dd, th, td) > :is(h1, h2, h3, h4, h5, h6, hr):first-child {
+  margin-block-start: 0;
+}
+.qf-md-preview-content > :last-child,
+.qf-md-preview-content :where(li, blockquote, dd, th, td, details) > :last-child { margin-block-end: 0; }
+
+.qf-md-preview-content :where(strong, b, dt, summary) { font-weight: var(--md-semibold); }
+.qf-md-preview-content :where(h1, h2, h3, h4, h5, h6) :where(strong, b) { font-weight: inherit; }
+.qf-md-preview-content summary { cursor: pointer; margin-block-end: .5em; }
+.qf-md-preview-content hr { border: 0; border-block-start: 1px solid var(--md-rule); margin: 2em 0; }
+.qf-md-preview-content blockquote {
+  padding-inline-start: 1em;
+  border-inline-start: 3px solid var(--line);
+  color: var(--md-quote);
+}
+
+.qf-md-preview-content a[data-qf-resource] {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: .18em;
+  cursor: pointer;
+}
+.qf-md-preview-content mark { color: inherit; background: rgba(255, 198, 32, .32); border-radius: .14em; }
+
+/* Tight lists may start with a text node, loose lists with a paragraph. */
+.qf-md-preview-content :where(ul, ol) { padding-inline-start: 1.5em; }
+.qf-md-preview-content li + li,
+.qf-md-preview-content li > :is(ul, ol) { margin-block-start: var(--md-item-gap); }
+.qf-md-preview-content li > :is(pre, table, blockquote, .qf-md-diagram) { margin-block-start: .6em; }
+.qf-md-preview-content li > p:not(:last-child) { margin-block-end: .6em; }
+.qf-md-preview-content li + li > p:first-child { margin-block-start: .6em; }
+.qf-md-preview-content li::marker { color: var(--muted); }
+.qf-md-preview-content ul > li::marker { font-size: .875em; }
+.qf-md-preview-content .task-list-item { list-style: none; }
+.qf-md-preview-content .task-list-item input[type=checkbox] {
+  font: inherit;
+  width: 1em;
+  height: 1em;
+  margin: 0;
+  margin-inline: -1.4em .125em;
+  vertical-align: -.125em;
+  accent-color: var(--accent);
+}
+.qf-md-preview-content dd { margin-inline-start: 1.5em; }
+.qf-md-preview-content dd + dt { margin-block-start: .6em; }
+
+/* Keep literal text and math free of synthesized CJK spacing. */
+.qf-md-preview-content :where(code, pre, .qf-md-math) { text-autospace: no-autospace; }
+.qf-md-preview-content :where(code, pre, .qf-md-math-error) { font-family: var(--md-mono); }
+.qf-md-preview-content .qf-md-math-error { white-space: pre-wrap; }
+.qf-md-preview-content code:not(pre code) {
+  font-size: var(--md-small);
+  line-height: 1;
+  padding: .13em .32em;
+  border-radius: 4px;
+  background: var(--md-inline-fill);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* Wide content scrolls locally, without widening the reading column. */
+.qf-md-preview-content :where(pre, table) {
+  max-width: 100%;
+  min-width: 0;
+  overflow: auto;
+  overflow-wrap: normal;
+}
+.qf-md-preview-content :where(pre:not(.qf-diagram-source)) {
+  padding: 13px 16px;
+  border-radius: 7px;
+  background: var(--md-fill);
+  font-size: var(--md-small);
+  line-height: 1.55;
+  white-space: pre;
+}
+
+.qf-md-preview-content table {
+  display: block;
+  border-collapse: collapse;
+  font-size: .9375em;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+.qf-md-preview-content :where(th, td) {
+  min-inline-size: 4em;
+  padding: .5em .8em;
+  border-block-end: 1px solid var(--md-rule);
+  vertical-align: top;
+  text-align: start;
+}
+.qf-md-preview-content th {
+  background: var(--md-fill);
+  font-weight: var(--md-semibold);
+}
+.qf-md-preview-content .qf-md-align-left { text-align: left; }
+.qf-md-preview-content .qf-md-align-center { text-align: center; }
+.qf-md-preview-content .qf-md-align-right { text-align: right; }

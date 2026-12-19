@@ -228,6 +228,8 @@ test('Markdown, code and plain text show through both bars after scrolling', asy
     await scroller.evaluate(node => {
       const content = node.querySelector<HTMLElement>('.qf-md-preview-content, .cm-content')!;
       content.style.background = 'black';
+      // The sampled column can cross a glyph as paragraph spacing changes.
+      content.style.color = 'black';
       node.scrollTop = 500;
     });
     await expect.poll(() => scroller.evaluate(node => node.scrollTop)).toBeGreaterThan(300);

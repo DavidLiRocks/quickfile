@@ -133,6 +133,13 @@ export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
   // structured passive serializer; no resource-bearing user string enters a DOM.
   const transform = (list: Token[]): void => {
     for (const t of list) {
+      // markdown-it emits alignment as inline style, which the DOM boundary
+      // removes. Only translate its three table delimiter values, never raw HTML.
+      if (t.type === 'th_open' || t.type === 'td_open') {
+        const style = t.attrGet('style');
+        const align = typeof style === 'string' && /^text-align:(left|center|right)$/.exec(style);
+        if (align) t.attrs![t.attrIndex('style')] = ['class', `qf-md-align-${align[1]}`];
+      }
       if (t.type === 'image' || t.type === 'link_open') {
         const key = t.type === 'image' ? 'src' : 'href';
         const destination = t.attrGet(key);
