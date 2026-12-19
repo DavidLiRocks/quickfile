@@ -416,7 +416,7 @@ for (const layout of ['macos-titlebar', 'standard']) {
       await active(page, id);
       await expect(actions.getByRole('button', { name: 'Share with', exact: true })).toBeVisible();
       await expect(actions.getByRole('button', { name: /Finder|Document outline|Fullscreen|More Tools/ })).toHaveCount(0);
-      await expect(content.getByRole('button', { name: 'Fullscreen preview', exact: true })).toBeVisible();
+      await expect(content.getByRole('button', { name: 'Enter Focus Mode', exact: true })).toBeVisible();
       await expect(content.getByRole('button', { name: 'Find', exact: true })).toBeVisible();
       await expect(actions.getByRole('button', { name: 'Version history' })).toBeVisible({ visible: id !== 'other' });
       await expectToolbarButtons(page);
@@ -682,10 +682,11 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
   await page.keyboard.press('Escape');
   await page.locator('.rw-toolbar .fullscreen-toggle').click();
   await expect(bar).toBeHidden();
-  await expect(panel).toBeHidden();
+  await expect(panel).toBeVisible();
   await expect(workspace).toHaveCSS('border-bottom-left-radius', '0px');
   expect((await workspace.boundingBox())!.width).toBe(800);
-  expect((await page.locator('.qf-md-preview-content').boundingBox())!.x).toBe(32);
+  const focusOutline = (await panel.boundingBox())!;
+  expect((await page.locator('.qf-md-preview-content').boundingBox())!.x).toBeGreaterThan(focusOutline.x + focusOutline.width);
   await page.locator('.reader-fullscreen-exit').click();
   await expect(panel).toBeVisible();
   await expect(bar).toBeVisible();

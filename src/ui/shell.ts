@@ -114,7 +114,7 @@ export class AppShell {
   private share?: MountedShare;
   private readerFeedback?: { notice(message: string | MessageRef): void; diagnostic(error: ReaderError): void; closeLayer(): boolean };
   private dirty = new Set<string>();
-  private fullscreenState?: ReaderFullscreenStatus;
+  private focusMode?: { outlinePinned: boolean };
   private linkSource: string | null = null;
   private noticeMessage?: string | MessageRef;
   private exitMessage?: string | MessageRef;
@@ -134,7 +134,8 @@ export class AppShell {
     else this.setLinkSource(this.linkSource);
     this.searchInput.setAttribute('aria-label', this.searchInput.placeholder = uiText('sidebar.search'));
     this.search?.labels();
-    setButtonIcon(this.exitFullscreenButton, 'exit-fullscreen', uiText('toolbar.exitFullscreen'));
+    setButtonIcon(this.fullscreenButton, 'focus-mode', uiText('toolbar.fullscreen'));
+    setButtonIcon(this.exitFullscreenButton, 'focus-mode', uiText('toolbar.exitFullscreen'));
     if (this.state) this.render(this.state);
     if (!this.notice.hidden && this.noticeMessage && typeof this.noticeMessage !== 'string') this.showNotice(this.noticeMessage);
     if (this.exitMessage) this.exitText.textContent = displayMessage(this.exitMessage);
@@ -234,9 +235,9 @@ export class AppShell {
       setButtonIcon(this.linkBackButton, 'left', uiText('toolbar.back'));
       this.toolbar.prepend(this.linkBackButton);
     }
-    this.exitFullscreenButton = button('', () => this.actions.exitFullscreen?.(), 'reader-fullscreen-exit icon-button'); this.exitFullscreenButton.hidden = true;
-    setButtonIcon(this.exitFullscreenButton, 'exit-fullscreen', uiText("toolbar.exitFullscreen")); find('.app-shell').append(this.exitFullscreenButton);
-    setButtonIcon(this.fullscreenButton, 'fullscreen', uiText("toolbar.fullscreen"));
+    this.exitFullscreenButton = button('', () => this.actions.exitFullscreen?.(), 'reader-fullscreen-exit rw-icon-button');
+    this.exitFullscreenButton.hidden = true;
+    find('.app-shell').append(this.exitFullscreenButton);
     const removeActive = () => {
       if (this.state?.activeDocumentId) actions.close(this.state.activeDocumentId);
     };
@@ -344,11 +345,16 @@ export class AppShell {
   private get layoutWidth(): number { return window.innerWidth - 2 * this.frameInset; }
   // Existing sessions store a manual outline preference. Auto now starts with the rail.
   private get outlinePinned(): boolean {
+    if (this.focusMode) return this.focusMode.outlinePinned;
     const layout = this.state?.layout;
     return !!layout?.outlineVisible && !layout.outlineAuto;
   }
   private toggleOutline(): void {
-    if (this.outlineAvailable && !this.fullscreenState?.active) {
+    if (!this.outlineAvailable) return;
+    if (this.focusMode) {
+      this.focusMode.outlinePinned = !this.focusMode.outlinePinned;
+      this.renderLayout();
+    } else {
       this.changeLayout({ outlineVisible: !this.outlinePinned, outlineAuto: false });
     }
   }
@@ -357,7 +363,7 @@ export class AppShell {
     const layout = this.previewLayout ?? this.state.layout;
     const active = documentEntry(this.state, this.state.activeDocumentId);
     const model = this.outlineModel;
-    const mode = active && active.viewState.kind !== 'pdf' ? active.viewState.mode : 'preview';
+    const mode = !this.focusMode && active && active.viewState.kind !== 'pdf' ? active.viewState.mode : 'preview';
     const hasOutline = active && active.status !== 'error' && !this.rendererRoot.hidden && mode !== 'source' && model?.hasItems;
     this.outlineAvailable = !!hasOutline;
     this.syncFloatingOutline(hasOutline ? model : undefined);
@@ -554,20 +560,28 @@ export class AppShell {
     });
   }
   private syncPanelMenu(force = false): void {
-    const available = this.initialized && !this.fullscreenState?.active;
     this.panelMenu.update({
-      'view-sidebar': available ? !!this.effective.sidebar : null,
-      'view-outline': available && this.outlineAvailable ? this.outlinePinned : null,
+      'view-sidebar': this.initialized && !this.focusMode ? !!this.effective.sidebar : null,
+      'view-outline': this.initialized && this.outlineAvailable ? this.outlinePinned : null,
     }, force);
   }
   panelCommand(command: PanelCommand, allowed: boolean): void {
-    if (allowed && !this.fullscreenState?.active) {
-      if (command === 'view-sidebar') this.sidebarButton.click();
-      else this.toggleOutline();
+    if (allowed) {
+      if (command === 'view-outline') this.toggleOutline();
+      else if (!this.focusMode) this.sidebarButton.click();
     }
     this.syncPanelMenu(true);
   }
-  setFullscreen(status: ReaderFullscreenStatus): void { this.fullscreenState = status; this.updateFullscreen(); this.syncPanelMenu(); }
+  setFullscreen(status: ReaderFullscreenStatus): void {
+    this.exitFullscreenButton.disabled = status.phase === 'exiting';
+    if (!!status.target === !!this.focusMode) return;
+    // Focus Mode borrows the outline preference without changing the saved workspace.
+    this.floatingOutline?.close();
+    this.focusMode = status.target ? { outlinePinned: this.outlinePinned } : undefined;
+    this.updateFullscreen();
+    this.renderLayout(false);
+  }
+  closeFloatingOutline(): boolean { return this.floatingOutline?.close() ?? false; }
   setFileNavigation(back?: string, forward?: string): void {
     if (!this.forwardButton) return;
     this.navigationNames = [back, forward];
@@ -590,12 +604,8 @@ export class AppShell {
   private updateFullscreen(): void {
     if (!this.readerFeedback || !this.actions.fullscreen) return;
     this.fullscreenButton.disabled = !this.initialized || !this.state?.activeDocumentId;
-    const active = this.fullscreenState?.actual === true || this.fullscreenState?.desired || this.fullscreenState?.active;
-    if (active) this.floatingOutline?.close();
-    this.exitFullscreenButton.hidden = !active;
-    this.exitFullscreenButton.disabled = this.fullscreenState?.phase === 'exiting';
-    setButtonIcon(this.fullscreenButton, active ? 'exit-fullscreen' : 'fullscreen', active ? uiText("toolbar.exitFullscreen") : uiText("toolbar.fullscreen"));
-    this.fullscreenButton.setAttribute('aria-pressed', String(!!active));
+    this.exitFullscreenButton.hidden = !this.focusMode;
+    this.fullscreenButton.setAttribute('aria-pressed', String(!!this.focusMode));
   }
   showNotice(message: string | MessageRef): void {
     this.noticeMessage = message;
@@ -636,7 +646,7 @@ export class AppShell {
     if (dialog) { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); return true; }
     if (this.openingMenu) { this.openingMenu = undefined; return true; }
     if (this.menu?.close()) return true;
-    return this.floatingOutline?.close() ?? false;
+    return this.closeFloatingOutline();
   }
   showExit(message: string | MessageRef, choices: readonly { label: string | MessageRef; action: () => void }[]): void {
     this.exitMessage = message; this.exitChoices = choices;

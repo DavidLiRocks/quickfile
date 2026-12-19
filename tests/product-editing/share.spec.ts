@@ -362,7 +362,7 @@ test('shows an empty local scan, then waits for readback before offering backgro
 
 test('Escape closes Share with layers before leaving fullscreen', async ({ page }) => {
   await open(page, 'md');
-  await page.getByRole('button', { name: 'Fullscreen preview', exact: true }).click();
+  await page.getByRole('button', { name: 'Enter Focus Mode', exact: true }).click();
   await expect(page.locator('.app-shell')).toHaveClass(/reader-fullscreen/);
   const paragraph = page.locator('.qf-md-preview-content p');
   await paragraph.click();

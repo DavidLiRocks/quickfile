@@ -13,7 +13,7 @@
   inset-inline-start: max(2px, (100% - var(--article-width)) / 2 - 54px);
 }
 /* All measurements are local to the preview, including in split mode. */
-.app-shell:not(.reader-fullscreen) :is(.rw-preview, .reader-area):has(> .floating-outline.is-pinned) {
+.app-shell :is(.rw-preview, .reader-area):has(> .floating-outline.is-pinned) {
   container-type: inline-size;
   --pinned-width: min(320px, 36cqi);
 }
@@ -26,7 +26,7 @@
   inset-inline-start: max(4px, (100% - var(--article-width)) / 2 - var(--pinned-width) - 28px);
 }
 /* Full-bleed renderers have no article margin to borrow. */
-.app-shell:not(.reader-fullscreen) :is(.rw-preview, .reader-area):has(> .floating-outline.is-pinned)
+.app-shell :is(.rw-preview, .reader-area):has(> .floating-outline.is-pinned)
   > :is(.rw-preview-root:not(:has(.qf-md-preview-only)), .renderer-mount) {
   margin-inline-start: calc(var(--pinned-width) + 8px);
   width: calc(100% - var(--pinned-width) - 8px);

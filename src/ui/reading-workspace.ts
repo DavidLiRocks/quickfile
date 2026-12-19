@@ -318,6 +318,7 @@ export class ReadingWorkspace {
   }
   setFullscreenPreview(active: boolean): void {
     this.fullscreenPreview = active && !!this.entry && !isSourceOnly(this.entry.kind);
+    this.layout();
     this.updateControls();
   }
   private renderPreviewStatus(): void {
@@ -588,7 +589,7 @@ export class ReadingWorkspace {
   private layout(): void {
     const preference = this.splitPreview ?? this.settings.get().split;
     const ratio = effectiveSplitRatio(preference, this.body.clientWidth);
-    const mode = this.entry?.kind === 'pdf' ? 'preview' : this.textView()?.mode ?? 'preview';
+    const mode = this.fullscreenPreview || this.entry?.kind === 'pdf' ? 'preview' : this.textView()?.mode ?? 'preview';
     this.body.classList.toggle('rw-source-only', !!this.entry && isSourceOnly(this.entry.kind));
     this.body.dataset.mode = mode; this.body.classList.toggle('rw-unavailable', !this.entry || this.unavailable);
     this.source.hidden = !this.text || mode === 'preview'; this.preview.hidden = !this.entry || this.unavailable || mode === 'source'; this.separator.hidden = !this.text || mode !== 'split'; this.empty.hidden = !!this.entry && !this.unavailable;

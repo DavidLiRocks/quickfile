@@ -438,6 +438,10 @@ const testing = {
   closeGate: () => gate ? { pending: gate.pending, canceled: [...gate.canceled], allowed: gate.allowed, held: heldNativeCommits.length } : null,
   loseCommitResult: (lose: boolean) => { lostAfterCommit = lose; },
   failFullscreenExit: (fail: boolean) => { failFullscreenExit = fail; }, retrySystem: () => wake(),
+  systemFullscreen(actual: boolean) {
+    fullscreen = { operationId: '', requested: actual, actual, confirmed: true };
+    fullscreenHandler(fullscreen);
+  },
   fullscreen: () => fullscreen, queue: () => queue.length,
 };
 Object.assign(window, { productTest: testing });

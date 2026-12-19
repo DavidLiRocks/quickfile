@@ -87,29 +87,34 @@ test('Edit menu follows preview, source permissions, PDF and empty workspace', a
   await expect(page.locator('.qf-preview-find input[type=search]')).toBeFocused();
 });
 
-test('macOS fullscreen shortcut from source and preview search restores the original mode', async ({ page }) => {
+test('macOS fullscreen shortcut keeps the current editor, sidebar and search intact', async ({ page }) => {
   await page.evaluate(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }));
   await open(page, 'md');
   await page.evaluate(() => window.productTest.command('view-source'));
+  if (await page.locator('.sidebar-toggle').getAttribute('aria-expanded') === 'false') await page.locator('.sidebar-toggle').click();
   const editor = page.locator('.cm-content');
   await editor.focus();
   const fullscreen = () => page.evaluate(() => window.productTest.fullscreen().actual);
   await page.keyboard.press('Control+Meta+f');
   await expect.poll(fullscreen).toBe(true);
-  await expect(editor).toBeHidden();
+  await expect(editor).toBeFocused();
+  await expect(page.locator('.sidebar')).toBeVisible();
+  await expect(page.locator('.fullscreen-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.reader-fullscreen-exit')).toBeHidden();
   await page.keyboard.press('Meta+f');
-  await expect(page.locator('.qf-preview-find input[type=search]')).toBeFocused();
+  await expect(page.locator('.rw-search input[type=search]')).toBeFocused();
   await page.keyboard.press('Control+Meta+f');
   await expect.poll(fullscreen).toBe(false);
-  await expect(editor).toBeFocused();
+  await expect(page.locator('.rw-search input[type=search]')).toBeFocused();
   await expect(page.getByRole('button', { name: '源文', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('Edit menu searches only the visible preview in fullscreen and restores replacement on exit', async ({ page }) => {
+for (const alreadyFullscreen of [false, true]) test(`Focus Mode searches the preview and restores replacement on exit (fullscreen: ${alreadyFullscreen})`, async ({ page }) => {
   await open(page, 'md');
   await split(page).click();
-  await page.getByRole('button', { name: '全屏预览', exact: true }).click();
-  const exit = page.getByRole('button', { name: '退出全屏预览', exact: true });
+  if (alreadyFullscreen) await page.evaluate(() => window.productTest.systemFullscreen(true));
+  await page.getByRole('button', { name: '进入沉浸阅读模式', exact: true }).click();
+  const exit = page.getByRole('button', { name: '退出沉浸阅读模式', exact: true });
   await expect(exit).toBeVisible();
   await page.evaluate(() => window.productTest.command('find'));
   await expect(page.locator('.qf-preview-find input[type=search]')).toBeFocused();
@@ -117,6 +122,8 @@ test('Edit menu searches only the visible preview in fullscreen and restores rep
   await expect(page.locator('.rw-search')).toBeHidden();
   await exit.click();
   await expect(split(page)).toBeVisible();
+  await expect(page.locator('.qf-preview-find input[type=search]')).toBeHidden();
+  expect(await page.evaluate(() => window.productTest.fullscreen().actual)).toBe(alreadyFullscreen);
   await page.evaluate(() => window.productTest.command('replace'));
   await expect(page.locator('.rw-search input[type=text]')).toBeVisible();
 });
@@ -402,7 +409,7 @@ test('fullscreen keeps the live source editor, search and cursor after editing c
   await open(page, 'code');
   const content = page.locator('.rw-source .cm-content');
   await content.fill('{"draft":2}');
-  await page.getByRole('button', { name: '全屏预览', exact: true }).click();
+  await page.getByRole('button', { name: '进入沉浸阅读模式', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(true);
   await expect(content).toBeVisible();
   await expect(content).toHaveText('{"draft":2}');
@@ -411,7 +418,7 @@ test('fullscreen keeps the live source editor, search and cursor after editing c
   await page.locator('.rw-search input[type=search]').fill('draft');
   await page.keyboard.press('Enter');
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.workspace.editor.view.state.selection.main.from)).toBe(2);
-  await page.getByRole('button', { name: '退出全屏预览', exact: true }).click();
+  await page.getByRole('button', { name: '退出沉浸阅读模式', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(false);
   await expect(page.locator('.rw-toolbar')).toBeVisible();
   expect(await page.evaluate(() => window.productTest.app().editing!.workspace.editor.view.state.selection.main.from)).toBe(2);
@@ -583,11 +590,40 @@ test('document issues retain concrete reason, resource, code and operation detai
   await expect(panel).toContainText('远程资源不会自动联网加载'); await expect(panel).toContainText('html-reader');
 });
 
+test('keyboard focus never frames the document during or after fullscreen', async ({ page }) => {
+  await open(page, 'md');
+  await split(page).click();
+  const enter = page.locator('.fullscreen-toggle');
+  await enter.press('Enter');
+  const root = page.locator('.rw-preview-root');
+  await expect(root).toBeFocused();
+  await expect(root).toHaveCSS('outline-style', 'none');
+  await page.keyboard.press('Escape');
+  await expect(split(page)).toHaveAttribute('aria-pressed', 'true');
+
+  for (const [id, selector] of [['md', '.qf-md-preview'], ['pdf', '.qf-pdf-scroll'], ['html', '.html-reader']]) {
+    if (id !== 'md') await open(page, id);
+    await page.keyboard.press('Tab');
+    const pane = page.locator(selector);
+    await pane.focus();
+    await expect(pane).toBeFocused();
+    await expect(pane).toHaveCSS('outline-style', 'none');
+  }
+  await enter.focus();
+  await expect(enter).toHaveCSS('outline-style', 'solid');
+});
+
 test('fullscreen has a floating exit button and restores the same editor and split layout', async ({ page }) => {
   await open(page, 'md'); await split(page).click();
   await page.evaluate(() => { (window as unknown as { experienceEditor: unknown }).experienceEditor = window.productTest.app().editing!.workspace.editor.view; });
-  await page.locator('.rw-toolbar-end').getByRole('button', { name: '全屏预览', exact: true }).click();
-  const exit = page.getByRole('button', { name: '退出全屏预览', exact: true }); await expect(exit).toBeVisible();
+  const enter = page.locator('.rw-toolbar-end').getByRole('button', { name: '进入沉浸阅读模式', exact: true });
+  await expect(enter).toHaveAttribute('title', '进入沉浸阅读模式');
+  await enter.click();
+  const exit = page.getByRole('button', { name: '退出沉浸阅读模式', exact: true }); await expect(exit).toBeVisible();
+  await expect(exit).toHaveAttribute('title', '退出沉浸阅读模式');
+  await expect(exit).toHaveCSS('box-shadow', 'none');
+  await expect(exit).toHaveCSS('border-top-width', '0px');
+  await expect(exit.locator('svg')).toHaveCSS('width', '16px');
   const box = await exit.boundingBox(); expect(box!.x).toBeGreaterThan(1100); expect(box!.y).toBeLessThan(30);
   await exit.click(); await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(false);
   await expect(split(page)).toHaveAttribute('aria-pressed', 'true'); await expect(exit).toBeHidden();

@@ -17,6 +17,79 @@ async function start(page: Page, text = sample) {
   await expect(page.locator('.floating-outline-rail')).toBeVisible();
 }
 
+test('Focus Mode exposes a navigable outline from source and keeps pin changes temporary', async ({ page }) => {
+  await start(page);
+  const rail = page.locator('.floating-outline-rail'), panel = page.locator('.floating-outline-panel');
+  await page.getByRole('button', { name: '源文', exact: true }).click();
+  await expect(rail).toBeHidden();
+  await page.locator('.fullscreen-toggle').click();
+  await expect(rail).toBeVisible();
+  await rail.press('Enter');
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(rail).toBeFocused();
+  await rail.hover();
+  await panel.getByRole('button', { name: 'Changed', exact: true }).click();
+  await expect.poll(() => page.locator('.qf-md-preview').evaluate(node => node.scrollTop)).toBeGreaterThan(500);
+  await rail.hover();
+  await panel.locator('.floating-outline-pin').click();
+  await expect(panel.locator('.floating-outline-pin')).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.getByRole('button', { name: 'Changed', exact: true })).toHaveAttribute('aria-current', 'location');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.rw-source')).toBeVisible();
+  await expect(page.locator('.rw-preview')).toBeHidden();
+  await page.getByRole('button', { name: '预览', exact: true }).click();
+  await expect(rail).toBeVisible();
+});
+
+test('green-button fullscreen preserves split, sidebar and pinned outline around Focus Mode', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: '双栏', exact: true }).click();
+  const sidebar = page.locator('.sidebar-toggle');
+  if (await sidebar.getAttribute('aria-expanded') === 'false') await sidebar.click();
+  await page.evaluate(() => window.productTest.command('view-outline'));
+  const panel = page.locator('.floating-outline-panel');
+  await expect(panel).toBeVisible();
+  await page.evaluate(() => window.productTest.systemFullscreen(true));
+  const checkWorkspace = async () => {
+    await expect(page.locator('.sidebar')).toBeVisible();
+    await expect(page.locator('.rw-source .cm-content')).toBeEditable();
+    await expect(page.locator('.rw-separator')).toBeVisible();
+    await expect(page.locator('.rw-preview')).toBeVisible();
+    await expect(page.locator('.fullscreen-toggle')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.reader-fullscreen-exit')).toBeHidden();
+    await expect(panel).toBeVisible();
+  };
+  await checkWorkspace();
+  await page.locator('.fullscreen-toggle').click();
+  await expect(page.locator('.rw-source')).toBeHidden();
+  await expect(page.locator('.sidebar')).toBeHidden();
+  await expect(panel).toBeVisible();
+  await panel.locator('.floating-outline-pin').click();
+  await expect(page.locator('.floating-outline-rail')).toBeVisible();
+  await page.locator('.reader-fullscreen-exit').click();
+  await checkWorkspace();
+  expect(await page.evaluate(() => window.productTest.fullscreen().actual)).toBe(true);
+  await page.evaluate(() => window.productTest.systemFullscreen(false));
+  await checkWorkspace();
+});
+
+test('Focus Mode keeps pinned HTML and PDF outlines outside their content area', async ({ page }) => {
+  await start(page);
+  for (const id of ['html', 'pdf']) {
+    await page.evaluate(id => window.productTest.open([id]), id);
+    await page.locator('.fullscreen-toggle').click();
+    await page.locator('.floating-outline-rail').hover();
+    await page.locator('.floating-outline-pin').click();
+    const outline = (await page.locator('.floating-outline-panel').boundingBox())!;
+    const content = (await page.locator('.rw-preview-root').boundingBox())!;
+    expect(content.x).toBeGreaterThanOrEqual(outline.x + outline.width);
+    await page.locator('.reader-fullscreen-exit').click();
+    await expect(page.locator('.floating-outline-rail')).toBeVisible();
+  }
+});
+
 test('hover reveals all levels without moving the reader; navigation, dismissal and pinning', async ({ page }) => {
   await start(page);
   const rail = page.locator('.floating-outline-rail'), panel = page.locator('.floating-outline-panel');

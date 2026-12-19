@@ -404,7 +404,7 @@ test('close freeze covers the async session boundary and cancellation restores e
 test('rendered fullscreen uses real readiness and restores the same source editor and mode', async ({ page }) => {
   await open(page); await source(page).click();
   await page.evaluate(() => { (window as unknown as { priorEditor: Element | null }).priorEditor = document.querySelector('.rw-source .cm-editor'); });
-  await page.getByRole('button', { name: '全屏预览', exact: true }).click();
+  await page.getByRole('button', { name: '进入沉浸阅读模式', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(true);
   await expect(page.locator('.rw-source')).toBeHidden(); await expect(page.locator('.sidebar')).toBeHidden();
   await page.keyboard.press('Escape'); await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(false);
@@ -542,7 +542,7 @@ test('two queued native registrations use the latest real owner before ACK and p
 });
 
 test('failed fullscreen exit retains the system queue head until the real exit can succeed', async ({ page }) => {
-  await open(page); await page.getByRole('button', { name: '全屏预览', exact: true }).click();
+  await open(page); await page.getByRole('button', { name: '进入沉浸阅读模式', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(true);
   await page.evaluate(() => { window.productTest.failFullscreenExit(true); window.productTest.systemOpen(['code']); });
   await page.waitForTimeout(100);
@@ -564,7 +564,7 @@ test('conflict reload grants discard only to the version shown and completes wit
 
 test('fullscreen preparation follows the latest source revision while preview is pending', async ({ page }) => {
   await open(page); await append(page, ' FIRST');
-  await page.getByRole('button', { name: '全屏预览', exact: true }).click();
+  await page.getByRole('button', { name: '进入沉浸阅读模式', exact: true }).click();
   await page.evaluate(() => { const view = window.productTest.app().editing!.workspace.editor.view; view.dispatch({ changes: { from: view.state.doc.length, insert: ' LATEST' } }); });
   await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(true);
   await expect(page.locator('.rw-preview-root')).toContainText('LATEST');

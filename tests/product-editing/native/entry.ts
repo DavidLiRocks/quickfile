@@ -129,7 +129,7 @@ async function run(): Promise<void> {
   const foreground = await until(() => document.visibilityState === 'visible' && document.hasFocus(), 6000).catch(() => false);
   if (foreground) {
     const editorIdentity = editor();
-    const fullscreen = document.querySelector<HTMLButtonElement>('button[aria-label="全屏预览"]');
+    const fullscreen = document.querySelector<HTMLButtonElement>('button[aria-label="进入沉浸阅读模式"]');
     check(!!fullscreen && !fullscreen.disabled, 'real fullscreen entry is enabled');
     await report('fullscreen-preparing'); fullscreen!.click(); await report('fullscreen-requested');
     await until(async () => { const state = await bounded(desktopClient.getReaderFullscreenState(), 'get fullscreen state'); return state.actual && state.confirmed; });

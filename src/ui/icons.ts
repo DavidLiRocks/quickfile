@@ -3,7 +3,7 @@ import { fileTypeForName } from '../domain/file-types';
 
 export const iconNames = [
   'appearance', 'arrow-down', 'arrow-up', 'bold', 'code-block', 'copy', 'diagram', 'exit-fullscreen',
-  'fit', 'fit-page', 'fit-width', 'format', 'fullscreen', 'heading', 'history',
+  'fit', 'fit-page', 'fit-width', 'focus-mode', 'format', 'fullscreen', 'heading', 'history',
   'image', 'indent', 'inline-math', 'italic', 'left', 'link', 'markdown', 'math-block', 'minus', 'more', 'open',
   'open-path', 'ordered-list', 'outdent', 'outline', 'pin', 'plain-text', 'play', 'plus',
   'preview', 'redo', 'reload', 'remove', 'reveal', 'rich-text', 'right',

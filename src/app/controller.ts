@@ -134,9 +134,9 @@ export class AppController {
   constructor(private readonly root: HTMLElement, private readonly client: NativeClient, private readonly registry: RendererRegistry,
     source?: ResourceSource, private readonly options: AppControllerOptions = {}) {
     const hasRecentGenerated = Boolean(options.bulk && options.recentGenerated);
-    const toggleFullscreen = () => {
+    const toggleFocusMode = () => {
       if (!this.initialized || this.closing || this.disposed || this.composing() || document.querySelector('dialog[open]')) return;
-      if (this.active() || this.fullscreen?.state.actual) void this.fullscreen?.toggle();
+      if (this.active()) void this.fullscreen?.toggle();
     };
     if (options.macosTitlebar) this.fileNavigation = new FileNavigation();
     this.shell = new AppShell(root, {
@@ -145,7 +145,7 @@ export class AppController {
       adjacent: direction => this.navigateAdjacent(direction), move: target => this.move(target),
       pin: id => { void this.pin(id); }, close: id => { void this.close(id); },
       reload: () => { void this.reload(); }, reselect: keepPosition => { void this.reselect(keepPosition); },
-      fullscreen: toggleFullscreen,
+      fullscreen: toggleFocusMode,
       exitFullscreen: () => { if (!this.closing) void this.fullscreen?.exit('button'); },
       backToSource: () => { void this.returnToLinkSource(); },
       reveal: () => { void this.revealActiveDocument(); },
@@ -345,7 +345,9 @@ export class AppController {
           !event.isComposing && event.keyCode !== 229 && navigator.platform.startsWith('Mac') &&
           (event.code === 'KeyF' || event.key.toLowerCase() === 'f')) {
         event.preventDefault(); event.stopImmediatePropagation();
-        if (!event.repeat) toggleFullscreen();
+        if (!event.repeat && this.initialized && !this.disposed && !this.composing() && !document.querySelector('dialog[open]')) {
+          this.fullscreen.toggleWindow();
+        }
         return;
       }
       const search = this.editing && searchShortcut(event);
@@ -403,8 +405,8 @@ export class AppController {
       const fullscreen = this.fullscreen;
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
           !fullscreen || document.querySelector('dialog[open]')) return;
-      const closedShareLayer = fullscreen.state.phase !== 'normal' && this.share?.closeLayer();
-      if (!closedShareLayer && !fullscreen.handleEscape()) return;
+      const closedLayer = fullscreen.state.target && (this.share?.closeLayer() || this.shell.closeFloatingOutline());
+      if (!closedLayer && !fullscreen.handleEscape()) return;
       event.preventDefault();
       event.stopImmediatePropagation();
     };
