@@ -421,9 +421,8 @@ export class ReadingWorkspace {
       () => this.htmlScriptsEnabled);
     add('preview', 'reload', 'toolbar.refreshPreview', () => this.action(() => this.options.actions.refreshHtml!(this.entry!.id)),
       () => html() && !source() && !!this.options.actions.refreshHtml, () => this.status?.pending ? uiText('preview.updating') : ready());
-    const copyMenu = dropdown(add('preview', 'copy', 'menu.copy', trigger => this.copyChoices(trigger),
+    dropdown(add('preview', 'copy', 'menu.copy', trigger => this.copyChoices(trigger),
       () => this.text && this.entry?.kind === 'markdown' && !source(), ready));
-    copyMenu.classList.add('rw-copy-menu');
     add('history', 'undo', 'common.undo', () => this.editor.undo());
     add('history', 'redo', 'common.redo', () => this.editor.redo());
     const find = iconButton('search', uiText('search.find'), () => this.findCurrent('find'));
@@ -459,7 +458,7 @@ export class ReadingWorkspace {
     const zoomIn = add('zoom', 'plus', 'diagram.zoomIn', () => this.pdfAction('zoom-in'), pdf, pdfBlocked);
     add('fit', 'fit-width', 'pdf.fitWidth', () => this.pdfAction('fit-width'), pdf, pdfBlocked, () => this.status?.zoomMode === 'fit-width');
     add('fit', 'fit-page', 'pdf.fitPage', () => this.pdfAction('fit-page'), pdf, pdfBlocked, () => this.status?.zoomMode === 'fit-page');
-    return { find, format, copyMenu, zoom, zoomIn, zoomOut, previous, next };
+    return { find, format, zoom, zoomIn, zoomOut, previous, next };
   }
   private openChoices(trigger: HTMLButtonElement, label: string, choices: Choice[]): void {
     if (!this.popup.hidden && this.popupTrigger === trigger && this.popup.role === 'menu') {
@@ -561,10 +560,11 @@ export class ReadingWorkspace {
     const style = getComputedStyle(this.secondary);
     const gap = parseFloat(style.columnGap);
     const slot = parseFloat(style.getPropertyValue('--toolbar-button-size'));
+    const dropdown = parseFloat(style.getPropertyValue('--dropdown-size'));
     const room = this.secondary.clientWidth + gap + (this.moreButton.hidden ? 0 : slot + gap);
     const cost = (button: HTMLButtonElement) => {
       if (button === this.toolButtons.zoom) return gap + parseFloat(style.getPropertyValue('--zoom-size'));
-      if (button === this.toolButtons.copyMenu) return gap + parseFloat(style.getPropertyValue('--copy-menu-size'));
+      if (button.getAttribute('aria-haspopup') === 'menu') return gap + dropdown;
       return gap + slot;
     };
     let used = 0;

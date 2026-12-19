@@ -2,12 +2,12 @@ import type { DocumentEntry } from '../domain/document';
 import { fileTypeForName } from '../domain/file-types';
 
 export const iconNames = [
-  'appearance', 'arrow-down', 'arrow-up', 'bold', 'copy', 'diagram', 'exit-fullscreen',
+  'appearance', 'arrow-down', 'arrow-up', 'bold', 'code-block', 'copy', 'diagram', 'exit-fullscreen',
   'fit', 'fit-page', 'fit-width', 'format', 'fullscreen', 'heading', 'history',
-  'indent', 'italic', 'left', 'markdown', 'minus', 'more', 'open',
-  'open-path', 'outdent', 'outline', 'pin', 'plain-text', 'play', 'plus',
+  'image', 'indent', 'inline-math', 'italic', 'left', 'link', 'markdown', 'math-block', 'minus', 'more', 'open',
+  'open-path', 'ordered-list', 'outdent', 'outline', 'pin', 'plain-text', 'play', 'plus',
   'preview', 'redo', 'reload', 'remove', 'reveal', 'rich-text', 'right',
-  'search', 'share', 'sidebar', 'source', 'split', 'sync', 'undo',
+  'rule', 'search', 'share', 'sidebar', 'source', 'split', 'sync', 'task-list', 'undo',
   'unpin', 'warning', 'wrap',
   'type-config', 'type-css', 'type-file', 'type-go', 'type-html', 'type-javascript',
   'type-json', 'type-log', 'type-markdown', 'type-pdf', 'type-python', 'type-table', 'type-typescript', 'type-xml',

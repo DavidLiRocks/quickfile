@@ -12,6 +12,7 @@ import definition from '../editor/menu.json';
 import { imageChooser, markdownForm, type MarkdownForm } from './markdown-form';
 import { uiText } from '../i18n/app';
 import type { MessageKey } from '../i18n/catalogs';
+import type { IconName } from './icons';
 
 export type EditorAction = MarkdownAction | MarkdownForm | 'html-tag' | 'indent' | 'outdent' | 'format-source';
 const items: { id: string; key?: string; macKey?: string }[] = [...definition.insert, ...definition.format].flat();
@@ -26,6 +27,20 @@ const formatShortcut = items.find(item => item.id === 'format-source')?.key;
 const special: Record<string, string> = { BracketLeft: '[', BracketRight: ']', Backslash: '\\', Period: '.' };
 const allText = ['indent', 'outdent'];
 const disabled = { enabled: [] as string[], checked: [] as string[] };
+const choiceIcons: Partial<Record<EditorAction, IconName>> = {
+  'bullet-list': 'outline',
+  'ordered-list': 'ordered-list',
+  'task-list': 'task-list',
+  link: 'link',
+  image: 'image',
+  'html-tag': 'source',
+  table: 'type-table',
+  rule: 'rule',
+  'code-block': 'code-block',
+  mermaid: 'diagram',
+  'inline-math': 'inline-math',
+  'math-block': 'math-block',
+};
 
 interface MenuOptions {
   editor: EditorHost;
@@ -122,7 +137,8 @@ export class EditorMenu {
       : definition.format.flat().filter(({ id }) => group === 'heading'
         ? id === 'body' || id.startsWith('heading-') : id.endsWith('-list'));
     return entries.map(({ id, label }) => ({
-      action: id as EditorAction, disabled: !enabled.includes(id), checked: checked.includes(id),
+      action: id as EditorAction, icon: choiceIcons[id as EditorAction],
+      disabled: !enabled.includes(id), checked: checked.includes(id),
       label: id.startsWith('heading-') ? uiText('menu.heading', { level: Number(id.slice(8)) })
         : html && id === 'link' ? uiText('html.insertLink') : html && id === 'image' ? uiText('html.insertImage') : uiText(label as MessageKey),
     }));

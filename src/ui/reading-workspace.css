@@ -22,7 +22,7 @@
 }
 .rw-modes,.rw-pages,.rw-secondary,.rw-toolbar-end,.rw-file-actions{display:flex;align-items:center;gap:2px;flex-shrink:0;min-width:0}
 .rw-modes,.rw-pages{padding-inline-end:10px}
-.rw-secondary{--zoom-size:62px;--copy-menu-size:36px;flex:1;overflow:hidden}
+.rw-secondary{--zoom-size:62px;--dropdown-size:36px;flex:1;overflow:hidden}
 .rw-fullscreen-slot{display:contents}
 .rw-toolbar .rw-toolbar-end{margin-inline-start:auto}
 .toolbar-end .rw-file-actions{gap:inherit}
@@ -30,11 +30,11 @@
 .rw-icon-button{position:relative;display:inline-flex;align-items:center;justify-content:center;width:var(--toolbar-button-size);height:var(--toolbar-button-size);flex-shrink:0;padding:5px;border:0;border-radius:4px;background:transparent;color:var(--muted);font:inherit;cursor:pointer}
 .rw-icon-button svg{display:block;width:18px;height:18px;pointer-events:none}
 .rw-toolbar .rw-icon-button svg{width:16px;height:16px}
-.rw-secondary [aria-haspopup=menu]{padding-inline:2px 7px}
+.rw-secondary [aria-haspopup=menu]{width:var(--dropdown-size);padding-inline:5px 15px}
 .rw-secondary [aria-haspopup=menu]::after {
   content: '';
   position: absolute;
-  inset-inline-end: 0;
+  inset-inline-end: 3px;
   top: 50%;
   transform: translateY(-50%);
   width: 11px;
@@ -43,9 +43,8 @@
   -webkit-mask: url('../assets/icons/indicators/chevron-down.svg') center / contain no-repeat;
   mask: url('../assets/icons/indicators/chevron-down.svg') center / contain no-repeat;
 }
-.rw-secondary .rw-copy-menu{width:var(--copy-menu-size);padding-inline:5px 15px}
-.rw-secondary .rw-copy-menu::after{inset-inline-end:3px}
-.rw-secondary .rw-zoom{width:var(--zoom-size);font-variant-numeric:tabular-nums}
+.rw-secondary .rw-zoom{width:var(--zoom-size);padding-inline:2px 7px;font-variant-numeric:tabular-nums}
+.rw-secondary .rw-zoom::after{inset-inline-end:0}
 .rw-more-menu .rw-zoom span{display:none}
 .rw-copy-measure{position:fixed;inset:0 auto auto 100%;pointer-events:none;width:max-content;opacity:0}
 .rw-icon-button:enabled:hover,.rw-icon-button[aria-pressed=true]{background:var(--active)}

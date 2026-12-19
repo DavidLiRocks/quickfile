@@ -7,6 +7,18 @@ async function open(page: Page, id: string) {
   await page.evaluate(id => window.productTest.open([id]), id);
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
 }
+async function expectChoiceIcons(page: Page, count: number) {
+  const items = page.locator('.rw-choices [role=menuitem]');
+  await expect(items).toHaveCount(count);
+  const icons = items.locator('svg[aria-hidden=true]');
+  await expect(icons).toHaveCount(count);
+  for (const icon of await icons.all()) {
+    await expect(icon).toBeVisible();
+    await expect(icon).toHaveCSS('width', '16px');
+    await expect(icon).toHaveCSS('height', '16px');
+  }
+  expect(new Set(await icons.evaluateAll(nodes => nodes.map(node => node.innerHTML))).size).toBe(count);
+}
 test.beforeEach(async ({ page }) => {
   await page.goto('/tests/product-editing/fixture.html?macos-titlebar');
   await page.waitForFunction(() => !!window.productTest);
@@ -75,6 +87,45 @@ test('Markdown buttons and menus edit the selection and share undo history', asy
   await expect(button(page, '同步滚动')).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('editor dropdowns match Copy and only the heading picker uses a check instead of icons', async ({ page }) => {
+  await open(page, 'md');
+  const geometry = (name: string) => button(page, name).evaluate(node => {
+    const icon = node.querySelector('svg')!.getBoundingClientRect();
+    const arrow = getComputedStyle(node, '::after');
+    return [node.clientWidth, icon.width, icon.left - node.getBoundingClientRect().left, arrow.width, arrow.insetInlineEnd];
+  });
+  const copy = await geometry('复制');
+  await button(page, '源文').click();
+  for (const name of ['标题级别', '列表', '插入']) expect(await geometry(name)).toEqual(copy);
+  await button(page, '标题级别').click();
+  await expect(page.locator('.rw-choices [aria-current=true]')).toBeFocused();
+  await expect(page.locator('.rw-choices svg')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await button(page, '列表').click();
+  await expectChoiceIcons(page, 3);
+  await page.keyboard.press('Escape');
+
+  // Leave room for a regular button at the end of the strip, but not Insert.
+  await page.locator('.rw-secondary').evaluate(strip => {
+    const end = strip.lastElementChild!.getBoundingClientRect().right;
+    strip.style.flex = `0 0 ${end - strip.getBoundingClientRect().left - 5}px`;
+  });
+  await expect(button(page, '插入')).toHaveCount(0);
+  await expect(button(page, '列表')).toBeVisible();
+  await button(page, '更多工具').click();
+  await page.locator('.rw-more-menu').getByRole('menuitem', { name: '插入', exact: true }).click();
+  await expectChoiceIcons(page, 8);
+  await page.keyboard.press('Escape');
+  await page.locator('.rw-secondary').evaluate(strip => strip.style.removeProperty('flex'));
+  await expect(button(page, '插入')).toBeVisible();
+
+  await open(page, 'html');
+  await button(page, '源文').click();
+  expect(await geometry('插入')).toEqual(copy);
+  await button(page, '插入').click();
+  await expectChoiceIcons(page, 3);
+});
+
 test('Markdown copy menu has distinct icons and moves into More when the wider button cannot fit', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 560 });
   await open(page, 'md');
@@ -82,14 +133,7 @@ test('Markdown copy menu has distinct icons and moves into More when the wider b
   await expect(copy).toHaveCSS('width', '36px');
   await expect(copy.locator('svg')).toHaveCSS('width', '16px');
   await copy.click();
-  const icons = page.locator('.rw-choices [role=menuitem] > svg[aria-hidden=true]');
-  await expect(icons).toHaveCount(3);
-  for (const icon of await icons.all()) {
-    await expect(icon).toBeVisible();
-    await expect(icon).toHaveCSS('width', '16px');
-    await expect(icon).toHaveCSS('height', '16px');
-  }
-  expect(new Set(await icons.locator('path').evaluateAll(paths => paths.map(path => path.getAttribute('d')))).size).toBe(3);
+  await expectChoiceIcons(page, 3);
   const { x, y } = (await copy.boundingBox())!;
   await page.screenshot({ path: test.info().outputPath('copy-menu.png'), clip: { x: x - 100, y: y - 8, width: 340, height: 175 } });
   await page.keyboard.press('Escape');
@@ -103,7 +147,7 @@ test('Markdown copy menu has distinct icons and moves into More when the wider b
   await button(page, '更多工具').click();
   await page.locator('.rw-more-menu').getByRole('menuitem', { name: '复制', exact: true }).click();
   await expect(choice(page, '复制 Markdown 原文')).toBeFocused();
-  await expect(icons).toHaveCount(3);
+  await expectChoiceIcons(page, 3);
   await page.keyboard.press('Escape');
   await toolbar.evaluate(node => node.style.removeProperty('width'));
   await expect(copy).toBeVisible();

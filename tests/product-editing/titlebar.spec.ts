@@ -89,7 +89,7 @@ async function expectToolbarButtons(page: Page) {
       const icon = node.querySelector('svg');
       const { width, height } = node.getBoundingClientRect();
       const box = icon?.getBoundingClientRect();
-      return { label: node.getAttribute('aria-label') ?? node.textContent ?? '', width, height, copyMenu: node.classList.contains('rw-copy-menu'),
+      return { label: node.getAttribute('aria-label') ?? node.textContent ?? '', width, height, dropdown: node.matches('.rw-secondary [aria-haspopup=menu]'),
         icon: box && [box.width, box.height], color: getComputedStyle(icon ?? node).color };
     }));
     expect(buttons.length).toBeGreaterThan(0);
@@ -97,7 +97,7 @@ async function expectToolbarButtons(page: Page) {
       colors.add(button.color);
       expect(button.height, button.label).toBe(size);
       if (button.icon) {
-        expect(button.width, button.label).toBe(button.copyMenu ? 36 : size);
+        expect(button.width, button.label).toBe(button.dropdown ? 36 : size);
         expect(button.icon, button.label).toEqual([iconSize, iconSize]);
       }
     }
