@@ -15,7 +15,12 @@
   --md-h3: 1.25em;
   --md-h4: 1.0625em;
   --md-document-title: 2.75em;
-  --md-small: .875em;
+  /* Scale from the reading size, not the font size of each enclosing block. */
+  --md-type-unit: calc(var(--md-body-size, 14px) / 16);
+  --md-table-size: calc(15 * var(--md-type-unit));
+  --md-inline-code-size: calc(14.5 * var(--md-type-unit));
+  --md-table-code-size: calc(14 * var(--md-type-unit));
+  --md-code-block-size: calc(14 * var(--md-type-unit));
   --md-semibold: 600;
   --md-block-gap: calc(var(--md-body-size, 14px) * .9);
   --md-section-gap: 36px;
@@ -46,6 +51,7 @@
 }
 
 .qf-md-preview-content :where(h1, h2, h3, h4, h5, h6) {
+  --md-inline-code-size: .875em;
   margin: 20px 0 6px;
   font-weight: var(--md-semibold);
   line-height: 1.45;
@@ -158,7 +164,7 @@
 .qf-md-preview-content :where(code, pre, .qf-md-math-error) { font-family: var(--md-mono); }
 .qf-md-preview-content .qf-md-math-error { white-space: pre-wrap; }
 .qf-md-preview-content code:not(pre code) {
-  font-size: var(--md-small);
+  font-size: var(--md-inline-code-size);
   line-height: 1;
   padding: .13em .32em;
   border-radius: 4px;
@@ -178,17 +184,18 @@
   padding: 13px 16px;
   border-radius: 7px;
   background: var(--md-fill);
-  font-size: var(--md-small);
+  font-size: var(--md-code-block-size);
   line-height: 1.55;
   white-space: pre;
 }
 
 .qf-md-preview-content table {
+  --md-inline-code-size: var(--md-table-code-size);
   display: block;
   width: 100%;
   border: 0;
   border-collapse: collapse;
-  font-size: var(--md-small);
+  font-size: var(--md-table-size);
   line-height: 1.55;
   font-variant-numeric: tabular-nums;
 }
