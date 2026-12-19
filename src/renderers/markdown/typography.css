@@ -31,7 +31,6 @@
   --md-table-rule: var(--line);
   --md-header-rule: var(--muted);
   --md-fill: var(--hover);
-  --md-inline-fill: var(--hover);
   font-family: var(--md-sans);
   text-autospace: ideograph-alpha ideograph-numeric;
 }
@@ -44,7 +43,6 @@
     --md-table-rule: color-mix(in srgb, var(--reader-fg) 17%, var(--reader-bg));
     --md-header-rule: color-mix(in srgb, var(--reader-fg) 26%, var(--reader-bg));
     --md-fill: color-mix(in srgb, var(--reader-fg) 4%, var(--reader-bg));
-    --md-inline-fill: color-mix(in srgb, var(--reader-fg) 6%, var(--reader-bg));
   }
 }
 
@@ -56,7 +54,6 @@
 
 .qf-md-preview-content :where(h1, h2, h3, h4, h5, h6) {
   --md-inline-code-size: .85em;
-  --md-inline-fill: var(--md-fill);
   margin: 20px 0 6px;
   font-weight: var(--md-semibold);
   line-height: 1.45;
@@ -137,10 +134,11 @@
 
 .qf-md-preview-content a[data-qf-resource] {
   color: var(--accent);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: .18em;
+  text-decoration: none;
   cursor: pointer;
+}
+.qf-md-preview-content a[data-qf-resource]:hover {
+  color: color-mix(in srgb, var(--accent) 70%, var(--reader-fg));
 }
 .qf-md-preview-content mark { color: inherit; background: rgba(255, 198, 32, .32); border-radius: .14em; }
 
@@ -163,6 +161,28 @@
   vertical-align: -.125em;
   accent-color: var(--accent);
 }
+/* Native disabled checkboxes can mute the theme color. */
+@media (forced-colors: none) {
+  .qf-md-preview-content .task-list-item input[type=checkbox] {
+    appearance: none;
+    box-sizing: border-box;
+    opacity: 1;
+    border: 1px solid var(--muted);
+    border-radius: .25em;
+    background: transparent;
+  }
+  .qf-md-preview-content .task-list-item input[type=checkbox]:checked {
+    border: 0;
+    background: var(--accent);
+  }
+  .qf-md-preview-content .task-list-item input[type=checkbox]:checked::before {
+    content: "";
+    display: block;
+    height: 100%;
+    background: var(--surface);
+    clip-path: polygon(16% 51%, 25% 42%, 42% 59%, 75% 26%, 84% 35%, 42% 77%);
+  }
+}
 .qf-md-preview-content dd { margin-inline-start: 1.5em; }
 .qf-md-preview-content dd + dt { margin-block-start: .6em; }
 
@@ -174,11 +194,6 @@
   font-size: var(--md-inline-code-size);
   line-height: 1;
   font-weight: 450;
-  padding: .1em .32em;
-  border-radius: 4px;
-  background: var(--md-inline-fill);
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
 }
 
 .qf-md-preview-content .qf-md-math .katex { font-size: 1.1em; }
@@ -201,43 +216,25 @@
   white-space: pre;
 }
 
-/* Resolve the gutter against the pane before the article becomes the query
-   container for its children. Leave 48px at each edge for padding and scrollbars. */
-@property --md-table-gutter {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
-.qf-md-preview-only .qf-md-preview-content {
-  --md-table-gutter: max(0px, (100cqi - var(--article-width, 760px)) / 2 - 48px);
-}
-.rw-preview:has(> .floating-outline.is-pinned) .qf-md-preview-content {
-  --md-table-gutter: 0px;
-}
 .qf-md-preview-content .qf-md-table-scroll {
+  min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
   margin-block: 18px;
-  overflow-wrap: normal;
-}
-.qf-md-preview-only .qf-md-preview-content > .qf-md-table-scroll {
-  margin-inline: max(-12.5%, calc(-1 * var(--md-table-gutter)));
 }
 .qf-md-preview-content table {
   --md-inline-code-size: var(--md-table-code-size);
-  width: max-content;
-  min-width: 80%;
-  margin-inline: auto;
+  width: auto;
+  overflow-wrap: anywhere;
   border: 0;
   border-collapse: collapse;
   font-size: var(--md-table-size);
   line-height: 1.55;
   font-variant-numeric: tabular-nums;
 }
-.qf-md-preview-only .qf-md-preview-content > .qf-md-table-scroll > table {
-  min-width: 80cqi;
-}
 .qf-md-preview-content :where(th, td) {
-  min-inline-size: 4em;
   padding: 8px 12px;
   border: 0;
   border-block-end: 1px solid var(--md-table-rule);

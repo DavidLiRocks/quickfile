@@ -21,7 +21,7 @@
   --active: #e6e6e9;
   --hover: #eeeef0;
   --accent: #176ac4;
-  --heading-marker: #bf5800;
+  --heading-marker: #eb770d;
   --reader-fg: var(--reader-fg-light);
   --reader-bg: var(--surface);
   --reader-control: var(--surface);
@@ -42,7 +42,7 @@
   --active: #3d3d41;
   --hover: #333336;
   --accent: #78baff;
-  --heading-marker: #ffa340;
+  --heading-marker: #ffb45c;
   --reader-fg: var(--reader-fg-dark);
   --warning-bg: #3f321d;
   --warning-line: #5d4a2c;

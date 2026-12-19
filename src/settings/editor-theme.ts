@@ -39,7 +39,7 @@ export function editorTheme(theme: EffectiveTheme): Extension {
     { tag: [tags.number, tags.bool, tags.null], color: dark ? '#edc495' : '#8a4e13' },
     { tag: tags.comment, color: dark ? '#a1b2a6' : '#617267', fontStyle: 'italic' },
     { tag: [tags.function(tags.variableName), tags.typeName], color: dark ? '#9bd3e5' : '#1e6177' },
-    { tag: tags.heading, fontWeight: 'bold' }, { tag: tags.link, textDecoration: 'underline' },
+    { tag: tags.heading, fontWeight: 'bold' }, { tag: tags.link, color: 'var(--accent)' },
     { tag: tags.invalid, textDecoration: 'underline wavy' },
   ]))];
   editorThemes.set(theme, extension);

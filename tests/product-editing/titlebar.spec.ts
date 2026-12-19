@@ -153,7 +153,7 @@ test('macOS outline shares the document surface below the full title bar in both
     const open = await toolbar.boundingBox();
     await expect(panel).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(panel).toHaveCSS('border-inline-start-width', '0px');
-    expect(await current.evaluate(node => getComputedStyle(node, '::before').backgroundColor)).toBe(colorScheme === 'light' ? 'rgb(191, 88, 0)' : 'rgb(255, 163, 64)');
+    expect(await current.evaluate(node => getComputedStyle(node, '::before').backgroundColor)).toBe(colorScheme === 'light' ? 'rgb(235, 119, 13)' : 'rgb(255, 180, 92)');
     const bar = (await toolbar.boundingBox())!;
     expect((await panel.boundingBox())!.y).toBeGreaterThan(bar.y + bar.height);
     await toggle.click();

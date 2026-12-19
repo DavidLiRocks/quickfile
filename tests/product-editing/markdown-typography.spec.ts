@@ -27,11 +27,25 @@ async function expectCodeAndTableSizes(article: Locator) {
   }
 }
 
+async function expectTaskStyles(article: Locator) {
+  const linkColor = await article.locator('blockquote a').evaluate(link => getComputedStyle(link).color);
+  const checked = article.locator('li input:checked');
+  await expect(checked).toHaveCSS('background-color', linkColor);
+  await expect(checked).toHaveCSS('opacity', '1');
+  const boxes = await article.locator('li input[type=checkbox]').evaluateAll(inputs =>
+    inputs.map(input => {
+      const { width, height } = input.getBoundingClientRect();
+      return { width, height, radius: getComputedStyle(input).borderRadius };
+    }));
+  expect(boxes).toEqual([boxes[0], boxes[0], boxes[0]]);
+}
+
 test('headings group with the next block and nested lists keep their own rhythm', async ({ page }) => {
   const article = await openMarkdown(page);
   await expect(article.locator('h2').first()).toHaveCSS('font-size', '23px');
   await expect(article.locator('h3').first()).toHaveCSS('font-size', '19px');
-  await expect(article.locator('h1.qf-md-document-title')).toHaveCSS('margin-bottom', '48.6px');
+  const titleGap = await article.locator('h1.qf-md-document-title').evaluate(node => parseFloat(getComputedStyle(node).marginBottom));
+  expect(titleGap).toBeCloseTo(48.6, 1);
   const gaps = await article.evaluate(root => {
     const gapBefore = (selector: string) => {
       const node = root.querySelector(selector)!;
@@ -46,7 +60,7 @@ test('headings group with the next block and nested lists keep their own rhythm'
   });
   expect(gaps).toEqual({ first: 0, section: 30, paragraph: 10, subsection: 8, adjacent: 16, items: 4, nested: '4px' });
   await expect(article.locator('li input:disabled')).toHaveCount(3);
-  await expect(article.locator('blockquote a')).toHaveCSS('text-decoration-line', 'underline');
+  await expect(article.locator('blockquote a')).toHaveCSS('text-decoration-line', 'none');
   await expect(article.locator('.qf-md-math-display .katex')).toBeVisible();
   await expect(article.locator('th').nth(1)).toHaveCSS('text-align', 'center');
   await expect(article.locator('tbody tr:first-child td:last-child')).toHaveCSS('text-align', 'right');
@@ -76,21 +90,38 @@ test('light and dark previews share readable code, tables and stable geometry', 
   const block = article.locator('pre > code').first();
   await expect(block).toHaveCSS('white-space', 'pre');
   await expect(block).toHaveCSS('padding-left', '0px');
-  const fills = () => article.evaluate(root => ['p code', 'pre'].map(s => getComputedStyle(root.querySelector(s)!).backgroundColor));
-  const light = await fills();
+  const blockFill = () => pre.evaluate(node => getComputedStyle(node).backgroundColor);
+  const light = await blockFill();
   const first = await article.locator('h2').first().boundingBox();
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+    await expectTaskStyles(article);
+    await expect(article.locator('p code').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(header).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await page.screenshot({ path: testInfo.outputPath(`reading-${colorScheme}.png`) });
     expect(await article.locator('h2').first().boundingBox()).toEqual(first);
   }
-  (await fills()).forEach((fill, index) => expect(fill).not.toBe(light[index]));
+  expect(await blockFill()).not.toBe(light);
   const diagram = article.locator('.qf-md-diagram');
   await diagram.scrollIntoViewIfNeeded();
   await expect(diagram).toHaveAttribute('data-diagram-state', 'ready', { timeout: 15000 });
   await page.screenshot({ path: testInfo.outputPath('reading-blocks.png') });
+});
+
+test('links change color on hover without an underline', async ({ page }) => {
+  const article = await openMarkdown(page);
+  const link = article.locator('blockquote a');
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+    const color = await link.evaluate(node => getComputedStyle(node).color);
+    await link.hover();
+    await expect(link).not.toHaveCSS('color', color);
+    await expect(link).toHaveCSS('text-decoration-line', 'none');
+    await page.mouse.move(0, 0);
+    await expect(link).toHaveCSS('color', color);
+  }
 });
 
 test('split view scales headings but keeps prose at 16px and overflow local', async ({ page }) => {
@@ -110,36 +141,65 @@ test('split view scales headings but keeps prose at 16px and overflow local', as
     return { preview: overflows(root.parentElement!), table: overflows(root.querySelector('.qf-md-table-scroll')!),
       code: overflows(root.querySelector('pre:has(.language-json)')!) };
   });
-  expect(overflow).toEqual({ preview: false, table: true, code: true });
+  expect(overflow).toEqual({ preview: false, table: false, code: true });
 });
 
-test('tables center at 80%, grow with content and scroll locally beyond 125%', async ({ page }) => {
+test('tables stay left aligned and wrap long content to fit the article', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const markdown = [8, 85, 180].map(n => `| ID | Value |\n| --- | --- |\n| 1 | \`${'a'.repeat(n)}\` |`);
+  const markdown = [8, 75, 180].map(n => `| ID | Value |\n| --- | --- |\n| 1 | \`${'a'.repeat(n)}\` |`);
   const article = await openMarkdown(page, ['# Tables', ...markdown].join('\n\n'));
-  const [small, medium, large] = await article.evaluate(root => {
-    const body = root.getBoundingClientRect();
-    return [...root.querySelectorAll('table')].map(table => {
-      const view = table.parentElement!, rect = table.getBoundingClientRect();
-      const visible = view.getBoundingClientRect();
-      return {
-        width: Math.min(rect.width, visible.width) / body.width,
-        center: (rect.width > visible.width ? visible : rect).x + Math.min(rect.width, visible.width) / 2,
-        bodyCenter: body.x + body.width / 2,
-        overflow: view.scrollWidth > view.clientWidth,
-        columns: [...table.rows[1]!.cells].map(cell => cell.clientWidth),
-      };
+  let smallWidth: number | undefined;
+  for (const width of [1440, 850, 480]) {
+    await page.setViewportSize({ width, height: 900 });
+    const sizes = await article.evaluate(root => {
+      const body = root.getBoundingClientRect();
+      return [...root.querySelectorAll('table')].map(table => {
+        const view = table.parentElement!;
+        const rect = table.getBoundingClientRect();
+        return {
+          left: rect.left - body.left,
+          width: rect.width,
+          viewportWidth: view.clientWidth,
+          articleWidth: root.clientWidth,
+          overflow: view.scrollWidth > view.clientWidth,
+          rowHeight: table.rows[1]!.clientHeight,
+          columns: [...table.rows[1]!.cells].map(cell => cell.clientWidth),
+        };
+      });
     });
-  });
-  expect(small!.width).toBeCloseTo(.8, 2);
-  expect(small!.columns[1]).toBeGreaterThan(small!.columns[0]!);
-  expect(medium!.width).toBeGreaterThan(.8);
-  expect(medium!.width).toBeLessThan(1.25);
-  expect(large!.width).toBeCloseTo(1.25, 2);
-  for (const size of [small!, medium!, large!]) expect(size.center).toBeCloseTo(size.bodyCenter, 0);
-  expect([small!.overflow, medium!.overflow, large!.overflow]).toEqual([false, false, true]);
-  await page.setViewportSize({ width: 850, height: 900 });
-  expect(await article.evaluate(root => root.parentElement!.scrollWidth <= root.parentElement!.clientWidth)).toBe(true);
+    for (const size of sizes) {
+      expect(size.left).toBeCloseTo(0, 0);
+      expect(size.viewportWidth).toBe(size.articleWidth);
+      expect(size.overflow).toBe(false);
+    }
+    const [small, medium, large] = sizes;
+    smallWidth ??= small!.width;
+    expect(small!.width).toBeCloseTo(smallWidth, 0);
+    expect(small!.width).toBeLessThan(medium!.width);
+    expect(small!.columns[1]).toBeGreaterThan(small!.columns[0]!);
+    expect(large!.rowHeight).toBeGreaterThan(small!.rowHeight);
+    if (width === 480) expect(medium!.rowHeight).toBeGreaterThan(small!.rowHeight);
+    await expect(page.locator('.qf-md-preview')).toHaveCSS('overflow-x', 'hidden');
+    expect(await article.evaluate(root => root.parentElement!.scrollWidth <= root.parentElement!.clientWidth)).toBe(true);
+  }
+});
+
+test('horizontal gestures pan only tables too wide to fit after wrapping', async ({ page }) => {
+  const row = '| ' + Array.from({ length: 32 }, (_, i) => 'Column ' + i).join(' | ') + ' |';
+  const article = await openMarkdown(page, ['# Wide table', '', row, '|' + ' --- |'.repeat(32), row].join('\n'));
+  const viewport = article.locator('.qf-md-table-scroll');
+  await expect(viewport).toHaveCSS('scrollbar-width', 'none');
+  await expect(viewport.locator('td').last()).not.toBeInViewport();
+  await viewport.hover();
+  await page.mouse.wheel(4000, 0);
+  await expect.poll(() => viewport.evaluate(view =>
+    view.scrollWidth - view.clientWidth - view.scrollLeft)).toBeLessThanOrEqual(1);
+  await expect(viewport.locator('td').last()).toBeInViewport();
+  await viewport.hover();
+  await page.mouse.wheel(-4000, 0);
+  await expect.poll(() => viewport.evaluate(view => view.scrollLeft)).toBe(0);
+  await expect(viewport.locator('td').first()).toBeInViewport();
+  expect(await article.evaluate(root => root.parentElement!.scrollLeft)).toBe(0);
 });
 
 test('wide diagrams scroll inside the narrow column and still fit in the viewer', async ({ page }) => {

@@ -5,6 +5,7 @@
 .qf-md-body { display:grid; min-width:521px; min-height:0; grid-template-columns:minmax(260px,1fr) 1px minmax(260px,1fr); }
 .qf-md-source-wrap { position:relative; min-width:0; min-height:0; overflow:hidden; }
 .qf-md-source,.qf-md-preview { height:100%; min-height:0; min-width:0; overflow:auto; overscroll-behavior:contain; overflow-anchor:none; scroll-behavior:auto; scrollbar-gutter:stable; }
+.qf-md-preview { overflow-x:hidden; }
 .qf-md-source { background:var(--reader-bg); }
 .qf-md-source pre { margin:0; padding:0 16px 0 62px; width:max-content; min-width:100%; white-space:pre; overflow-wrap:normal; tab-size:4; font:13px/20px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; user-select:text; }
 .qf-md-gutter { position:absolute; top:0; bottom:0; left:0; width:49px; overflow:hidden; color:var(--muted); background:var(--reader-bg); pointer-events:none; user-select:none; font:12px/20px ui-monospace,monospace; border-right:1px solid var(--line); }
