@@ -45,7 +45,7 @@
 .type-icon[data-icon=type-python]     { --type-light: #365f93; --type-dark: #8cb9e6; }
 .type-icon[data-icon=type-go]         { --type-light: #087e92; --type-dark: #61d1e1; }
 .type-icon[data-icon=source]          { --type-light: #516a93; --type-dark: #a3bbe4; }
-.filename-label{position:relative;display:block;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:500}.filename-text{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.filename-measure{position:absolute;visibility:hidden;pointer-events:none;user-select:none;white-space:nowrap;width:max-content;top:0;left:0}.filename-label.scrolling .filename-text{width:max-content;overflow:visible;text-overflow:clip}.filename-label.scrolling{text-overflow:clip}.doc-actions{display:none;flex-shrink:0;align-items:center;gap:2px}.doc-row:hover .doc-actions{display:flex}.icon-button{width:28px;height:28px;min-width:28px;display:inline-flex;align-items:center;justify-content:center;padding:5px;border:0;background:transparent;border-radius:var(--button-radius)}.doc-actions .icon-button{width:26px;height:26px;min-width:26px}.qf-icon{width:18px;height:18px;display:block;pointer-events:none}.doc-actions .qf-icon{width:16px;height:16px}.doc-action{color:var(--muted)}.doc-action:hover{color:var(--text)}
+.filename-label{position:relative;display:block;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:500}.filename-text{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.filename-measure{position:absolute;visibility:hidden;pointer-events:none;user-select:none;white-space:nowrap;width:max-content;top:0;left:0}.filename-label.scrolling .filename-text{width:max-content;overflow:visible;text-overflow:clip}.filename-label.scrolling{text-overflow:clip}.doc-actions{display:none;flex-shrink:0;align-items:center;gap:0}.doc-row:hover .doc-actions{display:flex}.icon-button{width:28px;height:28px;min-width:28px;display:inline-flex;align-items:center;justify-content:center;padding:5px;border:0;background:transparent;border-radius:var(--button-radius)}.doc-actions .icon-button{width:22px;height:22px;min-width:22px;padding:3px}.qf-icon{width:18px;height:18px;display:block;pointer-events:none}.doc-actions .qf-icon{width:14px;height:14px}.doc-action{color:var(--muted)}.doc-action:hover{color:var(--text)}
 .drag-placeholder { opacity: .35; }
 .drag-placeholder.active { outline: 1px dashed var(--line); outline-offset: -1px; }
 .document-drag-ghost{position:fixed;z-index:85;pointer-events:none;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;padding:8px 12px;border:1px solid var(--accent);border-radius:6px;background:var(--surface);box-shadow:0 5px 20px #0002}.document-drag-ghost:after{content:attr(data-target-label);display:block;font-size:10px;color:var(--muted);margin-top:4px}.document-insertion-line{position:fixed;height:2px;z-index:86;background:var(--accent);pointer-events:none}.qf-interacting{user-select:none}
@@ -70,7 +70,7 @@
   color: var(--muted);
   user-select: none;
 }
-.path-label { user-select: text; -webkit-user-select: text; cursor: text; line-height: 20px; }
+.path-label { user-select: none; -webkit-user-select: none; cursor: default; line-height: 20px; }
 /* Only the visible path contributes to the centered group's width. */
 .path-label .filename-measure { white-space: pre; -webkit-user-select: none; }
 .path-label .filename-measure .path-prefix:last-child { position: absolute; width: max-content; }
@@ -273,6 +273,10 @@
   box-shadow: none;
   background: transparent;
 }
+/* The sidebar itself shows whether it's open. Keep its titlebar icon neutral. */
+.macos-titlebar .sidebar-toggle > .qf-icon { color: inherit; }
+/* Native fullscreen hides the traffic lights, so reclaim their space. */
+.app-shell.macos-titlebar.native-fullscreen .sidebar-toggle { left: 16px; }
 /* Let the draggable toolbar receive clicks in the empty space on both sides. */
 .macos-titlebar .document-title { pointer-events: none; }
 .macos-titlebar .document-title :is(.header-type, .path-label, .save-status) { pointer-events: auto; }

@@ -72,8 +72,8 @@
 }
 
 .qf-settings-tabs .qf-icon { flex: 0 0 1rem; block-size: 1rem; color: var(--muted); }
+.qf-settings-tabs button[aria-selected=true] { background: transparent; font-weight: 600; }
 .qf-settings-tabs button:hover { background: var(--hover); }
-.qf-settings-tabs button[aria-selected=true] { background: var(--active); font-weight: 600; }
 
 .qf-settings-body {
   min-inline-size: 0;

@@ -17,7 +17,7 @@ export function editorTheme(theme: EffectiveTheme): Extension {
     '&': {
       backgroundColor, color, direction: 'ltr',
       height: '100%', minHeight: '0', minWidth: '0', boxSizing: 'border-box', overflow: 'hidden',
-      '--qf-editor-inset': '20px', paddingInline: 'var(--qf-editor-inset)',
+      '--qf-editor-inset': '20px',
     },
     '@container (max-width: 480px)': { '&': { '--qf-editor-inset': '16px' } },
     // Resolve line height here so the smaller line numbers inherit the same spacing.

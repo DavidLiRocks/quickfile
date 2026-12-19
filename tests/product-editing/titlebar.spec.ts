@@ -92,12 +92,13 @@ async function expectToolbarButtons(page: Page) {
       const { width, height } = node.getBoundingClientRect();
       const box = icon?.getBoundingClientRect();
       return { label: node.getAttribute('aria-label') ?? node.textContent ?? '', width, height, dropdown: node.matches('.rw-dropdown'),
-        active: node.matches('[aria-pressed=true], [aria-expanded=true]'), radius: getComputedStyle(node).borderRadius,
+        accented: !node.matches('.sidebar-toggle') && node.matches('[aria-pressed=true], [aria-expanded=true]'),
+        radius: getComputedStyle(node).borderRadius,
         icon: box && [box.width, box.height], color: getComputedStyle(icon ?? node).color };
     }));
     expect(buttons.length).toBeGreaterThan(0);
     for (const button of buttons) {
-      expect(button.color, button.label).toBe(button.active && button.icon ? accent : muted);
+      expect(button.color, button.label).toBe(button.accented && button.icon ? accent : muted);
       expect(button.radius, button.label).toBe(radius);
       expect(button.height, button.label).toBe(size);
       if (button.icon) {
@@ -107,6 +108,22 @@ async function expectToolbarButtons(page: Page) {
     }
   }
 }
+
+test('macOS titlebar sidebar toggle stays neutral in both themes', async ({ page }) => {
+  await openFixture(page);
+  await page.evaluate(() => window.productTest.open(['md']));
+  await active(page, 'md');
+  const toggle = page.locator('.toolbar .sidebar-toggle');
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+    for (const expanded of ['true', 'false']) {
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', expanded);
+      await expectToolbarButtons(page);
+    }
+  }
+});
 
 test('macOS outline shares the document surface below the full title bar in both themes', async ({ page }) => {
   await openFixture(page, 'macos-titlebar&share=enabled&locale=en');
@@ -174,10 +191,22 @@ async function expectDocumentStart(page: Page, pane: 'preview' | 'source') {
     for (let i = 0; i < 5; i++) await new Promise(resolve => requestAnimationFrame(resolve));
     const toolbar = document.querySelector('.rw-toolbar')!.getBoundingClientRect();
     const first = node.querySelector('.qf-md-preview-content > :first-child, .cm-line')!;
-    return { scroll: node.scrollTop, gap: first.getBoundingClientRect().top - toolbar.bottom };
+    const frame = node.closest('.rw-source, .rw-preview')!.getBoundingClientRect();
+    const numbers = node.querySelector('.cm-lineNumbers');
+    return {
+      scroll: node.scrollTop, gap: first.getBoundingClientRect().top - toolbar.bottom,
+      scrollbarInset: frame.right - node.getBoundingClientRect().right,
+      numberInset: numbers && numbers.getBoundingClientRect().left - frame.left,
+      toggleBottom: document.querySelector('.sidebar-toggle')!.getBoundingClientRect().bottom - toolbar.bottom,
+    };
   });
   expect(position.scroll).toBe(0);
   expect(position.gap).toBeGreaterThanOrEqual(12 + 16); // fade extension + narrowest reading inset
+  expect(position.scrollbarInset).toBe(0);
+  if (pane === 'source') {
+    expect(position.numberInset).toBe(8);
+    expect(position.toggleBottom).toBeLessThanOrEqual(0);
+  }
 }
 
 test('Markdown, code and plain text show through both bars after scrolling', async ({ page }) => {
@@ -363,7 +392,7 @@ for (const layout of ['macos-titlebar', 'standard']) {
     await expect(title).toHaveText('');
   });
 
-  test(`${layout} Markdown keeps the first line below the fade when revealing source`, async ({ page }) => {
+  test(`${layout} Markdown keeps the first line below the fade and scrollbars at pane edges across modes`, async ({ page }) => {
     await openFixture(page, `${layout}&locale=en`);
     const toolbar = page.locator('.rw-toolbar');
     for (const [id, width, start] of [['md', 1180, ''], ['other', 820, '\n\n']] as const) {
@@ -641,10 +670,31 @@ test('macOS sidebar search aligns with the editor toolbar, headings and selected
   }
 });
 
+test('macOS title path toggles compact width and restores the previous width', async ({ page }) => {
+  await openFixture(page, 'macos-titlebar&locale=en');
+  await page.evaluate(() => window.productTest.open(['md']));
+  await active(page, 'md');
+  const title = page.locator('.document-title .path-label');
+  await expect(title).toHaveCSS('cursor', 'default');
+  const width = await page.evaluate(() => window.innerWidth);
+  const height = await page.evaluate(() => window.innerHeight);
+
+  await title.dblclick();
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().windowSizes)).toEqual([
+    { width: 800, height, fitScreen: false },
+  ]);
+
+  await title.dblclick();
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().windowSizes)).toEqual([
+    { width: 800, height, fitScreen: false },
+    { width, height, fitScreen: false },
+  ]);
+});
+
 test('macOS toolbar stays aligned across sidebar changes, narrow windows and fullscreen', async ({ page }) => {
   await openFixture(page);
   const bar = page.locator('.app-shell > .toolbar');
-  await expect(bar).toHaveAttribute('data-tauri-drag-region', '');
+  await expect(bar).toHaveAttribute('data-tauri-drag-region', 'deep');
   await expect(page.locator('.brand,.sidebar-toggle-slot')).toHaveCount(0);
   await expect(bar.locator('.file-back,.file-forward')).toHaveCount(2);
   await expect(bar.locator('.file-back')).toBeDisabled();
@@ -709,8 +759,10 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
   })).toBe(true);
   expect((await geometry()).end).toBe(12);
   expect((await geometry()).windowOffset).toBeLessThan(1);
+  await page.evaluate(() => document.getSelection()?.removeAllRanges());
   await bar.locator('.filename-text .path-basename').click({ clickCount: 3 });
-  expect(await page.evaluate(() => getSelection()?.toString())).toBe('/Projects/' + 'folder/'.repeat(30) + 'architecture.md');
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('');
+  await expect(bar.locator('.path-label')).toHaveCSS('cursor', 'default');
   await expect(bar.locator('.outline-toggle')).toHaveCount(0);
   await expect(page.locator('.floating-outline-rail')).toBeVisible();
   await bar.locator('.sidebar-toggle').click();
@@ -765,6 +817,32 @@ test('macOS toolbar stays aligned across sidebar changes, narrow windows and ful
   await page.locator('.reader-fullscreen-exit').click();
   await expect(panel).toBeVisible();
   await expect(bar).toBeVisible();
+});
+
+test('macOS sidebar toggle moves into the traffic-light space in native fullscreen', async ({ page }) => {
+  await openFixture(page, 'macos-titlebar');
+  await page.evaluate(() => window.productTest.open(['md']));
+  await active(page, 'md');
+  const toggle = page.locator('.sidebar-toggle');
+  const shell = page.locator('.app-shell');
+  const shellX = (await shell.boundingBox())!.x;
+  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+
+  expect((await toggle.boundingBox())!.x - shellX).toBe(92);
+  await page.evaluate(() => window.productTest.systemFullscreen(true));
+  await expect(shell).toHaveClass(/native-fullscreen/);
+  expect((await toggle.boundingBox())!.x - shellX).toBe(16);
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect((await toggle.boundingBox())!.x - shellX).toBe(16);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  expect((await toggle.boundingBox())!.x - shellX).toBe(16);
+
+  await page.evaluate(() => window.productTest.systemFullscreen(false));
+  await expect(shell).not.toHaveClass(/native-fullscreen/);
+  expect((await toggle.boundingBox())!.x - shellX).toBe(92);
 });
 
 test('macOS back and forward follow actual visits, prune closed files and branch on open', async ({ page }) => {

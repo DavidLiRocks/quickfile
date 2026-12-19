@@ -49,12 +49,6 @@ export class TitlePath {
     this.prefix.append(this.hidden, this.tail);
     this.text.append(this.prefix, this.name);
     this.node.append(this.text, this.measure);
-    this.node.addEventListener('mousedown', event => {
-      if (event.button === 0 && event.detail === 3) event.preventDefault();
-    });
-    this.node.addEventListener('click', event => {
-      if (event.button === 0 && event.detail === 3) document.getSelection()?.selectAllChildren(this.text);
-    });
     this.observer.observe(this.slot);
     this.observer.observe(this.icon);
     this.observer.observe(this.status);

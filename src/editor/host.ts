@@ -14,7 +14,13 @@ const owners = new WeakMap<BufferStore, EditorHost>();
 const presentations = new WeakMap<Readonly<BufferHandle>, { scroll?: ReturnType<EditorView['scrollSnapshot']>; wrap: boolean }>();
 // Mounted style modules live for the document, so reuse the fixed layout rules.
 const sourceEditorLayout = [
-  EditorView.theme({ '.cm-content': { padding: 'var(--rw-source-start, var(--qf-editor-inset)) 0 var(--qf-editor-inset)' } }),
+  EditorView.theme({
+    // Keep the scrollbar at the pane edge; inset the sticky gutter and text inside it.
+    '.cm-scroller': { scrollbarGutter: 'stable' },
+    '.cm-gutters': { paddingInlineStart: '8px' },
+    '.cm-line': { paddingInlineEnd: 'var(--qf-editor-inset)' },
+    '.cm-content': { padding: 'var(--rw-source-start, var(--qf-editor-inset)) 0 var(--qf-editor-inset)' },
+  }),
   EditorView.scrollMargins.of(view => ({ top: view.documentPadding.top })),
 ];
 export interface EditorOptions { wrap?: boolean }

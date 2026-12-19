@@ -10,7 +10,7 @@
 .qf-md-gutter { position:absolute; top:0; bottom:0; left:0; width:49px; overflow:hidden; color:var(--muted); background:var(--reader-bg); pointer-events:none; user-select:none; font:12px/20px ui-monospace,monospace; border-right:1px solid var(--line); }
 .qf-md-gutter span { position:absolute; right:8px; }
 .qf-md-divider { position:relative; cursor:col-resize; touch-action:none; background:var(--line); outline-offset:-2px; }
-.qf-md-divider:hover,.qf-md-divider:focus-visible { background:var(--accent); }
+.qf-md-divider:focus-visible { background:var(--accent); }
 .qf-md-preview-content { display:flow-root; padding:0 20px; min-height:100%; overflow-wrap:anywhere; }
 /* WebKit fills the margins between selected blocks. Suppress that paint only
    while the matching text highlight is registered. Keep system contrast modes. */

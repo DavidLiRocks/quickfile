@@ -7,7 +7,7 @@ export const iconNames = [
   'image', 'indent', 'inline-math', 'italic', 'left', 'link', 'markdown', 'math-block', 'minus', 'open',
   'open-path', 'ordered-list', 'outdent', 'outline', 'pin', 'plain-text', 'play', 'plus',
   'preview', 'redo', 'reload', 'remove', 'reveal', 'rich-text', 'right',
-  'rule', 'search', 'share', 'sidebar', 'source', 'split', 'sync', 'task-list', 'undo',
+  'rule', 'search', 'share', 'sidebar', 'source', 'split', 'task-list', 'undo',
   'unpin', 'warning', 'wrap',
   'type-config', 'type-css', 'type-file', 'type-go', 'type-html', 'type-javascript',
   'type-json', 'type-log', 'type-markdown', 'type-pdf', 'type-python', 'type-table', 'type-typescript', 'type-xml',

@@ -317,7 +317,7 @@ test('header folds whole directories and keeps the filename visible as the title
   expect(await label.evaluate(node => node.getAnimations({ subtree: true }).length)).toBe(0);
 });
 
-for (const clipped of [false, true]) test(`triple-click copies the entire ${clipped ? 'clipped' : 'visible'} path as one exact line`, async ({ page }) => {
+for (const clipped of [false, true]) test(`triple-click never selects the ${clipped ? 'clipped' : 'visible'} title path`, async ({ page }) => {
   await open(page, 'md');
   const path = '/Users/测试 用户/Project  name/' + (clipped ? 'long parent  directory/'.repeat(12) : '') + 'report  final (draft).md';
   await page.evaluate(async path => {
@@ -333,17 +333,11 @@ for (const clipped of [false, true]) test(`triple-click copies the entire ${clip
   });
   expect(line.prefixTop).toBe(line.nameTop); expect(line.prefixBottom).toBe(line.nameBottom);
   if (clipped) await page.locator('.document-title').evaluate(node => { node.style.maxWidth = '200px'; });
+  await page.evaluate(() => document.getSelection()?.removeAllRanges());
   await label.click({ clickCount: 3, position: { x: 8, y: 5 } });
-  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(path);
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('');
+  await expect(label).toHaveCSS('cursor', 'default');
   expect(await label.evaluate(node => node.getAnimations({ subtree: true }).length)).toBe(0);
-  await page.keyboard.press('Meta+c');
-  await page.evaluate(() => {
-    const input = document.createElement('textarea'); input.id = 'path-paste-check';
-    input.style.cssText = 'position:fixed;bottom:0;left:0;width:500px;height:40px;z-index:200'; document.body.append(input);
-  });
-  const paste = page.locator('#path-paste-check'); await paste.focus(); await page.keyboard.press('Meta+v');
-  await expect(paste).toHaveValue(path);
-  expect(await paste.inputValue()).not.toMatch(/[\r\n\u2028\u2029]/);
 });
 
 test('Finder action uses the current registration without saving or replacing the editor and reports failures', async ({ page }) => {
@@ -390,6 +384,16 @@ test('sidebar toggle keeps its original position on the divider when expanded or
       expect(await page.evaluate(() => window.productTest.snapshot().layout.sidebarVisible)).toBe(!expanded);
     }
   }
+});
+
+test('hovering the Markdown split divider only changes the cursor', async ({ page }) => {
+  await open(page, 'md');
+  await split(page).click();
+  const divider = page.locator('.rw-separator');
+  const color = await divider.evaluate(node => getComputedStyle(node).backgroundColor);
+  await divider.hover();
+  await expect(divider).toHaveCSS('cursor', 'col-resize');
+  await expect(divider).toHaveCSS('background-color', color);
 });
 
 test('Markdown and HTML open in preview and process-global split preferences ignore legacy storage on reload', async ({ page }) => {

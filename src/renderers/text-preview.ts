@@ -16,7 +16,7 @@ import { I18nService } from '../i18n/service';
 /** CM renders only its viewport; the preview has its own immutable, read-only state. */
 export interface TextLinePreviewOptions { readonly formatter?: Pick<FormatterClient, 'format'>; readonly themeProvider?: ThemeProvider; readonly i18n?: I18nService }
 const previewLayout = EditorView.theme({
-  '&': { paddingBlock: 'var(--qf-editor-inset)' },
+  '&': { padding: 'var(--qf-editor-inset)' },
   '.cm-scroller': { overscrollBehavior: 'contain' },
   '.cm-content': { padding: '0' },
   '.qf-reading-match': { backgroundColor: '#ffbd2780', outline: '1px solid #b66b00' },

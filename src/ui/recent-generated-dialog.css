@@ -31,8 +31,9 @@
 
 .recent-generated-actions { flex-shrink: 0; gap: 2px; }
 .recent-generated-icon { flex-shrink: 0; color: var(--muted); }
-.recent-generated-icon:hover { color: var(--text); }
-.recent-generated-icon[aria-expanded="true"] { color: var(--accent); background: var(--active); }
+.recent-generated-icon:hover { color: var(--text); background: var(--hover); }
+.recent-generated-icon[aria-expanded="true"] { color: var(--accent); background: transparent; }
+.recent-generated-icon[aria-expanded="true"]:hover { background: var(--hover); }
 
 .recent-generated-path-form {
   display: grid;

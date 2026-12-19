@@ -217,6 +217,10 @@ test('Markdown separator occupies 1px with 6px hitbox and supports 2%, cancel, r
   const divider = page.locator('.qf-md-divider');
   const geometry = await divider.evaluate(el => ({ width: el.getBoundingClientRect().width, hit: getComputedStyle(el, '::after').width }));
   expect(geometry).toEqual({ width: 1, hit: '6px' });
+  const color = await divider.evaluate(el => getComputedStyle(el).backgroundColor);
+  await divider.hover();
+  await expect(divider).toHaveCSS('cursor', 'col-resize');
+  await expect(divider).toHaveCSS('background-color', color);
   await divider.focus(); await page.keyboard.press('ArrowRight');
   expect(await page.evaluate(() => window.shellTest.snapshot().documents[0].viewState)).toMatchObject({ splitRatio: 0.52, mode: 'split', wrap: false, codePreviewFormatting: false });
   const box = (await divider.boundingBox())!; await page.mouse.move(box.x, box.y + 80); await page.mouse.down(); await page.mouse.move(box.x + 80, box.y + 80); await page.keyboard.press('Escape'); await page.mouse.up();

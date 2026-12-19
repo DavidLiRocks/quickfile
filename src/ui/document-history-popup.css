@@ -12,7 +12,7 @@
   background: var(--surface);
 }
 .rw-history-versions button[aria-current] {
-  background: var(--hover);
+  background: transparent;
   font-weight: 600;
 }
 .rw-history-versions span::before {
@@ -37,6 +37,7 @@
   border-color: transparent;
   text-align: start;
 }
+.rw-history-versions button:hover { background: var(--hover); }
 .rw-history-versions time { color: var(--muted); }
 .rw-history-status { margin: 4px 0; }
 .rw-history-confirm {

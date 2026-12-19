@@ -46,7 +46,7 @@ const fixtureParams = new URLSearchParams(location.search);
 const htmlScriptTests = fixtureParams.has('html-scripts');
 const watchFiles = fixtureParams.has('watch-files');
 const htmlSessionKey = 'product-html-test-session';
-const counts = { textReads: 0, binaryReads: 0, transfers: 0, commits: 0, resourcesOpened: 0, resourcesClosed: 0, baselineReleaseCalls: 0, resourceCloseCalls: 0, readerClearCalls: 0, ownershipFlushCalls: 0, controllerFlushCalls: 0, released: [] as string[], finish: [] as boolean[], revealed: [] as { documentId: string; registrationId: string }[], navigations: [] as OutlineTarget[] };
+const counts = { textReads: 0, binaryReads: 0, transfers: 0, commits: 0, resourcesOpened: 0, resourcesClosed: 0, baselineReleaseCalls: 0, resourceCloseCalls: 0, readerClearCalls: 0, ownershipFlushCalls: 0, controllerFlushCalls: 0, windowSizes: [] as { width: number; height: number; fitScreen: boolean }[], released: [] as string[], finish: [] as boolean[], revealed: [] as { documentId: string; registrationId: string }[], navigations: [] as OutlineTarget[] };
 const reselection = { picked: [] as string[], released: [] as { id: string; registrationId?: string | null }[] };
 let failReveal = false;
 let saved: SessionSnapshot = { schemaVersion: 2, revision: 0, documents: [], activeDocumentId: null, order: { pinnedIds: [], readingIds: [] }, layout: defaultLayout() };
@@ -263,7 +263,7 @@ const client = {
     if (htmlScriptTests) sessionStorage.setItem(htmlSessionKey, JSON.stringify(saved));
     return { committedRevision: snapshot.revision };
   },
-  async setWindowSize() {}, async finishClose(id: string, exit: boolean) {
+  async setWindowSize(width: number, height: number, fitScreen = false) { counts.windowSizes.push({ width, height, fitScreen }); }, async finishClose(id: string, exit: boolean) {
     if (failFinish) throw 'WINDOW_BUSY';
     if (gate) {
       if (!exit && gate.canceled.has(id)) return;

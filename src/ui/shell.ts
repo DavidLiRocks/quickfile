@@ -34,6 +34,7 @@ export interface ShellActions {
   move(target: MoveTarget): void; pin(id: string): void; close(id: string): void;
   reload(): void; reselect(keepSourcePosition?: boolean): void; fullscreen?(): void; layout(layout: LayoutState): void;
   navigateFile?(direction: -1 | 1): void;
+  toggleWindowWidth?(): void;
   backToSource?(): void; exitFullscreen?(): void; reveal?(): void;
   navigate(target: OutlineTarget): void; collapse(ids: ReadonlySet<string>): void;
 }
@@ -163,7 +164,31 @@ export class AppShell {
       shell.classList.add('macos-titlebar');
       shell.style.setProperty('--frame-inset', `${this.frameInset}px`);
       shell.prepend(this.toolbar);
-      this.toolbar.setAttribute('data-tauri-drag-region', '');
+      // Deep drag regions include the path label. The default (self-only)
+      // region makes the filename feel like a web page because its child
+      // spans stop native window dragging.
+      this.toolbar.setAttribute('data-tauri-drag-region', 'deep');
+      if (actions.toggleWindowWidth) {
+        const isInteractive = (target: EventTarget | null): boolean => target instanceof Element &&
+          !!target.closest('button,a,input,textarea,select,[contenteditable],[role=button],[role=link]');
+        const blockNativeDoubleClick = (event: MouseEvent) => {
+          if (event.button !== 0 || event.detail !== 2 || isInteractive(event.target)) return;
+          // Tauri's drag-region script normally maps a double click to
+          // maximize. Let the shell own that gesture instead.
+          event.stopImmediatePropagation();
+        };
+        const toggleWidth = (event: MouseEvent) => {
+          if (event.button !== 0 || isInteractive(event.target)) return;
+          event.preventDefault();
+          actions.toggleWindowWidth!();
+        };
+        this.toolbar.addEventListener('mousedown', blockNativeDoubleClick, true);
+        this.toolbar.addEventListener('dblclick', toggleWidth);
+        this.cleanup.push(
+          () => this.toolbar.removeEventListener('mousedown', blockNativeDoubleClick, true),
+          () => this.toolbar.removeEventListener('dblclick', toggleWidth),
+        );
+      }
       find('.brand').remove();
       find('.sidebar-toggle-slot').remove();
     } else find('.brand').prepend(brandImage(brandMark, 24));
@@ -180,6 +205,7 @@ export class AppShell {
     this.headerName = new TitlePath(title, this.kind, this.saveStatus);
     find('.document-title h1').append(this.headerName.node);
     const path = this.headerName.node;
+    if (actions.navigateFile) path.setAttribute('data-tauri-drag-region', 'deep');
     path.setAttribute('aria-haspopup', 'menu');
     path.setAttribute('aria-keyshortcuts', 'Shift+F10');
     const openTitleMenu = (event: MouseEvent | KeyboardEvent) => {
@@ -584,6 +610,7 @@ export class AppShell {
     this.syncViewMenu(true);
   }
   setFullscreen(status: ReaderFullscreenStatus): void {
+    this.root.querySelector<HTMLElement>('.app-shell')!.classList.toggle('native-fullscreen', status.actual === true);
     this.exitFullscreenButton.disabled = status.phase === 'exiting';
     if (!!status.target === !!this.focusMode) return;
     // Focus Mode borrows the outline preference without changing the saved workspace.
