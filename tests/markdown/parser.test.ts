@@ -112,6 +112,16 @@ describe('CommonMark, extensions, outlines and safe output', () => {
     expect(html).not.toMatch(/\s(?:href|src)=/i); expect(r.resources[0]?.destination).toBe('./other.md');
     expect(r.headings.map(h => h.label)).toEqual(['Hi there']); expect(r.diagrams).toEqual([]);
   });
+  it('marks only an initial top-level h1 as the document title', () => {
+    const initial = parse('\n  \n# Document title\n\n# First section\n');
+    const initialHTML = initial.chunks.join('');
+    expect(initialHTML.match(/qf-md-document-title/g)).toHaveLength(1);
+    expect(initialHTML).toContain('<h1 class="qf-md-document-title"');
+
+    for (const markdown of ['intro\n\n# Section', '> # Nested\n\n# Section', '- # Nested\n\n# Section']) {
+      expect(parse(markdown).chunks.join('')).not.toContain('qf-md-document-title');
+    }
+  });
   it('builds h1–h6 hierarchy, skips levels, deduplicates colliding slugs, and ignores HTML/diagram headings', () => {
     const r = parse('# Repeat\n### Repeat\n## Repeat-1\n#### Four\n##### Five\n###### Six\n\n<h1>not outline</h1>\n\n```MERMAID title\n# not outline\n```');
     expect(r.headings.map(h => h.slug)).toEqual(['repeat', 'repeat-1', 'repeat-1-1', 'four', 'five', 'six']);

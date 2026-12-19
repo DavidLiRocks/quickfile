@@ -39,6 +39,14 @@ function kind(token: Token): BlockKind {
 function headingText(tokens: Token[]): string {
   return tokens.map(t => t.type === 'image' ? t.content : ['text', 'code_inline', 'html_inline', 'qf_math_inline'].includes(t.type) ? (t.type === 'html_inline' ? '' : t.content) : t.children ? headingText(t.children) : t.type === 'softbreak' || t.type === 'hardbreak' ? ' ' : '').join('');
 }
+function firstTopLevelBlock(tokens: Token[]): Token | undefined {
+  let depth = 0;
+  for (const token of tokens) {
+    if (depth === 0 && token.map && !token.hidden) return token;
+    depth += token.nesting;
+  }
+  return undefined;
+}
 export function buildOutline(headings: MarkdownHeading[]): OutlineItem[] {
   type Mutable = Omit<OutlineItem, 'children'> & { children: Mutable[] };
   const roots: Mutable[] = []; const stack: Mutable[] = [];
@@ -108,6 +116,8 @@ export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
   const nodeIds = new Map<Token, string>();
   const diagramTokens = new Set<Token>();
   const diagramLanguagesById = new Map<string, string>();
+  const firstBlock = firstTopLevelBlock(tokens);
+  const documentTitle = firstBlock?.type === 'heading_open' && firstBlock.tag === 'h1' ? firstBlock : undefined;
   const sourceContent = (t: Token): string => decoded.text.slice(decoded.lineStarts[t.map![0]], decoded.lineStarts[t.map![1]] ?? decoded.text.length);
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i]!;
@@ -118,6 +128,7 @@ export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
       while (slugs.has(slug)) slug = `${base}-${n++}`;
       nextSlug.set(base, n); slugs.add(slug);
       const headingId = id('heading', sourceContent(t)); nodeIds.set(t, headingId);
+      if (t === documentTitle) t.attrSet('class', 'qf-md-document-title');
       result.headings.push({ id: headingId, slug, label, level: Number(t.tag.slice(1)), sourceLine: t.map[0] });
     }
     if (t.type === 'fence' && t.map) {

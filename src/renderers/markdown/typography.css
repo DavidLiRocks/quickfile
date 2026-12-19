@@ -14,6 +14,7 @@
   --md-h2: 1.5em;
   --md-h3: 1.25em;
   --md-h4: 1.0625em;
+  --md-document-title: 2.75em;
   --md-small: .875em;
   --md-semibold: 600;
   --md-block-gap: calc(var(--md-body-size, 14px) * .9);
@@ -58,6 +59,14 @@
   line-height: 1.22;
 }
 
+.qf-md-preview-content :where(h1.qf-md-document-title) {
+  margin-block: 0 28px;
+  font-size: var(--md-document-title);
+  font-weight: 500;
+  letter-spacing: -.035em;
+  line-height: 1.08;
+}
+
 .qf-md-preview-content :where(h2) {
   margin-block: var(--md-section-gap) 10px;
   font-size: var(--md-h2);
@@ -84,6 +93,10 @@
     --md-subsection-gap: 22px;
   }
   .qf-md-preview-content :where(h1) { margin-block-start: 32px; }
+  .qf-md-preview-content :where(h1.qf-md-document-title) {
+    margin-block: 0 24px;
+    font-size: 2.25em;
+  }
 }
 
 .qf-md-preview-content :where(h1, h2, h3, h4, h5, h6) + :where(h1, h2, h3, h4, h5, h6) {

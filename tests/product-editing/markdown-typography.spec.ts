@@ -66,10 +66,11 @@ test('light and dark previews share readable code, tables and stable geometry', 
 test('split view scales headings but keeps prose at 16px and overflow local', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 800 });
   const article = await openMarkdown(page);
-  await expect(article.locator('h1')).toHaveCSS('font-size', '32px');
+  await expect(article.locator('h1.qf-md-document-title')).toHaveCSS('font-size', '44px');
+  await expect(article.locator('h1.qf-md-document-title')).toHaveCSS('font-weight', '500');
   await page.getByRole('button', { name: '双栏', exact: true }).click();
   await page.locator('.rw-separator').press('End');
-  await expect(article.locator('h1')).toHaveCSS('font-size', '27px');
+  await expect(article.locator('h1.qf-md-document-title')).toHaveCSS('font-size', '36px');
   await expect(article.locator('p').first()).toHaveCSS('font-size', '16px');
   await expect(page.locator('.rw-source .cm-content')).toBeEditable();
   const overflow = await article.evaluate(root => {
