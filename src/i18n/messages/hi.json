@@ -158,6 +158,7 @@
   "sidebar.moveUp": "ऊपर ले जाएँ",
   "sidebar.moveDown": "नीचे ले जाएँ",
   "home.title": "एक दस्तावेज़ से शुरू करें",
+  "home.dropTitle": "फ़ाइलें खोलने के लिए उन्हें यहाँ खींचें",
   "home.hint": "स्थानीय फ़ाइलें खोलें या इस विंडो में खींचें।",
   "reader.missingFileTitle": "फ़ाइल नहीं मिली",
   "reader.missingFileHint": "हो सकता है कि फ़ाइल कहीं और ले जाई गई हो या मिटा दी गई हो।",

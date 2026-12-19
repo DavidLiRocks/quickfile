@@ -158,6 +158,7 @@
   "sidebar.moveUp": "Nach oben",
   "sidebar.moveDown": "Nach unten",
   "home.title": "Mit einem Dokument beginnen",
+  "home.dropTitle": "Dateien zum Öffnen hierher ziehen",
   "home.hint": "Lokale Dateien öffnen oder in dieses Fenster ziehen.",
   "reader.missingFileTitle": "Datei nicht gefunden",
   "reader.missingFileHint": "Die Datei wurde möglicherweise verschoben oder gelöscht.",

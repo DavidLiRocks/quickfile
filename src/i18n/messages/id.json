@@ -158,6 +158,7 @@
   "sidebar.moveUp": "Pindahkan ke atas",
   "sidebar.moveDown": "Pindahkan ke bawah",
   "home.title": "Mulai dengan dokumen",
+  "home.dropTitle": "Seret berkas ke sini untuk membukanya",
   "home.hint": "Buka berkas lokal atau seret ke jendela ini.",
   "reader.missingFileTitle": "File tidak ditemukan",
   "reader.missingFileHint": "File mungkin telah dipindahkan atau dihapus.",

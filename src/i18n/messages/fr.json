@@ -158,6 +158,7 @@
   "sidebar.moveUp": "Monter",
   "sidebar.moveDown": "Descendre",
   "home.title": "Commencez avec un document",
+  "home.dropTitle": "Glissez vos fichiers ici pour les ouvrir",
   "home.hint": "Ouvrez des fichiers locaux ou glissez-les dans cette fenêtre.",
   "reader.missingFileTitle": "Fichier introuvable",
   "reader.missingFileHint": "Le fichier a peut-être été déplacé ou supprimé.",

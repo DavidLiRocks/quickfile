@@ -158,6 +158,7 @@
   "sidebar.moveUp": "上移",
   "sidebar.moveDown": "下移",
   "home.title": "從一份文件開始",
+  "home.dropTitle": "將檔案拖到這裡開啟",
   "home.hint": "開啟本機檔案，或將多個檔案拖入視窗。",
   "reader.missingFileTitle": "找不到檔案",
   "reader.missingFileHint": "檔案可能已移動或刪除。",

@@ -158,6 +158,7 @@
   "sidebar.moveUp": "上に移動",
   "sidebar.moveDown": "下に移動",
   "home.title": "文書を開いて始める",
+  "home.dropTitle": "ファイルをここにドラッグして開く",
   "home.hint": "ローカルファイルを開くか、このウインドウにドラッグしてください。",
   "reader.missingFileTitle": "ファイルが見つかりません",
   "reader.missingFileHint": "ファイルが移動または削除された可能性があります。",

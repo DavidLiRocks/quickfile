@@ -158,6 +158,7 @@
   "sidebar.moveUp": "Subir",
   "sidebar.moveDown": "Bajar",
   "home.title": "Empieza con un documento",
+  "home.dropTitle": "Arrastra los archivos aquí para abrirlos",
   "home.hint": "Abre archivos locales o arrástralos a esta ventana.",
   "reader.missingFileTitle": "No se encuentra el archivo",
   "reader.missingFileHint": "Es posible que el archivo se haya movido o eliminado.",

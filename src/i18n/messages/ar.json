@@ -158,6 +158,7 @@
   "sidebar.moveUp": "نقل لأعلى",
   "sidebar.moveDown": "نقل لأسفل",
   "home.title": "ابدأ بمستند",
+  "home.dropTitle": "اسحب الملفات إلى هنا لفتحها",
   "home.hint": "افتح ملفات محلية أو اسحبها إلى هذه النافذة.",
   "reader.missingFileTitle": "تعذّر العثور على الملف",
   "reader.missingFileHint": "ربما نُقل الملف أو حُذف.",

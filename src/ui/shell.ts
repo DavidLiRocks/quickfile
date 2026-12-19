@@ -17,7 +17,7 @@ import { ViewMenu, type ShellViewCommand } from './view-menu';
 import { errorMessage, errorMessageRef } from './messages';
 import { FilenameLabel } from './filename-label';
 import { TitlePath } from './title-path';
-import { setButtonIcon, setTypeIcon } from './icons';
+import { icon, type IconName, setButtonIcon, setTypeIcon } from './icons';
 import { effectiveLayout, WidthSplitter, type EffectiveLayout } from './layout';
 import { SidebarDrag, type MoveTarget } from './sidebar-drag';
 import { SidebarListModel, SIDEBAR_ROW_HEIGHT } from './sidebar-list-model';
@@ -29,6 +29,8 @@ import emptyBrandMark from '../assets/brand/mark-192.png';
 
 export interface ShellActions {
   open(): void;
+  openRecentGenerated?(): void;
+  openSettings?(): void;
   listSearch?: () => Promise<ListSearchRun>;
   activate(id: string): void; adjacent(direction: 'previous' | 'next'): void;
   move(target: MoveTarget): void; pin(id: string): void; close(id: string): void;
@@ -40,6 +42,20 @@ export interface ShellActions {
 function button(label: string, action: () => void, className = ''): HTMLButtonElement {
   const node = document.createElement('button'); node.type = 'button'; node.textContent = label; node.className = className;
   node.addEventListener('click', action); chromeLabel(node, label); return node;
+}
+
+function homeAction(label: Parameters<typeof uiText>[0], glyph: IconName, run: () => void, key: string, shift = false): HTMLButtonElement {
+  const mac = navigator.platform.startsWith('Mac');
+  const node = button('', () => { if (node.getAttribute('aria-disabled') !== 'true') run(); });
+  node.setAttribute('aria-keyshortcuts', `${mac ? 'Meta' : 'Control'}+${shift ? 'Shift+' : ''}${key}`);
+  const name = document.createElement('span');
+  name.dataset.uiMessage = label;
+  const shortcut = document.createElement('kbd');
+  shortcut.dir = 'ltr';
+  shortcut.setAttribute('aria-hidden', 'true');
+  shortcut.textContent = mac ? `${shift ? '⇧' : ''}⌘${key}` : `Ctrl+${shift ? 'Shift+' : ''}${key}`;
+  node.append(icon(glyph), name, shortcut);
+  return node;
 }
 
 function place(parent: HTMLElement, children: readonly HTMLElement[]): void {
@@ -70,7 +86,7 @@ export class AppShell {
   private readonly searchInput: HTMLInputElement;
   private search?: SidebarSearch;
   private loadSearch?: Promise<SidebarSearch>;
-  private readonly emptyOpenButton: HTMLButtonElement;
+  private readonly homeActions: HTMLButtonElement[];
   private reloadMenuEnabled?: boolean;
   private readonly sidebarButton: HTMLButtonElement;
   private readonly viewMenu = new ViewMenu<ShellViewCommand>();
@@ -126,7 +142,7 @@ export class AppShell {
     const label = (selector: string, key: Parameters<typeof uiText>[0]) => this.root.querySelector(selector)?.setAttribute('aria-label', uiText(key));
     label('.sidebar', 'sidebar.label'); text('.pinned h2', 'sidebar.pinned'); text('.recent h2', 'sidebar.reading');
     text('.pinned .group-empty', 'sidebar.pinnedEmpty'); text('.recent .group-empty', 'sidebar.empty');
-    text('.empty-state h2', 'home.title'); text('.empty-state p', 'home.hint');
+    text('.empty-state h2', 'home.dropTitle');
     text('.missing-file-state h2', 'reader.missingFileTitle'); text('.missing-file-state p', 'reader.missingFileHint');
     label('.sidebar-separator', 'sidebar.resize'); text('#exit-title', 'exit.title');
     refreshChrome(this.root);
@@ -149,7 +165,7 @@ export class AppShell {
   }
 
   constructor(private readonly root: HTMLElement, private readonly actions: ShellActions, private readonly treeOptions: { labels?: OutlineLabels; direction?: () => 'ltr' | 'rtl' } = {}) {
-    root.innerHTML = '<div class="app-shell"><aside class="sidebar"><div class="brand">QuickFile</div><div class="list-search-slot"><input role="searchbox" maxlength="1024" autocomplete="off" spellcheck="false"></div><div class="document-list"><section class="pinned" data-reading-group="pinned"><h2></h2><div></div><p class="group-empty"></p></section><section class="recent" data-reading-group="reading"><h2></h2><div></div><p class="group-empty"></p></section></div></aside><main class="workspace"><header class="toolbar"><div class="document-title"><span class="header-type"></span><h1></h1></div><div class="toolbar-end"></div></header><div class="notice" role="status" hidden></div><div class="document-error" role="alert" hidden><p></p><div></div></div><div class="load-status" role="status"></div><section class="reader-area"><div class="renderer-mount"></div><div class="empty-state"><div class="empty-mark" aria-hidden="true"></div><h2></h2><p></p><div></div></div><div class="missing-file-state" hidden><div role="status"><h2></h2><p></p></div><div class="missing-file-actions"></div></div></section></main><div class="sidebar-separator"></div><div class="sidebar-toggle-slot"></div><div class="exit-panel" role="dialog" aria-modal="true" aria-labelledby="exit-title" hidden><div><h2 id="exit-title"></h2><p></p><div class="exit-actions"></div></div></div></div>';
+    root.innerHTML = '<div class="app-shell"><aside class="sidebar"><div class="brand">QuickFile</div><div class="list-search-slot"><input role="searchbox" maxlength="1024" autocomplete="off" spellcheck="false"></div><div class="document-list"><section class="pinned" data-reading-group="pinned"><h2></h2><div></div><p class="group-empty"></p></section><section class="recent" data-reading-group="reading"><h2></h2><div></div><p class="group-empty"></p></section></div></aside><main class="workspace"><header class="toolbar"><div class="document-title"><span class="header-type"></span><h1></h1></div><div class="toolbar-end"></div></header><div class="notice" role="status" hidden></div><div class="document-error" role="alert" hidden><p></p><div></div></div><div class="load-status" role="status"></div><section class="reader-area"><div class="renderer-mount"></div><div class="empty-state"><div class="empty-mark" aria-hidden="true"></div><h2></h2><div class="empty-actions"></div></div><div class="missing-file-state" hidden><div role="status"><h2></h2><p></p></div><div class="missing-file-actions"></div></div></section></main><div class="sidebar-separator"></div><div class="sidebar-toggle-slot"></div><div class="exit-panel" role="dialog" aria-modal="true" aria-labelledby="exit-title" hidden><div><h2 id="exit-title"></h2><p></p><div class="exit-actions"></div></div></div></div>';
     const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
     const brandImage = (source: string, size: number) => {
       const image = document.createElement('img'); image.src = source; image.alt = ''; image.draggable = false;
@@ -170,7 +186,7 @@ export class AppShell {
       find('.brand').remove();
       find('.sidebar-toggle-slot').remove();
     } else find('.brand').prepend(brandImage(brandMark, 24));
-    find('.empty-mark').replaceChildren(brandImage(emptyBrandMark, 80));
+    find('.empty-mark').replaceChildren(brandImage(emptyBrandMark, 64));
     this.workspace = find('.workspace'); this.sidebar = find('.sidebar'); this.sidebar.tabIndex = 0;
     this.pinnedSection = find('.pinned'); this.recentSection = find('.recent'); this.pinned = find('.pinned > div'); this.recent = find('.recent > div');
     this.kind = find('.header-type');
@@ -218,8 +234,12 @@ export class AppShell {
         if (!this.search) void this.startSearch().then(search => search.inputEvent(event)).catch(() => {});
       });
     }
-    this.emptyOpenButton = button(uiText("common.open"), actions.open, 'open-primary');
-    find('.empty-state > div:last-child').append(this.emptyOpenButton);
+    const open = homeAction('common.open', 'open', actions.open, 'O');
+    open.className = 'open-primary';
+    this.homeActions = [open];
+    if (actions.openRecentGenerated) this.homeActions.push(homeAction('recentGenerated.title', 'history', actions.openRecentGenerated, 'O', true));
+    if (actions.openSettings) this.homeActions.push(homeAction('settings.title', 'settings', actions.openSettings, ','));
+    find('.empty-actions').append(...this.homeActions);
     this.sidebarButton = button('', () => this.changeLayout({ sidebarVisible: !this.effective.sidebar, sidebarAutoExpand: false }), 'sidebar-toggle icon-button');
     this.fullscreenButton = button('', () => this.actions.fullscreen?.(), 'rw-icon-button fullscreen-toggle'); this.fullscreenButton.disabled = true;
     const navigate = actions.navigateFile;
@@ -305,8 +325,10 @@ export class AppShell {
   setOpenPending(pending: boolean): void {
     // Keep the opener focusable so opening or cancelling the native sheet
     // does not disrupt keyboard navigation.
-    if (pending) this.emptyOpenButton.setAttribute('aria-disabled', 'true');
-    else this.emptyOpenButton.removeAttribute('aria-disabled');
+    for (const action of this.homeActions) {
+      if (pending) action.setAttribute('aria-disabled', 'true');
+      else action.removeAttribute('aria-disabled');
+    }
   }
   setHomeDirectory(path: string): void { this.homeDirectory = path; }
   render(state: DocumentState): void {
@@ -320,7 +342,7 @@ export class AppShell {
     this.headerName.setPath(active?.displayPath || active?.displayName || '', this.homeDirectory, state.documents);
     this.syncFileMenu();
     this.searchInput.disabled = !this.initialized || !this.actions.listSearch;
-    this.emptyOpenButton.disabled = !this.initialized;
+    for (const action of this.homeActions) action.disabled = !this.initialized;
     this.status.textContent = !this.initialized ? uiText("status.restoring") : state.pending?.mode === 'reload' ? uiText("status.reloading") : state.pending ? uiText("status.loading") : ''; this.status.hidden = !this.status.textContent;
     this.empty.hidden = !!active; const error = active?.reloadError ?? active?.lastError;
     this.errorText.textContent = error ? errorMessage(error) : '';

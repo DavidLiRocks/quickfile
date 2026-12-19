@@ -133,7 +133,9 @@ export class AppController {
 
   constructor(private readonly root: HTMLElement, private readonly client: NativeClient, private readonly registry: RendererRegistry,
     source?: ResourceSource, private readonly options: AppControllerOptions = {}) {
-    const hasRecentGenerated = Boolean(options.bulk && options.recentGenerated);
+    const open = () => { void this.open(); };
+    const openRecentGenerated = options.bulk && options.recentGenerated ? () => { void this.open('recent-generated'); } : undefined;
+    const openSettings = options.settingsRuntime ? () => this.openSettings() : undefined;
     const toggleFocusMode = () => {
       if (!this.initialized || this.closing || this.disposed || this.composing() || document.querySelector('dialog[open]')) return;
       if (this.active()) void this.fullscreen?.toggle();
@@ -141,7 +143,8 @@ export class AppController {
     if (options.macosTitlebar) this.fileNavigation = new FileNavigation();
     this.shell = new AppShell(root, {
       navigateFile: this.fileNavigation ? direction => this.navigateFile(direction) : undefined,
-      open: () => { void this.open(); }, listSearch: options.listSearch, activate: id => { void this.activate(id); },
+      open, openRecentGenerated, openSettings,
+      listSearch: options.listSearch, activate: id => { void this.activate(id); },
       adjacent: direction => this.navigateAdjacent(direction), move: target => this.move(target),
       pin: id => { void this.pin(id); }, close: id => { void this.close(id); },
       reload: () => { void this.reload(); }, reselect: keepPosition => { void this.reselect(keepPosition); },
@@ -287,9 +290,9 @@ export class AppController {
             this.settingsDialog?.isOpen || this.recentGeneratedDialog?.isOpen || document.querySelector('dialog[open]')) return;
         void this.navigationReady(this.navigationIntent, () => this.shell.focusSearch());
       },
-      settings: () => this.openSettings(),
-      open: () => { void this.open(); },
-      'recent-generated': hasRecentGenerated ? () => { void this.open('recent-generated'); } : undefined,
+      settings: openSettings,
+      open,
+      'recent-generated': openRecentGenerated,
       close: () => {
         if (this.recentGeneratedDialog?.isOpen) { this.recentGeneratedDialog.close(); return; }
         if (this.closing || this.settingsDialog?.consumeCommand('close') || this.shell.closeTopLayer()) return;
@@ -369,7 +372,7 @@ export class AppController {
       const sourceHistory = editor?.mounted && editor.view.hasFocus && editor.view.dom.contains(document.activeElement) && !this.composing();
       const listSearch = options.listSearch && key === 'k' && event.metaKey && !event.ctrlKey &&
         !event.shiftKey && !event.isComposing && event.keyCode !== 229;
-      const command = key === 'o' && event.shiftKey && hasRecentGenerated ? 'recent-generated'
+      const command = key === 'o' && event.shiftKey && openRecentGenerated ? 'recent-generated'
         : listSearch ? 'listSearch'
         : key === 'z' && sourceHistory ? (event.shiftKey ? 'redo' : 'undo') : key === 's' && !event.shiftKey && this.editing ? 'save' : key === 'o' && !event.shiftKey ? 'open' : key === 'w' && !event.shiftKey ? 'close' : key === 'p' && event.shiftKey ? 'pin' : null;
       if (command) {

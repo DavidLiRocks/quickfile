@@ -158,6 +158,7 @@
   "sidebar.moveUp": "Sposta su",
   "sidebar.moveDown": "Sposta giù",
   "home.title": "Inizia con un documento",
+  "home.dropTitle": "Trascina qui i file per aprirli",
   "home.hint": "Apri file locali o trascinali in questa finestra.",
   "reader.missingFileTitle": "File non trovato",
   "reader.missingFileHint": "Il file potrebbe essere stato spostato o eliminato.",

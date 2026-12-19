@@ -158,6 +158,7 @@
   "sidebar.moveUp": "上移",
   "sidebar.moveDown": "下移",
   "home.title": "从一份文档开始",
+  "home.dropTitle": "将文件拖到这里打开",
   "home.hint": "打开本地文件，或将多个文件拖到窗口中。",
   "reader.missingFileTitle": "找不到文件",
   "reader.missingFileHint": "文件可能已移动或删除。",

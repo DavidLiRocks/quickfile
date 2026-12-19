@@ -158,6 +158,7 @@
   "sidebar.moveUp": "Move Up",
   "sidebar.moveDown": "Move Down",
   "home.title": "Start with a document",
+  "home.dropTitle": "Drag files here to open",
   "home.hint": "Open local files or drag them into this window.",
   "reader.missingFileTitle": "File not found",
   "reader.missingFileHint": "The file may have been moved or deleted.",

@@ -1,6 +1,41 @@
 import { expect, test } from '@playwright/test';
 import type {} from './fixture';
-import { generatedDocument } from './recent-generated-native';
+
+test('empty workspace keeps its actions and shortcuts when changing language', async ({ page }) => {
+  await page.goto('/tests/integration-shell/fixture.html?recent-generated=configured');
+  await page.waitForFunction(() => !!window.shellTest);
+  const home = page.locator('.empty-state');
+  const buttons = home.getByRole('button');
+  const mac = await page.evaluate(() => navigator.platform.startsWith('Mac'));
+  const shortcuts = mac ? ['⌘O', '⇧⌘O', '⌘,'] : ['Ctrl+O', 'Ctrl+Shift+O', 'Ctrl+,'];
+  await expect(home.getByRole('heading')).toHaveText('Drag files here to open');
+  await expect(home.locator('.empty-mark img')).toHaveCSS('width', '64px');
+  await expect(buttons).toHaveCount(3);
+  await expect(buttons.nth(0)).toHaveAccessibleName('Open files');
+  await expect(buttons.nth(1)).toHaveAccessibleName('Recently generated');
+  await expect(buttons.nth(2)).toHaveAccessibleName('Settings');
+  await expect(home.locator('kbd')).toHaveText(shortcuts);
+  expect(await page.evaluate(() => window.shellTest.recentCalls())).toEqual([]);
+
+  await buttons.nth(1).press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Recently generated' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(buttons.nth(1)).toBeFocused();
+  await buttons.nth(2).click();
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.evaluate(() => window.shellTest.setLocale('zh-Hans'));
+  await expect(home.getByRole('heading')).toHaveText('将文件拖到这里打开');
+  await expect(buttons.nth(0)).toHaveAccessibleName('打开文件');
+  await expect(buttons.nth(1)).toHaveAccessibleName('最近生成');
+  await expect(buttons.nth(2)).toHaveAccessibleName('设置');
+  await expect(home.locator('kbd')).toHaveText(shortcuts);
+  await expect(home.locator('svg')).toHaveCount(3);
+  await buttons.nth(0).click();
+  await expect.poll(() => page.evaluate(() => window.shellTest.counts().pickerCalls)).toBe(1);
+});
 
 test('the sidebar has no open buttons and menu commands open the intended destination', async ({ page }) => {
   await page.goto('/tests/integration-shell/fixture.html?recent-generated=unconfigured');
@@ -197,13 +232,12 @@ test('an unavailable recent list preserves the current reader and still offers B
   expect(await page.evaluate(() => window.shellTest.snapshot().activeDocumentId)).toBe('other');
 });
 
-for (const [format, path] of [
-  ['absolute path', generatedDocument.displayPath],
-  ['file URL', `file://${generatedDocument.displayPath}`],
-]) {
+for (const format of ['absolute path', 'file URL']) {
   test(`Open by Path in the recent panel reports a missing file and accepts a valid ${format}`, async ({ page }) => {
     await page.goto('/tests/integration-shell/fixture.html?recent-generated=unconfigured');
     await page.waitForFunction(() => !!window.shellTest);
+    const generatedDocument = await page.evaluate(() => window.shellTest.generatedDocument);
+    const path = format === 'absolute path' ? generatedDocument.displayPath : `file://${generatedDocument.displayPath}`;
     await page.keyboard.press('Meta+Shift+o');
     const dialog = page.getByRole('dialog', { name: 'Recently generated', exact: true });
     const disclosure = dialog.getByRole('button', { name: 'Open by Path…', exact: true });
