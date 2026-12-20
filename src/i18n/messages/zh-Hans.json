@@ -115,6 +115,7 @@
   "menu.browse": "选择图片…",
   "menu.imageRoot": "请选择文档所在文件夹或其子文件夹中的图片。",
   "menu.view": "显示",
+  "menu.splitView": "双栏",
   "menu.showSidebar": "显示侧栏",
   "menu.showOutline": "显示大纲",
   "menu.window": "窗口",

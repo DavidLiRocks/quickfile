@@ -21,7 +21,7 @@
   "view": [
     [
       { "id": "view-source", "label": "mode.source", "check": true },
-      { "id": "view-split", "label": "mode.split", "check": true },
+      { "id": "view-split", "label": "menu.splitView", "check": true },
       { "id": "view-preview", "label": "mode.preview", "check": true }
     ],
     [

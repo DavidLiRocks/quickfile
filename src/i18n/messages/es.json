@@ -115,6 +115,7 @@
   "menu.browse": "Elegir imagen…",
   "menu.imageRoot": "Elige una imagen de la carpeta del documento o de una subcarpeta.",
   "menu.view": "Visualización",
+  "menu.splitView": "Vista dividida",
   "menu.showSidebar": "Mostrar barra lateral",
   "menu.showOutline": "Mostrar esquema",
   "menu.window": "Ventana",
