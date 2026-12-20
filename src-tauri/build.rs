@@ -122,6 +122,10 @@ fn main() {
         "write_update_preferences",
         "get_system_languages",
         "show_main_window",
+        "publish_settings_window",
+        "read_settings_window",
+        "show_settings_window",
+        "settings_window_action",
     ];
     const NATIVE_TEST: &[&str] = &[
         "native_test_register",

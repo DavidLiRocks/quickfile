@@ -58,7 +58,7 @@ look identical now but behave differently a moment later?**
 | Control | What the user needs to know | Decision |
 | --- | --- | --- |
 | Wrap Lines | All the lines are short. Will a long line wrap? | Use blue when on. Short lines give no clue. |
-| Outline pin | Will the outline stay open when I move the pointer away? | Use blue when pinned. A temporary outline is visible too. |
+| Outline pin | Will the outline stay open after I choose a heading? | Use blue when pinned. A temporary outline is visible too. |
 | Source, Split view, Preview | Which of these views am I in? | Mark the current view in blue so users can see their selection where they switch views. |
 | Title bar sidebar toggle | Is the sidebar open? | Keep the icon neutral. The sidebar itself answers the question. See [D-001](#d-001-keep-the-title-bar-sidebar-toggle-neutral). |
 
@@ -70,10 +70,14 @@ communicate an important state.
 ### 4. Can readers find the line they were just reading?
 
 Preserve the reading position and line breaks where possible. When someone
-[pins the outline](#d-006-reserve-space-only-when-the-reader-pins-the-outline), use the
-left margin first. If the outline still needs room, shift the text sideways.
+[pins the outline](#d-006-reserve-space-only-when-the-reader-pins-the-outline)
+in Markdown, use the left margin first. If the outline still needs room, shift the text sideways.
 Narrow the text column and reflow its lines only as a last resort. An
 off-center page costs less than making readers search for their paragraph.
+
+**QuickFile typesets Markdown for reading. In HTML, the author defines the page
+layout.** [Preserve the full HTML viewport](#d-010-preserve-the-full-html-viewport)
+until the reader explicitly opens a column beside the page.
 
 Use visual effects only where QuickFile controls the layout. Markdown, plain
 text, and code can [fade beneath the toolbars](../tests/product-editing/titlebar.spec.ts)
@@ -279,9 +283,10 @@ heading. Unpinning releases the space.
 under the pointer. Someone comparing several chapters, on the other hand,
 benefits from a stable list that stays open between jumps.
 
-**Scope.** Temporary access must work with keyboard and touch as well as
-hover. Pinning changes how long the outline stays visible and where it fits,
-not how readers navigate it. Use existing page margins before narrowing text.
+**Scope.** This applies to the Markdown and PDF outline rails. Temporary
+access must work with keyboard and touch as well as hover. Use QuickFile's
+own Markdown margins before narrowing text. HTML uses a
+[toolbar toggle and a dedicated column](#d-010-preserve-the-full-html-viewport).
 
 **When to revisit.** If the outline gains tasks that span several interactions,
 such as selecting multiple headings, reconsider which actions should dismiss it.
@@ -337,3 +342,77 @@ document the exception before introducing a new gesture meaning.
 verify that double-clicking the title bar does not request an
 application-specific window width. Native builds must retain the platform
 drag-region handling that receives the gesture.
+
+### D-009: Apply reversible preferences immediately
+
+**Decision.** Preferences that change QuickFile's own, low-risk, reversible
+behavior take effect as soon as the user changes the control and are saved in
+the background. They do not need an **Apply** or **Save** button. Show progress
+only when persistence takes noticeable time; if persistence fails, keep the
+in-process choice active, clearly say that it was not saved, and provide a
+retry. Never show a successful-save message after every ordinary change.
+
+Use an explicit **Apply** or **Confirm** action when a choice changes operating
+system state, affects multiple files or external applications, or has a scope
+the user should inspect before committing. The preview must show that scope
+and the confirmation must report the resulting status. A button that performs
+an inherently explicit action, such as adding or removing a monitored folder,
+does not require a second confirmation.
+
+**Rationale.** Immediate application keeps small, easily reversible preferences
+fast and predictable. Confirmation protects against changes whose side effects
+extend beyond the current QuickFile window or are costly to undo. Separating
+in-process application from persistence also lets the user continue working
+when the settings file is temporarily unavailable without falsely claiming
+that the preference survived a restart.
+
+**Scope.** This rule covers application preferences such as theme, language,
+update behavior, and **Share with**. File-association changes and other
+system-level or batch operations require an explicit confirmation when their
+affected scope is not already unambiguous. All settings pages must use the
+same distinction and must describe any exception in their feature
+specification.
+
+**When to revisit.** Reconsider this rule if QuickFile adds preferences with
+irreversible effects, cross-device synchronization, permission changes, or
+transactions that span several independent systems.
+
+**Verification.** Check immediate UI updates and background persistence for
+[theme and language](specs/0.3/settings.md) and
+[Share with](specs/0.5.0/requirements.md#4-agents). Check preview,
+confirmation, and system readback for
+[file-type associations](specs/0.4.0/requirements.md#2-文件类型绑定).
+
+### D-010: Preserve the full HTML viewport
+
+**Decision.** The **Document outline** button toggles a narrow column on
+the left of the HTML preview. The page fills the remaining width, so the
+outline never covers it. Choosing a heading or clicking the page leaves
+the column open. Closing it restores the full viewport, with no gutter
+or invisible strip intercepting clicks.
+
+**Rationale.** QuickFile can place the Markdown outline in a margin it
+controls. An HTML page may put a navigation button at that same edge.
+Even a transparent strip can intercept clicks. Reserving a narrow gutter
+instead can push the page across a responsive breakpoint and turn a row of
+links into a menu before the reader has even opened the outline.
+
+Hovering over the Markdown rail lets readers glance at the outline. A pin
+turns that glance into a lasting layout choice. In HTML the reader already
+clicks a toolbar button. Showing a popover first would cover the page and
+require a second click to keep the outline open. Instead, the page can
+reflow once when the reader opens the column and stay put between jumps.
+
+**Scope.** Apply this rule to HTML in **Preview**, **Split view**, and
+**Focus Mode**. In Split view, take space only from the preview, never the
+source editor. In Focus Mode, place the outline button beside the exit
+control. When it fades out, clicks must reach the page beneath it.
+
+**When to revisit.** Consider another entry point only if it preserves both
+the page's available width and access to controls along its edges.
+
+**Verification.** The [outline tests](../tests/product-editing/floating-outline.spec.ts)
+click a control at the left edge, jump between headings with the column open,
+and verify that closing it restores the full preview width without moving
+the source editor. They also check that the hidden Focus Mode button no
+longer intercepts clicks.

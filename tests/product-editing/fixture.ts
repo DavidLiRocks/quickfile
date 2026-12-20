@@ -68,7 +68,7 @@ let gate: { pending: string | null; canceled: Set<string>; allowed: boolean } | 
 let cancelReply: 'normal' | 'reject' | 'hang' = 'normal', holdNativeCommit = false;
 const heldNativeCommits: { id: string; resolve(): void; reject(cause: unknown): void }[] = [];
 let lostAfterCommit = false;
-let failRead = '', failSession = false, failFinish = false, unknownSave = false;
+let failRead = '', failResources = false, failSession = false, failFinish = false, unknownSave = false;
 let picker: RegistrationBatch = { successes: [], failures: [] }, reselected: string | null = null;
 let reselectGate: Promise<void> | undefined, releaseReselect: (() => void) | undefined;
 let commandHandler: (intent: CommandIntent) => void = () => {};
@@ -142,7 +142,11 @@ const textClient = createTextNativeClient(async <T>(command: string, args?: Invo
   else if (command === 'end_document_read') reads.delete(String(a.readToken));
   else if (command === 'retain_text_baseline') { /* Transport records the retained native baseline above. */ }
   else if (command === 'release_text_baseline') { counts.baselineReleaseCalls++; await baselineReleaseGate; if (baselines.get(String(a.baseVersion))?.owner === a.registrationId) baselines.delete(String(a.baseVersion)); }
-  else if (command === 'open_document_resources') { counts.resourcesOpened++; const token = crypto.randomUUID(); resourceTokens.add(token); result = { documentId: a.documentId, generation: a.generation, resourceScopeToken: token }; }
+  else if (command === 'open_document_resources') {
+    if (failResources) throw 'RESOURCE_MISSING';
+    counts.resourcesOpened++; const token = crypto.randomUUID(); resourceTokens.add(token);
+    result = { documentId: a.documentId, generation: a.generation, resourceScopeToken: token };
+  }
   else if (command === 'close_document_resources') { counts.resourceCloseCalls++; await resourceCloseGate; counts.resourcesClosed++; resourceTokens.delete(String(a.resourceScopeToken)); }
   else if (command === 'list_document_history' || command === 'read_document_history') {
     const request = a.request as DocumentBinding & { version?: number };
@@ -405,6 +409,7 @@ const testing = {
   holdReaderClear: (hold: boolean) => { if (hold) readerClearGate = new Promise(resolve => { releaseReaderClear = resolve; }); else { releaseReaderClear?.(); readerClearGate = undefined; } },
   holdOwnershipFlush: (hold: boolean) => { if (hold) ownershipFlushGate = new Promise(resolve => { releaseOwnershipFlush = resolve; }); else { releaseOwnershipFlush?.(); ownershipFlushGate = undefined; } },
   hasBaseline: (baseVersion: string) => baselines.has(baseVersion), resourceTokens: () => [...resourceTokens],
+  failResources: (fail: boolean) => { failResources = fail; },
   failRead: (id: string) => { failRead = id; }, failSession: (fail: boolean) => { failSession = fail; }, failFinish: (fail: boolean) => { failFinish = fail; }, unknownSave: (unknown: boolean) => { unknownSave = unknown; },
   externalReplacementOfPendingSave: (id: string) => {
     const attempt = [...attempts.values()].find(item => item.request.documentId === id && !item.result)!;

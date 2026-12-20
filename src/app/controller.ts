@@ -67,6 +67,7 @@ export interface AppControllerOptions {
   observation?: PerformanceObservation;
   settings?: SettingsService;
   settingsRuntime?: AppSettingsService;
+  nativeSettingsWindow?: boolean;
   requestWindowClose?: () => Promise<void>;
   bulk?: {
     client: BulkOpenClient;
@@ -182,7 +183,7 @@ export class AppController {
     this.editing = this.host.editing;
     if (this.editing) {
       const editing = this.editing;
-      this.shell.mountWorkspaceActions(editing.workspace.fileActions, editing.workspace.fullscreenSlot);
+      this.shell.mountWorkspaceActions(editing.workspace.fileActions, editing.workspace.fullscreenSlot, editing.workspace.outlineSlot);
       this.shell.setReaderFeedback({ notice: message => editing.workspace.showFeedback(message),
         diagnostic: error => editing.diagnose(error, this.store.getSnapshot().activeDocumentId, error.scope === 'resource' ? 'resource' : 'system'),
         closeLayer: () => editing.workspace.closeTopLayer() });
@@ -273,6 +274,7 @@ export class AppController {
       this.cleanups.push(() => { window.removeEventListener('focus', resume); document.removeEventListener('visibilitychange', resume); });
     }
     if (options.settingsRuntime) this.settingsDialog = new LazySettingsDialog({ parent: document.body, settings: options.settingsRuntime, i18n: appI18n,
+      nativeWindow: options.nativeSettingsWindow,
       loadUpdatePreferences: options.loadUpdatePreferences, createFileAssociationsPanel: options.createFileAssociationsPanel,
       loadSharePreferences: options.loadSharePreferences,
       loadFileAssociationsPanel: options.loadFileAssociationsPanel,

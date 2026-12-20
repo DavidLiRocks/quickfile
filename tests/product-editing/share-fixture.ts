@@ -116,6 +116,7 @@ export const shareTest = {
   calls: () => structuredClone(calls),
   holdSettings() { writeWait = new Promise(resolve => { releaseWrite = resolve; }); },
   releaseSettings() { releaseWrite?.(); writeWait = undefined; },
+  bumpSettingsRevision() { stored = { ...stored, revision: stored.revision + 1 }; },
   settings(value: boolean) { void preferences.setExecuteImmediately(value); },
   failSettingsRead(fail: boolean) { readFailed = fail; return preferences.refresh(); },
   result(value: typeof result) { result = value; },

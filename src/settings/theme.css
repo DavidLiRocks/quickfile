@@ -26,6 +26,7 @@
   --reader-bg: var(--surface);
   --reader-control: var(--surface);
   --reader-text: var(--reader-fg);
+  --pdf-backdrop: #ececef;
   --warning-bg: #fff4de;
   --warning-line: #dfc78c;
   --warning-text: #684710;
@@ -44,6 +45,7 @@
   --accent: #78baff;
   --heading-marker: #ffb45c;
   --reader-fg: var(--reader-fg-dark);
+  --pdf-backdrop: #1e1e21;
   --warning-bg: #3f321d;
   --warning-line: #5d4a2c;
   --warning-text: #ead6b2;

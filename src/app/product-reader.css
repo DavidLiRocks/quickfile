@@ -20,8 +20,8 @@
 .app-shell.reader-fullscreen .workspace { grid-column: 1 / -1; }
 .app-shell.reader-fullscreen .rw-feedback { display: none !important; }
 .app-shell.reader-fullscreen .rw-workspace { grid-template-rows: minmax(0, 1fr); }
-.doc-row[data-dirty=true] .doc-activate::after { content: ''; position: absolute; right: 8px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
-.reader-fullscreen-exit.rw-icon-button {
+.doc-row[data-dirty=true]:not(:hover) .doc-activate::after { content: ''; position: absolute; right: 8px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.app-shell > :is(.reader-fullscreen-exit, .html-outline-toggle).rw-icon-button {
   --toolbar-button-size: 26px;
   --button-radius: var(--button-radius-small);
   position: fixed;
@@ -29,7 +29,26 @@
   top: max(16px, env(safe-area-inset-top));
   right: max(16px, env(safe-area-inset-right));
 }
+.app-shell > .html-outline-toggle.rw-icon-button {
+  right: calc(max(16px, env(safe-area-inset-right)) + 28px);
+}
+.app-shell > .html-outline-toggle .qf-icon { width: 16px; height: 16px; }
+/* Reveal from the existing exit control or keyboard focus, never a hidden hit area over the page. */
+@media (hover: hover) and (pointer: fine) {
+  .app-shell > .html-outline-toggle:not(:hover, :focus-visible, [aria-expanded=true], :has(+ .reader-fullscreen-exit:is(:hover, :focus-visible))) {
+    animation: hide-outline-trigger 150ms 2s forwards;
+  }
+  @keyframes hide-outline-trigger { to { opacity: 0; pointer-events: none; } }
+}
+/* Keep the same translucency over both the PDF margin and a zoomed-in page. */
+.app-shell:has(.header-type[data-kind=pdf]) > .reader-fullscreen-exit {
+  background: color-mix(in srgb, var(--pdf-backdrop) 78%, var(--text) 6%);
+  --hover: color-mix(in srgb, var(--pdf-backdrop) 74%, var(--text) 10%);
+}
 .reader-fullscreen-exit.rw-icon-button:is(:enabled:hover, :focus-visible) { background: var(--hover); }
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell:has(.header-type[data-kind=pdf]) > .reader-fullscreen-exit { transition: background-color 140ms ease-out; }
+}
 .reader-fullscreen-exit[hidden],.link-back[hidden]{display:none!important}
 .reader-fullscreen-exit.rw-icon-button .qf-icon { width: 16px; height: 16px; }
 .reader-fullscreen-exit .qf-icon path:last-child { fill: currentColor; }

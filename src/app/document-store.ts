@@ -289,7 +289,16 @@ export function reduceDocumentState(state: DocumentState, action: DocumentAction
     }
     case 'LOAD_READY':
     case 'LOAD_FAILED': {
-      if (!isCurrent(state, action) || state.pending?.generation !== action.generation) return state;
+      if (!isCurrent(state, action)) return state;
+      if (!state.pending) {
+        // The preview host can recover a failed open from the current buffer.
+        // This says nothing about whether the file is still available on disk.
+        const entry = documentEntry(state, action.documentId);
+        if (action.type !== 'LOAD_READY' || entry?.status !== 'error' || !entry.fileRef ||
+          (entry.kind !== 'html' && entry.kind !== 'markdown')) return state;
+        return updateEntry(state, entry.id, item => ({ ...item, status: 'ready', lastError: null }));
+      }
+      if (state.pending.generation !== action.generation) return state;
       const reload = state.pending.mode === 'reload';
       const updated = updateEntry(state, action.documentId, entry => action.type === 'LOAD_READY'
         ? { ...entry, status: 'ready', lastError: null, reloadError: null, fileMissing: false }

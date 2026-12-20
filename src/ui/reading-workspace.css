@@ -10,7 +10,7 @@
   --dropdown-size:36px;
   position:relative;z-index:6;top:var(--rw-titlebar-overlap,0px);height:var(--reading-toolbar-height,40px);
   background:var(--rw-toolbar-background,var(--surface));
-  display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;padding:0 8px;white-space:nowrap;font-size:12px
+  display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;padding:0 13px;white-space:nowrap;font-size:12px
 }
 /* Let the document show faintly behind the title and controls, then
    clear the background just past the toolbar edge. */
@@ -27,7 +27,7 @@
 .rw-secondary{flex:1}
 .rw-secondary .rw-group-start{margin-inline-start:6px}
 .rw-secondary .rw-align-end{margin-inline-start:auto}
-.rw-fullscreen-slot{display:contents}
+.rw-fullscreen-slot,.rw-outline-slot{display:contents}
 .rw-toolbar .rw-toolbar-end{margin-inline-start:auto}
 .toolbar-end .rw-file-actions{gap:inherit}
 .rw-file-actions:not(:has(button:not([hidden]))){display:none}
@@ -67,12 +67,8 @@
 .rw-body[data-mode=split]>.rw-preview{grid-column:3}
 .rw-source>.cm-editor{width:100%}
 .rw-preview .qf-md-preview{scroll-padding-top:var(--rw-content-inset,0px)}
-/* Match the editor's scroll origin to its first line, including the normal
-   inset, so restoring line zero doesn't scroll away the opening space. */
-.rw-source .cm-scroller{
-  --rw-source-start:calc(var(--rw-content-inset) + var(--qf-editor-inset));
-  scroll-padding-top:var(--rw-source-start,0px)
-}
+/* Match the editor's scroll origin to its first line when restoring line zero. */
+.rw-source .cm-scroller{scroll-padding-top:var(--rw-source-start,0px)}
 .rw-source .cm-editor.cm-focused{outline:0}
 .rw-separator{grid-column:2;position:relative;width:1px;min-width:1px;margin-top:var(--rw-top-inset,0px);background:var(--line);z-index:4;touch-action:none;cursor:col-resize;outline-offset:0!important}
 .rw-separator:before{content:'';position:absolute;inset:0 auto 0 -2.5px;width:6px;cursor:col-resize;touch-action:none}
@@ -80,6 +76,16 @@
 .rw-resize-shield{position:fixed;inset:0;z-index:2147483000;touch-action:none;cursor:col-resize}
 .rw-preview-root>.renderer-stage,.rw-preview-root>div{height:100%;width:100%}
 .rw-preview-status{position:absolute;z-index:8;top:calc(var(--rw-top-inset,0px) + 8px);right:10px;max-width:calc(100% - 20px);padding:4px 8px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--muted);font-size:11px;pointer-events:none;overflow-wrap:anywhere;box-shadow:0 2px 8px #0001}
+.rw-preview-status:has(button){display:flex;align-items:center;gap:12px;padding:6px 8px 6px 12px;border-radius:var(--button-radius);font-size:12px;line-height:1.5;pointer-events:auto}
+.rw-preview-status button{flex:none;padding:4px 10px;border:1px solid var(--line);border-radius:var(--button-radius-small);background:var(--surface);color:var(--accent);font:inherit;font-weight:500;cursor:pointer}
+.rw-preview-status button:enabled:hover{background:var(--hover)}
+.rw-preview-status button:disabled{opacity:.5;cursor:default}
+/* Use the empty pane for recovery. A retained preview stays readable behind a compact notice. */
+.rw-preview-root:empty + .rw-preview-status:has(button){
+  inset:var(--rw-top-inset,0px) 0 0;margin:auto;width:fit-content;height:fit-content;max-width:min(440px,calc(100% - 32px));
+  flex-direction:column;gap:16px;padding:0;border:0;box-shadow:none;font-size:13px;text-align:center
+}
+.rw-preview-root:empty + .rw-preview-status button{padding:6px 16px}
 .rw-empty{grid-column:1;grid-row:1;display:flex;align-items:center;justify-content:center;flex-direction:column;min-width:0;min-height:0;overflow:auto;padding:32px;text-align:center}
 .rw-empty h2{margin:0 0 10px;font-size:18px;font-weight:550}.rw-empty p{max-width:480px;margin:0 0 20px;line-height:1.8;font-size:13px;color:var(--muted);overflow-wrap:anywhere}.rw-empty>div{display:flex;gap:8px}
 .rw-feedback{position:absolute;z-index:90;bottom:16px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);padding:9px 13px;border:1px solid var(--line);border-radius:7px;background:var(--surface);box-shadow:0 4px 24px #0002;color:var(--text);font-size:12px;line-height:1.6;overflow-wrap:anywhere;pointer-events:none}

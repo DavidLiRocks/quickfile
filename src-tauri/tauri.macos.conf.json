@@ -27,6 +27,7 @@
       "capabilities": [
         "main",
         "macos-titlebar",
+        "settings",
         "update"
       ]
     }

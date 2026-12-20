@@ -5,6 +5,7 @@
     "security": {
       "capabilities": [
         "main",
+        "settings",
         "windows-preview-runtimes"
       ]
     },

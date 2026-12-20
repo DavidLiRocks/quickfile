@@ -95,6 +95,7 @@ export class AppShell {
   private readonly exitFullscreenButton: HTMLButtonElement;
   private readonly toolbar: HTMLElement;
   private readerControls?: HTMLElement;
+  private outlineSlot?: HTMLElement;
   private readonly linkBackButton: HTMLButtonElement;
   private readonly forwardButton?: HTMLButtonElement;
   private navigationNames: [string?, string?] = [];
@@ -359,8 +360,9 @@ export class AppShell {
     this.rendererRoot.hidden = !active || showMissingFile;
     if (this.readerControls) this.readerControls.hidden = this.rendererRoot.hidden;
   }
-  mountWorkspaceActions(controls: HTMLElement, fullscreenSlot: HTMLElement): void {
+  mountWorkspaceActions(controls: HTMLElement, fullscreenSlot: HTMLElement, outlineSlot: HTMLElement): void {
     this.readerControls = controls;
+    this.outlineSlot = outlineSlot;
     controls.hidden = this.rendererRoot.hidden;
     this.toolbar.querySelector('.toolbar-end')!.append(controls);
     fullscreenSlot.append(this.fullscreenButton);
@@ -369,7 +371,7 @@ export class AppShell {
   // coordinate space as the inset macOS window grid.
   private get frameInset(): number { return this.actions.navigateFile ? 4 : 0; }
   private get layoutWidth(): number { return window.innerWidth - 2 * this.frameInset; }
-  // Existing sessions store a manual outline preference. Auto now starts with the rail.
+  // Existing sessions store a manual outline preference. Auto starts unpinned.
   private get outlinePinned(): boolean {
     if (this.focusMode) return this.focusMode.outlinePinned;
     const layout = this.state?.layout;
@@ -452,7 +454,7 @@ export class AppShell {
     const visibleRows = this.listModel.visible(this.list.scrollTop, this.list.clientHeight || 600), keep = new Set(visibleRows.map(row => row.id));
     for (const [id, row] of this.rows) if (!keep.has(id)) {
       if (row.root.contains(document.activeElement)) this.focusSidebar();
-      row.name.dispose(); row.root.remove(); this.rows.delete(id);
+      row.root.remove(); this.rows.delete(id);
     }
     for (const visible of visibleRows) {
       const entry = documentEntry(state, visible.id); if (!entry) continue;
@@ -489,7 +491,7 @@ export class AppShell {
       const status = missing ? uiText('reader.missingFileTitle') : entry.status === 'loading' ? uiText('status.loading')
         : entry.status === 'error' ? uiText('status.needsAttention') : '';
       row.activate.setAttribute('aria-label', uiText('sidebar.row', { name: entry.displayName, path: entry.displayPath, status }));
-      row.activate.title = `${entry.displayName}\n${entry.displayPath}`; row.name.set(entry.displayName, entry.displayPath); setTypeIcon(row.type, entry);
+      row.activate.title = entry.displayPath; row.name.set(entry.displayName); setTypeIcon(row.type, entry);
       setButtonIcon(row.pin, entry.group === 'reading' ? 'pin' : 'unpin', uiText(entry.group === 'reading' ? 'sidebar.pin' : 'sidebar.unpin', { name: entry.displayName }));
       row.pin.setAttribute('aria-pressed', String(entry.group === 'pinned')); setButtonIcon(row.close, 'remove', uiText('sidebar.remove', { name: entry.displayName }));
       row.root.dataset.kind = entry.kind; row.root.dataset.dirty = String(this.dirty.has(entry.id));
@@ -616,6 +618,7 @@ export class AppShell {
     // Focus Mode borrows the outline preference without changing the saved workspace.
     this.floatingOutline?.close();
     this.focusMode = status.target ? { outlinePinned: this.outlinePinned } : undefined;
+    this.mountOutlineButton();
     this.updateFullscreen();
     this.renderLayout(false);
   }
@@ -701,7 +704,7 @@ export class AppShell {
     if (this.exitReturn?.isConnected) this.exitReturn.focus({ preventScroll: true });
   }
 
-  dispose(): void { this.share?.dispose(); this.stopSearch(); this.initialized = false; cancelAnimationFrame(this.focusFrame); this.actionFocus = undefined; for (const cleanup of this.cleanup.splice(0)) cleanup(); this.menu?.close(false); this.drag.dispose(); this.sidebarSplitter.dispose(); this.headerName.dispose(); this.syncFloatingOutline(undefined); this.outlineControllers.clear(); for (const row of this.rows.values()) row.name.dispose(); }
+  dispose(): void { this.share?.dispose(); this.stopSearch(); this.initialized = false; cancelAnimationFrame(this.focusFrame); this.actionFocus = undefined; for (const cleanup of this.cleanup.splice(0)) cleanup(); this.menu?.close(false); this.drag.dispose(); this.sidebarSplitter.dispose(); this.headerName.dispose(); this.syncFloatingOutline(undefined); this.outlineControllers.clear(); }
 
   private async openMenu(id: string, trigger: HTMLElement, x: number, y: number): Promise<void> {
     // Arrows immediately after Shift+F10 belong to the menu, even on its first lazy load.
@@ -728,6 +731,12 @@ export class AppShell {
   private get outlineModel(): OutlineController | undefined {
     return this.treeDocument ? this.outlineControllers.get(this.treeDocument) : undefined;
   }
+  private mountOutlineButton(): void {
+    const trigger = this.floatingOutline?.toolbarButton;
+    if (!trigger) return;
+    if (this.focusMode) this.exitFullscreenButton.before(trigger);
+    else (this.outlineSlot ?? this.toolbar.querySelector('.toolbar-end')!).append(trigger);
+  }
   private syncFloatingOutline(model: OutlineController | undefined): void {
     if (this.floatingModel === model) {
       this.floatingOutline?.setPinned(this.outlinePinned);
@@ -741,14 +750,22 @@ export class AppShell {
       if (this.floatingModel !== model || this.floatingOutline) return;
       // The preview pane follows the splitter and is hidden in source mode.
       const host = this.rendererRoot.querySelector('.rw-preview') ?? this.rendererRoot.parentElement!;
+      const html = documentEntry(this.state!, this.treeDocument)?.kind === 'html';
+      const toolbarButton = html ? document.createElement('button') : undefined;
+      if (toolbarButton) {
+        toolbarButton.className = 'rw-icon-button html-outline-toggle';
+        toolbarButton.append(icon('outline'));
+        toolbarButton.onclick = () => { if (toolbarButton.isConnected) this.toggleOutline(); };
+      }
       this.floatingOutline = new FloatingOutline(model, {
-        labels: this.outlineLabels(), navigate: target => this.actions.navigate(target),
-        configurePin: (button, pinned, name) => {
+        toolbarButton, labels: this.outlineLabels(), navigate: target => this.actions.navigate(target),
+        configurePin: html ? undefined : (button, pinned, name) => {
           setButtonIcon(button, 'pin', uiText(pinned ? 'sidebar.unpin' : 'sidebar.pin', { name }));
           button.onclick = () => { if (button.isConnected) this.toggleOutline(); };
         },
       });
       host.append(this.floatingOutline.node);
+      this.mountOutlineButton();
       this.floatingOutline.setPinned(this.outlinePinned);
     }).catch(() => {
       if (this.floatingModel === model) this.showNotice(uiText('common.failed'));

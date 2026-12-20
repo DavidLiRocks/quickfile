@@ -9,7 +9,7 @@ export const iconNames = [
   'preview', 'redo', 'reload', 'remove', 'reveal', 'rich-text', 'right',
   'rule', 'search', 'settings', 'share', 'sidebar', 'source', 'split', 'task-list', 'undo',
   'unpin', 'warning', 'wrap',
-  'type-config', 'type-css', 'type-file', 'type-go', 'type-html', 'type-javascript',
+  'type-code', 'type-config', 'type-css', 'type-file', 'type-go', 'type-html', 'type-javascript',
   'type-json', 'type-log', 'type-markdown', 'type-pdf', 'type-python', 'type-table', 'type-typescript', 'type-xml',
   'zoom-in', 'zoom-out',
 ] as const;
@@ -63,7 +63,7 @@ export function typeIconFor({ displayName, kind, language }: IconDocument): Icon
     case 'markdown': return 'type-markdown';
     case 'html': return 'type-html';
     case 'pdf': return 'type-pdf';
-    case 'code': return languageIcons.get(type?.language ?? language ?? '') ?? 'source';
+    case 'code': return languageIcons.get(type?.language ?? language ?? '') ?? 'type-code';
     default: return 'type-file';
   }
 }

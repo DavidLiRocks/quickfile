@@ -279,8 +279,8 @@ async function run() {
   app.commands.dispatch({command:'settings',operationId:crypto.randomUUID()},'native');
   const dialog=await until(()=>document.querySelector<HTMLDialogElement>('dialog.qf-settings[open]'));
   check(!(await desktopClient.getReaderFullscreenState()).actual,'settings native-command adapter exits actual fullscreen before modal');
-  const theme=dialog.querySelector<HTMLSelectElement>('select[id$="-theme"]')!,locale=dialog.querySelector<HTMLSelectElement>('select[id$="-locale"]')!;
-  theme.value='dark';theme.dispatchEvent(new Event('change'));locale.value='ar';locale.dispatchEvent(new Event('change'));await settings.flush();await readySettingsEnvironment();
+  const theme=dialog.querySelector<HTMLInputElement>('input[value="dark"]')!,locale=dialog.querySelector<HTMLSelectElement>('select[id$="-locale"]')!;
+  theme.click();locale.value='ar';locale.dispatchEvent(new Event('change'));await settings.flush();await readySettingsEnvironment();
   check(dialog.dir==='rtl'&&document.documentElement.dataset.theme==='dark','actual settings dialog updates Arabic RTL and dark theme in combined app');
   const stored=await invoke<import('../../../src/contracts/v03').SettingsReadResult>('read_app_settings');
   check(stored.value.theme==='dark'&&stored.value.locale==='ar','native settings file confirms real UI changes');

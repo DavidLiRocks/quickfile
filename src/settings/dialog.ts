@@ -1,6 +1,6 @@
 import type { AppSettingsV1 } from '../contracts/v03';
 import { LANGUAGE_OPTIONS } from '../i18n/locale';
-import type { I18nService } from '../i18n/service';
+import type { I18nService, LocaleLoadState } from '../i18n/service';
 import { icon, setButtonIcon } from '../ui/icons';
 import { createRecentFoldersPanel, type RecentFoldersClient, type RecentFoldersPanel } from './recent-folders-panel';
 import { createSharePreferencesPanel } from './share-preferences-panel';
@@ -19,10 +19,22 @@ export type CreateFileAssociationsPanel = (host: HTMLElement, i18n: I18nService)
 
 export interface SettingsDialogOptions {
   parent: HTMLElement;
-  settings: SettingsService;
+  settings: Pick<SettingsService, 'snapshot' | 'subscribe' | 'setTheme' | 'setLocale'> & { retry(): void };
   i18n: I18nService;
-  updatePreferences?: UpdatePreferences;
-  sharePreferences?: SharePreferences;
+  updatePreferences?: Pick<UpdatePreferences, 'snapshot' | 'subscribe'> & {
+    setAutoUpdate(value: boolean): void;
+    setConnectionMode(value: UpdateConnectionMode): void;
+    retry(): void;
+    refresh(): void;
+  };
+  sharePreferences?: Pick<SharePreferences, 'snapshot' | 'subscribe'> & {
+    setEnabled(value: boolean): void;
+    setExecuteImmediately(value: boolean): void;
+    retry(): void;
+    refresh(): void;
+  };
+  requestWindowClose?: () => void;
+  readerLanguageStatus?: () => LocaleLoadState['status'];
   createFileAssociationsPanel?: CreateFileAssociationsPanel;
   recentFoldersClient?: RecentFoldersClient;
   /** Adapter shows/activates the main window and awaits FullscreenCoordinator exit first. */
@@ -34,9 +46,9 @@ export interface SettingsDialogOptions {
 const owners = new WeakMap<HTMLElement, SettingsDialog>();
 const focusable = 'button, input, select, textarea, a[href], summary, [tabindex], [contenteditable]:not([contenteditable=false])';
 const sections = [
-  { id: 'general', label: 'settings.general', icon: 'appearance' },
-  { id: 'file-associations', label: 'settings.fileAssociations', icon: 'open' },
-  { id: 'monitored-folders', label: 'recentGenerated.folders', icon: 'open-path' },
+  { id: 'general', label: 'settings.general', icon: 'settings' },
+  { id: 'file-associations', label: 'settings.fileAssociations', icon: 'open-path' },
+  { id: 'monitored-folders', label: 'recentGenerated.folders', icon: 'open' },
   { id: 'share-with', label: 'settings.shareWith', icon: 'share' },
 ] as const;
 export type SettingsSection = (typeof sections)[number]['id'];
@@ -44,11 +56,13 @@ export type SettingsSection = (typeof sections)[number]['id'];
 export class SettingsDialog {
   private readonly node: HTMLDialogElement;
   private readonly title: HTMLHeadingElement;
-  private readonly themeLabel: HTMLLabelElement;
+  private readonly themeLabel: HTMLHeadingElement;
+  private readonly languageHeading: HTMLHeadingElement;
+  private readonly updatesHeading: HTMLHeadingElement;
   private readonly localeLabel: HTMLLabelElement;
   private readonly themeHint: HTMLParagraphElement;
   private readonly localeHint: HTMLParagraphElement;
-  private readonly theme: HTMLSelectElement;
+  private readonly themes: HTMLInputElement[];
   private readonly locale: HTMLSelectElement;
   private readonly tabs: HTMLButtonElement[];
   private readonly sections: readonly (typeof sections)[number][];
@@ -81,20 +95,51 @@ export class SettingsDialog {
   constructor(private readonly options: SettingsDialogOptions) {
     if (owners.has(options.parent)) throw new Error('Settings dialog already exists');
     const doc = options.parent.ownerDocument, make = <K extends keyof HTMLElementTagNameMap>(tag: K) => doc.createElement(tag);
-    this.node = make('dialog'); this.node.className = 'qf-settings'; this.node.setAttribute('aria-modal', 'true');
+    this.node = make('dialog'); this.node.className = 'qf-settings';
+    if (options.requestWindowClose) this.node.classList.add('qf-settings-window');
+    else this.node.setAttribute('aria-modal', 'true');
     const heading = make('header'); this.title = make('h2'); this.title.id = `qf-settings-${crypto.randomUUID()}`;
     this.node.setAttribute('aria-labelledby', this.title.id); this.closeButton = make('button'); this.closeButton.type = 'button';
     this.closeButton.className = 'icon-button qf-settings-close';
     this.closeButton.addEventListener('click', () => this.close()); heading.append(this.closeButton, this.title);
-    this.themeLabel = make('label'); this.localeLabel = make('label'); this.theme = make('select'); this.locale = make('select');
-    this.theme.id = `${this.title.id}-theme`; this.locale.id = `${this.title.id}-locale`;
-    this.themeLabel.htmlFor = this.theme.id; this.localeLabel.htmlFor = this.locale.id;
-    this.themeHint = make('p'); this.localeHint = make('p'); this.themeHint.id = `${this.theme.id}-hint`; this.localeHint.id = `${this.locale.id}-hint`;
-    this.theme.setAttribute('aria-describedby', this.themeHint.id); this.locale.setAttribute('aria-describedby', this.localeHint.id);
-    for (const value of ['auto', 'light', 'dark']) { const option = make('option'); option.value = value; this.theme.append(option); }
+    if (options.requestWindowClose) {
+      this.closeButton.hidden = this.title.hidden = true;
+      heading.setAttribute('data-tauri-drag-region', '');
+    }
+    this.themeLabel = make('h4'); this.languageHeading = make('h4'); this.updatesHeading = make('h4');
+    this.themeLabel.id = `${this.title.id}-theme`;
+    this.themeHint = make('p'); this.themeHint.id = `${this.themeLabel.id}-hint`;
+    const themes = make('div');
+    themes.className = 'qf-settings-group qf-settings-themes';
+    themes.setAttribute('role', 'radiogroup');
+    themes.setAttribute('aria-labelledby', this.themeLabel.id);
+    themes.setAttribute('aria-describedby', this.themeHint.id);
+    this.themes = (['light', 'dark', 'auto'] as const).map(value => {
+      const card = make('label');
+      const input = make('input');
+      input.type = 'radio'; input.name = this.themeLabel.id; input.value = value;
+      input.addEventListener('change', () => { if (input.checked) options.settings.setTheme(value); });
+      const preview = make('span');
+      preview.className = 'qf-theme-preview';
+      preview.setAttribute('aria-hidden', 'true');
+      for (const mode of value === 'auto' ? ['light', 'dark'] : [value]) {
+        const reader = make('span');
+        reader.className = `qf-theme-reader qf-theme-${mode}`;
+        reader.append(make('span'), make('span'));
+        preview.append(reader);
+      }
+      card.append(input, preview, make('span'));
+      themes.append(card);
+      return input;
+    });
+    themes.append(this.themeHint);
+    this.localeLabel = make('label'); this.locale = make('select');
+    this.locale.id = `${this.title.id}-locale`;
+    this.localeLabel.htmlFor = this.locale.id;
+    this.localeHint = make('p'); this.localeHint.id = `${this.locale.id}-hint`;
+    this.locale.setAttribute('aria-describedby', this.localeHint.id);
     const auto = make('option'); auto.value = 'auto'; this.locale.append(auto);
     for (const { value, label } of LANGUAGE_OPTIONS) { const option = make('option'); option.value = value; option.textContent = label; option.lang = value; this.locale.append(option); }
-    this.theme.addEventListener('change', () => options.settings.setTheme(this.theme.value as AppSettingsV1['theme']));
     this.locale.addEventListener('change', () => options.settings.setLocale(this.locale.value as AppSettingsV1['locale']));
     this.autoUpdate = make('input');
     this.autoUpdate.type = 'checkbox';
@@ -146,7 +191,8 @@ export class SettingsDialog {
     this.retry.className = 'qf-settings-retry';
     this.retry.addEventListener('click', () => {
       if (options.i18n.loadState().status === 'failed') void options.i18n.retry();
-      if (options.settings.snapshot().status !== 'saved' && options.settings.snapshot().status !== 'pending') void options.settings.retry();
+      if (options.readerLanguageStatus?.() === 'failed' ||
+          options.settings.snapshot().status !== 'saved' && options.settings.snapshot().status !== 'pending') void options.settings.retry();
     });
     const row = (label: HTMLLabelElement, hint: HTMLParagraphElement, control: HTMLElement) => {
       const field = make('div'); field.className = 'qf-settings-row';
@@ -158,9 +204,6 @@ export class SettingsDialog {
     const selectControl = (select: HTMLSelectElement) => {
       const control = make('div'); control.className = 'qf-settings-select'; control.append(select); return control;
     };
-    const updateControl = make('div');
-    updateControl.className = 'qf-settings-update';
-    updateControl.append(this.autoUpdate);
     const tablist = make('div');
     tablist.className = 'qf-settings-tabs';
     tablist.setAttribute('role', 'tablist');
@@ -180,6 +223,7 @@ export class SettingsDialog {
     this.panelTitles = this.panels.map(panel => {
       const title = make('h3');
       title.className = 'qf-settings-section-title';
+      if (options.requestWindowClose) title.setAttribute('data-tauri-drag-region', '');
       panel.append(title);
       return title;
     });
@@ -190,7 +234,11 @@ export class SettingsDialog {
       tab.setAttribute('role', 'tab');
       tab.setAttribute('aria-controls', panel.id);
       panel.setAttribute('aria-labelledby', tab.id);
-      tab.append(icon(this.sections[index].icon), make('span'));
+      tab.dataset.section = this.sections[index].id;
+      const badge = make('span');
+      badge.className = 'qf-settings-badge';
+      badge.append(icon(this.sections[index].icon));
+      tab.append(badge, make('span'));
       tab.addEventListener('click', () => this.selectTab(index, true));
       tablist.append(tab);
       return tab;
@@ -199,16 +247,16 @@ export class SettingsDialog {
     const footer = make('footer'); footer.className = 'qf-settings-footer';
     const feedback = make('div'); feedback.className = 'qf-settings-feedback'; feedback.append(this.status, this.detail);
     footer.append(feedback, this.retry);
-    const generalGroup = make('div');
-    generalGroup.className = 'qf-settings-group';
-    generalGroup.append(row(this.themeLabel, this.themeHint, selectControl(this.theme)),
-      row(this.localeLabel, this.localeHint, selectControl(this.locale)),
-      row(this.autoUpdateLabel, this.autoUpdateHint, updateControl),
+    const language = make('div'), updates = make('div');
+    language.className = updates.className = 'qf-settings-group';
+    language.append(row(this.localeLabel, this.localeHint, selectControl(this.locale)));
+    updates.append(row(this.autoUpdateLabel, this.autoUpdateHint, this.autoUpdate),
       row(this.updateConnectionLabel, this.updateConnectionHint, selectControl(this.updateConnection)));
     const updateFeedback = make('div');
     updateFeedback.className = 'qf-settings-preference-result';
     updateFeedback.append(this.updateStatus, this.updateRetry);
-    general.append(generalGroup, updateFeedback, footer);
+    general.append(this.themeLabel, themes, this.languageHeading, language, footer,
+      this.updatesHeading, updates, updateFeedback);
     if (options.createFileAssociationsPanel) {
       this.associations = options.createFileAssociationsPanel(associations, options.i18n);
     } else {
@@ -246,12 +294,17 @@ export class SettingsDialog {
     });
     this.node.addEventListener('keydown', event => {
       const mod = event.metaKey || event.ctrlKey, key = event.key.toLowerCase();
-      if (event.key === 'Escape' || mod && key === 'w') { event.preventDefault(); event.stopImmediatePropagation(); this.close(); return; }
+      if (event.key === 'Escape' || mod && key === 'w') {
+        event.preventDefault(); event.stopImmediatePropagation();
+        if (options.requestWindowClose) options.requestWindowClose(); else this.close();
+        return;
+      }
       if (mod && (key === 'z' || key === 'y')) { event.preventDefault(); event.stopImmediatePropagation(); return; }
       if (event.key !== 'Tab') return;
       const controls = [...this.node.querySelectorAll<HTMLElement>(focusable)]
         .filter(node => !node.closest('[hidden],[inert]') && !node.matches(':disabled') && node.getClientRects().length
           && doc.defaultView?.getComputedStyle(node).visibility === 'visible'
+          && !node.matches('input[type=radio]:not(:checked)')
           && (node.tabIndex >= 0 || node.isContentEditable && !node.hasAttribute('tabindex')));
       const current = controls.indexOf(doc.activeElement as HTMLElement);
       const next = current < 0 ? (event.shiftKey ? controls.length - 1 : 0)
@@ -285,7 +338,8 @@ export class SettingsDialog {
       if (this.disposed || epoch !== this.epoch) return;
       this.selectTab(Math.max(0, index));
       this.refresh();
-      this.node.showModal(); this.active = true; this.options.modalChanged(true); this.focusSelected();
+      if (this.options.requestWindowClose) this.node.show(); else this.node.showModal();
+      this.active = true; this.options.modalChanged(true); this.focusSelected();
       this.refreshSelectedSection();
       void this.options.updatePreferences?.refresh();
     })().finally(() => { if (this.opening === task) this.opening = undefined; });
@@ -321,7 +375,7 @@ export class SettingsDialog {
     target?.focus({ preventScroll: true });
   }
   private focusSelected(): void {
-    (this.selectedTab === 0 ? this.theme : this.tabs[this.selectedTab]).focus();
+    (this.selectedTab === 0 ? this.themes.find(input => input.checked) : this.tabs[this.selectedTab])?.focus({ preventScroll: true });
   }
   private selectTab(index: number, focus = false): void {
     const changed = this.selectedTab !== index;
@@ -388,7 +442,9 @@ export class SettingsDialog {
     this.updateRetry.textContent = i18n.message('common.retry');
   }
   private refresh(): void {
-    const { i18n, settings } = this.options, state = settings.snapshot(), loading = i18n.loadState();
+    const { i18n, settings } = this.options, state = settings.snapshot();
+    const languageFailed = i18n.loadState().status === 'failed' || this.options.readerLanguageStatus?.() === 'failed';
+    const languageLoading = i18n.loadState().status === 'loading' || this.options.readerLanguageStatus?.() === 'loading';
     this.node.lang = i18n.snapshot().locale; this.node.dir = i18n.snapshot().direction;
     this.title.textContent = i18n.message('settings.title'); setButtonIcon(this.closeButton, 'remove', i18n.message('common.close'));
     this.tabs.forEach((tab, index) => {
@@ -400,18 +456,24 @@ export class SettingsDialog {
     if (this.associationsUnavailable) this.associationsUnavailable.textContent = i18n.message('settings.fileAssociationsUnavailable');
     this.refreshUpdatePreferences();
     this.sharePreferencesPanel?.render();
-    this.themeLabel.textContent = i18n.message('settings.theme'); this.localeLabel.textContent = i18n.message('settings.locale');
+    this.themeLabel.textContent = i18n.message('settings.theme');
+    this.languageHeading.textContent = i18n.message('settings.locale');
+    this.updatesHeading.textContent = i18n.message('settings.updates');
+    this.localeLabel.textContent = i18n.message('settings.interfaceLanguage');
     this.themeHint.textContent = i18n.message('settings.themeHint'); this.localeHint.textContent = i18n.message('settings.localeHint');
-    for (const option of this.theme.options) option.textContent = i18n.message(`settings.${option.value}`);
+    for (const input of this.themes) {
+      input.parentElement!.lastElementChild!.textContent = i18n.message(`settings.${input.value}`);
+      input.checked = input.value === state.desired.theme;
+    }
     const resolved = LANGUAGE_OPTIONS.find(option => option.value === i18n.snapshot().locale)!.label;
     this.locale.options[0].textContent = i18n.message('settings.autoLocale', { language: resolved });
-    this.theme.value = state.desired.theme; this.locale.value = state.desired.locale;
-    this.status.textContent = i18n.message(loading.status === 'loading' ? 'settings.languageLoading' : state.status === 'saved' ? 'settings.saved' : state.status === 'pending' ? 'settings.pending' : 'settings.unsaved');
-    this.status.dataset.state = loading.status === 'failed' ? 'failed' : loading.status === 'loading' ? 'pending' : state.status;
+    this.locale.value = state.desired.locale;
+    this.status.textContent = i18n.message(languageLoading ? 'settings.languageLoading' : state.status === 'saved' ? 'settings.saved' : state.status === 'pending' ? 'settings.pending' : 'settings.unsaved');
+    this.status.dataset.state = languageFailed ? 'failed' : languageLoading ? 'pending' : state.status;
     const diagnostic = state.error ?? state.diagnostics.at(-1);
-    this.detail.textContent = loading.status === 'failed' ? i18n.message('settings.languageLoadFailed') : diagnostic ? i18n.message(diagnostic.messageKey) : ''; this.detail.hidden = !this.detail.textContent;
-    this.retry.hidden = loading.status !== 'failed' && (state.status === 'saved' || state.status === 'pending');
-    this.retry.textContent = i18n.message(loading.status === 'failed' ? 'settings.retryLanguage' : 'common.retry');
+    this.detail.textContent = languageFailed ? i18n.message('settings.languageLoadFailed') : diagnostic ? i18n.message(diagnostic.messageKey) : ''; this.detail.hidden = !this.detail.textContent;
+    this.retry.hidden = !languageFailed && (state.status === 'saved' || state.status === 'pending');
+    this.retry.textContent = i18n.message(languageFailed ? 'settings.retryLanguage' : 'common.retry');
   }
   dispose(): void {
     if (this.disposed) return;

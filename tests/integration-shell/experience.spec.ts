@@ -75,17 +75,21 @@ test('single rows, action width, end ellipsis and shared type icons', async ({ p
   await expect(page.locator('.doc-row.active')).toHaveCSS('border-radius', '10px');
   await page.locator(selector).hover();
   const hover = await page.locator(selector).evaluate(el => el.querySelector('.filename-label')!.getBoundingClientRect().width);
-  expect(idle.width - hover).toBe(54);
-  await expect(page.locator(selector + ' .doc-actions')).toHaveCSS('gap', '2px');
-  for (const action of await page.locator(selector + ' .doc-actions .icon-button').all()) {
-    await expect(action).toHaveCSS('width', '26px');
-    await expect(action).toHaveCSS('height', '26px');
+  const actions = page.locator(selector + ' .doc-actions');
+  const buttons = actions.locator('.icon-button');
+  const buttonSize = 22;
+  await expect(buttons).toHaveCount(2);
+  await expect(actions).toHaveCSS('gap', '0px');
+  expect(idle.width - hover).toBe(2 * buttonSize);
+  for (const action of await buttons.all()) {
+    await expect(action).toHaveCSS('width', `${buttonSize}px`);
+    await expect(action).toHaveCSS('height', `${buttonSize}px`);
     await expect(action).toHaveCSS('border-radius', '10px');
   }
   const typeIcon = page.locator(selector + ' .type-icon');
   await expect(typeIcon).toHaveCSS('width', '20px');
   await expect(typeIcon.locator('svg.qf-icon')).toBeVisible();
-  await expect(typeIcon.locator('svg.qf-icon')).toHaveCSS('width', '14px');
+  await expect(typeIcon.locator('svg.qf-icon')).toHaveCSS('width', '16px');
   await expect(typeIcon).toHaveAttribute('data-icon', 'type-markdown');
   await expect(page.locator('.outline-panel header button')).toHaveCount(0);
   expect(await page.locator('.toolbar').evaluate(el => el.getBoundingClientRect().height)).toBe(44);
@@ -104,7 +108,9 @@ test('the title follows the selected file glyph and color when switching formats
     for (const slot of [type, header]) {
       const glyph = slot.locator('svg.qf-icon');
       await expect(glyph).toBeVisible();
-      await expect(glyph).toHaveCSS('width', '14px');
+      await expect(glyph).toHaveCSS('width', '16px');
+      await expect(glyph).toHaveCSS('height', '16px');
+      await expect(glyph).toHaveCSS('stroke-width', '2px');
       const offsetY = await glyph.evaluate(svg => {
         const centerY = ({ top, height }: DOMRect) => top + height / 2;
         return centerY(svg.getBoundingClientRect()) - centerY(svg.parentElement!.getBoundingClientRect());
@@ -136,20 +142,22 @@ test('sidebar highlights span the full row across the filename, pin and remove b
   }
 });
 
-test('filename waits 300ms then travels at 30px per second and resets on exit', async ({ page }) => {
+test('long sidebar filenames stay truncated on hover and show only the full path', async ({ page }) => {
   await start(page, ['md']); await page.evaluate(() => window.shellTest.openMany()); await expect(page.locator('.load-status')).toBeHidden();
-  await page.mouse.move(600, 200); const label = page.locator('[data-document-id="sidebar-19"] .filename-label'); await label.hover();
-  await page.waitForTimeout(180); expect(await label.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
-  await expect.poll(() => label.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(1);
-  const geometry = await label.evaluate(el => {
-    const text = el.querySelector('span')!, animation = text.getAnimations()[0];
-    return { duration: animation.effect!.getTiming().duration, distance: text.getBoundingClientRect().width - el.clientWidth,
-      easing: animation.effect!.getTiming().easing, fill: animation.effect!.getTiming().fill };
+  const button = page.locator('[data-document-id="sidebar-19"] .doc-activate');
+  const text = button.locator('.filename-text');
+  const offsets = await button.evaluate(el => {
+    const left = el.getBoundingClientRect().left;
+    return ['.type-icon', '.filename-text'].map(selector => el.querySelector(selector)!.getBoundingClientRect().left - left);
   });
-  expect(geometry.duration).toBeCloseTo(geometry.distance / 30 * 1000, 1); expect(geometry.easing).toBe('linear'); expect(geometry.fill).toBe('forwards');
-  await page.mouse.move(600, 200); expect(await label.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
-  await page.emulateMedia({ reducedMotion: 'reduce' }); await label.hover(); await page.waitForTimeout(400);
-  expect(await label.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+  expect(offsets).toEqual([7, 31]);
+  await text.hover();
+  await page.waitForTimeout(400);
+  await expect(text).toHaveCSS('text-overflow', 'ellipsis');
+  expect(await text.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+  expect(await button.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+  await expect(button).toHaveAttribute('title', '/fixtures/long-parent-19/' + await text.textContent());
+  await expect(button.locator('[title]')).toHaveCount(0);
 });
 
 test('pointer reorder uses ID anchors and a six pixel threshold; empty group is a drop target', async ({ page }) => {

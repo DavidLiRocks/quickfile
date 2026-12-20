@@ -24,6 +24,10 @@ if (metadata?.currentWebview?.label === 'update') {
   const { mountUpdateWindow } = await import('./app/update-window');
   return mountUpdateWindow(root);
 }
+if (metadata?.currentWebview?.label === 'settings') {
+  const { mountSettingsWindow } = await import('./settings/window');
+  return mountSettingsWindow(root);
+}
 const observationEnabled=isNative()&&(await invoke<{enabled:boolean}>('performance_observer_state').catch(()=>({enabled:false}))).enabled;
 const performanceObserver=observationEnabled?(await import('./performance/observer')).createPerformanceObserver(():AppController=>app):undefined;
 const settings = await SettingsService.load(nativeSettingsPort(invoke));
@@ -53,8 +57,7 @@ const localeReadiness=await readySettingsEnvironment();
 const source = nativeDocumentSource(nativeClient, error => app.shell.showError(error));
 const app:AppController = new AppController(root, nativeClient, rendererRegistry, source, { settings, settingsRuntime: settings,
   macosTitlebar: macos, appUpdater: macos, loadUpdatePreferences, loadSharePreferences, share: loadShare,
-  loadFileAssociationsPanel: macos ? async () =>
-    (await import('./settings/association-panel')).createFileAssociationsPanel : undefined,
+  nativeSettingsWindow: metadata?.currentWebview?.label === 'main',
   observation:performanceObserver?.events,rendererObservation:performanceObserver?.renderer,
   bulk:createBulkOpenEntry(),
   requestWindowClose: isNative() && navigator.platform.startsWith('Win')

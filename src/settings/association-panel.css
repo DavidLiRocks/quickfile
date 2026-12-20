@@ -11,7 +11,7 @@
   gap: .75rem;
 }
 
-.qf-associations-notice { margin-inline-end: auto; }
+.qf-associations .qf-associations-notice { margin-inline-end: auto; }
 
 .qf-associations ul {
   margin: 0;
@@ -23,8 +23,8 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 48%);
   align-items: center;
   gap: .375rem .75rem;
-  min-block-size: 2.8125rem;
-  padding-block: .4375rem;
+  min-block-size: 40px;
+  padding-block: 6px;
 }
 
 .qf-associations li + li { border-block-start: 1px solid var(--line); }
@@ -38,14 +38,7 @@
 .qf-associations li > p { grid-column: 1 / -1; }
 .qf-associations li > button { grid-column: 2; justify-self: end; }
 
-.qf-associations button {
-  padding: .3125rem .625rem;
-  border-color: var(--line);
-  background: var(--surface);
-}
-
-.qf-associations button:hover { background: var(--hover); }
-.qf-associations .qf-associations-refresh {
+.qf-settings .qf-associations .qf-associations-refresh {
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -53,7 +46,7 @@
   block-size: 1.875rem;
   padding: 0;
 }
-.qf-associations button[data-association-control=apply] { color: var(--accent); }
+.qf-associations button[data-association-control=apply]:enabled { color: var(--accent); }
 
 .qf-html-folders {
   grid-column: 1 / -1;

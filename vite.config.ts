@@ -14,6 +14,9 @@ if (!framePolicy) throw new Error('QuickFile requires a frame-src policy.');
 export default defineConfig({
   clearScreen: false,
   define: { __QUICKFILE_ACCEPTANCE__: JSON.stringify(process.env.QUICKFILE_ACCEPTANCE_BUILD === '1') },
+  // Fixture servers share the repo root and can replace Vite's default deps
+  // directory while the running app still references its original worker URLs.
+  cacheDir: 'node_modules/.cache/quickfile-app-vite',
   // The lazy HTML worker otherwise triggers a second development pre-bundle
   // after the WebView has loaded CodeMirror's shared modules.
   optimizeDeps: { include: ['parse5'] },

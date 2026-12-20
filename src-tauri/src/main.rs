@@ -77,6 +77,7 @@ mod platform_associations;
 mod settings;
 #[allow(clippy::result_large_err)]
 mod settings_commands;
+mod settings_window;
 mod editor_menu;
 mod share_discovery;
 mod window_geometry;
@@ -724,6 +725,7 @@ fn main() {
     #[cfg(windows)]
     let context = windows_preview_runtimes::with_csp_hashes(context);
     let booted = AtomicBool::new(false);
+    let settings_booted = AtomicBool::new(false);
     #[cfg(target_os = "macos")]
     let update_booted = AtomicBool::new(false);
     let startup_navigation = migration::StartupNavigation::default();
@@ -734,10 +736,17 @@ fn main() {
         .manage(updater::window::Presenter::default())
         .plugin(tauri_plugin_updater::Builder::new().build());
     let builder = builder
+        .manage(settings_window::Presenter::default())
         .manage(html_preview::HtmlPreviews::default())
         .plugin(
             tauri::plugin::Builder::<tauri::Wry, ()>::new("preview-navigation")
                 .on_navigation(move |_webview, url| {
+                    if _webview.label() == settings_window::LABEL {
+                        return matches!(url.path(), "" | "/" | "/index.html")
+                            && matches!(url.scheme(), "tauri" | "http")
+                            && url.host_str() != Some("qf-html.localhost")
+                            && html_preview::allow_navigation(url, &settings_booted);
+                    }
                     #[cfg(target_os = "macos")]
                     if _webview.label() == updater::window::LABEL {
                         return matches!(url.path(), "" | "/" | "/index.html")
@@ -994,6 +1003,13 @@ fn main() {
                 updater::window::close(app);
                 return;
             }
+            if app.get_webview_window(settings_window::LABEL).is_some_and(|w| w.is_focused().unwrap_or(false)) {
+                match command {
+                    "close" => return settings_window::dismiss(app),
+                    "settings" => {}
+                    _ => return,
+                }
+            }
             let editor_action = app.try_state::<editor_menu::EditorMenus>().is_some_and(|menus| menus.contains(command));
             if editor_action && !app.get_webview_window("main").is_some_and(|w| w.is_focused().unwrap_or(false)) {
                 return;
@@ -1025,6 +1041,10 @@ fn main() {
             tauri::WindowEvent::CloseRequested { api, .. } if window.label() == updater::window::LABEL => {
                 api.prevent_close();
                 updater::window::close(window.app_handle());
+            }
+            tauri::WindowEvent::CloseRequested { api, .. } if window.label() == settings_window::LABEL => {
+                api.prevent_close();
+                settings_window::dismiss(window.app_handle());
             }
             tauri::WindowEvent::CloseRequested { api, .. } if !is_preflight(window.app_handle()) => {
                 #[cfg(windows)]
@@ -1089,6 +1109,10 @@ fn main() {
                 settings_commands::write_update_preferences,
                 settings_commands::get_system_languages,
                 settings_commands::show_main_window,
+                settings_window::publish_settings_window,
+                settings_window::read_settings_window,
+                settings_window::show_settings_window,
+                settings_window::settings_window_action,
                 bulk_open_commands::get_open_batch_segment,
                 bulk_open_commands::ack_open_batch_segment,
                 bulk_open_commands::cancel_open_batch,

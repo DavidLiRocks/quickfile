@@ -201,6 +201,56 @@ fn groups_extension_aliases_and_restricts_unsafe_types() {
 }
 
 #[test]
+fn preview_lists_real_candidates_without_history_or_writable_handles() {
+    let mut fixture = Fixture::new();
+    fixture.readbacks.get_mut(JSON).unwrap().disagrees = true;
+    let service = fixture.service();
+    let catalog = service.catalog(&fixture, None).unwrap();
+    let row = catalog
+        .rows
+        .iter()
+        .find(|row| row.row_id == MARKDOWN)
+        .unwrap();
+    assert_eq!(row.restriction, Some(Restriction::InstalledReleaseRequired));
+    let preview = |key| service.handlers(&fixture, None, key, &catalog.catalog_revision);
+    let choices = preview(MARKDOWN).unwrap();
+    assert_eq!(choices.len(), 3);
+    assert!(choices.iter().any(|app| app.current && app.name == "Old"));
+    assert!(choices.iter().any(|app| !app.current && app.name == "Other"));
+    let quick_file = choices.iter().find(|app| app.quick_file).unwrap();
+    assert_eq!(quick_file.name, "QuickFile");
+    for key in [HTML, "public.plain-text", JSON] {
+        assert_eq!(preview(key).unwrap_err(), "ASSOCIATION_READ_ONLY");
+    }
+    let request = SetRequest {
+        operation_id: id(),
+        row_id: MARKDOWN.into(),
+        catalog_revision: catalog.catalog_revision.clone(),
+        expected_handler: row.current.as_ref().map(|app| app.handler_id.clone()),
+        handler_id: quick_file.handler_id.clone(),
+    };
+    assert_eq!(
+        service.begin(&fixture, None, request.clone()).err(),
+        Some("INSTALLED_RELEASE_REQUIRED")
+    );
+    assert!(service.state.lock().unwrap().history.is_none());
+    assert_eq!(
+        fixture.begin(&service, request).err().unwrap().status,
+        Status::Changed
+    );
+    let writable = fixture.catalog(&service);
+    assert_ne!(writable.catalog_revision, catalog.catalog_revision);
+    assert_eq!(preview(MARKDOWN).unwrap_err(), "ASSOCIATION_CHANGED");
+    let mut fresh = fixture.request(&service, MARKDOWN, "QuickFile");
+    fresh.handler_id = quick_file.handler_id.clone();
+    assert_eq!(
+        fixture.begin(&service, fresh).err().unwrap().status,
+        Status::Changed
+    );
+    assert!(!fixture.root.join(HISTORY_FILE).exists());
+}
+
+#[test]
 fn alias_scope_is_rechecked_at_submission_and_before_native_dispatch() {
     let mut fixture = Fixture::new();
     let service = fixture.service();

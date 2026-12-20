@@ -300,7 +300,7 @@ fn callback_outcome(error: *mut AnyObject) -> Completion {
 }
 
 fn notify(app: &tauri::AppHandle) {
-    let _ = app.emit_to("main", EVENT, ());
+    let _ = app.emit_to(crate::settings_window::LABEL, EVENT, ());
 }
 
 // A completed request must get a chance to save its outcome even if the
@@ -443,8 +443,8 @@ fn confirm_readback(app: &tauri::AppHandle, change: &Change) {
     notify(app);
 }
 
-fn main_only(window: &tauri::WebviewWindow) -> Result<()> {
-    (window.label() == "main")
+fn settings_only(window: &tauri::WebviewWindow) -> Result<()> {
+    (window.label() == crate::settings_window::LABEL)
         .then_some(())
         .ok_or("OPERATION_FORBIDDEN")
 }
@@ -454,7 +454,7 @@ pub async fn list_file_associations(
     window: tauri::WebviewWindow,
     app: tauri::AppHandle,
 ) -> Result<Catalog> {
-    main_only(&window)?;
+    settings_only(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         autoreleasepool(|_| {
             app.state::<FileAssociations>()
@@ -472,7 +472,7 @@ pub async fn list_association_handlers(
     row_id: String,
     catalog_revision: String,
 ) -> Result<Vec<AppOption>> {
-    main_only(&window)?;
+    settings_only(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         autoreleasepool(|_| {
             app.state::<FileAssociations>().handlers(
@@ -493,7 +493,7 @@ pub async fn set_file_association(
     app: tauri::AppHandle,
     request: SetRequest,
 ) -> Result<Report> {
-    main_only(&window)?;
+    settings_only(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         autoreleasepool(|_| {
             match app

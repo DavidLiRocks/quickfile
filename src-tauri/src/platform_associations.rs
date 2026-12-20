@@ -342,6 +342,7 @@ struct Receipt {
 #[derive(Default)]
 struct State {
     revision: String,
+    installed: Option<Identity>,
     rows: Vec<Snapshot>,
     current_ids: BTreeMap<String, String>,
     choices: BTreeMap<String, Vec<(String, App)>>,
@@ -358,10 +359,12 @@ impl State {
         self.choices.clear();
     }
 
-    fn set_rows(&mut self, rows: Vec<Snapshot>) {
-        if self.rows == rows {
+    fn set_rows(&mut self, rows: Vec<Snapshot>, installed: Option<&Identity>) {
+        if self.rows == rows && self.installed.as_ref() == installed {
             return;
         }
+        // Preview handles must never carry over to a writable catalog.
+        self.installed = installed.cloned();
         let fresh: BTreeMap<_, _> = rows
             .iter()
             .filter(|entry| entry.readback.finder.is_some())
@@ -626,6 +629,7 @@ impl FileAssociations {
                 .into_iter()
                 .map(|row| Snapshot::new(row, platform))
                 .collect(),
+            installed,
         );
         if installed.is_some() {
             state.reconcile(&self.root, platform);
@@ -639,7 +643,7 @@ impl FileAssociations {
                     option(
                         app,
                         state.current_ids[&row.id].clone(),
-                        installed,
+                        installed == Some(&app.identity),
                         None,
                         true,
                         app.identity.bundle_id == IDENTIFIER && Some(&app.identity) != installed,
@@ -683,9 +687,11 @@ impl FileAssociations {
         row: &str,
         revision: &str,
     ) -> Result<Vec<AppOption>> {
-        let installed = installed.ok_or("INSTALLED_RELEASE_REQUIRED")?;
         let mut state = self.state.lock().map_err(|_| "ASSOCIATION_UNAVAILABLE")?;
-        if state.revision != revision || state.history_unavailable() {
+        if state.revision != revision
+            || state.installed.as_ref() != installed
+            || (installed.is_some() && state.history_unavailable())
+        {
             return Err("ASSOCIATION_CHANGED");
         }
         let row_data = state
@@ -693,7 +699,10 @@ impl FileAssociations {
             .iter()
             .find(|entry| entry.row.id == row)
             .ok_or("ASSOCIATION_ROW_UNKNOWN")?;
-        if row_data.restriction(Some(installed)).is_some() {
+        if !matches!(
+            row_data.restriction(installed),
+            None | Some(Restriction::InstalledReleaseRequired)
+        ) {
             return Err("ASSOCIATION_READ_ONLY");
         }
         let row_data = row_data.clone();
@@ -705,7 +714,8 @@ impl FileAssociations {
         let mut apps = platform.candidates(row);
         apps.retain(|app| {
             app.identity.bundle_id != IDENTIFIER
-                || (app.identity == *installed && platform.claims(&app.identity, &row_data.row))
+                || (installed.is_none_or(|identity| app.identity == *identity)
+                    && platform.claims(&app.identity, &row_data.row))
         });
         let choices = state.choices.entry(row.to_owned()).or_default();
         // Stable IDs within one catalog snapshot, including if a chooser is reopened.
@@ -731,7 +741,7 @@ impl FileAssociations {
                 option(
                     app,
                     key.clone(),
-                    Some(installed),
+                    app.identity.bundle_id == IDENTIFIER,
                     previous.as_ref(),
                     row_data.readback.identity() == Some(&app.identity),
                     duplicate,
@@ -775,6 +785,7 @@ impl FileAssociations {
                 return Err(Status::Busy);
             }
             if state.revision != request.catalog_revision
+                || state.installed.as_ref() != Some(installed)
                 || state.current_ids.get(&request.row_id) != request.expected_handler.as_ref()
             {
                 return Err(Status::Changed);
@@ -860,7 +871,7 @@ impl FileAssociations {
 fn option(
     app: &App,
     handler_id: String,
-    installed: Option<&Identity>,
+    quick_file: bool,
     previous: Option<&Identity>,
     current: bool,
     show_path: bool,
@@ -869,7 +880,7 @@ fn option(
         handler_id,
         name: app.name.clone(),
         location: show_path.then(|| app.identity.path.clone()),
-        quick_file: installed == Some(&app.identity),
+        quick_file,
         current,
         previous: previous == Some(&app.identity) && !current,
     }
