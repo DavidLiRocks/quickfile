@@ -33,6 +33,7 @@ export interface ShellActions {
   openSettings?(): void;
   listSearch?: () => Promise<ListSearchRun>;
   activate(id: string): void; adjacent(direction: 'previous' | 'next'): void;
+  dragEnded?(): void;
   move(target: MoveTarget): void; pin(id: string): void; close(id: string): void;
   reload(): void; reselect(keepSourcePosition?: boolean): void; fullscreen?(): void; layout(layout: LayoutState): void;
   navigateFile?(direction: -1 | 1): void;
@@ -274,6 +275,8 @@ export class AppShell {
     list.style.setProperty('--sidebar-row-height', `${SIDEBAR_ROW_HEIGHT}px`);
     this.drag = new SidebarDrag(list, target => this.actions.move(target), dragging => {
       find('.app-shell').classList.toggle('list-dragging', dragging); this.renderRows();
+      // Let a committed drop apply its own order before handling a pending open.
+      if (!dragging) queueMicrotask(() => this.actions.dragEnded?.());
     }, { model: this.listModel, enabled: () => !this.search?.view, refresh: () => this.renderRows(), fallbackFocus: () => this.sidebar.focus({ preventScroll: true }) });
     const scroll = () => { if (!this.listFrame) this.listFrame = requestAnimationFrame(() => { this.listFrame = 0; this.renderRows(); }); };
     list.addEventListener('scroll', scroll); const listObserver = new ResizeObserver(scroll); listObserver.observe(list);
@@ -332,8 +335,18 @@ export class AppShell {
     }
   }
   setHomeDirectory(path: string): void { this.homeDirectory = path; }
-  render(state: DocumentState): void {
+  get draggingDocument(): boolean { return this.drag.active; }
+  render(state: DocumentState, promoted = false): void {
     this.state = state;
+    if (promoted) {
+      // Only order changed. Reveal the new position before virtualizing and
+      // restore the moved button's focus without taking it from the editor.
+      const focused = document.activeElement?.closest<HTMLElement>('.doc-row')?.dataset.documentId;
+      const id = state.activeDocumentId;
+      this.renderRows(undefined, !focused || focused === id ? id : null);
+      if (id && focused === id) this.rows.get(id)?.activate.focus({ preventScroll: true });
+      return;
+    }
     this.renderRows();
     const active = documentEntry(state, state.activeDocumentId);
     this.menu?.syncTitle(active);
@@ -435,7 +448,7 @@ export class AppShell {
   searchDiskChanged(id: string): void { this.search?.query?.diskChanged(id); }
   stopSearch(): void { this.searchInput.disabled = true; this.search?.query?.dispose(); }
   searchMembershipChanged(action: DocumentAction['type']): void { this.search?.membershipChanged(action); }
-  private renderRows(scroll?: number): void {
+  private renderRows(scroll?: number, reveal?: string | null): void {
     const state = this.state; if (!state) return;
     const sidebarHadFocus = this.sidebar.contains(document.activeElement);
     const order = this.search?.order(state.order) ?? state.order;
@@ -449,7 +462,8 @@ export class AppShell {
       body.style.height = `${ids.length ? ids.length * SIDEBAR_ROW_HEIGHT : 48}px`;
       section.querySelector<HTMLElement>('.group-empty')!.hidden = !!ids.length || !!this.search?.view;
     }
-    if (typeof scroll === 'number') this.list.scrollTop = scroll;
+    if (reveal) this.scrollToDocument(reveal);
+    else if (typeof scroll === 'number') this.list.scrollTop = scroll;
     else this.search?.restoreScroll();
     const visibleRows = this.listModel.visible(this.list.scrollTop, this.list.clientHeight || 600), keep = new Set(visibleRows.map(row => row.id));
     for (const [id, row] of this.rows) if (!keep.has(id)) {
@@ -521,13 +535,12 @@ export class AppShell {
     this.treeOptions.labels = labels;
     this.floatingOutline?.setLabels(labels);
   }
-  ensureDocumentVisible(id: string | null): void {
-    if (!id) return;
+  private scrollToDocument(id: string): void {
     const offset = this.listModel.offset(id); if (offset === null) return;
     if (offset < this.list.scrollTop) this.list.scrollTop = offset;
     else if (offset + SIDEBAR_ROW_HEIGHT > this.list.scrollTop + this.list.clientHeight) this.list.scrollTop = offset + SIDEBAR_ROW_HEIGHT - this.list.clientHeight;
-    this.renderRows();
   }
+  ensureDocumentVisible(id: string | null): void { if (id) this.renderRows(undefined, id); }
   focusDocument(id: string | null): void {
     this.ensureDocumentVisible(id); const target = id ? this.rows.get(id)?.activate : this.searchInput;
     if (target) target.focus({ preventScroll: true }); else this.focusSidebar();

@@ -15,6 +15,7 @@ test('reading-list query handles IME, all virtual rows, ordering, focus, cancell
   const active = () => page.evaluate(() => window.shellTest.snapshot().activeDocumentId);
   const searches = () => page.evaluate(() => window.shellTest.searches());
   const rows = () => list.locator('.doc-row').evaluateAll(nodes => nodes.map(node => (node as HTMLElement).dataset.documentId));
+  await expect(page.locator('.load-status')).toBeHidden();
   const initialOrder = await page.evaluate(() => window.shellTest.snapshot().order);
   await page.locator('.sidebar-toggle').click();
   await expect(search).toBeHidden();
@@ -64,23 +65,27 @@ test('reading-list query handles IME, all virtual rows, ordering, focus, cancell
   await page.keyboard.press('ArrowDown');
   await expect(list.locator('.doc-activate').last()).toBeFocused();
   expect(await active()).toBe('sidebar-0');
+  expect(await page.evaluate(() => window.shellTest.snapshot().order)).toEqual(initialOrder);
   await page.keyboard.press('Enter');
   await expect.poll(active).toBe('sidebar-29');
   const selected = list.getByRole('listitem').last();
   await expect(selected).toHaveAttribute('aria-setsize', '1');
 
+  const promoted = { pinnedIds: initialOrder.pinnedIds, readingIds: ['sidebar-29', ...initialOrder.readingIds.filter(id => id !== 'sidebar-29')] };
+  await expect.poll(() => page.evaluate(() => window.shellTest.snapshot().order)).toEqual(promoted);
   const rect = await selected.boundingBox();
   await page.mouse.move(rect!.x + 20, rect!.y + 12);
   await page.mouse.down();
   await page.mouse.move(rect!.x + 25, rect!.y - 35, { steps: 4 });
   await page.mouse.up();
   expect(await page.locator('.document-drag-ghost').count()).toBe(0);
-  expect(await page.evaluate(() => window.shellTest.snapshot().order)).toEqual(initialOrder);
+  expect(await page.evaluate(() => window.shellTest.snapshot().order)).toEqual(promoted);
   await search.focus();
   await search.press('Escape');
   await expect(status).toBeHidden();
   await expect(search).toHaveValue('');
-  expect(await list.evaluate(node => node.scrollTop)).toBe(anchor);
+  // The same anchor row now follows one extra result in the unfiltered list.
+  expect(await list.evaluate(node => node.scrollTop)).toBe(anchor + rect!.height);
 
   await search.fill('will cancel after remove');
   await expect.poll(async () => (await searches()).length).toBe(3);
@@ -117,6 +122,7 @@ test('rapid typing keeps the original lower viewport priority until the query is
   const list = page.locator('.document-list');
   const search = page.getByRole('searchbox');
   const searches = () => page.evaluate(() => window.shellTest.searches());
+  await expect(page.locator('.load-status')).toBeHidden();
   const order = await page.evaluate(() => window.shellTest.snapshot().order.readingIds);
 
   const scroll = await list.evaluate(node => { node.scrollTop = 720; return node.scrollTop; });
