@@ -37,7 +37,7 @@ test('filename takes precedence over language, then falls back to code or a blan
   expect(typeIconFor({ displayName: 'package.json', kind: 'code', language: 'json' })).toBe('type-config');
   expect(typeIconFor({ displayName: 'view.tsx', kind: 'code', language: 'javascript' })).toBe('type-typescript');
   expect(typeIconFor({ displayName: 'script', kind: 'code', language: 'python' })).toBe('type-python');
-  expect(typeIconFor({ displayName: 'script.xyz', kind: 'code', language: null })).toBe('source');
+  expect(typeIconFor({ displayName: 'script.xyz', kind: 'code', language: null })).toBe('type-code');
   expect(typeIconFor({ displayName: 'unknown.xyz', kind: 'text', language: null })).toBe('type-file');
   expect(typeIconFor({ displayName: '', kind: 'text', language: null })).toBe('type-file');
 });

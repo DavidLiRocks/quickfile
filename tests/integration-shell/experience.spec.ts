@@ -85,7 +85,7 @@ test('single rows, action width, end ellipsis and shared type icons', async ({ p
   const typeIcon = page.locator(selector + ' .type-icon');
   await expect(typeIcon).toHaveCSS('width', '20px');
   await expect(typeIcon.locator('svg.qf-icon')).toBeVisible();
-  await expect(typeIcon.locator('svg.qf-icon')).toHaveCSS('width', '14px');
+  await expect(typeIcon.locator('svg.qf-icon')).toHaveCSS('width', '16px');
   await expect(typeIcon).toHaveAttribute('data-icon', 'type-markdown');
   await expect(page.locator('.outline-panel header button')).toHaveCount(0);
   expect(await page.locator('.toolbar').evaluate(el => el.getBoundingClientRect().height)).toBe(44);
@@ -104,7 +104,9 @@ test('the title follows the selected file glyph and color when switching formats
     for (const slot of [type, header]) {
       const glyph = slot.locator('svg.qf-icon');
       await expect(glyph).toBeVisible();
-      await expect(glyph).toHaveCSS('width', '14px');
+      await expect(glyph).toHaveCSS('width', '16px');
+      await expect(glyph).toHaveCSS('height', '16px');
+      await expect(glyph).toHaveCSS('stroke-width', '2px');
       const offsetY = await glyph.evaluate(svg => {
         const centerY = ({ top, height }: DOMRect) => top + height / 2;
         return centerY(svg.getBoundingClientRect()) - centerY(svg.parentElement!.getBoundingClientRect());
