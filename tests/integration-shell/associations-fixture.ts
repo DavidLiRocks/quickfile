@@ -14,7 +14,11 @@ const handler = (handlerId: string, name: string, overrides: Partial<Association
 const editor = handler('editor', 'Fixture Editor', { current: true });
 const quickFile = handler('quickfile', 'QuickFile', { quickFile: true });
 const alternative = handler('alternate', 'Fixture Alternate');
+const readOnly = new URLSearchParams(location.search).has('readonly');
 const rows: AssociationRow[] = [{
+  rowId: 'com.adobe.pdf', name: 'PDF', extensions: ['pdf'], systemExtensions: ['pdf'],
+  contentType: 'com.adobe.pdf', current: editor, restriction: null, filenames: [], rolesDiffer: false, pending: false, activity: null,
+}, {
   rowId: 'public.html', name: 'HTML', extensions: ['htm', 'html'], systemExtensions: ['htm', 'html', 'shtml'],
   contentType: 'public.html', current: editor, restriction: 'htmlFolderRules', filenames: [], rolesDiffer: true, pending: false, activity: null,
 }, {
@@ -41,6 +45,13 @@ let releaseSet: (() => void) | undefined;
 let holdNextChoices = false;
 let releaseChoices: (() => void) | undefined;
 let htmlRules: HtmlFolderRules = { enabled: false, folders: [], service: 'enabled', processing: false, confirmed: 0, pendingRestore: 0, failures: 0, writable: true };
+if (readOnly) {
+  for (const row of rows) {
+    row.restriction ??= 'installedReleaseRequired';
+    if (row.current?.quickFile) row.current = { ...row.current, quickFile: false, location: '/Applications/QuickFile.app' };
+  }
+  htmlRules = { ...htmlRules, enabled: true, folders: ['/example/Reports'], service: 'unavailable', confirmed: 13, writable: false };
+}
 const findRow = (rowId: string): AssociationRow => rows.find(row => row.rowId === rowId)!;
 const createPanel = (host: HTMLElement) => new AssociationPanel(host, appI18n, {
   list: async (): Promise<AssociationCatalog> => {
@@ -48,6 +59,7 @@ const createPanel = (host: HTMLElement) => new AssociationPanel(host, appI18n, {
     return structuredClone({ catalogRevision: String(revision), rows });
   },
   handlers: async rowId => {
+    if (readOnly) throw new Error('INSTALLED_RELEASE_REQUIRED');
     if (rowId === 'public.yaml' || rowId === 'public.json') return [editor, alternative];
     if (holdNextChoices) {
       holdNextChoices = false;

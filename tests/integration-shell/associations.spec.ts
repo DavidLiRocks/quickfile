@@ -1,7 +1,9 @@
-import { expect, test } from '@playwright/test';
+import { expect, test as base } from '@playwright/test';
 
-test.beforeEach(async ({ page }) => {
-  await page.goto('/tests/integration-shell/associations-fixture.html');
+const test = base.extend<{ readOnly: boolean }>({ readOnly: false });
+
+test.beforeEach(async ({ page, readOnly }) => {
+  await page.goto(`/tests/integration-shell/associations-fixture.html${readOnly ? '?readonly' : ''}`);
   const opener = page.getByRole('button', { name: 'Open Settings' });
   await opener.focus();
   await page.keyboard.press('Enter');
@@ -86,13 +88,33 @@ test('HTML uses System and QuickFile folder rules without issuing a shared type 
 test('file bindings show only QuickFile candidates and types already bound to QuickFile', async ({ page }) => {
   const rows = page.getByRole('listitem');
   // YAML has eligible third-party apps only, and plain text and filenames cannot be bound.
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(4);
   await expect(rows.nth(0)).toHaveAccessibleName('.md · .markdown');
-  await expect(rows.nth(1)).toHaveAccessibleName('.htm · .html');
-  await expect(rows.nth(2)).toHaveAccessibleName('.json');
-  const existing = rows.nth(2).getByRole('combobox');
+  await expect(rows.nth(1)).toHaveAccessibleName('.pdf');
+  await expect(rows.nth(2)).toHaveAccessibleName('.htm · .html');
+  await expect(rows.nth(3)).toHaveAccessibleName('.json');
+  const existing = rows.nth(3).getByRole('combobox');
   await expect(existing.locator('option:checked')).toHaveText('QuickFile');
   await expect(existing).toBeEnabled();
+});
+
+test.describe('read-only macOS builds', () => {
+  test.use({ readOnly: true });
+
+  test('show Finder defaults and existing HTML rules with a single installation notice', async ({ page }) => {
+    const panel = page.getByRole('tabpanel');
+    await expect(panel.locator('.qf-association-type')).toHaveText(['.md · .markdown', '.pdf', '.htm · .html', '.json']);
+    await expect(panel.locator('option:checked')).toHaveText([
+      'Fixture Editor', 'Fixture Editor', 'QuickFile', 'QuickFile · /Applications/QuickFile.app',
+    ]);
+    await expect(panel.getByText('Use an installed release of QuickFile to change the default.')).toBeVisible();
+    await expect(panel.getByText('13 HTML files use QuickFile.')).toBeVisible();
+    await expect(panel.locator('select:enabled')).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Add Folder…' })).toBeDisabled();
+    await expect(panel.getByRole('button', { name: 'Remove Folder /example/Reports' })).toBeDisabled();
+    await expect(panel.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+    expect(await page.evaluate(() => window.associationFixture.requests())).toEqual([]);
+  });
 });
 
 test('Markdown comes first and the refresh icon reloads file types', async ({ page }) => {

@@ -1,3 +1,4 @@
+import { bundle } from '../../src-tauri/tauri.macos.conf.json';
 import type { I18nService } from '../i18n/service';
 import { setButtonIcon } from '../ui/icons';
 import { nativeAssociationPort, type AssociationCatalog, type AssociationHandler, type AssociationPort,
@@ -11,6 +12,14 @@ interface Choice {
 }
 
 const unsupportedTypes = new Set<AssociationRow['restriction']>(['unknownType', 'broadType', 'differentFormat', 'filenameOnly']);
+
+// Uninstalled builds can read Finder defaults but cannot enumerate writable
+// handlers. Match the bundle's declarations for display only, never for writes.
+function declaredType(row: AssociationRow): boolean {
+  return bundle.fileAssociations.some(({ contentTypes, ext }) => contentTypes
+    ? contentTypes.some(type => type === row.contentType)
+    : ext.some(extension => row.extensions.includes(extension)));
+}
 
 export class AssociationPanel {
   private readonly root: HTMLElement;
@@ -44,6 +53,7 @@ export class AssociationPanel {
     this.root = doc.createElement('div');
     this.root.className = 'qf-associations';
     this.notice = doc.createElement('p');
+    this.notice.id = `${this.prefix}-notice`;
     this.notice.className = 'qf-associations-notice';
     this.notice.setAttribute('role', 'status');
     this.live = doc.createElement('span');
@@ -205,7 +215,7 @@ export class AssociationPanel {
     item.append(control);
     if (this.htmlActionFailed || this.htmlReadFailed) this.appendDetail(item, t.htmlFolderFailed);
     if (!rules) return;
-    if (!rules.writable) this.appendDetail(item, t.installedReleaseRequired);
+    if (!rules.writable) select.setAttribute('aria-describedby', this.notice.id);
     const hasWork = (rules.enabled && rules.folders.length > 0) || rules.pendingRestore > 0 || rules.processing;
     if (rules.writable && hasWork && rules.service !== 'enabled') {
       this.appendDetail(item, rules.service === 'requiresApproval' ? t.htmlBackgroundApproval : t.htmlBackgroundUnavailable);
@@ -305,12 +315,16 @@ export class AssociationPanel {
     const markdownFirst = (row: AssociationRow) => row.extensions.includes('md') || row.extensions.includes('markdown') ? 0 : 1;
     const catalogRows = this.catalog?.rows ?? [];
     const rows = catalogRows.filter(row => !unsupportedTypes.has(row.restriction)
-      && (row.restriction === 'htmlFolderRules' || row.current?.quickFile || this.quickFileTypes.has(row.rowId)))
+      && (row.restriction === 'htmlFolderRules' || row.current?.quickFile || this.quickFileTypes.has(row.rowId)
+        || (row.restriction === 'installedReleaseRequired' && declaredType(row))))
       .sort((a, b) => markdownFirst(a) - markdownFirst(b));
     this.notice.textContent = this.failed ? t.loadFailed : this.loading && !rows.length ? t.loading : '';
-    if (this.catalog && !this.loading && !this.failed && !rows.length) {
-      this.notice.textContent = catalogRows.some(row => row.restriction === 'installedReleaseRequired')
-        ? t.installedReleaseRequired : [...this.handlers.values()].includes(null) ? t.candidateFailed : t.noQuickFileTypes;
+    if (this.catalog && !this.failed) {
+      if (this.htmlRules?.writable === false || catalogRows.some(row => row.restriction === 'installedReleaseRequired')) {
+        this.notice.textContent = t.installedReleaseRequired;
+      } else if (!this.loading && !rows.length) {
+        this.notice.textContent = [...this.handlers.values()].includes(null) ? t.candidateFailed : t.noQuickFileTypes;
+      }
     }
     this.notice.hidden = !this.notice.textContent;
     this.list.hidden = !rows.length;
@@ -371,7 +385,9 @@ export class AssociationPanel {
         }
         this.appendDetail(item, t[report.status]);
       }
-      if (row.restriction) {
+      if (row.restriction === 'installedReleaseRequired') {
+        select.setAttribute('aria-describedby', this.notice.id);
+      } else if (row.restriction) {
         select.setAttribute('aria-describedby', this.appendDetail(item, `${t[row.restriction]} ${t.finderHelp}`, title.id).id);
       } else if (!locked && !alternates.length) {
         const status = handlers === null ? t.candidateFailed : handlers ? t.noCandidates : t.candidateLoading;
