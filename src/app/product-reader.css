@@ -20,7 +20,7 @@
 .app-shell.reader-fullscreen .workspace { grid-column: 1 / -1; }
 .app-shell.reader-fullscreen .rw-feedback { display: none !important; }
 .app-shell.reader-fullscreen .rw-workspace { grid-template-rows: minmax(0, 1fr); }
-.doc-row[data-dirty=true] .doc-activate::after { content: ''; position: absolute; right: 8px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.doc-row[data-dirty=true]:not(:hover) .doc-activate::after { content: ''; position: absolute; right: 8px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .app-shell > :is(.reader-fullscreen-exit, .html-outline-toggle).rw-icon-button {
   --toolbar-button-size: 26px;
   --button-radius: var(--button-radius-small);

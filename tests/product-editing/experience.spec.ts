@@ -589,14 +589,21 @@ test('restored HTML wrap=true cannot re-enable wrapping after switching or reloa
   await source.screenshot({ path: test.info().outputPath('html-source-unwrapped.png') });
 });
 
-test('selected sidebar rows reveal actions only on hover and recover the full filename width afterward', async ({ page }) => {
+test('selected sidebar rows swap the unsaved dot for actions on hover and restore the dot and filename width afterward', async ({ page }) => {
   await open(page, 'md'); const row = page.locator('.doc-row[data-document-id="md"]');
+  await split(page).click(); await page.locator('.rw-source .cm-content').click(); await page.keyboard.insertText('Draft ');
   await page.locator('.sidebar-toggle').click();
   await row.locator('.doc-activate').click(); await page.mouse.move(1100, 750);
+  const hasDirtyDot = () => row.locator('.doc-activate').evaluate(node => getComputedStyle(node, '::after').content !== 'none');
+  await expect.poll(hasDirtyDot).toBe(true);
   await expect(row.locator('.doc-actions')).toBeHidden(); const width = await row.locator('.filename-label').evaluate(node => node.clientWidth);
   await row.hover(); await expect(row.locator('.doc-actions')).toBeVisible();
+  expect(await hasDirtyDot()).toBe(false);
   expect(await row.locator('.filename-label').evaluate(node => node.clientWidth)).toBeLessThan(width);
+  await row.locator('.close-document').hover();
+  expect(await hasDirtyDot()).toBe(false);
   await page.mouse.move(1100, 750); await expect(row.locator('.doc-actions')).toBeHidden();
+  expect(await hasDirtyDot()).toBe(true);
   expect(await row.locator('.filename-label').evaluate(node => node.clientWidth)).toBe(width);
 });
 
