@@ -526,19 +526,25 @@ for (const [layout, frame] of [['macos-titlebar', 8], ['standard', 0]] as const)
     await expect(sidebar).toHaveCSS('width', '420px');
     for (const name of ['Source', 'Split view']) {
       await toolbar.getByRole('button', { name, exact: true }).click();
-      await expect(sidebar).toHaveCSS('width', `${260 - frame}px`);
-      await expect(divider).toHaveAttribute('aria-valuemax', String(260 - frame));
-      await expect(toolbar).toHaveCSS('width', '540px');
+      await expect(sidebar).toHaveCSS('width', `${250 - frame}px`);
+      await expect(divider).toHaveAttribute('aria-valuemax', String(250 - frame));
+      await expect(toolbar).toHaveCSS('width', '550px');
       await expectEditorGroups(page, markdownGroups);
       expect(await toolbar.locator('.rw-secondary').evaluate(strip => strip.scrollWidth - strip.clientWidth)).toBe(0);
       await toolbar.getByRole('button', { name: 'Preview', exact: true }).click();
       await expect(sidebar).toHaveCSS('width', '420px');
     }
     await toolbar.getByRole('button', { name: 'Source', exact: true }).click();
-    await page.setViewportSize({ width: 960 + frame, height: 560 });
+    await page.setViewportSize({ width: 970 + frame, height: 560 });
     await expect(sidebar).toHaveCSS('width', '420px');
     await page.setViewportSize({ width: 800, height: 560 });
-    await expect(sidebar).toHaveCSS('width', `${260 - frame}px`);
+    await expect(sidebar).toHaveCSS('width', `${250 - frame}px`);
+    const edgeGaps = () => toolbar.evaluate(row => {
+      const bounds = row.getBoundingClientRect();
+      const buttons = [...row.querySelectorAll('button')].map(button => button.getBoundingClientRect()).filter(rect => rect.width);
+      return [Math.min(...buttons.map(rect => rect.left)) - bounds.left, bounds.right - Math.max(...buttons.map(rect => rect.right))];
+    });
+    await expect.poll(edgeGaps).toEqual([13, 13]);
 
     await page.evaluate(() => window.productTest.open(['pdf']));
     await active(page, 'pdf');
@@ -547,8 +553,9 @@ for (const [layout, frame] of [['macos-titlebar', 8], ['standard', 0]] as const)
       documentId: 'pdf', page: 1000, pageCount: 1000, zoomPercent: 100, zoomMode: 'fit-width',
     }));
     await expect(toolbar.locator('.rw-page-button')).toHaveText('1000 / 1000');
-    await expect(sidebar).toHaveCSS('width', `${400 - frame}px`);
-    await expect(toolbar).toHaveCSS('width', '400px');
+    await expect(sidebar).toHaveCSS('width', `${390 - frame}px`);
+    await expect(toolbar).toHaveCSS('width', '410px');
+    await expect.poll(edgeGaps).toEqual([13, 13]);
     await expect(toolbar.locator('.rw-secondary button:visible')).toHaveCount(5);
     expect(await toolbar.locator('.rw-secondary').evaluate(strip => strip.scrollWidth - strip.clientWidth)).toBe(0);
     expect(await page.evaluate(() => window.productTest.snapshot().layout.sidebarWidth)).toBe(420);

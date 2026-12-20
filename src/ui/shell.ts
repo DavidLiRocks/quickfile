@@ -452,7 +452,7 @@ export class AppShell {
     const visibleRows = this.listModel.visible(this.list.scrollTop, this.list.clientHeight || 600), keep = new Set(visibleRows.map(row => row.id));
     for (const [id, row] of this.rows) if (!keep.has(id)) {
       if (row.root.contains(document.activeElement)) this.focusSidebar();
-      row.name.dispose(); row.root.remove(); this.rows.delete(id);
+      row.root.remove(); this.rows.delete(id);
     }
     for (const visible of visibleRows) {
       const entry = documentEntry(state, visible.id); if (!entry) continue;
@@ -489,7 +489,7 @@ export class AppShell {
       const status = missing ? uiText('reader.missingFileTitle') : entry.status === 'loading' ? uiText('status.loading')
         : entry.status === 'error' ? uiText('status.needsAttention') : '';
       row.activate.setAttribute('aria-label', uiText('sidebar.row', { name: entry.displayName, path: entry.displayPath, status }));
-      row.activate.title = `${entry.displayName}\n${entry.displayPath}`; row.name.set(entry.displayName, entry.displayPath); setTypeIcon(row.type, entry);
+      row.activate.title = entry.displayPath; row.name.set(entry.displayName); setTypeIcon(row.type, entry);
       setButtonIcon(row.pin, entry.group === 'reading' ? 'pin' : 'unpin', uiText(entry.group === 'reading' ? 'sidebar.pin' : 'sidebar.unpin', { name: entry.displayName }));
       row.pin.setAttribute('aria-pressed', String(entry.group === 'pinned')); setButtonIcon(row.close, 'remove', uiText('sidebar.remove', { name: entry.displayName }));
       row.root.dataset.kind = entry.kind; row.root.dataset.dirty = String(this.dirty.has(entry.id));
@@ -701,7 +701,7 @@ export class AppShell {
     if (this.exitReturn?.isConnected) this.exitReturn.focus({ preventScroll: true });
   }
 
-  dispose(): void { this.share?.dispose(); this.stopSearch(); this.initialized = false; cancelAnimationFrame(this.focusFrame); this.actionFocus = undefined; for (const cleanup of this.cleanup.splice(0)) cleanup(); this.menu?.close(false); this.drag.dispose(); this.sidebarSplitter.dispose(); this.headerName.dispose(); this.syncFloatingOutline(undefined); this.outlineControllers.clear(); for (const row of this.rows.values()) row.name.dispose(); }
+  dispose(): void { this.share?.dispose(); this.stopSearch(); this.initialized = false; cancelAnimationFrame(this.focusFrame); this.actionFocus = undefined; for (const cleanup of this.cleanup.splice(0)) cleanup(); this.menu?.close(false); this.drag.dispose(); this.sidebarSplitter.dispose(); this.headerName.dispose(); this.syncFloatingOutline(undefined); this.outlineControllers.clear(); }
 
   private async openMenu(id: string, trigger: HTMLElement, x: number, y: number): Promise<void> {
     // Arrows immediately after Shift+F10 belong to the menu, even on its first lazy load.

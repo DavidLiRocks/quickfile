@@ -9,7 +9,7 @@ export interface EffectiveLayout { sidebar: number; minimum: number }
 export function effectiveLayout(layout: LayoutState, width: number, mode: ViewMode, toolbarKind?: DocumentKind): EffectiveLayout {
   // Reserve the full editing strip or the widest PDF page counter. Only cap
   // the displayed sidebar; the saved width still applies in wider views.
-  const toolbar = toolbarKind === 'markdown' && mode !== 'preview' ? 540 : toolbarKind === 'pdf' ? 400 : 0;
+  const toolbar = toolbarKind === 'markdown' && mode !== 'preview' ? 550 : toolbarKind === 'pdf' ? 410 : 0;
   const minimum = Math.max(mode === 'split' ? 521 : 320, toolbar);
   const preferred = clamp(layout.sidebarWidth, 180, 420);
   const sidebar = Math.min(preferred, width - toolbar);
@@ -17,7 +17,6 @@ export function effectiveLayout(layout: LayoutState, width: number, mode: ViewMo
 }
 export function interaction(active: boolean): void {
   document.documentElement.classList.toggle('qf-interacting', active);
-  document.dispatchEvent(new CustomEvent('qf-interaction', { detail: active }));
 }
 /** A temporary shield keeps pointer capture and Escape working above frames. */
 export class WidthSplitter {

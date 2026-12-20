@@ -10,7 +10,7 @@
   --dropdown-size:36px;
   position:relative;z-index:6;top:var(--rw-titlebar-overlap,0px);height:var(--reading-toolbar-height,40px);
   background:var(--rw-toolbar-background,var(--surface));
-  display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;padding:0 8px;white-space:nowrap;font-size:12px
+  display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;padding:0 13px;white-space:nowrap;font-size:12px
 }
 /* Let the document show faintly behind the title and controls, then
    clear the background just past the toolbar edge. */

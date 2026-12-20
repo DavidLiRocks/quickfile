@@ -54,7 +54,7 @@ test('Wrap lines keeps its blue icon on hover and at the minimum editor width', 
   await page.setViewportSize({ width: 800, height: 560 });
   await page.locator('.sidebar-toggle').click();
   await page.locator('.sidebar-separator').press('End');
-  await expect(page.locator('.rw-toolbar')).toHaveCSS('width', '540px');
+  await expect(page.locator('.rw-toolbar')).toHaveCSS('width', '550px');
   await wrap.hover();
   await expect(wrap.locator('svg')).toHaveCSS('color', 'rgb(120, 186, 255)');
   await wrap.click();
