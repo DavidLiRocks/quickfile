@@ -72,10 +72,17 @@ export class EditingRuntime {
       capturePreview: () => this.preview.capture(),
       onSourceActivity: () => options.onBuffersChanged?.(),
       actions: { reload: id => options.reload(id), findPreview: options.findPreview, pdf: options.pdf,
-        refreshHtml: id => {
+        refreshPreview: id => {
           const run = this.active;
-          if (!run || !this.current(run) || run.entry.id !== id || run.entry.kind !== 'html' || !run.resources) return;
+          if (!run || !this.current(run) || run.entry.id !== id || this.session.buffers.isComposing(id)) return;
           options.onPreviewChanged?.();
+          // Resource setup can fail after the file has already been read. Reacquire
+          // the scope via ensure(), which keeps the buffer and its undo history.
+          if (!run.resources) {
+            const entry = options.entryFor(id);
+            if (entry && this.previewFailure) return this.activate(entry, run.domainGeneration);
+            return;
+          }
           return this.render(run);
         },
         history: id => {
@@ -158,7 +165,9 @@ export class EditingRuntime {
       const lease = await textResourceSource(this.options.client, this.options.textClient, error => this.diagnose(error, entry.id, 'resource')).open(entry, domainGeneration, run.abort.signal);
       if (!this.current(run)) { await lease.dispose(); return; }
       run.resources = lease;
-      this.enableDefaultHtmlScripts(run);
+      // Retrying resource setup must not run scripts from an edited draft.
+      const buffer = this.session.buffers.get(entry.id);
+      if (!buffer.dirty && buffer.revision === run.revision) this.enableDefaultHtmlScripts(run);
       await this.render(run);
     } catch (cause) {
       if (!this.current(run)) return;
@@ -166,21 +175,27 @@ export class EditingRuntime {
       this.previewFailure = error;
       this.diagnose(error, entry.id, this.session.buffers.has(entry.id) ? 'resource' : 'read');
       if (!this.session.buffers.has(entry.id)) this.workspace.setDocument(entry, { title: messageRef('status.sourceFailed'), message: errorMessageRef(error) });
-      this.workspace.setPreviewStatus({ documentId: entry.id, pending: false, stale: true, message: errorMessageRef(error) });
+      this.workspace.setPreviewStatus({ documentId: entry.id, failed: true, stale: true, message: errorMessageRef(error) });
       this.options.onEvent({ type: 'failed', documentId: entry.id, generation: domainGeneration, error, retainedBody: false });
       this.notify();
     }
     } finally { releaseIdle(); }
   }
-  private async render(run: Activation): Promise<void> {
+  private async render(run: Activation, fallbackError?: ReaderError): Promise<void> {
     if (!this.current(run) || !run.resources || this.session.buffers.isComposing(run.entry.id)) return;
     const snapshot = this.session.buffers.capturePreview(run.entry.id);
-    run.revision = snapshot.bufferRevision; run.rendererGeneration = ++this.generation; this.readyStamp = undefined; this.previewFailure = undefined;
+    const generation = ++this.generation;
+    run.revision = snapshot.bufferRevision; run.rendererGeneration = generation; this.readyStamp = undefined; this.previewFailure = undefined;
     const view = run.entry.viewState;
     await this.preview.activate(run.entry, run.rendererGeneration, { snapshot, resources: run.resources.resources,
       resourceScopeToken: run.resources.resourceScopeToken, sourceViewport: this.workspace.editor.sourceViewport,
       formatting: view.kind !== 'pdf' && view.codePreviewFormatting, wrap: view.kind !== 'pdf' && view.wrap,
       allowHtmlScripts: view.kind === 'html' ? run.htmlScriptRevision === snapshot.bufferRevision : undefined });
+    // Only explain the fallback if it actually displayed a static page. A failed
+    // or superseded fallback must not also leave a toast behind.
+    if (fallbackError && this.current(run) && this.preview.isInteractive(run.entry.id, generation)) {
+      this.workspace.showFeedback(errorMessageRef(fallbackError));
+    }
   }
   private enableDefaultHtmlScripts(run: Activation): boolean {
     const view = run.entry.viewState, buffers = this.session.buffers;
@@ -215,8 +230,9 @@ export class EditingRuntime {
     } catch (cause) {
       if (this.current(run)) {
         const revoked = this.resetHtmlScripts(run);
-        this.workspace.showFeedback(errorMessageRef(normalizeError(cause, 'html-script-preview')));
-        if (revoked) await this.render(run);
+        const error = normalizeError(cause, 'html-script-preview');
+        if (revoked) await this.render(run, error);
+        else this.workspace.showFeedback(errorMessageRef(error));
       }
     } finally {
       if (this.htmlScriptPrompt === version) this.htmlScriptPrompt = undefined;
@@ -310,7 +326,8 @@ export class EditingRuntime {
     const stamp = { documentId: run.entry.id, generation: run.domainGeneration };
     if (event.type === 'pending') {
       this.previewFailure = undefined; this.readyStamp = undefined;
-      this.workspace.setPreviewStatus({ documentId: run.entry.id, pending: true, stale: event.renderedRevision !== event.stamp.bufferRevision });
+      this.workspace.setPreviewStatus({ documentId: run.entry.id, pending: true,
+        stale: event.renderedRevision !== null && event.renderedRevision !== event.stamp.bufferRevision });
       for (const category of ['parse', 'format', 'resource'] as const) this.diagnostics.begin({ ...event.stamp, documentId: run.entry.id, generation: run.domainGeneration, category });
     } else if (event.type === 'ready') {
       this.previewFailure = undefined;
@@ -319,12 +336,11 @@ export class EditingRuntime {
       this.options.onEvent({ ...stamp, type: 'ready', outline: event.outline }); this.notify();
     } else if (event.type === 'failed') {
       if (this.resetHtmlScripts(run)) {
-        this.workspace.showFeedback(errorMessageRef(event.error));
-        void this.render(run);
+        void this.render(run, event.error);
         return;
       }
       this.previewFailure = event.error;
-      this.workspace.setPreviewStatus({ documentId: run.entry.id, pending: false, stale: true, message: errorMessageRef(event.error) });
+      this.workspace.setPreviewStatus({ documentId: run.entry.id, failed: true, stale: true, message: errorMessageRef(event.error) });
       this.previewDiagnostic(event.error, event, 'parse');
       this.options.onEvent({ ...stamp, type: 'failed', error: event.error, retainedBody: event.retainedBody }); this.notify();
     } else if (event.type === 'captured') this.options.onEvent({ ...stamp, type: 'captured', viewState: this.workspace.captureView(event.viewState) ?? event.viewState });

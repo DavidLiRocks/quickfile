@@ -4,6 +4,7 @@ import type {} from './fixture';
 const enable = 'Enable HTML Scripts', disable = 'Return to Static Preview';
 const frame = (page: Page) => page.frameLocator('.rw-preview-root > div:not([inert]) iframe.html-reader');
 const scriptFrame = (page: Page) => page.locator('iframe[src*="/__product-html/"]');
+const htmlWorker = /\/html\.worker(?:\.ts|-[\w-]+\.js)(?:\?|$)/;
 const toolbarAction = (page: Page, name: string) => page.getByRole('toolbar').getByRole('button', { name, exact: true });
 const activeLeases = (page: Page) => page.evaluate(() => window.productTest.htmlPreviews.active());
 const row = (page: Page, name: string) => page.getByRole('listitem').filter({ hasText: name });
@@ -264,6 +265,66 @@ test('watch replacement revokes running scripts and invalidates a pending confir
   await page.evaluate(text => window.productTest.htmlPreviews.externalUpdate(text), report('Second update'));
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expectStatic(page, 'Second update');
+});
+
+test('a failed HTML worker shows one persistent error with a working reload action', async ({ page }) => {
+  await page.route(htmlWorker, route => route.abort());
+  await openReport(page);
+  const status = page.locator('.rw-preview-status');
+  await expect(status).toContainText('HTML could not be parsed');
+  expect(await page.locator('.rw-feedback').isVisible()).toBe(false);
+  const reload = status.getByRole('button', { name: 'Reload', exact: true });
+  await expect(reload).toBeEnabled();
+  await page.unroute(htmlWorker);
+  await reload.click();
+  await expect(frame(page).getByRole('heading', { name: 'Report' })).toBeVisible();
+  await expect(status).toBeHidden();
+  await expect(page.locator('.rw-feedback')).toBeHidden();
+  const entry = await page.evaluate(() => window.productTest.snapshot().documents.find(d => d.id === window.productTest.htmlPreviews.reportId));
+  expect(entry).toMatchObject({ status: 'ready', lastError: null });
+  expect(await page.evaluate(() => window.productTest.app().editing!.diagnostics.list(window.productTest.htmlPreviews.reportId))).toHaveLength(0);
+});
+
+test('reloading a failed split preview retains the previous body and the unsaved draft', async ({ page }) => {
+  await openReport(page);
+  await expectInteractive(page);
+  await toolbarAction(page, disable).click();
+  await expectStatic(page);
+  await toolbarAction(page, 'Split view').click();
+  await page.route(htmlWorker, route => route.abort());
+  const draft = '<h1>Unsaved report</h1>';
+  await page.locator('.rw-source .cm-content').press('ControlOrMeta+a');
+  await page.keyboard.insertText(draft);
+  const status = page.locator('.rw-preview-status');
+  await expect(status).toContainText('HTML could not be parsed');
+  await expect(frame(page).getByRole('heading')).toHaveText('Report');
+  const buffer = () => page.evaluate(() => window.productTest.buffer(window.productTest.htmlPreviews.reportId));
+  const before = await buffer();
+  expect(before.dirty).toBe(true);
+  expect(before.text.trim()).toBe(draft);
+  await page.unroute(htmlWorker);
+  await status.getByRole('button', { name: 'Reload' }).press('Enter');
+  await expect(frame(page).getByRole('heading')).toHaveText('Unsaved report');
+  await expect(status).toBeHidden();
+  expect(await buffer()).toEqual(before);
+  await expect(scriptFrame(page)).toHaveCount(0);
+});
+
+test('retrying resource setup keeps edits static and preserves undo without another disk read', async ({ page }) => {
+  await page.evaluate(() => window.productTest.failResources(true));
+  await openReport(page);
+  const reload = page.locator('.rw-preview-status').getByRole('button', { name: 'Reload' });
+  await expect(reload).toBeEnabled();
+  await toolbarAction(page, 'Split view').click();
+  await page.locator('.rw-source .cm-content').press('ControlOrMeta+a');
+  await page.keyboard.insertText(report('Edited'));
+  await page.evaluate(() => window.productTest.failResources(false));
+  await reload.click();
+  await expectStatic(page, 'Edited');
+  await expect(page.locator('.rw-preview-status')).toBeHidden();
+  expect(await page.evaluate(() => window.productTest.counts().textReads)).toBe(1);
+  await toolbarAction(page, 'Undo').click();
+  await expectStatic(page);
 });
 
 test('failed or superseded activation returns to static and revokes a late lease', async ({ page }) => {

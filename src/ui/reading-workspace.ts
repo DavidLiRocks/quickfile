@@ -32,7 +32,7 @@ export interface WorkspaceEmptyState {
 }
 export type PdfWorkspaceCommand = PdfCommand['type'];
 export interface WorkspacePreviewStatus extends Pick<PdfPreviewStatus, 'zoomMode' | 'zoomPercent'> {
-  readonly documentId: string; readonly pending?: boolean; readonly stale?: boolean; readonly message?: string | MessageRef;
+  readonly documentId: string; readonly pending?: boolean; readonly stale?: boolean; readonly failed?: boolean; readonly message?: string | MessageRef;
   readonly page?: number; readonly pageCount?: number;
 }
 export interface ReadingWorkspaceOptions {
@@ -45,7 +45,7 @@ export interface ReadingWorkspaceOptions {
     history?(documentId: string): DocumentHistoryContext | undefined;
     findPreview?(documentId: string): void | Promise<unknown>;
     toggleHtmlScripts?(documentId: string): void | Promise<unknown>;
-    refreshHtml?(documentId: string): void | Promise<unknown>;
+    refreshPreview?(documentId: string): void | Promise<unknown>;
     pdf?(documentId: string, command: PdfWorkspaceCommand, value?: number): void | Promise<unknown>;
   };
   readonly onView: (viewState: ViewState, documentId: string) => void;
@@ -89,6 +89,7 @@ export class ReadingWorkspace {
   private readonly preview = document.createElement('div');
   private readonly empty = document.createElement('div');
   private readonly previewStatus = document.createElement('div');
+  private readonly previewReload = document.createElement('button');
   private readonly feedback = document.createElement('div');
   private readonly popup = document.createElement('div');
   private diagnosticsPopup?: DiagnosticsPopup;
@@ -160,6 +161,8 @@ export class ReadingWorkspace {
     this.body.className = 'rw-body'; this.source.className = 'rw-source'; this.source.setAttribute('aria-label', uiText("mode.source"));
     this.source.id = `${id}-source`; this.preview.className = 'rw-preview'; this.preview.setAttribute('aria-label', uiText("mode.preview")); this.preview.id = `${id}-preview`;
     this.previewRoot.className = 'rw-preview-root'; this.preview.append(this.previewRoot, this.previewStatus); this.previewStatus.className = 'rw-preview-status'; this.previewStatus.setAttribute('role', 'status'); this.previewStatus.hidden = true;
+    this.previewReload.type = 'button';
+    this.previewReload.addEventListener('click', () => this.refreshPreview());
     this.separator.className = 'rw-separator'; this.separator.setAttribute('aria-controls', `${this.source.id} ${this.preview.id}`);
     this.empty.className = 'rw-empty'; this.body.append(this.source, this.separator, this.preview, this.empty);
     this.feedback.className = 'rw-feedback'; this.feedback.setAttribute('role', 'status'); this.feedback.setAttribute('aria-live', 'polite'); this.feedback.hidden = true;
@@ -308,6 +311,14 @@ export class ReadingWorkspace {
   private renderPreviewStatus(): void {
     const status = this.status, message = status?.message ? displayMessage(status.message) : (status?.stale ? uiText("preview.stale") : status?.pending ? uiText("preview.updating") : '');
     this.previewStatus.textContent = message; this.previewStatus.hidden = !message;
+    if (status?.failed && this.text && this.options.actions.refreshPreview) {
+      this.previewReload.textContent = uiText('common.reload');
+      this.previewStatus.append(this.previewReload);
+    }
+  }
+  private refreshPreview(): void {
+    const id = this.entry?.id;
+    if (id && this.text && !this.status?.pending && !this.composing) this.action(() => this.options.actions.refreshPreview?.(id));
   }
   showFeedback(message: string | MessageRef, documentName?: string): void {
     if (this.disposed) return;
@@ -399,8 +410,8 @@ export class ReadingWorkspace {
       () => html() && this.textView()?.mode !== 'source' && !!this.options.actions.toggleHtmlScripts,
       () => this.htmlScriptsEnabled ? null : this.composing ? uiText('editor.composing') : this.status?.pending ? uiText('preview.updating') : null,
       () => this.htmlScriptsEnabled);
-    add('preview', 'reload', 'toolbar.refreshPreview', () => this.action(() => this.options.actions.refreshHtml!(this.entry!.id)),
-      () => html() && !source() && !!this.options.actions.refreshHtml, () => this.status?.pending ? uiText('preview.updating') : ready());
+    add('preview', 'reload', 'toolbar.refreshPreview', () => this.refreshPreview(),
+      () => html() && !source() && !!this.options.actions.refreshPreview, () => this.status?.pending ? uiText('preview.updating') : ready());
     add('history', 'undo', 'common.undo', () => this.editor.undo());
     add('history', 'redo', 'common.redo', () => this.editor.redo());
     const find = iconButton('search', uiText('search.find'), () => this.findCurrent('find'));
@@ -506,6 +517,7 @@ export class ReadingWorkspace {
     this.historyButton.setAttribute('aria-label', historyLabel);
     this.historyButton.title = historyLabel;
     const { previous, next, zoom, zoomIn, zoomOut, find, markdownCopy } = this.toolButtons;
+    this.previewReload.disabled = this.composing || !!this.status?.pending;
     markdownCopy.hidden = !text || view?.kind !== 'markdown';
     markdownCopy.disabled = this.composing;
     find.hidden = !this.entry || this.unavailable;

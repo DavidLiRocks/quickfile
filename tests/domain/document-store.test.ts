@@ -89,6 +89,17 @@ describe('DocumentStore identity and ordering', () => {
     expect(state.documents[1].status).toBe('error');
   });
 
+  it('recovers only the current preview and preserves a separate missing-file warning', () => {
+    let state = register(['A']);
+    const stamp = { documentId: 'A', generation: state.generation };
+    state = reduce(state, { type: 'LOAD_FAILED', ...stamp, error: readerError('FORMAT_INVALID', 'preview') });
+    state = reduce(state, { type: 'FILE_AVAILABILITY', documentId: 'A', missing: true });
+    expect(reduce(state, { type: 'LOAD_READY', documentId: 'A', generation: stamp.generation - 1 })).toBe(state);
+    state = reduce(state, { type: 'LOAD_READY', ...stamp });
+    expect(state.documents[0]).toMatchObject({ status: 'ready', lastError: null, fileMissing: true });
+    expect(reduce(state, { type: 'LOAD_READY', ...stamp })).toBe(state);
+  });
+
   it('merges reselected identities while retaining the existing target view and position', () => {
     let state = register(['source', 'target']);
     state = reduce(state, { type: 'TOGGLE_PIN', documentId: 'source', at: 20 });
