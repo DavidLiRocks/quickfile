@@ -1,6 +1,8 @@
 import type { I18nService } from '../i18n/service';
 import type { SettingsDialogOptions } from './dialog';
 
+const SAVING_HINT_DELAY_MS = 400;
+
 export function createSharePreferencesPanel(host: HTMLElement, i18n: I18nService, preferences: NonNullable<SettingsDialogOptions['sharePreferences']>) {
   const doc = host.ownerDocument;
   const group = doc.createElement('div');
@@ -43,6 +45,9 @@ export function createSharePreferencesPanel(host: HTMLElement, i18n: I18nService
   feedback.append(status, retry);
   host.append(group, feedback);
 
+  let savingTimer: ReturnType<typeof setTimeout> | undefined;
+  let showSaving = false;
+
   function render(): void {
     const state = preferences.snapshot();
     const failed = state.status === 'read-failed' || state.status === 'write-failed';
@@ -58,11 +63,22 @@ export function createSharePreferencesPanel(host: HTMLElement, i18n: I18nService
     execution.checkbox.setAttribute('aria-disabled', String(!state.active || state.status !== 'ready'));
     execution.label.textContent = i18n.message('settings.executeImmediately');
     execution.hint.textContent = i18n.message('settings.executeImmediatelyHint');
+    if (state.status !== 'saving') {
+      clearTimeout(savingTimer);
+      savingTimer = undefined;
+      showSaving = false;
+    } else if (savingTimer === undefined && !showSaving) {
+      savingTimer = setTimeout(() => {
+        savingTimer = undefined;
+        showSaving = true;
+        render();
+      }, SAVING_HINT_DELAY_MS);
+    }
     const message = {
       idle: '',
       loading: 'settings.sharePreferencesReading',
-      ready: state.confirmed?.revision ? 'settings.saved' : '',
-      saving: 'settings.pending',
+      ready: '',
+      saving: showSaving ? 'settings.pending' : '',
       'read-failed': state.errorCode === 'SETTINGS_VERSION' ? 'error.settings_version' : 'settings.sharePreferencesReadFailed',
       'write-failed': 'settings.sharePreferencesWriteFailed',
     }[state.status];
@@ -77,5 +93,6 @@ export function createSharePreferencesPanel(host: HTMLElement, i18n: I18nService
   }
 
   render();
-  return { render, dispose: preferences.subscribe(render) };
+  const unsubscribe = preferences.subscribe(render);
+  return { render, dispose() { clearTimeout(savingTimer); unsubscribe(); } };
 }

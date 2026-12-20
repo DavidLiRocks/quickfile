@@ -74,6 +74,43 @@ test('Share with Beta requires opt-in and removes both entry points immediately 
   expect((await calls(page)).discover).toBe(0);
 });
 
+test('Share with settings only show progress for slow saves and stay quiet after success', async ({ page }) => {
+  await page.evaluate(() => window.productTest.share.openSettings());
+  const panel = page.getByRole('tabpanel', { name: 'Share with' });
+  const status = panel.getByRole('status');
+  const execution = panel.getByRole('switch', { name: 'Run Tasks Immediately' });
+  await page.clock.install();
+  await execution.uncheck();
+  await expect(execution).toBeEnabled();
+  await page.clock.fastForward(1000);
+  await expect(status).toBeEmpty();
+
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.productTest.share.openSettings());
+  await expect(execution).not.toBeChecked();
+  await expect(status).toBeEmpty();
+  await page.evaluate(() => window.productTest.share.holdSettings());
+  await execution.check();
+  await expect(status).toBeEmpty();
+  await page.clock.fastForward(1000);
+  await expect(status).toHaveText('Saving settings…');
+  await page.evaluate(() => window.productTest.share.releaseSettings());
+  await expect(status).toBeEmpty();
+});
+
+test('Share with settings still report save failures and clear them after retry', async ({ page }) => {
+  await page.evaluate(() => window.productTest.share.openSettings());
+  const panel = page.getByRole('tabpanel', { name: 'Share with' });
+  const status = panel.getByRole('status');
+  const retry = panel.getByRole('button', { name: 'Retry' });
+  await page.evaluate(() => window.productTest.share.bumpSettingsRevision());
+  await panel.getByRole('switch', { name: 'Run Tasks Immediately' }).uncheck();
+  await expect(status).toHaveText('Couldn’t confirm whether your sharing settings were saved.');
+  await retry.click();
+  await expect(retry).toBeHidden();
+  await expect(status).toBeEmpty();
+});
+
 test('toggles sharing in an already open static HTML document', async ({ page }) => {
   await open(page, 'html');
   const paragraph = page.frameLocator('iframe.html-reader').locator('p').first();
