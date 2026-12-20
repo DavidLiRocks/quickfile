@@ -75,19 +75,149 @@ test('green-button fullscreen preserves split, sidebar and pinned outline around
   await checkWorkspace();
 });
 
-test('Focus Mode keeps pinned HTML and PDF outlines outside their content area', async ({ page }) => {
+test('Focus Mode keeps docked HTML and pinned PDF outlines outside their content area', async ({ page }) => {
   await start(page);
   for (const id of ['html', 'pdf']) {
     await page.evaluate(id => window.productTest.open([id]), id);
     await page.locator('.fullscreen-toggle').click();
-    await page.locator('.floating-outline-rail').hover();
-    await page.locator('.floating-outline-pin').click();
+    if (id === 'html') {
+      const button = page.locator('.app-shell > .html-outline-toggle');
+      await button.click();
+      await expect(button).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.locator('.floating-outline-pin')).toHaveCount(0);
+    } else {
+      await page.locator('.floating-outline-rail').hover();
+      await page.locator('.floating-outline-pin').click();
+    }
     const outline = (await page.locator('.floating-outline-panel').boundingBox())!;
     const content = (await page.locator('.rw-preview-root').boundingBox())!;
     expect(content.x).toBeGreaterThanOrEqual(outline.x + outline.width);
     await page.locator('.reader-fullscreen-exit').click();
-    await expect(page.locator('.floating-outline-rail')).toBeVisible();
+    await expect(page.locator(id === 'html' ? '.rw-toolbar .html-outline-toggle' : '.floating-outline-rail')).toBeVisible();
+    await expect(page.locator('.floating-outline-panel')).toBeHidden();
   }
+});
+
+test('HTML toolbar toggles a compact column without covering the page or closing on outside clicks', async ({ page }) => {
+  await page.goto('/tests/product-editing/fixture.html?macos-titlebar');
+  await page.waitForFunction(() => !!window.productTest);
+  await page.evaluate(() => {
+    window.productTest.update('html', '<style>body{margin:0}summary{line-height:40px}</style>' +
+      '<details><summary>Left edge</summary>Open</details><h1>Top</h1><h2>Next</h2>');
+    return window.productTest.open(['html']);
+  });
+  const preview = page.locator('.rw-preview'), frame = page.locator('.html-reader');
+  const toolbar = page.getByRole('toolbar');
+  const trigger = toolbar.getByRole('button', { name: '文档大纲', exact: true });
+  const panel = page.locator('.floating-outline-panel');
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.floating-outline-rail, .floating-outline-pin')).toHaveCount(0);
+  const reload = (await toolbar.getByRole('button', { name: '刷新预览' }).boundingBox())!;
+  expect((await trigger.boundingBox())!.x).toBe(reload.x + reload.width + 2);
+  const box = (await preview.boundingBox())!;
+  await expect.poll(() => frame.boundingBox()).toEqual(box);
+  // This point used to fall inside the collapsed rail.
+  await page.mouse.click(box.x + 10, box.y + 22);
+  await expect(page.frameLocator('.html-reader').locator('details')).toHaveAttribute('open', '');
+  await expect(panel).toBeHidden();
+  await trigger.click();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await page.mouse.move(box.x + box.width - 32, box.y + 100);
+  await expect(panel).toBeVisible();
+  await expect(panel).toHaveCSS('box-shadow', 'none');
+  const column = (await page.locator('.floating-outline').boundingBox())!;
+  const reduced = (await frame.boundingBox())!;
+  expect(column).toEqual({ ...box, width: 208 });
+  expect(reduced).toEqual({ ...box, x: box.x + column.width, width: box.width - column.width });
+  await page.mouse.click(reduced.x + 10, reduced.y + 22);
+  await expect(page.frameLocator('.html-reader').locator('details')).not.toHaveAttribute('open');
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeVisible();
+  await trigger.click();
+  await expect(panel).toBeHidden();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  expect(await frame.boundingBox()).toEqual(box);
+  await trigger.press('ArrowDown');
+  await expect(panel.getByRole('button', { name: 'Top' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(panel.getByRole('button', { name: 'Next' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeVisible();
+  await trigger.tap();
+  await expect(panel).toBeHidden();
+  await page.evaluate(() => window.productTest.command('view-outline'));
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(panel).toBeVisible();
+  await trigger.press('Enter');
+  await expect(panel).toBeHidden();
+  expect(await frame.boundingBox()).toEqual(box);
+});
+
+test.describe('HTML Focus Mode with a mouse', () => {
+  test.use({ hasTouch: false });
+  test('the idle outline button releases clicks and reappears beside Exit', async ({ page }) => {
+    await page.goto('/tests/product-editing/fixture.html');
+    await page.waitForFunction(() => !!window.productTest);
+    await page.evaluate(() => window.productTest.open(['html']));
+    await page.locator('.fullscreen-toggle').click();
+    const button = page.locator('.app-shell > .html-outline-toggle');
+    const exit = page.locator('.reader-fullscreen-exit');
+    await page.mouse.move(100, 100);
+    await expect(button).toHaveCSS('pointer-events', 'none');
+    await expect(button).toHaveCSS('opacity', '0');
+    await exit.hover();
+    await expect(button).toHaveCSS('opacity', '1');
+    const box = (await button.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual((await exit.boundingBox())!.x);
+    await button.click();
+    const panel = page.locator('.floating-outline-panel');
+    await expect(panel).toBeVisible();
+    const frame = (await page.locator('.html-reader').boundingBox())!;
+    expect(frame.x).toBeGreaterThanOrEqual((await panel.boundingBox())!.width);
+    await button.click();
+    await expect(panel).toBeHidden();
+    expect(await page.locator('.html-reader').boundingBox()).toEqual(await page.locator('.rw-preview').boundingBox());
+  });
+});
+
+test('HTML outline fits a narrow split preview and disappears for source or no headings', async ({ page }) => {
+  await page.setViewportSize({ width: 620, height: 560 });
+  await page.goto('/tests/product-editing/fixture.html');
+  await page.waitForFunction(() => !!window.productTest);
+  await page.evaluate(() => window.productTest.open(['html']));
+  const trigger = page.locator('.rw-toolbar .html-outline-toggle'), panel = page.locator('.floating-outline-panel');
+  await expect(trigger).toBeVisible();
+  await page.getByRole('button', { name: '双栏', exact: true }).click();
+  const preview = (await page.locator('.rw-preview').boundingBox())!;
+  const source = await page.locator('.rw-source').boundingBox();
+  const frame = page.locator('.html-reader');
+  await trigger.click();
+  const column = (await page.locator('.floating-outline').boundingBox())!;
+  const reduced = (await frame.boundingBox())!;
+  expect(column.x).toBe(preview.x);
+  expect(column.width).toBeCloseTo(preview.width * 0.32, 0);
+  expect(reduced.x).toBeCloseTo(column.x + column.width, 0);
+  expect(reduced.width + column.width).toBeCloseTo(preview.width, 0);
+  expect(await page.locator('.rw-source').boundingBox()).toEqual(source);
+  await trigger.click();
+  await expect(panel).toBeHidden();
+  expect(await frame.boundingBox()).toEqual(preview);
+  await trigger.click();
+  await page.getByRole('button', { name: '源文', exact: true }).click();
+  await expect(trigger).toHaveCount(0);
+  await page.getByRole('button', { name: '预览', exact: true }).click();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(panel).toBeVisible();
+  await page.evaluate(() => {
+    window.productTest.update('html', '<p>No headings here</p>');
+    return window.productTest.command('reload');
+  });
+  await expect(page.frameLocator('.html-reader').locator('body')).toContainText('No headings here');
+  await expect(trigger).toHaveCount(0);
+  await expect(page.locator('.floating-outline')).toHaveCount(0);
+  // The renderer briefly caps the frame height during the first paint after reload.
+  await expect.poll(() => frame.boundingBox()).toEqual(await page.locator('.rw-preview').boundingBox());
 });
 
 test('hover reveals all levels without moving the reader; navigation, dismissal and pinning', async ({ page }) => {
@@ -269,17 +399,24 @@ test('pin stays in the preview across modes and files and releases space when un
   }
 });
 
-test('floating titles navigate the live HTML and PDF previews and skip invalid bookmarks', async ({ page }) => {
+test('HTML keeps the column open between jumps and PDF still offers its temporary outline', async ({ page }) => {
   await start(page);
   const rail = page.locator('.floating-outline-rail'), panel = page.locator('.floating-outline-panel');
   await page.evaluate(() => {
     window.productTest.update('html', '<h1>Top</h1>' + '<p>Content</p>'.repeat(80) + '<h2>Last</h2>');
     return window.productTest.open(['html']);
   });
-  await rail.hover();
+  await page.locator('.rw-toolbar .html-outline-toggle').click();
   await panel.getByRole('button', { name: 'Last' }).click();
   await expect.poll(() => page.frameLocator('.html-reader').locator('body').evaluate(() => window.scrollY)).toBeGreaterThan(500);
+  await expect(panel.getByRole('button', { name: 'Last' })).toHaveAttribute('aria-current', 'location');
+  await panel.getByRole('button', { name: 'Top' }).click();
+  await expect.poll(() => page.frameLocator('.html-reader').locator('body').evaluate(() => window.scrollY)).toBeLessThan(100);
+  await expect(panel).toBeVisible();
+  await page.locator('.rw-toolbar .html-outline-toggle').click();
+  await expect(panel).toBeHidden();
   await page.evaluate(() => window.productTest.open(['pdf']));
+  await expect(page.locator('.html-outline-toggle')).toHaveCount(0);
   await rail.hover();
   await expect(panel.getByRole('button', { name: 'Broken bookmark' })).toBeDisabled();
   await panel.getByRole('button', { name: 'Middle' }).click();

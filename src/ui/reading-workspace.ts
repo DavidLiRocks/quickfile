@@ -82,6 +82,7 @@ export class ReadingWorkspace {
   private readonly secondary = document.createElement('div');
   readonly fileActions = document.createElement('div');
   readonly fullscreenSlot = document.createElement('div');
+  readonly outlineSlot = document.createElement('span');
   private readonly toolbarEnd = document.createElement('div');
   private readonly body = document.createElement('div');
   private readonly source = document.createElement('div');
@@ -412,6 +413,8 @@ export class ReadingWorkspace {
       () => this.htmlScriptsEnabled);
     add('preview', 'reload', 'toolbar.refreshPreview', () => this.refreshPreview(),
       () => html() && !source() && !!this.options.actions.refreshPreview, () => this.status?.pending ? uiText('preview.updating') : ready());
+    this.outlineSlot.className = 'rw-outline-slot';
+    this.secondary.append(this.outlineSlot);
     add('history', 'undo', 'common.undo', () => this.editor.undo());
     add('history', 'redo', 'common.redo', () => this.editor.redo());
     const find = iconButton('search', uiText('search.find'), () => this.findCurrent('find'));

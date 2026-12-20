@@ -95,6 +95,7 @@ export class AppShell {
   private readonly exitFullscreenButton: HTMLButtonElement;
   private readonly toolbar: HTMLElement;
   private readerControls?: HTMLElement;
+  private outlineSlot?: HTMLElement;
   private readonly linkBackButton: HTMLButtonElement;
   private readonly forwardButton?: HTMLButtonElement;
   private navigationNames: [string?, string?] = [];
@@ -359,8 +360,9 @@ export class AppShell {
     this.rendererRoot.hidden = !active || showMissingFile;
     if (this.readerControls) this.readerControls.hidden = this.rendererRoot.hidden;
   }
-  mountWorkspaceActions(controls: HTMLElement, fullscreenSlot: HTMLElement): void {
+  mountWorkspaceActions(controls: HTMLElement, fullscreenSlot: HTMLElement, outlineSlot: HTMLElement): void {
     this.readerControls = controls;
+    this.outlineSlot = outlineSlot;
     controls.hidden = this.rendererRoot.hidden;
     this.toolbar.querySelector('.toolbar-end')!.append(controls);
     fullscreenSlot.append(this.fullscreenButton);
@@ -369,7 +371,7 @@ export class AppShell {
   // coordinate space as the inset macOS window grid.
   private get frameInset(): number { return this.actions.navigateFile ? 4 : 0; }
   private get layoutWidth(): number { return window.innerWidth - 2 * this.frameInset; }
-  // Existing sessions store a manual outline preference. Auto now starts with the rail.
+  // Existing sessions store a manual outline preference. Auto starts unpinned.
   private get outlinePinned(): boolean {
     if (this.focusMode) return this.focusMode.outlinePinned;
     const layout = this.state?.layout;
@@ -616,6 +618,7 @@ export class AppShell {
     // Focus Mode borrows the outline preference without changing the saved workspace.
     this.floatingOutline?.close();
     this.focusMode = status.target ? { outlinePinned: this.outlinePinned } : undefined;
+    this.mountOutlineButton();
     this.updateFullscreen();
     this.renderLayout(false);
   }
@@ -728,6 +731,12 @@ export class AppShell {
   private get outlineModel(): OutlineController | undefined {
     return this.treeDocument ? this.outlineControllers.get(this.treeDocument) : undefined;
   }
+  private mountOutlineButton(): void {
+    const trigger = this.floatingOutline?.toolbarButton;
+    if (!trigger) return;
+    if (this.focusMode) this.exitFullscreenButton.before(trigger);
+    else (this.outlineSlot ?? this.toolbar.querySelector('.toolbar-end')!).append(trigger);
+  }
   private syncFloatingOutline(model: OutlineController | undefined): void {
     if (this.floatingModel === model) {
       this.floatingOutline?.setPinned(this.outlinePinned);
@@ -741,14 +750,22 @@ export class AppShell {
       if (this.floatingModel !== model || this.floatingOutline) return;
       // The preview pane follows the splitter and is hidden in source mode.
       const host = this.rendererRoot.querySelector('.rw-preview') ?? this.rendererRoot.parentElement!;
+      const html = documentEntry(this.state!, this.treeDocument)?.kind === 'html';
+      const toolbarButton = html ? document.createElement('button') : undefined;
+      if (toolbarButton) {
+        toolbarButton.className = 'rw-icon-button html-outline-toggle';
+        toolbarButton.append(icon('outline'));
+        toolbarButton.onclick = () => { if (toolbarButton.isConnected) this.toggleOutline(); };
+      }
       this.floatingOutline = new FloatingOutline(model, {
-        labels: this.outlineLabels(), navigate: target => this.actions.navigate(target),
-        configurePin: (button, pinned, name) => {
+        toolbarButton, labels: this.outlineLabels(), navigate: target => this.actions.navigate(target),
+        configurePin: html ? undefined : (button, pinned, name) => {
           setButtonIcon(button, 'pin', uiText(pinned ? 'sidebar.unpin' : 'sidebar.pin', { name }));
           button.onclick = () => { if (button.isConnected) this.toggleOutline(); };
         },
       });
       host.append(this.floatingOutline.node);
+      this.mountOutlineButton();
       this.floatingOutline.setPinned(this.outlinePinned);
     }).catch(() => {
       if (this.floatingModel === model) this.showNotice(uiText('common.failed'));

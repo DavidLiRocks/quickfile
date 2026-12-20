@@ -32,10 +32,14 @@ Right-click the filename to copy its path or reveal it in Finder. The second
 toolbar adapts to the file and view: **Source**, **Split view**, **Preview**.
 PDF has separate **Fit Width** and **Fit Page** buttons. Each file remembers its zoom mode.
 
-Hover over the short lines to the left of the preview and click a heading to jump
-to it. Use the pin in the floating outline to keep it on
-the left. It uses the existing margin first, sharing space with the text only
-when necessary. Click again to return to the short lines.
+In Markdown and PDF previews, hover over the short lines to the left of the page.
+Choose a heading to jump to it and close the outline, or pin the outline to keep
+it open on the left.
+
+In HTML preview or split view, click **Document outline** in the toolbar to open
+a narrow column on the left of the preview. The page makes room for the outline,
+which stays open between jumps. Click the button again to restore the full width.
+In Focus Mode, hover over the exit button to reveal the HTML outline button next to it.
 
 In Markdown or HTML source, press **Option-Command-K** (**Ctrl+K** on Windows) to insert a link.
 In the source editor for HTML or supported code files, choose **Format → Format Source**

@@ -34,7 +34,11 @@ for (const id of ['other', 'html', 'plain', 'code', 'pdf']) test(`new ${id} star
     const selector = id === 'other' ? '.qf-md-preview' : id === 'pdf' ? '.qf-pdf-scroll' : '.rw-source .cm-scroller';
     expect(await page.locator(selector).evaluate(node => node.scrollTop)).toBeLessThanOrEqual(1);
   }
-  if (['other', 'html', 'pdf'].includes(id)) {
+  if (id === 'html') {
+    await page.getByRole('button', { name: '文档大纲', exact: true }).click();
+    await expect(heading(page, 'Fresh HTML')).toHaveAttribute('aria-current', 'location');
+    await expect(page.locator('.floating-outline-list [aria-current]')).toHaveCount(1);
+  } else if (['other', 'pdf'].includes(id)) {
     await expect(page.locator('.floating-outline-rail')).toBeVisible();
     await expect(page.locator('.floating-outline-rail span').first()).toHaveClass(/current/);
     await expect(page.locator('.floating-outline-rail .current')).toHaveCount(1);

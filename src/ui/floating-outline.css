@@ -13,7 +13,7 @@
   inset-inline-start: max(2px, (100% - var(--article-width)) / 2 - 54px);
 }
 /* All measurements are local to the preview, including in split mode. */
-.app-shell :is(.rw-preview, .reader-area):has(> .floating-outline.is-pinned) {
+.app-shell :is(.rw-preview, .reader-area):has(> .floating-outline.is-pinned:not(.has-toolbar-trigger)) {
   container-type: inline-size;
   --pinned-width: min(320px, 36cqi);
 }
@@ -25,8 +25,8 @@
   inset-block-start: calc(var(--rw-content-inset, 0px) + 22px);
   inset-inline-start: max(4px, (100% - var(--article-width)) / 2 - var(--pinned-width) - 28px);
 }
-/* Full-bleed renderers have no article margin to borrow. */
-.app-shell :is(.rw-preview, .reader-area):has(> .floating-outline.is-pinned)
+/* The PDF rail has no article margin to borrow. */
+.app-shell :is(.rw-preview, .reader-area):has(> .floating-outline.is-pinned:not(.has-toolbar-trigger))
   > :is(.rw-preview-root:not(:has(.qf-md-preview-only)), .renderer-mount) {
   margin-inline-start: calc(var(--pinned-width) + 8px);
   width: calc(100% - var(--pinned-width) - 8px);
@@ -72,12 +72,26 @@
 @container floating-outline (max-height: 336px) {
   .floating-outline-rail { gap: 3px; }
 }
-.rw-preview:has(.qf-pdf, .html-reader) .floating-outline-rail {
+.rw-preview:has(.qf-pdf) .floating-outline-rail {
   --mark-size: 6px;
   width: 16px;
   padding-inline: 3px;
   background: color-mix(in srgb, var(--surface) 90%, transparent);
 }
+/* HTML owns the remaining track. In split view only the preview pane gets divided. */
+.app-shell :is(.rw-preview, .reader-area):has(> .has-toolbar-trigger.is-pinned) {
+  display: grid;
+  grid-template-columns: min(208px, 32%) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.floating-outline.has-toolbar-trigger:not(.is-pinned) { display: none; }
+.floating-outline.has-toolbar-trigger.is-pinned {
+  grid-area: 1 / 1;
+  position: relative;
+  inset: auto;
+  width: auto;
+}
+.has-toolbar-trigger.is-pinned > .floating-outline-panel { inset-block: 8px; }
 .floating-outline-panel {
   pointer-events: auto;
   position: absolute;
@@ -132,6 +146,7 @@
   }
   .is-pinned .floating-outline-list button::before { inset-inline-start: 2px; }
 }
+.has-toolbar-trigger .floating-outline-list button { padding-inline-end: 6px; }
 .floating-outline button:enabled:not(.floating-outline-rail):hover { background: var(--hover); }
 .floating-outline .floating-outline-pin {
   position: absolute;

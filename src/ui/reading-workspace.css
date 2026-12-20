@@ -27,7 +27,7 @@
 .rw-secondary{flex:1}
 .rw-secondary .rw-group-start{margin-inline-start:6px}
 .rw-secondary .rw-align-end{margin-inline-start:auto}
-.rw-fullscreen-slot{display:contents}
+.rw-fullscreen-slot,.rw-outline-slot{display:contents}
 .rw-toolbar .rw-toolbar-end{margin-inline-start:auto}
 .toolbar-end .rw-file-actions{gap:inherit}
 .rw-file-actions:not(:has(button:not([hidden]))){display:none}

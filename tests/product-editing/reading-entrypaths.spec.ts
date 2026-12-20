@@ -14,12 +14,14 @@ async function ready(page: Page, id: string) {
 }
 async function atTop(page: Page, id: string) {
   const selector = id === 'other' ? '.qf-md-preview' : id === 'pdf' ? '.qf-pdf-scroll' : '.rw-source .cm-scroller';
+  if (id === 'html') await page.getByRole('button', { name: '文档大纲', exact: true }).click();
   // Observe beyond the initial ready frame to catch delayed restore/reflow writes.
   for (let i = 0; i < 6; i++) {
     const top = id === 'html' ? await page.frameLocator('.html-reader').locator('body').evaluate(() => scrollY)
       : await page.locator(selector).evaluate(node => node.scrollTop);
     expect(top, `sample ${i}`).toBeLessThanOrEqual(1);
-    if (['other', 'html', 'pdf'].includes(id)) await expect(page.locator('.floating-outline-rail span').first()).toHaveClass(/current/);
+    if (id === 'html') await expect(page.locator('.floating-outline-list button').first()).toHaveAttribute('aria-current', 'location');
+    else if (['other', 'pdf'].includes(id)) await expect(page.locator('.floating-outline-rail span').first()).toHaveClass(/current/);
     await page.waitForTimeout(300);
   }
 }
