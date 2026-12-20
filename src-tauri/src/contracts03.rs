@@ -20,6 +20,9 @@ pub const COMMANDS: [&str; 15] = [
     "get_open_batch_state",
     "get_text_baseline_owner",
 ];
+pub const MAX_TEXT: u64 = 5 * 1024 * 1024;
+pub const MAX_HTML: u64 = 20 * 1024 * 1024;
+pub const MAX_PDF: u64 = 100 * 1024 * 1024;
 pub const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 // Explicit nullable fields must be present; absent and null have different wire meanings.
 fn required_option<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
@@ -591,8 +594,11 @@ fn settings_valid(v: &AppSettingsV1) -> bool {
 }
 fn lease_valid(v: &ProbeLease) -> bool {
     match v.kind {
-        LeaseKind::Text => v.base_version.is_some() && v.byte_length.0 <= 5 * 1024 * 1024,
-        LeaseKind::Pdf => v.base_version.is_none() && v.writable.is_none() && v.byte_length.0 <= 100 * 1024 * 1024,
+        LeaseKind::Text => {
+            let limit = if v.writable == Some(false) { MAX_HTML } else { MAX_TEXT };
+            v.base_version.is_some() && v.byte_length.0 <= limit
+        }
+        LeaseKind::Pdf => v.base_version.is_none() && v.writable.is_none() && v.byte_length.0 <= MAX_PDF,
     }
 }
 fn text_valid(v: &str) -> bool {

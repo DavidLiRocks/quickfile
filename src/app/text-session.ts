@@ -1,5 +1,6 @@
 import { BufferStore, type BufferVersion, type DiskBufferInput } from '../editor/buffers';
 import { editorExtensions } from '../editor/languages';
+import { textReadLimit } from '../domain/limits';
 import type { DocumentEntry } from '../domain/document';
 import { normalizeError, type ReaderError } from '../domain/errors';
 import type { DocumentBinding, TextNativeClient } from '../native/text-client';
@@ -168,7 +169,7 @@ export class TextSession {
     const extensions = await editorExtensions(entry.kind === 'html' ? 'html' : entry.language ?? 'text');
     signal?.throwIfAborted();
     const binding = this.binding(entry);
-    const read = await this.options.client.readTextSnapshot(binding, generation, signal);
+    const read = await this.options.client.readTextSnapshot(binding, generation, signal, entry.kind);
     const input: DiskBufferInput = { documentId: entry.id, bytes: read.bytes, baseVersion: read.lease.baseVersion,
       writable: read.lease.writable, kind: entry.kind, language: entry.language, extensions };
     this.prepared.set(input, { binding, baseVersion: input.baseVersion });
@@ -253,6 +254,7 @@ export class TextSession {
       if (this.buffers.get(id).dirty && (!options.discard || !this.buffers.matches(options.discard))) return 'conflict';
       const candidate = options.candidate;
       if (!candidate.lease.baseVersion || candidate.lease.kind !== 'text') throw new Error('PROBE_STALE');
+      if (candidate.lease.byteLength > textReadLimit(entry.kind, candidate.lease.writable)) throw new Error('TEXT_READ_INVALID');
       const bytes = new Uint8Array(candidate.lease.byteLength);
       for (let offset = 0; offset < bytes.length; offset += 1024 * 1024) {
         options.signal.throwIfAborted();

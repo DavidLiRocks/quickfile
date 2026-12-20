@@ -1,4 +1,6 @@
 import { invoke, type InvokeArgs, type InvokeOptions } from '@tauri-apps/api/core';
+import type { DocumentKind } from '../domain/document';
+import { LIMITS, textReadLimit } from '../domain/limits';
 import type { ReaderError } from '../domain/errors';
 import { nativeFailure, normalizeNativeRead } from './client';
 import { createActiveDocumentClient } from './active-document-client';
@@ -35,8 +37,7 @@ export type SaveResult = SaveIdentity & (
   | Readonly<{ status: 'aborted' | 'unknown' | 'unconfirmed' }>
 );
 
-const MAX_CHUNK = 1024 * 1024;
-const MAX_TEXT = 5 * MAX_CHUNK;
+const MAX_CHUNK = LIMITS.readRangeBytes;
 
 /** Typed 0.2 IPC facade. Results stay discriminated: conflict/unknown never mean saved. */
 export function createTextNativeClient(call: TextInvoke = invoke) {
@@ -89,7 +90,7 @@ export function createTextNativeClient(call: TextInvoke = invoke) {
   };
 
   /** The caller owns the retained baseline after success and must release/transfer it explicitly. */
-  async function readTextSnapshot(binding: DocumentBinding, generation: number, signal?: AbortSignal) {
+  async function readTextSnapshot(binding: DocumentBinding, generation: number, signal?: AbortSignal, kind: Exclude<DocumentKind, 'pdf'> = 'text') {
     signal?.throwIfAborted();
     let lease: TextReadLease | undefined;
     let retained = false;
@@ -97,7 +98,7 @@ export function createTextNativeClient(call: TextInvoke = invoke) {
     try {
       lease = await client.beginRead(binding, generation);
       if (lease.documentId !== binding.documentId || lease.generation !== generation
-        || !Number.isSafeInteger(lease.sizeBytes) || lease.sizeBytes < 0 || lease.sizeBytes > MAX_TEXT) throw new Error('TEXT_READ_INVALID');
+        || !Number.isSafeInteger(lease.sizeBytes) || lease.sizeBytes < 0 || lease.sizeBytes > textReadLimit(kind, lease.writable)) throw new Error('TEXT_READ_INVALID');
       signal?.throwIfAborted();
       const bytes = new Uint8Array(lease.sizeBytes);
       for (let offset = 0; offset < bytes.length; offset += MAX_CHUNK) {

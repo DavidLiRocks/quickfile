@@ -1,5 +1,6 @@
 import { validateBulk, type BulkContractValues, type BulkSegment, type BulkAck, type CancelBatch, type BulkProgress } from './v03-bulk';
 /** Frozen 0.3 wire contracts. No invoke, watcher, settings IO or product wiring here. */
+import { LIMITS } from '../domain/limits';
 import type { ReaderError } from '../domain/errors';
 import type { BufferVersion } from '../editor/buffers';
 import type { DocumentBinding } from '../native/text-client';
@@ -109,8 +110,13 @@ const boundedText: Check = v => typeof v === 'string' && v.length > 0 && v.lengt
 const error: Check = v => object(v, { code: boundedText, scope: choices('document', 'resource', 'diagram', 'session'), messageKey: boundedText, retryable: bool, operationId: boundedText }, {
   detail: x => object(x, {}, { limit: counter, actual: counter, resourceLabel: boundedText, resourceReason: boundedText, resourceBase: boundedText }),
 });
-const lease: Check = v => object(v, { kind: choices('text', 'pdf'), readToken: uuid, baseVersion: nullable(uuid), generation: counter, byteLength: counter }, { writable: bool })
-  && ((v as ProbeLease).kind === 'text' ? uuid((v as ProbeLease).baseVersion) && (v as ProbeLease).byteLength <= 5 * 1024 * 1024 : (v as ProbeLease).baseVersion === null && (v as ProbeLease).writable === undefined && (v as ProbeLease).byteLength <= 100 * 1024 * 1024);
+const lease: Check = v => {
+  if (!object(v, { kind: choices('text', 'pdf'), readToken: uuid, baseVersion: nullable(uuid), generation: counter, byteLength: counter }, { writable: bool })) return false;
+  const { kind, baseVersion, byteLength, writable } = v as ProbeLease;
+  // The wire lease distinguishes text from PDF. TextSession checks the registered document kind.
+  return kind === 'text' ? uuid(baseVersion) && byteLength <= (writable === false ? LIMITS.htmlBytes : LIMITS.textBytes)
+    : baseVersion === null && writable === undefined && byteLength <= LIMITS.pdfBytes;
+};
 const transfer: Check = v => object(v, { baseVersion: uuid, previousRegistrationId: uuid });
 const buffer: Check = v => object(v, { documentId: hash, revision: counter, baseVersion: uuid });
 const validators: Record<keyof ContractValues, Check> = {

@@ -149,16 +149,12 @@ fn validate<T: Serialize + DeserializeOwned>(value: &T, contract: Contract) -> R
     }
     Ok(())
 }
-fn source(doc: &AuthorizedDocument) -> Result<AuthorizedSnapshotSource, String> {
+pub(super) fn source(doc: &AuthorizedDocument) -> Result<AuthorizedSnapshotSource, String> {
     AuthorizedSnapshotSource::from_authorized_parent(
         doc.parent.try_clone().map_err(|error| crate::error::io_code(&error, "FILE_FORBIDDEN"))?,
         doc.path.parent().ok_or("FILE_FORBIDDEN")?.to_owned(),
         doc.name.clone(),
-        if doc.kind == "pdf" {
-            SnapshotKind::Pdf
-        } else {
-            SnapshotKind::Text
-        },
+        SnapshotKind::document(doc.kind),
     )
     .map_err(|e| e.0.into())
 }
@@ -322,21 +318,20 @@ impl Broker {
                 .map(Arc::new)
                 .map_err(|e| e.0.into())
         });
-        // The active text pipeline carries Windows write access from the same
-        // live file as the immutable candidate. A superseded read cannot
-        // authorize editing a later file.
-        #[cfg(windows)]
+        // HTML can cross the edit limit in either direction. Only re-enable
+        // editing when the live file still matches this immutable candidate.
         let writable = captured
             .as_ref()
             .ok()
-            .filter(|_| doc.kind != "pdf")
+            .filter(|_| doc.kind == "html" || cfg!(windows) && doc.kind != "pdf")
             .and_then(|snapshot| {
+                if snapshot.byte_length() > MAX_TEXT {
+                    return Some(false);
+                }
                 let file = doc.open().ok()?;
                 let stamp = FileStamp::of(&file).ok()?;
                 (stamp == snapshot.version().file).then(|| doc.writable(&file))
             });
-        #[cfg(unix)]
-        let writable = None;
         let current = self.current_watch(&request.handle);
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
         let valid = inner.active.preparing.as_ref().is_some_and(|p| {

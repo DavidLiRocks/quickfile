@@ -62,6 +62,9 @@ slides, Markdown selection, Mermaid, appearance and update improvements.
 
 ## Interactive HTML previews
 
+The desktop app opens HTML files up to 20 MiB. Files larger than 5 MiB open
+read-only, including in source and split views.
+
 QuickFile opens local HTML with scripts enabled in an isolated preview. Choose
 **Return to Static Preview** in the toolbar to stop scripts for that file for the
 rest of the app session. To resume, choose **Enable HTML Scripts** and confirm.

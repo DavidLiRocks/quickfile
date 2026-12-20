@@ -106,6 +106,21 @@ describe('CM public transactions, EOL and unified history', () => {
     const store = new BufferStore(); open(store, 'a'); const snapshot = store.captureSave('a'); snapshot.bytes[0] = 98;
     expect(() => store.acknowledgeSaved(snapshot, 'base-2')).toThrow('MUTATED_SAVE_SNAPSHOT'); expect(raw(store)).toBe('a');
   });
+  it('keeps large HTML read-only through permission changes and restores editing on a smaller reload', () => {
+    const store = new BufferStore();
+    const input = { documentId: 'page', baseVersion: 'v1', bytes: bytes('x'.repeat(5 * 1024 * 1024 + 1)), writable: false, kind: 'html' } as const;
+    expect(() => store.open({ ...input, kind: 'markdown' })).toThrow('DOCUMENT_LIMIT');
+    expect(() => store.open({ ...input, writable: true })).toThrow('DOCUMENT_LIMIT');
+    const page = store.open(input);
+    expect(store.capturePreview('page').text.length).toBe(input.bytes.length);
+    store.setWritable('page', true);
+    expect(page.writable).toBe(false);
+    expect(store.apply('page', { changes: { from: 0, to: 1 } })).toEqual({ accepted: false, reason: 'READ_ONLY' });
+    expect(() => store.captureSave('page')).toThrow('READ_ONLY');
+    const replacement = store.prepareFromDisk({ ...input, baseVersion: 'v2', bytes: bytes('<p>Small</p>'), writable: true });
+    expect(store.replaceFromDisk(replacement, { expected: store.captureVersion('page') }).accepted).toBe(true);
+    expect(store.get('page').writable).toBe(true);
+  });
   it('accepts exactly 5MiB and 50,000 lines, rejects entire overflow transactions', () => {
     const store = new BufferStore(); open(store, 'x'.repeat(5 * 1024 * 1024));
     expect(store.apply('a', { changes: { from: 0, insert: '中' } }).accepted).toBe(false); expect(store.get('a').byteLength).toBe(5 * 1024 * 1024);

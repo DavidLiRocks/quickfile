@@ -45,6 +45,23 @@ describe('0.2 text native client', () => {
     ]);
   });
 
+  it('allows larger ranges only for a read-only HTML lease bound to an HTML entry', async () => {
+    const sizeBytes = 5 * 1024 * 1024 + 1;
+    const { call, client } = setup(async (name, args) => {
+      if (name === 'begin_text_read') return { ...lease, sizeBytes, writable: false };
+      if (name === 'read_document_bytes') return new ArrayBuffer((args as { length: number }).length);
+    });
+    await expect(client.readTextSnapshot(binding, 7, undefined, 'markdown')).rejects.toThrow('TEXT_READ_INVALID');
+    expect(call.mock.calls.map(([name]) => name)).toEqual(['begin_text_read', 'end_document_read']);
+    const result = await client.readTextSnapshot(binding, 7, undefined, 'html');
+    expect(result.bytes.length).toBe(sizeBytes);
+    expect(result.lease.writable).toBe(false);
+    for (const invalid of [{ sizeBytes, writable: true }, { sizeBytes: 20 * 1024 * 1024 + 1, writable: false }]) {
+      const invalidClient = setup(async () => ({ ...lease, ...invalid })).client;
+      await expect(invalidClient.readTextSnapshot(binding, 7, undefined, 'html')).rejects.toThrow('TEXT_READ_INVALID');
+    }
+  });
+
   it('releases a late read lease after cancellation without retaining its baseline', async () => {
     const begin = deferred<TextReadLease>();
     const { call, client } = setup(async name => name === 'begin_text_read' ? begin.promise : undefined);

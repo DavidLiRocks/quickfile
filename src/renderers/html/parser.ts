@@ -32,7 +32,7 @@ function remove(parent: P.ParentNode, node: P.ChildNode): void { parent.childNod
 /** Entire function runs in a terminable worker. No user HTML is attached to a live DOM. */
 export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, signal: AbortSignal, options: HtmlParseOptions = {}): Promise<HtmlDocument> {
   signal.throwIfAborted();
-  if (bytes.byteLength > LIMITS.textBytes) htmlFailure('FILE_TOO_LARGE');
+  if (bytes.byteLength > LIMITS.htmlBytes) htmlFailure('FILE_TOO_LARGE');
   let source: string;
   try { source = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return htmlFailure('INVALID_UTF8'); }
   let lines = 1;

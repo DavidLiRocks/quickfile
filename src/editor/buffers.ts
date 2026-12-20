@@ -1,8 +1,9 @@
 import { EditorState, type ChangeSet, type EditorSelection, type Extension, type Transaction, type TransactionSpec } from '@codemirror/state';
 import { changeMetadata, decodeUtf8, encodeDocument, patchEols, type Eol, type EolPatch } from './eol';
+import { LIMITS, textReadLimit } from '../domain/limits';
 import type { FormatLanguage } from '../formatters/contracts';
 
-export const EDITOR_LIMITS = Object.freeze({ documentBytes: 5 * 1024 * 1024, lines: 50_000, dirtyBytes: 25 * 1024 * 1024, historyBytes: 25 * 1024 * 1024 });
+export const EDITOR_LIMITS = Object.freeze({ documentBytes: LIMITS.textBytes, lines: LIMITS.textLines, dirtyBytes: 25 * 1024 * 1024, historyBytes: 25 * 1024 * 1024 });
 type Limits = { [Key in keyof typeof EDITOR_LIMITS]: number };
 interface Step { forward: ChangeSet; backward: ChangeSet; eols: readonly EolPatch[]; inverseEols: readonly EolPatch[]; bytes: number; cost: number; bom?: { before: boolean; after: boolean } }
 interface Group { sequence: number; steps: Step[]; before: EditorSelection; after: EditorSelection; time: number; typingEnd: number | null; historyVersion?: number }
@@ -81,9 +82,11 @@ export class BufferStore {
     this.records.set(input.documentId, record); this.emit('open', input.documentId); return record;
   }
   private createRecord(input: DiskBufferInput): BufferRecord {
+    const limit = textReadLimit(input.kind ?? 'text', input.writable, this.limits.documentBytes);
+    if (input.bytes.length > limit) throw new Error('DOCUMENT_LIMIT');
     const decoded = decodeUtf8(input.bytes);
     const state = EditorState.create({ doc: decoded.text, extensions: [EditorState.lineSeparator.of('\n'), ...(input.extensions ?? [])] });
-    if (input.bytes.length > this.limits.documentBytes || state.doc.lines > this.limits.lines) throw new Error('DOCUMENT_LIMIT');
+    if (state.doc.lines > this.limits.lines) throw new Error('DOCUMENT_LIMIT');
     const record: BufferRecord = { documentId: input.documentId, kind: input.kind ?? 'text', language: input.language ?? null, state, eols: decoded.eols, bom: decoded.bom, dominantEol: decoded.dominant,
       revision: 0, identity: {}, used: ++this.access, retained: 0, byteLength: input.bytes.length, writable: input.writable, baseVersion: input.baseVersion, dirty: false,
       saved: { doc: state.doc, eols: decoded.eols, bom: decoded.bom, byteLength: input.bytes.length }, pendingSaves: new Set(), undo: [], redo: [] };
@@ -230,6 +233,7 @@ export class BufferStore {
     if (r.replacing) throw new Error('SAVE_PENDING');
     if (this.busy(id)) throw new Error('LIFECYCLE_BUSY');
     if (this.mutationsFrozen) throw new Error('MUTATIONS_FROZEN');
+    if (r.byteLength > this.limits.documentBytes) throw new Error('READ_ONLY');
     const snapshot = Object.freeze({ documentId: id, revision: r.revision, baseVersion: r.baseVersion, bytes: encodeDocument(r.state.doc, r.eols, r.bom) });
     const saved = { doc: r.state.doc, eols: r.eols, bom: r.bom, byteLength: r.byteLength };
     this.captures.set(snapshot, { record: r, saved }); r.pendingSaves.add(saved); this.emit('save', id); return snapshot;
@@ -240,6 +244,7 @@ export class BufferStore {
     if (this.busy(id) || this.mutationsFrozen || record.dirty || record.composition || record.pendingSaves.size) {
       throw new Error('REPLACEMENT_BLOCKED');
     }
+    if (record.byteLength > this.limits.documentBytes || input.bytes.length > this.limits.documentBytes) throw new Error('READ_ONLY');
     const replacement = this.createRecord(input);
     const snapshot = Object.freeze({ documentId: id, revision: record.revision, baseVersion: input.baseVersion, bytes: input.bytes.slice() });
     record.replacing = true;
@@ -373,6 +378,7 @@ export class BufferStore {
   }
   setWritable(id: string, writable: boolean): ApplyResult {
     const r = this.record(id); if (r.composition || this.busy(id)) return { accepted: false, reason: 'LIFECYCLE_BUSY' };
+    if (writable && r.byteLength > this.limits.documentBytes) return { accepted: false, reason: 'READ_ONLY' };
     if (r.writable !== writable) { r.writable = writable; this.emit('writable', id); } return { accepted: true };
   }
   /** Retain the ID, including a replacement record; callers release on view unmount. */

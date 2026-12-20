@@ -120,11 +120,7 @@ fn validate_document_metadata(is_file: bool, size: u64, kind: &str) -> Result<()
     if !is_file {
         return Err("FORMAT_INVALID".into());
     }
-    let limit = if kind == "pdf" {
-        100 * 1024 * 1024
-    } else {
-        5 * 1024 * 1024
-    };
+    let limit = crate::immutable_snapshot::SnapshotKind::document(kind).limit();
     if size > limit {
         return Err("FILE_TOO_LARGE".into());
     }
@@ -159,17 +155,7 @@ impl Broker {
             .registration_id
             .clone();
         let doc = self.authorize(id, &owner)?;
-        let source = crate::immutable_snapshot::AuthorizedSnapshotSource::from_authorized_parent(
-            doc.parent.try_clone().map_err(|error| crate::error::io_code(&error, "FILE_FORBIDDEN"))?,
-            doc.path.parent().ok_or("FILE_FORBIDDEN")?.to_owned(),
-            doc.name.clone(),
-            if doc.kind == "pdf" {
-                crate::immutable_snapshot::SnapshotKind::Pdf
-            } else {
-                crate::immutable_snapshot::SnapshotKind::Text
-            },
-        )
-        .map_err(|e| e.0.to_owned())?;
+        let source = active_document::source(&doc)?;
         let snapshot = std::sync::Arc::new(
             self.snapshot_storage()?
                 .capture(&source, &std::sync::atomic::AtomicBool::new(false))

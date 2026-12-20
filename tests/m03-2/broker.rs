@@ -126,6 +126,49 @@ fn save(
 }
 
 #[test]
+fn large_html_opens_read_only_and_keeps_text_validation_on_reload() {
+    let f = Fixture::new();
+    let path = f.root.join("report.HTM");
+    let mut data = vec![b'x'; 6 * 1024 * 1024];
+    data.extend_from_slice(b"tail");
+    let doc = f.file("report.HTM", &data);
+    let read = f.broker.begin_text_read(&doc.id, &doc.registration_id, 1).unwrap();
+    assert!(!read.writable);
+    assert_eq!(read.size_bytes, data.len() as u64);
+    assert_eq!(f.broker.read(&read.read_token, read.size_bytes - 4, 4).unwrap(), b"tail");
+    f.broker.end(&read.read_token);
+    let scope = f.broker.open_document_resources(&doc.id, &doc.registration_id, 1).unwrap();
+    f.broker.close_document_resources(&scope.resource_scope_token);
+    let handle = f.bind(&doc, 1);
+    let candidate = f.probe(&handle, None);
+    assert!(Contract::Probe(candidate.clone()).validate());
+    let ProbeResult::Candidate { lease, probe_token, .. } = candidate else { panic!("candidate required") };
+    assert_eq!(lease.writable, Some(false));
+    assert_eq!(lease.byte_length.0, data.len() as u64);
+    f.broker.release_document_probe(ReleaseProbeRequest {
+        operation_id: id(), document_id: Hash(doc.id.clone()), probe_token,
+    }).unwrap();
+
+    data[6 * 1024 * 1024] = 0;
+    fs::write(&path, &data).unwrap();
+    assert_eq!(f.broker.begin_text_read(&doc.id, &doc.registration_id, 2).unwrap_err(), "BINARY_TEXT");
+    assert_eq!(f.broker.begin(&doc.id, 2).unwrap_err(), "BINARY_TEXT");
+    fs::write(&path, "<p>Small</p>").unwrap();
+    let ProbeResult::Candidate { lease, probe_token, .. } = f.probe(&handle, None) else { panic!("candidate required") };
+    assert_eq!(lease.writable, Some(true));
+    f.broker.release_document_probe(ReleaseProbeRequest {
+        operation_id: id(), document_id: Hash(doc.id.clone()), probe_token,
+    }).unwrap();
+
+    let file = fs::File::create(&path).unwrap();
+    file.set_len(20 * 1024 * 1024).unwrap();
+    Broker::validate_explicit_document_path(&path).unwrap();
+    file.set_len(20 * 1024 * 1024 + 1).unwrap();
+    assert_eq!(Broker::validate_explicit_document_path(&path).unwrap_err(), "FILE_TOO_LARGE");
+    assert_eq!(f.broker.begin_text_read(&doc.id, &doc.registration_id, 3).unwrap_err(), "FILE_TOO_LARGE");
+}
+
+#[test]
 fn pdf_history_records_only_adopted_external_changes_and_retains_the_live_watch_revision() {
     use crate::broker::document_history::{HistoryListRequest, PdfHistorySelection};
     let mut f = Fixture::new();

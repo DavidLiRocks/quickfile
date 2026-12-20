@@ -1,10 +1,11 @@
 //! Immutable UTF-8 snapshots and directory-only resource authorization.
 use super::*;
+use crate::immutable_snapshot::SnapshotKind;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::sync::{Arc, Mutex, Weak};
 
-pub const MAX_TEXT: u64 = 5 * 1024 * 1024;
+pub use crate::contracts03::MAX_TEXT;
 pub const MAX_LINES: usize = 50_000;
 #[derive(Default)]
 pub(super) struct TextState {
@@ -80,7 +81,11 @@ pub fn validate_text(bytes: &[u8]) -> Result<(), String> {
 }
 
 pub(super) fn decode_text(bytes: &[u8]) -> Result<&str, String> {
-    if bytes.len() as u64 > MAX_TEXT {
+    decode_bounded_text(bytes, MAX_TEXT)
+}
+
+fn decode_bounded_text(bytes: &[u8], limit: u64) -> Result<&str, String> {
+    if bytes.len() as u64 > limit {
         return Err("FILE_TOO_LARGE".into());
     }
     let text = std::str::from_utf8(bytes).map_err(|_| "INVALID_UTF8")?;
@@ -126,9 +131,12 @@ impl AuthorizedDocument {
     }
     #[cfg(windows)]
     pub fn verify_path(&self) -> Result<(), String> {
-        self.open().map(drop)
+        self.open_bounded(SnapshotKind::document(self.kind).limit()).map(drop)
     }
     pub fn open(&self) -> Result<File, String> {
+        self.open_bounded(MAX_TEXT)
+    }
+    fn open_bounded(&self, limit: u64) -> Result<File, String> {
         #[cfg(unix)]
         self.verify_path()?;
         #[cfg(windows)]
@@ -139,7 +147,7 @@ impl AuthorizedDocument {
         if !native_fs::regular_file(&meta) {
             return Err("FILE_REPLACED".into());
         }
-        if meta.len() > MAX_TEXT {
+        if meta.len() > limit {
             return Err("FILE_TOO_LARGE".into());
         }
         Ok(file)
@@ -152,7 +160,14 @@ impl AuthorizedDocument {
     pub(super) fn capture_version(
         &self,
     ) -> Result<(File, Vec<u8>, crate::immutable_snapshot::SnapshotVersion), String> {
-        let (file, bytes, stamp) = self.capture_source()?;
+        self.capture_bounded(MAX_TEXT)
+    }
+
+    fn capture_bounded(
+        &self,
+        limit: u64,
+    ) -> Result<(File, Vec<u8>, crate::immutable_snapshot::SnapshotVersion), String> {
+        let (file, bytes, stamp) = self.capture_source_bounded(limit)?;
         let version = crate::immutable_snapshot::SnapshotVersion {
             file: stamp,
             sha256: sha256(&bytes),
@@ -160,22 +175,30 @@ impl AuthorizedDocument {
         Ok((file, bytes, version))
     }
 
+    #[cfg(target_os = "macos")]
     pub(super) fn capture_source(&self) -> Result<(File, Vec<u8>, native_fs::FileStamp), String> {
-        let mut file = self.open()?;
+        self.capture_source_bounded(MAX_TEXT)
+    }
+
+    fn capture_source_bounded(
+        &self,
+        limit: u64,
+    ) -> Result<(File, Vec<u8>, native_fs::FileStamp), String> {
+        let mut file = self.open_bounded(limit)?;
         let before = native_fs::FileStamp::of(&file).map_err(|_| "FILE_CHANGED")?;
-        if before.size > MAX_TEXT {
+        if before.size > limit {
             return Err("FILE_TOO_LARGE".into());
         }
         let mut bytes = Vec::with_capacity(before.size as usize);
         Read::by_ref(&mut file)
-            .take(MAX_TEXT + 1)
+            .take(limit + 1)
             .read_to_end(&mut bytes)
             .map_err(|error| crate::error::file_access_error(&error).unwrap_or("FILE_CHANGED"))?;
         let after = native_fs::FileStamp::of(&file).map_err(|_| "FILE_CHANGED")?;
         if before != after || bytes.len() as u64 != before.size {
             return Err("FILE_CHANGED".into());
         }
-        let current = self.open()?;
+        let current = self.open_bounded(limit)?;
         if native_fs::FileStamp::of(&current).map_err(|_| "FILE_CHANGED")? != after {
             return Err("FILE_CHANGED".into());
         }
@@ -184,7 +207,7 @@ impl AuthorizedDocument {
             // NTFS can defer last-write updates while another writer is open.
             let mut check = Vec::with_capacity(bytes.len());
             (&current)
-                .take(MAX_TEXT + 1)
+                .take(limit + 1)
                 .read_to_end(&mut check)
                 .map_err(|error| crate::error::file_access_error(&error).unwrap_or("FILE_CHANGED"))?;
             if check != bytes
@@ -193,7 +216,7 @@ impl AuthorizedDocument {
                 return Err("FILE_CHANGED".into());
             }
         }
-        validate_text(&bytes)?;
+        decode_bounded_text(&bytes, limit)?;
         Ok((file, bytes, after))
     }
     pub fn writable(&self, file: &File) -> bool {
@@ -284,7 +307,11 @@ impl Broker {
         if doc.kind == "pdf" {
             return Err("FORMAT_READ_ONLY".into());
         }
-        let (file, bytes, disk) = doc.capture()?;
+        // Only the reader gets the larger HTML budget. Save and history
+        // captures keep the editable text limit, including during a disk race.
+        let limit = SnapshotKind::document(doc.kind).limit();
+        let (file, bytes, version) = doc.capture_bounded(limit)?;
+        let disk = super::active_document::disk_version(&version);
         let disk_revision = self.record_revision(id, &file, &disk)?.0;
         let dto = TextReadDto {
             disk_revision,
@@ -292,7 +319,7 @@ impl Broker {
             document_id: id.into(),
             generation,
             size_bytes: bytes.len() as u64,
-            writable: doc.writable(&file),
+            writable: disk.size <= MAX_TEXT && doc.writable(&file),
             base_version: Uuid::new_v4().to_string(),
             disk: disk.clone(),
         };
