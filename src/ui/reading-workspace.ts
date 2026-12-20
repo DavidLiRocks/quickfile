@@ -440,7 +440,7 @@ export class ReadingWorkspace {
     const previous = iconButton('left', uiText('pdf.previous'), () => this.pdfAction('previous-page'));
     const next = iconButton('right', uiText('pdf.next'), () => this.pdfAction('next-page'));
     this.pdfNav.append(previous, this.pdfPageButton, next);
-    const zoomOut = add('zoom', 'minus', 'diagram.zoomOut', () => this.pdfAction('zoom-out'), pdf, pdfBlocked);
+    const zoomOut = add('zoom', 'zoom-out', 'diagram.zoomOut', () => this.pdfAction('zoom-out'), pdf, pdfBlocked);
     const zoom = dropdown(add('zoom', 'zoom', 'pdf.zoom', trigger => {
       this.openChoices(trigger, uiText('pdf.zoom'), PDF_ZOOM_PRESETS.map(value => ({
         label: `${value * 100}%`, checked: this.status?.zoomMode === 'fixed' && this.status.zoomPercent === value * 100,
@@ -448,7 +448,7 @@ export class ReadingWorkspace {
       })));
     }, pdf, pdfBlocked));
     zoom.classList.add('rw-zoom');
-    const zoomIn = add('zoom', 'plus', 'diagram.zoomIn', () => this.pdfAction('zoom-in'), pdf, pdfBlocked);
+    const zoomIn = add('zoom', 'zoom-in', 'diagram.zoomIn', () => this.pdfAction('zoom-in'), pdf, pdfBlocked);
     add('fit', 'fit-width', 'pdf.fitWidth', () => this.pdfAction('fit-width'), pdf, pdfBlocked, () => this.status?.zoomMode === 'fit-width');
     add('fit', 'fit-page', 'pdf.fitPage', () => this.pdfAction('fit-page'), pdf, pdfBlocked, () => this.status?.zoomMode === 'fit-page');
     return { find, markdownCopy, format, zoom, zoomIn, zoomOut, previous, next };

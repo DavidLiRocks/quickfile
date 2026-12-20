@@ -40,7 +40,15 @@
   }
   @keyframes hide-outline-trigger { to { opacity: 0; pointer-events: none; } }
 }
+/* Keep the same translucency over both the PDF margin and a zoomed-in page. */
+.app-shell:has(.header-type[data-kind=pdf]) > .reader-fullscreen-exit {
+  background: color-mix(in srgb, var(--pdf-backdrop) 78%, var(--text) 6%);
+  --hover: color-mix(in srgb, var(--pdf-backdrop) 74%, var(--text) 10%);
+}
 .reader-fullscreen-exit.rw-icon-button:is(:enabled:hover, :focus-visible) { background: var(--hover); }
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell:has(.header-type[data-kind=pdf]) > .reader-fullscreen-exit { transition: background-color 140ms ease-out; }
+}
 .reader-fullscreen-exit[hidden],.link-back[hidden]{display:none!important}
 .reader-fullscreen-exit.rw-icon-button .qf-icon { width: 16px; height: 16px; }
 .reader-fullscreen-exit .qf-icon path:last-child { fill: currentColor; }
