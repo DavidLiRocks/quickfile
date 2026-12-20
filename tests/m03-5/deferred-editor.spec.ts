@@ -183,6 +183,40 @@ test('first HTML source mount retains forced no-wrap and tag command is undoable
   expect((await snapshot(page)).state?.text).toBe('<p>hello HTML</p>');
 });
 
+test('search shortcuts work on the first text buffer, after switching and after reload', async ({ page }) => {
+  await page.goto('/tests/product-editing/fixture.html');
+  await page.waitForFunction(() => !!window.productTest);
+  await page.evaluate(async () => {
+    window.productTest.update('plain', 'first word');
+    await window.productTest.open(['plain']);
+  });
+  const editor = page.locator('.rw-source .cm-content');
+  const selectWord = async (word: string) => {
+    await expect(editor).toContainText(word);
+    await page.evaluate(() => {
+      const view = window.productTest.app().editing!.workspace.editor.view;
+      view.dispatch({ selection: { anchor: 1 } });
+      view.focus();
+    });
+    await page.keyboard.press('ControlOrMeta+d');
+    await expect.poll(() => page.evaluate(() => {
+      const { state } = window.productTest.app().editing!.workspace.editor.view;
+      return state.sliceDoc(state.selection.main.from, state.selection.main.to);
+    })).toBe(word);
+  };
+  await selectWord('first');
+  await page.evaluate(() => window.productTest.open(['code']));
+  await expect(editor).toContainText('value');
+  await page.evaluate(() => window.productTest.app().activate('plain'));
+  await selectWord('first');
+  await page.evaluate(async () => {
+    window.productTest.update('plain', 'reloaded word');
+    await window.productTest.app().reload();
+  });
+  await selectWord('reloaded');
+  await page.evaluate(() => window.productTest.app().dispose());
+});
+
 test('actual plain text editor captures its visible source line and restores it on return', async ({ page }) => {
   await page.goto('/tests/product-editing/fixture.html'); await page.waitForFunction(() => !!window.productTest);
   await page.evaluate(async () => { const h = window.productTest; h.update('plain', 'Plain hello line\n'.repeat(500)); await h.open(['plain']); });

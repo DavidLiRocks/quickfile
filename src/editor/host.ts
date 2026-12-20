@@ -1,7 +1,6 @@
 import { Compartment, EditorState, Prec, type Extension } from '@codemirror/state';
 import { drawSelection, EditorView, keymap, lineNumbers } from '@codemirror/view';
 import { defaultKeymap, indentWithTab } from '@codemirror/commands';
-import { searchKeymap } from '@codemirror/search';
 import { BufferStore, type ApplyResult, type BufferHandle } from './buffers';
 import { executeBaseCommand, type BaseCommand } from './base-commands';
 import { SourceEditorViewport } from './source-viewport';
@@ -80,7 +79,7 @@ export class EditorHost {
     return [lineNumbers(), drawSelection(), EditorView.updateListener.of(update => { if (update.docChanged || update.geometryChanged) this.sourceViewport.layout(); }), sourceEditorLayout,
       EditorState.readOnly.of(readonly), EditorView.editable.of(!readonly), this.presentation().wrap ? EditorView.lineWrapping : [],
       Prec.highest(keymap.of([{ key: 'Mod-z', run: () => this.undo() }, { key: 'Mod-Shift-z', run: () => this.redo() }, { key: 'Mod-y', run: () => this.redo() }])),
-      keymap.of([...defaultKeymap, indentWithTab, ...searchKeymap]),
+      keymap.of([...defaultKeymap, indentWithTab]),
       EditorView.domEventHandlers({
         compositionstart: () => { if (this.store.mutationsFrozen || this.store.isReplacing(this.id!)) return true; clearTimeout(this.endingComposition); this.store.beginComposition(this.id!); appI18n.setComposing(true); return false; },
         compositionend: () => { this.endingComposition = setTimeout(() => this.finishComposition(), 0); return false; },
