@@ -46,7 +46,7 @@
   block-size: 1.875rem;
   padding: 0;
 }
-.qf-associations button[data-association-control=apply] { color: var(--accent); }
+.qf-associations button[data-association-control=apply]:enabled { color: var(--accent); }
 
 .qf-html-folders {
   grid-column: 1 / -1;

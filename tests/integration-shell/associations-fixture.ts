@@ -14,7 +14,9 @@ const handler = (handlerId: string, name: string, overrides: Partial<Association
 const editor = handler('editor', 'Fixture Editor', { current: true });
 const quickFile = handler('quickfile', 'QuickFile', { quickFile: true });
 const alternative = handler('alternate', 'Fixture Alternate');
-const readOnly = new URLSearchParams(location.search).has('readonly');
+const params = new URLSearchParams(location.search);
+const readOnly = params.has('readonly');
+const standalone = params.has('standalone');
 const rows: AssociationRow[] = [{
   rowId: 'com.adobe.pdf', name: 'PDF', extensions: ['pdf'], systemExtensions: ['pdf'],
   contentType: 'com.adobe.pdf', current: editor, restriction: null, filenames: [], rolesDiffer: false, pending: false, activity: null,
@@ -45,12 +47,17 @@ let releaseSet: (() => void) | undefined;
 let holdNextChoices = false;
 let releaseChoices: (() => void) | undefined;
 let htmlRules: HtmlFolderRules = { enabled: false, folders: [], service: 'enabled', processing: false, confirmed: 0, pendingRestore: 0, failures: 0, writable: true };
+let htmlWrites = 0;
+function updateHtmlRules(changes: Partial<HtmlFolderRules>): HtmlFolderRules {
+  ++htmlWrites;
+  return htmlRules = { ...htmlRules, ...changes };
+}
 if (readOnly) {
   for (const row of rows) {
     row.restriction ??= 'installedReleaseRequired';
     if (row.current?.quickFile) row.current = { ...row.current, quickFile: false, location: '/Applications/QuickFile.app' };
   }
-  htmlRules = { ...htmlRules, enabled: true, folders: ['/example/Reports'], service: 'unavailable', confirmed: 13, writable: false };
+  htmlRules = { ...htmlRules, enabled: !params.has('system'), folders: ['/example/Reports'], service: 'unavailable', confirmed: 13, writable: false };
 }
 const findRow = (rowId: string): AssociationRow => rows.find(row => row.rowId === rowId)!;
 const createPanel = (host: HTMLElement) => new AssociationPanel(host, appI18n, {
@@ -59,13 +66,12 @@ const createPanel = (host: HTMLElement) => new AssociationPanel(host, appI18n, {
     return structuredClone({ catalogRevision: String(revision), rows });
   },
   handlers: async rowId => {
-    if (readOnly) throw new Error('INSTALLED_RELEASE_REQUIRED');
-    if (rowId === 'public.yaml' || rowId === 'public.json') return [editor, alternative];
     if (holdNextChoices) {
       holdNextChoices = false;
       await new Promise<void>(resolve => { releaseChoices = resolve; });
     }
-    return [editor, quickFile, alternative].map(app => ({ ...app, current: findRow(rowId).current?.handlerId === app.handlerId }));
+    const apps = rowId === 'public.yaml' || rowId === 'public.json' ? [editor, alternative] : [editor, quickFile, alternative];
+    return apps.map(app => ({ ...app, current: findRow(rowId).current?.handlerId === app.handlerId }));
   },
   set: request => {
     calls.push(request);
@@ -74,15 +80,16 @@ const createPanel = (host: HTMLElement) => new AssociationPanel(host, appI18n, {
     });
   },
   readHtmlFolders: async () => htmlRules,
-  setHtmlFolderMode: async enabled => htmlRules = { ...htmlRules, enabled },
-  addHtmlFolder: async () => htmlRules = { ...htmlRules, folders: [...htmlRules.folders, '/example/Reports'], processing: true, confirmed: 2 },
-  removeHtmlFolder: async folder => htmlRules = { ...htmlRules, folders: htmlRules.folders.filter(path => path !== folder) },
+  setHtmlFolderMode: async enabled => updateHtmlRules({ enabled }),
+  addHtmlFolder: async () => updateHtmlRules({ folders: [...htmlRules.folders, '/example/Reports'], processing: true, confirmed: 2 }),
+  removeHtmlFolder: async folder => updateHtmlRules({ folders: htmlRules.folders.filter(path => path !== folder) }),
   openHtmlBackgroundSettings: async () => {},
   subscribe: refresh => { notify = refresh; return Promise.resolve(() => { notify = () => {}; }); },
 });
 
 interface AssociationFixture {
   requests(): AssociationRequest[];
+  htmlWrites(): number;
   reads(): number;
   release(): void;
   holdChoices(): void;
@@ -93,6 +100,7 @@ interface AssociationFixture {
 declare global { interface Window { associationFixture: AssociationFixture } }
 window.associationFixture = {
   requests: () => calls,
+  htmlWrites: () => htmlWrites,
   reads: () => reads,
   release: () => releaseSet?.(),
   holdChoices: () => { holdNextChoices = true; },
@@ -116,9 +124,10 @@ window.associationFixture = {
   },
 };
 const root = document.querySelector('main')!;
+if (standalone) root.id = 'app';
 const opener = document.createElement('button');
 opener.textContent = 'Open Settings';
-root.append(opener);
+if (!standalone) root.append(opener);
 const initialSettings = { value: DEFAULT_SETTINGS, writable: true, diagnostics: [] };
 const settings = new SettingsService({
   read: async () => initialSettings,
@@ -126,6 +135,11 @@ const settings = new SettingsService({
 }, initialSettings);
 const dialog = new SettingsDialog({
   parent: root, settings, i18n: appI18n, createFileAssociationsPanel: createPanel,
+  requestWindowClose: standalone ? () => dialog.close() : undefined,
   beforeOpen: async () => {}, modalChanged() {}, fallbackFocus: () => opener,
 });
-opener.addEventListener('click', () => void dialog.open());
+if (standalone) {
+  void appI18n.configure('auto', navigator.languages).then(() => dialog.open('file-associations'));
+} else {
+  opener.addEventListener('click', () => void dialog.open());
+}

@@ -288,7 +288,7 @@
   font-size: .75rem;
   background: var(--settings-control);
 }
-.qf-settings .qf-settings-retry:hover, .qf-settings .qf-associations button:hover { background: var(--settings-selected); }
+.qf-settings .qf-settings-retry:hover, .qf-settings .qf-associations button:enabled:hover { background: var(--settings-selected); }
 .qf-settings :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .qf-settings-themes {

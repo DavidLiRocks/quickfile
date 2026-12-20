@@ -1,9 +1,11 @@
 import { expect, test as base } from '@playwright/test';
 
-const test = base.extend<{ readOnly: boolean }>({ readOnly: false });
+const test = base.extend<{ mode: 'writable' | 'preview' | 'standalone' }>({ mode: 'writable' });
 
-test.beforeEach(async ({ page, readOnly }) => {
-  await page.goto(`/tests/integration-shell/associations-fixture.html${readOnly ? '?readonly' : ''}`);
+test.beforeEach(async ({ page, mode }) => {
+  const query = mode === 'standalone' ? '?readonly&standalone&system' : mode === 'preview' ? '?readonly' : '';
+  await page.goto(`/tests/integration-shell/associations-fixture.html${query}`);
+  if (mode === 'standalone') return;
   const opener = page.getByRole('button', { name: 'Open Settings' });
   await opener.focus();
   await page.keyboard.press('Enter');
@@ -11,6 +13,38 @@ test.beforeEach(async ({ page, readOnly }) => {
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('tab', { name: 'File associations' })).toBeFocused();
+});
+
+test.describe('standalone Settings window', () => {
+  test.use({ mode: 'standalone', locale: 'zh-CN', viewport: { width: 760, height: 560 } });
+
+  test('Chinese preview controls are clickable without changing system HTML mode', async ({ page }) => {
+    await expect(page.getByRole('tabpanel', { name: '文件关联' })).toBeVisible();
+    await expect(page.getByText(/只读预览.*不会保存/)).toBeVisible();
+    const markdown = page.getByRole('combobox', { name: /Finder 默认应用 .md/ });
+    await markdown.click({ trial: true });
+    await markdown.selectOption('quickfile');
+    await expect(page.getByRole('button', { name: /^应用更改 .md/ })).toBeDisabled();
+    const html = page.getByRole('combobox', { name: '.htm · .html' });
+    const add = page.getByRole('button', { name: '添加文件夹…' });
+    await expect(add).toHaveCount(0);
+    await html.click({ trial: true });
+    await html.selectOption('quickfile');
+    await expect(html).toHaveAccessibleDescription(/只读预览.*当前设置：系统默认.*网页链接/);
+    await expect(page.getByRole('button', { name: /^应用更改 .htm/ })).toBeDisabled();
+    await expect(add).toBeVisible();
+    await expect(add).toBeDisabled();
+    await expect(add).toHaveAccessibleDescription(/只读预览/);
+    await add.dispatchEvent('click');
+    await expect(markdown).toHaveValue('');
+    await html.selectOption('system');
+    await expect(add).toHaveCount(0);
+    await html.selectOption('quickfile');
+    await page.getByRole('button', { name: '刷新' }).click();
+    await expect(html).toHaveValue('system');
+    await expect(add).toHaveCount(0);
+    expect(await page.evaluate(() => window.associationFixture.htmlWrites())).toBe(0);
+  });
 });
 
 test('the Settings dialog and file binding controls follow the app theme', async ({ page }) => {
@@ -99,7 +133,7 @@ test('file bindings show only QuickFile candidates and types already bound to Qu
 });
 
 test.describe('read-only macOS builds', () => {
-  test.use({ readOnly: true });
+  test.use({ mode: 'preview' });
 
   test('show Finder defaults and existing HTML rules with a single installation notice', async ({ page }) => {
     const panel = page.getByRole('tabpanel');
@@ -107,12 +141,54 @@ test.describe('read-only macOS builds', () => {
     await expect(panel.locator('option:checked')).toHaveText([
       'Fixture Editor', 'Fixture Editor', 'QuickFile', 'QuickFile · /Applications/QuickFile.app',
     ]);
-    await expect(panel.getByText('Use an installed release of QuickFile to change the default.')).toBeVisible();
+    await expect(panel.getByText(/Read-only preview.*won’t be saved.*installed release/)).toBeVisible();
     await expect(panel.getByText('13 HTML files use QuickFile.')).toBeVisible();
-    await expect(panel.locator('select:enabled')).toHaveCount(0);
+    await expect(panel.locator('select:enabled')).toHaveCount(4);
     await expect(panel.getByRole('button', { name: 'Add Folder…' })).toBeDisabled();
     await expect(panel.getByRole('button', { name: 'Remove Folder /example/Reports' })).toBeDisabled();
     await expect(panel.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+    expect(await page.evaluate(() => window.associationFixture.requests())).toEqual([]);
+  });
+
+  test('preview a Finder default and its scope without submitting a change', async ({ page }) => {
+    const markdown = page.getByRole('listitem', { name: '.md · .markdown' });
+    const select = markdown.getByRole('combobox');
+    const apply = markdown.getByRole('button', { name: /^Apply/ });
+    await expect(select).toHaveAccessibleDescription(/Read-only preview/);
+    await expect(select.getByRole('option')).toHaveText(['Fixture Editor', 'QuickFile', 'Fixture Alternate']);
+    await expect(apply).toHaveCount(0);
+    await select.selectOption('quickfile');
+    await expect(select).toBeFocused();
+    await expect(select).toHaveValue('quickfile');
+    await expect(select).toHaveAccessibleDescription(/Read-only preview.*Current setting: Fixture Editor.*\.mdown/);
+    await expect(apply).toBeDisabled();
+    await expect(apply).toHaveAccessibleDescription(/Read-only preview/);
+    await apply.dispatchEvent('click');
+    await select.selectOption('alternate');
+    await expect(apply).toBeDisabled();
+    await select.selectOption('');
+    await expect(apply).toHaveCount(0);
+    await select.selectOption('quickfile');
+    await page.getByRole('button', { name: 'Refresh' }).click();
+    await expect(select.locator('option:checked')).toHaveText('Fixture Editor');
+    await expect(apply).toHaveCount(0);
+    expect(await page.evaluate(() => window.associationFixture.requests())).toEqual([]);
+  });
+
+  test('HTML mode changes are local previews and reopening restores the saved rules', async ({ page }) => {
+    const html = page.getByRole('listitem', { name: '.htm · .html' });
+    const select = html.getByRole('combobox');
+    await expect(select).toHaveAccessibleDescription(/Read-only preview/);
+    await select.selectOption('system');
+    await expect(select).toHaveValue('system');
+    await expect(select).toHaveAccessibleDescription(/Read-only preview.*Current setting: QuickFile/);
+    await expect(html.getByRole('button', { name: /^Apply/ })).toBeDisabled();
+    await page.getByRole('tab', { name: 'General' }).click();
+    await page.getByRole('tab', { name: 'File associations' }).click();
+    await expect(select).toHaveValue('quickfile');
+    await expect(html.getByText('/example/Reports')).toBeVisible();
+    await expect(html.getByRole('button', { name: /^Apply/ })).toHaveCount(0);
+    expect(await page.evaluate(() => window.associationFixture.htmlWrites())).toBe(0);
     expect(await page.evaluate(() => window.associationFixture.requests())).toEqual([]);
   });
 });
