@@ -19,10 +19,10 @@ try {
       await page.waitForFunction(()=>!!window.m034); await page.evaluate(()=>window.m034.edit());
       const original=await page.evaluate(()=>window.m034.state()); assert.equal(original.text,'original draft');assert.equal(original.dirty,true);
       await page.locator('#open').click();await page.evaluate(()=>Promise.all([window.m034.dialog.open(),window.m034.dialog.open()]));
-      assert.equal(await page.locator('dialog[open]').count(),1);assert.equal(await page.evaluate(()=>document.activeElement.tagName),'SELECT');
+      assert.equal(await page.locator('dialog[open]').count(),1);await expect(page.getByRole('radio',{name:'Auto'})).toBeFocused();
       assert.equal((await page.evaluate(()=>window.m034.counts())).before,1);attempt.checks.push('single modal and first theme focus');
       await page.keyboard.press('Shift+Tab');assert.equal(await page.evaluate(()=>document.activeElement.tagName),'BUTTON');
-      await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.tagName),'SELECT');attempt.checks.push('Tab and Shift+Tab loop');
+      await page.keyboard.press('Tab');await expect(page.getByRole('radio',{name:'Auto'})).toBeFocused();attempt.checks.push('Tab and Shift+Tab loop');
       const modal = page.locator('dialog[open]');
       const general = modal.getByRole('tab', { name: 'General' });
       const associations = modal.getByRole('tab', { name: 'File associations' });

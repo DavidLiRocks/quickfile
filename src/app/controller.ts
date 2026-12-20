@@ -67,6 +67,7 @@ export interface AppControllerOptions {
   observation?: PerformanceObservation;
   settings?: SettingsService;
   settingsRuntime?: AppSettingsService;
+  nativeSettingsWindow?: boolean;
   requestWindowClose?: () => Promise<void>;
   bulk?: {
     client: BulkOpenClient;
@@ -273,6 +274,7 @@ export class AppController {
       this.cleanups.push(() => { window.removeEventListener('focus', resume); document.removeEventListener('visibilitychange', resume); });
     }
     if (options.settingsRuntime) this.settingsDialog = new LazySettingsDialog({ parent: document.body, settings: options.settingsRuntime, i18n: appI18n,
+      nativeWindow: options.nativeSettingsWindow,
       loadUpdatePreferences: options.loadUpdatePreferences, createFileAssociationsPanel: options.createFileAssociationsPanel,
       loadSharePreferences: options.loadSharePreferences,
       loadFileAssociationsPanel: options.loadFileAssociationsPanel,

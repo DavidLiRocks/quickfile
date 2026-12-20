@@ -37,7 +37,7 @@ test('Share with Beta requires opt-in and removes both entry points immediately 
   await expect(page.locator('.share-trigger')).toHaveCount(0);
 
   const beta = page.getByRole('switch', { name: 'Enable Share with (Beta)' });
-  const execution = page.getByRole('checkbox', { name: 'Run Tasks Immediately' });
+  const execution = page.getByRole('switch', { name: 'Run Tasks Immediately' });
   await page.evaluate(() => window.productTest.share.openSettings());
   await expect(beta).not.toBeChecked();
   await expect(execution).toBeDisabled();

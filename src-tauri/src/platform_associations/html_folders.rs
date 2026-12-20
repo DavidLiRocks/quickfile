@@ -234,7 +234,7 @@ pub async fn read_html_folder_rules(
     window: tauri::WebviewWindow,
     app: tauri::AppHandle,
 ) -> Result<HtmlFolderRules> {
-    main_only(&window)?;
+    settings_only(&window)?;
     tauri::async_runtime::spawn_blocking(move || snapshot(&app))
         .await
         .map_err(|_| "HTML_RULES_UNAVAILABLE")?
@@ -246,7 +246,7 @@ pub async fn set_html_folder_mode(
     app: tauri::AppHandle,
     enabled: bool,
 ) -> Result<HtmlFolderRules> {
-    main_only(&window)?;
+    settings_only(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         change(&app, |rules| {
             let changed = rules.enabled != enabled;
@@ -263,7 +263,7 @@ pub async fn add_html_folder(
     window: tauri::WebviewWindow,
     app: tauri::AppHandle,
 ) -> Result<HtmlFolderRules> {
-    main_only(&window)?;
+    settings_only(&window)?;
     autoreleasepool(|_| installed(&app)).ok_or("INSTALLED_RELEASE_REQUIRED")?;
     let Some(folder) = rfd::AsyncFileDialog::new()
         .set_parent(&window)
@@ -296,7 +296,7 @@ pub async fn remove_html_folder(
     app: tauri::AppHandle,
     folder: PathBuf,
 ) -> Result<HtmlFolderRules> {
-    main_only(&window)?;
+    settings_only(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         change(&app, |rules| {
             let count = rules.folders.len();
@@ -310,7 +310,7 @@ pub async fn remove_html_folder(
 
 #[tauri::command]
 pub fn open_html_background_settings(window: tauri::WebviewWindow) -> Result<()> {
-    main_only(&window)?;
+    settings_only(&window)?;
     window
         .run_on_main_thread(|| unsafe {
             let _: () = msg_send![class!(SMAppService), openSystemSettingsLoginItems];

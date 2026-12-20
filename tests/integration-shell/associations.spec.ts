@@ -25,20 +25,20 @@ test('the Settings dialog and file binding controls follow the app theme', async
     const colors = await page.evaluate(theme => {
       document.documentElement.dataset.theme = theme;
       const swatch = document.createElement('span');
-      document.body.append(swatch);
+      document.querySelector('.qf-settings')!.append(swatch);
       const color = (token: string) => {
         swatch.style.color = `var(--${token})`;
         return getComputedStyle(swatch).color;
       };
-      const tokens = { surface: color('surface'), sidebar: color('sidebar'), active: color('active'), accent: color('accent') };
+      const tokens = { surface: color('settings-canvas'), active: color('settings-selected'), accent: color('accent') };
       swatch.remove();
       return tokens;
     }, theme);
     await expect(dialog).toHaveCSS('background-color', colors.surface);
     await expect(tab).toHaveCSS('background-color', colors.active);
-    await expect(tab.locator('.qf-icon')).toHaveCSS('color', colors.accent);
-    await expect(dialog.getByRole('tab', { name: 'General' }).locator('.qf-icon')).not.toHaveCSS('color', colors.accent);
-    await expect(select).toHaveCSS('background-color', colors.sidebar);
+    await expect(tab.locator('.qf-icon')).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(tab.locator('.qf-settings-badge')).not.toHaveCSS('background-image', 'none');
+    await expect(select).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(apply).toHaveCSS('color', colors.accent);
   }
 });

@@ -1,7 +1,7 @@
 import type { I18nService } from '../i18n/service';
-import type { SharePreferences } from './share-preferences';
+import type { SettingsDialogOptions } from './dialog';
 
-export function createSharePreferencesPanel(host: HTMLElement, i18n: I18nService, preferences: SharePreferences) {
+export function createSharePreferencesPanel(host: HTMLElement, i18n: I18nService, preferences: NonNullable<SettingsDialogOptions['sharePreferences']>) {
   const doc = host.ownerDocument;
   const group = doc.createElement('div');
   group.className = 'qf-settings-group';
@@ -14,7 +14,8 @@ export function createSharePreferencesPanel(host: HTMLElement, i18n: I18nService
     const checkbox = doc.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.id = host.id + '-' + id;
-    checkbox.className = 'qf-settings-checkbox';
+    checkbox.className = 'qf-settings-switch';
+    checkbox.setAttribute('role', 'switch');
     label.htmlFor = checkbox.id;
     hint.id = checkbox.id + '-hint';
     checkbox.setAttribute('aria-describedby', hint.id);
@@ -28,8 +29,6 @@ export function createSharePreferencesPanel(host: HTMLElement, i18n: I18nService
     return { label, hint, checkbox };
   }
   const beta = option('enabled', value => { void preferences.setEnabled(value); });
-  beta.checkbox.className = 'qf-settings-switch';
-  beta.checkbox.setAttribute('role', 'switch');
   const execution = option('execute-immediately', value => { void preferences.setExecuteImmediately(value); });
   const feedback = doc.createElement('div');
   feedback.className = 'qf-settings-preference-result';
