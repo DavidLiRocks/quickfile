@@ -206,13 +206,38 @@ async function expectDocumentStart(page: Page, pane: 'preview' | 'source') {
     };
   });
   expect(position.scroll).toBe(0);
-  expect(position.gap).toBeGreaterThanOrEqual(12 + 16); // fade extension + narrowest reading inset
+  expect(position.gap).toBeGreaterThanOrEqual(pane === 'preview' ? 12 + 16 : 12); // clear the fade in both panes
   expect(position.scrollbarInset).toBe(0);
   if (pane === 'source') {
     expect(position.numberInset).toBe(8);
     expect(position.toggleBottom).toBeLessThanOrEqual(0);
   }
 }
+
+test('text and code align line one and its number with the first sidebar heading', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openFixture(page, 'macos-titlebar&locale=en');
+  await page.evaluate(() => window.productTest.open(['plain', 'code']));
+  await active(page, 'code');
+  const heading = page.locator('.document-list h2:visible').first();
+  const firstLine = page.locator('.rw-source .cm-line').first();
+  const number = page.locator('.cm-lineNumbers .cm-gutterElement:visible').first();
+  const checkAlignment = async (label: string) => {
+    await expect(heading).toHaveText(label);
+    await expect(number).toHaveText('1');
+    for (const width of [1180, 680]) {
+      await page.setViewportSize({ width, height: 700 });
+      const [row, line, gutter] = await Promise.all([heading, firstLine, number].map(locator => locator.boundingBox()));
+      const center = row!.y + row!.height / 2;
+      for (const box of [line!, gutter!]) expect(Math.abs(box.y + box.height / 2 - center)).toBeLessThan(1);
+    }
+  };
+  await checkAlignment('Recently opened');
+  await page.evaluate(() => window.productTest.app().pin('code'));
+  await page.evaluate(() => window.productTest.app().activate('plain'));
+  await active(page, 'plain');
+  await checkAlignment('Pinned');
+});
 
 test('Markdown, code and plain text show through both bars after scrolling', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });

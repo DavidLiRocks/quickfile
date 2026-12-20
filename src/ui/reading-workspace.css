@@ -67,12 +67,8 @@
 .rw-body[data-mode=split]>.rw-preview{grid-column:3}
 .rw-source>.cm-editor{width:100%}
 .rw-preview .qf-md-preview{scroll-padding-top:var(--rw-content-inset,0px)}
-/* Match the editor's scroll origin to its first line, including the normal
-   inset, so restoring line zero doesn't scroll away the opening space. */
-.rw-source .cm-scroller{
-  --rw-source-start:calc(var(--rw-content-inset) + var(--qf-editor-inset));
-  scroll-padding-top:var(--rw-source-start,0px)
-}
+/* Match the editor's scroll origin to its first line when restoring line zero. */
+.rw-source .cm-scroller{scroll-padding-top:var(--rw-source-start,0px)}
 .rw-source .cm-editor.cm-focused{outline:0}
 .rw-separator{grid-column:2;position:relative;width:1px;min-width:1px;margin-top:var(--rw-top-inset,0px);background:var(--line);z-index:4;touch-action:none;cursor:col-resize;outline-offset:0!important}
 .rw-separator:before{content:'';position:absolute;inset:0 auto 0 -2.5px;width:6px;cursor:col-resize;touch-action:none}

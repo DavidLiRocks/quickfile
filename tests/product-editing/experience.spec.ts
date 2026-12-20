@@ -511,7 +511,7 @@ for (const colorScheme of ['light', 'dark'] as const) test(`Markdown source and 
   });
   await page.getByRole('button', { name: '源文', exact: true }).click();
   const source = await gutter();
-  expect(source).toMatchObject({ background: surface, editorBackground: surface, foreground, pinned: true, align: 'right', gap: 16, top: 12 + 20 });
+  expect(source).toMatchObject({ background: surface, editorBackground: surface, foreground, pinned: true, align: 'right', gap: 16, top: 16 });
   await page.evaluate(() => window.productTest.app().editing!.workspace.editor.view.focus());
   await expect(page.locator('.cm-cursor').first()).toHaveCSS('border-left-color', foreground);
   expect(parseFloat(source.size)).toBe(parseFloat(source.contentSize) - 1);

@@ -380,8 +380,11 @@
   --rw-toolbar-background: transparent;
   --rw-fade-height: 44px;
   --rw-fade-extension: 12px;
-  /* Leave the usual document spacing below the entire fade on first open. */
+  /* Keep the Markdown preview's reading inset below the entire fade. */
   --rw-content-inset: calc(var(--rw-top-inset) + var(--rw-fade-extension));
+  /* Center the first source line on the sidebar heading: 10px gap + 16px
+     to the heading center, less half a line (10px). */
+  --rw-source-start: calc(var(--rw-top-inset) + 16px);
   --rw-toolbar-gradient: linear-gradient(to bottom,
     color-mix(in srgb, var(--surface) 95%, transparent) calc(100% - var(--rw-fade-height)),
     color-mix(in srgb, var(--surface) 85%, transparent) calc(100% - var(--rw-fade-height) * .6),
