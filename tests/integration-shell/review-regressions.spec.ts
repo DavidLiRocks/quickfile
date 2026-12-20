@@ -59,6 +59,8 @@ for (const side of ['sidebar', 'outline'] as const) for (const cancel of ['Escap
     const widthField: 'sidebarWidth' | 'outlineWidth' = side === 'sidebar' ? 'sidebarWidth' : 'outlineWidth';
     const visibleField: 'sidebarVisible' | 'outlineVisible' = side === 'sidebar' ? 'sidebarVisible' : 'outlineVisible';
     const preferred = await page.evaluate((field: 'sidebarWidth' | 'outlineWidth') => window.shellTest.snapshot().layout[field], widthField);
+    // Wait for the opening transition before sampling a fixed drag coordinate.
+    await divider.hover({ trial: true, position: { x: 4, y: 160 } });
     const box = (await divider.boundingBox())!; await page.mouse.move(box.x + 4, 200); await page.mouse.down();
     await page.mouse.move(box.x + (side === 'sidebar' ? 44 : -36), 200);
     await expect.poll(() => panel.evaluate(el => el.getBoundingClientRect().width)).not.toBe(preferred);
@@ -67,9 +69,9 @@ for (const side of ['sidebar', 'outline'] as const) for (const cancel of ['Escap
     await page.mouse.up(); await expect(page.locator('.resize-shield')).toHaveCount(0);
     expect(await page.evaluate((field: 'sidebarWidth' | 'outlineWidth') => window.shellTest.snapshot().layout[field], widthField)).toBe(preferred);
     expect(await panel.evaluate(el => el.getBoundingClientRect().width)).toBe(preferred);
-    const toggle = side === 'sidebar' ? page.getByRole('button', { name: 'Collapse sidebar', exact: true }) : page.getByRole('button', { name: 'Document outline', exact: true });
+    const toggle = side === 'sidebar' ? page.getByRole('button', { name: 'Collapse Sidebar', exact: true }) : page.getByRole('button', { name: 'Document outline', exact: true });
     await toggle.click(); expect(await page.evaluate((field: 'sidebarVisible' | 'outlineVisible') => window.shellTest.snapshot().layout[field], visibleField)).toBe(false); await expect(panel).toBeHidden();
-    await (side === 'sidebar' ? page.getByRole('button', { name: 'Expand sidebar', exact: true }) : toggle).click(); await expect(panel).toBeVisible();
+    await (side === 'sidebar' ? page.getByRole('button', { name: 'Expand Sidebar', exact: true }) : toggle).click(); await expect(panel).toBeVisible();
     await divider.focus(); await page.keyboard.press(side === 'sidebar' ? 'ArrowRight' : 'ArrowLeft');
     expect(await page.evaluate((field: 'sidebarWidth' | 'outlineWidth') => window.shellTest.snapshot().layout[field], widthField)).toBe(preferred + 8);
     expect(await panel.evaluate(el => el.getBoundingClientRect().width)).toBe(preferred + 8);

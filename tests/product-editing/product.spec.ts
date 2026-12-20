@@ -25,11 +25,12 @@ const pageErrors = new WeakMap<Page, Error[]>();
 test.afterEach(async ({ page }) => { expect(pageErrors.get(page) ?? []).toEqual([]); });
 test.beforeEach(async ({ page }) => { const errors: Error[] = []; pageErrors.set(page, errors); page.on('pageerror', error => errors.push(error)); await page.goto('/tests/product-editing/fixture.html'); await page.waitForFunction(() => !!window.productTest); });
 
-test('Select All stays inside the rendered Markdown in preview and split mode', async ({ page }) => {
+test('Select all stays inside the rendered Markdown in preview and split mode', async ({ page }) => {
   await page.evaluate(() => window.productTest.open(['md']));
   const content = page.locator('.qf-md-preview-content');
   await expect(content).toContainText('Original text.');
-  await expect(page.getByRole('treeitem', { name: 'Alpha' })).toBeVisible();
+  await page.evaluate(() => window.productTest.command('view-outline'));
+  await expect(page.locator('.floating-outline-list').getByRole('button', { name: 'Alpha' })).toBeVisible();
   const selected = () => content.evaluate(node => {
     const selection = window.getSelection()!;
     return {
@@ -55,7 +56,7 @@ test('Select All stays inside the rendered Markdown in preview and split mode', 
   await expect.poll(() => markdownHighlightMatches(page)).toBe(true);
 
   await page.locator('.sidebar-toggle').click();
-  const search = page.getByRole('searchbox', { name: '搜索阅读列表' });
+  const search = page.getByRole('searchbox', { name: '搜索文件' });
   await search.fill('Alpha');
   await search.press('ControlOrMeta+a');
   expect(await search.evaluate((input: HTMLInputElement) => [input.selectionStart, input.selectionEnd])).toEqual([0, 5]);
@@ -143,13 +144,43 @@ test('real text session keeps drafts, baseline and undo across switching and dup
 
 test('save remains editable and repeated menu save serializes the latest content', async ({ page }) => {
   await open(page); await append(page, ' FIRST');
+  const status = page.locator('.document-title .save-status');
+  await expect(status).toHaveText('未保存');
   await page.evaluate(() => { window.productTest.holdCommit(true); window.productTest.command('save'); });
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.isSaving('md'))).toBe(true);
   await append(page, ' SECOND'); await page.evaluate(() => window.productTest.command('save'));
   await page.evaluate(() => window.productTest.holdCommit(false));
   await expect.poll(async () => (await buffer(page)).dirty).toBe(false);
+  await expect(status).toHaveText('已保存');
   expect(await page.evaluate(() => new TextDecoder().decode(new Uint8Array(window.productTest.disk('md'))))).toContain('FIRST SECOND');
   expect(await page.evaluate(() => window.productTest.counts().commits)).toBe(2);
+});
+
+test('title save status follows the active draft when typing during and after a save', async ({ page }) => {
+  const status = page.locator('.document-title .save-status');
+  await open(page);
+  await append(page, ' FIRST');
+  await page.evaluate(() => { window.productTest.holdCommit(true); window.productTest.command('save'); });
+  await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.buffers.hasPendingSave('md'))).toBe(true);
+  await append(page, ' SECOND');
+  await page.evaluate(() => window.productTest.holdCommit(false));
+  await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.isSaving('md'))).toBe(false);
+  await expect(status).toHaveText('未保存');
+  await expect(page.locator('.rw-feedback')).toBeHidden();
+  await open(page, ['other']);
+  await expect(status).toBeHidden();
+  await page.evaluate(() => window.productTest.app().activate('md'));
+  await expect(status).toHaveText('未保存');
+  await page.evaluate(() => window.productTest.command('save'));
+  await expect(status).toHaveText('已保存');
+  // Edit at the other end so adjacent typing cannot merge into one undo group.
+  await source(page).click();
+  await page.keyboard.press('Meta+Home');
+  await page.keyboard.insertText('THIRD ');
+  await expect(status).toHaveText('未保存');
+  await page.evaluate(() => window.productTest.command('undo'));
+  await expect.poll(async () => (await buffer(page)).dirty).toBe(false);
+  await expect(status).toBeHidden();
 });
 
 test('dirty removal cancels without losing source; explicit discard releases the right registration', async ({ page }) => {
@@ -163,9 +194,41 @@ test('dirty removal cancels without losing source; explicit discard releases the
   expect(await page.evaluate(() => window.productTest.counts().released)).toEqual(['md']);
 });
 
+test('File > Reload is unavailable while reading or without a document', async ({ page }) => {
+  await page.evaluate(() => {
+    Object.assign(window, { __TAURI_INTERNALS__: {
+      async invoke(command: string, state: { reload: boolean }) {
+        if (command === 'sync_file_menu') document.body.dataset.reloadEnabled = String(state.reload);
+      },
+    } });
+    window.productTest.holdRead('md');
+    return window.productTest.open(['md']);
+  });
+  const enabled = (value: boolean) => expect(page.locator('body')).toHaveAttribute('data-reload-enabled', String(value));
+  await enabled(false);
+  await page.evaluate(() => window.productTest.command('reload'));
+  await page.evaluate(() => window.productTest.holdRead(null));
+  await enabled(true);
+  expect(await page.evaluate(() => window.productTest.counts().textReads)).toBe(1);
+  await page.evaluate(() => window.productTest.command('close'));
+  await enabled(false);
+});
+
+test('reload shortcuts protect unsaved text and cancel leaves the draft intact', async ({ page }) => {
+  await open(page); await append(page, ' DRAFT'); const before = await buffer(page);
+  for (const shortcut of ['Meta+r', 'Control+r']) {
+    await page.keyboard.press(shortcut);
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('md.md');
+    await dialog.getByRole('button', { name: '取消', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await buffer(page)).toEqual(before);
+  }
+});
+
 test('reload prepares before replacement and failed reads retain the dirty buffer and history', async ({ page }) => {
   await open(page); await append(page, ' DRAFT'); const before = await buffer(page);
-  await page.evaluate(() => { window.productTest.failRead('md'); void window.productTest.app().reload(); });
+  await page.evaluate(() => { window.productTest.failRead('md'); window.productTest.command('reload'); });
   await page.getByRole('button', { name: '放弃修改', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.diagnostics.list('md').length)).toBeGreaterThan(0);
   await expect(page.locator('.missing-file-state')).toBeHidden();
@@ -185,6 +248,7 @@ test('opening a missing reading-list file strikes through its name until a succe
   await expect(filename).toHaveCSS('text-decoration-line', 'line-through');
   await expect(missing.getByRole('heading', { name: '找不到文件', exact: true })).toBeVisible();
   await expect(missing.getByRole('button', { name: '重新打开', exact: true })).toBeVisible();
+  await expect(missing.getByRole('button', { name: '重新加载', exact: true })).toBeVisible();
 
   await page.locator('[data-document-id="other"] .doc-activate').click();
   await expect(missing).toBeHidden();
@@ -285,8 +349,8 @@ test('restored missing text stays struck through and can be reopened without a r
 test('conflict requires a current overwrite choice and then commits the draft', async ({ page }) => {
   await open(page); await append(page, ' DRAFT');
   await page.evaluate(() => { window.productTest.update('md', '# External version'); window.productTest.command('save'); });
-  await expect(page.getByRole('dialog')).toContainText('磁盘文件已变化');
-  await page.getByRole('button', { name: '覆盖磁盘文件', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('文件已在 QuickFile 外部更改');
+  await page.getByRole('button', { name: '覆盖文件', exact: true }).click();
   await expect.poll(async () => (await buffer(page)).dirty).toBe(false);
   expect(await page.evaluate(() => new TextDecoder().decode(new Uint8Array(window.productTest.disk('md'))))).toContain('DRAFT');
 });
@@ -314,7 +378,7 @@ test('reselect merge protects only removed source and preserves target draft and
   await open(page, ['other']); await append(page, ' SOURCE');
   await page.evaluate(() => { void window.productTest.reselect('md'); });
   await expect(page.getByRole('dialog')).toContainText('other.md');
-  await page.getByRole('button', { name: /^(放弃修改|Discard changes)$/ }).click();
+  await page.getByRole('button', { name: /^(放弃修改|Discard Changes)$/ }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('md');
   await expect(source(page)).toContainText('TARGET'); expect(await buffer(page)).toEqual(target);
 });
@@ -340,7 +404,7 @@ test('close freeze covers the async session boundary and cancellation restores e
 test('rendered fullscreen uses real readiness and restores the same source editor and mode', async ({ page }) => {
   await open(page); await source(page).click();
   await page.evaluate(() => { (window as unknown as { priorEditor: Element | null }).priorEditor = document.querySelector('.rw-source .cm-editor'); });
-  await page.getByRole('button', { name: '全屏预览', exact: true }).click();
+  await page.getByRole('button', { name: '进入沉浸阅读模式', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(true);
   await expect(page.locator('.rw-source')).toBeHidden(); await expect(page.locator('.sidebar')).toBeHidden();
   await page.keyboard.press('Escape'); await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(false);
@@ -397,7 +461,7 @@ test('reading-list search refreshes confirmed disk saves while Cmd+F still searc
   await page.evaluate(() => window.productTest.open(['other', 'md']));
   await page.getByRole('button', { name: '双栏', exact: true }).click();
   await append(page, ' UNIQUE_DRAFT_MARKER');
-  const search = page.getByRole('searchbox', { name: '搜索阅读列表' });
+  const search = page.getByRole('searchbox', { name: '搜索文件' });
   const status = page.locator('.list-search-status');
   await search.fill('UNIQUE_DRAFT_MARKER');
   await expect.poll(() => page.evaluate(() => window.productTest.searched())).toEqual([['md', 'other']]);
@@ -414,7 +478,7 @@ test('reading-list search refreshes confirmed disk saves while Cmd+F still searc
 
 test('real preview find and PDF tools use committed capabilities through the lazy registry', async ({ page }) => {
   await open(page); await page.locator('.rw-modes').getByRole('button', { name: '预览', exact: true }).click();
-  await page.getByRole('button', { name: '查找', exact: true }).click();
+  await page.evaluate(() => window.productTest.command('find'));
   const find = page.getByRole('searchbox', { name: '预览查找' });
   await find.fill('Original');
   await expect(page.locator('.qf-preview-find output')).toContainText('1');
@@ -422,6 +486,9 @@ test('real preview find and PDF tools use committed capabilities through the laz
   expect(await find.evaluate((input: HTMLInputElement) => input.value.slice(input.selectionStart!, input.selectionEnd!))).toBe('Original');
   await page.getByRole('button', { name: '关闭查找', exact: true }).click();
   await open(page, ['pdf']);
+  for (const name of ['查找', '上一页', '下一页', '缩小', '放大', '适合宽度', '适合整页', 'PDF 缩放']) {
+    await expect(page.locator('.rw-toolbar').getByRole('button', { name, exact: true })).toBeVisible();
+  }
   await expect(page.getByRole('button', { name: '跳转 PDF 页码', exact: true })).toContainText('1');
   await page.getByRole('button', { name: '下一页', exact: true }).click();
   await expect(page.getByRole('button', { name: '跳转 PDF 页码', exact: true })).toContainText('2');
@@ -475,7 +542,7 @@ test('two queued native registrations use the latest real owner before ACK and p
 });
 
 test('failed fullscreen exit retains the system queue head until the real exit can succeed', async ({ page }) => {
-  await open(page); await page.getByRole('button', { name: '全屏预览', exact: true }).click();
+  await open(page); await page.getByRole('button', { name: '进入沉浸阅读模式', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(true);
   await page.evaluate(() => { window.productTest.failFullscreenExit(true); window.productTest.systemOpen(['code']); });
   await page.waitForTimeout(100);
@@ -489,7 +556,7 @@ test('failed fullscreen exit retains the system queue head until the real exit c
 test('conflict reload grants discard only to the version shown and completes without a duplicate prompt', async ({ page }) => {
   await open(page); await append(page, ' DRAFT');
   await page.evaluate(() => { window.productTest.update('md', '# External reload'); window.productTest.command('save'); });
-  await expect(page.getByRole('dialog')).toContainText('磁盘文件已变化');
+  await expect(page.getByRole('dialog')).toContainText('文件已在 QuickFile 外部更改');
   await page.getByRole('button', { name: '重新加载', exact: true }).last().click();
   await expect.poll(async () => (await buffer(page)).text).toBe('# External reload');
   await expect(page.getByRole('dialog')).toHaveCount(0); expect((await buffer(page)).dirty).toBe(false);
@@ -497,7 +564,7 @@ test('conflict reload grants discard only to the version shown and completes wit
 
 test('fullscreen preparation follows the latest source revision while preview is pending', async ({ page }) => {
   await open(page); await append(page, ' FIRST');
-  await page.getByRole('button', { name: '全屏预览', exact: true }).click();
+  await page.getByRole('button', { name: '进入沉浸阅读模式', exact: true }).click();
   await page.evaluate(() => { const view = window.productTest.app().editing!.workspace.editor.view; view.dispatch({ changes: { from: view.state.doc.length, insert: ' LATEST' } }); });
   await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(true);
   await expect(page.locator('.rw-preview-root')).toContainText('LATEST');
@@ -564,7 +631,7 @@ test('disk check recovers a native commit receipt and retains newer edits', asyn
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.hasUncertainResult('md'))).toBe(true);
   await append(page, ' NEWER');
   await page.getByRole('button', { name: /文档异常/ }).click();
-  await page.getByRole('button', { name: '核对磁盘结果', exact: true }).click();
+  await page.getByRole('button', { name: '检查保存状态', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.hasUncertainResult('md'))).toBe(false);
   expect((await buffer(page)).dirty).toBe(true); expect((await buffer(page)).text).toContain('NEWER');
   expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.hasPendingSave('md'))).toBe(false);
@@ -593,8 +660,8 @@ test('disk check honours a native conflict for an external file with the same by
   await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.saves.hasUncertainResult('md'))).toBe(true);
   await page.evaluate(() => window.productTest.externalReplacementOfPendingSave('md'));
   await page.getByRole('button', { name: /文档异常/ }).click();
-  await page.getByRole('button', { name: '核对磁盘结果', exact: true }).click();
-  await expect(page.getByRole('dialog')).toContainText('磁盘文件已变化');
+  await page.getByRole('button', { name: '检查保存状态', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('文件已在 QuickFile 外部更改');
   expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.hasPendingSave('md'))).toBe(false);
   expect(await buffer(page)).toMatchObject({ dirty: true, baseVersion: initial.baseVersion });
   await page.getByRole('dialog').getByRole('button', { name: '重新加载', exact: true }).click();

@@ -249,7 +249,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     async navigate(target: OutlineTarget) {
       check(); if (target.kind !== 'html' || !parsed?.anchors.includes(target.anchorId)) { diagnose('ANCHOR_MISSING'); return; }
       await send('NAVIGATE', { anchorId: target.anchorId, ratio: 0, fallbackRatio: state.anchor.fallbackRatio });
-      if (presentation && interactive && document.activeElement?.matches('[role="treeitem"]:not(:focus-visible)')) frame?.focus({ preventScroll: true });
+      if (presentation && interactive && document.activeElement?.matches(':is([role="treeitem"], .floating-outline button):not(:focus-visible)')) frame?.focus({ preventScroll: true });
     },
     getSearchTarget() {
       if (!interactive || disposed || !mounted || !frame) return null;

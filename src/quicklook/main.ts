@@ -11,6 +11,7 @@ import { isPreviewReply } from './protocol';
 import type { QuickLookPresentationResolver } from './presentation';
 import { defaultQuickLookPresentation } from './presentation';
 import { ThemeService, type SystemAppearance } from '../settings/theme';
+import '../settings/theme.css';
 import './quicklook.css';
 
 interface QuickLookBridge { postMessage(message: Record<string, unknown>): Promise<unknown> }

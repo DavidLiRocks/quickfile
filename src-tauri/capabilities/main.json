@@ -6,6 +6,11 @@
     "main"
   ],
   "permissions": [
+    "allow-sync-editor-menu",
+    "allow-sync-file-menu",
+    "allow-sync-search-menu",
+    "allow-sync-view-menu",
+    "allow-pick-editor-image",
     "allow-start-list-search",
     "allow-append-list-search-targets",
     "allow-cancel-list-search",
@@ -102,6 +107,7 @@
     "allow-claim-preview-history",
     "allow-ack-preview-history",
     "allow-discover-share-targets",
+    "allow-share-target-icon",
     "allow-prepare-share",
     "allow-submit-share",
     "allow-get-share-status",

@@ -10,7 +10,7 @@
   "update.installing": "正在安裝更新…",
   "update.download": "下載更新",
   "update.restart": "安裝並重新啟動",
-  "update.release": "官方發行頁",
+  "update.release": "開啟官方發行頁",
   "update.later": "稍後提醒",
   "update.rateLimit": "GitHub 暫時限制了更新要求，請稍後再試。",
   "update.missing": "此版本缺少必要的更新檔案。",

@@ -36,7 +36,7 @@ const settings = new MemorySettingsService();
 const workspace = new ReadingWorkspace(document.querySelector('#root')!, { buffers, settings,
   formatter: { format(request) { calls.push(`format:${request.stamp.documentId}`); if (delayFormat) return new Promise(resolve => { pending = { request, resolve }; });
     return Promise.resolve({ stamp: request.stamp, ok: true, text: '{\n  "value": 1\n}\n', durationMs: 0 }); } },
-  actions: { save(id) { calls.push(`save:${id}`); }, reload(id) { calls.push(`reload:${id}`); }, findPreview(id) { calls.push(`find:${id}`); } },
+  actions: { reload(id) { calls.push(`reload:${id}`); }, findPreview(id) { calls.push(`find:${id}`); } },
   onView(viewState, id) { entries.set(id, { ...entries.get(id)!, viewState }); },
   onEdit(result, id) { edits.push({ result, id }); }, onBlocked(reason) { blocked.push(reason); },
 });
@@ -46,9 +46,8 @@ const show = (id: string, patch: Record<string, unknown> = {}) => {
   const result = workspace.setDocument(entry); if (result.accepted) entries.set(id, entry); return result;
 };
 const tool = (key: MessageKey) => {
-  const button = [...document.querySelectorAll<HTMLButtonElement>('button[data-label]')].find(node => node.dataset.label === uiText(key));
-  if (!button || button.disabled || button.hidden) throw Error(`UNAVAILABLE_TOOL:${key}`);
-  if (button.closest('[hidden]')) document.querySelector<HTMLButtonElement>('.rw-toolbar-end button[aria-haspopup="menu"]')!.click();
+  const button = [...document.querySelectorAll<HTMLButtonElement>('.rw-toolbar button[data-label]')].find(node => !node.closest('[hidden]') && node.dataset.label === uiText(key));
+  if (!button || button.disabled) throw Error(`UNAVAILABLE_TOOL:${key}`);
   button.click();
 };
 const ids = new WeakMap<EditorView, number>(); let identity = 0;

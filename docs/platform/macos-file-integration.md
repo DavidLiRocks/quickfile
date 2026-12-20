@@ -31,7 +31,7 @@ version at the same path. It checks the installed version, path, and provider
 before enabling it, then reads them back with the enabled state. The receipt
 records registration, election, and `actualDispatch=unverified`.
 
-## File Associations in QuickFile Settings
+## File associations in QuickFile Settings
 
 The settings catalog resolves QuickFile’s shared extension list using
 `UTType`, shows the associated scope, and reads system application URLs through
@@ -62,8 +62,8 @@ can apply these rules when the main app is closed. Returning to **System** or
 removing a folder restores files covered only by that rule, including copies
 that inherited its default, while preserving later manual choices. HTTP and
 HTTPS URLs remain with the default browser. The rules and file association
-history are independent of **Monitored Folders**, which only supplies the
-Recently Generated list. [Installation guide](../installation.md#set-a-default-application)
+history are independent of **Monitored folders**, which only supplies the
+Recently generated list. [Installation guide](../installation.md#set-a-default-application)
 
 ## Preview scope
 

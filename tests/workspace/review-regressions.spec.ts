@@ -3,9 +3,9 @@ import { expect, test, type Page } from '@playwright/test';
 const verify = expect.configure({ timeout: 1_500 });
 test.beforeEach(async ({ page }) => { await page.goto('/tests/workspace/fixture.html'); await page.waitForFunction(() => window.workspaceReady); });
 async function openReplace(page: Page) {
-  await page.locator('button[data-label="源文替换"]').click();
-  await page.getByRole('searchbox', { name: '查找源文' }).fill('hello');
-  await expect(page.locator('.rw-search output')).toHaveText('3 处匹配');
+  await page.evaluate(() => window.workspaceTest.workspace.findCurrent('replace'));
+  await page.getByRole('searchbox', { name: '源文查找' }).fill('hello');
+  await expect(page.locator('.rw-search output')).toHaveText('0 / 3');
   await page.getByRole('button', { name: '下一处', exact: true }).click();
 }
 
@@ -20,7 +20,7 @@ test('RV02-WORKSPACE-001 real keyboard selection supersedes an earlier search hi
   expect(before.selected).toBe('HELLO'); expect(before.revision).toBe(0);
   await page.getByRole('textbox', { name: '替换为', exact: true }).fill('FOUND'); await page.getByRole('button', { name: '替换', exact: true }).click();
   await verify.poll(() => page.evaluate(() => window.workspaceTest.buffers.get('md').state.doc.toString())).toBe(before.text.slice(0, before.from) + 'FOUND' + before.text.slice(before.to));
-  await page.keyboard.press('Escape'); await page.locator('button[data-label="撤销"]').click();
+  await page.keyboard.press('Escape'); await page.locator('.cm-content').press('ControlOrMeta+z');
   expect(await page.evaluate(() => window.workspaceTest.buffers.get('md').state.doc.toString())).toBe(before.text);
 });
 
@@ -28,16 +28,17 @@ test('RV02-WORKSPACE-002 Escape cancellation preserves the first following mode 
   const separator = page.locator('.rw-separator'), box = (await separator.boundingBox())!;
   await page.mouse.move(box.x, 220); await page.mouse.down(); await page.mouse.move(900, 240, { steps: 5 });
   await page.keyboard.press('Escape'); await page.mouse.up();
-  await page.getByRole('button', { name: '源文视图', exact: true }).click();
+  await page.getByRole('button', { name: '源文', exact: true }).click();
   await verify.poll(() => page.evaluate(() => window.workspaceTest.workspace.captureView())).toMatchObject({ mode: 'source', splitRatio: .5 });
   await expect(page.locator('.rw-resize-shield')).toHaveCount(0);
 });
 
-test('RV02-WORKSPACE-003 direct more command restores a visible keyboard owner', async ({ page }) => {
-  await page.setViewportSize({ width: 800, height: 600 }); const more = page.getByRole('button', { name: '更多工具', exact: true }); await more.click();
-  await page.locator('button[data-label="同步滚动"]').focus(); await page.keyboard.press('Enter');
-  expect(await page.evaluate(() => window.workspaceTest.workspace.captureView())).toMatchObject({ syncEnabled: false });
-  await verify(more).toBeFocused(); expect(await page.evaluate(() => !!document.activeElement?.closest('[hidden]'))).toBe(false);
+test('RV02-WORKSPACE-003 toggling wrap keeps focus on the toolbar button', async ({ page }) => {
+  await page.evaluate(() => window.workspaceTest.set('code', { wrap: true }));
+  const wrap = page.getByRole('button', { name: '自动换行', exact: true });
+  await wrap.press('Enter');
+  expect(await page.evaluate(() => window.workspaceTest.workspace.captureView())).toMatchObject({ wrap: false });
+  await verify(wrap).toBeFocused();
 });
 
 test('RV02-WORKSPACE-004 arriving diagnostics retain the current recovery action focus', async ({ page }) => {
@@ -58,7 +59,7 @@ for (const direction of ['forward', 'reverse'] as const) test(`RV02-WORKSPACE-00
   await page.getByRole('button', { name: '替换', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.workspaceTest.buffers.get('md').state.doc.toString())).toBe(before.text.slice(0, before.from) + 'THIRD' + before.text.slice(before.to));
   expect(await page.evaluate(() => window.workspaceTest.buffers.get('md').revision)).toBe(1);
-  await page.keyboard.press('Escape'); await page.locator('button[data-label="撤销"]').click();
+  await page.keyboard.press('Escape'); await page.locator('.cm-content').press('ControlOrMeta+z');
   expect(await page.evaluate(() => ({ text: window.workspaceTest.buffers.get('md').state.doc.toString(), selection: window.workspaceTest.workspace.editor.view.state.selection.toJSON() }))).toEqual({ text: before.text, selection: before.selection });
 });
 
@@ -83,7 +84,7 @@ for (const cancellation of ['pointercancel', 'lostpointercapture', 'switch-docum
   if (cancellation === 'switch-document') await page.evaluate(() => window.workspaceTest.set('other'));
   else await separator.evaluate((node, type) => node.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: Number((node as HTMLElement).dataset.pointer) })), cancellation);
   await expect(page.locator('.rw-resize-shield')).toHaveCount(0); await page.mouse.up();
-  await page.getByRole('button', { name: '源文视图', exact: true }).click();
+  await page.getByRole('button', { name: '源文', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.workspaceTest.workspace.captureView())).toMatchObject({ mode: 'source', splitRatio: .5 });
   expect(await separator.evaluate(node => node.hasPointerCapture(Number((node as HTMLElement).dataset.pointer)))).toBe(false);
 });
@@ -102,20 +103,23 @@ test('RV02-WORKSPACE-002 canceled capture permits another drag and dispose relea
   await expect(page.locator('.rw-resize-shield')).toHaveCount(0);
 });
 
-for (const command of [{ label: '任务列表', key: 'Space', width: 800 }, { label: '撤销', key: 'Enter', width: 340 }]) test(`RV02-WORKSPACE-003 ${command.label} via ${command.key} returns focus after a direct edit`, async ({ page }) => {
+for (const command of [{ label: '增加缩进', key: 'Space' }, { label: '撤销', key: 'Enter' }]) test(`RV02-WORKSPACE-003 ${command.label} via ${command.key} keeps focus after a direct edit`, async ({ page }) => {
+  await page.evaluate(() => window.workspaceTest.set('html', { mode: 'source' }));
   if (command.label === '撤销') await page.evaluate(() => window.workspaceTest.workspace.editor.execute({ type: 'insert', text: 'DIRTY' }));
-  await page.setViewportSize({ width: command.width, height: 600 }); const more = page.getByRole('button', { name: '更多工具', exact: true }); await more.click();
-  const button = page.locator(`.rw-more-menu button[data-label="${command.label}"]`); await expect(button).toBeVisible(); await button.focus(); await page.keyboard.press(command.key);
-  await expect(more).toBeFocused(); await expect(page.locator('.rw-more-menu')).toBeHidden();
-  const text = await page.evaluate(() => window.workspaceTest.buffers.get('md').state.doc.toString());
-  if (command.label === '任务列表') expect(text).toMatch(/^- \[ \] /); else expect(text).not.toContain('DIRTY');
+  const button = page.getByRole('button', { name: command.label, exact: true });
+  await button.press(command.key);
+  await expect(button).toBeFocused();
+  const text = await page.evaluate(() => window.workspaceTest.buffers.get('html').state.doc.toString());
+  if (command.label === '增加缩进') expect(text).toMatch(/^\s+<pre>/); else expect(text).not.toContain('DIRTY');
 });
 
 test('RV02-WORKSPACE-003 a command opening a layer transfers focus into that layer', async ({ page }) => {
-  await page.setViewportSize({ width: 800, height: 600 }); await page.getByRole('button', { name: '更多工具', exact: true }).click();
-  await page.locator('.rw-more-menu button[data-label="标题级别"]').focus(); await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: '1 级标题', exact: true })).toBeFocused();
-  await page.keyboard.press('Escape'); await expect(page.getByRole('button', { name: '更多工具', exact: true })).toBeFocused();
+  await page.evaluate(() => window.workspaceTest.set('html', { mode: 'source' }));
+  const insert = page.locator('.rw-toolbar').getByRole('button', { name: '插入', exact: true });
+  await insert.press('Enter');
+  await page.getByRole('menuitem', { name: '包裹 HTML 标签' }).press('Enter');
+  await expect(page.getByRole('textbox', { name: '标签名' })).toBeFocused();
+  await page.keyboard.press('Escape'); await expect(insert).toBeFocused();
 });
 
 test('RV02-WORKSPACE-004 stable actions survive reorder and use the latest callback', async ({ page }) => {

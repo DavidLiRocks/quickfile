@@ -1,5 +1,5 @@
 import { BufferStore, type BufferVersion, type DiskBufferInput } from '../editor/buffers';
-import { languageExtensions } from '../editor/languages';
+import { editorExtensions } from '../editor/languages';
 import type { DocumentEntry } from '../domain/document';
 import { normalizeError, type ReaderError } from '../domain/errors';
 import type { DocumentBinding, TextNativeClient } from '../native/text-client';
@@ -165,7 +165,7 @@ export class TextSession {
   }
   private async readInput(entry: DocumentEntry, generation: number, signal?: AbortSignal): Promise<DiskBufferInput> {
     if (entry.kind === 'pdf') throw new Error('FORMAT_READ_ONLY');
-    const extensions = await languageExtensions(entry.kind === 'html' ? 'html' : entry.language ?? 'text');
+    const extensions = await editorExtensions(entry.kind === 'html' ? 'html' : entry.language ?? 'text');
     signal?.throwIfAborted();
     const binding = this.binding(entry);
     const read = await this.options.client.readTextSnapshot(binding, generation, signal);
@@ -259,7 +259,7 @@ export class TextSession {
         const part = await this.options.client.readRange(candidate.lease.readToken, offset, Math.min(1024 * 1024, bytes.length-offset));
         bytes.set(new Uint8Array(part), offset);
       }
-      const extensions = await languageExtensions(entry.kind === 'html' ? 'html' : entry.language ?? 'text');
+      const extensions = await editorExtensions(entry.kind === 'html' ? 'html' : entry.language ?? 'text');
       const input: DiskBufferInput = { documentId: id, bytes, baseVersion: candidate.lease.baseVersion,
         writable: candidate.lease.writable ?? this.buffers.get(id).writable,
         kind: entry.kind, language: entry.language, extensions };

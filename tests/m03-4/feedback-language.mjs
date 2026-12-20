@@ -97,7 +97,7 @@ try {
       result.cases.push({ name: 'raw strings and key-shaped data are unchanged', raw });
 
       await locale('en'); await page.evaluate(() => window.m034ui.formatTest.cancel());
-      await page.locator('.cm-content').focus(); await page.keyboard.press('Meta+h');
+      await page.locator('.cm-content').focus(); await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Alt+f' : 'Control+h');
       await page.locator('.rw-search input[type=search]').fill('Author');
       await page.waitForFunction(() => !!window.m034ui.workspace.search.index?.matches.length);
       await page.evaluate(() => window.m034ui.workspace.editor.view.dispatch({ selection: { anchor: 0, head: 1 } }));

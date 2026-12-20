@@ -25,7 +25,7 @@ try {
       await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.tagName),'SELECT');attempt.checks.push('Tab and Shift+Tab loop');
       const modal = page.locator('dialog[open]');
       const general = modal.getByRole('tab', { name: 'General' });
-      const associations = modal.getByRole('tab', { name: 'File Associations' });
+      const associations = modal.getByRole('tab', { name: 'File associations' });
       const switchControl = modal.getByRole('switch', { name: 'Automatic updates' });
       await expect(switchControl).toBeEnabled();
       await expect(switchControl).toBeChecked();

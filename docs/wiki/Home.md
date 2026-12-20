@@ -15,10 +15,11 @@ QuickFile 是一款桌面阅读应用，用来查看本地 PDF、Markdown、HTML
 | --- | --- |
 | `⌘O` | 打开系统文件选择器。 |
 | `⌘F` | 查找当前文档。 |
-| `⌘⇧F` | 按文件路径或已保存内容搜索固定阅读和阅读列表。 |
+| `⌘K` | 按文件路径或已保存内容搜索已固定和最近打开的文件。 |
+| `⌥⌘K` | 在 Markdown 或 HTML 源文中插入链接。 |
 | `⌘⇧O` | 打开「最近生成」，查看「设置 → 监控文件夹」所选目录中的近期 Markdown、HTML 和 PDF。 |
 
-在 Finder 中选中文件后按空格可启动 Quick Look，由 macOS 选择预览提供程序。安装和升级会保留 Finder 默认应用，可在「设置 → 文件类型绑定」中调整。[Quick Look 使用与排查](https://github.com/DavidLiRocks/quickfile/blob/main/docs/installation.md#quick-look) · [Quick Look 预览如何进入阅读列表](https://github.com/DavidLiRocks/quickfile/blob/main/docs/preview-history.md)
+在 Finder 中选中文件后按空格可启动 Quick Look，由 macOS 选择预览提供程序。安装和升级会保留 Finder 默认应用，可在「设置 → 文件关联」中调整。[Quick Look 使用与排查](https://github.com/DavidLiRocks/quickfile/blob/main/docs/installation.md#quick-look) · [Quick Look 预览如何加入「最近打开」](https://github.com/DavidLiRocks/quickfile/blob/main/docs/preview-history.md)
 
 ### 文档与反馈
 
@@ -41,10 +42,11 @@ QuickFile is a desktop reader for local PDF, Markdown, HTML, plain text, and cod
 | --- | --- |
 | `⌘O` | Open the system file picker. |
 | `⌘F` | Find text in the current document. |
-| `⌘⇧F` | Search pinned items and the reading list by path or saved content. |
-| `⌘⇧O` | Open Recently Generated to see recent Markdown, HTML, and PDF files from folders added in Settings → Monitored Folders. |
+| `⌘K` | Search pinned and recently opened files by path or saved content. |
+| `⌥⌘K` | Insert a link in Markdown or HTML source. |
+| `⌘⇧O` | Open Recently Generated Files… to see recent Markdown, HTML, and PDF files from folders added in Settings → Monitored folders. |
 
-Select a file in Finder and press Space to open Quick Look. macOS chooses the preview provider. Installation and upgrades preserve Finder defaults. Change them in **Settings → File Associations**. [Quick Look and troubleshooting](https://github.com/DavidLiRocks/quickfile/blob/main/docs/installation.md#quick-look) · [How Quick Look previews join the reading list](https://github.com/DavidLiRocks/quickfile/blob/main/docs/preview-history.md)
+Select a file in Finder and press Space to open Quick Look. macOS chooses the preview provider. Installation and upgrades preserve Finder defaults. Change them in **Settings → File associations**. [Quick Look and troubleshooting](https://github.com/DavidLiRocks/quickfile/blob/main/docs/installation.md#quick-look) · [How Quick Look previews appear in Recently opened](https://github.com/DavidLiRocks/quickfile/blob/main/docs/preview-history.md)
 
 ### Documentation and feedback
 

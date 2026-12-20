@@ -905,7 +905,12 @@ impl BulkOpenService {
     fn reap_locked(&self, state: &mut State) -> Result<()> {
         let now = self.clock.now_ns();
         for (id, batch) in &mut state.batches {
+            // Session restore may synchronously wait for a macOS folder consent
+            // prompt. The WebView cannot ACK until get_segment returns. Keep
+            // explicit cancellation and the normal post-delivery idle deadline.
+            let restoring = batch.progress.origin == "session" && state.worker.as_ref() == Some(id);
             if batch.progress.status == "active"
+                && !restoring
                 && batch.last_activity.is_some_and(|last| now.saturating_sub(last) >= IDLE_NS)
             {
                 self.port.abort(id)?;

@@ -72,7 +72,7 @@ test('reselect keeps the exact source draft when navigation wins during the leav
     return window.productTest.buffer('md');
   });
   const action = await reselect(page);
-  const discard = page.getByRole('dialog').getByRole('button', { name: 'Discard changes', exact: true });
+  const discard = page.getByRole('dialog').getByRole('button', { name: 'Discard Changes', exact: true });
   await expect(discard).toBeVisible();
   await page.evaluate(() => window.productTest.app().activate('plain'));
   await discard.click();
@@ -98,7 +98,7 @@ test('reselect vetoes the synchronous handoff if navigation changes at the commi
     return window.productTest.buffer('md');
   });
   const action = await reselect(page);
-  await page.getByRole('dialog').getByRole('button', { name: 'Discard changes', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard Changes', exact: true }).click();
   await action.evaluate(action => action.done);
   expect(await page.evaluate(() => window.productTest.buffer('md'))).toEqual(before);
   expect(await state(page)).toEqual({

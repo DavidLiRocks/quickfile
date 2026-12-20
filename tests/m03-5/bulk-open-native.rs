@@ -638,6 +638,11 @@ impl RegistrationPort for GatePort {
         self.resume.wait();
         result
     }
+    fn stage_session(&self, id: &str, path: &Path) -> std::result::Result<StageTicket, String> {
+        self.entered.wait();
+        self.resume.wait();
+        self.real.stage_session(id, path)
+    }
     fn commit(&self, id: &str, tickets: &[StageTicket]) -> std::result::Result<(), String> {
         self.real.commit(id, tickets)
     }
@@ -646,6 +651,39 @@ impl RegistrationPort for GatePort {
     }
     fn forget(&self, id: &str) -> std::result::Result<(), String> {
         self.real.forget(id)
+    }
+}
+#[test]
+fn session_access_prompt_is_not_idle_but_unacknowledged_results_still_expire() {
+    let f = Fixture::new();
+    let gate = Arc::new(GatePort {
+        real: f.port.clone(),
+        entered: Barrier::new(2),
+        resume: Barrier::new(2),
+    });
+    let service = Arc::new(BulkOpenService::with_clock(gate.clone(), f.clock.clone()));
+    for commit in [true, false] {
+        let path = f.root.file(if commit { "allowed.md" } else { "abandoned.md" }).canonicalize().unwrap();
+        let batch = service.begin(service.capture_intent(Origin::Session), vec![path]).unwrap();
+        let id = batch.batch_id.0;
+        let running = service.clone();
+        let worker_id = id.clone();
+        let worker = thread::spawn(move || running.get_segment(&worker_id, 0));
+        gate.entered.wait();
+        f.clock.advance(250_000_000_000); // macOS waits for the user to grant Downloads access
+        service.reap_expired().unwrap();
+        gate.resume.wait();
+        let segment = worker.join().unwrap().unwrap();
+        let doc = &segment.successes[0].document;
+        assert!(!f.broker.contains(&doc.id.0));
+        if commit {
+            assert_eq!(service.ack(ack(&id, 0)).unwrap().status, "completed");
+            readable(&f.broker, &doc.id.0, &doc.registration_id.0);
+        } else {
+            f.clock.advance(IDLE_NS);
+            assert_eq!(service.get_state(&id).unwrap().status, "cancelled");
+            assert_eq!(f.port.pending_count(), 0);
+        }
     }
 }
 #[test]

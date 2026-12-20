@@ -37,6 +37,7 @@ export async function mountUpdateWindow(root: HTMLElement): Promise<void> {
   const panel = element('main', 'qf-app-update');
   const titleBar = element('header', 'update-titlebar');
   titleBar.setAttribute('data-tauri-drag-region', '');
+  titleBar.addEventListener('contextmenu', event => event.preventDefault());
   const image = element('img');
   image.src = icon;
   image.alt = '';
@@ -44,7 +45,7 @@ export async function mountUpdateWindow(root: HTMLElement): Promise<void> {
   const current = element('span', 'qf-app-update-current-version');
   const status = element('span');
   status.setAttribute('role', 'status');
-  const notice = element('p', 'notice');
+  const notice = element('p', 'qf-app-update-notice');
   const notes = element('section', 'qf-app-update-notes');
   const rail = element('div', 'rail');
   const fill = element('div');

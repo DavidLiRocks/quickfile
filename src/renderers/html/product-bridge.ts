@@ -1,6 +1,7 @@
 import { validHtmlEnvelope, type HtmlFrameEnvelope } from './product-protocol';
 import { observeStaticSelection } from './share-selection';
 import { observePresentation } from './slide-navigation';
+import { preventWebViewMenu } from '../../shared/context-menu';
 export interface BridgeConfig { token: string; generation: number; shareSelection?: boolean }
 /** Only the bundled application runner calls this inside the opaque frame. */
 export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEnvelope): void {
@@ -111,6 +112,7 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
     scrollTimer = setTimeout(() => { scrollTimer = undefined; report(); }, 50);
   }, { passive: true });
   document.addEventListener('submit', event => event.preventDefault(), true);
+  document.addEventListener('contextmenu', preventWebViewMenu);
   const click = (event: MouseEvent) => {
     const element = event.target instanceof Element ? event.target.closest('a') : null;
     if (!element) return;

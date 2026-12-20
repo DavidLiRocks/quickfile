@@ -41,6 +41,7 @@ export interface SharePlan {
 }
 export interface SharePort {
   discover(signal: AbortSignal): Promise<Readonly<{ targets: readonly ShareTarget[]; partial: boolean }>>;
+  targetIcon?(targetId: string): Promise<string | undefined>;
   prepare(file: ShareFile, target: ShareTarget, signal: AbortSignal): Promise<SharePlan | Readonly<{ reason: ShareReason; retryable: boolean }>>;
   status(operationId: string, action: ShareAction): Promise<ShareResult>;
   readAgentResult?(resultToken: string): Promise<Uint8Array | undefined>;

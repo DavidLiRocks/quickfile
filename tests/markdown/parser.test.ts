@@ -9,6 +9,18 @@ import MarkdownIt from 'markdown-it';
 const bytes = (s: string) => new TextEncoder().encode(s).buffer;
 const parse = (s: string) => parseMarkdownBytes(bytes(s));
 
+it('previews highlights without interpreting escaped markers, code, math or link destinations', () => {
+  const result = parse('# ==**Important**==\n\n[==name==](a==b) `==code==` $x==y$ \\==no==\n\n```\n==literal==\n```');
+  const html = result.chunks.join('');
+  expect(html).toContain('<mark><strong>Important</strong></mark>');
+  expect(html).toContain('<mark>name</mark>');
+  expect(html.match(/<mark>/g)).toHaveLength(2);
+  expect(html).toContain('<code>==code==</code>');
+  expect(result.resources[0].destination).toBe('a==b');
+  expect(result.math?.[0].source).toBe('x==y');
+  expect(result.headings[0].label).toBe('Important');
+});
+
 describe('UTF-8 and capacity', () => {
   it('strips BOM, normalizes CRLF/CR and preserves the last logical empty line', () => {
     const r = decodeMarkdown(bytes('\uFEFF中文\r\nx\ry\n'));
@@ -81,6 +93,17 @@ describe('pre-DOM text layout complexity', () => {
 });
 
 describe('CommonMark, extensions, outlines and safe output', () => {
+  it('retains GFM column alignment without allowing author styles or classes', () => {
+    const html = parse('| A | B | C | D |\n| :-- | :-: | --: | --- |\n| 1 | 2 | 3 | 4 |\n\n'
+      + '<table><tr><td class="qf-md-align-right" style="text-align:right">raw</td></tr></table>').chunks.join('');
+    for (const alignment of ['left', 'center', 'right']) {
+      expect(html).toContain(`<th class="qf-md-align-${alignment}">`);
+      expect(html).toContain(`<td class="qf-md-align-${alignment}">`);
+    }
+    expect(html).toContain('<th>D</th>');
+    expect(html).toContain('<td>raw</td>');
+    expect(html).not.toContain('style=');
+  });
   it('supports references, tables, tasks, strike, fenced code without guessing unmarked diagrams', () => {
     const r = parse('# Hi *there*\n\n- [x] done\n- [ ] next\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n~~removed~~ [ref][x]\n\n[x]: ./other.md\n\n```\n# not a heading\n```\n');
     const html = r.chunks.join('');
@@ -88,6 +111,16 @@ describe('CommonMark, extensions, outlines and safe output', () => {
     expect(html.match(/type="checkbox"/g)).toHaveLength(2); expect(html).toContain('disabled checked');
     expect(html).not.toMatch(/\s(?:href|src)=/i); expect(r.resources[0]?.destination).toBe('./other.md');
     expect(r.headings.map(h => h.label)).toEqual(['Hi there']); expect(r.diagrams).toEqual([]);
+  });
+  it('marks only an initial top-level h1 as the document title', () => {
+    const initial = parse('\n  \n# Document title\n\n# First section\n');
+    const initialHTML = initial.chunks.join('');
+    expect(initialHTML.match(/qf-md-document-title/g)).toHaveLength(1);
+    expect(initialHTML).toContain('<h1 class="qf-md-document-title"');
+
+    for (const markdown of ['intro\n\n# Section', '> # Nested\n\n# Section', '- # Nested\n\n# Section']) {
+      expect(parse(markdown).chunks.join('')).not.toContain('qf-md-document-title');
+    }
   });
   it('builds h1–h6 hierarchy, skips levels, deduplicates colliding slugs, and ignores HTML/diagram headings', () => {
     const r = parse('# Repeat\n### Repeat\n## Repeat-1\n#### Four\n##### Five\n###### Six\n\n<h1>not outline</h1>\n\n```MERMAID title\n# not outline\n```');

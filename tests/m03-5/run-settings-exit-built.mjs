@@ -195,7 +195,7 @@ assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);asse
  record.checks.push('Silent automatic discovery, download and verification show only one full ready prompt with a version-bound skip');
  const early=await fresh(true);
  const earlyFrame=early.frameLocator('#update-window');
- await earlyFrame.getByRole('heading',{name:'QuickFile Updates'}).waitFor();
+ await earlyFrame.getByRole('heading',{name:'QuickFile updates'}).waitFor();
  assert.equal(await earlyFrame.locator('.qf-app-update-current-version').textContent(),'Current version: \u20680.4.0\u2069');
  await earlyFrame.getByRole('button',{name:'Close'}).click();
  await early.evaluate(()=>window.exitDouble.update('available'));
@@ -295,7 +295,7 @@ assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);asse
  await deferred.locator('select[id$="-theme"]').selectOption('dark');
  await deferred.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='write_app_settings'));
  await deferred.evaluate(()=>window.exitDouble.close('session-only'));
- await deferred.getByRole('button',{name:'Use for this session'}).click();
+ await deferred.getByRole('button',{name:'Use for This Session'}).click();
  await deferred.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='finish_close'&&row.args.exit));
  const deferredExit=await deferred.evaluate(()=>window.exitDouble.calls.find(row=>row.command==='finish_close'&&row.args.exit).args);
  assert.equal(deferredExit.deferUpdate,true);
@@ -327,7 +327,7 @@ assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);asse
  await holdCancel.close();
  const holdRetry=await withPendingPreference();
  await holdRetry.evaluate(()=>{window.exitDouble.close('retry-pending-preference');window.exitDouble.close('retry-pending-preference');});
- const retryPreference=holdRetry.locator('.exit-actions button').filter({hasText:'Retry saving'});
+ const retryPreference=holdRetry.locator('.exit-actions button').filter({hasText:'Retry Saving'});
  await retryPreference.waitFor({timeout:8000});
  await holdRetry.evaluate(()=>{window.exitDouble.close('retry-pending-preference');window.exitDouble.releaseUpdate();});
  await holdRetry.waitForFunction(()=>window.exitDouble.updateSaved() === false);
@@ -362,11 +362,11 @@ assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);asse
  await choiceRetry.close();
  const fail=await fresh();await fail.evaluate(()=>{window.exitDouble.failWrite(true);window.exitDouble.settings();});await fail.locator('dialog.qf-settings[open]').waitFor();await fail.locator('select[id$="-theme"]').selectOption('dark');await fail.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='write_app_settings'));await fail.evaluate(()=>{const dialog=document.querySelector('dialog.qf-settings');dialog.dispatchEvent(new Event('cancel',{cancelable:true}));});await fail.waitForFunction(()=>!document.querySelector('dialog.qf-settings[open]'));
  let requested=0;await fail.route('**/'+chunk,async route=>{requested++;if(requested===1)await route.abort('failed');else await route.continue();});await fail.evaluate(()=>window.exitDouble.close('failed-write'));
- await fail.locator('.exit-actions button').filter({hasText:'Retry saving'}).waitFor({timeout:8000}).catch(async cause=>{
+ await fail.locator('.exit-actions button').filter({hasText:'Retry Saving'}).waitFor({timeout:8000}).catch(async cause=>{
   const state=await fail.evaluate(()=>({exit:document.querySelector('.exit-panel')?.innerText, dialogs:[...document.querySelectorAll('dialog[open]')].map(dialog=>dialog.innerText), calls:window.exitDouble.calls.slice(-8)}));
   throw new Error(JSON.stringify({requested, state}),{cause});
  });assert.equal(await fail.locator('dialog.rw-dialog[open]').count(),0);assert.equal(await fail.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close'&&row.args.exit).length),0);
- await fail.locator('.exit-actions button').filter({hasText:'Retry saving'}).click();await fail.locator('dialog.rw-dialog[open]').waitFor();assert.equal(requested,2);assert.equal(await fail.locator('dialog.rw-dialog[open]').count(),1);assert.equal(await fail.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close'&&row.args.exit).length),0);
+ await fail.locator('.exit-actions button').filter({hasText:'Retry Saving'}).click();await fail.locator('dialog.rw-dialog[open]').waitFor();assert.equal(requested,2);assert.equal(await fail.locator('dialog.rw-dialog[open]').count(),1);assert.equal(await fail.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close'&&row.args.exit).length),0);
  await fail.locator('dialog.rw-dialog[open] button').filter({hasText:'Cancel'}).click();await fail.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='finish_close'&&row.args.exit===false));assert.equal(await fail.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close'&&row.args.exit).length),0);
  await fail.waitForFunction(()=>document.querySelector('.exit-panel')?.hidden===true);await fail.evaluate(()=>window.exitDouble.settings());await fail.locator('dialog.qf-settings[open]').waitFor();assert.equal(await fail.locator('select[id$="-theme"]').inputValue(),'dark');assert.equal(await fail.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='write_app_settings').length),1);
  record.checks.push({name:'Actual SettingsService failed write + real browser chunk network failure blocks exit, explicit original-context retry shows unchanged real UI once, cancel retains dark unsaved preference and never grants quit',requested,calls:await fail.evaluate(()=>window.exitDouble.calls)});await fail.close();
@@ -374,9 +374,9 @@ assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);asse
   const page=await fresh();await page.evaluate(()=>{window.exitDouble.failWrite(true);window.exitDouble.settings();});await page.locator('dialog.qf-settings[open]').waitFor();await page.locator('select[id$="-theme"]').selectOption('dark');await page.waitForFunction(()=>window.exitDouble.calls.some(row=>row.command==='write_app_settings'));await page.evaluate(()=>document.querySelector('dialog.qf-settings').dispatchEvent(new Event('cancel',{cancelable:true})));await page.waitForFunction(()=>!document.querySelector('dialog.qf-settings[open]'));
   let release,seen=0;const held=new Promise(resolve=>{release=resolve;});await page.route('**/'+chunk,async route=>{seen++;await held;await route.continue();});await page.evaluate(()=>{window.exitDouble.close('old');window.exitDouble.close('old');});const deadline=Date.now()+10000;while(!seen&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,10));assert.equal(seen,1);
   if(mode==='dispose')await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
-  if(mode==='new-attempt'){await page.evaluate(()=>window.exitDouble.close('new'));await page.locator('.exit-actions button').filter({hasText:'Retry saving'}).click();}
+  if(mode==='new-attempt'){await page.evaluate(()=>window.exitDouble.close('new'));await page.locator('.exit-actions button').filter({hasText:'Retry Saving'}).click();}
   if(mode==='other-modal')await page.evaluate(()=>{const dialog=document.createElement('dialog');dialog.id='other';document.body.append(dialog);dialog.showModal();});
-  release();if(mode==='choice-modal'){await page.locator('dialog.rw-dialog[open]').waitFor();await page.evaluate(()=>{const dialog=document.createElement('dialog');dialog.id='late-other';document.body.append(dialog);dialog.showModal();document.querySelectorAll('dialog.rw-dialog[open] button')[1].click();});await page.locator('.exit-actions button').filter({hasText:'Retry saving'}).waitFor();assert.equal(await page.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close'&&row.args.exit===true).length),0);}
+  release();if(mode==='choice-modal'){await page.locator('dialog.rw-dialog[open]').waitFor();await page.evaluate(()=>{const dialog=document.createElement('dialog');dialog.id='late-other';document.body.append(dialog);dialog.showModal();document.querySelectorAll('dialog.rw-dialog[open] button')[1].click();});await page.locator('.exit-actions button').filter({hasText:'Retry Saving'}).waitFor();assert.equal(await page.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close'&&row.args.exit===true).length),0);}
   else if(mode==='new-attempt'){await page.locator('dialog.rw-dialog[open]').waitFor();assert.equal(await page.locator('dialog.rw-dialog[open]').count(),1);assert.equal(await page.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close'&&row.args.requestId==='old').length),0);await page.locator('dialog.rw-dialog[open] button').filter({hasText:'Cancel'}).click();}
   else{await page.waitForTimeout(150);assert.equal(await page.locator('dialog.rw-dialog[open]').count(),0);assert.equal(await page.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='finish_close'&&row.args.exit===true).length),0);}
   record.checks.push({name:`Actual pending network chunk + ${mode} invalidates old request; duplicate same-context close has one request/modal and no stale quit`,seen,calls:await page.evaluate(()=>window.exitDouble.calls)});await page.close();

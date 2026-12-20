@@ -7,6 +7,7 @@ export interface FullscreenTarget {
 }
 export type FullscreenPhase = 'normal' | 'preparing' | 'entering' | 'active' | 'exiting' | 'failed';
 export interface ReaderFullscreenStatus {
+  // desired/active describe Focus Mode. actual/confirmed describe the native window.
   readonly phase: FullscreenPhase; readonly desired: boolean; readonly actual: boolean | null;
   readonly confirmed: boolean; readonly active: boolean; readonly target: FullscreenTarget | null;
   readonly error: ReaderError | null;
@@ -32,6 +33,7 @@ interface Options<Snapshot, Anchor> {
 }
 interface Context<Snapshot, Anchor> {
   snapshot: Snapshot; target: FullscreenTarget; ready: boolean; activated: boolean;
+  ownsFullscreen: boolean;
   anchor: Anchor | undefined; anchorCaptured: boolean;
   anchorError?: ReaderFailure;
 }
@@ -61,7 +63,7 @@ export class FullscreenCoordinator<Snapshot, Anchor> {
   private status: ReaderFullscreenStatus = Object.freeze({ phase: 'normal', desired: false, actual: null,
     confirmed: false, active: false, target: null, error: null });
   private desired = false;
-  private explicitIntent = false;
+  private windowTogglePending = false;
   private intent = 0;
   private reason = 'exit';
   private actual: boolean | null = null;
@@ -107,12 +109,23 @@ export class FullscreenCoordinator<Snapshot, Anchor> {
   }
   toggle(operationId?: string): Promise<boolean> {
     if (operationId && this.requestIds.has(operationId)) return this.whenSettled().then(() => this.state.active);
-    return this.desired || this.actual === true ? this.exit('toggle', operationId) : this.enter(operationId);
+    return this.desired || this.context ? this.exit('toggle', operationId) : this.enter(operationId);
+  }
+  /** The macOS window shortcut toggles native fullscreen, never entry to Focus Mode. */
+  toggleWindow(): void {
+    if (this.disposed || this.inFlight) return;
+    if (this.context || this.desired) {
+      // The user explicitly wants to leave the native space, even if we borrowed it.
+      if (this.context && this.actual) this.context.ownsFullscreen = true;
+      this.request(false, 'window-toggle');
+      return;
+    }
+    this.windowTogglePending = true;
+    this.schedule();
   }
   workspaceChanged(): Promise<boolean> { return this.exit('workspace-change'); }
   handleEscape(): boolean {
-    if (this.disposed || (!this.context && !this.desired && this.actual !== true)) return false;
-    this.observe(() => this.options.workspace.closeOverlays());
+    if (this.disposed || (!this.context && !this.desired)) return false;
     void this.exit('escape'); return true;
   }
   async whenSettled(): Promise<void> {
@@ -133,12 +146,15 @@ export class FullscreenCoordinator<Snapshot, Anchor> {
     return true;
   }
   private request(desired: boolean, reason: string): void {
-    this.explicitIntent = true;
     if (desired !== this.desired || this.status.phase === 'failed') {
       this.intent++; this.preparation?.abort();
     }
-    if (!desired && this.context && this.status.phase !== 'exiting') this.context.anchorCaptured = false;
-    if (!desired && this.inFlight && this.nativeDirection === true) this.exitFence = true;
+    if (!desired && this.context && this.status.phase !== 'exiting') {
+      this.context.anchorCaptured = false;
+      // Leaving Focus Mode in an existing fullscreen space has no native exit event.
+      this.observe(() => this.options.workspace.closeOverlays());
+    }
+    if (!desired && this.context?.ownsFullscreen && this.nativeDirection === true) this.exitFence = true;
     this.desired = desired; this.reason = reason;
     this.publish(this.status.phase, null);
     this.schedule();
@@ -162,7 +178,6 @@ export class FullscreenCoordinator<Snapshot, Anchor> {
       const state = await this.queryNative();
       if (observed === this.observation) {
         this.actual = state.actual; this.confirmed = state.confirmed;
-        if (!this.explicitIntent && state.confirmed) this.desired = state.actual;
         this.publish(this.status.phase, null);
       }
     } catch (cause) { if (observed === this.observation || !this.confirmed) throw cause; }
@@ -179,15 +194,14 @@ export class FullscreenCoordinator<Snapshot, Anchor> {
       this.transition.complete(state);
     }
     if (sequence !== undefined && state.confirmed) this.appliedSequence = Math.max(this.appliedSequence, sequence);
-    const waitingToExit = !this.desired && (this.exitFence || (!!this.context && this.status.phase === 'failed'));
-    if (state.confirmed && !this.inFlight && sequence === undefined && !waitingToExit) {
-      this.explicitIntent = true; this.desired = state.actual; this.intent++;
-      this.reason = state.actual ? 'system-enter' : 'system-exit'; this.preparation?.abort();
-    }
+    // Native entry alone never changes the document layout. Native exit ends
+    // Focus Mode, but must not dismiss ordinary workspace overlays.
     if (state.confirmed && !state.actual) {
       if (!this.inFlight) this.exitFence = false;
-      this.captureAnchor(true);
-      this.observe(() => this.options.workspace.closeOverlays());
+      if (this.context) {
+        if (!this.inFlight && this.desired) this.request(false, 'system-exit');
+        this.captureAnchor(true);
+      }
     }
     this.publish(this.status.phase, this.status.error);
     this.schedule();
@@ -220,10 +234,14 @@ export class FullscreenCoordinator<Snapshot, Anchor> {
     }
   }
   private async reconcile(): Promise<void> {
+    if (this.windowTogglePending) {
+      this.windowTogglePending = false;
+      await this.setNative(!this.actual);
+    }
     if (!this.desired) {
       this.captureAnchor();
       if (this.context?.anchorError) throw this.context.anchorError;
-      if (this.actual !== false || !this.confirmed || this.exitFence) {
+      if (this.exitFence || (this.context?.ownsFullscreen && (this.actual !== false || !this.confirmed))) {
         this.publish('exiting', null);
         await this.setNative(false);
         if (this.actual !== false || !this.confirmed) throw 'WINDOW_STATE_UNCONFIRMED';
@@ -244,7 +262,8 @@ export class FullscreenCoordinator<Snapshot, Anchor> {
     if (!this.context) {
       const target = Object.freeze({ ...current });
       const snapshot = this.options.workspace.capture(target);
-      this.context = { target, snapshot, ready: false, activated: false, anchor: undefined, anchorCaptured: false };
+      this.context = { target, snapshot, ready: false, activated: false, ownsFullscreen: false,
+        anchor: undefined, anchorCaptured: false };
       this.publish('preparing', null);
       this.options.workspace.showPreviewOnly(snapshot, target);
     }
@@ -262,6 +281,7 @@ export class FullscreenCoordinator<Snapshot, Anchor> {
     if (!this.desired) { this.dirty = true; return; }
     if (this.actual !== true || !this.confirmed) {
       this.publish('entering', null);
+      context.ownsFullscreen = true;
       await this.setNative(true);
     }
     if (!this.desired || !sameTarget(this.options.workspace.current(), context.target)) {
@@ -296,7 +316,7 @@ export class FullscreenCoordinator<Snapshot, Anchor> {
       }
       if (this.confirmed && this.actual === fullscreen && (!fullscreen || this.desired)) this.exitFence = false;
     } catch (cause) {
-      if (fullscreen) this.exitFence = true;
+      if (fullscreen && this.context?.ownsFullscreen) this.exitFence = true;
       if (observed === this.observation) {
         const beforeQuery = this.observation;
         try {
@@ -330,7 +350,7 @@ export class FullscreenCoordinator<Snapshot, Anchor> {
       sameDocument: sameDocument(this.options.workspace.current(), context.target), reason });
     if (this.context === context) this.context = undefined;
   }
-  private isNormal(): boolean { return this.actual === false && this.confirmed && !this.exitFence && !this.context && this.status.phase === 'normal'; }
+  private isNormal(): boolean { return !this.desired && !this.exitFence && !this.context && this.status.phase === 'normal'; }
   private publish(phase: FullscreenPhase, error: ReaderError | null): void {
     this.status = Object.freeze({ phase, desired: this.desired, actual: this.actual, confirmed: this.confirmed,
       active: this.actual === true && this.confirmed && !!this.context?.activated

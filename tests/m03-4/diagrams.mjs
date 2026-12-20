@@ -29,6 +29,14 @@ try {
       await page.evaluate(()=>window.m034diagrams.theme.setPreference('dark'));await page.waitForFunction(()=>window.m034diagrams.result().output.length===8,{},{timeout:30000});
       const dark=await page.evaluate(()=>window.m034diagrams.result().output.slice(4).map(o=>({engine:o.engine,svg:o.svg})));
       for(const a of light){const b=dark.find(b=>b.engine===a.engine);assert.ok(b);assert.notEqual(a.svg,b.svg,a.engine+' must have a real themed SVG');if(a.engine==='dot')assert.ok(b.svg.includes('#cc0000'),'explicit DOT author color preserved');}
+      const palette=await page.evaluate(()=>{
+        const style=getComputedStyle(document.documentElement);
+        return ['--reader-bg','--reader-fg'].map(token=>style.getPropertyValue(token).trim());
+      });
+      for(const {engine,svg} of dark.filter(o=>o.engine!=='mermaid')){
+        for(const color of palette)assert.ok(color && svg.includes(color),`${engine} must use the reader color ${color}`);
+      }
+      result.checks.push('DOT, Flow and Sequence use the reader palette inside the SVG');
       result.checks.push('four real engines generate different light/dark SVG; explicit DOT color preserved');
       for(let i=0;i<20;i++){await page.evaluate(theme=>window.m034diagrams.theme.setPreference(theme),i%2?'dark':'light');await page.waitForFunction(count=>window.m034diagrams.result().output.length>=count,12+i*4,{timeout:30000});}
       assert.equal((await page.evaluate(()=>window.m034diagrams.result())).urls,4);result.checks.push('20 effective theme changes keep one current lease per block');

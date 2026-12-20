@@ -37,6 +37,7 @@ export type DocumentAction =
   | Readonly<{ type: 'PREVIEW_ACKED'; eventId: string }>
   | Readonly<{ type: 'REGISTER_BATCH'; batch: RegistrationBatch; at: number; activate?: boolean }>
   | Readonly<{type:'RESTORE_REGISTRATION_FAILED';documentId:string;error:ReaderError}>
+  | Readonly<{ type: 'RESTORE_FINISHED'; error: ReaderError }>
   | Readonly<{ type: 'ACTIVATE'; documentId: DocumentId; at: number }>
   | Readonly<{ type: 'NAVIGATE_ADJACENT'; direction: 'previous' | 'next'; at: number }>
   | Readonly<{ type: 'MOVE_DOCUMENT'; documentId: DocumentId; targetGroup: ReadingGroup; beforeId: DocumentId | null; at: number }>
@@ -243,6 +244,15 @@ export function reduceDocumentState(state: DocumentState, action: DocumentAction
       return action.activate === false ? registered : activate(registered, lastId, action.at);
     }
     case 'RESTORE_REGISTRATION_FAILED':return updateEntry(state,action.documentId,item=>item.registrationPending?({...item,registrationPending:false,status:'error',lastError:action.error,fileMissing:isMissingFileError(action.error)}):item);
+    case 'RESTORE_FINISHED': {
+      // Settle an interrupted suffix in one render, retaining all published owners.
+      if (!state.documents.some(entry => entry.registrationPending)) return state;
+      const documents = state.documents.map(entry => !entry.registrationPending ? entry : freezeEntry({
+        ...entry, registrationPending: false, status: 'error', lastError: action.error, reloadError: null,
+      }));
+      documentIndexes.set(documents, documentIndex(state.documents));
+      return replace(state, {}, documents);
+    }
     case 'ACTIVATE': return activate(state, action.documentId, action.at);
     case 'NAVIGATE_ADJACENT': {
       const ids = displayedDocumentIds(state);

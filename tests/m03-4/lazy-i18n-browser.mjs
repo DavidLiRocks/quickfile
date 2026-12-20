@@ -33,8 +33,8 @@ try{for(const[engine,driver]of[['chromium',chromium],['webkit',webkit]]){let bro
  await ql.evaluate(value=>{window.__a=window.qlLazy.runtime.render(value);},input(a,'Original A','de'));await ql.waitForFunction(()=>window.qlLazy.gates.length===1);assert.equal(await ql.locator('.ql-run').count(),0);
  await ql.evaluate(value=>{window.__b=window.qlLazy.runtime.render(value);},input(b,'Author B','fr'));await ql.waitForFunction(()=>window.qlLazy.gates.length===2);
  await ql.evaluate(()=>window.qlLazy.release(0));assert.equal(await ql.locator('.ql-run').count(),0,'old run load cannot mount new tree');
- await ql.evaluate(async()=>{await window.qlLazy.release(1);await window.__b;await window.__a;});assert.equal(await ql.locator('html').getAttribute('lang'),'fr');assert.equal(await ql.locator('.outline-item').first().textContent(),'Author B');
- assert.deepEqual(await ql.evaluate(()=>window.qlLazy.messages.filter(m=>m.type==='rendered').map(m=>m.requestId)),[b]);const tree=await ql.locator('.ql-tree').elementHandle();
+ await ql.evaluate(async()=>{await window.qlLazy.release(1);await window.__b;await window.__a;});assert.equal(await ql.locator('html').getAttribute('lang'),'fr');assert.equal(await ql.locator('.ql-body section').textContent(),'Author B');
+ assert.deepEqual(await ql.evaluate(()=>window.qlLazy.messages.filter(m=>m.type==='rendered').map(m=>m.requestId)),[b]);const tree=await ql.locator('.floating-outline').elementHandle();
  await ql.evaluate(value=>window.qlLazy.runtime.updateEnvironment(value),{...input(b,'Author B','ar'),systemAppearance:'dark'});await ql.waitForFunction(()=>window.qlLazy.gates.length===3);
  await ql.evaluate(value=>window.qlLazy.runtime.updateEnvironment(value),input(b,'Author B','de'));await ql.waitForFunction(()=>window.qlLazy.gates.length===4);
  await ql.evaluate(()=>window.qlLazy.release(2));assert.equal(await ql.locator('html').getAttribute('lang'),'fr');await ql.evaluate(async()=>{await window.qlLazy.release(3);await window.qlLazy.runtime.ready();});assert.equal(await ql.locator('html').getAttribute('lang'),'de');assert.equal(await tree.evaluate(n=>n.isConnected),true);

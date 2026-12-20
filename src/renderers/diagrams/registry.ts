@@ -4,7 +4,7 @@ import en from '../../i18n/messages/en.json';
 export const ENGINE_VERSIONS: Readonly<Record<EngineId, string>> = Object.freeze({
   mermaid: '12.4.0', dot: '3.31.0', flow: '1.18.0', sequence: '2.0.1',
 });
-export const DIAGRAM_CONFIG_VERSION = 'quickfile-theme-defaults-v3';
+export const DIAGRAM_CONFIG_VERSION = 'quickfile-theme-defaults-v4';
 export const SVG_POLICY_VERSION = 'quickfile-svg-v1';
 export type DiagramRoute =
   | { engine: EngineId; language: string }

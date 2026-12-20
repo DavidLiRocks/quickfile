@@ -25,6 +25,8 @@ mod html_preview;
 mod immutable_snapshot;
 #[cfg(target_os = "macos")]
 mod list_search_commands;
+#[cfg(target_os = "macos")]
+mod list_search_shortcut;
 mod native_fs;
 // M03-0 limitation reproductions are preserved as historical evidence. M03-2
 // now asserts corrected production behavior, rather than rerunning mixed bytes.
@@ -75,6 +77,7 @@ mod platform_associations;
 mod settings;
 #[allow(clippy::result_large_err)]
 mod settings_commands;
+mod editor_menu;
 mod share_discovery;
 mod window_geometry;
 #[cfg(target_os = "macos")]
@@ -348,6 +351,23 @@ async fn save_session(
     .map_err(|_| failure("INTERNAL".into(), "save-session"))?
     .map(|committed_revision| SaveReply { committed_revision })
     .map_err(|code| failure(code, "save-session"))
+}
+
+fn emit_command(app: &tauri::AppHandle, command: &str) {
+    #[derive(Clone, Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct CommandIntent<'a> {
+        command: &'a str,
+        operation_id: String,
+    }
+    let _ = app.emit_to(
+        "main",
+        "quickfile:command",
+        CommandIntent {
+            command,
+            operation_id: uuid::Uuid::new_v4().to_string(),
+        },
+    );
 }
 
 fn is_preflight(app: &tauri::AppHandle) -> bool {
@@ -841,11 +861,12 @@ fn main() {
                 Some("CmdOrCtrl+Shift+O"),
             )?;
             let save = MenuItem::with_id(app, "save", "保存", true, Some("CmdOrCtrl+S"))?;
-            let close = MenuItem::with_id(app, "close", "关闭文档", true, Some("CmdOrCtrl+W"))?;
+            let close = MenuItem::with_id(app, "close", "关闭", true, Some("CmdOrCtrl+W"))?;
             let quit = MenuItem::with_id(app, "quit", "退出 QuickFile", true, Some("CmdOrCtrl+Q"))?;
             let settings_item = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
             #[cfg(target_os = "macos")]
-            let check_update = MenuItem::with_id(app, "check-update", "Check for Updates…", true, None::<&str>)?;
+            let check_update = MenuItem::with_id(app, "check-update",
+                settings::messages::message(&initial_locale, "update.check", &[]), true, None::<&str>)?;
             let pin = MenuItem::with_id(
                 app,
                 "pin",
@@ -859,26 +880,37 @@ fn main() {
                 true,
                 &[
                     &PredefinedMenuItem::about(app, None, None)?,
-                    &PredefinedMenuItem::separator(app)?,
-                    &PredefinedMenuItem::hide(app, None)?,
-                    &PredefinedMenuItem::hide_others(app, None)?,
-                    &PredefinedMenuItem::separator(app)?,
-                    &settings_item,
                     #[cfg(target_os = "macos")]
                     &check_update,
+                    &PredefinedMenuItem::separator(app)?,
+                    &settings_item,
+                    // The predefined Hide shortcut would shadow Find and Replace (Ctrl+H) on Windows.
+                    #[cfg(target_os = "macos")]
+                    &PredefinedMenuItem::separator(app)?,
+                    #[cfg(target_os = "macos")]
+                    &PredefinedMenuItem::hide(app, None)?,
+                    #[cfg(target_os = "macos")]
+                    &PredefinedMenuItem::hide_others(app, None)?,
+                    &PredefinedMenuItem::separator(app)?,
                     &quit,
                 ],
             )?;
-            #[cfg(target_os = "macos")]
-            let list_search = MenuItem::with_id(app, "listSearch", "搜索阅读列表", true, Some("CmdOrCtrl+Shift+F"))?;
+            let editor_menus = editor_menu::EditorMenus::new(app, &initial_locale)?;
             let file = Submenu::with_items(
-                app, "文件", true, &[
+                app,
+                "文件",
+                true,
+                &[
                     &open,
                     #[cfg(target_os = "macos")]
                     &recent_generated,
-                    &save, &close, &pin,
-                    #[cfg(target_os = "macos")]
-                    &list_search,
+                    &PredefinedMenuItem::separator(app)?,
+                    &save,
+                    &editor_menus.reload,
+                    &PredefinedMenuItem::separator(app)?,
+                    &pin,
+                    &PredefinedMenuItem::separator(app)?,
+                    &close,
                 ],
             )?;
             // Custom history items dispatch one intent to CodeMirror. AppKit's
@@ -897,6 +929,9 @@ fn main() {
                     &PredefinedMenuItem::copy(app, None)?,
                     &PredefinedMenuItem::paste(app, None)?,
                     &PredefinedMenuItem::select_all(app, None)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &editor_menus.find,
+                    &editor_menus.replace,
                 ],
             )?;
             let window = Submenu::with_items(
@@ -906,27 +941,25 @@ fn main() {
                 &[
                     &PredefinedMenuItem::minimize(app, None)?,
                     &PredefinedMenuItem::maximize(app, None)?,
-                    &PredefinedMenuItem::fullscreen(app, None)?,
                 ],
             )?;
             app.set_menu(Menu::with_items(
                 app,
-                &[&application, &file, &edit, &window],
+                &[&application, &file, &edit, &editor_menus.insert, &editor_menus.format, &editor_menus.view, &window],
             )?)?;
+            app.manage(editor_menus);
             let menu_labels = settings_commands::NativeMenuLabels {
                 items: vec![
                     (open, "menu.open"),
                     #[cfg(target_os = "macos")]
                     (recent_generated, "menu.openRecentGenerated"),
                     (save, "common.save"),
-                    (close, "menu.close"),
+                    (close, "common.close"),
                     (quit, "menu.quit"),
                     (pin, "menu.pin"),
                     (undo, "common.undo"),
                     (redo, "common.redo"),
                     (settings_item, "menu.settings"),
-                    #[cfg(target_os = "macos")]
-                    (list_search, "sidebar.search"),
                     #[cfg(target_os = "macos")]
                     (check_update, "update.check"),
                 ],
@@ -961,24 +994,15 @@ fn main() {
                 updater::window::close(app);
                 return;
             }
-            if matches!(
+            let editor_action = app.try_state::<editor_menu::EditorMenus>().is_some_and(|menus| menus.contains(command));
+            if editor_action && !app.get_webview_window("main").is_some_and(|w| w.is_focused().unwrap_or(false)) {
+                return;
+            }
+            if editor_action || matches!(
                 command,
-                "open" | "recent-generated" | "close" | "pin" | "save" | "undo" | "redo" | "settings" | "listSearch"
+                "open" | "recent-generated" | "close" | "pin" | "save" | "undo" | "redo" | "settings"
             ) {
-                #[derive(Clone, Serialize)]
-                #[serde(rename_all = "camelCase")]
-                struct CommandIntent<'a> {
-                    command: &'a str,
-                    operation_id: String,
-                }
-                let _ = app.emit_to(
-                    "main",
-                    "quickfile:command",
-                    CommandIntent {
-                        command,
-                        operation_id: uuid::Uuid::new_v4().to_string(),
-                    },
-                );
+                emit_command(app, command);
             }
         })
         .on_window_event(|window, event| match event {
@@ -1019,10 +1043,16 @@ fn main() {
     macro_rules! product_handler {
         ($($test:path),* $(,)?) => {
             tauri::generate_handler![
+                editor_menu::sync_editor_menu,
+                editor_menu::sync_file_menu,
+                editor_menu::sync_search_menu,
+                editor_menu::sync_view_menu,
+                editor_menu::pick_editor_image,
                 preview_history_commands::next_preview_history,
                 preview_history_commands::claim_preview_history,
                 preview_history_commands::ack_preview_history,
                 share::commands::discover_share_targets,
+                share::commands::share_target_icon,
                 share::commands::prepare_share,
                 share::commands::submit_share,
                 share::commands::get_share_status,
@@ -1197,9 +1227,20 @@ fn main() {
     let exit_update = committed_update.clone();
     #[cfg(target_os = "macos")]
     let mut check_verified_exit = false;
+    #[cfg(target_os = "macos")]
+    let mut search_shortcut = None;
     let exit_code = app.run_return(move |app, event| {
             #[cfg(target_os = "macos")]
             match &event {
+                tauri::RunEvent::Ready => {
+                    if let Some(main) = app.get_webview_window("main").and_then(|w| w.ns_window().ok()) {
+                        let app = app.clone();
+                        search_shortcut = list_search_shortcut::Shortcut::install(main.cast(), move || {
+                            emit_command(&app, "listSearch");
+                        });
+                    }
+                }
+                tauri::RunEvent::Exit => drop(search_shortcut.take()),
                 tauri::RunEvent::Opened { urls } => {
                     let id = uuid::Uuid::new_v4();
                     let stamp = broker::bulk_open::IntentStamp::capture_with_id(broker::bulk_open::Origin::Finder, id);

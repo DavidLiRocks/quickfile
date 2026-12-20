@@ -22,7 +22,7 @@ const client = {
   async registerLink(_token: string, reference: string) { return { linkId: reference, kind: 'local' as const }; },
   async issueLinkGesture() { return 'gesture'; }, async resolveDocumentLink(): Promise<never> { throw Error('RESOURCE_MISSING'); }, async openExternalLink() {},
 };
-const workspace = new ReadingWorkspace(document.querySelector('#root')!, { buffers, actions: { save() {}, reload: () => host.reload(++generation) }, onView(view) { if (current) current = { ...current, viewState: view }; } });
+const workspace = new ReadingWorkspace(document.querySelector('#root')!, { buffers, actions: { reload: () => host.reload(++generation) }, onView(view) { if (current) current = { ...current, viewState: view }; } });
 const host: TextPreviewHost = new TextPreviewHost({ surface: domRendererSurface(workspace.previewRoot),
   factory: createTextProductRendererFactory({ client, interactive: context => host.isInteractive(context.documentId, context.generation) }), onEvent(event) { events.push(event); if (event.type === 'ready') outline = event.outline; } });
 async function clear() { await host.clear(++generation); workspace.setDocument(null); await resources?.dispose(); resources = undefined; }

@@ -211,8 +211,8 @@ test('accessible viewer fits, zooms 10–400%, scrolls, shows source and returns
   await open(page, true); await page.evaluate(values => window.diagramFixture.direct(values), definitions('flowchart LR\n A-->B'));
   await calls(page, 1); await page.evaluate(() => window.diagramFixture.resolve(0, { width: 1600, height: 1200 }));
   const block = page.locator('.qf-diagram'); await expect(block).toHaveAttribute('data-diagram-state', 'ready');
-  const expand = block.getByRole('button', { name: /放大查看/ }); await expand.focus(); await page.keyboard.press('Enter');
-  const dialog = page.getByRole('dialog', { name: /放大查看/ }); await expect(dialog).toBeVisible();
+  const expand = block.getByRole('button', { name: /放大图表/ }); await expand.focus(); await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: /放大图表/ }); await expect(dialog).toBeVisible();
   const range = dialog.getByRole('slider', { name: '图表缩放百分比' }); await expect(range).toHaveAttribute('min', '10'); await expect(range).toHaveAttribute('max', '400');
   await range.fill('200'); await range.dispatchEvent('input');
   expect(await dialog.locator('.qf-diagram-modal-viewport').evaluate(n => n.scrollWidth > n.clientWidth && n.scrollHeight > n.clientHeight)).toBe(true);
@@ -220,9 +220,9 @@ test('accessible viewer fits, zooms 10–400%, scrolls, shows source and returns
   await dialog.getByRole('button', { name: /适合窗口/ }).click();
   await expect(dialog.getByRole('button', { name: /适合窗口/ })).toHaveAttribute('aria-pressed', 'true');
   expect((await modalGeometry(page)).fits).toBe(true);
-  await dialog.getByRole('button', { name: /查看源码/ }).click(); await expect(dialog.locator('pre')).toContainText('A-->B');
-  await dialog.getByRole('button', { name: /返回图表/ }).click();
-  await dialog.locator('.qf-diagram-modal-viewport').focus(); await page.keyboard.press('Tab'); await expect(dialog.getByRole('button', { name: /缩小图表/ })).toBeFocused();
+  await dialog.getByRole('button', { name: /查看定义/ }).click(); await expect(dialog.locator('pre')).toContainText('A-->B');
+  await dialog.getByRole('button', { name: /查看图表/ }).click();
+  await dialog.locator('.qf-diagram-modal-viewport').focus(); await page.keyboard.press('Tab'); await expect(dialog.getByRole('button', { name: /缩小/ })).toBeFocused();
   await page.keyboard.press('Shift+Tab'); await expect(dialog.locator('.qf-diagram-modal-viewport')).toBeFocused();
   const top = await page.locator('.direct-scroll').evaluate(n => n.scrollTop); await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0); await expect(expand).toBeFocused();
@@ -354,16 +354,20 @@ test('ten mixed Chinese/emoji diagrams stay readable at narrow width, support ke
     await expect(block).toHaveAttribute('data-diagram-state', 'ready'); await expect(block).toHaveAttribute('data-theme', 'dark');
     expect(await svg(page, i)).toMatch(/中文|文档/);
     const geometry = await block.locator('.qf-diagram-surface').evaluate(surface => ({ width: surface.clientWidth, image: surface.querySelector('img')!.getBoundingClientRect().width, background: getComputedStyle(surface).backgroundColor }));
-    expect(geometry.image).toBeLessThanOrEqual(geometry.width + 1); expect(geometry.background).toBe('rgb(255, 255, 255)');
-    await block.getByRole('button', { name: /查看源码/ }).focus(); await page.keyboard.press('Space');
-    await expect(block.locator('pre')).toBeVisible(); await block.getByRole('button', { name: /返回图表/ }).focus(); await page.keyboard.press('Enter');
+    expect(geometry.image).toBeLessThanOrEqual(geometry.width + 1);
+    expect(geometry.background).toBe(await block.evaluate(node => getComputedStyle(node).backgroundColor));
+    const toggle = block.locator('[data-diagram-action=source]');
+    await toggle.focus(); await page.keyboard.press('Space');
+    await expect(block.locator('pre')).toBeVisible(); await toggle.focus(); await page.keyboard.press('Enter');
     await expect(block).toHaveAttribute('data-diagram-state', 'ready');
   }
   expect(await page.evaluate(() => window.diagramFixture.headings().map(h => h.label))).toEqual(['Reader']);
   const block = page.locator('.qf-diagram').last();
+  const darkSurface = await block.locator('.qf-diagram-surface').evaluate(node => getComputedStyle(node).backgroundColor);
   await info.attach('narrow-dark-chinese', { body: await block.screenshot(), contentType: 'image/png' });
   await page.emulateMedia({ colorScheme: 'light' }); await expect(block).toHaveAttribute('data-theme', 'light');
   await expect(block).toHaveAttribute('data-diagram-state', 'ready');
+  await expect(block.locator('.qf-diagram-surface')).not.toHaveCSS('background-color', darkSurface);
 });
 
 test('duplicates reuse clean SVG by theme and release every Blob on disposal', async ({ page }) => {

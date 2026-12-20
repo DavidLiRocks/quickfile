@@ -111,7 +111,7 @@ async function run(): Promise<void> {
   await report('ready-external');
   await until(() => entry('source.md')!.registrationId !== ownerBeforeConflict);
   await until(() => !app.getSnapshot().pending);
-  const saving = app.editing!.save(id); await clickChoice('覆盖磁盘文件');
+  const saving = app.editing!.save(id); await clickChoice('覆盖文件');
   const overwritten = await saving; result.overwrite = overwritten.status;
   check(overwritten.status === 'committed' && buffers.get(id).state.doc.toString() === conflictDraft, 'real external conflict requires explicit single-use overwrite choice');
   append('\nkeep-on-cancel'); const beforeCancel = buffers.get(id).state.doc.toString();
@@ -129,7 +129,7 @@ async function run(): Promise<void> {
   const foreground = await until(() => document.visibilityState === 'visible' && document.hasFocus(), 6000).catch(() => false);
   if (foreground) {
     const editorIdentity = editor();
-    const fullscreen = document.querySelector<HTMLButtonElement>('button[aria-label="全屏预览"]');
+    const fullscreen = document.querySelector<HTMLButtonElement>('button[aria-label="进入沉浸阅读模式"]');
     check(!!fullscreen && !fullscreen.disabled, 'real fullscreen entry is enabled');
     await report('fullscreen-preparing'); fullscreen!.click(); await report('fullscreen-requested');
     await until(async () => { const state = await bounded(desktopClient.getReaderFullscreenState(), 'get fullscreen state'); return state.actual && state.confirmed; });

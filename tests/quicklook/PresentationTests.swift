@@ -31,14 +31,14 @@ import PDFKit
         heading.destination = PDFDestination(page: page, at: .zero); root.insertChild(heading, at: 0); document.outlineRoot = root
         let content = try PreviewPDFContent(data: document.dataRepresentation()!)
         let view = PreviewPDFView(frame: NSRect(origin: .zero, size: compact), content: content)
-        let button = view.subviews.compactMap { $0 as? NSButton }.first!
-        let sidebar = view.subviews.compactMap { $0 as? NSScrollView }.first!
+        let button = view.rail, sidebar = view.panel
         view.layout()
         precondition(button.isHidden && !button.isEnabled && sidebar.isHidden)
         precondition(view.pdfView.frame.size == compact) // No unused outline toolbar.
         view.setFrameSize(full); view.layout()
-        precondition(!button.isHidden && button.isEnabled && !sidebar.isHidden)
-        precondition(view.pdfView.frame.width == full.width - 216)
+        // A lone bookmark (or no outline after serialization) is not a chapter list.
+        precondition(button.isHidden && !button.isEnabled && sidebar.isHidden)
+        precondition(view.pdfView.frame.size == full)
         view.setFrameSize(compact); view.layout()
         precondition(button.isHidden && sidebar.isHidden && view.pdfView.frame.size == compact)
         view.dispose()

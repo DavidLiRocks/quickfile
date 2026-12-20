@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type {} from './fixture';
 
-const toolbar = (page: Page) => page.locator('.toolbar').getByRole('button', { name: 'Share with', exact: true });
+const toolbar = (page: Page) => page.locator('.toolbar').getByRole('button', { name: 'Choose an App or AI Agent', exact: true });
 const selection = (page: Page) => page.locator('.share-selection');
 const target = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true });
 const composer = (page: Page) => page.locator('.share-dialog');
@@ -37,7 +37,7 @@ test('Share with Beta requires opt-in and removes both entry points immediately 
   await expect(page.locator('.share-trigger')).toHaveCount(0);
 
   const beta = page.getByRole('switch', { name: 'Enable Share with (Beta)' });
-  const execution = page.getByRole('checkbox', { name: 'Execute immediately' });
+  const execution = page.getByRole('checkbox', { name: 'Run Tasks Immediately' });
   await page.evaluate(() => window.productTest.share.openSettings());
   await expect(beta).not.toBeChecked();
   await expect(execution).toBeDisabled();
@@ -92,6 +92,28 @@ test('toggles sharing in an already open static HTML document', async ({ page })
   await expect(selection(page)).toBeVisible();
 });
 
+test('the split toolbar shortcut uses the first discovered target and keeps the menu on the arrow', async ({ page }) => {
+  await open(page, 'md');
+  await page.evaluate(() => {
+    window.productTest.share.fileTargets('Feishu');
+    window.productTest.share.result({ state: 'compose-opened' });
+    window.productTest.share.holdSubmit();
+  });
+  const shortcut = page.locator('.share-split-trigger > .share-trigger');
+  const menuTrigger = page.locator('.share-trigger-menu');
+  await expect(shortcut).toHaveAttribute('data-target', 'feishu');
+  await expect(shortcut.locator('.share-target-icon svg.qf-icon')).toBeVisible();
+  await expect(menuTrigger).toHaveAttribute('aria-label', 'Choose an App or AI Agent');
+  await menuTrigger.click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await shortcut.click();
+  await expect.poll(async () => (await calls(page)).submitted.length).toBe(1);
+  expect((await calls(page)).submitted[0]).toMatchObject({ action: 'compose', message: '' });
+  await page.evaluate(() => window.productTest.share.releaseSubmit());
+  await expect(page.getByRole('menu')).toBeHidden();
+});
+
 test('freezes the original source selection and registration and preserves the separate composed message', async ({ page }) => {
   await expect(toolbar(page)).toBeDisabled();
   await open(page, 'other', 'md');
@@ -113,7 +135,7 @@ test('freezes the original source selection and registration and preserves the s
   await expect(page.locator('.toolbar h1')).toContainText('other');
   await expect(composer(page)).toContainText('md.md');
   await page.evaluate(() => window.productTest.share.result({ state: 'compose-opened' }));
-  await composer(page).getByRole('button', { name: 'Compose in app' }).click();
+  await composer(page).getByRole('button', { name: 'Compose in App' }).click();
   await expect(composer(page)).toContainText('Opened the compose window.');
   expect((await calls(page)).prepared).toEqual(['md']);
   expect((await calls(page)).submitted).toEqual([{
@@ -123,12 +145,23 @@ test('freezes the original source selection and registration and preserves the s
   await expect(page.locator('.reader-area')).toBeFocused();
 });
 
+test('the Chinese share menu distinguishes messaging apps from the message field', async ({ page }) => {
+  await page.goto('/tests/product-editing/fixture.html?share=enabled&locale=zh-Hans');
+  await page.waitForFunction(() => !!window.productTest);
+  await open(page, 'md');
+  await page.getByRole('button', { name: '选择应用或 AI Agent', exact: true }).click();
+  await expect(page.getByRole('group', { name: 'AI Agent', exact: true })).toContainText('Fixture Agent');
+  const apps = page.getByRole('group', { name: '聊天应用', exact: true });
+  await apps.getByRole('menuitem', { name: 'Fixture Messenger' }).click();
+  await expect(composer(page).getByRole('textbox', { name: '消息', exact: true })).toBeVisible();
+});
+
 test('refreshes discovery, ignores an obsolete scan and supports keyboard navigation', async ({ page }) => {
   await open(page, 'md');
   await page.evaluate(() => window.productTest.share.holdDiscover());
   await toolbar(page).focus();
   await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('menu')).toContainText('Checking installed share targets');
+  await expect(page.getByRole('menu')).toContainText('Looking for installed apps and AI agents');
   await page.keyboard.press('Escape');
   await expect(toolbar(page)).toBeFocused();
   await page.evaluate(() => {
@@ -136,15 +169,17 @@ test('refreshes discovery, ignores an obsolete scan and supports keyboard naviga
     window.productTest.share.releaseDiscover();
   });
   await toolbar(page).click();
-  await expect(page.getByRole('menu')).toContainText('Some share targets could not be checked');
-  await expect(page.getByRole('group', { name: 'Agents' })).toHaveCount(0);
+  await expect(page.getByRole('menu')).toContainText('Couldn’t check some apps or AI agents');
+  await expect(page.getByRole('group', { name: 'AI agents', exact: true })).toHaveCount(0);
   await page.evaluate(() => window.productTest.share.targets(false, false));
   await target(page, 'Retry').click();
+  await expect(page.getByRole('group', { name: 'Messaging apps', exact: true })).toContainText('Fixture Messenger');
+  await expect(page.getByRole('group', { name: 'AI agents', exact: true })).toContainText('Fixture Agent');
   await expect(target(page, 'Fixture Messenger')).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(target(page, 'Fixture Agent')).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(composer(page).getByRole('button', { name: 'Execute immediately' })).toBeVisible();
+  await expect(composer(page).getByRole('button', { name: 'Run Now' })).toBeVisible();
   expect((await calls(page)).discover).toBe(3);
 });
 
@@ -165,7 +200,7 @@ test('rechecks the displayed preference and uses the same operation for an unkno
   await message.dispatchEvent('compositionend');
   await confirm.dispatchEvent('pointerdown');
   await page.evaluate(() => { window.productTest.share.holdSettings(); window.productTest.share.settings(false); });
-  await expect(confirm).toHaveText('Open conversation draft');
+  await expect(confirm).toHaveText('Open Conversation Draft');
   await confirm.dispatchEvent('click', { detail: 1 });
   expect((await calls(page)).submitted).toHaveLength(0);
   await page.evaluate(() => window.productTest.share.releaseSettings());
@@ -178,9 +213,9 @@ test('rechecks the displayed preference and uses the same operation for an unkno
   await expect(composer(page)).toContainText('Submitting');
   await confirm.dispatchEvent('click');
   await page.evaluate(() => window.productTest.share.releaseSubmit());
-  await expect(composer(page)).toContainText('receipt is pending confirmation');
+  await expect(composer(page)).toContainText('couldn’t confirm whether the app received your request');
   await expect(message).toHaveValue('保留此消息');
-  await composer(page).getByRole('button', { name: 'Check status' }).click();
+  await composer(page).getByRole('button', { name: 'Check Status' }).click();
   await expect(composer(page)).toContainText('Opened the conversation draft.');
   const observed = await calls(page);
   expect(observed.submitted).toEqual([{ operationId: expect.any(String), action: 'draft', message: '保留此消息' }]);
@@ -197,7 +232,7 @@ test('renders draft-only capability and constrains the composer at a narrow view
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(390);
   expect(box.y + box.height).toBeLessThanOrEqual(520);
-  await expect(composer(page).getByRole('button', { name: 'Open conversation draft' })).toBeVisible();
+  await expect(composer(page).getByRole('button', { name: 'Open Conversation Draft' })).toBeVisible();
 });
 
 test('shows the Codex background result automatically without submitting twice', async ({ page }) => {
@@ -210,7 +245,7 @@ test('shows the Codex background result automatically without submitting twice',
   await toolbar(page).click();
   await target(page, 'Codex').click();
   await expect(composer(page).getByRole('status')).toContainText('File edits require workspace write access.');
-  await composer(page).getByRole('button', { name: 'Execute immediately' }).click();
+  await composer(page).getByRole('button', { name: 'Run Now' }).click();
   await expect(composer(page).getByRole('status')).toHaveText('Codex is running in the background.');
   const response = composer(page).getByRole('region', { name: 'Codex response' });
   await expect(response).toBeVisible();
@@ -231,13 +266,13 @@ test('quit recovery takes focus while an in-flight share retains its original op
     window.productTest.share.result('transport-error');
     window.productTest.share.receipt({ state: 'compose-opened' });
   });
-  await composer(page).getByRole('button', { name: 'Compose in app' }).click();
+  await composer(page).getByRole('button', { name: 'Compose in App' }).click();
   await expect(composer(page)).toContainText('Submitting');
   await page.evaluate(() => {
     window.productTest.failFinish(true);
     window.productTest.nativeClose('share-pending-quit-recovery');
   });
-  const cancelQuit = page.getByRole('button', { name: 'Cancel quit', exact: true });
+  const cancelQuit = page.getByRole('button', { name: 'Cancel Quit', exact: true });
   await expect(cancelQuit).toBeVisible();
   await expect(composer(page)).toBeHidden();
   await page.evaluate(() => window.productTest.failFinish(false));
@@ -245,7 +280,7 @@ test('quit recovery takes focus while an in-flight share retains its original op
   await expect(composer(page)).toContainText('Submitting');
   await page.evaluate(() => window.productTest.share.releaseSubmit());
   await expect(composer(page).getByRole('textbox', { name: 'Message' })).toHaveValue('Keep this message');
-  await composer(page).getByRole('button', { name: 'Check status' }).click();
+  await composer(page).getByRole('button', { name: 'Check Status' }).click();
   const observed = await calls(page);
   expect(observed.submitted).toHaveLength(1);
   expect(observed.checked).toEqual([observed.submitted[0].operationId]);
@@ -261,7 +296,7 @@ test('quit discards an unconfirmed share draft without submitting it', async ({ 
     window.productTest.nativeClose('share-unconfirmed-quit');
   });
   await expect(composer(page)).toBeHidden();
-  const cancelQuit = page.getByRole('button', { name: 'Cancel quit', exact: true });
+  const cancelQuit = page.getByRole('button', { name: 'Cancel Quit', exact: true });
   await expect(cancelQuit).toBeVisible();
   await page.evaluate(() => window.productTest.failFinish(false));
   await cancelQuit.click();
@@ -274,7 +309,7 @@ test('quit discards an unconfirmed share draft without submitting it', async ({ 
 test('captures visible Markdown, code, static HTML and PDF text layers', async ({ page }) => {
   for (const [id, selector] of [
     ['md', '.qf-md-preview-content p'],
-    ['code', '.qf-line-reading .cm-line'],
+    ['code', '.rw-source .cm-line'],
     ['html', 'p'],
     ['pdf', '.qf-pdf-page[data-state=ready] .qf-pdf-text span'],
   ]) {
@@ -319,7 +354,7 @@ test('a confirmed rejection can retry with a new operation and preserves the typ
   await open(page, 'md');
   await toolbar(page).click();
   await target(page, 'Fixture Agent').click();
-  const confirm = composer(page).getByRole('button', { name: 'Execute immediately' });
+  const confirm = composer(page).getByRole('button', { name: 'Run Now' });
   const message = composer(page).getByRole('textbox', { name: 'Message' });
   await message.fill('sample message');
   await page.evaluate(() => window.productTest.share.result({ state: 'rejected', reason: 'error.file_changed', retryable: true }));
@@ -335,7 +370,7 @@ test('a confirmed rejection can retry with a new operation and preserves the typ
   expect(observed.submitted[0].operationId).not.toBe(observed.submitted[1].operationId);
   expect(observed.submitted.map(x => x.preferenceRevision)).toEqual([0, 0]);
   await page.evaluate(() => window.productTest.share.receipt({ state: 'finished' }));
-  await composer(page).getByRole('button', { name: 'Check status' }).click();
+  await composer(page).getByRole('button', { name: 'Check Status' }).click();
   await expect(composer(page)).toContainText('Task completed.');
   expect((await calls(page)).checked).toEqual([observed.submitted[1].operationId]);
 });
@@ -345,7 +380,7 @@ test('shows an empty local scan, then waits for readback before offering backgro
   await open(page, 'md');
   await page.evaluate(() => window.productTest.share.targets(true, false));
   await toolbar(page).click();
-  await expect(page.getByRole('menu')).toContainText('No installed share targets found.');
+  await expect(page.getByRole('menu')).toContainText('No supported apps or AI agents found.');
   await expect(page.getByRole('menu').getByRole('menuitem')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.evaluate(async () => {
@@ -356,13 +391,13 @@ test('shows an empty local scan, then waits for readback before offering backgro
   await page.evaluate(() => window.productTest.share.failSettingsRead(false));
   await toolbar(page).click();
   await target(page, 'Fixture Agent').click();
-  await expect(composer(page).getByRole('button', { name: 'Execute immediately' })).toBeVisible();
+  await expect(composer(page).getByRole('button', { name: 'Run Now' })).toBeVisible();
   expect((await calls(page)).submitted).toHaveLength(0);
 });
 
 test('Escape closes Share with layers before leaving fullscreen', async ({ page }) => {
   await open(page, 'md');
-  await page.getByRole('button', { name: 'Fullscreen preview', exact: true }).click();
+  await page.getByRole('button', { name: 'Enter Focus Mode', exact: true }).click();
   await expect(page.locator('.app-shell')).toHaveClass(/reader-fullscreen/);
   const paragraph = page.locator('.qf-md-preview-content p');
   await paragraph.click();
@@ -444,9 +479,9 @@ for (const name of ['Feishu', 'Microsoft Teams'] as const) {
     });
     await toolbar(page).click();
     await target(page, name).click();
-    await expect(target(page, `${name} Check status`)).toBeFocused();
-    await target(page, `${name} Check status`).click();
-    await expect(target(page, `${name} Check status`)).toBeFocused();
+    await expect(target(page, `${name} Check Status`)).toBeFocused();
+    await target(page, `${name} Check Status`).click();
+    await expect(target(page, `${name} Check Status`)).toBeFocused();
     await page.evaluate(() => window.productTest.share.result({ state: 'compose-opened' }));
     await target(page, 'WeChat').click();
     await expect(page.getByRole('menu')).toBeHidden();
@@ -517,11 +552,11 @@ test('disabled WeChat guides to Settings and refreshes on return without sharing
   await open(page, 'html');
   await page.evaluate(() => window.productTest.share.wechat(false));
   await toolbar(page).click();
-  const settings = target(page, 'WeChat Open Settings');
+  const settings = target(page, 'WeChat Open System Settings');
   await expect(settings).toBeFocused();
   await expect(settings).toContainText('turn on Sharing');
   await page.keyboard.press('Enter');
-  await expect(target(page, 'Check again')).toBeVisible();
+  await expect(target(page, 'Check Again')).toBeVisible();
   expect((await calls(page)).settings).toBe(1);
   await page.evaluate(() => {
     window.productTest.share.wechat();
@@ -541,10 +576,10 @@ test('WeChat gives manual directions if Settings cannot open and allows a rescan
   await open(page, 'md');
   await page.evaluate(() => window.productTest.share.wechat(false, true));
   await toolbar(page).click();
-  await target(page, 'WeChat Open Settings').click();
+  await target(page, 'WeChat Open System Settings').click();
   await expect(page.getByRole('menu')).toContainText('General → Login Items & Extensions → WeChat');
   await page.evaluate(() => window.productTest.share.wechat());
-  await target(page, 'Check again').click();
+  await target(page, 'Check Again').click();
   await expect(target(page, 'WeChat')).toBeVisible();
   expect((await calls(page)).submitted).toEqual([]);
 });
@@ -566,7 +601,7 @@ test('Escape cancels a pending WeChat preflight and an unknown receipt is only q
   });
   await toolbar(page).click();
   await target(page, 'WeChat').click();
-  await target(page, 'WeChat Check status').click();
+  await target(page, 'WeChat Check Status').click();
   await expect(page.getByRole('menu')).toBeHidden();
   const { submitted, checked } = await calls(page);
   expect(submitted).toHaveLength(1);
@@ -581,7 +616,7 @@ test('WeChat shows setup in place when access changes during handoff', async ({ 
   });
   await toolbar(page).click();
   await target(page, 'WeChat').click();
-  await target(page, 'WeChat Open Settings').click();
+  await target(page, 'WeChat Open System Settings').click();
   await expect(composer(page)).toBeHidden();
   expect((await calls(page)).settings).toBe(1);
   expect((await calls(page)).submitted).toHaveLength(1);
@@ -591,7 +626,7 @@ test('WeChat detects an enabled service even if the webview never lost focus', a
   await open(page, 'md');
   await page.evaluate(() => window.productTest.share.wechat(false));
   await toolbar(page).click();
-  await target(page, 'WeChat Open Settings').click();
+  await target(page, 'WeChat Open System Settings').click();
   await page.evaluate(() => window.productTest.share.wechat());
   await expect(target(page, 'WeChat')).toBeFocused();
   expect((await calls(page)).prepared).toEqual([]);
@@ -603,7 +638,7 @@ test('leaving the settings guide cancels the check without reopening the menu', 
   await page.evaluate(() => window.productTest.share.wechat(false));
   await toolbar(page).click();
   await page.clock.install();
-  await target(page, 'WeChat Open Settings').click();
+  await target(page, 'WeChat Open System Settings').click();
   await page.keyboard.press('Escape');
   await page.evaluate(() => {
     window.productTest.share.wechat();

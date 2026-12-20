@@ -19,6 +19,10 @@ components. The frontend-only setup prepares local rendering assets and frontend
 license notices. The desktop application and complete release build additionally
 require the Rust toolchain in `rust-toolchain.toml` and Xcode Command Line Tools.
 
+For UI changes, use the [design principles and decisions](docs/design-principles.md)
+to weigh trade-offs. If a change needs an exception to a shared rule, document
+why it helps the user, where it applies, and when to reconsider it.
+
 ## Checks
 
 ```sh

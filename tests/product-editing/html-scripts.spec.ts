@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from './fixture';
 
-const enable = 'Enable HTML scripts', disable = 'Return to static preview';
+const enable = 'Enable HTML Scripts', disable = 'Return to Static Preview';
 const frame = (page: Page) => page.frameLocator('.rw-preview-root > div:not([inert]) iframe.html-reader');
 const scriptFrame = (page: Page) => page.locator('iframe[src*="/__product-html/"]');
 const toolbarAction = (page: Page, name: string) => page.getByRole('toolbar').getByRole('button', { name, exact: true });
@@ -131,10 +131,11 @@ test('scripted slides keep notes, dialogs, keyboard controls and two-way outline
   await page.evaluate(text => window.productTest.update(window.productTest.htmlPreviews.reportId, text), source);
   await openReport(page);
   const preview = frame(page);
-  const outline = (name: string) => page.getByRole('treeitem', { name, exact: true });
+  const outline = (name: string) => page.locator('.floating-outline-list').getByRole('button', { name, exact: true });
   await expect(preview.getByRole('heading', { name: 'First' })).toBeVisible();
   await page.keyboard.press('ArrowRight');
   await expect(preview.getByRole('heading', { name: 'Second' })).toBeVisible();
+  await page.evaluate(() => window.productTest.command('view-outline'));
   await expect(outline('Second')).toHaveAttribute('aria-current', 'location');
   await preview.getByRole('button', { name: 'Notes' }).click();
   await expect(preview.getByRole('dialog')).toContainText('Note B');
@@ -221,11 +222,28 @@ test('editing in split view immediately drops the running preview and Undo stays
   await expectStatic(page);
 });
 
+test('native list search moves focus out of an HTML preview and respects modal focus', async ({ page }) => {
+  await openReport(page);
+  await expectInteractive(page);
+  await frame(page).getByRole('textbox', { name: 'Filter report' }).focus();
+  await expect(scriptFrame(page)).toBeFocused();
+  const search = page.getByRole('searchbox', { name: 'Search files' });
+  await page.evaluate(() => window.productTest.command('listSearch'));
+  await expect(search).toBeFocused();
+  await toolbarAction(page, disable).click();
+  await expectStatic(page);
+  await toolbarAction(page, enable).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => window.productTest.command('listSearch'));
+  expect(await dialog.evaluate(node => node.contains(document.activeElement))).toBe(true);
+});
+
 test('reading-list search refreshes an adopted external edit without changing the selection', async ({ page }) => {
   await openReport(page, true);
   await expectInteractive(page);
   const reportId = await page.evaluate(() => window.productTest.htmlPreviews.reportId);
-  const search = page.getByRole('searchbox', { name: 'Search reading list' });
+  const search = page.getByRole('searchbox', { name: 'Search files' });
   const status = page.locator('.list-search-status');
   await search.fill('EXTERNAL_MARKER');
   await expect(status).toHaveText('No matches');

@@ -8,6 +8,13 @@ export type ReadingGroup = 'reading' | 'pinned';
 export type ViewMode = 'source' | 'preview' | 'split';
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
 export type Pane = 'source' | 'preview';
+export const PDF_ZOOM_PRESETS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
+export const PDF_MIN_ZOOM = PDF_ZOOM_PRESETS[0], PDF_MAX_ZOOM = PDF_ZOOM_PRESETS[PDF_ZOOM_PRESETS.length - 1];
+export type PdfZoom = Readonly<{ mode: 'fit-width' | 'fit-page' }> | Readonly<{ mode: 'fixed'; value: number }>;
+
+export function isSourceOnly(kind: DocumentKind): kind is 'text' | 'code' {
+  return kind === 'text' || kind === 'code';
+}
 
 export interface RatioAnchor {
   readonly id: string | null;
@@ -31,8 +38,7 @@ export interface SourcePosition {
   readonly syncEnabled: boolean;
 }
 export type ViewState =
-  | Readonly<{ kind: 'pdf'; page: number; pageRatio: number;
-    zoom: Readonly<{ mode: 'fit-width' }> | Readonly<{ mode: 'fixed'; value: number }> }>
+  | Readonly<{ kind: 'pdf'; page: number; pageRatio: number; zoom: PdfZoom }>
   | Readonly<{ kind: 'markdown' } & SourcePosition & TextPreferences>
   | Readonly<{ kind: 'html'; anchor: RatioAnchor } & TextPreferences>
   | Readonly<{ kind: 'text' } & SourcePosition & TextPreferences>
@@ -113,17 +119,28 @@ export function defaultViewState(kind: DocumentKind): ViewState;
 export function defaultViewState(kind: DocumentKind): ViewState {
   const anchor = Object.freeze({ id: null, ratio: 0, fallbackRatio: 0 });
   if (kind === 'pdf') return Object.freeze({ kind, page: 1, pageRatio: 0, zoom: Object.freeze({ mode: 'fit-width' }) });
-  const preferences = { wrap: false, splitRatio: 0.5, codePreviewFormatting: kind === 'code' };
+  const preferences = { wrap: false, splitRatio: 0.5, codePreviewFormatting: false };
   if (kind === 'html') return Object.freeze({ kind, anchor, ...preferences, mode: 'preview' });
   if (kind === 'markdown' || kind === 'text' || kind === 'code') {
     return Object.freeze({ kind, sourceLine: 0, sourceLineRatio: 0, sourceX: 0, preview: anchor,
       previewX: 0, driver: 'source', syncEnabled: kind === 'markdown', ...preferences,
-      mode: 'preview' });
+      mode: isSourceOnly(kind) ? 'source' : 'preview' });
   }
   throw new TypeError('Unknown document kind');
 }
 
-export function copyViewState(state: ViewState): ViewState {
+/** Old sessions may request a presentation the current editor no longer supports. */
+export function normalizeViewState(state: ViewState): ViewState {
+  if (state.kind === 'html' && state.wrap) return { ...state, wrap: false };
+  if ((state.kind === 'text' || state.kind === 'code') &&
+      (state.mode !== 'source' || state.codePreviewFormatting || state.syncEnabled || state.driver !== 'source')) {
+    return { ...state, mode: 'source', driver: 'source', syncEnabled: false, codePreviewFormatting: false };
+  }
+  return state;
+}
+
+export function copyViewState(input: ViewState): ViewState {
+  const state = normalizeViewState(input);
   if (state.kind === 'pdf') return Object.freeze({ ...state, zoom: Object.freeze({ ...state.zoom }) });
   if (state.kind === 'html') return Object.freeze({ ...state, anchor: Object.freeze({ ...state.anchor }) });
   return Object.freeze({ ...state, preview: Object.freeze({ ...state.preview }) });

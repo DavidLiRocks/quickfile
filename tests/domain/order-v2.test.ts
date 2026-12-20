@@ -14,14 +14,18 @@ describe('v2 manifest and explicit order', () => {
         expect(fileTypeForName(name)).toEqual(type);
         expect(documentKindForName(name)).toBe(type.kind);
       }
+      const viewModes = type.kind === 'pdf' ? ['preview'] : type.kind === 'markdown' || type.kind === 'html'
+        ? ['preview', 'source', 'split'] : ['source'];
       expect(capabilitiesFor(type.kind, type.language)).toMatchObject({ editable: type.kind !== 'pdf',
-        formatSource: type.format, defaultMode: type.defaultMode });
+        formatSource: type.format, formatPreview: false, viewModes, defaultMode: viewModes[0] });
+      const view = defaultViewState(type.kind);
+      if (view.kind !== 'pdf') expect(view.mode).toBe(type.defaultMode);
     }
     for (const name of ['a.bin', 'readme', 'LICENSE.old', '.ENV', '.md', '../a.md', 'folder/a.md', 'a.md\0']) {
       expect(fileTypeForName(name)).toBeNull();
     }
-    expect(defaultViewState('text')).toMatchObject({ kind: 'text', mode: 'preview', wrap: false });
-    expect(defaultViewState('code')).toMatchObject({ kind: 'code', mode: 'preview', wrap: false, codePreviewFormatting: true });
+    expect(defaultViewState('text')).toMatchObject({ kind: 'text', mode: 'source', wrap: false });
+    expect(defaultViewState('code')).toMatchObject({ kind: 'code', mode: 'source', wrap: false, codePreviewFormatting: false });
     expect(() => defaultViewState('future' as never)).toThrow(TypeError);
   });
 

@@ -10,7 +10,7 @@
   "update.installing": "Installation de la mise à jour…",
   "update.download": "Télécharger",
   "update.restart": "Installer et relancer",
-  "update.release": "Version officielle",
+  "update.release": "Ouvrir la page de la version",
   "update.later": "Me le rappeler",
   "update.rateLimit": "GitHub limite actuellement les demandes de mise à jour. Réessayez plus tard.",
   "update.missing": "Le fichier de mise à jour requis ne figure pas dans cette version.",

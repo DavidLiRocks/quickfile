@@ -7,6 +7,7 @@ import { LazyFormatterClient } from '../../src/formatters/lazy-client';
 import type { FormatRequest } from '../../src/formatters/contracts';
 import { DiagnosticStore } from '../../src/app/diagnostic-store';
 import { ReadingWorkspace } from '../../src/ui/reading-workspace';
+import { MemorySettingsService } from '../../src/ui/reading-preferences';
 import { DocumentDialogs } from '../../src/ui/document-dialogs';
 import { indexSourceMatches } from '../../src/ui/source-search-task';
 import { appI18n } from '../../src/i18n/app';
@@ -44,8 +45,10 @@ const formatter = new FormatterClient(() => {
 let useRealFormatter = false;
 const realFormatter = new LazyFormatterClient();
 const root = document.querySelector<HTMLElement>('#root')!;
-const workspace = new ReadingWorkspace(root, { buffers, diagnostics, formatter: { format: (request, signal) => (useRealFormatter ? realFormatter : formatter).format(request, signal) },
-  actions: { save: id => { calls.push(`save:${id}`); }, reload: id => { calls.push(`reload:${id}`); }, findPreview: id => { calls.push(`find:${id}`); }, pdf: (id, command, value) => { calls.push(`pdf:${id}:${command}:${value ?? ''}`); } },
+const settings = new MemorySettingsService();
+settings.setSplit({ mode: 'ratio', sourceRatio: .5 });
+const workspace = new ReadingWorkspace(root, { buffers, diagnostics, settings, formatter: { format: (request, signal) => (useRealFormatter ? realFormatter : formatter).format(request, signal) },
+  actions: { reload: id => { calls.push(`reload:${id}`); }, findPreview: id => { calls.push(`find:${id}`); }, pdf: (id, command, value) => { calls.push(`pdf:${id}:${command}:${value ?? ''}`); } },
   onView: (view, id) => { views.push({ id, view }); entries.set(id, { ...entries.get(id)!, viewState: view }); }, onBlocked: reason => blocked.push(reason),
 });
 const preview = document.createElement('iframe'); preview.title = 'Isolated author preview'; preview.sandbox.add('allow-scripts'); preview.srcdoc = '<!doctype html><body style="margin:0;height:2000px;background:#fafafa"><h1>Preview</h1><p>Author content</p></body>'; preview.style.cssText = 'display:block;border:0;width:100%;height:100%'; workspace.previewRoot.append(preview);
@@ -56,7 +59,7 @@ const set = (id: string, patch?: Record<string, unknown>) => {
   return workspace.setDocument(patch ? { ...entry, viewState: { ...entry.viewState, ...patch } as ViewState } : entry);
 };
 set('md');
-const harness = { buffers, workspace, diagnostics, entries, views, calls, blocked, dialogs, EditorSelection, set,
+const harness = { buffers, workspace, settings, diagnostics, entries, views, calls, blocked, dialogs, EditorSelection, set,
   realFormatter: (value = true) => { useRealFormatter = value; },
   largeDocument: (bytes: number, ordinary = false) => { const id = `large-${bytes}-${ordinary}`; if (!entries.has(id)) create(id, 'code', ordinary ? 'const alpha = 1; // needle\n'.repeat(Math.ceil(bytes / 26)).slice(0, bytes) : 'a'.repeat(bytes)); return set(id); },
   measureSearch: async (bytes: number, query: string, ordinary = false) => {

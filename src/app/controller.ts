@@ -22,7 +22,8 @@ import type { ShareDependencies } from '../share/flow';
 import type { AgentQueue } from '../share/agent-queue';
 import { nativeDocumentSource } from './native-document-source';
 import type { ResourceSource } from './native-document-source';
-import { CommandRouter } from './command-router';
+import { CommandGate, CommandRouter, searchShortcut, type SearchCommand } from './command-router';
+import type { ViewCommand } from '../ui/view-menu';
 import type { ExternalUpdateCoordinator, ExternalStatus } from './external-update-coordinator';
 import type { ActiveDocumentClient } from '../native/active-document-client';
 import type { AdoptProbeResult } from '../contracts/v03';
@@ -80,6 +81,7 @@ export class AppController {
   private previewHistory?: import('./preview-history-coordinator').PreviewHistoryCoordinator;
   readonly shell: AppShell;
   readonly commands: CommandRouter;
+  private readonly viewGate = new CommandGate();
   private store = new DocumentStore();
   private coordinator?: SessionCoordinator;
   private readonly host: ProductReader;
@@ -131,15 +133,22 @@ export class AppController {
 
   constructor(private readonly root: HTMLElement, private readonly client: NativeClient, private readonly registry: RendererRegistry,
     source?: ResourceSource, private readonly options: AppControllerOptions = {}) {
-    const hasRecentGenerated = Boolean(options.bulk && options.recentGenerated);
+    const open = () => { void this.open(); };
+    const openRecentGenerated = options.bulk && options.recentGenerated ? () => { void this.open('recent-generated'); } : undefined;
+    const openSettings = options.settingsRuntime ? () => this.openSettings() : undefined;
+    const toggleFocusMode = () => {
+      if (!this.initialized || this.closing || this.disposed || this.composing() || document.querySelector('dialog[open]')) return;
+      if (this.active()) void this.fullscreen?.toggle();
+    };
     if (options.macosTitlebar) this.fileNavigation = new FileNavigation();
     this.shell = new AppShell(root, {
       navigateFile: this.fileNavigation ? direction => this.navigateFile(direction) : undefined,
-      open: () => { void this.open(); }, listSearch: options.listSearch, activate: id => { void this.activate(id); },
+      open, openRecentGenerated, openSettings,
+      listSearch: options.listSearch, activate: id => { void this.activate(id); },
       adjacent: direction => this.navigateAdjacent(direction), move: target => this.move(target),
       pin: id => { void this.pin(id); }, close: id => { void this.close(id); },
       reload: () => { void this.reload(); }, reselect: keepPosition => { void this.reselect(keepPosition); },
-      fullscreen: () => { if (!this.closing) void this.fullscreen?.toggle(); },
+      fullscreen: options.editing?.desktop ? toggleFocusMode : undefined,
       exitFullscreen: () => { if (!this.closing) void this.fullscreen?.exit('button'); },
       backToSource: () => { void this.returnToLinkSource(); },
       reveal: () => { void this.revealActiveDocument(); },
@@ -164,7 +173,7 @@ export class AppController {
           this.store.dispatch({ type: 'VIEW_CHANGED', documentId, generation: this.store.getSnapshot().generation, viewState });
           this.shell.render(this.store.getSnapshot());
         }, reload: (id, discardVersion) => this.reloadDocument(id, discardVersion),
-        onDiskSaved: id => this.shell.searchDiskChanged(id),
+        onDiskSaved: id => { this.shell.searchDiskChanged(id); this.shell.showSaved(id); },
         onBuffersChanged: () => {
           this.shell.setDirty(new Set(this.editing?.session.buffers.listDirty().map(buffer => buffer.documentId) ?? []));
           const id = this.store.getSnapshot().activeDocumentId; if (id) this.external?.bufferSettled(id);
@@ -173,6 +182,7 @@ export class AppController {
     this.editing = this.host.editing;
     if (this.editing) {
       const editing = this.editing;
+      this.shell.mountWorkspaceActions(editing.workspace.fileActions, editing.workspace.fullscreenSlot);
       this.shell.setReaderFeedback({ notice: message => editing.workspace.showFeedback(message),
         diagnostic: error => editing.diagnose(error, this.store.getSnapshot().activeDocumentId, error.scope === 'resource' ? 'resource' : 'system'),
         closeLayer: () => editing.workspace.closeTopLayer() });
@@ -276,12 +286,13 @@ export class AppController {
     this.shell.render(this.store.getSnapshot());
     this.commands = new CommandRouter({
       listSearch: () => {
-        if (this.closing || this.disposed || this.settingsDialog?.isOpen || document.querySelector('dialog[open]')) return;
+        if (!options.listSearch || this.closing || this.disposed || this.composing() ||
+            this.settingsDialog?.isOpen || this.recentGeneratedDialog?.isOpen || document.querySelector('dialog[open]')) return;
         void this.navigationReady(this.navigationIntent, () => this.shell.focusSearch());
       },
-      settings: () => this.openSettings(),
-      open: () => { void this.open(); },
-      'recent-generated': hasRecentGenerated ? () => { void this.open('recent-generated'); } : undefined,
+      settings: openSettings,
+      open,
+      'recent-generated': openRecentGenerated,
       close: () => {
         if (this.recentGeneratedDialog?.isOpen) { this.recentGeneratedDialog.close(); return; }
         if (this.closing || this.settingsDialog?.consumeCommand('close') || this.shell.closeTopLayer()) return;
@@ -289,7 +300,13 @@ export class AppController {
         if (active) void this.close(active);
       },
       save: () => { const id = this.active()?.id; if (!this.recentGeneratedDialog?.isOpen && !this.settingsDialog?.consumeCommand('save') && !this.closing && id && this.editing?.session.buffers.has(id)) void this.editing.save(id).catch(cause => this.shell.showError(normalizeError(cause, 'save'))); },
+      reload: () => {
+        if (!this.shell.canReload || this.closing || this.disposed || this.pickerPending || this.composing() ||
+            this.settingsDialog?.isOpen || this.recentGeneratedDialog?.isOpen || document.querySelector('dialog[open]')) return;
+        void this.reload();
+      },
       undo: () => this.history(false), redo: () => this.history(true),
+      find: () => this.search('find'), replace: () => this.search('replace'),
       pin: () => {
         if (this.recentGeneratedDialog?.isOpen || this.settingsDialog?.consumeCommand('pin')) return;
         const active = this.store.getSnapshot().activeDocumentId;
@@ -316,7 +333,33 @@ export class AppController {
         }
         return;
       }
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.defaultPrevented || this.closing) return;
+      if (!(event.metaKey || event.ctrlKey) || event.defaultPrevented) return;
+      // Consume the WebView refresh shortcut even when document reload is unavailable.
+      if (event.metaKey !== event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'r') {
+        event.preventDefault(); event.stopImmediatePropagation();
+        if (!event.repeat && !event.isComposing && event.keyCode !== 229) {
+          this.commands.dispatch({ command: 'reload', operationId: crypto.randomUUID() }, 'keyboard');
+        }
+        return;
+      }
+      if (this.closing) return;
+      // Keep ⌃⌘F for the macOS window without a separate View menu item.
+      if (this.fullscreen && event.ctrlKey && event.metaKey && !event.altKey && !event.shiftKey &&
+          !event.isComposing && event.keyCode !== 229 && navigator.platform.startsWith('Mac') &&
+          (event.code === 'KeyF' || event.key.toLowerCase() === 'f')) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        if (!event.repeat && this.initialized && !this.disposed && !this.composing() && !document.querySelector('dialog[open]')) {
+          this.fullscreen.toggleWindow();
+        }
+        return;
+      }
+      const search = this.editing && searchShortcut(event);
+      if (search) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        if (!event.repeat) this.commands.dispatch({ command: search, operationId: crypto.randomUUID() }, 'keyboard');
+        return;
+      }
+      if (event.altKey) return;
       const key = event.key.toLowerCase();
       // WebView2 can deliver Ctrl+Q to the page instead of the native menu.
       // Closing the window still goes through the native close request gate.
@@ -325,14 +368,13 @@ export class AppController {
         if (!event.repeat) void this.options.requestWindowClose().catch(cause => this.shell.showError(normalizeError(cause, 'quit-shortcut')));
         return;
       }
-      if (key === 'f' && !event.shiftKey && this.editing && (event.target as Element)?.closest?.('.sidebar')) {
-        event.preventDefault(); this.editing.workspace.findCurrent(); return;
-      }
-      if (key === 'f' && !event.shiftKey && this.fullscreen?.state.active) { event.preventDefault(); const id = this.active()?.id; if (id) this.host.findPreview(id); return; }
       const editor = this.editing?.workspace.editor;
       const sourceHistory = editor?.mounted && editor.view.hasFocus && editor.view.dom.contains(document.activeElement) && !this.composing();
-      const command = key === 'o' && event.shiftKey && hasRecentGenerated ? 'recent-generated'
-        : key === 'f' && event.shiftKey && !event.isComposing && event.keyCode !== 229 ? 'listSearch' : key === 'z' && sourceHistory ? (event.shiftKey ? 'redo' : 'undo') : key === 's' && !event.shiftKey && this.editing ? 'save' : key === 'o' && !event.shiftKey ? 'open' : key === 'w' && !event.shiftKey ? 'close' : key === 'p' && event.shiftKey ? 'pin' : null;
+      const listSearch = options.listSearch && key === 'k' && event.metaKey && !event.ctrlKey &&
+        !event.shiftKey && !event.isComposing && event.keyCode !== 229;
+      const command = key === 'o' && event.shiftKey && openRecentGenerated ? 'recent-generated'
+        : listSearch ? 'listSearch'
+        : key === 'z' && sourceHistory ? (event.shiftKey ? 'redo' : 'undo') : key === 's' && !event.shiftKey && this.editing ? 'save' : key === 'o' && !event.shiftKey ? 'open' : key === 'w' && !event.shiftKey ? 'close' : key === 'p' && event.shiftKey ? 'pin' : null;
       if (command) {
         event.preventDefault();
         if (command === 'undo' || command === 'redo' || command === 'listSearch') event.stopImmediatePropagation();
@@ -366,8 +408,8 @@ export class AppController {
       const fullscreen = this.fullscreen;
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
           !fullscreen || document.querySelector('dialog[open]')) return;
-      const closedShareLayer = fullscreen.state.phase !== 'normal' && this.share?.closeLayer();
-      if (!closedShareLayer && !fullscreen.handleEscape()) return;
+      const closedLayer = fullscreen.state.target && (this.share?.closeLayer() || this.shell.closeFloatingOutline());
+      if (!closedLayer && !fullscreen.handleEscape()) return;
       event.preventDefault();
       event.stopImmediatePropagation();
     };
@@ -390,7 +432,6 @@ export class AppController {
       if (this.initialized && active?.lastError?.code === 'ADAPTER_UNAVAILABLE' && registry.has(active.kind)) void this.reload();
     }));
   }
-
   getSnapshot(): DocumentState { return this.store.getSnapshot(); }
   isInteractive(documentId: string, generation: number): boolean { return this.host.isInteractive(documentId, generation); }
   isRendererInteractive(documentId: string, generation: number): boolean { return this.host.isRendererInteractive(documentId, generation); }
@@ -423,7 +464,17 @@ export class AppController {
         }),
         this.client.onClose(id => { void this.requestClose(id); }),
         this.client.onCommand(intent => {
-          if (['open', 'recent-generated', 'close', 'pin', 'save', 'undo', 'redo', 'settings', 'listSearch'].includes(intent.command) && typeof intent.operationId === 'string') this.commands.dispatch(intent, 'native');
+          if (typeof intent.operationId !== 'string') return;
+          if (intent.command.startsWith('view-')) {
+            const command = intent.command as ViewCommand;
+            const allowed = this.viewGate.accept(intent, 'native') && this.initialized && !this.closing && !this.disposed &&
+              !this.settingsDialog?.isOpen && !this.recentGeneratedDialog?.isOpen && !document.querySelector('dialog[open]');
+            if (command === 'view-sidebar' || command === 'view-outline' || command === 'view-focus-mode') this.shell.viewCommand(command, allowed);
+            else this.editing?.workspace.viewCommand(command, allowed);
+            return;
+          }
+          if (['open', 'recent-generated', 'close', 'pin', 'save', 'reload', 'undo', 'redo', 'find', 'replace', 'settings', 'listSearch'].includes(intent.command)) this.commands.dispatch(intent, 'native');
+          else if (!this.closing && !this.disposed && !this.settingsDialog?.isOpen && !this.recentGeneratedDialog?.isOpen) this.editing?.workspace.menuCommand(intent);
         }),
       ]);
       for (const listener of listeners) if (listener.status === 'fulfilled') this.cleanups.push(listener.value);
@@ -460,7 +511,17 @@ export class AppController {
         this.restoreBulkDocuments.set(restored.bulk.progress.batchId,restored.bulk.documentIds);
         const active=this.active();
         if(active?.registrationPending)this.store.dispatch({type:'RELOAD',documentId:active.id});
-        await this.acceptBulk(restored.bulk.progress,this.navigationIntent);
+        try {
+          await this.acceptBulk(restored.bulk.progress, this.navigationIntent);
+        } finally {
+          // A cancelled batch may never publish a segment. Even a failed
+          // checkpoint or retirement must release readers waiting for it.
+          this.restoreBulkDocuments.delete(restored.bulk.progress.batchId);
+          if (!this.disposed) {
+            this.store.dispatch({ type: 'RESTORE_FINISHED', error: readerError('FILE_NOT_READABLE', 'restore-batch', { retryable: true }) });
+            this.resumeRegisteredReader();
+          }
+        }
       }
       if (this.options.appUpdater) void import('./app-update').then(({ AppUpdate }) => {
         if (this.disposed) return;
@@ -644,6 +705,10 @@ export class AppController {
       });
     });
   }
+  private search(command: SearchCommand): void {
+    if (this.closing || this.disposed || this.settingsDialog?.isOpen || this.recentGeneratedDialog?.isOpen || document.querySelector('dialog[open]')) return;
+    this.editing?.workspace.findCurrent(command);
+  }
   private history(redo: boolean): void {
     if (this.recentGeneratedDialog?.isOpen || this.settingsDialog?.consumeCommand(redo ? 'redo' : 'undo')) return;
     const editor = this.editing?.workspace.editor;
@@ -681,6 +746,11 @@ export class AppController {
   private reloadDocument(target: string, discardVersion?: BufferVersion): Promise<void> {
     const intent = this.navigationIntent;
     if (this.closing) return Promise.resolve();
+    const entry = this.active();
+    if (entry?.id === target && !entry.fileRef && !entry.registrationPending &&
+      (entry.lastError?.code === 'FILE_NOT_READABLE' || entry.lastError?.code === 'FILE_FORBIDDEN')) {
+      return this.reselect(true);
+    }
     return this.queue(async () => {
       if (!this.initialized || this.closing || intent !== this.navigationIntent) return;
       await this.waitComposition(); if (this.fullscreen && !await this.fullscreen.exit('reload')) return;
@@ -781,8 +851,14 @@ export class AppController {
     }
     const ids=this.restoreBulkDocuments.get(progress.batchId);
     if(ids)for(const failure of segment.failures){const id=ids[segment.globalInputOffset+failure.inputIndex];if(id)this.store.dispatch({type:'RESTORE_REGISTRATION_FAILED',documentId:id,error:failure.error});}
-    const active=this.active();
-    if(active&&this.registrationWaiting===active.id&&!active.registrationPending){this.registrationWaiting=null;this.store.dispatch({type:'RELOAD',documentId:active.id});}
+    this.resumeRegisteredReader();
+  }
+  private resumeRegisteredReader(): void {
+    const active = this.active();
+    if (active && this.registrationWaiting === active.id && !active.registrationPending) {
+      this.registrationWaiting = null;
+      this.store.dispatch({ type: 'RELOAD', documentId: active.id });
+    }
   }
   private acceptBulk(progress:BulkProgress,navigation:number,freshPicker=false,canContinue?:()=>boolean):Promise<void> {
     if(!this.bulk||this.closing||this.settingsDialog?.isOpen)return Promise.resolve();
@@ -817,8 +893,6 @@ export class AppController {
         if(canContinue&&!canContinue())await this.bulk!.cancel(progress.batchId);
         await running;
       }
-      const restoreIds=this.restoreBulkDocuments.get(progress.batchId);
-      if(restoreIds){for(const id of restoreIds){if(documentEntry(this.store.getSnapshot(),id)?.registrationPending)this.store.dispatch({type:'RESTORE_REGISTRATION_FAILED',documentId:id,error:readerError('CANCELLED','restore-batch',{retryable:true})});}this.restoreBulkDocuments.delete(progress.batchId);}
       this.bulkSeen.add(progress.batchId);
       // Notices never hold a batch/close behind renderer work. An existing
       // host event may restore the latest notice after the reader changes.

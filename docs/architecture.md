@@ -37,7 +37,7 @@ flowchart LR
 - The native history service records PDF snapshots when the reader opens a
   file or accepts an external change. Older snapshots are read-only. Returning
   to the current version reads the original PDF again.
-- The reading list and session persist through the main application coordinator.
+- The main application coordinator persists the session, including both **Pinned** and **Recently opened**.
   A preview extension must not write that session file independently.
 - Quick Look is a separate read-only sandboxed process. File association setup
   belongs to native installation/initial application setup, not document scripts.

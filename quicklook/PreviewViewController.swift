@@ -1,5 +1,6 @@
 import AppKit
 import Quartz
+import QuartzCore
 import WebKit
 import OSLog
 import Darwin
@@ -685,14 +686,13 @@ final class ReadOnlyPreviewPDF: PDFDocument {
     override var allowsCommenting: Bool { false }
     override var allowsFormFieldEntry: Bool { false }
 }
-final class PreviewPDFNode: NSObject {
+struct PreviewPDFNode {
     let title: String
     let destination: PDFDestination?
     let page: Int?
-    weak var parent: PreviewPDFNode?
-    var children = [PreviewPDFNode]()
-    init(_ item: PDFOutline, document: PDFDocument, parent: PreviewPDFNode?) {
-        title = String((item.label ?? "").prefix(512)); self.parent = parent
+    let depth: Int
+    init(_ item: PDFOutline, document: PDFDocument, depth: Int) {
+        title = String((item.label ?? "").prefix(512)); self.depth = depth
         if let dest = item.destination, let target = dest.page, target.document === document {
             destination = dest; page = document.index(for: target)
         } else { destination = nil; page = nil }
@@ -700,29 +700,27 @@ final class PreviewPDFNode: NSObject {
 }
 struct PreviewPDFContent {
     let document: ReadOnlyPreviewPDF
-    let roots: [PreviewPDFNode]
     let nodes: [PreviewPDFNode]
     init(data: Data) throws {
         guard let document = ReadOnlyPreviewPDF(data: data), !document.isLocked,
               document.pageCount > 0, document.pageCount <= 10000 else { throw PreviewFailure.invalidFile }
         self.document = document
-        var roots = [PreviewPDFNode](), nodes = [PreviewPDFNode](), seen = Set<ObjectIdentifier>()
-        func visit(_ outline: PDFOutline, parent: PreviewPDFNode?, depth: Int) {
+        var nodes = [PreviewPDFNode](), seen = Set<ObjectIdentifier>()
+        func visit(_ outline: PDFOutline, depth: Int) {
             guard depth <= 64, nodes.count < 4096, seen.insert(ObjectIdentifier(outline)).inserted else { return }
-            let node = PreviewPDFNode(outline, document: document, parent: parent); nodes.append(node)
-            if let parent { parent.children.append(node) } else { roots.append(node) }
+            nodes.append(PreviewPDFNode(outline, document: document, depth: depth))
             for index in 0..<min(outline.numberOfChildren, 4096 - nodes.count) {
                 guard nodes.count < 4096 else { break }
-                if let child = outline.child(at: index) { visit(child, parent: node, depth: depth + 1) }
+                if let child = outline.child(at: index) { visit(child, depth: depth + 1) }
             }
         }
         if let root = document.outlineRoot {
             for index in 0..<min(root.numberOfChildren, 4096) {
                 guard nodes.count < 4096 else { break }
-                if let child = root.child(at: index) { visit(child, parent: nil, depth: 1) }
+                if let child = root.child(at: index) { visit(child, depth: 1) }
             }
         }
-        self.roots = roots; self.nodes = nodes
+        self.nodes = nodes
     }
 }
 final class SafePreviewPDFView: PDFView {
@@ -741,113 +739,305 @@ final class SafePreviewPDFView: PDFView {
         super.keyDown(with: event)
     }
 }
-final class PreviewPDFOutline: NSOutlineView {
+// Mirror the compact, full-bleed PDF rail in floating-outline.css. The rail is
+// sampled; the table always retains every bookmark in document order.
+final class PreviewPDFRail: NSButton {
+    static let marker = NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(srgbRed: 1, green: 163/255, blue: 64/255, alpha: 1)
+            : NSColor(srgbRed: 191/255, green: 88/255, blue: 0, alpha: 1)
+    }
+    private let nodeCount: Int
+    private let topLevel: [Bool]
+    var currentRow = -1 { didSet { if currentRow != oldValue { needsDisplay = true } } }
+    var currentMark: Int { currentRow < 0 || nodeCount == 0 ? -1 : currentRow * topLevel.count / nodeCount }
+    override var intrinsicContentSize: NSSize { NSSize(width: 16, height: 14 + 8 * topLevel.count) }
+    init(nodes: [PreviewPDFNode]) {
+        nodeCount = nodes.count
+        let count = min(40, nodes.count)
+        topLevel = (0..<count).map { nodes[($0 * nodes.count + count - 1) / count].depth == 1 }
+        super.init(frame: .zero)
+        isBordered = false
+        title = ""
+    }
+    required init?(coder: NSCoder) { nil }
+    override func keyDown(with event: NSEvent) {
+        if [36, 76, 125].contains(event.keyCode) { performClick(nil); return }
+        super.keyDown(with: event)
+    }
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.controlBackgroundColor.withAlphaComponent(0.9).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).fill()
+        for (index, root) in topLevel.enumerated() {
+            let active = currentMark == index
+            (active ? Self.marker : NSColor.labelColor.withAlphaComponent(0.26)).setFill()
+            let y = CGFloat(10 + 8 * index)
+            let rect = NSRect(x: 3, y: isFlipped ? y : bounds.height - y - 2, width: root || active ? 10 : 6, height: 2)
+            NSBezierPath(roundedRect: rect, xRadius: 1, yRadius: 1).fill()
+        }
+    }
+}
+private final class PreviewPDFRow: NSTableRowView {
+    var hovered = false { didSet { needsDisplay = true } }
+    var current = false { didSet { needsDisplay = true } }
+    override func drawBackground(in dirtyRect: NSRect) {
+        if hovered || isSelected {
+            NSColor.labelColor.withAlphaComponent(0.07).setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: 9, yRadius: 9).fill()
+        }
+        (current ? PreviewPDFRail.marker : NSColor.secondaryLabelColor).setFill()
+        let width: CGFloat = current ? 14 : 10
+        let x = userInterfaceLayoutDirection == .rightToLeft ? bounds.width - width - 6 : 6
+        NSBezierPath(roundedRect: NSRect(x: x, y: bounds.midY - 1, width: width, height: 2), xRadius: 1, yRadius: 1).fill()
+    }
+}
+final class PreviewPDFOutline: NSTableView {
     var closeOverlay: (() -> Bool)?
     var activate: (() -> Void)?
-    override func mouseDown(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil), row = row(at: convert(event.locationInWindow, from: nil))
-        let folding = row >= 0 && frameOfOutlineCell(atRow: row).contains(point)
-        super.mouseDown(with: event)
-        if row >= 0, !folding { activate?() }
+    var keyboardNavigation = false
+    var hoveredRow = -1 {
+        didSet {
+            guard hoveredRow != oldValue else { return }
+            if oldValue >= 0 { (rowView(atRow: oldValue, makeIfNecessary: false) as? PreviewPDFRow)?.hovered = false }
+            if hoveredRow >= 0 { (rowView(atRow: hoveredRow, makeIfNecessary: false) as? PreviewPDFRow)?.hovered = true }
+        }
     }
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 53 { if closeOverlay?() != true { nextResponder?.keyDown(with: event) }; return }
-        if event.keyCode == 49, selectedRow >= 0, let item = item(atRow: selectedRow), isExpandable(item) {
-            if isItemExpanded(item) { collapseItem(item) } else { expandItem(item) }; return
+        if [36, 49, 76].contains(event.keyCode) { activate?(); return }
+        guard [115, 119, 125, 126].contains(event.keyCode) else { super.keyDown(with: event); return }
+        keyboardNavigation = true
+        let step = event.keyCode == 115 || event.keyCode == 125 ? 1 : -1
+        var row = event.keyCode == 115 ? 0 : event.keyCode == 119 ? numberOfRows - 1 : selectedRow + step
+        while (0..<numberOfRows).contains(row) {
+            if delegate?.tableView?(self, shouldSelectRow: row) != false {
+                selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+                scrollRowToVisible(row); return
+            }
+            row += step
         }
-        if [36, 76].contains(event.keyCode), selectedRow >= 0 { activate?(); return }
-        super.keyDown(with: event)
     }
 }
-final class PreviewPDFView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate {
+// Keep dismissal inside the extension view. A click behind the outline must
+// not also activate a PDF annotation or change the selected text.
+final class PreviewPDFBackdrop: NSView {
+    var dismiss: (() -> Void)?
+    override func mouseDown(with event: NSEvent) { dismiss?() }
+    override func rightMouseDown(with event: NSEvent) { dismiss?() }
+}
+final class PreviewPDFView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     let pdfView = SafePreviewPDFView()
-    private let outline = PreviewPDFOutline()
-    private let sidebar = NSScrollView()
-    private let toggle = NSButton()
-    private let empty = NSTextField(labelWithString: "")
+    let outline = PreviewPDFOutline()
+    let panel = NSView()
+    private let scroll = NSScrollView()
+    private let backdrop = PreviewPDFBackdrop()
+    let rail: PreviewPDFRail
     private let content: PreviewPDFContent
+    private let hasChapters: Bool
     private var observer: NSObjectProtocol?
-    private var shown = true
-    private var selecting = false
+    private var hoverWork: DispatchWorkItem?
     private var disposed = false
     private var labels = [String: String]()
     init(frame: NSRect, content: PreviewPDFContent) {
-        self.content = content; super.init(frame: frame)
+        self.content = content
+        rail = PreviewPDFRail(nodes: content.nodes)
+        hasChapters = content.nodes.lazy.filter { $0.destination != nil }.prefix(2).count == 2
+        super.init(frame: frame)
         pdfView.document = content.document; pdfView.autoScales = true; pdfView.displayMode = .singlePageContinuous
-        addSubview(pdfView); addSubview(sidebar); addSubview(empty); addSubview(toggle)
-        toggle.bezelStyle = .rounded; toggle.setButtonType(.pushOnPushOff); toggle.target = self; toggle.action = #selector(toggleOutline)
+        addSubview(pdfView); addSubview(rail); addSubview(backdrop); addSubview(panel)
+        backdrop.isHidden = true; panel.isHidden = true; rail.isHidden = true
+        rail.target = self; rail.action = #selector(openFromRail)
+        if hasChapters {
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeAlways, .mouseMoved, .mouseEnteredAndExited], owner: self))
+        }
+        panel.wantsLayer = true; panel.layer?.cornerRadius = 14
+        panel.layer?.borderWidth = 1
+        let shadow = NSShadow()
+        shadow.shadowBlurRadius = 14; shadow.shadowOffset = NSSize(width: 0, height: -3)
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.16)
+        panel.shadow = shadow
+        panel.addSubview(scroll)
+        scroll.autohidesScrollers = true
         outline.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("outline")))
-        outline.outlineTableColumn = outline.tableColumns.first; outline.headerView = nil
-        outline.rowHeight = 26; outline.dataSource = self; outline.delegate = self
+        outline.style = .plain; outline.headerView = nil; outline.selectionHighlightStyle = .none
+        outline.rowHeight = 24; outline.intercellSpacing = .zero
+        outline.dataSource = self; outline.delegate = self
+        outline.target = self; outline.action = #selector(clickRow)
         outline.autoresizingMask = [.width]
-        outline.autoresizesOutlineColumn = true; sidebar.documentView = outline; sidebar.hasVerticalScroller = true
-        empty.lineBreakMode = .byWordWrapping; empty.maximumNumberOfLines = 3
-        for node in content.roots { outline.expandItem(node) } // Roots expanded; second level visible.
-        outline.activate = { [weak self] in self?.activateSelectedNode() }
+        scroll.documentView = outline; scroll.hasVerticalScroller = true
+        backdrop.dismiss = { [weak self] in self?.closeOutline() }
+        pdfView.closeOverlay = { [weak self] in self?.closeOutline() ?? false }
+        outline.closeOverlay = pdfView.closeOverlay
+        outline.activate = { [weak self] in
+            guard let self else { return }
+            self.activate(row: self.outline.selectedRow)
+        }
         observer = NotificationCenter.default.addObserver(forName: .PDFViewPageChanged, object: pdfView, queue: .main) { [weak self] _ in self?.currentPageChanged() }
-        updateEnvironment(); needsLayout = true
+        updateEnvironment(); currentPageChanged(); needsLayout = true
     }
     required init?(coder: NSCoder) { nil }
     deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
     func dispose() {
         guard !disposed else { return }; disposed = true
+        cancelHover()
         if let observer { NotificationCenter.default.removeObserver(observer) }; observer = nil
-        pdfView.closeOverlay = nil; outline.closeOverlay = nil; outline.activate = nil; pdfView.document = nil
+        backdrop.dismiss = nil; pdfView.closeOverlay = nil; outline.closeOverlay = nil; outline.activate = nil; pdfView.document = nil
         outline.delegate = nil; outline.dataSource = nil
     }
-    @objc private func toggleOutline() {
-        guard PreviewPresentation.isFull(bounds.size) else { return }
-        shown.toggle(); needsLayout = true; if !shown { window?.makeFirstResponder(pdfView) }
+    private func cancelHover() { hoverWork?.cancel(); hoverWork = nil }
+    override func mouseMoved(with event: NSEvent) {
+        guard !disposed, hasChapters, !rail.isHidden, NSEvent.pressedMouseButtons == 0 else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        if panel.isHidden {
+            guard rail.frame.contains(point) else { cancelHover(); return }
+            guard hoverWork == nil else { return }
+            let work = DispatchWorkItem { [weak self] in self?.openOutline(keyboard: false) }
+            hoverWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
+        } else if panel.frame.contains(point) {
+            let row = outline.row(at: outline.convert(point, from: self))
+            outline.hoveredRow = row >= 0 && content.nodes[row].destination != nil ? row : -1
+        } else {
+            leaveOutline()
+        }
+    }
+    override func mouseExited(with event: NSEvent) { leaveOutline() }
+    override func cancelOperation(_ sender: Any?) {
+        if !closeOutline() { super.cancelOperation(sender) }
+    }
+    private func leaveOutline() {
+        cancelHover()
+        outline.hoveredRow = -1
+        if !outline.keyboardNavigation { closeOutline() }
+    }
+    @objc private func openFromRail() {
+        openOutline(keyboard: window?.currentEvent?.type != .leftMouseUp)
+    }
+    private func openOutline(keyboard: Bool) {
+        cancelHover()
+        guard !disposed, hasChapters, PreviewPresentation.isFull(bounds.size) else { return }
+        outline.keyboardNavigation = keyboard
+        backdrop.isHidden = false; panel.isHidden = false
+        rail.setAccessibilityExpanded(true)
+        currentPageChanged()
+        let row = rail.currentRow >= 0 ? rail.currentRow : content.nodes.firstIndex { $0.destination != nil }!
+        if keyboard { outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false) }
+        else { outline.deselectAll(nil) }
+        let clip = scroll.contentView
+        var viewport = clip.bounds
+        viewport.origin.y = outline.rect(ofRow: row).midY - viewport.height / 2
+        clip.scroll(to: clip.constrainBoundsRect(viewport).origin)
+        scroll.reflectScrolledClipView(clip)
+        if keyboard { window?.makeFirstResponder(outline) }
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            let reveal = CABasicAnimation(keyPath: "opacity")
+            reveal.fromValue = 0; reveal.toValue = 1; reveal.duration = 0.12
+            panel.layer?.add(reveal, forKey: "reveal")
+        }
+    }
+    @discardableResult private func closeOutline() -> Bool {
+        cancelHover()
+        guard !panel.isHidden else { return false }
+        if window?.firstResponder === outline { window?.makeFirstResponder(rail.isHidden ? pdfView : rail) }
+        outline.keyboardNavigation = false; outline.hoveredRow = -1
+        backdrop.isHidden = true; panel.isHidden = true
+        rail.setAccessibilityExpanded(false)
+        return true
     }
     override func layout() {
         super.layout()
-        let full = PreviewPresentation.isFull(bounds.size)
-        let width = bounds.width, toolbar: CGFloat = full ? 34 : 0, side = min(216, width)
-        let outlineShown = full && shown
-        let inset: CGFloat = outlineShown && width >= 536 ? side : 0
-        pdfView.frame = NSRect(x: 0, y: 0, width: max(0, width - inset), height: max(0, bounds.height - toolbar))
-        toggle.frame = NSRect(x: width < 8 ? 0 : 4, y: max(0, bounds.height - toolbar), width: min(208, max(1, width < 8 ? width : width - 8)), height: toolbar)
-        toggle.isHidden = !full; toggle.isEnabled = full; toggle.state = outlineShown ? .on : .off
-        sidebar.frame = NSRect(x: max(0, width - side), y: 0, width: side, height: max(0, bounds.height - toolbar))
-        sidebar.isHidden = !outlineShown
-        empty.isHidden = !outlineShown || !content.roots.isEmpty
-        empty.frame = NSRect(x: max(4, width - side + 12), y: max(0, bounds.height - toolbar - 80), width: max(0, side - 24), height: 68)
-        outline.tableColumns.first?.width = max(0, side - 4)
-        outline.setFrameSize(NSSize(width: max(0, sidebar.contentSize.width), height: max(sidebar.contentSize.height, CGFloat(outline.numberOfRows) * outline.rowHeight)))
+        pdfView.frame = bounds
+        let available = hasChapters && PreviewPresentation.isFull(bounds.size)
+        rail.isHidden = !available; rail.isEnabled = available
+        guard available else { closeOutline(); return }
+        backdrop.frame = bounds
+        let top = bounds.height - 14
+        let size = rail.intrinsicContentSize
+        rail.frame = NSRect(x: 4, y: top - size.height, width: size.width, height: size.height)
+        let rowsHeight = CGFloat(content.nodes.count) * outline.rowHeight
+        let height = min(460, bounds.height - 26, rowsHeight + 10)
+        panel.frame = NSRect(x: rail.frame.minX, y: top - height, width: 320, height: height)
+        scroll.frame = panel.bounds.insetBy(dx: 5, dy: 5)
+        outline.tableColumns.first?.width = scroll.contentSize.width
+        outline.setFrameSize(NSSize(width: scroll.contentSize.width, height: rowsHeight))
     }
     func updateEnvironment() {
         // Generated from the existing 14 shared catalogs at build time. Never reads app preferences.
         labels = PreviewPDFLabels.resolve(bundle: Bundle(for: PreviewViewController.self), languages: PreviewEnvironment.capture(self).preferredLanguages)
-        toggle.title = labels["quicklook.outline"] ?? "Toggle outline"; toggle.setAccessibilityLabel(toggle.title)
+        let label = labels["quicklook.outline"] ?? "Toggle outline"
+        rail.setAccessibilityLabel(label)
+        rail.setAccessibilityExpanded(!panel.isHidden)
+        rail.needsDisplay = true
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            panel.layer?.borderColor = NSColor.separatorColor.cgColor
+            panel.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+        }
         outline.setAccessibilityLabel(labels["outline.title"] ?? "Document outline")
-        empty.stringValue = labels["outline.pdfEmpty"] ?? "This PDF has no outline"
-        userInterfaceLayoutDirection = labels["direction"] == "rtl" ? .rightToLeft : .leftToRight
+        outline.userInterfaceLayoutDirection = labels["direction"] == "rtl" ? .rightToLeft : .leftToRight
         outline.reloadData()
     }
-    func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int { (item as? PreviewPDFNode)?.children.count ?? content.roots.count }
-    func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any { ((item as? PreviewPDFNode)?.children ?? content.roots)[index] }
-    func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool { !(item as! PreviewPDFNode).children.isEmpty }
-    func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
-        let node = item as! PreviewPDFNode
+    func numberOfRows(in tableView: NSTableView) -> Int { content.nodes.count }
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { content.nodes[row].destination != nil }
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        let view = PreviewPDFRow()
+        view.userInterfaceLayoutDirection = tableView.userInterfaceLayoutDirection
+        view.current = row == rail.currentRow
+        view.hovered = row == outline.hoveredRow
+        return view
+    }
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let node = content.nodes[row]
+        let cell = NSTableCellView()
         let field = NSTextField(labelWithString: node.title.isEmpty ? labels["outline.untitled"] ?? "Untitled heading" : node.title)
+        field.font = .systemFont(ofSize: 13, weight: row == rail.currentRow ? .semibold : .regular)
         field.lineBreakMode = .byTruncatingTail; field.textColor = node.destination == nil ? .secondaryLabelColor : .labelColor
-        field.toolTip = field.stringValue; return field
+        field.toolTip = field.stringValue
+        let rtl = tableView.userInterfaceLayoutDirection == .rightToLeft
+        field.alignment = rtl ? .right : .left
+        cell.textField = field; cell.addSubview(field)
+        field.translatesAutoresizingMaskIntoConstraints = false
+        let inset = CGFloat(28 + (min(node.depth, 8) - 1) * 12)
+        NSLayoutConstraint.activate([
+            field.leftAnchor.constraint(equalTo: cell.leftAnchor, constant: rtl ? 12 : inset),
+            field.rightAnchor.constraint(equalTo: cell.rightAnchor, constant: rtl ? -inset : -12),
+            field.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+        ])
+        return cell
     }
-    private func activateSelectedNode() {
-        guard PreviewPresentation.isFull(bounds.size), !selecting, outline.selectedRow >= 0, let node = outline.item(atRow: outline.selectedRow) as? PreviewPDFNode, let destination = node.destination else { return }
-        pdfView.go(to: destination)
-    }
-    func outlineViewItemDidCollapse(_ notification: Notification) { currentPageChanged() }
-    private func currentPageChanged() {
-        guard !disposed, let page = pdfView.currentPage else { return }
-        let index = content.document.index(for: page)
-        var current: PreviewPDFNode?, nearest = -1
-        for node in content.nodes {
-            if let target = node.page, target <= index, target >= nearest { current = node; nearest = target }
+    @objc private func clickRow() { activate(row: outline.clickedRow) }
+    private func activate(row: Int) {
+        guard !disposed, !panel.isHidden, PreviewPresentation.isFull(bounds.size),
+              content.nodes.indices.contains(row), let destination = content.nodes[row].destination else { return }
+        closeOutline()
+        window?.makeFirstResponder(pdfView)
+        // Keep PDFKit in charge of destination coordinates and zoom. Animate
+        // its native viewport, without a second page mapping or scroll timer.
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            pdfView.go(to: destination)
+        } else {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.24
+                context.allowsImplicitAnimation = true
+                pdfView.go(to: destination)
+            }
         }
-        while let node = current, outline.row(forItem: node) < 0 { current = node.parent }
-        guard let current else { return }; let row = outline.row(forItem: current); guard row >= 0 else { return }
-        selecting = true; outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false); selecting = false
+    }
+    private func currentPageChanged() {
+        guard !disposed, hasChapters, let page = pdfView.currentPage else { return }
+        let index = content.document.index(for: page)
+        var current = -1, nearest = -1
+        for (row, node) in content.nodes.enumerated() {
+            if let target = node.page, target <= index, target >= nearest { current = row; nearest = target }
+        }
+        guard rail.currentRow != current else { return }
+        let previous = rail.currentRow
+        rail.currentRow = current
+        for row in [previous, current] where row >= 0 {
+            let active = row == current
+            (outline.rowView(atRow: row, makeIfNecessary: false) as? PreviewPDFRow)?.current = active
+            let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? NSTableCellView
+            cell?.textField?.font = .systemFont(ofSize: 13, weight: active ? .semibold : .regular)
+        }
     }
 }
 enum PreviewPDFLabels {

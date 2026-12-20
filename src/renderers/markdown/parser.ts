@@ -1,4 +1,4 @@
-import MarkdownIt, { type Token } from 'markdown-it';
+import MarkdownIt, { type MarkdownIt as MarkdownParser, type Token } from 'markdown-it';
 import taskLists from 'markdown-it-task-lists';
 import type { OutlineItem } from '../../domain/outline';
 import { LIMITS } from '../../domain/limits';
@@ -39,6 +39,14 @@ function kind(token: Token): BlockKind {
 function headingText(tokens: Token[]): string {
   return tokens.map(t => t.type === 'image' ? t.content : ['text', 'code_inline', 'html_inline', 'qf_math_inline'].includes(t.type) ? (t.type === 'html_inline' ? '' : t.content) : t.children ? headingText(t.children) : t.type === 'softbreak' || t.type === 'hardbreak' ? ' ' : '').join('');
 }
+function firstTopLevelBlock(tokens: Token[]): Token | undefined {
+  let depth = 0;
+  for (const token of tokens) {
+    if (depth === 0 && token.map && !token.hidden) return token;
+    depth += token.nesting;
+  }
+  return undefined;
+}
 export function buildOutline(headings: MarkdownHeading[]): OutlineItem[] {
   type Mutable = Omit<OutlineItem, 'children'> & { children: Mutable[] };
   const roots: Mutable[] = []; const stack: Mutable[] = [];
@@ -49,6 +57,35 @@ export function buildOutline(headings: MarkdownHeading[]): OutlineItem[] {
     (stack.at(-1)?.children ?? roots).push(item); stack.push(item);
   }
   return roots;
+}
+
+/** Pair == like emphasis. Let markdown-it protect escaped text, link URLs,
+ * inline code and math, and balance nested styles before creating <mark>. */
+function markdownHighlight(md: MarkdownParser) {
+  md.inline.ruler.before('emphasis', 'qf_highlight', (state, silent) => {
+    const start = state.pos;
+    if (silent || state.src[start] !== '=' || state.src[start + 1] !== '=' ||
+        state.src[start - 1] === '=' || state.src[start + 2] === '=') return false;
+    const token = state.push('text', '', 0);
+    token.content = '==';
+    state.delimiters.push({ marker: 61, token: state.tokens.length - 1, end: -1,
+      open: /\S/.test(state.src[start + 2] ?? ''), close: /\S/.test(state.src[start - 1] ?? '') });
+    state.pos += 2;
+    return true;
+  });
+  md.inline.ruler2.before('emphasis', 'qf_highlight', state => {
+    const pair = (markers: typeof state.delimiters) => {
+      for (const m of markers) {
+        if (m.marker !== 61 || m.end < 0) continue;
+        const open = state.tokens[m.token], close = state.tokens[markers[m.end].token];
+        open.type = 'mark_open'; close.type = 'mark_close';
+        open.tag = close.tag = 'mark'; open.nesting = 1; close.nesting = -1;
+        open.content = close.content = '';
+      }
+    };
+    pair(state.delimiters);
+    for (const meta of state.tokens_meta) if (meta?.delimiters) pair(meta.delimiters);
+  });
 }
 
 export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
@@ -63,6 +100,7 @@ export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
   // checks (including javascript/vbscript) intact.
   md.validateLink = url => /^data:/i.test(url) ? isImageResourceCandidate(url) : defaultValidateLink(url);
   md.use(taskLists, { enabled: false, label: false });
+  md.use(markdownHighlight);
   const math: MathExpression[] = [];
   md.use(markdownMath, math);
   const tokens = md.parse(decoded.text, {});
@@ -78,6 +116,8 @@ export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
   const nodeIds = new Map<Token, string>();
   const diagramTokens = new Set<Token>();
   const diagramLanguagesById = new Map<string, string>();
+  const firstBlock = firstTopLevelBlock(tokens);
+  const documentTitle = firstBlock?.type === 'heading_open' && firstBlock.tag === 'h1' ? firstBlock : undefined;
   const sourceContent = (t: Token): string => decoded.text.slice(decoded.lineStarts[t.map![0]], decoded.lineStarts[t.map![1]] ?? decoded.text.length);
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i]!;
@@ -88,6 +128,7 @@ export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
       while (slugs.has(slug)) slug = `${base}-${n++}`;
       nextSlug.set(base, n); slugs.add(slug);
       const headingId = id('heading', sourceContent(t)); nodeIds.set(t, headingId);
+      if (t === documentTitle) t.attrSet('class', 'qf-md-document-title');
       result.headings.push({ id: headingId, slug, label, level: Number(t.tag.slice(1)), sourceLine: t.map[0] });
     }
     if (t.type === 'fence' && t.map) {
@@ -103,6 +144,13 @@ export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
   // structured passive serializer; no resource-bearing user string enters a DOM.
   const transform = (list: Token[]): void => {
     for (const t of list) {
+      // markdown-it emits alignment as inline style, which the DOM boundary
+      // removes. Only translate its three table delimiter values, never raw HTML.
+      if (t.type === 'th_open' || t.type === 'td_open') {
+        const style = t.attrGet('style');
+        const align = typeof style === 'string' && /^text-align:(left|center|right)$/.exec(style);
+        if (align) t.attrs![t.attrIndex('style')] = ['class', `qf-md-align-${align[1]}`];
+      }
       if (t.type === 'image' || t.type === 'link_open') {
         const key = t.type === 'image' ? 'src' : 'href';
         const destination = t.attrGet(key);

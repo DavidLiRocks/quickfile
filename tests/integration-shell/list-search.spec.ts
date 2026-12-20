@@ -9,7 +9,7 @@ test('reading-list query handles IME, all virtual rows, ordering, focus, cancell
     await window.shellTest.app().pin('sidebar-1');
     await window.shellTest.app().activate('sidebar-0');
   });
-  const search = page.getByRole('searchbox', { name: 'Search reading list' });
+  const search = page.getByRole('searchbox', { name: 'Search files', exact: true });
   const status = page.locator('.list-search-status');
   const list = page.locator('.document-list');
   const active = () => page.evaluate(() => window.shellTest.snapshot().activeDocumentId);
@@ -19,6 +19,8 @@ test('reading-list query handles IME, all virtual rows, ordering, focus, cancell
   await page.locator('.sidebar-toggle').click();
   await expect(search).toBeHidden();
   await page.keyboard.press('Meta+Shift+f');
+  await expect(search).toBeHidden();
+  await page.keyboard.press('Meta+k');
   await expect(search).toBeFocused();
   const anchor = await list.evaluate(node => { node.scrollTop = 140; return node.scrollTop; });
 
@@ -100,7 +102,8 @@ test('Cmd+O from the search field still opens files', async ({ page }) => {
   await page.goto('/tests/integration-shell/fixture.html');
   await page.waitForFunction(() => !!window.shellTest);
   const search = page.getByRole('searchbox');
-  await search.focus();
+  await page.keyboard.press('Meta+k');
+  await expect(search).toBeFocused();
   await page.evaluate(() => window.shellTest.picker(['pdf']));
   await page.keyboard.press('Meta+o');
   await expect.poll(() => page.evaluate(() => window.shellTest.counts().pickerCalls)).toBe(1);

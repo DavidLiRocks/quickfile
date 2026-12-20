@@ -15,7 +15,12 @@ xcrun swiftc -parse-as-library -O -target arm64-apple-macosx13.0 -module-name Qu
 `NativeProbe.swift` 将同一个 controller 编入隔离 `.app`、在独立 WKWebView 中观察共享引擎；它不是系统扩展沙箱测试，也不能替代 Finder。正式 `build-quicklook.mjs` 不编译 tests 下文件。
 
 预览内容宽至少 536、高至少 400 逻辑点时视为完整面板；其余为小窗。小窗不显示
-大纲或开关，不预留工具栏，不写入阅读列表；完整面板保留大纲和用户开关选择。
+大纲或开关，不写入阅读列表。两种尺寸都不预留工具栏和侧栏。完整面板中，Markdown
+至少有两个标题（含嵌套标题）或 PDF 至少有两个可跳转的内部书签才显示左侧短线。
+确认短线最多 40 条，当前章节橙色高亮随滚动更新。悬停约 100 ms、点击或键盘展开后，
+浮层列出全部层级，当前项在可视区域内，不显示图钉。鼠标移出时自动收起，键盘导航时保留。
+跳转、点击外部、按 Escape、切换文件或缩成小窗时关闭。检查开关浮层不改变正文宽度、
+滚动位置或 PDF 缩放，并验证开启“减少动态效果”后直接定位。PDF 多书签测试见 `tests/platform/PDFPreviewTests.swift`。
 列表记录需正文成功提交、视图实际出现且完整尺寸稳定 200 ms，只记录一次；隐藏
 准备时默认的 900×700 尺寸不构成准入。Markdown 与 PDF 共用尺寸规则。
 `PresentationTests.swift` 覆盖历史准入生命周期及 PDF 布局，浏览器检查覆盖小窗

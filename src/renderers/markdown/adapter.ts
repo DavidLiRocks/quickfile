@@ -11,7 +11,9 @@ import { abortError, clamp, type MeasuredBlock, type ParsedMarkdown } from './mo
 import { ScrollCoordinator } from './scroll';
 import { isImageResourceCandidate, type MarkdownAdapterOptions, type MarkdownDiagramHandle } from './services';
 import { createMarkdownWorkerParser } from './worker-client';
+import '../../settings/theme.css';
 import './markdown.css';
+import './typography.css';
 import 'katex/dist/katex.min.css';
 import { interaction } from '../../ui/layout';
 import type { PreviewStamp } from '../../formatters/contracts';
@@ -186,6 +188,12 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
           FORBID_TAGS: ['style', 'script', 'iframe', 'svg', 'math', 'form', 'object', 'embed', 'link', 'meta', 'base'],
           FORBID_ATTR: ['href', 'src', 'srcset', 'style', 'id', 'name', 'action', 'formaction', 'poster', 'background'],
         });
+        // Keep native table layout and scroll only its viewport, including for raw HTML.
+        for (const table of fragment.querySelectorAll('table')) {
+          const viewport = element('div', 'qf-md-table-scroll');
+          table.replaceWith(viewport);
+          viewport.append(table);
+        }
         // Author HTML never receives this policy. Only the worker's KaTeX output
         // for an opaque parser-owned slot may retain math layout styles/MathML.
         for (const slot of fragment.querySelectorAll<HTMLElement>('[data-qf-math]')) {
@@ -493,6 +501,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private rememberPosition(): void { this.layoutAnchor.remember(this.map, this.sourceGeometry().scrollTop, this.preview!.scrollTop); }
   private reconcileLayout(): void {
     if (!this.preview || (!this.needMeasure && this.layoutSize === this.sizeSignature())) return;
+    const revealingPreview = this.previewOnly && !this.map.previewHeight && this.preview.clientHeight > 0;
     this.measure();
     this.scroll.driver = this.readingPane();
     if (this.applyNavigation()) { this.needSync = false; this.rememberPosition(); return; }
@@ -502,7 +511,11 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     // CodeMirror preserves its logical reading anchor while its virtual geometry
     // settles. Never replace that authoritative source position with old pixels.
     if (saved && this.previewOnly) {
-      if (this.scroll.driver === 'preview') this.write('preview', saved.previewY);
+      if (revealingPreview && this.scroll.enabled && !this.sourceVisible()) {
+        // The old preview had no geometry. Map the last visible source line with the new layout.
+        const line = this.state.sourceLine + this.state.sourceLineRatio;
+        this.write('preview', line === 0 ? 0 : this.map.sourceToPreview(this.lineY(line)));
+      } else if (this.scroll.driver === 'preview') this.write('preview', saved.previewY);
     } else if (saved) { this.write('source', saved.sourceY); this.write('preview', saved.previewY); }
     if (this.scroll.enabled) this.synchronize();
     this.needSync = false; this.rememberPosition();

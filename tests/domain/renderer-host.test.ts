@@ -276,16 +276,12 @@ describe('RendererHost generations and ownership', () => {
     await h.host.dispose();
   });
 
-  it('refreshes staged iframe bounds synchronously on commit without reparenting or altering inline height', () => {
-    const heights: string[] = [];
-    let currentHeight = '100%';
+  it('refreshes staged iframe bounds for one paint without reparenting or altering inline height', () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
     const frame = {
       clientHeight: 600,
-      style: {
-        get height() { return currentHeight; },
-        set height(value: string) { currentHeight = value; heights.push(value); },
-      },
-      getBoundingClientRect: vi.fn(() => ({ height: Number.parseFloat(currentHeight) || 600 })),
+      style: { height: '100%', maxHeight: '' },
     };
     const container = {
       inert: false,
@@ -305,8 +301,12 @@ describe('RendererHost generations and ownership', () => {
     expect(container.inert).toBe(false);
     expect(container.style.cssText).toBe('');
     expect(root.append).toHaveBeenCalledTimes(1);
-    expect(frame.getBoundingClientRect).toHaveBeenCalledTimes(1);
-    expect(heights).toEqual(['601px', '100%']);
     expect(frame.style.height).toBe('100%');
+    frames.shift()!(0);
+    expect(frame.style.maxHeight).toBe('calc(100% - 1px)');
+    frames.shift()!(16);
+    expect(frame.style.maxHeight).toBe('');
+    expect(frame.style.height).toBe('100%');
+    vi.unstubAllGlobals();
   });
 });

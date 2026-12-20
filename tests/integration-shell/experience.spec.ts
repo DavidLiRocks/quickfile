@@ -71,14 +71,69 @@ test('single rows, action width, end ellipsis and shared type icons', async ({ p
   const idle = await page.locator(selector).evaluate(el => ({ height: el.getBoundingClientRect().height,
     actions: getComputedStyle(el.querySelector('.doc-actions')!).display, width: el.querySelector('.filename-label')!.getBoundingClientRect().width,
     overflow: getComputedStyle(el.querySelector('.filename-text')!).textOverflow, textWidth: el.querySelector('.filename-text')!.getBoundingClientRect().width }));
-  expect(idle.height).toBe(36); expect(idle.actions).toBe('none'); expect(idle.overflow).toBe('ellipsis'); expect(idle.textWidth).toBe(idle.width);
+  expect(idle.height).toBe(32); expect(idle.actions).toBe('none'); expect(idle.overflow).toBe('ellipsis'); expect(idle.textWidth).toBe(idle.width);
+  await expect(page.locator('.doc-row.active')).toHaveCSS('border-radius', '10px');
   await page.locator(selector).hover();
   const hover = await page.locator(selector).evaluate(el => el.querySelector('.filename-label')!.getBoundingClientRect().width);
-  expect(idle.width - hover).toBe(56);
-  expect(await page.locator(selector + ' .type-icon').textContent()).toBe(await page.locator('.header-type').textContent());
+  expect(idle.width - hover).toBe(54);
+  await expect(page.locator(selector + ' .doc-actions')).toHaveCSS('gap', '2px');
+  for (const action of await page.locator(selector + ' .doc-actions .icon-button').all()) {
+    await expect(action).toHaveCSS('width', '26px');
+    await expect(action).toHaveCSS('height', '26px');
+    await expect(action).toHaveCSS('border-radius', '10px');
+  }
+  const typeIcon = page.locator(selector + ' .type-icon');
+  await expect(typeIcon).toHaveCSS('width', '20px');
+  await expect(typeIcon.locator('svg.qf-icon')).toBeVisible();
+  await expect(typeIcon.locator('svg.qf-icon')).toHaveCSS('width', '14px');
+  await expect(typeIcon).toHaveAttribute('data-icon', 'type-markdown');
   await expect(page.locator('.outline-panel header button')).toHaveCount(0);
   expect(await page.locator('.toolbar').evaluate(el => el.getBoundingClientRect().height)).toBe(44);
   await testInfo.attach('single-line-product-shell', { body: await page.screenshot(), contentType: 'image/png' });
+});
+
+test('the title follows the selected file glyph and color when switching formats', async ({ page }) => {
+  await start(page, ['md', 'html', 'pdf']);
+  const header = page.locator('.header-type');
+  for (const [id, icon] of [['html', 'type-html'], ['pdf', 'type-pdf'], ['md', 'type-markdown']]) {
+    const button = row(page, id);
+    await button.click();
+    const type = button.locator('.type-icon');
+    await expect(type).toHaveAttribute('data-icon', icon);
+    await expect(header).toHaveAttribute('data-icon', icon);
+    for (const slot of [type, header]) {
+      const glyph = slot.locator('svg.qf-icon');
+      await expect(glyph).toBeVisible();
+      await expect(glyph).toHaveCSS('width', '14px');
+      const offsetY = await glyph.evaluate(svg => {
+        const centerY = ({ top, height }: DOMRect) => top + height / 2;
+        return centerY(svg.getBoundingClientRect()) - centerY(svg.parentElement!.getBoundingClientRect());
+      });
+      expect(offsetY).toBe(1);
+    }
+    expect(await header.innerHTML()).toBe(await type.innerHTML());
+    await expect(header).toHaveCSS('color', await type.evaluate(node => getComputedStyle(node).color));
+  }
+});
+
+test('sidebar highlights span the full row across the filename, pin and remove buttons', async ({ page }) => {
+  await start(page, ['md', 'other']);
+  const transparent = 'rgba(0, 0, 0, 0)';
+  for (const selector of ['.doc-row:not(.active)', '.doc-row.active']) {
+    const item = page.locator(selector);
+    await page.mouse.move(650, 100);
+    const idle = await item.evaluate(el => ({ width: el.getBoundingClientRect().width, background: getComputedStyle(el).backgroundColor }));
+    await item.locator('.doc-activate').hover();
+    const highlight = await item.evaluate(el => getComputedStyle(el).backgroundColor);
+    expect(highlight).not.toBe(transparent);
+    if (idle.background !== transparent) expect(highlight).toBe(idle.background);
+    for (const button of await item.locator('button').all()) {
+      await button.hover();
+      await expect(button).toHaveCSS('background-color', transparent);
+      await expect(item).toHaveCSS('background-color', highlight);
+      expect(await item.evaluate(el => el.getBoundingClientRect().width)).toBe(idle.width);
+    }
+  }
 });
 
 test('filename waits 300ms then travels at 30px per second and resets on exit', async ({ page }) => {
@@ -121,10 +176,26 @@ test('drag cancellation, invalid drop, and same-group insertion preserve active 
 
 test('menu sorting disables group edges and follows document focus', async ({ page }) => {
   await start(page, ['md', 'other']); await row(page, 'other').focus(); await page.keyboard.press('Shift+F10');
-  await expect(page.getByRole('menuitem', { name: '上移', exact: true })).toBeDisabled();
-  await page.getByRole('menuitem', { name: '下移', exact: true }).click(); expect(await order(page)).toEqual({ pinnedIds: [], readingIds: ['md', 'other'] }); await expect(row(page, 'other')).toBeFocused();
-  await page.keyboard.press('Shift+F10'); await page.getByRole('menuitem', { name: '移至固定阅读', exact: true }).click();
+  await expect(page.getByRole('menu').getByRole('separator')).toHaveCount(1);
+  await page.keyboard.press('End');
+  await expect(page.getByRole('menuitem', { name: 'Close File', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('menuitem', { name: 'Pin', exact: true })).toBeFocused();
+  await expect(page.getByRole('menuitem', { name: 'Move Up', exact: true })).toBeDisabled();
+  await page.getByRole('menuitem', { name: 'Move Down', exact: true }).click(); expect(await order(page)).toEqual({ pinnedIds: [], readingIds: ['md', 'other'] }); await expect(row(page, 'other')).toBeFocused();
+  await page.keyboard.press('Shift+F10'); await page.getByRole('menuitem', { name: 'Pin', exact: true }).click();
   expect(await order(page)).toEqual({ pinnedIds: ['other'], readingIds: ['md'] }); await expect(row(page, 'other')).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Pinned', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Recently opened', exact: true })).toBeVisible();
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Unpin', exact: true }).click();
+  expect(await order(page)).toEqual({ pinnedIds: [], readingIds: ['other', 'md'] });
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Close File', exact: true }).click();
+  await expect(row(page, 'other')).toHaveCount(0);
+  await row(page, 'md').hover();
+  await page.getByRole('button', { name: /^Close File .*readme\.md/ }).click();
+  await expect(page.getByText('No recently opened files', { exact: true })).toBeVisible();
 });
 
 test('side splitters use 8px steps, cancellation, default reset, and independent toggle hit regions', async ({ page }) => {
@@ -135,8 +206,8 @@ test('side splitters use 8px steps, cancellation, default reset, and independent
   expect(await page.locator('.sidebar').evaluate(el => el.getBoundingClientRect().width)).toBe(236);
   expect(await page.evaluate(() => window.shellTest.snapshot().layout.sidebarWidth)).toBe(236);
   await divider.dblclick({ position: { x: 4, y: 100 } }); expect(await page.evaluate(() => window.shellTest.snapshot().layout.sidebarWidth)).toBe(228);
-  await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click(); expect(await page.evaluate(() => window.shellTest.snapshot().layout.sidebarWidth)).toBe(228);
-  await page.getByRole('button', { name: 'Expand sidebar', exact: true }).click(); await expect(page.locator('.sidebar')).toBeVisible();
+  await page.getByRole('button', { name: 'Collapse Sidebar', exact: true }).click(); expect(await page.evaluate(() => window.shellTest.snapshot().layout.sidebarWidth)).toBe(228);
+  await page.getByRole('button', { name: 'Expand Sidebar', exact: true }).click(); await expect(page.locator('.sidebar')).toBeVisible();
   const outline = page.locator('.outline-separator'); await outline.focus(); await page.keyboard.press('ArrowLeft');
   expect(await page.evaluate(() => window.shellTest.snapshot().layout.outlineWidth)).toBe(224);
 });
@@ -157,6 +228,10 @@ test('Markdown separator occupies 1px with 6px hitbox and supports 2%, cancel, r
   const divider = page.locator('.qf-md-divider');
   const geometry = await divider.evaluate(el => ({ width: el.getBoundingClientRect().width, hit: getComputedStyle(el, '::after').width }));
   expect(geometry).toEqual({ width: 1, hit: '6px' });
+  const color = await divider.evaluate(el => getComputedStyle(el).backgroundColor);
+  await divider.hover();
+  await expect(divider).toHaveCSS('cursor', 'col-resize');
+  await expect(divider).toHaveCSS('background-color', color);
   await divider.focus(); await page.keyboard.press('ArrowRight');
   expect(await page.evaluate(() => window.shellTest.snapshot().documents[0].viewState)).toMatchObject({ splitRatio: 0.52, mode: 'split', wrap: false, codePreviewFormatting: false });
   const box = (await divider.boundingBox())!; await page.mouse.move(box.x, box.y + 80); await page.mouse.down(); await page.mouse.move(box.x + 80, box.y + 80); await page.keyboard.press('Escape'); await page.mouse.up();

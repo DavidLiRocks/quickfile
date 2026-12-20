@@ -1,5 +1,5 @@
 import type { TextSession } from '../app/text-session';
-import { languageExtensions } from '../editor/languages';
+import { editorExtensions } from '../editor/languages';
 import type { DocumentBinding } from '../native/text-client';
 import type { ShareFile } from './flow';
 
@@ -48,7 +48,7 @@ export function createAgentSource(session: TextSession, generation: () => number
       return serialize(id, async () => {
         if (buffers.has(id) && buffers.get(id).dirty) return 'localDraft' as const;
         if (blocked(id)) return 'resultBlocked' as const;
-        const extensions = await languageExtensions(entry.kind === 'html' ? 'html' : entry.language ?? 'text');
+        const extensions = await editorExtensions(entry.kind === 'html' ? 'html' : entry.language ?? 'text');
         try {
           const current = await client.beginRead(binding, currentGeneration);
           await client.endRead(current.readToken);

@@ -1,9 +1,8 @@
 import { Compartment, EditorState, Prec, type Extension } from '@codemirror/state';
 import { drawSelection, EditorView, keymap, lineNumbers } from '@codemirror/view';
 import { defaultKeymap, indentWithTab } from '@codemirror/commands';
-import { searchKeymap } from '@codemirror/search';
 import { BufferStore, type ApplyResult, type BufferHandle } from './buffers';
-import { executeSourceCommand, type SourceCommand } from './commands';
+import { executeBaseCommand, type BaseCommand } from './base-commands';
 import { SourceEditorViewport } from './source-viewport';
 import { appTheme } from '../settings/environment';
 import { EditorThemeBinding } from '../settings/editor-theme';
@@ -13,7 +12,16 @@ const binding = new Compartment();
 const owners = new WeakMap<BufferStore, EditorHost>();
 const presentations = new WeakMap<Readonly<BufferHandle>, { scroll?: ReturnType<EditorView['scrollSnapshot']>; wrap: boolean }>();
 // Mounted style modules live for the document, so reuse the fixed layout rules.
-const sourceEditorLayout = EditorView.theme({ '&': { height: '100%' }, '.cm-scroller': { overflow: 'auto', fontFamily: 'monospace', lineHeight: '1.6' }, '.cm-content': { padding: '16px' } });
+const sourceEditorLayout = [
+  EditorView.theme({
+    // Keep the scrollbar at the pane edge; inset the sticky gutter and text inside it.
+    '.cm-scroller': { scrollbarGutter: 'stable' },
+    '.cm-gutters': { paddingInlineStart: '8px' },
+    '.cm-line': { paddingInlineEnd: 'var(--qf-editor-inset)' },
+    '.cm-content': { padding: 'var(--rw-source-start, var(--qf-editor-inset)) 0 var(--qf-editor-inset)' },
+  }),
+  EditorView.scrollMargins.of(view => ({ top: view.documentPadding.top })),
+];
 export interface EditorOptions { wrap?: boolean }
 
 /** One active view. Per-buffer state keeps its original language/extensions and history. */
@@ -55,7 +63,6 @@ export class EditorHost {
       } finally { this.dispatching = false; }
     } });
     this.themeBinding = new EditorThemeBinding(this.view, () => this.store.isComposing(this.id!));
-    this.themeBinding.set(appTheme.snapshot().effective);
     this.untheme = appTheme.subscribe(theme => this.themeBinding?.set(theme.effective));
     this.unsubscribe = this.store.subscribe(event => {
       if (event.documentId !== this.id || this.dispatching || this.syncing) return;
@@ -72,7 +79,7 @@ export class EditorHost {
     return [lineNumbers(), drawSelection(), EditorView.updateListener.of(update => { if (update.docChanged || update.geometryChanged) this.sourceViewport.layout(); }), sourceEditorLayout,
       EditorState.readOnly.of(readonly), EditorView.editable.of(!readonly), this.presentation().wrap ? EditorView.lineWrapping : [],
       Prec.highest(keymap.of([{ key: 'Mod-z', run: () => this.undo() }, { key: 'Mod-Shift-z', run: () => this.redo() }, { key: 'Mod-y', run: () => this.redo() }])),
-      keymap.of([...defaultKeymap, indentWithTab, ...searchKeymap]),
+      keymap.of([...defaultKeymap, indentWithTab]),
       EditorView.domEventHandlers({
         compositionstart: () => { if (this.store.mutationsFrozen || this.store.isReplacing(this.id!)) return true; clearTimeout(this.endingComposition); this.store.beginComposition(this.id!); appI18n.setComposing(true); return false; },
         compositionend: () => { this.endingComposition = setTimeout(() => this.finishComposition(), 0); return false; },
@@ -86,6 +93,8 @@ export class EditorHost {
       const state = this.store.get(this.id!).state;
       if (this.view.state !== state) this.view.setState(state);
       this.view.dispatch({ effects: binding.get(state) === undefined ? importAppend(binding.of(this.extensions())) : binding.reconfigure(this.extensions()) });
+      // Reload replaces the entire state, including its theme compartment.
+      this.themeBinding?.set(appTheme.snapshot().effective);
     } finally { this.syncing = false; }
   }
   setWrap(wrap: boolean): boolean {
@@ -112,9 +121,9 @@ export class EditorHost {
     const result = redo ? this.store.redo(this.id!) : this.store.undo(this.id!);
     this.notify(result); return true;
   }
-  execute(command: SourceCommand): ApplyResult {
+  execute(command: BaseCommand): ApplyResult {
     if (!this.mounted) return { accepted: false, reason: 'EDITOR_UNMOUNTED' };
-    const result = executeSourceCommand(this.store, this.id!, command); this.notify(result); return result;
+    const result = executeBaseCommand(this.store, this.id!, command); this.notify(result); return result;
   }
   private saveScroll(): void {
     if (!this.mounted || !this.store.has(this.id!)) return;
@@ -135,7 +144,7 @@ export class EditorHost {
     if (id === this.id) return true;
     const next = this.store.get(id).state;
     this.unbind(); this.release?.(); this.id = id; this.release = this.store.retain(id);
-    this.view.setState(next); this.configure(); this.themeBinding?.set(appTheme.snapshot().effective); this.restoreScroll(); this.sourceViewport.layout(); return true;
+    this.view.setState(next); this.configure(); this.restoreScroll(); this.sourceViewport.layout(); return true;
   }
   refresh(): void {
     if (!this.mounted || this.store.isComposing(this.id!)) return;

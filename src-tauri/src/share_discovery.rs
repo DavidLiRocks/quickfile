@@ -183,6 +183,16 @@ pub(crate) fn probe(target: Target, deadline: Instant) -> Probe {
     collect(&platform, target, deadline)
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) fn target_icon(id: contracts::TargetId) -> Option<String> {
+    macos::target_icon(id)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn target_icon(_: contracts::TargetId) -> Option<String> {
+    None
+}
+
 struct DiscoveryOnly(Target, contracts::TargetId);
 
 impl adapter::ShareAdapter for DiscoveryOnly {
