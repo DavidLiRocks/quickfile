@@ -337,3 +337,43 @@ document the exception before introducing a new gesture meaning.
 verify that double-clicking the title bar does not request an
 application-specific window width. Native builds must retain the platform
 drag-region handling that receives the gesture.
+
+### D-009: Apply reversible preferences immediately
+
+**Decision.** Preferences that change QuickFile's own, low-risk, reversible
+behavior take effect as soon as the user changes the control and are saved in
+the background. They do not need an **Apply** or **Save** button. Show progress
+only when persistence takes noticeable time; if persistence fails, keep the
+in-process choice active, clearly say that it was not saved, and provide a
+retry. Never show a successful-save message after every ordinary change.
+
+Use an explicit **Apply** or **Confirm** action when a choice changes operating
+system state, affects multiple files or external applications, or has a scope
+the user should inspect before committing. The preview must show that scope
+and the confirmation must report the resulting status. A button that performs
+an inherently explicit action, such as adding or removing a monitored folder,
+does not require a second confirmation.
+
+**Rationale.** Immediate application keeps small, easily reversible preferences
+fast and predictable. Confirmation protects against changes whose side effects
+extend beyond the current QuickFile window or are costly to undo. Separating
+in-process application from persistence also lets the user continue working
+when the settings file is temporarily unavailable without falsely claiming
+that the preference survived a restart.
+
+**Scope.** This rule covers application preferences such as theme, language,
+update behavior, and **Share with**. File-association changes and other
+system-level or batch operations require an explicit confirmation when their
+affected scope is not already unambiguous. All settings pages must use the
+same distinction and must describe any exception in their feature
+specification.
+
+**When to revisit.** Reconsider this rule if QuickFile adds preferences with
+irreversible effects, cross-device synchronization, permission changes, or
+transactions that span several independent systems.
+
+**Verification.** Check immediate UI updates and background persistence for
+[theme and language](specs/0.3/settings.md) and
+[Share with](specs/0.5.0/requirements.md#4-agents). Check preview,
+confirmation, and system readback for
+[file-type associations](specs/0.4.0/requirements.md#2-文件类型绑定).
