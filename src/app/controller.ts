@@ -1122,11 +1122,11 @@ export class AppController {
   private currentClose(requestId: string, epoch: number): boolean {
     return !this.disposed && this.closing && requestId === this.closeRequestId && epoch === this.closeEpoch;
   }
-  private async closeWait<T>(task: Promise<T>, operationId: string): Promise<T> {
+  private async closeWait<T>(task: Promise<T>, operationId: string, timeoutMs = 6000): Promise<T> {
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([task, new Promise<never>((_resolve, reject) => {
-        timeout = setTimeout(() => reject(new ReaderFailure(readerError('WINDOW_IPC_TIMEOUT', operationId, { retryable: true }))), 6000);
+        timeout = setTimeout(() => reject(new ReaderFailure(readerError('WINDOW_IPC_TIMEOUT', operationId, { retryable: true }))), timeoutMs);
       })]);
     } finally { if (timeout) clearTimeout(timeout); }
   }
@@ -1256,7 +1256,7 @@ export class AppController {
       && settings?.status === 'saved' && sessionRevision !== undefined && preferenceRevision !== undefined) {
       proof = { sessionRevision, settingsRevision: settings.committed.revision, preferenceRevision };
     }
-    return this.closeWait(this.client.finishClose(requestId, exit, proof, exit && this.settingsSessionOnly), 'finish-close');
+    return this.closeWait(this.client.finishClose(requestId, exit, proof, exit && this.settingsSessionOnly), 'finish-close', proof ? 120_000 : 6000);
   }
   private committedCloseCleanup(): Promise<void> {
     // Retain the actual work across deadlines/retries. A timeout never acknowledges cleanup.

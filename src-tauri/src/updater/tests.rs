@@ -1,4 +1,5 @@
 use super::{bundle, install, release};
+use crate::settings::update_preferences::UpdateConnectionMode;
 use serde_json::json;
 use std::{
     fs,
@@ -163,19 +164,26 @@ fn signed_loopback_release_rejects_tampering_wrong_key_and_bundle_version() {
                 &updater,
                 &semver::Version::new(0, 4, 9),
                 &semver::Version::new(13, 0, 0),
+                UpdateConnectionMode::System,
             )
             .await
             .unwrap()
             .unwrap();
         assert_eq!(minimum, "13.0");
         source
-            .download(&update, &file, &cancel, |_, _| {})
+            .download(&update, &file, UpdateConnectionMode::System, &cancel, |_, _| {})
             .await
             .unwrap();
         cancel.cancel();
         assert_eq!(
             source
-                .download(&update, &root.join("cancelled"), &cancel, |_, _| {})
+                .download(
+                    &update,
+                    &root.join("cancelled"),
+                    UpdateConnectionMode::System,
+                    &cancel,
+                    |_, _| {},
+                )
                 .await,
             Err("UPDATE_CANCELLED")
         );
@@ -480,7 +488,7 @@ fn fixture_state() -> super::State {
         revision: 0,
         phase: super::Phase::Downloading,
         preferences: Ok(serde_json::from_value(
-            json!({"schemaVersion":1,"revision":0,"autoUpdate":true}),
+            json!({"schemaVersion":1,"revision":0,"autoUpdate":true,"connectionMode":"system"}),
         )
         .unwrap()),
         reminder: None,
@@ -491,6 +499,7 @@ fn fixture_state() -> super::State {
         manual_check_generation: 0,
         manual_pending: false,
         checked: None,
+        last_check_failed: None,
         starting: false,
         started: true,
         candidate: None,
@@ -541,4 +550,21 @@ fn opt_out_revokes_automatic_work_and_preserves_manual_ownership() {
     state.stop_automatic();
     assert!(!cancel.is_cancelled());
     assert_eq!(state.phase, Phase::Ready);
+}
+
+#[test]
+fn connection_mode_change_clears_check_cooldown_without_touching_automatic() {
+    let mut state = fixture_state();
+    let now = std::time::Instant::now();
+    state.checked = Some(now);
+    state.last_check_failed = Some(now);
+    let direct: crate::settings::update_preferences::UpdatePreferencesV1 = serde_json::from_value(
+        json!({"schemaVersion":1,"revision":1,"autoUpdate":true,"connectionMode":"direct"}),
+    )
+    .unwrap();
+    state.apply_preferences(Ok(direct.clone()), &Ok(direct), true, true, None);
+    assert_eq!(state.connection_mode(), UpdateConnectionMode::Direct);
+    assert!(state.checked.is_none());
+    assert!(state.last_check_failed.is_none());
+    assert!(state.automatic);
 }

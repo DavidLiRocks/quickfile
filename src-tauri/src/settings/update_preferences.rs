@@ -9,6 +9,14 @@ use serde::{Deserialize, Serialize};
 
 const NAME: &str = "update-preferences-v1.json";
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateConnectionMode {
+    #[default]
+    System,
+    Direct,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdatePreferencesV1 {
@@ -17,6 +25,8 @@ pub struct UpdatePreferencesV1 {
     #[serde(deserialize_with = "safe_integer")]
     pub revision: u64,
     pub auto_update: bool,
+    #[serde(default)]
+    pub connection_mode: UpdateConnectionMode,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -26,6 +36,7 @@ pub struct WriteUpdatePreferencesRequest {
     #[serde(deserialize_with = "safe_integer")]
     pub expected_revision: u64,
     pub auto_update: bool,
+    pub connection_mode: UpdateConnectionMode,
 }
 
 impl Default for UpdatePreferencesV1 {
@@ -34,23 +45,25 @@ impl Default for UpdatePreferencesV1 {
             schema_version: 1,
             revision: 0,
             auto_update: true,
+            connection_mode: UpdateConnectionMode::System,
         }
     }
 }
 
 impl PreferenceSnapshot for UpdatePreferencesV1 {
-    type Value = bool;
+    type Value = (bool, UpdateConnectionMode);
 
     fn revision(&self) -> u64 {
         self.revision
     }
-    fn value(&self) -> bool {
-        self.auto_update
+    fn value(&self) -> Self::Value {
+        (self.auto_update, self.connection_mode)
     }
-    fn changed(self, enabled: bool) -> Self {
+    fn changed(self, (auto_update, connection_mode): Self::Value) -> Self {
         Self {
             revision: self.revision + 1,
-            auto_update: enabled,
+            auto_update,
+            connection_mode,
             ..self
         }
     }
@@ -79,7 +92,7 @@ impl SettingsStore {
             self,
             &request.operation_id,
             request.expected_revision,
-            request.auto_update,
+            (request.auto_update, request.connection_mode),
         )
     }
 }

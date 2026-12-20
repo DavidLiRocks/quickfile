@@ -22,7 +22,7 @@ const editor = new EditorHost(buffers, 'draft', document.querySelector<HTMLEleme
 const binding = new EditorThemeBinding(editor.view, () => buffers.isComposing('draft'));
 binding.set(theme.snapshot().effective); theme.subscribe(state => binding.set(state.effective));
 settings.subscribe(() => { theme.setPreference(settings.get().theme); i18n.setPreference(settings.get().locale); });
-let updateDisk: UpdatePreferencesV1 = { schemaVersion: 1, revision: 0, autoUpdate: true };
+let updateDisk: UpdatePreferencesV1 = { schemaVersion: 1, revision: 0, autoUpdate: true, connectionMode: 'system' };
 let failUpdate = false, associationDisposals = 0;
 let releaseWrite: (() => void) | undefined;
 let heldWrite: Promise<void> | undefined;
@@ -33,7 +33,7 @@ const updatePreferences = new UpdatePreferences({
   async write(request) {
     await heldWrite;
     if (failUpdate) throw new ReaderFailure(readerError('SETTINGS_WRITE_FAILED', request.operationId, { scope: 'session' }));
-    updateDisk = { ...updateDisk, revision: updateDisk.revision + 1, autoUpdate: request.autoUpdate };
+    updateDisk = { ...updateDisk, revision: updateDisk.revision + 1, autoUpdate: request.autoUpdate, connectionMode: request.connectionMode };
     return updateDisk;
   },
 });
@@ -60,7 +60,7 @@ Object.assign(window, { m034: {
   settings, i18n, theme, dialog, editor, binding, buffers,
   update: {
     fail: (value: boolean) => { failUpdate = value; },
-    external: (autoUpdate: boolean) => { updateDisk = { ...updateDisk, revision: updateDisk.revision + 1, autoUpdate }; },
+    external: (autoUpdate: boolean, connectionMode = updateDisk.connectionMode) => { updateDisk = { ...updateDisk, revision: updateDisk.revision + 1, autoUpdate, connectionMode }; },
     hold: () => { heldWrite = new Promise(resolve => { releaseWrite = resolve; }); },
     release: () => { releaseWrite?.(); heldWrite = undefined; },
   },

@@ -18,7 +18,7 @@ interface UpdateState {
   downloadId: string | null;
   phase: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'verifying' | 'ready' | 'installing' | 'error';
   candidate: { id: string; version: string; notes: string; published: number | null } | null;
-  preferences: { revision: number; autoUpdate: boolean } | null;
+  preferences: { revision: number; autoUpdate: boolean; connectionMode: 'system' | 'direct' } | null;
   startupNotice: string | null;
   error: string | null;
   received: number;
@@ -205,7 +205,12 @@ export class AppUpdate {
         case 'toggle':
           if (preferences) {
             await invoke('write_update_preferences', { futureFor: candidateId,
-              request: { operationId, expectedRevision: preferences.revision, autoUpdate: !preferences.autoUpdate } });
+              request: {
+                operationId,
+                expectedRevision: preferences.revision,
+                autoUpdate: !preferences.autoUpdate,
+                connectionMode: preferences.connectionMode,
+              } });
             await this.refreshPreferences();
           }
           break;

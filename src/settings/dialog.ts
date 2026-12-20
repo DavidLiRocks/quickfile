@@ -6,7 +6,7 @@ import { createRecentFoldersPanel, type RecentFoldersClient, type RecentFoldersP
 import { createSharePreferencesPanel } from './share-preferences-panel';
 import type { SharePreferences } from './share-preferences';
 import type { SettingsService } from './service';
-import type { UpdatePreferences } from './update-preferences';
+import type { UpdateConnectionMode, UpdatePreferences } from './update-preferences';
 import './settings.css';
 
 export interface FileAssociationsPanel {
@@ -63,6 +63,9 @@ export class SettingsDialog {
   private readonly autoUpdate: HTMLInputElement;
   private readonly autoUpdateLabel: HTMLLabelElement;
   private readonly autoUpdateHint: HTMLParagraphElement;
+  private readonly updateConnection: HTMLSelectElement;
+  private readonly updateConnectionLabel: HTMLLabelElement;
+  private readonly updateConnectionHint: HTMLParagraphElement;
   private readonly updateStatus: HTMLParagraphElement;
   private readonly updateRetry: HTMLButtonElement;
   private readonly status: HTMLOutputElement;
@@ -108,6 +111,26 @@ export class SettingsDialog {
     });
     this.autoUpdate.addEventListener('change', () => {
       void options.updatePreferences?.setAutoUpdate(this.autoUpdate.checked);
+      this.refreshUpdatePreferences();
+    });
+    this.updateConnection = make('select');
+    this.updateConnection.id = `${this.title.id}-update-connection`;
+    this.updateConnectionLabel = make('label');
+    this.updateConnectionLabel.htmlFor = this.updateConnection.id;
+    this.updateConnectionHint = make('p');
+    this.updateConnectionHint.id = `${this.updateConnection.id}-hint`;
+    this.updateConnection.setAttribute('aria-describedby', this.updateConnectionHint.id);
+    for (const value of ['system', 'direct'] as const) {
+      const option = make('option');
+      option.value = value;
+      this.updateConnection.append(option);
+    }
+    this.updateConnection.addEventListener('change', () => {
+      if (this.updateConnection.getAttribute('aria-disabled') === 'true') {
+        this.updateConnection.value = options.updatePreferences?.snapshot().confirmed?.connectionMode ?? 'system';
+        return;
+      }
+      void options.updatePreferences?.setConnectionMode(this.updateConnection.value as UpdateConnectionMode);
       this.refreshUpdatePreferences();
     });
     this.updateStatus = make('p');
@@ -180,7 +203,8 @@ export class SettingsDialog {
     generalGroup.className = 'qf-settings-group';
     generalGroup.append(row(this.themeLabel, this.themeHint, selectControl(this.theme)),
       row(this.localeLabel, this.localeHint, selectControl(this.locale)),
-      row(this.autoUpdateLabel, this.autoUpdateHint, updateControl));
+      row(this.autoUpdateLabel, this.autoUpdateHint, updateControl),
+      row(this.updateConnectionLabel, this.updateConnectionHint, selectControl(this.updateConnection)));
     const updateFeedback = make('div');
     updateFeedback.className = 'qf-settings-preference-result';
     updateFeedback.append(this.updateStatus, this.updateRetry);
@@ -336,11 +360,19 @@ export class SettingsDialog {
     const saving = state?.status === 'saving';
     const reading = state?.status === 'loading';
     const failed = state?.status === 'read-failed' || state?.status === 'write-failed';
-    this.autoUpdate.checked = state?.confirmed?.autoUpdate ?? false;
-    this.autoUpdate.disabled = !state?.confirmed;
+    const confirmed = state?.confirmed;
+    this.autoUpdate.checked = confirmed?.autoUpdate ?? false;
+    this.autoUpdate.disabled = !confirmed;
     this.autoUpdate.setAttribute('aria-disabled', String(this.autoUpdate.disabled || saving || reading));
     this.autoUpdateLabel.textContent = i18n.message('settings.autoUpdate');
     this.autoUpdateHint.textContent = i18n.message('settings.autoUpdateHint');
+    this.updateConnection.value = confirmed?.connectionMode ?? 'system';
+    this.updateConnection.disabled = !confirmed;
+    this.updateConnection.setAttribute('aria-disabled', String(this.updateConnection.disabled || saving || reading));
+    this.updateConnectionLabel.textContent = i18n.message('settings.updateConnection');
+    this.updateConnectionHint.textContent = i18n.message('settings.updateConnectionHint');
+    this.updateConnection.options[0].textContent = i18n.message('settings.updateConnectionSystem');
+    this.updateConnection.options[1].textContent = i18n.message('settings.updateConnectionDirect');
     const statusKey = saving ? 'settings.updatePreferencesSaving' : reading ? 'settings.updatePreferencesReading'
       : state?.status === 'write-failed' ? 'settings.updatePreferencesWriteFailed'
       : state?.status === 'read-failed' ? (state.errorCode === 'UPDATE_PREFERENCES_CORRUPT' ? 'error.update_preferences_corrupt'

@@ -45,7 +45,12 @@ try {
       await expect(switchControl).not.toBeChecked();
       await expect(switchControl).toBeEnabled();
       await expect(updateFailure).toBeHidden();
-      attempt.checks.push('automatic updates default on and retain confirmed value and focus pending write; retry confirms opt-out');
+      const connectionSelect = modal.getByRole('combobox', { name: 'Update connection' });
+      await expect(connectionSelect).toBeEnabled();
+      await expect(connectionSelect).toHaveValue('system');
+      await connectionSelect.selectOption('direct');
+      await expect(connectionSelect).toHaveValue('direct');
+      attempt.checks.push('automatic updates default on and retain confirmed value and focus pending write; retry confirms opt-out; update connection switches to direct');
 
       await general.focus();
       await page.keyboard.press('ArrowRight');
@@ -70,11 +75,12 @@ try {
       await page.keyboard.press('Escape');
       await expect(page.locator('#open')).toBeFocused();
       assert.equal((await page.evaluate(() => window.m034.associations())).reads.at(-1).aborted, true);
-      await page.evaluate(() => window.m034.update.external(true));
+      await page.evaluate(() => window.m034.update.external(true, 'direct'));
       await page.locator('#open').click();
       await expect(general).toHaveAttribute('aria-selected', 'true');
       await expect(switchControl).toBeEnabled();
       await expect(switchControl).toBeChecked();
+      await expect(connectionSelect).toHaveValue('direct');
       attempt.checks.push('keyboard tabs, injected panel controls, focus restoration, activation readback and cancellation');
       const locales=['en','zh-Hans','zh-Hant','ja','ko','de','fr','es','pt-BR','it','ru','ar','hi','id'];
       for(let i=0;i<20;i++) {
