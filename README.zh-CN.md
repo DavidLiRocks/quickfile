@@ -61,9 +61,11 @@ QuickFile 打开本地 HTML 时，默认在隔离预览中运行脚本，支持�
 
 ## 安装
 
+[QuickFile 0.4.3 release notes](docs/specs/0.4.3/release-notes.md)
+
 支持 **macOS 13+ / Apple Silicon**。下载已通过 Apple 公证的
-[0.4.2 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.2/QuickFile_0.4.2_aarch64.dmg)。
-0.4.0 和 0.4.1 用户可通过应用内更新升级。
+[0.4.3 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.3/QuickFile_0.4.3_aarch64.dmg)。
+0.4.0–0.4.2 用户可通过应用内更新升级。
 安装方式、默认打开关联和 Quick Look 排查见
 [安装说明](docs/installation.md)。
 

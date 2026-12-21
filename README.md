@@ -51,19 +51,20 @@ In the source editor for HTML or supported code files, choose **Format → Forma
 or press **Option-Shift-F** (**Alt+Shift+F** on Windows). You can undo the whole
 change in one step. The file on disk changes only when you save.
 
-## New in QuickFile 0.4.2
+## New in QuickFile 0.4.3
 
-Preview older PDFs in version history and choose **Current version** to return.
-On first use, the sidebar opens when you add a second distinct file. The outline
-follows the document. QuickFile remembers your manual sidebar choices.
+Focus Mode works independently of macOS full screen. Markdown links can open
+an absolute local path and jump to a source line. Settings opens in its own
+window, where you can choose a direct connection for updates or follow the
+system proxy settings.
 
 **Share with (Beta)** stays off by default. Enable it in **Settings → Share with**
 to share via WeChat or drag a file card into a Feishu or Teams chat.
 All three share the entire saved file, even from a selection. Choose the
 recipient and confirm sending in the other app.
 
-See the [release notes](docs/specs/0.4.2/release-notes.md#english) for HTML
-slides, Markdown selection, Mermaid, appearance and update improvements.
+See the [release notes](docs/specs/0.4.3/release-notes.md) for changes to
+the reading list, Quick Look and large HTML files.
 
 ## Interactive HTML previews
 
@@ -86,8 +87,8 @@ to static mode.
 ## Install
 
 The supported release target is **macOS 13+ on Apple Silicon**. Download the
-[notarized 0.4.2 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.2/QuickFile_0.4.2_aarch64.dmg)
-or update from 0.4.0 or 0.4.1 in the app.
+[notarized 0.4.3 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.3/QuickFile_0.4.3_aarch64.dmg)
+or update in the app from 0.4.0, 0.4.1 or 0.4.2.
 Follow the [installation guide](docs/installation.md) for application installation,
 default-file setup, and Quick Look troubleshooting.
 
