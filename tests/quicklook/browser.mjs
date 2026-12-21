@@ -21,6 +21,41 @@ const text = '# Quick Look\n\n| A | B |\n| --- | --- |\n| 文本 | 123 |\n\n' + 
   ['flow', 'st=>start: Start\ne=>end: End\nst->e'], ['sequence', 'Alice->Bob: hello'],
 ].map(([lang, source]) => '```' + lang + '\n' + source + '\n```').join('\n\n');
 const reports = [];
+async function checkFailureStates(browser) {
+  const page = await browser.newPage({ locale: 'zh-CN', colorScheme: 'light', viewport: { width: 720, height: 480 } });
+  await page.goto(origin + '/index.html');
+  const status = page.getByRole('status');
+  assert.equal(await status.getByRole('heading').textContent(), '无法显示预览');
+  assert.match(await status.locator('p').textContent(), /Finder.*空格键/);
+  const box = await status.boundingBox();
+  assert(Math.abs(box.x + box.width / 2 - 360) < 1 && Math.abs(box.y + box.height / 2 - 240) < 1);
+  const hintColor = () => status.locator('p').evaluate(node => getComputedStyle(node).color);
+  const light = await hintColor();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  assert.notEqual(await hintColor(), light);
+  await page.setViewportSize({ width: 256, height: 172 });
+  assert(await page.locator('.ql-failure').evaluate(node => node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight));
+
+  // Reject the first render acknowledgement, then accept the next preview on the same page.
+  const input = { requestId: randomUUID(), name: 'demo.md', text: '# Demo', systemAppearance: 'dark', preferredLanguages: ['en'] };
+  const failed = await page.evaluate(async input => {
+    let failure;
+    window.webkit = { messageHandlers: { quickLook: { async postMessage(message) {
+      if (message.type === 'rendered' && message.requestId === input.requestId) throw new Error('RENDER_REJECTED');
+      if (message.type === 'failed') failure = message;
+    } } } };
+    await window.quickFileQuickLook.render(input);
+    return failure;
+  }, input);
+  assert.deepEqual(failed, { type: 'failed', requestId: input.requestId, code: 'RENDER_REJECTED' });
+  assert.equal(await status.getByRole('heading').textContent(), 'No preview available');
+  assert.match(await status.locator('p').textContent(), /QuickFile/);
+  await page.evaluate(input => window.quickFileQuickLook.render(input), { ...input, requestId: randomUUID() });
+  assert.equal(await page.locator('.ql-failure').count(), 0);
+  assert.equal(await page.locator('#preview h1').textContent(), 'Demo');
+  await page.close();
+}
+
 const nestedImage = 'assets/brand/logo.png';
 const secondImage = 'assets/brand/mark.png';
 const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMQDVgAAAGDAQYNb2tdAAAAAElFTkSuQmCC';
@@ -135,6 +170,7 @@ try {
   for (const [name, driver] of [['chromium', chromium], ['webkit', webkit]]) {
     const browser = await driver.launch();
     try {
+      await checkFailureStates(browser);
       const page = await browser.newPage({ viewport: { width: 1100, height: 1600 } });
       const errors = [], outbound = [];
       page.on('pageerror', error => errors.push(error.message));
@@ -393,7 +429,7 @@ try {
       await page.evaluate(() => window.quickFileQuickLook.dispose());
       assert.equal(await page.locator('.ql-run,#preview').count(), 0);
       assert.deepEqual(errors, []); assert.deepEqual(outbound, []);
-      reports.push({ browser: name, passed: ['Markdown/table', 'four-real-diagram-engines', 'diagram-modal', 'system-owned-open-control', 'floating-outline-hover-no-pin-no-reflow', 'sampled-rail-and-current-row', 'smooth-outline-navigation', 'navigation-map-reuse', 'latest-target-and-reflow', 'manual-takeover', 'keyboard-and-reduced-motion-navigation', 'compact-content-only', 'width-height-boundaries', 'resize-dismissal-and-promotion', 'replace-and-release', 'passive-markdown', 'no-editor', 'local-image-permission-cancel-grant-and-stale', 'dispose', 'no-pageerror', 'no-outbound-requests'] });
+      reports.push({ browser: name, passed: ['missing-host', 'render-failure-and-recovery', 'Markdown/table', 'four-real-diagram-engines', 'diagram-modal', 'system-owned-open-control', 'floating-outline-hover-no-pin-no-reflow', 'sampled-rail-and-current-row', 'smooth-outline-navigation', 'navigation-map-reuse', 'latest-target-and-reflow', 'manual-takeover', 'keyboard-and-reduced-motion-navigation', 'compact-content-only', 'width-height-boundaries', 'resize-dismissal-and-promotion', 'replace-and-release', 'passive-markdown', 'no-editor', 'local-image-permission-cancel-grant-and-stale', 'dispose', 'no-pageerror', 'no-outbound-requests'] });
     } finally { await browser.close(); }
   }
 } finally { await new Promise(resolve => server.close(resolve)); }

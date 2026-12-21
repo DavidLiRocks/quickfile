@@ -3,6 +3,7 @@ import type { ReaderError } from '../domain/errors';
 import type { RendererEvent, TextPreviewAdapter } from '../renderers/contracts';
 import { OutlineController } from '../ui/outline-controller';
 import { FloatingOutline } from '../ui/floating-outline';
+import { icon } from '../ui/icons';
 import { isEnvironment, isPreviewInput, type PreviewInput, type QuickLookEnvironment } from './protocol';
 import { defaultQuickLookPresentation, resolveQuickLookPresentation, type QuickLookPresentation, type QuickLookPresentationResolver } from './presentation';
 import { I18nService } from '../i18n/service';
@@ -39,6 +40,28 @@ export class QuickLookRuntime {
     createI18n?(environment: QuickLookEnvironment): I18nService;
   }) {}
   private active(run: Run): boolean { return this.current === run && this.generation === run.generation && !run.disposed && !run.abort.signal.aborted; }
+  async showMissingHost(environment: QuickLookEnvironment): Promise<void> {
+    const i18n = new I18nService({ languages: environment.preferredLanguages });
+    try {
+      await i18n.ready();
+      // A render or disposal supersedes the startup handshake, even while a locale loads.
+      if (this.generation === 0) this.showFailure(this.resolver(environment, i18n), 'needsHost');
+    } finally { i18n.dispose(); }
+  }
+  private showFailure({ language, direction, labels }: QuickLookPresentation, reason: 'needsHost' | 'failure'): void {
+    document.documentElement.lang = language;
+    document.documentElement.dir = direction;
+    const failure = document.createElement('main');
+    failure.className = 'ql-failure';
+    failure.innerHTML = `<div role="status">
+      <span class="ql-failure-mark" aria-hidden="true"></span>
+      <h1></h1><p></p>
+    </div>`;
+    failure.querySelector('.ql-failure-mark')!.append(icon('type-file'), icon('preview'));
+    failure.querySelector('h1')!.textContent = labels.empty;
+    failure.querySelector('p')!.textContent = labels[reason];
+    this.host.replaceChildren(failure);
+  }
   /** ResizeObserver is available on the macOS 13 WebKit deployment baseline. */
   private viewport(run: Run): void {
     const { width, height } = run.node.getBoundingClientRect();
@@ -209,8 +232,7 @@ export class QuickLookRuntime {
       this.current = undefined; await this.retire(run).catch(() => {});
       // Failure cleanup can be asynchronous too. Never overwrite a replacement.
       if (this.generation !== generation) return;
-      const failure = document.createElement('p'); failure.className = 'ql-failure'; failure.textContent = run.presentation.labels.failure;
-      this.host.replaceChildren(failure);
+      this.showFailure(run.presentation, 'failure');
       await this.options.native({ type: 'failed', requestId: input.requestId, code: error instanceof Error ? error.message.slice(0, 128) : 'MARKDOWN_PARSE_FAILED' });
     }
   }
