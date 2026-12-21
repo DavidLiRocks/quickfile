@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type {} from './fixture';
 
 const indicator = (page: Page) => page.locator('.rw-toolbar .rw-zoom');
+const presets = [50, 75, 90, 100, 110, 125, 150, 175, 200];
 async function selectPdfZoom(page: Page, percent: number) {
   await indicator(page).click();
   await page.getByRole('menuitem', { name: `${percent}%`, exact: true }).click();
@@ -46,6 +47,42 @@ test('zoom reset still activates if its label is redrawn during the click', asyn
   await expect(zoom).toBeHidden();
 });
 
+test('one mouse release resets zoom even if the toolbar reinserts the pressed button', async ({ page }) => {
+  await open(page, 'md');
+  await page.keyboard.press('Meta+=');
+  const zoom = indicator(page);
+  await zoom.hover();
+  await page.mouse.down();
+  await zoom.evaluate(button => {
+    const parent = button.parentElement!, next = button.nextSibling;
+    button.remove();
+    parent.insertBefore(button, next);
+  });
+  await page.mouse.up();
+  await expect(zoom).toBeHidden();
+  await expect(page.locator('.qf-md-preview-content p').first()).toHaveCSS('font-size', '16px');
+});
+
+test('a cancelled press, right click or release from outside the percentage does not reset zoom', async ({ page }) => {
+  await open(page, 'md');
+  await page.keyboard.press('Meta+-');
+  const zoom = indicator(page);
+  await zoom.click({ button: 'right' });
+  await expect(zoom).toHaveText('90%');
+  await zoom.hover();
+  await page.mouse.down();
+  await expect(zoom).toBeVisible();
+  await page.mouse.move(600, 400);
+  await page.mouse.up();
+  await expect(zoom).toHaveText('90%');
+  await page.mouse.down();
+  await zoom.hover();
+  await page.mouse.up();
+  await expect(zoom).toHaveText('90%');
+  await zoom.click();
+  await expect(zoom).toBeHidden();
+});
+
 test('toolbar zoom remains visible until one click resets to 100% without a popup', async ({ page }) => {
   await open(page, 'md');
   await page.clock.install();
@@ -54,7 +91,7 @@ test('toolbar zoom remains visible until one click resets to 100% without a popu
   await page.keyboard.press('Meta+=');
   await page.clock.fastForward(5000);
   await expect(zoom).toBeVisible();
-  await expect(zoom).toHaveText('125%');
+  await expect(zoom).toHaveText('110%');
   await zoom.hover();
   await expect(zoom).toHaveAttribute('title', 'Reset to 100%');
   await expect(zoom).toHaveAccessibleName('Reset to 100%');
@@ -66,7 +103,7 @@ test('toolbar zoom remains visible until one click resets to 100% without a popu
   await expect(page.locator('.rw-popover')).toBeHidden();
   await expect(page.locator('.qf-md-preview-content p').first()).toHaveCSS('font-size', '16px');
   await page.keyboard.press('Meta+-');
-  await expect(zoom).toHaveText('75%');
+  await expect(zoom).toHaveText('90%');
   await zoom.click();
   await expect(zoom).toBeHidden();
   await expect(page.locator('.rw-popover')).toBeHidden();
@@ -80,13 +117,27 @@ test('switching back from PDF restores the one-step zoom button and keyboard act
   await expect(zoom).toHaveAttribute('aria-haspopup', 'menu');
   await selectPdfZoom(page, 100);
   await page.evaluate(() => window.productTest.app().activate('md'));
-  await expect(zoom).toHaveText('125%');
+  await expect(zoom).toHaveText('110%');
   await expect(zoom).toHaveAttribute('title', 'Reset to 100%');
   await expect(zoom).not.toHaveAttribute('aria-haspopup');
   await zoom.press('Enter');
   await expect(zoom).toBeHidden();
   await expect(page.locator('.rw-toolbar button:focus')).toHaveCount(1);
   await expect(page.locator('.rw-popover')).toBeHidden();
+});
+
+test('Markdown shortcuts visit every preset in both directions and stop at the limits', async ({ page }) => {
+  await open(page, 'md');
+  const zoom = indicator(page);
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Meta+-');
+  for (const [key, levels] of [['=', presets], ['-', [...presets].reverse()]] as const) {
+    for (const percent of levels) {
+      if (percent === 100) await expect(zoom).toBeHidden();
+      else await expect(zoom).toHaveText(`${percent}%`);
+      await page.keyboard.press(`Meta+${key}`);
+    }
+  }
+  await expect(zoom).toHaveText('50%');
 });
 
 test('Markdown zoom keeps the same chapter at both limits and ignores unrelated chords', async ({ page }) => {
@@ -112,16 +163,16 @@ test('Markdown zoom follows the current document through preview, split and sour
   await expect(paragraph).toHaveCSS('font-size', '16px');
   const toolbar = page.locator('.rw-toolbar'), initial = await toolbar.boundingBox();
   await page.keyboard.press('Meta+=');
-  await expect(indicator(page)).toHaveText('125%');
-  await expect(paragraph).toHaveCSS('font-size', '20px');
+  await expect(indicator(page)).toHaveText('110%');
+  await expect(paragraph).toHaveCSS('font-size', '17.6px');
   expect(await toolbar.boundingBox()).toEqual(initial);
   await page.getByRole('button', { name: 'Split view', exact: true }).click();
   const width = await page.locator('.rw-source').evaluate(el => el.clientWidth);
-  await expect(font(page)).toHaveCSS('font-size', '16.25px');
+  await expect(font(page)).toHaveCSS('font-size', '14.3px');
   await page.locator('.cm-content').click();
   await page.keyboard.press('Meta+Shift+=');
-  await expect(font(page)).toHaveCSS('font-size', '19.5px');
-  await expect(paragraph).toHaveCSS('font-size', '24px');
+  await expect(font(page)).toHaveCSS('font-size', '16.25px');
+  await expect(paragraph).toHaveCSS('font-size', '20px');
   await indicator(page).click();
   await expect(page.locator('.cm-content')).toBeFocused();
   await expect(font(page)).toHaveCSS('font-size', '13px');
@@ -129,14 +180,14 @@ test('Markdown zoom follows the current document through preview, split and sour
   expect(await page.locator('.rw-source').evaluate(el => el.clientWidth)).toBe(width);
   await page.getByRole('button', { name: 'Source', exact: true }).click();
   await page.keyboard.press('Meta+-');
-  await expect(font(page)).toHaveCSS('font-size', '9.75px');
+  await expect(font(page)).toHaveCSS('font-size', '11.7px');
   await open(page, 'other');
   await expect(page.locator('.qf-md-preview-content')).toContainText('Second document.');
   await expect(indicator(page)).toBeHidden();
   await expect(paragraph).toHaveCSS('font-size', '16px');
   await page.evaluate(() => window.productTest.app().activate('md'));
-  await expect(indicator(page)).toHaveText('75%');
-  await expect(font(page)).toHaveCSS('font-size', '9.75px');
+  await expect(indicator(page)).toHaveText('90%');
+  await expect(font(page)).toHaveCSS('font-size', '11.7px');
   await page.keyboard.press('Meta+0');
   await expect(font(page)).toHaveCSS('font-size', '13px');
   await expect(indicator(page)).toBeHidden();
@@ -162,7 +213,7 @@ for (const id of ['plain', 'code']) {
     await expect.poll(readingLine).toBeCloseTo(300, 0);
     const before = await page.evaluate(id => window.productTest.buffer(id), id);
     await page.keyboard.press('Meta+=');
-    await expect(font(page)).toHaveCSS('font-size', '16.25px');
+    await expect(font(page)).toHaveCSS('font-size', '14.3px');
     await expect.poll(readingLine).toBeCloseTo(300, 0);
     const metrics = await page.evaluate(() => {
       const view = window.productTest.app().editing!.workspace.editor.view;
@@ -192,17 +243,30 @@ test('PDF reset is fixed 100% and follows the same zoom steps and bounds as the 
   await expect(fit).toHaveAttribute('aria-pressed', 'true');
   const fitted = parseInt((await zoom.innerText()), 10);
   await page.keyboard.press('Meta+=');
-  await expect(zoom).toHaveText(`${fitted + 25}%`);
+  await expect(zoom).toHaveText(`${presets.find(percent => percent > fitted)}%`);
   await selectPdfZoom(page, 100);
   await expect(zoom).toHaveText('100%');
   await expect(fit).toHaveAttribute('aria-pressed', 'false');
-  for (let i = 0; i < 4; i++) await page.keyboard.press('Meta+-');
-  await expect(zoom).toHaveText('50%');
+  for (const percent of [90, 75, 50, 50]) {
+    await page.keyboard.press('Meta+-');
+    await expect(zoom).toHaveText(`${percent}%`);
+  }
   await expect(page.locator('.rw-feedback')).toBeHidden();
   await page.keyboard.press('Meta+0');
   await expect(zoom).toHaveText('100%');
   await expect(indicator(page)).toHaveCount(1);
-  await selectPdfZoom(page, 110);
+  await page.keyboard.press('Meta+=');
+  await expect(zoom).toHaveText('110%');
+  await page.getByRole('button', { name: 'Zoom In', exact: true }).click();
+  await expect(zoom).toHaveText('125%');
+  await page.getByRole('button', { name: 'Zoom Out', exact: true }).click();
+  await expect(zoom).toHaveText('110%');
+  await page.keyboard.press('Meta+-');
+  await expect(zoom).toHaveText('100%');
+  await zoom.click();
+  const picker = page.getByRole('menu', { name: 'PDF zoom' });
+  await expect(picker.getByRole('menuitem')).toHaveText(presets.map(percent => `${percent}%`));
+  await picker.getByRole('menuitem', { name: '110%', exact: true }).click();
   await expect(zoom).toHaveText('110%');
 });
 
@@ -218,8 +282,8 @@ test('static HTML zoom keeps the pane size and original reading paragraph in spl
   await expect(heading).toBeInViewport();
   const width = (await frame.boundingBox())!.width;
   await page.evaluate(() => window.productTest.command('zoom-in'));
-  await expect(font(page)).toHaveCSS('font-size', '16.25px');
-  await expect(frame).toHaveCSS('transform', 'matrix(1.25, 0, 0, 1.25, 0, 0)');
+  await expect(font(page)).toHaveCSS('font-size', '14.3px');
+  await expect(frame).toHaveCSS('transform', 'matrix(1.1, 0, 0, 1.1, 0, 0)');
   expect((await frame.boundingBox())!.width).toBeCloseTo(width, 0);
   await expect(heading).toBeInViewport();
   await indicator(page).click();

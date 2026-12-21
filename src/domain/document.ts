@@ -9,8 +9,15 @@ export type ViewMode = 'source' | 'preview' | 'split';
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
 export type Pane = 'source' | 'preview';
 export const ZOOM_PERCENTAGES = [50, 75, 90, 100, 110, 125, 150, 175, 200] as const;
+const DESCENDING_ZOOM_PERCENTAGES = [...ZOOM_PERCENTAGES].reverse();
 export const PDF_MIN_ZOOM = ZOOM_PERCENTAGES[0] / 100, PDF_MAX_ZOOM = ZOOM_PERCENTAGES[ZOOM_PERCENTAGES.length - 1] / 100;
 export type PdfZoom = Readonly<{ mode: 'fit-width' | 'fit-page' }> | Readonly<{ mode: 'fixed'; value: number }>;
+
+export function nextZoomPercent(percent: number, direction: 'zoom-in' | 'zoom-out'): number | undefined {
+  return direction === 'zoom-in'
+    ? ZOOM_PERCENTAGES.find(value => value > percent)
+    : DESCENDING_ZOOM_PERCENTAGES.find(value => value < percent);
+}
 
 export function isSourceOnly(kind: DocumentKind): kind is 'text' | 'code' {
   return kind === 'text' || kind === 'code';

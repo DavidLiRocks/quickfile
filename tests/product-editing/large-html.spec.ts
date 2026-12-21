@@ -16,11 +16,11 @@ test('document zoom affects only paged source and survives page navigation', asy
   const source = page.locator('.html-pages pre'), header = page.locator('.html-pages header');
   await source.focus();
   await page.keyboard.press('Meta+=');
-  await expect(source).toHaveCSS('font-size', '16.25px');
+  await expect(source).toHaveCSS('font-size', '14.3px');
   await expect(header).toHaveCSS('font-size', '13px');
   await page.getByRole('button', { name: 'Next Page' }).click();
   await expect(source).toContainText('page 2 ');
-  await expect(source).toHaveCSS('font-size', '16.25px');
+  await expect(source).toHaveCSS('font-size', '14.3px');
   await page.locator('.rw-zoom').click();
   await expect(page.locator('.rw-zoom')).toBeHidden();
   await expect(source).toHaveCSS('font-size', '13px');

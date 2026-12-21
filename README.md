@@ -38,7 +38,9 @@ toolbar adapts to the file and view: **Source**, **Split view**, **Preview**.
 PDF has separate **Fit Width** and **Fit Page** buttons. Each file remembers its zoom mode.
 
 In the main macOS window, press `⌘+` (or `⌘=`) to zoom in and `⌘-` to zoom out.
-The **View** menu also offers zoom commands. For non-PDF documents, the toolbar
+The shortcuts, **View** menu, and PDF zoom buttons step through nine levels:
+50%, 75%, 90%, 100%, 110%, 125%, 150%, 175%, and 200%. Trackpad pinch-to-zoom
+remains continuous for PDFs. For non-PDF documents, the toolbar
 shows the current percentage only when it differs from 100%. Hover over it for
 **Reset to 100%**, or click it to reset immediately. `⌘0` also resets the zoom.
 Both panes in Split view scale together, leaving

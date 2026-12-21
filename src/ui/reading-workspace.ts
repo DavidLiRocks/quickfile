@@ -3,7 +3,7 @@ import type { MessageKey } from '../i18n/catalogs';
 import { bindPopupChrome, chromeLabel, refreshChrome } from '../i18n/dom';
 import type { DiagnosticsPopup } from './diagnostics-popup';
 import type { DocumentHistoryContext, DocumentHistoryPopup } from './document-history-popup';
-import { isSourceOnly, normalizeViewState, ZOOM_PERCENTAGES, type DocumentEntry, type ViewMode, type ViewState } from '../domain/document';
+import { isSourceOnly, nextZoomPercent, normalizeViewState, ZOOM_PERCENTAGES, type DocumentEntry, type ViewMode, type ViewState } from '../domain/document';
 import { DiagnosticStore } from '../app/diagnostic-store';
 import type { ApplyResult, BufferStore } from '../editor/buffers';
 import { EditorHost } from '../editor/host';
@@ -61,8 +61,7 @@ export interface ReadingWorkspaceOptions {
 type TextView = Exclude<ViewState, { kind: 'pdf' }>;
 type Glyph = IconName | 'zoom';
 interface Choice { label: string; icon?: IconName; run(): void; disabled?: boolean; checked?: boolean }
-// Keep the button as the hit target and preserve focus until click. WebKit can
-// drop a click if its pressed percentage text is replaced before mouseup.
+// Keep the button as the hit target and leave focus in the document.
 function addZoomValue(button: HTMLButtonElement): HTMLSpanElement {
   const value = document.createElement('span');
   value.className = 'rw-zoom-value';
@@ -317,11 +316,12 @@ export class ReadingWorkspace {
       if (command === 'zoom-reset') this.pdfAction('set-zoom', 1);
       else this.pdfAction(command);
     } else {
+      const percent = command === 'zoom-reset' ? 100 : nextZoomPercent(this.zoomPercent!, command);
+      if (percent === undefined) return;
       const source = this.editor.sourceViewport, geometry = source.geometry();
       const line = geometry.clientHeight ? source.yToLine(geometry.scrollTop) : undefined;
       const page = this.emptyState?.content?.querySelector('pre');
       const position = page && page.scrollTop / page.scrollHeight;
-      const percent = command === 'zoom-reset' ? 100 : this.zoomPercent! + (command === 'zoom-in' ? 25 : -25);
       if (percent === 100) this.forgetZoom(this.entry.id); else this.textZoom.set(this.entry.id, percent);
       this.applyTextZoom(percent);
       if (page && position) page.scrollTop = position * page.scrollHeight;
@@ -503,6 +503,7 @@ export class ReadingWorkspace {
     this.pdfNav.append(previous, this.pdfPageButton, next);
     const zoomOut = add('zoom', 'zoom-out', 'diagram.zoomOut', () => this.pdfAction('zoom-out'), pdf, pdfBlocked);
     const zoom = add('zoom', 'zoom', () => uiText(pdf() ? 'pdf.zoom' : 'menu.resetZoom'), trigger => {
+      if (trigger.hidden) return; // A mouse release may have already reset the document.
       if (!pdf()) return this.zoom('zoom-reset');
       this.openChoices(trigger, uiText('pdf.zoom'), ZOOM_PERCENTAGES.map(percent => ({
         label: `${percent}%`, checked: this.status?.zoomMode === 'fixed' && this.zoomPercent === percent,
@@ -511,6 +512,23 @@ export class ReadingWorkspace {
     }, () => pdf() || (this.zoomPercent ?? 100) !== 100, () => pdf() ? pdfBlocked() : ready());
     const zoomValue = addZoomValue(zoom);
     zoom.classList.add('rw-zoom');
+    // A toolbar refresh between press and release can suppress the browser's
+    // click. Reset on a matched mouse release; keep click for keyboard, touch
+    // and accessibility activation, and for the PDF picker.
+    let resetPress: { pointerId: number; generation: number } | undefined;
+    zoom.addEventListener('pointerdown', event => {
+      resetPress = !pdf() && !zoom.disabled && event.pointerType === 'mouse' && event.button === 0 && !event.ctrlKey
+        ? { pointerId: event.pointerId, generation: this.generation } : undefined;
+    });
+    const cancelReset = () => { resetPress = undefined; };
+    zoom.addEventListener('pointerleave', cancelReset);
+    zoom.addEventListener('pointercancel', cancelReset);
+    zoom.addEventListener('pointerup', event => {
+      const press = resetPress;
+      cancelReset();
+      if (press?.pointerId === event.pointerId && press.generation === this.generation && event.button === 0 &&
+          !zoom.hidden && !zoom.disabled && !pdf()) this.zoom('zoom-reset');
+    });
     const updateZoom = () => {
       const percent = this.zoomPercent;
       const value = percent === undefined ? '—' : `${percent}%`;
@@ -736,8 +754,8 @@ export class ReadingWorkspace {
     const pdf = this.entry?.kind === 'pdf';
     const percent = this.composing || pdf && (this.pdfHistoryBusy || !this.options.actions.pdf) ? undefined : this.zoomPercent;
     return {
-      'zoom-in': percent !== undefined && percent < ZOOM_PERCENTAGES[ZOOM_PERCENTAGES.length - 1] ? false : null,
-      'zoom-out': percent !== undefined && percent > ZOOM_PERCENTAGES[0] ? false : null,
+      'zoom-in': percent !== undefined && nextZoomPercent(percent, 'zoom-in') !== undefined ? false : null,
+      'zoom-out': percent !== undefined && nextZoomPercent(percent, 'zoom-out') !== undefined ? false : null,
       'zoom-reset': percent !== undefined && (percent !== 100 || pdf && this.status?.zoomMode !== 'fixed') ? false : null,
       'view-preview': mode && mode === 'preview',
       'view-source': mode && mode === 'source',

@@ -76,7 +76,7 @@ test('document zoom from the main window keeps the focused scripted frame alive'
   const preview = scriptFrame(page);
   // AppKit delivers commands directly to the main window, even with iframe focus.
   await page.evaluate(() => window.productTest.command('zoom-in'));
-  await expect(preview).toHaveCSS('transform', 'matrix(1.25, 0, 0, 1.25, 0, 0)');
+  await expect(preview).toHaveCSS('transform', 'matrix(1.1, 0, 0, 1.1, 0, 0)');
   await frame(page).getByRole('button', { name: 'Count 1' }).click();
   await page.evaluate(() => window.productTest.command('zoom-reset'));
   await expect(page.locator('.rw-zoom')).toBeHidden();

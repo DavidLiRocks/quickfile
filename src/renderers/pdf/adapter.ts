@@ -1,6 +1,6 @@
 import { AnnotationMode, AnnotationType, getDocument, PDFWorker, TextLayer,
   type PDFDocumentLoadingTask, type PDFDocumentProxy, type PDFPageProxy, type PageViewport, type RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { defaultViewState, ZOOM_PERCENTAGES, type ViewState } from '../../domain/document';
+import { defaultViewState, nextZoomPercent, ZOOM_PERCENTAGES, type ViewState } from '../../domain/document';
 import { ReaderFailure, readerError, type ReaderError } from '../../domain/errors';
 import { assertDocumentSize, LIMITS } from '../../domain/limits';
 import type { OutlineItem, OutlineTarget } from '../../domain/outline';
@@ -255,8 +255,8 @@ export class PdfAdapter implements RendererAdapter {
     this.listen(pageInput, 'keydown', event => { if ((event as KeyboardEvent).key === 'Enter') { event.preventDefault(); submitPage(); } });
     this.listen(pageInput, 'blur', submitPage);
     this.listen(zoom, 'change', () => this.runAction(() => this.setZoom(zoom.value === 'fit-width' || zoom.value === 'fit-page' ? { mode: zoom.value } : { mode: 'fixed', value: Number(zoom.value) })));
-    const step = (amount: number) => this.setZoom({ mode: 'fixed', value: this.zoomAt(this.state.page) + amount });
-    this.listen(zoomOut, 'click', () => this.runAction(() => step(-0.25))); this.listen(zoomIn, 'click', () => this.runAction(() => step(0.25)));
+    this.listen(zoomOut, 'click', () => this.runAction(() => this.command({ type: 'zoom-out' })));
+    this.listen(zoomIn, 'click', () => this.runAction(() => this.command({ type: 'zoom-in' })));
     const observer = new ResizeObserver(() => {
       if (!this.alive()) return;
       const width = scroller.clientWidth, height = scroller.clientHeight;
@@ -330,7 +330,7 @@ export class PdfAdapter implements RendererAdapter {
     if (!this.alive() || !this.pdf || !this.scroller) return null;
     const { page, zoom } = this.readState();
     return { documentId: this.input!.documentId, generation: this.context!.generation, page, pageCount: this.pdf.numPages,
-      zoomMode: zoom.mode, zoomPercent: Math.round(this.zoomAt(page) * 100) };
+      zoomMode: zoom.mode, zoomPercent: this.zoomPercentAt(page) };
   }
   subscribePreviewStatus(listener: (status: PdfPreviewStatus | null) => void): () => void {
     this.statusListeners.add(listener); try { listener(this.getPreviewStatus()); } catch { /* Subscriber errors do not own renderer state. */ } return () => this.statusListeners.delete(listener);
@@ -350,10 +350,9 @@ export class PdfAdapter implements RendererAdapter {
       if (!Number.isFinite(command.value) || command.value < MIN_ZOOM || command.value > MAX_ZOOM) return { accepted: false, reason: 'ZOOM_BOUNDARY' };
       await this.setZoom({ mode: 'fixed', value: command.value });
     } else if (command.type === 'zoom-out' || command.type === 'zoom-in') {
-      const zoom = this.zoomAt(page);
-      const value = clamp(zoom + (command.type === 'zoom-out' ? -0.25 : 0.25), MIN_ZOOM, MAX_ZOOM);
-      if (command.type === 'zoom-in' ? value <= zoom : value >= zoom) return { accepted: false, reason: 'ZOOM_BOUNDARY' };
-      await this.setZoom({ mode: 'fixed', value });
+      const percent = nextZoomPercent(this.zoomPercentAt(page), command.type);
+      if (percent === undefined) return { accepted: false, reason: 'ZOOM_BOUNDARY' };
+      await this.setZoom({ mode: 'fixed', value: percent / 100 });
     } else return { accepted: false, reason: 'UNSUPPORTED' };
     return { accepted: true };
   }
@@ -498,7 +497,7 @@ export class PdfAdapter implements RendererAdapter {
     clearTimeout(this.pinchRenderTimer); this.pinchRenderTimer = undefined;
     return true;
   }
-  private runAction(action: () => Promise<void>): void {
+  private runAction(action: () => Promise<unknown>): void {
     if (this.alive()) void action().catch(error => {
       if (this.alive() && !(error instanceof Error && error.name === 'AbortError')) this.diagnostic('PDF_NAVIGATION_FAILED', '无法定位到该页，可重新加载后重试。');
     });
@@ -532,6 +531,10 @@ export class PdfAdapter implements RendererAdapter {
   }
   private zoomAt(page: number): number {
     return this.state.zoom.mode === 'fixed' ? this.state.zoom.value : this.index!.scale(page) / CSS_UNITS;
+  }
+  private zoomPercentAt(page: number): number {
+    // Step from the displayed percentage so a fitted or pinched scale never repeats a label.
+    return Math.round(this.zoomAt(page) * 100);
   }
   private applyZoom(zoom: PdfZoom, point?: ZoomPoint): void {
     const scroller = this.scroller, index = this.index;
