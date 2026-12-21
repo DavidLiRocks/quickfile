@@ -64,6 +64,7 @@ let ownershipFlushGate: Promise<void> | undefined, releaseOwnershipFlush: (() =>
 let readerClearGate: Promise<void> | undefined, releaseReaderClear: (() => void) | undefined;
 const resourceTokens = new Set<string>();
 let holdRead: { id: string; task: Promise<void>; release(): void } | undefined;
+let holdProbe: Promise<void> | undefined, releaseProbe: (() => void) | undefined;
 let gate: { pending: string | null; canceled: Set<string>; allowed: boolean } | undefined;
 let cancelReply: 'normal' | 'reject' | 'hang' = 'normal', holdNativeCommit = false;
 const heldNativeCommits: { id: string; resolve(): void; reject(cause: unknown): void }[] = [];
@@ -106,6 +107,7 @@ const activeClient: Pick<ActiveDocumentClient, 'setActiveWatch' | 'getActiveWatc
   async getActiveWatchState() { return watch; },
   async onWake(handler) { watchWake = handler; return () => { watchWake = undefined; }; },
   async probe({ handle, generation }) {
+    if (holdProbe) await holdProbe;
     if (handle.documentId === failRead) return { status: 'unavailable', stamp: handle, error: readerError('FILE_MISSING', 'probe') };
     if (handle.documentId !== reportId || !changedHtml) return { status: 'unchanged', stamp: handle, diskRevision };
     const bytes = disk.get(reportId)!.slice(), readToken = crypto.randomUUID(), baseVersion = crypto.randomUUID();
@@ -434,6 +436,10 @@ const testing = {
       conflictToken: attempt.request.sha256, disk: { size: attempt.request.byteLength, modifiedNs: '1', sha256: attempt.request.sha256 } };
   },
   watchedId: () => watch.snapshot?.binding.documentId,
+  holdProbe: (hold: boolean) => {
+    if (hold) holdProbe = new Promise(resolve => { releaseProbe = resolve; });
+    else { releaseProbe?.(); holdProbe = undefined; }
+  },
   watchedDocuments: () => [...watchedDocuments],
   removeWatchedFile: () => {
     const snapshot = watch.snapshot;

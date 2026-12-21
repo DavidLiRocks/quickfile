@@ -11,6 +11,98 @@ async function openFixture(page: Page, query = 'macos-titlebar&share=enabled') {
   await page.waitForFunction(() => !!window.productTest);
 }
 
+test('switching files keeps the toolbar steady while a read and disk check settle', async ({ page }) => {
+  await openFixture(page, 'macos-titlebar&share=enabled&watch-files&locale=en');
+  const notes = await page.evaluate(() => window.productTest.htmlPreviews.notesId);
+  await page.evaluate(id => window.productTest.open(['other', id]), notes);
+  await active(page, notes);
+  await expect.poll(() => page.evaluate(() => window.productTest.watchedId())).toBe(notes);
+  const controls = () => page.locator('.share-trigger, .rw-toolbar-end button, .rw-secondary .rw-align-end')
+    .evaluateAll(buttons => buttons.filter(button => button.getClientRects().length)
+      .map(button => [button.getAttribute('title'), button.getBoundingClientRect().x, getComputedStyle(button).opacity]));
+  const before = await controls();
+  const status = page.locator('.load-status');
+  const diagnostics = page.locator('.toolbar-end button[data-count]');
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1000);
+  await page.evaluate(() => {
+    window.productTest.holdRead('other');
+    return window.productTest.app().activate('other');
+  });
+  await expect.poll(() => page.evaluate(() => window.productTest.watchedId())).toBe('other');
+  await page.clock.runFor(100);
+  await expect(diagnostics).toBeHidden();
+  await expect(status).toHaveCSS('opacity', '0');
+  expect(await controls()).toEqual(before);
+  await expect(page.locator('.fullscreen-toggle')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Find', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Copy', exact: true })).toBeDisabled();
+
+  await page.clock.runFor(300);
+  await expect(diagnostics).toBeHidden();
+  await expect(status).toHaveCSS('opacity', '1');
+  await expect(status).toContainText('Loading');
+  expect((await status.boundingBox())!.y).toBeGreaterThanOrEqual(
+    await page.locator('.rw-toolbar').evaluate(bar => bar.getBoundingClientRect().bottom));
+  await page.evaluate(() => window.productTest.holdRead(null));
+  await page.clock.resume();
+  await active(page, 'other');
+  await expect(status).toBeHidden();
+  await expect(diagnostics).toBeHidden();
+  expect(await controls()).toEqual(before);
+});
+
+test('disk checks that outlast a switch stay available and errors appear immediately', async ({ page }) => {
+  await openFixture(page, 'macos-titlebar&watch-files&locale=en');
+  const notes = await page.evaluate(() => window.productTest.htmlPreviews.notesId);
+  await page.evaluate(id => window.productTest.open(['other', id]), notes);
+  await active(page, notes);
+  await page.evaluate(() => window.productTest.app().activate('other'));
+  await active(page, 'other');
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1000);
+  await page.evaluate(id => {
+    window.productTest.holdProbe(true);
+    return window.productTest.app().activate(id);
+  }, notes);
+  const diagnostics = page.locator('.toolbar-end button[data-count]');
+  await expect.poll(() => page.evaluate(() => window.productTest.watchedId())).toBe(notes);
+  await page.clock.runFor(100);
+  await expect(diagnostics).toBeHidden();
+  await page.clock.runFor(300);
+  await expect(diagnostics).toBeVisible();
+  await expect(diagnostics).toHaveAttribute('data-severity', 'info');
+  await page.evaluate(() => window.productTest.holdProbe(false));
+  await expect(diagnostics).toBeHidden();
+  await page.evaluate(() => {
+    window.productTest.failRead('other');
+    return window.productTest.app().activate('other');
+  });
+  await expect(diagnostics).toHaveAttribute('data-severity', 'error');
+  await expect(diagnostics).toBeVisible();
+});
+
+test('a pending preview shares the load indicator and cannot leave it on the next file', async ({ page }) => {
+  await openFixture(page, 'macos-titlebar&html-scripts');
+  const { reportId, notesId } = await page.evaluate(() => {
+    const { reportId, notesId } = window.productTest.htmlPreviews;
+    window.productTest.update(reportId, '<h1>Report</h1><script>document.title = "Report"</script>');
+    window.productTest.htmlPreviews.hold(true);
+    return { reportId, notesId };
+  });
+  await page.evaluate(ids => window.productTest.open(ids), [reportId, notesId]);
+  await active(page, notesId);
+  await page.evaluate(id => window.productTest.app().activate(id), reportId);
+  await expect.poll(() => page.evaluate(() => window.productTest.htmlPreviews.active())).toBe(1);
+  await expect(page.locator('.load-status')).toHaveCSS('opacity', '1');
+  await expect(page.locator('.rw-preview-status')).toBeHidden();
+  await page.evaluate(id => window.productTest.app().activate(id), notesId);
+  await page.evaluate(() => window.productTest.htmlPreviews.hold(false));
+  await active(page, notesId);
+  await expect(page.locator('.load-status')).toBeHidden();
+  await expect(page.locator('.rw-preview-status')).toBeHidden();
+});
+
 async function settlePanels(page: Page) {
   await page.locator('.app-shell').evaluate(async shell => {
     const animations = shell.getAnimations({ subtree: true }).filter(animation =>

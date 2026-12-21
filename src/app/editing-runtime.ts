@@ -137,7 +137,7 @@ export class EditingRuntime {
     const run: Activation = { entry, domainGeneration, rendererGeneration: -1, abort: new AbortController(), revision: -1 };
     this.active = run; this.readyStamp = undefined; this.previewFailure = undefined;
     const presentation = this.session.buffers.has(entry.id) ? this.workspace.setDocument(entry)
-      : this.workspace.setDocument(entry, { title: messageRef('status.readingSource'), actions: [] });
+      : this.workspace.setDocument(entry, { loading: true, title: messageRef('status.readingSource'), actions: [] });
     if (!presentation.accepted) throw new Error(presentation.reason);
     await this.clearPreview(previous);
     if (!this.current(run)) return;

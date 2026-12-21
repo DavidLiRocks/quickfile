@@ -24,10 +24,12 @@ import { readingSettings, type SettingsService } from './reading-preferences';
 import type { SplitPreference } from '../contracts/v03';
 import { LazySourceSearch } from './lazy-source-search';
 import { positionWorkspaceLayer } from './layout';
+import { LOAD_FEEDBACK_DELAY_MS } from './messages';
 import './reading-workspace.css';
 
 export type WorkspaceResult = { readonly accepted: true } | { readonly accepted: false; readonly reason: string };
 export interface WorkspaceEmptyState {
+  readonly loading?: boolean;
   readonly content?: HTMLElement;
   readonly title?: string | MessageRef; readonly message?: string | MessageRef;
   readonly actions?: readonly { label: string | MessageRef; run: () => void | Promise<unknown> }[];
@@ -102,6 +104,7 @@ export class ReadingWorkspace {
   private historyCheck = 0;
   private pdfHistoryBusy = false;
   private readonly diagnosticButton: HTMLButtonElement;
+  private checkTimer?: number;
   private readonly pdfPageButton: HTMLButtonElement;
   private readonly pdfNav = document.createElement('div');
   private readonly modeButtons = new Map<ViewMode, HTMLButtonElement>();
@@ -261,6 +264,9 @@ export class ReadingWorkspace {
     if (changing || entry?.registrationId !== this.entry?.registrationId) {
       this.historyCheck++;
       this.historyButton.hidden = true;
+      clearTimeout(this.checkTimer);
+      this.checkTimer = undefined;
+      this.diagnosticButton.hidden = true;
     }
     this.entry = entry; this.view = entry?.viewState ?? null; this.unavailable = !!emptyState;
     if (changing && this.view && this.view.kind !== 'pdf') this.view = { ...this.view, splitRatio: effectiveSplitRatio(this.settings.get().split, this.body.clientWidth) };
@@ -314,6 +320,7 @@ export class ReadingWorkspace {
   }
   private renderPreviewStatus(): void {
     const status = this.status, message = status?.message ? displayMessage(status.message) : (status?.stale ? uiText("preview.stale") : status?.pending ? uiText("preview.updating") : '');
+    this.previewStatus.toggleAttribute('data-pending', !!status?.pending && !status.failed);
     this.previewStatus.textContent = message; this.previewStatus.hidden = !message;
     if (status?.failed && this.text && this.options.actions.refreshPreview) {
       this.previewReload.textContent = uiText('common.reload');
@@ -344,13 +351,15 @@ export class ReadingWorkspace {
     this.closeLayers(false); this.cancelSourceRestore?.(); if (!this.editor.destroy()) return this.blocked('COMPOSING');
     this.disposed = true; this.syncSearchMenu(); this.syncViewMenu(); this.menu?.dispose(); this.cancelFormat(); this.ownedFormatter?.dispose();
     this.splitter.dispose(); this.observer.disconnect(); this.closeLayers(false); this.search.dispose();
-    for (const cleanup of this.cleanup.splice(0)) cleanup(); clearTimeout(this.feedbackTimer);
+    for (const cleanup of this.cleanup.splice(0)) cleanup();
+    clearTimeout(this.feedbackTimer); clearTimeout(this.checkTimer);
     this.root.removeEventListener('keydown', this.key, true); document.removeEventListener('pointerdown', this.outside, true); window.removeEventListener('resize', this.resize);
     this.body.removeEventListener('focusin', this.paneFocus); this.body.removeEventListener('pointerdown', this.paneFocus); window.removeEventListener('blur', this.frameFocus);
     this.fileActions.remove(); this.node.remove(); this.root.classList.remove('rw-host'); return { accepted: true };
   }
   private textView(): TextView | null { return this.view && this.view.kind !== 'pdf' ? this.view : null; }
   private get text(): boolean { return !!this.entry && this.entry.kind !== 'pdf' && !this.unavailable && this.options.buffers.has(this.entry.id); }
+  private get readingSource(): boolean { return !!this.entry && this.unavailable && !!this.emptyState?.loading; }
   private get composing(): boolean { return !!this.entry && this.options.buffers.has(this.entry.id) && this.options.buffers.isComposing(this.entry.id); }
   private ensureEditor(): boolean {
     if (!this.text) return false;
@@ -441,7 +450,9 @@ export class ReadingWorkspace {
     dropdown(add('insert', 'plus', 'menu.insert', button => this.editorChoices('insert', button), () => markdown() || source() && html()));
     add('view', 'wrap', 'toolbar.wrap', () => this.viewCommand('view-wrap'),
       () => markdown() || plain(), ready, () => !!this.textView()?.wrap);
-    add('copy', 'copy', 'menu.copy', () => this.copyDocument('source'), plain, ready).classList.add('rw-align-end');
+    add('copy', 'copy', 'menu.copy', () => this.copyDocument('source'),
+      () => (this.text || this.readingSource) && isSourceOnly(this.entry!.kind),
+      () => this.readingSource ? uiText('editor.notReady') : ready()).classList.add('rw-align-end');
     const markdownCopy = dropdown(iconButton('copy', uiText('menu.copy'), () => this.copyChoices(markdownCopy)));
     markdownCopy.classList.add('rw-align-end');
     const pdf = () => this.entry?.kind === 'pdf' && !this.unavailable;
@@ -531,9 +542,10 @@ export class ReadingWorkspace {
     this.historyButton.title = historyLabel;
     const { previous, next, zoom, zoomIn, zoomOut, find, markdownCopy } = this.toolButtons;
     this.previewReload.disabled = this.composing || !!this.status?.pending;
-    markdownCopy.hidden = !text || view?.kind !== 'markdown';
-    markdownCopy.disabled = this.composing;
-    find.hidden = !this.entry || this.unavailable;
+    // Keep the target file's controls in place while its buffer is unavailable.
+    markdownCopy.hidden = view?.kind !== 'markdown' || (!text && !this.readingSource);
+    markdownCopy.disabled = !text || this.composing;
+    find.hidden = !this.entry || (this.unavailable && !this.readingSource);
     find.disabled = !!this.searchBlocked('find');
     this.pdfNav.hidden = this.entry?.kind !== 'pdf' || this.unavailable;
     previous.disabled = !this.options.actions.pdf || (this.status?.page ?? 1) <= 1;
@@ -755,8 +767,18 @@ export class ReadingWorkspace {
     form.addEventListener('submit', event => { event.preventDefault(); this.pdfAction('go-to-page', Number(input.value)); this.closePopup(); }); this.popup.append(form); this.finishPopup(); input.focus(); input.select();
   }
   private pdfAction(command: PdfWorkspaceCommand, value?: number): void { if (this.entry && this.options.actions.pdf) this.action(() => this.options.actions.pdf!(this.entry!.id, command, value)); }
-  private updateDiagnostics(): void {
+  private updateDiagnostics(showCheck = false): void {
     const issues = this.entry ? this.diagnostics.list(this.entry.id) : [];
+    // A disk check can outlast the first paint. Only defer the button when
+    // the check is the sole message, so errors and recovery actions stay visible.
+    const key = issues.length === 1 && issues[0].severity === 'info' && issues[0].messageKey;
+    if (!showCheck && this.diagnosticButton.hidden && (key === 'external.checking' || key === 'external.deferred')) {
+      // Before the first read the watcher is waiting for a buffer to compare.
+      if (!this.readingSource) this.checkTimer ??= window.setTimeout(() => this.updateDiagnostics(true), LOAD_FEEDBACK_DELAY_MS);
+      return;
+    }
+    clearTimeout(this.checkTimer);
+    this.checkTimer = undefined;
     this.diagnosticButton.hidden = !issues.length;
     this.diagnosticButton.dataset.count = String(issues.length); this.diagnosticButton.dataset.severity = issues[0]?.severity ?? '';
     const label = uiText('diagnostics.count', { count: issues.length }); this.diagnosticButton.setAttribute('aria-label', label); this.diagnosticButton.title = label;

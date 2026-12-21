@@ -396,6 +396,18 @@
   margin-bottom: calc(-1 * var(--rw-titlebar-overlap, 0px));
   border-bottom-color: var(--rw-toolbar-background, var(--line));
 }
+/* The shell owns the loading message until the first preview is ready. */
+.workspace:has(.renderer-mount.rw-host) > .load-status {
+  top: calc(var(--rw-top-inset, 84px) + 8px);
+}
+.macos-titlebar > .workspace:has(.renderer-mount.rw-host) > .load-status {
+  top: calc(var(--rw-top-inset, 40px) + 8px);
+}
+.app-shell:not(.reader-fullscreen) .load-status:not([hidden]) ~ .reader-area .rw-preview-status[data-pending] {
+  display: none;
+}
+.starting-load > .load-status { opacity: 0; }
+.starting-load .rw-toolbar :is(.rw-toolbar-end button, .rw-align-end):disabled { opacity: 1; }
 .app-shell > .sidebar {
   --sidebar-gap: 10px;
   /* The window frame already supplies part of the outer gap on macOS. */
