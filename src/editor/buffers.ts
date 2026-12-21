@@ -1,9 +1,12 @@
 import { EditorState, type ChangeSet, type EditorSelection, type Extension, type Transaction, type TransactionSpec } from '@codemirror/state';
 import { changeMetadata, decodeUtf8, encodeDocument, patchEols, type Eol, type EolPatch } from './eol';
+import { LIMITS, MiB, textReadLimit } from '../domain/limits';
 import type { FormatLanguage } from '../formatters/contracts';
 
-export const EDITOR_LIMITS = Object.freeze({ documentBytes: 5 * 1024 * 1024, lines: 50_000, dirtyBytes: 25 * 1024 * 1024, historyBytes: 25 * 1024 * 1024 });
+export const EDITOR_LIMITS = Object.freeze({ documentBytes: LIMITS.textBytes, lines: LIMITS.textLines, dirtyBytes: 25 * 1024 * 1024, historyBytes: 25 * 1024 * 1024 });
 type Limits = { [Key in keyof typeof EDITOR_LIMITS]: number };
+// Reserve room for one undoable full HTML replacement, including both EOL maps.
+const HTML_HISTORY_BYTES = 2 * LIMITS.htmlEditBytes + MiB;
 interface Step { forward: ChangeSet; backward: ChangeSet; eols: readonly EolPatch[]; inverseEols: readonly EolPatch[]; bytes: number; cost: number; bom?: { before: boolean; after: boolean } }
 interface Group { sequence: number; steps: Step[]; before: EditorSelection; after: EditorSelection; time: number; typingEnd: number | null; historyVersion?: number }
 interface TextMetadata { eols: readonly Eol[]; bom: boolean; byteLength: number }
@@ -81,9 +84,11 @@ export class BufferStore {
     this.records.set(input.documentId, record); this.emit('open', input.documentId); return record;
   }
   private createRecord(input: DiskBufferInput): BufferRecord {
+    const limit = input.kind === 'html' ? textReadLimit('html', input.writable, true) : this.limits.documentBytes;
+    if (input.bytes.length > limit) throw new Error('DOCUMENT_LIMIT');
     const decoded = decodeUtf8(input.bytes);
     const state = EditorState.create({ doc: decoded.text, extensions: [EditorState.lineSeparator.of('\n'), ...(input.extensions ?? [])] });
-    if (input.bytes.length > this.limits.documentBytes || state.doc.lines > this.limits.lines) throw new Error('DOCUMENT_LIMIT');
+    if (state.doc.lines > this.limits.lines) throw new Error('DOCUMENT_LIMIT');
     const record: BufferRecord = { documentId: input.documentId, kind: input.kind ?? 'text', language: input.language ?? null, state, eols: decoded.eols, bom: decoded.bom, dominantEol: decoded.dominant,
       revision: 0, identity: {}, used: ++this.access, retained: 0, byteLength: input.bytes.length, writable: input.writable, baseVersion: input.baseVersion, dirty: false,
       saved: { doc: state.doc, eols: decoded.eols, bom: decoded.bom, byteLength: input.bytes.length }, pendingSaves: new Set(), undo: [], redo: [] };
@@ -97,7 +102,13 @@ export class BufferStore {
   }
   /** Dirty text plus clean text that a pending save may make dirty; each body is charged once. */
   get dirtyBudgetBytes(): number { return [...this.records.values()].reduce((sum, r) => sum + this.allocatedBytes(r), 0); }
-  get historyBytes(): number { return [...this.records.values()].reduce((sum, r) => sum + [...r.undo, ...r.redo].reduce((n, g) => n + g.steps.reduce((n, s) => n + s.cost, 0), 0), 0); }
+  get historyBytes(): number { return this.historySize([...this.records.values()]); }
+  private historySize(records: BufferRecord[]): number {
+    return records.reduce((sum, r) => sum + [...r.undo, ...r.redo].reduce((n, g) => n + g.steps.reduce((n, s) => n + s.cost, 0), 0), 0);
+  }
+  private historyLimit(record: BufferRecord): number {
+    return record.kind === 'html' ? HTML_HISTORY_BYTES : this.limits.historyBytes;
+  }
   private equal(r: BufferRecord, doc: EditorState['doc'], eols: readonly Eol[], bom = r.bom, saved = r.saved): boolean {
     return saved.bom === bom && doc.eq(saved.doc) && eols.length === saved.eols.length && eols.every((e, i) => e === saved.eols[i]);
   }
@@ -106,10 +117,19 @@ export class BufferStore {
     // the rollback body's allocation, including any baseline a save may commit.
     return !this.equal(r, doc, eols, bom) || [...r.pendingSaves].some(saved => !this.equal(r, doc, eols, bom, saved)) ? bytes : 0;
   }
+  editLimit(id: string): number {
+    return this.record(id).kind === 'html' ? LIMITS.htmlEditBytes : this.limits.documentBytes;
+  }
   private violation(r: BufferRecord, doc: EditorState['doc'], eols: readonly Eol[], bytes: number, bom = r.bom): string | null {
-    if (bytes > this.limits.documentBytes || doc.lines > this.limits.lines) return 'DOCUMENT_LIMIT';
-    const otherAllocated = this.dirtyBudgetBytes - this.allocatedBytes(r);
-    if (otherAllocated + this.allocatedBytes(r, doc, eols, bytes, bom) > this.limits.dirtyBytes) return 'DIRTY_LIMIT';
+    if (bytes > this.editLimit(r.documentId) || doc.lines > this.limits.lines) return 'DOCUMENT_LIMIT';
+    // Keep the existing shared text budget independent of the larger HTML pool.
+    const html = r.kind === 'html';
+    const budget = html ? LIMITS.htmlEditBytes : this.limits.dirtyBytes;
+    let allocated = this.allocatedBytes(r, doc, eols, bytes, bom);
+    for (const other of this.records.values()) {
+      if (other !== r && (other.kind === 'html') === html) allocated += this.allocatedBytes(other);
+    }
+    if (allocated > budget) return 'DIRTY_LIMIT';
     return null;
   }
   apply(id: string, spec: TransactionSpec, now = performance.now()): ApplyResult {
@@ -143,7 +163,7 @@ export class BufferStore {
     if (violation) return { accepted: false, reason: violation };
     const step: Step = { forward: transaction.changes, backward: transaction.changes.invert(r.state.doc), eols: metadata.forward, inverseEols: metadata.backward, bytes: metadata.byteDelta, cost: metadata.textCost,
       ...(r.bom !== bom ? { bom: { before: r.bom, after: bom } } : {}) };
-    if (!r.composition && step.cost > this.limits.historyBytes) return { accepted: false, reason: 'HISTORY_LIMIT' };
+    if (!r.composition && step.cost > this.historyLimit(r)) return { accepted: false, reason: 'HISTORY_LIMIT' };
     const before = r.state.selection;
     r.state = transaction.state; r.eols = eols; r.byteLength = bytes; r.bom = bom;
     if (r.composition) { r.composition.steps.push(step); this.emit('composition', id); return { accepted: true, transaction }; }
@@ -155,11 +175,11 @@ export class BufferStore {
       if (count !== 1) typingEnd = null;
     }
     const last = r.undo.at(-1);
-    const merge = last && typingEnd !== null && last.typingEnd === before.main.head && now - last.time <= 500 && last.steps.reduce((n, s) => n + s.cost, 0) + step.cost <= this.limits.historyBytes;
+    const merge = last && typingEnd !== null && last.typingEnd === before.main.head && now - last.time <= 500 && last.steps.reduce((n, s) => n + s.cost, 0) + step.cost <= this.historyLimit(r);
     if (merge) { last.steps.push(step); last.after = r.state.selection; last.time = now; last.typingEnd = typingEnd; last.sequence = ++this.sequence; }
     else r.undo.push({ sequence: ++this.sequence, steps: [step], before, after: r.state.selection, time: now, typingEnd, historyVersion: archive?.version });
     r.redo = [];
-    this.trimHistory(); this.emit('change', id);
+    this.trimHistory(r); this.emit('change', id);
     return { accepted: true, transaction };
   }
   beginComposition(id: string): void {
@@ -174,7 +194,7 @@ export class BufferStore {
     if (!composing) return { accepted: true };
     delete r.composition;
     const cost = composing.steps.reduce((n, s) => n + s.cost, 0);
-    const violation = this.violation(r, r.state.doc, r.eols, r.byteLength) ?? (cost > this.limits.historyBytes ? 'HISTORY_LIMIT' : null);
+    const violation = this.violation(r, r.state.doc, r.eols, r.byteLength) ?? (cost > this.historyLimit(r) ? 'HISTORY_LIMIT' : null);
     if (violation) {
       let inverse = r.state.changes();
       for (const step of [...composing.steps].reverse()) inverse = inverse.compose(step.backward);
@@ -185,7 +205,7 @@ export class BufferStore {
     }
     if (composing.steps.length) {
       r.undo.push({ sequence: ++this.sequence, steps: composing.steps, before: composing.state.selection, after: r.state.selection, time: performance.now(), typingEnd: null });
-      r.redo = []; r.revision++; r.dirty = !this.equal(r, r.state.doc, r.eols); this.trimHistory();
+      r.redo = []; r.revision++; r.dirty = !this.equal(r, r.state.doc, r.eols); this.trimHistory(r);
     }
     this.emit('composition', id); return { accepted: true };
   }
@@ -210,9 +230,10 @@ export class BufferStore {
     source.pop(); target.push(group); r.state = transaction.state; r.eols = eols; r.byteLength = bytes; r.bom = bom; r.revision++; r.dirty = !this.equal(r, r.state.doc, r.eols); this.emit('change', id);
     return { accepted: true, transaction };
   }
-  private trimHistory(): void {
-    while (this.historyBytes > this.limits.historyBytes) {
-      const candidates = [...this.records.values()].flatMap(r => [...r.undo, ...r.redo].map(g => ({ r, g }))).sort((a, b) => a.g.sequence - b.g.sequence);
+  private trimHistory(record: BufferRecord): void {
+    const records = [...this.records.values()].filter(r => (r.kind === 'html') === (record.kind === 'html'));
+    while (this.historySize(records) > this.historyLimit(record)) {
+      const candidates = records.flatMap(r => [...r.undo, ...r.redo].map(g => ({ r, g }))).sort((a, b) => a.g.sequence - b.g.sequence);
       const oldest = candidates[0];
       if (!oldest) break;
       // Remove an entire old group; retaining a suffix of a group would break atomic undo.
@@ -230,6 +251,7 @@ export class BufferStore {
     if (r.replacing) throw new Error('SAVE_PENDING');
     if (this.busy(id)) throw new Error('LIFECYCLE_BUSY');
     if (this.mutationsFrozen) throw new Error('MUTATIONS_FROZEN');
+    if (r.byteLength > this.editLimit(id)) throw new Error('READ_ONLY');
     const snapshot = Object.freeze({ documentId: id, revision: r.revision, baseVersion: r.baseVersion, bytes: encodeDocument(r.state.doc, r.eols, r.bom) });
     const saved = { doc: r.state.doc, eols: r.eols, bom: r.bom, byteLength: r.byteLength };
     this.captures.set(snapshot, { record: r, saved }); r.pendingSaves.add(saved); this.emit('save', id); return snapshot;
@@ -240,6 +262,7 @@ export class BufferStore {
     if (this.busy(id) || this.mutationsFrozen || record.dirty || record.composition || record.pendingSaves.size) {
       throw new Error('REPLACEMENT_BLOCKED');
     }
+    if (record.byteLength > this.editLimit(id) || input.bytes.length > this.editLimit(id)) throw new Error('READ_ONLY');
     const replacement = this.createRecord(input);
     const snapshot = Object.freeze({ documentId: id, revision: record.revision, baseVersion: input.baseVersion, bytes: input.bytes.slice() });
     record.replacing = true;
@@ -373,6 +396,7 @@ export class BufferStore {
   }
   setWritable(id: string, writable: boolean): ApplyResult {
     const r = this.record(id); if (r.composition || this.busy(id)) return { accepted: false, reason: 'LIFECYCLE_BUSY' };
+    if (writable && r.byteLength > this.editLimit(id)) return { accepted: false, reason: 'READ_ONLY' };
     if (r.writable !== writable) { r.writable = writable; this.emit('writable', id); } return { accepted: true };
   }
   /** Retain the ID, including a replacement record; callers release on view unmount. */

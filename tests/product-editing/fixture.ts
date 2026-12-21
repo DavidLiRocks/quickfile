@@ -129,15 +129,22 @@ const textClient = createTextNativeClient(async <T>(command: string, args?: Invo
   const a = args as Record<string, unknown>;
   let result: unknown;
   const identity = (r: Record<string, unknown>) => ({ documentId: String(r.documentId), saveOperationId: String(r.saveOperationId) });
-  if (command === 'begin_text_read') {
+  const large = a?.documentId === 'html' && fixtureParams.has('large-html');
+  if (large && command === 'read_html_page') {
+    if (a.index !== 0 && a.expectedRevision !== 'pinned') throw 'FILE_CHANGED';
+    const sizeBytes = Number(fixtureParams.get('large-html'));
+    result = { sizeBytes, pageCount: Math.ceil(sizeBytes / 65536), revision: 'pinned',
+      text: `page ${Number(a.index) + 1} <script>throw new Error()</script>` };
+  } else if (command === 'begin_text_read') {
     counts.textReads++; const id = String(a.documentId); if (holdRead?.id === id) await holdRead.task;
     if (docs.get(id)?.registrationId !== a.registrationId) throw 'REGISTRATION_EXPIRED';
     if (id === failRead) throw 'FILE_MISSING';
+    if (large && a.allowLargeHtml !== true) throw 'FILE_TOO_LARGE';
     const bytes = disk.get(id)!.slice(), readToken = crypto.randomUUID(), baseVersion = crypto.randomUUID();
     reads.set(readToken, { id, bytes }); baselines.set(baseVersion, { owner: String(a.registrationId), bytes });
     const sha256 = await hash(bytes);
     result = { documentId: id, generation: a.generation, readToken, baseVersion, diskRevision: fixtureParams.has('agent-queue') ? sha256 : undefined,
-      sizeBytes: bytes.length, writable: true, disk: { size: bytes.length, modifiedNs: '0', sha256 } };
+      sizeBytes: bytes.length, writable: !large, disk: { size: bytes.length, modifiedNs: '0', sha256 } };
   } else if (command === 'read_document_bytes') result = reads.get(String(a.readToken))!.bytes.slice(Number(a.offset), Number(a.offset) + Number(a.length)).buffer;
   else if (command === 'end_document_read') reads.delete(String(a.readToken));
   else if (command === 'retain_text_baseline') { /* Transport records the retained native baseline above. */ }

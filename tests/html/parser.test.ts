@@ -21,6 +21,14 @@ describe('non-executing HTML policy', () => {
       expect((await parseHtmlBytes(bytes(markup), noLoad, signal(), { allowLocalScripts: true })).localScripts).toBeUndefined();
     }
   });
+  it('preserves a large inline script separately from the sanitized page', async () => {
+    const script = `const data = "${'A'.repeat(6 * 1024 * 1024)}"; document.querySelector("main").textContent = data.length;`;
+    const source = bytes(`<main></main><script>${script}</script>`);
+    const result = await parseHtmlBytes(source, noLoad, signal(), { allowScripts: true });
+    expect(result.inlineScripts).toEqual([script]);
+    expect(result.html).not.toContain('const data');
+    expect(result.localScripts?.[0].reference).toBe('__qf_inline_0.js');
+  });
   it('extracts authorized classic and module scripts as separate sources at their document positions', async () => {
     const source = '<head><script async defer>window.steps = ["中文"];</script><script defer src="assets/next.js"></script></head>'
       + '<body><h1>Report</h1><script type="application/javascript">window.steps.push("body");</script>'
@@ -119,7 +127,7 @@ describe('non-executing HTML policy', () => {
     await expect(parse('<p>'+'x '.repeat(32768)+'</p>')).resolves.toBeDefined();
     await expect(parse('<p>'+'x '.repeat(32769)+'</p>')).rejects.toThrow('HTML_LAYOUT_LIMIT');
     await expect(parse('<pre style="white-space:pre-wrap">'+'x'.repeat(8193)+'</pre>')).rejects.toThrow('HTML_LAYOUT_LIMIT');
-    // The unchanged 5 MiB file limit accepts bounded paragraphs; a large discarded
+    // The 5 MiB fixture accepts bounded paragraphs. A large discarded
     // script or CSS comment is not counted as visible text shaping.
     const opening='<h1>Safe HTML capacity</h1>', paragraph='<p>'+'bounded text '.repeat(250)+'</p>';
     const count=Math.floor((5*1024*1024-opening.length)/paragraph.length);
@@ -166,7 +174,7 @@ describe('non-executing HTML policy', () => {
     await expect(parse('\n'.repeat(50_000))).rejects.toThrow('LINE_LIMIT');
     await expect(parse('<br>'.repeat(50_000))).rejects.toThrow('NODE_LIMIT');
     await expect(parse('<div>'.repeat(260))).rejects.toThrow('HTML_DEPTH');
-    await expect(parseHtmlBytes(new ArrayBuffer(5 * 1024 * 1024 + 1), noLoad, signal())).rejects.toThrow('FILE_TOO_LARGE');
+    await expect(parseHtmlBytes(new ArrayBuffer(200 * 1024 * 1024 + 1), noLoad, signal())).rejects.toThrow('FILE_TOO_LARGE');
   });
   it('retains literal closing-style text safely after serialization', async () => {
     const result = await parse('<style>p::before{content:"\\3c /style>"}</style><p>text</p>');

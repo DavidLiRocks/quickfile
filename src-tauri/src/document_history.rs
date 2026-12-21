@@ -1,5 +1,5 @@
 //! Full snapshots of replaced text and observed PDF revisions.
-use super::text_read::{decode_text, sha256, AuthorizedDocument, MAX_TEXT};
+use super::text_read::{decode_bounded_text, sha256, AuthorizedDocument};
 use super::{Broker, Dir, Path, PathBuf, ReadLeaseDto};
 use crate::immutable_snapshot::{AuthorizedSnapshotSource, ImmutableSnapshot, SnapshotKind, CHUNK};
 use crate::{contracts03::MAX_SAFE_INTEGER, native_fs};
@@ -132,9 +132,9 @@ impl Broker {
         }
         let store = self.history.as_ref().ok_or(READ_FAILED)?;
         let (path, metadata) = store.version(&doc.path, request.version)?;
-        let bytes = read_version(&path, request.version, &metadata).map_err(|_| READ_FAILED)?;
+        let bytes = read_version(&path, request.version, &metadata, doc.edit_limit()).map_err(|_| READ_FAILED)?;
         Ok(HistoryRead {
-            text: decode_text(&bytes)?.to_owned(),
+            text: decode_bounded_text(&bytes, doc.edit_limit())?.to_owned(),
         })
     }
 
@@ -303,7 +303,7 @@ impl DocumentHistory {
                 return Err("OPERATION_REUSED".into());
             }
             let path = dir.join(version.to_string());
-            let archived = read_version(&path, *version, metadata).map_err(|_| SAVE_FAILED)?;
+            let archived = read_version(&path, *version, metadata, original.len() as u64).map_err(|_| SAVE_FAILED)?;
             if archived != original {
                 return Err(SAVE_FAILED.into());
             }
@@ -443,11 +443,11 @@ fn read_metadata(path: &Path) -> io::Result<VersionMetadata> {
     Ok(serde_json::from_slice(&bytes)?)
 }
 
-fn read_version(path: &Path, version: u64, metadata: &VersionMetadata) -> io::Result<Vec<u8>> {
+fn read_version(path: &Path, version: u64, metadata: &VersionMetadata, limit: u64) -> io::Result<Vec<u8>> {
     let file = native_fs::open_private_file(&path.join(format!("{version}.bytes")))?;
     let mut bytes = Vec::new();
-    file.take(MAX_TEXT + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > MAX_TEXT
+    file.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit
         || bytes.len() as u64 != metadata.byte_length
         || sha256(&bytes) != metadata.original_sha256
     {

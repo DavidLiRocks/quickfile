@@ -9,7 +9,9 @@ use tauri::{
     Manager,
 };
 
-const MAX_PREVIEW_BYTES: usize = crate::broker::text_read::MAX_TEXT as usize;
+// Generated anchors, script references and the bridge can push an exact-limit
+// source over its disk size. Keep the combined serialized page and scripts bounded.
+const MAX_PREVIEW_BYTES: usize = crate::contracts03::MAX_HTML as usize + 1024 * 1024;
 // Each extracted script corresponds to a node in the bounded HTML parser.
 const MAX_INLINE_SCRIPTS: usize = 50_000;
 

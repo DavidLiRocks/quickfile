@@ -149,16 +149,15 @@ fn validate<T: Serialize + DeserializeOwned>(value: &T, contract: Contract) -> R
     }
     Ok(())
 }
-fn source(doc: &AuthorizedDocument) -> Result<AuthorizedSnapshotSource, String> {
+pub(super) fn source(doc: &AuthorizedDocument) -> Result<AuthorizedSnapshotSource, String> {
+    snapshot_source(doc, SnapshotKind::document(doc.kind))
+}
+fn snapshot_source(doc: &AuthorizedDocument, kind: SnapshotKind) -> Result<AuthorizedSnapshotSource, String> {
     AuthorizedSnapshotSource::from_authorized_parent(
         doc.parent.try_clone().map_err(|error| crate::error::io_code(&error, "FILE_FORBIDDEN"))?,
         doc.path.parent().ok_or("FILE_FORBIDDEN")?.to_owned(),
         doc.name.clone(),
-        if doc.kind == "pdf" {
-            SnapshotKind::Pdf
-        } else {
-            SnapshotKind::Text
-        },
+        kind,
     )
     .map_err(|e| e.0.into())
 }
@@ -281,7 +280,14 @@ impl Broker {
             &request.handle.document_id.0,
             &request.handle.registration_id.0,
         )?;
-        let prepared_source = match source(&doc) {
+        // A background probe must never opt a small document into a full large preview.
+        let large = doc.kind == "html" && self.inner.lock().map_err(|_| "INTERNAL")?
+            .active.revisions.get(&doc.id).is_some_and(|prior| {
+                prior.version.file.size > MAX_HTML_EDIT
+                    && request.displayed_disk_revision.as_ref() == Some(&prior.revision)
+            });
+        let kind = if large { SnapshotKind::LargeHtml } else { SnapshotKind::document(doc.kind) };
+        let prepared_source = match snapshot_source(&doc, kind) {
             Ok(source) => Arc::new(source),
             Err(code) => {
                 return Ok(ProbeResult::Unavailable {
@@ -322,21 +328,20 @@ impl Broker {
                 .map(Arc::new)
                 .map_err(|e| e.0.into())
         });
-        // The active text pipeline carries Windows write access from the same
-        // live file as the immutable candidate. A superseded read cannot
-        // authorize editing a later file.
-        #[cfg(windows)]
+        // HTML can cross the edit limit in either direction. Only re-enable
+        // editing when the live file still matches this immutable candidate.
         let writable = captured
             .as_ref()
             .ok()
-            .filter(|_| doc.kind != "pdf")
+            .filter(|_| doc.kind == "html" || cfg!(windows) && doc.kind != "pdf")
             .and_then(|snapshot| {
+                if snapshot.byte_length() > doc.edit_limit() {
+                    return Some(false);
+                }
                 let file = doc.open().ok()?;
                 let stamp = FileStamp::of(&file).ok()?;
                 (stamp == snapshot.version().file).then(|| doc.writable(&file))
             });
-        #[cfg(unix)]
-        let writable = None;
         let current = self.current_watch(&request.handle);
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
         let valid = inner.active.preparing.as_ref().is_some_and(|p| {

@@ -169,7 +169,7 @@ impl Staging {
             .map_err(|_| "SAVE_WRITE_FAILED")?;
         let mut bytes = Vec::with_capacity(length as usize);
         Read::by_ref(&mut self.file)
-            .take(MAX_TEXT + 1)
+            .take(length + 1)
             .read_to_end(&mut bytes)
             .map_err(|_| "SAVE_WRITE_FAILED")?;
         if bytes.len() as u64 != length || sha256(&bytes) != expected_sha256 {
@@ -361,7 +361,7 @@ impl Broker {
     pub fn begin_document_save(&self, request: SaveBeginRequest) -> Result<SaveResult, String> {
         if request.save_operation_id.is_empty()
             || request.save_operation_id.len() > 128
-            || request.byte_length > MAX_TEXT
+            || request.byte_length > crate::contracts03::MAX_HTML_EDIT
             || request.sha256.len() != 64
             || !request
                 .sha256
@@ -407,6 +407,9 @@ impl Broker {
         let doc = self.authorize(&request.document_id, &request.registration_id)?;
         if doc.kind == "pdf" {
             return Err("FORMAT_READ_ONLY".into());
+        }
+        if request.byte_length > doc.edit_limit() {
+            return Err("SAVE_INVALID".into());
         }
         let prepared = (|| -> Result<Staging, String> {
             let source = doc.open().map_err(save_read_error)?;
@@ -794,10 +797,10 @@ impl Broker {
             .map_err(|_| "SAVE_WRITE_FAILED")?;
         let mut bytes = Vec::with_capacity(received as usize);
         Read::by_ref(&mut temp.file)
-            .take(MAX_TEXT + 1)
+            .take(received + 1)
             .read_to_end(&mut bytes)
             .map_err(|_| "SAVE_WRITE_FAILED")?;
-        validate_text(&bytes)?;
+        decode_bounded_text(&bytes, doc.edit_limit())?;
         if bytes.len() as u64 != received || sha256(&bytes) != tx.request.sha256 {
             return Err("SAVE_DIGEST_MISMATCH".into());
         }
@@ -823,7 +826,7 @@ impl Broker {
         #[cfg(unix)]
         preserve_metadata(&source, &temp.file)?;
         #[cfg(windows)]
-        windows::preserve_metadata(&source, temp)?;
+        windows::preserve_metadata(&source, temp, doc.edit_limit())?;
         #[cfg(test)]
         if tx.fault == Some("flush") {
             return Err("SAVE_FLUSH_FAILED".into());

@@ -82,6 +82,7 @@ fn main() {
     ];
     const PRODUCT_TEXT: &[&str] = &[
         "begin_text_read",
+        "read_html_page",
         "retain_text_baseline",
         "release_text_baseline",
         "transfer_text_baseline",

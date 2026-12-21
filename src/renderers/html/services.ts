@@ -32,7 +32,7 @@ export interface HtmlWebPageLease { readonly url: string; dispose(): Promise<voi
 export interface HtmlWebPageService {
   /** The trusted host may pass extracted scripts as UTF-8 sources. In the HTML,
    * reference each as `__qf_inline_<zero-based index>.js` relative to the page.
-   * The HTML and script sources share the native 5 MiB budget. */
+   * The HTML and script sources share the native HTML preview budget. */
   create(document: ResourceAuthority, html: string, inlineScripts?: readonly string[], allowEventHandlers?: boolean): Promise<HtmlWebPageLease>;
 }
 export function createNativeHtmlWebPageService(client: Pick<NativeClient, 'createHtmlPreview' | 'closeHtmlPreview'>): HtmlWebPageService {

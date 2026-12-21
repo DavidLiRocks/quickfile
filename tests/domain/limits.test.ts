@@ -10,8 +10,10 @@ describe('document capacity boundaries', () => {
     expect(documentKindForName('a.docx')).toBeNull();
   });
 
-  it.each(['pdf', 'markdown', 'html'] as const)('accepts inclusive %s byte limit and rejects invalid/oversized counts', kind => {
-    const limit = kind === 'pdf' ? LIMITS.pdfBytes : LIMITS.textBytes;
+  it.each([
+    ['pdf', 100], ['markdown', 5], ['text', 5], ['code', 5], ['html', 200],
+  ] as const)('accepts inclusive %s byte limit and rejects invalid/oversized counts', (kind, mib) => {
+    const limit = mib * 1024 * 1024;
     expect(() => assertDocumentSize(kind, limit, 'capacity')).not.toThrow();
     expect(() => assertDocumentSize(kind, 0, 'capacity')).not.toThrow();
     for (const value of [limit + 1, -1, 1.5, NaN, Infinity]) {

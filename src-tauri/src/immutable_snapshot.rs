@@ -20,8 +20,7 @@ use std::{
     },
 };
 
-pub const MAX_TEXT: u64 = 5 * 1024 * 1024;
-pub const MAX_PDF: u64 = 100 * 1024 * 1024;
+pub use crate::contracts03::{MAX_HTML, MAX_PDF, MAX_TEXT};
 pub const MAX_BACKING_BYTES: u64 = 2 * MAX_PDF;
 pub const MAX_BACKINGS: usize = 2;
 pub const CHUNK: usize = 1024 * 1024;
@@ -31,14 +30,25 @@ pub struct SnapshotError(pub &'static str);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SnapshotKind {
     Text,
+    Html,
+    LargeHtml,
     Pdf,
     Attachment { limit: u64 },
 }
 impl SnapshotKind {
-    fn limit(self) -> u64 {
+    pub(crate) fn document(kind: &str) -> Self {
+        match kind {
+            "pdf" => Self::Pdf,
+            "html" => Self::Html,
+            _ => Self::Text,
+        }
+    }
+    pub(crate) fn limit(self) -> u64 {
         match self {
             Self::Pdf => MAX_PDF,
             Self::Text => MAX_TEXT,
+            Self::Html => crate::contracts03::MAX_HTML_EDIT,
+            Self::LargeHtml => MAX_HTML,
             Self::Attachment { limit } => limit,
         }
     }
@@ -258,7 +268,8 @@ impl ImmutableSnapshotStorage {
         let mut scratch = vec![0_u8; CHUNK];
         let mut digest = Sha256::new();
         let mut count = 0_u64;
-        let mut text = TextValidator::default();
+        let mut text = matches!(source.kind, SnapshotKind::Text | SnapshotKind::Html | SnapshotKind::LargeHtml)
+            .then(TextValidator::default);
         loop {
             check_cancel(cancelled)?;
             let size = input
@@ -273,7 +284,7 @@ impl ImmutableSnapshotStorage {
             if count > before.size {
                 return Err(SnapshotError("FILE_CHANGED"));
             }
-            if source.kind == SnapshotKind::Text {
+            if let Some(text) = &mut text {
                 text.push(&scratch[..size])?;
             }
             digest.update(&scratch[..size]);
@@ -283,7 +294,7 @@ impl ImmutableSnapshotStorage {
                 .map_err(|error| io_failure(&error, "SNAPSHOT_STORAGE"))?;
             after_chunk(CapturePhase::Copy, count);
         }
-        if source.kind == SnapshotKind::Text {
+        if let Some(text) = &mut text {
             text.finish()?;
         }
         if count != before.size || stamp(&input)? != before {

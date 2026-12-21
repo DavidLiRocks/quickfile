@@ -1,3 +1,4 @@
+use crate::contracts03::MAX_TEXT;
 use super::*;
 use crate::broker::{
     save::{SaveBeginRequest, SaveResult},
@@ -86,6 +87,33 @@ fn read(broker: &Broker, doc: &RegisteredDto, version: u64) -> Result<HistoryRea
 fn commit(broker: &Broker, token: &str) {
     let result = broker.commit_document_save(token).unwrap();
     assert!(matches!(result, SaveResult::Committed { .. }), "{result:?}");
+}
+
+#[test]
+fn large_html_save_archives_the_original_and_preserves_other_text_limits() {
+    let original = vec![b'a'; MAX_TEXT as usize + 1];
+    let fixture = Fixture::with_name("source.htm", &original);
+    let (broker, doc) = fixture.open();
+    let mut edited = original.clone();
+    edited[0] = b'b';
+    let request = stage(&broker, &doc, &edited, "large-html");
+    let SaveResult::Pending { save_token, .. } = broker.begin_document_save(request).unwrap()
+    else {
+        panic!("expected a writable HTML snapshot");
+    };
+    let chunk = crate::broker::MAX_RANGE as usize;
+    for (index, part) in edited.chunks(chunk).enumerate() {
+        broker.write_document_save_chunk(&save_token, (index * chunk) as u64, part).unwrap();
+    }
+    commit(&broker, &save_token);
+    assert_eq!(fs::read(&fixture.source).unwrap(), edited);
+    assert_eq!(read(&broker, &doc, 1).unwrap().text.as_bytes(), original);
+
+    let other = Fixture::new(b"small");
+    let (broker, doc) = other.open();
+    let request = stage(&broker, &doc, &edited, "oversize-markdown");
+    assert_eq!(broker.begin_document_save(request).unwrap_err(), "SAVE_INVALID");
+    assert_eq!(fs::read(&other.source).unwrap(), b"small");
 }
 
 #[test]
