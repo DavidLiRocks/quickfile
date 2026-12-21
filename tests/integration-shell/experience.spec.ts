@@ -143,7 +143,10 @@ test('sidebar arrows select and focus adjacent files after Settings closes', asy
   await page.goto('/tests/integration-shell/fixture.html?recent-generated=configured');
   await page.waitForFunction(() => !!window.shellTest);
   await page.evaluate(() => window.shellTest.open(['md', 'other']));
+  await ready(page, 'other');
   await row(page, 'md').click();
+  await ready(page, 'md');
+  expect((await order(page)).readingIds).toEqual(['md', 'other']);
   await expect(row(page, 'md')).toBeFocused();
 
   await page.evaluate(() => window.shellTest.command('settings'));

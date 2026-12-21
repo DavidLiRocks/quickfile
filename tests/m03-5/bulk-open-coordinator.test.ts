@@ -44,7 +44,7 @@ function harness(documents=Array.from({length:3},(_,i)=>doc(i)),overrides:Partia
 function promotionTargets(store: DocumentStore) {
   const eligible: string[] = [];
   store.subscribe((_state, action) => {
-    if (action.type === 'ACTIVATE' && action.promoteOnReady) eligible.push(action.documentId);
+    if (action.type === 'ACTIVATE' && action.sidebarOnReady === 'promote') eligible.push(action.documentId);
   });
   return eligible;
 }

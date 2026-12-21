@@ -138,7 +138,8 @@ export class BulkOpenCoordinator {
       // and cancelled opens only fill the required session selection.
       const promoteOnReady = batch.progress?.status === 'completed' && !batch.cancelRequested
         && batch.intent === this.navigation && fallback === batch.lastSuccess;
-      this.dispatch({ type: 'ACTIVATE', documentId: fallback, at: (this.options.now ?? Date.now)(), promoteOnReady });
+      this.dispatch({ type: 'ACTIVATE', documentId: fallback, at: (this.options.now ?? Date.now)(),
+        sidebarOnReady: promoteOnReady ? 'promote' : undefined });
       if (batch.progress?.status === 'completed') batch.activated = true;
     }
     const state = this.options.store.getSnapshot();
@@ -226,7 +227,7 @@ export class BulkOpenCoordinator {
           && batch.intent === this.navigation && batch.lastSuccess && documentEntry(this.options.store.getSnapshot(), batch.lastSuccess)) {
           batch.activated = true;
           batch.needsPersistence = true;
-          this.dispatch({ type: 'ACTIVATE', documentId: batch.lastSuccess, at: (this.options.now ?? Date.now)(), promoteOnReady: true });
+          this.dispatch({ type: 'ACTIVATE', documentId: batch.lastSuccess, at: (this.options.now ?? Date.now)(), sidebarOnReady: 'promote' });
           this.persist(batch);
           needsFlush = true;
         }

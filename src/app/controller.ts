@@ -1,5 +1,5 @@
 import { FileNavigation } from './file-navigation';
-import { documentEntry, DocumentStore, type DocumentAction, type DocumentState } from './document-store';
+import { documentEntry, DocumentStore, type DocumentAction, type DocumentState, type SidebarOnReady } from './document-store';
 import type { HostEvent } from './renderer-host';
 import { ProductReader } from './product-reader';
 import { lazyTextProductRendererFactory } from './lazy-text-product-renderers';
@@ -118,7 +118,7 @@ export class AppController {
   private resizeTimer?: ReturnType<typeof setTimeout>;
   private readonly pendingDrops: { token: string; intent: number }[] = [];
   private navigationIntent = 0;
-  private readingOpen?: { generation: number; adjacent: boolean; focusFrom?: Element };
+  private readingOpen?: { generation: number; mode: SidebarOnReady | 'adjacent'; focusFrom?: Element };
   private bulk?:BulkOpenCoordinator;
   private bulkPublishing=false;
   private bulkTasks=new Map<string,Promise<void>>();
@@ -652,14 +652,14 @@ export class AppController {
     if (state.activeDocumentId === documentId) {
       // Confirming the current row should not remount a live editor or restart a pending read.
       if (state.pending?.mode !== 'reload') {
-        this.readingOpen = { generation: state.generation, adjacent: false };
+        this.readingOpen = { generation: state.generation, mode: 'promote' };
         this.settleReadingOpen();
       }
       return Promise.resolve();
     }
     return this.navigationReady(intent, () => {
       this.capture();
-      this.store.dispatch({ type: 'ACTIVATE', documentId, at: Date.now(), promoteOnReady: true });
+      this.store.dispatch({ type: 'ACTIVATE', documentId, at: Date.now(), sidebarOnReady: 'promote' });
     });
   }
   private navigateFile(direction: -1 | 1): void {
@@ -669,7 +669,7 @@ export class AppController {
       if (history.target(direction) !== id || !documentEntry(this.store.getSnapshot(), id)) return;
       this.capture();
       history.move(direction);
-      this.store.dispatch({ type: 'ACTIVATE', documentId: id, at: Date.now(), promoteOnReady: true });
+      this.store.dispatch({ type: 'ACTIVATE', documentId: id, at: Date.now(), sidebarOnReady: 'reveal' });
     });
   }
   async returnToLinkSource(): Promise<void> {
@@ -828,7 +828,7 @@ export class AppController {
 
   private beginNavigationIntent(adjacent = false): number {
     this.shell.stopReveal();
-    if (!adjacent || !this.readingOpen?.adjacent) this.readingOpen = undefined;
+    if (!adjacent || this.readingOpen?.mode !== 'adjacent') this.readingOpen = undefined;
     this.pendingBulkNotice=undefined;
     this.commands.invalidateLinks();this.bulk?.newNavigationIntent(); return ++this.navigationIntent;
   }
@@ -839,13 +839,18 @@ export class AppController {
   private settleReadingOpen(endAdjacent = false): void {
     const open = this.readingOpen;
     if (!open || this.disposed) return;
-    if (endAdjacent) open.adjacent = false;
+    if (open.mode === 'adjacent') {
+      if (!endAdjacent) return;
+      open.mode = 'promote';
+    }
     const { activeDocumentId, generation, pending } = this.store.getSnapshot();
-    if (open.adjacent || this.shell.draggingDocument || pending || !activeDocumentId || generation !== open.generation) return;
+    if (this.shell.draggingDocument || pending || !activeDocumentId || generation !== open.generation) return;
     this.readingOpen = undefined;
     if (this.active()?.status !== 'ready') return;
-    // Dispatch renders the projected order synchronously, including virtual rows.
-    this.store.dispatch({ type: 'PROMOTE_READING', documentId: activeDocumentId, generation });
+    if (open.mode === 'promote') {
+      // Dispatch renders the projected order synchronously, including virtual rows.
+      this.store.dispatch({ type: 'PROMOTE_READING', documentId: activeDocumentId, generation });
+    }
     this.shell.ensureDocumentVisible(activeDocumentId, 'smooth', open.focusFrom === document.activeElement);
   }
 
@@ -975,7 +980,8 @@ export class AppController {
       const activate = current || before.activeDocumentId === null;
       if (activate) this.capture();
       const focus = document.activeElement;
-      const { activeDocumentId, generation } = this.store.dispatch({ type: 'REGISTER_BATCH', batch, at: Date.now(), activate, promoteOnReady: current });
+      const { activeDocumentId, generation } = this.store.dispatch({ type: 'REGISTER_BATCH', batch, at: Date.now(), activate,
+        sidebarOnReady: current ? 'promote' : undefined });
       // Only a new picker/drop row inherits focus, and only if the user has not moved it.
       if (current && this.readingOpen?.generation === generation && !documentEntry(before, activeDocumentId)
           && focus && !focus.closest('.renderer-mount')) this.readingOpen.focusFrom = focus;
@@ -1076,9 +1082,9 @@ export class AppController {
         // The user selected a restored row while its registration was still pending.
         this.readingOpen.generation = state.generation;
       } else {
-        const adjacent = action.type === 'NAVIGATE_ADJACENT';
-        const direct = (action.type === 'ACTIVATE' || action.type === 'REGISTER_BATCH') && action.promoteOnReady;
-        this.readingOpen = direct || adjacent ? { generation: state.generation, adjacent } : undefined;
+        const mode = action.type === 'NAVIGATE_ADJACENT' ? 'adjacent'
+          : action.type === 'ACTIVATE' || action.type === 'REGISTER_BATCH' ? action.sidebarOnReady : undefined;
+        this.readingOpen = mode ? { generation: state.generation, mode } : undefined;
       }
       this.hostGeneration = state.generation;
       const active = this.active();

@@ -32,13 +32,14 @@ export interface DocumentState {
 }
 
 type LoadStamp = Readonly<{ documentId: DocumentId; generation: number }>;
+export type SidebarOnReady = 'promote' | 'reveal';
 export type DocumentAction =
   | Readonly<{ type: 'PREVIEW_RECEIVED'; eventId: string; document?: RegisteredDocument; at: number }>
   | Readonly<{ type: 'PREVIEW_ACKED'; eventId: string }>
-  | Readonly<{ type: 'REGISTER_BATCH'; batch: RegistrationBatch; at: number; activate?: boolean; promoteOnReady?: boolean }>
+  | Readonly<{ type: 'REGISTER_BATCH'; batch: RegistrationBatch; at: number; activate?: boolean; sidebarOnReady?: SidebarOnReady }>
   | Readonly<{type:'RESTORE_REGISTRATION_FAILED';documentId:string;error:ReaderError}>
   | Readonly<{ type: 'RESTORE_FINISHED'; error: ReaderError }>
-  | Readonly<{ type: 'ACTIVATE'; documentId: DocumentId; at: number; promoteOnReady?: boolean }>
+  | Readonly<{ type: 'ACTIVATE'; documentId: DocumentId; at: number; sidebarOnReady?: SidebarOnReady }>
   | (LoadStamp & Readonly<{ type: 'PROMOTE_READING' }>)
   | Readonly<{ type: 'NAVIGATE_ADJACENT'; direction: 'previous' | 'next'; at: number }>
   | Readonly<{ type: 'MOVE_DOCUMENT'; documentId: DocumentId; targetGroup: ReadingGroup; beforeId: DocumentId | null; at: number }>
