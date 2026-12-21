@@ -53,8 +53,8 @@ On first use, the sidebar opens when you add a second distinct file. The outline
 follows the document. QuickFile remembers your manual sidebar choices.
 
 **Share with (Beta)** stays off by default. Enable it in **Settings → Share with**
-to use WeChat sharing, paste an attachment in Feishu, or drag a file card into
-Teams. All three share the entire saved file, even from a selection. Choose the
+to share via WeChat or drag a file card into a Feishu or Teams chat.
+All three share the entire saved file, even from a selection. Choose the
 recipient and confirm sending in the other app.
 
 See the [release notes](docs/specs/0.4.2/release-notes.md#english) for HTML

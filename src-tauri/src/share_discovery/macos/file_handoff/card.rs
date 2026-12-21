@@ -1,21 +1,23 @@
 //! A nonactivating file card. The user chooses the drop destination and
-//! controls sending. Only the drag pasteboard receives the staged file URL.
+//! controls sending. The drag session only offers a local file URL.
 use super::*;
 use crate::settings::messages::message;
 use objc2::{define_class, sel, AnyThread, DefinedClass, MainThreadOnly};
 use objc2_app_kit::{
-    NSButton, NSColor, NSCursor, NSDragOperation, NSDraggingContext, NSDraggingItem,
-    NSDraggingSession, NSDraggingSource, NSEvent, NSFont, NSImage, NSImageView, NSLineBreakMode,
-    NSPanel, NSScreen, NSTextField, NSView,
+    NSBackingStoreType, NSButton, NSColor, NSCursor, NSDragOperation, NSDraggingContext,
+    NSDraggingItem, NSDraggingSession, NSDraggingSource, NSEvent, NSFont, NSImage, NSImageView,
+    NSLineBreakMode, NSPanel, NSScreen, NSStatusWindowLevel, NSTextField, NSView,
+    NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView, NSWindowCollectionBehavior,
+    NSWindowStyleMask,
 };
 use objc2_foundation::{MainThreadMarker, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use std::cell::Cell;
 
-struct Card {
+pub(super) struct Card {
     panel: Retained<NSPanel>,
     source: Retained<FileDragView>,
     app: AppHandle,
-    directory: TempDir,
+    directory: Rc<TempDir>,
 }
 
 thread_local! {
@@ -45,7 +47,7 @@ fn finish(id: Uuid, accepted: bool) {
         card.panel.orderOut(None);
         if accepted {
             // The client may still be reading the file after accepting the drop.
-            keep_alive(card.app, Lease::Teams(id), card.directory);
+            keep_alive(card.app, Lease::Drop(id), card.directory);
         }
     }
 }
@@ -159,12 +161,70 @@ fn expire(id: Uuid) {
     }
 }
 
-pub(super) fn show(
+fn position(screen: NSRect, size: NSSize) -> NSRect {
+    let origin = NSPoint::new(
+        screen.origin.x + screen.size.width - size.width - 16.,
+        screen.origin.y + screen.size.height - size.height - 16.,
+    );
+    NSRect::new(origin, size)
+}
+
+fn panel(
+    mtm: MainThreadMarker,
+    screen: NSRect,
+    size: NSSize,
+) -> (Retained<NSPanel>, Retained<NSVisualEffectView>) {
+    let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
+        NSPanel::alloc(mtm),
+        position(screen, size),
+        NSWindowStyleMask::NonactivatingPanel | NSWindowStyleMask::Borderless,
+        NSBackingStoreType::Buffered,
+        false,
+    );
+    panel.setLevel(NSStatusWindowLevel);
+    panel.setCollectionBehavior(
+        NSWindowCollectionBehavior::CanJoinAllSpaces
+            | NSWindowCollectionBehavior::FullScreenAuxiliary
+            | NSWindowCollectionBehavior::IgnoresCycle
+            | NSWindowCollectionBehavior::Transient,
+    );
+    panel.setExcludedFromWindowsMenu(true);
+    panel.setHidesOnDeactivate(false);
+    panel.setBecomesKeyOnlyIfNeeded(true);
+    panel.setOpaque(false);
+    panel.setBackgroundColor(Some(&NSColor::clearColor()));
+    panel.setHasShadow(true);
+    let content = NSVisualEffectView::initWithFrame(
+        NSVisualEffectView::alloc(mtm),
+        NSRect::new(NSPoint::new(0., 0.), size),
+    );
+    content.setMaterial(NSVisualEffectMaterial::Popover);
+    content.setState(NSVisualEffectState::Active);
+    content.setWantsLayer(true);
+    if let Some(layer) = content.layer() {
+        layer.setCornerRadius(16.);
+        layer.setMasksToBounds(true);
+    }
+    panel.setContentView(Some(&content));
+    (panel, content)
+}
+
+fn instruction(target: Target, locale: &str) -> Result<String, Error> {
+    let key = match target {
+        Target::Feishu => "share.feishuDragHint",
+        Target::Teams => "share.teamsDragHint",
+        _ => return Err(Error::TargetRejected),
+    };
+    Ok(message(locale, key, &[]))
+}
+
+pub(super) fn prepare(
+    target: Target,
     app: AppHandle,
-    directory: TempDir,
+    directory: Rc<TempDir>,
     path: &Path,
     locale: &str,
-) -> Result<(), Error> {
+) -> Result<Card, Error> {
     let mtm = MainThreadMarker::new().ok_or(Error::TargetRejected)?;
     let screen = NSScreen::mainScreen(mtm).ok_or(Error::TargetRejected)?;
     let url = NSURL::from_file_path(path).ok_or(Error::AttachmentUnavailable)?;
@@ -177,14 +237,14 @@ pub(super) fn show(
     label.setFont(Some(&NSFont::boldSystemFontOfSize(14.)));
     label.setUsesSingleLineMode(true);
     label.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
-    let instruction = NSString::from_str(&message(locale, "share.teamsDragHint", &[]));
+    let instruction = NSString::from_str(&instruction(target, locale)?);
     let help = NSTextField::labelWithString(&instruction, mtm);
     help.setFont(Some(&NSFont::systemFontOfSize(13.)));
     help.setTextColor(Some(&NSColor::secondaryLabelColor()));
     help.sizeToFit();
     let width = (help.frame().size.width.ceil() + 106.).max(320.);
     let size = NSSize::new(width, 76.);
-    let (panel, content) = hint::panel(mtm, screen.visibleFrame(), size);
+    let (panel, content) = panel(mtm, screen.visibleFrame(), size);
     panel.setTitle(&instruction);
     let image = NSImageView::imageViewWithImage(&icon, mtm);
     image.setFrame(rect(13., 17., 42., 42.));
@@ -229,27 +289,61 @@ pub(super) fn show(
     button.setToolTip(Some(&close_label));
     button.setFrame(rect(width - 36., 40., 26., 26.));
     content.addSubview(&button);
-    hint::hide();
+    Ok(Card {
+        panel,
+        source,
+        app,
+        directory,
+    })
+}
+
+pub(super) fn show(card: Card) {
+    // A failed preparation or activation must leave the existing card intact.
     close();
-    panel.orderFrontRegardless();
-    ACTIVE.with(|slot| {
-        slot.replace(Some(Card {
-            panel,
-            source,
-            app: app.clone(),
-            directory,
-        }))
-    });
+    let id = card.source.ivars().id;
+    let app = card.app.clone();
+    card.panel.orderFrontRegardless();
+    ACTIVE.with(|slot| slot.replace(Some(card)));
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(LEASE).await;
         let _ = app.run_on_main_thread(move || expire(id));
     });
-    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn card_uses_the_upper_right_of_the_visible_display() {
+        let display = NSRect::new(NSPoint::new(-1440., -300.), NSSize::new(1440., 876.));
+        let frame = position(display, NSSize::new(370., 70.));
+        assert_eq!(frame.origin, NSPoint::new(-386., 490.));
+        assert_eq!(frame.size, NSSize::new(370., 70.));
+    }
+
+    #[test]
+    fn both_cards_name_the_correct_chat_and_omit_paste_prompts() {
+        for locale in crate::settings::messages::LOCALES {
+            let name = match locale {
+                "zh-Hans" => "飞书",
+                "zh-Hant" => "飛書",
+                _ => "Feishu",
+            };
+            for (target, app) in [(Target::Feishu, name), (Target::Teams, "Teams")] {
+                let text = instruction(target, locale).unwrap();
+                assert!(
+                    text.contains(app) && !text.contains("⌘V"),
+                    "{locale}: {text}"
+                );
+            }
+        }
+        assert_eq!(
+            instruction(Target::Feishu, "zh-Hans").unwrap(),
+            "将此文件拖入飞书会话"
+        );
+        assert!(instruction(Target::Wechat, "en").is_err());
+    }
 
     #[test]
     fn drag_only_offers_copy_to_other_apps() {
