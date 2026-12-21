@@ -1092,6 +1092,8 @@ fn main() {
                 #[cfg(target_os = "macos")]
                 platform_associations::macos::html_folders::read_html_folder_rules,
                 #[cfg(target_os = "macos")]
+                platform_associations::macos::html_folders::retry_html_folder_agent,
+                #[cfg(target_os = "macos")]
                 platform_associations::macos::html_folders::set_html_folder_mode,
                 #[cfg(target_os = "macos")]
                 platform_associations::macos::html_folders::add_html_folder,

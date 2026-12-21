@@ -64,6 +64,7 @@ export interface AssociationPort {
   handlers(rowId: string, catalogRevision: string): Promise<readonly AssociationHandler[]>;
   set(request: AssociationRequest): Promise<AssociationReport>;
   readHtmlFolders(): Promise<HtmlFolderRules>;
+  retryHtmlFolderAgent(): Promise<HtmlFolderRules>;
   setHtmlFolderMode(enabled: boolean): Promise<HtmlFolderRules>;
   addHtmlFolder(): Promise<HtmlFolderRules>;
   removeHtmlFolder(folder: string): Promise<HtmlFolderRules>;
@@ -76,6 +77,7 @@ export const nativeAssociationPort: AssociationPort = {
   handlers: (rowId, catalogRevision) => invoke('list_association_handlers', { rowId, catalogRevision }),
   set: request => invoke('set_file_association', { request }),
   readHtmlFolders: () => invoke('read_html_folder_rules'),
+  retryHtmlFolderAgent: () => invoke('retry_html_folder_agent'),
   setHtmlFolderMode: enabled => invoke('set_html_folder_mode', { enabled }),
   addHtmlFolder: () => invoke('add_html_folder'),
   removeHtmlFolder: folder => invoke('remove_html_folder', { folder }),

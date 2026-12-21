@@ -110,6 +110,7 @@ fn main() {
         "list_association_handlers",
         "set_file_association",
         "read_html_folder_rules",
+        "retry_html_folder_agent",
         "set_html_folder_mode",
         "add_html_folder",
         "remove_html_folder",

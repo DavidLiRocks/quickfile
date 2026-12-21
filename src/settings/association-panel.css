@@ -36,6 +36,7 @@
 }
 
 .qf-associations li > p { grid-column: 1 / -1; }
+.qf-associations li > p:has(+ [data-association-control=html-retry]) { grid-column: 1; }
 .qf-associations li > button { grid-column: 2; justify-self: end; }
 
 .qf-settings .qf-associations .qf-associations-refresh {

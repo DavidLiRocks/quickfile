@@ -48,6 +48,7 @@ let holdNextChoices = false;
 let releaseChoices: (() => void) | undefined;
 let htmlRules: HtmlFolderRules = { enabled: false, folders: [], service: 'enabled', processing: false, confirmed: 0, pendingRestore: 0, failures: 0, writable: true };
 let htmlWrites = 0;
+let htmlRetries = 0;
 function updateHtmlRules(changes: Partial<HtmlFolderRules>): HtmlFolderRules {
   ++htmlWrites;
   return htmlRules = { ...htmlRules, ...changes };
@@ -80,6 +81,10 @@ const createPanel = (host: HTMLElement) => new AssociationPanel(host, appI18n, {
     });
   },
   readHtmlFolders: async () => htmlRules,
+  retryHtmlFolderAgent: async () => {
+    ++htmlRetries;
+    return htmlRules = { ...htmlRules, service: 'enabled', processing: true };
+  },
   setHtmlFolderMode: async enabled => updateHtmlRules({ enabled }),
   addHtmlFolder: async () => updateHtmlRules({ folders: [...htmlRules.folders, '/example/Reports'], processing: true, confirmed: 2 }),
   removeHtmlFolder: async folder => updateHtmlRules({ folders: htmlRules.folders.filter(path => path !== folder) }),
@@ -90,6 +95,8 @@ const createPanel = (host: HTMLElement) => new AssociationPanel(host, appI18n, {
 interface AssociationFixture {
   requests(): AssociationRequest[];
   htmlWrites(): number;
+  htmlRetries(): number;
+  reportHtml(changes: Partial<HtmlFolderRules>): void;
   reads(): number;
   release(): void;
   holdChoices(): void;
@@ -101,6 +108,8 @@ declare global { interface Window { associationFixture: AssociationFixture } }
 window.associationFixture = {
   requests: () => calls,
   htmlWrites: () => htmlWrites,
+  htmlRetries: () => htmlRetries,
+  reportHtml: changes => { htmlRules = { ...htmlRules, ...changes }; },
   reads: () => reads,
   release: () => releaseSet?.(),
   holdChoices: () => { holdNextChoices = true; },
