@@ -4,7 +4,7 @@ import type { OutlineTarget } from '../domain/outline';
 import type { NativeClient } from '../native/client';
 import type { TextNativeClient } from '../native/text-client';
 import type { PreviewSearchTarget } from '../search/contracts';
-import type { PdfWorkspaceCommand } from '../ui/reading-workspace';
+import type { PdfWorkspaceCommand, ReadingWorkspaceOptions } from '../ui/reading-workspace';
 import type { DocumentHistoryContext } from '../ui/document-history-popup';
 import type { TextPreviewFactory } from '../renderers/contracts';
 import type { SettingsService } from '../ui/reading-preferences';
@@ -33,7 +33,7 @@ export interface EditingRuntimeOptions {
   onOwnerRecovered?(id: string, previousOwner: string, binding: import('../contracts/v03').WatchHandle): void;
   entryFor(id: string): DocumentEntry | undefined;
   onEvent(event: HostEvent): void;
-  onView(view: ViewState, documentId: string): void;
+  onView: ReadingWorkspaceOptions['onView'];
   reload(documentId: string, discardVersion?: BufferVersion): void | Promise<unknown>;
   onBuffersChanged?(): void;
   onDiskSaved?(documentId: string): void;
@@ -96,12 +96,14 @@ export class EditingRuntime {
           };
         },
         toggleHtmlScripts: options.htmlScriptsAvailable ? id => this.toggleHtmlScripts(id) : undefined },
-      onView: (view, id) => {
-        options.onPreviewChanged?.(); options.onView(view, id);
+      onView: (view, id, change) => {
+        if (change === 'layout') options.onPreviewChanged?.();
+        options.onView(view, id, change);
         const run = this.active;
         if (!run || run.entry.id !== id || run.abort.signal.aborted) return;
         const previous = run.entry.viewState;
         run.entry = { ...run.entry, viewState: view };
+        if (change === 'zoom') return;
         if (view.kind === 'html' && view.mode === 'source' && this.resetHtmlScripts(run)) void this.render(run);
         else if (view.kind === 'html' && previous.kind === 'html' && previous.mode === 'source' &&
           view.mode !== 'source' && this.enableDefaultHtmlScripts(run)) void this.render(run);
@@ -154,7 +156,7 @@ export class EditingRuntime {
         return;
       }
       if (!this.current(run)) return;
-      const accepted = this.workspace.setDocument(entry);
+      const accepted = this.workspace.setDocument(run.entry);
       if (!accepted.accepted) throw new Error(accepted.reason);
       void this.workspace.refreshHistory();
       this.releaseActive?.(); this.releaseActive = this.session.buffers.retain(entry.id);
@@ -203,7 +205,7 @@ export class EditingRuntime {
       if (!current || !this.current(run)) return;
       if (preview && current.viewState.kind === 'html' && current.viewState.mode === 'source') {
         const viewState = { ...current.viewState, mode: 'preview' as const };
-        this.options.onView(viewState, current.id);
+        this.options.onView(viewState, current.id, 'layout');
         void this.activate({ ...current, viewState }, domainGeneration, true);
       } else void this.activate(current, domainGeneration, preview);
     };

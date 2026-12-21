@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fixture from '../fixtures/session/v1-order.json';
 import { reduceDocumentState as reduce } from '../../src/app/document-store';
-import { defaultViewState } from '../../src/domain/document';
+import { defaultViewState, ZOOM_PERCENTAGES } from '../../src/domain/document';
 import { ReaderFailure } from '../../src/domain/errors';
 import { migrateSessionV1, parseSessionSnapshot, parseViewState } from '../../src/session/schema';
 import { restoreDocumentState, sessionContent } from '../../src/session/snapshot';
@@ -23,6 +23,21 @@ it('normalizes historical HTML wrapping while retaining its mode, anchor and spl
 });
 
 describe('v2 migration and strict session contract', () => {
+  const textViews = [defaultViewState('markdown'), defaultViewState('html'), defaultViewState('text'), defaultViewState('code')];
+  it.each(textViews)('restores $kind zoom and defaults older sessions to 100%', defaults => {
+    const { zoomPercent, ...legacyView } = defaults;
+    const kind = defaults.kind;
+    expect(zoomPercent).toBe(100);
+    expect(parseViewState(legacyView, kind)).toEqual(defaults);
+    for (const percent of ZOOM_PERCENTAGES) {
+      const view = { ...legacyView, zoomPercent: percent };
+      expect(parseViewState(view, kind)).toEqual(view);
+    }
+    for (const invalid of [null, '125', 0, 101, 201]) {
+      expect(() => parseViewState({ ...legacyView, zoomPercent: invalid }, kind)).toThrow(ReaderFailure);
+    }
+  });
+
   it.each(['fit-width', 'fit-page'])('preserves PDF %s without accepting a fixed scale', mode => {
     const view = { ...defaultViewState('pdf'), page: 7, zoom: { mode } };
     expect(parseViewState(view, 'pdf')).toEqual(view);

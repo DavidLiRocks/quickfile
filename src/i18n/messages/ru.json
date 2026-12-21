@@ -116,6 +116,7 @@
   "menu.browse": "Выбрать изображение…",
   "menu.imageRoot": "Выберите изображение в папке документа или её подпапке.",
   "menu.view": "Вид",
+  "menu.resetZoom": "Вернуть масштаб 100 %",
   "menu.splitView": "Две панели",
   "menu.showSidebar": "Показать боковую панель",
   "menu.showOutline": "Показать структуру",

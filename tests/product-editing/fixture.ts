@@ -45,13 +45,13 @@ for (const [id, text] of Object.entries(boot.disk ?? {})) disk.set(id, encode(te
 const fixtureParams = new URLSearchParams(location.search);
 const htmlScriptTests = fixtureParams.has('html-scripts');
 const watchFiles = fixtureParams.has('watch-files');
-const htmlSessionKey = 'product-html-test-session';
+const sessionKey = htmlScriptTests || fixtureParams.has('persist-session') ? 'product-test-session' : null;
 const counts = { textReads: 0, binaryReads: 0, transfers: 0, commits: 0, resourcesOpened: 0, resourcesClosed: 0, baselineReleaseCalls: 0, resourceCloseCalls: 0, readerClearCalls: 0, ownershipFlushCalls: 0, controllerFlushCalls: 0, windowSizes: [] as { width: number; height: number; fitScreen: boolean }[], released: [] as string[], finish: [] as boolean[], revealed: [] as { documentId: string; registrationId: string }[], navigations: [] as OutlineTarget[] };
 const reselection = { picked: [] as string[], released: [] as { id: string; registrationId?: string | null }[] };
 let failReveal = false;
 let saved: SessionSnapshot = { schemaVersion: 2, revision: 0, documents: [], activeDocumentId: null, order: { pinnedIds: [], readingIds: [] }, layout: defaultLayout() };
-const savedHtmlSession = htmlScriptTests ? sessionStorage.getItem(htmlSessionKey) : null;
-if (savedHtmlSession) saved = JSON.parse(savedHtmlSession);
+const savedSession = sessionKey && sessionStorage.getItem(sessionKey);
+if (savedSession) saved = JSON.parse(savedSession);
 const reads = new Map<string, { id: string; bytes: Uint8Array }>(), baselines = new Map<string, { owner: string; bytes: Uint8Array }>();
 const attempts = new Map<string, { request: Record<string, unknown>; chunks: Uint8Array[]; token: string; result?: unknown; hideNextQuery?: boolean }>();
 let holdCommit: Promise<void> | undefined, releaseCommit: (() => void) | undefined;
@@ -273,7 +273,7 @@ const client = {
   async saveSession(snapshot: SessionSnapshot) {
     await holdSession; if (failSession) throw 'SESSION_WRITE_FAILED';
     saved = structuredClone(snapshot);
-    if (htmlScriptTests) sessionStorage.setItem(htmlSessionKey, JSON.stringify(saved));
+    if (sessionKey) sessionStorage.setItem(sessionKey, JSON.stringify(saved));
     return { committedRevision: snapshot.revision };
   },
   async setWindowSize(width: number, height: number, fitScreen = false) { counts.windowSizes.push({ width, height, fitScreen }); }, async finishClose(id: string, exit: boolean) {
@@ -388,7 +388,7 @@ const testing = {
     fail: (key: string, fail: boolean) => { if (fail) historyFailures.add(key); else historyFailures.delete(key); },
   },
   searched: () => searched,
-  app: () => app, snapshot: () => app.getSnapshot(), counts: () => structuredClone(counts), disk: (id: string) => [...disk.get(id)!],
+  app: () => app, snapshot: () => app.getSnapshot(), savedSession: () => saved, counts: () => structuredClone(counts), disk: (id: string) => [...disk.get(id)!],
   outline: () => structuredClone(latestOutline),
   failReveal: (fail: boolean) => { failReveal = fail; },
   open: (ids: string[]) => app.acceptBatch(batch(ids)), picker: (ids: string[]) => { picker = batch(ids); },

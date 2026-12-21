@@ -116,6 +116,7 @@
   "menu.browse": "Choose Image…",
   "menu.imageRoot": "Select an image in the document folder or a subfolder.",
   "menu.view": "View",
+  "menu.resetZoom": "Reset to 100%",
   "menu.splitView": "Split View",
   "menu.showSidebar": "Show Sidebar",
   "menu.showOutline": "Show Outline",

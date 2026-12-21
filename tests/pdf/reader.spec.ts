@@ -315,6 +315,23 @@ test('ctrl-wheel pinch respects PDF zoom limits and plain wheel still scrolls', 
   await expect.poll(zoom).toEqual({ mode: 'fixed', value: .5 });
 });
 
+test('PDF zoom buttons step from a continuous pinch to the next preset in either direction', async ({ page }) => {
+  await ready(page);
+  const zoom = page.getByRole('combobox', { name: 'PDF zoom' });
+  const scroller = page.locator('.qf-pdf-scroll');
+  for (const [button, target] of [['Zoom In', '1.25'], ['Zoom Out', '1.1']] as const) {
+    await zoom.selectOption('1');
+    await scroller.dispatchEvent('wheel', { ctrlKey: true, deltaY: -75 });
+    await expect(zoom.locator('option:checked')).toHaveText('116%');
+    await page.getByRole('button', { name: button, exact: true }).click();
+    await expect(zoom).toHaveValue(target);
+  }
+  // A continuous scale displayed as 110% should not take a second click to leave 110%.
+  await page.evaluate(() => window.pdfTest.zoom(1.104));
+  await page.getByRole('button', { name: 'Zoom Out', exact: true }).click();
+  await expect(zoom).toHaveValue('1');
+});
+
 test('pinch repaint keeps the previous bitmap visible until the new canvas is painted', async ({ page }) => {
   await ready(page);
   await page.evaluate(() => window.pdfTest.open('plain'));

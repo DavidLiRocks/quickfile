@@ -1,4 +1,4 @@
-import { copyViewState, PDF_MAX_ZOOM, PDF_MIN_ZOOM, type DocumentKind, type Fingerprint, type LayoutState, type ReadingGroup, type ViewState } from '../domain/document';
+import { copyViewState, PDF_MAX_ZOOM, PDF_MIN_ZOOM, ZOOM_PERCENTAGES, type DocumentKind, type Fingerprint, type LayoutState, type ReadingGroup, type ViewState } from '../domain/document';
 import { validLanguage, type CodeLanguage } from '../domain/file-types';
 import { ReaderFailure, readerError } from '../domain/errors';
 import { LIMITS } from '../domain/limits';
@@ -35,7 +35,7 @@ export type SessionContent = Omit<SessionSnapshot, 'revision'>;
 type RecordValue = Record<string, unknown>;
 const DOC_KEYS = ['id', 'fileRef', 'kind', 'pinnedAt', 'pinOrder', 'lastActivatedAt', 'lastActivatedOrder', 'fingerprint', 'viewState'];
 const POSITION_KEYS = ['sourceLine', 'sourceLineRatio', 'sourceX', 'preview', 'previewX', 'driver', 'syncEnabled'];
-const PREFERENCE_KEYS = ['mode', 'wrap', 'splitRatio', 'codePreviewFormatting'];
+const PREFERENCE_KEYS = ['mode', 'wrap', 'splitRatio', 'codePreviewFormatting', 'zoomPercent'];
 const LAYOUT_KEYS = ['sidebarVisible', 'outlineVisible', 'windowWidth', 'windowHeight'];
 
 function invalid(code = 'SESSION_CORRUPT'): never {
@@ -91,7 +91,9 @@ export function parseViewState(value: unknown, documentKind: DocumentKind): View
   }
   const data = object(value, ['kind', ...PREFERENCE_KEYS, ...(documentKind === 'html' ? ['anchor'] : POSITION_KEYS)]);
   if (data.kind !== documentKind || !['source', 'preview', 'split'].includes(data.mode as string)) return invalid();
-  const preferences = { mode: data.mode as 'source' | 'preview' | 'split', wrap: boolean(data.wrap),
+  const zoomPercent = data.zoomPercent === undefined ? 100 : ZOOM_PERCENTAGES.find(percent => percent === data.zoomPercent);
+  if (zoomPercent === undefined) return invalid();
+  const preferences = { mode: data.mode as 'source' | 'preview' | 'split', wrap: boolean(data.wrap), zoomPercent,
     splitRatio: clamp(data.splitRatio), codePreviewFormatting: boolean(data.codePreviewFormatting) };
   if (documentKind === 'html') return copyViewState({ kind: 'html', anchor: anchor(data.anchor), ...preferences });
   if (data.driver !== 'source' && data.driver !== 'preview') return invalid();

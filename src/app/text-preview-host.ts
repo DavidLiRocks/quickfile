@@ -1,4 +1,4 @@
-import { copyViewState, type DocumentEntry, type ViewState } from '../domain/document';
+import { copyViewState, textPreferences, type DocumentEntry, type ViewState } from '../domain/document';
 import { normalizeError, type ReaderError } from '../domain/errors';
 import type { OutlineItem, OutlineTarget } from '../domain/outline';
 import type { TextSnapshot } from '../editor/buffers';
@@ -181,7 +181,7 @@ export class TextPreviewHost {
         // Retain the live reading position, but apply the latest workspace
         // preferences when a mode/synchronization change rebuilds this body.
         await adapter.restore(saved && saved.kind === view.kind && saved.kind !== 'pdf' && view.kind !== 'pdf'
-          ? { ...saved, mode: view.mode, wrap: view.wrap, splitRatio: view.splitRatio, codePreviewFormatting: view.codePreviewFormatting,
+          ? { ...saved, ...textPreferences(view),
             ...('syncEnabled' in view ? { syncEnabled: view.syncEnabled } : {}) } : view);
         if (!this.current(run)) return;
       } while (revision !== (this.committed?.viewRevision ?? 0));

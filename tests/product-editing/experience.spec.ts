@@ -55,6 +55,39 @@ test('View menu follows toolbar changes, panel visibility and per-document Markd
   expect(await menu()).toMatchObject({ 'view-preview': null, 'view-source': null, 'view-split': null, 'view-sync': null, 'view-focus-mode': false });
 });
 
+test('View menu zoom follows document, bounds, and fixed versus fitted PDF size', async ({ page }) => {
+  const menu = await trackViewMenu(page);
+  const run = (command: 'zoom-in' | 'zoom-out' | 'zoom-reset') => page.evaluate(command => window.productTest.command(command), command);
+  await open(page, 'md');
+  const zoom = page.locator('.rw-zoom');
+  expect(await menu()).toMatchObject({ 'zoom-in': false, 'zoom-out': false, 'zoom-reset': null });
+  await run('zoom-in');
+  await expect(zoom).toHaveText('110%');
+  expect(await menu()).toMatchObject({ 'zoom-reset': false });
+  await zoom.hover();
+  await expect(zoom).toHaveAttribute('title', '恢复至 100%');
+  await zoom.click();
+  await expect(zoom).toBeHidden();
+  await expect.poll(menu).toMatchObject({ 'zoom-reset': null });
+  for (let i = 0; i < 5; i++) await run('zoom-in');
+  await expect(zoom).toHaveText('200%');
+  expect(await menu()).toMatchObject({ 'zoom-in': null, 'zoom-out': false });
+  await run('zoom-reset');
+  await expect(zoom).toBeHidden();
+  for (let i = 0; i < 3; i++) await run('zoom-out');
+  await expect(zoom).toHaveText('50%');
+  expect(await menu()).toMatchObject({ 'zoom-in': false, 'zoom-out': null });
+  await open(page, 'plain');
+  expect(await menu()).toMatchObject({ 'zoom-out': false, 'zoom-reset': null });
+  await open(page, 'pdf');
+  await page.evaluate(() => window.productTest.app().editing!.workspace.setPreviewStatus({
+    documentId: 'pdf', zoomPercent: 100, zoomMode: 'fit-width',
+  }));
+  expect(await menu()).toMatchObject({ 'zoom-reset': false });
+  await run('zoom-reset');
+  await expect.poll(menu).toMatchObject({ 'zoom-reset': null });
+});
+
 test('View menu toggles Focus Mode without taking over an existing fullscreen window', async ({ page }) => {
   const menu = await trackViewMenu(page);
   const toggle = () => page.evaluate(() => window.productTest.command('view-focus-mode'));

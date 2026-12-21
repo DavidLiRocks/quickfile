@@ -21,7 +21,7 @@ export function editorTheme(theme: EffectiveTheme): Extension {
     },
     '@container (max-width: 480px)': { '&': { '--qf-editor-inset': '16px' } },
     // Resolve line height here so the smaller line numbers inherit the same spacing.
-    '.cm-scroller': { overflow: 'auto', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '13px', lineHeight: '1.6em' },
+    '.cm-scroller': { overflow: 'auto', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 'calc(13px * var(--rw-scale, 1))', lineHeight: '1.6em' },
     '.cm-content': { caretColor: color },
     '.cm-cursor, .cm-dropCursor': { borderLeftColor: color },
     // The sticky gutter must cover code scrolling behind it.

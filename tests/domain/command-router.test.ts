@@ -8,7 +8,8 @@ describe('product command routing', () => {
     const calls: string[] = []; let time = 0;
     const router = new CommandRouter({ open: () => calls.push('open'), close: () => calls.push('close'), pin: () => calls.push('pin') }, () => time);
     router.dispatch({ command: 'close', operationId: 'key' }, 'keyboard');
-    time = 10; router.dispatch({ command: 'close', operationId: 'menu' }, 'native');
+    time = 10; expect(router.dispatch({ command: 'close', operationId: 'menu' }, 'native')).toBe(true);
+    expect(router.dispatch({ command: 'bold', operationId: 'editor' }, 'native')).toBe(false);
     time = 20; router.dispatch({ command: 'close', operationId: 'key2' }, 'keyboard');
     time = 30; router.dispatch({ command: 'close', operationId: 'key2' }, 'keyboard');
     time = 500; router.dispatch({ command: 'close', operationId: 'menu2' }, 'native');

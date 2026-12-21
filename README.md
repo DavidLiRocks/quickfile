@@ -35,7 +35,21 @@ See the [0.4.0 changelog](CHANGELOG.md#040--2026-12-09) for details.
 
 Right-click the filename to copy its path or reveal it in Finder. The second
 toolbar adapts to the file and view: **Source**, **Split view**, **Preview**.
-PDF has separate **Fit Width** and **Fit Page** buttons. Each file remembers its zoom mode.
+PDF has separate **Fit Width** and **Fit Page** buttons.
+
+When you restart QuickFile, each file in the sidebar keeps its own zoom level
+or PDF fit mode. Closing a file and reopening it resets the zoom to 100% for
+text documents or **Fit Width** for PDFs.
+
+In the main macOS window, press `⌘+` (or `⌘=`) to zoom in and `⌘-` to zoom out.
+The shortcuts, **View** menu, and PDF zoom buttons step through nine levels:
+50%, 75%, 90%, 100%, 110%, 125%, 150%, 175%, and 200%. Trackpad pinch-to-zoom
+remains continuous for PDFs. For non-PDF documents, the toolbar
+shows the current percentage only when it differs from 100%. Hover over it for
+**Reset to 100%**, or click it to reset immediately. `⌘0` also resets the zoom.
+Both panes in Split view scale together, leaving
+the sidebar and toolbars unchanged. PDF keeps its own zoom picker; 100% means
+actual size, not Fit Width or Fit Page. In Markdown, `⌥⌘0` applies the Body style.
 
 In Markdown and PDF previews, hover over the short lines to the left of the page.
 Choose a heading to jump to it and close the outline, or pin the outline to keep

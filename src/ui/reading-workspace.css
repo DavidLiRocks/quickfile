@@ -47,8 +47,24 @@
   -webkit-mask: url('../assets/icons/indicators/chevron-down.svg') center / contain no-repeat;
   mask: url('../assets/icons/indicators/chevron-down.svg') center / contain no-repeat;
 }
-.rw-secondary .rw-zoom{width:62px;padding-inline:2px 7px;font-variant-numeric:tabular-nums}
+.rw-secondary .rw-zoom{width:48px;padding-inline:2px;font-variant-numeric:tabular-nums}
+.rw-secondary .rw-zoom.rw-dropdown{width:62px;padding-inline:2px 7px}
 .rw-secondary .rw-zoom::after{inset-inline-end:0}
+.rw-toolbar .rw-zoom[aria-expanded=true]{background:var(--hover);color:var(--accent)}
+.rw-zoom-value{pointer-events:none}
+/* Keep the zoom percentage in the reading strip without resizing the sidebar or split panes. */
+.rw-toolbar:has(.rw-pages[hidden]):has(.rw-zoom:not([hidden])){container:zoom-strip / inline-size}
+@container zoom-strip (max-width:590px){
+  .rw-modes,.rw-secondary{--dropdown-size:32px;gap:0}
+  .rw-modes{padding-inline-end:6px}
+  .rw-secondary .rw-group-start:not(.rw-align-end){margin-inline-start:4px}
+  .rw-icon-button:not(.rw-dropdown,.rw-zoom){width:24px;padding-inline:4px}
+  .rw-secondary .rw-dropdown:not(.rw-zoom){padding-inline:4px 12px}
+}
+@container zoom-strip (max-width:360px){
+  .rw-modes{margin-inline-start:-5px;padding-inline-end:2px}
+  .rw-toolbar-end{margin-inline-end:-5px}
+}
 .rw-copy-measure{position:fixed;inset:0 auto auto 100%;pointer-events:none;width:max-content;opacity:0}
 .rw-icon-button[aria-pressed=true]{background:transparent}
 .rw-icon-button:enabled:hover,.rw-page-button:enabled:hover{background:var(--hover)}
@@ -67,6 +83,7 @@
 .rw-body[data-mode=split]>.rw-preview{grid-column:3}
 .rw-source>.cm-editor{width:100%}
 .rw-preview .qf-md-preview{scroll-padding-top:var(--rw-content-inset,0px)}
+.rw-preview .qf-md-preview-content img{zoom:var(--rw-scale,1)}
 /* Match the editor's scroll origin to its first line when restoring line zero. */
 .rw-source .cm-scroller{scroll-padding-top:var(--rw-source-start,0px)}
 .rw-source .cm-editor.cm-focused{outline:0}
@@ -105,6 +122,7 @@
 .rw-search button:is([aria-pressed=true],[aria-expanded=true]){background:transparent;color:var(--accent)}
 .rw-search button:is([aria-pressed=true],[aria-expanded=true]):hover{background:var(--hover)}
 .rw-choices{min-width:180px}
+.rw-workspace:has(.rw-zoom[aria-expanded=true]) .rw-choices{min-width:96px;font-variant-numeric:tabular-nums}
 .rw-choices button{position:relative;display:block;width:100%;padding:5px 12px;padding-inline-start:26px;text-align:start;border:0}
 .rw-choices button:has(.qf-icon){display:flex;align-items:center;gap:8px;padding-inline-start:10px}
 .rw-choices .qf-icon{width:16px;height:16px;flex:none}

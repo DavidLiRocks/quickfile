@@ -72,8 +72,8 @@ it('keeps captured positions while applying the latest workspace preferences on 
   const input = { snapshot: snapshot(0, '# Heading', 'markdown'), resources: f.parent, resourceScopeToken: 'scope' };
   await f.host.activate(doc, 1, input);
   f.adapters[0].capture = () => ({ ...view, mode: 'split', sourceLine: 60, preview: { id: 'heading', ratio: .3, fallbackRatio: .4 } });
-  await f.host.activate({ ...doc, viewState: { ...view, mode: 'preview', syncEnabled: false, splitRatio: .65 } }, 2, input);
-  expect(f.adapters[1].restore).toHaveBeenCalledWith({ ...view, mode: 'preview', syncEnabled: false, splitRatio: .65,
+  await f.host.activate({ ...doc, viewState: { ...view, mode: 'preview', syncEnabled: false, splitRatio: .65, zoomPercent: 125 } }, 2, input);
+  expect(f.adapters[1].restore).toHaveBeenCalledWith({ ...view, mode: 'preview', syncEnabled: false, splitRatio: .65, zoomPercent: 125,
     sourceLine: 60, preview: { id: 'heading', ratio: .3, fallbackRatio: .4 } });
   await f.host.dispose();
 });

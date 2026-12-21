@@ -116,6 +116,7 @@
   "menu.browse": "اختيار صورة…",
   "menu.imageRoot": "اختر صورة في مجلد المستند أو أحد مجلداته الفرعية.",
   "menu.view": "عرض",
+  "menu.resetZoom": "إعادة الضبط إلى 100٪",
   "menu.splitView": "عرض مقسّم",
   "menu.showSidebar": "إظهار الشريط الجانبي",
   "menu.showOutline": "إظهار المخطط التفصيلي",

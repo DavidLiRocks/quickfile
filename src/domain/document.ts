@@ -8,9 +8,16 @@ export type ReadingGroup = 'reading' | 'pinned';
 export type ViewMode = 'source' | 'preview' | 'split';
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
 export type Pane = 'source' | 'preview';
-export const PDF_ZOOM_PRESETS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
-export const PDF_MIN_ZOOM = PDF_ZOOM_PRESETS[0], PDF_MAX_ZOOM = PDF_ZOOM_PRESETS[PDF_ZOOM_PRESETS.length - 1];
+export const ZOOM_PERCENTAGES = [50, 75, 90, 100, 110, 125, 150, 175, 200] as const;
+const DESCENDING_ZOOM_PERCENTAGES = [...ZOOM_PERCENTAGES].reverse();
+export const PDF_MIN_ZOOM = ZOOM_PERCENTAGES[0] / 100, PDF_MAX_ZOOM = ZOOM_PERCENTAGES[ZOOM_PERCENTAGES.length - 1] / 100;
 export type PdfZoom = Readonly<{ mode: 'fit-width' | 'fit-page' }> | Readonly<{ mode: 'fixed'; value: number }>;
+
+export function nextZoomPercent(percent: number, direction: 'zoom-in' | 'zoom-out'): number | undefined {
+  return direction === 'zoom-in'
+    ? ZOOM_PERCENTAGES.find(value => value > percent)
+    : DESCENDING_ZOOM_PERCENTAGES.find(value => value < percent);
+}
 
 export function isSourceOnly(kind: DocumentKind): kind is 'text' | 'code' {
   return kind === 'text' || kind === 'code';
@@ -27,7 +34,14 @@ export interface TextPreferences {
   readonly wrap: boolean;
   readonly splitRatio: number;
   readonly codePreviewFormatting: boolean;
+  readonly zoomPercent: number;
 }
+
+/** Preview adapters own reading positions; the workspace owns display preferences. */
+export function textPreferences({ mode, wrap, splitRatio, codePreviewFormatting, zoomPercent }: TextPreferences): TextPreferences {
+  return { mode, wrap, splitRatio, codePreviewFormatting, zoomPercent };
+}
+
 export interface SourcePosition {
   readonly sourceLine: number;
   readonly sourceLineRatio: number;
@@ -119,7 +133,7 @@ export function defaultViewState(kind: DocumentKind): ViewState;
 export function defaultViewState(kind: DocumentKind): ViewState {
   const anchor = Object.freeze({ id: null, ratio: 0, fallbackRatio: 0 });
   if (kind === 'pdf') return Object.freeze({ kind, page: 1, pageRatio: 0, zoom: Object.freeze({ mode: 'fit-width' }) });
-  const preferences = { wrap: false, splitRatio: 0.5, codePreviewFormatting: false };
+  const preferences = { wrap: false, splitRatio: 0.5, codePreviewFormatting: false, zoomPercent: 100 };
   if (kind === 'html') return Object.freeze({ kind, anchor, ...preferences, mode: 'preview' });
   if (kind === 'markdown' || kind === 'text' || kind === 'code') {
     return Object.freeze({ kind, sourceLine: 0, sourceLineRatio: 0, sourceX: 0, preview: anchor,
