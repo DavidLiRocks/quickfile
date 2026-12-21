@@ -196,7 +196,11 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
         const current = document.createElement('iframe'); frame = current;
         const scripted = usesScriptedPage();
         current.title = scripted ? 'HTML 本地网页' : 'HTML 静态文档'; current.className = 'html-reader'; current.sandbox.add('allow-scripts');
-        current.referrerPolicy = 'no-referrer'; current.style.cssText = 'display:block;border:0;width:100%;height:100%;min-height:120px;background:white';
+        // Scale the existing browsing context, keeping its painted bounds in the pane.
+        current.referrerPolicy = 'no-referrer';
+        current.style.cssText = `display:block;border:0;background:white;transform-origin:top left;
+          width:calc(100% / var(--rw-scale,1));height:calc(100% / var(--rw-scale,1));
+          min-height:calc(120px / var(--rw-scale,1));transform:scale(var(--rw-scale,1))`;
         if (scripted) {
           pageTask = options.webPages!.create(authority!, srcdoc, parsed!.inlineScripts, allowScripts).then(async lease => {
             if (disposed || signal.aborted) { await lease.dispose(); throw abortHtml(); }

@@ -1,7 +1,7 @@
 /* The app (including split view) and Quick Look share this reading surface.
    Keep the legacy source/preview harness at its inherited 14px base. */
 .qf-md.qf-md-preview-only {
-  --md-body-size: 16px;
+  --md-body-size: calc(16px * var(--rw-scale, 1));
   --md-leading: 1.65;
   font-size: var(--md-body-size);
   line-height: var(--md-leading);

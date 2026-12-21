@@ -37,6 +37,14 @@ Right-click the filename to copy its path or reveal it in Finder. The second
 toolbar adapts to the file and view: **Source**, **Split view**, **Preview**.
 PDF has separate **Fit Width** and **Fit Page** buttons. Each file remembers its zoom mode.
 
+In the main macOS window, press `⌘+` (or `⌘=`) to zoom in and `⌘-` to zoom out.
+The **View** menu also offers zoom commands. For non-PDF documents, the toolbar
+shows the current percentage only when it differs from 100%. Hover over it for
+**Reset to 100%**, or click it to reset immediately. `⌘0` also resets the zoom.
+Both panes in Split view scale together, leaving
+the sidebar and toolbars unchanged. PDF keeps its own zoom picker; 100% means
+actual size, not Fit Width or Fit Page. In Markdown, `⌥⌘0` applies the Body style.
+
 In Markdown and PDF previews, hover over the short lines to the left of the page.
 Choose a heading to jump to it and close the outline, or pin the outline to keep
 it open on the left.

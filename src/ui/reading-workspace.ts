@@ -3,12 +3,12 @@ import type { MessageKey } from '../i18n/catalogs';
 import { bindPopupChrome, chromeLabel, refreshChrome } from '../i18n/dom';
 import type { DiagnosticsPopup } from './diagnostics-popup';
 import type { DocumentHistoryContext, DocumentHistoryPopup } from './document-history-popup';
-import { isSourceOnly, normalizeViewState, PDF_MAX_ZOOM, PDF_MIN_ZOOM, PDF_ZOOM_PRESETS, type DocumentEntry, type ViewMode, type ViewState } from '../domain/document';
+import { isSourceOnly, normalizeViewState, ZOOM_PERCENTAGES, type DocumentEntry, type ViewMode, type ViewState } from '../domain/document';
 import { DiagnosticStore } from '../app/diagnostic-store';
 import type { ApplyResult, BufferStore } from '../editor/buffers';
 import { EditorHost } from '../editor/host';
 import { EditorView } from '@codemirror/view';
-import { searchShortcut, type CommandIntent, type SearchCommand } from '../app/command-router';
+import { searchShortcut, type CommandIntent, type SearchCommand, type ZoomCommand } from '../app/command-router';
 import { invoke } from '@tauri-apps/api/core';
 import { isNative } from '../native/client';
 import { ViewMenu, type DocumentViewCommand } from './view-menu';
@@ -61,11 +61,19 @@ export interface ReadingWorkspaceOptions {
 type TextView = Exclude<ViewState, { kind: 'pdf' }>;
 type Glyph = IconName | 'zoom';
 interface Choice { label: string; icon?: IconName; run(): void; disabled?: boolean; checked?: boolean }
+// Keep the button as the hit target and preserve focus until click. WebKit can
+// drop a click if its pressed percentage text is replaced before mouseup.
+function addZoomValue(button: HTMLButtonElement): HTMLSpanElement {
+  const value = document.createElement('span');
+  value.className = 'rw-zoom-value';
+  button.append(value);
+  button.onmousedown = event => event.preventDefault();
+  return value;
+}
 function iconButton(glyph: Glyph, label: string, run: () => void): HTMLButtonElement {
   const button = document.createElement('button'); button.type = 'button'; button.className = 'rw-icon-button';
   button.title = label; button.setAttribute('aria-label', label); button.dataset.label = label; chromeLabel(button, label, 'icon');
-  if (glyph === 'zoom') button.append(document.createElement('span'));
-  else button.append(icon(glyph));
+  if (glyph !== 'zoom') button.append(icon(glyph));
   button.addEventListener('click', run); return button;
 }
 function place(parent: HTMLElement, children: readonly HTMLElement[]): void {
@@ -89,6 +97,8 @@ export class ReadingWorkspace {
   readonly outlineSlot = document.createElement('span');
   private readonly toolbarEnd = document.createElement('div');
   private readonly body = document.createElement('div');
+  // Text zoom lasts for the open document. PDF persists its own scale.
+  private readonly textZoom = new Map<string, number>();
   private readonly source = document.createElement('div');
   private readonly separator = document.createElement('div');
   private readonly preview = document.createElement('div');
@@ -110,7 +120,7 @@ export class ReadingWorkspace {
   private readonly modeButtons = new Map<ViewMode, HTMLButtonElement>();
   private readonly tools: Tool[] = [];
   private readonly toolButtons: ReturnType<ReadingWorkspace['buildTools']>;
-  private readonly viewMenu = new ViewMenu<DocumentViewCommand>();
+  private readonly viewMenu = new ViewMenu<DocumentViewCommand | ZoomCommand>();
   private searchMenu?: Record<SearchCommand, boolean> = { find: false, replace: false };
   private fullscreenPreview = false;
   private menu?: EditorMenu;
@@ -269,6 +279,7 @@ export class ReadingWorkspace {
       this.diagnosticButton.hidden = true;
     }
     this.entry = entry; this.view = entry?.viewState ?? null; this.unavailable = !!emptyState;
+    if (changing) this.applyTextZoom();
     if (changing && this.view && this.view.kind !== 'pdf') this.view = { ...this.view, splitRatio: effectiveSplitRatio(this.settings.get().split, this.body.clientWidth) };
     if (changing) this.body.dataset.focusPane = entry && isSourceOnly(entry.kind) ? 'source' : 'preview';
     if (!entry || emptyState) this.renderEmpty(emptyState ? { ...emptyState, actions: emptyState.actions ?? (entry ? [{ label: messageRef('common.reload'), run: () => this.options.actions.reload(entry.id) }] : []) } : { title: messageRef('home.title'), message: messageRef('home.hint') });
@@ -289,6 +300,40 @@ export class ReadingWorkspace {
   setPreviewStatus(status: WorkspacePreviewStatus | null): void {
     if (status && status.documentId !== this.entry?.id) return;
     this.status = status; this.renderPreviewStatus(); this.updateControls();
+  }
+  forgetZoom(id: string): void { this.textZoom.delete(id); }
+  private applyTextZoom(percent = this.entry && this.textZoom.get(this.entry.id)): void {
+    this.body.style.setProperty('--rw-scale', String((percent ?? 100) / 100));
+  }
+  private get zoomPercent(): number | undefined {
+    if (!this.entry || this.disposed) return;
+    if (this.entry.kind === 'pdf') return this.unavailable ? undefined : this.status?.zoomPercent;
+    if (this.text || this.emptyState?.content) return this.textZoom.get(this.entry.id) ?? 100;
+  }
+  zoom(command: ZoomCommand): void {
+    if (!this.entry || this.viewMenuState()[command] === null) return;
+    if (this.entry.kind === 'pdf') {
+      if (this.popupTrigger === this.toolButtons.zoom) this.closePopup();
+      if (command === 'zoom-reset') this.pdfAction('set-zoom', 1);
+      else this.pdfAction(command);
+    } else {
+      const source = this.editor.sourceViewport, geometry = source.geometry();
+      const line = geometry.clientHeight ? source.yToLine(geometry.scrollTop) : undefined;
+      const page = this.emptyState?.content?.querySelector('pre');
+      const position = page && page.scrollTop / page.scrollHeight;
+      const percent = command === 'zoom-reset' ? 100 : this.zoomPercent! + (command === 'zoom-in' ? 25 : -25);
+      if (percent === 100) this.forgetZoom(this.entry.id); else this.textZoom.set(this.entry.id, percent);
+      this.applyTextZoom(percent);
+      if (page && position) page.scrollTop = position * page.scrollHeight;
+      const resetFocused = percent === 100 && document.activeElement === this.toolButtons.zoom;
+      this.updateControls();
+      if (resetFocused) this.focusVisible();
+      if (line !== undefined) {
+        this.editor.view.requestMeasure();
+        this.restoreSourcePosition({ sourceLine: line, sourceLineRatio: 0, sourceX: geometry.scrollLeft });
+      }
+      source.layout();
+    }
   }
   setPdfHistoryBusy(busy: boolean): void {
     this.pdfHistoryBusy = busy;
@@ -374,9 +419,9 @@ export class ReadingWorkspace {
     const { from } = view.state.doc.line(Math.min(lineNumber, view.state.doc.lines));
     view.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: 'start', yMargin: 4, x: 'start' }) });
   }
-  private restoreSourcePosition(): void {
+  private restoreSourcePosition(anchor?: { sourceLine: number; sourceLineRatio: number; sourceX: number }): void {
     this.cancelSourceRestore?.();
-    const position = this.textView(); if (!position || !('sourceLine' in position)) return;
+    const position = anchor ?? this.textView(); if (!position || !('sourceLine' in position)) return;
     const editor = this.editor.view, id = this.entry!.id, { doc, selection } = editor.state, source = this.editor.sourceViewport;
     let cancelled = false, frame: number | undefined;
     const current = () => !cancelled && this.editor.mounted && this.editor.view === editor && this.entry?.id === id
@@ -450,11 +495,6 @@ export class ReadingWorkspace {
     dropdown(add('insert', 'plus', 'menu.insert', button => this.editorChoices('insert', button), () => markdown() || source() && html()));
     add('view', 'wrap', 'toolbar.wrap', () => this.viewCommand('view-wrap'),
       () => markdown() || plain(), ready, () => !!this.textView()?.wrap);
-    add('copy', 'copy', 'menu.copy', () => this.copyDocument('source'),
-      () => (this.text || this.readingSource) && isSourceOnly(this.entry!.kind),
-      () => this.readingSource ? uiText('editor.notReady') : ready()).classList.add('rw-align-end');
-    const markdownCopy = dropdown(iconButton('copy', uiText('menu.copy'), () => this.copyChoices(markdownCopy)));
-    markdownCopy.classList.add('rw-align-end');
     const pdf = () => this.entry?.kind === 'pdf' && !this.unavailable;
     const pdfBlocked = () => this.options.actions.pdf ? null : uiText("error.adapter_unavailable");
     this.pdfNav.className = 'rw-pages';
@@ -462,17 +502,38 @@ export class ReadingWorkspace {
     const next = iconButton('right', uiText('pdf.next'), () => this.pdfAction('next-page'));
     this.pdfNav.append(previous, this.pdfPageButton, next);
     const zoomOut = add('zoom', 'zoom-out', 'diagram.zoomOut', () => this.pdfAction('zoom-out'), pdf, pdfBlocked);
-    const zoom = dropdown(add('zoom', 'zoom', 'pdf.zoom', trigger => {
-      this.openChoices(trigger, uiText('pdf.zoom'), PDF_ZOOM_PRESETS.map(value => ({
-        label: `${value * 100}%`, checked: this.status?.zoomMode === 'fixed' && this.status.zoomPercent === value * 100,
-        run: () => this.pdfAction('set-zoom', value),
+    const zoom = add('zoom', 'zoom', () => uiText(pdf() ? 'pdf.zoom' : 'menu.resetZoom'), trigger => {
+      if (!pdf()) return this.zoom('zoom-reset');
+      this.openChoices(trigger, uiText('pdf.zoom'), ZOOM_PERCENTAGES.map(percent => ({
+        label: `${percent}%`, checked: this.status?.zoomMode === 'fixed' && this.zoomPercent === percent,
+        run: () => this.pdfAction('set-zoom', percent / 100),
       })));
-    }, pdf, pdfBlocked));
+    }, () => pdf() || (this.zoomPercent ?? 100) !== 100, () => pdf() ? pdfBlocked() : ready());
+    const zoomValue = addZoomValue(zoom);
     zoom.classList.add('rw-zoom');
+    const updateZoom = () => {
+      const percent = this.zoomPercent;
+      const value = percent === undefined ? '—' : `${percent}%`;
+      if (zoomValue.textContent !== value) zoomValue.textContent = value;
+      // Only PDF exposes a picker. Leave its expanded state alone during preview updates.
+      if (pdf() === zoom.hasAttribute('aria-haspopup')) return;
+      if (pdf()) dropdown(zoom);
+      else {
+        zoom.classList.remove('rw-dropdown');
+        zoom.removeAttribute('aria-haspopup');
+        zoom.removeAttribute('aria-expanded');
+        zoom.removeAttribute('aria-controls');
+      }
+    };
     const zoomIn = add('zoom', 'zoom-in', 'diagram.zoomIn', () => this.pdfAction('zoom-in'), pdf, pdfBlocked);
     add('fit', 'fit-width', 'pdf.fitWidth', () => this.pdfAction('fit-width'), pdf, pdfBlocked, () => this.status?.zoomMode === 'fit-width');
     add('fit', 'fit-page', 'pdf.fitPage', () => this.pdfAction('fit-page'), pdf, pdfBlocked, () => this.status?.zoomMode === 'fit-page');
-    return { find, markdownCopy, format, zoom, zoomIn, zoomOut, previous, next };
+    add('copy', 'copy', 'menu.copy', () => this.copyDocument('source'),
+      () => (this.text || this.readingSource) && isSourceOnly(this.entry!.kind),
+      () => this.readingSource ? uiText('editor.notReady') : ready()).classList.add('rw-align-end');
+    const markdownCopy = dropdown(iconButton('copy', uiText('menu.copy'), () => this.copyChoices(markdownCopy)));
+    markdownCopy.classList.add('rw-align-end');
+    return { find, markdownCopy, format, zoom, updateZoom, zoomIn, zoomOut, previous, next };
   }
   private openChoices(trigger: HTMLButtonElement, label: string, choices: Choice[]): void {
     if (!this.popup.hidden && this.popupTrigger === trigger && this.popup.role === 'menu') {
@@ -485,7 +546,8 @@ export class ReadingWorkspace {
     for (const choice of choices) {
       const item = document.createElement('button');
       item.type = 'button'; item.role = 'menuitem'; item.disabled = !!choice.disabled;
-      item.textContent = choice.label;
+      const content = trigger === this.toolButtons.zoom ? addZoomValue(item) : item;
+      content.textContent = choice.label;
       if (choice.icon) item.prepend(icon(choice.icon));
       if (choice.checked) item.setAttribute('aria-current', 'true');
       item.onclick = () => { this.closePopup(); choice.run(); };
@@ -540,7 +602,7 @@ export class ReadingWorkspace {
     const historyLabel = uiText('documentHistory.title');
     this.historyButton.setAttribute('aria-label', historyLabel);
     this.historyButton.title = historyLabel;
-    const { previous, next, zoom, zoomIn, zoomOut, find, markdownCopy } = this.toolButtons;
+    const { previous, next, updateZoom, zoomIn, zoomOut, find, markdownCopy } = this.toolButtons;
     this.previewReload.disabled = this.composing || !!this.status?.pending;
     // Keep the target file's controls in place while its buffer is unavailable.
     markdownCopy.hidden = view?.kind !== 'markdown' || (!text && !this.readingSource);
@@ -550,7 +612,7 @@ export class ReadingWorkspace {
     this.pdfNav.hidden = this.entry?.kind !== 'pdf' || this.unavailable;
     previous.disabled = !this.options.actions.pdf || (this.status?.page ?? 1) <= 1;
     next.disabled = !this.options.actions.pdf || (this.status?.page ?? 1) >= (this.status?.pageCount ?? Infinity);
-    zoom.firstElementChild!.textContent = this.status?.zoomPercent === undefined ? '—' : `${this.status.zoomPercent}%`;
+    updateZoom();
     this.pdfPageButton.textContent = `${this.status?.page ?? '—'} / ${this.status?.pageCount ?? '—'}`; this.pdfPageButton.disabled = !this.options.actions.pdf;
     this.pdfPageButton.setAttribute('aria-label', uiText('pdf.goTo'));
     this.pdfPageButton.title = this.options.actions.pdf ? uiText("pdf.goTo") : uiText("error.adapter_unavailable");
@@ -570,11 +632,10 @@ export class ReadingWorkspace {
       tool.button.title = reason ? `${label}：${reason}` : label;
       if (tool.pressed) tool.button.setAttribute('aria-pressed', String(tool.pressed()));
     }
-    if (this.status?.zoomPercent !== undefined) {
-      zoomIn.disabled ||= this.status.zoomPercent >= PDF_MAX_ZOOM * 100;
-      zoomOut.disabled ||= this.status.zoomPercent <= PDF_MIN_ZOOM * 100;
-    }
-    this.syncSearchMenu(); this.syncViewMenu(); this.updateDiagnostics();
+    const state = this.viewMenuState();
+    zoomIn.disabled = state['zoom-in'] === null;
+    zoomOut.disabled = state['zoom-out'] === null;
+    this.syncSearchMenu(); this.viewMenu.update(state); this.updateDiagnostics();
   }
   private layout(): void {
     const preference = this.splitPreview ?? this.settings.get().split;
@@ -669,10 +730,15 @@ export class ReadingWorkspace {
     });
   }
   menuCommand(intent: CommandIntent): void { this.menu?.nativeCommand(intent); }
-  private viewMenuState(): Record<DocumentViewCommand, boolean | null> {
+  private viewMenuState(): Record<DocumentViewCommand | ZoomCommand, boolean | null> {
     const view = !this.disposed && this.text && !this.composing && !this.fullscreenPreview ? this.textView() : null;
     const mode = view && !isSourceOnly(view.kind) ? view.mode : null;
+    const pdf = this.entry?.kind === 'pdf';
+    const percent = this.composing || pdf && (this.pdfHistoryBusy || !this.options.actions.pdf) ? undefined : this.zoomPercent;
     return {
+      'zoom-in': percent !== undefined && percent < ZOOM_PERCENTAGES[ZOOM_PERCENTAGES.length - 1] ? false : null,
+      'zoom-out': percent !== undefined && percent > ZOOM_PERCENTAGES[0] ? false : null,
+      'zoom-reset': percent !== undefined && (percent !== 100 || pdf && this.status?.zoomMode !== 'fixed') ? false : null,
       'view-preview': mode && mode === 'preview',
       'view-source': mode && mode === 'source',
       'view-split': mode && mode === 'split',
@@ -845,11 +911,11 @@ export class ReadingWorkspace {
       this.showFeedback(messageRef('documentHistory.loadFailed'));
     }
   }
-  private openPopup(trigger: HTMLElement, kind: 'diagnostics' | 'history' | 'tool', label: string): void {
+  private openPopup(trigger: HTMLElement, kind: NonNullable<ReadingWorkspace['popupKind']>, label: string): void {
     this.closeLayers(false); this.popupKind = kind; this.popupTrigger = trigger; this.popupReturn = trigger;
     this.popup.replaceChildren(); this.popup.setAttribute('role', 'dialog'); this.popup.setAttribute('aria-label', label); this.popup.hidden = false;
   }
-  private finishPopup(focus = true): void { if (this.popupKind !== 'diagnostics') this.popupLocaleCleanup = bindPopupChrome(this.popup); this.reposition(); if (focus) (this.popup.querySelector<HTMLElement>('input,button') ?? this.popup).focus({ preventScroll: true }); }
+  private finishPopup(focus = true): void { if (this.popupKind !== 'diagnostics') this.popupLocaleCleanup = bindPopupChrome(this.popup); this.reposition(); if (focus) (this.popup.querySelector<HTMLElement>('input,button:enabled') ?? this.popup).focus({ preventScroll: true }); }
   private closePopup(restore = true): void {
     this.popupEpoch++;
     if (this.popup.hidden) return;

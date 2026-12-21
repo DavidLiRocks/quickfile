@@ -34,11 +34,12 @@ test('editor menu: native commands, shortcuts and undo use the same selection', 
   expect(await sourceText(page)).toMatch(/^### \*\*Heading\*\*/);
   await page.keyboard.press('ControlOrMeta+i');
   expect(await sourceText(page)).toMatch(/^### \*\*\*Heading\*\*\*/);
-  await page.keyboard.press('ControlOrMeta+0');
+  const body = await page.evaluate(() => navigator.platform.startsWith('Mac')) ? 'Meta+Alt+0' : 'Control+0';
+  await page.keyboard.press(body);
   expect(await sourceText(page)).toMatch(/^\*\*\*Heading\*\*\*/);
   await page.keyboard.press('ControlOrMeta+z');
   expect(await sourceText(page)).toMatch(/^### \*\*\*Heading\*\*\*/);
-  await page.keyboard.press('ControlOrMeta+0');
+  await page.keyboard.press(body);
   expect(await sourceText(page)).toMatch(/^\*\*\*Heading\*\*\*/);
 });
 

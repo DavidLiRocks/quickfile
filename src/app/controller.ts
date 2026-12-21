@@ -22,7 +22,7 @@ import type { ShareDependencies } from '../share/flow';
 import type { AgentQueue } from '../share/agent-queue';
 import { nativeDocumentSource } from './native-document-source';
 import type { ResourceSource } from './native-document-source';
-import { CommandGate, CommandRouter, searchShortcut, type SearchCommand } from './command-router';
+import { CommandGate, CommandRouter, searchShortcut, zoomShortcut, type SearchCommand, type ZoomCommand } from './command-router';
 import type { ViewCommand } from '../ui/view-menu';
 import type { ExternalUpdateCoordinator, ExternalStatus } from './external-update-coordinator';
 import type { ActiveDocumentClient } from '../native/active-document-client';
@@ -311,6 +311,7 @@ export class AppController {
       },
       undo: () => this.history(false), redo: () => this.history(true),
       find: () => this.search('find'), replace: () => this.search('replace'),
+      'zoom-in': () => this.zoom('zoom-in'), 'zoom-out': () => this.zoom('zoom-out'), 'zoom-reset': () => this.zoom('zoom-reset'),
       pin: () => {
         if (this.recentGeneratedDialog?.isOpen || this.settingsDialog?.consumeCommand('pin')) return;
         const active = this.store.getSnapshot().activeDocumentId;
@@ -358,10 +359,12 @@ export class AppController {
         }
         return;
       }
-      const search = this.editing && searchShortcut(event);
-      if (search) {
+      const shortcut = this.editing && (zoomShortcut(event) ?? searchShortcut(event));
+      if (shortcut) {
         event.preventDefault(); event.stopImmediatePropagation();
-        if (!event.repeat) this.commands.dispatch({ command: search, operationId: crypto.randomUUID() }, 'keyboard');
+        if (!event.repeat || shortcut === 'zoom-in' || shortcut === 'zoom-out') {
+          this.commands.dispatch({ command: shortcut, operationId: crypto.randomUUID() }, 'keyboard');
+        }
         return;
       }
       if (event.altKey) return;
@@ -478,8 +481,8 @@ export class AppController {
             else this.editing?.workspace.viewCommand(command, allowed);
             return;
           }
-          if (['open', 'recent-generated', 'close', 'pin', 'save', 'reload', 'undo', 'redo', 'find', 'replace', 'settings', 'listSearch'].includes(intent.command)) this.commands.dispatch(intent, 'native');
-          else if (!this.closing && !this.disposed && !this.settingsDialog?.isOpen && !this.recentGeneratedDialog?.isOpen) this.editing?.workspace.menuCommand(intent);
+          if (this.commands.dispatch(intent, 'native')) return;
+          if (!this.closing && !this.disposed && !this.settingsDialog?.isOpen && !this.recentGeneratedDialog?.isOpen) this.editing?.workspace.menuCommand(intent);
         }),
       ]);
       for (const listener of listeners) if (listener.status === 'fulfilled') this.cleanups.push(listener.value);
@@ -723,6 +726,11 @@ export class AppController {
   private search(command: SearchCommand): void {
     if (this.closing || this.disposed || this.settingsDialog?.isOpen || this.recentGeneratedDialog?.isOpen || document.querySelector('dialog[open]')) return;
     this.editing?.workspace.findCurrent(command);
+  }
+  private zoom(command: ZoomCommand): void {
+    if (!this.initialized || this.closing || this.disposed || this.composing() || this.settingsDialog?.isOpen ||
+        this.recentGeneratedDialog?.isOpen || document.querySelector('dialog[open]')) return;
+    this.editing?.workspace.zoom(command);
   }
   private history(redo: boolean): void {
     if (this.recentGeneratedDialog?.isOpen || this.settingsDialog?.consumeCommand(redo ? 'redo' : 'undo')) return;
@@ -1066,6 +1074,8 @@ export class AppController {
     if (!this.closing) this.watchDocument(documentEntry(state, state.activeDocumentId));
     if (action.type !== 'VIEW_CHANGED') this.shell.render(state, action.type === 'PROMOTE_READING');
     this.shell.searchMembershipChanged(action.type);
+    if (action.type === 'CLOSE') this.editing?.workspace.forgetZoom(action.documentId);
+    if (action.type === 'RESELECT_MERGE' && action.sourceId !== action.document.id) this.editing?.workspace.forgetZoom(action.sourceId);
     const history = this.fileNavigation;
     if (history) {
       if (action.type === 'CLOSE') history.replace(action.documentId, null);

@@ -26,6 +26,10 @@ struct Action {
     check: bool,
 }
 impl Action {
+    fn is_view(&self) -> bool {
+        self.id.starts_with("view-") || self.id.starts_with("zoom-")
+    }
+
     fn shortcut(&self, macos: bool) -> Option<&str> {
         if macos {
             self.mac_key.as_deref().or(self.key.as_deref())
@@ -73,7 +77,10 @@ pub struct EditorMenus {
 }
 impl EditorMenus {
     pub fn new(app: &tauri::App, locale: &str) -> tauri::Result<Self> {
-        let definitions: Definition = serde_json::from_str(DEFINITIONS).expect("valid editor menus");
+        let mut definitions: Definition = serde_json::from_str(DEFINITIONS).expect("valid editor menus");
+        if !cfg!(target_os = "macos") {
+            definitions.view.retain(|group| !group.iter().all(|a| a.id.starts_with("zoom-")));
+        }
         let reload = MenuItem::with_id(
             app,
             "reload",
@@ -221,7 +228,7 @@ pub fn sync_editor_menu(
         return Err("WINDOW_FORBIDDEN".into());
     }
     for (action, item) in &menus.items {
-        if !action.id.starts_with("view-") {
+        if !action.is_view() {
             item.sync(enabled.contains(&action.id), checked.contains(&action.id))?;
         }
     }
@@ -244,7 +251,7 @@ pub fn sync_view_menu(
         menus.update_focus_label(move |label| label.active = value == Some(true));
     }
     for (action, item) in &menus.items {
-        if action.id.starts_with("view-") {
+        if action.is_view() {
             if let Some(value) = state.get(&action.id) {
                 item.sync(value.is_some(), *value == Some(true))?;
             }
@@ -351,7 +358,7 @@ mod tests {
         let mut ids = HashSet::from([FOCUS_MODE]);
         let mut keys = HashSet::new();
         let mut mac_keys = HashSet::from(["CmdOrCtrl+K"]); // Reserved for sidebar search.
-        assert!(menus.view.iter().flatten().all(|a| a.check && a.id.starts_with("view-")));
+        assert!(menus.view.iter().flatten().all(|a| a.is_view() && a.check == a.id.starts_with("view-")));
         for action in menus.insert.iter().chain(&menus.format).chain(&menus.view).flatten() {
             assert!(ids.insert(action.id.as_str()));
             if let Some(key) = action.shortcut(false) {
@@ -364,6 +371,22 @@ mod tests {
                 assert_ne!(action.title(locale), message(locale, "common.failed", &[]));
             }
         }
+    }
+
+    #[test]
+    fn mac_view_zoom_shortcuts_are_plain_actions_and_do_not_format_text() {
+        let menus: Definition = serde_json::from_str(DEFINITIONS).unwrap();
+        let zoom = menus.view.iter().flatten().filter(|a| a.id.starts_with("zoom-"))
+            .map(|a| (a.id.as_str(), a.title("zh-Hans"), a.shortcut(true).unwrap()))
+            .collect::<Vec<_>>();
+        assert_eq!(zoom, [
+            ("zoom-in", "放大".to_owned(), "CmdOrCtrl+NumpadAdd"),
+            ("zoom-out", "缩小".to_owned(), "CmdOrCtrl+-"),
+            ("zoom-reset", "恢复至 100%".to_owned(), "CmdOrCtrl+0"),
+        ]);
+        let body = menus.format.iter().flatten().find(|a| a.id == "body").unwrap();
+        assert_eq!(body.shortcut(true), Some("CmdOrCtrl+Alt+0"));
+        assert_eq!(body.shortcut(false), Some("CmdOrCtrl+0"));
     }
 
     #[test]

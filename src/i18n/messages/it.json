@@ -116,6 +116,7 @@
   "menu.browse": "Scegli immagine…",
   "menu.imageRoot": "Scegli un’immagine nella cartella del documento o in una sottocartella.",
   "menu.view": "Vista",
+  "menu.resetZoom": "Ripristina al 100%",
   "menu.splitView": "Vista divisa",
   "menu.showSidebar": "Mostra barra laterale",
   "menu.showOutline": "Mostra struttura",

@@ -603,6 +603,31 @@ const historyTools = ['Undo', 'Redo'];
 const indentTools = ['Decrease Indent', 'Increase Indent'];
 const markdownGroups = [historyTools, ['Heading Level', 'Lists', ...indentTools], ['Bold', 'Italic'], ['Insert'], ['Wrap Lines']];
 
+test('document zoom ends the left tool group and leaves Copy beside Find', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openFixture(page, 'macos-titlebar&share=enabled&locale=en');
+  const toolbar = page.locator('.rw-toolbar');
+  for (const id of ['md', 'html', 'plain', 'code']) {
+    await page.evaluate(id => window.productTest.open([id]), id);
+    await active(page, id);
+    await page.keyboard.press('Meta+=');
+    const zoom = toolbar.locator('.rw-zoom');
+    await expect(zoom).toBeVisible();
+    if (id === 'md' || id === 'html') {
+      const last = (await toolbar.getByRole('button', { name: id === 'md' ? 'Preview' : 'Document outline', exact: true }).boundingBox())!;
+      expect((await zoom.boundingBox())!.x - last.x - last.width).toBe(id === 'md' ? 14 : 8);
+      await toolbar.getByRole('button', { name: 'Source', exact: true }).click();
+    }
+    const previous = (await toolbar.getByRole('button', { name: id === 'html' ? 'Insert' : 'Wrap Lines', exact: true }).boundingBox())!;
+    expect((await zoom.boundingBox())!.x - previous.x - previous.width).toBe(8);
+    if (id !== 'html') {
+      const copy = (await toolbar.getByRole('button', { name: 'Copy', exact: true }).boundingBox())!;
+      const find = (await toolbar.getByRole('button', { name: 'Find', exact: true }).boundingBox())!;
+      expect(find.x - copy.x - copy.width).toBe(4);
+    }
+  }
+});
+
 test('HTML and plain text share indentation order and only show the relevant groups', async ({ page }) => {
   await openFixture(page, 'macos-titlebar&locale=en');
   await page.evaluate(() => window.productTest.open(['html']));
@@ -648,6 +673,11 @@ for (const [layout, frame] of [['macos-titlebar', 8], ['standard', 0]] as const)
       await expect(toolbar).toHaveCSS('width', '550px');
       await expectEditorGroups(page, markdownGroups);
       expect(await toolbar.locator('.rw-secondary').evaluate(strip => strip.scrollWidth - strip.clientWidth)).toBe(0);
+      await page.keyboard.press('Meta+=');
+      await expect(toolbar.locator('.rw-zoom')).toBeVisible();
+      await expect(toolbar).toHaveCSS('width', '550px');
+      expect(await toolbar.locator('.rw-secondary').evaluate(strip => strip.scrollWidth - strip.clientWidth)).toBe(0);
+      await page.keyboard.press('Meta+0');
       await toolbar.getByRole('button', { name: 'Preview', exact: true }).click();
       await expect(sidebar).toHaveCSS('width', '420px');
     }
@@ -662,6 +692,14 @@ for (const [layout, frame] of [['macos-titlebar', 8], ['standard', 0]] as const)
       return [Math.min(...buttons.map(rect => rect.left)) - bounds.left, bounds.right - Math.max(...buttons.map(rect => rect.right))];
     });
     await expect.poll(edgeGaps).toEqual([13, 13]);
+
+    await page.evaluate(() => window.productTest.open(['html']));
+    await active(page, 'html');
+    await toolbar.getByRole('button', { name: 'Source', exact: true }).click();
+    await page.keyboard.press('Meta+=');
+    await expect(toolbar.locator('.rw-zoom')).toBeVisible();
+    await expect(sidebar).toHaveCSS('width', '420px');
+    expect(await toolbar.locator('.rw-secondary').evaluate(strip => strip.scrollWidth - strip.clientWidth)).toBe(0);
 
     await page.evaluate(() => window.productTest.open(['pdf']));
     await active(page, 'pdf');

@@ -6,9 +6,17 @@ import type { EditorAction } from '../ui/editor-menu';
 import type { ViewCommand } from '../ui/view-menu';
 
 export type SearchCommand = 'find' | 'replace';
-export type AppCommand = 'open' | 'recent-generated' | 'close' | 'pin' | 'save' | 'reload' | 'undo' | 'redo' | 'settings' | 'listSearch' | SearchCommand;
+export type ZoomCommand = 'zoom-in' | 'zoom-out' | 'zoom-reset';
+export type AppCommand = 'open' | 'recent-generated' | 'close' | 'pin' | 'save' | 'reload' | 'undo' | 'redo' | 'settings' | 'listSearch' | SearchCommand | ZoomCommand;
 export interface CommandIntent { command: AppCommand | EditorAction | ViewCommand; operationId: string }
 type Origin = 'keyboard' | 'native' | 'ui';
+
+export function zoomShortcut(event: KeyboardEvent): ZoomCommand | undefined {
+  if (!event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+  if (event.key === '+' || event.key === '=') return 'zoom-in';
+  if (!event.shiftKey && event.key === '-') return 'zoom-out';
+  if (!event.shiftKey && event.key === '0') return 'zoom-reset';
+}
 
 export function searchShortcut(event: KeyboardEvent): SearchCommand | undefined {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.shiftKey || event.metaKey === event.ctrlKey) return;
@@ -48,8 +56,11 @@ export class CommandRouter {
     this.gate = new CommandGate(now);
   }
 
-  dispatch(intent: CommandIntent, origin: Origin): void {
-    if (this.gate.accept(intent, origin) && Object.hasOwn(this.actions, intent.command)) this.actions[intent.command as AppCommand]?.();
+  /** A coalesced app command is still handled and must not fall through to the editor. */
+  dispatch(intent: CommandIntent, origin: Origin): boolean {
+    if (!Object.hasOwn(this.actions, intent.command)) return false;
+    if (this.gate.accept(intent, origin)) this.actions[intent.command as AppCommand]?.();
+    return true;
   }
 
   configureLinks(lifecycle: NonNullable<CommandRouter['linkLifecycle']>): void { this.linkLifecycle = lifecycle; }

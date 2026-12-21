@@ -26,7 +26,7 @@ mod immutable_snapshot;
 #[cfg(target_os = "macos")]
 mod list_search_commands;
 #[cfg(target_os = "macos")]
-mod list_search_shortcut;
+mod main_window_shortcuts;
 mod native_fs;
 // M03-0 limitation reproductions are preserved as historical evidence. M03-2
 // now asserts corrected production behavior, rather than rerunning mixed bytes.
@@ -1255,19 +1255,19 @@ fn main() {
     #[cfg(target_os = "macos")]
     let mut check_verified_exit = false;
     #[cfg(target_os = "macos")]
-    let mut search_shortcut = None;
+    let mut window_shortcuts = None;
     let exit_code = app.run_return(move |app, event| {
             #[cfg(target_os = "macos")]
             match &event {
                 tauri::RunEvent::Ready => {
                     if let Some(main) = app.get_webview_window("main").and_then(|w| w.ns_window().ok()) {
                         let app = app.clone();
-                        search_shortcut = list_search_shortcut::Shortcut::install(main.cast(), move || {
-                            emit_command(&app, "listSearch");
+                        window_shortcuts = main_window_shortcuts::Shortcut::install(main.cast(), move |command| {
+                            emit_command(&app, command);
                         });
                     }
                 }
-                tauri::RunEvent::Exit => drop(search_shortcut.take()),
+                tauri::RunEvent::Exit => drop(window_shortcuts.take()),
                 tauri::RunEvent::Opened { urls } => {
                     let id = uuid::Uuid::new_v4();
                     let stamp = broker::bulk_open::IntentStamp::capture_with_id(broker::bulk_open::Origin::Finder, id);

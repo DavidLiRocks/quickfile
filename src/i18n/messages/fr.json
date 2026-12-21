@@ -116,6 +116,7 @@
   "menu.browse": "Choisir une image…",
   "menu.imageRoot": "Choisissez une image dans le dossier du document ou un sous-dossier.",
   "menu.view": "Présentation",
+  "menu.resetZoom": "Rétablir à 100 %",
   "menu.splitView": "Vue partagée",
   "menu.showSidebar": "Afficher la barre latérale",
   "menu.showOutline": "Afficher le plan",

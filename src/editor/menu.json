@@ -29,6 +29,11 @@
       { "id": "view-wrap", "label": "toolbar.wrap", "check": true }
     ],
     [
+      { "id": "zoom-in", "label": "diagram.zoomIn", "macKey": "CmdOrCtrl+NumpadAdd" },
+      { "id": "zoom-out", "label": "diagram.zoomOut", "macKey": "CmdOrCtrl+-" },
+      { "id": "zoom-reset", "label": "menu.resetZoom", "macKey": "CmdOrCtrl+0" }
+    ],
+    [
       { "id": "view-sidebar", "label": "menu.showSidebar", "check": true },
       { "id": "view-outline", "label": "menu.showOutline", "check": true }
     ]
@@ -51,7 +56,7 @@
       { "id": "sub", "label": "menu.sub", "check": true }
     ],
     [
-      { "id": "body", "label": "menu.body", "key": "CmdOrCtrl+0", "check": true },
+      { "id": "body", "label": "menu.body", "key": "CmdOrCtrl+0", "macKey": "CmdOrCtrl+Alt+0", "check": true },
       { "id": "heading-1", "label": "menu.heading", "key": "CmdOrCtrl+1", "check": true },
       { "id": "heading-2", "label": "menu.heading", "key": "CmdOrCtrl+2", "check": true },
       { "id": "heading-3", "label": "menu.heading", "key": "CmdOrCtrl+3", "check": true },

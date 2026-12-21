@@ -70,6 +70,21 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(text => window.productTest.update(window.productTest.htmlPreviews.reportId, text), report('Report'));
 });
 
+test('document zoom from the main window keeps the focused scripted frame alive', async ({ page }) => {
+  await openReport(page);
+  await expectInteractive(page);
+  const preview = scriptFrame(page);
+  // AppKit delivers commands directly to the main window, even with iframe focus.
+  await page.evaluate(() => window.productTest.command('zoom-in'));
+  await expect(preview).toHaveCSS('transform', 'matrix(1.25, 0, 0, 1.25, 0, 0)');
+  await frame(page).getByRole('button', { name: 'Count 1' }).click();
+  await page.evaluate(() => window.productTest.command('zoom-reset'));
+  await expect(page.locator('.rw-zoom')).toBeHidden();
+  await expect(preview).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
+  await expect(frame(page).getByRole('button', { name: 'Count 2' })).toBeVisible();
+  await expect.poll(() => activeLeases(page)).toBe(1);
+});
+
 test('Share with baseline reads static and scripted HTML selections in the opaque frame', async ({ page }) => {
   await page.evaluate(() => window.productTest.update(window.productTest.htmlPreviews.reportId,
     '<p><span id="alternate">StaticSelection</span></p><p><span id="sample">Pending</span></p>' +

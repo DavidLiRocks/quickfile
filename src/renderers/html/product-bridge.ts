@@ -31,7 +31,9 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
   const points = () => pointCache ??= anchors.filter(visible).map(element => ({ element, top: Math.max(0, element.getBoundingClientRect().top + scrollY) }))
     .sort((a, b) => a.top - b.top);
   const maxScroll = () => Math.max(0, document.documentElement.scrollHeight - innerHeight);
-  let restoring: { anchorId: string | null; ratio: number; fallbackRatio: number } | undefined;
+  type Position = { anchorId: string | null; ratio: number; fallbackRatio: number };
+  let restoring: Position | undefined, reading: Position | undefined;
+  let viewportWidth = innerWidth;
   let started = false, scrollTimer: ReturnType<typeof setTimeout> | undefined, lastLink = -Infinity;
   let lastLinkId: string | null = null;
   let commandSince = 0, commandCount = 0;
@@ -46,6 +48,7 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
     const requested = restoring?.anchorId ? byId.get(restoring.anchorId) : undefined;
     const slide = presentation?.current();
     if (slide && !maxScroll()) {
+      reading = undefined;
       // A fixed deck never scrolls. Persist its visible heading instead of the
       // same top-of-document anchor for every page.
       const headingId = requested?.hasAttribute('data-qf-heading') && visible(requested) ? requested.dataset.qfAnchor : slide.dataset.qfAnchor;
@@ -62,14 +65,15 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
     // should still identify the first section without changing the HTML layout.
     headingId ??= list.find(point => point.element.hasAttribute('data-qf-heading'))?.element.dataset.qfAnchor ?? null;
     const end = index >= 0 ? list.slice(index + 1).find(point => point.top > current!.top)?.top ?? document.documentElement.scrollHeight : 1;
-    post('POSITION', { anchorId: current?.element.dataset.qfAnchor ?? null,
+    reading = { anchorId: current?.element.dataset.qfAnchor ?? null,
       ratio: current ? clamp((scrollY - current.top) / Math.max(1, end - current.top)) : 0,
-      fallbackRatio: maxScroll() ? clamp(scrollY / maxScroll()) : 0, headingId }, requestId);
+      fallbackRatio: maxScroll() ? clamp(scrollY / maxScroll()) : 0 };
+    post('POSITION', { ...reading, headingId }, requestId);
   }
-  function apply(anchor: { anchorId: string | null; ratio: number; fallbackRatio: number }): void {
+  function apply(anchor: Position, reveal = true): void {
     const element = anchor.anchorId ? byId.get(anchor.anchorId) : undefined;
     // Reveal the target before measuring a hidden slide or collapsed details.
-    if (element) {
+    if (element && reveal) {
       let opened = presentation?.reveal(element) ?? false;
       for (let parent = element.parentElement; parent; parent = parent.parentElement) {
         if (parent.tagName === 'DETAILS' && !(parent as HTMLDetailsElement).open) { (parent as HTMLDetailsElement).open = true; opened = true; }
@@ -85,7 +89,7 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
         const end = list.slice(index + 1).find(point => point.top > top)?.top ?? document.documentElement.scrollHeight;
         y = top + anchor.ratio * Math.max(1, end - top);
       } else post('DIAGNOSTIC', { code: 'ANCHOR_MISSING' });
-    } else if (anchor.anchorId) post('DIAGNOSTIC', { code: 'ANCHOR_MISSING' });
+    } else if (anchor.anchorId && reveal) post('DIAGNOSTIC', { code: 'ANCHOR_MISSING' });
     scrollTo({ top: Math.min(maxScroll(), Math.max(0, y)), behavior: 'instant' });
   }
   let setSelectionEnabled: ((enabled: boolean) => void) | undefined;
@@ -122,7 +126,20 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
     post('LINK', { linkId: element.getAttribute('data-qf-link') });
   };
   document.addEventListener('click', click, true); document.addEventListener('auxclick', click, true);
-  const reflow = () => { pointCache = undefined; if (!started) return; if (restoring) apply(restoring); report(); };
+  const reflow = () => {
+    if (!started || !innerWidth) return;
+    const resized = innerWidth !== viewportWidth;
+    // Zoom changes the iframe viewport. Resolve the last reading position
+    // against the new line wraps without opening details or changing slides.
+    if (resized && scrollTimer !== undefined && pointCache) report();
+    viewportWidth = innerWidth;
+    pointCache = undefined;
+    if (resized && reading) {
+      restoring = undefined;
+      apply(reading, false);
+    } else if (restoring) apply(restoring);
+    report();
+  };
   const toggled = (event: Event) => {
     if (!(event.target instanceof HTMLElement) || event.target.tagName !== 'DETAILS') return;
     pointCache = undefined; if (started) report();

@@ -11,6 +11,21 @@ async function openLarge(page: Page, size: number) {
   expect(await page.evaluate(() => window.productTest.counts().resourcesOpened)).toBe(0);
 }
 
+test('document zoom affects only paged source and survives page navigation', async ({ page }) => {
+  await openLarge(page, 201 * 1024 * 1024);
+  const source = page.locator('.html-pages pre'), header = page.locator('.html-pages header');
+  await source.focus();
+  await page.keyboard.press('Meta+=');
+  await expect(source).toHaveCSS('font-size', '16.25px');
+  await expect(header).toHaveCSS('font-size', '13px');
+  await page.getByRole('button', { name: 'Next Page' }).click();
+  await expect(source).toContainText('page 2 ');
+  await expect(source).toHaveCSS('font-size', '16.25px');
+  await page.locator('.rw-zoom').click();
+  await expect(page.locator('.rw-zoom')).toBeHidden();
+  await expect(source).toHaveCSS('font-size', '13px');
+});
+
 test('200 MiB starts as inert source and only loads a read-only preview on request', async ({ page }) => {
   await openLarge(page, 200 * 1024 * 1024);
   await page.getByRole('button', { name: 'Load full preview' }).click();

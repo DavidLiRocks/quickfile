@@ -116,6 +116,7 @@
   "menu.browse": "Escolher imagem…",
   "menu.imageRoot": "Escolha uma imagem na pasta do documento ou em uma subpasta.",
   "menu.view": "Visualizar",
+  "menu.resetZoom": "Redefinir para 100%",
   "menu.splitView": "Visualização dividida",
   "menu.showSidebar": "Mostrar barra lateral",
   "menu.showOutline": "Mostrar estrutura",

@@ -1,6 +1,6 @@
 import { AnnotationMode, AnnotationType, getDocument, PDFWorker, TextLayer,
   type PDFDocumentLoadingTask, type PDFDocumentProxy, type PDFPageProxy, type PageViewport, type RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { defaultViewState, PDF_ZOOM_PRESETS, type ViewState } from '../../domain/document';
+import { defaultViewState, ZOOM_PERCENTAGES, type ViewState } from '../../domain/document';
 import { ReaderFailure, readerError, type ReaderError } from '../../domain/errors';
 import { assertDocumentSize, LIMITS } from '../../domain/limits';
 import type { OutlineItem, OutlineTarget } from '../../domain/outline';
@@ -219,8 +219,8 @@ export class PdfAdapter implements RendererAdapter {
       const option = doc.createElement('option'); option.value = mode;
       this.label(option, mode === 'fit-width' ? 'pdf.fitWidth' : 'pdf.fitPage'); zoom.append(option);
     }
-    for (const value of PDF_ZOOM_PRESETS) {
-      const option = doc.createElement('option'); option.value = String(value); option.textContent = `${value * 100}%`; zoom.append(option);
+    for (const percent of ZOOM_PERCENTAGES) {
+      const option = doc.createElement('option'); option.value = String(percent / 100); option.textContent = `${percent}%`; zoom.append(option);
     }
     const zoomOut = button('minus'); const zoomIn = button('plus'); this.label(zoomOut, 'diagram.zoomOut', {}, 'aria-label'); this.label(zoomIn, 'diagram.zoomIn', {}, 'aria-label');
     controls.append(this.previous, label, this.next, zoomOut, zoom, zoomIn);
