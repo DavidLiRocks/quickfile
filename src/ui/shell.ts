@@ -33,7 +33,7 @@ export interface ShellActions {
   openSettings?(): void;
   listSearch?: () => Promise<ListSearchRun>;
   activate(id: string): void; adjacent(direction: 'previous' | 'next'): void;
-  endAdjacent?(): void; dragEnded?(): void;
+  dragEnded?(): void;
   move(target: MoveTarget): void; pin(id: string): void; close(id: string): void;
   reload(): void; reselect(keepSourcePosition?: boolean): void; fullscreen?(): void; layout(layout: LayoutState): void;
   navigateFile?(direction: -1 | 1): void;
@@ -296,12 +296,6 @@ export class AppShell {
       preview: value => { if (this.state) { this.previewLayout = { ...this.state.layout, sidebarWidth: value }; this.renderLayout(); } },
       commit: value => { this.previewLayout = undefined; this.changeLayout({ sidebarWidth: value }); },
       end: () => { this.previewLayout = undefined; this.renderLayout(); },
-    });
-    const endAdjacent = () => this.actions.endAdjacent?.();
-    window.addEventListener('blur', endAdjacent);
-    this.cleanup.push(() => window.removeEventListener('blur', endAdjacent));
-    this.sidebar.addEventListener('focusout', event => {
-      if (event.relatedTarget instanceof Node && !this.sidebar.contains(event.relatedTarget)) endAdjacent();
     });
     this.sidebar.addEventListener('keydown', event => {
       if (!['ArrowUp', 'ArrowDown'].includes(event.key) || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing || event.keyCode === 229 || this.drag.active || document.documentElement.classList.contains('qf-interacting') || !this.sidebar.contains(document.activeElement)) return;

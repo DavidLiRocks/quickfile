@@ -903,8 +903,9 @@ test('macOS history reveals the selected file without reordering Recently opened
   await page.locator('.file-forward').click(); await checkVisit('other');
   await page.keyboard.press('Alt+ArrowRight'); await checkVisit('plain');
 
-  await row('other').click(); await active(page, 'other');
-  expect(await order()).toEqual(['other', 'plain', 'md']);
+  await row('other').click(); await checkVisit('other');
+  await page.locator('.file-back').click(); await checkVisit('plain');
+  await page.locator('.file-forward').click(); await checkVisit('other');
 });
 
 test('macOS back and forward follow actual visits, prune closed files and branch on open', async ({ page }) => {

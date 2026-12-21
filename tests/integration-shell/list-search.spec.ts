@@ -7,6 +7,7 @@ test('reading-list query handles IME, all virtual rows, ordering, focus, cancell
   await page.evaluate(async () => {
     await window.shellTest.openMany();
     await window.shellTest.app().pin('sidebar-1');
+    window.shellTest.app().move({ documentId: 'sidebar-29', targetGroup: 'reading', beforeId: null });
     await window.shellTest.app().activate('sidebar-0');
   });
   const search = page.getByRole('searchbox', { name: 'Search files', exact: true });
@@ -71,21 +72,20 @@ test('reading-list query handles IME, all virtual rows, ordering, focus, cancell
   const selected = list.getByRole('listitem').last();
   await expect(selected).toHaveAttribute('aria-setsize', '1');
 
-  const promoted = { pinnedIds: initialOrder.pinnedIds, readingIds: ['sidebar-29', ...initialOrder.readingIds.filter(id => id !== 'sidebar-29')] };
-  await expect.poll(() => page.evaluate(() => window.shellTest.snapshot().order)).toEqual(promoted);
+  await expect(page.locator('.load-status')).toBeHidden();
+  expect(await page.evaluate(() => window.shellTest.snapshot().order)).toEqual(initialOrder);
   const rect = await selected.boundingBox();
   await page.mouse.move(rect!.x + 20, rect!.y + 12);
   await page.mouse.down();
   await page.mouse.move(rect!.x + 25, rect!.y - 35, { steps: 4 });
   await page.mouse.up();
   expect(await page.locator('.document-drag-ghost').count()).toBe(0);
-  expect(await page.evaluate(() => window.shellTest.snapshot().order)).toEqual(promoted);
+  expect(await page.evaluate(() => window.shellTest.snapshot().order)).toEqual(initialOrder);
   await search.focus();
   await search.press('Escape');
   await expect(status).toBeHidden();
   await expect(search).toHaveValue('');
-  // The same anchor row now follows one extra result in the unfiltered list.
-  expect(await list.evaluate(node => node.scrollTop)).toBe(anchor + rect!.height);
+  expect(await list.evaluate(node => node.scrollTop)).toBe(anchor);
 
   await search.fill('will cancel after remove');
   await expect.poll(async () => (await searches()).length).toBe(3);

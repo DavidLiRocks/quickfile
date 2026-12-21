@@ -20,7 +20,7 @@ test('RV02-M1-001: an accepted batch waiting behind close/flush retains a newer 
   await page.evaluate(() => window.shellTest.holdSaves(false)); await stillOther(page);
   expect(await page.evaluate(() => window.shellTest.snapshot().order.readingIds)).toEqual(['html', 'other', 'pdf']);
   await page.locator('.qf-md-source').focus();
-  await expect.poll(() => page.evaluate(() => window.shellTest.snapshot().order.readingIds)).toEqual(['other', 'html', 'pdf']);
+  expect(await page.evaluate(() => window.shellTest.snapshot().order.readingIds)).toEqual(['html', 'other', 'pdf']);
 });
 
 test('RV02-M1-001: an in-flight picker adopts its successes without reversing newer selection or restoring old focus', async ({ page }) => {
