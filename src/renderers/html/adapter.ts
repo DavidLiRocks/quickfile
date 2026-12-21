@@ -71,6 +71,8 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     const link = parsed!.links.find(candidate => candidate.id === id); if (!link) return;
     if (link.anchorId) { await send('NAVIGATE', { anchorId: link.anchorId, ratio: 0, fallbackRatio: 0 }); return; }
     if (link.missing) { diagnose('ANCHOR_MISSING'); return; }
+    // Scripted frames may navigate parsed anchors, but cannot request native link actions.
+    if (usesScriptedPage()) return;
     const command = commands.get(id);
     if (command && options.links) await options.links.activate(command.commandId, signal);
     else diagnose('LINK_UNAVAILABLE');
@@ -231,7 +233,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
                 detail: { frame: current, selection, key } }));
             }
             else if (data.type === 'DIAGNOSTIC') diagnose(data.payload.code as string);
-            else if (data.type === 'LINK' && mounted && !scripted) void activate(data.payload.linkId as string).catch(cause => { if (!signal.aborted) diagnose(normalizeError(cause, 'html-link').code); });
+            else if (data.type === 'LINK' && mounted && interactive) void activate(data.payload.linkId as string).catch(cause => { if (!signal.aborted) diagnose(normalizeError(cause, 'html-link').code); });
           };
           addEventListener('message', onMessage); container.append(current);
         });

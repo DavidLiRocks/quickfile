@@ -77,6 +77,30 @@ test.describe('isolated local applications', () => {
     await expect(frame.locator('#order')).toBeEmpty();
     expect((await (await request.get('/__html-preview-stats')).json()).active).toBe(0);
   });
+  test('scripted reports follow sticky navigation within the document only', async ({ page }) => {
+    const source = `<style>nav{position:sticky;top:0;background:white}section{height:1500px;padding-top:50px}</style>
+      <header style="height:300px">Report</header>
+      <nav><a href="#intro">Intro</a> <a href="#details">Details</a>
+        <a href="other.html">File</a> <a href="https://example.com/">Web</a></nav>
+      <section id="intro">First section</section><section id="details">Last section</section>
+      <script>document.body.dataset.ready = 'yes'</script>`;
+    await page.evaluate(text => window.localHtml.open(text, true), source);
+    const frame = page.frameLocator('#preview iframe');
+    await expect(frame.locator('body')).toHaveAttribute('data-ready', 'yes');
+    await frame.locator('header').hover();
+    await page.mouse.wheel(0, 900);
+    const top = (selector: string) => frame.locator(selector).evaluate(node => node.getBoundingClientRect().top);
+    await expect.poll(() => top('nav')).toBe(0);
+    await frame.getByRole('link', { name: 'Details' }).click();
+    await expect.poll(() => top('#details')).toBe(0);
+    await frame.getByRole('link', { name: 'File' }).click();
+    await frame.getByRole('link', { name: 'Web' }).click();
+    await frame.getByRole('link', { name: 'Intro' }).click();
+    await expect.poll(() => top('#intro')).toBe(0);
+    expect(await page.evaluate(() => window.localHtml.links)).toEqual([]);
+    expect(await page.evaluate(() => window.localHtml.events.filter(e =>
+      e.type === 'renderer' && e.event.type === 'diagnostic'))).toEqual([]);
+  });
   test('a report with only event attributes can interact without extracted script elements', async ({ page }) => {
     const source = '<button onclick="this.textContent = &quot;Clicked&quot;">Click</button>';
     await page.evaluate(text => window.localHtml.open(text, true), source);
