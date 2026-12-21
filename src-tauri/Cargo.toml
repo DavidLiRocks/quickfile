@@ -37,7 +37,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
     "NSButton", "NSCursor", "NSDragging", "NSDraggingItem", "NSDraggingSession", "NSEvent", "NSParagraphStyle",
     "NSPanel", "NSScreen", "NSView", "NSGraphics", "NSVisualEffectView", "NSControl", "NSTextField", "NSFont",
     "NSFontDescriptor", "NSColor", "NSImage", "NSImageView", "NSBitmapImageRep", "NSImageRep",
-    "objc2-core-foundation", "objc2-quartz-core",
+    "NSBezierPath", "objc2-core-foundation",
 ] }
 objc2-foundation = { version = "0.3", features = ["NSData", "NSDictionary", "NSError", "NSHTTPCookieStorage", "NSNotification", "NSOperation", "NSString", "NSURL", "NSURLCache", "NSURLRequest", "NSURLResponse", "NSURLSession", "block2"] }
 block2 = { version = "0.6" }

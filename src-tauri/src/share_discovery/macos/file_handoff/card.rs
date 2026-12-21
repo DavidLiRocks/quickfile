@@ -2,15 +2,15 @@
 //! controls sending. The drag session only offers a local file URL.
 use super::*;
 use crate::settings::messages::message;
-use objc2::{define_class, sel, AnyThread, DefinedClass, MainThreadOnly};
+use objc2::{define_class, runtime::Bool, sel, AnyThread, DefinedClass, MainThreadOnly};
 use objc2_app_kit::{
-    NSBackingStoreType, NSButton, NSColor, NSCursor, NSDragOperation, NSDraggingContext,
-    NSDraggingItem, NSDraggingSession, NSDraggingSource, NSEvent, NSFont, NSImage, NSImageView,
-    NSLineBreakMode, NSPanel, NSScreen, NSStatusWindowLevel, NSTextField, NSView,
-    NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView, NSWindowCollectionBehavior,
-    NSWindowStyleMask,
+    NSBackingStoreType, NSBezierPath, NSButton, NSColor, NSCursor, NSDragOperation,
+    NSDraggingContext, NSDraggingItem, NSDraggingSession, NSDraggingSource, NSEvent, NSFont,
+    NSImage, NSImageView, NSLineBreakMode, NSPanel, NSScreen, NSStatusWindowLevel, NSTextField,
+    NSView, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView,
+    NSWindowCollectionBehavior, NSWindowStyleMask,
 };
-use objc2_foundation::{MainThreadMarker, NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::{MainThreadMarker, NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use std::cell::Cell;
 
 pub(super) struct Card {
@@ -169,6 +169,27 @@ fn position(screen: NSRect, size: NSSize) -> NSRect {
     NSRect::new(origin, size)
 }
 
+// AppKit uses the content view's material mask for both the backdrop and
+// the window shadow. A CALayer corner radius alone leaves square blur edges.
+fn card_mask() -> Retained<NSImage> {
+    const RADIUS: f64 = 16.;
+    // Only the center stretches when the localized instruction grows.
+    let side = 2. * RADIUS + 1.;
+    let draw = block2::RcBlock::new(|bounds: NSRect| {
+        NSColor::blackColor().setFill();
+        NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(bounds, RADIUS, RADIUS).fill();
+        Bool::YES
+    });
+    let mask = NSImage::imageWithSize_flipped_drawingHandler(NSSize::new(side, side), false, &draw);
+    mask.setCapInsets(NSEdgeInsets {
+        top: RADIUS,
+        left: RADIUS,
+        bottom: RADIUS,
+        right: RADIUS,
+    });
+    mask
+}
+
 fn panel(
     mtm: MainThreadMarker,
     screen: NSRect,
@@ -200,11 +221,7 @@ fn panel(
     );
     content.setMaterial(NSVisualEffectMaterial::Popover);
     content.setState(NSVisualEffectState::Active);
-    content.setWantsLayer(true);
-    if let Some(layer) = content.layer() {
-        layer.setCornerRadius(16.);
-        layer.setMasksToBounds(true);
-    }
+    content.setMaskImage(Some(&card_mask()));
     panel.setContentView(Some(&content));
     (panel, content)
 }
@@ -313,6 +330,26 @@ pub(super) fn show(card: Card) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn material_mask_keeps_all_four_corners_transparent() {
+        use objc2_app_kit::NSBitmapImageRep;
+
+        autoreleasepool(|_| {
+            let mask = card_mask();
+            let tiff = mask.TIFFRepresentation().unwrap();
+            let bitmap = NSBitmapImageRep::initWithData(NSBitmapImageRep::alloc(), &tiff).unwrap();
+            let right = bitmap.pixelsWide() - 1;
+            let bottom = bitmap.pixelsHigh() - 1;
+            let alpha = |x, y| bitmap.colorAtX_y(x, y).unwrap().alphaComponent();
+            for x in [0, right] {
+                for y in [0, bottom] {
+                    assert_eq!(alpha(x, y), 0.);
+                }
+            }
+            assert_eq!(alpha(right / 2, bottom / 2), 1.);
+        });
+    }
 
     #[test]
     fn card_uses_the_upper_right_of_the_visible_display() {
