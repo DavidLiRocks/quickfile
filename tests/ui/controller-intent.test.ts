@@ -8,17 +8,17 @@ import { deferred, register, registration, ticks } from '../domain/helpers';
 
 afterEach(() => vi.unstubAllGlobals());
 const batch = (...ids: string[]): RegistrationBatch => ({ successes: ids.map((id, inputIndex) => ({ inputIndex, document: { ...registration(id), registrationId: `new-${id}` } })), failures: [] });
-function harness(ids = ['C', 'B', 'A']) {
+function harness(ids = ['A', 'B', 'C']) {
   const focus = { isConnected: true, focus: vi.fn(), closest: () => null };
   vi.stubGlobal('document', { activeElement: focus });
-  const initial = register(ids);
+  const initial = register(['A'], register(ids));
   const store = new DocumentStore({ ...initial, documents: initial.documents.map(entry => ({ ...entry, registrationId: `old-${entry.id}` })) });
   const owners = new Map(ids.map(id => [id, `old-${id}`]));
   const client = {
     pickDocuments: vi.fn(async (): Promise<RegistrationBatch> => batch()),
     releaseDocument: vi.fn(async (id: string, owner?: string) => { if (owners.get(id) === owner) owners.delete(id); }),
   };
-  const shell = { searchMembershipChanged: vi.fn(), ensureDocumentVisible: vi.fn(), focusDocument: vi.fn(), showError: vi.fn(), showNotice: vi.fn(), setOpenPending: vi.fn() };
+  const shell = { stopReveal: vi.fn(), searchMembershipChanged: vi.fn(), ensureDocumentVisible: vi.fn(), focusDocument: vi.fn(), showError: vi.fn(), showNotice: vi.fn(), setOpenPending: vi.fn() };
   const coordinator = { flush: vi.fn(async () => {}) };
   const app = Object.assign(Object.create(AppController.prototype), {
     store, options: {}, initialized: true, closing: false, pickerPending: false, operations: Promise.resolve(), navigationIntent: 0,
@@ -43,7 +43,7 @@ it('RV02-M1-001: batch waiting behind close/flush preserves newer selection and 
   h.owners.set('B', 'new-B'); h.owners.set('D', 'new-D'); const opening = h.app.acceptBatch(batch('B', 'D')); h.app.navigateAdjacent('next');
   expect(h.app.getSnapshot().activeDocumentId).toBe('B'); writer.resolve(); await Promise.all([closing, opening]);
   expect(h.app.getSnapshot().activeDocumentId).toBe('B'); expect(h.shell.ensureDocumentVisible).toHaveBeenLastCalledWith('B'); expect(h.shell.focusDocument).not.toHaveBeenCalled();
-  expect(h.app.getSnapshot().order.readingIds).toEqual(['D', 'A', 'B']);
+  expect(h.app.getSnapshot().order.readingIds).toEqual(['A', 'B', 'D']);
   expect(h.app.getSnapshot().documents.find(entry => entry.id === 'B')?.registrationId).toBe('new-B');
   expect(h.app.getSnapshot().documents.find(entry => entry.id === 'D')?.registrationId).toBe('new-D');
   expect(h.client.releaseDocument).toHaveBeenCalledExactlyOnceWith('C', 'old-C'); expect(h.owners.get('B')).toBe('new-B'); expect(h.owners.get('D')).toBe('new-D');
@@ -74,9 +74,9 @@ it('the open controls stay disabled for a pending picker and recover when the pi
   expect(h.client.pickDocuments).toHaveBeenCalledTimes(2);
 });
 
-it('the current picker activates its final success and keeps the selected row focused', async () => {
+it('the current picker activates only its final success without revealing a pending read', async () => {
   const h = harness(); h.client.pickDocuments.mockResolvedValueOnce(batch('D', 'E')); await h.app.open();
-  expect(h.app.getSnapshot().activeDocumentId).toBe('E'); expect(h.shell.focusDocument).toHaveBeenLastCalledWith('E'); expect(h.focus.focus).not.toHaveBeenCalled();
+  expect(h.app.getSnapshot().activeDocumentId).toBe('E'); expect(h.shell.focusDocument).not.toHaveBeenCalled(); expect(h.shell.ensureDocumentVisible).not.toHaveBeenCalled(); expect(h.focus.focus).not.toHaveBeenCalled();
 });
 
 it.each([false, true])('picker cancellation restores its opener only if the intent is current (superseded=%s)', async superseded => {

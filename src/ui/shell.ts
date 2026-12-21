@@ -33,6 +33,7 @@ export interface ShellActions {
   openSettings?(): void;
   listSearch?: () => Promise<ListSearchRun>;
   activate(id: string): void; adjacent(direction: 'previous' | 'next'): void;
+  endAdjacent?(): void; dragEnded?(): void;
   move(target: MoveTarget): void; pin(id: string): void; close(id: string): void;
   reload(): void; reselect(keepSourcePosition?: boolean): void; fullscreen?(): void; layout(layout: LayoutState): void;
   navigateFile?(direction: -1 | 1): void;
@@ -120,6 +121,7 @@ export class AppShell {
   private readonly listModel = new SidebarListModel();
   private readonly list: HTMLElement;
   private listFrame = 0;
+  private revealing = false;
   private actionFocus?: { id: string; control: HTMLElement };
   private focusFrame = 0;
   private readonly diagnostics = new Map<string, ReaderError>();
@@ -273,10 +275,14 @@ export class AppShell {
     const list = this.list = find('.document-list'); list.classList.add('windowed-list');
     list.style.setProperty('--sidebar-row-height', `${SIDEBAR_ROW_HEIGHT}px`);
     this.drag = new SidebarDrag(list, target => this.actions.move(target), dragging => {
+      if (dragging) this.stopReveal();
       find('.app-shell').classList.toggle('list-dragging', dragging); this.renderRows();
+      // Let the drop commit its order before settling a pending open.
+      if (!dragging) queueMicrotask(() => this.actions.dragEnded?.());
     }, { model: this.listModel, enabled: () => !this.search?.view, refresh: () => this.renderRows(), fallbackFocus: () => this.sidebar.focus({ preventScroll: true }) });
     const scroll = () => { if (!this.listFrame) this.listFrame = requestAnimationFrame(() => { this.listFrame = 0; this.renderRows(); }); };
     list.addEventListener('scroll', scroll); const listObserver = new ResizeObserver(scroll); listObserver.observe(list);
+    list.addEventListener('scrollend', () => { this.revealing = false; });
     this.cleanup.push(() => { list.removeEventListener('scroll', scroll); listObserver.disconnect(); cancelAnimationFrame(this.listFrame); });
     this.sidebar.addEventListener('click', event => {
       const target = event.target as Element;
@@ -290,6 +296,12 @@ export class AppShell {
       preview: value => { if (this.state) { this.previewLayout = { ...this.state.layout, sidebarWidth: value }; this.renderLayout(); } },
       commit: value => { this.previewLayout = undefined; this.changeLayout({ sidebarWidth: value }); },
       end: () => { this.previewLayout = undefined; this.renderLayout(); },
+    });
+    const endAdjacent = () => this.actions.endAdjacent?.();
+    window.addEventListener('blur', endAdjacent);
+    this.cleanup.push(() => window.removeEventListener('blur', endAdjacent));
+    this.sidebar.addEventListener('focusout', event => {
+      if (event.relatedTarget instanceof Node && !this.sidebar.contains(event.relatedTarget)) endAdjacent();
     });
     this.sidebar.addEventListener('keydown', event => {
       if (!['ArrowUp', 'ArrowDown'].includes(event.key) || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing || event.keyCode === 229 || this.drag.active || document.documentElement.classList.contains('qf-interacting') || !this.sidebar.contains(document.activeElement)) return;
@@ -332,8 +344,14 @@ export class AppShell {
     }
   }
   setHomeDirectory(path: string): void { this.homeDirectory = path; }
-  render(state: DocumentState): void {
+  get draggingDocument(): boolean { return this.drag.active; }
+  render(state: DocumentState, promoted = false): void {
+    if (this.state?.generation !== state.generation || this.state.order !== state.order) this.stopReveal();
     this.state = state;
+    if (promoted) {
+      this.renderRows(undefined, true);
+      return;
+    }
     this.renderRows();
     const active = documentEntry(state, state.activeDocumentId);
     this.menu?.syncTitle(active);
@@ -423,7 +441,7 @@ export class AppShell {
       input: this.searchInput, list: this.list, model: this.listModel,
       load: this.actions.listSearch, state: () => this.state!,
       enter: () => { this.drag.stop(); this.menu?.close(false); },
-      render: scroll => this.renderRows(scroll), focus: id => this.focusDocument(id),
+      render: scroll => { this.stopReveal(); this.renderRows(scroll); }, focus: id => this.focusDocument(id),
     })).catch(cause => { this.loadSearch = undefined; throw cause; });
   }
   focusSearch(): void {
@@ -435,7 +453,7 @@ export class AppShell {
   searchDiskChanged(id: string): void { this.search?.query?.diskChanged(id); }
   stopSearch(): void { this.searchInput.disabled = true; this.search?.query?.dispose(); }
   searchMembershipChanged(action: DocumentAction['type']): void { this.search?.membershipChanged(action); }
-  private renderRows(scroll?: number): void {
+  private renderRows(scroll?: number, keepActive = this.revealing): void {
     const state = this.state; if (!state) return;
     const sidebarHadFocus = this.sidebar.contains(document.activeElement);
     const order = this.search?.order(state.order) ?? state.order;
@@ -451,7 +469,18 @@ export class AppShell {
     }
     if (typeof scroll === 'number') this.list.scrollTop = scroll;
     else this.search?.restoreScroll();
-    const visibleRows = this.listModel.visible(this.list.scrollTop, this.list.clientHeight || 600), keep = new Set(visibleRows.map(row => row.id));
+    const focused = document.activeElement;
+    const id = keepActive ? state.activeDocumentId : null;
+    let visibleRows = this.listModel.visible(this.list.scrollTop, this.list.clientHeight || 600);
+    // Keep the target mounted for focus across a long move without jumping to it.
+    if (id && !visibleRows.some(row => row.id === id)) {
+      const top = this.listModel.offset(id);
+      if (top !== null) {
+        const target = this.listModel.visible(top, 1, 0);
+        visibleRows = top < this.list.scrollTop ? [...target, ...visibleRows] : [...visibleRows, ...target];
+      }
+    }
+    const keep = new Set(visibleRows.map(row => row.id));
     for (const [id, row] of this.rows) if (!keep.has(id)) {
       if (row.root.contains(document.activeElement)) this.focusSidebar();
       row.root.remove(); this.rows.delete(id);
@@ -462,7 +491,7 @@ export class AppShell {
       if (!row) {
         const rowRoot = document.createElement('div'); rowRoot.className = 'doc-row'; rowRoot.setAttribute('role', 'listitem'); rowRoot.dataset.documentId = entry.id;
         const live = () => this.rows.get(entry.id)?.root === rowRoot && this.root.contains(rowRoot);
-        const activate = button('', () => { if (live()) { this.actions.activate(entry.id); this.focusDocument(entry.id); } }, 'doc-activate');
+        const activate = button('', () => { if (live()) { this.actions.activate(entry.id); activate.focus({ preventScroll: true }); } }, 'doc-activate');
         const name = new FilenameLabel(), type = document.createElement('span'); activate.append(type, name.node);
         const pin = button('', () => { if (live()) this.actions.pin(entry.id); }, 'doc-action icon-button');
         const close = button('', () => { if (live()) this.actions.close(entry.id); }, 'doc-action close-document icon-button');
@@ -498,6 +527,7 @@ export class AppShell {
     }
     place(this.pinned, visibleRows.filter(row => row.group === 'pinned').map(row => this.rows.get(row.id)!.root));
     place(this.recent, visibleRows.filter(row => row.group === 'reading').map(row => this.rows.get(row.id)!.root));
+    if (id && focused instanceof HTMLElement && focused.isConnected && document.activeElement === document.body) focused.focus({ preventScroll: true });
     if (sidebarHadFocus && document.activeElement === document.body) this.focusSidebar();
     this.repairActionFocus(); this.scheduleFocusRepair();
   }
@@ -521,11 +551,29 @@ export class AppShell {
     this.treeOptions.labels = labels;
     this.floatingOutline?.setLabels(labels);
   }
-  ensureDocumentVisible(id: string | null): void {
+  stopReveal(): void {
+    if (!this.revealing) return;
+    this.revealing = false;
+    this.list.scrollTo({ top: this.list.scrollTop, behavior: 'instant' });
+  }
+  ensureDocumentVisible(id: string | null, behavior: ScrollBehavior = 'instant', focus = false): void {
+    // A newer target can already be visible while an older scroll is in flight.
+    this.stopReveal();
     if (!id) return;
     const offset = this.listModel.offset(id); if (offset === null) return;
-    if (offset < this.list.scrollTop) this.list.scrollTop = offset;
-    else if (offset + SIDEBAR_ROW_HEIGHT > this.list.scrollTop + this.list.clientHeight) this.list.scrollTop = offset + SIDEBAR_ROW_HEIGHT - this.list.clientHeight;
+    const { scrollTop, clientHeight } = this.list;
+    const top = offset < scrollTop ? offset : Math.max(scrollTop, offset + SIDEBAR_ROW_HEIGHT - clientHeight);
+    if (behavior === 'smooth') {
+      if (!this.effective.sidebar || !clientHeight || this.drag.active) return;
+      if (focus) this.rows.get(id)?.activate.focus({ preventScroll: true });
+      if (top === scrollTop) return;
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        this.revealing = true;
+        this.list.scrollTo({ top, behavior });
+        return;
+      }
+    }
+    if (top !== scrollTop) this.list.scrollTop = top;
     this.renderRows();
   }
   focusDocument(id: string | null): void {

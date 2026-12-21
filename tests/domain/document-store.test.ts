@@ -14,7 +14,7 @@ describe('DocumentStore identity and ordering', () => {
     ] } });
     expect(state.documents.map(doc => doc.id)).toEqual(['A', 'B', 'C']);
     expect(state.activeDocumentId).toBe('A');
-    expect(documentGroups(state).recent.map(doc => doc.id)).toEqual(['C', 'B', 'A']);
+    expect(documentGroups(state).recent.map(doc => doc.id)).toEqual(['A', 'B', 'C']);
     expect(state.documents.find(doc => doc.id === 'B')!.lastActivatedAt).toBe(0);
   });
 

@@ -134,7 +134,11 @@ export class BulkOpenCoordinator {
     if (current.activeDocumentId === null && current.documents.length) {
       const fallback=batch.lastSuccess&&documentEntry(current,batch.lastSuccess)?batch.lastSuccess
         :current.order.pinnedIds[0]??current.order.readingIds[0]??current.documents[0].id;
-      this.dispatch({ type: 'ACTIVATE', documentId: fallback, at: (this.options.now ?? Date.now)() });
+      // A single segment can also be the final selection. Prefixes, recovery
+      // and cancelled opens only fill the required session selection.
+      const promoteOnReady = batch.progress?.status === 'completed' && !batch.cancelRequested
+        && batch.intent === this.navigation && fallback === batch.lastSuccess;
+      this.dispatch({ type: 'ACTIVATE', documentId: fallback, at: (this.options.now ?? Date.now)(), promoteOnReady });
       if (batch.progress?.status === 'completed') batch.activated = true;
     }
     const state = this.options.store.getSnapshot();
@@ -222,7 +226,7 @@ export class BulkOpenCoordinator {
           && batch.intent === this.navigation && batch.lastSuccess && documentEntry(this.options.store.getSnapshot(), batch.lastSuccess)) {
           batch.activated = true;
           batch.needsPersistence = true;
-          this.dispatch({ type: 'ACTIVATE', documentId: batch.lastSuccess, at: (this.options.now ?? Date.now)() });
+          this.dispatch({ type: 'ACTIVATE', documentId: batch.lastSuccess, at: (this.options.now ?? Date.now)(), promoteOnReady: true });
           this.persist(batch);
           needsFlush = true;
         }
