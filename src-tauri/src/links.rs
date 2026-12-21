@@ -14,6 +14,22 @@ pub struct LinkDescriptor {
     kind: &'static str,
 }
 
+fn local_document_path(reference: &str) -> Result<PathBuf, String> {
+    #[cfg(unix)]
+    if let Some(tail) = reference.strip_prefix('/') {
+        // Decode once after removing exactly one slash. The relative parser
+        // still rejects a second slash (including %2F) and network paths.
+        let relative = resources::relative_path(tail)?;
+        if relative.to_string_lossy().chars().any(char::is_control) {
+            return Err("LINK_REJECTED".into());
+        }
+        // Check the name only. Filesystem access waits for the click.
+        registry::kind(&relative)?;
+        return Ok(Path::new("/").join(relative));
+    }
+    resources::relative_path(reference)
+}
+
 impl Broker {
     pub fn register_link(
         &self,
@@ -29,9 +45,20 @@ impl Broker {
             }
             LinkTarget::External(url.into())
         } else {
-            LinkTarget::Local(resources::relative_path(reference).map_err(|_| "LINK_REJECTED")?)
+            LinkTarget::Local(local_document_path(reference).map_err(|_| "LINK_REJECTED")?)
         };
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
+        // A leading slash in HTML is a site-relative URL, not a local document.
+        if matches!(&target, LinkTarget::Local(path) if path.is_absolute()) {
+            let id = inner.scope_mut(read_token)?.document_id.clone();
+            if inner
+                .documents
+                .get(&id)
+                .is_none_or(|doc| doc.kind != "markdown")
+            {
+                return Err("LINK_REJECTED".into());
+            }
+        }
         let lease = inner.scope_mut(read_token)?;
         let link_id = Uuid::new_v4().to_string();
         let kind = match target {
@@ -107,13 +134,14 @@ impl Broker {
         link_id: &str,
         gesture: &str,
     ) -> Result<PathBuf, String> {
-        let LinkTarget::Local(relative) = self.consume_link(read_token, link_id, gesture)? else {
+        let LinkTarget::Local(target) = self.consume_link(read_token, link_id, gesture)? else {
             return Err("LINK_REJECTED".into());
         };
         let path = {
             let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
             let lease = inner.scope_mut(read_token)?;
-            lease.root_path.join(relative)
+            // Path::join preserves an absolute target and bases relative links at the source.
+            lease.root_path.join(target)
         };
         // An explicit, single-use navigation opens a new document with its own
         // authority. Passive resources still resolve beneath the original Dir.
@@ -124,6 +152,80 @@ impl Broker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn absolute_markdown_links_open_only_on_activation_and_leave_resources_scoped() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source.md");
+        let target = root.path().join("架构 评审.md");
+        std::fs::write(&source, "# Source").unwrap();
+        let broker = Broker::default();
+        let original = broker.register_document(&source).unwrap();
+        let scope = broker
+            .open_document_resources(&original.id, &original.registration_id, 1)
+            .unwrap();
+        let token = &scope.resource_scope_token;
+        let encoded = url::Url::from_file_path(&target).unwrap();
+        let reference = format!("{}?view=1#details", encoded.path());
+
+        // Registration must work without looking up or reading the target.
+        let link = broker.register_link(token, &reference).unwrap();
+        assert_eq!(link.kind, "local");
+        assert_eq!(
+            broker
+                .resolve_document_link_path(token, &link.link_id, "fake")
+                .unwrap_err(),
+            "GESTURE_REQUIRED"
+        );
+        std::fs::write(&target, "# Review").unwrap();
+        let gesture = broker.link_gesture(token, &link.link_id).unwrap();
+        let opened = broker
+            .resolve_document_link(token, &link.link_id, &gesture)
+            .unwrap();
+        assert_eq!(opened.id, broker.identity(&target.canonicalize().unwrap()));
+        assert_eq!(
+            broker
+                .resolve_document_link_path(token, &link.link_id, &gesture)
+                .unwrap_err(),
+            "GESTURE_REQUIRED"
+        );
+        assert_eq!(
+            broker
+                .resolve_resource(token, None, &reference)
+                .unwrap_err(),
+            "RESOURCE_OUTSIDE_ROOT"
+        );
+        broker.close_document_resources(token);
+
+        let lease = broker.begin(&original.id, 2).unwrap();
+        let raw = broker
+            .register_link(&lease.read_token, target.to_str().unwrap())
+            .unwrap();
+        let gesture = broker
+            .link_gesture(&lease.read_token, &raw.link_id)
+            .unwrap();
+        assert_eq!(
+            broker
+                .resolve_document_link_path(&lease.read_token, &raw.link_id, &gesture)
+                .unwrap(),
+            target
+        );
+    }
+
+    #[test]
+    fn html_root_relative_links_do_not_become_filesystem_paths() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source.html");
+        std::fs::write(&source, "<p>Source</p>").unwrap();
+        let broker = Broker::default();
+        let original = broker.register(&source).unwrap();
+        let lease = broker.begin(&original, 1).unwrap();
+        assert!(broker
+            .register_link(&lease.read_token, "/index.md")
+            .is_err());
+    }
+
     #[test]
     fn parent_document_navigation_registers_a_new_document_without_expanding_passive_resources() {
         let root = std::env::temp_dir().join(format!("quickfile-parent-links-{}", Uuid::new_v4()));
@@ -232,7 +334,14 @@ mod tests {
         for reference in [
             "javascript:alert(1)",
             "file:///etc/passwd",
+            "file:///tmp/target.md",
             "//example.org/x",
+            "//example.org/x.md",
+            "/%2Fexample.org/x.md",
+            "/%5Cexample.org/x.md",
+            "/tmp/%2500.md",
+            "/tmp/%0A.md",
+            "/tmp/script.sh",
             "/etc/passwd",
             "%252e%252e/x.md",
         ] {
