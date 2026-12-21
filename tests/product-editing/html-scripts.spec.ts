@@ -53,7 +53,7 @@ test.beforeEach(async ({ page }) => {
     const htmlPage = await page.evaluate(id => window.productTest.htmlPreviews.page(id), id);
     if (!htmlPage) { await route.fulfill({ status: 404 }); return; }
     if (name === '__document__.html') {
-      const events = htmlPage.allowEventHandlers ? "; script-src-attr 'unsafe-inline'" : '';
+      const events = htmlPage.interactive ? "; script-src-attr 'unsafe-inline'" : '';
       await route.fulfill({ contentType: 'text/html; charset=utf-8', body: htmlPage.html,
         headers: { 'content-security-policy': `default-src 'none'; script-src ${url.origin}/__product-html/; style-src 'unsafe-inline'${events}` } });
     } else if (name === '__qf_bridge.js') {

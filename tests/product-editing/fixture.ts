@@ -80,14 +80,14 @@ if (htmlScriptTests || watchFiles) {
     if (!disk.has(id)) disk.set(id, disk.get(source)!);
   }
 }
-const htmlPages = new Map<string, { html: string; inlineScripts: readonly string[]; allowEventHandlers: boolean }>();
+const htmlPages = new Map<string, { html: string; inlineScripts: readonly string[]; interactive: boolean }>();
 let failHtmlPreview = false, htmlCreateGate: Promise<void> | undefined, releaseHtmlCreate: (() => void) | undefined;
 const webPages: HtmlWebPageService = {
-  async create(authority, html, inlineScripts = [], allowEventHandlers = false) {
+  async create(authority, html, inlineScripts = [], interactive = false) {
     if (!resourceTokens.has(resourceAuthorityToken(authority))) throw new Error('TOKEN_EXPIRED');
     if (failHtmlPreview) throw new ReaderFailure(readerError('HTML_SCRIPT_FAILED', 'fixture-html'));
     const id = crypto.randomUUID();
-    htmlPages.set(id, { html, inlineScripts, allowEventHandlers });
+    htmlPages.set(id, { html, inlineScripts, interactive });
     await htmlCreateGate;
     return { url: `${location.origin}/__product-html/${id}/__document__.html`, async dispose() { htmlPages.delete(id); } };
   },

@@ -30,14 +30,15 @@ export interface HtmlAdapterOptions {
 }
 export interface HtmlWebPageLease { readonly url: string; dispose(): Promise<void> }
 export interface HtmlWebPageService {
-  /** The trusted host may pass extracted scripts as UTF-8 sources. In the HTML,
+  /** Interactive previews allow handler attributes and HTTPS subresources.
+   * The trusted host may pass extracted scripts as UTF-8 sources. In the HTML,
    * reference each as `__qf_inline_<zero-based index>.js` relative to the page.
    * The HTML and script sources share the native HTML preview budget. */
-  create(document: ResourceAuthority, html: string, inlineScripts?: readonly string[], allowEventHandlers?: boolean): Promise<HtmlWebPageLease>;
+  create(document: ResourceAuthority, html: string, inlineScripts?: readonly string[], interactive?: boolean): Promise<HtmlWebPageLease>;
 }
 export function createNativeHtmlWebPageService(client: Pick<NativeClient, 'createHtmlPreview' | 'closeHtmlPreview'>): HtmlWebPageService {
-  return { async create(document, html, inlineScripts, allowEventHandlers) {
-    const id = await client.createHtmlPreview(resourceAuthorityToken(document), html, inlineScripts, allowEventHandlers);
+  return { async create(document, html, inlineScripts, interactive) {
+    const id = await client.createHtmlPreview(resourceAuthorityToken(document), html, inlineScripts, interactive);
     // The URL contains only a revocable preview ID, never a native read/resource token.
     const origin = /Windows|Android/.test(navigator.userAgent) ? 'http://qf-html.localhost' : 'qf-html://localhost';
     return { url: `${origin}/${id}/__document__.html`, dispose: () => client.closeHtmlPreview(id) };

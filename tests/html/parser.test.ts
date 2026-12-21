@@ -72,6 +72,47 @@ describe('non-executing HTML policy', () => {
     expect(result.html).not.toMatch(/<object|importmap|blocked\.invalid/);
     expect(result.html).toContain('disabled');
   });
+  it('preserves live SVG geometry and layout in interactive reports with only passive author shapes', async () => {
+    const source = '<style>.plot svg{width:100%}</style><div class="plot">' +
+      '<svg id="chart" class="bars" role="img" aria-label="Orders" viewBox="0 0 50 50" style="height:auto" onload="bad()">' +
+      '<foreignObject><input></foreignObject><script>bad()</script><image href="https://example.org/x"/>' +
+      '<rect width="20" onclick="bad()" data-qf-script="3" fill="url(#gradient)"/></svg></div><script>draw()</script>';
+    const live = await parseHtmlBytes(bytes(source), noLoad, signal(), { allowScripts: true });
+    expect(live.html).toContain('.plot svg{width:100%}');
+    expect(live.html).toContain('<svg id="chart"');
+    expect(live.html).toContain('viewBox="0 0 50 50"');
+    expect(live.html).toContain('aria-label="Orders"');
+    expect(live.html).toContain('<rect width="20" fill="url(#gradient)">');
+    expect(live.html).not.toMatch(/bad\(|foreignObject|<image|<input|data-qf-script="3"|<script/);
+    expect(live.inlineScripts).toEqual(['draw()']);
+    const offline = await parse(source);
+    expect(offline.html).toContain('img:where([data-qf-inline-svg])');
+    expect(offline.html).not.toContain('<svg');
+  });
+  it('allows HTTPS assets only for interactive desktop pages without using local resource authority', async () => {
+    const source = '<link rel="stylesheet" href="//cdn.example.org/theme.css" media="screen">' +
+      '<style>@import "https://cdn.example.org/colors.css" print; .card{background:url(//cdn.example.org/bg.png)}</style>' +
+      '<img src="https://cdn.example.org/photo.png"><img src="http://insecure.invalid/bad.png">' +
+      '<script src="https://cdn.example.org/charts.js" integrity="sha384-test" crossorigin></script>' +
+      '<script src="https://user:pw@bad.invalid/x"></script><script src="file:///bad.js"></script>';
+    let reads = 0;
+    const result = await parseHtmlBytes(bytes(source), async () => { reads++; throw new Error('NO_READ'); },
+      signal(), { allowScripts: true, allowRemoteResources: true });
+    expect(reads).toBe(0);
+    expect(result.hasRemoteResources).toBe(true);
+    expect(result.localScripts).toEqual([{ reference: 'https://cdn.example.org/charts.js', module: false, integrity: 'sha384-test', anonymous: true }]);
+    expect(result.html).toContain('data-qf-stylesheet="https://cdn.example.org/theme.css" media="screen"');
+    expect(result.html).toContain('https://cdn.example.org/colors.css');
+    expect(result.html).toContain('https://cdn.example.org/bg.png');
+    expect(result.html).toContain('data-qf-src="https://cdn.example.org/photo.png"');
+    expect(result.html).not.toMatch(/insecure|bad\.invalid|file:|\s(?:href|src)="https:/);
+    for (const options of [{ allowScripts: true }, { allowRemoteResources: true }, { allowLocalScripts: true }]) {
+      const offline = await parseHtmlBytes(bytes(source), noLoad, signal(), options);
+      expect(offline.hasRemoteResources).toBeUndefined();
+      expect(offline.localScripts).toBeUndefined();
+      expect(offline.html).not.toContain('cdn.example.org');
+    }
+  });
   it('keeps text templates and sanitized dialogs only for scripted reports, without accepting bridge markers', async () => {
     const source = '<main data-slide="2" data-qf-anchor="spoof"><h1>Page</h1>'
       + '<template class="notes" data-qf-script="0" shadowrootmode="open">Line 1\nA &amp; B</template>'

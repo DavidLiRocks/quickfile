@@ -2,15 +2,15 @@ import { parse, serializeOuter, defaultTreeAdapter as tree, html as htmlNames, t
 import type { OutlineItem } from '../../domain/outline';
 import { LIMITS } from '../../domain/limits';
 import { htmlFailure, linkReference, relativeReference, type HtmlDocument, type HtmlLink, type HtmlLocalScript, type ResourceLoader, type HtmlParseOptions } from './model';
-import { HtmlResources } from './resources';
+import { HtmlResources, sanitizeSvgChildren } from './resources';
 import { rewriteCss, sanitizeMediaCondition } from './css';
 import { assertHtmlLayout } from './layout-budget';
 import { htmlEventMarker, isHtmlEventAttribute } from './event-attributes';
 
 type MutableOutline = { id: string; label: string; level: number; target: { kind: 'html'; anchorId: string }; children: MutableOutline[] };
-const allowedTags = new Set(('html head body title style a abbr address article aside b bdi bdo blockquote br caption center cite code col colgroup dd del details dfn div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header hgroup hr i img input ins kbd label legend li main mark nav ol optgroup option p pre q rp rt ruby s samp section select small span strong sub summary sup table tbody td textarea tfoot th thead time tr u ul var wbr button fieldset form').split(' '));
+const allowedTags = new Set(('html head body title style a abbr address article aside b bdi bdo blockquote br caption center cite code col colgroup dd del details dfn div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header hgroup hr i img input ins kbd label legend li main mark nav ol optgroup option output p pre q rp rt ruby s samp section select small span strong sub summary sup table tbody td textarea tfoot th thead time tr u ul var wbr button fieldset form').split(' '));
 const dropTags = new Set(['script', 'noscript', 'iframe', 'frame', 'frameset', 'object', 'embed', 'template', 'base', 'meta', 'audio', 'video', 'source', 'track', 'canvas']);
-const safeAttrs = new Set(('id class title lang dir hidden role aria-label aria-labelledby aria-describedby aria-hidden width height alt colspan rowspan scope headers start reversed value type checked selected multiple size rows cols wrap open datetime cite align valign border cellpadding cellspacing color bgcolor face name').split(' '));
+const safeAttrs = new Set(('id class title lang dir hidden role aria-label aria-labelledby aria-describedby aria-hidden width height alt colspan rowspan scope headers start reversed value type min max step for checked selected multiple size rows cols wrap open datetime cite align valign border cellpadding cellspacing color bgcolor face name').split(' '));
 const blockTags = new Set(('p div section article main li pre blockquote table figure dd dt header footer').split(' '));
 const formControls = new Set(['input', 'select', 'button', 'textarea', 'fieldset', 'option', 'optgroup']);
 const shellScriptTypes = new Set(['', 'text/javascript', 'application/javascript', 'module']);
@@ -49,7 +49,7 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
     if ('childNodes' in node) for (const child of node.childNodes) count.push({ node: child, depth: depth + 1 });
     if ('tagName' in node && node.tagName === 'template') count.push({ node: (node as P.Template).content, depth: depth + 1 });
   }
-  const resources = new HtmlResources(load, signal, nodeCount);
+  const resources = new HtmlResources(load, signal, nodeCount, options);
   const outlines: MutableOutline[] = [], outlineStack: MutableOutline[] = [];
   const anchors: string[] = [], originals = new Map<string, string>(), occurrences = new Map<string, number>();
   const links: HtmlLink[] = [], fragments: Array<{ id: string; fragment: string }> = [];
@@ -95,9 +95,11 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
       const external = hasAttr(node, 'src');
       const module = type === 'module';
       let reference = attr(node, 'src').trim();
-      if (!scriptTypes.has(type) || (external ? !relativeReference(reference) : !allowScripts)) {
+      const remote = external && scriptTypes.has(type) && resources.remoteUrl(reference);
+      if (!scriptTypes.has(type) || (external ? !remote && !relativeReference(reference) : !allowScripts)) {
         remove(parent, node); continue;
       }
+      if (remote) reference = remote;
       if (!external) {
         reference = `__qf_inline_${inlineScripts.length}.js`;
         inlineScripts.push(rawText(node));
@@ -108,6 +110,8 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
       tree.setTemplateContent(marker, tree.createDocumentFragment());
       marker.parentNode = parent; parent.childNodes[parent.childNodes.indexOf(node)] = marker;
       scripts.push({ reference, module,
+        ...(remote && attr(node, 'integrity') ? { integrity: attr(node, 'integrity') } : {}),
+        ...(remote && (hasAttr(node, 'crossorigin') || hasAttr(node, 'integrity')) ? { anonymous: true } : {}),
         ...(!module && external && (!allowScripts || hasAttr(node, 'defer')) ? { defer: true } : {}),
         ...(allowScripts && (external || module) && hasAttr(node, 'async') ? { async: true } : {}),
         ...(allowScripts && !module && hasAttr(node, 'nomodule') ? { noModule: true } : {}),
@@ -120,6 +124,20 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
       && (node as P.Template).content.childNodes.every(child => child.nodeName === '#text');
     if (dropTags.has(tag) && !textTemplate) { remove(parent, node); continue; }
     if (tag === 'svg') {
+      if (allowScripts && node.namespaceURI === htmlNames.NS.SVG) {
+        // Reports draw into the original SVG after load. Apply the same passive
+        // shape allowlist as static images, retaining the root's layout and label.
+        const inline = attr(node, 'style');
+        const labels = node.attrs.filter(a => !a.namespace && !a.prefix && a.value.length <= 8192 &&
+          (a.name === 'class' || a.name === 'role' || a.name.startsWith('aria-')));
+        sanitizeSvgChildren({ childNodes: [node] });
+        node.attrs.push(...labels);
+        if (inline) {
+          const style = await rewriteCss(inline, resources, null, 0, new Set(), true, `svg style[${++styleIndex}]`);
+          if (style) put(node, 'style', style);
+        }
+        continue;
+      }
       const url = await resources.passive(`data:image/svg+xml,${encodeURIComponent(serializeOuter(node))}`, null, 'image');
       const attributes = node.attrs.filter(a => !a.namespace && !a.prefix && safeAttrs.has(a.name) && a.value.length <= 8192);
       attributes.push({ name: 'data-qf-inline-svg', value: '' }, { name: 'alt', value: url ? attr(node, 'aria-label').slice(0, 8192) : '' });
@@ -132,6 +150,18 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
     if (tag === 'link') {
       const reference = attr(node, 'href').trim();
       if (attr(node, 'rel').toLowerCase().split(/\s+/).includes('stylesheet') && reference) {
+        const remote = resources.remoteUrl(reference);
+        if (remote) {
+          // The preview bridge activates these after local scripts have run.
+          // A stalled font stylesheet must not block the whole report.
+          const media = sanitizeMediaCondition(attr(node, 'media'), resources, reference);
+          const integrity = attr(node, 'integrity'), anonymous = hasAttr(node, 'crossorigin');
+          node.attrs = [{ name: 'rel', value: 'stylesheet' }, { name: 'data-qf-stylesheet', value: remote }];
+          if (media) put(node, 'media', media);
+          if (integrity) put(node, 'integrity', integrity);
+          if (anonymous || integrity) put(node, 'crossorigin', 'anonymous');
+          continue;
+        }
         if (localShell) {
           if (relativeReference(reference)) node.attrs = [{ name: 'rel', value: 'stylesheet' }, { name: 'href', value: reference }];
           else { resources.report('RESOURCE_REMOTE', reference); remove(parent, node); }
@@ -179,8 +209,12 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
     }
     if (tag === 'form') node.tagName = node.nodeName = 'div';
     if (tag === 'img') {
-      const url = imageReference ? await resources.passive(imageReference, null, 'image') : '';
-      if (url) put(node, 'src', url); else { put(node, 'data-qf-missing-image', ''); if (!attr(node, 'alt')) put(node, 'alt', ''); }
+      const remote = resources.remoteUrl(imageReference);
+      if (remote) put(node, 'data-qf-src', remote);
+      else {
+        const url = imageReference ? await resources.passive(imageReference, null, 'image') : '';
+        if (url) put(node, 'src', url); else { put(node, 'data-qf-missing-image', ''); if (!attr(node, 'alt')) put(node, 'alt', ''); }
+      }
     }
     const heading = inBody && /^h[1-6]$/.test(tag);
     let anchorId: string | undefined;
@@ -224,6 +258,7 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
   }
   assertHtmlLayout(document, signal);
   return { html: serializeOuter(html), ...(scripts.length ? { localScripts: scripts } : {}), ...(inlineScripts.length ? { inlineScripts } : {}),
+    ...(resources.hasRemoteResources ? { hasRemoteResources: true as const } : {}),
     ...(hasEventHandlers ? { hasEventHandlers: true as const } : {}), outline: outlines as readonly OutlineItem[], links, anchors,
     diagnostics: [...resources.diagnostics], resourceDiagnostics: [...resources.resourceDiagnostics.values()], nodes: resources.nodes, resourceBytes: resources.bytes };
 }

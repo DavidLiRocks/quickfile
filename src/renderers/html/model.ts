@@ -12,6 +12,8 @@ export interface HtmlResourceDiagnostic {
 }
 export interface HtmlLocalScript {
   readonly reference: string;
+  readonly integrity?: string;
+  readonly anonymous?: boolean;
   readonly module: boolean;
   readonly defer?: boolean;
   readonly async?: boolean;
@@ -23,6 +25,7 @@ export interface HtmlDocument {
   /** UTF-8 sources served by the page lease as __qf_inline_<index>.js. */
   readonly inlineScripts?: readonly string[];
   readonly hasEventHandlers?: true;
+  readonly hasRemoteResources?: true;
   readonly html: string;
   readonly outline: readonly OutlineItem[];
   readonly links: readonly HtmlLink[];
@@ -38,6 +41,8 @@ export interface HtmlParseOptions {
   readonly allowLocalScripts?: boolean;
   /** Explicit authorization for the current render, including documents with static content. */
   readonly allowScripts?: boolean;
+  /** Only the desktop interactive page may request HTTPS subresources. */
+  readonly allowRemoteResources?: boolean;
 }
 export interface HtmlParseService {
   parse(bytes: ArrayBuffer, signal: AbortSignal): Promise<HtmlDocument>;

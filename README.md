@@ -70,8 +70,13 @@ as read-only source, one 64 KiB page at a time, with scripts disabled. Up to
 200 MiB, choose **Load full preview** to open a read-only preview. This can
 use substantial memory. Above 200 MiB only paged source is available.
 
-QuickFile opens local HTML with scripts enabled in an isolated preview. Choose
-**Return to Static Preview** in the toolbar to stop scripts for that file for the
+QuickFile opens local HTML with scripts enabled in an isolated preview. Sliders
+and live SVG charts can update as you interact with a report. The preview can
+load scripts, stylesheets, images and fonts over HTTPS. Remote scripts can read
+the preview contents, so open only HTML you trust. Form submissions, nested
+frames and network calls such as `fetch` remain blocked.
+
+Choose **Return to Static Preview** to stop scripts and remote loading for the
 rest of the app session. To resume, choose **Enable HTML Scripts** and confirm.
 Editing the source or loading an external change switches the current preview
 to static mode.

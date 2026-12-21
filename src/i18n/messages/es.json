@@ -237,7 +237,7 @@
   "dialog.saveAll": "Guardar todo y continuar",
   "dialog.discard": "Descartar cambios",
   "dialog.discardAll": "Descartar todos los cambios",
-  "dialog.htmlScriptsMessage": "Activa los scripts solo si confías en {name}. Los scripts de esta versión pueden ejecutarse en una vista previa aislada.",
+  "dialog.htmlScriptsMessage": "Activa los scripts solo si confías en {name}. La vista previa aislada de esta versión puede cargar recursos por HTTPS, incluidos scripts que pueden leer el contenido de la vista previa.",
   "dialog.conflictTitle": "El archivo en disco cambió",
   "dialog.conflictMessage": "{name} cambió fuera de QuickFile. Recargar descarta los cambios actuales; sobrescribir reemplaza el archivo con la fuente actual.",
   "dialog.overwrite": "Sobrescribir archivo en disco",

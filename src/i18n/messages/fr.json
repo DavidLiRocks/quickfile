@@ -237,7 +237,7 @@
   "dialog.saveAll": "Tout enregistrer et continuer",
   "dialog.discard": "Ignorer les modifications",
   "dialog.discardAll": "Ignorer toutes les modifications",
-  "dialog.htmlScriptsMessage": "Activez les scripts uniquement si vous faites confiance à {name}. Les scripts de cette version peuvent s’exécuter dans un aperçu isolé.",
+  "dialog.htmlScriptsMessage": "N’activez les scripts que si vous faites confiance à {name}. L’aperçu isolé de cette version peut charger des ressources via HTTPS, y compris des scripts capables de lire le contenu de l’aperçu.",
   "dialog.conflictTitle": "Le fichier sur disque a changé",
   "dialog.conflictMessage": "{name} a été modifié ailleurs. Recharger supprime les modifications actuelles ; écraser remplace le fichier par la source actuelle.",
   "dialog.overwrite": "Écraser le fichier sur disque",

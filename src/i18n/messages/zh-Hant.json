@@ -237,7 +237,7 @@
   "dialog.saveAll": "全部儲存並繼續",
   "dialog.discard": "捨棄變更",
   "dialog.discardAll": "捨棄全部變更",
-  "dialog.htmlScriptsMessage": "請只在信任 {name} 時啟用指令碼。此版本的指令碼可在隔離的預覽中執行。",
+  "dialog.htmlScriptsMessage": "請只在信任 {name} 時啟用指令碼。此版本的隔離預覽可透過 HTTPS 載入遠端資源，包括能讀取預覽內容的指令碼。",
   "dialog.conflictTitle": "檔案已在 QuickFile 外部變更",
   "dialog.conflictMessage": "重新載入會捨棄你的變更並開啟 {name} 的最新版本。覆寫檔案會以你的變更取代已儲存的版本。",
   "dialog.overwrite": "覆寫檔案",
