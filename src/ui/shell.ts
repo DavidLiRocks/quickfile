@@ -14,7 +14,7 @@ import type { ReaderFullscreenStatus } from '../app/fullscreen-coordinator';
 import { isNative } from '../native/client';
 import { preventWebViewMenu } from '../shared/context-menu';
 import { ViewMenu, type ShellViewCommand } from './view-menu';
-import { errorMessage, errorMessageRef } from './messages';
+import { errorMessage, errorMessageRef, LOAD_FEEDBACK_DELAY_MS } from './messages';
 import { FilenameLabel } from './filename-label';
 import { TitlePath } from './title-path';
 import { icon, type IconName, setButtonIcon, setTypeIcon } from './icons';
@@ -84,6 +84,7 @@ export class AppShell {
   private homeDirectory = '';
   private readonly kind: HTMLElement;
   private readonly status: HTMLElement;
+  private loadTimer?: number;
   private readonly searchInput: HTMLInputElement;
   private search?: SidebarSearch;
   private loadSearch?: Promise<SidebarSearch>;
@@ -217,6 +218,7 @@ export class AppShell {
       if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) openTitleMenu(event);
     });
     this.status = find('.load-status'); this.rendererRoot = find('.renderer-mount'); this.empty = find('.empty-state');
+    this.cleanup.push(() => clearTimeout(this.loadTimer));
     this.missingFile = find('.missing-file-state');
     this.error = find('.document-error'); this.errorText = find('.document-error p'); this.notice = find('.notice');
     this.exitPanel = find('.exit-panel'); this.exitText = find('.exit-panel p'); this.exitActions = find('.exit-actions');
@@ -341,6 +343,13 @@ export class AppShell {
   get draggingDocument(): boolean { return this.drag.active; }
   render(state: DocumentState, promoted = false): void {
     if (this.state?.generation !== state.generation || this.state.order !== state.order) this.stopReveal();
+    if (state.pending !== this.state?.pending) {
+      // Keep the busy state and command guards synchronous. Only defer the visual cues.
+      clearTimeout(this.loadTimer);
+      const starting = state.pending?.mode === 'initial';
+      this.workspace.classList.toggle('starting-load', starting);
+      if (starting) this.loadTimer = window.setTimeout(() => this.workspace.classList.remove('starting-load'), LOAD_FEEDBACK_DELAY_MS);
+    }
     this.state = state;
     if (promoted) {
       this.renderRows(undefined, true);
