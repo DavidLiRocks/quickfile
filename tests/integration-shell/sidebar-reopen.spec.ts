@@ -11,52 +11,79 @@ async function openList(page: Page, query = '') {
   await page.waitForFunction(() => !!window.shellTest);
   await page.evaluate(() => window.shellTest.openMany());
   await expect(page.locator('.load-status')).toBeHidden();
-  await expect(row(page, 'sidebar-0')).toHaveCount(0);
+  await expect(row(page, 'sidebar-28')).toHaveCount(0);
+  await expect(list(page)).toHaveJSProperty('scrollTop', 0);
 }
 
-// Check the browser request and the final geometry separately. Under load a
-// compositor can finish a smooth scroll between two main-thread scroll events.
-async function expectSlide(page: Page, id: string, up: boolean) {
-  const { before, immediate, requests } = await list(page).evaluate(async (el, id) => {
-    const before = el.scrollTop, requests: ScrollToOptions[] = [];
+// Record both the native request and the position just before it. Checking
+// only the final viewport would miss a jump to the old row before the reveal.
+async function reopen(page: Page, id: string) {
+  return list(page).evaluate(async (el, id) => {
+    const before = el.scrollTop, requests: { top: number; options: ScrollToOptions }[] = [];
     const scrollTo = el.scrollTo;
     el.scrollTo = new Proxy(scrollTo, {
       apply(target, receiver, args) {
-        if (typeof args[0] === 'object') requests.push(args[0]);
+        requests.push({ top: el.scrollTop, options: args[0] });
         return Reflect.apply(target, receiver, args);
       },
     });
     try {
       await window.shellTest.open([id, id]);
-      return { before, immediate: el.scrollTop, requests };
+      while (window.shellTest.snapshot().pending) await new Promise(requestAnimationFrame);
+      return { before, requests };
     } finally { el.scrollTo = scrollTo; }
   }, id);
-  expect(immediate).toBe(before);
-  expect(requests).toContainEqual({ behavior: 'smooth', top: expect.any(Number) });
-  await expect(row(page, id)).toBeInViewport({ ratio: 1 });
-  await expect(row(page, id)).toHaveAttribute('aria-current', 'page');
-  const after = await list(page).evaluate(el => el.scrollTop);
-  expect(up ? after < before : after > before).toBe(true);
 }
 
-test('reopens slide both ways through unmounted rows and preserve manual and pinned order', async ({ page }) => {
+test('a visible row moves above the viewport and slides once to the final reading position', async ({ page }) => {
   await openList(page);
   await page.evaluate(async () => {
     const app = window.shellTest.app();
     await app.pin('sidebar-29');
     await app.pin('sidebar-28');
-    app.move({ documentId: 'sidebar-26', targetGroup: 'reading', beforeId: 'sidebar-27' });
+    app.move({ documentId: 'sidebar-26', targetGroup: 'reading', beforeId: 'sidebar-0' });
   });
   const initial = await order(page);
-  expect(initial.readingIds.slice(0, 2)).toEqual(['sidebar-26', 'sidebar-27']);
   await page.getByRole('searchbox').focus();
-  await expectSlide(page, 'sidebar-0', false);
-  await expect(row(page, initial.pinnedIds[0])).toHaveCount(0);
-  await expectSlide(page, initial.pinnedIds[0], true);
+  await list(page).evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await expect(row(page, 'sidebar-27')).toBeInViewport({ ratio: 1 });
+  await expect(row(page, 'sidebar-26')).toHaveCount(0);
+  const { before, requests } = await reopen(page, 'sidebar-27');
+  expect(requests).toEqual([{ top: before, options: { behavior: 'smooth', top: 136 } }]);
+  await expect(list(page)).toHaveJSProperty('scrollTop', 136);
+  await expect(row(page, 'sidebar-27')).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('searchbox')).toBeFocused();
-  expect(await order(page)).toEqual(initial);
+  const final = { pinnedIds: initial.pinnedIds, readingIds: ['sidebar-27', ...initial.readingIds.slice(0, -1)] };
+  expect(await order(page)).toEqual(final);
   await page.evaluate(() => window.shellTest.restart());
-  expect(await order(page)).toEqual(initial);
+  await expect(page.locator('.load-status')).toBeHidden();
+  expect(await order(page)).toEqual(final);
+});
+
+test('an unmounted old row moves into view without scrolling or visiting its old location', async ({ page }) => {
+  await openList(page);
+  const initial = await order(page);
+  expect(await reopen(page, 'sidebar-28')).toEqual({ before: 0, requests: [] });
+  await expect(list(page)).toHaveJSProperty('scrollTop', 0);
+  await expect(row(page, 'sidebar-28')).toBeInViewport({ ratio: 1 });
+  expect((await order(page)).readingIds).toEqual(['sidebar-28', ...initial.readingIds.slice(0, -1)]);
+});
+
+test('a long pinned group puts the reading head below the viewport, with nearest-edge reveals both ways', async ({ page }) => {
+  await openList(page);
+  await page.evaluate(async () => {
+    for (let i = 0; i < 25; i++) await window.shellTest.app().pin('sidebar-' + i);
+  });
+  const initial = await order(page);
+  const bottom = await list(page).evaluate(el => 32 + 25 * 32 + 8 + 32 + 32 - el.clientHeight);
+  expect(await reopen(page, 'sidebar-27')).toEqual({ before: 0, requests: [{ top: 0, options: { behavior: 'smooth', top: bottom } }] });
+  await expect(list(page)).toHaveJSProperty('scrollTop', bottom);
+  await expect(row(page, 'sidebar-27')).toBeInViewport({ ratio: 1 });
+  const first = initial.pinnedIds[0];
+  await expect(row(page, first)).toHaveCount(0);
+  expect((await reopen(page, first)).requests).toEqual([{ top: bottom, options: { behavior: 'smooth', top: 32 } }]);
+  await expect(list(page)).toHaveJSProperty('scrollTop', 32);
+  expect(await order(page)).toEqual({ pinnedIds: initial.pinnedIds, readingIds: ['sidebar-27', ...initial.readingIds.filter(id => id !== 'sidebar-27')] });
 });
 
 test('reveals the same active row without reloading, scrolling the reader or taking focus', async ({ page }) => {
@@ -67,11 +94,13 @@ test('reveals the same active row without reloading, scrolling the reader or tak
     el.scrollTop = 240;
     return { top: el.scrollTop, generation: window.shellTest.snapshot().generation };
   });
+  await page.evaluate(() => window.shellTest.app().move({ documentId: 'sidebar-29', targetGroup: 'reading', beforeId: null }));
   await list(page).evaluate(el => { el.scrollTop = el.scrollHeight; });
-  await expect(row(page, 'sidebar-29')).toHaveCount(0);
+  await expect(row(page, 'sidebar-29')).toBeInViewport({ ratio: 1 });
   await page.evaluate(() => window.shellTest.app().activate('sidebar-29'));
   await expect(row(page, 'sidebar-29')).toBeInViewport({ ratio: 1 });
   await expect(reader).toBeFocused();
+  expect((await order(page)).readingIds[0]).toBe('sidebar-29');
   expect(await reader.evaluate(el => ({ top: el.scrollTop, generation: window.shellTest.snapshot().generation }))).toEqual(before);
   await expect(list(page)).toHaveJSProperty('scrollTop', 32);
   await list(page).evaluate(el => { el.scrollTop += 12; });
@@ -79,36 +108,64 @@ test('reveals the same active row without reloading, scrolling the reader or tak
   await expect(list(page)).toHaveJSProperty('scrollTop', 32);
 });
 
-test('a visible target cancels an older reveal and repeated arrow keys keep their neighbors', async ({ page }) => {
+test('failed and superseded opens never scroll to the old or new row', async ({ page }) => {
   await openList(page);
   const initial = await order(page);
+  await list(page).evaluate(el => { el.scrollTop = 420; });
   await page.evaluate(async () => {
-    await window.shellTest.app().activate('sidebar-0');
-    await window.shellTest.app().activate('sidebar-29');
+    const s = window.shellTest;
+    s.holdReads(true);
+    await s.app().activate('sidebar-28');
+    s.fail('sidebar-0', true);
+    await s.app().activate('sidebar-0');
+    s.holdReads(false);
   });
-  await expect(page.locator('.load-status')).toBeHidden();
-  const result = await list(page).evaluate(async el => {
-    let scrolls = 0;
-    el.addEventListener('scroll', () => scrolls++);
-    await window.shellTest.open(['sidebar-29']);
-    const ids = [];
-    el.querySelector<HTMLElement>('.active .doc-activate')!.focus({ preventScroll: true });
-    for (const key of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp']) {
-      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
-      ids.push(window.shellTest.snapshot().activeDocumentId);
-    }
-    await window.shellTest.app().flush();
-    return { ids, scrolls, top: el.scrollTop };
-  });
-  expect(result).toEqual({ ids: ['sidebar-28', 'sidebar-27', 'sidebar-26', 'sidebar-27', 'sidebar-28'], scrolls: 0, top: 0 });
-  await expect(row(page, 'sidebar-28')).toBeFocused();
+  await page.waitForFunction(() => !window.shellTest.snapshot().pending);
+  await expect(list(page)).toHaveJSProperty('scrollTop', 420);
   expect(await order(page)).toEqual(initial);
+});
+
+test('cancelling a picker and superseding a slow open do not promote or reveal either target', async ({ page }) => {
+  await openList(page);
+  const initial = await order(page);
+  await list(page).evaluate(el => { el.scrollTop = 400; });
+  await page.evaluate(async () => {
+    const s = window.shellTest;
+    s.holdReads(true);
+    await s.app().activate('sidebar-28');
+    s.picker([]);
+    await s.app().open();
+    s.holdReads(false);
+  });
+  await page.waitForFunction(() => !window.shellTest.snapshot().pending);
+  expect(await order(page)).toEqual(initial);
+  await expect(list(page)).toHaveJSProperty('scrollTop', 400);
+});
+
+test('a visible target interrupts an in-flight reveal without jumping back', async ({ page }) => {
+  await openList(page);
+  await page.evaluate(async () => {
+    await window.shellTest.app().pin('sidebar-12');
+    await window.shellTest.app().pin('sidebar-13');
+    for (let i = 0; i < 12; i++) await window.shellTest.app().pin('sidebar-' + i);
+  });
+  await list(page).evaluate(el => { el.scrollTop = 360; });
+  await page.evaluate(() => window.shellTest.app().activate('sidebar-12'));
+  await page.waitForFunction(() => document.querySelector('.document-list')!.scrollTop < 360);
+  await page.evaluate(() => window.shellTest.app().activate('sidebar-7'));
+  await expect(page.locator('.load-status')).toBeHidden();
+  await page.waitForTimeout(550);
+  await expect(row(page, 'sidebar-7')).toBeInViewport({ ratio: 1 });
 });
 
 test('a picker reopening the active file reveals a clipped bottom edge and honors reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openList(page);
-  await page.evaluate(() => window.shellTest.app().activate('sidebar-0'));
+  await page.evaluate(async () => {
+    for (let i = 1; i <= 15; i++) await window.shellTest.app().pin('sidebar-' + i);
+    await window.shellTest.app().activate('sidebar-0');
+  });
+  await expect(row(page, 'sidebar-0')).toBeInViewport({ ratio: 1 });
   const top = await list(page).evaluate(el => {
     const top = el.scrollTop;
     el.scrollTop -= 14;
@@ -118,6 +175,7 @@ test('a picker reopening the active file reveals a clipped bottom edge and honor
     window.shellTest.picker(['sidebar-0']);
     await window.shellTest.app().open();
   });
+  await page.waitForFunction(() => !window.shellTest.snapshot().pending);
   expect(await list(page).evaluate(el => el.scrollTop)).toBe(top);
   await expect(row(page, 'sidebar-0')).toBeInViewport({ ratio: 1 });
 });

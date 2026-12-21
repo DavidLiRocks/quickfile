@@ -18,9 +18,12 @@ QuickFile is a desktop application built with Tauri 2.
 - Automatic/light/dark appearance and 14 interface languages.
 - macOS file associations and a bundled Quick Look preview extension.
 
-New files appear at the top of **Recently opened**. Pin a file to move it to
-**Pinned**, or drag files to reorder them. Switching files or restarting QuickFile
-keeps the order you chose. Closing a file removes it from the sidebar.
+Opening a file successfully moves it to the top of **Recently opened**.
+The sidebar scrolls only as far as needed to show the row. When browsing with
+the arrow keys, press Enter or leave the sidebar to move the last file up.
+**Pinned** stays above that list and keeps its own order. You can drag files
+to reorder them. QuickFile remembers the order when you restart. Closing a
+file removes it from the sidebar.
 
 Use **Command-K** to search both groups by path or saved content.
 **Shift-Command-O** shows recently created Markdown, HTML and PDF files
@@ -114,7 +117,8 @@ security boundaries, and reproducible release commands.
 ## Project status
 
 Files you preview in a full-size Quick Look window with QuickFile can appear
-in **Recently opened**. If QuickFile is running, the sidebar updates without
+at the end of **Recently opened**. Previewing a file already in the sidebar
+keeps its position. If QuickFile is running, the sidebar updates without
 switching files. Otherwise, the files appear the next time you launch the app. See
 [preview history and its limits](docs/preview-history.md).
 In a full preview, hover over or click the short lines on the left to open the

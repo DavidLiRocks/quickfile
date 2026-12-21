@@ -49,6 +49,16 @@ test('closed app records join restored list at next startup; empty list gets a l
   const saved = h.writes.at(-1)!;
   expect(restoreDocumentState(saved, [{ ...doc(1) }]).documents).toHaveLength(1);
 });
+test('new previews append in receipt order without promoting an existing file', async () => {
+  const h = harness();
+  h.store.dispatch({ type: 'REGISTER_BATCH', at: 1, batch: { failures: [],
+    successes: [doc(1), doc(2)].map((document, inputIndex) => ({ document, inputIndex })) } });
+  h.events.push(...[3, 4, 2].map(n => ({ eventId: id(n), documentId: doc(n).id })));
+  await h.coordinator.drain();
+  expect(h.store.getSnapshot().order.readingIds).toEqual([1, 2, 3, 4].map(n => doc(n).id));
+  expect(h.store.getSnapshot().activeDocumentId).toBe(doc(2).id);
+  h.coordinator.dispose();
+});
 test('previewing an existing dirty/history-owning document never invokes native registration or replaces its entry', async () => {
   const h = harness(); h.store.dispatch({ type: 'REGISTER_BATCH', batch: { successes: [{ document: doc(1), inputIndex: 0 }], failures: [] }, at: 1 });
   const before = h.store.getSnapshot(); h.events.push({ eventId: id(1), documentId: doc(1).id });

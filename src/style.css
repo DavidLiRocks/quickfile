@@ -87,7 +87,7 @@
 .filename-text .path-basename { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
 /* Complete logical geometry is shared with SidebarListModel (CSS pixels). */
-.windowed-list{padding:0}
+.windowed-list{padding:0;overflow-anchor:none}
 .windowed-list section{position:relative;min-height:0;padding:0 0 8px}
 .windowed-list h2{height:32px;margin:0;padding:0 8px;display:flex;align-items:center}
 .windowed-list section>div{position:relative}

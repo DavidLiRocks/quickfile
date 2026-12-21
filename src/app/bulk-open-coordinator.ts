@@ -21,7 +21,6 @@ interface Batch {
   // The first cancellation owns its cause. Recovery from a saved operation has no new close intent.
   cancellationClose?: string;
   cancelRequested: boolean; needsPersistence: boolean; lastSuccess: string | null; activated: boolean;
-  reopening?: boolean;
   running: Promise<BulkProgress> | null; cancelling: Promise<BulkProgress> | null;
   busyWait:{timer:ReturnType<typeof setTimeout>;wake():void}|null;
   retirement?:{request:RetireOpenBatch;progress:BulkProgress};retired:boolean;
@@ -42,7 +41,6 @@ export interface BulkOpenOptions {
   beforeStep?:()=>Promise<void>;
   publishing?:(active:boolean)=>void;
   published?:(segment:BulkSegment,progress:BulkProgress)=>void;
-  reopened?(documentId: string): void;
   settled?:(batchId:string)=>void;
 }
 function failure(code: string): never { throw new ReaderFailure(readerError(code, 'bulk-open')); }
@@ -136,7 +134,11 @@ export class BulkOpenCoordinator {
     if (current.activeDocumentId === null && current.documents.length) {
       const fallback=batch.lastSuccess&&documentEntry(current,batch.lastSuccess)?batch.lastSuccess
         :current.order.pinnedIds[0]??current.order.readingIds[0]??current.documents[0].id;
-      this.dispatch({ type: 'ACTIVATE', documentId: fallback, at: (this.options.now ?? Date.now)() });
+      // A single segment can also be the final selection. Prefixes, recovery
+      // and cancelled opens only fill the required session selection.
+      const promoteOnReady = batch.progress?.status === 'completed' && !batch.cancelRequested
+        && batch.intent === this.navigation && fallback === batch.lastSuccess;
+      this.dispatch({ type: 'ACTIVATE', documentId: fallback, at: (this.options.now ?? Date.now)(), promoteOnReady });
       if (batch.progress?.status === 'completed') batch.activated = true;
     }
     const state = this.options.store.getSnapshot();
@@ -156,11 +158,7 @@ export class BulkOpenCoordinator {
       // listener must not make retry re-apply an already committed segment.
       if (returned || this.options.store.getSnapshot() !== before) {
         batch.published = segment.segmentIndex; batch.ack = null; batch.pending = null;
-        const last = [...segment.successes].sort((a,b) => a.inputIndex-b.inputIndex).at(-1)?.document.id;
-        if (last) {
-          batch.lastSuccess = last;
-          batch.reopening = !!documentEntry(before, last);
-        }
+        batch.lastSuccess = [...segment.successes].sort((a,b) => a.inputIndex-b.inputIndex).at(-1)?.document.id ?? batch.lastSuccess;
         batch.needsPersistence = true; this.emitCheckpoint(batch);
       }
     }
@@ -228,8 +226,7 @@ export class BulkOpenCoordinator {
           && batch.intent === this.navigation && batch.lastSuccess && documentEntry(this.options.store.getSnapshot(), batch.lastSuccess)) {
           batch.activated = true;
           batch.needsPersistence = true;
-          this.dispatch({ type: 'ACTIVATE', documentId: batch.lastSuccess, at: (this.options.now ?? Date.now)() });
-          if (batch.reopening) this.options.reopened?.(batch.lastSuccess);
+          this.dispatch({ type: 'ACTIVATE', documentId: batch.lastSuccess, at: (this.options.now ?? Date.now)(), promoteOnReady: true });
           this.persist(batch);
           needsFlush = true;
         }
