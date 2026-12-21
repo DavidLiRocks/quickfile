@@ -31,6 +31,7 @@ pub struct SnapshotError(pub &'static str);
 pub enum SnapshotKind {
     Text,
     Html,
+    LargeHtml,
     Pdf,
     Attachment { limit: u64 },
 }
@@ -46,7 +47,8 @@ impl SnapshotKind {
         match self {
             Self::Pdf => MAX_PDF,
             Self::Text => MAX_TEXT,
-            Self::Html => MAX_HTML,
+            Self::Html => crate::contracts03::MAX_HTML_EDIT,
+            Self::LargeHtml => MAX_HTML,
             Self::Attachment { limit } => limit,
         }
     }
@@ -266,7 +268,7 @@ impl ImmutableSnapshotStorage {
         let mut scratch = vec![0_u8; CHUNK];
         let mut digest = Sha256::new();
         let mut count = 0_u64;
-        let mut text = matches!(source.kind, SnapshotKind::Text | SnapshotKind::Html)
+        let mut text = matches!(source.kind, SnapshotKind::Text | SnapshotKind::Html | SnapshotKind::LargeHtml)
             .then(TextValidator::default);
         loop {
             check_cancel(cancelled)?;

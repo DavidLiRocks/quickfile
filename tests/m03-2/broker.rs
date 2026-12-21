@@ -126,14 +126,63 @@ fn save(
 }
 
 #[test]
-fn large_html_opens_read_only_and_keeps_text_validation_on_reload() {
+fn large_html_pages_keep_utf8_boundaries_and_reject_changes() {
+    use std::io::{Seek, SeekFrom, Write};
+    let f = Fixture::new();
+    let mut first = vec![b'a'; 65535];
+    first.extend_from_slice("📄中文".as_bytes());
+    first.resize(2 * 65536, b'z');
+    let doc = f.file("paged.html", &first);
+    let mut file = fs::OpenOptions::new().write(true).open(f.root.join("paged.html")).unwrap();
+    file.set_len(MAX_HTML).unwrap();
+    file.seek(SeekFrom::End(0)).unwrap();
+    file.write_all(b"end").unwrap();
+    Broker::validate_explicit_document_path(&f.root.join("paged.html")).unwrap();
+    assert_eq!(f.broker.begin_text_read_with_options(&doc.id, &doc.registration_id, 1, true).unwrap_err(), "FILE_TOO_LARGE");
+    let page = |index, revision: Option<&str>| f.broker.read_html_page(&doc.id, &doc.registration_id, index, revision);
+    let a = page(0, None).unwrap();
+    assert!(a.text.ends_with('📄'));
+    let rev = Some(a.revision.as_str());
+    let b = page(1, rev).unwrap();
+    assert!(b.text.starts_with("中文"));
+    assert_eq!((a.text + &b.text).as_bytes(), first);
+    assert_eq!(page(a.page_count - 1, rev).unwrap().text, "end");
+    assert_eq!(page(a.page_count, rev).unwrap_err(), "RANGE_INVALID");
+    assert_eq!(page(1, None).unwrap_err(), "FILE_CHANGED");
+    assert_eq!(page(2, rev).unwrap_err(), "BINARY_TEXT");
+    assert!(f.broker.read_html_page(&doc.id, "unrelated", 0, None).is_err());
+    file.write_all(b"!").unwrap();
+    assert_eq!(page(1, rev).unwrap_err(), "FILE_CHANGED");
+    let txt = f.file("note.txt", b"note");
+    assert_eq!(f.broker.read_html_page(&txt.id, &txt.registration_id, 0, None).unwrap_err(), "FORMAT_INVALID");
+}
+
+#[test]
+fn large_html_full_read_requires_opt_in_and_cannot_be_saved() {
+    let f = Fixture::new();
+    let doc = f.file("big.html", &vec![b'x'; MAX_HTML_EDIT as usize + 1]);
+    assert_eq!(f.broker.begin_text_read(&doc.id, &doc.registration_id, 1).unwrap_err(), "FILE_TOO_LARGE");
+    assert_eq!(f.broker.begin(&doc.id, 1).unwrap_err(), "FILE_TOO_LARGE");
+    let read = f.broker.begin_text_read_with_options(&doc.id, &doc.registration_id, 1, true).unwrap();
+    assert!(!read.writable);
+    let request = SaveBeginRequest {
+        document_id: doc.id, registration_id: doc.registration_id, save_operation_id: id().0,
+        base_version: read.base_version, buffer_revision: 1, byte_length: 1,
+        sha256: "0".repeat(64), overwrite_conflict_token: None,
+    };
+    assert!(!matches!(f.broker.begin_document_save(request), Ok(SaveResult::Pending { .. })));
+    f.broker.end(&read.read_token);
+}
+
+#[test]
+fn large_html_is_editable_and_keeps_text_validation_on_reload() {
     let f = Fixture::new();
     let path = f.root.join("report.HTM");
     let mut data = vec![b'x'; 6 * 1024 * 1024];
     data.extend_from_slice(b"tail");
     let doc = f.file("report.HTM", &data);
     let read = f.broker.begin_text_read(&doc.id, &doc.registration_id, 1).unwrap();
-    assert!(!read.writable);
+    assert!(read.writable);
     assert_eq!(read.size_bytes, data.len() as u64);
     assert_eq!(f.broker.read(&read.read_token, read.size_bytes - 4, 4).unwrap(), b"tail");
     f.broker.end(&read.read_token);
@@ -143,7 +192,7 @@ fn large_html_opens_read_only_and_keeps_text_validation_on_reload() {
     let candidate = f.probe(&handle, None);
     assert!(Contract::Probe(candidate.clone()).validate());
     let ProbeResult::Candidate { lease, probe_token, .. } = candidate else { panic!("candidate required") };
-    assert_eq!(lease.writable, Some(false));
+    assert_eq!(lease.writable, Some(true));
     assert_eq!(lease.byte_length.0, data.len() as u64);
     f.broker.release_document_probe(ReleaseProbeRequest {
         operation_id: id(), document_id: Hash(doc.id.clone()), probe_token,
@@ -161,10 +210,8 @@ fn large_html_opens_read_only_and_keeps_text_validation_on_reload() {
     }).unwrap();
 
     let file = fs::File::create(&path).unwrap();
-    file.set_len(20 * 1024 * 1024).unwrap();
+    file.set_len(50 * 1024 * 1024 + 1).unwrap();
     Broker::validate_explicit_document_path(&path).unwrap();
-    file.set_len(20 * 1024 * 1024 + 1).unwrap();
-    assert_eq!(Broker::validate_explicit_document_path(&path).unwrap_err(), "FILE_TOO_LARGE");
     assert_eq!(f.broker.begin_text_read(&doc.id, &doc.registration_id, 3).unwrap_err(), "FILE_TOO_LARGE");
 }
 

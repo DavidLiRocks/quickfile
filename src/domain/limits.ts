@@ -7,7 +7,9 @@ export const LIMITS = Object.freeze({
   pdfBytes: 100 * MiB,
   pdfPages: 1000,
   textBytes: 5 * MiB,
-  htmlBytes: 20 * MiB,
+  htmlEditBytes: 50 * MiB,
+  htmlBytes: 200 * MiB,
+  htmlPageBytes: 64 * 1024,
   textLines: 50_000,
   renderedNodes: 50_000,
   resourceBytes: 20 * MiB,
@@ -21,16 +23,17 @@ export function documentKindForName(name: string): DocumentKind | null {
   return fileTypeForName(name)?.kind ?? null;
 }
 
-// Only a read-only HTML snapshot may exceed the editable text budget.
-export function textReadLimit(kind: DocumentKind, writable: boolean | undefined, editLimit: number = LIMITS.textBytes): number {
-  return kind === 'html' && writable === false ? LIMITS.htmlBytes : editLimit;
+// Full HTML previews above the edit limit require an explicit read-only request.
+export function textReadLimit(kind: DocumentKind, writable: boolean | undefined, allowLargeHtml = false): number {
+  if (kind !== 'html' || writable === undefined) return LIMITS.textBytes;
+  return !writable && allowLargeHtml ? LIMITS.htmlBytes : LIMITS.htmlEditBytes;
 }
 
 export function assertDocumentSize(kind: DocumentKind, sizeBytes: number, operationId: string): void {
   if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 0) {
     throw new ReaderFailure(readerError('INVALID_SIZE', operationId));
   }
-  const limit = kind === 'pdf' ? LIMITS.pdfBytes : textReadLimit(kind, false);
+  const limit = kind === 'pdf' ? LIMITS.pdfBytes : textReadLimit(kind, false, true);
   if (sizeBytes > limit) {
     throw new ReaderFailure(readerError('FILE_TOO_LARGE', operationId, { detail: { limit, actual: sizeBytes } }));
   }

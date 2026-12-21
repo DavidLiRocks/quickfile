@@ -114,7 +114,7 @@ const lease: Check = v => {
   if (!object(v, { kind: choices('text', 'pdf'), readToken: uuid, baseVersion: nullable(uuid), generation: counter, byteLength: counter }, { writable: bool })) return false;
   const { kind, baseVersion, byteLength, writable } = v as ProbeLease;
   // The wire lease distinguishes text from PDF. TextSession checks the registered document kind.
-  return kind === 'text' ? uuid(baseVersion) && byteLength <= (writable === false ? LIMITS.htmlBytes : LIMITS.textBytes)
+  return kind === 'text' ? uuid(baseVersion) && byteLength <= (writable === false ? LIMITS.htmlBytes : writable ? LIMITS.htmlEditBytes : LIMITS.textBytes)
     : baseVersion === null && writable === undefined && byteLength <= LIMITS.pdfBytes;
 };
 const transfer: Check = v => object(v, { baseVersion: uuid, previousRegistrationId: uuid });

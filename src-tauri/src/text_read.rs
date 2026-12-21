@@ -1,6 +1,6 @@
 //! Immutable UTF-8 snapshots and directory-only resource authorization.
 use super::*;
-use crate::immutable_snapshot::SnapshotKind;
+use crate::contracts03::{MAX_HTML, MAX_HTML_EDIT};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::sync::{Arc, Mutex, Weak};
@@ -76,25 +76,16 @@ pub fn sha256(bytes: &[u8]) -> String {
         .map(|b| format!("{b:02x}"))
         .collect()
 }
+#[cfg(test)]
 pub fn validate_text(bytes: &[u8]) -> Result<(), String> {
-    decode_text(bytes).map(drop)
+    decode_bounded_text(bytes, MAX_TEXT).map(drop)
 }
 
-pub(super) fn decode_text(bytes: &[u8]) -> Result<&str, String> {
-    decode_bounded_text(bytes, MAX_TEXT)
-}
-
-fn decode_bounded_text(bytes: &[u8], limit: u64) -> Result<&str, String> {
+pub(super) fn decode_bounded_text(bytes: &[u8], limit: u64) -> Result<&str, String> {
     if bytes.len() as u64 > limit {
         return Err("FILE_TOO_LARGE".into());
     }
-    let text = std::str::from_utf8(bytes).map_err(|_| "INVALID_UTF8")?;
-    if text
-        .chars()
-        .any(|ch| ch == '\0' || (ch.is_control() && !matches!(ch, '\t' | '\n' | '\r' | '\u{c}')))
-    {
-        return Err("BINARY_TEXT".into());
-    }
+    let text = decode_utf8(bytes)?;
     let mut lines = 1;
     let mut previous_cr = false;
     for b in bytes {
@@ -108,7 +99,20 @@ fn decode_bounded_text(bytes: &[u8], limit: u64) -> Result<&str, String> {
     }
     Ok(text)
 }
+fn decode_utf8(bytes: &[u8]) -> Result<&str, String> {
+    let text = std::str::from_utf8(bytes).map_err(|_| "INVALID_UTF8")?;
+    if text
+        .chars()
+        .any(|ch| ch == '\0' || (ch.is_control() && !matches!(ch, '\t' | '\n' | '\r' | '\u{c}')))
+    {
+        return Err("BINARY_TEXT".into());
+    }
+    Ok(text)
+}
 impl AuthorizedDocument {
+    pub(super) fn edit_limit(&self) -> u64 {
+        if self.kind == "html" { MAX_HTML_EDIT } else { MAX_TEXT }
+    }
     pub(super) fn verify_parent(&self) -> Result<(), String> {
         let path = self.path.parent().ok_or("FILE_FORBIDDEN")?;
         if !native_fs::verify_directory(&self.parent, path)
@@ -131,10 +135,15 @@ impl AuthorizedDocument {
     }
     #[cfg(windows)]
     pub fn verify_path(&self) -> Result<(), String> {
-        self.open_bounded(SnapshotKind::document(self.kind).limit()).map(drop)
+        let limit = match self.kind {
+            "html" => MAX_HTML,
+            "pdf" => crate::contracts03::MAX_PDF,
+            _ => MAX_TEXT,
+        };
+        self.open_bounded(limit).map(drop)
     }
     pub fn open(&self) -> Result<File, String> {
-        self.open_bounded(MAX_TEXT)
+        self.open_bounded(self.edit_limit())
     }
     fn open_bounded(&self, limit: u64) -> Result<File, String> {
         #[cfg(unix)]
@@ -160,7 +169,7 @@ impl AuthorizedDocument {
     pub(super) fn capture_version(
         &self,
     ) -> Result<(File, Vec<u8>, crate::immutable_snapshot::SnapshotVersion), String> {
-        self.capture_bounded(MAX_TEXT)
+        self.capture_bounded(self.edit_limit())
     }
 
     fn capture_bounded(
@@ -300,6 +309,11 @@ impl Broker {
         owner: &str,
         generation: u64,
     ) -> Result<TextReadDto, String> {
+        self.begin_text_read_with_options(id, owner, generation, false)
+    }
+    pub fn begin_text_read_with_options(
+        &self, id: &str, owner: &str, generation: u64, allow_large_html: bool,
+    ) -> Result<TextReadDto, String> {
         self.authorize(id, owner)?;
         let gate = self.document_gate(id)?;
         let _guard = gate.lock().map_err(|_| "INTERNAL")?;
@@ -307,9 +321,7 @@ impl Broker {
         if doc.kind == "pdf" {
             return Err("FORMAT_READ_ONLY".into());
         }
-        // Only the reader gets the larger HTML budget. Save and history
-        // captures keep the editable text limit, including during a disk race.
-        let limit = SnapshotKind::document(doc.kind).limit();
+        let limit = if allow_large_html && doc.kind == "html" { MAX_HTML } else { doc.edit_limit() };
         let (file, bytes, version) = doc.capture_bounded(limit)?;
         let disk = super::active_document::disk_version(&version);
         let disk_revision = self.record_revision(id, &file, &disk)?.0;
@@ -319,7 +331,7 @@ impl Broker {
             document_id: id.into(),
             generation,
             size_bytes: bytes.len() as u64,
-            writable: disk.size <= MAX_TEXT && doc.writable(&file),
+            writable: disk.size <= doc.edit_limit() && doc.writable(&file),
             base_version: Uuid::new_v4().to_string(),
             disk: disk.clone(),
         };
@@ -331,6 +343,9 @@ impl Broker {
         {
             return Err("REGISTRATION_EXPIRED".into());
         }
+        // Keep the normal in-flight budget. One opted-in HTML snapshot may use
+        // the entire allocation by itself until its last range is transferred.
+        let budget = (64 * 1024 * 1024).max(bytes.len());
         if inner.text.reads.len() >= 128
             || inner
                 .text
@@ -339,7 +354,7 @@ impl Broker {
                 .map(|r| r.bytes.len())
                 .sum::<usize>()
                 + bytes.len()
-                > 64 * 1024 * 1024
+                > budget
             || inner.text.bases.len() >= 512
         {
             return Err("SNAPSHOT_LIMIT".into());
@@ -460,5 +475,81 @@ impl Broker {
         if let Ok(mut inner) = self.inner.lock() {
             inner.scopes.remove(token);
         }
+    }
+}
+
+// A page includes the UTF-8 code points whose first byte falls in this window.
+// No lease, full-file digest, or editable baseline is created.
+const HTML_PAGE_BYTES: u64 = 64 * 1024;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HtmlPage {
+    pub size_bytes: u64,
+    pub revision: String,
+    pub page_count: u64,
+    pub text: String,
+}
+
+impl Broker {
+    pub fn read_html_page(
+        &self,
+        id: &str,
+        owner: &str,
+        index: u64,
+        expected_revision: Option<&str>,
+    ) -> Result<HtmlPage, String> {
+        let gate = self.document_gate(id)?;
+        let _guard = gate.lock().map_err(|_| "INTERNAL")?;
+        let doc = self.authorize(id, owner)?;
+        if doc.kind != "html" {
+            return Err("FORMAT_INVALID".into());
+        }
+        let mut file = doc.open_bounded(crate::contracts03::MAX_SAFE_INTEGER)?;
+        let stamp = native_fs::FileStamp::of(&file).map_err(|_| "FILE_CHANGED")?;
+        let revision = sha256(format!("{stamp:?}").as_bytes());
+        if stamp.size <= MAX_HTML_EDIT
+            || expected_revision.is_some_and(|prior| prior != revision)
+            || (index != 0 && expected_revision.is_none())
+        {
+            return Err("FILE_CHANGED".into());
+        }
+        let page_count = stamp.size.div_ceil(HTML_PAGE_BYTES);
+        if index >= page_count {
+            return Err("RANGE_INVALID".into());
+        }
+        let start = index * HTML_PAGE_BYTES;
+        let end = (start + HTML_PAGE_BYTES).min(stamp.size);
+        let offset = start.saturating_sub(3);
+        let mut bytes = vec![0; ((end + 3).min(stamp.size) - offset) as usize];
+        file.seek(SeekFrom::Start(offset)).map_err(|_| "FILE_CHANGED")?;
+        file.read_exact(&mut bytes).map_err(|_| "FILE_CHANGED")?;
+        let current = doc.open_bounded(crate::contracts03::MAX_SAFE_INTEGER)?;
+        if native_fs::FileStamp::of(&file).map_err(|_| "FILE_CHANGED")? != stamp
+            || native_fs::FileStamp::of(&current).map_err(|_| "FILE_CHANGED")? != stamp
+        {
+            return Err("FILE_CHANGED".into());
+        }
+        let continuation = |byte: &u8| byte & 0xc0 == 0x80;
+        let mut first = (start - offset) as usize;
+        if first > 0 && continuation(&bytes[first]) {
+            // Validate a split scalar even when jumping directly to a later page.
+            let mut lead = first;
+            while lead > 0 && continuation(&bytes[lead]) {
+                lead -= 1;
+            }
+            while bytes.get(first).is_some_and(continuation) {
+                first += 1;
+            }
+            decode_utf8(&bytes[lead..first])?;
+        }
+        let mut last = (end - offset) as usize;
+        while bytes.get(last).is_some_and(continuation) {
+            last += 1;
+        }
+        let text = decode_utf8(&bytes[first..last])?.to_owned();
+        let inner = self.inner.lock().map_err(|_| "INTERNAL")?;
+        Self::check_text_owner(&inner, id, owner)?;
+        Ok(HtmlPage { size_bytes: stamp.size, revision, page_count, text })
     }
 }

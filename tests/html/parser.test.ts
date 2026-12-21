@@ -127,7 +127,7 @@ describe('non-executing HTML policy', () => {
     await expect(parse('<p>'+'x '.repeat(32768)+'</p>')).resolves.toBeDefined();
     await expect(parse('<p>'+'x '.repeat(32769)+'</p>')).rejects.toThrow('HTML_LAYOUT_LIMIT');
     await expect(parse('<pre style="white-space:pre-wrap">'+'x'.repeat(8193)+'</pre>')).rejects.toThrow('HTML_LAYOUT_LIMIT');
-    // The 5 MiB editable boundary accepts bounded paragraphs. A large discarded
+    // The 5 MiB fixture accepts bounded paragraphs. A large discarded
     // script or CSS comment is not counted as visible text shaping.
     const opening='<h1>Safe HTML capacity</h1>', paragraph='<p>'+'bounded text '.repeat(250)+'</p>';
     const count=Math.floor((5*1024*1024-opening.length)/paragraph.length);
@@ -174,7 +174,7 @@ describe('non-executing HTML policy', () => {
     await expect(parse('\n'.repeat(50_000))).rejects.toThrow('LINE_LIMIT');
     await expect(parse('<br>'.repeat(50_000))).rejects.toThrow('NODE_LIMIT');
     await expect(parse('<div>'.repeat(260))).rejects.toThrow('HTML_DEPTH');
-    await expect(parseHtmlBytes(new ArrayBuffer(20 * 1024 * 1024 + 1), noLoad, signal())).rejects.toThrow('FILE_TOO_LARGE');
+    await expect(parseHtmlBytes(new ArrayBuffer(200 * 1024 * 1024 + 1), noLoad, signal())).rejects.toThrow('FILE_TOO_LARGE');
   });
   it('retains literal closing-style text safely after serialization', async () => {
     const result = await parse('<style>p::before{content:"\\3c /style>"}</style><p>text</p>');

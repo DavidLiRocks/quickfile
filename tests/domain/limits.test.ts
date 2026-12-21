@@ -11,7 +11,7 @@ describe('document capacity boundaries', () => {
   });
 
   it.each([
-    ['pdf', 100], ['markdown', 5], ['text', 5], ['code', 5], ['html', 20],
+    ['pdf', 100], ['markdown', 5], ['text', 5], ['code', 5], ['html', 200],
   ] as const)('accepts inclusive %s byte limit and rejects invalid/oversized counts', (kind, mib) => {
     const limit = mib * 1024 * 1024;
     expect(() => assertDocumentSize(kind, limit, 'capacity')).not.toThrow();

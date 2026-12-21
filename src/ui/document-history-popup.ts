@@ -194,7 +194,7 @@ export class DocumentHistoryPopup {
       const { text } = await client.readHistory({ ...binding, version });
       if (!current()) return;
       if (typeof text !== 'string' || !validText(text)) throw new Error('IPC_PAYLOAD_INVALID');
-      const limit = this.buffers.limits.documentBytes;
+      const limit = this.buffers.editLimit(id);
       const bytes = text.length <= limit ? new TextEncoder().encode(text) : undefined;
       if (!bytes || bytes.length > limit) { this.setStatus(this.options.rejected('DOCUMENT_LIMIT')); return; }
       const result = this.buffers.applyHistoryText(expected, { ...decodeUtf8(bytes), byteLength: bytes.length, version });

@@ -58,6 +58,7 @@
     "core:window:allow-close",
     "core:window:allow-set-theme",
     "allow-begin-text-read",
+    "allow-read-html-page",
     "allow-retain-text-baseline",
     "allow-release-text-baseline",
     "allow-transfer-text-baseline",

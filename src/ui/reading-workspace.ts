@@ -27,6 +27,7 @@ import './reading-workspace.css';
 
 export type WorkspaceResult = { readonly accepted: true } | { readonly accepted: false; readonly reason: string };
 export interface WorkspaceEmptyState {
+  readonly content?: HTMLElement;
   readonly title?: string | MessageRef; readonly message?: string | MessageRef;
   readonly actions?: readonly { label: string | MessageRef; run: () => void | Promise<unknown> }[];
 }
@@ -264,6 +265,7 @@ export class ReadingWorkspace {
     if (changing && this.view && this.view.kind !== 'pdf') this.view = { ...this.view, splitRatio: effectiveSplitRatio(this.settings.get().split, this.body.clientWidth) };
     if (changing) this.body.dataset.focusPane = entry && isSourceOnly(entry.kind) ? 'source' : 'preview';
     if (!entry || emptyState) this.renderEmpty(emptyState ? { ...emptyState, actions: emptyState.actions ?? (entry ? [{ label: messageRef('common.reload'), run: () => this.options.actions.reload(entry.id) }] : []) } : { title: messageRef('home.title'), message: messageRef('home.hint') });
+    if (entry && !emptyState && this.emptyState?.content) { this.emptyState = undefined; this.empty.replaceChildren(); }
     if (firstMount) this.restoreSourcePosition();
     this.updateControls(); this.layout(); return { accepted: true };
   }
@@ -512,7 +514,7 @@ export class ReadingWorkspace {
     const text = this.text, view = this.textView(), buffer = text ? this.options.buffers.get(this.entry!.id) : null;
     if (this.menu) this.menu.refresh();
     else if (text && view?.mode !== 'preview') void this.loadMenu();
-    this.modeGroup.hidden = !view || isSourceOnly(view.kind);
+    this.modeGroup.hidden = !view || isSourceOnly(view.kind) || !!this.emptyState?.content;
     for (const [mode, button] of this.modeButtons) { button.disabled = this.modeGroup.hidden || !text || this.composing; button.setAttribute('aria-pressed', String(view?.mode === mode)); }
     this.historyButton.disabled = !this.entry?.registrationId || this.unavailable ||
       (this.entry.kind === 'pdf' ? this.pdfHistoryBusy : !buffer?.writable || this.composing);
@@ -844,6 +846,7 @@ export class ReadingWorkspace {
   private reposition(): void { if (!this.popup.hidden && this.popupTrigger) positionWorkspaceLayer(this.popup, this.popupTrigger); this.search.reposition(); }
   private renderEmpty(state: WorkspaceEmptyState): void {
     this.emptyState = state;
+    if (state.content) { this.empty.replaceChildren(state.content); return; }
     const title = document.createElement('h2'), message = document.createElement('p'), actions = document.createElement('div'); title.textContent = state.title ? displayMessage(state.title) : uiText("error.render_failed"); message.textContent = state.message ? displayMessage(state.message) : '';
     for (const action of state.actions ?? []) { const button = document.createElement('button'); button.type = 'button'; button.textContent = displayMessage(action.label); button.addEventListener('click', () => this.action(action.run)); actions.append(button); }
     this.empty.replaceChildren(title, message, actions);

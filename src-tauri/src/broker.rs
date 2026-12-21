@@ -120,7 +120,12 @@ fn validate_document_metadata(is_file: bool, size: u64, kind: &str) -> Result<()
     if !is_file {
         return Err("FORMAT_INVALID".into());
     }
-    let limit = crate::immutable_snapshot::SnapshotKind::document(kind).limit();
+    // Registration only records metadata. Large HTML can be read page by page.
+    let limit = if kind == "html" {
+        crate::contracts03::MAX_SAFE_INTEGER
+    } else {
+        crate::immutable_snapshot::SnapshotKind::document(kind).limit()
+    };
     if size > limit {
         return Err("FILE_TOO_LARGE".into());
     }

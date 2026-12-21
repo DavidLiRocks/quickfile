@@ -21,7 +21,8 @@ pub const COMMANDS: [&str; 15] = [
     "get_text_baseline_owner",
 ];
 pub const MAX_TEXT: u64 = 5 * 1024 * 1024;
-pub const MAX_HTML: u64 = 20 * 1024 * 1024;
+pub const MAX_HTML_EDIT: u64 = 50 * 1024 * 1024;
+pub const MAX_HTML: u64 = 200 * 1024 * 1024;
 pub const MAX_PDF: u64 = 100 * 1024 * 1024;
 pub const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 // Explicit nullable fields must be present; absent and null have different wire meanings.
@@ -595,7 +596,11 @@ fn settings_valid(v: &AppSettingsV1) -> bool {
 fn lease_valid(v: &ProbeLease) -> bool {
     match v.kind {
         LeaseKind::Text => {
-            let limit = if v.writable == Some(false) { MAX_HTML } else { MAX_TEXT };
+            let limit = match v.writable {
+                Some(false) => MAX_HTML,
+                Some(true) => MAX_HTML_EDIT,
+                None => MAX_TEXT,
+            };
             v.base_version.is_some() && v.byte_length.0 <= limit
         }
         LeaseKind::Pdf => v.base_version.is_none() && v.writable.is_none() && v.byte_length.0 <= MAX_PDF,

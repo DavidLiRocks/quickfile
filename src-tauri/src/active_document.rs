@@ -150,11 +150,14 @@ fn validate<T: Serialize + DeserializeOwned>(value: &T, contract: Contract) -> R
     Ok(())
 }
 pub(super) fn source(doc: &AuthorizedDocument) -> Result<AuthorizedSnapshotSource, String> {
+    snapshot_source(doc, SnapshotKind::document(doc.kind))
+}
+fn snapshot_source(doc: &AuthorizedDocument, kind: SnapshotKind) -> Result<AuthorizedSnapshotSource, String> {
     AuthorizedSnapshotSource::from_authorized_parent(
         doc.parent.try_clone().map_err(|error| crate::error::io_code(&error, "FILE_FORBIDDEN"))?,
         doc.path.parent().ok_or("FILE_FORBIDDEN")?.to_owned(),
         doc.name.clone(),
-        SnapshotKind::document(doc.kind),
+        kind,
     )
     .map_err(|e| e.0.into())
 }
@@ -277,7 +280,14 @@ impl Broker {
             &request.handle.document_id.0,
             &request.handle.registration_id.0,
         )?;
-        let prepared_source = match source(&doc) {
+        // A background probe must never opt a small document into a full large preview.
+        let large = doc.kind == "html" && self.inner.lock().map_err(|_| "INTERNAL")?
+            .active.revisions.get(&doc.id).is_some_and(|prior| {
+                prior.version.file.size > MAX_HTML_EDIT
+                    && request.displayed_disk_revision.as_ref() == Some(&prior.revision)
+            });
+        let kind = if large { SnapshotKind::LargeHtml } else { SnapshotKind::document(doc.kind) };
+        let prepared_source = match snapshot_source(&doc, kind) {
             Ok(source) => Arc::new(source),
             Err(code) => {
                 return Ok(ProbeResult::Unavailable {
@@ -325,7 +335,7 @@ impl Broker {
             .ok()
             .filter(|_| doc.kind == "html" || cfg!(windows) && doc.kind != "pdf")
             .and_then(|snapshot| {
-                if snapshot.byte_length() > MAX_TEXT {
+                if snapshot.byte_length() > doc.edit_limit() {
                     return Some(false);
                 }
                 let file = doc.open().ok()?;

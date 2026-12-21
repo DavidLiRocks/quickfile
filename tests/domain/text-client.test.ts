@@ -45,20 +45,27 @@ describe('0.2 text native client', () => {
     ]);
   });
 
-  it('allows larger ranges only for a read-only HTML lease bound to an HTML entry', async () => {
+  it.each([true, false])('permits HTML above the general text cap with writable=%s', async writable => {
     const sizeBytes = 5 * 1024 * 1024 + 1;
     const { call, client } = setup(async (name, args) => {
-      if (name === 'begin_text_read') return { ...lease, sizeBytes, writable: false };
+      if (name === 'begin_text_read') return { ...lease, sizeBytes, writable };
       if (name === 'read_document_bytes') return new ArrayBuffer((args as { length: number }).length);
     });
     await expect(client.readTextSnapshot(binding, 7, undefined, 'markdown')).rejects.toThrow('TEXT_READ_INVALID');
     expect(call.mock.calls.map(([name]) => name)).toEqual(['begin_text_read', 'end_document_read']);
     const result = await client.readTextSnapshot(binding, 7, undefined, 'html');
     expect(result.bytes.length).toBe(sizeBytes);
-    expect(result.lease.writable).toBe(false);
-    for (const invalid of [{ sizeBytes, writable: true }, { sizeBytes: 20 * 1024 * 1024 + 1, writable: false }]) {
+    expect(result.lease.writable).toBe(writable);
+  });
+
+  it('requires explicit opt-in and a read-only lease above the HTML editing cap', async () => {
+    const over = 50 * 1024 * 1024 + 1;
+    const guarded = setup(async () => ({ ...lease, sizeBytes: over, writable: false }));
+    await expect(guarded.client.readTextSnapshot(binding, 7, undefined, 'html')).rejects.toThrow('TEXT_READ_INVALID');
+    expect(guarded.call.mock.calls.map(([name]) => name)).toEqual(['begin_text_read', 'end_document_read']);
+    for (const invalid of [{ sizeBytes: over, writable: true }, { sizeBytes: 200 * 1024 * 1024 + 1, writable: false }]) {
       const invalidClient = setup(async () => ({ ...lease, ...invalid })).client;
-      await expect(invalidClient.readTextSnapshot(binding, 7, undefined, 'html')).rejects.toThrow('TEXT_READ_INVALID');
+      await expect(invalidClient.readTextSnapshot(binding, 7, undefined, 'html', true)).rejects.toThrow('TEXT_READ_INVALID');
     }
   });
 

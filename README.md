@@ -62,8 +62,10 @@ slides, Markdown selection, Mermaid, appearance and update improvements.
 
 ## Interactive HTML previews
 
-The desktop app opens HTML files up to 20 MiB. Files larger than 5 MiB open
-read-only, including in source and split views.
+The desktop app opens and edits HTML files up to 50 MiB. Larger files open
+as read-only source, one 64 KiB page at a time, with scripts disabled. Up to
+200 MiB, choose **Load full preview** to open a read-only preview. This can
+use substantial memory. Above 200 MiB only paged source is available.
 
 QuickFile opens local HTML with scripts enabled in an isolated preview. Choose
 **Return to Static Preview** in the toolbar to stop scripts for that file for the

@@ -1119,6 +1119,7 @@ fn main() {
                 bulk_open_commands::get_open_batch_state,
                 bulk_open_commands::retire_open_batch,
                 native02::begin_text_read,
+                native02::read_html_page,
                 native02::retain_text_baseline,
                 native02::release_text_baseline,
                 active_document_commands::transfer_text_baseline,

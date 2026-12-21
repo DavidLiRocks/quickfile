@@ -1,6 +1,6 @@
 import { BufferStore, type BufferVersion, type DiskBufferInput } from '../editor/buffers';
 import { editorExtensions } from '../editor/languages';
-import { textReadLimit } from '../domain/limits';
+import { LIMITS, textReadLimit } from '../domain/limits';
 import type { DocumentEntry } from '../domain/document';
 import { normalizeError, type ReaderError } from '../domain/errors';
 import type { DocumentBinding, TextNativeClient } from '../native/text-client';
@@ -52,14 +52,14 @@ export class TextSession {
     });
   }
 
-  ensure(entry: DocumentEntry, generation: number, signal?: AbortSignal): Promise<void> {
+  ensure(entry: DocumentEntry, generation: number, signal?: AbortSignal, allowLargeHtml = false): Promise<void> {
     return this.serial(entry.id, async () => {
       signal?.throwIfAborted();
       const current = this.options.entryFor(entry.id);
       if (!current || current.registrationId !== entry.registrationId) throw new DOMException('Superseded registration', 'AbortError');
       if (entry.kind === 'pdf') throw new Error('FORMAT_READ_ONLY');
       if (this.buffers.has(entry.id)) { await this.adoptNow(entry); signal?.throwIfAborted(); return; }
-      const input = await this.readInput(entry, generation, signal);
+      const input = await this.readInput(entry, generation, signal, allowLargeHtml);
       try {
         signal?.throwIfAborted();
         if (this.options.entryFor(entry.id)?.registrationId !== entry.registrationId) throw new DOMException('Superseded registration', 'AbortError');
@@ -161,15 +161,16 @@ export class TextSession {
       const entry = this.options.entryFor(documentId);
       if (!entry) throw new Error('UNKNOWN_DOCUMENT');
       await this.adoptNow(entry);
-      return this.readInput(entry, generation);
+      const large = entry.kind === 'html' && this.buffers.has(documentId) && this.buffers.get(documentId).byteLength > LIMITS.htmlEditBytes;
+      return this.readInput(entry, generation, undefined, large);
     });
   }
-  private async readInput(entry: DocumentEntry, generation: number, signal?: AbortSignal): Promise<DiskBufferInput> {
+  private async readInput(entry: DocumentEntry, generation: number, signal?: AbortSignal, allowLargeHtml = false): Promise<DiskBufferInput> {
     if (entry.kind === 'pdf') throw new Error('FORMAT_READ_ONLY');
     const extensions = await editorExtensions(entry.kind === 'html' ? 'html' : entry.language ?? 'text');
     signal?.throwIfAborted();
     const binding = this.binding(entry);
-    const read = await this.options.client.readTextSnapshot(binding, generation, signal, entry.kind);
+    const read = await this.options.client.readTextSnapshot(binding, generation, signal, entry.kind, allowLargeHtml);
     const input: DiskBufferInput = { documentId: entry.id, bytes: read.bytes, baseVersion: read.lease.baseVersion,
       writable: read.lease.writable, kind: entry.kind, language: entry.language, extensions };
     this.prepared.set(input, { binding, baseVersion: input.baseVersion });
@@ -254,7 +255,8 @@ export class TextSession {
       if (this.buffers.get(id).dirty && (!options.discard || !this.buffers.matches(options.discard))) return 'conflict';
       const candidate = options.candidate;
       if (!candidate.lease.baseVersion || candidate.lease.kind !== 'text') throw new Error('PROBE_STALE');
-      if (candidate.lease.byteLength > textReadLimit(entry.kind, candidate.lease.writable)) throw new Error('TEXT_READ_INVALID');
+      const large = entry.kind === 'html' && this.buffers.get(id).byteLength > LIMITS.htmlEditBytes;
+      if (candidate.lease.byteLength > textReadLimit(entry.kind, candidate.lease.writable, large)) throw new Error('TEXT_READ_INVALID');
       const bytes = new Uint8Array(candidate.lease.byteLength);
       for (let offset = 0; offset < bytes.length; offset += 1024 * 1024) {
         options.signal.throwIfAborted();

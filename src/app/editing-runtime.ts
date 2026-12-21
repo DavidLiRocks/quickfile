@@ -23,7 +23,7 @@ import type { ActiveDocumentClient } from '../native/active-document-client';
 
 interface Activation {
   entry: DocumentEntry; domainGeneration: number; rendererGeneration: number;
-  abort: AbortController; revision: number; resources?: TextResourceLease; htmlScriptRevision?: number;
+  abort: AbortController; revision: number; paged?: boolean; resources?: TextResourceLease; htmlScriptRevision?: number;
 }
 export interface EditingRuntimeOptions {
   settings?: SettingsService;
@@ -127,7 +127,7 @@ export class EditingRuntime {
     });
   }
 
-  async activate(entry: DocumentEntry, domainGeneration: number): Promise<void> {
+  async activate(entry: DocumentEntry, domainGeneration: number, allowLargeHtml = false): Promise<void> {
     if (this.disposed) return;
     const releaseIdle = this.preview.holdIdle();
     try {
@@ -137,13 +137,22 @@ export class EditingRuntime {
     const run: Activation = { entry, domainGeneration, rendererGeneration: -1, abort: new AbortController(), revision: -1 };
     this.active = run; this.readyStamp = undefined; this.previewFailure = undefined;
     const presentation = this.session.buffers.has(entry.id) ? this.workspace.setDocument(entry)
-      : this.workspace.setDocument(entry, { title: messageRef('status.readingSource') });
+      : this.workspace.setDocument(entry, { title: messageRef('status.readingSource'), actions: [] });
     if (!presentation.accepted) throw new Error(presentation.reason);
     await this.clearPreview(previous);
     if (!this.current(run)) return;
     try {
       if (entry.fileRef === null) throw new ReaderFailure(entry.lastError ?? readerError('FILE_NOT_FOUND', 'text-activate'));
-      await this.session.ensure(entry, domainGeneration, run.abort.signal);
+      try {
+        await this.session.ensure(entry, domainGeneration, run.abort.signal, allowLargeHtml);
+      } catch (cause) {
+        if (entry.kind !== 'html' || !entry.registrationId || !(cause instanceof ReaderFailure)
+          || this.session.buffers.has(entry.id)) throw cause;
+        const limit = cause.error.code === 'FILE_TOO_LARGE';
+        if (!limit && !(allowLargeHtml && cause.error.code === 'LINE_LIMIT')) throw cause;
+        await this.openHtmlPages(run, entry.registrationId, limit ? undefined : cause.error);
+        return;
+      }
       if (!this.current(run)) return;
       const accepted = this.workspace.setDocument(entry);
       if (!accepted.accepted) throw new Error(accepted.reason);
@@ -180,6 +189,40 @@ export class EditingRuntime {
       this.notify();
     }
     } finally { releaseIdle(); }
+  }
+  isPaged(id: string): boolean {
+    return this.active?.entry.id === id && !!this.active.paged;
+  }
+  private async openHtmlPages(run: Activation, registrationId: string, failure?: ReaderError): Promise<void> {
+    if (!this.current(run)) return;
+    const { entry, domainGeneration } = run;
+    const { htmlPages } = await import('../ui/html-pages');
+    const binding = { documentId: entry.id, registrationId };
+    const restart = (preview: boolean) => {
+      const current = this.options.entryFor(entry.id);
+      if (!current || !this.current(run)) return;
+      if (preview && current.viewState.kind === 'html' && current.viewState.mode === 'source') {
+        const viewState = { ...current.viewState, mode: 'preview' as const };
+        this.options.onView(viewState, current.id);
+        void this.activate({ ...current, viewState }, domainGeneration, true);
+      } else void this.activate(current, domainGeneration, preview);
+    };
+    const content = await htmlPages({
+      signal: run.abort.signal,
+      read: (index, revision) => this.options.textClient.readHtmlPage(binding, index, revision),
+      preview: () => restart(true), reload: () => restart(false),
+    });
+    if (!this.current(run)) return;
+    this.releaseActive?.(); this.releaseActive = undefined;
+    const presentation = this.workspace.setDocument(entry, { content });
+    if (!presentation.accepted) throw new Error(presentation.reason);
+    run.paged = true;
+    this.diagnostics.clear(entry.id, 'read');
+    this.diagnostics.remove(entry.id, 'system', 'external-update');
+    if (failure) this.workspace.showFeedback(errorMessageRef(failure));
+    this.readyStamp = { documentId: entry.id, generation: domainGeneration, bufferRevision: -1 };
+    this.options.onEvent({ type: 'ready', documentId: entry.id, generation: domainGeneration, outline: [] });
+    this.notify();
   }
   private async render(run: Activation, fallbackError?: ReaderError): Promise<void> {
     if (!this.current(run) || !run.resources || this.session.buffers.isComposing(run.entry.id)) return;
@@ -291,6 +334,7 @@ export class EditingRuntime {
   isInteractive(documentId: string, generation: number): boolean {
     const run = this.active;
     if (!run || !this.current(run) || run.entry.id !== documentId || run.domainGeneration !== generation) return false;
+    if (run.paged) return true;
     return isSourceOnly(run.entry.kind)
       ? !!this.readyStamp && this.workspace.editor.documentId === documentId
       : this.preview.isInteractive(documentId, run.rendererGeneration);
@@ -310,7 +354,7 @@ export class EditingRuntime {
       const run = this.active;
       if (!run || !this.current(run)) throw new DOMException('No current preview', 'AbortError');
       if (this.readyStamp?.documentId === run.entry.id && this.readyStamp.generation === run.domainGeneration &&
-          (isSourceOnly(run.entry.kind) || this.readyStamp.bufferRevision === this.session.buffers.get(run.entry.id).revision)) return;
+          (run.paged || isSourceOnly(run.entry.kind) || this.readyStamp.bufferRevision === this.session.buffers.get(run.entry.id).revision)) return;
       if (this.previewFailure) throw this.previewFailure;
       await new Promise<void>((resolve, reject) => {
         const done = () => { signal.removeEventListener('abort', abort); this.waiters.delete(done); resolve(); };
