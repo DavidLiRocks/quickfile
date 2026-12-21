@@ -1,5 +1,28 @@
 # QuickFile release status
 
+## QuickFile 0.4.3 stable release on 21 December 2026
+
+[QuickFile v0.4.3](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.3) targets macOS 13 or later on
+Apple Silicon. The tag points to [`63ee608`](https://github.com/DavidLiRocks/quickfile/commit/63ee608f2baff8df3de7dffb523c354a91090229), the merge of
+[PR #200](https://github.com/DavidLiRocks/quickfile/pull/200). See the [release notes](specs/0.4.3/release-notes.md),
+[installation guide](installation.md) and [release task #198](https://github.com/DavidLiRocks/quickfile/issues/198).
+
+| Check | Result |
+| --- | --- |
+| Distribution | Apple accepted the Developer ID–signed DMG. The stapled ticket, app and Quick Look signatures, and Gatekeeper assessments passed. The [DMG SHA-256](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.3/QuickFile_0.4.3_aarch64.dmg.sha256) is `d8e734abfb3948d974da746a12d7c1f420f91100219d7d6d0720b6c970f2b9fa`. |
+| Stable channel | The public feed returned the [0.4.3 manifest](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.3/latest.json). GitHub reported matching sizes and SHA-256 digests for all five assets. The updater signature binds the archive to 0.4.3 and verifies with the same public key as 0.4.2. |
+| Package contents | All 33 app files matched between the read-only DMG and the signed update archive. The release build verified 383 offline assets. Initial JavaScript measured 203,752 bytes compressed against the 204,800-byte limit. |
+| Local checks | Type checking and lint passed. 1,308 Vitest, 193 Node and 397 Rust tests passed, with 14 Rust tests ignored. Quick Look, document previews and all eight original-document browser scenarios passed. |
+| Browser checks | Chromium and WebKit passed 110 reader and sharing checks on rerun, 18 sidebar reopen checks, 8 interactive HTML checks and 36 settings and update checks. |
+| CI | The [release PR](https://github.com/DavidLiRocks/quickfile/actions/runs/50797721167) passed on Linux, macOS and Windows after a macOS retry. Its tested file tree matches the release tag. See the [main](https://github.com/DavidLiRocks/quickfile/actions/runs/50801676085) and [tag](https://github.com/DavidLiRocks/quickfile/actions/runs/50803118430) runs for the merge commit. |
+
+All eight legacy `sidebar-visibility.spec.ts` cases failed at the same assertions
+on the release branch and its base `6d2f0c2`. They expect the previous outline
+panel, empty state or overlay. All 26 current floating-outline checks passed.
+
+Package verification used an isolated copy. It did not replace an installed app,
+exercise a live upgrade, or retest Finder, system Quick Look dispatch or message delivery.
+
 ## QuickFile 0.4.2 stable release on 17 December 2026
 
 [QuickFile v0.4.2](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.2) targets macOS 13 or later on
