@@ -1,7 +1,6 @@
-//! File-only handoffs share staging and verified app launch. Only Feishu
-//! uses the system clipboard. Teams gets a file when the user drags it.
-mod hint;
-mod teams;
+//! Feishu and Teams share a nonactivating drag card. Feishu also makes
+//! the same staged file available for pasting when the clipboard is unchanged.
+mod card;
 
 use super::*;
 use crate::share::{
@@ -17,7 +16,7 @@ use objc2_app_kit::{
     NSRunningApplication, NSWorkspace, NSWorkspaceOpenConfiguration,
 };
 use objc2_foundation::{NSArray, NSError, NSURL};
-use std::{cell::RefCell, sync::mpsc, time::Duration};
+use std::{cell::RefCell, collections::BTreeSet, rc::Rc, sync::mpsc, time::Duration};
 use tauri::{AppHandle, Manager};
 use tempfile::TempDir;
 use uuid::Uuid;
@@ -143,12 +142,22 @@ impl EncodedShare for FileShare {
 // Keep each handed-off copy alive independently while the client imports it.
 #[derive(Clone, Copy, PartialEq, Eq, Ord, PartialOrd)]
 enum Lease {
-    Feishu(isize),
-    Teams(Uuid),
+    Clipboard(isize),
+    Drop(Uuid),
 }
 
 thread_local! {
-    static FILES: RefCell<BTreeMap<Lease, TempDir>> = const { RefCell::new(BTreeMap::new()) };
+    static FILES: RefCell<BTreeMap<Lease, Rc<TempDir>>> = const { RefCell::new(BTreeMap::new()) };
+}
+
+// An accepted Feishu drop and its clipboard entry can outlive each other.
+// Count the shared directory once against the staging limit.
+fn retained_files(files: &BTreeMap<Lease, Rc<TempDir>>) -> usize {
+    files
+        .values()
+        .map(|dir| dir.path())
+        .collect::<BTreeSet<_>>()
+        .len()
 }
 
 fn clear_if_owned(board: &NSPasteboard, generation: isize) {
@@ -162,13 +171,13 @@ fn release(key: Lease) {
         .with(|files| files.borrow_mut().remove(&key))
         .is_some()
     {
-        if let Lease::Feishu(generation) = key {
+        if let Lease::Clipboard(generation) = key {
             clear_if_owned(&NSPasteboard::generalPasteboard(), generation);
         }
     }
 }
 
-fn keep_alive(app: AppHandle, key: Lease, directory: TempDir) {
+fn keep_alive(app: AppHandle, key: Lease, directory: Rc<TempDir>) {
     FILES.with(|files| files.borrow_mut().insert(key, directory));
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(LEASE).await;
@@ -177,12 +186,11 @@ fn keep_alive(app: AppHandle, key: Lease, directory: TempDir) {
 }
 
 pub(crate) fn clear() {
-    hint::hide();
-    teams::close();
+    card::close();
     let files = FILES.with(RefCell::take);
     if let Some(generation) = files.keys().rev().find_map(|key| match key {
-        Lease::Feishu(generation) => Some(*generation),
-        Lease::Teams(_) => None,
+        Lease::Clipboard(generation) => Some(*generation),
+        Lease::Drop(_) => None,
     }) {
         clear_if_owned(&NSPasteboard::generalPasteboard(), generation);
     }
@@ -278,33 +286,44 @@ impl FileShare {
         if Instant::now() >= deadline {
             return Err(Error::TargetProbeTimeout);
         }
-        if teams::is_dragging() || FILES.with(|files| files.borrow().len() >= MAX_LEASES) {
+        if card::is_dragging() || FILES.with(|files| retained_files(&files.borrow()) >= MAX_LEASES)
+        {
             return Err(Error::ShareBusy);
         }
         if launch.client.isTerminated() {
             return Err(Error::TargetRejected);
         }
-        if self.target == Target::Teams {
-            return teams::show(self.app, self.directory, &self.path, locale);
+        let directory = Rc::new(self.directory);
+        let card = card::prepare(
+            self.target,
+            self.app.clone(),
+            directory.clone(),
+            &self.path,
+            locale,
+        )?;
+        if self.target == Target::Feishu {
+            let bundle = launch.client.bundleURL().ok_or(Error::TargetChanged)?;
+            let board = NSPasteboard::generalPasteboard();
+            // If the user copied something during launch or the pasteboard
+            // refuses the write, dragging still works with the original file.
+            let copied = launch
+                .clipboard_generation
+                .and_then(|expected| copy_file(&board, expected, &self.path).ok());
+            if !launch
+                .client
+                .activateWithOptions(NSApplicationActivationOptions::empty())
+            {
+                if let Some(generation) = copied {
+                    clear_if_owned(&board, generation);
+                }
+                return Err(Error::TargetRejected);
+            }
+            if let Some(generation) = copied {
+                keep_alive(self.app, Lease::Clipboard(generation), directory);
+            }
+            open_feishu_search(&bundle);
         }
-        let expected = launch.clipboard_generation.ok_or(Error::TargetRejected)?;
-        let bundle = launch.client.bundleURL().ok_or(Error::TargetChanged)?;
-        let board = NSPasteboard::generalPasteboard();
-        let generation = copy_file(&board, expected, &self.path)?;
-        if !launch
-            .client
-            .activateWithOptions(NSApplicationActivationOptions::empty())
-        {
-            clear_if_owned(&board, generation);
-            return Err(Error::TargetRejected);
-        }
-        // Feishu search is optional. The user can still select a chat manually.
-        open_feishu_search(&bundle);
-        keep_alive(self.app, Lease::Feishu(generation), self.directory);
-        // Both surfaces occupy the same corner. Retire the previous card
-        // only after the new handoff succeeds.
-        teams::close();
-        hint::show(locale);
+        card::show(card);
         Ok(())
     }
 }
@@ -354,6 +373,22 @@ mod tests {
                 adapter::Probe::NotInstalled
             ));
         }
+    }
+
+    #[test]
+    fn clipboard_and_drop_share_one_copy_until_both_have_expired() {
+        let mut files = BTreeMap::new();
+        let id = Uuid::new_v4();
+        let directory = Rc::new(tempfile::tempdir().unwrap());
+        let path = directory.path().join("飞书 测试.md");
+        std::fs::write(&path, b"saved").unwrap();
+        files.insert(Lease::Clipboard(1), directory.clone());
+        files.insert(Lease::Drop(id), directory);
+        assert_eq!(retained_files(&files), 1);
+        files.remove(&Lease::Clipboard(1));
+        assert_eq!(std::fs::read(&path).unwrap(), b"saved");
+        files.remove(&Lease::Drop(id));
+        assert!(!path.exists());
     }
 
     #[test]
