@@ -35,7 +35,11 @@ See the [0.4.0 changelog](CHANGELOG.md#040--2026-12-09) for details.
 
 Right-click the filename to copy its path or reveal it in Finder. The second
 toolbar adapts to the file and view: **Source**, **Split view**, **Preview**.
-PDF has separate **Fit Width** and **Fit Page** buttons. Each file remembers its zoom mode.
+PDF has separate **Fit Width** and **Fit Page** buttons.
+
+When you restart QuickFile, each file in the sidebar keeps its own zoom level
+or PDF fit mode. Closing a file and reopening it resets the zoom to 100% for
+text documents or **Fit Width** for PDFs.
 
 In the main macOS window, press `⌘+` (or `⌘=`) to zoom in and `⌘-` to zoom out.
 The shortcuts, **View** menu, and PDF zoom buttons step through nine levels:

@@ -14,8 +14,67 @@ async function open(page: Page, id: string) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/tests/product-editing/fixture.html?macos-titlebar&share=enabled&locale=en');
+  await page.goto('/tests/product-editing/fixture.html?macos-titlebar&share=enabled&locale=en&persist-session');
   await page.waitForFunction(() => !!window.productTest);
+});
+
+async function restart(page: Page) {
+  await page.evaluate(() => window.productTest.nativeClose('quit'));
+  await page.waitForFunction(() => window.productTest.closeGate()?.allowed);
+  await page.reload();
+  await page.waitForFunction(() => window.productTest?.snapshot().pending === null);
+}
+
+test('zoom saves in the background without closing preview search', async ({ page }) => {
+  await open(page, 'md');
+  await page.evaluate(() => window.productTest.command('find'));
+  const search = page.locator('.qf-preview-find input[type=search]');
+  await search.fill('Original');
+  await page.evaluate(() => window.productTest.command('zoom-in'));
+  await expect.poll(() => page.evaluate(() => window.productTest.savedSession().documents[0]?.viewState))
+    .toMatchObject({ kind: 'markdown', zoomPercent: 110 });
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('Original');
+});
+
+test('normal exit restores each text document’s zoom, including split preview and a subsequent reset', async ({ page }) => {
+  await open(page, 'plain');
+  await page.keyboard.press('Meta+-');
+  await open(page, 'code');
+  await page.keyboard.press('Meta+=');
+  await open(page, 'html');
+  await page.keyboard.press('Meta+-');
+  await page.keyboard.press('Meta+-');
+  await open(page, 'md');
+  await page.getByRole('button', { name: 'Split view', exact: true }).click();
+  await page.keyboard.press('Meta+=');
+  await page.keyboard.press('Meta+=');
+  await restart(page);
+
+  await expect(indicator(page)).toHaveText('125%');
+  await expect(font(page)).toHaveCSS('font-size', '16.25px');
+  await expect(page.locator('.qf-md-preview-content p').first()).toHaveCSS('font-size', '20px');
+  for (const [id, percent] of [['plain', 90], ['code', 110], ['html', 75]] as const) {
+    await page.evaluate(id => window.productTest.app().activate(id), id);
+    await expect(indicator(page)).toHaveText(`${percent}%`);
+  }
+  await expect(page.locator('iframe.html-reader')).toHaveCSS('transform', 'matrix(0.75, 0, 0, 0.75, 0, 0)');
+  await indicator(page).click();
+  await restart(page);
+  await expect(page.locator('iframe.html-reader')).toBeVisible();
+  await expect(indicator(page)).toBeHidden();
+  await page.evaluate(() => window.productTest.app().activate('md'));
+  await expect(indicator(page)).toHaveText('125%');
+});
+
+test('closing a document removes its saved zoom even when the same file is reopened', async ({ page }) => {
+  await open(page, 'md');
+  await page.keyboard.press('Meta+=');
+  await expect(indicator(page)).toHaveText('110%');
+  await page.evaluate(() => window.productTest.app().close('md'));
+  await open(page, 'md');
+  await expect(indicator(page)).toBeHidden();
+  await expect(page.locator('.qf-md-preview-content p').first()).toHaveCSS('font-size', '16px');
 });
 
 test('zoom resets on the first mouse release across a preview refresh without stealing focus', async ({ page }) => {

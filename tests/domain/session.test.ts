@@ -88,7 +88,7 @@ describe('session schema and reference restoration', () => {
     for (const doc of data.documents) {
       doc.pinnedAt = 10; delete doc.pinOrder;
       for (const key of ['language', 'group', 'addedAt', 'addedSequence', 'groupJoinedAt']) delete doc[key];
-      for (const key of ['mode', 'wrap', 'codePreviewFormatting']) delete doc.viewState[key];
+      for (const key of ['mode', 'wrap', 'codePreviewFormatting', 'zoomPercent']) delete doc.viewState[key];
     }
     data.documents.reverse();
     const result = parseSessionSnapshot(data);

@@ -3,7 +3,7 @@ import type { MessageKey } from '../i18n/catalogs';
 import { bindPopupChrome, chromeLabel, refreshChrome } from '../i18n/dom';
 import type { DiagnosticsPopup } from './diagnostics-popup';
 import type { DocumentHistoryContext, DocumentHistoryPopup } from './document-history-popup';
-import { isSourceOnly, nextZoomPercent, normalizeViewState, ZOOM_PERCENTAGES, type DocumentEntry, type ViewMode, type ViewState } from '../domain/document';
+import { isSourceOnly, nextZoomPercent, normalizeViewState, textPreferences, ZOOM_PERCENTAGES, type DocumentEntry, type ViewMode, type ViewState } from '../domain/document';
 import { DiagnosticStore } from '../app/diagnostic-store';
 import type { ApplyResult, BufferStore } from '../editor/buffers';
 import { EditorHost } from '../editor/host';
@@ -52,7 +52,7 @@ export interface ReadingWorkspaceOptions {
     refreshPreview?(documentId: string): void | Promise<unknown>;
     pdf?(documentId: string, command: PdfWorkspaceCommand, value?: number): void | Promise<unknown>;
   };
-  readonly onView: (viewState: ViewState, documentId: string) => void;
+  readonly onView: (viewState: ViewState, documentId: string, change: 'layout' | 'zoom') => void;
   readonly capturePreview?: () => ViewState | null;
   readonly onEdit?: (result: ApplyResult, documentId: string) => void;
   readonly onBlocked?: (reason: string, documentId: string | null) => void;
@@ -96,8 +96,6 @@ export class ReadingWorkspace {
   readonly outlineSlot = document.createElement('span');
   private readonly toolbarEnd = document.createElement('div');
   private readonly body = document.createElement('div');
-  // Text zoom lasts for the open document. PDF persists its own scale.
-  private readonly textZoom = new Map<string, number>();
   private readonly source = document.createElement('div');
   private readonly separator = document.createElement('div');
   private readonly preview = document.createElement('div');
@@ -278,7 +276,7 @@ export class ReadingWorkspace {
       this.diagnosticButton.hidden = true;
     }
     this.entry = entry; this.view = entry?.viewState ?? null; this.unavailable = !!emptyState;
-    if (changing) this.applyTextZoom();
+    this.applyTextZoom();
     if (changing && this.view && this.view.kind !== 'pdf') this.view = { ...this.view, splitRatio: effectiveSplitRatio(this.settings.get().split, this.body.clientWidth) };
     if (changing) this.body.dataset.focusPane = entry && isSourceOnly(entry.kind) ? 'source' : 'preview';
     if (!entry || emptyState) this.renderEmpty(emptyState ? { ...emptyState, actions: emptyState.actions ?? (entry ? [{ label: messageRef('common.reload'), run: () => this.options.actions.reload(entry.id) }] : []) } : { title: messageRef('home.title'), message: messageRef('home.hint') });
@@ -291,7 +289,7 @@ export class ReadingWorkspace {
     if (!this.view) return null;
     if (!previewState || previewState.kind !== this.view.kind) return this.view;
     if (previewState.kind === 'pdf' || this.view.kind === 'pdf') return this.view = previewState;
-    return this.view = { ...previewState, mode: this.view.mode, wrap: this.view.wrap, splitRatio: this.view.splitRatio, codePreviewFormatting: this.view.codePreviewFormatting,
+    return this.view = { ...previewState, ...textPreferences(this.view),
       ...('sourceLine' in this.view && !this.view.syncEnabled && !this.editor.sourceViewport.geometry().clientHeight
         ? { sourceLine: this.view.sourceLine, sourceLineRatio: this.view.sourceLineRatio, sourceX: this.view.sourceX } : {}),
       ...('syncEnabled' in this.view ? { syncEnabled: this.view.syncEnabled } : {}) } as ViewState;
@@ -300,14 +298,13 @@ export class ReadingWorkspace {
     if (status && status.documentId !== this.entry?.id) return;
     this.status = status; this.renderPreviewStatus(); this.updateControls();
   }
-  forgetZoom(id: string): void { this.textZoom.delete(id); }
-  private applyTextZoom(percent = this.entry && this.textZoom.get(this.entry.id)): void {
-    this.body.style.setProperty('--rw-scale', String((percent ?? 100) / 100));
+  private applyTextZoom(): void {
+    this.body.style.setProperty('--rw-scale', String((this.textView()?.zoomPercent ?? 100) / 100));
   }
   private get zoomPercent(): number | undefined {
     if (!this.entry || this.disposed) return;
     if (this.entry.kind === 'pdf') return this.unavailable ? undefined : this.status?.zoomPercent;
-    if (this.text || this.emptyState?.content) return this.textZoom.get(this.entry.id) ?? 100;
+    if (this.text || this.emptyState?.content) return this.textView()?.zoomPercent;
   }
   zoom(command: ZoomCommand): void {
     if (!this.entry || this.viewMenuState()[command] === null) return;
@@ -316,14 +313,16 @@ export class ReadingWorkspace {
       if (command === 'zoom-reset') this.pdfAction('set-zoom', 1);
       else this.pdfAction(command);
     } else {
-      const percent = command === 'zoom-reset' ? 100 : nextZoomPercent(this.zoomPercent!, command);
+      const view = this.textView();
+      if (!view) return;
+      const percent = command === 'zoom-reset' ? 100 : nextZoomPercent(view.zoomPercent, command);
       if (percent === undefined) return;
       const source = this.editor.sourceViewport, geometry = source.geometry();
       const line = geometry.clientHeight ? source.yToLine(geometry.scrollTop) : undefined;
       const page = this.emptyState?.content?.querySelector('pre');
       const position = page && page.scrollTop / page.scrollHeight;
-      if (percent === 100) this.forgetZoom(this.entry.id); else this.textZoom.set(this.entry.id, percent);
-      this.applyTextZoom(percent);
+      this.view = { ...view, zoomPercent: percent };
+      this.applyTextZoom();
       if (page && position) page.scrollTop = position * page.scrollHeight;
       const resetFocused = percent === 100 && document.activeElement === this.toolButtons.zoom;
       this.updateControls();
@@ -333,6 +332,7 @@ export class ReadingWorkspace {
         this.restoreSourcePosition({ sourceLine: line, sourceLineRatio: 0, sourceX: geometry.scrollLeft });
       }
       source.layout();
+      this.options.onView(this.view, this.entry.id, 'zoom');
     }
   }
   setPdfHistoryBusy(busy: boolean): void {
@@ -669,7 +669,7 @@ export class ReadingWorkspace {
   private publishSplit(): void {
     const view = this.textView(); if (!view || !this.entry) return;
     this.view = { ...view, splitRatio: effectiveSplitRatio(this.settings.get().split, this.body.clientWidth) } as ViewState;
-    this.layout(); this.options.onView(this.view, this.entry.id);
+    this.layout(); this.options.onView(this.view, this.entry.id, 'layout');
   }
   private changeView(patch: Partial<TextView>): WorkspaceResult {
     const current = this.textView();
@@ -690,7 +690,7 @@ export class ReadingWorkspace {
     }
 
     this.view = { ...this.textView(), ...patch } as ViewState; this.layout(); this.updateControls();
-    this.options.onView(this.view, this.entry.id); return { accepted: true };
+    this.options.onView(this.view, this.entry.id, 'layout'); return { accepted: true };
   }
   private readonly paneFocus = (event: Event) => {
     if (!(event.target instanceof Node)) return;

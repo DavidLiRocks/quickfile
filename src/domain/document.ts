@@ -34,7 +34,14 @@ export interface TextPreferences {
   readonly wrap: boolean;
   readonly splitRatio: number;
   readonly codePreviewFormatting: boolean;
+  readonly zoomPercent: number;
 }
+
+/** Preview adapters own reading positions; the workspace owns display preferences. */
+export function textPreferences({ mode, wrap, splitRatio, codePreviewFormatting, zoomPercent }: TextPreferences): TextPreferences {
+  return { mode, wrap, splitRatio, codePreviewFormatting, zoomPercent };
+}
+
 export interface SourcePosition {
   readonly sourceLine: number;
   readonly sourceLineRatio: number;
@@ -126,7 +133,7 @@ export function defaultViewState(kind: DocumentKind): ViewState;
 export function defaultViewState(kind: DocumentKind): ViewState {
   const anchor = Object.freeze({ id: null, ratio: 0, fallbackRatio: 0 });
   if (kind === 'pdf') return Object.freeze({ kind, page: 1, pageRatio: 0, zoom: Object.freeze({ mode: 'fit-width' }) });
-  const preferences = { wrap: false, splitRatio: 0.5, codePreviewFormatting: false };
+  const preferences = { wrap: false, splitRatio: 0.5, codePreviewFormatting: false, zoomPercent: 100 };
   if (kind === 'html') return Object.freeze({ kind, anchor, ...preferences, mode: 'preview' });
   if (kind === 'markdown' || kind === 'text' || kind === 'code') {
     return Object.freeze({ kind, sourceLine: 0, sourceLineRatio: 0, sourceX: 0, preview: anchor,

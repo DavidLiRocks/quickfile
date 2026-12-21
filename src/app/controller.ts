@@ -172,9 +172,9 @@ export class AppController {
           links: context => this.commands.links(client, context, () => this.host.isRendererInteractive(context.documentId, context.generation)),
           interactive: context => this.host.isRendererInteractive(context.documentId, context.generation), onLinkIntent: () => this.commands.beginLinkIntent() }),
         entryFor: id => this.store.getSnapshot().documents.find(entry => entry.id === id),
-        onView: (viewState, documentId) => {
+        onView: (viewState, documentId, change) => {
           this.store.dispatch({ type: 'VIEW_CHANGED', documentId, generation: this.store.getSnapshot().generation, viewState });
-          this.shell.render(this.store.getSnapshot());
+          if (change === 'layout') this.shell.render(this.store.getSnapshot());
         }, reload: (id, discardVersion) => this.reloadDocument(id, discardVersion),
         onDiskSaved: id => { this.shell.searchDiskChanged(id); this.shell.showSaved(id); },
         onBuffersChanged: () => {
@@ -1074,8 +1074,6 @@ export class AppController {
     if (!this.closing) this.watchDocument(documentEntry(state, state.activeDocumentId));
     if (action.type !== 'VIEW_CHANGED') this.shell.render(state, action.type === 'PROMOTE_READING');
     this.shell.searchMembershipChanged(action.type);
-    if (action.type === 'CLOSE') this.editing?.workspace.forgetZoom(action.documentId);
-    if (action.type === 'RESELECT_MERGE' && action.sourceId !== action.document.id) this.editing?.workspace.forgetZoom(action.sourceId);
     const history = this.fileNavigation;
     if (history) {
       if (action.type === 'CLOSE') history.replace(action.documentId, null);

@@ -35,6 +35,15 @@ pub enum Zoom {
     Fixed { value: f64 },
 }
 
+// Older v2 sessions omit text zoom. Keep the default off disk as well.
+fn default_zoom_percent() -> u16 {
+    100
+}
+
+fn is_default_zoom_percent(value: &u16) -> bool {
+    *value == default_zoom_percent()
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(
     tag = "kind",
@@ -51,6 +60,8 @@ pub enum ViewState {
     Markdown {
         mode: String,
         wrap: bool,
+        #[serde(default = "default_zoom_percent", skip_serializing_if = "is_default_zoom_percent")]
+        zoom_percent: u16,
         code_preview_formatting: bool,
         source_line: u64,
         source_line_ratio: f64,
@@ -64,6 +75,8 @@ pub enum ViewState {
     Text {
         mode: String,
         wrap: bool,
+        #[serde(default = "default_zoom_percent", skip_serializing_if = "is_default_zoom_percent")]
+        zoom_percent: u16,
         code_preview_formatting: bool,
         source_line: u64,
         source_line_ratio: f64,
@@ -77,6 +90,8 @@ pub enum ViewState {
     Code {
         mode: String,
         wrap: bool,
+        #[serde(default = "default_zoom_percent", skip_serializing_if = "is_default_zoom_percent")]
+        zoom_percent: u16,
         code_preview_formatting: bool,
         source_line: u64,
         source_line_ratio: f64,
@@ -90,6 +105,8 @@ pub enum ViewState {
     Html {
         mode: String,
         wrap: bool,
+        #[serde(default = "default_zoom_percent", skip_serializing_if = "is_default_zoom_percent")]
+        zoom_percent: u16,
         split_ratio: f64,
         code_preview_formatting: bool,
         anchor: Anchor,
@@ -338,18 +355,20 @@ impl SessionSnapshot {
             }
             match &mut doc.view_state {
                 ViewState::Markdown {
-                    mode, split_ratio, ..
+                    mode, split_ratio, zoom_percent, ..
                 }
                 | ViewState::Html {
-                    mode, split_ratio, ..
+                    mode, split_ratio, zoom_percent, ..
                 }
                 | ViewState::Text {
-                    mode, split_ratio, ..
+                    mode, split_ratio, zoom_percent, ..
                 }
                 | ViewState::Code {
-                    mode, split_ratio, ..
+                    mode, split_ratio, zoom_percent, ..
                 } => {
-                    if !matches!(mode.as_str(), "source" | "preview" | "split") {
+                    if !matches!(mode.as_str(), "source" | "preview" | "split")
+                        || !matches!(*zoom_percent, 50 | 75 | 90 | 100 | 110 | 125 | 150 | 175 | 200)
+                    {
                         return Err("SESSION_CORRUPT".into());
                     }
                     ratio(split_ratio)?;
@@ -1320,21 +1339,23 @@ mod tests {
     }
 
     #[test]
-    fn text_code_and_html_roundtrip_language_preferences_and_widths() {
+    fn text_views_roundtrip_zoom_language_preferences_and_widths() {
         let root = root();
         let salt = vec![5; 32];
         let broker = Broker::with_salt(salt.clone());
         let store = SessionStore::new(root.clone());
         store.restore(&broker).unwrap();
         let mut raw = serde_json::to_value(document(&root, &broker)).unwrap();
+        assert!(raw["documents"][0]["viewState"].get("zoomPercent").is_none());
+        raw["documents"][0]["viewState"]["zoomPercent"] = json!(125);
         raw["layout"]["sidebarAutoExpand"] = json!(false);
         raw["layout"]["outlineAuto"] = json!(true);
         let template = raw["documents"][0].clone();
         let mut reading = Vec::new();
-        for (i, (name, kind, language, mode)) in [
-            ("code.tsx", "code", Some("tsx"), "source"),
-            ("notes.txt", "text", None, "preview"),
-            ("page.html", "html", None, "split"),
+        for (i, (name, kind, language, mode, zoom)) in [
+            ("code.tsx", "code", Some("tsx"), "source", 200),
+            ("notes.txt", "text", None, "preview", 90),
+            ("page.html", "html", None, "split", 50),
         ]
         .into_iter()
         .enumerate()
@@ -1361,6 +1382,7 @@ mod tests {
                 let anchor = view["preview"].clone();
                 view = json!({"kind":"html","anchor":anchor,"mode":mode,"wrap":false,"splitRatio":0.37,"codePreviewFormatting":false});
             }
+            view["zoomPercent"] = json!(zoom);
             doc["viewState"] = view;
             reading.push(binding.id);
             raw["documents"].as_array_mut().unwrap().push(doc);
@@ -1413,7 +1435,7 @@ mod tests {
         let snapshot = document(&root, &broker);
         store.save(&broker, snapshot.clone()).unwrap();
         let committed = fs::read(store.target()).unwrap();
-        for mutate in 0..10 {
+        for mutate in 0..11 {
             let mut invalid = snapshot.clone();
             invalid.revision = 2;
             match mutate {
@@ -1429,6 +1451,11 @@ mod tests {
                 6 => invalid.documents[0].added_at = -1.0,
                 7 => invalid.layout.sidebar_width = 0.0,
                 8 => invalid.layout.outline_width = f64::INFINITY,
+                9 => {
+                    if let ViewState::Markdown { zoom_percent, .. } = &mut invalid.documents[0].view_state {
+                        *zoom_percent = 101;
+                    }
+                }
                 _ => {
                     if let ViewState::Markdown { mode, .. } = &mut invalid.documents[0].view_state {
                         *mode = "edit".into();
