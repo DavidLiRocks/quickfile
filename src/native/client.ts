@@ -91,7 +91,7 @@ export function createNativeClient(call: Invoke = invoke) {
   finishClose: (requestId: string, exit: boolean, updateProof?: UpdateCloseProof, deferUpdate = false) =>
     command<void>('finish_close', { requestId, exit, ...(updateProof ? { updateProof } : {}), ...(deferUpdate ? { deferUpdate } : {}) }),
   setWindowSize: (width: number, height: number, fitScreen = false) => command<void>('restore_window_size', { width, height, fitScreen }),
-  registerLink: (readToken: string, reference: string) => command<{ linkId: string; kind: 'local' | 'external' }>('register_link', { readToken, reference }),
+  registerLink: (readToken: string, reference: string) => command<{ linkId: string; kind: 'local' | 'external'; lineNumber?: number }>('register_link', { readToken, reference }),
   issueLinkGesture: (readToken: string, linkId: string) => command<string>('issue_link_gesture', { readToken, linkId }),
   resolveDocumentLink: (readToken: string, linkId: string, gestureId: string) =>
     command<RegisteredDocument>('resolve_document_link', { readToken, linkId, gestureId }),

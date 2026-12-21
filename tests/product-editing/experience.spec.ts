@@ -621,6 +621,30 @@ test('real Markdown link navigation returns through a chain of source files and 
   await expect(page.locator('.link-back')).toBeHidden();
 });
 
+test('absolute Markdown links reveal the requested source line on each visit and map lines to preview paragraphs', async ({ page }) => {
+  await page.evaluate(() => {
+    window.productTest.update('md', '[First](</fixtures/code.json:220>) [Second](</fixtures/code.json:35>) [Notes](</fixtures/other.md:201>)');
+    window.productTest.update('code', Array.from({ length: 300 }, (_, i) => `"line ${i + 1}"`).join('\n'));
+    window.productTest.update('other', Array.from({ length: 200 }, (_, i) => `Paragraph ${i + 1}`).join('\n\n'));
+  });
+  await open(page, 'md');
+  const follow = (name: string) => page.locator('.qf-md-preview').getByRole('link', { name, exact: true }).click();
+  for (const [name, line] of [['First', 220], ['Second', 35]] as const) {
+    await follow(name);
+    await expect(page.locator('.rw-source .cm-line').filter({ hasText: `"line ${line}"` })).toBeInViewport();
+    expect(await page.evaluate(() => {
+      const { doc, selection } = window.productTest.app().editing!.workspace.editor.view.state;
+      return doc.lineAt(selection.main.head).number;
+    })).toBe(line);
+    expect(await page.evaluate(() => window.productTest.buffer('code').dirty)).toBe(false);
+    await linkBack(page, 'md.md').click();
+  }
+  await follow('Notes');
+  await expect(page.locator('.qf-md-preview').getByText('Paragraph 101', { exact: true })).toBeInViewport();
+  await linkBack(page, 'md.md').click();
+  await expect(page.locator('.qf-md-preview a')).toHaveCount(3);
+});
+
 test('a parent-relative Markdown document link opens its target and returns to the source', async ({ page }) => {
   const [source, target] = await Promise.all([
     readFile(new URL('../fixtures/documents/parent-relative.md', import.meta.url), 'utf8'),

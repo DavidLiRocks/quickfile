@@ -42,7 +42,8 @@ export class CommandRouter {
   private readonly gate: CommandGate;
   private linkEpoch = 0;
   private linkLifecycle?: { begin(): void; resolve(operation: () => Promise<RegisteredDocument>, current: () => boolean): Promise<RegisteredDocument>;
-    resolveIntent?(readToken:string,linkId:string,gestureId:string,current:()=>boolean):Promise<RegisteredDocument> };
+    resolveIntent?(readToken:string,linkId:string,gestureId:string,current:()=>boolean):Promise<RegisteredDocument>;
+    revealLine?(document: RegisteredDocument, lineNumber: number): Promise<void> };
   constructor(private readonly actions: Pick<Record<AppCommand, () => void>, 'open' | 'close' | 'pin'> & Partial<Record<AppCommand, () => void>>, now = () => performance.now()) {
     this.gate = new CommandGate(now);
   }
@@ -59,12 +60,18 @@ export class CommandRouter {
    * check for the actual interactive body (including a retained reload body). */
   links(client: NativeClient, context: RenderContext, interactive: () => boolean) {
     const gestures = new Map<string, number>();
+    // The same file can be cited at multiple lines in this renderer.
+    const lineNumbers = new Map<string, number>();
     const check = () => {
       context.signal.throwIfAborted();
       if (!interactive()) throw new ReaderFailure(readerError('CANCELLED', 'link-command'));
     };
     return {
-      registerLink: client.registerLink,
+      registerLink: async (readToken: string, reference: string) => {
+        const link = await client.registerLink(readToken, reference);
+        if (link.kind === 'local' && link.lineNumber !== undefined) lineNumbers.set(link.linkId, link.lineNumber);
+        return link;
+      },
       issueLinkGesture: async (readToken: string, linkId: string) => {
         const epoch = this.linkEpoch;
         check(); const result = await client.issueLinkGesture(readToken, linkId); check();
@@ -76,10 +83,14 @@ export class CommandRouter {
         check();
         if (epoch !== this.linkEpoch) throw new DOMException('Superseded link', 'AbortError');
         if (!this.linkLifecycle) throw new Error('LINK_TRANSACTION_REQUIRED');
-        if(this.linkLifecycle.resolveIntent)return this.linkLifecycle.resolveIntent(readToken,linkId,gestureId,
-          ()=>!context.signal.aborted&&interactive()&&epoch===this.linkEpoch);
-        return this.linkLifecycle.resolve(() => client.resolveDocumentLink(readToken, linkId, gestureId),
-          () => !context.signal.aborted && interactive() && epoch === this.linkEpoch);
+        const current = () => !context.signal.aborted && interactive() && epoch === this.linkEpoch;
+        const document = await (this.linkLifecycle.resolveIntent
+          ? this.linkLifecycle.resolveIntent(readToken, linkId, gestureId, current)
+          : this.linkLifecycle.resolve(() => client.resolveDocumentLink(readToken, linkId, gestureId), current));
+        // Publishing the target normally disposes the source renderer.
+        const line = lineNumbers.get(linkId);
+        if (line !== undefined && epoch === this.linkEpoch) await this.linkLifecycle.revealLine?.(document, line);
+        return document;
       },
       openExternalLink: async (readToken: string, linkId: string, gestureId: string) => {
         const epoch = gestures.get(gestureId); gestures.delete(gestureId);

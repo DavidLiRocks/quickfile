@@ -12,22 +12,41 @@ pub(super) enum LinkTarget {
 pub struct LinkDescriptor {
     link_id: String,
     kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    line_number: Option<usize>,
 }
 
-fn local_document_path(reference: &str) -> Result<PathBuf, String> {
+fn local_document_path(reference: &str) -> Result<(PathBuf, Option<usize>), String> {
     #[cfg(unix)]
     if let Some(tail) = reference.strip_prefix('/') {
+        // A literal :N in the path is a one-based source location. Never
+        // interpret a colon in a query, fragment or encoded filename as one.
+        let path = tail.split(['?', '#']).next().unwrap_or_default();
+        let (path, line_number) = match path.rsplit_once(':') {
+            Some((path, digits)) if digits.bytes().all(|b| b.is_ascii_digit()) => {
+                let line = digits
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|line| (1..=text_read::MAX_LINES).contains(line))
+                    .ok_or("LINK_REJECTED")?;
+                (path, Some(line))
+            }
+            _ => (path, None),
+        };
         // Decode once after removing exactly one slash. The relative parser
         // still rejects a second slash (including %2F) and network paths.
-        let relative = resources::relative_path(tail)?;
+        let relative = resources::relative_path(path)?;
         if relative.to_string_lossy().chars().any(char::is_control) {
             return Err("LINK_REJECTED".into());
         }
         // Check the name only. Filesystem access waits for the click.
-        registry::kind(&relative)?;
-        return Ok(Path::new("/").join(relative));
+        let kind = registry::kind(&relative)?;
+        if line_number.is_some() && !matches!(kind, "code" | "text" | "markdown") {
+            return Err("LINK_REJECTED".into());
+        }
+        return Ok((Path::new("/").join(relative), line_number));
     }
-    resources::relative_path(reference)
+    resources::relative_path(reference).map(|path| (path, None))
 }
 
 impl Broker {
@@ -39,13 +58,14 @@ impl Broker {
         if reference.len() > 16 * 1024 || reference.chars().any(char::is_control) {
             return Err("LINK_REJECTED".into());
         }
-        let target = if let Ok(url) = url::Url::parse(reference) {
+        let (target, line_number) = if let Ok(url) = url::Url::parse(reference) {
             if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
                 return Err("LINK_REJECTED".into());
             }
-            LinkTarget::External(url.into())
+            (LinkTarget::External(url.into()), None)
         } else {
-            LinkTarget::Local(local_document_path(reference).map_err(|_| "LINK_REJECTED")?)
+            let (path, line) = local_document_path(reference).map_err(|_| "LINK_REJECTED")?;
+            (LinkTarget::Local(path), line)
         };
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
         // A leading slash in HTML is a site-relative URL, not a local document.
@@ -66,7 +86,11 @@ impl Broker {
             LinkTarget::External(_) => "external",
         };
         lease.links.insert(link_id.clone(), target);
-        Ok(LinkDescriptor { link_id, kind })
+        Ok(LinkDescriptor {
+            link_id,
+            kind,
+            line_number,
+        })
     }
 
     pub fn link_gesture(&self, read_token: &str, link_id: &str) -> Result<String, String> {
@@ -152,6 +176,60 @@ impl Broker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn markdown_source_locations_are_per_link_and_never_part_of_the_path() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source.md");
+        let target = root.path().join("示例 model.py");
+        std::fs::write(&source, "# Source").unwrap();
+        std::fs::write(&target, "one\ntwo\nthree").unwrap();
+        let broker = Broker::default();
+        let original = broker.register_document(&source).unwrap();
+        let scope = broker
+            .open_document_resources(&original.id, &original.registration_id, 1)
+            .unwrap();
+        let token = &scope.resource_scope_token;
+        let url = url::Url::from_file_path(&target).unwrap();
+        for (suffix, expected) in [
+            (":1", Some(1)),
+            (":3?view=1#part:2", Some(3)),
+            ("?v=:2", None),
+        ] {
+            let reference = format!("{}{suffix}", url.path());
+            let link = broker.register_link(token, &reference).unwrap();
+            assert_eq!(link.line_number, expected);
+            let wire = serde_json::to_value(&link).unwrap();
+            assert_eq!(
+                wire.get("lineNumber").and_then(|v| v.as_u64()),
+                expected.map(|n| n as u64)
+            );
+            assert!(broker.resolve_resource(token, None, &reference).is_err());
+            let gesture = broker.link_gesture(token, &link.link_id).unwrap();
+            let opened = broker
+                .resolve_document_link(token, &link.link_id, &gesture)
+                .unwrap();
+            assert_eq!(opened.id, broker.identity(&target.canonicalize().unwrap()));
+        }
+        assert_eq!(
+            local_document_path("/docs/评审.md:22").unwrap(),
+            (PathBuf::from("/docs/评审.md"), Some(22))
+        );
+        for invalid in [
+            "/x.py:0",
+            "/x.py:-1",
+            "/x.py:+1",
+            "/x.py:50001",
+            "/x.py:3:2",
+            "/x.py%3A12",
+            "/x.pdf:2",
+            "//example.org/x.py:2",
+            "/%2Fshare/x.md:2",
+        ] {
+            assert!(broker.register_link(token, invalid).is_err(), "{invalid}");
+        }
+    }
 
     #[cfg(unix)]
     #[test]

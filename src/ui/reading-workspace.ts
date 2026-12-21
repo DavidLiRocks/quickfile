@@ -7,6 +7,7 @@ import { isSourceOnly, normalizeViewState, PDF_MAX_ZOOM, PDF_MIN_ZOOM, PDF_ZOOM_
 import { DiagnosticStore } from '../app/diagnostic-store';
 import type { ApplyResult, BufferStore } from '../editor/buffers';
 import { EditorHost } from '../editor/host';
+import { EditorView } from '@codemirror/view';
 import { searchShortcut, type CommandIntent, type SearchCommand } from '../app/command-router';
 import { invoke } from '@tauri-apps/api/core';
 import { isNative } from '../native/client';
@@ -356,6 +357,13 @@ export class ReadingWorkspace {
     if (this.editor.mounted) return true;
     if (!this.editor.mount(this.source, this.entry!.id, { wrap: this.textView()!.wrap })) return false;
     this.restoreSourcePosition(); return true;
+  }
+  revealSourceLine(lineNumber: number): void {
+    if (!this.editor.mounted || this.composing || this.source.hidden || this.editor.documentId !== this.documentId) return;
+    this.cancelSourceRestore?.();
+    const view = this.editor.view;
+    const { from } = view.state.doc.line(Math.min(lineNumber, view.state.doc.lines));
+    view.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: 'start', yMargin: 4, x: 'start' }) });
   }
   private restoreSourcePosition(): void {
     this.cancelSourceRestore?.();

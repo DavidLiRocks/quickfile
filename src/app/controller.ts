@@ -320,6 +320,7 @@ export class AppController {
     this.commands.configureLinks({
       begin: () => { this.beginNavigationIntent(); },
       resolve: (operation, current) => this.resolveLinkedDocument(operation, current),
+      revealLine: (document, line) => this.revealLinkedLine(document, line),
       ...(this.options.bulk?.link?{resolveIntent:(readToken:string,linkId:string,gestureId:string,current:()=>boolean)=>this.resolveBulkLinkedDocument(readToken,linkId,gestureId,current)}:{}),
     });
     const keyboard = (event: KeyboardEvent) => {
@@ -986,6 +987,15 @@ export class AppController {
     }
     if (batch.failures.length) this.shell.showNotice(messageRef('app.openFailures', { details:
       batch.failures.map(item => `${item.displayName ?? item.inputIndex + 1}: ${item.error.code}`).join('; ') }));
+  }
+
+  private async revealLinkedLine(document: RegisteredDocument, line: number): Promise<void> {
+    const intent = this.navigationIntent, { generation } = this.store.getSnapshot();
+    await this.readerTask;
+    if (this.disposed || this.closing || intent !== this.navigationIntent || generation !== this.store.getSnapshot().generation
+      || this.active()?.id !== document.id || !this.host.isInteractive(document.id, generation)) return;
+    this.editing?.workspace.revealSourceLine(line);
+    if (document.kind === 'markdown') await this.host.navigate({ kind: 'markdown', blockId: '', sourceLine: line - 1 });
   }
 
   private resolveLinkedDocument(operation: () => Promise<RegisteredDocument>, current: () => boolean): Promise<RegisteredDocument> {
