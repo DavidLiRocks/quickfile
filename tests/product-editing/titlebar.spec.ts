@@ -881,6 +881,32 @@ test('macOS sidebar toggle moves into the traffic-light space in native fullscre
   expect((await toggle.boundingBox())!.x - shellX).toBe(92);
 });
 
+test('macOS history reveals the selected file without reordering Recently opened', async ({ page }) => {
+  await openFixture(page);
+  for (const id of ['md', 'other', 'plain']) {
+    await page.evaluate(value => window.productTest.open([value]), id);
+    await active(page, id);
+  }
+  const order = () => page.evaluate(() => window.productTest.snapshot().order.readingIds);
+  const row = (id: string) => page.locator(`[data-document-id="${id}"] .doc-activate`);
+  // Leave room for the heading and two rows so the oldest file needs a reveal.
+  await page.locator('.document-list').evaluate(list => { list.style.maxHeight = '96px'; });
+  await expect(row('md')).not.toBeInViewport();
+  const checkVisit = async (id: string) => {
+    await active(page, id);
+    expect(await order()).toEqual(['plain', 'other', 'md']);
+    await expect(row(id)).toHaveAttribute('aria-current', 'page');
+    await expect(row(id)).toBeInViewport({ ratio: 1 });
+  };
+  await page.locator('.file-back').click(); await checkVisit('other');
+  await page.keyboard.press('Alt+ArrowLeft'); await checkVisit('md');
+  await page.locator('.file-forward').click(); await checkVisit('other');
+  await page.keyboard.press('Alt+ArrowRight'); await checkVisit('plain');
+
+  await row('other').click(); await active(page, 'other');
+  expect(await order()).toEqual(['other', 'plain', 'md']);
+});
+
 test('macOS back and forward follow actual visits, prune closed files and branch on open', async ({ page }) => {
   await openFixture(page);
   const back = page.locator('.file-back'), forward = page.locator('.file-forward');
