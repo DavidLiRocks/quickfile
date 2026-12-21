@@ -507,23 +507,6 @@ test('failed native finish keeps the closing gate until explicit cancellation an
   expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(false);
 });
 
-test('editing and saving respect manual order until a system open returns to the draft', async ({ page }) => {
-  await open(page, ['other', 'md']);
-  const order = () => page.evaluate(() => window.productTest.snapshot().order.readingIds);
-  await page.evaluate(() => window.productTest.app().move({ documentId: 'md', targetGroup: 'reading', beforeId: null }));
-  await append(page, ' SAVED');
-  await page.evaluate(() => window.productTest.command('save'));
-  await expect.poll(async () => (await buffer(page)).dirty).toBe(false);
-  expect(await order()).toEqual(['other', 'md']);
-  await append(page, ' RETAIN');
-  const draft = await buffer(page);
-  await open(page, ['other']);
-  await page.evaluate(() => window.productTest.systemOpen(['md']));
-  await expect.poll(order).toEqual(['md', 'other']);
-  await expect(source(page)).toContainText('RETAIN');
-  expect(await buffer(page)).toEqual(draft);
-});
-
 test('system queue ACK waits for dirty baseline ownership and keeps the draft', async ({ page }) => {
   await open(page); await append(page, ' RETAIN'); const before = await buffer(page);
   await page.evaluate(() => { window.productTest.holdTransfer(true); window.productTest.systemOpen(['md']); });
@@ -555,7 +538,7 @@ test('two queued native registrations use the latest real owner before ACK and p
   expect(await buffer(page)).toEqual(before);
   expect(await page.evaluate(() => window.productTest.counts().transfers)).toBe(1);
   expect(await page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('other');
-  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().order.readingIds)).toEqual(['other', 'md']);
+  expect(await page.evaluate(() => window.productTest.snapshot().order.readingIds)).toEqual(['other', 'md']);
 });
 
 test('failed fullscreen exit retains the system queue head until the real exit can succeed', async ({ page }) => {

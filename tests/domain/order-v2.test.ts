@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { assertReadingOrder, documentGroups, reduceDocumentState as reduce } from '../../src/app/document-store';
 import { defaultViewState } from '../../src/domain/document';
-import { readerError } from '../../src/domain/errors';
-import { restoreDocumentState, sessionContent } from '../../src/session/snapshot';
 import { FILE_TYPES, capabilitiesFor, fileTypeForName, PICKER_EXTENSIONS } from '../../src/domain/file-types';
 import { documentKindForName } from '../../src/domain/limits';
 import { register, registration } from './helpers';
@@ -31,63 +29,22 @@ describe('v2 manifest and explicit order', () => {
     expect(() => defaultViewState('future' as never)).toThrow(TypeError);
   });
 
-  it('appends new identities in input order and keeps passive loads, reloads and view changes in place', () => {
+  it('adds in input order at the front and never reorders on activation, reload, or view events', () => {
     let state = register(['A', 'B', 'C']);
-    expect(state.order.readingIds).toEqual(['A', 'B', 'C']);
+    expect(state.order.readingIds).toEqual(['C', 'B', 'A']);
     const order = state.order;
-    state = reduce(state, { type: 'ACTIVATE', documentId: 'C', at: 10000 });
-    state = reduce(state, { type: 'LOAD_READY', documentId: 'C', generation: state.generation });
-    state = reduce(state, { type: 'RELOAD', documentId: 'C' });
-    state = reduce(state, { type: 'VIEW_CHANGED', documentId: 'C', generation: state.generation,
+    state = reduce(state, { type: 'ACTIVATE', documentId: 'A', at: 10000 });
+    state = reduce(state, { type: 'LOAD_READY', documentId: 'A', generation: state.generation });
+    state = reduce(state, { type: 'RELOAD', documentId: 'A' });
+    state = reduce(state, { type: 'VIEW_CHANGED', documentId: 'A', generation: state.generation,
       viewState: { ...defaultViewState('markdown'), mode: 'source', wrap: false } });
     expect(state.order).toBe(order);
     state = register(['D'], state, 0);
-    expect(documentGroups(state).reading.map(doc => doc.id)).toEqual(['A', 'B', 'C', 'D']);
-  });
-
-  it('moves only the current successful reading identity, preserving pins, view and explicit session order', () => {
-    let state = register(['P', 'Q', 'A', 'B']);
-    for (const documentId of ['P', 'Q']) state = reduce(state, { type: 'TOGGLE_PIN', documentId, at: 1 });
-    const open = (documentId: string) => {
-      state = register([documentId], state);
-      const stamp = { documentId, generation: state.generation };
-      expect(reduce(state, { type: 'PROMOTE_READING', ...stamp })).toBe(state);
-      state = reduce(state, { type: 'LOAD_READY', ...stamp });
-      const { documents } = state;
-      state = reduce(state, { type: 'PROMOTE_READING', ...stamp });
-      expect(state.documents).toBe(documents);
-      expect(reduce(state, { type: 'PROMOTE_READING', ...stamp })).toBe(state);
-    };
-    open('A');
-    state = reduce(state, { type: 'VIEW_CHANGED', documentId: 'A', generation: state.generation,
-      viewState: { ...defaultViewState('markdown'), mode: 'source', sourceLine: 42 } });
-    open('B');
-    expect(state.order.readingIds).toEqual(['B', 'A']);
-    open('A');
-    open('Q');
-    expect(state.order).toEqual({ pinnedIds: ['P', 'Q'], readingIds: ['A', 'B'] });
-    expect(state.documents.filter(doc => doc.id === 'A')).toMatchObject([{ viewState: { sourceLine: 42 } }]);
-    state = reduce(state, { type: 'MOVE_DOCUMENT', documentId: 'A', targetGroup: 'reading', beforeId: null, at: 2 });
-    const saved = { ...sessionContent(state), revision: 1 };
-    state = restoreDocumentState(saved, state.documents);
-    expect(state.order).toEqual({ pinnedIds: ['P', 'Q'], readingIds: ['B', 'A'] });
-    open('A');
-    expect(state.order).toEqual({ pinnedIds: ['P', 'Q'], readingIds: ['A', 'B'] });
-  });
-
-  it('rejects failed and superseded promotions, including a slow previous read of the same ID', () => {
-    let state = register(['A', 'B']);
-    const slow = { type: 'PROMOTE_READING', documentId: 'B', generation: state.generation } as const;
-    state = reduce(state, { ...slow, type: 'LOAD_FAILED', error: readerError('FILE_NOT_FOUND', 'test') });
-    expect(reduce(state, slow)).toBe(state);
-    state = register(['B'], state);
-    state = reduce(state, { type: 'LOAD_READY', documentId: 'B', generation: state.generation });
-    expect(reduce(state, slow)).toBe(state);
-    expect(state.order.readingIds).toEqual(['A', 'B']);
+    expect(documentGroups(state).reading.map(doc => doc.id)).toEqual(['D', 'C', 'B', 'A']);
   });
 
   it('moves both directions using anchors, rejects stale anchors and toggles pin at group edges', () => {
-    let state = register(['D', 'C', 'B', 'A']);
+    let state = register(['A', 'B', 'C', 'D']);
     const active = state.activeDocumentId;
     const move = (documentId: string, targetGroup: 'reading' | 'pinned', beforeId: string | null) => {
       state = reduce(state, { type: 'MOVE_DOCUMENT', documentId, targetGroup, beforeId, at: 2 });
@@ -108,7 +65,7 @@ describe('v2 manifest and explicit order', () => {
   });
 
   it('advances synchronously across groups and rejects late loads without wrapping', () => {
-    let state = register(['C', 'B', 'A']);
+    let state = register(['A', 'B', 'C']);
     state = reduce(state, { type: 'TOGGLE_PIN', documentId: 'B', at: 1 });
     state = reduce(state, { type: 'ACTIVATE', documentId: 'B', at: 1 });
     const old = state.generation;
@@ -132,7 +89,7 @@ describe('v2 manifest and explicit order', () => {
       batch: { failures: [], successes: [{ inputIndex: 0, document: { ...registration('B'), registrationId: 'new', fingerprint: { size: 99, modifiedMs: 99 } } }] } });
     expect(state.documents[1]).toMatchObject({ registrationId: 'new', fingerprint: original.fingerprint,
       addedAt: original.addedAt, addedSequence: original.addedSequence, groupJoinedAt: original.groupJoinedAt });
-    expect(state.order.readingIds).toEqual(['A', 'B']);
+    expect(state.order.readingIds).toEqual(['B', 'A']);
   });
 
   it('reselection into an existing target preserves its group, position, baseline and view', () => {
@@ -140,7 +97,7 @@ describe('v2 manifest and explicit order', () => {
     state = reduce(state, { type: 'TOGGLE_PIN', documentId: 'source', at: 1 });
     const target = state.documents[1];
     state = reduce(state, { type: 'RESELECT_MERGE', sourceId: 'source', document: { ...registration('target'), registrationId: 'new' }, at: 2 });
-    expect(state.order).toEqual({ pinnedIds: [], readingIds: ['target', 'other'] });
+    expect(state.order).toEqual({ pinnedIds: [], readingIds: ['other', 'target'] });
     expect(state.documents.find(doc => doc.id === 'target')).toMatchObject({ group: 'reading', pinnedAt: null,
       viewState: target.viewState, addedAt: target.addedAt, registrationId: 'new' });
   });

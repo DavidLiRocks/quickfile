@@ -47,7 +47,7 @@ import type {ProductRendererObserver} from './product-renderers';
 import type { HtmlWebPageService } from '../renderers/html/services';
 
 const persisted = new Set<DocumentAction['type']>(['REGISTER_BATCH', 'PREVIEW_RECEIVED', 'PREVIEW_ACKED', 'ACTIVATE', 'TOGGLE_PIN', 'CLOSE',
-  'RESELECT_MERGE', 'LAYOUT_CHANGED', 'VIEW_CHANGED', 'MOVE_DOCUMENT', 'NAVIGATE_ADJACENT', 'PROMOTE_READING']);
+  'RESELECT_MERGE', 'LAYOUT_CHANGED', 'VIEW_CHANGED', 'MOVE_DOCUMENT', 'NAVIGATE_ADJACENT']);
 type DocumentLifecycle = { leave: LeaveCoordinator; protectDocument: typeof protectDocument; reselectDocument: typeof reselectDocument };
 
 import type { ListSearchRun } from './reading-list-search';
@@ -118,9 +118,6 @@ export class AppController {
   private resizeTimer?: ReturnType<typeof setTimeout>;
   private readonly pendingDrops: { token: string; intent: number }[] = [];
   private navigationIntent = 0;
-  private readingOpen?: { generation: number; adjacent: boolean };
-  private adjacentHeld = false;
-  private adjacentTimer?: ReturnType<typeof setTimeout>;
   private bulk?:BulkOpenCoordinator;
   private bulkPublishing=false;
   private bulkTasks=new Map<string,Promise<void>>();
@@ -149,8 +146,7 @@ export class AppController {
       navigateFile: this.fileNavigation ? direction => this.navigateFile(direction) : undefined,
       open, openRecentGenerated, openSettings,
       listSearch: options.listSearch, activate: id => { void this.activate(id); },
-      adjacent: direction => { this.adjacentHeld = true; this.navigateAdjacent(direction); },
-      dragEnded: () => this.settleReadingOpen(), move: target => this.move(target),
+      adjacent: direction => this.navigateAdjacent(direction), move: target => this.move(target),
       pin: id => { void this.pin(id); }, close: id => { void this.close(id); },
       reload: () => { void this.reload(); }, reselect: keepPosition => { void this.reselect(keepPosition); },
       fullscreen: options.editing?.desktop ? toggleFocusMode : undefined,
@@ -419,15 +415,6 @@ export class AppController {
       event.preventDefault();
       event.stopImmediatePropagation();
     };
-    const releaseArrow = (event: KeyboardEvent | FocusEvent) => {
-      if (!this.adjacentHeld || ('key' in event && event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
-      this.adjacentHeld = false;
-      if (this.readingOpen?.adjacent) this.settleReadingOpen();
-    };
-    window.addEventListener('keyup', releaseArrow, true);
-    window.addEventListener('blur', releaseArrow);
-    this.cleanups.push(() => window.removeEventListener('keyup', releaseArrow, true),
-      () => window.removeEventListener('blur', releaseArrow));
     window.addEventListener('keydown', escapeFullscreen, true);
     this.cleanups.push(() => window.removeEventListener('keydown', escapeFullscreen, true));
     window.addEventListener('keydown', keyboard, true); window.addEventListener('resize', resize);
@@ -509,6 +496,7 @@ export class AppController {
           yieldToUI:()=>new Promise(resolve=>setTimeout(resolve,0)),
           progress:(progress,publishedThrough)=>this.bulkProgress(progress,publishedThrough),
           published:(segment,progress)=>this.bulkPublished(segment,progress),
+          reopened: id => this.shell.ensureDocumentVisible(id, 'smooth'),
           settled:id=>this.cleanupRetiredBulk(id),
         });
         for(let i=0;i<this.navigationIntent;i++)this.bulk.newNavigationIntent();
@@ -659,18 +647,13 @@ export class AppController {
   activate(documentId: string): Promise<void> {
     if (!this.initialized || this.closing) return Promise.resolve();
     const intent = this.beginNavigationIntent();
-    const state = this.store.getSnapshot();
-    if (state.activeDocumentId === documentId) {
-      // Confirming the current row should not remount a live editor or restart a pending read.
-      if (state.pending?.mode !== 'reload') {
-        this.readingOpen = { generation: state.generation, adjacent: false };
-        this.settleReadingOpen();
-      }
+    if (this.store.getSnapshot().activeDocumentId === documentId) {
+      this.shell.ensureDocumentVisible(documentId, 'smooth');
       return Promise.resolve();
     }
     return this.navigationReady(intent, () => {
-      this.capture();
-      this.store.dispatch({ type: 'ACTIVATE', documentId, at: Date.now(), promoteOnReady: true });
+      this.capture(); this.store.dispatch({ type: 'ACTIVATE', documentId, at: Date.now() });
+      this.shell.ensureDocumentVisible(documentId, 'smooth');
     });
   }
   private navigateFile(direction: -1 | 1): void {
@@ -680,8 +663,8 @@ export class AppController {
       if (history.target(direction) !== id || !documentEntry(this.store.getSnapshot(), id)) return;
       this.capture();
       history.move(direction);
-      this.store.dispatch({ type: 'ACTIVATE', documentId: id, at: Date.now(), promoteOnReady: true });
-      this.shell.ensureDocumentVisible(id);
+      this.store.dispatch({ type: 'ACTIVATE', documentId: id, at: Date.now() });
+      this.shell.ensureDocumentVisible(id, 'smooth');
     });
   }
   async returnToLinkSource(): Promise<void> {
@@ -701,7 +684,7 @@ export class AppController {
   }
   navigateAdjacent(direction: 'previous' | 'next'): void {
     if (!this.initialized || this.closing) return;
-    const intent = this.beginNavigationIntent(true);
+    const intent = this.beginNavigationIntent();
     const focused = document.activeElement;
     void this.navigationReady(intent, () => {
       const moveRowFocus = focused?.closest('.doc-activate') && document.activeElement === focused;
@@ -709,8 +692,6 @@ export class AppController {
       const current = this.store.getSnapshot().activeDocumentId;
       if (moveRowFocus) this.shell.focusDocument(current);
       else this.shell.ensureDocumentVisible(current);
-      // Clamping at an edge does not dispatch another activation.
-      this.settleReadingOpen();
     });
   }
   private navigationReady(intent: number, action: () => void): Promise<void> {
@@ -838,27 +819,9 @@ export class AppController {
     if (!this.disposed) await this.editing?.session.flushOwnership();
   }
 
-  private beginNavigationIntent(adjacent = false): number {
-    clearTimeout(this.adjacentTimer);
-    if (!adjacent || !this.readingOpen?.adjacent) this.readingOpen = undefined;
+  private beginNavigationIntent(): number {
     this.pendingBulkNotice=undefined;
     this.commands.invalidateLinks();this.bulk?.newNavigationIntent(); return ++this.navigationIntent;
-  }
-
-  // A renderer can report ready again after editing. Consume a deliberate open
-  // once, and keep the traversal order fixed through key repeat and quick taps.
-  private settleReadingOpen(immediate = false): void {
-    const open = this.readingOpen;
-    if (!open || this.disposed || this.shell.draggingDocument) return;
-    const { activeDocumentId, generation, pending } = this.store.getSnapshot();
-    if (pending || !activeDocumentId || generation !== open.generation) return;
-    clearTimeout(this.adjacentTimer);
-    if (open.adjacent && !immediate) {
-      if (!this.adjacentHeld) this.adjacentTimer = setTimeout(() => this.settleReadingOpen(true), 350);
-      return;
-    }
-    this.readingOpen = undefined;
-    this.store.dispatch({ type: 'PROMOTE_READING', documentId: activeDocumentId, generation });
   }
 
   private saveBulkCheckpoint(value:BulkPublicationCheckpoint):void {
@@ -902,8 +865,8 @@ export class AppController {
   private resumeRegisteredReader(): void {
     const active = this.active();
     if (active && this.registrationWaiting === active.id && !active.registrationPending) {
-      this.store.dispatch({ type: 'RELOAD', documentId: active.id });
       this.registrationWaiting = null;
+      this.store.dispatch({ type: 'RELOAD', documentId: active.id });
     }
   }
   private acceptBulk(progress:BulkProgress,navigation:number,freshPicker=false,canContinue?:()=>boolean):Promise<void> {
@@ -983,15 +946,17 @@ export class AppController {
       // A stale successful batch still joins the list and renews registration
       // owners. Only an empty reader needs a fallback selection for a valid
       // nonempty session; that fallback must not reclaim the user's focus.
-      const activate = current || this.store.getSnapshot().activeDocumentId === null;
+      const before = this.store.getSnapshot();
+      const activate = current || before.activeDocumentId === null;
       if (activate) this.capture();
-      this.store.dispatch({ type: 'REGISTER_BATCH', batch, at: Date.now(), activate, promoteOnReady: current });
+      const { activeDocumentId } = this.store.dispatch({ type: 'REGISTER_BATCH', batch, at: Date.now(), activate });
       for (const { document } of batch.successes) {
         const entry = this.store.getSnapshot().documents.find(entry => entry.id === document.id);
         if (entry) await this.editing?.session.adopt(entry);
       }
-      if (current && intent === this.navigationIntent && canActivate() && !this.closing) {
-        this.shell.focusDocument(this.store.getSnapshot().activeDocumentId);
+      if (current && intent === this.navigationIntent && !this.closing && activeDocumentId === this.store.getSnapshot().activeDocumentId) {
+        if (documentEntry(before, activeDocumentId)) this.shell.ensureDocumentVisible(activeDocumentId, 'smooth');
+        else this.shell.focusDocument(activeDocumentId);
       }
     }
     if (batch.failures.length) this.shell.showNotice(messageRef('app.openFailures', { details:
@@ -1060,14 +1025,9 @@ export class AppController {
     if (state.activeDocumentId && viewState) this.store.dispatch({ type: 'VIEW_CHANGED', documentId: state.activeDocumentId, generation: state.generation, viewState });
   }
   private changed(state: DocumentState, action: DocumentAction): void {
-    if (action.type === 'LOAD_FAILED' ||
-        ((action.type === 'MOVE_DOCUMENT' || action.type === 'TOGGLE_PIN') && action.documentId === state.activeDocumentId)) {
-      this.readingOpen = undefined;
-      clearTimeout(this.adjacentTimer);
-    }
     if(this.pendingBulkNotice&&(this.pendingBulkNotice.documentId!==state.activeDocumentId||this.pendingBulkNotice.generation!==state.generation))this.pendingBulkNotice=undefined;
     if (!this.closing) this.watchDocument(documentEntry(state, state.activeDocumentId));
-    if (action.type !== 'VIEW_CHANGED') this.shell.render(state, action.type === 'PROMOTE_READING');
+    if (action.type !== 'VIEW_CHANGED') this.shell.render(state);
     this.shell.searchMembershipChanged(action.type);
     const history = this.fileNavigation;
     if (history) {
@@ -1080,17 +1040,8 @@ export class AppController {
       }
     } else if (this.linkTrail) this.updateLinkSource();
     if (!this.bulkPublishing && persisted.has(action.type)) this.coordinator?.updateLazy(() => sessionContent(state), action.type === 'VIEW_CHANGED' ? 'view' : 'immediate');
-    if (action.type === 'LOAD_READY') this.settleReadingOpen();
     if (['ACTIVATE', 'NAVIGATE_ADJACENT', 'REGISTER_BATCH', 'CLOSE', 'RESELECT_MERGE', 'RELOAD', 'PREVIEW_RECEIVED'].includes(action.type)) {
       if (this.closing || state.generation <= this.hostGeneration) return;
-      if (action.type === 'RELOAD' && this.registrationWaiting === action.documentId && this.readingOpen) {
-        // The user selected a restored row while its registration was still pending.
-        this.readingOpen.generation = state.generation;
-      } else {
-        const adjacent = action.type === 'NAVIGATE_ADJACENT';
-        const direct = (action.type === 'ACTIVATE' || action.type === 'REGISTER_BATCH') && action.promoteOnReady;
-        this.readingOpen = direct || adjacent ? { generation: state.generation, adjacent } : undefined;
-      }
       this.hostGeneration = state.generation;
       const active = this.active();
       if (state.pending?.mode !== 'reload') this.shell.resetReader();
@@ -1404,7 +1355,6 @@ export class AppController {
   }
 
   async flush(): Promise<void> {
-    this.settleReadingOpen(true);
     if (this.resizeTimer) { clearTimeout(this.resizeTimer); this.resizeTimer = undefined; }
     const layout = this.store.getSnapshot().layout;
     if (this.initialized && (layout.windowWidth !== window.innerWidth || layout.windowHeight !== window.innerHeight)) {
@@ -1413,7 +1363,6 @@ export class AppController {
     this.capture(); await this.coordinator?.flush();
   }
   async requestClose(requestId: string): Promise<void> {
-    this.settleReadingOpen(true);
     this.recentGeneratedDialog?.close();
     this.pendingBulkNotice=undefined;
     if (this.editing) return this.requestEditingClose(requestId);
@@ -1439,7 +1388,6 @@ export class AppController {
     } finally { if (timeout) clearTimeout(timeout); }
   }
   async dispose(): Promise<void> {
-    clearTimeout(this.adjacentTimer);
     this.disposed=true;this.shell.stopSearch();this.pendingBulkNotice=undefined;this.previewHistory?.dispose();
     this.agentQueue?.dispose();
     this.recentGeneratedDialog?.close();

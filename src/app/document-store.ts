@@ -35,11 +35,10 @@ type LoadStamp = Readonly<{ documentId: DocumentId; generation: number }>;
 export type DocumentAction =
   | Readonly<{ type: 'PREVIEW_RECEIVED'; eventId: string; document?: RegisteredDocument; at: number }>
   | Readonly<{ type: 'PREVIEW_ACKED'; eventId: string }>
-  | Readonly<{ type: 'REGISTER_BATCH'; batch: RegistrationBatch; at: number; activate?: boolean; promoteOnReady?: boolean }>
+  | Readonly<{ type: 'REGISTER_BATCH'; batch: RegistrationBatch; at: number; activate?: boolean }>
   | Readonly<{type:'RESTORE_REGISTRATION_FAILED';documentId:string;error:ReaderError}>
   | Readonly<{ type: 'RESTORE_FINISHED'; error: ReaderError }>
-  | Readonly<{ type: 'ACTIVATE'; documentId: DocumentId; at: number; promoteOnReady?: boolean }>
-  | (LoadStamp & Readonly<{ type: 'PROMOTE_READING' }>)
+  | Readonly<{ type: 'ACTIVATE'; documentId: DocumentId; at: number }>
   | Readonly<{ type: 'NAVIGATE_ADJACENT'; direction: 'previous' | 'next'; at: number }>
   | Readonly<{ type: 'MOVE_DOCUMENT'; documentId: DocumentId; targetGroup: ReadingGroup; beforeId: DocumentId | null; at: number }>
   | Readonly<{ type: 'TOGGLE_PIN'; documentId: DocumentId; at: number }>
@@ -211,6 +210,7 @@ export function reduceDocumentState(state: DocumentState, action: DocumentAction
     case 'REGISTER_BATCH': {
       if (!action.batch.successes.length) return state;
       const documents = [...state.documents];
+      const readingIds = [...state.order.readingIds];
       const indexes = new Map(documentIndex(state.documents));
       const newIds: string[] = [];
       let activationOrder = state.activationOrder;
@@ -240,8 +240,7 @@ export function reduceDocumentState(state: DocumentState, action: DocumentAction
       documentIndexes.set(documents, indexes);
       const registered = replace(state, { activationOrder, addedSequence,
         layout: layoutForDocuments(state.layout, documents.length),
-        // Registration also covers Quick Look, background segments and superseded opens.
-        order: newIds.length ? { pinnedIds: state.order.pinnedIds, readingIds: [...state.order.readingIds, ...newIds] } : undefined }, documents);
+        order: newIds.length ? { pinnedIds: state.order.pinnedIds, readingIds: [...newIds.reverse(), ...readingIds] } : undefined }, documents);
       return action.activate === false ? registered : activate(registered, lastId, action.at);
     }
     case 'RESTORE_REGISTRATION_FAILED':return updateEntry(state,action.documentId,item=>item.registrationPending?({...item,registrationPending:false,status:'error',lastError:action.error,fileMissing:isMissingFileError(action.error)}):item);
@@ -255,13 +254,6 @@ export function reduceDocumentState(state: DocumentState, action: DocumentAction
       return replace(state, {}, documents);
     }
     case 'ACTIVATE': return activate(state, action.documentId, action.at);
-    case 'PROMOTE_READING': {
-      if (!isCurrent(state, action) || state.pending) return state;
-      const entry = documentEntry(state, action.documentId);
-      const { pinnedIds, readingIds } = state.order;
-      if (entry?.status !== 'ready' || entry.group !== 'reading' || readingIds[0] === entry.id) return state;
-      return replace(state, { order: { pinnedIds, readingIds: [entry.id, ...readingIds.filter(id => id !== entry.id)] } });
-    }
     case 'NAVIGATE_ADJACENT': {
       const ids = displayedDocumentIds(state);
       const current = state.activeDocumentId === null ? -1 : (orderIndex(state.order).positions.get(state.activeDocumentId) ?? -1);

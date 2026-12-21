@@ -3,7 +3,7 @@ import type {} from './fixture';
 const row = (page: Page, id: string) => page.locator(`[data-document-id="${id}"] .doc-activate`);
 async function start(page: Page) {
   await page.goto('/tests/integration-shell/fixture.html'); await page.waitForFunction(() => !!window.shellTest);
-  await page.evaluate(() => window.shellTest.open(['other', 'md', 'html'])); await expect(page.locator('.load-status')).toBeHidden();
+  await page.evaluate(() => window.shellTest.open(['md', 'other', 'html'])); await expect(page.locator('.load-status')).toBeHidden();
 }
 async function newerArrow(page: Page) {
   await row(page, 'html').focus(); await page.keyboard.press('ArrowDown');
@@ -18,7 +18,7 @@ test('RV02-M1-001: an accepted batch waiting behind close/flush retains a newer 
   await start(page); await page.evaluate(() => { window.shellTest.holdSaves(true); void window.shellTest.app().close('md'); });
   await expect(row(page, 'md')).toHaveCount(0); await page.evaluate(() => { void window.shellTest.open(['pdf']); }); await newerArrow(page);
   await page.evaluate(() => window.shellTest.holdSaves(false)); await stillOther(page);
-  await expect.poll(() => page.evaluate(() => window.shellTest.snapshot().order.readingIds)).toEqual(['other', 'html', 'pdf']);
+  expect(await page.evaluate(() => window.shellTest.snapshot().order.readingIds)).toEqual(['pdf', 'html', 'other']);
 });
 
 test('RV02-M1-001: an in-flight picker adopts its successes without reversing newer selection or restoring old focus', async ({ page }) => {

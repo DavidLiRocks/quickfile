@@ -8,10 +8,10 @@ import { deferred, register, registration, ticks } from '../domain/helpers';
 
 afterEach(() => vi.unstubAllGlobals());
 const batch = (...ids: string[]): RegistrationBatch => ({ successes: ids.map((id, inputIndex) => ({ inputIndex, document: { ...registration(id), registrationId: `new-${id}` } })), failures: [] });
-function harness(ids = ['A', 'B', 'C']) {
+function harness(ids = ['C', 'B', 'A']) {
   const focus = { isConnected: true, focus: vi.fn(), closest: () => null };
   vi.stubGlobal('document', { activeElement: focus });
-  const initial = register(['A'], register(ids));
+  const initial = register(ids);
   const store = new DocumentStore({ ...initial, documents: initial.documents.map(entry => ({ ...entry, registrationId: `old-${entry.id}` })) });
   const owners = new Map(ids.map(id => [id, `old-${id}`]));
   const client = {
@@ -43,7 +43,7 @@ it('RV02-M1-001: batch waiting behind close/flush preserves newer selection and 
   h.owners.set('B', 'new-B'); h.owners.set('D', 'new-D'); const opening = h.app.acceptBatch(batch('B', 'D')); h.app.navigateAdjacent('next');
   expect(h.app.getSnapshot().activeDocumentId).toBe('B'); writer.resolve(); await Promise.all([closing, opening]);
   expect(h.app.getSnapshot().activeDocumentId).toBe('B'); expect(h.shell.ensureDocumentVisible).toHaveBeenLastCalledWith('B'); expect(h.shell.focusDocument).not.toHaveBeenCalled();
-  expect(h.app.getSnapshot().order.readingIds).toEqual(['A', 'B', 'D']);
+  expect(h.app.getSnapshot().order.readingIds).toEqual(['D', 'A', 'B']);
   expect(h.app.getSnapshot().documents.find(entry => entry.id === 'B')?.registrationId).toBe('new-B');
   expect(h.app.getSnapshot().documents.find(entry => entry.id === 'D')?.registrationId).toBe('new-D');
   expect(h.client.releaseDocument).toHaveBeenCalledExactlyOnceWith('C', 'old-C'); expect(h.owners.get('B')).toBe('new-B'); expect(h.owners.get('D')).toBe('new-D');

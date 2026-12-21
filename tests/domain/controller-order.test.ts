@@ -15,7 +15,7 @@ function harness(ids = ['C', 'B', 'A'], firstFlush: Promise<void> = Promise.reso
   const client = { releaseDocument: vi.fn(async (id: string, owner?: string) => { if (owner && registered.get(id) === owner) registered.delete(id); }) };
   const app: any = Object.assign(Object.create(AppController.prototype), {
     store, initialized: true, operations: Promise.resolve(), navigationIntent: 0,
-    host: { capture: () => null }, shell: { focusDocument() {}, showError() {} }, client,
+    host: { capture: () => null }, shell: { focusDocument() {}, ensureDocumentVisible() {}, showError() {} }, client,
     coordinator: { flush: () => ++flushes === 1 ? firstFlush : Promise.resolve() },
     commands: new CommandRouter({ open() {}, close() {}, pin() {} }),
   });
