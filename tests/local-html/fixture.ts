@@ -4,7 +4,6 @@ import { domRendererSurface } from '../../src/app/renderer-host';
 import { BufferStore } from '../../src/editor/buffers';
 import { defaultViewState, type DocumentEntry } from '../../src/domain/document';
 import { resourceAuthorityToken, type TextPreviewFactory } from '../../src/renderers/contracts';
-import { createHtmlAdapter } from '../../src/renderers/html';
 import type { HtmlWebPageService } from '../../src/renderers/html/services';
 
 let generation = 0, store = new BufferStore(); const events: TextPreviewHostEvent[] = [], links: string[] = [];
@@ -23,7 +22,7 @@ const client = {
   async issueLinkGesture() { links.push('gesture'); return 'gesture'; }, async resolveDocumentLink(): Promise<never> { throw new Error('NO_LINK'); }, async openExternalLink() { links.push('activate'); },
 };
 const productFactory = createTextProductRendererFactory({ client, webPages });
-const factory: TextPreviewFactory = (kind, context) => allowScripts ? createHtmlAdapter({ webPages, allowScripts: true }) : productFactory(kind, context);
+const factory: TextPreviewFactory = (kind, context) => productFactory(kind, context, { allowHtmlScripts: allowScripts || undefined });
 Object.assign(factory, productFactory);
 const host = new TextPreviewHost({
   factory,
