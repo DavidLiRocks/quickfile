@@ -162,9 +162,10 @@ test('files in Recently generated reflect folders added and removed in Settings'
   await add.focus();
   await add.press('Enter');
   await expect(outputFolder).toBeVisible();
-  await expect(help).toBeHidden();
+  await expect(help).toBeVisible();
   await add.click();
   await expect(downloadsFolder).toBeVisible();
+  await expect(help).toBeVisible();
   await add.click();
   await expect.poll(() => page.evaluate(() => window.shellTest.recentCalls().filter(command => command === 'add_recent_generated_directory').length)).toBe(3);
   await expect(outputFolder).toBeVisible();
@@ -184,6 +185,7 @@ test('files in Recently generated reflect folders added and removed in Settings'
   await tab.click();
   await expect(outputFolder).toBeVisible();
   await expect(downloadsFolder).toBeVisible();
+  await expect(help).toBeVisible();
   await panel.getByRole('button', { name: /^Remove Folder .*\/fixtures\/ai-output/ }).click();
   await expect(outputFolder).toBeHidden();
   await expect(downloadsFolder).toBeVisible();
@@ -198,6 +200,7 @@ test('files in Recently generated reflect folders added and removed in Settings'
   await page.evaluate(() => window.shellTest.command('settings'));
   await tab.click();
   await panel.getByRole('button', { name: /^Remove Folder .*\/fixtures\/downloads/ }).click();
+  await expect(downloadsFolder).toBeHidden();
   await expect(help).toBeVisible();
 });
 

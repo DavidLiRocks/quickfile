@@ -68,7 +68,7 @@ export function createRecentFoldersPanel(host: HTMLElement, i18n: I18nService, c
     setBusy(retry);
     status.textContent = failure ? i18n.message(failure)
       : busy && !directories ? i18n.message('settings.monitoredFoldersLoading')
-      : directories?.length === 0 ? i18n.message('settings.monitoredFoldersEmpty') : '';
+      : i18n.message('settings.monitoredFoldersEmpty');
     list.setAttribute('aria-label', i18n.message('recentGenerated.folders'));
     list.setAttribute('aria-busy', String(busy));
     list.hidden = rows.length === 0;
