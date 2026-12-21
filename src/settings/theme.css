@@ -9,6 +9,8 @@
   --surface-dark: #252527;
   --reader-fg-light: #24292f;
   --reader-fg-dark: #d8dee7;
+  --muted-dark: #adadb2;
+  --accent-dark: #78baff;
 }
 :root,
 :root[data-theme=dark] [data-theme=light],
@@ -38,11 +40,11 @@
   --surface: var(--surface-dark);
   --sidebar: #1b1b1d;
   --text: #e8e8ea;
-  --muted: #adadb2;
+  --muted: var(--muted-dark);
   --line: #464649;
   --active: #3d3d41;
   --hover: #333336;
-  --accent: #78baff;
+  --accent: var(--accent-dark);
   --heading-marker: #ffb45c;
   --reader-fg: var(--reader-fg-dark);
   --pdf-backdrop: #1e1e21;
