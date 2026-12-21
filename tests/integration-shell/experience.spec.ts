@@ -29,21 +29,23 @@ test('same-name files, repeat opens, pins and manual order survive restart', asy
   await ready(page, 'md');
   await page.evaluate(() => window.shellTest.drop(['other']));
   await ready(page, 'other');
-  expect(await order(page)).toEqual({ pinnedIds: ['html', 'pdf'], readingIds: ['other', 'md'] });
+  const initial = { pinnedIds: ['html', 'pdf'], readingIds: ['other', 'md'] };
+  expect(await order(page)).toEqual(initial);
   await row(page, 'md').click();
   await ready(page, 'md');
   await expect(row(page, 'md')).toBeFocused();
   await expect(page.locator('.qf-md-source')).toContainText('# Root');
+  expect(await order(page)).toEqual(initial);
   await row(page, 'pdf').click();
   await ready(page, 'pdf');
-  expect(await order(page)).toEqual({ pinnedIds: ['html', 'pdf'], readingIds: ['md', 'other'] });
-  await page.evaluate(() => window.shellTest.app().move({ documentId: 'md', targetGroup: 'reading', beforeId: null }));
+  expect(await order(page)).toEqual(initial);
+  await page.evaluate(() => window.shellTest.app().move({ documentId: 'other', targetGroup: 'reading', beforeId: null }));
   await page.evaluate(() => window.shellTest.restart());
   await ready(page, 'pdf');
-  expect(await order(page)).toEqual({ pinnedIds: ['html', 'pdf'], readingIds: ['other', 'md'] });
-  await page.evaluate(() => window.shellTest.open(['other', 'md', 'md']));
-  await ready(page, 'md');
   expect(await order(page)).toEqual({ pinnedIds: ['html', 'pdf'], readingIds: ['md', 'other'] });
+  await page.evaluate(() => window.shellTest.open(['md', 'other', 'other']));
+  await ready(page, 'other');
+  expect(await order(page)).toEqual(initial);
 });
 
 test('a document link promotes an existing file only when its body opens', async ({ page }) => {
@@ -82,7 +84,7 @@ test('late reads, failed opens, reload, restore and close fallback leave the lis
   expect(await order(page)).toEqual({ pinnedIds: [], readingIds: ['html', 'md'] });
 });
 
-test('held and repeated arrows keep traversal stable, including at the edge, until the last open settles', async ({ page }) => {
+test('held and repeated arrows keep traversal stable at the edge and after Enter', async ({ page }) => {
   await start(page);
   await row(page, 'html').focus();
   await page.keyboard.down('ArrowDown');
@@ -101,10 +103,28 @@ test('held and repeated arrows keep traversal stable, including at the edge, unt
     expect((await order(page)).readingIds).toEqual(['html', 'md', 'other']);
   }
   await page.keyboard.press('Enter');
-  await expect.poll(() => order(page)).toEqual({ pinnedIds: [], readingIds: ['other', 'html', 'md'] });
+  expect(await order(page)).toEqual({ pinnedIds: [], readingIds: ['html', 'md', 'other'] });
   await expect(row(page, 'other')).toBeFocused();
   await expect(row(page, 'other')).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('.qf-md-source')).toContainText('# Other');
+});
+
+test('leaving the sidebar during a slow arrow selection preserves manual order through restart', async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => {
+    window.shellTest.app().move({ documentId: 'other', targetGroup: 'reading', beforeId: 'md' });
+    window.shellTest.holdReads(true);
+  });
+  const initial = await order(page);
+  await row(page, 'html').press('ArrowDown');
+  await expect(row(page, 'other')).toBeFocused();
+  await page.locator('.sidebar-toggle').focus();
+  await page.evaluate(() => window.shellTest.holdReads(false));
+  await ready(page, 'other');
+  expect(await order(page)).toEqual(initial);
+  await page.evaluate(() => window.shellTest.restart());
+  await ready(page, 'other');
+  expect(await order(page)).toEqual(initial);
 });
 
 test('opening a row near the end of the virtual list keeps that row visible and focused', async ({ page }) => {
@@ -112,13 +132,20 @@ test('opening a row near the end of the virtual list keeps that row visible and 
   await start(page, ['md']);
   await page.evaluate(() => window.shellTest.openMany());
   await ready(page, 'sidebar-29');
-  await page.locator('.document-list').evaluate(node => { node.scrollTop = node.scrollHeight; });
+  const initial = await order(page);
+  const list = page.locator('.document-list');
+  await list.hover({ trial: true });
+  const top = await list.evaluate(node => { node.scrollTop = node.scrollHeight; return node.scrollTop; });
   const target = row(page, 'sidebar-27');
-  await target.click();
+  await expect(target).toBeInViewport({ ratio: 1 });
+  // Click the visible row without Playwright scrolling it into view first.
+  const box = (await target.boundingBox())!;
+  await page.mouse.click(box.x + 35, box.y + box.height / 2);
   await ready(page, 'sidebar-27');
-  await expect(target).toBeInViewport();
+  await expect(target).toBeInViewport({ ratio: 1 });
   await expect(target).toBeFocused();
-  expect((await order(page)).readingIds.slice(0, 3)).toEqual(['sidebar-27', 'sidebar-29', 'md']);
+  expect(await order(page)).toEqual(initial);
+  await expect(list).toHaveJSProperty('scrollTop', top);
 });
 
 test('arrows synchronously cross groups, clamp, and retain sidebar focus while read and save are blocked', async ({ page }) => {
@@ -146,7 +173,7 @@ test('sidebar arrows select and focus adjacent files after Settings closes', asy
   await ready(page, 'other');
   await row(page, 'md').click();
   await ready(page, 'md');
-  expect((await order(page)).readingIds).toEqual(['md', 'other']);
+  expect((await order(page)).readingIds).toEqual(['other', 'md']);
   await expect(row(page, 'md')).toBeFocused();
 
   await page.evaluate(() => window.shellTest.command('settings'));
@@ -158,10 +185,10 @@ test('sidebar arrows select and focus adjacent files after Settings closes', asy
   await expect(settings).toBeHidden();
   await expect(row(page, 'md')).toBeFocused();
 
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
   await expect(row(page, 'other')).toHaveAttribute('aria-current', 'page');
   await expect(row(page, 'other')).toBeFocused();
-  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowDown');
   await expect(row(page, 'md')).toHaveAttribute('aria-current', 'page');
   await expect(row(page, 'md')).toBeFocused();
 });
@@ -398,13 +425,13 @@ test('unregistered text and code kinds stay unavailable without a fake reading s
 });
 
 test('a late reselect result adopts registration without reversing newer arrow selection', async ({ page }) => {
-  await start(page, ['md', 'html', 'other']); await row(page, 'md').click(); await expect(page.locator('.load-status')).toBeHidden();
+  await start(page, ['md', 'other', 'html']); await row(page, 'md').click(); await ready(page, 'md');
   await page.evaluate(() => { window.shellTest.holdReselect(true); void window.shellTest.app().reselect(); });
   await page.waitForTimeout(30); await row(page, 'md').focus(); await page.keyboard.press('ArrowDown');
   expect(await page.evaluate(() => window.shellTest.snapshot().activeDocumentId)).toBe('other');
   await page.evaluate(() => window.shellTest.holdReselect(false)); await page.evaluate(() => window.shellTest.app().flush());
   await expect(row(page, 'other')).toBeFocused(); expect(await page.evaluate(() => window.shellTest.snapshot().activeDocumentId)).toBe('other');
-  await expect.poll(() => order(page)).toEqual({ pinnedIds: [], readingIds: ['other', 'md', 'html'] });
+  expect(await order(page)).toEqual({ pinnedIds: [], readingIds: ['html', 'md', 'other'] });
 });
 
 test('constrained split keeps the preferred ratio on cancel and keyboard adjusts the visible ratio', async ({ page }) => {

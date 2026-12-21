@@ -95,17 +95,19 @@ test('reveals the same active row without reloading, scrolling the reader or tak
     return { top: el.scrollTop, generation: window.shellTest.snapshot().generation };
   });
   await page.evaluate(() => window.shellTest.app().move({ documentId: 'sidebar-29', targetGroup: 'reading', beforeId: null }));
-  await list(page).evaluate(el => { el.scrollTop = el.scrollHeight; });
-  await expect(row(page, 'sidebar-29')).toBeInViewport({ ratio: 1 });
+  const initial = await order(page);
+  const bottom = await list(page).evaluate(el => 32 + 30 * 32 - el.clientHeight);
+  await expect(row(page, 'sidebar-29')).toHaveCount(0);
   await page.evaluate(() => window.shellTest.app().activate('sidebar-29'));
   await expect(row(page, 'sidebar-29')).toBeInViewport({ ratio: 1 });
   await expect(reader).toBeFocused();
-  expect((await order(page)).readingIds[0]).toBe('sidebar-29');
+  expect(await order(page)).toEqual(initial);
   expect(await reader.evaluate(el => ({ top: el.scrollTop, generation: window.shellTest.snapshot().generation }))).toEqual(before);
-  await expect(list(page)).toHaveJSProperty('scrollTop', 32);
-  await list(page).evaluate(el => { el.scrollTop += 12; });
+  await expect(list(page)).toHaveJSProperty('scrollTop', bottom);
+  await list(page).evaluate(el => { el.scrollTop -= 12; });
   await page.evaluate(() => window.shellTest.app().activate('sidebar-29'));
-  await expect(list(page)).toHaveJSProperty('scrollTop', 32);
+  await expect(list(page)).toHaveJSProperty('scrollTop', bottom);
+  expect(await order(page)).toEqual(initial);
 });
 
 test('failed and superseded opens never scroll to the old or new row', async ({ page }) => {
@@ -163,8 +165,10 @@ test('a picker reopening the active file reveals a clipped bottom edge and honor
   await openList(page);
   await page.evaluate(async () => {
     for (let i = 1; i <= 15; i++) await window.shellTest.app().pin('sidebar-' + i);
-    await window.shellTest.app().activate('sidebar-0');
+    await window.shellTest.open(['sidebar-0']);
   });
+  await expect(page.locator('.load-status')).toBeHidden();
+  expect((await order(page)).readingIds[0]).toBe('sidebar-0');
   await expect(row(page, 'sidebar-0')).toBeInViewport({ ratio: 1 });
   const top = await list(page).evaluate(el => {
     const top = el.scrollTop;

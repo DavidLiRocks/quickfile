@@ -118,7 +118,7 @@ export class AppController {
   private resizeTimer?: ReturnType<typeof setTimeout>;
   private readonly pendingDrops: { token: string; intent: number }[] = [];
   private navigationIntent = 0;
-  private readingOpen?: { generation: number; mode: SidebarOnReady | 'adjacent'; focusFrom?: Element };
+  private readingOpen?: { generation: number; mode: SidebarOnReady; focusFrom?: Element };
   private bulk?:BulkOpenCoordinator;
   private bulkPublishing=false;
   private bulkTasks=new Map<string,Promise<void>>();
@@ -147,7 +147,7 @@ export class AppController {
       navigateFile: this.fileNavigation ? direction => this.navigateFile(direction) : undefined,
       open, openRecentGenerated, openSettings,
       listSearch: options.listSearch, activate: id => { void this.activate(id); },
-      adjacent: direction => this.navigateAdjacent(direction), endAdjacent: () => this.settleReadingOpen(true),
+      adjacent: direction => this.navigateAdjacent(direction),
       dragEnded: () => this.settleReadingOpen(), move: target => this.move(target),
       pin: id => { void this.pin(id); }, close: id => { void this.close(id); },
       reload: () => { void this.reload(); }, reselect: keepPosition => { void this.reselect(keepPosition); },
@@ -653,14 +653,14 @@ export class AppController {
     if (state.activeDocumentId === documentId) {
       // Confirming the current row should not remount a live editor or restart a pending read.
       if (state.pending?.mode !== 'reload') {
-        this.readingOpen = { generation: state.generation, mode: 'promote' };
+        this.readingOpen = { generation: state.generation, mode: 'reveal' };
         this.settleReadingOpen();
       }
       return Promise.resolve();
     }
     return this.navigationReady(intent, () => {
       this.capture();
-      this.store.dispatch({ type: 'ACTIVATE', documentId, at: Date.now(), sidebarOnReady: 'promote' });
+      this.store.dispatch({ type: 'ACTIVATE', documentId, at: Date.now(), sidebarOnReady: 'reveal' });
     });
   }
   private navigateFile(direction: -1 | 1): void {
@@ -690,7 +690,7 @@ export class AppController {
   }
   navigateAdjacent(direction: 'previous' | 'next'): void {
     if (!this.initialized || this.closing) return;
-    const intent = this.beginNavigationIntent(true);
+    const intent = this.beginNavigationIntent();
     const focused = document.activeElement;
     void this.navigationReady(intent, () => {
       const moveRowFocus = focused?.closest('.doc-activate') && document.activeElement === focused;
@@ -698,8 +698,6 @@ export class AppController {
       const current = this.store.getSnapshot().activeDocumentId;
       if (moveRowFocus) this.shell.focusDocument(current);
       else this.shell.ensureDocumentVisible(current);
-      // Clamping at an edge does not dispatch another activation.
-      this.settleReadingOpen();
     });
   }
   private navigationReady(intent: number, action: () => void): Promise<void> {
@@ -827,23 +825,17 @@ export class AppController {
     if (!this.disposed) await this.editing?.session.flushOwnership();
   }
 
-  private beginNavigationIntent(adjacent = false): number {
+  private beginNavigationIntent(): number {
     this.shell.stopReveal();
-    if (!adjacent || this.readingOpen?.mode !== 'adjacent') this.readingOpen = undefined;
+    this.readingOpen = undefined;
     this.pendingBulkNotice=undefined;
     this.commands.invalidateLinks();this.bulk?.newNavigationIntent(); return ++this.navigationIntent;
   }
 
   // Repeated ready events (e.g. after editing) must not replay an open.
-  // Keep the order stable until the user confirms a row or leaves the list,
-  // including pauses between arrow presses and a final read still in flight.
-  private settleReadingOpen(endAdjacent = false): void {
+  private settleReadingOpen(): void {
     const open = this.readingOpen;
     if (!open || this.disposed) return;
-    if (open.mode === 'adjacent') {
-      if (!endAdjacent) return;
-      open.mode = 'promote';
-    }
     const { activeDocumentId, generation, pending } = this.store.getSnapshot();
     if (this.shell.draggingDocument || pending || !activeDocumentId || generation !== open.generation) return;
     this.readingOpen = undefined;
@@ -1092,8 +1084,8 @@ export class AppController {
         // The user selected a restored row while its registration was still pending.
         this.readingOpen.generation = state.generation;
       } else {
-        const mode = action.type === 'NAVIGATE_ADJACENT' ? 'adjacent'
-          : action.type === 'ACTIVATE' || action.type === 'REGISTER_BATCH' ? action.sidebarOnReady : undefined;
+        // Arrow navigation already reveals the row synchronously, before the read finishes.
+        const mode = action.type === 'ACTIVATE' || action.type === 'REGISTER_BATCH' ? action.sidebarOnReady : undefined;
         this.readingOpen = mode ? { generation: state.generation, mode } : undefined;
       }
       this.hostGeneration = state.generation;
@@ -1410,7 +1402,6 @@ export class AppController {
   }
 
   async flush(): Promise<void> {
-    this.settleReadingOpen(true);
     if (this.resizeTimer) { clearTimeout(this.resizeTimer); this.resizeTimer = undefined; }
     const layout = this.store.getSnapshot().layout;
     if (this.initialized && (layout.windowWidth !== window.innerWidth || layout.windowHeight !== window.innerHeight)) {
@@ -1419,7 +1410,6 @@ export class AppController {
     this.capture(); await this.coordinator?.flush();
   }
   async requestClose(requestId: string): Promise<void> {
-    this.settleReadingOpen(true);
     this.recentGeneratedDialog?.close();
     this.pendingBulkNotice=undefined;
     if (this.editing) return this.requestEditingClose(requestId);

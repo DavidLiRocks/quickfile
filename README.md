@@ -18,10 +18,11 @@ QuickFile is a desktop application built with Tauri 2.
 - Automatic/light/dark appearance and 14 interface languages.
 - macOS file associations and a bundled Quick Look preview extension.
 
-Opening a file successfully moves it to the top of **Recently opened**.
-The sidebar scrolls only as far as needed to show the row. Back and Forward
-(⌥← and ⌥→) switch files without changing the order. When browsing with
-the up and down arrows, press Enter or leave the sidebar to move the last file up.
+Switching files in the sidebar keeps the list in order, whether you click a
+row, use the arrow keys, or select a search result. Back and Forward (⌥← and
+⌥→) work the same way. The sidebar scrolls only as far as needed to show the row.
+Opening an unpinned file from Finder, the file picker, or a document link
+moves it to the top of **Recently opened** once it loads.
 **Pinned** stays above that list and keeps its own order. You can drag files
 to reorder them. QuickFile remembers the order when you restart. Closing a
 file removes it from the sidebar.
