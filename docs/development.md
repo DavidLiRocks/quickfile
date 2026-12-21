@@ -113,7 +113,7 @@ requiring the app to outperform the browser's own allocation behavior.
 ### Local signed builds
 
 Use the signing variables below with release notes for the version being built.
-For 0.4.2, set `QUICKFILE_UPDATE_NOTES_FILE=docs/specs/0.4.2/release-notes.md`.
+For 0.4.3, set `QUICKFILE_UPDATE_NOTES_FILE=docs/specs/0.4.3/release-notes.md`.
 Run `npm run release` for a local signed build without submitting the DMG to
 Apple. Verify `SHA256SUMS` in the printed artifact directory. The generated
 `latest.json` references the archive under the versioned release URL.

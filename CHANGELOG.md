@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.4.3] - 2026-12-21
+
+### Added
+
+- Pin the document outline on the left and use Focus Mode independently of
+  full screen. Quick Look offers floating outlines for Markdown and PDF.
+- Follow absolute local Markdown links on macOS, including line numbers
+  in code, plain text and Markdown files.
+- Choose **Follow system** or **Direct** for update checks and downloads
+  in the new Settings window.
+
+### Changed
+
+- Press **Command-K** to search the reading list. The toolbar adapts to the
+  open file and view. Markdown tables and diagrams fit narrower windows.
+- Edit HTML up to 50 MiB. Larger files open as paged, read-only source.
+  A full read-only preview is available on request up to 200 MiB.
+- Drag a saved file into Feishu from **Share with (Beta)**. The shortcut
+  remembers the last target you chose.
+
+### Fixed
+
+- Keep the reading list in order when switching rows or navigating back
+  and forward. Prevent the toolbar from flickering between files.
+- Restore in-page navigation, sliders and live charts in HTML reports.
+- Retry HTML folder scans when the background watcher fails to start.
+
+### Security
+
+- Interactive HTML previews can now load HTTPS assets, including remote
+  scripts that can read the preview. Open only trusted HTML. Choose
+  **Return to Static Preview** to stop scripts and remote loading.
+
+[GitHub Release](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.3) · [Release notes](docs/specs/0.4.3/release-notes.md) · [Release status](docs/release-status.md)
+
 ## [0.4.2] - 2026-12-17
 
 ### Added
@@ -132,4 +167,5 @@
 System integration and distribution status must be verified for the final
 installer. Experimental measurements are not release acceptance results.
 
+[0.4.3]: https://github.com/DavidLiRocks/quickfile/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/DavidLiRocks/quickfile/compare/v0.4.1...v0.4.2
