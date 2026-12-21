@@ -10,10 +10,10 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
   const clamp = (n: number) => Math.max(0, Math.min(1, n));
   const anchors = [...document.querySelectorAll<HTMLElement>('[data-qf-anchor]')];
   const byId = new Map(anchors.map(element => [element.dataset.qfAnchor!, element]));
-  const visible = (element: HTMLElement) => {
+  const visible = (element: Element) => {
     // Do this before geometry reads: measuring skipped details descendants can
     // force expensive layout and may expose cached, non-painted rectangles.
-    for (let ancestor: HTMLElement | null = element; ancestor; ancestor = ancestor.parentElement) {
+    for (let ancestor: Element | null = element; ancestor; ancestor = ancestor.parentElement) {
       if (ancestor !== element && ancestor.tagName === 'DETAILS' && !(ancestor as HTMLDetailsElement).open) {
         const summary = [...ancestor.children].find(child => child.tagName === 'SUMMARY');
         if (!summary?.contains(element)) return false;
@@ -21,7 +21,7 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
     }
     const style = getComputedStyle(element);
     if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || ![...element.getClientRects()].some(rect => rect.width > 0 && rect.height > 0)) return false;
-    for (let ancestor: HTMLElement | null = element; ancestor; ancestor = ancestor.parentElement) {
+    for (let ancestor: Element | null = element; ancestor; ancestor = ancestor.parentElement) {
       const ancestorStyle = ancestor === element ? style : getComputedStyle(ancestor);
       if (ancestorStyle.opacity === '0' || ancestorStyle.contentVisibility === 'hidden') return false;
     }
@@ -148,7 +148,8 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
     const node = textWalker.currentNode, element = node.parentElement;
     if (element && !element.closest('style,script,title') && node.textContent?.trim() && visible(element)) { hasText = true; break; }
   }
-  const empty = !hasText && ![...document.images].some(image => image.hasAttribute('src') && visible(image));
+  const empty = !hasText && ![...document.images].some(image => image.hasAttribute('src') && visible(image))
+    && ![...document.querySelectorAll('svg')].some(svg => visible(svg));
   if (empty) {
     for (const element of [document.documentElement, document.body]) {
       element.hidden = false; element.style.setProperty('display', 'block', 'important'); element.style.setProperty('visibility', 'visible', 'important'); element.style.setProperty('opacity', '1', 'important');

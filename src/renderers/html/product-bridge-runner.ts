@@ -12,6 +12,10 @@ if (script instanceof HTMLScriptElement) {
   if (/^[a-zA-Z0-9-]{16,128}$/.test(token) && /^\d{1,16}$/.test(generationText) && Number.isSafeInteger(generation)) {
     const start = () => { runHtmlBridge({ token, generation, shareSelection: script.dataset.qfShareSelection === 'true' && script.dataset.qfScripted !== 'true' }, validHtmlEnvelope); runHtmlSearchBridge({ token, generation }); };
     if (script.dataset.qfScripted === 'true') {
+      for (const link of document.querySelectorAll<HTMLLinkElement>('link[data-qf-stylesheet]')) {
+        link.href = link.dataset.qfStylesheet!;
+        delete link.dataset.qfStylesheet;
+      }
       // React can commit after its deferred entry returns. Observe actual content,
       // independent of animation frames (the host may be staging offscreen).
       let started = false;

@@ -237,7 +237,7 @@
   "dialog.saveAll": "Save All and Continue",
   "dialog.discard": "Discard Changes",
   "dialog.discardAll": "Discard All Changes",
-  "dialog.htmlScriptsMessage": "Only enable scripts if you trust {name}. Its scripts can run in an isolated preview for this version.",
+  "dialog.htmlScriptsMessage": "Only enable scripts if you trust {name}. The isolated preview for this version can load HTTPS resources, including scripts that can read the preview contents.",
   "dialog.conflictTitle": "File changed outside QuickFile",
   "dialog.conflictMessage": "Reload to discard your edits and open the latest version of {name}. Overwrite to replace the saved file with your edits.",
   "dialog.overwrite": "Overwrite File",

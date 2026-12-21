@@ -77,15 +77,18 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     if (command && options.links) await options.links.activate(command.commandId, signal);
     else diagnose('LINK_UNAVAILABLE');
   }
-  const usesScriptedPage = () => !!(parsed?.localScripts || parsed?.hasEventHandlers);
+  const allowScripts = !!options.webPages && options.allowScripts === true;
+  const usesScriptedPage = () => !!(parsed?.localScripts || parsed?.hasEventHandlers || parsed?.hasRemoteResources);
   async function buildDocument(): Promise<string> {
     // The original HTML has already been parsed, stripped and URL-rewritten in a worker.
     // This second independent pass sees only inert structure and validated passive data.
     let safe: string;
     try {
       safe = DOMPurify.sanitize(parsed!.html, {
-        WHOLE_DOCUMENT: true, ADD_TAGS: parsed!.localScripts ? ['style', 'link'] : ['style'], ADD_ATTR: ['disabled', 'tabindex'],
-        FORBID_TAGS: ['script', 'base', 'meta', 'iframe', 'frame', 'object', 'embed', 'form', 'svg', 'math'],
+        WHOLE_DOCUMENT: true, ADD_TAGS: usesScriptedPage() ? ['style', 'link'] : ['style'],
+        ADD_ATTR: ['disabled', 'tabindex', 'integrity', 'crossorigin'],
+        FORBID_TAGS: ['script', 'base', 'meta', 'iframe', 'frame', 'object', 'embed', 'form', 'math',
+          ...(allowScripts ? [] : ['svg'])],
         FORBID_ATTR: ['srcset', 'action', 'formaction', 'target', 'download', 'ping', 'nonce', 'srcdoc'],
         ALLOW_DATA_ATTR: true,
       });
@@ -103,6 +106,8 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
         const marker = markers[index];
         if (marker.getAttribute('data-qf-script') !== String(index)) throw new Error('HTML_SCRIPT_FAILED');
         const script = doc.createElement('script'); script.src = source.reference;
+        if (source.integrity) script.integrity = source.integrity;
+        if (source.anonymous) script.crossOrigin = 'anonymous';
         if (source.module) script.type = 'module';
         if (source.defer) script.defer = true;
         if (source.async) script.async = true;
@@ -111,6 +116,10 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
       }
       // These attributes are inert through both sanitizers. Restore them only in
       // the detached document that will be served inside the opaque preview.
+      if (parsed!.hasRemoteResources) for (const image of doc.querySelectorAll<HTMLImageElement>('img[data-qf-src]')) {
+        image.src = image.dataset.qfSrc!;
+        delete image.dataset.qfSrc;
+      }
       if (parsed!.hasEventHandlers) for (const element of doc.querySelectorAll(`[${htmlEventMarker}]`)) {
         const handlers: [string, string][] = JSON.parse(element.getAttribute(htmlEventMarker)!);
         element.removeAttribute(htmlEventMarker);
@@ -136,7 +145,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     parser = (options.createParser ?? createHtmlWorkerParser)(async (reference, base, readSignal) => {
       check(); if (!options.resources) throw new Error('RESOURCE_UNAVAILABLE');
       const result = await options.resources.read(input, reference, base, readSignal); check(); return result;
-    }, { allowLocalScripts: !!options.webPages, allowScripts: !!options.webPages && options.allowScripts === true });
+    }, { allowLocalScripts: !!options.webPages, allowScripts, allowRemoteResources: allowScripts });
     parsed = await abortable(parser.parse(bytes, signal), signal); check(); parser.dispose(); parser = undefined;
     if (options.links && !usesScriptedPage()) for (const link of parsed.links) if (link.reference) {
       const task = options.links.register(input, link.reference, signal).then(async lease => {
@@ -189,7 +198,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
         current.title = scripted ? 'HTML 本地网页' : 'HTML 静态文档'; current.className = 'html-reader'; current.sandbox.add('allow-scripts');
         current.referrerPolicy = 'no-referrer'; current.style.cssText = 'display:block;border:0;width:100%;height:100%;min-height:120px;background:white';
         if (scripted) {
-          pageTask = options.webPages!.create(authority!, srcdoc, parsed!.inlineScripts, options.allowScripts === true).then(async lease => {
+          pageTask = options.webPages!.create(authority!, srcdoc, parsed!.inlineScripts, allowScripts).then(async lease => {
             if (disposed || signal.aborted) { await lease.dispose(); throw abortHtml(); }
             webPage = lease; return lease;
           });

@@ -237,7 +237,7 @@
   "dialog.saveAll": "Simpan semua dan lanjutkan",
   "dialog.discard": "Buang perubahan",
   "dialog.discardAll": "Buang semua perubahan",
-  "dialog.htmlScriptsMessage": "Aktifkan skrip hanya jika Anda memercayai {name}. Skrip versi ini dapat berjalan dalam pratinjau terisolasi.",
+  "dialog.htmlScriptsMessage": "Aktifkan skrip hanya jika Anda memercayai {name}. Pratinjau terisolasi untuk versi ini dapat memuat sumber daya melalui HTTPS, termasuk skrip yang dapat membaca isi pratinjau.",
   "dialog.conflictTitle": "Berkas di disk berubah",
   "dialog.conflictMessage": "{name} berubah di luar QuickFile. Muat ulang membuang perubahan saat ini; timpa mengganti berkas disk dengan sumber saat ini.",
   "dialog.overwrite": "Timpa berkas di disk",

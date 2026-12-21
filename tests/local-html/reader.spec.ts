@@ -101,6 +101,83 @@ test.describe('isolated local applications', () => {
     expect(await page.evaluate(() => window.localHtml.events.filter(e =>
       e.type === 'renderer' && e.event.type === 'diagnostic'))).toEqual([]);
   });
+  test('a pending remote stylesheet does not block slider outputs or responsive SVG updates', async ({ page }) => {
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    await page.route('https://assets.example.org/style.css', async route => {
+      await pending;
+      await route.fulfill({ contentType: 'text/css', body: 'output { color: rgb(14, 50, 100) }' });
+    });
+    const source = `<link rel="stylesheet" href="https://assets.example.org/style.css">
+      <style>.plot svg{display:block;width:420px}</style>
+      <label>Budget<input type="range" id="budget" min="500" max="30000" step="500" value="8000"></label>
+      <output for="budget" id="orders"></output><div class="plot"><svg id="chart" aria-label="Chart"></svg></div>
+      <script>
+        const slider = document.getElementById('budget'), svg = document.getElementById('chart');
+        function draw() {
+          const count = slider.valueAsNumber / 500;
+          document.getElementById('orders').textContent = count;
+          svg.setAttribute('viewBox', '0 0 60 20');
+          svg.innerHTML = '<rect height="20" width="' + count + '"/>';
+        }
+        slider.addEventListener('input', draw);
+        draw();
+      </script>`;
+    const frame = page.frameLocator('#preview iframe');
+    try {
+      await page.evaluate(text => window.localHtml.open(text, true), source);
+      await expect(frame.locator('output')).toHaveText('16');
+      await expect(frame.locator('svg#chart')).toHaveCSS('width', '420px');
+      await expect(frame.locator('#chart rect')).toHaveAttribute('width', '16');
+      await frame.getByRole('slider').press('ArrowRight');
+      await expect(frame.locator('output')).toHaveText('17');
+      await expect(frame.locator('#chart rect')).toHaveAttribute('width', '17');
+    } finally { release(); }
+    await expect(frame.locator('output')).toHaveCSS('color', 'rgb(14, 50, 100)');
+    await page.evaluate(text => window.localHtml.open(text), source);
+    await expect(frame.getByRole('slider')).toBeDisabled();
+    await expect(frame.locator('img[data-qf-inline-svg]')).toHaveCount(1);
+    await expect(frame.locator('output')).toBeEmpty();
+  });
+  test('only the isolated interactive page loads HTTPS scripts, styles, images and fonts', async ({ page }) => {
+    const requests: string[] = [], referrers: Array<[string, string]> = [];
+    await page.route('https://assets.example.org/**', async route => {
+      const request = route.request(), path = new URL(request.url()).pathname;
+      requests.push(path);
+      if (request.headers().referer) referrers.push([path, request.headers().referer]);
+      if (path === '/draw.js') await route.fulfill({ contentType: 'text/javascript', body: 'window.caption = "Remote chart"' });
+      else if (path === '/styles.css') await route.fulfill({ contentType: 'text/css', body:
+        '@font-face{font-family:TestFont;src:url(/font.woff2)}h1{font-family:TestFont;color:rgb(12,34,56)}' });
+      else if (path === '/font.woff2') await route.fulfill({ contentType: 'font/woff2', headers: { 'access-control-allow-origin': '*' },
+        path: 'node_modules/katex/dist/fonts/KaTeX_Main-Regular.woff2' });
+      else if (path === '/chart.svg') await route.fulfill({ contentType: 'image/svg+xml', body:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="30"><rect width="90" height="30"/></svg>' });
+      else await route.abort();
+    });
+    const assets = '<link rel="stylesheet" href="https://assets.example.org/styles.css"><h1>Orders</h1><img src="//assets.example.org/chart.svg">';
+    const source = assets + `<script src="https://assets.example.org/draw.js"></script><script>
+      document.querySelector('h1').textContent = window.caption;
+      fetch('https://assets.example.org/request').catch(() => document.body.dataset.fetch = 'blocked');
+    </script>`;
+    const frame = page.frameLocator('#preview iframe');
+    await page.evaluate(text => window.localHtml.open(text), source);
+    await expect(frame.getByRole('heading')).toHaveText('Orders');
+    expect(requests).toEqual([]);
+    await page.evaluate(text => window.localHtml.open(text, true), source);
+    await expect(frame.getByRole('heading')).toHaveText('Remote chart');
+    await expect(frame.getByRole('heading')).toHaveCSS('color', 'rgb(12, 34, 56)');
+    await expect(frame.locator('body')).toHaveAttribute('data-fetch', 'blocked');
+    await expect(frame.locator('img')).toHaveJSProperty('naturalWidth', 90);
+    await expect.poll(() => frame.locator('h1').evaluate(async element =>
+      (await element.ownerDocument.fonts.load('16px TestFont')).length)).toBe(1);
+    expect([...new Set(requests)].sort()).toEqual(['/chart.svg', '/draw.js', '/font.woff2', '/styles.css']);
+    // Chromium can send the stylesheet's own URL for its relative font.
+    // No request may expose the document URL or preview ID.
+    for (const pair of referrers) expect(pair).toEqual(['/font.woff2', 'https://assets.example.org/styles.css']);
+    await page.evaluate(text => window.localHtml.open(text, true), assets);
+    await expect(frame.getByRole('heading')).toHaveCSS('color', 'rgb(12, 34, 56)');
+    await expect(frame.locator('img')).toHaveJSProperty('naturalWidth', 90);
+  });
   test('a report with only event attributes can interact without extracted script elements', async ({ page }) => {
     const source = '<button onclick="this.textContent = &quot;Clicked&quot;">Click</button>';
     await page.evaluate(text => window.localHtml.open(text, true), source);

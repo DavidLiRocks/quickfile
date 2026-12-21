@@ -237,7 +237,7 @@
   "dialog.saveAll": "全部保存并继续",
   "dialog.discard": "放弃修改",
   "dialog.discardAll": "放弃全部修改",
-  "dialog.htmlScriptsMessage": "请仅在信任 {name} 时启用脚本。此版本中的脚本可在隔离的预览中运行。",
+  "dialog.htmlScriptsMessage": "请仅在信任 {name} 时启用脚本。此版本的隔离预览可通过 HTTPS 加载远程资源，包括能读取预览内容的脚本。",
   "dialog.conflictTitle": "文件已在 QuickFile 外部更改",
   "dialog.conflictMessage": "重新加载会放弃你的修改并打开 {name} 的最新版本。覆盖文件会用你的修改替换已保存的版本。",
   "dialog.overwrite": "覆盖文件",

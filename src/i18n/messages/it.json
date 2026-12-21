@@ -237,7 +237,7 @@
   "dialog.saveAll": "Salva tutto e continua",
   "dialog.discard": "Scarta modifiche",
   "dialog.discardAll": "Scarta tutte le modifiche",
-  "dialog.htmlScriptsMessage": "Abilita gli script solo se ti fidi di {name}. Gli script di questa versione possono essere eseguiti in un’anteprima isolata.",
+  "dialog.htmlScriptsMessage": "Abilita gli script solo se ti fidi di {name}. L’anteprima isolata di questa versione può caricare risorse tramite HTTPS, inclusi script che possono leggere il contenuto dell’anteprima.",
   "dialog.conflictTitle": "Il file su disco è cambiato",
   "dialog.conflictMessage": "{name} è cambiato all’esterno. Ricaricare scarta le modifiche attuali; sovrascrivere sostituisce il file con il sorgente attuale.",
   "dialog.overwrite": "Sovrascrivi file su disco",

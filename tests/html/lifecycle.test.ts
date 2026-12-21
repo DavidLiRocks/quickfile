@@ -19,6 +19,7 @@ describe('authorized adapter lifecycle', () => {
       await adapter.prepare(input(), context());
       expect(createParser).toHaveBeenCalledWith(expect.any(Function), {
         allowLocalScripts: !!options.webPages, allowScripts: !!options.webPages && options.allowScripts === true,
+        allowRemoteResources: !!options.webPages && options.allowScripts === true,
       });
       await adapter.dispose();
     }

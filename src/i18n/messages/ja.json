@@ -237,7 +237,7 @@
   "dialog.saveAll": "すべて保存して続行",
   "dialog.discard": "変更を破棄",
   "dialog.discardAll": "すべての変更を破棄",
-  "dialog.htmlScriptsMessage": "{name} を信頼できる場合にのみ有効にしてください。このバージョンのスクリプトは隔離されたプレビューで実行されます。",
+  "dialog.htmlScriptsMessage": "{name} を信頼できる場合にのみスクリプトを有効にしてください。このバージョンの隔離プレビューでは、プレビューの内容を読み取れるスクリプトなどのリソースを HTTPS 経由で読み込めます。",
   "dialog.conflictTitle": "ディスク上のファイルが変更されました",
   "dialog.conflictMessage": "{name} が外部で変更されました。再読み込みは現在の変更を破棄し、上書きは現在のソースでディスクのファイルを置き換えます。",
   "dialog.overwrite": "ディスクのファイルを上書き",

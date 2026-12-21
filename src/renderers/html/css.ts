@@ -29,7 +29,7 @@ export async function rewriteCss(source: string, resources: HtmlResources, base:
     css.walk(ast, {
       enter(this: css.WalkContext, node: css.CssNode, item: css.ListItem<css.CssNode>, list: css.List<css.CssNode>) {
         if (++nesting > 256) throw new Error('CSS_DEPTH');
-        if (node.type === 'TypeSelector' && css.ident.decode(node.name).toLowerCase() === 'svg' && item && list) {
+        if (!resources.options.allowScripts && node.type === 'TypeSelector' && css.ident.decode(node.name).toLowerCase() === 'svg' && item && list) {
           // Inline SVG is published as an inert image. Keep author root layout
           // selectors (including responsive min-width), without matching photos
           // or increasing selector specificity. :where is supported on Safari 16.
@@ -93,7 +93,7 @@ export async function rewriteCss(source: string, resources: HtmlResources, base:
     for (const declaration of declarations) {
       let rejected = false;
       for (const url of declaration.urls) {
-        const value = await resources.passive(url.value, base);
+        const value = resources.remoteUrl(url.value) ?? await resources.passive(url.value, base);
         if (!value) rejected = true;
         else url.value = value;
       }
@@ -114,6 +114,8 @@ export async function rewriteCss(source: string, resources: HtmlResources, base:
         if (qualifier && /^(?:layer|supports)(?:\W|$)/i.test(qualifier)) throw new Error('CSS_IMPORT_UNSUPPORTED');
         const media = qualifier ? sanitizeMediaCondition(qualifier, resources, reference) : null;
         if (media === 'not all') throw new Error('CSS_IMPORT_INVALID');
+        const remote = resources.remoteUrl(reference);
+        if (remote) { first.value = remote; continue; }
         if (depth >= 8) throw new Error('CSS_IMPORT_DEPTH');
         const resource = await resources.get(reference, base);
         if (resource.role !== 'style' || resource.mime !== 'text/css') throw new Error('RESOURCE_TYPE');
