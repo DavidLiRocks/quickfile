@@ -180,7 +180,7 @@ export class AssociationPanel {
       this.htmlRules = state;
       this.htmlReadFailed = false;
       if (changed) this.render();
-      if ((state.enabled && state.folders.length > 0) || (state.processing && state.service === 'enabled') || state.pendingRestore > 0) {
+      if ((state.enabled && state.folders.length > 0) || state.processing || state.pendingRestore > 0) {
         this.htmlTimer = setTimeout(() => void this.readHtmlRules(), 2000);
       }
     } catch {
@@ -251,9 +251,21 @@ export class AssociationPanel {
       }
       return;
     }
-    const hasWork = (rules.enabled && rules.folders.length > 0) || rules.pendingRestore > 0 || rules.processing;
+    const watching = rules.enabled && rules.folders.length > 0;
+    const hasWork = watching || rules.pendingRestore > 0 || rules.processing;
     if (rules.writable && hasWork && rules.service !== 'enabled') {
-      this.appendDetail(item, rules.service === 'requiresApproval' ? t.htmlBackgroundApproval : t.htmlBackgroundUnavailable);
+      if (watching && !rules.processing && rules.service === 'unavailable') {
+        this.appendDetail(item, t.htmlFolderConfirmed.replace('{count}', String(rules.confirmed)));
+      }
+      const message = rules.service === 'requiresApproval' ? t.htmlBackgroundApproval : t.htmlBackgroundUnavailable;
+      this.appendDetail(item, message).setAttribute('role', 'status');
+      if (rules.service !== 'requiresApproval') {
+        const retry = this.button(this.i18n.message('common.retry'), 'html-retry', () => {
+          void this.changeHtmlRules(() => this.port.retryHtmlFolderAgent(), 'html-retry');
+        });
+        retry.disabled = this.htmlBusy;
+        item.append(retry);
+      }
       if (rules.service === 'requiresApproval' || rules.service === 'inactive') {
         item.append(this.button(t.htmlBackgroundSettings, 'html-background', () => {
           void this.port.openHtmlBackgroundSettings().catch(() => {
@@ -262,10 +274,10 @@ export class AssociationPanel {
           });
         }));
       }
-    } else if (rules.enabled && rules.folders.length > 0) {
+    } else if (watching) {
       const message = rules.processing ? t.htmlFolderProcessing : t.htmlFolderConfirmed;
       this.appendDetail(item, message.replace('{count}', String(rules.confirmed))).setAttribute('role', 'status');
-    } else if (!rules.enabled && rules.processing) {
+    } else if (rules.processing) {
       this.appendDetail(item, t.htmlFolderRestoring).setAttribute('role', 'status');
     }
     if (rules.failures > 0) this.appendDetail(item, t.htmlFolderFailures.replace('{count}', String(rules.failures)));

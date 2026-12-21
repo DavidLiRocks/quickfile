@@ -119,6 +119,50 @@ test('HTML uses System and QuickFile folder rules without issuing a shared type 
   expect(await page.evaluate(() => window.associationFixture.requests())).toEqual([]);
 });
 
+test('HTML polling distinguishes a stopped watcher from a slow scan and retries without changing rules', async ({ page }) => {
+  const html = page.getByRole('listitem', { name: '.htm · .html' });
+  await html.getByRole('combobox').selectOption('quickfile');
+  await html.getByRole('button', { name: 'Add Folder…' }).click();
+  await expect(html.getByText(/Scanning folders/)).toBeVisible();
+  await page.evaluate(() => window.associationFixture.reportHtml({ service: 'unavailable', confirmed: 0 }));
+  await expect(html.getByText('The background watcher is unavailable.')).toBeVisible();
+  await expect(html.getByText(/Scanning folders|0 HTML files use/)).toHaveCount(0);
+  const retry = html.getByRole('button', { name: 'Retry' });
+  expect(await page.evaluate(() => window.associationFixture.htmlRetries())).toBe(0);
+  await retry.click();
+  await expect(html.getByText('Scanning folders… 0 HTML files confirmed.')).toBeVisible();
+  await page.evaluate(() => window.associationFixture.reportHtml({ service: 'unavailable', processing: false, confirmed: 13 }));
+  await expect(html.getByText('13 HTML files use QuickFile.')).toBeVisible();
+  await expect(retry).toBeEnabled();
+  await page.evaluate(() => window.associationFixture.reportHtml({ service: 'requiresApproval' }));
+  await expect(html.getByRole('button', { name: 'Open Login Items & Extensions' })).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  await page.evaluate(() => window.associationFixture.reportHtml({ service: 'enabled' }));
+  await expect(html.getByText('13 HTML files use QuickFile.')).toBeVisible();
+  await expect(html.getByRole('button', { name: 'Open Login Items & Extensions' })).toHaveCount(0);
+  expect(await page.evaluate(() => window.associationFixture.htmlWrites())).toBe(2);
+  expect(await page.evaluate(() => window.associationFixture.htmlRetries())).toBe(1);
+  expect(await page.evaluate(() => window.associationFixture.requests())).toEqual([]);
+});
+
+test('retrying an interrupted HTML restore keeps System selected', async ({ page }) => {
+  const html = page.getByRole('listitem', { name: '.htm · .html' });
+  const select = html.getByRole('combobox');
+  await select.selectOption('quickfile');
+  await html.getByRole('button', { name: 'Add Folder…' }).click();
+  await select.selectOption('system');
+  await page.evaluate(() => window.associationFixture.reportHtml({ service: 'unavailable' }));
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await html.getByRole('button', { name: 'Retry' }).click();
+  await expect(html.getByText('Restoring previous HTML file associations…')).toBeVisible();
+  await page.evaluate(() => window.associationFixture.reportHtml({ processing: false, confirmed: 0 }));
+  await expect(html.getByText(/Restoring/)).toHaveCount(0);
+  await expect(select).toHaveValue('system');
+  await expect(html.getByRole('button', { name: 'Add Folder…' })).toHaveCount(0);
+  expect(await page.evaluate(() => window.associationFixture.htmlWrites())).toBe(3);
+  expect(await page.evaluate(() => window.associationFixture.htmlRetries())).toBe(1);
+});
+
 test('file bindings show only QuickFile candidates and types already bound to QuickFile', async ({ page }) => {
   const rows = page.getByRole('listitem');
   // YAML has eligible third-party apps only, and plain text and filenames cannot be bound.

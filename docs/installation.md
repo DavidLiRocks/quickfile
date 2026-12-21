@@ -59,6 +59,11 @@ Web URLs continue to use the default browser.
 File associations shows the number of confirmed files during the first scan.
 Application bundles and their contents are skipped.
 
+If macOS allows background access but the watcher fails to start, QuickFile
+tries to restart it and scans the saved folders once while the app is open.
+If the watcher stays unavailable, choose **Retry** to check for new files
+and try to resume automatic monitoring. Your folder choices stay in place.
+
 Choose **System** to restore the previous per-file choices or return files to
 the shared system default. Removing a folder also restores files covered only
 by that rule. This includes copies in the folder that inherited a QuickFile

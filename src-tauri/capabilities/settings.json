@@ -18,6 +18,7 @@
     "allow-list-association-handlers",
     "allow-set-file-association",
     "allow-read-html-folder-rules",
+    "allow-retry-html-folder-agent",
     "allow-set-html-folder-mode",
     "allow-add-html-folder",
     "allow-remove-html-folder",
