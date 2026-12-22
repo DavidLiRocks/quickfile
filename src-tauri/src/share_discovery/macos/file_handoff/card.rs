@@ -10,18 +10,137 @@ use objc2_app_kit::{
     NSView, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView,
     NSWindowCollectionBehavior, NSWindowStyleMask,
 };
-use objc2_foundation::{MainThreadMarker, NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::{
+    MainThreadMarker, NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize, NSTimer,
+};
 use std::cell::Cell;
 
 pub(super) struct Card {
     panel: Retained<NSPanel>,
     source: Retained<FileDragView>,
+    paste: Option<PasteHint>,
     app: AppHandle,
     directory: Rc<TempDir>,
 }
 
+struct PasteHint {
+    help: Retained<NSTextField>,
+    drag: Retained<NSString>,
+    paste: Retained<NSString>,
+    copy: Retained<NSButton>,
+    automatic: Option<Retained<NSString>>,
+    session: Cell<Option<Arc<()>>>,
+    generation: Cell<Option<isize>>,
+}
+
+impl PasteHint {
+    fn show(&self, panel: &NSPanel, generation: Option<isize>) {
+        self.session.take();
+        self.generation.set(generation);
+        let ready = generation.is_some();
+        let text = if ready { &self.paste } else { &self.drag };
+        self.help.setStringValue(text);
+        panel.setTitle(text);
+        self.copy.setHidden(ready);
+    }
+}
+
 thread_local! {
     static ACTIVE: RefCell<Option<Card>> = const { RefCell::new(None) };
+}
+
+impl Card {
+    pub(super) fn assist(&self, client: Retained<NSRunningApplication>) -> bool {
+        let Some(hint) = &self.paste else {
+            return false;
+        };
+        let (Some(text), Some(generation)) = (&hint.automatic, hint.generation.get()) else {
+            return false;
+        };
+        if NSPasteboard::generalPasteboard().changeCount() != generation {
+            return false;
+        }
+        let token = Arc::new(());
+        let session = Arc::downgrade(&token);
+        hint.session.set(Some(token));
+        hint.help.setStringValue(text);
+        self.panel.setTitle(text);
+        let id = self.source.ivars().id;
+        let app = self.app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let pasted = autoreleasepool(|_| auto_paste::run(&client, generation, session.clone()));
+            let _ = app.run_on_main_thread(move || {
+                if session.upgrade().is_none() {
+                    return;
+                }
+                if pasted {
+                    finish(id, false);
+                } else {
+                    manual(id);
+                }
+            });
+        });
+        true
+    }
+
+    pub(super) fn copied(&self, generation: isize) {
+        let Some(hint) = &self.paste else { return };
+        keep_alive(
+            self.app.clone(),
+            Lease::Clipboard(generation),
+            self.directory.clone(),
+        );
+        let board = NSPasteboard::generalPasteboard();
+        if board.changeCount() != generation {
+            return;
+        }
+        hint.show(&self.panel, Some(generation));
+        // Observe ownership only, never clipboard contents. Stop as soon as
+        // the paste hint is no longer visible, including card replacement.
+        let id = self.source.ivars().id;
+        let check = block2::RcBlock::new(move |timer: std::ptr::NonNull<NSTimer>| {
+            let watching = ACTIVE.with(|slot| {
+                let active = slot.borrow();
+                let Some(card) = active.as_ref().filter(|c| c.source.ivars().id == id) else {
+                    return false;
+                };
+                let Some(hint) = &card.paste else {
+                    return false;
+                };
+                if hint.generation.get() != Some(generation) {
+                    return false;
+                }
+                if NSPasteboard::generalPasteboard().changeCount() == generation {
+                    return true;
+                }
+                hint.show(&card.panel, None);
+                false
+            });
+            if !watching {
+                // SAFETY: The timer is live during its own callback.
+                unsafe { timer.as_ref() }.invalidate();
+            }
+        });
+        // SAFETY: Only the UUID and generation are captured. AppKit schedules
+        // this on the current (main) run loop.
+        unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(0.5, true, &check) }
+            .setTolerance(0.1);
+    }
+}
+
+fn manual(id: Uuid) {
+    ACTIVE.with(|slot| {
+        let active = slot.borrow();
+        let Some(card) = active.as_ref().filter(|c| c.source.ivars().id == id) else {
+            return;
+        };
+        if let Some(hint) = &card.paste {
+            if hint.session.take().is_some() {
+                let current = NSPasteboard::generalPasteboard().changeCount();
+                hint.show(&card.panel, hint.generation.get().filter(|g| *g == current));
+            }
+        }
+    });
 }
 
 pub(super) fn is_dragging() -> bool {
@@ -105,6 +224,7 @@ define_class!(
             if drag.expired.get() || drag.dragging.replace(true) {
                 return;
             }
+            manual(drag.id);
             let point = self.convertPoint_fromView(event.locationInWindow(), None);
             let item = dragging_item(&drag.url);
             let frame = rect(point.x - 20., point.y - 20., 40., 40.);
@@ -118,6 +238,26 @@ define_class!(
         #[unsafe(method(dismissCard:))]
         fn dismiss(&self, _: &NSButton) {
             finish(self.ivars().id, false);
+        }
+
+        #[unsafe(method(enablePaste:))]
+        fn enable_paste(&self, _: &NSButton) {
+            auto_paste::request_access();
+        }
+
+        #[unsafe(method(copyAttachment:))]
+        fn copy_attachment(&self, _: &NSButton) {
+            let drag = self.ivars();
+            if drag.expired.get() || drag.dragging.get() { return; }
+            ACTIVE.with(|slot| {
+                let active = slot.borrow();
+                let Some(card) = active.as_ref().filter(|c| c.source.ivars().id == drag.id && c.paste.is_some()) else { return };
+                let Some(path) = drag.url.to_file_path() else { return };
+                let board = NSPasteboard::generalPasteboard();
+                if let Ok(generation) = copy_file(&board, board.changeCount(), &path) {
+                    card.copied(generation);
+                }
+            });
         }
     }
 
@@ -259,15 +399,29 @@ pub(super) fn prepare(
     help.setFont(Some(&NSFont::systemFontOfSize(13.)));
     help.setTextColor(Some(&NSColor::secondaryLabelColor()));
     help.sizeToFit();
-    let width = (help.frame().size.width.ceil() + 106.).max(320.);
-    let size = NSSize::new(width, 76.);
+    let paste_text = (target == Target::Feishu)
+        .then(|| NSString::from_str(&message(locale, "share.feishuPasteHint", &[])));
+    let automatic = (target == Target::Feishu && auto_paste::trusted())
+        .then(|| NSString::from_str(&message(locale, "share.feishuAutoHint", &[])));
+    let enable = target == Target::Feishu && automatic.is_none();
+    let mut hint_width = help.frame().size.width.ceil();
+    for text in paste_text.iter().chain(automatic.iter()) {
+        help.setStringValue(text);
+        help.sizeToFit();
+        hint_width = hint_width.max(help.frame().size.width.ceil());
+        help.setStringValue(&instruction);
+        help.setFrameSize(NSSize::new(hint_width, help.frame().size.height));
+    }
+    let width = (hint_width + 106.).max(320.);
+    let offset = if enable { 26. } else { 0. };
+    let size = NSSize::new(width, 76. + offset);
     let (panel, content) = panel(mtm, screen.visibleFrame(), size);
     panel.setTitle(&instruction);
     let image = NSImageView::imageViewWithImage(&icon, mtm);
-    image.setFrame(rect(13., 17., 42., 42.));
+    image.setFrame(rect(13., 17. + offset, 42., 42.));
     content.addSubview(&image);
-    label.setFrame(rect(64., 39., width - 106., 20.));
-    help.setFrameOrigin(NSPoint::new(64., 17.));
+    label.setFrame(rect(64., 39. + offset, width - 106., 20.));
+    help.setFrameOrigin(NSPoint::new(64., 17. + offset));
     content.addSubview(&label);
     content.addSubview(&help);
 
@@ -304,11 +458,62 @@ pub(super) fn prepare(
     button.setBordered(false);
     button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
     button.setToolTip(Some(&close_label));
-    button.setFrame(rect(width - 36., 40., 26., 26.));
+    button.setFrame(rect(width - 36., 40. + offset, 26., 26.));
     content.addSubview(&button);
+    let paste = if let Some(paste) = paste_text {
+        let copy_label = NSString::from_str(&message(locale, "menu.copy", &[]));
+        let symbol = NSImage::imageWithSystemSymbolName_accessibilityDescription(
+            &NSString::from_str("doc.on.doc"),
+            Some(&copy_label),
+        )
+        .ok_or(Error::TargetRejected)?;
+        // SAFETY: The panel retains the view, which implements copyAttachment:.
+        let copy = unsafe {
+            NSButton::buttonWithImage_target_action(
+                &symbol,
+                Some(&source),
+                Some(sel!(copyAttachment:)),
+                mtm,
+            )
+        };
+        copy.setBordered(false);
+        copy.setToolTip(Some(&copy_label));
+        copy.setFrame(rect(width - 36., 12. + offset, 26., 26.));
+        content.addSubview(&copy);
+        if enable {
+            let title = NSString::from_str(&message(locale, "share.feishuEnablePaste", &[]));
+            // SAFETY: The panel retains the view, which implements enablePaste:.
+            let access = unsafe {
+                NSButton::buttonWithTitle_target_action(
+                    &title,
+                    Some(&source),
+                    Some(sel!(enablePaste:)),
+                    mtm,
+                )
+            };
+            access.setBordered(false);
+            access.setFont(Some(&NSFont::systemFontOfSize(12.)));
+            access.setContentTintColor(Some(&NSColor::controlAccentColor()));
+            access.sizeToFit();
+            access.setFrameOrigin(NSPoint::new(64., 12.));
+            content.addSubview(&access);
+        }
+        Some(PasteHint {
+            help,
+            drag: instruction,
+            paste,
+            copy,
+            automatic,
+            session: Cell::new(None),
+            generation: Cell::new(None),
+        })
+    } else {
+        None
+    };
     Ok(Card {
         panel,
         source,
+        paste,
         app,
         directory,
     })
@@ -360,13 +565,18 @@ mod tests {
     }
 
     #[test]
-    fn both_cards_name_the_correct_chat_and_omit_paste_prompts() {
+    fn only_feishu_has_localized_paste_and_permission_hints() {
         for locale in crate::settings::messages::LOCALES {
             let name = match locale {
                 "zh-Hans" => "飞书",
                 "zh-Hant" => "飛書",
                 _ => "Feishu",
             };
+            let paste = message(locale, "share.feishuPasteHint", &[]);
+            let automatic = message(locale, "share.feishuAutoHint", &[]);
+            assert!(paste.contains(name) && paste.contains("⌘V"));
+            assert!(automatic.contains(name) && !automatic.contains("⌘V"));
+            assert!(!message(locale, "share.feishuEnablePaste", &[]).is_empty());
             for (target, app) in [(Target::Feishu, name), (Target::Teams, "Teams")] {
                 let text = instruction(target, locale).unwrap();
                 assert!(
@@ -377,7 +587,7 @@ mod tests {
         }
         assert_eq!(
             instruction(Target::Feishu, "zh-Hans").unwrap(),
-            "将此文件拖入飞书会话"
+            "点按复制按钮，或拖入飞书会话"
         );
         assert!(instruction(Target::Wechat, "en").is_err());
     }

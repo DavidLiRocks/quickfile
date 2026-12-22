@@ -1,5 +1,6 @@
 //! Feishu and Teams share a nonactivating drag card. Feishu also makes
 //! the same staged file available for pasting when the clipboard is unchanged.
+mod auto_paste;
 mod card;
 
 use super::*;
@@ -178,7 +179,17 @@ fn release(key: Lease) {
 }
 
 fn keep_alive(app: AppHandle, key: Lease, directory: Rc<TempDir>) {
-    FILES.with(|files| files.borrow_mut().insert(key, directory));
+    FILES.with(|files| {
+        let mut files = files.borrow_mut();
+        if matches!(key, Lease::Clipboard(_)) {
+            // Recopying the same card renews its lease. A pending drop still
+            // has its own lifetime and older cards may still be importing.
+            files.retain(|lease, dir| {
+                !matches!(lease, Lease::Clipboard(_)) || !Rc::ptr_eq(dir, &directory)
+            });
+        }
+        files.insert(key, directory);
+    });
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(LEASE).await;
         let _ = app.run_on_main_thread(move || release(key));
@@ -294,13 +305,7 @@ impl FileShare {
             return Err(Error::TargetRejected);
         }
         let directory = Rc::new(self.directory);
-        let card = card::prepare(
-            self.target,
-            self.app.clone(),
-            directory.clone(),
-            &self.path,
-            locale,
-        )?;
+        let card = card::prepare(self.target, self.app, directory, &self.path, locale)?;
         if self.target == Target::Feishu {
             let bundle = launch.client.bundleURL().ok_or(Error::TargetChanged)?;
             let board = NSPasteboard::generalPasteboard();
@@ -319,7 +324,11 @@ impl FileShare {
                 return Err(Error::TargetRejected);
             }
             if let Some(generation) = copied {
-                keep_alive(self.app, Lease::Clipboard(generation), directory);
+                card.copied(generation);
+                if card.assist(launch.client) {
+                    card::show(card);
+                    return Ok(());
+                }
             }
             open_feishu_search(&bundle);
         }
