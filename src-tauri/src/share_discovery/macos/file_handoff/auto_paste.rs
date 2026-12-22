@@ -18,6 +18,8 @@ extern "C" {
     ) -> i32;
     fn AXUIElementPerformAction(element: &AnyObject, action: &NSString) -> i32;
     fn AXUIElementGetTypeID() -> usize;
+    fn AXValueGetTypeID() -> usize;
+    fn AXValueGetValue(value: &AnyObject, kind: u32, out: *mut std::ffi::c_void) -> u8;
     fn CFGetTypeID(value: &AnyObject) -> usize;
     fn CFEqual(left: &AnyObject, right: &AnyObject) -> u8;
 }
@@ -115,15 +117,101 @@ impl Element {
         unsafe { CFEqual(&self.0, &other.0) != 0 }
     }
 
-    // The user may have left focus on a message control instead of the
-    // composer. Only inspect ancestor classes, never a message's value.
-    fn chat_container(&self) -> Option<Self> {
-        let mut node = self.element("AXParent")?;
-        for _ in 0..28 {
-            if node.has_class("chatContainer") {
-                return Some(node);
+    fn is_chat_editor(&self) -> bool {
+        self.matches("AXRole", "AXTextArea")
+            && self.has_class("editor-kit-container")
+            && self
+                .element("AXParent")
+                .and_then(|parent| parent.element("AXParent"))
+                .is_some_and(|chat| chat.has_class("lark__editor--chat"))
+    }
+
+    fn caret_at_start(&self) -> bool {
+        let Some(selection) = self.attribute("AXSelectedTextRange") else {
+            return false;
+        };
+        // SAFETY: kAXValueTypeCFRange writes a location and a length, both
+        // CFIndex. Requesting the range never fetches any selected text.
+        let mut range = [-1isize; 2];
+        unsafe {
+            CFGetTypeID(&selection) == AXValueGetTypeID()
+                && AXValueGetValue(&selection, 4, range.as_mut_ptr().cast()) != 0
+                && range == [0, 0]
+        }
+    }
+
+    // The verified client exposes its placeholder as four static labels,
+    // which Chromium includes in AXNumberOfCharacters. Only accept that
+    // specific layout with an empty selection and disabled send control.
+    // The control is a sibling of the editor wrapper. Never press it.
+    fn placeholder_only(&self) -> bool {
+        if !self.caret_at_start() {
+            return false;
+        }
+        let groups = self.children().collect::<Vec<_>>();
+        let [group] = groups.as_slice() else {
+            return false;
+        };
+        let labels = group.children().collect::<Vec<_>>();
+        if !group.matches("AXRole", "AXGroup")
+            || labels.len() != 4
+            || !labels
+                .iter()
+                .all(|label| label.matches("AXRole", "AXStaticText"))
+        {
+            return false;
+        }
+        let Some(chat) = self.element("AXParent").and_then(|p| p.element("AXParent")) else {
+            return false;
+        };
+        let mut buttons = chat.children().filter(|button| {
+            button.matches("AXRole", "AXButton") && button.has_class("send-button-container")
+        });
+        buttons
+            .next()
+            .is_some_and(|b| b.has_class("send-button-container--disable"))
+            && buttons.next().is_none()
+    }
+
+    // After switching apps Feishu often focuses the web area or a sidebar,
+    // not the composer. Locate the old editor before opening search. Walk
+    // layout containers from the end (the editor follows the message list).
+    // Only use this scan for comparison, never as a paste destination.
+    fn previous_editor(&self) -> Option<(Self, Self)> {
+        let window = self.element("AXFocusedWindow")?;
+        if !window.matches("AXSubrole", "AXStandardWindow") {
+            return None;
+        }
+        if let Some(field) = self.element("AXFocusedUIElement") {
+            if field.is_chat_editor() && field.element("AXWindow")?.same(&window) {
+                return Some((field, window));
             }
-            node = node.element("AXParent")?;
+        }
+        let start = Instant::now();
+        let mut stack = vec![(window.children().collect::<Vec<_>>(), 1)];
+        for _ in 0..512 {
+            if start.elapsed() >= Duration::from_millis(500) {
+                break;
+            }
+            let (siblings, depth) = stack.last_mut()?;
+            let Some(node) = siblings.pop() else {
+                stack.pop();
+                continue;
+            };
+            let role = node.attribute("AXRole")?.downcast::<NSString>().ok()?;
+            match role.to_string().as_str() {
+                "AXTextArea" if node.is_chat_editor() => {
+                    return node
+                        .element("AXWindow")?
+                        .same(&window)
+                        .then_some((node, window));
+                }
+                "AXGroup" | "AXScrollArea" | "AXWebArea" if *depth < 30 => {
+                    let next = *depth + 1;
+                    stack.push((node.children().collect(), next));
+                }
+                _ => {}
+            }
         }
         None
     }
@@ -131,23 +219,17 @@ impl Element {
     fn focus(&self) -> Option<(Self, Focus)> {
         let field = self.element("AXFocusedUIElement")?;
         let window = field.element("AXWindow")?;
-        let kind =
-            if !field.matches("AXRole", "AXTextArea") || !field.has_class("editor-kit-container") {
-                Focus::Other
-            } else if window.matches("AXSubrole", "AXDialog")
-                && field.element("AXParent")?.has_class("search-editor-focus")
-            {
-                Focus::Search
-            } else if window.matches("AXSubrole", "AXStandardWindow")
-                && field
-                    .element("AXParent")?
-                    .element("AXParent")?
-                    .has_class("lark__editor--chat")
-            {
-                Focus::Chat
-            } else {
-                Focus::Other
-            };
+        let kind = if window.matches("AXSubrole", "AXDialog")
+            && field.matches("AXRole", "AXTextArea")
+            && field.has_class("editor-kit-container")
+            && field.element("AXParent")?.has_class("search-editor-focus")
+        {
+            Focus::Search
+        } else if window.matches("AXSubrole", "AXStandardWindow") && field.is_chat_editor() {
+            Focus::Chat
+        } else {
+            Focus::Other
+        };
         Some((field, kind))
     }
 }
@@ -194,43 +276,43 @@ pub(super) fn run(client: &NSRunningApplication, generation: isize, session: Wea
         return false;
     }
     let ax = Element::application(client.processIdentifier());
-    let initial = ax.as_ref().and_then(|ax| {
-        let (field, kind) = ax.focus()?;
-        let window = field.element("AXWindow")?;
-        if !window.matches("AXSubrole", "AXStandardWindow") {
-            return None;
-        }
-        // Escape restores the previous chat. Compare editors when possible,
-        // otherwise require the whole chat container to have changed.
-        let old = if kind == Focus::Chat {
-            field
-        } else {
-            field.chat_container()?
-        };
-        Some((old, kind, window))
-    });
+    let initial = ax.as_ref().and_then(Element::previous_editor);
     let Some(bundle) = client.bundleURL().filter(|_| live()) else {
         return false;
     };
     open_feishu_search(&bundle);
-    let (Some(ax), Some((old, kind, window))) = (ax, initial) else {
+    let (Some(ax), Some((old, window))) = (ax, initial) else {
         return false;
     };
     let mut step = Step::Waiting;
+    let mut gap = None;
+    let search_start = Instant::now();
     while live() && start.elapsed() < Duration::from_secs(45) {
-        thread::sleep(Duration::from_millis(120));
-        let Some((field, focus)) = ax.focus() else {
+        thread::sleep(Duration::from_millis(100));
+        let focused = ax.focus();
+        // The search sheet disappears before the new editor takes focus.
+        // Permit a brief gap, but never wait through a return to the old
+        // chat, a switch to another window, or an unrelated input.
+        let transient = match &focused {
+            None => true,
+            Some((field, Focus::Other)) => {
+                (field.matches("AXRole", "AXWebArea") || field.matches("AXRole", "AXGroup"))
+                    && field.element("AXWindow").is_some_and(|w| w.same(&window))
+            }
+            _ => false,
+        };
+        if transient && gap.get_or_insert_with(Instant::now).elapsed() < Duration::from_millis(500)
+        {
+            continue;
+        }
+        gap = None;
+        let Some((field, focus)) = focused else {
             return false;
         };
-        let changed = focus == Focus::Chat
-            && if kind == Focus::Chat {
-                !old.same(&field)
-            } else {
-                field.chat_container().is_some_and(|chat| !old.same(&chat))
-            };
+        let changed = focus == Focus::Chat && !old.same(&field);
         step = step.next(focus, changed);
         match step {
-            Step::Waiting if start.elapsed() > Duration::from_secs(3) => return false,
+            Step::Waiting if search_start.elapsed() > Duration::from_secs(3) => return false,
             Step::Waiting | Step::Searching => continue,
             Step::Stop => return false,
             Step::CheckEditor => {
@@ -246,12 +328,13 @@ pub(super) fn run(client: &NSRunningApplication, generation: isize, session: Wea
                     .attribute("AXNumberOfCharacters")
                     .and_then(|v| v.downcast::<NSNumber>().ok())
                     .map(|n| n.integerValue());
+                let empty = editor_empty(length, || field.placeholder_only());
                 // Menu traversal can take several IPC calls. Recheck the
                 // destination immediately before pressing Paste.
                 let same_editor = ax
                     .element("AXFocusedUIElement")
                     .is_some_and(|current| field.same(&current));
-                if !can_paste(same_editor, same_window, length, enabled)
+                if !can_paste(same_editor, same_window, empty, enabled)
                     || !trusted()
                     || !live()
                     || start.elapsed() >= Duration::from_secs(45)
@@ -269,13 +352,16 @@ pub(super) fn run(client: &NSRunningApplication, generation: isize, session: Wea
     false
 }
 
-fn can_paste(
-    same_editor: bool,
-    same_window: bool,
-    length: Option<isize>,
-    paste_enabled: bool,
-) -> bool {
-    same_editor && same_window && length == Some(0) && paste_enabled
+fn editor_empty(length: Option<isize>, placeholder_only: impl FnOnce() -> bool) -> bool {
+    match length {
+        Some(0) => true,
+        Some(n) if n > 0 => placeholder_only(),
+        _ => false,
+    }
+}
+
+fn can_paste(same_editor: bool, same_window: bool, empty: bool, paste_enabled: bool) -> bool {
+    same_editor && same_window && empty && paste_enabled
 }
 
 #[cfg(test)]
@@ -302,12 +388,20 @@ mod tests {
     }
 
     #[test]
+    fn placeholder_requires_positive_evidence_beyond_the_character_count() {
+        assert!(editor_empty(Some(0), || unreachable!()));
+        assert!(editor_empty(Some(23), || true));
+        assert!(!editor_empty(Some(23), || false));
+        assert!(!editor_empty(None, || true));
+        assert!(!editor_empty(Some(-1), || true));
+    }
+
+    #[test]
     fn rejects_unstable_focus_drafts_and_disabled_commands() {
-        assert!(can_paste(true, true, Some(0), true));
-        assert!(!can_paste(false, true, Some(0), true));
-        assert!(!can_paste(true, false, Some(0), true));
-        assert!(!can_paste(true, true, None, true));
-        assert!(!can_paste(true, true, Some(1), true));
-        assert!(!can_paste(true, true, Some(0), false));
+        assert!(can_paste(true, true, true, true));
+        assert!(!can_paste(false, true, true, true));
+        assert!(!can_paste(true, false, true, true));
+        assert!(!can_paste(true, true, false, true));
+        assert!(!can_paste(true, true, true, false));
     }
 }

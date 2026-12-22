@@ -15,6 +15,10 @@ use objc2_foundation::{
 };
 use std::cell::Cell;
 
+// A manual paste does not change NSPasteboard.changeCount. Keep the file
+// available for the full lease, but only show its shortcut briefly.
+const PASTE_HINT_TIME: Duration = Duration::from_secs(6);
+
 pub(super) struct Card {
     panel: Retained<NSPanel>,
     source: Retained<FileDragView>,
@@ -31,12 +35,14 @@ struct PasteHint {
     automatic: Option<Retained<NSString>>,
     session: Cell<Option<Arc<()>>>,
     generation: Cell<Option<isize>>,
+    manual_since: Cell<Option<Instant>>,
 }
 
 impl PasteHint {
     fn show(&self, panel: &NSPanel, generation: Option<isize>) {
         self.session.take();
         self.generation.set(generation);
+        self.manual_since.set(generation.map(|_| Instant::now()));
         let ready = generation.is_some();
         let text = if ready { &self.paste } else { &self.drag };
         self.help.setStringValue(text);
@@ -63,6 +69,7 @@ impl Card {
         let token = Arc::new(());
         let session = Arc::downgrade(&token);
         hint.session.set(Some(token));
+        hint.manual_since.set(None);
         hint.help.setStringValue(text);
         self.panel.setTitle(text);
         let id = self.source.ivars().id;
@@ -83,13 +90,17 @@ impl Card {
         true
     }
 
-    pub(super) fn copied(&self, generation: isize) {
-        let Some(hint) = &self.paste else { return };
+    fn retain_copy(&self, generation: isize) {
         keep_alive(
             self.app.clone(),
             Lease::Clipboard(generation),
             self.directory.clone(),
         );
+    }
+
+    pub(super) fn copied(&self, generation: isize) {
+        let Some(hint) = &self.paste else { return };
+        self.retain_copy(generation);
         let board = NSPasteboard::generalPasteboard();
         if board.changeCount() != generation {
             return;
@@ -99,6 +110,7 @@ impl Card {
         // the paste hint is no longer visible, including card replacement.
         let id = self.source.ivars().id;
         let check = block2::RcBlock::new(move |timer: std::ptr::NonNull<NSTimer>| {
+            let mut dismiss = false;
             let watching = ACTIVE.with(|slot| {
                 let active = slot.borrow();
                 let Some(card) = active.as_ref().filter(|c| c.source.ivars().id == id) else {
@@ -111,11 +123,18 @@ impl Card {
                     return false;
                 }
                 if NSPasteboard::generalPasteboard().changeCount() == generation {
-                    return true;
+                    dismiss = should_dismiss(
+                        hint.manual_since.get().map(|since| since.elapsed()),
+                        card.source.ivars().dragging.get(),
+                    );
+                    return !dismiss;
                 }
                 hint.show(&card.panel, None);
                 false
             });
+            if dismiss {
+                finish(id, false);
+            }
             if !watching {
                 // SAFETY: The timer is live during its own callback.
                 unsafe { timer.as_ref() }.invalidate();
@@ -126,6 +145,10 @@ impl Card {
         unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(0.5, true, &check) }
             .setTolerance(0.1);
     }
+}
+
+fn should_dismiss(manual_elapsed: Option<Duration>, dragging: bool) -> bool {
+    !dragging && manual_elapsed.is_some_and(|elapsed| elapsed >= PASTE_HINT_TIME)
 }
 
 fn manual(id: Uuid) {
@@ -249,15 +272,18 @@ define_class!(
         fn copy_attachment(&self, _: &NSButton) {
             let drag = self.ivars();
             if drag.expired.get() || drag.dragging.get() { return; }
-            ACTIVE.with(|slot| {
+            let copied = ACTIVE.with(|slot| {
                 let active = slot.borrow();
-                let Some(card) = active.as_ref().filter(|c| c.source.ivars().id == drag.id && c.paste.is_some()) else { return };
-                let Some(path) = drag.url.to_file_path() else { return };
+                let card = active.as_ref().filter(|c| c.source.ivars().id == drag.id && c.paste.is_some())?;
+                let path = drag.url.to_file_path()?;
                 let board = NSPasteboard::generalPasteboard();
-                if let Ok(generation) = copy_file(&board, board.changeCount(), &path) {
-                    card.copied(generation);
-                }
+                let generation = copy_file(&board, board.changeCount(), &path).ok()?;
+                card.retain_copy(generation);
+                Some(drag.id)
             });
+            if let Some(id) = copied {
+                finish(id, false);
+            }
         }
     }
 
@@ -506,6 +532,7 @@ pub(super) fn prepare(
             automatic,
             session: Cell::new(None),
             generation: Cell::new(None),
+            manual_since: Cell::new(None),
         })
     } else {
         None
@@ -535,6 +562,14 @@ pub(super) fn show(card: Card) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_paste_hint_expires_without_a_clipboard_change() {
+        assert!(!should_dismiss(None, false));
+        assert!(!should_dismiss(Some(Duration::ZERO), false));
+        assert!(!should_dismiss(Some(PASTE_HINT_TIME), true));
+        assert!(should_dismiss(Some(PASTE_HINT_TIME), false));
+    }
 
     #[test]
     fn material_mask_keeps_all_four_corners_transparent() {
