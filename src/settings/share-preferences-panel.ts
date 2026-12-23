@@ -31,7 +31,6 @@ export function createSharePreferencesPanel(host: HTMLElement, i18n: I18nService
     return { label, hint, checkbox };
   }
   const beta = option('enabled', value => { void preferences.setEnabled(value); });
-  const execution = option('execute-immediately', value => { void preferences.setExecuteImmediately(value); });
   const feedback = doc.createElement('div');
   feedback.className = 'qf-settings-preference-result';
   const status = doc.createElement('p');
@@ -57,12 +56,6 @@ export function createSharePreferencesPanel(host: HTMLElement, i18n: I18nService
     beta.checkbox.setAttribute('aria-disabled', String(state.status !== 'ready'));
     beta.label.textContent = i18n.message('settings.enableShareWith');
     beta.hint.textContent = i18n.message('settings.enableShareWithHint');
-    execution.checkbox.checked = state.executeImmediately === true;
-    execution.checkbox.indeterminate = state.executeImmediately === undefined;
-    execution.checkbox.disabled = !state.active;
-    execution.checkbox.setAttribute('aria-disabled', String(!state.active || state.status !== 'ready'));
-    execution.label.textContent = i18n.message('settings.executeImmediately');
-    execution.hint.textContent = i18n.message('settings.executeImmediatelyHint');
     if (state.status !== 'saving') {
       clearTimeout(savingTimer);
       savingTimer = undefined;

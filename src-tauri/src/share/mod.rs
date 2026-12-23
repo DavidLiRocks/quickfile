@@ -1,14 +1,10 @@
-#[cfg(target_os = "macos")]
-pub(crate) mod agent_prompt;
 pub(crate) mod adapter;
-pub(crate) mod agent_task;
 pub(crate) mod commands;
 pub(crate) mod contracts;
 mod workers;
 
 use crate::{broker::Broker, contracts03::Id};
 use adapter::*;
-use agent_task::AgentTask;
 use contracts::*;
 use sha2::{Digest, Sha256};
 use std::{
@@ -52,7 +48,6 @@ struct Plan {
 struct ReceiptRoute {
     target: TargetId,
     identity: InstallationIdentity,
-    action: ShareAction,
     kind: ReceiptKind,
     queryable: bool,
 }
@@ -63,16 +58,9 @@ struct Record {
     plan_id: Id,
     status: ShareStatus,
     route: ReceiptRoute,
-    agent_run: Option<Arc<dyn AgentRunReceipt>>,
-    agent_result: Option<(Id, AgentResult)>,
     dispatch_in_flight: bool,
     query_in_flight: bool,
     updated: Instant,
-}
-
-enum AgentResult {
-    Draft(Arc<AgentTask>),
-    Output { text: Arc<str>, unread: bool },
 }
 
 #[derive(Default)]
@@ -86,7 +74,6 @@ impl Record {
         ShareReceipt {
             schema_version: SCHEMA_VERSION,
             operation_id: id.clone(),
-            result_token: self.agent_result.as_ref().map(|(id, _)| id.clone()),
             status: self.status.clone(),
         }
     }
@@ -95,42 +82,7 @@ impl Record {
         use ShareStatus::*;
         self.dispatch_in_flight
             || self.query_in_flight
-            || self.agent_run.is_some()
-            || self.has_unread_result()
-            || matches!(self.status, Preparing | Dispatching | Accepted | Unknown)
-    }
-
-    fn has_unread_result(&self) -> bool {
-        self.agent_result.as_ref().is_some_and(|(_, result)| {
-            matches!(
-                result,
-                AgentResult::Draft(_) | AgentResult::Output { unread: true, .. }
-            )
-        })
-    }
-
-    fn refresh_agent_run(&mut self) {
-        let Some((completion, completed_at)) =
-            self.agent_run.as_ref().and_then(|run| run.completion())
-        else {
-            return;
-        };
-        self.status = match completion {
-            AgentRunCompletion::Finished { reply, result, codex_thread_id } => {
-                if let Some(text) = result {
-                    self.set_agent_result(AgentResult::Output { text, unread: true });
-                }
-                ShareStatus::Finished { reply, codex_thread_id }
-            }
-            AgentRunCompletion::Failed(failure) => ShareStatus::ExecutionFailed { failure },
-            AgentRunCompletion::Rejected(failure) => ShareStatus::Rejected { failure },
-        };
-        self.updated = completed_at;
-        self.agent_run = None;
-    }
-
-    fn set_agent_result(&mut self, result: AgentResult) {
-        self.agent_result = Some((Id(Uuid::new_v4().to_string()), result));
+            || matches!(self.status, Preparing | Dispatching | Unknown)
     }
 
     fn update(&mut self, status: ShareStatus) {
@@ -234,7 +186,7 @@ impl ShareService {
         broker: &Broker,
         request: PrepareShareRequest,
     ) -> Result<SharePlan> {
-        self.with_enabled_share(None, || Ok(()))?;
+        self.with_enabled_share(|| Ok(()))?;
         broker.check_share_file(&request.document_id.0, &request.registration_id.0)?;
         let candidate = Self::inspect(
             request.target_id,
@@ -252,7 +204,6 @@ impl ShareService {
             plan_id: plan_id.clone(),
             expires_in_ms: PLAN_TTL.as_millis() as u32,
             target: candidate.target.clone(),
-            agent_file_results: request.target_id.actions().contains(&ShareAction::AgentRun).then_some(true),
         };
         state.plans.insert(
             plan_id.0,
@@ -274,7 +225,6 @@ impl ShareService {
         let mut state = self.lock()?;
         let now = Instant::now();
         state.records.retain(|_, record| {
-            record.refresh_agent_run();
             record.active() || now.saturating_duration_since(record.updated) < RECEIPT_TTL
         });
         if let Some(record) = state.records.get(&request.operation_id.0) {
@@ -314,7 +264,6 @@ impl ShareService {
         let route = ReceiptRoute {
             target: plan.request.target_id,
             identity: plan.candidate.identity,
-            action: request.action,
             kind,
             queryable,
         };
@@ -325,8 +274,6 @@ impl ShareService {
                 digest,
                 plan_id: request.plan_id.clone(),
                 route,
-                agent_run: None,
-                agent_result: None,
                 status: ShareStatus::Preparing,
                 dispatch_in_flight: false,
                 query_in_flight: false,
@@ -364,7 +311,7 @@ impl ShareService {
         request: &SubmitShareRequest,
         plan: Plan,
         limits: ShareLimits,
-    ) -> Result<(Box<dyn EncodedShare>, ShareResource)> {
+    ) -> Result<(Box<dyn EncodedShare>, Arc<MessageAttachment>)> {
         let adapter = self.adapter(plan.request.target_id)?;
         let probe = self.start_probe(adapter.clone())?.wait()?;
         let candidate = Self::inspect(plan.request.target_id, probe)?;
@@ -380,17 +327,13 @@ impl ShareService {
         broker.prepare_share_file(
             &plan.request.document_id.0,
             &plan.request.registration_id.0,
-            request.action,
-            request.source_base_version.as_ref().map(|version| version.0.as_str()),
             |resource| {
                 let encoded = adapter.encode(
                     &candidate,
                     ShareInput {
                         operation_id: &request.operation_id.0,
-                        action: request.action,
                         message: &request.message,
-                        selection: request.selection.as_deref(),
-                        resource: &resource,
+                        attachment: &resource,
                     },
                 )?;
                 if let Some(limit) = limits.encoded_bytes {
@@ -415,19 +358,15 @@ impl ShareService {
             record.update(ShareStatus::Dispatching);
             Ok(())
         };
-        self.with_enabled_share(request.preference_revision, reserve)
+        self.with_enabled_share(reserve)
     }
 
-    // Check every handoff under the same lock as Settings writes. Background
-    // execution additionally requires the revision the user confirmed.
-    fn with_enabled_share(&self, revision: Option<u64>, reserve: impl Fn() -> Result<()>) -> Result<()> {
+    // Check every handoff under the same lock as Settings writes.
+    fn with_enabled_share(&self, reserve: impl Fn() -> Result<()>) -> Result<()> {
         let mut result = Err(ShareErrorCode::PreferenceUnavailable.into());
         self.preferences.with_effective(&mut |effective| {
             if let Some(effective) = effective {
-                let allow_run = revision.is_none_or(|expected| {
-                    effective.execute_immediately && effective.revision == expected
-                });
-                result = if effective.enabled && allow_run {
+                result = if effective.enabled {
                     reserve()
                 } else {
                     Err(ShareErrorCode::PreferenceChanged.into())
@@ -441,7 +380,7 @@ impl ShareService {
         self: &Arc<Self>,
         id: &Id,
         encoded: Box<dyn EncodedShare>,
-        resource: ShareResource,
+        resource: Arc<MessageAttachment>,
     ) -> Result<()> {
         let service = self.clone();
         let worker_id = id.clone();
@@ -478,23 +417,8 @@ impl ShareService {
         use ShareStatus::*;
         let status = match outcome {
             DispatchResult::Rejected(failure) => Rejected { failure },
-            DispatchResult::HandedOff if record.route.action != ShareAction::AgentRun => HandedOff,
-            DispatchResult::AgentDraft(task) if record.route.action == ShareAction::AgentDraft => {
-                record.set_agent_result(AgentResult::Draft(task));
-                HandedOff
-            }
+            DispatchResult::HandedOff => HandedOff,
             DispatchResult::Sent if record.route.kind == ReceiptKind::Send => Sent,
-            DispatchResult::Accepted if record.route.action == ShareAction::AgentRun => Accepted,
-            DispatchResult::AgentRun { accepted, receipt }
-                if record.route.action == ShareAction::AgentRun =>
-            {
-                record.agent_run = Some(receipt);
-                if accepted {
-                    Accepted
-                } else {
-                    Unknown
-                }
-            }
             _ => Unknown,
         };
         record.dispatch_in_flight = false;
@@ -505,90 +429,9 @@ impl ShareService {
     fn current(&self, id: &Id) -> Result<ShareReceipt> {
         self.lock()?
             .records
-            .get_mut(&id.0)
-            .map(|record| {
-                record.refresh_agent_run();
-                record.receipt(id)
-            })
+            .get(&id.0)
+            .map(|record| record.receipt(id))
             .ok_or_else(|| ShareErrorCode::OperationNotFound.into())
-    }
-
-    pub(crate) fn read_agent_result(&self, owner: &str, token: &Id) -> Result<String> {
-        let task = {
-            let mut state = self.lock()?;
-            let record = Self::result_record(&mut state, owner, token)?;
-            match &mut record.agent_result.as_mut().unwrap().1 {
-                AgentResult::Output { text, unread } => {
-                    if *unread {
-                        *unread = false;
-                        record.updated = Instant::now();
-                    }
-                    return Ok(text.to_string());
-                }
-                AgentResult::Draft(task) => task.clone(),
-            }
-        };
-        let text = task.read_result()?.ok_or(ShareErrorCode::FileMissing)?;
-        let mut state = self.lock()?;
-        let record = Self::result_record(&mut state, owner, token)?;
-        let (_, result) = record.agent_result.as_mut().unwrap();
-        if let AgentResult::Output { text, .. } = result {
-            return Ok(text.to_string());
-        }
-        *result = AgentResult::Output {
-            text: Arc::from(text.as_str()),
-            unread: false,
-        };
-        record.updated = Instant::now();
-        Ok(text)
-    }
-
-    pub(crate) fn release_agent_result(&self, owner: &str, token: &Id) -> Result<()> {
-        let result = {
-            let mut state = self.lock()?;
-            let record = Self::result_record(&mut state, owner, token)?;
-            record.updated = Instant::now();
-            record.agent_result.take()
-        };
-        drop(result);
-        Ok(())
-    }
-
-    fn result_record<'a>(state: &'a mut State, owner: &str, token: &Id) -> Result<&'a mut Record> {
-        let record = state.records.values_mut().find(|record| {
-            record.agent_result.as_ref().is_some_and(|(id, _)| id == token)
-        }).ok_or(ShareErrorCode::OperationNotFound)?;
-        record.check_owner(owner)?;
-        if !record.has_unread_result() && record.updated.elapsed() >= RECEIPT_TTL {
-            record.agent_result = None;
-            return Err(ShareErrorCode::OperationNotFound.into());
-        }
-        Ok(record)
-    }
-
-    pub(crate) fn start_result_cleanup(self: &Arc<Self>) {
-        let service = Arc::downgrade(self);
-        let _ = std::thread::Builder::new().name("quickfile-share-results".into()).spawn(move || {
-            loop {
-                std::thread::sleep(Duration::from_secs(60));
-                let Some(service) = service.upgrade() else { break };
-                let Ok(mut state) = service.lock() else { break };
-                for record in state.records.values_mut() {
-                    record.refresh_agent_run();
-                    if !record.has_unread_result() && record.updated.elapsed() >= RECEIPT_TTL {
-                        record.agent_result = None;
-                    }
-                }
-            }
-        });
-    }
-
-    pub(crate) fn clear_agent_results(&self) {
-        if let Ok(mut state) = self.lock() {
-            for record in state.records.values_mut() {
-                record.agent_result = None;
-            }
-        }
     }
 
     pub(crate) fn status(
@@ -604,12 +447,11 @@ impl ShareService {
                 .get_mut(&id.0)
                 .ok_or(ShareErrorCode::OperationNotFound)?;
             record.check_owner(owner)?;
-            record.refresh_agent_run();
             if !record.active() && record.updated.elapsed() >= RECEIPT_TTL {
                 state.records.remove(&id.0);
                 return Err(ShareErrorCode::OperationNotFound.into());
             }
-            if !matches!(record.status, ShareStatus::Unknown | ShareStatus::Accepted)
+            if !matches!(record.status, ShareStatus::Unknown)
                 || !record.route.queryable
                 || record.dispatch_in_flight
                 || record.query_in_flight
@@ -653,18 +495,8 @@ impl ShareService {
         use ShareStatus::*;
         let status = match (&record.status, result) {
             (Unknown, PolledStatus::Rejected(failure)) => Rejected { failure },
-            (Unknown, PolledStatus::HandedOff) if record.route.action != ShareAction::AgentRun => {
-                HandedOff
-            }
+            (Unknown, PolledStatus::HandedOff) => HandedOff,
             (Unknown, PolledStatus::Sent) if record.route.kind == ReceiptKind::Send => Sent,
-            (Accepted, PolledStatus::OutcomeUnknown) if record.route.action == ShareAction::AgentRun => {
-                Unknown
-            }
-            (Unknown, PolledStatus::Accepted) if record.route.action == ShareAction::AgentRun => {
-                Accepted
-            }
-            (Accepted | Unknown, PolledStatus::Finished(reply)) if record.route.action == ShareAction::AgentRun => Finished { reply, codex_thread_id: None },
-            (Accepted | Unknown, PolledStatus::ExecutionFailed(failure)) if record.route.action == ShareAction::AgentRun => ExecutionFailed { failure },
             _ => return Ok(()),
         };
         record.update(status);
@@ -681,34 +513,15 @@ enum Claim {
 mod tests;
 
 fn valid_candidate(id: TargetId, target: &ShareTarget) -> bool {
-    target.target_id == id
-        && target.actions.len() == id.actions().len()
-        && (!target.project_draft || id.actions().contains(&ShareAction::AgentDraft))
-        && target
-            .actions
-            .iter()
-            .zip(id.actions())
-            .all(|(capability, action)| {
-                if capability.action != *action {
-                    return false;
-                }
-                let ActionAvailability::Available {
-                    limits, receipt, ..
-                } = capability.support
-                else {
-                    return true;
-                };
-                limits.message_bytes <= TEXT_LIMIT
-                    && limits.selection_bytes <= TEXT_LIMIT
-                    && limits.encoded_bytes != Some(0)
-                    && match action {
-                        ShareAction::MessageCompose => {
-                            matches!(receipt, ReceiptKind::Handoff | ReceiptKind::Send)
-                        }
-                        ShareAction::AgentDraft => receipt == ReceiptKind::Handoff,
-                        ShareAction::AgentRun => receipt == ReceiptKind::Task,
-                    }
-            })
+    if target.target_id != id || target.actions.len() != 1 {
+        return false;
+    }
+    match target.actions[0].support {
+        ActionAvailability::Available { limits, .. } => {
+            limits.message_bytes <= TEXT_LIMIT && limits.encoded_bytes != Some(0)
+        }
+        ActionAvailability::Unavailable { .. } => true,
+    }
 }
 
 fn action_support(

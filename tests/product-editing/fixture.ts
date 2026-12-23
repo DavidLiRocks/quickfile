@@ -19,7 +19,7 @@ import type { AdoptProbeResult, FileChangeHint, ProbeResult, WatchControlState }
 import type { ActiveDocumentClient } from '../../src/native/active-document-client';
 import { resourceAuthorityToken } from '../../src/renderers/contracts';
 import type { HtmlWebPageService } from '../../src/renderers/html/services';
-import { preferences, queuedShareDependencies, shareDependencies, shareTest } from './share-fixture';
+import { preferences, shareDependencies, shareTest } from './share-fixture';
 import { pdfSample } from '../pdf/samples';
 import type { InvokeArgs } from '@tauri-apps/api/core';
 import type { DocumentBinding } from '../../src/native/text-client';
@@ -145,7 +145,7 @@ const textClient = createTextNativeClient(async <T>(command: string, args?: Invo
     const bytes = disk.get(id)!.slice(), readToken = crypto.randomUUID(), baseVersion = crypto.randomUUID();
     reads.set(readToken, { id, bytes }); baselines.set(baseVersion, { owner: String(a.registrationId), bytes });
     const sha256 = await hash(bytes);
-    result = { documentId: id, generation: a.generation, readToken, baseVersion, diskRevision: fixtureParams.has('agent-queue') ? sha256 : undefined,
+    result = { documentId: id, generation: a.generation, readToken, baseVersion,
       sizeBytes: bytes.length, writable: !large, disk: { size: bytes.length, modifiedNs: '0', sha256 } };
   } else if (command === 'read_document_bytes') result = reads.get(String(a.readToken))!.bytes.slice(Number(a.offset), Number(a.offset) + Number(a.length)).buffer;
   else if (command === 'end_document_read') reads.delete(String(a.readToken));
@@ -317,10 +317,7 @@ const searched: string[][] = [];
 const app = new AppController(document.querySelector('#app')!, client, registry, source, {
   macosTitlebar: fixtureParams.has('macos-titlebar'),
   loadSharePreferences: fixtureParams.has('share') ? async () => preferences : undefined,
-  ...(fixtureParams.has('agent-queue') ? { share: queuedShareDependencies(base => {
-    const bytes = baselines.get(base)?.bytes;
-    return bytes && new TextDecoder().decode(bytes);
-  }) } : fixtureParams.has('share') ? { share: shareDependencies } : {}),
+  ...(fixtureParams.has('share') ? { share: shareDependencies } : {}),
   listSearch: async () => async (terms, targets, signal, report) => {
     signal.throwIfAborted();
     searched.push(targets.map(target => target.documentId));

@@ -4,7 +4,6 @@ use super::*;
 const MAIN: &str = "main";
 const FILE_BYTES: &[u8] = b"saved";
 const MESSAGE: &str = "先核对附件\n再确认";
-const SELECTION: &str = "选区原文\n    保留缩进\n";
 const ATTACHMENT_TTL: Duration = Duration::from_secs(30);
 
 #[derive(Clone)]
@@ -26,14 +25,12 @@ struct TestReceiver {
 struct Delivery {
     file: Vec<u8>,
     message: String,
-    selection: Option<String>,
 }
 
 struct Draft {
     operation: String,
     attachment: Arc<MessageAttachment>,
     message: String,
-    selection: Option<String>,
     recipient_selected: bool,
     expires: Instant,
 }
@@ -58,7 +55,6 @@ impl TestReceiver {
         self.deliveries.push(Delivery {
             file,
             message: draft.message,
-            selection: draft.selection,
         });
         self.accepted_operation = Some(draft.operation);
         true
@@ -87,7 +83,6 @@ impl ShareAdapter for TestAdapter {
                         queryable: true,
                     },
                 }],
-                project_draft: false,
             },
         })
     }
@@ -97,16 +92,12 @@ impl ShareAdapter for TestAdapter {
         candidate: &Candidate,
         input: ShareInput<'_>,
     ) -> Result<Box<dyn EncodedShare>> {
-        let ShareResource::Message(attachment) = input.resource else {
-            return Err(ShareErrorCode::ActionUnavailable.into());
-        };
         Ok(Box::new(Encoded {
             adapter: self.clone(),
             identity: candidate.identity,
             operation: input.operation_id.into(),
-            attachment: attachment.clone(),
+            attachment: input.attachment.clone(),
             message: input.message.into(),
-            selection: input.selection.map(str::to_owned),
         }))
     }
 
@@ -128,12 +119,11 @@ struct Encoded {
     operation: String,
     attachment: Arc<MessageAttachment>,
     message: String,
-    selection: Option<String>,
 }
 
 impl EncodedShare for Encoded {
     fn encoded_bytes(&self) -> usize {
-        self.message.len() + self.selection.as_ref().map_or(0, String::len)
+        self.message.len()
     }
 
     fn dispatch(self: Box<Self>, deadline: Instant) -> DispatchResult {
@@ -151,7 +141,6 @@ impl EncodedShare for Encoded {
             operation: self.operation,
             attachment: self.attachment,
             message: self.message,
-            selection: self.selection,
             recipient_selected: false,
             expires: now + ATTACHMENT_TTL,
         });
@@ -178,16 +167,18 @@ impl MessageFixture {
         };
         Self {
             file: Fixture::new(),
-            service: Arc::new(ShareService::new(vec![Arc::new(adapter)], enabled_preferences())),
+            service: Arc::new(ShareService::new(
+                vec![Arc::new(adapter)],
+                enabled_preferences(),
+            )),
             receiver,
         }
     }
 
-    fn compose(&self, selection: Option<&str>) -> SubmitShareRequest {
+    fn compose(&self) -> SubmitShareRequest {
         let plan = self.file.prepare(&self.service, TargetId::Slack);
         let mut request = submit_request(&plan, ShareAction::MessageCompose);
         request.message = MESSAGE.into();
-        request.selection = selection.map(str::to_owned);
         request
     }
 
@@ -205,50 +196,46 @@ impl MessageFixture {
 
 #[test]
 fn message_delivers_saved_attachment_after_recipient_selection_and_confirmation() {
-    for selection in [None, Some(SELECTION)] {
-        let fixture = MessageFixture::new(true);
-        let request = fixture.compose(selection);
-        assert_eq!(fixture.submit(&request), ShareStatus::Unknown);
-        assert_eq!(fixture.status(&request), ShareStatus::Unknown);
+    let fixture = MessageFixture::new(true);
+    let request = fixture.compose();
+    assert_eq!(fixture.submit(&request), ShareStatus::Unknown);
+    assert_eq!(fixture.status(&request), ShareStatus::Unknown);
 
-        // The receiver reads after dispatch and after the source file changes.
-        fs::write(&fixture.file.path, b"Changed after dispatch\n").unwrap();
-        {
-            let mut receiver = fixture.receiver.lock().unwrap();
-            let draft = receiver.current.as_mut().unwrap();
-            assert_eq!(
-                draft.attachment.file_name,
-                fixture.file.path.file_name().unwrap()
-            );
-            assert_eq!(draft.message, MESSAGE);
-            assert_eq!(draft.selection.as_deref(), selection);
-            draft.message.push_str("\n收件人确认前可编辑");
-            assert!(!receiver.confirm_send());
-            receiver.select_test_recipient();
-            assert!(receiver.deliveries.is_empty());
-        }
-        assert_eq!(fixture.submit(&request), ShareStatus::Unknown);
-        {
-            let mut receiver = fixture.receiver.lock().unwrap();
-            assert!(receiver.confirm_send());
-            assert_eq!(receiver.dispatches, 1);
-            assert_eq!(receiver.deliveries.len(), 1);
-            assert_eq!(receiver.deliveries[0].file, FILE_BYTES);
-            assert_eq!(
-                receiver.deliveries[0].message,
-                format!("{MESSAGE}\n收件人确认前可编辑")
-            );
-            assert_eq!(receiver.deliveries[0].selection.as_deref(), selection);
-            assert!(receiver.last_attachment.upgrade().is_none());
-        }
-        assert_eq!(fixture.status(&request), ShareStatus::Sent);
+    // The receiver reads after dispatch and after the source file changes.
+    fs::write(&fixture.file.path, b"Changed after dispatch\n").unwrap();
+    {
+        let mut receiver = fixture.receiver.lock().unwrap();
+        let draft = receiver.current.as_mut().unwrap();
+        assert_eq!(
+            draft.attachment.file_name,
+            fixture.file.path.file_name().unwrap()
+        );
+        assert_eq!(draft.message, MESSAGE);
+        draft.message.push_str("\n收件人确认前可编辑");
+        assert!(!receiver.confirm_send());
+        receiver.select_test_recipient();
+        assert!(receiver.deliveries.is_empty());
     }
+    assert_eq!(fixture.submit(&request), ShareStatus::Unknown);
+    {
+        let mut receiver = fixture.receiver.lock().unwrap();
+        assert!(receiver.confirm_send());
+        assert_eq!(receiver.dispatches, 1);
+        assert_eq!(receiver.deliveries.len(), 1);
+        assert_eq!(receiver.deliveries[0].file, FILE_BYTES);
+        assert_eq!(
+            receiver.deliveries[0].message,
+            format!("{MESSAGE}\n收件人确认前可编辑")
+        );
+        assert!(receiver.last_attachment.upgrade().is_none());
+    }
+    assert_eq!(fixture.status(&request), ShareStatus::Sent);
 }
 
 #[test]
 fn message_draft_cancellation_and_unconsumed_expiry_release_the_attachment() {
     let fixture = MessageFixture::new(false);
-    let request = fixture.compose(Some(SELECTION));
+    let request = fixture.compose();
     {
         let receiver = fixture.receiver.lock().unwrap();
         assert!(receiver.current.is_none());
@@ -257,7 +244,7 @@ fn message_draft_cancellation_and_unconsumed_expiry_release_the_attachment() {
     // Closing QuickFile's draft means there is no submit for that plan.
     drop(request);
 
-    let cancelled = fixture.compose(Some(SELECTION));
+    let cancelled = fixture.compose();
     assert_eq!(fixture.submit(&cancelled), ShareStatus::HandedOff);
     {
         let mut receiver = fixture.receiver.lock().unwrap();
@@ -269,7 +256,7 @@ fn message_draft_cancellation_and_unconsumed_expiry_release_the_attachment() {
     assert_eq!(fixture.status(&cancelled), ShareStatus::HandedOff);
     assert_eq!(fixture.submit(&cancelled), ShareStatus::HandedOff);
 
-    let expired = fixture.compose(None);
+    let expired = fixture.compose();
     assert_eq!(fixture.submit(&expired), ShareStatus::HandedOff);
     let mut receiver = fixture.receiver.lock().unwrap();
     let expires = receiver.current.as_ref().unwrap().expires;
@@ -284,7 +271,7 @@ fn message_draft_cancellation_and_unconsumed_expiry_release_the_attachment() {
 #[test]
 fn message_never_dispatches_to_an_installation_that_changed_after_prepare() {
     let fixture = MessageFixture::new(false);
-    let request = fixture.compose(Some(SELECTION));
+    let request = fixture.compose();
     fixture.receiver.lock().unwrap().replaced = true;
     assert_eq!(
         fixture.submit(&request),
@@ -304,7 +291,7 @@ fn message_reports_snapshot_budget_and_can_retry_when_capacity_returns() {
     let first = fixture.file.broker.begin(id, 1).unwrap();
     let second = fixture.file.broker.begin(id, 2).unwrap();
     assert_eq!(
-        fixture.submit(&fixture.compose(None)),
+        fixture.submit(&fixture.compose()),
         ShareStatus::Rejected {
             failure: ShareErrorCode::ShareBusy.into(),
         }
@@ -312,10 +299,7 @@ fn message_reports_snapshot_budget_and_can_retry_when_capacity_returns() {
     assert_eq!(fixture.receiver.lock().unwrap().dispatches, 0);
 
     fixture.file.broker.end(&first.read_token);
-    assert_eq!(
-        fixture.submit(&fixture.compose(None)),
-        ShareStatus::HandedOff
-    );
+    assert_eq!(fixture.submit(&fixture.compose()), ShareStatus::HandedOff);
     assert_eq!(fixture.receiver.lock().unwrap().dispatches, 1);
     fixture.file.broker.end(&second.read_token);
 }
@@ -334,7 +318,7 @@ fn check_file_only_share(target_id: TargetId) {
     let fixture = Fixture::new();
     let (send, receive) = mpsc::channel();
     let mut adapter = FakeAdapter::new(target_id, move |input| {
-        assert!(input.message.is_empty() && input.selection.is_none());
+        assert!(input.message.is_empty());
         let staged = input.stage_file_only()?;
         let send = send.clone();
         Ok(encoded(0, move || {
@@ -359,18 +343,12 @@ fn check_file_only_share(target_id: TargetId) {
             ShareAction::MessageCompose,
         )
     };
-    for field in [PayloadField::Message, PayloadField::Selection] {
-        let mut request = prepare();
-        match field {
-            PayloadField::Message => request.message = "正文".into(),
-            PayloadField::Selection => request.selection = Some("选区".into()),
-            _ => unreachable!(),
-        }
-        assert_eq!(
-            service.submit(MAIN, &fixture.broker, request).unwrap_err(),
-            ShareFailure::too_large(field, 0)
-        );
-    }
+    let mut request = prepare();
+    request.message = "正文".into();
+    assert_eq!(
+        service.submit(MAIN, &fixture.broker, request).unwrap_err(),
+        ShareFailure::too_large(PayloadField::Message, 0)
+    );
     let request = prepare();
     assert_eq!(
         service

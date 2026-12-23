@@ -13,7 +13,6 @@ type LinkClient = Pick<NativeClient, 'registerLink' | 'issueLinkGesture' | 'reso
 export interface TextProductRendererOptions {
   observer?:ProductRendererObserver;
   webPages?: HtmlWebPageService;
-  loadSharePreferences?: () => Promise<import('../settings/share-preferences').SharePreferences>;
   client: Pick<NativeClient, 'resolveResource' | 'readResource'> & LinkClient & Partial<Pick<NativeClient, 'createHtmlPreview' | 'closeHtmlPreview'>>;
   links?: LinkClient | ((context: RenderContext) => LinkClient);
   interactive?: (context: RenderContext) => boolean;
@@ -68,9 +67,8 @@ export function createTextProductRendererFactory(options: TextProductRendererOpt
     // The main reader explicitly selects static or scripted. Other hosts retain the empty-shell compatibility path.
     const webPages = previewOptions?.allowHtmlScripts === false ? undefined : options.webPages ??
       (options.client.createHtmlPreview && options.client.closeHtmlPreview ? createNativeHtmlWebPageService({ createHtmlPreview: options.client.createHtmlPreview, closeHtmlPreview: options.client.closeHtmlPreview }) : undefined);
-    const shareSelection = await options.loadSharePreferences?.().catch(() => undefined);
     check(context);
-    return createHtmlAdapter({ webPages, shareSelection, allowScripts: previewOptions?.allowHtmlScripts, resources: { async read(authority, reference, base, signal) {
+    return createHtmlAdapter({ webPages, allowScripts: previewOptions?.allowHtmlScripts, resources: { async read(authority, reference, base, signal) {
       // The explicitly tagged resource authority carries the genuine independent native token.
       if (!resourceAuthorityToken(authority)) throw new Error('RESOURCE_UNAVAILABLE');
       try { return await resources.read(authority, reference, base, signal); } catch (cause) { diagnose(cause, reference); throw cause; }

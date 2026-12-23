@@ -24,7 +24,7 @@ export interface SettingsView {
 export type SettingsAction =
   | { type: 'theme'; value: AppSettingsV1['theme'] }
   | { type: 'locale'; value: AppSettingsV1['locale'] }
-  | { type: 'autoUpdate' | 'share' | 'execute'; value: boolean }
+  | { type: 'autoUpdate' | 'share'; value: boolean }
   | { type: 'connection'; value: UpdateConnectionMode }
   | { type: 'retry' | 'refreshUpdate' | 'retryUpdate' | 'refreshShare' | 'retryShare' | 'close' };
 
@@ -57,7 +57,6 @@ export class SettingsWindowHost {
         case 'refreshUpdate': return void update?.refresh();
         case 'retryUpdate': return void update?.retry();
         case 'share': return void share?.setEnabled(action.value);
-        case 'execute': return void share?.setExecuteImmediately(action.value);
         case 'refreshShare': return void share?.refresh();
         case 'retryShare': return void share?.retry();
       }

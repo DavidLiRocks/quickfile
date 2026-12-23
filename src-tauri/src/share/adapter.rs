@@ -1,7 +1,7 @@
 // Adapter implementations are added as each target passes #79.
 #![allow(dead_code)]
 
-use super::{agent_task::AgentTask, contracts::*};
+use super::contracts::*;
 use crate::immutable_snapshot::{ImmutableSnapshot, SnapshotError};
 use std::{ffi::OsString, sync::Arc, time::Instant};
 
@@ -87,24 +87,16 @@ pub(super) fn copy_snapshot(
     Ok(())
 }
 
-pub(crate) enum ShareResource {
-    Message(Arc<MessageAttachment>),
-    Agent(Arc<AgentTask>),
-}
-
 pub(crate) struct ShareInput<'a> {
     pub operation_id: &'a str,
-    pub action: ShareAction,
     pub message: &'a str,
-    pub selection: Option<&'a str>,
-    pub resource: &'a ShareResource,
+    pub attachment: &'a Arc<MessageAttachment>,
 }
 
 #[cfg(target_os = "macos")]
 pub(crate) const FILE_ONLY: ActionAvailability = ActionAvailability::Available {
     limits: ShareLimits {
         message_bytes: 0,
-        selection_bytes: 0,
         encoded_bytes: None,
     },
     receipt: ReceiptKind::Handoff,
@@ -116,16 +108,10 @@ impl ShareInput<'_> {
     pub(crate) fn stage_file_only(
         &self,
     ) -> Result<(tempfile::TempDir, std::path::PathBuf), ShareFailure> {
-        let ShareResource::Message(attachment) = self.resource else {
-            return Err(ShareErrorCode::ActionUnavailable.into());
-        };
-        if self.action != ShareAction::MessageCompose
-            || !self.message.is_empty()
-            || self.selection.is_some()
-        {
+        if !self.message.is_empty() {
             return Err(ShareErrorCode::IpcPayloadInvalid.into());
         }
-        attachment.stage_file()
+        self.attachment.stage_file()
     }
 }
 
@@ -138,41 +124,15 @@ pub(crate) trait EncodedShare: Send {
 pub(crate) enum DispatchResult {
     Rejected(ShareFailure),
     HandedOff,
-    AgentDraft(Arc<AgentTask>),
-    Accepted,
-    AgentRun {
-        accepted: bool,
-        receipt: Arc<dyn AgentRunReceipt>,
-    },
     Sent,
     Unknown,
 }
 
-pub(crate) enum AgentRunCompletion {
-    Finished {
-        reply: Option<String>,
-        result: Option<Arc<str>>,
-        codex_thread_id: Option<uuid::Uuid>,
-    },
-    Failed(ShareFailure),
-    Rejected(ShareFailure),
-}
-
-/// An in-process receipt for the exact admitted run. The service claims its
-/// terminal completion once. This never waits on the target.
-pub(crate) trait AgentRunReceipt: Send + Sync {
-    fn completion(&self) -> Option<(AgentRunCompletion, Instant)>;
-}
-
 pub(crate) enum PolledStatus {
     Pending,
-    OutcomeUnknown,
     Rejected(ShareFailure),
     HandedOff,
-    Accepted,
     Sent,
-    Finished(Option<String>),
-    ExecutionFailed(ShareFailure),
 }
 
 /// Compiled-in ports. Probe and encode use no vendor side effects; dispatch
@@ -207,8 +167,6 @@ pub(crate) trait SharePreference: Send + Sync {
 #[derive(Clone, Copy)]
 pub(crate) struct EffectiveSharePreference {
     pub enabled: bool,
-    pub revision: u64,
-    pub execute_immediately: bool,
 }
 
 pub(crate) struct SettingsSharePreference(pub tauri::AppHandle);
@@ -218,14 +176,15 @@ impl SharePreference for SettingsSharePreference {
         use tauri::Manager;
 
         let store = self.0.state::<crate::settings::SettingsStore>();
-        if store.with_share_preferences(|value| {
-            check(Some(EffectiveSharePreference {
-                enabled: value.enabled,
-                revision: value.revision,
-                execute_immediately: value.execute_immediately,
-            }));
-            Ok(())
-        }).is_err() {
+        if store
+            .with_share_preferences(|value| {
+                check(Some(EffectiveSharePreference {
+                    enabled: value.enabled,
+                }));
+                Ok(())
+            })
+            .is_err()
+        {
             check(None);
         }
     }
