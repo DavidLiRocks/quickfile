@@ -4,7 +4,6 @@ import { isSourceOnly, type ViewState } from '../domain/document';
 import type { DesktopClient } from '../native/desktop-client';
 import { FullscreenCoordinator, type FullscreenTarget, type ReaderFullscreenStatus } from './fullscreen-coordinator';
 import type { ProductReader } from './product-reader';
-import './product-reader.css';
 
 interface Snapshot {
   focus: HTMLElement | null;
@@ -28,8 +27,29 @@ export function createReadingFullscreen(options: {
     if (!entry || entry.kind !== 'pdf' && (!buffers || !buffers.has(id))) return null;
     return { documentId: id, generation: state.generation, bufferRevision: entry.kind === 'pdf' ? null : buffers!.get(id).revision };
   };
+  let nativeFullscreen = false;
+  let pendingFocus: AbortController | undefined;
   return new FullscreenCoordinator({ client: options.client,
-    onState: options.onState, onError: options.onError,
+    onError: options.onError,
+    onState(status) {
+      options.onState(status);
+      // The green button and window shortcut leave the workspace layout intact.
+      // Focus Mode has its own activation, including inside an existing fullscreen window.
+      if (!status.actual || status.desired || status.target) pendingFocus?.abort();
+      if (!status.confirmed || status.actual === nativeFullscreen) return;
+      nativeFullscreen = status.actual === true;
+      if (!nativeFullscreen || status.desired || status.target) return;
+      const { activeDocumentId, generation } = options.state();
+      if (!activeDocumentId) return;
+      const focus = document.activeElement;
+      const request = new AbortController();
+      pendingFocus = request;
+      void options.reader.waitReady(request.signal).then(() => {
+        if (!request.signal.aborted && focus === document.activeElement && options.reader.isInteractive(activeDocumentId, generation)) {
+          options.reader.editing?.workspace.focusDocument();
+        }
+      }, () => { /* A failed or superseded load has no document to focus. */ });
+    },
     workspace: {
       current,
       capture() {
@@ -47,14 +67,9 @@ export function createReadingFullscreen(options: {
         if (!target || target.documentId !== expected.documentId || target.generation !== expected.generation || target.bufferRevision !== expected.bufferRevision) throw new DOMException('Preview changed', 'AbortError');
         return target;
       },
-      activate(snapshot) {
+      activate() {
         shell().classList.add('reader-fullscreen');
-        if (snapshot.view && isSourceOnly(snapshot.view.kind)) {
-          options.reader.editing?.workspace.editor.view.focus();
-          return;
-        }
-        const preview = options.reader.editing?.workspace.previewRoot;
-        if (preview) { preview.tabIndex = -1; preview.focus({ preventScroll: true }); }
+        options.reader.editing?.workspace.focusDocument();
       },
       captureAnchor() { return options.reader.capture(); },
       async restore(snapshot, { sameDocument, anchor, target }) {

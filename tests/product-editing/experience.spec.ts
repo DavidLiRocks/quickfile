@@ -185,6 +185,58 @@ test('macOS fullscreen shortcut keeps the current editor, sidebar and search int
   await expect(page.getByRole('button', { name: '源文', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('native fullscreen on startup focuses the restored document at its saved position', async ({ page }) => {
+  await page.evaluate(() => sessionStorage.setItem('reading-entrypaths', JSON.stringify({
+    previous: 'md', disk: { md: '# Restored\n\n' + 'Paragraph.\n\n'.repeat(300) },
+  })));
+  await page.goto('/tests/product-editing/fixture.html?fullscreen');
+  const pane = page.locator('.qf-md-preview');
+  await expect(pane).toBeFocused();
+  const top = await pane.evaluate(node => node.scrollTop);
+  expect(top).toBeGreaterThan(0);
+  await page.keyboard.press('PageDown');
+  await expect.poll(() => pane.evaluate(node => node.scrollTop)).toBeGreaterThan(top);
+});
+
+test('native fullscreen focuses the last active split pane once and respects search', async ({ page }) => {
+  await open(page, 'md');
+  await split(page).click();
+  const enter = page.locator('.fullscreen-toggle');
+  const editor = page.locator('.rw-source .cm-content');
+  const fullscreen = (active: boolean) => page.evaluate(active => window.productTest.systemFullscreen(active), active);
+  await enter.focus();
+  await fullscreen(true);
+  await expect(page.locator('.qf-md-preview')).toBeFocused();
+  await enter.focus();
+  await fullscreen(true);
+  await expect(enter).toBeFocused();
+  await fullscreen(false);
+  await editor.focus();
+  await enter.focus();
+  await fullscreen(true);
+  await expect(editor).toBeFocused();
+  await fullscreen(false);
+  await page.evaluate(() => window.productTest.command('find'));
+  const search = page.locator('.rw-search input[type=search]');
+  await expect(search).toBeFocused();
+  await fullscreen(true);
+  await expect(search).toBeFocused();
+});
+
+for (const leave of [false, true]) test(`native fullscreen waits for a pending document (exit before ready: ${leave})`, async ({ page }) => {
+  await page.evaluate(() => { window.productTest.holdRead('md'); void window.productTest.open(['md']); });
+  await expect(page.locator('.rw-empty')).toContainText('正在读取源文');
+  await page.evaluate(leave => {
+    window.productTest.systemFullscreen(true);
+    if (leave) window.productTest.systemFullscreen(false);
+    window.productTest.holdRead(null);
+  }, leave);
+  const pane = page.locator('.qf-md-preview');
+  await expect(pane).toBeVisible();
+  if (leave) await expect(pane).not.toBeFocused();
+  else await expect(pane).toBeFocused();
+});
+
 for (const alreadyFullscreen of [false, true]) test(`Focus Mode searches the preview and restores replacement on exit (fullscreen: ${alreadyFullscreen})`, async ({ page }) => {
   await open(page, 'md');
   await split(page).click();
@@ -492,6 +544,7 @@ test('fullscreen keeps the live source editor, search and cursor after editing c
   await page.getByRole('button', { name: '进入沉浸阅读模式', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.productTest.fullscreen().actual)).toBe(true);
   await expect(content).toBeVisible();
+  await expect(content).toBeFocused();
   await expect(content).toHaveText('{"draft":2}');
   await expect(page.locator('.rw-preview')).toBeHidden();
   await page.keyboard.press('ControlOrMeta+f');
@@ -702,15 +755,19 @@ test('document issues retain concrete reason, resource, code and operation detai
 });
 
 test('keyboard focus never frames the document during or after fullscreen', async ({ page }) => {
+  await page.evaluate(() => window.productTest.update('md', '# Reading\n\n' + 'Paragraph.\n\n'.repeat(100)));
   await open(page, 'md');
   await split(page).click();
   const enter = page.locator('.fullscreen-toggle');
   await enter.press('Enter');
-  const root = page.locator('.rw-preview-root');
-  await expect(root).toBeFocused();
-  await expect(root).toHaveCSS('outline-style', 'none');
+  const pane = page.locator('.qf-md-preview');
+  await expect(pane).toBeFocused();
+  await expect(pane).toHaveCSS('outline-style', 'none');
+  await page.keyboard.press('PageDown');
+  await expect.poll(() => pane.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
   await page.keyboard.press('Escape');
   await expect(split(page)).toHaveAttribute('aria-pressed', 'true');
+  await expect(enter).toBeFocused();
 
   for (const [id, selector] of [['md', '.qf-md-preview'], ['pdf', '.qf-pdf-scroll'], ['html', '.html-reader']]) {
     if (id !== 'md') await open(page, id);
@@ -722,6 +779,17 @@ test('keyboard focus never frames the document during or after fullscreen', asyn
   }
   await enter.focus();
   await expect(enter).toHaveCSS('outline-style', 'solid');
+});
+
+for (const id of ['pdf', 'html']) test(`Focus Mode accepts PageDown immediately in ${id}`, async ({ page }) => {
+  if (id === 'html') await page.evaluate(() => window.productTest.update('html', '<p>Reading</p>'.repeat(100)));
+  await open(page, id);
+  await page.locator('.fullscreen-toggle').click();
+  const pane = page.locator(id === 'pdf' ? '.qf-pdf-scroll' : 'iframe.html-reader');
+  await expect(pane).toBeFocused();
+  await page.keyboard.press('PageDown');
+  await expect.poll(() => id === 'pdf' ? pane.evaluate(node => node.scrollTop)
+    : pane.contentFrame().locator('body').evaluate(() => window.scrollY)).toBeGreaterThan(200);
 });
 
 test('fullscreen has a floating exit button and restores the same editor and split layout', async ({ page }) => {
