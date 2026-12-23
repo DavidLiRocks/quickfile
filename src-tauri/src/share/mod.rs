@@ -21,6 +21,8 @@ const RECEIPT_TTL: Duration = Duration::from_secs(15 * 60);
 const MAX_PLANS: usize = 64;
 const MAX_RECEIPTS: usize = 256;
 const PROBE_WORKERS: usize = 4;
+// A cached menu item can start preflight while a refresh is still running.
+const DISCOVERY_WORKERS: usize = PROBE_WORKERS - 1;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(1);
 const DISPATCH_TIMEOUT: Duration = Duration::from_secs(10);
 const STATUS_TIMEOUT: Duration = Duration::from_secs(2);
@@ -130,10 +132,10 @@ impl ShareService {
 
     fn start_probe(
         &self,
+        workers: &Workers,
         adapter: Arc<dyn ShareAdapter>,
     ) -> std::result::Result<Job<Probe>, ShareErrorCode> {
-        self.probes
-            .start(self.probe_timeout, move |deadline| adapter.probe(deadline))
+        workers.start(self.probe_timeout, move |deadline| adapter.probe(deadline))
     }
 
     fn inspect(target: TargetId, probe: Probe) -> Result<Candidate> {
@@ -154,10 +156,16 @@ impl ShareService {
             targets: Vec::new(),
             failures: Vec::new(),
         };
-        for chunk in self.adapters.chunks(PROBE_WORKERS) {
+        let workers = self.probes.limited_to(DISCOVERY_WORKERS);
+        for chunk in self.adapters.chunks(DISCOVERY_WORKERS) {
             let running: Vec<_> = chunk
                 .iter()
-                .map(|adapter| (adapter.target_id(), self.start_probe(adapter.clone())))
+                .map(|adapter| {
+                    (
+                        adapter.target_id(),
+                        self.start_probe(&workers, adapter.clone()),
+                    )
+                })
                 .collect();
             for (target_id, probe) in running {
                 match probe
@@ -190,7 +198,8 @@ impl ShareService {
         broker.check_share_file(&request.document_id.0, &request.registration_id.0)?;
         let candidate = Self::inspect(
             request.target_id,
-            self.start_probe(self.adapter(request.target_id)?)?.wait()?,
+            self.start_probe(&self.probes, self.adapter(request.target_id)?)?
+                .wait()?,
         )?;
         let plan_id = Id(Uuid::new_v4().to_string());
         let mut state = self.lock()?;
@@ -313,7 +322,7 @@ impl ShareService {
         limits: ShareLimits,
     ) -> Result<(Box<dyn EncodedShare>, Arc<MessageAttachment>)> {
         let adapter = self.adapter(plan.request.target_id)?;
-        let probe = self.start_probe(adapter.clone())?.wait()?;
+        let probe = self.start_probe(&self.probes, adapter.clone())?.wait()?;
         let candidate = Self::inspect(plan.request.target_id, probe)?;
         if candidate != plan.candidate {
             if candidate.identity == plan.candidate.identity
