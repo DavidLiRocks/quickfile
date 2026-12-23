@@ -122,10 +122,15 @@ export class EditingRuntime {
       if (!this.session.buffers.has(event.documentId)) return;
       if (this.session.buffers.isComposing(event.documentId)) { this.disableHtmlScripts(); return; }
       const revision = this.session.buffers.get(event.documentId).revision;
-      if (revision === run.revision || !run.resources) return;
+      const htmlHistory = event.type === 'history' && run.entry.kind === 'html';
+      if (htmlHistory) this.staticHtmlDocuments.delete(event.documentId);
+      else if (revision === run.revision || !run.resources) return;
       this.resetHtmlScripts(run);
       options.onPreviewChanged?.(); run.revision = revision; this.readyStamp = undefined;
-      void this.preview.update(this.session.buffers.capturePreview(event.documentId), { immediate: event.type === 'replace' });
+      if (htmlHistory) {
+        this.enableDefaultHtmlScripts(run);
+        void this.render(run);
+      } else void this.preview.update(this.session.buffers.capturePreview(event.documentId), { immediate: event.type === 'replace' });
     });
   }
 
@@ -176,9 +181,11 @@ export class EditingRuntime {
       const lease = await textResourceSource(this.options.client, this.options.textClient, error => this.diagnose(error, entry.id, 'resource')).open(entry, domainGeneration, run.abort.signal);
       if (!this.current(run)) { await lease.dispose(); return; }
       run.resources = lease;
-      // Retrying resource setup must not run scripts from an edited draft.
+      // Archives count as unsaved edits, but have a known saved version. Keep user drafts static.
       const buffer = this.session.buffers.get(entry.id);
-      if (!buffer.dirty && buffer.revision === run.revision) this.enableDefaultHtmlScripts(run);
+      if (buffer.revision === run.revision && this.session.buffers.selectedHistoryVersion(entry.id) !== undefined) {
+        this.enableDefaultHtmlScripts(run);
+      }
       await this.render(run);
     } catch (cause) {
       if (!this.current(run)) return;

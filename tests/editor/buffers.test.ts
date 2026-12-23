@@ -35,6 +35,22 @@ describe('CM public transactions, EOL and unified history', () => {
     expect(store.selectedHistoryVersion('a')).toBeNull();
     expect(raw(store)).toBe(original);
   });
+  it('tracks switches between identical archives without adding undo steps', () => {
+    const store = new BufferStore(), archived = bytes('archived');
+    open(store, 'current');
+    const select = (version: number) => store.applyHistoryText(store.captureVersion('a'), {
+      ...decodeUtf8(archived), byteLength: archived.length, version,
+    });
+    expect(select(1).accepted).toBe(true);
+    const revision = store.get('a').revision;
+    expect(select(3).accepted).toBe(true);
+    expect(store.selectedHistoryVersion('a')).toBe(3);
+    expect(store.get('a').revision).toBe(revision);
+    store.undo('a');
+    expect(raw(store)).toBe('current');
+    store.redo('a');
+    expect(store.selectedHistoryVersion('a')).toBe(3);
+  });
   it.each(['', 'a', 'a\n', 'a\r', 'a\r\n', '\uFEFF一\r\n二\n三\r四\t😀'])('round-trips UTF8/BOM/EOL without implicit final newline: %j', source => {
     const store = new BufferStore(); open(store, source); expect(raw(store)).toBe(source);
   });
