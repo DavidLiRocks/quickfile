@@ -56,10 +56,15 @@ function receipt(reply: ShareReceipt): ShareResult {
 
 function targetRow(target: NativeTarget): ShareTarget {
   const { targetId, actions } = target;
-  const localized = targetId === 'feishu' || targetId === 'wechat' || targetId === 'dingtalk' ? shareText(targetId) : undefined;
   const support = actions[0].support;
   const reason = support.availability === 'unavailable' ? reasons[support.reason] ?? 'actionUnavailable' : undefined;
-  return { id: targetId, name: localized ?? targetNames[targetId], reason };
+  return {
+    id: targetId, reason,
+    get name() {
+      return targetId === 'feishu' || targetId === 'wechat' || targetId === 'dingtalk'
+        ? shareText(targetId) : targetNames[targetId];
+    },
+  };
 }
 
 const definitelyRejected = new Set<ShareErrorCode>([
@@ -72,7 +77,7 @@ export function nativeSharePort(client: ShareClient): SharePort {
   return {
     async discover(signal) {
       const result = await client.discover({ scanId: crypto.randomUUID() }, signal);
-      return { targets: result.targets.map(targetRow), partial: result.failures.length > 0 };
+      return { targets: result.targets.map(targetRow), failedIds: result.failures.map(failure => failure.targetId) };
     },
     targetIcon: targetId => client.targetIcon(targetId as ShareTargetId),
     async prepare(file, target, signal) {

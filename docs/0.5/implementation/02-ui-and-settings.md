@@ -12,7 +12,9 @@
 
 This example shows three installed clients. The arrow opens one group in [discovery order](04-platform-adapters.md). Show the installed icon when available and the local share glyph otherwise. The shortcut rescans, then selects the last known messaging app or the first result. Read `quickfile.share.last-target.v1` only for a known messaging ID. A stale ID cannot add a menu row.
 
-Disable the control for a missing file, pending registration or invalid owner. Close pending menu work on document change. Keep file-only warnings visible for dirty documents. Preserve arrow-key navigation, Escape, focus return and the normal reading fullscreen tab order. Show loading, empty, partial and failed scans separately. A retry replaces the previous scan. Disabled clients explain the restriction.
+Cache app rows in the opted-in window until sharing is disabled or the window closes. On each opening, capture the current file and show cached rows or a confirmed empty state while a fresh scan runs. Show progress when there is no cache. Leave unchanged rows in place. Keep the last row for an app whose check failed and offer a retry. Remove apps confirmed absent. Only fresh results can drive the shortcut.
+
+Disable the control for a missing file, pending registration or invalid owner. Cancel pending menu work on document change, dismissal or selection of an app. Keep file-only warnings visible for dirty documents. Preserve arrow-key navigation, Escape, focus return and the normal reading fullscreen tab order. A retry replaces the previous scan. Disabled clients explain the restriction.
 
 Selecting text changes only the reader or editor. No floating share control, keyboard command, renderer listener or selection export is needed. A title-bar click always refers to the saved file, including while text is highlighted.
 

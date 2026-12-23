@@ -10,7 +10,9 @@ Selecting text in the editor, Markdown, code, plain text, PDF or HTML must leave
 
 ## Messaging app discovery
 
-**F050-02.** The only group is Messaging apps. The target list is Feishu, WeChat, DingTalk, Microsoft Teams and Slack. Hide absent clients. Show progress during discovery, an empty state for a successful empty scan and a retry option for failed or partial checks. Retain verified entries during partial failures. Explain known restrictions for installed clients.
+**F050-02.** The only group is Messaging apps. The target list is Feishu, WeChat, DingTalk, Microsoft Teams and Slack. Hide absent clients and explain known restrictions for installed clients.
+
+Check installed apps every time the menu opens. Show progress on the first check. On later openings, show the last list or confirmed empty state immediately while checking in the background. Keep focus on the same app if it is still listed. If a check fails, keep the previous entry for that app and offer a retry. A cached choice still requires a fresh check before handoff.
 
 Installation, file handoff, editable message support and confirmed delivery require separate evidence. See the [platform matrix](../../0.5/implementation/04-platform-adapters.md). No command-line tools or AI clients participate in discovery.
 

@@ -19,7 +19,8 @@ export const preferences = new SharePreferences({
     return stored = { schemaVersion: 1, revision: stored.revision + 1, enabled: request.enabled };
   },
 });
-let discovery: Awaited<ReturnType<SharePort['discover']>> = { targets: [devMessage], partial: false };
+let discovery: Awaited<ReturnType<SharePort['discover']>> = { targets: [devMessage], failedIds: [] };
+let failDiscovery = false;
 let result: ShareResult | 'transport-error' = { state: 'compose-opened' };
 let status: ShareResult = { state: 'unknown' };
 let prepareWait: Promise<void> | undefined;
@@ -33,7 +34,13 @@ const calls = { discover: 0, settings: 0, prepared: [] as string[], submitted: [
 export const shareDependencies: ShareDependencies = {
   preferences,
   port: {
-    async discover() { calls.discover++; const reply = discovery; await discoverWait; return reply; },
+    async discover() {
+      calls.discover++;
+      const reply = discovery;
+      await discoverWait;
+      if (failDiscovery) throw new Error('Synthetic app discovery failure');
+      return reply;
+    },
     async weChatServiceAvailable() {
       return discovery.targets.includes(wechat);
     },
@@ -91,14 +98,15 @@ export const shareTest = {
   releaseSubmit() { releaseSubmit?.(); submitWait = undefined; },
   holdDiscover() { discoverWait = new Promise(resolve => { releaseDiscover = resolve; }); },
   releaseDiscover() { releaseDiscover?.(); discoverWait = undefined; },
-  targets(empty: boolean, partial: boolean) { discovery = { targets: empty ? [] : [devMessage], partial }; },
+  failDiscover(value: boolean) { failDiscovery = value; },
+  targets(empty: boolean, partial: boolean) { discovery = { targets: empty ? [] : [devMessage], failedIds: partial ? ['wechat'] : [] }; },
   fileTargets(first: 'Feishu' | 'Microsoft Teams', verified = true) {
     const client: ShareTarget = verified ? teams : { ...teams, reason: 'targetUnsupported' };
-    discovery = { targets: first === 'Feishu' ? [feishu, wechat, client] : [client, wechat, feishu], partial: false };
+    discovery = { targets: first === 'Feishu' ? [feishu, wechat, client] : [client, wechat, feishu], failedIds: [] };
   },
   wechat(enabled = true, failOpen = false) {
     settingsFail = failOpen;
     const row: ShareTarget = enabled ? wechat : { ...wechat, reason: 'wechatSharingUnavailable' };
-    discovery = { targets: [row, devMessage], partial: false };
+    discovery = { targets: [row, devMessage], failedIds: [] };
   },
 };
