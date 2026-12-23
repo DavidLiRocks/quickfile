@@ -35,7 +35,7 @@ export interface DiskBufferInput { documentId: string; bytes: Uint8Array; writab
 export interface BufferVersion { readonly documentId: string; readonly revision: number; readonly baseVersion: string }
 export interface PreparedBuffer { readonly documentId: string }
 export interface LifecycleOperation { readonly expected: BufferVersion; readonly discard?: BufferVersion; readonly replacement?: PreparedBuffer }
-export interface BufferEvent { readonly type: 'open' | 'change' | 'composition' | 'save' | 'writable' | 'replace' | 'close'; readonly documentId: string }
+export interface BufferEvent { readonly type: 'open' | 'change' | 'history' | 'composition' | 'save' | 'writable' | 'replace' | 'close'; readonly documentId: string }
 export type ApplyResult = { accepted: true; transaction?: Transaction } | { accepted: false; reason: string };
 
 /** One authority for text, EOL and history; only public CM ChangeSet/selection APIs. */
@@ -179,7 +179,7 @@ export class BufferStore {
     if (merge) { last.steps.push(step); last.after = r.state.selection; last.time = now; last.typingEnd = typingEnd; last.sequence = ++this.sequence; }
     else r.undo.push({ sequence: ++this.sequence, steps: [step], before, after: r.state.selection, time: now, typingEnd, historyVersion: archive?.version });
     r.redo = [];
-    this.trimHistory(r); this.emit('change', id);
+    this.trimHistory(r); this.emit(archive ? 'history' : 'change', id);
     return { accepted: true, transaction };
   }
   beginComposition(id: string): void {
@@ -313,7 +313,13 @@ export class BufferStore {
     const target = archive ?? r.saved;
     const transaction = r.state.update({ changes: { from: 0, to: r.state.doc.length, insert: archive?.text ?? r.saved.doc }, userEvent: 'input.history' });
     const previous = { doc: r.state.doc, eols: r.eols, bom: r.bom, byteLength: r.byteLength };
-    if (this.equal(r, transaction.newDoc, target.eols, target.bom, previous)) return { accepted: true };
+    if (this.equal(r, transaction.newDoc, target.eols, target.bom, previous)) {
+      // Identical archives share one undo step. Keep the selected version in sync when switching back.
+      const group = r.undo.at(-1);
+      if (archive && r.dirty && group?.historyVersion !== undefined) group.historyVersion = archive.version;
+      this.emit('history', r.documentId);
+      return { accepted: true };
+    }
     return this.acceptEdit(r.documentId, transaction, performance.now(), target);
   }
   captureVersion(id: string): BufferVersion {
