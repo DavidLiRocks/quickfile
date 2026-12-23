@@ -71,7 +71,7 @@ export interface SharePlan extends Versioned {
   target: ShareTarget;
   agentFileResults?: true;
 }
-const receiptStatuses = ['preparing', 'dispatching', 'accepted', 'sent', 'unknown'] as const;
+const receiptStatuses = ['preparing', 'dispatching', 'awaitingAttachment', 'accepted', 'sent', 'unknown'] as const;
 export type ShareReceipt = Versioned & {
   operationId: string;
 } & (

@@ -300,6 +300,7 @@ pub struct SharePlan {
 pub enum ShareStatus {
     Preparing,
     Dispatching,
+    AwaitingAttachment,
     Rejected { failure: ShareFailure },
     HandedOff,
     Accepted,

@@ -328,6 +328,42 @@ fn file_only_targets_preserve_only_the_saved_file() {
     check_file_only_share(TargetId::Teams);
 }
 
+#[test]
+fn feishu_waits_for_the_card_and_never_redispatches_or_claims_delivery() {
+    for (outcome, expected) in [
+        (AttachmentOutcome::Confirmed, ShareStatus::HandedOff),
+        (AttachmentOutcome::Unconfirmed, ShareStatus::Unknown),
+    ] {
+        let fixture = Fixture::new();
+        let (sender, receiver) = mpsc::channel();
+        let adapter = FakeAdapter::new(TargetId::Feishu, move |_| {
+            let sender = sender.clone();
+            Ok(encoded(0, move || {
+                let receipt = AttachmentReceipt::default();
+                sender.send(receipt.clone()).unwrap();
+                DispatchResult::AwaitingAttachment(receipt)
+            }))
+        });
+        let service = Arc::new(ShareService::new(
+            vec![Arc::new(adapter)],
+            enabled_preferences(),
+        ));
+        let request = submit_request(
+            &fixture.prepare(&service, TargetId::Feishu),
+            ShareAction::MessageCompose,
+        );
+        let submit = || service.submit(MAIN, &fixture.broker, request.clone()).unwrap().status;
+        assert_eq!(submit(), ShareStatus::AwaitingAttachment);
+        assert_eq!(query(&service, &request), ShareStatus::AwaitingAttachment);
+        let receipt = receiver.recv_timeout(Duration::from_secs(1)).unwrap();
+        receipt.set(outcome).unwrap();
+        assert!(receipt.set(AttachmentOutcome::Unconfirmed).is_err());
+        assert_eq!(query(&service, &request), expected);
+        assert_eq!(submit(), expected);
+        assert!(receiver.try_recv().is_err());
+    }
+}
+
 #[cfg(target_os = "macos")]
 fn check_file_only_share(target_id: TargetId) {
     use std::os::unix::fs::PermissionsExt;

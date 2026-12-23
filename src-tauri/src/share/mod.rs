@@ -62,6 +62,7 @@ struct Record {
     digest: [u8; 32],
     plan_id: Id,
     status: ShareStatus,
+    attachment: Option<AttachmentReceipt>,
     route: ReceiptRoute,
     agent_run: Option<Arc<dyn AgentRunReceipt>>,
     agent_result: Option<(Id, AgentResult)>,
@@ -87,7 +88,11 @@ impl Record {
             schema_version: SCHEMA_VERSION,
             operation_id: id.clone(),
             result_token: self.agent_result.as_ref().map(|(id, _)| id.clone()),
-            status: self.status.clone(),
+            status: match self.attachment.as_ref().and_then(|r| r.get()) {
+                Some(AttachmentOutcome::Confirmed) => ShareStatus::HandedOff,
+                Some(AttachmentOutcome::Unconfirmed) => ShareStatus::Unknown,
+                None => self.status.clone(),
+            },
         }
     }
 
@@ -328,6 +333,7 @@ impl ShareService {
                 agent_run: None,
                 agent_result: None,
                 status: ShareStatus::Preparing,
+                attachment: None,
                 dispatch_in_flight: false,
                 query_in_flight: false,
                 updated: now,
@@ -478,6 +484,13 @@ impl ShareService {
         use ShareStatus::*;
         let status = match outcome {
             DispatchResult::Rejected(failure) => Rejected { failure },
+            DispatchResult::AwaitingAttachment(receipt)
+                if record.route.target == TargetId::Feishu
+                    && record.route.action == ShareAction::MessageCompose =>
+            {
+                record.attachment = Some(receipt);
+                AwaitingAttachment
+            }
             DispatchResult::HandedOff if record.route.action != ShareAction::AgentRun => HandedOff,
             DispatchResult::AgentDraft(task) if record.route.action == ShareAction::AgentDraft => {
                 record.set_agent_result(AgentResult::Draft(task));

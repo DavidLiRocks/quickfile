@@ -1,5 +1,6 @@
 //! One bounded Feishu search transition. Only the verified client's own
 //! Paste menu item can be pressed. Never query a conversation or post keys.
+mod confirmation;
 use super::*;
 use objc2_foundation::NSNumber;
 use std::{sync::Weak, thread};
@@ -261,38 +262,45 @@ impl Step {
     }
 }
 
-pub(super) fn run(client: &NSRunningApplication, generation: isize, session: Weak<()>) -> bool {
-    let live = || {
-        session.upgrade().is_some()
-            && !client.isTerminated()
-            && client.isActive()
-            && NSPasteboard::generalPasteboard().changeCount() == generation
-    };
-    let start = Instant::now();
-    while !client.isActive() && start.elapsed() < Duration::from_millis(500) {
-        thread::sleep(Duration::from_millis(25));
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Outcome {
+    // The menu item was never pressed. An explicit paste is safe to offer.
+    NotPasted,
+    // Even a timed-out AXPress can have reached the client. Never retry it.
+    Unconfirmed,
+    Confirmed,
+}
+
+const SELECTION_LIMIT: Duration = Duration::from_secs(45);
+const CONFIRMATION_LIMIT: Duration = Duration::from_secs(4);
+
+/// Only a focused composer can be a destination. For a deliberate button
+/// click, allow the current chat without having to search for it again.
+fn destination(
+    ax: &Element,
+    client: &NSRunningApplication,
+    current_chat: bool,
+    live: &impl Fn() -> bool,
+) -> Option<(Element, Element)> {
+    if current_chat {
+        let (field, Focus::Chat) = ax.focus()? else {
+            return None;
+        };
+        return Some((field, ax.element("AXFocusedWindow")?));
     }
-    if !live() {
-        return false;
-    }
-    let ax = Element::application(client.processIdentifier());
-    let initial = ax.as_ref().and_then(Element::previous_editor);
-    let Some(bundle) = client.bundleURL().filter(|_| live()) else {
-        return false;
-    };
+    let initial = ax.previous_editor();
+    let bundle = client.bundleURL().filter(|_| live())?;
     open_feishu_search(&bundle);
-    let (Some(ax), Some((old, window))) = (ax, initial) else {
-        return false;
-    };
+    let (old, window) = initial?;
     let mut step = Step::Waiting;
     let mut gap = None;
-    let search_start = Instant::now();
-    while live() && start.elapsed() < Duration::from_secs(45) {
+    let start = Instant::now();
+    while live() && start.elapsed() < SELECTION_LIMIT {
         thread::sleep(Duration::from_millis(100));
         let focused = ax.focus();
-        // The search sheet disappears before the new editor takes focus.
-        // Permit a brief gap, but never wait through a return to the old
-        // chat, a switch to another window, or an unrelated input.
+        // Feishu can return focus to the layout while loading the selected
+        // conversation. Do not wait through a draft, a different window or
+        // a return to the previous editor (including Escape).
         let transient = match &focused {
             None => true,
             Some((field, Focus::Other)) => {
@@ -301,55 +309,101 @@ pub(super) fn run(client: &NSRunningApplication, generation: isize, session: Wea
             }
             _ => false,
         };
-        if transient && gap.get_or_insert_with(Instant::now).elapsed() < Duration::from_millis(500)
-        {
-            continue;
+        if transient {
+            if gap.get_or_insert_with(Instant::now).elapsed() < Duration::from_millis(1500) {
+                continue;
+            }
+            return None;
         }
         gap = None;
-        let Some((field, focus)) = focused else {
-            return false;
-        };
-        let changed = focus == Focus::Chat && !old.same(&field);
-        step = step.next(focus, changed);
+        let (field, focus) = focused?;
+        step = step.next(focus, focus == Focus::Chat && !old.same(&field));
         match step {
-            Step::Waiting if search_start.elapsed() > Duration::from_secs(3) => return false,
+            Step::Waiting if start.elapsed() > Duration::from_secs(3) => return None,
             Step::Waiting | Step::Searching => continue,
-            Step::Stop => return false,
-            Step::CheckEditor => {
-                let Some(item) = ax.paste_item() else {
-                    return false;
-                };
-                let enabled = item
-                    .attribute("AXEnabled")
-                    .and_then(|v| v.downcast::<NSNumber>().ok())
-                    .is_some_and(|enabled| enabled.boolValue());
-                let same_window = field.element("AXWindow").is_some_and(|w| w.same(&window));
-                let length = field
-                    .attribute("AXNumberOfCharacters")
-                    .and_then(|v| v.downcast::<NSNumber>().ok())
-                    .map(|n| n.integerValue());
-                let empty = editor_empty(length, || field.placeholder_only());
-                // Menu traversal can take several IPC calls. Recheck the
-                // destination immediately before pressing Paste.
-                let same_editor = ax
-                    .element("AXFocusedUIElement")
-                    .is_some_and(|current| field.same(&current));
-                if !can_paste(same_editor, same_window, empty, enabled)
-                    || !trusted()
-                    || !live()
-                    || start.elapsed() >= Duration::from_secs(45)
-                {
-                    return false;
-                }
-                // SAFETY: The item came from the same application's menu bar.
-                // Do not retry, synthesize Return or infer that anything was sent.
-                return unsafe {
-                    AXUIElementPerformAction(&item.0, &NSString::from_str("AXPress")) == 0
-                };
-            }
+            Step::Stop => return None,
+            Step::CheckEditor => return Some((field, window)),
         }
     }
-    false
+    None
+}
+
+pub(super) fn run(
+    client: &NSRunningApplication,
+    generation: isize,
+    session: Weak<()>,
+    file_name: &str,
+    current_chat: bool,
+    checking: impl FnOnce(),
+) -> Outcome {
+    let live = || {
+        session.upgrade().is_some()
+            && !client.isTerminated()
+            && client.isActive()
+            && NSPasteboard::generalPasteboard().changeCount() == generation
+    };
+    let start = Instant::now();
+    while !client.isActive() && !current_chat && start.elapsed() < Duration::from_secs(1) {
+        thread::sleep(Duration::from_millis(25));
+    }
+    if !live() || !trusted() {
+        return Outcome::NotPasted;
+    }
+    let Some(ax) = Element::application(client.processIdentifier()) else {
+        return Outcome::NotPasted;
+    };
+    let Some((field, window)) = destination(&ax, client, current_chat, &live) else {
+        // A manual paste can move focus to a dialog before the editor
+        // becomes observable. Do not offer to paste over that attachment.
+        if live() && confirmation::visible(&ax, None, file_name) {
+            return Outcome::Unconfirmed;
+        }
+        return Outcome::NotPasted;
+    };
+    if !live() {
+        return Outcome::NotPasted;
+    }
+    if confirmation::visible(&ax, Some(&window), file_name) {
+        // An existing attachment is not proof of this handoff. Do not add a second copy.
+        return Outcome::Unconfirmed;
+    }
+    let Some(item) = ax.paste_item() else {
+        return Outcome::NotPasted;
+    };
+    let enabled = item
+        .attribute("AXEnabled")
+        .and_then(|v| v.downcast::<NSNumber>().ok())
+        .is_some_and(|enabled| enabled.boolValue());
+    let same_window = field.element("AXWindow").is_some_and(|w| w.same(&window));
+    let length = field
+        .attribute("AXNumberOfCharacters")
+        .and_then(|v| v.downcast::<NSNumber>().ok())
+        .map(|n| n.integerValue());
+    let empty = editor_empty(length, || field.placeholder_only());
+    let same_editor = ax
+        .element("AXFocusedUIElement")
+        .is_some_and(|current| field.same(&current));
+    if !can_paste(same_editor, same_window, empty, enabled)
+        || !trusted()
+        || !live()
+        || start.elapsed() >= SELECTION_LIMIT
+    {
+        return Outcome::NotPasted;
+    }
+    // SAFETY: Only the verified client's Paste menu command is invoked.
+    // An AX return code cannot tell us whether Feishu accepted the file.
+    unsafe {
+        AXUIElementPerformAction(&item.0, &NSString::from_str("AXPress"));
+    }
+    checking();
+    let pressed = Instant::now();
+    while live() && pressed.elapsed() < CONFIRMATION_LIMIT {
+        if confirmation::visible(&ax, Some(&window), file_name) {
+            return Outcome::Confirmed;
+        }
+        thread::sleep(Duration::from_millis(130));
+    }
+    Outcome::Unconfirmed
 }
 
 fn editor_empty(length: Option<isize>, placeholder_only: impl FnOnce() -> bool) -> bool {

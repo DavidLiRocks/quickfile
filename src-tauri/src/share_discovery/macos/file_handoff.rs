@@ -6,8 +6,8 @@ mod card;
 use super::*;
 use crate::share::{
     adapter::{
-        Candidate, DispatchResult, EncodedShare, InstallationIdentity, ShareAdapter, ShareInput,
-        FILE_ONLY,
+        AttachmentOutcome, AttachmentReceipt, Candidate, DispatchResult, EncodedShare,
+        InstallationIdentity, ShareAdapter, ShareInput, FILE_ONLY,
     },
     contracts::{ShareErrorCode as Error, ShareFailure, TargetId},
 };
@@ -133,7 +133,7 @@ impl EncodedShare for FileShare {
             return DispatchResult::Rejected(Error::TargetRejected.into());
         }
         match receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-            Ok(Ok(())) => DispatchResult::HandedOff,
+            Ok(Ok(outcome)) => outcome,
             Ok(Err(code)) => DispatchResult::Rejected(code.into()),
             Err(_) => DispatchResult::Unknown,
         }
@@ -293,7 +293,12 @@ fn open_feishu_search(bundle: &NSURL) {
 }
 
 impl FileShare {
-    fn publish(self, launch: Launch, deadline: Instant, locale: &str) -> Result<(), Error> {
+    fn publish(
+        self,
+        launch: Launch,
+        deadline: Instant,
+        locale: &str,
+    ) -> Result<DispatchResult, Error> {
         if Instant::now() >= deadline {
             return Err(Error::TargetProbeTimeout);
         }
@@ -306,6 +311,7 @@ impl FileShare {
         }
         let directory = Rc::new(self.directory);
         let card = card::prepare(self.target, self.app, directory, &self.path, locale)?;
+        let result = card.receipt();
         if self.target == Target::Feishu {
             let bundle = launch.client.bundleURL().ok_or(Error::TargetChanged)?;
             let board = NSPasteboard::generalPasteboard();
@@ -327,13 +333,13 @@ impl FileShare {
                 card.copied(generation);
                 if card.assist(launch.client) {
                     card::show(card);
-                    return Ok(());
+                    return Ok(result);
                 }
             }
             open_feishu_search(&bundle);
         }
         card::show(card);
-        Ok(())
+        Ok(result)
     }
 }
 

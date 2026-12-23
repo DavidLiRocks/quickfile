@@ -135,7 +135,18 @@ pub(crate) trait EncodedShare: Send {
     fn dispatch(self: Box<Self>, deadline: Instant) -> DispatchResult;
 }
 
+// Only the native card can resolve this local, single-use receipt. It
+// carries no file, conversation or account information.
+pub(crate) type AttachmentReceipt = Arc<std::sync::OnceLock<AttachmentOutcome>>;
+
+#[derive(Debug)]
+pub(crate) enum AttachmentOutcome {
+    Confirmed,
+    Unconfirmed,
+}
+
 pub(crate) enum DispatchResult {
+    AwaitingAttachment(AttachmentReceipt),
     Rejected(ShareFailure),
     HandedOff,
     AgentDraft(Arc<AgentTask>),

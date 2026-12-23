@@ -463,13 +463,13 @@ for (const name of ['Feishu', 'Microsoft Teams'] as const) {
     await open(page, 'md');
     await page.evaluate(first => {
       window.productTest.share.fileTargets(first);
-      window.productTest.share.result({ state: 'compose-opened' });
+      window.productTest.share.result({ state: first === 'Feishu' ? 'attachment-pending' : 'compose-opened' });
       window.productTest.share.holdSubmit();
     }, name);
     const client = target(page, name);
     await toolbar(page).click();
     const hint = name === 'Feishu'
-      ? 'Copy the file, choose a chat and confirm in Feishu.'
+      ? 'Choose a Feishu chat and confirm the attachment before sending.'
       : 'Drag the file card into a Teams chat.';
     await expect(client).toHaveAccessibleDescription(hint);
     if (name === 'Microsoft Teams') await expect(client).not.toContainText(/⌘V|copy|paste/i);

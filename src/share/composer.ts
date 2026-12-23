@@ -4,6 +4,7 @@ import { agentTaskLabel, type AgentQueue } from './agent-queue';
 
 const actionLabel = { compose: 'share.compose', draft: 'share.draft', run: 'share.run' } as const;
 const resultLabel: Readonly<Record<Exclude<ShareResult['state'], 'rejected'>, ShareReason>> = {
+  'attachment-pending': 'feishuPaste',
   unknown: 'share.unknown', 'compose-opened': 'composeOpened', 'draft-opened': 'draftOpened',
   accepted: 'accepted', sent: 'sent', finished: 'finished', 'execution-failed': 'executionFailed',
 };
