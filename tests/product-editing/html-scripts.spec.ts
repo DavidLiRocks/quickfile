@@ -85,7 +85,7 @@ test('document zoom from the main window keeps the focused scripted frame alive'
   await expect.poll(() => activeLeases(page)).toBe(1);
 });
 
-test('Share with baseline reads static and scripted HTML selections in the opaque frame', async ({ page }) => {
+test('The reader supports static and scripted HTML selections in the opaque frame', async ({ page }) => {
   await page.evaluate(() => window.productTest.update(window.productTest.htmlPreviews.reportId,
     '<p><span id="alternate">StaticSelection</span></p><p><span id="sample">Pending</span></p>' +
     '<button id="select">Select text</button><script>' +
@@ -409,15 +409,15 @@ test('scripted HTML keeps file sharing available without covering the page with 
   const heading = frame(page).getByRole('heading');
   await heading.click();
   await heading.evaluate(node => document.getSelection()?.selectAllChildren(node));
-  await expect(shareSelection).toBeHidden();
+  await expect(shareSelection).toHaveCount(0);
   await toolbarAction(page, disable).click();
   await expectStatic(page);
   await heading.click();
   await heading.evaluate(node => document.getSelection()?.selectAllChildren(node));
-  await expect(shareSelection).toBeVisible();
+  await expect(shareSelection).toHaveCount(0);
   await runScripts(page);
   await expectInteractive(page);
-  await expect(shareSelection).toBeHidden();
+  await expect(shareSelection).toHaveCount(0);
   await expect(hint).toHaveCount(0);
   expect(await page.evaluate(() => window.productTest.share.calls().submitted.length)).toBe(0);
 });

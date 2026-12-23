@@ -1,4 +1,6 @@
-# Message 交接验证
+# Message handoff evidence
+
+These dated observations and screenshots describe earlier builds, including those shipped with 0.4.2. The [current candidate checklist](06-validation-and-release.md#installed-candidate) uses only the title bar. Previous menu screenshots are historical. The [client matrix](04-platform-adapters.md) records the versions eligible for handoff, including the newer Teams version still awaiting verification.
 
 涉及 AC050-02、AC050-04 和 AC050-07。[#85](https://github.com/DavidLiRocks/quickfile/issues/85) · [#79 探针](https://github.com/DavidLiRocks/quickfile/issues/79#issuecomment-7573291228)
 
@@ -65,46 +67,9 @@
 | Slack | 本机候选未找到，`slack://` 无本地处理程序。 | 待已登录的桌面客户端及测试工作区验证附件交接。 |
 | Windows 11 x64 | 本次未取得此环境的交互会话。 | 需具有已安装客户端的 Windows 11 x64 桌面会话，核对安装身份、HWND 分享面板及目标是否支持混合载荷。 |
 
-### 复现 macOS 枚举
+### Current macOS picker probe
 
-```sh
-pluginkit -m -ADvv -i com.tencent.xinWeChat.WeChatMacShare
-xcrun swift - <<'SWIFT'
-import AppKit
-
-let app = NSApplication.shared
-app.setActivationPolicy(.accessory)
-let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
-defer { try? FileManager.default.removeItem(at: root) }
-let file = root.appendingPathComponent("测试 附件.txt")
-try Data("QuickFile #85 synthetic fixture\n".utf8).write(to: file)
-let selection = "选区第一行\n    保留缩进"
-let message = "正文第一行\n正文第二行"
-let cases: [(String, [Any])] = [
-    ("file", [file]),
-    ("selection", [selection]),
-    ("message", [message]),
-    ("file+combined-text", [file, selection + "\n\n" + message]),
-    ("file+selection+message", [file, selection, message]),
-]
-for (name, items) in cases {
-    print(name, NSSharingService.sharingServices(forItems: items).map(\.title))
-}
-for scheme in ["weixin", "feishu", "lark", "dingtalk", "msteams", "slack"] {
-    let appURL = URL(string: "\(scheme)://").flatMap {
-        NSWorkspace.shared.urlForApplication(toOpen: $0)
-    }
-    print(scheme, appURL.flatMap(Bundle.init(url:))?.bundleIdentifier ?? "(unresolved)")
-}
-SWIFT
-```
-
-对照 #79 的带窗口分享面板结果。本机测试只枚举入口。正文编辑、接收方核对和发送回执需要已登录的测试账号、明确的测试收件人，以及可打开带文件和正文的撰写入口。
-
-### 复现 macOS 窗口分享面板
-
-在已登录的 macOS 图形桌面会话中，从仓库根目录运行下列命令。探针打开独立窗口，通过 `NSSharingServicePickerDelegate` 记录系统候选，过滤候选后关闭面板。探针使用临时合成文件和正文，不修改客户端或系统分享设置。
+Run the following probe from an interactive macOS desktop. It uses a temporary synthetic file, a file plus a typed message, and separate item providers. It enumerates system candidates and dismisses the picker without sending. Check extension registration separately with `pluginkit -m -ADvv -i com.tencent.xinWeChat.WeChatMacShare`.
 
 ```sh
 probe_dir=$(mktemp -d -t quickfile-message-picker)
@@ -114,7 +79,7 @@ unlink "$probe_dir/probe"
 rmdir "$probe_dir"
 ```
 
-在 macOS 27.2.1（26B7131，arm64）上，附件加合并正文、附件加独立选区和正文，以及分别使用 `NSItemProvider` 提供附件和正文，三组均返回 AirDrop、Mail、Messages、Notes 等系统候选。三组都关闭了系统面板。微信（含 270627）和飞书都未出现在候选中，客户端撰写与取消仍待验证。 [#85 窗口复测](https://github.com/DavidLiRocks/quickfile/issues/85#issuecomment-7580699990)
+The 2026-12-10 mixed-payload probe on macOS 27.2.1 returned system candidates including AirDrop, Mail, Messages and Notes. WeChat and Feishu were absent. This older run cannot establish combined file and text support. [#85 窗口复测](https://github.com/DavidLiRocks/quickfile/issues/85#issuecomment-7580699990)
 
 微信公开分享与收藏的 OpenSDK 文档覆盖移动端。macOS 上可观察到深链注册和分享扩展，暂未找到能合并交接附件和可编辑正文的公开入口。飞书本机的 `feishu://` 和 `lark://` 注册提供定位证据，包声明的文件打开关联为 `.eml` 和 `.msg` Viewer。飞书开放平台列出的上传文件和发送消息是服务端接口。 [微信分享与收藏文档](https://developers.weixin.qq.com/doc/oplatform/Mobile_App/Share_and_Favorites/iOS.html) · [飞书上传文件](https://open.feishu.cn/document/server-docs/im-v1/file/create) · [飞书发送消息](https://open.feishu.cn/document/server-docs/im-v1/message/create)
 
@@ -136,12 +101,12 @@ QF_TEST_TEAMS_APP="/path/to/Microsoft Teams.app" QF_TEST_SLACK_APP="/path/to/Sla
 
 本轮覆盖官网分发的静态验签。安装候选仍需验证已登录客户端、实际撰写与附件交接。 [Slack 官方下载](https://slack.com/ssb/download-osx-silicon) · [Teams 官方下载](https://go.microsoft.com/fwlink/?linkid=2249065)
 
-### 安装候选复验
+### Candidate retest
 
-1. 记录 QuickFile 候选提交、安装包摘要、系统与目标分发版本。准备含中文、空格的无机密样本，记录 `shasum -a 256 '测试 附件.txt'`。
-2. 分别从顶栏和选区启动分享。微信按上面的文件分享步骤验收。其他目标检查附件和可编辑的正文，选区入口还需逐行核对换行与缩进。确认目标无预设收件人。实发验收需各客户端内可唯一辨认的测试联系人或测试群别名。用户亲自选定测试收件人并确认发送。
-3. 用测试接收方打开附件并核对摘要、正文和选区。再走一次取消，核对测试收件方无新内容。记录目标回执区分撰写、已发送与未知的依据。
-4. 记录目标实际读取附件的时点、读取完成信号及迟读或回执超时行为，用该结果确定租约时长和释放条件。
+1. Record the candidate commit, package digest, system and signed client. Hash a non-sensitive sample with spaces and Chinese characters in its name.
+2. Start from the title bar with and without highlighted text. Verify the same saved file, no prefilled text and no preselected recipient. Use the [route-specific checks](../../specs/0.5.0/acceptance.md#message-handoff).
+3. Check cancellation and cleanup. For a delivery claim, use an authorized test recipient and compare the received attachment digest and any user-entered message.
+4. Record late reads, timeout behavior and receipt semantics separately. Track the newer Teams version under [#168](https://github.com/DavidLiRocks/quickfile/issues/168).
 
 ### Windows x64 的 Slack 与 Teams 安装发现
 

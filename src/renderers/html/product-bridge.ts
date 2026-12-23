@@ -1,8 +1,7 @@
 import { validHtmlEnvelope, type HtmlFrameEnvelope } from './product-protocol';
-import { observeStaticSelection } from './share-selection';
 import { observePresentation } from './slide-navigation';
 import { preventWebViewMenu } from '../../shared/context-menu';
-export interface BridgeConfig { token: string; generation: number; shareSelection?: boolean }
+export interface BridgeConfig { token: string; generation: number }
 /** Only the bundled application runner calls this inside the opaque frame. */
 export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEnvelope): void {
   const post = (type: HtmlFrameEnvelope['type'], payload: Record<string, unknown>, requestId?: string) =>
@@ -92,13 +91,8 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
     } else if (anchor.anchorId && reveal) post('DIAGNOSTIC', { code: 'ANCHOR_MISSING' });
     scrollTo({ top: Math.min(maxScroll(), Math.max(0, y)), behavior: 'instant' });
   }
-  let setSelectionEnabled: ((enabled: boolean) => void) | undefined;
   const receive = (event: MessageEvent) => {
     if (event.source !== parent || !validate(event.data, 'parent') || event.data.sessionToken !== config.token || event.data.generation !== config.generation) return;
-    if (event.data.type === 'SHARE_SELECTION') {
-      setSelectionEnabled?.(event.data.payload.enabled === true);
-      return;
-    }
     const now = performance.now(); if (now - commandSince > 1000) { commandSince = now; commandCount = 0; }
     if (++commandCount > 60 || !started) return;
     const data = event.data;
@@ -176,6 +170,5 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
     message.style.cssText = 'display:block!important;visibility:visible!important;color:#222!important;background:#fff!important;padding:24px!important;font:16px sans-serif!important';
     document.body.append(message);
   }
-  if (config.shareSelection && !empty) setSelectionEnabled = observeStaticSelection(payload => post('SELECTION', payload));
   post('READY', { empty }); report();
 }

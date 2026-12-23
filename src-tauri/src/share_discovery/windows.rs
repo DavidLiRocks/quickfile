@@ -13,13 +13,10 @@ const MAX_WIDE_PATH: u32 = 32_768;
 
 const SLACK_STORE: &str = "91750D7E.Slack_8she8kybcnzg4";
 const SLACK_DIRECT: &str = "com.tinyspeck.slackdesktop_8yrtsj140pw4g";
-const MESSAGE_UNVERIFIED: Capabilities = Capabilities::Message {
-    compose: Capability::Unverified,
-};
+const MESSAGE_UNVERIFIED: Capability = Capability::Unverified;
 
 fn package_families(target: Target) -> &'static [&'static str] {
     match target {
-        Target::Codex => &["OpenAI.Codex_2p2nqsd0c76g0"],
         Target::Slack => &[SLACK_STORE, SLACK_DIRECT],
         Target::Teams => &["MSTeams_8wekyb3d8bbwe"],
         _ => &[],
@@ -50,10 +47,6 @@ impl Platform for Windows {
         if families.is_empty() {
             return Err(Reason::IdentityUnverified);
         }
-        let capabilities = match target {
-            Target::Codex => AGENT_UNVERIFIED,
-            _ => MESSAGE_UNVERIFIED,
-        };
         let mut observations = Vec::new();
         for &family in families {
             check_deadline(deadline)?;
@@ -62,7 +55,7 @@ impl Platform for Windows {
                     observations.extend(packages.into_iter().map(|package| {
                         check_deadline(deadline)?;
                         let (name, flags) = package?;
-                        inspect_package(family, &name, flags, capabilities, |name| {
+                        inspect_package(family, &name, flags, MESSAGE_UNVERIFIED, |name| {
                             (self.resolve_package_path)(name, deadline)
                         })
                         .map(Some)
@@ -148,7 +141,7 @@ fn inspect_package(
     family: &str,
     name: &str,
     flags: u32,
-    capabilities: Capabilities,
+    capabilities: Capability,
     resolve_path: impl FnOnce(&str) -> Result<PathBuf, Reason>,
 ) -> Result<Installation, Reason> {
     if flags & PACKAGE_PROPERTY_DEVELOPMENT_MODE != 0 {
@@ -160,7 +153,6 @@ fn inspect_package(
         return Err(Reason::ProbeFailed);
     }
     Ok(Installation::new(
-        Route::Desktop,
         path,
         version.to_owned(),
         name.as_bytes(),
@@ -333,10 +325,9 @@ mod tests {
             let Probe::Installed(installations) = &installed else {
                 panic!("expected installed official x64 packages for {target:?}");
             };
-            assert!(installations.iter().all(|installation| {
-                installation.route == Route::Desktop
-                    && installation.capabilities == MESSAGE_UNVERIFIED
-            }));
+            assert!(installations
+                .iter()
+                .all(|installation| { installation.capabilities == MESSAGE_UNVERIFIED }));
             assert!(installations.len() >= count);
             for family in package_families(target) {
                 assert!(
@@ -361,12 +352,6 @@ mod tests {
     #[test]
     fn official_package_variants_keep_share_actions_unverified() {
         for (target, family, name, capabilities) in [
-            (
-                Target::Codex,
-                package_families(Target::Codex)[0],
-                "OpenAI.Codex_42.1.3.0_x64__2p2nqsd0c76g0",
-                AGENT_UNVERIFIED,
-            ),
             (
                 Target::Slack,
                 SLACK_STORE,
@@ -393,20 +378,12 @@ mod tests {
             let install = result.unwrap();
             assert_eq!(install.capabilities, capabilities);
             assert_eq!(install.version, "42.1.3.0");
-            assert_eq!(install.route, Route::Desktop);
-            let id = match target {
-                Target::Codex => contracts::TargetId::Codex,
-                Target::Slack => contracts::TargetId::Slack,
-                Target::Teams => contracts::TargetId::Teams,
-                _ => unreachable!(),
-            };
             let adapter::Probe::Installed(candidate) =
-                unavailable_candidate(id, Probe::Installed(vec![install]))
+                unavailable_candidate(target, Probe::Installed(vec![install]))
             else {
                 panic!("verified package should be listed");
             };
-            assert_eq!(candidate.target.target_id, id);
-            assert!(!candidate.target.project_draft);
+            assert_eq!(candidate.target.target_id, target);
             assert!(candidate.target.actions.iter().all(|action| action.support
                 == contracts::ActionAvailability::Unavailable {
                     reason: contracts::ShareErrorCode::TargetUnverified,
@@ -430,7 +407,7 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                inspect_package(family, name, flags, AGENT_UNVERIFIED, |_| {
+                inspect_package(family, name, flags, MESSAGE_UNVERIFIED, |_| {
                     panic!("unverified names must not resolve to an installation path")
                 }),
                 Err(Reason::IdentityUnverified),

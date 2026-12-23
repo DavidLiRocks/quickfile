@@ -19,12 +19,11 @@ impl Drop for Fixture {
     }
 }
 
-fn request(expected_revision: u64, execute_immediately: bool) -> WriteSharePreferencesRequest {
+fn request(expected_revision: u64, enabled: bool) -> WriteSharePreferencesRequest {
     WriteSharePreferencesRequest {
         operation_id: Id(uuid::Uuid::new_v4().to_string()),
         expected_revision,
-        enabled: false,
-        execute_immediately,
+        enabled,
     }
 }
 
@@ -68,22 +67,18 @@ fn defaults_on_upgrade_and_persists_across_store_restart_without_changing_legacy
     fs::write(&updates_path, updates).unwrap();
 
     let defaults = store.read_share_preferences().unwrap();
-    assert!(!defaults.enabled);
-    assert_eq!((defaults.revision, defaults.execute_immediately), (0, true));
+    assert_eq!((defaults.revision, defaults.enabled), (0, false));
     assert_eq!(
-        store.write_share_preferences(request(0, true)).unwrap(),
+        store.write_share_preferences(request(0, false)).unwrap(),
         defaults
     );
     assert!(!fixture.0.join(NAME).exists());
-    let disabled = store.write_share_preferences(request(0, false)).unwrap();
-    assert_eq!(
-        (disabled.revision, disabled.execute_immediately),
-        (1, false)
-    );
+    let enabled = store.write_share_preferences(request(0, true)).unwrap();
+    assert_eq!((enabled.revision, enabled.enabled), (1, true));
     drop(store);
 
     let reopened = fixture.store();
-    assert_eq!(reopened.read_share_preferences().unwrap(), disabled);
+    assert_eq!(reopened.read_share_preferences().unwrap(), enabled);
     assert_eq!(json(&reopened.read().value), legacy["appSettings"]);
     assert_eq!(fs::read(settings_path).unwrap(), settings);
     assert_eq!(fs::read(updates_path).unwrap(), updates);
@@ -102,27 +97,27 @@ fn defaults_on_upgrade_and_persists_across_store_restart_without_changing_legacy
 }
 
 #[test]
-fn old_preferences_require_opt_in_and_preserve_the_agent_choice() {
-    let fixture = Fixture::new();
-    let store = fixture.store();
-    let old = br#"{"schemaVersion":1,"revision":3,"executeImmediately":false}"#;
-    fs::write(fixture.0.join(NAME), old).unwrap();
-    let loaded = store.read_share_preferences().unwrap();
-    assert!(!loaded.enabled && !loaded.execute_immediately);
-    assert_eq!(fs::read(fixture.0.join(NAME)).unwrap(), old);
-
-    let enable = WriteSharePreferencesRequest {
-        enabled: true,
-        ..request(3, false)
-    };
-    let on = store.write_share_preferences(enable.clone()).unwrap();
-    assert_eq!((on.revision, on.enabled, on.execute_immediately), (4, true, false));
-    assert_eq!(fixture.store().read_share_preferences().unwrap(), on);
-    let reused = WriteSharePreferencesRequest { enabled: false, ..enable };
-    assert_eq!(store.write_share_preferences(reused).unwrap_err().code, "OPERATION_REUSED");
-    let off = store.write_share_preferences(request(4, false)).unwrap();
-    assert_eq!((off.revision, off.enabled, off.execute_immediately), (5, false, false));
-    assert_eq!(fixture.store().read_share_preferences().unwrap(), off);
+fn legacy_files_preserve_opt_in_and_discard_the_retired_switch() {
+    for (enabled, field) in [
+        (false, ""),
+        (true, r#","enabled":true"#),
+        (false, r#","enabled":false"#),
+    ] {
+        let fixture = Fixture::new();
+        let store = fixture.store();
+        let old = format!(r#"{{"schemaVersion":1,"revision":3,"executeImmediately":true{field}}}"#);
+        fs::write(fixture.0.join(NAME), &old).unwrap();
+        let loaded = store.read_share_preferences().unwrap();
+        assert_eq!((loaded.enabled, loaded.revision), (enabled, 3));
+        assert!(json(&loaded).get("executeImmediately").is_none());
+        assert_eq!(fs::read_to_string(fixture.0.join(NAME)).unwrap(), old);
+        let changed = store.write_share_preferences(request(3, !enabled)).unwrap();
+        assert_eq!((changed.revision, changed.enabled), (4, !enabled));
+        assert_eq!(fixture.store().read_share_preferences().unwrap(), changed);
+        assert!(!fs::read_to_string(fixture.0.join(NAME))
+            .unwrap()
+            .contains("executeImmediately"));
+    }
 }
 
 #[test]
@@ -130,8 +125,8 @@ fn conflicting_writes_and_replayed_ids_keep_the_original_result() {
     let fixture = Fixture::new();
     let first = fixture.store();
     let second = fixture.store();
-    let a = request(0, false);
-    let b = request(0, false);
+    let a = request(0, true);
+    let b = request(0, true);
     let start = Barrier::new(2);
     let (one, two) = std::thread::scope(|scope| {
         let writer = scope.spawn(|| {
@@ -145,21 +140,24 @@ fn conflicting_writes_and_replayed_ids_keep_the_original_result() {
     assert_ne!(one.is_ok(), two.is_ok());
     for result in [&one, &two] {
         match result {
-            Ok(value) => assert_eq!((value.revision, value.execute_immediately), (1, false)),
+            Ok(value) => assert_eq!((value.revision, value.enabled), (1, true)),
             Err(cause) => assert_eq!(cause.code, "SETTINGS_REVISION", "{cause:?}"),
         }
     }
     let committed = one.as_ref().or(two.as_ref()).unwrap();
-    assert_eq!(&fixture.store().read_share_preferences().unwrap(), committed);
-    let enabled = second.write_share_preferences(request(1, true)).unwrap();
-    assert_eq!((enabled.revision, enabled.execute_immediately), (2, true));
+    assert_eq!(
+        &fixture.store().read_share_preferences().unwrap(),
+        committed
+    );
+    let enabled = second.write_share_preferences(request(1, false)).unwrap();
+    assert_eq!((enabled.revision, enabled.enabled), (2, false));
     let replay = first.write_share_preferences(a.clone());
     assert_eq!(replay.as_ref().ok(), one.as_ref().ok());
     assert_eq!(replay.err().map(|e| e.code), one.err().map(|e| e.code));
     assert_eq!(
         first
             .write_share_preferences(WriteSharePreferencesRequest {
-                execute_immediately: true,
+                enabled: false,
                 ..a
             })
             .unwrap_err()
@@ -185,11 +183,11 @@ fn dispatch_reservation_and_preference_write_share_the_serialization_boundary() 
             let blocked = matches!(lock.try_lock(), Err(std::fs::TryLockError::WouldBlock));
             drop(lock);
             checked_lock.send(blocked).unwrap();
-            other.write_share_preferences(request(0, false)).unwrap()
+            other.write_share_preferences(request(0, true)).unwrap()
         });
         store
             .with_share_preferences(|current| {
-                assert_eq!((current.revision, current.execute_immediately), (0, true));
+                assert_eq!((current.revision, current.enabled), (0, false));
                 start_write.send(()).unwrap();
                 assert!(lock_checked.recv().unwrap());
                 assert!(!fixture.0.join(NAME).exists());
@@ -200,20 +198,20 @@ fn dispatch_reservation_and_preference_write_share_the_serialization_boundary() 
     });
     store
         .with_share_preferences(|current| {
-            assert_eq!((current.revision, current.execute_immediately), (1, false));
+            assert_eq!((current.revision, current.enabled), (1, true));
             Ok(())
         })
         .unwrap();
 }
 
 #[test]
-fn write_failure_and_uncertain_commit_reconcile_before_authorizing_a_run() {
+fn write_failure_and_uncertain_commit_reconcile_before_authorizing_a_handoff() {
     let fixture = Fixture::new();
     let store = fixture.store();
     *store.fault.lock().unwrap() = Some("rename");
     assert_eq!(
         store
-            .write_share_preferences(request(0, false))
+            .write_share_preferences(request(0, true))
             .unwrap_err()
             .code,
         "SETTINGS_WRITE_FAILED"
@@ -224,7 +222,7 @@ fn write_failure_and_uncertain_commit_reconcile_before_authorizing_a_run() {
         .flatten()
         .any(|entry| entry.path().extension().is_some_and(|ext| ext == "tmp")));
 
-    let operation = request(0, false);
+    let operation = request(0, true);
     *store.fault.lock().unwrap() = Some("directory-sync");
     assert_eq!(
         store
@@ -235,14 +233,14 @@ fn write_failure_and_uncertain_commit_reconcile_before_authorizing_a_run() {
     );
     assert_eq!(
         store
-            .write_share_preferences(request(1, true))
+            .write_share_preferences(request(1, false))
             .unwrap_err()
             .code,
         "SETTINGS_UNCERTAIN"
     );
     let read = store
         .with_share_preferences(|current| {
-            assert_eq!((current.revision, current.execute_immediately), (1, false));
+            assert_eq!((current.revision, current.enabled), (1, true));
             Ok(current)
         })
         .unwrap();
@@ -274,7 +272,7 @@ fn unreadable_corrupt_and_future_files_never_reach_the_dispatch_callback() {
         assert_eq!(result.unwrap_err().code, code);
         assert_eq!(
             store
-                .write_share_preferences(request(0, false))
+                .write_share_preferences(request(0, true))
                 .unwrap_err()
                 .code,
             code

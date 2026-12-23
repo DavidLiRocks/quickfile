@@ -592,7 +592,7 @@ export class AppShell {
   shareSlots() {
     const overlay = this.workspace;
     const reader = overlay.querySelector<HTMLElement>('.reader-area')!;
-    return { toolbar: this.toolbar.querySelector<HTMLElement>('.toolbar-end')!, reader, overlay, bounds: () => reader.getBoundingClientRect() };
+    return { toolbar: this.toolbar.querySelector<HTMLElement>('.toolbar-end')!, reader, overlay };
   }
   setShare(share: MountedShare): void { this.share = share; }
   setReaderFeedback(feedback: NonNullable<AppShell['readerFeedback']>): void { this.readerFeedback = feedback; this.notice.hidden = true; this.diagnosticPanel.hidden = true; }

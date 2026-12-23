@@ -12,16 +12,14 @@ final class Probe: NSObject, NSApplicationDelegate, @preconcurrency NSSharingSer
     var passed = true
 
     init(file: URL) throws {
-        let selection = "选区第一行\n    保留缩进"
         let message = "正文第一行\n正文第二行"
-        let body = selection + "\n\n" + message
         guard let fileProvider = NSItemProvider(contentsOf: file) else {
             throw CocoaError(.fileReadUnknown)
         }
-        let textProvider = NSItemProvider(object: body as NSString)
+        let textProvider = NSItemProvider(object: message as NSString)
         cases = [
-            ("file+combined-text", [file, body]),
-            ("file+selection+message", [file, selection, message]),
+            ("file", [file]),
+            ("file+message", [file, message]),
             ("item-providers", [fileProvider, textProvider]),
         ]
     }

@@ -21,6 +21,7 @@
 - [Development, checks, and releases](development.md)
 - [Architecture](architecture.md)
 - [UI design principles and decisions](design-principles.md)
+- [0.5.0 specification](specs/0.5.0/README.md) · [Technical plan](0.5/implementation/README.md) · [Milestone](https://github.com/DavidLiRocks/quickfile/milestone/2)
 - [Windows x64 support specification](specs/windows/README.md)
 - [Brand assets and usage](branding.md)
 - [Contribution guide](../CONTRIBUTING.md)

@@ -1,66 +1,36 @@
-# 05 实施计划
+# 05 · Delivery plan
 
-## 1. 阶段依赖
+[Milestone 0.5.0](https://github.com/DavidLiRocks/quickfile/milestone/2) retains the interface and reading improvements, independent website, Windows and Linux goals. [#77](https://github.com/DavidLiRocks/quickfile/issues/77) tracks the Message sharing work. Document history stays in the ordinary save and preview regression suite.
 
-### D050-08 交付依赖
-
-```mermaid
-flowchart LR
-    M0["M0 代码基线与双平台探针"] --> M1["M1 IPC、文件、偏好与两种入口"]
-    M1 --> M2["M2 Message 撰写"]
-    M1 --> M3["M3 Agent 对话与后台执行"]
-    M2 --> M4["M4 端到端与安装候选"]
-    M3 --> M4
-    M4 --> M5["M5 发布验收"]
-```
-
-先冻结本地发现、文件交接和回执契约，再推进客户端适配。Message 与 Agents 可在共享契约确定后分别实施。适配器能力以已安装 QuickFile 的探针结果准入。 [能力矩阵](04-platform-adapters.md#4-探针证据与适配判定)
-
-## 2. 阶段与工作项
-
-| 阶段 | 任务 | 前置 | 产出 | 退出条件 |
-| --- | --- | --- | --- | --- |
-| M0 | T050-01 渲染与文件基线 | 无 | 锁定起始提交与工具链。对 CodeMirror、Markdown、PDF、静态及脚本 HTML 采集选区样本。核对登记、Message 暂存和 Agent 可用的文件读取和现有原子保存刷新链。 | 每种表面得到可复制选区样本或可重现的限制。已确认文件所有权与版本检查入口。 |
-| M0 | T050-02 第三方接入探针 | 无 | 为九个目标填平台、安装来源、操作能力及已知限制。验证消息附件交接、Agent 草稿、项目、后台接收与焦点。 | 每条计划发布的操作有原生可用接口、最小样本和实机证据。未通过的目标版本与动作有单独的范围决定。 |
-| M1 | T050-03 契约、文件与事务 | 01、02 的第一轮结果 | 固化目标 ID、计划、提交与回执契约，声明主窗口权限。接入授权打开、Message 不可变附件、Agent 隔离文件交接、生命周期和操作去重。 | Rust 与 TS 的共用正反夹具通过。拒绝失效登记和动作，重复提交只调用一次假适配器，暂存资源可回收。 |
-| M1 | T050-04 顶栏、选区与发送框 | 01、03 | 接 `AppShell`、编辑和已提交渲染表面。实现弹出定位、焦点、分组、固定分享上下文与消息草稿。 | 假端口驱动两个入口，覆盖正文格式、选区变更、IME、窗口切换及异常恢复。 |
-| M1 | T050-05 Share with 设置 | 03 | 设置新增分类，原生偏好文件修订写入。将已保存修订和当前界面状态接入发送框。 | 新装与升级默认勾选，关闭后即时应用，重启保留，旧版设置可读，确认与偏好变更竞态通过。 |
-| M1 | T050-06 平台发现与能力 | 02、03 | 编译时目标注册，macOS / Windows 公开安装查询，短期计划与分组空状态，注入式测试端口。 | 同一 QuickFile 进程观察到安装与卸载变化。部分检测失败及同名冲突按契约返回。 |
-| M2 | T050-07 Message 撰写适配 | 02、03、04、06 | 飞书、微信和 Teams 只分享附件，其他目标逐个接入附件、正文、撰写与发送回执。 | 两个入口均可向飞书或 Teams 会话拖入一份附件，或直接调起微信单文件分享。用户可在客户端取消。微信共享未开启时可直达扩展设置。其他目标均可发送样本给测试收件人。接收方确认附件内容和正文，取消样本没有发送。 |
-| M3 | T050-08 Agent 草稿与项目 | 02、03、04、05、06 | 实现可编辑草稿交接和受支持的项目定位。落地仅支持草稿的提示和确认动作。 | 目标草稿含可读文件和可编辑消息，支持安全映射时进入对应项目。结果由 QuickFile 导入并应用。 |
-| M3 | T050-09 Agent 后台派发 | 02、03、04、05、06 | 接入通过探针的后台入口，记录明确接收、暂未确认和执行终态。 | 真机验证确认后只派发一次，QuickFile 保持前台与阅读视图，并可在 QuickFile 保存 Agent 结果后显示更新。错误、超时和登录状态反馈准确。 |
-| M4 | T050-10 联合回归 | 07–09、#135–#138 | 完成目录权限、国际化、键盘、关闭窗口、资源回收以及首屏预算的回归。 | 两个平台的自动化结果和变更范围对齐。主窗口、预览及旧设置回归通过。 |
-| M4 | T050-11 安装候选验证 | 10 | 在实际安装包验证安装发现、授权文件、发送、Agent 和偏好的端到端行为。 | 可交付能力逐项有实际系统、版本、安装包和观察记录。 |
-| M5 | T050-12 发布交接 | 11 | 冻结支持矩阵、候选产物、文案和未交付动作说明。 | 规格、候选表现、发布说明及复测结果一致，确认发布范围。 |
-
-## 3. 合入顺序与范围决定
-
-- 将 T050-01、02 的探针结果作为后续实现 PR 的依据，记录最低系统、版本变体、文件传输及回执语义。目标 PR 按平台与动作链接对应工作项，使用可复现样本。共同契约变更同步更新 Rust、TS 及假适配器。
-- M1 可用假适配器交付已连通的内部测试流程。正式构建中的菜单能力仅来自已验证适配器。每个实际加入菜单的动作都需要安装候选证据。
-- 若某平台或目标无法完整交付，整理原生限制、受影响用户路径及可验证的子能力，由版本负责人确认最终范围。随后同步产品规格、验证矩阵和发布说明，让承诺与安装包行为一致。
-- 联合回归前固定每个适配器的输入上限、附件读取时点、前台行为和接收回执定义。等 M0 测量结果确定后，将发现时长、IPC 超时和文件租约上限写回契约，测试同时覆盖边界值和超限反馈。 [验证与发布](06-validation-and-release.md)
-
-
-## 4. 文件交接与历史的实施任务
+## Dependencies
 
 ```mermaid
 flowchart LR
-    S["#134 规格和技术设计"] --> H["#135 原生保存及历史读取"]
-    S --> M["#136 历史菜单和预览"]
-    S --> A["#137 Agent 副本与结果适配"]
-    S --> Q["#138 队列和结果应用"]
-    H --> I["#108 联合评审和回归"]
-    A --> Q
-    Q --> I
-    M --> I
-    I --> V["#87 安装候选"]
+    Base[Existing file and settings contracts] --> Scope[215 · Title-bar sharing only]
+    Base --> Discovery[82 · Messaging discovery]
+    Discovery --> Handoff[85 · Saved-file handoff]
+    Teams[168 · Teams drag evidence] --> Handoff
+    Handoff --> Regression[87 · Integration]
+    Scope --> Regression
+    History[135 and 136 · History regression] --> Regression
+    Regression --> Candidate[87 · Installed candidate]
+    Candidate --> Release[87 · Release decision]
 ```
 
-| 独立任务 | 实施 | 评审通过条件 |
+## Remaining work
+
+| Stage | Owner issue | Exit criteria |
 | --- | --- | --- |
-| #135 | 稳定路径 UUID、编号、原生历史查询、共享保存归档 | 真实文件原始字节、归档失败与冲突、重复请求、原子替换及重启历史 |
-| #136 | 保存旁的历史图标、时间倒序、选择预览和恢复 | 聚焦与键盘、版本切换竞态、未保存内容、显式保存及 Undo |
-| #137 | 任务副本、各 Agent 产物回收和错误处理 | 原路径无泄漏、独立输入与输出、平台验证、结果越界拒绝及资源回收 |
-| #138 | 应用级同路径 FIFO 及注册绑定的结果应用 | 同文件跨目标、每次基线、关闭发送框、失败恢复、保存冲突及下一项输入摘要 |
+| M1 · Scope | [#215](https://github.com/DavidLiRocks/quickfile/issues/215) | One opt-in and one title-bar control. Remove Agent integrations, result processing, selection actions, IPC permissions and obsolete settings. Preserve the saved-file and history paths on upgrade. |
+| M1 · T050-06 | [#82](https://github.com/DavidLiRocks/quickfile/issues/82) | Verify the five-client allowlist, signed identities, install changes and partial scans on each supported platform. Record unavailable actions. |
+| M2 · T050-07 | [#85](https://github.com/DavidLiRocks/quickfile/issues/85) | Verify supported handoffs and cancellation in the installed candidate. Keep editable-message support disabled until evidenced. Resolve client limitations or document the release decision. |
+| M2 · Teams | [#168](https://github.com/DavidLiRocks/quickfile/issues/168) | Verify one attachment by drag, cancellation, retry and unchanged clipboard. Separate personal and organizational account evidence. |
+| M4 · T050-10 | [#87](https://github.com/DavidLiRocks/quickfile/issues/87) | Run contract, reader, localization, accessibility, preference upgrade, history and cleanup regressions. |
+| M4 · T050-11 | [#87](https://github.com/DavidLiRocks/quickfile/issues/87) | Test installed packages and record the exact system, client and capabilities for each route. |
+| M5 · T050-12 | [#87](https://github.com/DavidLiRocks/quickfile/issues/87) | Match the release notes and client matrix to candidate evidence. Record limitations and remaining issues. |
 
-各任务基于实施分支隔离开发。先接入保存归档及契约，再合并历史 UI 与独立文件适配，最后连通排队和结果应用。评审中发现的可复现缺陷单独建 Issue，修复后回归。旧原路径交接从交付路径移除后，才构建新版安装候选。
+## Baselines and retired work
+
+The original T050-01 through T050-05 issues cover [reader and watcher probes](https://github.com/DavidLiRocks/quickfile/issues/80), [client probes](https://github.com/DavidLiRocks/quickfile/issues/79), [IPC and attachments](https://github.com/DavidLiRocks/quickfile/issues/78), [UI](https://github.com/DavidLiRocks/quickfile/issues/83) and [preferences](https://github.com/DavidLiRocks/quickfile/issues/81). The current [requirements](../../specs/0.5.0/requirements.md) supersede older scope in those records. Preserve [history storage #135](https://github.com/DavidLiRocks/quickfile/issues/135) and [history UI #136](https://github.com/DavidLiRocks/quickfile/issues/136).
+
+M3 and T050-08/09 are retired. [#84](https://github.com/DavidLiRocks/quickfile/issues/84), [#88](https://github.com/DavidLiRocks/quickfile/issues/88) and [#97](https://github.com/DavidLiRocks/quickfile/issues/97) were closed as unplanned and removed from the milestone. No Agent work gates integration or release. Keep the original IDs reserved for traceability.

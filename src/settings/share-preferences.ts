@@ -6,14 +6,12 @@ export interface SharePreferencesV1 {
   readonly schemaVersion: 1;
   readonly revision: number;
   readonly enabled: boolean;
-  readonly executeImmediately: boolean;
 }
 
 export interface WriteSharePreferencesRequest {
   readonly operationId: string;
   readonly expectedRevision: number;
   readonly enabled: boolean;
-  readonly executeImmediately: boolean;
 }
 
 export interface SharePreferencesPort {
@@ -31,14 +29,14 @@ function isRevision(value: unknown): boolean {
 }
 
 export function isSharePreferences(value: unknown): value is SharePreferencesV1 {
-  return preferenceRecord(value, ['schemaVersion', 'revision', 'enabled', 'executeImmediately'])
-    && value.schemaVersion === 1 && isRevision(value.revision) && typeof value.enabled === 'boolean' && typeof value.executeImmediately === 'boolean';
+  return preferenceRecord(value, ['schemaVersion', 'revision', 'enabled'])
+    && value.schemaVersion === 1 && isRevision(value.revision) && typeof value.enabled === 'boolean';
 }
 
 export function isWriteSharePreferencesRequest(value: unknown): value is WriteSharePreferencesRequest {
-  return preferenceRecord(value, ['operationId', 'expectedRevision', 'enabled', 'executeImmediately'])
+  return preferenceRecord(value, ['operationId', 'expectedRevision', 'enabled'])
     && typeof value.operationId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value.operationId)
-    && isRevision(value.expectedRevision) && typeof value.enabled === 'boolean' && typeof value.executeImmediately === 'boolean';
+    && isRevision(value.expectedRevision) && typeof value.enabled === 'boolean';
 }
 
 export function nativeSharePreferencesPort(invoke: (command: string, args?: Record<string, unknown>) => Promise<unknown>): SharePreferencesPort {
@@ -61,25 +59,21 @@ export function nativeSharePreferencesPort(invoke: (command: string, args?: Reco
   };
 }
 
-type Intent = { field: 'enabled' | 'executeImmediately'; value: boolean };
 type Status = 'idle' | 'loading' | 'ready' | 'saving' | 'read-failed' | 'write-failed';
 export interface SharePreferencesState {
   readonly status: Status;
   readonly confirmed?: SharePreferencesV1;
   /** Displayed immediately. An outstanding choice remains visible while it awaits retry. */
   readonly enabled?: boolean;
-  readonly executeImmediately?: boolean;
   /** Opt-out takes effect immediately. Opt-in requires a confirmed write. */
   readonly active: boolean;
-  /** Only present when an Agent run may be offered. Revision 0 is valid. */
-  readonly runRevision?: number;
   readonly errorCode?: string;
 }
 
 /** One instance per window. A write belongs to the window even when Settings closes. */
 export class SharePreferences {
   private state: SharePreferencesState = { status: 'idle', active: false };
-  private intent?: Intent;
+  private intent?: boolean;
   private running?: Promise<void>;
   private readonly listeners = new Set<() => void>();
 
@@ -96,15 +90,12 @@ export class SharePreferences {
     return this.running ?? this.run('loading', async () => { await this.read(); });
   }
 
-  setEnabled(value: boolean): Promise<void> { return this.set('enabled', value); }
-  setExecuteImmediately(value: boolean): Promise<void> { return this.set('executeImmediately', value); }
-
-  private set(field: Intent['field'], value: boolean): Promise<void> {
+  setEnabled(value: boolean): Promise<void> {
     if (this.running) return this.running;
     const { confirmed, status } = this.state;
-    if (status !== 'ready' || !confirmed || value === confirmed[field]) return Promise.resolve();
-    const intent = this.intent = { field, value };
-    return this.run('saving', () => this.write(confirmed, intent));
+    if (status !== 'ready' || !confirmed || value === confirmed.enabled) return Promise.resolve();
+    this.intent = value;
+    return this.run('saving', () => this.write(confirmed, value));
   }
 
   async retry(): Promise<FlushResult> {
@@ -137,7 +128,7 @@ export class SharePreferences {
       const result = await this.port.read();
       if (!isSharePreferences(result)) throw new TypeError('IPC_PAYLOAD_INVALID');
       const current = Object.freeze({ ...result });
-      if (this.intent && current[this.intent.field] === this.intent.value) this.intent = undefined;
+      if (current.enabled === this.intent) this.intent = undefined;
       if (this.intent === undefined) this.setState('ready', current);
       else this.setState('write-failed', current, this.state.errorCode);
       return current;
@@ -146,12 +137,10 @@ export class SharePreferences {
     }
   }
 
-  private async write(current: SharePreferencesV1, intent: Intent): Promise<void> {
-    const enabled = intent.field === 'enabled' ? intent.value : current.enabled;
-    const executeImmediately = intent.field === 'executeImmediately' ? intent.value : current.executeImmediately;
+  private async write(current: SharePreferencesV1, enabled: boolean): Promise<void> {
     try {
-      const result = await this.port.write({ operationId: crypto.randomUUID(), expectedRevision: current.revision, enabled, executeImmediately });
-      if (!isSharePreferences(result) || result.revision !== current.revision + 1 || result.enabled !== enabled || result.executeImmediately !== executeImmediately) {
+      const result = await this.port.write({ operationId: crypto.randomUUID(), expectedRevision: current.revision, enabled });
+      if (!isSharePreferences(result) || result.revision !== current.revision + 1 || result.enabled !== enabled) {
         throw new TypeError('IPC_PAYLOAD_INVALID');
       }
       this.intent = undefined;
@@ -162,11 +151,9 @@ export class SharePreferences {
   }
 
   private setState(status: Status, confirmed?: SharePreferencesV1, errorCode?: string): void {
-    const enabled = this.intent?.field === 'enabled' ? this.intent.value : confirmed?.enabled;
-    const executeImmediately = this.intent?.field === 'executeImmediately' ? this.intent.value : confirmed?.executeImmediately;
+    const enabled = this.intent ?? confirmed?.enabled;
     const active = enabled === true && confirmed?.enabled === true;
-    const runRevision = active && status === 'ready' && confirmed.executeImmediately ? confirmed.revision : undefined;
-    this.state = Object.freeze({ status, confirmed, enabled, active, executeImmediately, runRevision, errorCode });
+    this.state = Object.freeze({ status, confirmed, enabled, active, errorCode });
   }
 
   private emit(): void {

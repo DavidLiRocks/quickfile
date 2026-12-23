@@ -41,7 +41,6 @@ export async function mountSettingsWindow(root: HTMLElement): Promise<void> {
       sharePreferences: current!.content.share && {
         subscribe, snapshot: () => current!.content.share!,
         setEnabled: value => send({ type: 'share', value }),
-        setExecuteImmediately: value => send({ type: 'execute', value }),
         retry: () => send({ type: 'retryShare' }),
         refresh: () => send({ type: 'refreshShare' }),
       },

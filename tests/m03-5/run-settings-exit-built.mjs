@@ -14,7 +14,7 @@ async function initialize(page, earlyMenu = false){
  await page.addInitScript(earlyMenu=>{
   const label = window === window.top ? 'main' : window.frameElement?.id === 'settings-window' ? 'settings' : 'update';
   let updateView, settingsView;
-  let sharePreferences = {schemaVersion:1,revision:0,enabled:false,executeImmediately:true};
+  let sharePreferences = {schemaVersion:1,revision:0,enabled:false};
   let serial=0,failWrite=false,updatePreferences={schemaVersion:1,revision:0,autoUpdate:true,connectionMode:'system'};
   let updateState={currentVersion:'0.4.0',stateRevision:earlyMenu?1:0,manualCheckGeneration:earlyMenu?1:0,downloadId:null,phase:'idle',candidate:null,preferences:updatePreferences,startupNotice:null,error:null,received:0,total:null,automaticDownload:false};
   const callbacks=new Map(),listeners=new Map(),calls=[],unknown=[];
@@ -70,9 +70,9 @@ async function initialize(page, earlyMenu = false){
    if(command==='write_app_settings'){if(failWrite)throw{code:'SETTINGS_WRITE_FAILED',scope:'session',messageKey:'error.settings_write_failed',retryable:true,operationId:args.request.operationId};return{...args.request.value,revision:args.request.expectedRevision+1};}
    if(command==='read_share_preferences')return sharePreferences;
    if(command==='write_share_preferences'){
-    const {expectedRevision,enabled,executeImmediately}=args.request;
+    const {expectedRevision,enabled}=args.request;
     if(expectedRevision!==sharePreferences.revision)throw Error('Unexpected share preferences revision');
-    return sharePreferences={schemaVersion:1,revision:expectedRevision+1,enabled,executeImmediately};
+    return sharePreferences={schemaVersion:1,revision:expectedRevision+1,enabled};
    }
    if(command==='read_update_preferences')return updatePreferences;
    if(command==='read_update_state')return updateState;
@@ -225,19 +225,16 @@ assert.equal(record.requests.filter(url=>url.endsWith('/'+chunk)).length,0);asse
  const preferences=panelOf(share);
  await preferences.getByRole('tab',{name:'Share with'}).click();
  const enabled=preferences.getByRole('switch',{name:'Enable Share with (Beta)'});
- const immediate=preferences.getByRole('switch',{name:'Run Tasks Immediately'});
  await enabled.check();
- await immediate.uncheck();
- await share.waitForFunction(()=>window.exitDouble.settingsView()?.content.share.confirmed?.revision===2);
+ await share.waitForFunction(()=>window.exitDouble.settingsView()?.content.share.confirmed?.revision===1);
  await share.keyboard.press('Escape');
  await share.locator('#settings-window').waitFor({state:'hidden'});
  await share.evaluate(()=>window.exitDouble.settings());
  await preferences.getByRole('tab',{name:'Share with'}).click();
  assert.ok(await enabled.isChecked());
- assert.ok(!await immediate.isChecked());
- assert.equal(await share.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='write_share_preferences').length),2);
+ assert.equal(await share.evaluate(()=>window.exitDouble.calls.filter(row=>row.command==='write_share_preferences').length),1);
  assert.equal(await share.frameLocator('#settings-window').locator('body').evaluate(()=>window.exitDouble.calls.some(row=>row.command.startsWith('write_'))),false);
- record.checks.push('Settings presents sharing switches; the reader owns both writes and preserves them across reopen');
+ record.checks.push('The reader owns the sharing switch and preserves it across reopen');
  await share.close();
 
  const auto=await fresh();

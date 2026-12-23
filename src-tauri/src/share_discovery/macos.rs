@@ -1,8 +1,8 @@
 pub(crate) mod file_handoff;
-pub(crate) mod pi;
 pub(crate) mod wechat;
 
 use super::*;
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use objc2::{
     class, msg_send,
     rc::{autoreleasepool, Retained},
@@ -11,8 +11,7 @@ use objc2::{
 };
 use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSWorkspace};
 use objc2_foundation::{NSDictionary, NSString};
-use base64::{engine::general_purpose::STANDARD, Engine as _};
-use std::{ffi::c_void, os::unix::fs::PermissionsExt, path::Path, ptr};
+use std::{ffi::c_void, path::Path, ptr};
 
 #[link(name = "AppKit", kind = "framework")]
 extern "C" {}
@@ -59,12 +58,10 @@ struct App {
     team: &'static str,
     product: Option<(&'static str, &'static str)>,
     evidence_version: &'static str,
-    capabilities: Capabilities,
+    capabilities: Capability,
 }
 
-const MESSAGE_FILE_ONLY: Capabilities = Capabilities::Message {
-    compose: Capability::FileSharing,
-};
+const MESSAGE_FILE_ONLY: Capability = Capability::FileSharing;
 const FEISHU: App = App {
     bundle: "com.electron.lark",
     team: "XY6NLV7YTS",
@@ -79,9 +76,7 @@ const WECHAT: App = App {
     evidence_version: "4.2.1",
     capabilities: MESSAGE_FILE_ONLY,
 };
-const MESSAGE_UNVERIFIED: Capabilities = Capabilities::Message {
-    compose: Capability::Unverified,
-};
+const MESSAGE_UNVERIFIED: Capability = Capability::Unverified;
 const TEAMS: App = App {
     bundle: "com.microsoft.teams2",
     team: "UBF8T346G9",
@@ -96,18 +91,6 @@ const SLACK: App = App {
     evidence_version: "4.53.304",
     capabilities: MESSAGE_UNVERIFIED,
 };
-const CODEX: App = App {
-    bundle: "com.openai.codex",
-    team: "2DC432GLL2",
-    product: None,
-    evidence_version: "26.1201.41126",
-    capabilities: Capabilities::Agent {
-        draft: Capability::Unverified,
-        project: Capability::ProjectLocationProbed,
-        run: Capability::Unverified,
-    },
-};
-
 const DINGTALK: App = App {
     bundle: "com.alibaba.DingTalkMac",
     team: "XN6U3EV979",
@@ -116,40 +99,22 @@ const DINGTALK: App = App {
     capabilities: MESSAGE_UNVERIFIED,
 };
 
-const WORKBUDDY: App = App {
-    bundle: "com.tencent.workbuddy.mac",
-    team: "FN2V63AD2J",
-    product: None,
-    evidence_version: "5.12.3",
-    capabilities: AGENT_UNVERIFIED,
-};
-
 pub(super) struct Mac;
 
 impl Platform for Mac {
     fn candidates(&self, target: Target, deadline: Instant) -> Result<Observations, Reason> {
         autoreleasepool(|_| {
-            if target == Target::ClaudeCode {
-                return Ok(claude_candidates(deadline));
-            }
             let app = match target {
                 Target::Feishu => &FEISHU,
                 Target::Wechat => &WECHAT,
                 Target::Teams => &TEAMS,
                 Target::Slack => &SLACK,
-                Target::Codex => &CODEX,
                 Target::Dingtalk => &DINGTALK,
-                Target::Workbuddy => &WORKBUDDY,
-                Target::Pi => return Ok(vec![pi::installation(deadline)]),
-                _ => return Err(Reason::IdentityUnverified),
             };
-            let mut observations: Vec<_> = app_paths(app.bundle)
+            let observations: Vec<_> = app_paths(app.bundle)
                 .into_iter()
                 .map(|path| path.and_then(|path| inspect_app(&path, app, deadline)))
                 .collect();
-            if target == Target::Codex {
-                observations.push(inspect_npm_codex(deadline));
-            }
             Ok(observations)
         })
     }
@@ -172,27 +137,12 @@ fn app_paths(bundle: &str) -> Vec<Result<PathBuf, Reason>> {
 }
 
 pub(crate) fn target_icon(id: contracts::TargetId) -> Option<String> {
-    let target = match id {
-        contracts::TargetId::Feishu => Target::Feishu,
-        contracts::TargetId::Wechat => Target::Wechat,
-        contracts::TargetId::Dingtalk => Target::Dingtalk,
-        contracts::TargetId::Teams => Target::Teams,
-        contracts::TargetId::Slack => Target::Slack,
-        contracts::TargetId::ClaudeCode => Target::ClaudeCode,
-        contracts::TargetId::Codex => Target::Codex,
-        contracts::TargetId::Workbuddy => Target::Workbuddy,
-        contracts::TargetId::Pi => Target::Pi,
-    };
     let Probe::Installed(installations) =
-        probe(target, Instant::now() + std::time::Duration::from_secs(1))
+        probe(id, Instant::now() + std::time::Duration::from_secs(1))
     else {
         return None;
     };
-    let route = (id == contracts::TargetId::ClaudeCode).then_some(Route::Cli);
-    let path = installations
-        .into_iter()
-        .find(|installation| route.is_none_or(|route| installation.route == route))?
-        .path;
+    let path = installations.into_iter().next()?.path;
     let path = NSString::from_str(path.to_string_lossy().as_ref());
     let image = NSWorkspace::sharedWorkspace().iconForFile(&path);
     let tiff = image.TIFFRepresentation()?;
@@ -201,7 +151,10 @@ pub(crate) fn target_icon(id: contracts::TargetId) -> Option<String> {
     let png = unsafe {
         bitmap.representationUsingType_properties(NSBitmapImageFileType::PNG, &properties)
     }?;
-    Some(format!("data:image/png;base64,{}", STANDARD.encode(png.to_vec())))
+    Some(format!(
+        "data:image/png;base64,{}",
+        STANDARD.encode(png.to_vec())
+    ))
 }
 
 fn inspect_app(path: &Path, app: &App, deadline: Instant) -> Result<Option<Installation>, Reason> {
@@ -233,15 +186,10 @@ fn inspect_app(path: &Path, app: &App, deadline: Instant) -> Result<Option<Insta
     let installed = code_digest(&info)?;
     let capabilities = if version == app.evidence_version {
         app.capabilities
-    } else if matches!(app.capabilities, Capabilities::Message { .. }) {
-        Capabilities::Message {
-            compose: Capability::Unverified,
-        }
     } else {
-        AGENT_UNVERIFIED
+        MESSAGE_UNVERIFIED
     };
     Ok(Some(Installation::new(
-        Route::Desktop,
         path,
         version,
         &installed,
@@ -259,121 +207,6 @@ fn matches_distribution(
         && app
             .product
             .is_none_or(|(product, binary)| name == Some(product) && executable == Some(binary))
-}
-
-fn inspect_npm_codex(deadline: Instant) -> Result<Option<Installation>, Reason> {
-    // The npm shell/Node entrypoint is never run. This is the arm64 vendor
-    // binary from the package layout observed by the #79 probe.
-    let package = Path::new(
-        "/opt/homebrew/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64",
-    );
-    check_deadline(deadline)?;
-    let Some(binary) = existing_path(package.join("vendor/aarch64-apple-darwin/bin/codex"))? else {
-        return Ok(None);
-    };
-    let meta = binary.metadata().map_err(|_| Reason::ProbeFailed)?;
-    if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
-        return Err(Reason::IdentityUnverified);
-    }
-    let manifest =
-        std::fs::File::open(package.join("package.json")).map_err(|_| Reason::ProbeFailed)?;
-    let manifest: serde_json::Value =
-        serde_json::from_reader(std::io::Read::take(manifest, 64 * 1024))
-            .map_err(|_| Reason::ProbeFailed)?;
-    let version = manifest["version"]
-        .as_str()
-        .and_then(|version| version.strip_suffix("-darwin-arm64"))
-        .filter(|version| valid_version(version))
-        .ok_or(Reason::IdentityUnverified)?;
-    if manifest["name"] != "@openai/codex" {
-        return Err(Reason::IdentityUnverified);
-    }
-    let info = signing_info(&binary, &requirement("codex", CODEX.team), deadline)?;
-    let installed = code_digest(&info)?;
-    // Package metadata and the code signature are discovery
-    // information. An adapter still has to verify the actual protocol version.
-    let capabilities = Capabilities::Agent {
-        draft: Capability::Unverified,
-        project: Capability::Unverified,
-        run: if version == "0.172.0" {
-            Capability::RunProtocolProbed
-        } else {
-            Capability::Unverified
-        },
-    };
-    Ok(Some(Installation::new(
-        Route::Cli,
-        binary,
-        version.to_owned(),
-        &installed,
-        capabilities,
-    )))
-}
-
-// CodeDirectory hash of the verified, signed arm64 2.1.337 CLI. A path or an
-// editable npm manifest alone does not attest its event protocol version.
-const CLAUDE_2_1_337_CDHASH: [u8; 20] = [
-    0x8d, 0x57, 0xb3, 0x33, 0xeb, 0x13, 0x4e, 0xae, 0xb2, 0x05, 0x35, 0x0d, 0x5e, 0x9b, 0xdf, 0x77,
-    0x2e, 0x7c, 0x40, 0xc2,
-];
-
-fn claude_candidates(deadline: Instant) -> Observations {
-    let paths = std::env::home_dir()
-        .map(|home| home.join(".local/bin/claude"))
-        .into_iter()
-        .chain([
-            PathBuf::from("/opt/homebrew/bin/claude"),
-            PathBuf::from("/usr/local/bin/claude"),
-        ]);
-    let mut checked = std::collections::HashSet::new();
-    paths
-        .map(|path| {
-            check_deadline(deadline)?;
-            let Some(binary) = existing_path(path)? else {
-                return Ok(None);
-            };
-            if !checked.insert(binary.clone()) {
-                return Ok(None);
-            }
-            inspect_claude(binary, deadline).map(Some)
-        })
-        .collect()
-}
-
-fn inspect_claude(binary: PathBuf, deadline: Instant) -> Result<Installation, Reason> {
-    let meta = binary.metadata().map_err(|_| Reason::ProbeFailed)?;
-    if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
-        return Err(Reason::IdentityUnverified);
-    }
-    let info = signing_info(
-        &binary,
-        &requirement("com.anthropic.claude-code", "Q6L2SF6YDW"),
-        deadline,
-    )?;
-    let digest = code_digest(&info)?;
-    let (version, capabilities) = if digest == CLAUDE_2_1_337_CDHASH {
-        (
-            crate::share_agent_run::VERIFIED_CLAUDE_VERSION,
-            Capabilities::Agent {
-                draft: Capability::Unverified,
-                project: Capability::Unverified,
-                run: Capability::RunProtocolProbed,
-            },
-        )
-    } else {
-        ("unknown", AGENT_UNVERIFIED)
-    };
-    Ok(Installation::new(
-        Route::Cli,
-        binary,
-        version.into(),
-        &digest,
-        capabilities,
-    ))
-}
-
-fn valid_version(version: &str) -> bool {
-    version.len() <= 80 && semver::Version::parse(version).is_ok()
 }
 
 fn valid_app_version(version: &str) -> bool {
@@ -439,46 +272,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn missing_or_unrelated_executables_do_not_enable_claude() {
-        let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("claude");
-        autoreleasepool(|_| {
-            let deadline = Instant::now() + std::time::Duration::from_secs(2);
-            assert_eq!(existing_path(path.clone()), Ok(None));
-            std::os::unix::fs::symlink("/usr/bin/true", &path).unwrap();
-            assert_eq!(
-                inspect_claude(path.canonicalize().unwrap(), deadline),
-                Err(Reason::IdentityUnverified)
-            );
-        });
-    }
-
-    #[test]
-    #[ignore = "requires the vendor-signed Claude Code 2.1.337 executable"]
-    fn verified_claude_binary_enables_only_background_execution() {
-        let binary = PathBuf::from(std::env::var_os("QF_TEST_CLAUDE_BIN").unwrap());
-        autoreleasepool(|_| {
-            let install = inspect_claude(
-                binary.canonicalize().unwrap(),
-                Instant::now() + std::time::Duration::from_secs(1),
-            )
-            .unwrap();
-            assert_eq!(
-                install.version,
-                crate::share_agent_run::VERIFIED_CLAUDE_VERSION
-            );
-            assert!(matches!(
-                install.capabilities,
-                Capabilities::Agent {
-                    draft: Capability::Unverified,
-                    project: Capability::Unverified,
-                    run: Capability::RunProtocolProbed,
-                }
-            ));
-        });
-    }
-
-    #[test]
     #[ignore = "requires official Teams and Slack macOS release apps"]
     fn official_mac_message_clients_match_verified_capabilities() {
         use contracts::{
@@ -497,7 +290,6 @@ mod tests {
             autoreleasepool(|_| {
                 let deadline = Instant::now() + std::time::Duration::from_secs(1);
                 let install = inspect_app(&path, product, deadline).unwrap().unwrap();
-                assert_eq!(install.route, Route::Desktop);
                 assert_eq!(install.version, expected_version);
                 let verified = id == TargetId::Teams && expected_version == TEAMS.evidence_version;
                 assert_eq!(
@@ -578,46 +370,40 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the vendor-signed DingTalk and WorkBuddy macOS release apps"]
-    fn official_dingtalk_and_workbuddy_applications_are_discovery_only() {
+    #[ignore = "requires the vendor-signed DingTalk macOS release app"]
+    fn official_dingtalk_application_is_discovery_only() {
         use contracts::{ActionAvailability, ActionCapability, ShareErrorCode, TargetId};
 
-        for (fixture, product, id) in [
-            ("QF_TEST_DINGTALK_APP", &DINGTALK, TargetId::Dingtalk),
-            ("QF_TEST_WORKBUDDY_APP", &WORKBUDDY, TargetId::Workbuddy),
-        ] {
-            let path = PathBuf::from(std::env::var_os(fixture).unwrap());
-            let info = plist::Value::from_file(path.join("Contents/Info.plist")).unwrap();
-            let expected_version = info.as_dictionary().unwrap()["CFBundleShortVersionString"]
-                .as_string()
-                .unwrap();
-            autoreleasepool(|_| {
-                let deadline = Instant::now() + std::time::Duration::from_secs(1);
-                let install = inspect_app(&path, product, deadline).unwrap().unwrap();
-                assert_eq!(install.route, Route::Desktop);
-                assert_eq!(install.version, expected_version);
-                assert_eq!(install.capabilities, product.capabilities);
+        let (fixture, product, id) = ("QF_TEST_DINGTALK_APP", &DINGTALK, TargetId::Dingtalk);
+        let path = PathBuf::from(std::env::var_os(fixture).unwrap());
+        let info = plist::Value::from_file(path.join("Contents/Info.plist")).unwrap();
+        let expected_version = info.as_dictionary().unwrap()["CFBundleShortVersionString"]
+            .as_string()
+            .unwrap();
+        autoreleasepool(|_| {
+            let deadline = Instant::now() + std::time::Duration::from_secs(1);
+            let install = inspect_app(&path, product, deadline).unwrap().unwrap();
+            assert_eq!(install.version, expected_version);
+            assert_eq!(install.capabilities, product.capabilities);
 
-                let adapter::Probe::Installed(candidate) =
-                    unavailable_candidate(id, Probe::Installed(vec![install]))
-                else {
-                    panic!("expected a detected installation");
-                };
-                assert_eq!(candidate.target.target_id, id);
-                assert!(!candidate.target.project_draft);
-                let actions: Vec<_> = id
-                    .actions()
-                    .iter()
-                    .map(|&action| ActionCapability {
-                        action,
-                        support: ActionAvailability::Unavailable {
-                            reason: ShareErrorCode::TargetUnverified,
-                        },
-                    })
-                    .collect();
-                assert_eq!(candidate.target.actions, actions);
-            });
-        }
+            let adapter::Probe::Installed(candidate) =
+                unavailable_candidate(id, Probe::Installed(vec![install]))
+            else {
+                panic!("expected a detected installation");
+            };
+            assert_eq!(candidate.target.target_id, id);
+            let actions: Vec<_> = id
+                .actions()
+                .iter()
+                .map(|&action| ActionCapability {
+                    action,
+                    support: ActionAvailability::Unavailable {
+                        reason: ShareErrorCode::TargetUnverified,
+                    },
+                })
+                .collect();
+            assert_eq!(candidate.target.actions, actions);
+        });
     }
 
     #[test]

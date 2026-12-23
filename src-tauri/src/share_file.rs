@@ -3,9 +3,8 @@ use super::*;
 use crate::{
     immutable_snapshot::{AuthorizedSnapshotSource, FileStamp, SnapshotKind, MAX_PDF, MAX_TEXT},
     share::{
-        adapter::{MessageAttachment, ShareResource},
-        agent_task::AgentTask,
-        contracts::{ShareAction, ShareErrorCode, ShareFailure},
+        adapter::MessageAttachment,
+        contracts::{ShareErrorCode, ShareFailure},
     },
 };
 use std::sync::{atomic::AtomicBool, Arc};
@@ -21,9 +20,7 @@ impl Broker {
         &self,
         id: &str,
         owner: &str,
-        action: ShareAction,
-        source_base_version: Option<&str>,
-        prepare: impl FnOnce(ShareResource) -> Result<T, ShareFailure>,
+        prepare: impl FnOnce(Arc<MessageAttachment>) -> Result<T, ShareFailure>,
         admit: impl FnOnce() -> Result<(), ShareFailure>,
     ) -> Result<T, ShareFailure> {
         self.with_share_file(id, owner, |name, source, stamp| {
@@ -35,26 +32,7 @@ impl Broker {
             if snapshot.version().file != stamp {
                 return Err(ShareErrorCode::FileChanged.into());
             }
-            if let Some(token) = source_base_version {
-                let inner = self.inner.lock().map_err(|_| ShareErrorCode::Internal)?;
-                let actual = super::active_document::disk_version(snapshot.version());
-                let matches_baseline = inner.text.bases.get(token).is_some_and(|baseline| {
-                    baseline.document_id == id && baseline.owner == owner
-                        && baseline.retained && baseline.version == actual
-                });
-                if !matches_baseline {
-                    return Err(ShareErrorCode::FileChanged.into());
-                }
-            }
-            let resource = match action {
-                ShareAction::MessageCompose => {
-                    ShareResource::Message(Arc::new(MessageAttachment::new(name, snapshot)))
-                }
-                ShareAction::AgentDraft | ShareAction::AgentRun => {
-                    ShareResource::Agent(Arc::new(AgentTask::stage(&name, &snapshot)?))
-                }
-            };
-            let encoded = prepare(resource)?;
+            let encoded = prepare(Arc::new(MessageAttachment::new(name, snapshot)))?;
             source
                 .verify_current(&stamp)
                 .map_err(|e| ShareFailure::file(e.0))?;

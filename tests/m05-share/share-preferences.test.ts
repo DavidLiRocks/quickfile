@@ -7,8 +7,8 @@ import {
   type SharePreferencesV1, type WriteSharePreferencesRequest,
 } from '../../src/settings/share-preferences';
 
-const initial = { schemaVersion: 1, revision: 0, enabled: true, executeImmediately: true } as const;
-const disabled = { ...initial, revision: 1, executeImmediately: false };
+const initial = { schemaVersion: 1, revision: 0, enabled: true } as const;
+const disabled = { ...initial, revision: 1, enabled: false };
 const enabledAgain = { ...initial, revision: 2 };
 const failure = (code: string) => new ReaderFailure(readerError(code, 'share-preferences', { scope: 'session' }));
 function writeGate() {
@@ -32,7 +32,7 @@ describe('Share with IPC', () => {
       .mockResolvedValueOnce({ ...initial, extra: true })
       .mockRejectedValueOnce(failure('SETTINGS_REVISION').error);
     const port = nativeSharePreferencesPort(invoke);
-    const request = { operationId: crypto.randomUUID(), expectedRevision: 0, enabled: true, executeImmediately: false };
+    const request = { operationId: crypto.randomUUID(), expectedRevision: 0, enabled: false };
     await expect(port.read()).resolves.toEqual(initial);
     await expect(port.write(request)).resolves.toEqual(disabled);
     await expect(port.write({ ...request, expectedRevision: -1 })).rejects.toThrow('IPC_PAYLOAD_INVALID');
@@ -46,7 +46,7 @@ describe('Share with IPC', () => {
 });
 
 describe('SharePreferences', () => {
-  it('requires confirmed opt-in, hides immediately on opt-out and keeps the execution preference', async () => {
+  it('requires confirmed opt-in, hides immediately on opt-out', async () => {
     const off = { ...initial, enabled: false };
     const on = { ...initial, revision: 1 };
     const gate = writeGate();
@@ -54,32 +54,32 @@ describe('SharePreferences', () => {
     const store = new SharePreferences({ read: async () => off, write });
     expect(store.snapshot().active).toBe(false);
     await store.refresh();
-    expect(store.snapshot()).toMatchObject({ enabled: false, active: false, runRevision: undefined });
+    expect(store.snapshot()).toMatchObject({ enabled: false, active: false });
     const enabling = store.setEnabled(true);
-    expect(store.snapshot()).toMatchObject({ enabled: true, active: false, runRevision: undefined });
+    expect(store.snapshot()).toMatchObject({ enabled: true, active: false });
     gate.resolve(on);
     await enabling;
-    expect(store.snapshot()).toMatchObject({ active: true, runRevision: 1 });
+    expect(store.snapshot()).toMatchObject({ active: true });
     const disabling = store.setEnabled(false);
-    expect(store.snapshot()).toMatchObject({ enabled: false, active: false, runRevision: undefined });
+    expect(store.snapshot()).toMatchObject({ enabled: false, active: false });
     await disabling;
-    expect(store.snapshot()).toMatchObject({ active: false, executeImmediately: true, runRevision: undefined });
+    expect(store.snapshot()).toMatchObject({ active: false });
   });
 
   it('retries only the selected field and never enables sharing after a failed write', async () => {
     const off = { ...initial, enabled: false };
     const read = vi.fn().mockResolvedValueOnce(off).mockResolvedValueOnce({ ...disabled, enabled: false });
-    const write = vi.fn().mockRejectedValueOnce(failure('SETTINGS_REVISION')).mockResolvedValueOnce({ ...disabled, revision: 2 });
+    const write = vi.fn().mockRejectedValueOnce(failure('SETTINGS_REVISION')).mockResolvedValueOnce({ ...initial, revision: 2 });
     const store = new SharePreferences({ read, write });
     await store.refresh();
     await store.setEnabled(true);
     expect(store.snapshot()).toMatchObject({ status: 'write-failed', active: false });
     await store.retry();
-    expect(write.mock.calls[1][0]).toMatchObject({ expectedRevision: 1, enabled: true, executeImmediately: false });
-    expect(store.snapshot()).toMatchObject({ active: true, executeImmediately: false, runRevision: undefined });
+    expect(write.mock.calls[1][0]).toMatchObject({ expectedRevision: 1, enabled: true });
+    expect(store.snapshot()).toMatchObject({ active: true });
   });
 
-  it('disables runs immediately on opt-out and waits for the confirmed revision on opt-in', async () => {
+  it('disables sharing immediately on opt-out and waits for the confirmed revision on opt-in', async () => {
     const off = writeGate();
     const on = writeGate();
     const write = vi.fn<(_request: WriteSharePreferencesRequest) => Promise<SharePreferencesV1>>()
@@ -87,31 +87,31 @@ describe('SharePreferences', () => {
     const store = new SharePreferences({ read: async () => initial, write });
     const changes = vi.fn(() => store.snapshot());
     const unsubscribe = store.subscribe(changes);
-    expect(store.snapshot().runRevision).toBeUndefined();
+    expect(store.snapshot().active).toBe(false);
     await store.refresh();
-    expect(store.snapshot().runRevision).toBe(0);
+    expect(store.snapshot().active).toBe(true);
 
-    const optOut = store.setExecuteImmediately(false);
+    const optOut = store.setEnabled(false);
     expect(changes.mock.results.at(-1)?.value).toMatchObject({
-      status: 'saving', executeImmediately: false, confirmed: initial, runRevision: undefined,
+      status: 'saving', enabled: false, confirmed: initial,
     });
     expect(store.refresh()).toBe(optOut);
-    expect(store.setExecuteImmediately(true)).toBe(optOut);
+    expect(store.setEnabled(true)).toBe(optOut);
     const flushed = vi.fn();
     void store.flush().then(flushed);
     await Promise.resolve();
     expect(flushed).not.toHaveBeenCalled();
     off.resolve(disabled);
     await optOut;
-    expect(store.snapshot()).toMatchObject({ status: 'ready', executeImmediately: false, confirmed: disabled });
+    expect(store.snapshot()).toMatchObject({ status: 'ready', enabled: false, confirmed: disabled });
 
-    const optIn = store.setExecuteImmediately(true);
+    const optIn = store.setEnabled(true);
     expect(store.snapshot()).toMatchObject({
-      status: 'saving', executeImmediately: true, confirmed: disabled, runRevision: undefined,
+      status: 'saving', enabled: true, confirmed: disabled,
     });
     on.resolve(enabledAgain);
     await optIn;
-    expect(store.snapshot().runRevision).toBe(2);
+    expect(store.snapshot().confirmed?.revision).toBe(2);
     unsubscribe();
     changes.mockClear();
     await store.refresh();
@@ -126,9 +126,9 @@ describe('SharePreferences', () => {
       .mockRejectedValueOnce(failure('SETTINGS_REVISION')).mockResolvedValueOnce(retried);
     const store = new SharePreferences({ read, write });
     await store.refresh();
-    await store.setExecuteImmediately(false);
+    await store.setEnabled(false);
     expect(store.snapshot()).toMatchObject({
-      status: 'write-failed', executeImmediately: false, confirmed: initial, errorCode: 'SETTINGS_REVISION', runRevision: undefined,
+      status: 'write-failed', enabled: false, confirmed: initial, errorCode: 'SETTINGS_REVISION',
     });
     expect(write).toHaveBeenCalledTimes(1);
     await expect(store.retry()).resolves.toEqual({ status: 'saved' });
@@ -143,15 +143,15 @@ describe('SharePreferences', () => {
     const write = vi.fn().mockRejectedValue(new Error('transport closed'));
     const store = new SharePreferences({ read, write });
     await store.refresh();
-    await store.setExecuteImmediately(true);
-    expect(store.snapshot().runRevision).toBeUndefined();
+    await store.setEnabled(true);
+    expect(store.snapshot().active).toBe(false);
     await expect(store.flush()).resolves.toEqual({ status: 'uncertain' });
     await expect(store.retry()).resolves.toEqual({ status: 'saved' });
-    expect(store.snapshot().runRevision).toBe(2);
+    expect(store.snapshot().confirmed?.revision).toBe(2);
     expect(write).toHaveBeenCalledTimes(1);
   });
 
-  it('rejects invalid receipts and stops offering runs on loading and read failures', async () => {
+  it('rejects invalid receipts and disables sharing on read failures', async () => {
     const read = vi.fn<() => Promise<SharePreferencesV1>>()
       .mockResolvedValueOnce(initial).mockRejectedValueOnce(failure('SHARE_PREFERENCES_CORRUPT'))
       .mockResolvedValueOnce(initial);
@@ -159,13 +159,13 @@ describe('SharePreferences', () => {
     const store = new SharePreferences({ read, write });
     await store.refresh();
     const refresh = store.refresh();
-    expect(store.snapshot()).toMatchObject({ status: 'loading', runRevision: undefined });
+    expect(store.snapshot()).toMatchObject({ status: 'loading' });
     await refresh;
-    expect(store.snapshot()).toMatchObject({ status: 'read-failed', executeImmediately: undefined, confirmed: undefined, runRevision: undefined });
+    expect(store.snapshot()).toMatchObject({ status: 'read-failed', enabled: undefined, confirmed: undefined });
     await store.retry();
-    expect(store.snapshot().runRevision).toBe(0);
-    await store.setExecuteImmediately(false);
-    expect(store.snapshot()).toMatchObject({ status: 'write-failed', errorCode: 'SETTINGS_UNCERTAIN', runRevision: undefined });
+    expect(store.snapshot().active).toBe(true);
+    await store.setEnabled(false);
+    expect(store.snapshot()).toMatchObject({ status: 'write-failed', errorCode: 'SETTINGS_UNCERTAIN' });
   });
 
   it('uses the existing settings exit choice for pending saves without retrying saved stores', async () => {
@@ -174,7 +174,7 @@ describe('SharePreferences', () => {
     const store = new SharePreferences({ read, write });
     const settings = { flush: vi.fn(async () => ({ status: 'saved' } as const)), retry: vi.fn() };
     await store.refresh();
-    await store.setExecuteImmediately(false);
+    await store.setEnabled(false);
     await expect(flushSettingsForExit(settings, async () => 'cancel', [undefined, store])).resolves.toBe('cancel');
     expect(store.snapshot().status).toBe('write-failed');
     await expect(flushSettingsForExit(settings, async () => 'retry', [undefined, store])).resolves.toBe('continue');

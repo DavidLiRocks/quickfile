@@ -146,16 +146,6 @@ export class TextSession {
   }
   cancelSave(documentId: string): Promise<SaveOutcome | null> { return this.saves.cancel(documentId); }
 
-  agentAccess() {
-    return {
-      client: this.options.client,
-      entryFor: this.options.entryFor,
-      serialize: <T>(id: string, run: () => Promise<T>) => this.serial(id, run),
-      release: (source: OwnedBaseline) => this.release(source),
-      blocked: (id: string) => this.externalBlocked(id) || this.saveTasks.has(id),
-    };
-  }
-
   prepareReload(documentId: string, generation: number): Promise<DiskBufferInput> {
     return this.serial(documentId, async () => {
       const entry = this.options.entryFor(documentId);

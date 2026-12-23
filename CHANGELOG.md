@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Use **Share with (Beta)** in the title bar to share a saved file with a
+  messaging app. Selecting text no longer shows a share button.
+
+### Removed
+
+- Removed sharing with AI agents, including their background tasks and
+  result import. The sharing opt-in and document history are preserved.
+
 ## [0.4.3] - 2026-12-21
 
 ### Added
