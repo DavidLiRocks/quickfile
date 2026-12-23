@@ -8,8 +8,8 @@
   user-select: none;
   -webkit-user-select: none;
 }
-/* Follow the centered Markdown column, using just its existing gutter on narrow panes. */
-.rw-preview:has(.qf-md-preview-only) > .floating-outline {
+/* The preview pane keeps its kind while the renderer is between documents. */
+.rw-preview[data-kind=markdown] > .floating-outline {
   inset-inline-start: max(2px, (100% - var(--article-width)) / 2 - 54px);
 }
 /* All measurements are local to the preview, including in split mode. */
@@ -21,13 +21,13 @@
   width: var(--pinned-width);
   inset-inline-end: auto;
 }
-.rw-preview:has(.qf-md-preview-only) > .floating-outline.is-pinned {
+.rw-preview[data-kind=markdown] > .floating-outline.is-pinned {
   inset-block-start: calc(var(--rw-content-inset, 0px) + 22px);
   inset-inline-start: max(4px, (100% - var(--article-width)) / 2 - var(--pinned-width) - 28px);
 }
 /* The PDF rail has no article margin to borrow. */
-.app-shell :is(.rw-preview, .reader-area):has(> .floating-outline.is-pinned:not(.has-toolbar-trigger))
-  > :is(.rw-preview-root:not(:has(.qf-md-preview-only)), .renderer-mount) {
+.app-shell :is(.rw-preview[data-kind=pdf], .reader-area):has(> .floating-outline.is-pinned:not(.has-toolbar-trigger))
+  > :is(.rw-preview-root, .renderer-mount) {
   margin-inline-start: calc(var(--pinned-width) + 8px);
   width: calc(100% - var(--pinned-width) - 8px);
 }

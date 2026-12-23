@@ -342,6 +342,49 @@ test('keyboard and touch reach the whole outline and reveal the current row on r
   await expect(panel).toBeHidden();
 });
 
+for (const pinned of [false, true]) test(`the Markdown ${pinned ? 'pinned outline' : 'rail'} stays in place while returning to a long document`, async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 760 });
+  await page.goto('/tests/product-editing/fixture.html?macos-titlebar');
+  await page.waitForFunction(() => !!window.productTest);
+  await page.evaluate(() => {
+    for (const id of ['md', 'other']) {
+      window.productTest.update(id, Array.from({ length: 100 }, (_, i) => `# ${id} ${i}\n\n${'Text.\n\n'.repeat(6)}`).join(''));
+    }
+    return window.productTest.open(['other', 'md']);
+  });
+  const rail = page.locator('.floating-outline-rail');
+  await expect(rail).toBeVisible();
+  const preview = page.locator('.qf-md-preview');
+  await preview.hover();
+  await page.mouse.wheel(0, await preview.evaluate(node => node.scrollHeight * .7));
+  await expect(rail.locator('span.current:nth-child(n+21)')).toHaveCount(1);
+  if (pinned) await page.evaluate(() => window.productTest.command('view-outline'));
+  const outline = page.locator('.floating-outline');
+  const position = () => outline.evaluate(node => {
+    const { x, y } = node.getBoundingClientRect();
+    const rail = node.querySelector('.floating-outline-rail')!;
+    return { x, y, mark: [...rail.children].findIndex(mark => mark.classList.contains('current')),
+      heading: node.querySelector('[aria-current]')?.textContent, scroll: node.querySelector('.floating-outline-list')!.scrollTop };
+  });
+  const before = await position();
+  if (pinned) expect(before.scroll).toBeGreaterThan(0);
+  await page.evaluate(() => window.productTest.app().activate('other'));
+  await expect(page.locator('.qf-md-preview h1').first()).toHaveText('other 0');
+  await page.waitForFunction(() => !window.productTest.snapshot().pending);
+  // Hold the gap between removing the old preview and mounting the new one.
+  const hasMarker = await page.evaluate(async () => {
+    window.productTest.holdResourceClose(true);
+    await window.productTest.app().activate('md');
+    return !!document.querySelector('.floating-outline-rail .current');
+  });
+  expect(hasMarker).toBe(true);
+  await expect(page.locator('.qf-md-preview')).toHaveCount(0);
+  expect(await position()).toEqual(before);
+  await page.evaluate(() => window.productTest.holdResourceClose(false));
+  await page.waitForFunction(() => !window.productTest.snapshot().pending);
+  expect(await position()).toEqual(before);
+});
+
 test('the rail follows the preview pane and never carries titles into another file', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await start(page);
