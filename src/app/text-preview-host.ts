@@ -202,7 +202,16 @@ export class TextPreviewHost {
   }
   private publish(run: Run, event: RendererEvent): void {
     if (!this.current(run)) return;
-    if (this.committed !== run) { if (event.type !== 'view' && event.type !== 'outline') run.notices.push(event); return; }
+    if (this.committed !== run) {
+      if (event.type === 'view' || event.type === 'outline') return;
+      // Mount can report the first heading before restore reaches the saved position.
+      if (event.type === 'current-heading') {
+        const previous = run.notices.findIndex(notice => notice.type === 'current-heading');
+        if (previous >= 0) run.notices.splice(previous, 1);
+      }
+      run.notices.push(event);
+      return;
+    }
     if (event.type === 'view') run.viewRevision++;
     this.emit({ type: 'renderer', stamp: run.stamp, event });
   }
