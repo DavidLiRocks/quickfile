@@ -88,6 +88,7 @@
   "share.groupAgents": "AI agents",
   "share.feishuAutoHint": "Choose a Feishu chat to try automatic paste",
   "share.feishuEnablePaste": "Allow automatic paste…",
+  "share.feishuAuthorizing": "After granting access, return to Feishu and choose a chat in search",
   "share.feishuPasteHint": "File copied. Press ⌘V in a Feishu chat",
   "share.feishuReady": "No file attached yet. Choose a chat, then click above",
   "share.feishuFocus": "Click an empty Feishu message box before pasting",

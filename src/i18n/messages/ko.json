@@ -88,6 +88,7 @@
   "share.groupAgents": "AI 에이전트",
   "share.feishuAutoHint": "Feishu 채팅을 선택하고 첨부 파일을 확인한 후 전송하세요",
   "share.feishuEnablePaste": "자동 붙여넣기 허용…",
+  "share.feishuAuthorizing": "권한을 허용한 후 Feishu 검색에서 채팅을 선택하세요",
   "share.feishuPasteHint": "복사했습니다. Feishu 채팅에서 ⌘V를 누르세요",
   "share.feishuReady": "첨부 전입니다. 채팅을 선택하고 위 버튼을 누르세요",
   "share.feishuFocus": "Feishu의 빈 메시지 입력란을 먼저 클릭하세요",

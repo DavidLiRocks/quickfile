@@ -88,6 +88,7 @@
   "share.groupAgents": "ИИ-агенты",
   "share.feishuAutoHint": "Выберите чат Feishu и проверьте файл перед отправкой",
   "share.feishuEnablePaste": "Разрешить автоматическую вставку…",
+  "share.feishuAuthorizing": "После разрешения выберите чат в поиске Feishu",
   "share.feishuPasteHint": "Файл скопирован. Нажмите ⌘V в чате Feishu",
   "share.feishuReady": "Вложения нет. Выберите чат и нажмите кнопку выше",
   "share.feishuFocus": "Сначала нажмите на пустое поле сообщения в Feishu",

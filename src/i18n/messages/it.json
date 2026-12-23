@@ -88,6 +88,7 @@
   "share.groupAgents": "Agenti IA",
   "share.feishuAutoHint": "Scegli una chat di Feishu e controlla il file prima di inviarlo",
   "share.feishuEnablePaste": "Consenti incolla automatico…",
+  "share.feishuAuthorizing": "Dopo aver autorizzato, scegli una chat nella ricerca di Feishu",
   "share.feishuPasteHint": "File copiato. Premi ⌘V in una chat di Feishu",
   "share.feishuReady": "Nessun allegato. Scegli la chat e fai clic sul pulsante sopra",
   "share.feishuFocus": "Fai clic sul campo del messaggio vuoto in Feishu",

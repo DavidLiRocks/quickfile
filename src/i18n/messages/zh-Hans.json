@@ -88,6 +88,7 @@
   "share.groupAgents": "AI Agent",
   "share.feishuAutoHint": "选好飞书会话后将尝试自动放入附件",
   "share.feishuEnablePaste": "允许自动粘贴…",
+  "share.feishuAuthorizing": "授权后请返回飞书，在搜索中选择会话",
   "share.feishuPasteHint": "文件已复制，请在飞书会话中按 ⌘V",
   "share.feishuReady": "附件尚未放入。选好飞书会话后点上方按钮",
   "share.feishuFocus": "请先点击飞书的空白输入框，再放入附件",

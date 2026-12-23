@@ -88,6 +88,7 @@
   "share.groupAgents": "KI-Agenten",
   "share.feishuAutoHint": "Feishu-Chat wählen und Anhang vor dem Senden prüfen",
   "share.feishuEnablePaste": "Automatisches Einfügen erlauben…",
+  "share.feishuAuthorizing": "Nach der Freigabe in der Feishu-Suche einen Chat wählen",
   "share.feishuPasteHint": "Datei kopiert. Im Feishu-Chat ⌘V drücken",
   "share.feishuReady": "Noch kein Anhang. Chat wählen und oben klicken",
   "share.feishuFocus": "Vor dem Einfügen ins leere Feishu-Textfeld klicken",

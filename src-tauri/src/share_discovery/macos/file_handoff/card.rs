@@ -27,6 +27,7 @@ pub(super) struct Card {
 enum Phase {
     Restore,
     Manual,
+    Authorizing,
     Selecting,
     Ready,
     Focus,
@@ -36,15 +37,19 @@ enum Phase {
 
 impl Phase {
     fn dismiss_hint(self, elapsed: Duration, dragging: bool) -> bool {
-        // Without Accessibility there is no paste signal. Only retire the
-        // keyboard shortcut hint. Never time out the action or the warning.
-        self == Self::Manual && !dragging && elapsed >= Duration::from_secs(15)
+        !dragging
+            && match self {
+                Self::Manual => elapsed >= Duration::from_secs(15),
+                Self::Authorizing => elapsed >= Duration::from_secs(90),
+                _ => false,
+            }
     }
 
     fn key(self) -> &'static str {
         match self {
             Self::Restore => "share.feishuDragHint",
             Self::Manual => "share.feishuPasteHint",
+            Self::Authorizing => "share.feishuAuthorizing",
             Self::Selecting => "share.feishuAutoHint",
             Self::Ready => "share.feishuReady",
             Self::Focus => "share.feishuFocus",
@@ -302,8 +307,23 @@ impl Card {
                         return;
                     }
                 }
-                if hint.needs_permission.get() && auto_paste::trusted() {
-                    // Granting permission alone must never target an open chat.
+                let dragging = card.source.ivars().dragging.get();
+                dismiss = hint
+                    .phase
+                    .get()
+                    .dismiss_hint(hint.since.get().elapsed(), dragging);
+                if dismiss || dragging {
+                    return;
+                }
+                if hint.phase.get() == Phase::Authorizing {
+                    // Only resume a user-requested search. Do not take focus
+                    // from Settings or treat the foreground chat as chosen.
+                    let active = hint.client.borrow().as_ref().is_some_and(|c| c.isActive());
+                    if active && auto_paste::trusted() {
+                        card.start(hint, false);
+                    }
+                } else if hint.needs_permission.get() && auto_paste::trusted() {
+                    // An unsolicited permission change is not a selection.
                     let phase = if hint.generation.get().is_some() {
                         Phase::Ready
                     } else {
@@ -311,10 +331,6 @@ impl Card {
                     };
                     hint.show(&card.panel, phase);
                 }
-                dismiss = hint.phase.get().dismiss_hint(
-                    hint.since.get().elapsed(),
-                    card.source.ivars().dragging.get(),
-                );
             });
             if dismiss {
                 finish(id, false);
@@ -416,7 +432,7 @@ define_class!(
             update(drag.id, |card, hint| {
                 if matches!(hint.phase.get(), Phase::Checking | Phase::Unconfirmed) {
                     allowed = false;
-                } else if hint.session.take().is_some() {
+                } else if hint.session.take().is_some() || hint.phase.get() == Phase::Authorizing {
                     hint.show(&card.panel, Phase::Ready);
                 }
             });
@@ -446,8 +462,12 @@ define_class!(
             update(drag.id, |card, hint| {
                 let phase = hint.phase.get();
                 if hint.needs_permission.get() {
-                    hint.since.set(Instant::now());
-                    auto_paste::request_access();
+                    if phase == Phase::Manual {
+                        hint.show(&card.panel, Phase::Authorizing);
+                    }
+                    if !auto_paste::trusted() {
+                        auto_paste::request_access();
+                    }
                 } else if phase.can_paste() {
                     // Only a deliberate action can replace newer clipboard data.
                     if phase == Phase::Restore {
@@ -602,6 +622,7 @@ pub(super) fn prepare(
     if target == Target::Feishu {
         for phase in [
             Phase::Manual,
+            Phase::Authorizing,
             Phase::Selecting,
             Phase::Checking,
             Phase::Ready,
@@ -719,6 +740,15 @@ pub(super) fn show(card: Card) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn authorization_wait_is_bounded_and_never_a_direct_paste_action() {
+        assert!(!Phase::Authorizing.can_paste());
+        assert!(!Phase::Authorizing.needs_permission(false));
+        assert!(!Phase::Authorizing.dismiss_hint(Duration::from_secs(89), false));
+        assert!(Phase::Authorizing.dismiss_hint(Duration::from_secs(90), false));
+        assert!(!Phase::Authorizing.dismiss_hint(Duration::from_secs(90), true));
+    }
 
     #[test]
     fn only_the_manual_shortcut_hint_times_out_early() {

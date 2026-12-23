@@ -79,9 +79,10 @@ share sheet. For Teams, drag the file card into the chat.
 Choosing Feishu opens the desktop client’s search.
 Choose **Allow automatic paste…** on the file card and grant QuickFile
 Accessibility access in **System Settings → Privacy & Security → Accessibility**.
-On subsequent shares, choose a different chat with an empty message box.
-QuickFile then copies the file to the local clipboard and pastes it once.
-Canceling search leaves your clipboard intact. If it cannot verify the switch, click the empty
+Return to Feishu within 90 seconds and choose a different chat with an empty
+message box in search. QuickFile pastes the file once. On shares that start
+with permission, QuickFile waits until you choose the chat to copy the file.
+Canceling search then leaves your clipboard intact. If it cannot verify the switch, click the empty
 message box and choose **Paste into this chat** on the card. If the clipboard
 changed, this action replaces it with the file. Without permission, QuickFile
 copies the file up front so you can use **⌘V**. If the card asks you to check Feishu, look for the attachment before

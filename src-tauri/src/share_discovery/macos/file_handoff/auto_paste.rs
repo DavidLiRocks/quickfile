@@ -187,7 +187,25 @@ impl Element {
     // Walk layout containers from the end (the editor follows the message
     // list). A candidate must still pass the focus checks before Paste.
     fn chat_editor(&self) -> Option<(Self, Self)> {
-        let window = self.element("AXFocusedWindow")?;
+        self.editor_in(self.element("AXFocusedWindow")?)
+    }
+
+    // Search may already be open when the permission prompt returns. Only
+    // use a single regular client window to establish a comparison editor.
+    fn behind_search(&self) -> Option<(Self, Self)> {
+        let windows = self.attribute("AXWindows")?.downcast::<NSArray>().ok()?;
+        let mut candidates = windows
+            .into_iter()
+            .filter_map(Self::checked)
+            .filter(|w| w.matches("AXSubrole", "AXStandardWindow"));
+        let only = candidates.next()?;
+        if candidates.next().is_some() {
+            return None;
+        }
+        self.editor_in(only)
+    }
+
+    fn editor_in(&self, window: Self) -> Option<(Self, Self)> {
         if !window.matches("AXSubrole", "AXStandardWindow") {
             return None;
         }
@@ -379,17 +397,25 @@ fn destination(
         return Some((field, ax.element("AXFocusedWindow")?));
     }
     let baseline = Instant::now();
-    let initial = loop {
+    let (old, window, mut step) = loop {
+        if !live() {
+            return None;
+        }
+        if matches!(ax.focus(), Some((_, Focus::Search))) {
+            // Do not toggle an existing search closed, or mistake its own
+            // text field for the previous conversation's editor.
+            let (old, window) = ax.behind_search()?;
+            break (old, window, Step::Searching);
+        }
         let initial = ax.chat_editor();
-        if initial.is_some() || !live() || baseline.elapsed() >= SETTLE_TIME {
-            break initial;
+        if initial.is_some() || baseline.elapsed() >= SETTLE_TIME {
+            let bundle = client.bundleURL().filter(|_| live())?;
+            open_feishu_search(&bundle);
+            let (old, window) = initial?;
+            break (old, window, Step::Waiting);
         }
         thread::sleep(Duration::from_millis(70));
     };
-    let bundle = client.bundleURL().filter(|_| live())?;
-    open_feishu_search(&bundle);
-    let (old, window) = initial?;
-    let mut step = Step::Waiting;
     let mut gap = None;
     let mut restored = None;
     let start = Instant::now();

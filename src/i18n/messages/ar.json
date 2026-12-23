@@ -88,6 +88,7 @@
   "share.groupAgents": "وكلاء الذكاء الاصطناعي",
   "share.feishuAutoHint": "اختر محادثة Feishu وراجع الملف قبل الإرسال",
   "share.feishuEnablePaste": "السماح باللصق التلقائي…",
+  "share.feishuAuthorizing": "بعد منح الإذن، ارجع إلى Feishu واختر محادثة من البحث",
   "share.feishuPasteHint": "تم نسخ الملف. اضغط على ⌘V في محادثة Feishu",
   "share.feishuReady": "لم يُرفق الملف بعد. اختر المحادثة ثم انقر على الزر أعلاه",
   "share.feishuFocus": "انقر على حقل الرسالة الفارغ في Feishu أولاً",

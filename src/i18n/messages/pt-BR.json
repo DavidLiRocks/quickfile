@@ -88,6 +88,7 @@
   "share.groupAgents": "Agentes de IA",
   "share.feishuAutoHint": "Escolha uma conversa no Feishu e confira o anexo antes de enviar",
   "share.feishuEnablePaste": "Permitir colagem automática…",
+  "share.feishuAuthorizing": "Após permitir o acesso, escolha uma conversa na busca do Feishu",
   "share.feishuPasteHint": "Arquivo copiado. Pressione ⌘V na conversa do Feishu",
   "share.feishuReady": "Sem anexo. Selecione a conversa e clique no botão acima",
   "share.feishuFocus": "Clique no campo de mensagem vazio no Feishu antes de colar",

@@ -88,6 +88,7 @@
   "share.groupAgents": "AI エージェント",
   "share.feishuAutoHint": "Feishu のチャットを選び、添付ファイルを確認して送信",
   "share.feishuEnablePaste": "自動ペーストを許可…",
+  "share.feishuAuthorizing": "許可後、Feishu に戻り、検索からチャットを選択してください",
   "share.feishuPasteHint": "コピーしました。Feishu のチャットで ⌘V を押してください",
   "share.feishuReady": "未添付です。チャットを選び、上のボタンを押してください",
   "share.feishuFocus": "Feishu の空の入力欄をクリックしてから貼り付けてください",

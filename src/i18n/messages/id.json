@@ -88,6 +88,7 @@
   "share.groupAgents": "Agen AI",
   "share.feishuAutoHint": "Pilih obrolan Feishu dan periksa file sebelum mengirim",
   "share.feishuEnablePaste": "Izinkan tempel otomatis…",
+  "share.feishuAuthorizing": "Setelah memberi izin, pilih obrolan di pencarian Feishu",
   "share.feishuPasteHint": "File disalin. Tekan ⌘V di obrolan Feishu",
   "share.feishuReady": "File belum dilampirkan. Pilih obrolan lalu klik tombol di atas",
   "share.feishuFocus": "Klik kotak pesan kosong di Feishu sebelum menempel",
