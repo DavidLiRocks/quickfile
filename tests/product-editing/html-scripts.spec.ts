@@ -173,6 +173,10 @@ test('scripted slides keep notes, dialogs, keyboard controls and two-way outline
   await page.keyboard.press('Enter');
   await expect(picker).toHaveValue('1');
   await expect(outline('Second')).toBeFocused();
+  await page.locator('.fullscreen-toggle').click();
+  await expect(scriptFrame(page)).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(preview.getByRole('heading', { name: 'Third' })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -224,6 +228,38 @@ test('switching and closing revoke the old lease while new previews follow the s
   }, report('Report'));
   await page.reload();
   await expectInteractive(page);
+});
+
+test('switching HTML versions runs each report again, including after a static preview', async ({ page }) => {
+  await openReport(page);
+  await expectInteractive(page);
+  await toolbarAction(page, 'Split view').click();
+  const commits = () => page.evaluate(() => window.productTest.counts().commits);
+  for (const [index, title] of ['Second', 'Report', 'Current'].entries()) {
+    await page.locator('.rw-source .cm-content').press('ControlOrMeta+a');
+    await page.keyboard.insertText(report(title));
+    await page.keyboard.press('Meta+s');
+    await expect.poll(commits).toBe(index + 1);
+  }
+  await expectStatic(page, 'Current');
+
+  const select = async (name: RegExp, title: string) => {
+    await page.getByRole('button', { name: 'Version history', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Version history' }).getByRole('button', { name }).click();
+    await expect(frame(page).getByRole('heading', { name: title, exact: true })).toBeVisible();
+    await expectInteractive(page);
+  };
+  await select(/^Version .?2/, 'Second');
+  await select(/^Version .?1/, 'Report');
+  await toolbarAction(page, disable).click();
+  await expectStatic(page);
+  await select(/^Version .?3/, 'Report'); // Same bytes as version 1.
+  await select(/^Version .?1/, 'Report');
+  await select(/^Version .?2/, 'Second');
+  await select(/^Current version$/, 'Current');
+  await toolbarAction(page, 'Undo').click();
+  await expectStatic(page, 'Second');
+  expect(await commits()).toBe(3);
 });
 
 test('editing in split view immediately drops the running preview and Undo stays static', async ({ page }) => {
@@ -362,12 +398,13 @@ test('failed or superseded activation returns to static and revokes a late lease
 });
 
 
-test('scripted HTML keeps file sharing available and directs selection sharing to static preview', async ({ page }) => {
+test('scripted HTML keeps file sharing available without covering the page with a selection hint', async ({ page }) => {
   await openReport(page);
   await expectInteractive(page);
   const shareSelection = page.locator('.share-selection');
   const shareToolbar = page.locator('.toolbar').getByRole('button', { name: 'Share with', exact: true });
-  await expect(page.locator('.share-scripted-hint')).toBeVisible();
+  const hint = page.getByText('Switch to static preview to share a text selection.', { exact: true });
+  await expect(hint).toHaveCount(0);
   await expect(shareToolbar).toBeEnabled();
   const heading = frame(page).getByRole('heading');
   await heading.click();
@@ -375,9 +412,12 @@ test('scripted HTML keeps file sharing available and directs selection sharing t
   await expect(shareSelection).toBeHidden();
   await toolbarAction(page, disable).click();
   await expectStatic(page);
-  await expect(page.locator('.share-scripted-hint')).toBeHidden();
   await heading.click();
   await heading.evaluate(node => document.getSelection()?.selectAllChildren(node));
   await expect(shareSelection).toBeVisible();
+  await runScripts(page);
+  await expectInteractive(page);
+  await expect(shareSelection).toBeHidden();
+  await expect(hint).toHaveCount(0);
   expect(await page.evaluate(() => window.productTest.share.calls().submitted.length)).toBe(0);
 });

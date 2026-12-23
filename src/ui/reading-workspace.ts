@@ -149,9 +149,6 @@ export class ReadingWorkspace {
     return !this.composing && !this.unavailable && this.editor.mounted && this.editor.view.dom.getClientRects().length
       ? this.editor.view : undefined;
   }
-  get shareHtmlScriptHint(): boolean {
-    return this.htmlScriptsEnabled && !this.unavailable && this.previewRoot.getClientRects().length > 0;
-  }
   isFormatting(documentId: string): boolean { return this.formatTask?.id === documentId && !this.formatTask.abort.signal.aborted; }
   private sourceActivity(): void { try { this.options.onSourceActivity?.(); } catch { /* Activity observers cannot alter source ownership. */ } }
   private cancelFormat(): void {
@@ -362,6 +359,19 @@ export class ReadingWorkspace {
     this.fullscreenPreview = active && !!this.entry && !isSourceOnly(this.entry.kind);
     this.layout();
     this.updateControls();
+  }
+  focusDocument(): void {
+    if (!this.entry || this.disposed || this.composing || document.querySelector('dialog[open],[aria-modal=true]:not(dialog,[hidden])')) return;
+    const active = document.activeElement;
+    if (active?.closest('input,textarea,select,[role=search],[role=menu],[role=dialog]') && active.getClientRects().length) return;
+    if (!this.source.hidden && (this.preview.hidden || this.body.dataset.focusPane === 'source')) {
+      if (this.editor.mounted && !this.editor.view.hasFocus) this.editor.view.focus();
+      return;
+    }
+    // The outer preview clips its children. Only the committed renderer handles reading keys.
+    const pane = this.unavailable ? this.emptyState?.content?.querySelector('pre')
+      : this.previewRoot.querySelector<HTMLElement>(':scope > :not([inert]) :is(.qf-md-preview, .qf-pdf-scroll, iframe.html-reader)');
+    if (pane && !pane.contains(active)) pane.focus({ preventScroll: true });
   }
   private renderPreviewStatus(): void {
     const status = this.status, message = status?.message ? displayMessage(status.message) : (status?.stale ? uiText("preview.stale") : status?.pending ? uiText("preview.updating") : '');

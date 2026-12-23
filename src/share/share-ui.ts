@@ -21,7 +21,6 @@ interface ReaderState {
 interface ReaderSurfaces {
   readonly editor?: EditorView;
   readonly preview?: HTMLElement;
-  readonly scriptedHtml?: boolean;
 }
 export interface ShareUIOptions {
   readonly toolbar: HTMLElement;
@@ -61,7 +60,6 @@ export class ShareUI {
   private readonly selection = button('share-trigger share-selection');
   private readonly menu = document.createElement('div');
   private readonly selectionStatus = document.createElement('div');
-  private readonly scriptedHint = document.createElement('div');
   private readonly flow: ShareFlow;
   private readonly composer: ShareComposer;
   private readonly tasks?: AgentTasksUI;
@@ -110,8 +108,6 @@ export class ShareUI {
     this.selectionStatus.className = 'share-selection-status';
     this.selectionStatus.setAttribute('role', 'status');
     this.selectionStatus.hidden = true;
-    this.scriptedHint.className = 'share-scripted-hint';
-    this.scriptedHint.hidden = true;
     this.toolbar.onclick = () => { void this.shareShortcut(); };
     this.toolbarMenu.onclick = () => this.open(this.toolbarMenu);
     this.toolbarMenu.addEventListener('keydown', event => {
@@ -133,7 +129,7 @@ export class ShareUI {
     });
     this.selection.addEventListener('pointercancel', () => { this.held = undefined; });
     this.selection.addEventListener('pointerleave', () => { this.held = undefined; });
-    options.overlay.append(this.selection, this.selectionStatus, this.scriptedHint, this.menu);
+    options.overlay.append(this.selection, this.selectionStatus, this.menu);
     options.reader.tabIndex = -1;
     const signal = this.events.signal;
     document.addEventListener('selectionchange', this.schedule, { signal });
@@ -216,7 +212,6 @@ export class ShareUI {
     this.toolbarSplit.remove();
     this.selection.remove();
     this.selectionStatus.remove();
-    this.scriptedHint.remove();
     this.menu.remove();
   }
 
@@ -271,7 +266,6 @@ export class ShareUI {
     this.toolbarLabel.textContent = this.selection.textContent = shareText('settings.shareWith');
     this.renderShortcut();
     this.menu.setAttribute('aria-label', shareText('settings.shareWith'));
-    this.scriptedHint.textContent = shareText('scriptedHint');
     const { menu, draft } = this.flow;
     const returning = !menu && !draft && !!this.menu.querySelector('.share-file:focus');
     this.menu.hidden = !menu || this.directSharing;
@@ -573,8 +567,6 @@ export class ShareUI {
   }
 
   private refreshSelection(): void {
-    const { entry, generation } = this.options.state();
-    this.scriptedHint.hidden = !entry || entry.kind !== 'html' || !this.options.surfaces(entry.id, generation).scriptedHtml;
     if (this.flow.menu || this.flow.draft) return;
     let current = this.readSelection();
     const focused = document.activeElement === this.selection;

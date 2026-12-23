@@ -67,7 +67,7 @@ test('Share with Beta requires opt-in and removes both entry points immediately 
   await paragraph.click();
   await selectText(paragraph);
   await page.keyboard.press('Tab');
-  await expect(page.locator('.share-trigger, .share-menu, .share-selection-status, .share-scripted-hint')).toHaveCount(0);
+  await expect(page.locator('.share-trigger, .share-menu, .share-selection-status')).toHaveCount(0);
   await page.evaluate(() => window.productTest.share.setEnabled(true));
   await expect(toolbar(page)).toHaveCount(1);
   await expect(selection(page)).toHaveCount(1);
