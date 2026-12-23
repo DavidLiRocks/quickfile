@@ -362,12 +362,13 @@ test('failed or superseded activation returns to static and revokes a late lease
 });
 
 
-test('scripted HTML keeps file sharing available and directs selection sharing to static preview', async ({ page }) => {
+test('scripted HTML keeps file sharing available without covering the page with a selection hint', async ({ page }) => {
   await openReport(page);
   await expectInteractive(page);
   const shareSelection = page.locator('.share-selection');
   const shareToolbar = page.locator('.toolbar').getByRole('button', { name: 'Share with', exact: true });
-  await expect(page.locator('.share-scripted-hint')).toBeVisible();
+  const hint = page.getByText('Switch to static preview to share a text selection.', { exact: true });
+  await expect(hint).toHaveCount(0);
   await expect(shareToolbar).toBeEnabled();
   const heading = frame(page).getByRole('heading');
   await heading.click();
@@ -375,9 +376,12 @@ test('scripted HTML keeps file sharing available and directs selection sharing t
   await expect(shareSelection).toBeHidden();
   await toolbarAction(page, disable).click();
   await expectStatic(page);
-  await expect(page.locator('.share-scripted-hint')).toBeHidden();
   await heading.click();
   await heading.evaluate(node => document.getSelection()?.selectAllChildren(node));
   await expect(shareSelection).toBeVisible();
+  await runScripts(page);
+  await expectInteractive(page);
+  await expect(shareSelection).toBeHidden();
+  await expect(hint).toHaveCount(0);
   expect(await page.evaluate(() => window.productTest.share.calls().submitted.length)).toBe(0);
 });
