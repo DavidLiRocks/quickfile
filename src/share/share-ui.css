@@ -171,19 +171,6 @@
 .share-dialog .share-reply { margin-block-start: 8px; max-height: 160px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .share-dialog footer { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 14px; }
 .share-confirm:enabled { color: var(--surface); background: var(--accent); border-color: var(--accent); }
-.share-scripted-hint {
-  position: absolute;
-  inset: auto 8px 8px;
-  width: fit-content;
-  max-width: calc(100% - 16px);
-  padding: 5px 8px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  color: var(--muted);
-  font-size: 11px;
-  pointer-events: none;
-}
 .agent-tasks-trigger { height: 30px; font-size: 12px; white-space: nowrap; }
 .agent-tasks-trigger.needs-attention { border-color: var(--accent); }
 .agent-tasks-notice {
