@@ -21,6 +21,8 @@ coverage/
 *.log
 artifacts/
 
+# Personal agent preferences
+/AGENTS.override.md
 
 # Local development and validation outputs (never product source).
 *.trace/

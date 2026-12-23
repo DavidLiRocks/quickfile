@@ -2,6 +2,14 @@
 
 Track this file in Git. Changes to `AGENTS.md` follow the same workflow as all other repository changes.
 
+## Personal preferences
+
+If `AGENTS.override.md` exists at the repository root, read it unless it is already loaded. Apply its personal preferences as a supplement to these shared rules. If it is absent, continue without creating it. Keep the file local and never commit it.
+
+[Codex loads only one instruction file per directory](https://developers.openai.com/codex/guides/agents-md/) and prefers `AGENTS.override.md`. Start your local file with the following instruction to keep the shared rules active.
+
+> Read and follow `AGENTS.md` at the repository root before applying the preferences below. This override is already loaded.
+
 ## Task threads
 
 Use a separate thread for each task. Keep follow-up requests, verification, and pull request discussions for the same task in its original thread.
