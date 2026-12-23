@@ -14,6 +14,8 @@ Select text in plain text, Markdown, source code, PDF text layers, static HTML a
 
 **AC050-03.** Open the menu before and after installing, removing or upgrading a messaging app in one process. Test a stale scan, timeout, partial failure and no installed apps. Check the single group, keyboard navigation, disabled reasons and retry. Only the five [listed targets](requirements.md#messaging-app-discovery) may be returned. A client update after preflight must invalidate the operation.
 
+Delay a second check. Verify that the previous rows appear immediately without a progress message. Move focus to another app and finish the check. An identical result must leave the focused row in place. A changed list must retain focus on that app if present. Switch files and choose a cached row during refresh. Verify that preflight checks the new file and a late reply cannot replace the action or update the cache. A failed check must never trigger the shortcut from cached data.
+
 ## Message handoff
 
 **AC050-04.** Use a saved sample with spaces and non-ASCII characters in its name. Repeat with text selected. Verify the same filename, extension and file digest in both runs.

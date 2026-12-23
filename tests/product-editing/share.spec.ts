@@ -229,6 +229,110 @@ test('refreshes discovery, ignores an obsolete scan and supports keyboard naviga
   expect((await calls(page)).discover).toBe(3);
 });
 
+test('reopens from cache and keeps keyboard focus through silent app checks', async ({ page }) => {
+  await open(page, 'md');
+  await page.evaluate(() => window.productTest.share.fileTargets('Feishu'));
+  await toolbar(page).click();
+  await expect(target(page, 'Feishu')).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  await page.evaluate(() => window.productTest.share.holdDiscover());
+  await page.keyboard.press('ArrowDown');
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('status')).toHaveCount(0);
+  await expect(target(page, 'Feishu')).toBeFocused();
+  await page.keyboard.press('End');
+  const teams = target(page, 'Microsoft Teams');
+  await expect(teams).toBeFocused();
+  const row = await teams.elementHandle();
+  await page.evaluate(() => window.productTest.share.releaseDiscover());
+  expect(await row.evaluate(node => node === document.activeElement)).toBe(true);
+  await page.keyboard.press('Escape');
+
+  await page.evaluate(() => {
+    window.productTest.share.fileTargets('Microsoft Teams', false);
+    window.productTest.share.holdDiscover();
+  });
+  await toolbar(page).click();
+  await expect(teams).toBeEnabled();
+  await page.keyboard.press('ArrowDown');
+  await expect(target(page, 'WeChat')).toBeFocused();
+  await page.evaluate(() => window.productTest.share.releaseDiscover());
+  await expect(menu.getByRole('menuitem').first()).toContainText('Microsoft Teams');
+  await expect(menu.getByRole('menuitem').first()).toBeDisabled();
+  await expect(target(page, 'WeChat')).toBeFocused();
+  expect((await calls(page)).discover).toBe(3);
+});
+
+test('a cached choice checks the current file and supersedes a late refresh', async ({ page }) => {
+  await open(page, 'md');
+  await page.evaluate(() => window.productTest.share.fileTargets('Feishu'));
+  await toolbar(page).click();
+  await expect(target(page, 'WeChat')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await open(page, 'other');
+  await page.evaluate(() => {
+    window.productTest.share.targets(true, false);
+    window.productTest.share.holdDiscover();
+    window.productTest.share.holdPrepare();
+  });
+  await toolbar(page).click();
+  const wechat = target(page, 'WeChat');
+  await expect(wechat).toBeVisible();
+  await wechat.click();
+  await page.evaluate(() => window.productTest.share.releaseDiscover());
+  await expect(wechat).toBeDisabled();
+  expect((await calls(page)).prepared).toEqual(['other']);
+  await page.evaluate(() => window.productTest.share.releasePrepare());
+  await expect(page.getByRole('menu')).toBeHidden();
+  expect((await calls(page)).submitted).toHaveLength(1);
+
+  await page.evaluate(() => window.productTest.share.holdDiscover());
+  await toolbar(page).click();
+  await expect(wechat).toBeVisible();
+  await page.evaluate(() => window.productTest.share.releaseDiscover());
+  await expect(page.getByRole('menu')).toContainText('No supported messaging apps found.');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => {
+    window.productTest.share.wechat();
+    window.productTest.share.holdDiscover();
+  });
+  await toolbar(page).click();
+  await expect(page.getByRole('menu')).toContainText('No supported messaging apps found.');
+  await page.evaluate(() => window.productTest.share.releaseDiscover());
+  await expect(wechat).toBeFocused();
+});
+
+test('failed checks keep prior rows for retry but never authorize shortcut sharing', async ({ page }) => {
+  await open(page, 'md');
+  await page.evaluate(() => window.productTest.share.fileTargets('Feishu'));
+  await toolbar(page).click();
+  await expect(target(page, 'WeChat')).toBeVisible();
+  await page.keyboard.press('Escape');
+  const shortcut = page.locator('.share-split-trigger > .share-trigger');
+  await page.evaluate(() => window.productTest.share.failDiscover(true));
+  await shortcut.click();
+  const menu = page.getByRole('menu');
+  await expect(menu).toContainText('Couldn’t check for installed messaging apps');
+  await expect(target(page, 'Feishu')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await page.evaluate(() => {
+    window.productTest.share.failDiscover(false);
+    window.productTest.share.targets(true, true);
+  });
+  await shortcut.click();
+  await expect(menu).toContainText('Couldn’t check some messaging apps');
+  await expect(target(page, 'WeChat')).toBeVisible();
+  await expect(target(page, 'Feishu')).toHaveCount(0);
+  await expect(target(page, 'Microsoft Teams')).toHaveCount(0);
+  await page.evaluate(() => window.productTest.share.wechat(false));
+  await target(page, 'Retry').click();
+  await expect(target(page, 'WeChat Open System Settings')).toBeFocused();
+  await expect(target(page, 'Retry')).toHaveCount(0);
+  expect((await calls(page)).prepared).toEqual([]);
+});
+
 test('protects IME composition and uses the same operation for an unknown result', async ({ page }) => {
   await open(page, 'md');
   await selectText(page.locator('.qf-md-preview-content p').first());

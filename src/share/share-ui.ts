@@ -168,9 +168,8 @@ export class ShareUI {
     this.opener = { node: this.toolbar, documentId: context.documentId, generation: this.options.state().generation };
     this.directSharing = true;
     this.render();
-    await this.flow.open(context);
-    const menu = this.flow.menu;
-    const target = menu?.discovery.state === 'ready' ? this.shortcutTarget(menu.discovery.targets) : undefined;
+    const targets = await this.flow.open(context);
+    const target = targets && this.shortcutTarget(targets);
     if (target) {
       this.rememberTarget(target.id);
       await this.flow.select(target, this.options.canConfirm);
@@ -199,10 +198,11 @@ export class ShareUI {
     this.toolbarMenu.setAttribute('aria-label', shareText('share.chooseTarget'));
     this.toolbarMenu.setAttribute('aria-expanded', String(!!menu && this.opener?.node === this.toolbarMenu));
     if (menu) {
+      const focused = this.menu.querySelector<HTMLElement>('[role=menuitem]:focus')?.dataset.shareTarget;
       this.renderMenu(menu);
       if (!this.directSharing && this.opener) positionWorkspaceLayer(this.menu, this.opener.node);
-      const activeId = menu.fileShare?.targetId ?? (menu.recheckingWeChat ? 'wechat' : undefined);
-      const active = activeId ? this.menu.querySelector<HTMLElement>(`[data-file-target="${activeId}"]`) : null;
+      const activeId = menu.fileShare?.targetId ?? (menu.recheckingWeChat ? 'wechat' : focused);
+      const active = activeId ? this.menu.querySelector<HTMLElement>(`[data-share-target="${activeId}"]`) : null;
       if (!this.directSharing) (active ?? this.menu.querySelector<HTMLElement>('[role=menuitem]') ?? this.menu).focus({ preventScroll: true });
     } else this.menu.replaceChildren();
     const wasOpen = this.composer.node.open;
@@ -212,7 +212,7 @@ export class ShareUI {
 
   private renderShortcut(): void {
     const menu = this.flow.menu?.discovery;
-    const target = menu?.state === 'ready' ? this.shortcutTarget(menu.targets) : undefined;
+    const target = menu && menu.state !== 'loading' ? this.shortcutTarget(menu.targets) : undefined;
     const targetId = target?.id ?? this.lastTargetId ?? SHARE_TARGETS[0];
     const name = target?.name ?? this.targetName(targetId);
     this.toolbar.dataset.target = targetId;
@@ -275,39 +275,37 @@ export class ShareUI {
     const { context, discovery } = menu;
     this.menu.replaceChildren();
     if (discovery.state === 'loading') { this.menuStatus(shareText('share.discovering')); return; }
-    if (discovery.state === 'ready') {
-      if (!discovery.targets.length && !discovery.partial) this.menuStatus(shareText('share.empty'));
-      if (discovery.targets.length) {
-        const group = document.createElement('div');
-        const label = document.createElement('p');
-        label.className = 'share-menu-label';
-        label.setAttribute('aria-hidden', 'true');
-        label.textContent = shareText('share.groupMessage');
-        group.setAttribute('role', 'group');
-        group.setAttribute('aria-label', label.textContent);
-        group.append(label);
-        for (const target of discovery.targets) {
-          if (isFileOnlyTarget(target.id) && !target.reason ||
-              target.id === 'wechat' && target.reason === 'wechatSharingUnavailable') {
-            this.appendFileShare(group, menu, target);
-            continue;
-          }
-          const item = this.menuItem(target.name, () => {
-            this.rememberTarget(target.id);
-            void this.flow.select(target, this.options.canConfirm);
-          }, target.id);
-          if (target.reason) {
-            const reason = document.createElement('small');
-            reason.textContent = shareText(target.reason);
-            item.querySelector('.share-menu-content')?.append(reason);
-            item.setAttribute('aria-disabled', 'true');
-          }
-          group.append(item);
+    if (!discovery.targets.length && discovery.state === 'ready') this.menuStatus(shareText('share.empty'));
+    if (discovery.targets.length) {
+      const group = document.createElement('div');
+      const label = document.createElement('p');
+      label.className = 'share-menu-label';
+      label.setAttribute('aria-hidden', 'true');
+      label.textContent = shareText('share.groupMessage');
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', label.textContent);
+      group.append(label);
+      for (const target of discovery.targets) {
+        if (isFileOnlyTarget(target.id) && !target.reason ||
+            target.id === 'wechat' && target.reason === 'wechatSharingUnavailable') {
+          this.appendFileShare(group, menu, target);
+          continue;
         }
-        this.menu.append(group);
+        const item = this.menuItem(target.name, () => {
+          this.rememberTarget(target.id);
+          void this.flow.select(target, this.options.canConfirm);
+        }, target.id);
+        if (target.reason) {
+          const reason = document.createElement('small');
+          reason.textContent = shareText(target.reason);
+          item.querySelector('.share-menu-content')?.append(reason);
+          item.setAttribute('aria-disabled', 'true');
+        }
+        group.append(item);
       }
-      if (!discovery.partial) return;
+      this.menu.append(group);
     }
+    if (discovery.state === 'ready') return;
     this.menuStatus(shareText(discovery.state === 'failed' ? 'share.discoveryFailed' : 'share.discoveryPartial'));
     this.menu.append(this.menuItem(shareText('common.retry'), () => { void this.flow.open(context); }));
   }
@@ -327,7 +325,6 @@ export class ShareUI {
       else void this.flow.select(target, this.options.canConfirm);
     }, target.id);
     item.className = 'share-file';
-    item.dataset.fileTarget = target.id;
     const content = item.querySelector<HTMLElement>('.share-menu-content')!;
     if (disabled) item.setAttribute('aria-disabled', 'true');
     const action = settings ? 'share.wechatSettings' : share?.state === 'unknown' ? 'share.checkStatus'
@@ -362,7 +359,10 @@ export class ShareUI {
 
   private menuItem(label: string, action: () => void, targetId?: string): HTMLButtonElement {
     const item = button();
-    if (targetId) item.append(this.targetIcon(targetId));
+    if (targetId) {
+      item.dataset.shareTarget = targetId;
+      item.append(this.targetIcon(targetId));
+    }
     const content = document.createElement('span');
     content.className = 'share-menu-content';
     if (!targetId) content.classList.add('share-menu-content-only');

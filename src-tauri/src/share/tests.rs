@@ -223,6 +223,32 @@ fn query(service: &Arc<ShareService>, request: &SubmitShareRequest) -> ShareStat
 }
 
 #[test]
+fn overlapping_discovery_leaves_capacity_to_prepare_a_cached_choice() {
+    let f = Fixture::new();
+    let adapter = FakeAdapter::new(TargetId::Feishu, |_| unreachable!());
+    let service = ShareService::new(vec![Arc::new(adapter)], enabled_preferences());
+    // Native probes can outlive the menu that started them.
+    let mut held = Vec::new();
+    for _ in 0..PROBE_WORKERS - 1 {
+        let (release, wait) = mpsc::channel();
+        let job = service
+            .probes
+            .start(Duration::from_secs(5), move |_| wait.recv().unwrap())
+            .unwrap();
+        held.push((release, job));
+    }
+    let refresh = service.discover(DiscoverShareRequest { scan_id: id() });
+    let plan = f.prepare(&service, TargetId::Feishu);
+    for (release, job) in held {
+        release.send(()).unwrap();
+        job.wait().unwrap();
+    }
+    assert!(refresh.targets.is_empty());
+    assert_eq!(refresh.failures[0].reason, ShareErrorCode::ShareBusy);
+    assert_eq!(plan.target.target_id, TargetId::Feishu);
+}
+
+#[test]
 fn discovery_keeps_installed_results_when_other_probes_fail_or_time_out() {
     let (release, wait) = mpsc::channel();
     let wait = Mutex::new(wait);

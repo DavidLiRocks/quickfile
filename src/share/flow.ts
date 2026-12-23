@@ -31,7 +31,7 @@ export interface SharePlan {
   submit(input: Readonly<{ operationId: string; action: ShareAction; message: string }>): Promise<ShareResult>;
 }
 export interface SharePort {
-  discover(signal: AbortSignal): Promise<Readonly<{ targets: readonly ShareTarget[]; partial: boolean }>>;
+  discover(signal: AbortSignal): Promise<Readonly<{ targets: readonly ShareTarget[]; failedIds: readonly string[] }>>;
   targetIcon?(targetId: string): Promise<string | undefined>;
   prepare(file: ShareFile, target: ShareTarget, signal: AbortSignal): Promise<SharePlan | Readonly<{ reason: ShareReason; retryable: boolean }>>;
   status(operationId: string): Promise<ShareResult>;
@@ -44,9 +44,17 @@ export interface ShareDependencies {
   readonly preferences: SharePreferenceSource;
 }
 
-type Discovery =
-  | { state: 'loading' | 'failed' }
-  | { state: 'ready'; targets: readonly ShareTarget[]; partial: boolean };
+type AppList = { state: 'ready' | 'partial' | 'failed'; targets: readonly ShareTarget[] };
+type Discovery = { state: 'loading' } | AppList;
+
+function sameApps(previous: AppList, next: AppList): boolean {
+  return previous.state === next.state && previous.targets.length === next.targets.length &&
+    previous.targets.every(({ id, name, reason }, index) => {
+      const target = next.targets[index];
+      return id === target.id && name === target.name && reason === target.reason;
+    });
+}
+
 type FileShareState =
   | { state: 'preparing' | 'submitting' | 'checkingStatus' }
   | { state: 'settings' | 'settingsFailed' }
@@ -90,23 +98,42 @@ export function exceedsBytes(text: string, limit: number): boolean {
 export class ShareFlow {
   menu?: ShareMenu;
   draft?: ShareDraft;
+  private cachedApps?: AppList;
   private pending?: AbortController;
   private sharingFile = false;
 
   constructor(private readonly dependencies: ShareDependencies, private readonly changed: () => void) {}
 
-  async open(context: ShareFile, recheckingWeChat = false): Promise<void> {
+  async open(context: ShareFile, recheckingWeChat = false): Promise<readonly ShareTarget[] | undefined> {
     if (this.draft) return;
     this.pending?.abort();
     const job = this.pending = new AbortController();
-    this.menu = { context: Object.freeze({ ...context }), recheckingWeChat, discovery: { state: 'loading' } };
+    // Reuse only the rows. Each opening owns its file, preflight and cancellation.
+    const cached = recheckingWeChat ? undefined : this.cachedApps;
+    this.menu = { context: Object.freeze({ ...context }), recheckingWeChat, discovery: cached ?? { state: 'loading' } };
     this.changed();
-    let discovery: Discovery;
-    try { discovery = { state: 'ready', ...await this.dependencies.port.discover(job.signal) }; }
-    catch { discovery = { state: 'failed' }; }
+    let fresh: readonly ShareTarget[] | undefined;
+    let discovery: AppList;
+    try {
+      const { targets, failedIds } = await this.dependencies.port.discover(job.signal);
+      fresh = targets;
+      // A failed check cannot establish that a previously listed app was removed.
+      const rows = [...targets];
+      cached?.targets.forEach((app, index) => {
+        if (failedIds.includes(app.id)) rows.splice(index, 0, app);
+      });
+      discovery = { state: failedIds.length ? 'partial' : 'ready', targets: rows };
+    } catch {
+      discovery = { state: 'failed', targets: cached?.targets ?? [] };
+    }
     if (job.signal.aborted || !this.menu) return;
-    this.menu = { ...this.menu, discovery };
-    this.changed();
+    if (discovery.state !== 'failed') this.cachedApps = discovery;
+    if (!cached || !sameApps(cached, discovery)) {
+      this.menu = { ...this.menu, discovery };
+      this.changed();
+    }
+    // The shortcut can only act on a fresh result from this opening.
+    return fresh;
   }
 
   closeMenu(): void {
@@ -268,6 +295,7 @@ export class ShareFlow {
 
   dispose(): void {
     this.pending?.abort();
+    this.cachedApps = undefined;
     this.menu = undefined;
     this.draft = undefined;
   }

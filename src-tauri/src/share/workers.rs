@@ -21,6 +21,14 @@ impl Workers {
         }
     }
 
+    // Share the count with the original pool, including work from earlier calls.
+    pub(super) fn limited_to(&self, limit: usize) -> Self {
+        Self {
+            active: self.active.clone(),
+            limit: self.limit.min(limit),
+        }
+    }
+
     pub(super) fn start<T: Send + 'static>(
         &self,
         timeout: Duration,

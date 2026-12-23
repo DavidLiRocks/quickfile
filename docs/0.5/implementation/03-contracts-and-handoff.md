@@ -52,4 +52,4 @@ The [broker](../../../src-tauri/src/share_file.rs) verifies the pinned parent, n
 - `handedOff` confirms a local handoff. Only a verified send receipt can produce `sent`. Current file routes report no send receipt.
 - `unknown` or a missing reply permits a status query using the original ID. Never resend automatically. Query a vendor only if the adapter supports it.
 - Limit active plans to 64 with a lifetime of 120 seconds. Store up to 256 receipts in memory. Reap inactive receipts after 15 minutes. Keep in-flight and unresolved operations protected against eviction.
-- Use four probe workers with a one-second deadline per probe, four handoff workers with a ten-second dispatch deadline and a two-second status deadline. Return a busy error when capacity is exhausted.
+- Use four probe workers with a one-second deadline per probe. Limit discovery to three concurrent probes across scans so a cached choice can start preflight during a refresh. Use four handoff workers with a ten-second dispatch deadline and a two-second status deadline. Return a busy error when capacity is exhausted.
