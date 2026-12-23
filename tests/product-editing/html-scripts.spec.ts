@@ -173,6 +173,10 @@ test('scripted slides keep notes, dialogs, keyboard controls and two-way outline
   await page.keyboard.press('Enter');
   await expect(picker).toHaveValue('1');
   await expect(outline('Second')).toBeFocused();
+  await page.locator('.fullscreen-toggle').click();
+  await expect(scriptFrame(page)).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(preview.getByRole('heading', { name: 'Third' })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

@@ -302,7 +302,7 @@ const client = {
 } as unknown as NativeClient;
 let queue: OpenEventEnvelope[] = [], wake = () => {}, fullscreenHandler: (state: { operationId: string; requested: boolean; actual: boolean; confirmed: boolean }) => void = () => {};
 let failFullscreenExit = false, eventSequence = 0;
-let fullscreen = { operationId: '', requested: false, actual: false, confirmed: true };
+let fullscreen = { operationId: '', requested: false, actual: fixtureParams.has('fullscreen'), confirmed: true };
 const desktop: DesktopClient = {
   async listPendingOpenEvents() { await listGate; return { events: queue, failures: [] }; }, async ackOpenEvent(eventId) { queue = queue.filter(event => event.eventId !== eventId); },
   async onOpenAvailable(handler) { wake = handler; return () => {}; }, async getReaderFullscreenState() { return fullscreen; },

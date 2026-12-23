@@ -260,7 +260,12 @@ export class PdfAdapter implements RendererAdapter {
     const observer = new ResizeObserver(() => {
       if (!this.alive()) return;
       const width = scroller.clientWidth, height = scroller.clientHeight;
-      if (width && (width !== this.layoutWidth || height !== this.layoutHeight)) this.relayout(this.readState(), width !== this.layoutWidth || this.state.zoom.mode === 'fit-page');
+      if (width && (width !== this.layoutWidth || height !== this.layoutHeight)) {
+        // Hiding the toolbar can change only the height. Rewriting scrollTop then
+        // interrupts the first keyboard scroll in WebKit even at the same position.
+        const rescale = width !== this.layoutWidth || this.state.zoom.mode === 'fit-page';
+        this.relayout(rescale ? this.readState() : undefined, rescale);
+      }
       this.schedule();
     });
     observer.observe(scroller); this.cleanup.push(() => observer.disconnect());

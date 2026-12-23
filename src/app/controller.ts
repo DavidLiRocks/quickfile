@@ -7,7 +7,8 @@ import type { TextNativeClient } from '../native/text-client';
 import type { DesktopClient } from '../native/desktop-client';
 import type { LeaveCoordinator, LeaveIntent, protectDocument, reselectDocument } from './leave-coordinator';
 import { SystemOpenCoordinator, type OpenAcceptance } from './system-open-coordinator';
-import { createReadingFullscreen } from './reading-fullscreen';
+import type { createReadingFullscreen } from './reading-fullscreen';
+import './product-reader.css';
 import type { BufferVersion } from '../editor/buffers';
 import type { EditingRuntime } from './editing-runtime';
 import { RendererRegistry } from './renderer-registry';
@@ -225,9 +226,6 @@ export class AppController {
           onStopped: () => { if (!this.closing && !this.closeCommitted) { this.closeFreeze?.(); this.closeFreeze = undefined; } },
         }),
       })).catch(error => { lifecycle = undefined; throw error; });
-      if (options.editing?.desktop) this.fullscreen = createReadingFullscreen({ root, reader: this.host, client: options.editing.desktop,
-        state: () => this.store.getSnapshot(), closeLayers: () => { this.share?.closeTransient(); this.host.closeFind(); while (editing.workspace.closeTopLayer()) { /* Close transient layers before full screen exit. */ } },
-        onState: status => { this.shell.setFullscreen(status); if (status.phase === 'normal' && this.initialized && !this.closing) void this.systemOpen?.drain(); }, onError: cause => this.shell.showError(normalizeError(cause, 'fullscreen')) });
     }
     if (this.editing && options.editing?.activeClient) {
       const watchOptions: ConstructorParameters<typeof ExternalUpdateCoordinator>[0] = {
@@ -449,8 +447,8 @@ export class AppController {
     let systemStart: Promise<void> | undefined;
     let systemListening: Promise<void> | undefined;
     try {
-      if (this.options?.editing?.desktop) {
-        const desktop = this.options.editing.desktop;
+      const desktop = this.options?.editing?.desktop;
+      if (desktop) {
         let listeningReady!: () => void, listeningFailed!: (cause: unknown) => void;
         systemListening = new Promise<void>((resolve, reject) => { listeningReady = resolve; listeningFailed = reject; });
         this.systemOpen = new SystemOpenCoordinator({ client: { ...desktop, onOpenAvailable: async (handler, onError) => {
@@ -465,7 +463,7 @@ export class AppController {
         systemStart = this.systemOpen.start(); void systemStart.catch(() => {});
       }
       const listeners = await Promise.allSettled([
-        this.options?.editing?.desktop ? Promise.resolve(() => {}) : this.client.onDrop(token => {
+        desktop ? Promise.resolve(() => {}) : this.client.onDrop(token => {
           const intent = this.beginNavigationIntent();
           if (!this.initialized) this.pendingDrops.push({ token, intent });
           else void this.acceptDrop(token, intent);
@@ -489,7 +487,24 @@ export class AppController {
       const failure = listeners.find(listener => listener.status === 'rejected');
       if (failure?.status === 'rejected') throw failure.reason;
       await systemListening;
-      const restored = await this.client.restoreSession();
+      const [restored, fullscreen] = await Promise.all([
+        this.client.restoreSession(), desktop && import('./reading-fullscreen'),
+      ]);
+      if (desktop && fullscreen && this.editing) {
+        const editing = this.editing;
+        this.fullscreen = fullscreen.createReadingFullscreen({
+          root: this.root, reader: this.host, client: desktop, state: () => this.store.getSnapshot(),
+          closeLayers: () => {
+            this.share?.closeTransient(); this.host.closeFind();
+            while (editing.workspace.closeTopLayer()) { /* Close transient layers before full screen exit. */ }
+          },
+          onState: status => {
+            this.shell.setFullscreen(status);
+            if (status.phase === 'normal' && this.initialized && !this.closing) void this.systemOpen?.drain();
+          },
+          onError: cause => this.shell.showError(normalizeError(cause, 'fullscreen')),
+        });
+      }
       const state = restoreDocumentState(restored.snapshot, restored.references);
       const emptyLayout = state.documents.length || restored.snapshot.revision > 0 ? state.layout : defaultLayout(window.innerWidth);
       this.store = new DocumentStore({ ...state, layout: emptyLayout });
@@ -537,9 +552,11 @@ export class AppController {
         this.appUpdate.setClosing(this.closing);
         return this.appUpdate.start();
       }).catch(cause => console.error('QuickFile update initialization', cause));
-      restoredReady?.(); await systemStart; await this.fullscreen?.start(); await shareReady;
+      restoredReady?.(); await systemStart;
+      // Start the restored document before an already-fullscreen window requests focus.
       const active = this.active();
       if (active && this.store.getSnapshot().generation === 0 && !this.store.getSnapshot().pending) this.store.dispatch({ type: 'RELOAD', documentId: active.id });
+      await this.fullscreen?.start(); await shareReady;
       for (const { token, intent } of this.pendingDrops.splice(0)) void this.acceptDrop(token, intent);
       if (this.options.previewHistory) {
         const [{ PreviewHistoryCoordinator }, native] = await Promise.all([import('./preview-history-coordinator'), this.options.previewHistory()]);
