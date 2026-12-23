@@ -55,6 +55,7 @@ fn main() {
         "reselect_document",
         "release_document",
         "reveal_document",
+        "copy_document_file",
         "resolve_resource",
         "read_resource_bytes",
         "create_html_preview",

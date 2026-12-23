@@ -78,6 +78,7 @@ export function createNativeClient(call: Invoke = invoke) {
   reselectDocument: (documentId: string) => command<RegisteredDocument | null>('reselect_document', { documentId }),
   /** Missing ownership clears a missing placeholder only; live registrations require their UUID. */
   releaseDocument: (documentId: string, registrationId?: string) => command<void>('release_document', { documentId, registrationId }),
+  copyDocumentFile: (documentId: string, registrationId: string) => command<void>('copy_document_file', { documentId, registrationId }),
   revealDocument: (documentId: string, registrationId: string) => command<void>('reveal_document', { documentId, registrationId }),
   restoreSession: () => command<RestoreResult>('restore_session'),
   saveSession: (snapshot: SessionSnapshot) => command<{ committedRevision: number }>('save_session', { revision: snapshot.revision, snapshot }),

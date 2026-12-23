@@ -383,6 +383,21 @@ impl Broker {
         Ok(path)
     }
 
+    pub(crate) fn clipboard_path(&self, id: &str, owner: &str) -> Result<PathBuf, String> {
+        let gate = self.document_gate(id)?;
+        let _guard = gate.lock().map_err(|_| "INTERNAL")?;
+        let doc = self.authorize(id, owner)?;
+        // A file URL needs no content transfer or editor-size limit.
+        let file = doc.open_bounded(u64::MAX)?;
+        let identity = native_fs::identity(&file).map_err(|_| "FILE_FORBIDDEN")?;
+        let inner = self.inner.lock().map_err(|_| "INTERNAL")?;
+        Self::check_text_owner(&inner, id, owner)?;
+        if inner.documents[id].identity != identity {
+            return Err("FILE_REPLACED".into());
+        }
+        Ok(doc.path)
+    }
+
     pub fn contains(&self, id: &str) -> bool {
         self.inner
             .lock()
@@ -490,6 +505,33 @@ fn registered_document(path: PathBuf, parent: Dir, kind: &'static str) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn clipboard_requires_the_registered_file_and_current_owner() {
+        let root = tempfile::tempdir().unwrap();
+        let broker = Broker::default();
+        for name in [
+            "测试 #1.html",
+            "sample.pdf",
+            "sample.md",
+            "sample.txt",
+            "sample.json",
+        ] {
+            let path = root.path().join(name);
+            std::fs::write(&path, "saved").unwrap();
+            let doc = broker.register_document(&path).unwrap();
+            let copy = || broker.clipboard_path(&doc.id, &doc.registration_id);
+            assert_eq!(copy().unwrap(), path.canonicalize().unwrap());
+            assert_eq!(
+                broker.clipboard_path(&doc.id, "stale").unwrap_err(),
+                "REGISTRATION_EXPIRED"
+            );
+            std::fs::rename(&path, root.path().join(format!("{name}.old"))).unwrap();
+            assert!(copy().is_err());
+            std::fs::write(&path, "different file").unwrap();
+            assert_eq!(copy().unwrap_err(), "FILE_REPLACED");
+        }
+    }
+
     #[test]
     fn reveal_uses_the_current_registered_path_for_markdown_and_pdf() {
         let root = std::env::temp_dir().join(format!("quickfile-reveal-{}", Uuid::new_v4()));

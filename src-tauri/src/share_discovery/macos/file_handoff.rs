@@ -3,6 +3,7 @@
 mod card;
 
 use super::*;
+use crate::clipboard::write_file_url;
 use crate::share::{
     adapter::{
         Candidate, DispatchResult, EncodedShare, InstallationIdentity, ShareAdapter, ShareInput,
@@ -12,8 +13,8 @@ use crate::share::{
 };
 use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{
-    NSApplicationActivationOptions, NSPasteboard, NSPasteboardContentsOptions,
-    NSRunningApplication, NSWorkspace, NSWorkspaceOpenConfiguration,
+    NSApplicationActivationOptions, NSPasteboard, NSRunningApplication, NSWorkspace,
+    NSWorkspaceOpenConfiguration,
 };
 use objc2_foundation::{NSArray, NSError, NSURL};
 use std::{cell::RefCell, collections::BTreeSet, rc::Rc, sync::mpsc, time::Duration};
@@ -196,20 +197,6 @@ pub(crate) fn clear() {
     }
 }
 
-fn copy_file(board: &NSPasteboard, expected: isize, path: &Path) -> Result<isize, Error> {
-    let url = NSURL::from_file_path(path).ok_or(Error::AttachmentUnavailable)?;
-    let items = NSArray::from_slice(&[ProtocolObject::from_ref(&*url)]);
-    if board.changeCount() != expected {
-        return Err(Error::TargetRejected);
-    }
-    let generation =
-        board.prepareForNewContentsWithOptions(NSPasteboardContentsOptions::CurrentHostOnly);
-    if !board.writeObjects(&items) || board.changeCount() != generation {
-        return Err(Error::AttachmentUnavailable);
-    }
-    Ok(generation)
-}
-
 struct Launch {
     client: Retained<NSRunningApplication>,
     clipboard_generation: Option<isize>,
@@ -308,7 +295,7 @@ impl FileShare {
             // refuses the write, dragging still works with the original file.
             let copied = launch
                 .clipboard_generation
-                .and_then(|expected| copy_file(&board, expected, &self.path).ok());
+                .and_then(|expected| write_file_url(&board, expected, &self.path).ok());
             if !launch
                 .client
                 .activateWithOptions(NSApplicationActivationOptions::empty())
@@ -398,7 +385,7 @@ mod tests {
             let path = dir.path().join("飞书 测试 #1.md");
             std::fs::write(&path, b"saved").unwrap();
             let board = NSPasteboard::pasteboardWithUniqueName();
-            let first = copy_file(&board, board.changeCount(), &path).unwrap();
+            let first = write_file_url(&board, board.changeCount(), &path).unwrap();
             let url = board
                 .stringForType(unsafe { NSPasteboardTypeFileURL })
                 .unwrap();
@@ -413,7 +400,10 @@ mod tests {
             board.clearContents();
             let text = NSString::from_str("new clipboard");
             assert!(board.setString_forType(&text, unsafe { NSPasteboardTypeString }));
-            assert_eq!(copy_file(&board, first, &path), Err(Error::TargetRejected));
+            assert_eq!(
+                write_file_url(&board, first, &path),
+                Err(crate::clipboard::PasteboardError::Changed)
+            );
             clear_if_owned(&board, first);
             assert_eq!(
                 board
@@ -421,7 +411,7 @@ mod tests {
                     .unwrap(),
                 text
             );
-            let last = copy_file(&board, board.changeCount(), &path).unwrap();
+            let last = write_file_url(&board, board.changeCount(), &path).unwrap();
             clear_if_owned(&board, last);
             assert!(board
                 .stringForType(unsafe { NSPasteboardTypeFileURL })
