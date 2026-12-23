@@ -33,7 +33,7 @@ export function createReadingFullscreen(options: {
     onError: options.onError,
     onState(status) {
       options.onState(status);
-      // The green button and window shortcut leave the workspace layout intact.
+      // The green window button leaves the workspace layout intact.
       // Focus Mode has its own activation, including inside an existing fullscreen window.
       if (!status.actual || status.desired || status.target) pendingFocus?.abort();
       if (!status.confirmed || status.actual === nativeFullscreen) return;

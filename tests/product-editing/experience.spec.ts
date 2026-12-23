@@ -163,26 +163,54 @@ test('Edit menu follows preview, source permissions, PDF and empty workspace', a
   await expect(page.locator('.qf-preview-find input[type=search]')).toBeFocused();
 });
 
-test('macOS fullscreen shortcut keeps the current editor, sidebar and search intact', async ({ page }) => {
+test('macOS fullscreen shortcut enters content fullscreen and restores the editor', async ({ page }) => {
   await page.evaluate(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }));
   await open(page, 'md');
   await page.evaluate(() => window.productTest.command('view-source'));
   if (await page.locator('.sidebar-toggle').getAttribute('aria-expanded') === 'false') await page.locator('.sidebar-toggle').click();
   const editor = page.locator('.cm-content');
   await editor.focus();
+  const shell = page.locator('.app-shell');
   const fullscreen = () => page.evaluate(() => window.productTest.fullscreen().actual);
+
   await page.keyboard.press('Control+Meta+f');
   await expect.poll(fullscreen).toBe(true);
-  await expect(editor).toBeFocused();
-  await expect(page.locator('.sidebar')).toBeVisible();
-  await expect(page.locator('.fullscreen-toggle')).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.locator('.reader-fullscreen-exit')).toBeHidden();
+  await expect(shell).toHaveClass(/reader-fullscreen/);
+  await expect(page.locator('.sidebar')).toBeHidden();
+  await expect(page.locator('.rw-toolbar')).toBeHidden();
+  await expect(page.locator('.rw-source')).toBeHidden();
+  await expect(page.locator('.reader-fullscreen-exit')).toBeVisible();
+  await expect(page.locator('.fullscreen-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.qf-md-preview')).toBeFocused();
   await page.keyboard.press('Meta+f');
-  await expect(page.locator('.rw-search input[type=search]')).toBeFocused();
+  await expect(page.locator('.qf-preview-find input[type=search]')).toBeFocused();
+
   await page.keyboard.press('Control+Meta+f');
   await expect.poll(fullscreen).toBe(false);
-  await expect(page.locator('.rw-search input[type=search]')).toBeFocused();
+  await expect(shell).not.toHaveClass(/reader-fullscreen/);
+  await expect(page.locator('.sidebar')).toBeVisible();
+  await expect(page.locator('.rw-source')).toBeVisible();
+  await expect(page.locator('.reader-fullscreen-exit')).toBeHidden();
+  await expect(page.locator('.fullscreen-toggle')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByRole('button', { name: '源文', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(editor).toBeFocused();
+});
+
+test('macOS fullscreen shortcut requires a document and preserves an existing fullscreen window', async ({ page }) => {
+  await page.evaluate(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }));
+  const toggle = () => page.keyboard.press('Control+Meta+f');
+  const fullscreen = () => page.evaluate(() => window.productTest.fullscreen().actual);
+  await toggle();
+  expect(await fullscreen()).toBe(false);
+  await open(page, 'md');
+  await split(page).click();
+  await page.evaluate(() => window.productTest.systemFullscreen(true));
+  await toggle();
+  await expect(page.locator('.reader-fullscreen-exit')).toBeVisible();
+  await expect(page.locator('.rw-source')).toBeHidden();
+  await toggle();
+  await expect(split(page)).toHaveAttribute('aria-pressed', 'true');
+  expect(await fullscreen()).toBe(true);
 });
 
 test('native fullscreen on startup focuses the restored document at its saved position', async ({ page }) => {

@@ -138,14 +138,16 @@ describe('reader fullscreen state machine', () => {
     expect(f.workspace.restore).toHaveBeenCalledTimes(1);
     expect(f.client.setReaderFullscreen).not.toHaveBeenCalled();
   });
-  it('routes the window shortcut through native fullscreen, even when Focus Mode borrowed the space', async () => {
+  it('toggles content in a window that entered native fullscreen after startup', async () => {
     const f = fullscreenFixture();
-    f.coordinator.toggleWindow(); await f.coordinator.whenSettled();
+    await f.coordinator.start();
+    f.emit(nativeState(true)); await f.coordinator.whenSettled();
+    expect(await f.coordinator.toggle()).toBe(true);
+    expect(f.coordinator.state).toMatchObject({ actual: true, active: true });
+    await f.coordinator.toggle();
     expect(f.coordinator.state).toMatchObject({ phase: 'normal', actual: true, active: false });
-    expect(await f.coordinator.enter()).toBe(true);
-    f.coordinator.toggleWindow(); await f.coordinator.whenSettled();
-    expect(f.coordinator.state).toMatchObject({ phase: 'normal', actual: false, active: false });
-    expect(f.client.setReaderFullscreen.mock.calls.map(([, full]) => full)).toEqual([true, false]);
+    expect(f.workspace.restore).toHaveBeenCalledTimes(1);
+    expect(f.client.setReaderFullscreen).not.toHaveBeenCalled();
   });
   it('uses observations newer than initial query or setter replies and rejects obsolete operation completions', async () => {
     const f = fullscreenFixture(), initial = deferred<FullscreenState>(); f.client.getReaderFullscreenState.mockReturnValueOnce(initial.promise);

@@ -7,6 +7,9 @@ use std::ptr::NonNull;
 pub struct Shortcut(Retained<AnyObject>);
 
 fn command(key: &str, modifiers: Flags) -> Option<&'static str> {
+    if modifiers == (Flags::Control | Flags::Command) || modifiers == Flags::Function {
+        return matches!(key, "f" | "F").then_some("view-focus-mode");
+    }
     let modifiers = modifiers - Flags::NumericPad;
     if modifiers == (Flags::Command | Flags::Shift) {
         return matches!(key, "+" | "=").then_some("zoom-in");
@@ -32,7 +35,7 @@ impl Shortcut {
             let event = unsafe { raw.as_ref() };
             let modifiers =
                 event.modifierFlags() & (Flags::DeviceIndependentFlagsMask - Flags::CapsLock);
-            if !modifiers.contains(Flags::Command)
+            if !modifiers.intersects(Flags::Command | Flags::Function)
                 || !event.window(main_thread).is_some_and(|w| {
                     std::ptr::eq(Retained::as_ptr(&w), main)
                         && w.isKeyWindow()
@@ -69,6 +72,18 @@ impl Drop for Shortcut {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fullscreen_shortcuts_target_focus_mode_and_leave_find_alone() {
+        for modifiers in [Flags::Control | Flags::Command, Flags::Function] {
+            assert_eq!(command("f", modifiers), Some("view-focus-mode"));
+            assert_eq!(command("F", modifiers), Some("view-focus-mode"));
+            assert_eq!(command("f", modifiers | Flags::Shift), None);
+            assert_eq!(command("k", modifiers), None);
+        }
+        assert_eq!(command("f", Flags::Command), None);
+        assert_eq!(command("f", Flags::Command | Flags::Option), None);
+    }
 
     #[test]
     fn reader_commands_match_only_the_requested_chords() {

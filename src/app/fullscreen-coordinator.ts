@@ -63,7 +63,6 @@ export class FullscreenCoordinator<Snapshot, Anchor> {
   private status: ReaderFullscreenStatus = Object.freeze({ phase: 'normal', desired: false, actual: null,
     confirmed: false, active: false, target: null, error: null });
   private desired = false;
-  private windowTogglePending = false;
   private intent = 0;
   private reason = 'exit';
   private actual: boolean | null = null;
@@ -110,18 +109,6 @@ export class FullscreenCoordinator<Snapshot, Anchor> {
   toggle(operationId?: string): Promise<boolean> {
     if (operationId && this.requestIds.has(operationId)) return this.whenSettled().then(() => this.state.active);
     return this.desired || this.context ? this.exit('toggle', operationId) : this.enter(operationId);
-  }
-  /** The macOS window shortcut toggles native fullscreen, never entry to Focus Mode. */
-  toggleWindow(): void {
-    if (this.disposed || this.inFlight) return;
-    if (this.context || this.desired) {
-      // The user explicitly wants to leave the native space, even if we borrowed it.
-      if (this.context && this.actual) this.context.ownsFullscreen = true;
-      this.request(false, 'window-toggle');
-      return;
-    }
-    this.windowTogglePending = true;
-    this.schedule();
   }
   workspaceChanged(): Promise<boolean> { return this.exit('workspace-change'); }
   handleEscape(): boolean {
@@ -234,10 +221,6 @@ export class FullscreenCoordinator<Snapshot, Anchor> {
     }
   }
   private async reconcile(): Promise<void> {
-    if (this.windowTogglePending) {
-      this.windowTogglePending = false;
-      await this.setNative(!this.actual);
-    }
     if (!this.desired) {
       this.captureAnchor();
       if (this.context?.anchorError) throw this.context.anchorError;

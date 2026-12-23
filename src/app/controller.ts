@@ -347,14 +347,12 @@ export class AppController {
         return;
       }
       if (this.closing) return;
-      // Keep ⌃⌘F for the macOS window without a separate View menu item.
+      // WebView fallback for the main window's Focus Mode shortcut.
       if (this.fullscreen && event.ctrlKey && event.metaKey && !event.altKey && !event.shiftKey &&
           !event.isComposing && event.keyCode !== 229 && navigator.platform.startsWith('Mac') &&
           (event.code === 'KeyF' || event.key.toLowerCase() === 'f')) {
         event.preventDefault(); event.stopImmediatePropagation();
-        if (!event.repeat && this.initialized && !this.disposed && !this.composing() && !document.querySelector('dialog[open]')) {
-          this.fullscreen.toggleWindow();
-        }
+        if (!event.repeat) this.viewCommand('view-focus-mode', crypto.randomUUID(), 'keyboard');
         return;
       }
       const shortcut = this.editing && (zoomShortcut(event) ?? searchShortcut(event));
@@ -472,11 +470,7 @@ export class AppController {
         this.client.onCommand(intent => {
           if (typeof intent.operationId !== 'string') return;
           if (intent.command.startsWith('view-')) {
-            const command = intent.command as ViewCommand;
-            const allowed = this.viewGate.accept(intent, 'native') && this.initialized && !this.closing && !this.disposed &&
-              !this.settingsDialog?.isOpen && !this.recentGeneratedDialog?.isOpen && !document.querySelector('dialog[open]');
-            if (command === 'view-sidebar' || command === 'view-outline' || command === 'view-focus-mode') this.shell.viewCommand(command, allowed);
-            else this.editing?.workspace.viewCommand(command, allowed);
+            this.viewCommand(intent.command as ViewCommand, intent.operationId, 'native');
             return;
           }
           if (this.commands.dispatch(intent, 'native')) return;
@@ -739,6 +733,13 @@ export class AppController {
         unsubscribe(); setTimeout(resolve, 0);
       });
     });
+  }
+  private viewCommand(command: ViewCommand, operationId: string, origin: 'native' | 'keyboard'): void {
+    const allowed = this.viewGate.accept({ command, operationId }, origin) && this.initialized && !this.closing && !this.disposed &&
+      !this.settingsDialog?.isOpen && !this.recentGeneratedDialog?.isOpen && !document.querySelector('dialog[open]');
+    if (command === 'view-focus-mode' && this.composing()) return;
+    if (command === 'view-sidebar' || command === 'view-outline' || command === 'view-focus-mode') this.shell.viewCommand(command, allowed);
+    else this.editing?.workspace.viewCommand(command, allowed);
   }
   private search(command: SearchCommand): void {
     if (this.closing || this.disposed || this.settingsDialog?.isOpen || this.recentGeneratedDialog?.isOpen || document.querySelector('dialog[open]')) return;

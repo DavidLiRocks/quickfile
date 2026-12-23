@@ -186,8 +186,9 @@ default blue active state still applies to that control.
 
 ### D-002: Separate native fullscreen from Focus Mode
 
-**Decision.** Let macOS fullscreen change the window without changing the
-workspace. Focus Mode temporarily simplifies the workspace for reading.
+**Decision.** The green macOS window button preserves the workspace layout.
+Control-Command-F and Fn-F toggle Focus Mode, just like the toolbar button
+and View menu. Focus Mode temporarily simplifies the workspace for reading.
 On exit, restore the previous layout and undo only the window changes that
 Focus Mode made.
 
