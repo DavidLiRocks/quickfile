@@ -30,7 +30,7 @@ export type ShareResult =
   | Readonly<{ state: 'rejected'; reason: ShareReason; refreshPreferences?: boolean; retryable: boolean }>
   | Readonly<{ state: 'finished'; reply?: string; resultToken?: string; codexThreadId?: string }>
   | Readonly<{ state: 'draft-opened'; resultToken?: string }>
-  | Readonly<{ state: 'unknown' | 'compose-opened' | 'accepted' | 'sent' | 'execution-failed' }>;
+  | Readonly<{ state: 'unknown' | 'attachment-pending' | 'compose-opened' | 'accepted' | 'sent' | 'execution-failed' }>;
 export interface ShareLimits {
   readonly messageBytes: number;
   readonly selectionBytes: number;
@@ -226,7 +226,7 @@ export class ShareFlow {
       finally { this.sharingFile = false; }
     }
     if (job.signal.aborted) return;
-    if (result.state === 'compose-opened') this.closeMenu();
+    if (result.state === 'compose-opened' || result.state === 'attachment-pending') this.closeMenu();
     else if (result.state === 'rejected') this.updateFileShare(target.id, { ...result, state: 'blocked' });
     else this.updateFileShare(target.id, { state: 'unknown', operationId });
   }

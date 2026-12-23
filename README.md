@@ -73,9 +73,19 @@ window, where you can choose a direct connection for updates or follow the
 system proxy settings.
 
 **Share with (Beta)** stays off by default. Enable it in **Settings → Share with**
-to share via WeChat or drag a file card into a Feishu or Teams chat.
-All three share the entire saved file, even from a selection. Choose the
-recipient and confirm sending in the other app.
+to share the entire saved file, even from a selection. WeChat opens its
+share sheet. For Teams, drag the file card into the chat.
+
+Choosing Feishu opens the desktop client’s search.
+Choose **Allow automatic paste…** on the file card and grant QuickFile
+Accessibility access in **System Settings → Privacy & Security → Accessibility**.
+On subsequent shares, choose a different chat with an empty message box.
+QuickFile then copies the file to the local clipboard and pastes it once.
+Canceling search leaves your clipboard intact. If it cannot verify the switch, click the empty
+message box and choose **Paste into this chat** on the card. If the clipboard
+changed, this action replaces it with the file. Without permission, QuickFile
+copies the file up front so you can use **⌘V**. If the card asks you to check Feishu, look for the attachment before
+trying again. Review the recipient and file in Feishu, then send or cancel.
 
 See the [release notes](docs/specs/0.4.3/release-notes.md) for changes to
 the reading list, Quick Look and large HTML files.

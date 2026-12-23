@@ -1,12 +1,13 @@
 //! Feishu and Teams share a nonactivating drag card. Feishu also makes
 //! the same staged file available for pasting when the clipboard is unchanged.
+mod auto_paste;
 mod card;
 
 use super::*;
 use crate::share::{
     adapter::{
-        Candidate, DispatchResult, EncodedShare, InstallationIdentity, ShareAdapter, ShareInput,
-        FILE_ONLY,
+        AttachmentOutcome, AttachmentReceipt, Candidate, DispatchResult, EncodedShare,
+        InstallationIdentity, ShareAdapter, ShareInput, FILE_ONLY,
     },
     contracts::{ShareErrorCode as Error, ShareFailure, TargetId},
 };
@@ -132,7 +133,7 @@ impl EncodedShare for FileShare {
             return DispatchResult::Rejected(Error::TargetRejected.into());
         }
         match receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-            Ok(Ok(())) => DispatchResult::HandedOff,
+            Ok(Ok(outcome)) => outcome,
             Ok(Err(code)) => DispatchResult::Rejected(code.into()),
             Err(_) => DispatchResult::Unknown,
         }
@@ -178,7 +179,17 @@ fn release(key: Lease) {
 }
 
 fn keep_alive(app: AppHandle, key: Lease, directory: Rc<TempDir>) {
-    FILES.with(|files| files.borrow_mut().insert(key, directory));
+    FILES.with(|files| {
+        let mut files = files.borrow_mut();
+        if matches!(key, Lease::Clipboard(_)) {
+            // Recopying the same card renews its lease. A pending drop still
+            // has its own lifetime and older cards may still be importing.
+            files.retain(|lease, dir| {
+                !matches!(lease, Lease::Clipboard(_)) || !Rc::ptr_eq(dir, &directory)
+            });
+        }
+        files.insert(key, directory);
+    });
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(LEASE).await;
         let _ = app.run_on_main_thread(move || release(key));
@@ -229,8 +240,8 @@ fn launch(
         let _ = sender.send(Err(Error::TargetProbeTimeout));
         return;
     }
-    // Feishu must not come forward until its file is ready to paste. Teams
-    // can activate directly because the user starts a separate drag gesture.
+    // Remember only the clipboard version. With Accessibility the file is
+    // copied after selection, never just because the client was opened.
     let clipboard_generation =
         (target == Target::Feishu).then(|| NSPasteboard::generalPasteboard().changeCount());
     let config = NSWorkspaceOpenConfiguration::configuration();
@@ -282,7 +293,12 @@ fn open_feishu_search(bundle: &NSURL) {
 }
 
 impl FileShare {
-    fn publish(self, launch: Launch, deadline: Instant, locale: &str) -> Result<(), Error> {
+    fn publish(
+        self,
+        launch: Launch,
+        deadline: Instant,
+        locale: &str,
+    ) -> Result<DispatchResult, Error> {
         if Instant::now() >= deadline {
             return Err(Error::TargetProbeTimeout);
         }
@@ -294,37 +310,23 @@ impl FileShare {
             return Err(Error::TargetRejected);
         }
         let directory = Rc::new(self.directory);
-        let card = card::prepare(
-            self.target,
-            self.app.clone(),
-            directory.clone(),
-            &self.path,
-            locale,
-        )?;
+        let card = card::prepare(self.target, self.app, directory, &self.path, locale)?;
+        let result = card.receipt();
         if self.target == Target::Feishu {
             let bundle = launch.client.bundleURL().ok_or(Error::TargetChanged)?;
-            let board = NSPasteboard::generalPasteboard();
-            // If the user copied something during launch or the pasteboard
-            // refuses the write, dragging still works with the original file.
-            let copied = launch
-                .clipboard_generation
-                .and_then(|expected| copy_file(&board, expected, &self.path).ok());
+            let expected = launch.clipboard_generation.ok_or(Error::TargetRejected)?;
             if !launch
                 .client
                 .activateWithOptions(NSApplicationActivationOptions::empty())
             {
-                if let Some(generation) = copied {
-                    clear_if_owned(&board, generation);
-                }
                 return Err(Error::TargetRejected);
             }
-            if let Some(generation) = copied {
-                keep_alive(self.app, Lease::Clipboard(generation), directory);
+            if !card.assist(launch.client, expected) {
+                open_feishu_search(&bundle);
             }
-            open_feishu_search(&bundle);
         }
         card::show(card);
-        Ok(())
+        Ok(result)
     }
 }
 

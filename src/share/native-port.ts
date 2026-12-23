@@ -51,6 +51,8 @@ function reject(failure: ShareFailure): Extract<ShareResult, { state: 'rejected'
 
 function receipt(reply: ShareReceipt, action: ShareAction): ShareResult {
   switch (reply.status) {
+    case 'awaitingAttachment':
+      return { state: action === 'compose' ? 'attachment-pending' : 'unknown' };
     case 'handedOff':
       if (action === 'draft') return { state: 'draft-opened', resultToken: reply.resultToken };
       return { state: action === 'compose' ? 'compose-opened' : 'unknown' };

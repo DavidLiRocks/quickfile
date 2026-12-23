@@ -463,15 +463,16 @@ for (const name of ['Feishu', 'Microsoft Teams'] as const) {
     await open(page, 'md');
     await page.evaluate(first => {
       window.productTest.share.fileTargets(first);
-      window.productTest.share.result({ state: 'compose-opened' });
+      window.productTest.share.result({ state: first === 'Feishu' ? 'attachment-pending' : 'compose-opened' });
       window.productTest.share.holdSubmit();
     }, name);
     const client = target(page, name);
     await toolbar(page).click();
-    const app = name === 'Microsoft Teams' ? 'Teams' : 'Feishu';
-    const drag = `Drag the file card into a ${app} chat.`;
-    await expect(client).toHaveAccessibleDescription(drag);
-    await expect(client).not.toContainText(/⌘V|copy|paste/i);
+    const hint = name === 'Feishu'
+      ? 'Choose a Feishu chat and confirm the attachment before sending.'
+      : 'Drag the file card into a Teams chat.';
+    await expect(client).toHaveAccessibleDescription(hint);
+    if (name === 'Microsoft Teams') await expect(client).not.toContainText(/⌘V|copy|paste/i);
     await client.click();
     await expect(client).toBeDisabled();
     await expect(target(page, name === 'Feishu' ? 'Microsoft Teams' : 'Feishu')).toBeDisabled();
@@ -487,8 +488,8 @@ for (const name of ['Feishu', 'Microsoft Teams'] as const) {
     await page.keyboard.press('Meta+a');
     await selection(page).click();
     await expect(client).toContainText('without unsaved changes');
-    await expect(client).toContainText(drag);
-    await expect(client).not.toContainText(/⌘V|copy|paste/i);
+    await expect(client).toContainText(hint);
+    if (name === 'Microsoft Teams') await expect(client).not.toContainText(/⌘V|copy|paste/i);
     await expect(target(page, 'WeChat')).not.toContainText('⌘V');
     await page.keyboard.press('Enter');
     await expect(page.getByRole('menu')).toBeHidden();
