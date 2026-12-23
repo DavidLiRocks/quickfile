@@ -1,82 +1,33 @@
-# 04 平台与目标适配
+# 04 · Platform adapters
 
-## 1. 平台发现与执行模型
+## Client matrix
 
-| 对象 | macOS Apple Silicon | Windows 11 x64 |
+The [registry](../../../src-tauri/src/share_discovery.rs) lists five messaging apps. Installation and operation support are separate. Only the macOS versions below have a file route. No client currently qualifies for a combined attachment and editable message or a confirmed send receipt.
+
+| Client ID | macOS Apple Silicon | Windows 11 x64 |
 | --- | --- | --- |
-| 桌面客户端 | 用 Launch Services / `NSWorkspace` 确认目标 bundle ID 指向现存 app。记录应用版本和已验证的服务标识，按分发渠道维护变体。 | 核对包身份、AUMID 或已注册的桌面应用及可信安装路径。分别核对 MSIX、传统安装和按用户安装。 |
-| 本地 CLI | 在已知厂商安装位置及已验证的用户工具目录解析候选。明确记录 Finder 启动的 QuickFile 与终端 `PATH` 的差异。 | 在已知安装位置、应用执行别名及已验证用户工具目录解析候选。验证 `.exe` 和包别名的实际归属。脚本或 shim 需先证明可无 shell 调用底层运行时。 |
-| 原生消息交接 | 优先探测可识别目标的 `NSSharingService` 或该客户端提供的本地接口，微信、飞书和 Teams 只传文件，其他消息应用带入文件和正文。收件人由用户选择。 | 优先探测客户端本地公开接口。Windows 分享面板探针核对 HWND 绑定、目标定向和附件加正文能否一起交接。 |
-| Agent 后台入口 | 通过目标公开提供的非交互接口提交，创建过程保持 QuickFile 前台。 | 通过目标公开提供的非交互接口提交，安装候选实测无控制台或第三方窗口抢焦点。 |
+| `feishu` | 147.0.7727.149 · search and drag card, optional local file paste | Identity unverified |
+| `wechat` | 4.2.1 · signed one-file extension when enabled | Identity unverified |
+| `dingtalk` | 9.0.15 · discovery only | Identity unverified |
+| `teams` | 26304.1206.5384.1209 · drag card, personal account evidence limited to an isolated test | MSIX discovery only |
+| `slack` | 4.53.304 · discovery only | Store and direct MSIX discovery only |
 
-应用和 CLI 均按固定 `targetId` 收敛多个安装变体。发现时读取本机注册信息或已验证安装位置。已安装与会话可用分开记录。确认时重新核对候选身份和能力，系统主线程仅执行需要的 UI 调用。每个适配器维护版本范围、输入载荷、结果解释与部门或组织策略导致的受限状态。后台动作沿用目标的鉴权、审批和权限设置。 [macOS 分享服务](https://developer.apple.com/documentation/appkit/nssharingservice) · [Windows 桌面分享 HWND 接口](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nn-shobjidl_core-idatatransfermanagerinterop)
+The local Teams installation at `26334.2006.5488.1498` is outside the verified version. Keep the action unavailable pending the [Teams retest #168](https://github.com/DavidLiRocks/quickfile/issues/168). Linux remains a separate milestone goal with no verified messaging adapter.
 
-### D050-07 目标动作决策
+## Discovery
 
-```mermaid
-flowchart TD
-    A["选定已安装目标"] --> B{"目标分组"}
-    B -->|Teams| T1{"已核验 Teams 客户端"}
-    T1 -->|是| T2["打开 Teams 并显示文件卡片，用户拖入会话"]
-    T1 -->|否| E
-    B -->|飞书| F1{"已核验飞书客户端"}
-    F1 -->|是| F2["打开飞书搜索并显示文件卡片，用户拖入会话"]
-    F1 -->|否| E
-    B -->|微信| W{"可调起文件分享"}
-    W -->|支持| X["直接调起微信文件分享"]
-    W -->|共享未开启| Y["打开系统设置并提示开启共享"]
-    Y --> Z["刷新菜单，等待用户选择"]
-    W -->|其他原因| E
-    B -->|其他 Message| C{"支持文件与正文交接"}
-    C -->|支持| D["显示在目标应用中撰写"]
-    C -->|不支持| E["显示不可用原因"]
-    B -->|Agents| F{"设置已开启且目标支持后台"}
-    F -->|是| G["显示立即执行"]
-    F -->|否| H{"可打开预填对话草稿"}
-    H -->|可用| I["显示打开对话草稿"]
-    H -->|不可用| E
-    D --> J["用户确认后派发当前动作"]
-    G --> J
-    I --> J
-```
+- [macOS](../../../src-tauri/src/share_discovery/macos.rs) queries Launch Services by bundle identifier, checks the signed identity and version with Security.framework and verifies product and executable names where required. Multiple candidate installations or a different version cannot enable a file handoff.
+- [Windows](../../../src-tauri/src/share_discovery/windows.rs) checks registered main packages for the current user. Validate publisher, architecture, version and package path. Reject development and resource registrations. Merge Slack variants and keep a valid result if the other lookup fails.
+- Recheck at menu open, preparation and submit. Never rely on a remembered target, a URL scheme or the presence of an icon to authorize dispatch. Keep local paths and installation fingerprints in the native process.
 
-设置已开启而目标只有草稿能力时，草稿按钮同时说明后台不可用的原因。偏好待保存、目标需要登录或检测不完整时使用发送框的受限状态。 [交互和设置](02-ui-and-settings.md#4-设置与生效顺序)
+## File-only behavior
 
-## 2. Message 适配
+[WeChat](../../../src-tauri/src/share_discovery/macos/wechat.rs) checks the host and extension identities and the named AppKit service. Keep the clipboard untouched. When the extension is unavailable, return the actionable setup reason. Rechecking the service cannot hand off a file.
 
-| 目标 | 首轮探针 | 通过所需结果 |
-| --- | --- | --- |
-| 飞书 | macOS 核对签名、产品、版本和启动路径，激活飞书后请求打开全局搜索，显示可拖动的文件卡片。 | 用户选好会话后拖入文件，在飞书内发送或取消。国际 Lark 和 Windows 入口另行验证。 [飞书开放平台](https://open.feishu.cn/) |
-| 微信 | macOS 校验微信及共享扩展签名，按扩展标识调起系统文件分享，仅交接一份文件副本。 | 在微信内选人、发送或取消。Windows 入口另行验证。 [微信开放平台](https://open.weixin.qq.com/) |
-| 钉钉 | 检查已安装客户端的分享服务及其文档化的桌面撰写入口。 | 登录企业帐号后能选收件人并预填文件、选区及消息。企业权限阻断时可解释。 [钉钉开放平台](https://open.dingtalk.com/) |
-| Microsoft Teams | macOS 核对签名、产品名、可执行文件、版本和启动路径。激活桌面客户端并显示原生文件卡片，不使用系统剪贴板或会话深链。 | 用户在 Teams 中选择会话、拖入文件并决定发送或取消。按账号类型核验文件权限。 [实机记录](message-handoff-evidence.md#teams-文件分享) |
-| Slack | 核对 `slack://` 定位工作区及目标会话的能力。另验证系统分享或公开桌面入口的文件与文本传输。 | 可核对发送方、收件人及附件内容。工作区定位单独记为能力。 [Slack 深链](https://docs.slack.dev/interactivity/deep-linking/) |
+[Feishu and Teams](../../../src-tauri/src/share_discovery/macos/file_handoff.rs) use the same nonactivating card and a file URL for a copy-only drag. Keep the card after a cancelled drag. Release the card on successful drop, dismissal or expiry. Bound retained files to 16 with a 15-minute lease. Reject a new card while a drag is in progress.
 
-飞书、微信和 Teams 的交接范围仅限附件。Teams 的拖拽方案源于本人会话无法粘贴文件，见 [#168](https://github.com/DavidLiRocks/quickfile/issues/168)。其他消息应用只有经过验证能在同一流程带入文件和可编辑正文的路线才声明 `message_compose`。仅可启动应用、打开会话或预填纯文本时，在目标能力记录中说明缺项。服务器 Bot、工作区 Web API 和通用系统分享面板可作为调研证据，其中缺少指定本地客户端交接或用户控制的路线无法满足本规格。
+Feishu opens a fixed search link and may put the staged file on the local clipboard if the change count is stable. Keep clipboard ownership separate from the card. Dismissing the card can leave the copy available for paste. Release only QuickFile's own clipboard data. Teams leaves the clipboard alone.
 
-## 3. Agents 适配
+## Evidence required to extend support
 
-| 目标 | 草稿与项目探针 | 后台与回执探针 |
-| --- | --- | --- |
-| Claude Code | 识别已安装 CLI。验证启动交互会话是否可填入可编辑文本，记录选定工作目录和文件引用的读取结果。 | Apple Silicon 的签名 CLI 2.1.337 可通过非交互 JSON 流接收任务并返回回执。Windows 待验。 [Claude Code 非交互模式](https://code.claude.com/docs/en/headless) · [实测记录](target-probe-evidence.md#claude-code-后台适配) |
-| Codex | 区分桌面客户端、CLI 和已绑定项目。验证公开入口是否可创建未发送草稿并定位到明确项目。 | 非交互模式或 App Server 为候选。分别记录可用平台、协议版本、任务接收事件和终态。 [Codex 非交互模式](https://learn.chatgpt.com/docs/non-interactive-mode) · [Codex App Server](https://learn.chatgpt.com/docs/app-server) |
-| WorkBuddy | 按实际安装包识别开发商、bundle ID 或 Windows 包身份。核对厂商是否提供本地对话及项目入口。 | 核对厂商是否提供保持后台的入口、文件读取和任务回执。 [WorkBuddy 产品页](https://www.codebuddy.ai/work) |
-| Pi | 通过实际安装渠道核对 CLI 和运行时身份。验证交互启动是否能预填可编辑草稿及项目上下文。 | 验证厂商记录的打印或 RPC 模式、结构化输出以及任务开始和完成的区分。 [Pi coding agent](https://github.com/earendil-works/pi/tree/main/packages/coding-agent) |
-
-每个 Agent 分别声明 `agent_draft`、`agent_run` 和项目定位能力。每项支持动作须能接收原文件的独立副本与消息。后台动作验证隔离目录输出并回收结果。草稿动作在支持产物回执时自动收取，也可提供由用户选择生成文件的导入流程。交互启动时，如果提供提示词会立刻发送，就只评估它与后台模式的契合程度。后台路径需要用户点击发送框里的确认动作才传入内容。遇到登录、审批或等待交互时使用已验证的状态和报错机制，不让原生适配器代替用户授权。
-
-## 4. 探针证据与适配判定
-
-每个目标按系统和分发变体记录一行。当前矩阵中的接入路线均待实机探针，公开文档说明用于选择探测方式。
-
-| 记录项 | 所需证据 |
-| --- | --- |
-| 环境与身份 | QuickFile 构建、系统版本与架构、目标客户端版本及安装来源、可验证安装身份 |
-| 运行限制 | 发现是否启动第三方进程，是否登录，是否依赖权限审批，是否保持前台 |
-| 数据与交接 | 含中文、空格的文件名，Message 附件可读证明，Agent 副本读取、结果收取及 QuickFile 写回后刷新，选区换行与缩进，消息可编辑或作为任务输入 |
-| 回执与中断 | 首个可确认结果、后续状态查询方式、取消与超时后的行为、附件消费时点 |
-| 判定 | 分动作记录「支持」「已知受限」「未验证」「此平台未安装或未分发」，附复现步骤 |
-
-系统分享入口、深链和 CLI 的具体参数由 M0 结果确定。若某目标的公开接口仅提供部分能力，文档记录该版本的实测限制，实施前确定 0.5.0 支持范围。 [实施前置](05-delivery-plan.md#2-阶段与工作项)
-
-旧版探针记录用于确认已验证的程序身份与事件协议。实际交付能力需按 [文件输入和结果协议](07-agent-results-and-history.md#2-同文件任务和产物收取) 重新验证。
+Review [identity probes](target-probe-evidence.md) and [handoff observations](message-handoff-evidence.md). For an added route, test the signed installation, policy and login failures, exact attachment, cancellation and cleanup on the installed candidate. An editable-message route also needs user-editable text alongside the attachment in one compose session. Keep any unverified action unavailable and explain its limitation in the [release checks](06-validation-and-release.md).
