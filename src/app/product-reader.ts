@@ -32,6 +32,7 @@ export class ProductReader {
       this.find = new LazyPreviewFindPanel(document.body,appI18n,cause=>options.onDiagnostic(normalizeError(cause,'preview-find')));
       this.editing = new EditingRuntime({ ...options.editing, root: options.root, onEvent: event => options.onEvent(event),
         pdfHistory: id => this.pdfHistory(id),
+        readPdfText: (id, signal) => this.binary.readRenderedText(id, signal),
         onPreviewChanged: () => this.find?.close(false), findPreview: id => this.findPreview(id), pdf: (id, command, value) => this.pdfCommand(id, command, value) });
     }
     this.binary = new RendererHost({ source: options.source, factory: options.factory,

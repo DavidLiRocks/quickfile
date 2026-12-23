@@ -70,6 +70,20 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(text => window.productTest.update(window.productTest.htmlPreviews.reportId, text), report('Report'));
 });
 
+test('Copy Plain Text reads the live scripted page and excludes script source', async ({ page }) => {
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      async writeText(value: string) { document.body.dataset.copied = value; },
+    } });
+  });
+  await openReport(page);
+  await expectInteractive(page);
+  await toolbarAction(page, 'Copy').click();
+  await page.getByRole('menuitem', { name: 'Copy Plain Text' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-copied', /Report\s+Count 1\s+Generated control\s*$/);
+  await expect(frame(page).getByRole('button', { name: 'Count 1' })).toBeVisible();
+});
+
 test('document zoom from the main window keeps the focused scripted frame alive', async ({ page }) => {
   await openReport(page);
   await expectInteractive(page);

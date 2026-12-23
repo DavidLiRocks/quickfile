@@ -37,6 +37,11 @@ Right-click the filename to copy its path or reveal it in Finder. The second
 toolbar adapts to the file and view: **Source**, **Split view**, **Preview**.
 PDF has separate **Fit Width** and **Fit Page** buttons.
 
+Use **Copy → Copy Plain Text** for the rendered text of an HTML page or the
+selectable text across all PDF pages. Scanned pages require a text layer.
+**Copy File** puts the saved file on the clipboard for pasting into Finder or
+another app. Save your edits first if you want to include them.
+
 When you restart QuickFile, each file in the sidebar keeps its own zoom level
 or PDF fit mode. Closing a file and reopening it resets the zoom to 100% for
 text documents or **Fit Width** for PDFs.

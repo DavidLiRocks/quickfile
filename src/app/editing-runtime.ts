@@ -41,6 +41,7 @@ export interface EditingRuntimeOptions {
   findPreview?(documentId: string): void;
   pdf?(documentId: string, command: PdfWorkspaceCommand, value?: number): Promise<unknown>;
   pdfHistory?(documentId: string): DocumentHistoryContext | undefined;
+  readPdfText?(documentId: string, signal: AbortSignal): Promise<string>;
 }
 
 /** Product text lifecycle. The sole editable view lives outside the preview surface. */
@@ -72,6 +73,14 @@ export class EditingRuntime {
       capturePreview: () => this.preview.capture(),
       onSourceActivity: () => options.onBuffersChanged?.(),
       actions: { reload: id => options.reload(id), findPreview: options.findPreview, pdf: options.pdf,
+        copyFile: async id => {
+          // Reopening a path can renew its registration without remounting the editor.
+          const entry = options.entryFor(id);
+          if (!entry?.registrationId || entry.fileMissing) throw new Error('FILE_UNAVAILABLE');
+          await options.client.copyDocumentFile(id, entry.registrationId);
+        },
+        readRenderedText: (id, signal) => options.entryFor(id)?.kind === 'pdf' && options.readPdfText
+          ? options.readPdfText(id, signal) : this.preview.readRenderedText(id, signal),
         refreshPreview: id => {
           const run = this.active;
           if (!run || !this.current(run) || run.entry.id !== id || this.session.buffers.isComposing(id)) return;

@@ -37,6 +37,7 @@ export interface PdfPreviewStatus {
 }
 /** Optional adapter protocol; old adapters need not implement unsupported capabilities. */
 export interface PreviewCapabilities {
+  readRenderedText?(signal: AbortSignal): Promise<string>;
   getSearchTarget?(): PreviewSearchTarget | null;
   command?(command: PdfCommand): Promise<PreviewNavigationResult>;
   getPreviewStatus?(): PdfPreviewStatus | null;

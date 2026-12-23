@@ -1,6 +1,7 @@
 import { validHtmlEnvelope, type HtmlFrameEnvelope } from './product-protocol';
 import { observeStaticSelection } from './share-selection';
 import { observePresentation } from './slide-navigation';
+import { LIMITS } from '../../domain/limits';
 import { preventWebViewMenu } from '../../shared/context-menu';
 export interface BridgeConfig { token: string; generation: number; shareSelection?: boolean }
 /** Only the bundled application runner calls this inside the opaque frame. */
@@ -102,6 +103,18 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
     const now = performance.now(); if (now - commandSince > 1000) { commandSince = now; commandCount = 0; }
     if (++commandCount > 60 || !started) return;
     const data = event.data;
+    if (data.type === 'READ_TEXT') {
+      // Reply only on the one-use port supplied by the host. A hidden body
+      // falls back to textContent in innerText, which would include scripts.
+      const port = event.ports[0];
+      if (!port) return;
+      const body = document.body;
+      const hidden = !body || getComputedStyle(body).display === 'none' || getComputedStyle(document.documentElement).display === 'none';
+      const text = hidden ? '' : body.innerText;
+      port.postMessage(text.length <= LIMITS.clipboardCharacters ? text : null);
+      port.close();
+      return;
+    }
     if (data.type === 'NAVIGATE') {
       restoring = data.payload as unknown as typeof restoring;
       apply(restoring!);

@@ -620,11 +620,9 @@ test('document zoom ends the left tool group and leaves Copy beside Find', async
     }
     const previous = (await toolbar.getByRole('button', { name: id === 'html' ? 'Insert' : 'Wrap Lines', exact: true }).boundingBox())!;
     expect((await zoom.boundingBox())!.x - previous.x - previous.width).toBe(8);
-    if (id !== 'html') {
-      const copy = (await toolbar.getByRole('button', { name: 'Copy', exact: true }).boundingBox())!;
-      const find = (await toolbar.getByRole('button', { name: 'Find', exact: true }).boundingBox())!;
-      expect(find.x - copy.x - copy.width).toBe(4);
-    }
+    const copy = (await toolbar.getByRole('button', { name: 'Copy', exact: true }).boundingBox())!;
+    const find = (await toolbar.getByRole('button', { name: 'Find', exact: true }).boundingBox())!;
+    expect(find.x - copy.x - copy.width).toBe(4);
   }
 });
 
@@ -711,7 +709,8 @@ for (const [layout, frame] of [['macos-titlebar', 8], ['standard', 0]] as const)
     await expect(sidebar).toHaveCSS('width', `${390 - frame}px`);
     await expect(toolbar).toHaveCSS('width', '410px');
     await expect.poll(edgeGaps).toEqual([13, 13]);
-    await expect(toolbar.locator('.rw-secondary button:visible')).toHaveCount(5);
+    await expect(toolbar.locator('.rw-secondary button:visible')).toHaveCount(6);
+    await expect(toolbar.getByRole('button', { name: 'Copy', exact: true })).toBeInViewport({ ratio: 1 });
     expect(await toolbar.locator('.rw-secondary').evaluate(strip => strip.scrollWidth - strip.clientWidth)).toBe(0);
     expect(await page.evaluate(() => window.productTest.snapshot().layout.sidebarWidth)).toBe(420);
   });

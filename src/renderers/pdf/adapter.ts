@@ -15,6 +15,7 @@ import './pdf.css';
 import { createPassivePdfWorker } from './worker-policy';
 import { abortable, settleWithin } from './task-lifetime';
 import { createPdfDomResources, type PdfDomResources } from './dom-resources';
+import { pageText } from './page-text';
 import { createPdfSearchTarget } from './search';
 import { RangeHighlight } from '../../search/range-highlight';
 import type { PdfCommand, PdfPreviewStatus, PreviewMatchLocation, PreviewNavigationResult, PreviewSearchTarget } from '../../search/contracts';
@@ -321,6 +322,32 @@ export class PdfAdapter implements RendererAdapter {
     if (!this.scroller) return;
     this.updateWindow(); this.updateState(true);
     await this.waitForPage(this.state.page); this.check();
+  }
+
+  async readRenderedText(signal: AbortSignal): Promise<string> {
+    const pdf = this.pdf;
+    if (!pdf || !this.interactive) throw abortError();
+    const wait = <T>(task: Promise<T>) => abortable(abortable(task, this.lifetime.signal), signal);
+    const pages: string[] = [];
+    let remaining = LIMITS.clipboardCharacters;
+    // The DOM only holds the current rendering window. Stream one page at a
+    // time from the open document, without moving the viewport or rendering.
+    for (let number = 1; number <= pdf.numPages; number++) {
+      this.check(); signal.throwIfAborted();
+      if (!this.interactive) throw abortError();
+      const page = await wait(pdf.getPage(number));
+      try {
+        const { text, limited } = await pageText(page, remaining, wait);
+        if (limited) throw new RangeError('COPY_LIMIT');
+        const value = text.trimEnd();
+        if (value) {
+          remaining -= value.length + (pages.length ? 2 : 0);
+          if (remaining < 0) throw new RangeError('COPY_LIMIT');
+          pages.push(value);
+        }
+      } finally { if (!this.layers.has(number)) page.cleanup(); }
+    }
+    return pages.join('\n\n');
   }
 
   getSearchTarget(): PreviewSearchTarget | null { return this.alive() && this.interactive ? this.searchTarget ?? null : null; }

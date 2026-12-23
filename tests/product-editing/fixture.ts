@@ -46,7 +46,7 @@ const fixtureParams = new URLSearchParams(location.search);
 const htmlScriptTests = fixtureParams.has('html-scripts');
 const watchFiles = fixtureParams.has('watch-files');
 const sessionKey = htmlScriptTests || fixtureParams.has('persist-session') ? 'product-test-session' : null;
-const counts = { textReads: 0, binaryReads: 0, transfers: 0, commits: 0, resourcesOpened: 0, resourcesClosed: 0, baselineReleaseCalls: 0, resourceCloseCalls: 0, readerClearCalls: 0, ownershipFlushCalls: 0, controllerFlushCalls: 0, windowSizes: [] as { width: number; height: number; fitScreen: boolean }[], released: [] as string[], finish: [] as boolean[], revealed: [] as { documentId: string; registrationId: string }[], navigations: [] as OutlineTarget[] };
+const counts = { textReads: 0, binaryReads: 0, transfers: 0, commits: 0, resourcesOpened: 0, resourcesClosed: 0, baselineReleaseCalls: 0, resourceCloseCalls: 0, readerClearCalls: 0, ownershipFlushCalls: 0, controllerFlushCalls: 0, windowSizes: [] as { width: number; height: number; fitScreen: boolean }[], released: [] as string[], finish: [] as boolean[], copiedFiles: [] as DocumentBinding[], revealed: [] as { documentId: string; registrationId: string }[], navigations: [] as OutlineTarget[] };
 const reselection = { picked: [] as string[], released: [] as { id: string; registrationId?: string | null }[] };
 let failReveal = false;
 let saved: SessionSnapshot = { schemaVersion: 2, revision: 0, documents: [], activeDocumentId: null, order: { pinnedIds: [], readingIds: [] }, layout: defaultLayout() };
@@ -258,6 +258,10 @@ const client = {
     counts.released.push(id);
     reselection.released.push({ id, registrationId });
   },
+  async copyDocumentFile(documentId: string, registrationId: string) {
+    if (docs.get(documentId)?.registrationId !== registrationId) throw new Error('REGISTRATION_EXPIRED');
+    counts.copiedFiles.push({ documentId, registrationId });
+  },
   async revealDocument(documentId: string, registrationId: string) {
     if (failReveal) throw new ReaderFailure(readerError('FINDER_OPEN_FAILED', 'reveal-document'));
     if (docs.get(documentId)?.registrationId !== registrationId) throw new Error('REGISTRATION_EXPIRED');
@@ -399,6 +403,7 @@ const testing = {
   },
   command: (command: CommandIntent['command']) => commandHandler({ command, operationId: crypto.randomUUID() }),
   repeat: (id: string) => { const old = docs.get(id)!; docs.set(id, { ...old, registrationId: crypto.randomUUID() }); return app.acceptBatch(batch([id])); },
+  samplePdf: (pages: number, scan = false) => { disk.set('pdf', pdfSample({ pages, scan })); },
   update: (id: string, text: string) => disk.set(id, encode(text)),
   htmlPreviews: {
     reportId, notesId,

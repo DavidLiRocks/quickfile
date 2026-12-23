@@ -53,18 +53,29 @@
 .rw-toolbar .rw-zoom[aria-expanded=true]{background:var(--hover);color:var(--accent)}
 .rw-zoom-value{pointer-events:none}
 /* Keep the zoom percentage in the reading strip without resizing the sidebar or split panes. */
-.rw-toolbar:has(.rw-pages[hidden]):has(.rw-zoom:not([hidden])){container:zoom-strip / inline-size}
+.rw-toolbar:has(.rw-zoom:not([hidden])),
+.rw-toolbar:has(.rw-modes:not([hidden])):has([data-group="format"]:not([hidden])){container:zoom-strip / inline-size}
 @container zoom-strip (max-width:590px){
-  .rw-modes,.rw-secondary{--dropdown-size:32px;gap:0}
-  .rw-modes{padding-inline-end:6px}
+  .rw-modes,.rw-pages,.rw-secondary{--dropdown-size:32px;gap:0}
+  .rw-modes,.rw-pages{padding-inline-end:6px}
   .rw-secondary .rw-group-start:not(.rw-align-end){margin-inline-start:4px}
   .rw-icon-button:not(.rw-dropdown,.rw-zoom){width:24px;padding-inline:4px}
   .rw-secondary .rw-dropdown:not(.rw-zoom){padding-inline:4px 12px}
 }
-@container zoom-strip (max-width:360px){
+@container zoom-strip (max-width:430px){
+  .rw-pages{padding-inline-end:2px}
+  .rw-secondary .rw-zoom.rw-dropdown{width:52px}
+}
+@container zoom-strip (max-width:380px){
+  .rw-secondary .rw-icon-button:not(.rw-dropdown,.rw-zoom){width:22px;padding-inline:3px}
+  .rw-secondary .rw-group-start:not(.rw-align-end){margin-inline-start:2px}
+  .rw-secondary .rw-zoom:not(.rw-dropdown){width:40px}
   .rw-modes{margin-inline-start:-5px;padding-inline-end:2px}
   .rw-toolbar-end{margin-inline-end:-5px}
 }
+/* Chromium returns raw textContent for an iframe under display:none.
+   Lay it out invisibly while copying from the HTML source view. */
+.rw-workspace .rw-preview.rw-copy-layout[hidden]{display:block!important;position:absolute;inset:0;visibility:hidden;pointer-events:none}
 .rw-copy-measure{position:fixed;inset:0 auto auto 100%;pointer-events:none;width:max-content;opacity:0}
 .rw-icon-button[aria-pressed=true]{background:transparent}
 .rw-icon-button:enabled:hover,.rw-page-button:enabled:hover{background:var(--hover)}

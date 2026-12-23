@@ -20,6 +20,13 @@ describe('opaque product message policy', () => {
     for (const value of [ { ...message, type: 'MEASURE', payload: {} }, { ...message, type: 'LINK', payload: { linkId: 'https://bad.invalid' } },
       { ...message, type: 'LINK', payload: { linkId: 'qf-l-1', url: 'https://bad.invalid' } } ]) expect(validHtmlEnvelope(value, 'parent')).toBe(false);
   });
+  it('allows only the host to request rendered text, with no content in the command', () => {
+    const read = { ...message, type: 'READ_TEXT', requestId: 'qf-r-3', payload: {} };
+    expect(validHtmlEnvelope(read, 'parent')).toBe(true);
+    expect(validHtmlEnvelope(read, 'frame')).toBe(false);
+    expect(validHtmlEnvelope({ ...read, requestId: undefined }, 'parent')).toBe(false);
+    expect(validHtmlEnvelope({ ...read, payload: { text: 'unsolicited' } }, 'parent')).toBe(false);
+  });
   it('only accepts boolean selection toggles from the host', () => {
     const toggle = { ...message, type: 'SHARE_SELECTION', payload: { enabled: false } };
     expect(validHtmlEnvelope(toggle, 'parent')).toBe(true);

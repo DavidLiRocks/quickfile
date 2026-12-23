@@ -14,7 +14,7 @@ import { isNative } from '../native/client';
 import { ViewMenu, type DocumentViewCommand } from './view-menu';
 import type { EditorAction, EditorMenu } from './editor-menu';
 import type { PdfCommand, PdfPreviewStatus } from '../search/contracts';
-import { copyText, markdownClipboard } from './clipboard';
+import { copyRenderedText, copyText, markdownClipboard } from './clipboard';
 import { icon, type IconName } from './icons';
 import type { FormatterClient } from '../formatters/client';
 import { LazyFormatterClient } from '../formatters/lazy-client';
@@ -47,6 +47,8 @@ export interface ReadingWorkspaceOptions {
   readonly actions: {
     reload(documentId: string): void | Promise<unknown>;
     history?(documentId: string): DocumentHistoryContext | undefined;
+    copyFile?(documentId: string): Promise<void>;
+    readRenderedText?(documentId: string, signal: AbortSignal): Promise<string>;
     findPreview?(documentId: string): void | Promise<unknown>;
     toggleHtmlScripts?(documentId: string): void | Promise<unknown>;
     refreshPreview?(documentId: string): void | Promise<unknown>;
@@ -130,6 +132,7 @@ export class ReadingWorkspace {
   private readonly cleanup: (() => void)[] = [];
   private readonly formatter: Pick<FormatterClient, 'format'>;
   private readonly ownedFormatter?: LazyFormatterClient;
+  private copyTask?: AbortController;
   private formatTask?: { id: string; abort: AbortController };
   private entry: DocumentEntry | null = null;
   private view: ViewState | null = null;
@@ -195,7 +198,6 @@ export class ReadingWorkspace {
     this.pdfPageButton = document.createElement('button'); this.pdfPageButton.type = 'button'; this.pdfPageButton.className = 'rw-page-button'; this.pdfPageButton.addEventListener('click', () => this.openPdfPage());
     this.fileActions.append(this.historyButton, this.diagnosticButton);
     this.toolButtons = this.buildTools();
-    this.secondary.append(this.toolButtons.markdownCopy);
     this.toolbarEnd.append(this.toolButtons.find, this.fullscreenSlot);
     this.toolbar.append(this.modeGroup, this.pdfNav, this.secondary, this.fileActions, this.toolbarEnd);
     this.node.prepend(this.toolbar, this.body); this.node.append(this.feedback, this.popup); this.root.classList.add('rw-host'); this.root.replaceChildren(this.node);
@@ -266,6 +268,7 @@ export class ReadingWorkspace {
       if (!this.options.buffers.isComposing(entry.id)) this.editor.setWrap((entry.viewState as TextView).wrap);
     } else if (!nextText && !this.editor.unmount()) return this.blocked('COMPOSING');
     if (changing || entry?.registrationId !== this.entry?.registrationId) {
+      this.copyTask?.abort();
       this.historyCheck++;
       this.historyButton.hidden = true;
       clearTimeout(this.checkTimer);
@@ -404,6 +407,7 @@ export class ReadingWorkspace {
     if (this.disposed) return { accepted: true };
     if (this.composing) return this.blocked('COMPOSING');
     this.closeLayers(false); this.cancelSourceRestore?.(); if (!this.editor.destroy()) return this.blocked('COMPOSING');
+    this.copyTask?.abort();
     this.disposed = true; this.syncSearchMenu(); this.syncViewMenu(); this.menu?.dispose(); this.cancelFormat(); this.ownedFormatter?.dispose();
     this.splitter.dispose(); this.observer.disconnect(); this.closeLayers(false); this.search.dispose();
     for (const cleanup of this.cleanup.splice(0)) cleanup();
@@ -556,12 +560,10 @@ export class ReadingWorkspace {
     const zoomIn = add('zoom', 'zoom-in', 'diagram.zoomIn', () => this.pdfAction('zoom-in'), pdf, pdfBlocked);
     add('fit', 'fit-width', 'pdf.fitWidth', () => this.pdfAction('fit-width'), pdf, pdfBlocked, () => this.status?.zoomMode === 'fit-width');
     add('fit', 'fit-page', 'pdf.fitPage', () => this.pdfAction('fit-page'), pdf, pdfBlocked, () => this.status?.zoomMode === 'fit-page');
-    add('copy', 'copy', 'menu.copy', () => this.copyDocument('source'),
-      () => (this.text || this.readingSource) && isSourceOnly(this.entry!.kind),
-      () => this.readingSource ? uiText('editor.notReady') : ready()).classList.add('rw-align-end');
-    const markdownCopy = dropdown(iconButton('copy', uiText('menu.copy'), () => this.copyChoices(markdownCopy)));
-    markdownCopy.classList.add('rw-align-end');
-    return { find, markdownCopy, format, zoom, updateZoom, zoomIn, zoomOut, previous, next };
+    dropdown(add('copy', 'copy', 'menu.copy', trigger => this.copyChoices(trigger),
+      () => this.text || this.readingSource || pdf() || !!this.emptyState?.content,
+      () => this.readingSource ? uiText('editor.notReady') : ready())).classList.add('rw-align-end');
+    return { find, format, zoom, updateZoom, zoomIn, zoomOut, previous, next };
   }
   private openChoices(trigger: HTMLButtonElement, label: string, choices: Choice[]): void {
     if (!this.popup.hidden && this.popupTrigger === trigger && this.popup.role === 'menu') {
@@ -598,26 +600,69 @@ export class ReadingWorkspace {
     else void this.loadMenu().then(open);
   }
   private copyChoices(trigger: HTMLButtonElement): void {
-    const disabled = !this.markdownContent();
-    this.openChoices(trigger, uiText('menu.copy'), [
-      { label: uiText('toolbar.copyMarkdown'), icon: 'markdown', run: () => this.copyDocument('source') },
-      { label: uiText('toolbar.copyPlain'), icon: 'plain-text', disabled, run: () => this.copyDocument('plain') },
-      { label: uiText('toolbar.copyRich'), icon: 'rich-text', disabled, run: () => this.copyDocument('rich') },
-    ]);
+    const entry = this.entry!;
+    const choices: Choice[] = [];
+    if (entry.kind === 'markdown') {
+      const disabled = !this.markdownContent();
+      choices.push(
+        { label: uiText('toolbar.copyMarkdown'), icon: 'markdown', run: () => this.copyDocument('source') },
+        { label: uiText('toolbar.copyPlain'), icon: 'plain-text', disabled, run: () => this.copyDocument('plain') },
+        { label: uiText('toolbar.copyRich'), icon: 'rich-text', disabled, run: () => this.copyDocument('rich') },
+      );
+    } else {
+      const source = isSourceOnly(entry.kind);
+      const disabled = !source && (!this.options.actions.readRenderedText || this.unavailable ||
+        !this.status || this.status.pending || this.status.stale || this.status.failed || (entry.kind === 'pdf' && this.pdfHistoryBusy));
+      choices.push({ label: uiText('toolbar.copyPlain'), icon: 'plain-text', disabled,
+        run: () => this.copyDocument(source ? 'source' : 'rendered') });
+    }
+    choices.push({ label: uiText('toolbar.copyFile'), icon: 'type-file',
+      disabled: !this.options.actions.copyFile || !entry.registrationId || entry.fileMissing,
+      run: () => this.copyDocument('file') });
+    this.openChoices(trigger, uiText('menu.copy'), choices);
   }
   private markdownContent(): HTMLElement | null {
     if (this.status?.pending || this.status?.stale) return null;
     return this.previewRoot.querySelector(':scope > :not([inert]) .qf-md-preview-content');
   }
-  private copyDocument(kind: 'source' | 'plain' | 'rich'): void {
-    if (!this.text || this.composing) return;
-    const id = this.entry!.id;
-    const content = kind === 'source' ? null : this.markdownContent();
-    if (kind !== 'source' && !content) { this.showFeedback(messageRef('preview.stale')); return; }
-    const { text, html } = content ? markdownClipboard(content) : { text: this.options.buffers.get(id).state.doc.toString(), html: undefined };
-    void copyText(text, kind === 'rich' ? html : undefined).then(
-      () => { if (this.entry?.id === id) this.showFeedback(messageRef('toolbar.copied')); },
-      () => { if (this.entry?.id === id) this.showFeedback(messageRef('common.failed')); });
+  private async copyDocument(kind: 'source' | 'plain' | 'rich' | 'rendered' | 'file'): Promise<void> {
+    const entry = this.entry;
+    if (!entry || this.composing || this.disposed) return;
+    this.copyTask?.abort();
+    const task = this.copyTask = new AbortController();
+    try {
+      if (kind === 'file') {
+        if (!entry.registrationId || !this.options.actions.copyFile) return;
+        await this.options.actions.copyFile(entry.id);
+      } else if (kind === 'rendered') {
+        if (!this.options.actions.readRenderedText) return;
+        if (entry.kind === 'html' && this.preview.hidden) {
+          this.preview.classList.add('rw-copy-layout');
+          // Flush layout before the iframe handles the request.
+          this.preview.getBoundingClientRect();
+        }
+        await copyRenderedText(this.options.actions.readRenderedText(entry.id, task.signal));
+      } else if (kind === 'source') {
+        await copyText(this.options.buffers.get(entry.id).state.doc.toString());
+      } else {
+        const content = this.markdownContent();
+        if (!content) { this.showFeedback(messageRef('preview.stale')); return; }
+        const { text, html } = markdownClipboard(content);
+        await copyText(text, kind === 'rich' ? html : undefined);
+      }
+      if (!task.signal.aborted) this.showFeedback(messageRef('toolbar.copied'));
+    } catch (cause) {
+      if (task.signal.aborted || (cause instanceof DOMException && cause.name === 'AbortError')) return;
+      const code = cause instanceof Error ? cause.message : '';
+      this.showFeedback(messageRef(code === 'NO_TEXT' ? 'toolbar.noTextToCopy' :
+        code === 'COPY_LIMIT' ? 'toolbar.copyTooLarge' : 'common.failed'));
+    } finally {
+      task.abort();
+      if (this.copyTask === task) {
+        this.preview.classList.remove('rw-copy-layout');
+        this.copyTask = undefined;
+      }
+    }
   }
   private updateControls(): void {
     const text = this.text, view = this.textView(), buffer = text ? this.options.buffers.get(this.entry!.id) : null;
@@ -630,11 +675,8 @@ export class ReadingWorkspace {
     const historyLabel = uiText('documentHistory.title');
     this.historyButton.setAttribute('aria-label', historyLabel);
     this.historyButton.title = historyLabel;
-    const { previous, next, updateZoom, zoomIn, zoomOut, find, markdownCopy } = this.toolButtons;
+    const { previous, next, updateZoom, zoomIn, zoomOut, find } = this.toolButtons;
     this.previewReload.disabled = this.composing || !!this.status?.pending;
-    // Keep the target file's controls in place while its buffer is unavailable.
-    markdownCopy.hidden = view?.kind !== 'markdown' || (!text && !this.readingSource);
-    markdownCopy.disabled = !text || this.composing;
     find.hidden = !this.entry || (this.unavailable && !this.readingSource);
     find.disabled = !!this.searchBlocked('find');
     this.pdfNav.hidden = this.entry?.kind !== 'pdf' || this.unavailable;
@@ -657,7 +699,8 @@ export class ReadingWorkspace {
       }
       const reason = tool.blocked();
       tool.button.disabled = !!reason;
-      tool.button.title = reason ? `${label}：${reason}` : label;
+      // Keep the toolbar label stable during a transient document switch.
+      tool.button.title = reason && !this.readingSource ? `${label}：${reason}` : label;
       if (tool.pressed) tool.button.setAttribute('aria-pressed', String(tool.pressed()));
     }
     const state = this.viewMenuState();

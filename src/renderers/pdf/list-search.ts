@@ -5,6 +5,7 @@ import { SEARCH_LIMITS } from '../../search/contracts';
 import { createPdfDomResources } from './dom-resources';
 import { NativeRangeTransport, type RangeSource } from './range-transport';
 import { abortable, settleWithin } from './task-lifetime';
+import { pageText } from './page-text';
 import { createPassivePdfWorker } from './worker-policy';
 
 interface Extraction {
@@ -71,7 +72,7 @@ export class PdfSearchExtraction {
         let page: PDFPageProxy | undefined;
         try {
           page = await wait(pdf.getPage(number));
-          const extracted = await pageText(page, remaining, wait);
+          const extracted = await pageText(page, remaining, wait, SEARCH_LIMITS.pdfItems);
           remaining -= extracted.text.length;
           await wait(sendPage(extracted.text, push, signal));
           if (extracted.limited) status = 'limited';
@@ -100,27 +101,6 @@ export class PdfSearchExtraction {
     this.worker?.dispose();
     this.pdfWorker = undefined; this.worker = undefined;
   }
-}
-
-async function pageText(page: PDFPageProxy, limit: number, wait: <T>(operation: Promise<T>) => Promise<T>) {
-  const reader = page.streamTextContent().getReader();
-  const chunks: string[] = [];
-  let limited = false, items = 0;
-  try {
-    readPage: for (;;) {
-      const next = await wait(reader.read());
-      if (next.done) break;
-      for (const item of next.value.items) {
-        if (++items > SEARCH_LIMITS.pdfItems) { limited = true; break readPage; }
-        if (!('str' in item)) continue;
-        const text = item.str + (item.hasEOL ? '\n' : '');
-        chunks.push(text.slice(0, limit));
-        if (text.length > limit) { limited = true; break readPage; }
-        limit -= text.length;
-      }
-    }
-  } finally { void reader.cancel().catch(() => {}); }
-  return { text: chunks.join('').replace(/[\uD800-\uDFFF]/gu, '\uFFFD'), limited };
 }
 
 async function sendPage(text: string, push: Extraction['push'], signal: AbortSignal): Promise<void> {
