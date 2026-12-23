@@ -140,10 +140,10 @@ make clear **what the action affects, how much of it, and what happens next**.
 A precise label may be enough. If a misunderstanding could cause harm that's
 hard to undo, keep the confirmation step.
 
-For example, someone who starts [sharing a file](specs/0.4.2/release-notes.md#english)
-from a text selection may expect to share only the selected words. If the
-destination receives the entire saved file, say so before the handoff. Don't
-report “Sent” when QuickFile has only passed the attachment to another app.
+When someone [shares a file](specs/0.5.0/requirements.md#saved-file-handoff)
+from the title bar with unsaved edits, explain that the receiving app gets
+the saved file. Selecting words keeps the usual copy behavior. Reserve
+“Sent” for a confirmed send receipt.
 
 ## Reviewing changes and maintaining this guide
 
@@ -379,7 +379,7 @@ transactions that span several independent systems.
 
 **Verification.** Check immediate UI updates and background persistence for
 [theme and language](specs/0.3/settings.md) and
-[Share with](specs/0.5.0/requirements.md#4-agents). Check preview,
+[Share with](specs/0.5.0/requirements.md#title-bar-and-opt-in). Check preview,
 confirmation, and system readback for
 [file-type associations](specs/0.4.0/requirements.md#2-文件类型绑定).
 

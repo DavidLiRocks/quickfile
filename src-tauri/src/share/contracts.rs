@@ -1,5 +1,5 @@
-use crate::contracts03::{Hash, Id, MAX_SAFE_INTEGER};
-use serde::{Deserialize, Deserializer, Serialize};
+use crate::contracts03::{Hash, Id};
+use serde::{Deserialize, Serialize};
 
 pub const SCHEMA_VERSION: u8 = 1;
 pub const TEXT_LIMIT: u32 = 64 * 1024;
@@ -12,21 +12,11 @@ pub enum TargetId {
     Dingtalk,
     Teams,
     Slack,
-    ClaudeCode,
-    Codex,
-    Workbuddy,
-    Pi,
 }
 
 impl TargetId {
     pub fn actions(self) -> &'static [ShareAction] {
-        use ShareAction::*;
-        match self {
-            Self::Feishu | Self::Wechat | Self::Dingtalk | Self::Teams | Self::Slack => {
-                &[MessageCompose]
-            }
-            Self::ClaudeCode | Self::Codex | Self::Workbuddy | Self::Pi => &[AgentDraft, AgentRun],
-        }
+        &[ShareAction::MessageCompose]
     }
 }
 
@@ -34,8 +24,6 @@ impl TargetId {
 #[serde(rename_all = "snake_case")]
 pub enum ShareAction {
     MessageCompose,
-    AgentDraft,
-    AgentRun,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -58,7 +46,6 @@ pub enum ShareErrorCode {
     TargetProbeFailed,
     TargetProbeTimeout,
     TargetRejected,
-    TargetExecutionFailed,
     ActionUnavailable,
     PreferenceChanged,
     PreferenceUnavailable,
@@ -78,7 +65,6 @@ pub enum ShareErrorCode {
 #[serde(rename_all = "camelCase")]
 pub enum PayloadField {
     Message,
-    Selection,
     Encoded,
 }
 
@@ -150,36 +136,6 @@ pub struct SubmitShareRequest {
     pub operation_id: Id,
     pub action: ShareAction,
     pub message: String,
-    #[serde(
-        default,
-        deserialize_with = "present",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub selection: Option<String>,
-    #[serde(
-        default,
-        deserialize_with = "present_revision",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub preference_revision: Option<u64>,
-    #[serde(
-        default,
-        deserialize_with = "present",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub source_base_version: Option<Id>,
-}
-
-fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
-    T::deserialize(d).map(Some)
-}
-
-fn present_revision<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
-    let revision = u64::deserialize(d)?;
-    if revision > MAX_SAFE_INTEGER {
-        return Err(serde::de::Error::custom("unsafe revision"));
-    }
-    Ok(Some(revision))
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -192,7 +148,6 @@ pub struct ShareStatusRequest {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ShareLimits {
     pub message_bytes: u32,
-    pub selection_bytes: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub encoded_bytes: Option<u32>,
 }
@@ -201,7 +156,6 @@ impl Default for ShareLimits {
     fn default() -> Self {
         Self {
             message_bytes: TEXT_LIMIT,
-            selection_bytes: TEXT_LIMIT,
             encoded_bytes: None,
         }
     }
@@ -209,24 +163,11 @@ impl Default for ShareLimits {
 
 impl ShareLimits {
     pub fn check_text(self, value: &SubmitShareRequest) -> Result<(), ShareFailure> {
-        for (field, length, limit) in [
-            (
+        if value.message.len() > self.message_bytes as usize {
+            return Err(ShareFailure::too_large(
                 PayloadField::Message,
-                value.message.len(),
                 self.message_bytes,
-            ),
-            (
-                PayloadField::Selection,
-                value.selection.as_ref().map_or(0, String::len),
-                self.selection_bytes,
-            ),
-        ] {
-            if length > limit as usize {
-                return Err(ShareFailure::too_large(field, limit));
-            }
-        }
-        if (value.action == ShareAction::AgentRun) != value.preference_revision.is_some() {
-            return Err(ShareErrorCode::IpcPayloadInvalid.into());
+            ));
         }
         Ok(())
     }
@@ -237,7 +178,6 @@ impl ShareLimits {
 pub enum ReceiptKind {
     Handoff,
     Send,
-    Task,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -265,7 +205,6 @@ pub struct ActionCapability {
 pub struct ShareTarget {
     pub target_id: TargetId,
     pub actions: Vec<ActionCapability>,
-    pub project_draft: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -291,8 +230,6 @@ pub struct SharePlan {
     pub plan_id: Id,
     pub expires_in_ms: u32,
     pub target: ShareTarget,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub agent_file_results: Option<bool>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -302,16 +239,8 @@ pub enum ShareStatus {
     Dispatching,
     Rejected { failure: ShareFailure },
     HandedOff,
-    Accepted,
     Sent,
     Unknown,
-    Finished {
-        #[serde(skip_serializing_if = "Option::is_none")]
-        reply: Option<String>,
-        #[serde(rename = "codexThreadId", skip_serializing_if = "Option::is_none")]
-        codex_thread_id: Option<uuid::Uuid>,
-    },
-    ExecutionFailed { failure: ShareFailure },
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -319,14 +248,6 @@ pub enum ShareStatus {
 pub struct ShareReceipt {
     pub schema_version: u8,
     pub operation_id: Id,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub result_token: Option<Id>,
     #[serde(flatten)]
     pub status: ShareStatus,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ShareAgentResultRequest {
-    pub result_token: Id,
 }

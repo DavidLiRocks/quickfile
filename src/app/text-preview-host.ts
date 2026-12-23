@@ -126,9 +126,6 @@ export class TextPreviewHost {
   isInteractive(documentId: string, generation: number): boolean {
     return !!this.committed && this.currentBody(this.committed) && documentId === this.entry?.id && generation === this.generation;
   }
-  selectionContainer(documentId: string, generation: number): HTMLElement | undefined {
-    return this.isInteractive(documentId, generation) ? this.committed?.container : undefined;
-  }
   async clear(generation: number): Promise<void> {
     this.advance(generation); this.cancel(); this.release(); this.entry = undefined; this.input = undefined; this.requested = undefined;
     await Promise.all([...this.cleanups]);
@@ -210,7 +207,16 @@ export class TextPreviewHost {
   }
   private publish(run: Run, event: RendererEvent): void {
     if (!this.current(run)) return;
-    if (this.committed !== run) { if (event.type !== 'view' && event.type !== 'outline') run.notices.push(event); return; }
+    if (this.committed !== run) {
+      if (event.type === 'view' || event.type === 'outline') return;
+      // Mount can report the first heading before restore reaches the saved position.
+      if (event.type === 'current-heading') {
+        const previous = run.notices.findIndex(notice => notice.type === 'current-heading');
+        if (previous >= 0) run.notices.splice(previous, 1);
+      }
+      run.notices.push(event);
+      return;
+    }
     if (event.type === 'view') run.viewRevision++;
     this.emit({ type: 'renderer', stamp: run.stamp, event });
   }

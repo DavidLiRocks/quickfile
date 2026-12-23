@@ -1,4 +1,6 @@
-# T050-01 正文选区与原路径保存基线
+# T050-01 · Reader and file watcher baseline
+
+This historical run verifies native reading, selection and file ownership. Selection stays local to the reader. The current [sharing flow](01-system-architecture.md) does not use any of the observed selection data.
 
 2026-12-10 在 macOS 27.2.1（26B7131）、Apple Silicon 验证。任务起点为 `codex/0.5.0-share-with` 的 `8c91902`。Node `26.13.1`、npm `11.20.0`、Playwright `1.65.1`、Rust `1.100.1`、Xcode `27.2`。探针使用合成文件。 [任务 #80](https://github.com/DavidLiRocks/quickfile/issues/80)
 
@@ -12,9 +14,7 @@
 | 静态 HTML | 通过正文内双击选中 `StaticSelection`。子文档可读该选区，嵌入页的 `contentDocument` 为 `null`，父窗口选区为空。 |
 | 脚本 HTML | 通过正文内双击选中脚本生成的 `ScriptedSelection`。文档脚本也能通过 `selectAllChildren()` 将选区改为 `StaticSelection`。两种选区都只能在子文档读取。 |
 
-源文接入可用 `EditorHost.documentId` 和 `EditorView.state`。预览接入需把 DOM 端点和矩形绑定到当前已提交的挂载。PDF 文字层会随页面回收，采样时应校验端点仍属于该 PDF 的当前挂载。 [编辑器](../../../src/editor/host.ts) · [文本预览](../../../src/app/text-preview-host.ts) · [PDF 渲染](../../../src/renderers/pdf/adapter.ts)
-
-静态与脚本 HTML 均在 `allow-scripts` 的不透明 iframe 内。Playwright 从 iframe 的执行上下文读取选区，产品父窗口需要桥接。当前协议没有选区消息。浏览器探针证明作者脚本可以改变选区，只核验 `WindowProxy`、令牌和代次可以识别当前 iframe，无法证明选区由用户直接建立。脚本模式的用户选区来源仍未证实，交互设计已有静态预览和顶栏路径。Playwright 的脚本页面由夹具提供，原生 `qf-html` 和未来分享浮层仍需实机验收。 [HTML 适配器](../../../src/renderers/html/adapter.ts) · [桥接协议](../../../src/renderers/html/product-protocol.ts) · [选区设计](02-ui-and-settings.md#2-选区采集)
+The CodeMirror and preview observations describe normal copy behavior. A script can change a child frame's selection. Keep the frame isolated and reject selection messages in both directions. [Protocol tests](../../../tests/html/protocol.test.ts)
 
 ## 文件监视和登记
 
@@ -44,7 +44,7 @@ npm ci
 npx playwright install chromium webkit
 npm run build:frontend
 npx playwright test -c tests/product-editing/playwright.config.ts \
-  -g 'Share with baseline|file watching loads on demand|real text session keeps drafts'
+  -g 'The reader supports|file watching loads on demand|real text session keeps drafts'
 npx playwright test -c tests/pdf/playwright.config.ts -g 'copies selectable text'
 npx vitest run --config tests/m03-2/vitest.config.ts
 npm run test:rust
@@ -57,7 +57,6 @@ jq '{stage, retiredBaselineStillOwned, checks}' "$probe_evidence/runtime.json"
 
 `build:frontend` 生成浏览器桥接与 Rust 测试需要的嵌入资产。实测 Product Playwright 8 项、PDF Playwright 2 项、活动文档 Vitest 46 项、Rust 297 项通过（3 项标记为忽略）、WKWebView 28 项行为检查通过。退役基线所有权为独立诊断字段。`npm run check` 也通过。原生探针首次启动超时，原因是旧探针未挂载 Finder 批量打开客户端，接入生产 `createBulkOpenEntry` 后通过。
 
-## 后续验收范围
+## Current regression scope
 
-- 两种 Agent 动作均应从 Broker 取得原文件绝对路径，Message 使用不可变附件快照。本探针覆盖接收外部保存后的行为。Rust 的现有快照测试通过，包括原路径替换和读取中变更的校验。Agent 草稿和后台交接、目标进程读写原路径以及 Message 附件创建证据由后续适配任务验证。 [快照测试](../../../tests/m03-2/snapshot.rs) · [交接契约](03-contracts-and-handoff.md#3-附件原文件路径与项目上下文) · [交付计划](05-delivery-plan.md)
-- Windows 11 x64、macOS 13 下限、原生 HTML 选区、分享浮层和原生键鼠输入留待候选验收。PDF 选区覆盖单个已渲染文字层，跨页、缩放后重选和纯扫描件选区仍属后续用例。 [验收矩阵](06-validation-and-release.md)
+Verify normal selection, copy, draft protection and external updates with sharing on and off. A selected range must never add a control or trigger discovery. The broker supplies a saved-file snapshot only after a title-bar action. [Snapshot tests](../../../tests/m03-2/snapshot.rs) · [Handoff](03-contracts-and-handoff.md#dispatch) · [Acceptance](06-validation-and-release.md)

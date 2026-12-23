@@ -96,7 +96,7 @@ test('Markdown keeps native selection when custom highlights are unavailable', a
   await expect(content).not.toHaveClass(/qf-markdown-selection/);
 });
 
-test('Share with baseline reads CodeMirror and rendered Markdown selections', async ({ page, browserName }) => {
+test('The reader supports CodeMirror and rendered Markdown selections', async ({ page, browserName }) => {
   const markdown = '# 选区\n\n```txt\n  first\n    second\n```\n';
   await page.evaluate(text => window.productTest.update('md', text), markdown);
   await open(page, ['other']);

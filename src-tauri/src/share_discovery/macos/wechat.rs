@@ -304,7 +304,6 @@ mod tests {
     fn wechat_requires_one_supported_installation_with_a_verified_extension() {
         let deadline = Instant::now() + Duration::from_secs(1);
         let mut install = Installation::new(
-            Route::Desktop,
             PathBuf::from("/missing-wechat-test.app"),
             "4.2.1".into(),
             b"fixture",

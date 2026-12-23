@@ -23,9 +23,6 @@ fn main() {
         "prepare_share",
         "submit_share",
         "get_share_status",
-        "share_agent_read_result",
-        "share_agent_release_result",
-        "share_open_codex_chat",
         "share_open_wechat_settings",
         "share_wechat_service_available",
         "start_list_search",
@@ -147,8 +144,8 @@ fn main() {
     if native_test && std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         commands.push("native_test_html_escape");
     }
-    // Tauri keeps generated command descriptors across feature switches. Prune only
-    // our known disabled commands so default artifacts cannot embed stale test ACL.
+    // Incremental builds retain Tauri command descriptors. Prune retired and
+    // disabled commands before Tauri collects permissions from previous builds.
     let generated = std::path::PathBuf::from(
         std::env::var_os("CARGO_MANIFEST_DIR").expect("manifest directory"),
     )
@@ -156,7 +153,12 @@ fn main() {
     for command in NATIVE_TEST
         .iter()
         .copied()
-        .chain(["native_test_html_escape"])
+        .chain([
+            "native_test_html_escape",
+            "share_agent_read_result",
+            "share_agent_release_result",
+            "share_open_codex_chat",
+        ])
     {
         if !commands.contains(&command) {
             match std::fs::remove_file(generated.join(format!("{command}.toml"))) {

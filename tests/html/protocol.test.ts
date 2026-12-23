@@ -27,12 +27,10 @@ describe('opaque product message policy', () => {
     expect(validHtmlEnvelope({ ...read, requestId: undefined }, 'parent')).toBe(false);
     expect(validHtmlEnvelope({ ...read, payload: { text: 'unsolicited' } }, 'parent')).toBe(false);
   });
-  it('only accepts boolean selection toggles from the host', () => {
-    const toggle = { ...message, type: 'SHARE_SELECTION', payload: { enabled: false } };
-    expect(validHtmlEnvelope(toggle, 'parent')).toBe(true);
-    expect(validHtmlEnvelope(toggle, 'frame')).toBe(false);
-    expect(validHtmlEnvelope({ ...toggle, payload: { enabled: 'false' } }, 'parent')).toBe(false);
-    expect(validHtmlEnvelope({ ...toggle, payload: { enabled: true, selection: 'text' } }, 'parent')).toBe(false);
+  it('rejects retired selection messages in both directions', () => {
+    expect(validHtmlEnvelope({ ...message, type: 'SHARE_SELECTION', payload: { enabled: true } }, 'parent')).toBe(false);
+    const selection = { left: 2, top: 2, right: 20, bottom: 18, text: 'text', tooLarge: false };
+    expect(validHtmlEnvelope({ ...message, type: 'SELECTION', payload: { sequence: 1, selection } }, 'frame')).toBe(false);
   });
   it('rejects legacy internal anchor and request IDs on the live bridge', () => {
     expect(validHtmlEnvelope({ ...message, payload: { ...message.payload, anchorId: 'ff-a-abc-1' } }, 'frame')).toBe(false);

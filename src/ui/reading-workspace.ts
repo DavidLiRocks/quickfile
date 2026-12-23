@@ -276,6 +276,7 @@ export class ReadingWorkspace {
       this.diagnosticButton.hidden = true;
     }
     this.entry = entry; this.view = entry?.viewState ?? null; this.unavailable = !!emptyState;
+    this.preview.dataset.kind = entry?.kind ?? '';
     this.applyTextZoom();
     if (changing && this.view && this.view.kind !== 'pdf') this.view = { ...this.view, splitRatio: effectiveSplitRatio(this.settings.get().split, this.body.clientWidth) };
     if (changing) this.body.dataset.focusPane = entry && isSourceOnly(entry.kind) ? 'source' : 'preview';

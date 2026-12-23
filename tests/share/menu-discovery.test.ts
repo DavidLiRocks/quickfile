@@ -7,13 +7,13 @@ describe('share menu discovery', () => {
   it('queries on every opening and keeps installed targets alongside failures', async () => {
     const scan = vi.fn<(input: { scanId: string }, signal: AbortSignal) => Promise<Result>>()
       .mockResolvedValueOnce({ scanId: 'first', targets: [], failures: [] })
-      .mockResolvedValueOnce({ scanId: 'second', targets: ['codex'], failures: ['wechat'] })
+      .mockResolvedValueOnce({ scanId: 'second', targets: ['teams'], failures: ['wechat'] })
       .mockResolvedValueOnce({ scanId: 'third', targets: [], failures: [] });
     const opening = (id: string) => discoverForMenu(scan, new AbortController().signal, () => id);
 
     expect((await opening('first')).targets).toEqual([]);
     expect(await opening('second')).toEqual({
-      scanId: 'second', targets: ['codex'], failures: ['wechat'],
+      scanId: 'second', targets: ['teams'], failures: ['wechat'],
     });
     expect((await opening('third')).targets).toEqual([]);
     expect(scan.mock.calls.map(([request]) => request.scanId)).toEqual(['first', 'second', 'third']);
@@ -34,7 +34,7 @@ describe('share menu discovery', () => {
     await expect(discoverForMenu(scan, fresh.signal, () => 'new')).resolves.toMatchObject({
       targets: ['wechat'],
     });
-    resolveLate({ scanId: 'old', targets: ['codex'], failures: [] });
+    resolveLate({ scanId: 'old', targets: ['teams'], failures: [] });
     expect(scan.mock.calls.map(([, signal]) => signal)).toEqual([old.signal, fresh.signal]);
   });
 

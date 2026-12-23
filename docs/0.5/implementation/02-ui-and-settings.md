@@ -1,104 +1,33 @@
-# 02 交互与设置
+# 02 · Title bar and settings
 
-## 1. 入口和窗口布局
-
-### D050-02 顶栏、选区与目标菜单
+## Title bar
 
 ```text
-┌─ QuickFile ───────────────────────────────────────────┐
-│ report.pdf                       [Share with ▾] [···] │
-│                                 ┌───────────────────┐ │
-│                                 │ Message           │ │
-│   选中的正文文字                 │   飞书            │ │
-│   [Share with ▾] ── 同一菜单 ──→ │ Agents            │ │
-│                                 │   Codex           │ │
-│                                 └───────────────────┘ │
-└───────────────────────────────────────────────────────┘
+[File name]                       [History] [Last app | ▾]
+                                             Messaging apps
+                                             Feishu
+                                             WeChat
+                                             Microsoft Teams
 ```
 
-图中只示例当轮已安装的两个目标。顶栏按钮随可分享文档出现，无活动文件、缺失文件或登记待确认时禁用。顶栏入口取整个文件，选区浮层传入冻结的选区。浮层在父窗口覆盖层中布局，避开阅读区边界、侧栏和窗口边缘。视口狭窄时贴近选区可见端，空间不足时在阅读区边缘显示同一动作。阅读全屏已隐藏顶栏时，选区浮层仍由阅读区挂载。 [AppShell](../../../src/ui/shell.ts) · [阅读全屏布局](../../../src/app/product-reader.css)
+This example shows three installed clients. The arrow opens one group in [discovery order](04-platform-adapters.md). Show the installed icon when available and the local share glyph otherwise. The shortcut rescans, then selects the last known messaging app or the first result. Read `quickfile.share.last-target.v1` only for a known messaging ID. A stale ID cannot add a menu row.
 
-菜单采用与正文分离的可聚焦控件。用键盘聚焦顶栏并打开菜单后可按方向键移动，Enter 选择，Escape 关闭并恢复焦点。验证 Shift 加方向键选择后能通过键盘触达选区浮层。选区点击时先提交当前快照，再移动焦点。外部点击、Escape 或文件切换结束实时浮层。发送框保留原文件，支持正文的目标同时保留选区。关闭发送框时仅向仍存活的入口恢复焦点，入口已销毁则回到当前阅读区域。
+Cache app rows in the opted-in window until sharing is disabled or the window closes. On each opening, capture the current file and show cached rows or a confirmed empty state while a fresh scan runs. Show progress when there is no cache. Leave unchanged rows in place. Keep the last row for an app whose check failed and offer a retry. Remove apps confirmed absent. Only fresh results can drive the shortcut.
 
-### 飞书和 Microsoft Teams 文件分享
+Disable the control for a missing file, pending registration or invalid owner. Cancel pending menu work on document change, dismissal or selection of an app. Keep file-only warnings visible for dirty documents. Preserve arrow-key navigation, Escape, focus return and the normal reading fullscreen tab order. A retry replaces the previous scan. Disabled clients explain the restriction.
 
-飞书和 Teams 菜单提示将文件卡片拖入对应会话。有未保存的编辑时说明附件不含这些修改。点选或按 Enter 后直接预检，失败时在原菜单项提示原因。两个入口都不弹出 QuickFile 发送框。
+Selecting text changes only the reader or editor. No floating share control, keyboard command, renderer listener or selection export is needed. A title-bar click always refers to the saved file, including while text is highlighted.
 
-切到客户端后，屏幕右上角显示文件图标、文件名、拖拽说明和关闭按钮。飞书还会打开全局搜索，卡片不抢输入焦点。选好会话后可拖动图标或文字。单击卡片不会发送文件。拖动取消或目标拒绝时保留卡片，接受后收起。可随时关闭空闲卡片，未操作的卡片在 15 分钟后收起。用户在客户端内确认发送或取消。
+## Choosing a client
 
-### 微信文件分享
+- **WeChat** uses the native one-file extension. When disabled, show directions and an action for the fixed System Settings destination. Offer manual recheck and refresh on return. A service check every 1.5 seconds for up to two minutes covers windows that keep focus. A successful check refreshes availability. The next explicit choice starts the share.
+- **Feishu and Teams** use a native drag card. The menu explains the gesture and any unsaved changes. The user chooses the chat and drops the card. See [platform details](04-platform-adapters.md) for clipboard behavior.
+- **Editable message** requires a verified capability. The dialog names the file and target, explains saved-file scope, starts empty and checks the UTF-8 byte limit. Keep the file binding if the active document changes. Cancel without submitting. On a definite rejection, keep the message for retry. An uncertain outcome offers only a status check for the original operation.
 
-- 共享可用时，微信菜单项默认只显示名称。有未保存修改时在名称下方提示只分享磁盘版本。点选或按 Enter 直接调起微信共享扩展。预检、失败和重试都留在菜单内，交接后收起菜单，不显示 QuickFile 发送框。
-- 扩展未开启时，点「打开系统设置」定位到扩展列表。点击微信旁的 ⓘ，开启「共享」。返回后刷新菜单，用户可点「重新检测」。启用、刷新和返回均不自动分享。
+File-only actions stay in the menu during preflight and recovery. Prevent repeated confirmation while submitting. Give the application's quit and draft-recovery prompts priority over sharing.
 
-## 2. 选区采集
+## Settings and upgrades
 
-| 表面 | 采集方式 | 自测重点 |
-| --- | --- | --- |
-| 源文编辑器 | 从已挂载 `EditorView` 的 `state.selection` 和 `doc.sliceString` 读取，按位置保留可复制文本。用 `coordsAtPos` 提供活动边锚点。复用 `BufferStore` 的脏状态及 IME 生命周期。 | 多行缩进、多选区按文档顺序、键盘选区、IME 完成后更新、视图切换。 |
-| Markdown 与文本/代码预览 | 从父文档 `Selection` 读取，两个端点必须在当前已提交渲染容器的正文内。提取可复制文字与客户端矩形。 | 排除应用导航、搜索框和旧渲染表面。限定正文后验证多行保留。 |
-| PDF | 限定于同一 PDF 挂载的 `.qf-pdf-text` 文本层，可读取当前渲染的跨页文本。 | 缩放、重绘、滚出可见区、跨页和无文本层扫描件。扫描件仍可从顶栏分享文件。 |
-| 静态 HTML | 扩展现有父子桥接，由 iframe 脚本生成文本与 iframe 视口内矩形。父窗口核对当前 `WindowProxy`、token、代次、选区序号、消息结构和速率，再换算坐标。 | iframe 滚动、缩放、替换、延迟消息、无选区消息与越界矩形。 |
-| 启用文档脚本的 HTML | 同一 frame 中运行的文档脚本可产生桥接消息。M0 验证是否能可靠绑定真实用户选区。如无法证明，交互提示可切换静态预览使用选区分享，顶栏继续可用。 | 文档脚本伪造消息或移除桥接，验证其无法直接打开发送框或发起 IPC。 |
+**Settings → Share with** contains one switch, **Enable Share with (Beta)**. A new profile starts off. The [preference store](../../../src/settings/share-preferences.ts) waits for a confirmed write to enable sharing and removes controls immediately on opt-out. Surface persistence failures and allow retry. Keep the main and settings windows in sync through the shared revision.
 
-将源文或预览挂载标识、选区文本和几何信息封为实时快照。仅在选区入口打开菜单时复制文本，之后变更高亮、交接目标或切换活动文档都使用这个快照。原文件已关闭、被替换或登记失效时由确认预检给出可核对的失败。几何信息留在界面层，选区文字与用户输入保留换行、缩进、Unicode。大选区超过契约上限时给出缩小范围的提示，从顶栏仍可分享文件。 [EditorHost](../../../src/editor/host.ts) · [HTML 消息协议](../../../src/renderers/html/product-protocol.ts) · [PDF 适配器](../../../src/renderers/pdf/adapter.ts)
-
-## 3. 发送框
-
-### D050-03 通用发送框与确认动作
-
-```text
-┌─ Share with Codex ────────────────────────────────────┐
-│ 文件     report.pdf                                  │
-│ 选区     第 2 页中的两段文字                           │
-│ 消息     [ 请概括这两段内容                          ] │
-│                                                       │
-│                        [取消] [立即执行]              │
-└───────────────────────────────────────────────────────┘
-```
-
-| 实际动作 | 主按钮 | 确认后的界面反馈 |
-| --- | --- | --- |
-| 其他 Message 撰写 | 在目标应用中撰写 | 应用接收交接后显示「已打开撰写界面」。只有目标明确返回发送回执时显示「已发送」。 |
-| Agent 对话草稿 | 打开对话草稿 | 目标支持且项目映射明确时打开项目内草稿，否则打开普通对话草稿。 |
-| Agent 后台执行 | 立即执行 | 请求等待接收期间显示「正在提交」。收到接收回执后显示「已提交」，届时 QuickFile 仍在前台。 |
-
-使用发送框的目标显示文件名和对应动作。支持正文的目标还会显示实际选区和消息输入。Agent 的文件行表明将交接文件副本。确认后可离开发送框，应用级任务状态仍展示排队、执行、等候结果、保存及冲突。存在未保存修改时，在文件行提示被交接的是磁盘内容，用户可取消并自行保存。内容区切换期间发送框显示原文件信息。消息应用交接后的收件人选择与实际发送由目标应用的流程处理。
-
-对仅支持草稿的 Agent，设置已开启时发送框明确说明后台执行不可用，并提供「打开对话草稿」。需要登录、版本限制或缺少权限时显示来自预检的可理解原因。确认发送流程不得因设置、目标能力刷新或出错而自动换成另一个外部动作。防重入和待确认处理见 [派发及回执](03-contracts-and-handoff.md#4-派发及回执)。
-
-## 4. 设置与生效顺序
-
-### D050-04 Share with 设置草图
-
-```text
-┌─ 设置 ───────────────────────────────────────────────┐
-│ 通用             Share with                          │
-│ 文件类型绑定                                         │
-│ 监控文件夹       ☑ 立即执行                           │
-│ Share with         确认后在后台把任务交给 Agent。      │
-│                    关闭后打开 Agent 对话草稿。         │
-└───────────────────────────────────────────────────────┘
-```
-
-- `SettingsDialog` 增加 `share-with` 分类，复用标签切换、窄窗口布局、焦点、主题和现有 i18n 流程。设置与 Agent 发送框共享同一个窗口内偏好服务，显示已勾选、保存中、已保存或保存失败。
-- 采用独立 `share-preferences-v1.json`，由原生 `SettingsStore` 复用数据目录锁、原子写入及修订回执。现有 `app-settings-v1.json` 严格 schema 会拒绝新增未知字段，独立配置同时兼容旧版读取。文件缺失时默认 `true`，损坏或不可读时显示设置错误，待重新读取或保存有效值后才允许后台动作。 [设置实现](../../../src-tauri/src/settings.rs) · [现有设置 schema](../../../src/contracts/app-settings-v1.schema.json)
-- 更新设置后界面即时刷新。后台主按钮须等新修订可提交，保存待确认时显示该状态。切换到草稿模式即时生效，用户确认草稿时仍使用明示的草稿操作。提交请求绑定的是已向用户显示的动作，旧后台修订在原生端被拒绝，用户检查新状态后再确认。 [偏好与 IPC](03-contracts-and-handoff.md#2-调用契约)
-
-## 5. 历史版本菜单
-
-文本和 PDF 的工具栏都提供版本历史。「当前版本」固定在首行，旧版按时间倒序排列。点击一行直接切换。文本可撤销、手动保存，PDF 只读预览。[交互与设计图](07-agent-results-and-history.md#4-历史菜单和恢复)
-
-## 6. 阅读侧栏
-
-首次启动时两侧收起。阅读列表第一次出现两个不同的文件时，左侧栏自动展开，之后即使只剩一个文件也保持展开。手动切换左侧栏后，增减文件不会覆盖该选择。
-
-![首次启动的阅读窗口](diagrams/reader-start.png)
-
-点击列表项、用上下键切换或确认搜索结果时，文件留在原位。按回车、离开侧栏或重启后也保留手动排列的顺序。和前进、后退一样，侧栏只在选中行没有完整显示时滚动。
-
-![从 plain.txt 切换到 other.md 后，选中行从第一行移到第二行，四个文件的位置不变](diagrams/sidebar-switch.png)
-
-右侧栏跟随当前文档的大纲。有标题或 PDF 书签时展开，没有大纲时收起。用工具栏按钮手动切换后，打开其他文件或重新启动都会沿用该选择。窄窗口中点击浮层外部或按 Esc 仅临时收起大纲。
-
-![打开第二个文件后，左侧显示阅读列表，右侧显示当前文档的大纲](diagrams/reader-sidebars.png)
+The [native store](../../../src-tauri/src/settings/share_preferences.rs) preserves the enabled flag and revision in `share-preferences-v1.json`. It tolerates the former `executeImmediately` field on disk for upgrades. New writes and IPC use only the current contract. An upgrade cannot enable sharing from a retired preference.

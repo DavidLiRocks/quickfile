@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import {
   shareTextFailure, validateShareContract, type DiscoverShareRequest, type PrepareShareRequest,
-  type ShareAgentResultRequest, type ShareDiscovery, type ShareFailure, type SharePlan, type ShareReceipt, type ShareStatusRequest,
+  type ShareDiscovery, type ShareFailure, type SharePlan, type ShareReceipt, type ShareStatusRequest,
   type ShareTargetId, SHARE_TARGETS, type SubmitShareRequest,
 } from '../contracts/v05-share';
 
@@ -79,16 +79,6 @@ export function createShareClient(call: ShareInvoke = invoke) {
       if (!validateShareContract('receipt', result) || result.operationId !== operationId) invalid();
       return result;
     },
-    async readAgentResult(request: ShareAgentResultRequest): Promise<string> {
-      if (!validateShareContract('agentResultRequest', request)) invalid();
-      const result = await command('share_agent_read_result', { resultToken: request.resultToken });
-      if (!validateShareContract('agentResult', result)) invalid();
-      return result;
-    },
-    async releaseAgentResult(request: ShareAgentResultRequest): Promise<void> {
-      if (!validateShareContract('agentResultRequest', request)) invalid();
-      await command('share_agent_release_result', { resultToken: request.resultToken });
-    },
     async weChatServiceAvailable(): Promise<boolean> {
       const value = await command('share_wechat_service_available', {});
       if (typeof value !== 'boolean') invalid();
@@ -96,9 +86,6 @@ export function createShareClient(call: ShareInvoke = invoke) {
     },
     async openWeChatSettings(): Promise<void> {
       await command('share_open_wechat_settings', {});
-    },
-    async openCodexChat(threadId: string): Promise<void> {
-      await command('share_open_codex_chat', { threadId });
     },
   };
 }

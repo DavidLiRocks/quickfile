@@ -116,9 +116,9 @@ export class AppShell {
   private previewLayout?: LayoutState;
   private readonly outlineControllers = new Map<string, OutlineController>();
   private floatingModel?: OutlineController;
+  private floatingOutlineClass?: typeof FloatingOutline;
   private floatingOutline?: FloatingOutline;
   private treeDocument: string | null = null;
-  private currentHeading: string | null = null;
   private readonly listModel = new SidebarListModel();
   private readonly list: HTMLElement;
   private listFrame = 0;
@@ -586,14 +586,13 @@ export class AppShell {
   setOutline(items: readonly OutlineItem[], phase: 'pending' | 'committed' = 'committed'): void {
     if (phase === 'pending') return;
     this.outlineModel?.update(items);
-    this.outlineModel?.setCurrent(this.currentHeading);
     this.renderLayout();
   }
-  setCurrentHeading(id: string | null): void { this.currentHeading = id; this.outlineModel?.setCurrent(id); }
+  setCurrentHeading(id: string | null): void { this.outlineModel?.setCurrent(id); }
   shareSlots() {
     const overlay = this.workspace;
     const reader = overlay.querySelector<HTMLElement>('.reader-area')!;
-    return { toolbar: this.toolbar.querySelector<HTMLElement>('.toolbar-end')!, reader, overlay, bounds: () => reader.getBoundingClientRect() };
+    return { toolbar: this.toolbar.querySelector<HTMLElement>('.toolbar-end')!, reader, overlay };
   }
   setShare(share: MountedShare): void { this.share = share; }
   setReaderFeedback(feedback: NonNullable<AppShell['readerFeedback']>): void { this.readerFeedback = feedback; this.notice.hidden = true; this.diagnosticPanel.hidden = true; }
@@ -705,7 +704,11 @@ export class AppShell {
     this.notice.hidden = false;
   }
   showError(error: ReaderError): void { this.showNotice(errorMessageRef(error)); }
-  resetReader(): void { this.setCurrentHeading(null); this.commitDiagnostics(); this.notice.hidden = true; }
+  resetReader(): void {
+    // Keep the returning Markdown document's own marker until its preview restores the reading position.
+    if (this.state && documentEntry(this.state, this.treeDocument)?.kind !== 'markdown') this.setCurrentHeading(null);
+    this.commitDiagnostics(); this.notice.hidden = true;
+  }
   commitDiagnostics(): void { this.diagnostics.clear(); this.diagnosticPanel.replaceChildren(); this.diagnosticPanel.hidden = true; }
   addDiagnostic(error: ReaderError): void {
     if (this.readerFeedback) { this.readerFeedback.diagnostic(error); return; }
@@ -796,8 +799,12 @@ export class AppShell {
     this.floatingOutline?.dispose();
     this.floatingOutline = undefined;
     this.floatingModel = model;
-    if (!model) return;
-    void import('./floating-outline').then(({ FloatingOutline }) => {
+    if (model) void this.mountFloatingOutline(model);
+  }
+  private async mountFloatingOutline(model: OutlineController): Promise<void> {
+    try {
+      // Even a cached import can yield a blank frame between two known outlines.
+      this.floatingOutlineClass ??= (await import('./floating-outline')).FloatingOutline;
       if (this.floatingModel !== model || this.floatingOutline) return;
       // The preview pane follows the splitter and is hidden in source mode.
       const host = this.rendererRoot.querySelector('.rw-preview') ?? this.rendererRoot.parentElement!;
@@ -808,7 +815,7 @@ export class AppShell {
         toolbarButton.append(icon('outline'));
         toolbarButton.onclick = () => { if (toolbarButton.isConnected) this.toggleOutline(); };
       }
-      this.floatingOutline = new FloatingOutline(model, {
+      this.floatingOutline = new this.floatingOutlineClass(model, {
         toolbarButton, labels: this.outlineLabels(), navigate: target => this.actions.navigate(target),
         configurePin: html ? undefined : (button, pinned, name) => {
           setButtonIcon(button, 'pin', uiText(pinned ? 'sidebar.unpin' : 'sidebar.pin', { name }));
@@ -818,19 +825,17 @@ export class AppShell {
       host.append(this.floatingOutline.node);
       this.mountOutlineButton();
       this.floatingOutline.setPinned(this.outlinePinned);
-    }).catch(() => {
+    } catch {
       if (this.floatingModel === model) this.showNotice(uiText('common.failed'));
-    });
+    }
   }
   private renderOutline(): void {
     const id = this.state?.activeDocumentId ?? null;
     const alive = new Set(this.state?.documents.map(entry => entry.id));
     for (const key of this.outlineControllers.keys()) if (!alive.has(key)) this.outlineControllers.delete(key);
     if (id !== this.treeDocument) {
-      this.currentHeading = null;
       this.treeDocument = id;
       if (id && !this.outlineControllers.has(id)) this.outlineControllers.set(id, new OutlineController());
-      this.outlineModel?.setCurrent(null);
     }
   }
 }

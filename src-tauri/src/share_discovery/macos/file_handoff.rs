@@ -44,13 +44,12 @@ fn supported(found: &Probe) -> Option<&Installation> {
     let [install] = installs.as_slice() else {
         return None;
     };
-    (install.route == Route::Desktop && install.capabilities == MESSAGE_FILE_ONLY)
-        .then_some(install)
+    (install.capabilities == MESSAGE_FILE_ONLY).then_some(install)
 }
 
 pub(super) fn candidate(target: Target, found: Probe) -> adapter::Probe {
     let identity = supported(&found).map(|install| InstallationIdentity(install.identity));
-    let mut result = unavailable_candidate(target.id(), found);
+    let mut result = unavailable_candidate(target, found);
     if let (Some(identity), adapter::Probe::Installed(candidate)) = (identity, &mut result) {
         candidate.identity = identity;
         candidate.target.actions[0].support = FILE_ONLY;
@@ -60,7 +59,7 @@ pub(super) fn candidate(target: Target, found: Probe) -> adapter::Probe {
 
 impl ShareAdapter for FileAdapter {
     fn target_id(&self) -> TargetId {
-        self.target.id()
+        self.target
     }
 
     fn probe(&self, deadline: Instant) -> adapter::Probe {
@@ -334,7 +333,6 @@ mod tests {
     fn only_a_single_verified_desktop_release_is_supported() {
         for (target, app) in [(Target::Feishu, FEISHU), (Target::Teams, TEAMS)] {
             let mut install = Installation::new(
-                Route::Desktop,
                 "/Client.app".into(),
                 app.evidence_version.into(),
                 b"fixture",
@@ -345,7 +343,7 @@ mod tests {
                 else {
                     panic!("expected an installed client");
                 };
-                assert_eq!(row.target.target_id, target.id());
+                assert_eq!(row.target.target_id, target);
                 assert_eq!(row.target.actions[0].support, expected);
             };
             let unavailable = contracts::ActionAvailability::Unavailable {
@@ -427,8 +425,12 @@ mod tests {
     #[ignore = "requires a supported signed Teams installation on macOS"]
     fn installed_teams_offers_only_a_file_handoff() {
         let found = probe(Target::Teams, Instant::now() + Duration::from_secs(2));
-        let install = supported(&found).unwrap();
-        assert_eq!(install.version, TEAMS.evidence_version);
+        let Probe::Installed(installs) = &found else {
+            panic!("expected a signed Teams installation");
+        };
+        assert_eq!(installs.len(), 1);
+        assert_eq!(installs[0].version, TEAMS.evidence_version);
+        let install = supported(&found).expect("verified Teams must offer file sharing");
         let expected = InstallationIdentity(install.identity);
         let adapter::Probe::Installed(row) = candidate(Target::Teams, found) else {
             panic!("expected the Teams installation");

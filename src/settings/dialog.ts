@@ -29,7 +29,6 @@ export interface SettingsDialogOptions {
   };
   sharePreferences?: Pick<SharePreferences, 'snapshot' | 'subscribe'> & {
     setEnabled(value: boolean): void;
-    setExecuteImmediately(value: boolean): void;
     retry(): void;
     refresh(): void;
   };

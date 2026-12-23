@@ -16,13 +16,12 @@ impl Platform for FakePlatform {
     }
 }
 
-fn example(route: Route, path: &str, version: &str) -> Installation {
+fn example(path: &str, version: &str) -> Installation {
     Installation::new(
-        route,
         PathBuf::from(path),
         version.into(),
         b"synthetic code identity",
-        AGENT_UNVERIFIED,
+        Capability::Unverified,
     )
 }
 
@@ -33,20 +32,20 @@ fn deadline() -> Instant {
 #[test]
 fn the_same_process_rechecks_installation_and_version_changes() {
     let platform = FakePlatform::default();
-    let probe = || collect(&platform, Target::Codex, deadline());
+    let probe = || collect(&platform, Target::Slack, deadline());
     assert_eq!(probe(), Probe::NotInstalled);
 
-    let desktop = example(Route::Desktop, "Codex.app", "1.0.0");
+    let desktop = example("Slack.app", "1.0.0");
     platform
         .0
-        .replace(vec![(Target::Codex, vec![Ok(Some(desktop.clone()))])]);
+        .replace(vec![(Target::Slack, vec![Ok(Some(desktop.clone()))])]);
     assert_eq!(probe(), Probe::Installed(vec![desktop.clone()]));
 
-    let upgraded = example(Route::Desktop, "Codex.app", "1.1.0");
+    let upgraded = example("Slack.app", "1.1.0");
     assert_ne!(desktop.identity, upgraded.identity);
     platform
         .0
-        .replace(vec![(Target::Codex, vec![Ok(Some(upgraded.clone()))])]);
+        .replace(vec![(Target::Slack, vec![Ok(Some(upgraded.clone()))])]);
     assert_eq!(probe(), Probe::Installed(vec![upgraded]));
 
     platform.0.borrow_mut().clear();
@@ -55,13 +54,13 @@ fn the_same_process_rechecks_installation_and_version_changes() {
 
 #[test]
 fn duplicates_and_failed_variants_preserve_verified_installations() {
-    let desktop = example(Route::Desktop, "Codex.app", "1.0.0");
-    let cli = example(Route::Cli, "bin/codex", "1.0.0");
+    let desktop = example("Slack.app", "1.0.0");
+    let other = example("Other/Slack.app", "1.0.0");
     let platform = FakePlatform(RefCell::new(vec![
         (
-            Target::Codex,
+            Target::Slack,
             vec![
-                Ok(Some(cli.clone())),
+                Ok(Some(other.clone())),
                 Err(Reason::IdentityUnverified),
                 Ok(Some(desktop.clone())),
                 Ok(Some(desktop.clone())),
@@ -69,10 +68,11 @@ fn duplicates_and_failed_variants_preserve_verified_installations() {
         ),
         (Target::Wechat, vec![Err(Reason::ProbeFailed)]),
     ]));
-    assert_eq!(
-        collect(&platform, Target::Codex, deadline()),
-        Probe::Installed(vec![desktop, cli]),
-    );
+    let Probe::Installed(found) = collect(&platform, Target::Slack, deadline()) else {
+        panic!()
+    };
+    assert_eq!(found.len(), 2);
+    assert!(found.contains(&desktop) && found.contains(&other));
     assert_eq!(
         collect(&platform, Target::Wechat, deadline()),
         Probe::Failed(Reason::ProbeFailed),
@@ -89,18 +89,18 @@ fn an_expired_probe_cannot_start_or_return_a_late_candidate() {
     impl Platform for Slow {
         fn candidates(&self, _: Target, deadline: Instant) -> Result<Observations, Reason> {
             std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
-            Ok(vec![Ok(Some(example(Route::Cli, "bin/codex", "1.0.0")))])
+            Ok(vec![Ok(Some(example("Other/Slack.app", "1.0.0")))])
         }
     }
     let platform = FakePlatform::default();
     assert_eq!(
-        collect(&platform, Target::Codex, Instant::now()),
+        collect(&platform, Target::Slack, Instant::now()),
         Probe::Failed(Reason::ProbeTimeout),
     );
     assert_eq!(
         collect(
             &Slow,
-            Target::Codex,
+            Target::Slack,
             Instant::now() + Duration::from_millis(25)
         ),
         Probe::Failed(Reason::ProbeTimeout),

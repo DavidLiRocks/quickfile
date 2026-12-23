@@ -4,7 +4,7 @@
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-pub(crate) use macos::{file_handoff, pi, wechat};
+pub(crate) use macos::{file_handoff, wechat};
 #[cfg(test)]
 mod tests;
 #[cfg(windows)]
@@ -14,52 +14,16 @@ use crate::share::{adapter, contracts};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc, time::Instant};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Target {
-    Feishu,
-    Wechat,
-    Dingtalk,
-    Teams,
-    Slack,
-    ClaudeCode,
-    Codex,
-    Workbuddy,
-    Pi,
-}
+use contracts::TargetId as Target;
 
 impl Target {
-    fn id(self) -> contracts::TargetId {
-        use contracts::TargetId;
-        match self {
-            Self::Feishu => TargetId::Feishu,
-            Self::Wechat => TargetId::Wechat,
-            Self::Dingtalk => TargetId::Dingtalk,
-            Self::Teams => TargetId::Teams,
-            Self::Slack => TargetId::Slack,
-            Self::ClaudeCode => TargetId::ClaudeCode,
-            Self::Codex => TargetId::Codex,
-            Self::Workbuddy => TargetId::Workbuddy,
-            Self::Pi => TargetId::Pi,
-        }
-    }
-
-    pub(crate) const ALL: [Self; 9] = [
+    pub(crate) const ALL: [Self; 5] = [
         Self::Feishu,
         Self::Wechat,
         Self::Dingtalk,
         Self::Teams,
         Self::Slack,
-        Self::ClaudeCode,
-        Self::Codex,
-        Self::Workbuddy,
-        Self::Pi,
     ];
-}
-
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) enum Route {
-    Desktop,
-    Cli,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -74,39 +38,23 @@ pub(crate) enum Capability {
     Unverified,
     #[cfg(target_os = "macos")]
     FileSharing,
-    ProjectLocationProbed,
-    RunProtocolProbed,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Capabilities {
-    Message {
-        compose: Capability,
-    },
-    Agent {
-        draft: Capability,
-        project: Capability,
-        run: Capability,
-    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Installation {
-    pub(crate) route: Route,
     pub(crate) path: PathBuf,
     pub(crate) version: String,
     // Used only by the native service to bind a plan to the installation.
     pub(crate) identity: [u8; 32],
-    pub(crate) capabilities: Capabilities,
+    pub(crate) capabilities: Capability,
 }
 
 impl Installation {
     fn new(
-        route: Route,
         path: PathBuf,
         version: String,
         platform_identity: &[u8],
-        capabilities: Capabilities,
+        capabilities: Capability,
     ) -> Self {
         let mut digest = Sha256::new();
         for field in [
@@ -118,7 +66,6 @@ impl Installation {
             digest.update(field);
         }
         Self {
-            route,
             path,
             version,
             identity: digest.finalize().into(),
@@ -160,7 +107,7 @@ fn collect(platform: &impl Platform, target: Target, deadline: Instant) -> Probe
     for observation in observations {
         match observation {
             Ok(Some(installation)) => {
-                installations.insert((installation.route, installation.identity), installation);
+                installations.insert(installation.identity, installation);
             }
             Ok(None) => (),
             Err(reason) => {
@@ -183,6 +130,11 @@ pub(crate) fn probe(target: Target, deadline: Instant) -> Probe {
     collect(&platform, target, deadline)
 }
 
+#[cfg(not(any(target_os = "macos", windows)))]
+pub(crate) fn probe(_: Target, _: Instant) -> Probe {
+    Probe::Failed(Reason::IdentityUnverified)
+}
+
 #[cfg(target_os = "macos")]
 pub(crate) fn target_icon(id: contracts::TargetId) -> Option<String> {
     macos::target_icon(id)
@@ -193,15 +145,15 @@ pub(crate) fn target_icon(_: contracts::TargetId) -> Option<String> {
     None
 }
 
-struct DiscoveryOnly(Target, contracts::TargetId);
+struct DiscoveryOnly(Target);
 
 impl adapter::ShareAdapter for DiscoveryOnly {
     fn target_id(&self) -> contracts::TargetId {
-        self.1
+        self.0
     }
 
     fn probe(&self, deadline: Instant) -> adapter::Probe {
-        unavailable_candidate(self.1, probe(self.0, deadline))
+        unavailable_candidate(self.0, probe(self.0, deadline))
     }
 
     fn encode(
@@ -242,7 +194,6 @@ pub(crate) fn unavailable_candidate(id: contracts::TargetId, result: Probe) -> a
                 target: ShareTarget {
                     target_id: id,
                     actions,
-                    project_draft: false,
                 },
             })
         }
@@ -255,33 +206,18 @@ pub(crate) fn adapters(_app: &tauri::AppHandle) -> Vec<Arc<dyn adapter::ShareAda
         .map(|target| {
             #[cfg(target_os = "macos")]
             {
-                use crate::share_agent_run::adapter::{agent_run, Agent};
                 match target {
                     Target::Feishu | Target::Teams => {
                         return file_handoff::adapter(_app.clone(), target)
                     }
                     Target::Wechat => return wechat::adapter(_app.clone()),
-                    Target::Codex => return agent_run(Agent::Codex),
-                    Target::ClaudeCode => return agent_run(Agent::Claude),
                     _ => (),
                 }
             }
-            let discovery: Arc<dyn adapter::ShareAdapter> =
-                Arc::new(DiscoveryOnly(target, target.id()));
-            #[cfg(target_os = "macos")]
-            if target == Target::Pi {
-                return crate::share_pi_draft::adapter(_app.clone());
-            }
-            discovery
+            Arc::new(DiscoveryOnly(target)) as Arc<dyn adapter::ShareAdapter>
         })
         .collect()
 }
-
-const AGENT_UNVERIFIED: Capabilities = Capabilities::Agent {
-    draft: Capability::Unverified,
-    project: Capability::Unverified,
-    run: Capability::Unverified,
-};
 
 fn check_deadline(deadline: Instant) -> Result<(), Reason> {
     if Instant::now() >= deadline {

@@ -1,60 +1,43 @@
-# QuickFile 0.5.0 行为要求
+# QuickFile 0.5.0 behavior
 
-## 1. 入口与选区
+## Title bar and opt-in
 
-- 当前文件的顶栏提供 **Share with** 按钮。点击打开目标菜单，从此入口分享整个当前文件。
-- 在文件内容区域选中可复制的文本后，在选区附近显示 **Share with** 浮层入口。点击后打开同一套目标菜单。对支持选区的目标，同时带入当前文件和所选文本。清除选区、切换文件或按 Escape 时关闭选区浮层。
-- 打开菜单时记住来源文件和选区。焦点移入菜单或发送框后，仍使用打开时的选区，即使正文里的高亮消失。后续切换到另一文件也不会改变已经打开的发送框中的来源。
-- 选择飞书、Microsoft Teams 或已启用共享的微信时，两个入口都直接分享附件，详见第 3 节。选择其他目标后，发送框显示目标、文件名及本次选中的文本，并提供消息输入框。顶栏入口只带文件和用户输入，选区入口额外带入选中的原文，保留换行和代码缩进。交接给目标时，选区和用户消息各自可辨认。
-- 分享以磁盘上的已保存内容为准。若当前编辑有未保存修改，飞书、微信、Teams 的菜单项或其他目标的发送框提前提示只分享磁盘版本，用户可返回保存后重新发起。支持选区的目标仍显示实际选中的文本，方便用户核对待分享内容。
+**F050-01.** Settings → Share with has one switch, **Enable Share with (Beta)**. It starts off on a new installation. Preserve an existing explicit choice on upgrade. Show the control after confirmed opt-in and remove it immediately on opt-out.
 
-## 2. 目标分组与安装检查
+The title bar contains a split control. The main button uses the last messaging app if it is still discovered, otherwise the first discovered app. The arrow opens the menu. Both paths check the current installation. Ignore obsolete stored targets. Disable sharing when no current file has a valid registration.
 
-| 分组 | 0.5.0 计划接入的目标 |
+Selecting text in the editor, Markdown, code, plain text, PDF or HTML must leave the normal selection, copy and keyboard behavior intact. No floating button, hint, extra Tab stop or selection-dependent command appears. Sharing never reads the selection. Text the user types or pastes into a supported message field remains under their control.
+
+## Messaging app discovery
+
+**F050-02.** The only group is Messaging apps. The target list is Feishu, WeChat, DingTalk, Microsoft Teams and Slack. Hide absent clients and explain known restrictions for installed clients.
+
+Check installed apps every time the menu opens. Show progress on the first check. On later openings, show the last list or confirmed empty state immediately while checking in the background. Keep focus on the same app if it is still listed. If a check fails, keep the previous entry for that app and offer a retry. A cached choice still requires a fresh check before handoff.
+
+Installation, file handoff, editable message support and confirmed delivery require separate evidence. See the [platform matrix](../../0.5/implementation/04-platform-adapters.md). No command-line tools or AI clients participate in discovery.
+
+## Saved-file handoff
+
+**F050-03.** Share the entire current file as saved on disk. Preserve the filename, extension and bytes. Warn about unsaved changes before handoff. Menu inspection and settings guidance transfer no content. A compose dialog keeps the original file identity even if the active document changes.
+
+| Client or capability | User action and result |
 | --- | --- |
-| Message | 飞书（Feishu）、微信、钉钉、Microsoft Teams、Slack |
-| Agents | Claude Code、Codex、WorkBuddy、Pi 等本版已适配的本地 Agent |
+| WeChat on macOS | Choose WeChat to open its file sharing extension directly. For a saved file, the ready item shows only the app name. If the extension is off, offer System Settings, manual directions and a recheck. Refresh on return and require another explicit choice to share. Leave the clipboard unchanged. |
+| Feishu on macOS | Open Feishu search and show a draggable file card. Allow a copy on the local clipboard when the clipboard has stayed unchanged during launch. Dragging remains available if copying fails. |
+| Microsoft Teams on macOS | Open Teams and show a draggable file card. Keep the system clipboard unchanged. |
+| Verified compose-capable route | Show the filename, saved-file notice and empty message field. On confirmation hand off the attachment and only the user's typed message. Preserve Unicode, indentation and line breaks. Keep this route disabled for unverified clients, including DingTalk and Slack. |
 
-- 每次从任一入口打开菜单时，重新检查 **Message** 和 **Agents** 各目标的本机安装状态。消息应用检查已安装的本地客户端，Agent 检查已适配的桌面客户端或本地 CLI。检查期间显示检查状态，当次结果决定菜单内容。
-- 隐藏未安装目标及无目标的分组。两个分组均无目标时，提示当前没有已安装的分享目标。安装或卸载后，下次打开菜单即反映变化，无需重启 QuickFile。
-- 已安装目标的具体操作还取决于客户端版本、当前登录或运行状态，以及可用的接入方式。已知不可用的操作显示原因。
+The three macOS file-only routes skip QuickFile's compose dialog. A cancelled drag can be retried and the card can be dismissed. Preserve newer clipboard content during cleanup. The receiving app owns recipient selection, review, final send and cancellation. Opening the app, displaying a card or handing off a file does not establish delivery.
 
-## 3. Message
+## Cancellation and recovery
 
-- 在 macOS 点选「飞书」后切到飞书并打开全局搜索，在屏幕右上角显示带原文件名的卡片。用户选好会话后将卡片拖入，核对附件后自行发送或取消。两个入口只交接已保存的完整文件，不附加选区或正文，不显示 QuickFile 发送框。卡片可关闭，取消拖动后可重试。飞书同时支持将文件副本自动复制到本机剪贴板，替换原内容。菜单和卡片只引导拖拽。QuickFile 不读取会话或推断发送结果。
-- 在 macOS 点选「Microsoft Teams」后切到 Teams，显示一张带原文件名的卡片。用户选好会话后将卡片拖入会话，核对附件并自行发送或取消。两个入口均只提供已保存的完整文件副本，不带选区、正文或原路径，不弹出 QuickFile 发送框，不使用系统剪贴板。用户可以关闭卡片，取消拖动后可重试。QuickFile 不读取会话或推断发送结果。
-- 点选「微信」即授权调起微信文件分享。共享可用且文件已保存时，菜单只显示「微信」。两个入口均分享已保存的完整文件，保留原文件名和扩展名。QuickFile 不弹出附件确认框，不传递选区或消息，不操作剪贴板。交接后菜单收起，用户在微信中选人、发送或取消。QuickFile 不推断发送结果。
-- 若微信共享扩展未启用，菜单项显示「打开系统设置」及开启「共享」的步骤。点击只打开系统扩展设置，由用户选择是否开启。返回时刷新状态，支持手动重新检测。检测成功后仍需用户主动选择微信才能交接文件。跳转失败时提供手动路径。
-- 用户选定其他消息应用并确认交接后，QuickFile 调起该本地客户端的发送组件或接口，带入当前文件作为附件，并带入用户输入的消息。有选区时，将所选文本一并填入消息正文。接收方应能取得文件本身。
-- 对于这些支持正文的应用，用户可在发送流程中核对附件和正文、选择收件人并确认发送。通过客户端发送界面交接时，用户可继续修改消息或取消。只有收到明确发送回执时，QuickFile 才显示已发送。
+- Escape, a document switch or opt-out during file preflight cancels the pending action. Cancelling an unconfirmed compose dialog sends nothing.
+- Recheck file access, registration, installation identity, capability and opt-in before dispatch. Explain failures and keep editable text for retry after a confirmed rejection.
+- Prevent duplicate submission. If the outcome is unknown, query the original operation. Only show **Sent** after an explicit send receipt.
+- The sharing feature cannot start background jobs, open AI conversations, import results, modify the source or create history entries.
 
-## 4. Agents
+## Document history
 
-- 设置 → Share with 的「立即执行」默认勾选。修改即时生效并持久保存，两个入口共用偏好。
-- 确认后交给 Agent 一份文件，保留文件名和扩展名。交接附带独立的选区和用户消息。源文件的绝对路径由 QuickFile 保管。
-- Agent 生成独立的结果文件。QuickFile 核对结果及源文件的版本，先保存原内容到历史，再将结果写入源文件。活动预览随保存刷新，现有未保存内容受冲突保护。任务可只返回答复，此时源文件及历史无变动。
-- 同一源路径的分享按确认顺序排队，覆盖不同 Agent 和两种入口。等待期间用户可继续输入或切换文件。轮到任务时重新获取磁盘内容。上一份结果保存成功后下一任务收到更新后的文件。上一任务明确失败或取消时从当前磁盘版本继续。结果未确认、保存有冲突或归档失败时保留待处理任务与输出，用户解决后继续。
+**F050-05.** Archive the previous verified disk bytes before replacing text through ordinary save or explicit save after restore. Keep path-based history across atomic replacements and restarts. Failed archiving leaves the original intact. Preview, cancellation, repeated confirmation and unchanged saves create no new versions.
 
-| 「立即执行」设置 | 轮到任务后的动作 |
-| --- | --- |
-| 已勾选（默认） | 交接文件与提示，Agent 在后台生成结果。QuickFile 保持前台窗口和阅读位置，显示排队、运行和结果应用状态。 |
-| 未勾选 | 打开含文件副本的可编辑草稿。适配器有受验证的安全项目映射时可带项目，其他情况进入普通对话。用户检查后在 Agent 内发送。QuickFile 通过已验证的结果交接拿到文件，也可由用户导入生成的文件。 |
-
-- 目标仅支持草稿时，发送框给出原因并提供「打开对话草稿」。已打开的草稿任务通过接收结果或用户结束操作释放后续任务。
-- Codex 后台执行保存本机会话。任务完成后，用户可以从 Agent 任务列表打开对应的 Codex 对话。
-- QuickFile 用已有编辑保存链应用受支持的文本结果，保留文件编码与格式约束。处理失败时提示并保留可取回的产物。只读预览格式可用于 Agent 分析。
-
-## 5. 文件版本历史
-
-- 手动保存、恢复历史后保存、应用 Agent 结果均通过同一保存链。每次实际替换前，将已核对的上一份磁盘原始字节写入 QuickFile 私有隐藏目录。首次修改时保留初始版，以后依次增加。历史按源文件路径生成稳定 UUID，每个路径一个目录，版本文件自动编号。原路径上的原子替换延续该路径的历史。
-- 归档失败时本次保存失败，原文件保持可用。取消、重复确认、仅查看历史和无内容变化不会产生新的历史版本。
-- 点击工具栏的版本历史图标，列表首行固定显示「当前版本」。其余各行显示时间和版本号，按时间从新到旧排序，同时间按版本号倒序。直接点击任意一行即可切换，连续预览无需确认。
-- 文本预览可以撤销，切回当前版本使用编辑器的已保存内容。已有未保存编辑需保留或在替换前由用户确认。只有普通保存或保存快捷键才提交预览的版本，保存前仍归档被替换的磁盘版本。
-- PDF 在打开和接收外部更新时记录文件内容，连续相同的内容只记录一次。旧版在原阅读区只读预览，点击「当前版本」回到磁盘文件。切换不写回 PDF。
-- 历史跟随源路径的授权。关闭文件或重新打开后可查看已保存的历史。路径变更使用新路径的历史目录。
-
-## 6. 取消与失败
-
-- 打开菜单、查看引导、重新检测均不传递文件。飞书、微信和 Teams 在点选可用的菜单项后预检并交接，预检完成前关闭菜单即可取消。其他目标在发送框内确认交接或立即执行时才传递内容。
-- 确认时文件已不可读、目标已卸载、目标需要登录或接口拒绝接收时，飞书、微信和 Teams 在菜单内提示可检测到的错误，其他目标保留发送框中的消息和选区，以便用户处理后重试。
-- 提交处理中防止重复确认。接收结果不明确时提示状态待确认，保留当前内容，避免自动再次派发。已打开目标、目标已接收任务和任务执行完成是不同状态，界面按可确认的状态反馈。
+Show the current version first, then saved versions newest first, breaking ties by descending version number. Protect unsaved edits, support Undo and require explicit save to commit a historical text version. Record distinct PDF snapshots on open and accepted external updates. PDF history is read-only. A failed preview keeps the last successful view. Access always requires the current file registration.

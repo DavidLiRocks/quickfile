@@ -63,10 +63,6 @@ mod clipboard;
 mod session;
 mod share;
 #[cfg(target_os = "macos")]
-mod share_agent_run;
-#[cfg(target_os = "macos")]
-mod share_pi_draft;
-#[cfg(target_os = "macos")]
 mod preview_history;
 mod preview_history_commands;
 #[cfg(target_os = "macos")]
@@ -831,7 +827,6 @@ fn main() {
             let share = Arc::new(share::ShareService::new(
                 share_discovery::adapters(app.handle()), Arc::new(share_preferences)
             ));
-            share.start_result_cleanup();
             app.manage(share);
             app.manage(watch);
             #[cfg(target_os = "macos")]
@@ -1077,9 +1072,6 @@ fn main() {
                 share::commands::prepare_share,
                 share::commands::submit_share,
                 share::commands::get_share_status,
-                share::commands::share_agent_read_result,
-                share::commands::share_agent_release_result,
-                share::commands::share_open_codex_chat,
                 #[cfg(target_os = "macos")]
                 share::commands::share_open_wechat_settings,
                 #[cfg(target_os = "macos")]
@@ -1332,7 +1324,6 @@ fn main() {
                 }
             }
             if let tauri::RunEvent::Exit = event {
-                app.state::<Arc<share::ShareService>>().clear_agent_results();
                 #[cfg(target_os = "macos")]
                 {
                     share_discovery::wechat::clear();

@@ -10,16 +10,52 @@ use serde::{Deserialize, Serialize};
 const NAME: &str = "share-preferences-v1.json";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase", try_from = "StoredPreferences")]
 pub struct SharePreferencesV1 {
+    schema_version: u64,
+    pub revision: u64,
+    pub enabled: bool,
+}
+
+// Read the retired switch only from disk. Early builds lacked an opt-in field.
+// A missing switch is allowed, but null and non-boolean values are invalid.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StoredPreferences {
     #[serde(deserialize_with = "version_one")]
     schema_version: u64,
     #[serde(deserialize_with = "safe_integer")]
-    pub revision: u64,
-    // Early development builds only persisted the Agent execution preference.
-    #[serde(default)]
-    pub enabled: bool,
-    pub execute_immediately: bool,
+    revision: u64,
+    #[serde(default, deserialize_with = "present_bool")]
+    enabled: Option<bool>,
+    #[serde(
+        default,
+        deserialize_with = "present_bool",
+        rename = "executeImmediately"
+    )]
+    retired: Option<bool>,
+}
+
+fn present_bool<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<bool>, D::Error> {
+    bool::deserialize(d).map(Some)
+}
+
+impl TryFrom<StoredPreferences> for SharePreferencesV1 {
+    type Error = &'static str;
+
+    fn try_from(stored: StoredPreferences) -> std::result::Result<Self, Self::Error> {
+        let enabled = stored
+            .enabled
+            .or(stored.retired.map(|_| false))
+            .ok_or("missing sharing preference")?;
+        Ok(Self {
+            schema_version: stored.schema_version,
+            revision: stored.revision,
+            enabled,
+        })
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -29,7 +65,6 @@ pub struct WriteSharePreferencesRequest {
     #[serde(deserialize_with = "safe_integer")]
     pub expected_revision: u64,
     pub enabled: bool,
-    pub execute_immediately: bool,
 }
 
 impl Default for SharePreferencesV1 {
@@ -38,25 +73,23 @@ impl Default for SharePreferencesV1 {
             schema_version: 1,
             revision: 0,
             enabled: false,
-            execute_immediately: true,
         }
     }
 }
 
 impl PreferenceSnapshot for SharePreferencesV1 {
-    type Value = (bool, bool);
+    type Value = bool;
 
     fn revision(&self) -> u64 {
         self.revision
     }
     fn value(&self) -> Self::Value {
-        (self.enabled, self.execute_immediately)
+        self.enabled
     }
-    fn changed(self, (enabled, execute_immediately): Self::Value) -> Self {
+    fn changed(self, enabled: Self::Value) -> Self {
         Self {
             revision: self.revision + 1,
             enabled,
-            execute_immediately,
             ..self
         }
     }
@@ -94,7 +127,7 @@ impl SettingsStore {
             self,
             &request.operation_id,
             request.expected_revision,
-            (request.enabled, request.execute_immediately),
+            request.enabled,
         )
     }
 }

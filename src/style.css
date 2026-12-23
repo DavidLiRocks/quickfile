@@ -348,7 +348,7 @@
    Keep the complete button row reachable and leave space for the filename. */
 @container (max-width: 600px) {
   .toolbar .toolbar-end { gap: 2px; flex-shrink: 1; min-width: 0; }
-  .toolbar-end :is(.share-trigger, .agent-tasks-trigger) {
+  .toolbar-end .share-trigger {
     min-width: 36px;
     padding-inline: 5px;
     overflow: hidden;

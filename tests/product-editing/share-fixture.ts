@@ -2,15 +2,12 @@ import type { ShareDependencies, SharePlan, SharePort, ShareResult, ShareTarget 
 import { shareText } from '../../src/share/messages';
 import { SharePreferences, type SharePreferencesV1 } from '../../src/settings/share-preferences';
 
-const feishu: ShareTarget = { id: 'feishu', get name() { return shareText('feishu'); }, group: 'message' };
-const teams: ShareTarget = { id: 'teams', name: 'Microsoft Teams', group: 'message' };
-const wechat: ShareTarget = { id: 'wechat', get name() { return shareText('wechat'); }, group: 'message' };
-const devMessage: ShareTarget = { id: 'message', name: 'Fixture Messenger', group: 'message' };
-const devAgent: ShareTarget = { id: 'agent', name: 'Fixture Agent', group: 'agents' };
-const draftOnly: ShareTarget = { id: 'draft', name: 'Fixture Draft Agent', group: 'agents' };
-const codex: ShareTarget = { id: 'codex', name: 'Codex', group: 'agents' };
+const feishu: ShareTarget = { id: 'feishu', get name() { return shareText('feishu'); } };
+const teams: ShareTarget = { id: 'teams', name: 'Microsoft Teams' };
+const wechat: ShareTarget = { id: 'wechat', get name() { return shareText('wechat'); } };
+const devMessage: ShareTarget = { id: 'message', name: 'Fixture Messenger' };
 const params = new URLSearchParams(location.search);
-let stored: SharePreferencesV1 = { schemaVersion: 1, revision: 0, enabled: params.get('share') === 'enabled', executeImmediately: true };
+let stored: SharePreferencesV1 = { schemaVersion: 1, revision: 0, enabled: params.get('share') === 'enabled' };
 let readFailed = false;
 let writeWait: Promise<void> | undefined;
 let releaseWrite: (() => void) | undefined;
@@ -19,12 +16,13 @@ export const preferences = new SharePreferences({
   async write(request) {
     await writeWait;
     if (request.expectedRevision !== stored.revision) throw new Error('Synthetic revision conflict');
-    return stored = { schemaVersion: 1, revision: stored.revision + 1, enabled: request.enabled, executeImmediately: request.executeImmediately };
+    return stored = { schemaVersion: 1, revision: stored.revision + 1, enabled: request.enabled };
   },
 });
-let discovery: Awaited<ReturnType<SharePort['discover']>> = { targets: [devMessage, devAgent, draftOnly], partial: false };
-let result: ShareResult | 'transport-error' = { state: 'accepted' };
-let status: ShareResult = { state: 'accepted' };
+let discovery: Awaited<ReturnType<SharePort['discover']>> = { targets: [devMessage], failedIds: [] };
+let failDiscovery = false;
+let result: ShareResult | 'transport-error' = { state: 'compose-opened' };
+let status: ShareResult = { state: 'unknown' };
 let prepareWait: Promise<void> | undefined;
 let releasePrepare: (() => void) | undefined;
 let settingsFail = false;
@@ -33,14 +31,16 @@ let releaseSubmit: (() => void) | undefined;
 let discoverWait: Promise<void> | undefined;
 let releaseDiscover: (() => void) | undefined;
 const calls = { discover: 0, settings: 0, prepared: [] as string[], submitted: [] as Parameters<SharePlan['submit']>[0][], checked: [] as string[] };
-const outputs = new Map<string, string>();
-const releasedResults: string[] = [];
-const openedCodexChats: string[] = [];
-
 export const shareDependencies: ShareDependencies = {
   preferences,
   port: {
-    async discover() { calls.discover++; const reply = discovery; await discoverWait; return reply; },
+    async discover() {
+      calls.discover++;
+      const reply = discovery;
+      await discoverWait;
+      if (failDiscovery) throw new Error('Synthetic app discovery failure');
+      return reply;
+    },
     async weChatServiceAvailable() {
       return discovery.targets.includes(wechat);
     },
@@ -51,10 +51,7 @@ export const shareDependencies: ShareDependencies = {
     async prepare(file, target) {
       calls.prepared.push(file.documentId);
       await prepareWait;
-      const limits = { messageBytes: 256, selectionBytes: 64 * 1024 };
-      const actions: SharePlan['actions'] = target === wechat || target === feishu || target === teams ? { compose: { messageBytes: 0, selectionBytes: 0 } } :
-        target === devMessage ? { compose: limits } :
-        target === draftOnly ? { draft: limits, run: 'targetUnsupported' } : { run: limits, draft: limits };
+      const actions = { compose: { messageBytes: target === devMessage ? 256 : 0 } };
       return {
         actions,
         async submit(input) {
@@ -68,31 +65,6 @@ export const shareDependencies: ShareDependencies = {
     async status(operationId) { calls.checked.push(operationId); return status; },
   },
 };
-
-export function queuedShareDependencies(source: (baseVersion: string) => string | undefined): ShareDependencies {
-  const port: SharePort = {
-    ...shareDependencies.port,
-    async prepare(file, target, signal) {
-      const plan = await shareDependencies.port.prepare(file, target, signal);
-      if (!('submit' in plan)) return plan;
-      return { ...plan, async submit(input) {
-        if (input.sourceBaseVersion) queueInputs.push(source(input.sourceBaseVersion));
-        return plan.submit(input);
-      } };
-    },
-    async readAgentResult(token) {
-      const output = outputs.get(token);
-      return output === undefined ? undefined : new TextEncoder().encode(output);
-    },
-    async releaseAgentResult(token) {
-      releasedResults.push(token);
-      outputs.delete(token);
-    },
-    async openCodexChat(threadId) { openedCodexChats.push(threadId); },
-  };
-  return { preferences, port };
-}
-const queueInputs: (string | undefined)[] = [];
 
 let settingsDialog: import('../../src/settings/dialog').SettingsDialog | undefined;
 export const shareTest = {
@@ -117,29 +89,24 @@ export const shareTest = {
   holdSettings() { writeWait = new Promise(resolve => { releaseWrite = resolve; }); },
   releaseSettings() { releaseWrite?.(); writeWait = undefined; },
   bumpSettingsRevision() { stored = { ...stored, revision: stored.revision + 1 }; },
-  settings(value: boolean) { void preferences.setExecuteImmediately(value); },
   failSettingsRead(fail: boolean) { readFailed = fail; return preferences.refresh(); },
   result(value: typeof result) { result = value; },
   receipt(value: ShareResult) { status = value; },
-  output(token: string, text: string) { outputs.set(token, text); },
-  releasedResults: () => [...releasedResults],
-  openedCodexChats: () => [...openedCodexChats],
-  queueInputs: () => [...queueInputs],
   holdPrepare() { prepareWait = new Promise(resolve => { releasePrepare = resolve; }); },
   releasePrepare() { releasePrepare?.(); prepareWait = undefined; },
   holdSubmit() { submitWait = new Promise(resolve => { releaseSubmit = resolve; }); },
   releaseSubmit() { releaseSubmit?.(); submitWait = undefined; },
   holdDiscover() { discoverWait = new Promise(resolve => { releaseDiscover = resolve; }); },
   releaseDiscover() { releaseDiscover?.(); discoverWait = undefined; },
-  targets(empty: boolean, partial: boolean) { discovery = { targets: empty ? [] : [devMessage, devAgent, draftOnly], partial }; },
+  failDiscover(value: boolean) { failDiscovery = value; },
+  targets(empty: boolean, partial: boolean) { discovery = { targets: empty ? [] : [devMessage], failedIds: partial ? ['wechat'] : [] }; },
   fileTargets(first: 'Feishu' | 'Microsoft Teams', verified = true) {
     const client: ShareTarget = verified ? teams : { ...teams, reason: 'targetUnsupported' };
-    discovery = { targets: first === 'Feishu' ? [feishu, wechat, client] : [client, wechat, feishu], partial: false };
+    discovery = { targets: first === 'Feishu' ? [feishu, wechat, client] : [client, wechat, feishu], failedIds: [] };
   },
   wechat(enabled = true, failOpen = false) {
     settingsFail = failOpen;
     const row: ShareTarget = enabled ? wechat : { ...wechat, reason: 'wechatSharingUnavailable' };
-    discovery = { targets: [row, devMessage], partial: false };
+    discovery = { targets: [row, devMessage], failedIds: [] };
   },
-  codex() { discovery = { targets: [codex], partial: false }; },
 };

@@ -78,9 +78,9 @@ window, where you can choose a direct connection for updates or follow the
 system proxy settings.
 
 **Share with (Beta)** stays off by default. Enable it in **Settings → Share with**
-to share via WeChat or drag a file card into a Feishu or Teams chat.
-All three share the entire saved file, even from a selection. Choose the
-recipient and confirm sending in the other app.
+and use the title bar to share the saved file via WeChat or drag a file card
+into a Feishu or Teams chat. Selecting text does not open sharing controls.
+Choose the recipient and confirm sending in the other app.
 
 See the [release notes](docs/specs/0.4.3/release-notes.md) for changes to
 the reading list, Quick Look and large HTML files.
