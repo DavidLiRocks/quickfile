@@ -34,6 +34,7 @@ export class RendererRegistry {
         getOutline() { return adapter && !disposed ? adapter.getOutline() : []; },
         async navigate(target) { if (adapter && !disposed) await adapter.navigate(target); },
         // Getters preserve genuine absence on legacy adapters and before lazy loading.
+        get readRenderedText() { return !disposed && adapter?.readRenderedText ? adapter.readRenderedText.bind(adapter) : undefined; },
         get getSearchTarget() { return !disposed && adapter?.getSearchTarget ? adapter.getSearchTarget.bind(adapter) : undefined; },
         get command() { return !disposed && adapter?.command ? adapter.command.bind(adapter) : undefined; },
         get getPreviewStatus() { return !disposed && adapter?.getPreviewStatus ? adapter.getPreviewStatus.bind(adapter) : undefined; },

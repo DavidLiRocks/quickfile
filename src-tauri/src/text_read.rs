@@ -145,7 +145,7 @@ impl AuthorizedDocument {
     pub fn open(&self) -> Result<File, String> {
         self.open_bounded(self.edit_limit())
     }
-    fn open_bounded(&self, limit: u64) -> Result<File, String> {
+    pub(super) fn open_bounded(&self, limit: u64) -> Result<File, String> {
         #[cfg(unix)]
         self.verify_path()?;
         #[cfg(windows)]

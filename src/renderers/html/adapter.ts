@@ -246,6 +246,33 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
       await send('NAVIGATE', { anchorId: target.anchorId, ratio: 0, fallbackRatio: state.anchor.fallbackRatio });
       if (presentation && interactive && document.activeElement?.matches(':is([role="treeitem"], .floating-outline button):not(:focus-visible)')) frame?.focus({ preventScroll: true });
     },
+    async readRenderedText(request) {
+      check(); request.throwIfAborted();
+      const target = frame?.contentWindow;
+      if (!interactive || !mounted || !target) throw abortHtml();
+      const { port1, port2 } = new MessageChannel();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let cancel: () => void;
+      try {
+        return await new Promise<string>((resolve, reject) => {
+          cancel = () => reject(abortHtml());
+          request.addEventListener('abort', cancel, { once: true });
+          signal.addEventListener('abort', cancel, { once: true });
+          timer = setTimeout(() => reject(new Error('HTML_BRIDGE_TIMEOUT')), options.bridgeTimeoutMs ?? 8000);
+          port1.onmessage = ({ data }) => {
+            if (typeof data === 'string' && data.length <= LIMITS.clipboardCharacters) resolve(data);
+            else reject(new RangeError('COPY_LIMIT'));
+          };
+          target.postMessage({ version: 1, sessionToken: token, generation: context!.generation,
+            requestId: `qf-r-${++requestId}`, type: 'READ_TEXT', payload: {} }, '*', [port2]);
+        });
+      } finally {
+        request.removeEventListener('abort', cancel!);
+        signal.removeEventListener('abort', cancel!);
+        clearTimeout(timer);
+        port1.close();
+      }
+    },
     getSearchTarget() {
       if (!interactive || disposed || !mounted || !frame) return null;
       return searchTarget ??= createHtmlPreviewSearchTarget({ frame, token,

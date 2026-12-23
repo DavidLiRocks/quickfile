@@ -59,6 +59,7 @@ mod native02;
 mod open_events;
 mod probe_receipts;
 mod reveal;
+mod clipboard;
 mod session;
 mod share;
 #[cfg(target_os = "macos")]
@@ -1169,6 +1170,7 @@ fn main() {
                 reselect_document,
                 release_document,
                 reveal::reveal_document,
+                clipboard::copy_document_file,
                 resolve_resource,
                 read_resource_bytes,
                 html_preview::create_html_preview,

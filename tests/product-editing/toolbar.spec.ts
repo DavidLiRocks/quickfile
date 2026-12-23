@@ -178,10 +178,10 @@ test('Markdown copy menu stays at the end of the editor tools even with the wide
   await expect(copy).toHaveCSS('width', '36px');
   await expect(copy.locator('svg')).toHaveCSS('width', '16px');
   await copy.click();
-  await expectChoiceIcons(page, 3);
+  await expectChoiceIcons(page, 4);
   await expectMenuCorners(page);
   const { x, y } = (await copy.boundingBox())!;
-  await page.screenshot({ path: test.info().outputPath('copy-menu.png'), clip: { x: x - 180, y: y - 8, width: 280, height: 175 } });
+  await page.screenshot({ path: test.info().outputPath('copy-menu.png'), clip: { x: x - 180, y: y - 8, width: 280, height: 208 } });
   await page.keyboard.press('Escape');
   await expect(copy).toBeFocused();
 
@@ -190,7 +190,7 @@ test('Markdown copy menu stays at the end of the editor tools even with the wide
   await expect(copy).toHaveCSS('width', '36px');
   await copy.click();
   await expect(choice(page, '复制 Markdown 原文')).toBeFocused();
-  await expectChoiceIcons(page, 3);
+  await expectChoiceIcons(page, 4);
   await page.keyboard.press('Escape');
   await expect(copy).toBeFocused();
 });
@@ -231,6 +231,114 @@ test('all Markdown modes copy the current source, plain text or semantic rich te
     expect(await body.getAttribute('data-rich')).not.toMatch(/class=|data-|<button|style=/);
     expect(await page.evaluate(() => window.productTest.app().editing!.workspace.editor.mounted)).toBe(mode !== '预览');
   }
+});
+
+async function captureCopy(page: Page) {
+  await page.evaluate(() => {
+    document.body.dataset.copied = 'previous clipboard';
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      async writeText(text: string) { document.body.dataset.copied = text; },
+      async write([item]: ClipboardItem[]) {
+        if (item.types.join() !== 'text/plain') throw new Error('Unexpected clipboard format');
+        document.body.dataset.copied = await (await item.getType('text/plain')).text();
+      },
+    } });
+  });
+}
+
+test('Copy File uses the current registration across all five document kinds without saving drafts', async ({ page }) => {
+  await captureCopy(page);
+  const expected = [];
+  for (const id of ['html', 'pdf', 'md', 'plain', 'code']) {
+    await open(page, id);
+    const editor = id === 'plain' || id === 'code';
+    if (editor) {
+      await page.locator('.cm-content').press('ControlOrMeta+a');
+      await page.keyboard.insertText('Unsaved ' + id);
+      await button(page, '复制').click();
+      await choice(page, '复制纯文本').click();
+      await expect(page.locator('body')).toHaveAttribute('data-copied', 'Unsaved ' + id);
+    }
+    const previous = await page.locator('body').getAttribute('data-copied');
+    await button(page, '复制').click();
+    await expectChoiceIcons(page, id === 'md' ? 4 : 2);
+    await choice(page, '复制文件').click();
+    expected.push({ documentId: id, registrationId: `reg-${id}-0` });
+    await expect.poll(() => page.evaluate(() => window.productTest.counts().copiedFiles)).toEqual(expected);
+    await expect(page.locator('body')).toHaveAttribute('data-copied', previous!);
+    if (editor) expect(await page.evaluate(id => window.productTest.buffer(id).dirty, id)).toBe(true);
+  }
+  await page.evaluate(() => window.productTest.repeat('code'));
+  const current = await page.evaluate(() => window.productTest.snapshot().documents.find(doc => doc.id === 'code')!.registrationId);
+  expect(current).not.toBe('reg-code-0');
+  await button(page, '复制').click();
+  await choice(page, '复制文件').click();
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().copiedFiles.at(-1))).toEqual({ documentId: 'code', registrationId: current });
+  expect(await page.evaluate(() => window.productTest.counts().commits)).toBe(0);
+});
+
+test('HTML copies rendered paragraphs without markup or hidden content in every view', async ({ page }) => {
+  await captureCopy(page);
+  await page.evaluate(() => window.productTest.update('html',
+    '<style>.secret {display:none}</style><h1>标题</h1><p>First &amp; <b>second</b></p><p class="secret">Hidden</p>'));
+  await open(page, 'html');
+  const preview = page.frameLocator('iframe.html-reader');
+  await expect(preview.locator('h1')).toHaveText('标题');
+  for (const name of ['预览', '双栏', '源文']) {
+    await button(page, name).click();
+    await page.evaluate(() => { document.body.dataset.copied = ''; });
+    await button(page, '复制').click();
+    await choice(page, '复制纯文本').click();
+    await expect(page.locator('body')).toHaveAttribute('data-copied', /^标题\n+First & second\s*$/);
+  }
+});
+
+test('a pending HTML copy is cancelled when switching documents', async ({ page }) => {
+  await captureCopy(page);
+  // Install before the bridge so the response stays pending until disposal.
+  await page.addInitScript(() => {
+    window.addEventListener('message', event => {
+      if (event.data?.type !== 'READ_TEXT') return;
+      event.stopImmediatePropagation();
+      document.body.dataset.pending = 'true';
+    });
+  });
+  await open(page, 'html');
+  const body = page.frameLocator('iframe.html-reader').locator('body');
+  await button(page, '复制').click();
+  await choice(page, '复制纯文本').click();
+  await expect(body).toHaveAttribute('data-pending', 'true');
+  await open(page, 'other');
+  await expect(page.locator('.rw-feedback')).toBeHidden();
+  await expect(page.locator('body')).toHaveAttribute('data-copied', 'previous clipboard');
+});
+
+test('PDF copies text from every page in reading order and stays on the current page', async ({ page }) => {
+  await captureCopy(page);
+  await page.evaluate(() => window.productTest.samplePdf(12));
+  await open(page, 'pdf');
+  await expect(page.locator('.rw-page-button')).toHaveText('1 / 12');
+  await expect(page.locator('.qf-pdf-page[data-page="12"] canvas')).toHaveCount(0);
+  await button(page, '复制').click();
+  await choice(page, '复制纯文本').click();
+  const text = Array.from({ length: 12 }, (_, i) => `QuickFile PDF page ${i + 1}\nSelectable offline text ${i + 1}`).join('\n\n');
+  await expect(page.locator('body')).toHaveAttribute('data-copied', text);
+  await expect(page.locator('.rw-page-button')).toHaveText('1 / 12');
+  await expect(page.locator('.qf-pdf-page[data-page="12"] canvas')).toHaveCount(0);
+});
+
+test('a scanned PDF leaves previous clipboard text intact and still offers Copy File', async ({ page }) => {
+  await captureCopy(page);
+  await page.evaluate(() => window.productTest.samplePdf(1, true));
+  await open(page, 'pdf');
+  await expect(page.locator('.rw-page-button')).toHaveText('1 / 1');
+  await button(page, '复制').click();
+  await choice(page, '复制纯文本').click();
+  await expect(page.locator('.rw-feedback')).toHaveText('预览中没有可复制的文字。');
+  await expect(page.locator('body')).toHaveAttribute('data-copied', 'previous clipboard');
+  await button(page, '复制').click();
+  await choice(page, '复制文件').click();
+  await expect(page.locator('.rw-feedback')).toHaveText('已复制');
 });
 
 test('HTML refresh renders the unsaved buffer without reloading the file', async ({ page }) => {

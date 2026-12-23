@@ -107,6 +107,14 @@ export class TextPreviewHost {
     try { await run.adapter!.navigate(target); }
     catch (cause) { if (this.currentBody(run)) this.publish(run, { type: 'diagnostic', error: normalizeError(cause, run.stamp.requestId) }); }
   }
+  async readRenderedText(documentId: string, signal: AbortSignal): Promise<string> {
+    const run = this.committed;
+    if (!run?.adapter?.readRenderedText || run.stamp.documentId !== documentId || !this.currentBody(run)) throw new Error('PREVIEW_UNAVAILABLE');
+    const text = await run.adapter.readRenderedText(signal);
+    signal.throwIfAborted();
+    if (!this.currentBody(run)) throw new DOMException('Preview changed', 'AbortError');
+    return text;
+  }
   getSearchTarget(): PreviewSearchTarget | null {
     const run = this.committed;
     if (!run || !this.currentBody(run)) return null;

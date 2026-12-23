@@ -20,6 +20,19 @@ export async function copyText(text: string, html?: string): Promise<void> {
   }
 }
 
+// WebKit requires write() during the click. Supply the asynchronously
+// extracted text as a promise, rejecting it for empty or stale previews.
+export async function copyRenderedText(source: Promise<string>): Promise<void> {
+  const text = source.then(value => {
+    if (!value.trim()) throw new Error('NO_TEXT');
+    return value;
+  });
+  if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') return copyText(await text);
+  const blob = text.then(value => new Blob([value], { type: 'text/plain' }));
+  // Preserve extraction errors even when the clipboard reports only NotAllowedError.
+  await Promise.all([blob, navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })])]);
+}
+
 /** Export semantic formatting only. Never pass resource URLs, private IDs,
  * interactive controls or application styles to the receiving application. */
 export function markdownClipboard(content: HTMLElement): { text: string; html: string } {

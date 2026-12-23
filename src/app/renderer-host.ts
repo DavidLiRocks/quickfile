@@ -141,6 +141,14 @@ export class RendererHost {
     }
   }
 
+  async readRenderedText(documentId: string, signal: AbortSignal): Promise<string> {
+    const run = this.committed;
+    if (!run?.adapter?.readRenderedText || run.entry.id !== documentId || !this.capabilitiesCurrent(run)) throw new Error('PREVIEW_UNAVAILABLE');
+    const text = await run.adapter.readRenderedText(signal);
+    signal.throwIfAborted();
+    if (!this.capabilitiesCurrent(run)) throw new DOMException('Preview changed', 'AbortError');
+    return text;
+  }
   getSearchTarget(): PreviewSearchTarget | null {
     const run = this.committed;
     if (!run || !this.capabilitiesCurrent(run)) return null;

@@ -6,6 +6,7 @@ export const MiB = 1024 * 1024;
 export const LIMITS = Object.freeze({
   pdfBytes: 100 * MiB,
   pdfPages: 1000,
+  clipboardCharacters: 50 * MiB,
   textBytes: 5 * MiB,
   htmlEditBytes: 50 * MiB,
   htmlBytes: 200 * MiB,

@@ -1,7 +1,7 @@
 import type { RatioAnchor } from '../../domain/document';
 export interface HtmlFrameEnvelope {
   version: 1; sessionToken: string; generation: number; requestId?: string;
-  type: 'READY' | 'POSITION' | 'LINK' | 'DIAGNOSTIC' | 'NAVIGATE' | 'MEASURE';
+  type: 'READY' | 'POSITION' | 'LINK' | 'DIAGNOSTIC' | 'NAVIGATE' | 'MEASURE' | 'READ_TEXT';
   payload: Record<string, unknown>;
 }
 /** Self-contained so exactly the same validator can be embedded in the nonce bridge. */
@@ -18,7 +18,7 @@ export function validHtmlEnvelope(value: unknown, direction: 'parent' | 'frame')
   const anchor = () => (p.anchorId === null || id(p.anchorId)) && ratio(p.ratio) && ratio(p.fallbackRatio);
   if (direction === 'parent') {
     if (!value.requestId) return false;
-    return value.type === 'MEASURE' ? exact(p, []) : value.type === 'NAVIGATE' && exact(p, ['anchorId', 'ratio', 'fallbackRatio']) && anchor();
+    return value.type === 'MEASURE' || value.type === 'READ_TEXT' ? exact(p, []) : value.type === 'NAVIGATE' && exact(p, ['anchorId', 'ratio', 'fallbackRatio']) && anchor();
   }
   if (value.type === 'READY') return value.requestId === undefined && exact(p, ['empty']) && typeof p.empty === 'boolean';
   if (value.type === 'POSITION') return exact(p, ['anchorId', 'ratio', 'fallbackRatio', 'headingId']) && anchor() && (p.headingId === null || id(p.headingId));
