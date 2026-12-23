@@ -1106,6 +1106,18 @@ impl Agent {
     }
 }
 
+struct AgentLock(File);
+
+impl Drop for AgentLock {
+    fn drop(&mut self) {
+        // A concurrent fork can keep the open file description alive until exec.
+        // Release the flock now so the next journal writer can take over.
+        if let Err(error) = self.0.unlock() {
+            eprintln!("QuickFile HTML folder agent unlock: {error}");
+        }
+    }
+}
+
 fn open_agent_lock(root: &Path) -> io::Result<File> {
     OpenOptions::new()
         .create(true)
@@ -1116,10 +1128,16 @@ fn open_agent_lock(root: &Path) -> io::Result<File> {
         .open(root.join(AGENT_LOCK))
 }
 
-fn try_agent_lock(root: &Path) -> io::Result<Option<File>> {
+fn lock_agent(root: &Path) -> io::Result<AgentLock> {
+    let lock = open_agent_lock(root)?;
+    lock.lock()?;
+    Ok(AgentLock(lock))
+}
+
+fn try_agent_lock(root: &Path) -> io::Result<Option<AgentLock>> {
     let lock = open_agent_lock(root)?;
     match lock.try_lock() {
-        Ok(()) => Ok(Some(lock)),
+        Ok(()) => Ok(Some(AgentLock(lock))),
         Err(fs::TryLockError::WouldBlock) => Ok(None),
         Err(fs::TryLockError::Error(error)) => Err(error),
     }
@@ -1128,7 +1146,7 @@ fn try_agent_lock(root: &Path) -> io::Result<Option<File>> {
 fn scan_in_app(
     root: PathBuf,
     install: Identity,
-    lock: File,
+    lock: AgentLock,
     approved: impl Fn() -> bool,
 ) -> io::Result<()> {
     let mut agent = Agent::new(root, install);
@@ -1172,8 +1190,7 @@ pub(crate) fn run_agent() {
         let run = || -> io::Result<()> {
             // If launchd starts late, wait for the in-app scan to finish,
             // then take over watching. Only one writer ever owns the journal.
-            let lock = open_agent_lock(&root)?;
-            lock.lock()?;
+            let _lock = lock_agent(&root)?;
             Agent::new(root, install).run()
         };
         if let Err(error) = run() {
@@ -1231,8 +1248,8 @@ mod tests {
             "requiresApproval"
         );
 
-        let lock = open_agent_lock(&root).unwrap();
-        lock.lock().unwrap();
+        let lock = lock_agent(&root).unwrap();
+        let inherited = lock.0.try_clone().unwrap();
         assert!(registration_is_current(&root, "unchanged"));
         assert!(!registration_is_current(&root, "replacement"));
         assert_eq!(watcher_state(&root, "enabled", false), "enabled");
@@ -1241,6 +1258,8 @@ mod tests {
         drop(lock);
         assert!(!registration_is_current(&root, "unchanged"));
         assert_eq!(watcher_state(&root, "enabled", false), "unavailable");
+        assert!(try_agent_lock(&root).unwrap().is_some());
+        drop(inherited);
     }
 
     #[test]
@@ -1279,12 +1298,16 @@ mod tests {
         .unwrap();
         let scan = |approved| {
             let lock = try_agent_lock(&root).unwrap().unwrap();
+            // Model a concurrently spawned process retaining the descriptor until exec.
+            let inherited = lock.0.try_clone().unwrap();
             let install = Identity {
                 bundle_id: IDENTIFIER.into(),
                 path: String::new(),
             };
             scan_in_app(root.clone(), install, lock, || approved).unwrap();
             assert!(!agent_running(&root).unwrap());
+            assert!(try_agent_lock(&root).unwrap().is_some());
+            drop(inherited);
             read::<StatusReport>(&status).unwrap()
         };
         assert_eq!(scan(false).revision, "old");
