@@ -76,13 +76,15 @@ system proxy settings.
 to share the entire saved file, even from a selection. WeChat opens its
 share sheet. For Teams, drag the file card into the chat.
 
-Feishu opens search and copies the attachment to the local clipboard.
+Choosing Feishu opens the desktop client’s search.
 Choose **Allow automatic paste…** on the file card and grant QuickFile
 Accessibility access in **System Settings → Privacy & Security → Accessibility**.
 On subsequent shares, choose a different chat with an empty message box.
-QuickFile tries to paste once. If it cannot verify the switch, click the empty
-message box and choose **Paste into this chat** on the card. Without permission,
-use **⌘V**. If the card asks you to check Feishu, look for the attachment before
+QuickFile then copies the file to the local clipboard and pastes it once.
+Canceling search leaves your clipboard intact. If it cannot verify the switch, click the empty
+message box and choose **Paste into this chat** on the card. If the clipboard
+changed, this action replaces it with the file. Without permission, QuickFile
+copies the file up front so you can use **⌘V**. If the card asks you to check Feishu, look for the attachment before
 trying again. Review the recipient and file in Feishu, then send or cancel.
 
 See the [release notes](docs/specs/0.4.3/release-notes.md) for changes to

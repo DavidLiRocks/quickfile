@@ -94,7 +94,7 @@
   "share.feishuChecking": "جارٍ التحقق من نافذة المرفقات في Feishu…",
   "share.feishuUnconfirmed": "لم يتم تأكيد المرفق. تحقق من Feishu قبل اللصق مجددًا",
   "share.feishuPasteHere": "لصق في هذه المحادثة",
-  "share.feishuDragHint": "انقر على زر النسخ أو اسحب الملف إلى محادثة Feishu",
+  "share.feishuDragHint": "اللصق في Feishu يستبدل محتوى الحافظة. يمكنك أيضًا سحب الملف",
   "share.teamsDragHint": "اسحب هذا الملف إلى محادثة Teams",
   "menu.settings": "الإعدادات…",
   "menu.file": "ملف",

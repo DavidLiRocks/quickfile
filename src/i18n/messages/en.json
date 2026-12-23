@@ -94,7 +94,7 @@
   "share.feishuChecking": "Checking for the Feishu attachment dialog…",
   "share.feishuUnconfirmed": "Check Feishu. Share again only if the file is missing",
   "share.feishuPasteHere": "Paste into this chat",
-  "share.feishuDragHint": "Click Copy or drag the file into a Feishu chat",
+  "share.feishuDragHint": "Pasting into Feishu replaces the clipboard. Or drag the file",
   "share.teamsDragHint": "Drag this file into a Teams chat",
   "menu.settings": "Settings…",
   "menu.file": "File",

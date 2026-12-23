@@ -94,7 +94,7 @@
   "share.feishuChecking": "Feishu-Anhang wird geprüft…",
   "share.feishuUnconfirmed": "Anhang unbestätigt. Vor erneutem Einfügen in Feishu prüfen",
   "share.feishuPasteHere": "In diesen Chat einfügen",
-  "share.feishuDragHint": "Auf „Kopieren“ klicken oder die Datei in einen Feishu-Chat ziehen",
+  "share.feishuDragHint": "Einfügen in Feishu ersetzt die Zwischenablage. Alternativ ziehen",
   "share.teamsDragHint": "Datei in einen Teams-Chat ziehen",
   "menu.settings": "Einstellungen…",
   "menu.file": "Ablage",

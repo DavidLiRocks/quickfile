@@ -94,7 +94,7 @@
   "share.feishuChecking": "Feishu का अटैचमेंट संवाद जाँचा जा रहा है…",
   "share.feishuUnconfirmed": "फ़ाइल की पुष्टि नहीं हुई। फिर से पेस्ट करने से पहले Feishu जाँचें",
   "share.feishuPasteHere": "इस चैट में पेस्ट करें",
-  "share.feishuDragHint": "कॉपी बटन दबाएँ या फ़ाइल को Feishu चैट में खींचें",
+  "share.feishuDragHint": "Feishu में पेस्ट करने से क्लिपबोर्ड बदल जाएगा। आप फ़ाइल खींच भी सकते हैं",
   "share.teamsDragHint": "इस फ़ाइल को Teams चैट में खींचें",
   "menu.settings": "सेटिंग…",
   "menu.file": "फ़ाइल",

@@ -94,7 +94,7 @@
   "share.feishuChecking": "Comprobando el adjunto en Feishu…",
   "share.feishuUnconfirmed": "Adjunto sin confirmar. Revisa Feishu antes de volver a pegar",
   "share.feishuPasteHere": "Pegar en este chat",
-  "share.feishuDragHint": "Pulsa Copiar o arrastra el archivo a un chat de Feishu",
+  "share.feishuDragHint": "Pegar en Feishu reemplaza el portapapeles. También puedes arrastrar el archivo",
   "share.teamsDragHint": "Arrastra el archivo a un chat de Teams",
   "menu.settings": "Ajustes…",
   "menu.file": "Archivo",

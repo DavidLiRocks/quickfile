@@ -25,7 +25,7 @@ pub(super) struct Card {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
-    Copy,
+    Restore,
     Manual,
     Selecting,
     Ready,
@@ -43,7 +43,7 @@ impl Phase {
 
     fn key(self) -> &'static str {
         match self {
-            Self::Copy => "share.feishuDragHint",
+            Self::Restore => "share.feishuDragHint",
             Self::Manual => "share.feishuPasteHint",
             Self::Selecting => "share.feishuAutoHint",
             Self::Ready => "share.feishuReady",
@@ -53,8 +53,12 @@ impl Phase {
         }
     }
 
+    fn needs_permission(self, trusted: bool) -> bool {
+        self == Self::Manual || (self == Self::Restore && !trusted)
+    }
+
     fn can_paste(self) -> bool {
-        matches!(self, Self::Ready | Self::Focus)
+        matches!(self, Self::Ready | Self::Focus | Self::Restore)
     }
 
     fn after(outcome: auto_paste::Outcome, current_chat: bool) -> Option<Self> {
@@ -71,13 +75,15 @@ struct PasteHint {
     locale: String,
     help: Retained<NSTextField>,
     label: Retained<NSTextField>,
-    copy: Retained<NSButton>,
+    needs_permission: Cell<bool>,
     action: Retained<NSButton>,
     phase: Cell<Phase>,
     since: Cell<Instant>,
     receipt: AttachmentReceipt,
     client: RefCell<Option<Retained<NSRunningApplication>>>,
     session: Cell<Option<Arc<()>>>,
+    // Initially the version observed before opening Feishu. After a copy
+    // this tracks our own write so a later user copy cancels the operation.
     generation: Cell<Option<isize>>,
 }
 
@@ -98,10 +104,11 @@ impl PasteHint {
         let text = NSString::from_str(&message(&self.locale, phase.key(), &[]));
         self.help.setStringValue(&text);
         panel.setTitle(&text);
-        self.copy.setHidden(phase != Phase::Copy);
+        let needs_permission = phase.needs_permission(auto_paste::trusted());
+        self.needs_permission.set(needs_permission);
 
         let width = panel.frame().size.width - 106.;
-        let action = if phase == Phase::Manual {
+        let action = if needs_permission {
             Some("share.feishuEnablePaste")
         } else if phase.can_paste() {
             Some("share.feishuPasteHere")
@@ -126,7 +133,7 @@ impl PasteHint {
         self.session.take();
         let phase = match self.phase.get() {
             Phase::Checking | Phase::Unconfirmed => Phase::Unconfirmed,
-            _ => Phase::Copy,
+            _ => Phase::Restore,
         };
         self.show(panel, phase);
     }
@@ -156,11 +163,12 @@ impl Card {
         }
     }
 
-    pub(super) fn assist(&self, client: Retained<NSRunningApplication>) -> bool {
+    pub(super) fn assist(&self, client: Retained<NSRunningApplication>, expected: isize) -> bool {
         let Some(hint) = &self.paste else {
             return false;
         };
         hint.client.replace(Some(client));
+        hint.generation.set(Some(expected));
         self.start(hint, false)
     }
 
@@ -176,7 +184,11 @@ impl Card {
             return false;
         }
         if !auto_paste::trusted() {
-            hint.show(&self.panel, Phase::Manual);
+            // Without Accessibility we cannot observe selection. Copy once
+            // up front so the user can still use the client's Paste command.
+            if self.copy_attachment(hint).is_some() {
+                hint.show(&self.panel, Phase::Manual);
+            }
             return false;
         }
         let token = Arc::new(());
@@ -194,13 +206,31 @@ impl Card {
         let file = hint.label.stringValue().to_string();
         let app = self.app.clone();
         tauri::async_runtime::spawn_blocking(move || {
-            let checking = || {
+            let copy = || {
                 let request = session.clone();
+                let (send, receive) = mpsc::channel();
+                let deadline = Instant::now() + Duration::from_millis(800);
+                // AppKit, the ownership watcher and lease registration all
+                // run on the main thread. Only the AX worker waits for them.
                 let _ = app.run_on_main_thread(move || {
-                    if request.upgrade().is_some() {
-                        update(id, |card, hint| hint.show(&card.panel, Phase::Checking));
+                    if request.upgrade().is_none() || Instant::now() >= deadline {
+                        return;
                     }
+                    update(id, |card, hint| {
+                        if !hint.client.borrow().as_ref().is_some_and(|c| c.isActive())
+                            || !auto_paste::trusted()
+                        {
+                            return;
+                        }
+                        if let Some(generation) = card.copy_attachment(hint) {
+                            hint.show(&card.panel, Phase::Checking);
+                            let _ = send.send(generation);
+                        }
+                    });
                 });
+                receive
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    .ok()
             };
             let outcome = autoreleasepool(|_| {
                 auto_paste::run(
@@ -209,7 +239,7 @@ impl Card {
                     session.clone(),
                     &file,
                     current_chat,
-                    checking,
+                    copy,
                 )
             });
             let _ = app.run_on_main_thread(move || {
@@ -220,7 +250,9 @@ impl Card {
                     update(id, |card, hint| {
                         hint.session.take();
                         hint.show(&card.panel, phase);
-                        if NSPasteboard::generalPasteboard().changeCount() != generation {
+                        if hint.generation.get()
+                            != Some(NSPasteboard::generalPasteboard().changeCount())
+                        {
                             hint.lost_clipboard(&card.panel);
                         }
                     });
@@ -235,22 +267,27 @@ impl Card {
         true
     }
 
-    fn retain_copy(&self, generation: isize) {
+    fn copy_attachment(&self, hint: &PasteHint) -> Option<isize> {
+        let expected = hint.generation.get()?;
+        let path = self.source.ivars().url.to_file_path()?;
+        let board = NSPasteboard::generalPasteboard();
+        let Ok(generation) = copy_file(&board, expected, &path) else {
+            hint.lost_clipboard(&self.panel);
+            return None;
+        };
         keep_alive(
             self.app.clone(),
             Lease::Clipboard(generation),
             self.directory.clone(),
         );
+        hint.generation.set(Some(generation));
+        Some(generation)
     }
 
-    pub(super) fn copied(&self, generation: isize) {
-        let Some(hint) = &self.paste else { return };
-        self.retain_copy(generation);
-        if NSPasteboard::generalPasteboard().changeCount() != generation {
+    fn watch(&self) {
+        if self.paste.is_none() {
             return;
         }
-        hint.generation.set(Some(generation));
-        hint.show(&self.panel, Phase::Manual);
         // Clipboard ownership can invalidate the action, but neither a timer
         // nor a change count can tell us that the attachment was accepted.
         let id = self.source.ivars().id;
@@ -258,17 +295,21 @@ impl Card {
             let mut watching = false;
             let mut dismiss = false;
             update(id, |card, hint| {
-                if hint.generation.get() != Some(generation) {
-                    return;
-                }
-                if NSPasteboard::generalPasteboard().changeCount() != generation {
-                    hint.lost_clipboard(&card.panel);
-                    return;
-                }
                 watching = true;
-                if hint.phase.get() == Phase::Manual && auto_paste::trusted() {
-                    // A new grant enables an explicit action, never a delayed paste.
-                    hint.show(&card.panel, Phase::Ready);
+                if let Some(generation) = hint.generation.get() {
+                    if NSPasteboard::generalPasteboard().changeCount() != generation {
+                        hint.lost_clipboard(&card.panel);
+                        return;
+                    }
+                }
+                if hint.needs_permission.get() && auto_paste::trusted() {
+                    // Granting permission alone must never target an open chat.
+                    let phase = if hint.generation.get().is_some() {
+                        Phase::Ready
+                    } else {
+                        Phase::Restore
+                    };
+                    hint.show(&card.panel, phase);
                 }
                 dismiss = hint.phase.get().dismiss_hint(
                     hint.since.get().elapsed(),
@@ -283,7 +324,7 @@ impl Card {
                 unsafe { timer.as_ref() }.invalidate();
             }
         });
-        // SAFETY: Only the UUID and generation are captured. AppKit schedules
+        // SAFETY: Only the UUID is captured. AppKit schedules
         // this on the current (main) run loop.
         unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(0.5, true, &check) }
             .setTolerance(0.1);
@@ -404,33 +445,19 @@ define_class!(
             if drag.expired.get() || drag.dragging.get() { return; }
             update(drag.id, |card, hint| {
                 let phase = hint.phase.get();
-                if phase == Phase::Manual {
+                if hint.needs_permission.get() {
                     hint.since.set(Instant::now());
                     auto_paste::request_access();
                 } else if phase.can_paste() {
+                    // Only a deliberate action can replace newer clipboard data.
+                    if phase == Phase::Restore {
+                        hint.generation.set(Some(NSPasteboard::generalPasteboard().changeCount()));
+                    }
                     card.start(hint, true);
                 }
             });
         }
 
-        #[unsafe(method(copyAttachment:))]
-        fn copy_attachment(&self, _: &NSButton) {
-            let drag = self.ivars();
-            if drag.expired.get() || drag.dragging.get() { return; }
-            let copied = ACTIVE.with(|slot| {
-                let active = slot.borrow();
-                let card = active.as_ref().filter(|c| c.source.ivars().id == drag.id)?;
-                if card.paste.as_ref()?.phase.get() != Phase::Copy { return None; }
-                let path = drag.url.to_file_path()?;
-                let board = NSPasteboard::generalPasteboard();
-                let generation = copy_file(&board, board.changeCount(), &path).ok()?;
-                card.retain_copy(generation);
-                Some(drag.id)
-            });
-            if let Some(id) = copied {
-                finish(id, false);
-            }
-        }
     }
 
     unsafe impl NSDraggingSource for FileDragView {
@@ -636,25 +663,6 @@ pub(super) fn prepare(
     button.setFrame(rect(width - 36., 40., 26., 26.));
     content.addSubview(&button);
     let paste = if target == Target::Feishu {
-        let copy_label = NSString::from_str(&message(locale, "menu.copy", &[]));
-        let symbol = NSImage::imageWithSystemSymbolName_accessibilityDescription(
-            &NSString::from_str("doc.on.doc"),
-            Some(&copy_label),
-        )
-        .ok_or(Error::TargetRejected)?;
-        // SAFETY: The panel retains the view, which implements copyAttachment:.
-        let copy = unsafe {
-            NSButton::buttonWithImage_target_action(
-                &symbol,
-                Some(&source),
-                Some(sel!(copyAttachment:)),
-                mtm,
-            )
-        };
-        copy.setBordered(false);
-        copy.setToolTip(Some(&copy_label));
-        copy.setFrame(rect(width - 36., 12., 26., 26.));
-        content.addSubview(&copy);
         // SAFETY: The panel retains the view implementing pasteHere:.
         let action = unsafe {
             NSButton::buttonWithTitle_target_action(
@@ -674,8 +682,8 @@ pub(super) fn prepare(
             help,
             label,
             action,
-            copy,
-            phase: Cell::new(Phase::Copy),
+            needs_permission: Cell::new(false),
+            phase: Cell::new(Phase::Restore),
             since: Cell::new(Instant::now()),
             receipt: AttachmentReceipt::default(),
             client: RefCell::new(None),
@@ -699,6 +707,7 @@ pub(super) fn show(card: Card) {
     close();
     let id = card.source.ivars().id;
     let app = card.app.clone();
+    card.watch();
     card.panel.orderFrontRegardless();
     ACTIVE.with(|slot| slot.replace(Some(card)));
     tauri::async_runtime::spawn(async move {
@@ -718,7 +727,7 @@ mod tests {
         assert!(Phase::Manual.dismiss_hint(elapsed, false));
         assert!(!Phase::Manual.dismiss_hint(elapsed, true));
         for phase in [
-            Phase::Copy,
+            Phase::Restore,
             Phase::Selecting,
             Phase::Ready,
             Phase::Focus,
@@ -727,6 +736,15 @@ mod tests {
         ] {
             assert!(!phase.dismiss_hint(elapsed, false));
         }
+    }
+
+    #[test]
+    fn a_lost_file_url_offers_a_single_paste_action_or_permission_request() {
+        assert!(Phase::Restore.can_paste());
+        assert!(!Phase::Restore.needs_permission(true));
+        assert!(Phase::Restore.needs_permission(false));
+        assert!(!Phase::Unconfirmed.can_paste());
+        assert!(!Phase::Unconfirmed.needs_permission(false));
     }
 
     #[test]
@@ -792,7 +810,7 @@ mod tests {
         }
         assert_eq!(
             instruction(Target::Feishu, "zh-Hans").unwrap(),
-            "点按复制按钮，或拖入飞书会话"
+            "放入飞书将替换剪贴板内容，也可直接拖入"
         );
         assert!(instruction(Target::Wechat, "en").is_err());
     }

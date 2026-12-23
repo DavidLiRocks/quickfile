@@ -29,9 +29,12 @@ impl Element {
         Some(pair)
     }
 
-    fn center_element(&self, window: &Element) -> Option<Element> {
-        let [x, y] = window.geometry("AXPosition", 1)?;
-        let [w, h] = window.geometry("AXSize", 2)?;
+    pub(super) fn center_element(&self, area: &Element) -> Option<Element> {
+        let [x, y] = area.geometry("AXPosition", 1)?;
+        let [w, h] = area.geometry("AXSize", 2)?;
+        if w <= 0. || h <= 0. {
+            return None;
+        }
         // SAFETY: A hit test reads the accessibility tree of this app only.
         // Never use the coordinates to click, or as proof of a dialog.
         let element = owned_object(|out| unsafe {

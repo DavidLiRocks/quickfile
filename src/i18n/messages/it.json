@@ -94,7 +94,7 @@
   "share.feishuChecking": "Verifica dell’allegato in Feishu…",
   "share.feishuUnconfirmed": "Allegato non confermato. Controlla Feishu prima di incollare di nuovo",
   "share.feishuPasteHere": "Incolla in questa chat",
-  "share.feishuDragHint": "Fai clic su Copia o trascina il file in una chat di Feishu",
+  "share.feishuDragHint": "Incollare in Feishu sostituisce gli appunti. Puoi anche trascinare il file",
   "share.teamsDragHint": "Trascina il file in una chat di Teams",
   "menu.settings": "Impostazioni…",
   "menu.file": "File",

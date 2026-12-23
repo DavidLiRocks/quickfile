@@ -94,7 +94,7 @@
   "share.feishuChecking": "Verificando o anexo no Feishu…",
   "share.feishuUnconfirmed": "Anexo não confirmado. Confira o Feishu antes de colar de novo",
   "share.feishuPasteHere": "Colar nesta conversa",
-  "share.feishuDragHint": "Clique em Copiar ou arraste o arquivo para uma conversa no Feishu",
+  "share.feishuDragHint": "Colar no Feishu substitui a área de transferência. Ou arraste o arquivo",
   "share.teamsDragHint": "Arraste o arquivo para uma conversa do Teams",
   "menu.settings": "Ajustes…",
   "menu.file": "Arquivo",

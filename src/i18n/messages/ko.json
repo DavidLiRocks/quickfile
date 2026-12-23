@@ -94,7 +94,7 @@
   "share.feishuChecking": "Feishu 첨부 확인 창을 확인하는 중…",
   "share.feishuUnconfirmed": "첨부 여부가 불확실합니다. 다시 붙여넣기 전에 Feishu를 확인하세요",
   "share.feishuPasteHere": "현재 채팅에 붙여넣기",
-  "share.feishuDragHint": "복사 버튼을 누르거나 파일을 Feishu 채팅으로 드래그하세요",
+  "share.feishuDragHint": "Feishu에 붙여넣으면 클립보드가 바뀝니다. 파일을 끌어도 됩니다",
   "share.teamsDragHint": "이 파일을 Teams 채팅으로 드래그하세요",
   "menu.settings": "설정…",
   "menu.file": "파일",

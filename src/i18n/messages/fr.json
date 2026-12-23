@@ -94,7 +94,7 @@
   "share.feishuChecking": "Vérification de la pièce jointe dans Feishu…",
   "share.feishuUnconfirmed": "Pièce jointe non confirmée. Vérifiez Feishu avant de recoller",
   "share.feishuPasteHere": "Coller dans ce chat",
-  "share.feishuDragHint": "Cliquez sur Copier ou glissez le fichier dans un chat Feishu",
+  "share.feishuDragHint": "Coller dans Feishu remplace le presse-papiers. Vous pouvez aussi glisser le fichier",
   "share.teamsDragHint": "Faites glisser ce fichier dans un chat Teams",
   "menu.settings": "Réglages…",
   "menu.file": "Fichier",

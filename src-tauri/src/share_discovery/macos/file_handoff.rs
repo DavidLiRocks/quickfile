@@ -240,8 +240,8 @@ fn launch(
         let _ = sender.send(Err(Error::TargetProbeTimeout));
         return;
     }
-    // Feishu must not come forward until its file is ready to paste. Teams
-    // can activate directly because the user starts a separate drag gesture.
+    // Remember only the clipboard version. With Accessibility the file is
+    // copied after selection, never just because the client was opened.
     let clipboard_generation =
         (target == Target::Feishu).then(|| NSPasteboard::generalPasteboard().changeCount());
     let config = NSWorkspaceOpenConfiguration::configuration();
@@ -314,29 +314,16 @@ impl FileShare {
         let result = card.receipt();
         if self.target == Target::Feishu {
             let bundle = launch.client.bundleURL().ok_or(Error::TargetChanged)?;
-            let board = NSPasteboard::generalPasteboard();
-            // If the user copied something during launch or the pasteboard
-            // refuses the write, dragging still works with the original file.
-            let copied = launch
-                .clipboard_generation
-                .and_then(|expected| copy_file(&board, expected, &self.path).ok());
+            let expected = launch.clipboard_generation.ok_or(Error::TargetRejected)?;
             if !launch
                 .client
                 .activateWithOptions(NSApplicationActivationOptions::empty())
             {
-                if let Some(generation) = copied {
-                    clear_if_owned(&board, generation);
-                }
                 return Err(Error::TargetRejected);
             }
-            if let Some(generation) = copied {
-                card.copied(generation);
-                if card.assist(launch.client) {
-                    card::show(card);
-                    return Ok(result);
-                }
+            if !card.assist(launch.client, expected) {
+                open_feishu_search(&bundle);
             }
-            open_feishu_search(&bundle);
         }
         card::show(card);
         Ok(result)

@@ -94,7 +94,7 @@
   "share.feishuChecking": "正在核对飞书的附件确认框…",
   "share.feishuUnconfirmed": "请先检查飞书，仅在缺少附件时重新分享",
   "share.feishuPasteHere": "放入当前会话",
-  "share.feishuDragHint": "点按复制按钮，或拖入飞书会话",
+  "share.feishuDragHint": "放入飞书将替换剪贴板内容，也可直接拖入",
   "share.teamsDragHint": "将此文件拖入 Teams 会话",
   "menu.settings": "设置…",
   "menu.file": "文件",
