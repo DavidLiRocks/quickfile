@@ -128,7 +128,7 @@ impl Element {
                 .is_some_and(|chat| chat.has_class("lark__editor--chat"))
     }
 
-    fn caret_at_start(&self) -> bool {
+    fn placeholder_caret(&self, length: isize) -> bool {
         let Some(selection) = self.attribute("AXSelectedTextRange") else {
             return false;
         };
@@ -138,16 +138,17 @@ impl Element {
         unsafe {
             CFGetTypeID(&selection) == AXValueGetTypeID()
                 && AXValueGetValue(&selection, 4, range.as_mut_ptr().cast()) != 0
-                && range == [0, 0]
+                && in_placeholder(range, length)
         }
     }
 
     // The verified client exposes its placeholder as four static labels,
     // which Chromium includes in AXNumberOfCharacters. Only accept that
-    // specific layout with an empty selection and disabled send control.
+    // specific layout with a collapsed caret and disabled send control.
+    // The caret can be inside the placeholder even before any input.
     // The control is a sibling of the editor wrapper. Never press it.
-    fn placeholder_only(&self) -> bool {
-        if !self.caret_at_start() {
+    fn placeholder_only(&self, length: isize) -> bool {
+        if !self.placeholder_caret(length) {
             return false;
         }
         let groups = self.children().collect::<Vec<_>>();
@@ -180,7 +181,7 @@ impl Element {
             .attribute("AXNumberOfCharacters")
             .and_then(|v| v.downcast::<NSNumber>().ok())
             .map(|n| n.integerValue());
-        editor_empty(length, || self.placeholder_only())
+        editor_empty(length, |n| self.placeholder_only(n))
     }
 
     // Feishu may focus the page or sidebar while the composer stays visible.
@@ -264,18 +265,22 @@ impl Element {
         false
     }
 
-    // A layout can retain focus after a search result opens. Only focus a
-    // different, uncovered composer in the same window. Never click a point.
-    fn focus_replacement(
+    fn is_layout(&self) -> bool {
+        self.matches("AXRole", "AXWebArea") || self.matches("AXRole", "AXGroup")
+    }
+
+    // Focus only a visible composer in the same window. Automatic selection
+    // requires a different editor. Only the card button allows the current one.
+    fn focus_editor(
         &self,
-        old: &Self,
+        old: Option<&Self>,
         window: &Self,
         layout: &Self,
         live: &impl Fn() -> bool,
     ) -> Option<Self> {
         let (field, front) = self.chat_editor()?;
         if !front.same(window)
-            || field.same(old)
+            || old.is_some_and(|old| field.same(old))
             || !field.empty()
             || !self.exposed(&field)
             || !self.element("AXFocusedWindow")?.same(window)
@@ -347,10 +352,10 @@ enum Step {
 }
 
 impl Step {
-    fn layout(&self, elapsed: Duration) -> Self {
+    fn layout(&self, elapsed: Duration, in_search: bool) -> Self {
         match self {
             _ if elapsed >= LAYOUT_LIMIT => Self::Stop,
-            Self::Searching if elapsed >= SETTLE_TIME => Self::FocusReplacement,
+            Self::Searching if !in_search && elapsed >= SETTLE_TIME => Self::FocusReplacement,
             Self::Searching => Self::Searching,
             Self::Waiting => Self::Waiting,
             _ => Self::Stop,
@@ -391,30 +396,41 @@ fn destination(
     live: &impl Fn() -> bool,
 ) -> Option<(Element, Element)> {
     if current_chat {
-        let (field, Focus::Chat) = ax.focus()? else {
-            return None;
+        let (field, focus) = ax.focus()?;
+        let window = ax.element("AXFocusedWindow")?;
+        let editor = match focus {
+            Focus::Chat => field,
+            Focus::Other if field.is_layout() && field.element("AXWindow")?.same(&window) => {
+                ax.focus_editor(None, &window, &field, live)?
+            }
+            _ => return None,
         };
-        return Some((field, ax.element("AXFocusedWindow")?));
+        return Some((editor, window));
     }
     let baseline = Instant::now();
-    let (old, window, mut step) = loop {
+    let (old, window, mut search) = loop {
         if !live() {
             return None;
         }
-        if matches!(ax.focus(), Some((_, Focus::Search))) {
+        if let Some((field, Focus::Search)) = ax.focus() {
             // Do not toggle an existing search closed, or mistake its own
             // text field for the previous conversation's editor.
             let (old, window) = ax.behind_search()?;
-            break (old, window, Step::Searching);
+            break (old, window, Some(field.element("AXWindow")?));
         }
         let initial = ax.chat_editor();
         if initial.is_some() || baseline.elapsed() >= SETTLE_TIME {
             let bundle = client.bundleURL().filter(|_| live())?;
             open_feishu_search(&bundle);
             let (old, window) = initial?;
-            break (old, window, Step::Waiting);
+            break (old, window, None);
         }
         thread::sleep(Duration::from_millis(70));
+    };
+    let mut step = if search.is_some() {
+        Step::Searching
+    } else {
+        Step::Waiting
     };
     let mut gap = None;
     let mut restored = None;
@@ -441,14 +457,31 @@ fn destination(
             }
             continue;
         };
-        if focus == Focus::Other
-            && (field.matches("AXRole", "AXWebArea") || field.matches("AXRole", "AXGroup"))
-            && field.element("AXWindow")?.same(&window)
-        {
+        if focus == Focus::Search {
+            let dialog = field.element("AXWindow")?;
+            if search
+                .as_ref()
+                .is_some_and(|previous| !previous.same(&dialog))
+            {
+                return None;
+            }
+            search = Some(dialog);
+        }
+        if focus == Focus::Other && field.is_layout() {
+            let front = field.element("AXWindow")?;
             let elapsed = gap.get_or_insert_with(Instant::now).elapsed();
-            match step.layout(elapsed) {
+            // Clicking a result moves focus inside the search dialog before
+            // it closes. This is neither a destination nor a cancellation.
+            let in_search = search.as_ref().is_some_and(|dialog| dialog.same(&front));
+            if !in_search && !front.same(&window) {
+                if step == Step::Waiting && start.elapsed() < Duration::from_secs(3) {
+                    continue;
+                }
+                return None;
+            }
+            match step.layout(elapsed, in_search) {
                 Step::FocusReplacement => {
-                    let focused = ax.focus_replacement(&old, &window, &field, live)?;
+                    let focused = ax.focus_editor(Some(&old), &window, &field, live)?;
                     return Some((focused, window));
                 }
                 Step::Waiting | Step::Searching => continue,
@@ -571,10 +604,14 @@ fn prepare_paste(
     valid_target()
 }
 
-fn editor_empty(length: Option<isize>, placeholder_only: impl FnOnce() -> bool) -> bool {
+fn in_placeholder([position, selected]: [isize; 2], length: isize) -> bool {
+    selected == 0 && (0..length).contains(&position)
+}
+
+fn editor_empty(length: Option<isize>, placeholder_only: impl FnOnce(isize) -> bool) -> bool {
     match length {
         Some(0) => true,
-        Some(n) if n > 0 => placeholder_only(),
+        Some(n) if n > 0 => placeholder_only(n),
         _ => false,
     }
 }
@@ -607,13 +644,30 @@ mod tests {
     }
 
     #[test]
+    fn result_focus_waits_inside_search_without_ever_focusing_a_chat() {
+        assert_eq!(Step::Searching.layout(SETTLE_TIME, true), Step::Searching);
+        assert_eq!(Step::Searching.layout(LAYOUT_LIMIT, true), Step::Stop);
+        assert_eq!(Step::Searching.next(Focus::Chat, false), Step::Stop);
+        assert_eq!(Step::Searching.next(Focus::Chat, true), Step::CheckEditor);
+    }
+
+    #[test]
     fn only_a_recent_search_can_move_focus_from_layout_to_a_replacement() {
-        assert_eq!(Step::Waiting.layout(SETTLE_TIME), Step::Waiting);
-        assert_eq!(Step::Searching.layout(Duration::ZERO), Step::Searching);
-        assert_eq!(Step::Searching.layout(SETTLE_TIME), Step::FocusReplacement);
-        assert_eq!(Step::Searching.layout(LAYOUT_LIMIT), Step::Stop);
-        assert_eq!(Step::Stop.layout(SETTLE_TIME), Step::Stop);
-        assert_eq!(Step::FocusReplacement.layout(SETTLE_TIME), Step::Stop);
+        assert_eq!(Step::Waiting.layout(SETTLE_TIME, false), Step::Waiting);
+        assert_eq!(
+            Step::Searching.layout(Duration::ZERO, false),
+            Step::Searching
+        );
+        assert_eq!(
+            Step::Searching.layout(SETTLE_TIME, false),
+            Step::FocusReplacement
+        );
+        assert_eq!(Step::Searching.layout(LAYOUT_LIMIT, false), Step::Stop);
+        assert_eq!(Step::Stop.layout(SETTLE_TIME, false), Step::Stop);
+        assert_eq!(
+            Step::FocusReplacement.layout(SETTLE_TIME, false),
+            Step::Stop
+        );
     }
 
     #[test]
@@ -661,12 +715,21 @@ mod tests {
     }
 
     #[test]
+    fn a_placeholder_accepts_only_a_collapsed_caret_inside_its_bounds() {
+        assert!(in_placeholder([0, 0], 23));
+        assert!(in_placeholder([12, 0], 23));
+        for range in [[-1, 0], [23, 0], [isize::MAX, 0], [12, 1], [0, 1]] {
+            assert!(!in_placeholder(range, 23));
+        }
+    }
+
+    #[test]
     fn placeholder_requires_positive_evidence_beyond_the_character_count() {
-        assert!(editor_empty(Some(0), || unreachable!()));
-        assert!(editor_empty(Some(23), || true));
-        assert!(!editor_empty(Some(23), || false));
-        assert!(!editor_empty(None, || true));
-        assert!(!editor_empty(Some(-1), || true));
+        assert!(editor_empty(Some(0), |_| unreachable!()));
+        assert!(editor_empty(Some(23), |_| true));
+        assert!(!editor_empty(Some(23), |_| false));
+        assert!(!editor_empty(None, |_| true));
+        assert!(!editor_empty(Some(-1), |_| true));
     }
 
     #[test]

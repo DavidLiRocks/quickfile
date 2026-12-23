@@ -82,9 +82,10 @@ Accessibility access in **System Settings → Privacy & Security → Accessibili
 Return to Feishu within 90 seconds and choose a different chat with an empty
 message box in search. QuickFile pastes the file once. On shares that start
 with permission, QuickFile waits until you choose the chat to copy the file.
-Canceling search then leaves your clipboard intact. If it cannot verify the switch, click the empty
-message box and choose **Paste into this chat** on the card. If the clipboard
-changed, this action replaces it with the file. Without permission, QuickFile
+Canceling search then leaves your clipboard intact. If Feishu reuses the same
+message box, QuickFile cannot tell a switch from a canceled search. Check the
+chat and choose **Paste into this chat** on the card. This action can focus
+an empty message box and replaces any newer clipboard contents with the file. Without permission, QuickFile
 copies the file up front so you can use **⌘V**. If the card asks you to check Feishu, look for the attachment before
 trying again. Review the recipient and file in Feishu, then send or cancel.
 
