@@ -8,6 +8,44 @@ test.afterEach(async ({ page }) => { await page.evaluate(() => window.localHtml?
 
 test.describe('isolated local applications', () => {
   test.skip(!!sample, 'The actual user sample uses its own resource root.');
+  test('renders native inline and display MathML with or without report scripts', async ({ page }) => {
+    const source = '<p>Read <span class="katex"><math><semantics>' +
+      '<msub><mi>k</mi><mn>1</mn></msub><annotation encoding="application/x-tex">k_1</annotation>' +
+      '</semantics></math></span></p><math display="block"><mfrac><mn>1</mn><mn>2</mn></mfrac></math>' +
+      '<script>document.body.dataset.ready = "yes"</script>';
+    for (const live of [false, true]) {
+      await page.evaluate(({ source, live }) => window.localHtml.open(source, live), { source, live });
+      const frame = page.frameLocator('#preview iframe');
+      await expect(frame.locator('math')).toHaveCount(2);
+      await expect(frame.locator('.katex math msub')).toBeVisible();
+      await expect(frame.locator('.katex')).toHaveText('k1');
+      const fraction = frame.locator('math[display="block"] mfrac');
+      await expect(fraction).toBeVisible();
+      const [top, bottom] = await fraction.locator('mn').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().top));
+      expect(top).toBeLessThan(bottom);
+      expect(await frame.locator('body').getAttribute('data-ready')).toBe(live ? 'yes' : null);
+    }
+  });
+  test('reports can initialize progress and bind dialog controls before drawing a calculation', async ({ page }) => {
+    const source = '<progress max="10" value="1"></progress><output></output>' +
+      '<dialog><button id="cancel" data-qf-dialog-close>Cancel</button><button id="close">Close</button></dialog>' +
+      '<script>document.querySelector("progress").value = 5;' +
+      'const dialog = document.querySelector("dialog"); document.querySelector("#close").onclick = () => dialog.close();' +
+      'document.querySelector("output").textContent = "1 + 1 = 2"; dialog.showModal()</script>';
+    const frame = page.frameLocator('#preview iframe');
+    await page.evaluate(text => window.localHtml.open(text), source);
+    await expect(frame.locator('progress')).toHaveJSProperty('value', 1);
+    await expect(frame.locator('dialog')).toHaveCount(0);
+    await expect(frame.locator('output')).toBeEmpty();
+    await page.evaluate(text => window.localHtml.open(text, true), source);
+    await expect(frame.locator('progress')).toHaveJSProperty('value', 5);
+    await expect(frame.locator('output')).toHaveText('1 + 1 = 2');
+    await expect(frame.locator('[data-qf-dialog-close]')).toHaveCount(0);
+    await expect(frame.locator('#cancel')).toHaveText('Cancel');
+    await expect(frame.locator('#close')).toHaveText('Close');
+    await frame.getByRole('button', { name: 'Close' }).click();
+    await expect(frame.locator('dialog')).toBeHidden();
+  });
   test('real product factory renders local scripts, exact CSS and script-relative assets in an opaque frame', async ({ page }) => {
     const remote: string[] = []; page.on('request', request => { if (request.url().includes('blocked.invalid')) remote.push(request.url()); });
     await page.evaluate(text => window.localHtml.open(text), shell);

@@ -10,6 +10,29 @@ const parse = (text: string, load = noLoad) => parseHtmlBytes(bytes(text), load,
 const resource = (id: string, text: string): HtmlResourceBytes => ({ resourceId: id, mime: 'text/css', role: 'style', bytes: bytes(text), sizeBytes: bytes(text).byteLength });
 
 describe('non-executing HTML policy', () => {
+  it('keeps MathML layout and labels without activating alternate content or foreign descendants', async () => {
+    const source = '<h2>Area <math class="inline"><semantics><msup><mi>x</mi><mn>2</mn></msup>' +
+      '<annotation encoding="application/x-tex">x^2</annotation></semantics></math></h2>' +
+      '<math display="block" aria-label="matrix" data-qf-script="2" onclick="ignored()">' +
+      '<mtable columnalign="right left"><mtr><mtd><mo stretchy="false">=</mo></mtd>' +
+      '<mtd><mtext>值<span>ignored</span></mtext></mtd></mtr></mtable>' +
+      '<mi href="other.html" xlink:href="#link" style="background:url(icon.png)">y</mi><template>ignored</template>' +
+      '<annotation-xml encoding="text/html"><img src="icon.png"><script>ignored()</script></annotation-xml></math>';
+    for (const allowScripts of [false, true]) {
+      const result = await parseHtmlBytes(bytes(source), noLoad, signal(), { allowScripts, allowRemoteResources: true });
+      expect(result.html).toContain('<math class="inline">');
+      expect(result.html).toContain('<msup><mi>x</mi><mn>2</mn></msup>');
+      expect(result.html).toContain('<math display="block" aria-label="matrix"><mtable columnalign="right left">');
+      expect(result.html).toContain('<mo stretchy="false">=</mo>');
+      expect(result.html).toContain('<mtext>值</mtext>');
+      expect(result.html).toContain('<mi>y</mi>');
+      expect(result.html).not.toMatch(/annotation|ignored|icon\.png|data-qf-script|onclick|href=/);
+      expect(result.outline[0].label).toBe('Area x2');
+      expect(result.localScripts).toBeUndefined();
+      expect(result.hasEventHandlers).toBeUndefined();
+      expect(result.diagnostics).toEqual([]);
+    }
+  });
   it('opts empty local application shells into a separate origin without executing or loading their assets in the worker', async () => {
     const source = '<head><link rel="stylesheet" href="./assets/app.css"><script defer src="./assets/a.js"></script><script type="module" src="./assets/b.js"></script></head><body><div id="root"></div></body>';
     const result = await parseHtmlBytes(bytes(source), noLoad, signal(), { allowLocalScripts: true });
@@ -17,7 +40,8 @@ describe('non-executing HTML policy', () => {
     expect(result.html).not.toContain('<script'); expect(result.html).toContain('href="./assets/app.css"');
     expect(result.resourceBytes).toBe(0);
     expect((await parse(source)).localScripts).toBeUndefined();
-    for (const markup of ['<p>Static body</p>' + source, source.replace('./assets/a.js', 'https://evil.test/app.js'), source.replace('src="./assets/a.js"', '')]) {
+    for (const markup of ['<p>Static body</p>' + source, '<math><mspace width="1em"/></math>' + source, '<progress></progress>' + source,
+      source.replace('./assets/a.js', 'https://evil.test/app.js'), source.replace('src="./assets/a.js"', '')]) {
       expect((await parseHtmlBytes(bytes(markup), noLoad, signal(), { allowLocalScripts: true })).localScripts).toBeUndefined();
     }
   });

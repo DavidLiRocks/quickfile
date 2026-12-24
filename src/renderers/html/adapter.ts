@@ -86,7 +86,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
       safe = DOMPurify.sanitize(parsed!.html, {
         WHOLE_DOCUMENT: true, ADD_TAGS: usesScriptedPage() ? ['style', 'link'] : ['style'],
         ADD_ATTR: ['disabled', 'tabindex', 'integrity', 'crossorigin'],
-        FORBID_TAGS: ['script', 'base', 'meta', 'iframe', 'frame', 'object', 'embed', 'form', 'math',
+        FORBID_TAGS: ['script', 'base', 'meta', 'iframe', 'frame', 'object', 'embed', 'form',
           ...(allowScripts ? [] : ['svg'])],
         FORBID_ATTR: ['srcset', 'action', 'formaction', 'target', 'download', 'ping', 'nonce', 'srcdoc'],
         ALLOW_DATA_ATTR: true,
@@ -115,6 +115,10 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
       }
       // These attributes are inert through both sanitizers. Restore them only in
       // the detached document that will be served inside the opaque preview.
+      if (allowScripts) for (const button of doc.querySelectorAll('dialog > button[data-qf-dialog-close]')) {
+        button.id = 'close';
+        button.removeAttribute('data-qf-dialog-close');
+      }
       if (parsed!.hasRemoteResources) for (const image of doc.querySelectorAll<HTMLImageElement>('img[data-qf-src]')) {
         image.src = image.dataset.qfSrc!;
         delete image.dataset.qfSrc;

@@ -6,10 +6,11 @@ import { HtmlResources, sanitizeSvgChildren } from './resources';
 import { rewriteCss, sanitizeMediaCondition } from './css';
 import { assertHtmlLayout } from './layout-budget';
 import { htmlEventMarker, isHtmlEventAttribute } from './event-attributes';
+import { sanitizeMathML } from './mathml';
 
 type MutableOutline = { id: string; label: string; level: number; target: { kind: 'html'; anchorId: string }; children: MutableOutline[] };
-const allowedTags = new Set(('html head body title style a abbr address article aside b bdi bdo blockquote br caption center cite code col colgroup dd del details dfn div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header hgroup hr i img input ins kbd label legend li main mark nav ol optgroup option output p pre q rp rt ruby s samp section select small span strong sub summary sup table tbody td textarea tfoot th thead time tr u ul var wbr button fieldset form').split(' '));
-const dropTags = new Set(['script', 'noscript', 'iframe', 'frame', 'frameset', 'object', 'embed', 'template', 'base', 'meta', 'audio', 'video', 'source', 'track', 'canvas']);
+const allowedTags = new Set(('html head body title style a abbr address article aside b bdi bdo blockquote br caption center cite code col colgroup dd del details dfn div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header hgroup hr i img input ins kbd label legend li main mark nav ol optgroup option output p pre progress q rp rt ruby s samp section select small span strong sub summary sup table tbody td textarea tfoot th thead time tr u ul var wbr button fieldset form').split(' '));
+const dropTags = new Set(['script', 'noscript', 'iframe', 'frame', 'frameset', 'object', 'embed', 'template', 'base', 'meta', 'audio', 'video', 'source', 'track', 'canvas', 'annotation', 'annotation-xml']);
 const safeAttrs = new Set(('id class title lang dir hidden role aria-label aria-labelledby aria-describedby aria-hidden width height alt colspan rowspan scope headers start reversed value type min max step for checked selected multiple size rows cols wrap open datetime cite align valign border cellpadding cellspacing color bgcolor face name').split(' '));
 const blockTags = new Set(('p div section article main li pre blockquote table figure dd dt header footer').split(' '));
 const formControls = new Set(['input', 'select', 'button', 'textarea', 'fieldset', 'option', 'optgroup']);
@@ -47,7 +48,7 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
     if (++nodeCount > LIMITS.renderedNodes) htmlFailure('NODE_LIMIT');
     if (depth > 256) htmlFailure('HTML_DEPTH');
     if ('childNodes' in node) for (const child of node.childNodes) count.push({ node: child, depth: depth + 1 });
-    if ('tagName' in node && node.tagName === 'template') count.push({ node: (node as P.Template).content, depth: depth + 1 });
+    if ('tagName' in node && node.tagName === 'template' && node.namespaceURI === htmlNames.NS.HTML) count.push({ node: (node as P.Template).content, depth: depth + 1 });
   }
   const resources = new HtmlResources(load, signal, nodeCount, options);
   const outlines: MutableOutline[] = [], outlineStack: MutableOutline[] = [];
@@ -76,7 +77,7 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
     const node = content.pop()!;
     if (node.nodeName === '#text' && (node as P.TextNode).value.trim()) shell = false;
     if ('tagName' in node && !dropTags.has(node.tagName)) {
-      if (['img', 'svg', 'canvas', 'input', 'video', 'audio'].includes(node.tagName)) shell = false;
+      if (['img', 'svg', 'math', 'progress', 'canvas', 'input', 'video', 'audio'].includes(node.tagName)) shell = false;
       content.push(...node.childNodes);
     }
   }
@@ -123,6 +124,10 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
     const textTemplate = allowScripts && tag === 'template' && node.namespaceURI === htmlNames.NS.HTML
       && (node as P.Template).content.childNodes.every(child => child.nodeName === '#text');
     if (dropTags.has(tag) && !textTemplate) { remove(parent, node); continue; }
+    if (tag === 'math' && node.namespaceURI === htmlNames.NS.MATHML) {
+      sanitizeMathML(node, signal);
+      continue;
+    }
     if (tag === 'svg') {
       if (allowScripts && node.namespaceURI === htmlNames.NS.SVG) {
         // Reports draw into the original SVG after load. Apply the same passive
@@ -201,6 +206,11 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
     if (handlers.length) {
       hasEventHandlers = true;
       put(node, htmlEventMarker, JSON.stringify(handlers));
+    }
+    // "close" collides with Document.close. Mark only this dialog action,
+    // without forwarding arbitrary IDs removed by the second sanitizer.
+    if (allowScripts && tag === 'button' && parent.nodeName === 'dialog' && originalId === 'close') {
+      put(node, 'data-qf-dialog-close', '');
     }
     if (inlineStyle) { const style = localShell ? inlineStyle : await rewriteCss(inlineStyle, resources, null, 0, new Set(), true, `${tag} style[${++styleIndex}]`); if (style) put(node, 'style', style); }
     if (tag === 'style') {
