@@ -78,6 +78,7 @@
     "allow-get-reader-fullscreen-state",
     "allow-create-html-preview",
     "allow-close-html-preview",
+    "allow-print-html-preview",
     "allow-set-active-watch",
     "allow-get-active-watch-state",
     "allow-probe-active-document",

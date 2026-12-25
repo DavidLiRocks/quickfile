@@ -92,6 +92,21 @@ describe('landed NativeClient adapters', () => {
     expect(lease.url).not.toContain('scope');
     await lease.dispose(); expect(client.closeHtmlPreview).toHaveBeenCalledWith('preview-id');
   });
+  it('binds macOS printing to the interactive preview ID without exposing a resource token', async () => {
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh)' });
+    const printHtmlPreview = vi.fn(async () => {});
+    const service = createNativeHtmlWebPageService({
+      createHtmlPreview: async () => 'report-id', closeHtmlPreview: async () => {}, printHtmlPreview,
+    });
+    const scope = { documentId: 'a', resourceScopeToken: 'private' };
+    const passive = await service.create(scope, 'report');
+    expect(passive.print).toBeUndefined();
+    const live = await service.create(scope, 'report', [], true);
+    await live.print?.('snapshot');
+    expect(printHtmlPreview).toHaveBeenCalledWith('report-id', 'snapshot');
+    await live.dispose();
+    await passive.dispose();
+  });
   it('retains the CSS resourceId base and reads bounded exact binary ranges', async () => {
     const readResource = vi.fn(async (_token: string, _offset: number, count: number) => new ArrayBuffer(count));
     const resolveResource = vi.fn(async () => ({ resourceId: 'css-child', resourceToken: 'opaque-resource', role: 'style' as const, mime: 'text/css', sizeBytes: LIMITS.readRangeBytes + 7 }));

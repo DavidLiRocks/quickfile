@@ -65,11 +65,7 @@ impl HtmlPreviews {
             pages.remove(id);
         }
     }
-    fn read(&self, broker: &Broker, path: &str) -> Result<(&'static str, Vec<u8>, bool), String> {
-        let (id, reference) = path
-            .strip_prefix('/')
-            .and_then(|p| p.split_once('/'))
-            .ok_or("RESOURCE_FORBIDDEN")?;
+    fn active_page(&self, broker: &Broker, id: &str) -> Result<Arc<Page>, String> {
         let page = self
             .pages
             .lock()
@@ -78,6 +74,21 @@ impl HtmlPreviews {
             .cloned()
             .ok_or("TOKEN_EXPIRED")?;
         broker.validate_html_scope(&page.resource_scope_token)?;
+        Ok(page)
+    }
+    #[cfg(target_os = "macos")]
+    pub fn validate_print(&self, broker: &Broker, id: &str) -> Result<(), String> {
+        if !self.active_page(broker, id)?.interactive {
+            return Err("RESOURCE_FORBIDDEN".into());
+        }
+        Ok(())
+    }
+    fn read(&self, broker: &Broker, path: &str) -> Result<(&'static str, Vec<u8>, bool), String> {
+        let (id, reference) = path
+            .strip_prefix('/')
+            .and_then(|p| p.split_once('/'))
+            .ok_or("RESOURCE_FORBIDDEN")?;
+        let page = self.active_page(broker, id)?;
         match reference {
             "__document__.html" => Ok((
                 "text/html; charset=utf-8",
@@ -333,6 +344,31 @@ mod tests {
         pages.close(&id);
         drop(broker);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn printing_requires_an_active_interactive_html_scope() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("index.html");
+        std::fs::write(&path, "Report").unwrap();
+        let broker = Broker::default();
+        let pages = HtmlPreviews::default();
+        let token = resource_scope(&broker, &path);
+        let create = |live| {
+            pages
+                .create(&broker, token.clone(), "Report".into(), vec![], live)
+                .unwrap()
+        };
+        let live = create(true);
+        let passive = create(false);
+        assert!(pages.validate_print(&broker, &live).is_ok());
+        assert!(pages.validate_print(&broker, &passive).is_err());
+        pages.close(&live);
+        assert!(pages.validate_print(&broker, &live).is_err());
+        let revoked = create(true);
+        broker.close_document_resources(&token);
+        assert!(pages.validate_print(&broker, &revoked).is_err());
     }
 
     #[test]

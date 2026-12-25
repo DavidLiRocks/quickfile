@@ -8,13 +8,14 @@ import type { HtmlWebPageService } from '../../src/renderers/html/services';
 
 let generation = 0, store = new BufferStore(); const events: TextPreviewHostEvent[] = [], links: string[] = [];
 let releaseCreate: (() => void) | undefined, hold = false, allowScripts = false;
+const prints: string[] = [];
 const webPages: HtmlWebPageService = { async create(authority, html, inlineScripts = [], interactive = false) {
   if (resourceAuthorityToken(authority) !== 'private-resource-authority') throw new Error('TOKEN_EXPIRED');
   const response = await fetch('/__html-preview-create', { method: 'POST', body: JSON.stringify({ html, inlineScripts, interactive }) });
   if (!response.ok) throw new Error('HTML_PREVIEW_FAILED');
   const id = await response.text();
   if (hold) await new Promise<void>(resolve => { releaseCreate = resolve; });
-  return { url: `${location.origin}/__html-preview/${id}/__document__.html`, async dispose() { await fetch(`/__html-preview-close/${id}`, { method: 'POST' }); } };
+  return { async print(snapshot: string) { prints.push(snapshot); }, url: `${location.origin}/__html-preview/${id}/__document__.html`, async dispose() { await fetch(`/__html-preview-close/${id}`, { method: 'POST' }); } };
 } };
 const client = {
   async resolveResource(): Promise<never> { throw new Error('NO_RESOURCE'); }, async readResource(): Promise<never> { throw new Error('NO_RESOURCE'); },
@@ -29,7 +30,7 @@ const host = new TextPreviewHost({
   surface: domRendererSurface(document.querySelector('#preview')!), onEvent: event => events.push(event),
 });
 const api = {
-  events, links,
+  events, links, prints,
   async open(text: string, grantScripts = false) {
     await host.clear(++generation); store = new BufferStore();
     allowScripts = grantScripts;

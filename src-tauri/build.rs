@@ -57,6 +57,7 @@ fn main() {
         "read_resource_bytes",
         "create_html_preview",
         "close_html_preview",
+        "print_html_preview",
         "restore_session",
         "save_session",
         "finish_close",

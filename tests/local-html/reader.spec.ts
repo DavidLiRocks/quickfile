@@ -26,6 +26,37 @@ test.describe('isolated local applications', () => {
       expect(await frame.locator('body').getAttribute('data-ready')).toBe(live ? 'yes' : null);
     }
   });
+  test('prints the live report once per real click and restores collapsed content', async ({ page }) => {
+    const source = `<style>@media print { button { display:none } }</style>
+      <button id="print">Print</button><details><summary>Steps</summary><math><msqrt><mn>9</mn></msqrt></math></details>
+      <script>
+        const details = document.querySelector('details');
+        addEventListener('beforeprint', () => { details.open = true; });
+        addEventListener('afterprint', () => { details.open = false; });
+        document.querySelector('#print').onclick = () => { window.print(); window.print(); };
+        document.body.insertAdjacentHTML('beforeend', '<output>Live calculation</output>');
+      </script>`;
+    const frame = page.frameLocator('#preview iframe');
+    await page.evaluate(text => window.localHtml.open(text), source);
+    await expect(frame.getByText('Print')).toBeDisabled();
+    await page.evaluate(text => window.localHtml.open(text, true), source);
+    await expect(page.locator('#preview iframe')).toHaveAttribute('sandbox', 'allow-scripts');
+    const button = frame.getByText('Print');
+    await button.evaluate(element => (element as HTMLButtonElement).click());
+    await expect(frame.locator('details')).toHaveJSProperty('open', false);
+    expect(await page.evaluate(() => window.localHtml.prints)).toEqual([]);
+    await button.click();
+    await expect.poll(() => page.evaluate(() => window.localHtml.prints.length)).toBe(1);
+    const html = await page.evaluate(() => window.localHtml.prints[0]);
+    expect(html).toContain('@media print');
+    expect(html).toContain('Live calculation');
+    expect(html).toContain('<msqrt>');
+    expect(html).toMatch(/<details[^>]* open/);
+    expect(html).not.toMatch(/<script|data-qf-token/);
+    await expect(frame.locator('details')).toHaveJSProperty('open', false);
+    await button.press('Enter');
+    await expect.poll(() => page.evaluate(() => window.localHtml.prints.length)).toBe(2);
+  });
   test('reports can initialize progress and bind dialog controls before drawing a calculation', async ({ page }) => {
     const source = '<progress max="10" value="1"></progress><output></output>' +
       '<dialog><button id="cancel" data-qf-dialog-close>Cancel</button><button id="close">Close</button></dialog>' +

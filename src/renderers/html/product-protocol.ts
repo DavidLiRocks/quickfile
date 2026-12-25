@@ -1,7 +1,7 @@
 import type { RatioAnchor } from '../../domain/document';
 export interface HtmlFrameEnvelope {
   version: 1; sessionToken: string; generation: number; requestId?: string;
-  type: 'READY' | 'POSITION' | 'LINK' | 'DIAGNOSTIC' | 'NAVIGATE' | 'MEASURE' | 'READ_TEXT';
+  type: 'READY' | 'POSITION' | 'PRINT' | 'LINK' | 'DIAGNOSTIC' | 'NAVIGATE' | 'MEASURE' | 'READ_TEXT';
   payload: Record<string, unknown>;
 }
 /** Self-contained so exactly the same validator can be embedded in the nonce bridge. */
@@ -22,8 +22,10 @@ export function validHtmlEnvelope(value: unknown, direction: 'parent' | 'frame')
   }
   if (value.type === 'READY') return value.requestId === undefined && exact(p, ['empty']) && typeof p.empty === 'boolean';
   if (value.type === 'POSITION') return exact(p, ['anchorId', 'ratio', 'fallbackRatio', 'headingId']) && anchor() && (p.headingId === null || id(p.headingId));
+  if (value.type === 'PRINT') return value.requestId === undefined && exact(p, ['html'])
+    && typeof p.html === 'string' && p.html.length > 0 && p.html.length <= 20 * 1024 * 1024;
   if (value.type === 'LINK') return value.requestId === undefined && exact(p, ['linkId']) && id(p.linkId);
-  if (value.type === 'DIAGNOSTIC') return value.requestId === undefined && exact(p, ['code']) && ['ANCHOR_MISSING', 'HTML_EMPTY', 'RESOURCE_DECODE_FAILED'].includes(p.code as string);
+  if (value.type === 'DIAGNOSTIC') return value.requestId === undefined && exact(p, ['code']) && ['ANCHOR_MISSING', 'HTML_EMPTY', 'RESOURCE_DECODE_FAILED', 'RESOURCE_BUDGET'].includes(p.code as string);
   return false;
 }
 export function acceptHtmlMessage(event: Pick<MessageEvent, 'source' | 'data'>, source: Window | null, token: string, generation: number): event is MessageEvent<HtmlFrameEnvelope> {
