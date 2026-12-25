@@ -40,6 +40,34 @@ async function expectTaskStyles(article: Locator) {
   expect(boxes).toEqual([boxes[0], boxes[0], boxes[0]]);
 }
 
+test('long paragraphs keep native spacing at script boundaries and preserve line geometry', async ({ page }) => {
+  const prefix = 'Long paragraph with spaces. '.repeat(12);
+  const safe = [prefix.trim(), '中文。'.repeat(120), '中文 **QuickFile** 2026 内容。 '.repeat(30).trim()];
+  const mixed = ['中文QuickFile', 'QuickFile中文', '中文2026', '2中文', '中文**QuickFile**',
+    '[QuickFile](#spacing)中文', '全角Ａ', '日本語の文章', '![image](local.png)', '$x + y$'];
+  const article = await openMarkdown(page, ['# Spacing', ...safe, ...mixed.map(s => prefix + s), 'short'].join('\n\n'));
+  const paragraphs = article.locator(':scope > p');
+  await expect(paragraphs).toHaveCount(safe.length + mixed.length + 1);
+  const result = await paragraphs.evaluateAll(nodes => nodes.map(node => {
+    const marked = node.hasAttribute('data-qf-spaced');
+    const style = () => getComputedStyle(node).getPropertyValue('text-autospace');
+    const lines = () => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return [...range.getClientRects()].map(r => [r.x, r.y, r.width, r.height]);
+    };
+    const before = lines(), spacing = style();
+    node.removeAttribute('data-qf-spaced');
+    return { marked, spacing, native: style(), before, after: lines(), text: node.textContent };
+  }));
+  expect(result.map(row => row.marked)).toEqual([...safe.map(() => true), ...mixed.map(() => false), false]);
+  expect(result.slice(0, 3).map(row => row.text)).toEqual(safe.map(text => text.replaceAll('**', '')));
+  for (const row of result) {
+    if (row.native) expect(row.spacing).toBe(row.marked ? 'no-autospace' : row.native);
+    expect(row.before).toEqual(row.after);
+  }
+});
+
 test('headings group with the next block and nested lists keep their own rhythm', async ({ page }) => {
   const article = await openMarkdown(page);
   await expect(article.locator('h2').first()).toHaveCSS('font-size', '23px');
