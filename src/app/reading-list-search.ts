@@ -22,11 +22,13 @@ export class ReadingListSearch {
   private frame = 0;
   private priority: readonly string[] = [];
   private inputReadyAt = 0;
+  private disposed = false;
 
   constructor(private readonly run: ListSearchRun, private readonly state: () => DocumentState,
     private readonly publish: (view: ListSearchView | null) => void) {}
 
   setInput(value: string, visible: readonly string[]): void {
+    if (this.disposed) return;
     const terms = listSearchTerms(value);
     if (terms.length === this.terms.length && terms.every((term, index) => term === this.terms[index])) return;
     this.stop();
@@ -75,7 +77,14 @@ export class ReadingListSearch {
     }
   }
 
-  dispose(): void { this.stop(); }
+  dispose(): void {
+    this.disposed = true;
+    this.terms = [];
+    this.scope.clear();
+    this.priority = [];
+    this.outcomes.clear();
+    this.stop();
+  }
   private stop(): void {
     this.search?.abort(); this.search = undefined;
     clearTimeout(this.timer); this.timer = undefined;

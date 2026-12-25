@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ListSearchOutcome, ListSearchTarget } from '../../src/app/reading-list-search';
 
-const calls = vi.hoisted(() => ({ start: vi.fn(), append: vi.fn(), cancel: vi.fn(), extract: vi.fn(), dispose: vi.fn() }));
+const calls = vi.hoisted(() => ({ start: vi.fn(), append: vi.fn(), cancel: vi.fn(), extract: vi.fn(), dispose: vi.fn(), finish: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({
   Channel: class { constructor(readonly onmessage: (value: unknown) => void) {} },
   invoke(command: string, args: unknown) {
@@ -9,6 +9,7 @@ vi.mock('@tauri-apps/api/core', () => ({
       case 'start_list_search': return Promise.resolve(calls.start(args));
       case 'append_list_search_targets': return Promise.resolve(calls.append(args));
       case 'cancel_list_search': return Promise.resolve(calls.cancel(args));
+      case 'finish_list_search_pdf': return Promise.resolve(calls.finish(args) ?? 'accepted');
       default: return Promise.resolve('accepted');
     }
   },
@@ -109,6 +110,32 @@ describe('reading-list search transport', () => {
     await done;
     expect(finished).toHaveBeenCalledTimes(1);
     expect(calls.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases the PDF queue when an obsolete finish acknowledgement is still pending', async () => {
+    const client = createListSearchClient();
+    calls.extract.mockResolvedValue('complete');
+    let acknowledge!: () => void;
+    calls.finish.mockImplementationOnce(() => new Promise(resolve => { acknowledge = () => resolve('accepted'); }));
+    calls.start.mockImplementation(({ request, events }: Start) => {
+      events.onmessage({ requestId: request.requestId, seq: 1, type: 'pdf', documentId: '0',
+        leaseId: String(request.requestId), sizeBytes: 1 });
+    });
+    const start = (signal: AbortSignal) => client(['search'], library.slice(0, 1), signal, vi.fn());
+    const old = new AbortController();
+    const first = start(old.signal);
+    await vi.waitFor(() => expect(calls.finish).toHaveBeenCalledOnce());
+    old.abort();
+    await expect(first).rejects.toHaveProperty('name', 'AbortError');
+    const current = new AbortController();
+    const second = start(current.signal);
+    try {
+      await vi.waitFor(() => expect(calls.finish).toHaveBeenCalledTimes(2));
+    } finally {
+      acknowledge();
+      current.abort();
+      await expect(second).rejects.toHaveProperty('name', 'AbortError');
+    }
   });
 
   it('ignores a late target request and results after cancelling the query', async () => {
