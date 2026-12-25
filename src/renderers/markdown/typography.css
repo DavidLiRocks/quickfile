@@ -186,8 +186,8 @@
 .qf-md-preview-content dd { margin-inline-start: 1.5em; }
 .qf-md-preview-content dd + dt { margin-block-start: .6em; }
 
-/* Keep literal text and math free of synthesized CJK spacing. */
-.qf-md-preview-content :where(code, pre, .qf-md-math) { text-autospace: no-autospace; }
+/* Literal text, math and long paragraphs with explicit spacing need no extra gaps. */
+.qf-md-preview-content :where(code, pre, .qf-md-math, p[data-qf-spaced]) { text-autospace: no-autospace; }
 .qf-md-preview-content :where(code, pre, .qf-md-math-error) { font-family: var(--md-mono); }
 .qf-md-preview-content .qf-md-math-error { white-space: pre-wrap; }
 .qf-md-preview-content code:not(pre code) {

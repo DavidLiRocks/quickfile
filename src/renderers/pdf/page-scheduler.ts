@@ -143,8 +143,12 @@ export class PageScheduler {
       slot.controller.signal.throwIfAborted(); slot.status = 'ready';
       for (const waiter of slot.waiters.splice(0)) waiter.resolve();
     }).catch(error => {
-      slot.status = 'failed'; slot.error = error;
-      for (const waiter of slot.waiters.splice(0)) waiter.reject(error);
+      // Only eviction can be retried by waitForPage. Retrying an AbortError
+      // cached on a live failed slot would starve timers in a microtask loop.
+      slot.status = 'failed';
+      slot.error = !slot.controller.signal.aborted && error instanceof Error && error.name === 'AbortError'
+        ? new Error('PDF_PAGE_INTERRUPTED', { cause: error }) : error;
+      for (const waiter of slot.waiters.splice(0)) waiter.reject(slot.error);
     }).finally(() => { this.active = undefined; this.pump(); });
   }
 }

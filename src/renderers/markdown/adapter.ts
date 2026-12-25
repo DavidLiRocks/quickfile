@@ -28,6 +28,17 @@ type Cleanup = () => void | Promise<void>;
 const navigationKeys = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
 const selectionName = 'qf-markdown-selection';
 
+// WebKit scans even long paragraphs that already have spaces at every
+// script boundary. Limit the shortcut to printable ASCII, basic Han and 、。
+// Check the flattened text so boundaries across inline markup count too.
+const safeAutospaceText = /^[\u0020-\u007e\u4e00-\u9fff\u3001\u3002]*$/u;
+const autospaceBoundary = /[!-~][^\u0020-\u007e]|[^\u0020-\u007e][!-~]/u;
+function canDisableAutomaticSpacing(paragraph: Element): boolean {
+  const text = paragraph.textContent;
+  return text !== null && text.length >= 256 && safeAutospaceText.test(text) && !autospaceBoundary.test(text)
+    && !paragraph.querySelector(':not(strong, em, a, del, s, mark, code)');
+}
+
 export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private context?: RenderContext;
   private input?: ResourceAuthority;
@@ -208,8 +219,16 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
       const walker = doc.createTreeWalker(fragment, 0xFFFFFFFF); let count = 0;
       while (walker.nextNode()) { count++; if (this.mountedNodes + count > LIMITS.renderedNodes) throw new ReaderFailure(readerError('TOO_MANY_NODES', this.operationId())); }
       this.mountedNodes += count;
-      // A single huge list/table is still chunked: detach children before attaching
-      // each node so one top-level token cannot bypass the per-frame mount budget.
+      const paragraph = fragment.firstElementChild;
+      if (paragraph?.localName === 'p' && fragment.childElementCount === 1 && canDisableAutomaticSpacing(paragraph)) {
+        paragraph.setAttribute('data-qf-spaced', '');
+      }
+      if (batch + count < 600) {
+        content.appendChild(fragment); batch += count;
+        continue;
+      }
+      // Large lists/tables can span multiple batches. Preserve the node
+      // budget even when the entire input is one top-level token.
       const stack: { parent: Node; children: Node[]; index: number }[] = [{ parent: content, children: Array.from(fragment.childNodes), index: 0 }];
       while (stack.length) {
         const current = stack.at(-1)!;

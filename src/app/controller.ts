@@ -1147,8 +1147,9 @@ export class AppController {
     if (status === 'changed' || status === 'unavailable') this.shell.searchDiskChanged(id);
     const editing = this.editing; if (!editing) return;
     editing.diagnostics.remove(id, 'system', 'external-update');
-    // Paged HTML validates its revision on every read and has no edit buffer to settle.
-    if (status === 'ready' || (status === 'deferred' && editing.isPaged(id))) return;
+    // Neither paged HTML nor a PDF waiting for its first disk revision has
+    // an edit to finish. Keep the pending watch without a false conflict.
+    if (status === 'ready' || (status === 'deferred' && (editing.isPaged(id) || documentEntry(this.store.getSnapshot(), id)?.kind === 'pdf'))) return;
     const identity = editing.diagnostics.currentIdentity(id, 'system') ?? { documentId: id, category: 'system' as const };
     const uncertain = editing.session.hasUncertainOwnership(id);
     const key = uncertain ? 'external.ownershipUncertain' : status === 'changed' ? 'external.changed' : status === 'retained' ? 'external.retained' : status === 'checking' ? 'external.checking' : status === 'deferred' ? 'external.deferred' : 'external.unavailable';

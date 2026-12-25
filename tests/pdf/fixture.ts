@@ -22,6 +22,8 @@ const NativeWorker = window.Worker; const activeWorkers = new Set<Worker>();
 const stalledWorkers = new WeakSet<Worker>();
 let pauseNextPaint = false;
 let pausedPaint: (() => void) | undefined;
+let holdOutline = false;
+let resumeOutline: (() => void) | undefined;
 window.Worker = class extends NativeWorker {
   constructor(url: string | URL, options?: WorkerOptions) {
     super(url, options); activeWorkers.add(this);
@@ -34,6 +36,11 @@ window.Worker = class extends NativeWorker {
   }
   override terminate(): void { activeWorkers.delete(this); super.terminate(); }
   override postMessage(message: unknown, transfer: Transferable[] | StructuredSerializeOptions = []): void {
+    if (holdOutline && message && typeof message === 'object' && 'action' in message && message.action === 'GetOutline') {
+      holdOutline = false;
+      resumeOutline = () => this.postMessage(message, transfer);
+      return;
+    }
     if (stalledWorkers.has(this) && message && typeof message === 'object' && 'action' in message && message.action === 'Terminate') return;
     if (Array.isArray(transfer)) super.postMessage(message, transfer); else super.postMessage(message, transfer);
   }
@@ -49,6 +56,7 @@ let phase: 'idle' | 'prepare' | 'mount' | 'restore' | 'ready' = 'idle';
 function flatten(items: readonly OutlineItem[]): OutlineItem[] { return items.flatMap(item => [item, ...flatten(item.children)]); }
 async function dispose() {
   pauseNextPaint = false; pausedPaint = undefined;
+  resumeOutline = undefined;
   savedCanvases.push(...document.querySelectorAll<HTMLCanvasElement>('.qf-pdf-canvas')); abort?.abort();
   await adapter?.dispose(); await adapter?.dispose(); adapter = undefined;
 }
@@ -69,6 +77,7 @@ async function open(kind: SampleKind = 'range', hidden = false, delay = 0, resto
   const candidate = adapter = createPdfAdapter({ onExternalLinkIntent: intent => { intents.push(intent.url); }, onCurrentOutline: id => { currentOutline = id; } });
   try {
     phase = 'prepare'; await candidate.prepare(input, context);
+    if (hidden) candidate.setInteractive(false);
     phase = 'mount'; await candidate.mount(stage);
     phase = 'restore'; await candidate.restore(restore ?? defaultViewState('pdf')); phase = 'ready';
     if (hidden) { stage.inert = true; root.dataset.staged = 'true'; }
@@ -95,7 +104,10 @@ function stats() {
 }
 const api = { open, dispose, stats, capture: () => adapter!.capture(), restore: (state: ViewState) => adapter!.restore(state), navigate: (target: OutlineTarget) => adapter!.navigate(target),
   zoom: (value: number | 'fit-width') => adapter!.setZoom(value === 'fit-width' ? { mode: 'fit-width' } : { mode: 'fixed', value }),
-  commit() { const stage = document.querySelector<HTMLElement>('#reader>div')!; stage.style.cssText = 'height:100%'; stage.inert = false; },
+  commit() { const stage = document.querySelector<HTMLElement>('#reader>div')!; stage.style.cssText = 'height:100%'; stage.inert = false; adapter!.setInteractive(true); },
+  holdNextOutline() { holdOutline = true; },
+  outlinePaused: () => !!resumeOutline,
+  resumeOutline() { const resume = resumeOutline; resumeOutline = undefined; resume?.(); },
   stallTerminate() { for (const worker of activeWorkers) stalledWorkers.add(worker); },
   pausePaint() { pauseNextPaint = true; },
   paintPaused: () => pausedPaint !== undefined,

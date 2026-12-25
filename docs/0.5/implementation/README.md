@@ -20,5 +20,6 @@ Read the [architecture](01-system-architecture.md), [delivery plan](05-delivery-
 - [Reader and file watcher baseline](render-and-watch-probe.md)
 - [Installation and identity probes](target-probe-evidence.md)
 - [Client handoff observations and limitations](message-handoff-evidence.md)
+- [Performance and reliability optimization implementation](08-performance-reliability-optimization.md)
 
 These observations span several builds. Record the installed candidate and exact client version before promoting a capability to the release matrix.

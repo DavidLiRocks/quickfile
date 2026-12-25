@@ -381,14 +381,26 @@ export class ReadingWorkspace {
     const status = this.status, message = status?.message ? displayMessage(status.message) : (status?.stale ? uiText("preview.stale") : status?.pending ? uiText("preview.updating") : '');
     this.previewStatus.toggleAttribute('data-pending', !!status?.pending && !status.failed);
     this.previewStatus.textContent = message; this.previewStatus.hidden = !message;
-    if (status?.failed && this.text && this.options.actions.refreshPreview) {
+    if (status?.failed && (this.entry?.kind === 'pdf' || (this.text && this.options.actions.refreshPreview))) {
       this.previewReload.textContent = uiText('common.reload');
       this.previewStatus.append(this.previewReload);
     }
   }
   private refreshPreview(): void {
     const id = this.entry?.id;
-    if (id && this.text && !this.status?.pending && !this.composing) this.action(() => this.options.actions.refreshPreview?.(id));
+    if (!id || this.status?.pending || this.composing) return;
+    if (this.entry?.kind === 'pdf') this.action(() => this.options.actions.reload(id));
+    else if (this.text) this.action(() => this.options.actions.refreshPreview?.(id));
+  }
+  showMarkdownSourceAfterLimit(documentId: string): void {
+    if (this.entry?.id !== documentId || this.entry.kind !== 'markdown' || !this.text || this.fullscreenPreview ||
+      this.composing || this.textView()?.mode !== 'preview' || !this.status?.failed) return;
+    // Use the original buffer and its existing search, edit and undo behavior.
+    // Keep the failure on the preview pane if the user returns to it.
+    const reason = this.status.message;
+    if (this.changeView({ mode: 'source' }).accepted && reason) {
+      this.showFeedback([uiText('mode.source'), displayMessage(reason)].join(' · '));
+    }
   }
   showFeedback(message: string | MessageRef, documentName?: string): void {
     if (this.disposed) return;

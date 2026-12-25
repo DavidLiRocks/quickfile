@@ -184,15 +184,30 @@ export class PdfAdapter implements RendererAdapter {
       const viewport = first.getViewport({ scale: 1 });
       this.viewports.set(1, viewport); this.index = new PageIndex(this.pdf.numPages, viewport, 24); first.cleanup();
       this.resolver = new DestinationResolver(this.pdf, this.lifetime.signal);
-      try {
-        this.outline = await abortable(buildPdfOutline(await abortable(this.pdf.getOutline(), this.lifetime.signal), this.resolver, this.lifetime.signal), this.lifetime.signal);
-      } catch (error) {
-        this.check(); this.diagnostic('PDF_OUTLINE_FAILED', '此 PDF 的书签无法读取，正文仍可阅读。'); this.outline = [];
-      }
-      this.check(); this.rebuildBookmarks(); this.prepared = true; this.stopDeadline();
+      this.prepared = true; this.stopDeadline();
+      // Bookmark destinations can involve further range requests. Let the
+      // first page render even when a bookmark lookup never settles.
+      void this.loadOutline(this.pdf, this.resolver);
     } catch (cause) {
       const error = this.toFailure(this.failure ?? cause);
       await this.dispose(); throw error;
+    }
+  }
+
+  private async loadOutline(pdf: PDFDocumentProxy, resolver: DestinationResolver): Promise<void> {
+    const signal = this.lifetime.signal;
+    try {
+      const bookmarks = await abortable(pdf.getOutline(), signal);
+      const outline = await abortable(buildPdfOutline(bookmarks, resolver, signal), signal);
+      if (!this.alive()) return;
+      this.outline = outline;
+      this.rebuildBookmarks();
+      if (this.root) {
+        this.context!.publish({ type: 'outline', outline });
+        this.updateState(false);
+      }
+    } catch {
+      if (this.alive()) this.diagnostic('PDF_OUTLINE_FAILED', '此 PDF 的书签无法读取，正文仍可阅读。');
     }
   }
 
@@ -287,9 +302,20 @@ export class PdfAdapter implements RendererAdapter {
     const changed = JSON.stringify(next.zoom) !== JSON.stringify(this.state.zoom);
     this.state = next;
     if (!this.scroller) return;
-    this.relayout(next, changed || needsRender); await this.ensureMeasured(next.page); this.check(); if (revision !== this.intentRevision) return;
-    this.writePosition(next); this.updateWindow(next.page); this.updateState(false);
-    await this.waitForPage(next.page); this.check();
+    // RendererHost waits for the saved page before committing a staged
+    // document. A stalled page outside the initial window must be bounded too.
+    const staging = !this.interactive;
+    if (staging) this.startDeadline();
+    try {
+      this.relayout(next, changed || needsRender); await this.ensureMeasured(next.page); this.check(); if (revision !== this.intentRevision) return;
+      this.writePosition(next); this.updateWindow(next.page); this.updateState(false);
+      await this.waitForPage(next.page); this.check();
+    } catch (cause) {
+      if (!staging) throw cause;
+      throw this.toFailure(this.failure ?? cause);
+    } finally {
+      if (staging) this.stopDeadline();
+    }
   }
   capture(): PdfState {
     if (this.alive() && this.scroller) this.updateState(false);
@@ -753,7 +779,7 @@ export class PdfAdapter implements RendererAdapter {
       const context = canvas.getContext('2d', { alpha: false }); if (!context) throw new Error('PDF_CANVAS_UNAVAILABLE');
       layers.task = page.render({ canvas, canvasContext: context, viewport, annotationMode: AnnotationMode.ENABLE,
         transform: [size.width / viewport.width, 0, 0, size.height / viewport.height, 0, 0], background: '#ffffff' });
-      await layers.task.promise; check(); layers.task = undefined;
+      await abortable(layers.task.promise, this.lifetime.signal); check(); layers.task = undefined;
       if (replacing) {
         content.prepend(canvas);
         this.releasePreviousPaint(pageNumber);
@@ -764,7 +790,7 @@ export class PdfAdapter implements RendererAdapter {
         const content = await abortable(page.getTextContent(), signal); check();
         if (content.items.length <= 10_000 && this.reserveNodes(layers, content.items.length * 3)) {
           layers.textTask = new TextLayer({ textContentSource: content, container: text, viewport });
-          await layers.textTask.render(); check();
+          await abortable(layers.textTask.render(), this.lifetime.signal); check();
           const textItems = layers.textItems = new Map<number, HTMLElement>(); let textIndex = 0;
           for (let item = 0; item < content.items.length; item++) if ('str' in content.items[item]) textItems.set(item, layers.textTask.textDivs[textIndex++]);
           // PDF.js 6 emits CSS round() sizes. Explicit pixels also support the deployed WKWebView.
