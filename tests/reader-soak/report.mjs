@@ -14,14 +14,48 @@ export function distribution(samples) {
   const median = (values[Math.floor((n - 1) / 2)] + values[Math.floor(n / 2)]) / 2;
   return { n, median: round(median), p95: round(values[Math.ceil(n * 0.95) - 1]), max: round(values[n - 1]) };
 }
+// Fix the windows before dropping invalid measurements. A missing first
+// observation must not silently move the comparison to a later cycle.
+function viewportTrends(stable, sameWebProcess) {
+  const groups = new Map(), span = 15;
+  for (const point of stable) {
+    if (!(point.width > 0 && point.height > 0)) continue;
+    const key = point.width + 'x' + point.height;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(point);
+  }
+  return Array.from(groups.values(), rows => {
+    const { width, height } = rows[0];
+    const result = { width, height, windows: rows.length, span };
+    if (rows.length < 2 * span) return { ...result, metrics: null };
+    const compare = field => {
+      const measure = window => distribution(window.map(p => p.visible && p.samples >= 3 ? p[field] : null));
+      const first = measure(rows.slice(0, span)), last = measure(rows.slice(-span));
+      const valid = first.n === span && last.n === span && (field !== 'webMiB' || sameWebProcess);
+      return { first, last, delta: valid ? round(last.median - first.median) : null };
+    };
+    const metrics = ['groupMiB', 'mainMiB', 'webMiB', 'gpuMiB', 'cacheMiB'];
+    return { ...result, metrics: Object.fromEntries(metrics.map(field => [field, compare(field)])) };
+  });
+}
 export function memorySeries(samples, actions) {
   const complete = samples.filter(row => row.members && row.observerSeparateCoalition &&
     !row.memberReadErrors && row.members.some(m => m.pid === row.rootPid));
   const size = (row, match = () => true) =>
     mib(row.members.filter(match).reduce((total, member) => total + member.physFootprintBytes, 0));
+  const web = member => member.command.includes('WebContent');
+  const identities = new Set();
+  let single = 0;
+  for (const row of complete) {
+    const members = row.members.filter(web);
+    if (members.length !== 1 || !members[0].pid || !members[0].startNs) continue;
+    single++;
+    identities.add(members[0].pid + ':' + members[0].startNs);
+  }
+  const comparable = single === complete.length && identities.size === 1;
   const points = [];
   const firstStable = actions.find(a => a.stage === 'stable');
-  let baseline;
+  let baseline, webBaseline;
   for (const action of actions.filter(a => ['stable', 'idle'].includes(a.stage))) {
     // Last 800 ms of an explicit rest. Retain short and partial windows.
     const window = complete.filter(s => {
@@ -34,19 +68,42 @@ export function memorySeries(samples, actions) {
       return values.length >= 3 ? distribution(values).median : null;
     };
     const point = { stage: action.stage, cycle: action.cycle, seconds: action.seconds,
-      samples: group.n, cacheMiB: round(mib(action.cacheBytes ?? 0)) };
+      width: action.width, height: action.height, visible: action.visible === 'visible' || action.visible === true,
+      samples: group.n, cacheMiB: Number.isFinite(action.cacheBytes) ? round(mib(action.cacheBytes)) : null };
     if (group.n >= 3) {
-      if (action === firstStable) baseline = group.median;
+      const webMiB = series(web);
+      if (action === firstStable) { baseline = group.median; webBaseline = webMiB; }
       Object.assign(point, { groupMiB: group.median, deltaMiB: baseline === undefined ? null : round(group.median - baseline),
         mainMiB: series(m => m.pid === window[0].rootPid),
-        webMiB: series(m => m.command.includes('WebContent')), gpuMiB: series(m => m.command.includes('GPU')) });
+        webMiB, webDeltaMiB: comparable && Number.isFinite(webBaseline) ? round(webMiB - webBaseline) : null,
+        gpuMiB: series(m => m.command.includes('GPU')) });
     }
     points.push(point);
   }
   const stable = points.filter(point => point.stage === 'stable');
   return { attempted: samples.length, readable: complete.length, peakMiB: distribution(complete.map(r => size(r))).max,
     mainDescriptors: distribution(complete.map(r => r.mainDescriptors)),
+    webCoverage: { single, identities: identities.size, comparable },
+    byViewport: viewportTrends(stable, comparable),
     stableMiB: distribution(stable.map(p => p.groupMiB)), points };
+}
+
+// The driver samples a cumulative counter and a lifetime maximum. An unchanged
+// maximum says nothing about the length of a newly observed gap.
+export function heartbeatIntervals(actions) {
+  const intervals = [];
+  let previous;
+  for (const { stage, cycle, seconds, visible, at, gaps, worst } of actions) {
+    if (!Number.isSafeInteger(gaps) || !Number.isFinite(worst)) continue;
+    const valid = previous && at >= previous.at && gaps >= previous.gaps && worst >= previous.worst;
+    const added = valid ? gaps - previous.gaps : null;
+    if (added !== 0 || ['pinned', 'end', 'idle', 'done'].includes(stage)) {
+      intervals.push({ stage, cycle, seconds, visible, at, gaps, worst, added,
+        from: previous?.at, newWorstMs: added > 0 && worst > previous.worst ? worst : null });
+    }
+    previous = { at, gaps, worst };
+  }
+  return intervals;
 }
 // WebKit can suspend animation entirely while occluded. Bound the estimate
 // to the workload, excluding setup and the deliberate idle measurements.
@@ -76,7 +133,8 @@ function trial(dir) {
   const metric = (records, field) => distribution(records.map(row => row[field]));
   const memory = path.join(dir, 'memory.jsonl');
   const events = path.join(dir, 'events.jsonl');
-  const active = rows('search'), cancels = rows('cancel');
+  const active = rows('search'), cancels = rows('cancel'), switches = rows('switch');
+  const slowest = switches.reduce((max, row) => Number.isFinite(row.ms) && (!max || row.ms > max.ms) ? row : max, null);
   const written = new Map(rows('written').map(row => [row.revision, row.writtenNs]));
   const refresh = rows('updated').filter(row => written.has(row.revision)).map(row =>
     Number(BigInt(row.nodeNs) - BigInt(written.get(row.revision))) / 1e6);
@@ -89,7 +147,9 @@ function trial(dir) {
     changeMs: metric(cancels.filter(r => !r.clear), 'ms'), clearMs: metric(cancels.filter(r => r.clear), 'ms'),
     cancelFeedbackMs: metric(cancels, 'feedback'),
     observedRefreshMs: distribution(refresh),
-    switchesMs: distribution(rows('switch').map(row => row.ms)),
+    switchesMs: metric(switches, 'ms'),
+    slowestSwitch: slowest && { cycle: slowest.cycle, target: slowest.n, ms: slowest.ms },
+    heartbeat: heartbeatIntervals(actions),
     memory: existsSync(memory) ? memorySeries(lines(memory), actions) : null,
   };
 }

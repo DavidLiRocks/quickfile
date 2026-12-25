@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { distribution, memorySeries, visibleWorkload } from './report.mjs';
+import { distribution, heartbeatIntervals, memorySeries, visibleWorkload } from './report.mjs';
 
 test('reports nearest-rank P95 and excludes missing values from valid timings', () => {
   assert.deepEqual(distribution([null, ...Array.from({ length: 20 }, (_, i) => 20 - i)]),
@@ -41,4 +41,57 @@ test('never substitutes a later baseline or treats missing WebKit members as zer
   assert.equal(points[1].deltaMiB, null);
   assert.equal(points[1].webMiB, null);
   assert.equal(points[1].gpuMiB, null);
+});
+
+function runData() {
+  const actions = [], samples = [];
+  for (let i = 0; i < 63; i++) {
+    const idle = i >= 61, wide = i % 2 && !idle;
+    actions.push({ stage: idle ? 'idle' : 'stable', cycle: i + 1, seconds: idle ? (i - 60) * 30 : undefined,
+      width: wide ? 1180 : 800, height: wide ? 800 : 560, visible: 'visible',
+      machAbsoluteNs: String((i * 2000 + 500) * 1e6) });
+    for (let j = 0; j < 3; j++) {
+      samples.push({ observerSeparateCoalition: true, rootPid: 22, observedAtNs: String((i * 2000 + j * 200) * 1e6),
+        members: [{ pid: 22, physFootprintBytes: (100 - i) * 1048576, command: 'Test' },
+          { pid: 23, startNs: '100', physFootprintBytes: (200 + 2 * i + (wide ? 90 : 0)) * 1048576, command: 'WebContent' }] });
+    }
+  }
+  return { samples, actions };
+}
+test('compares disjoint stable windows per viewport and separates web and group idle deltas', () => {
+  const { samples, actions } = runData();
+  const { byViewport, points, webCoverage } = memorySeries(samples, actions);
+  assert.deepEqual(webCoverage, { single: 189, identities: 1, comparable: true });
+  assert.deepEqual(byViewport.map(v => [v.width, v.windows, v.metrics.webMiB.delta, v.metrics.groupMiB.delta]),
+    [[800, 31, 64, 32], [1180, 30, 60, 30]]);
+  assert.equal(byViewport[0].metrics.cacheMiB.delta, null);
+  assert.deepEqual(points.slice(-2).map(p => [p.seconds, p.deltaMiB, p.webDeltaMiB]), [[30, 61, 122], [60, 62, 124]]);
+});
+test('does not backfill a hidden or short window and does not compare across a WebContent restart', () => {
+  const { samples, actions } = runData();
+  actions[0].visible = 'hidden';
+  actions[1].height = 600;
+  samples[6].memberReadErrors = 1;
+  const { byViewport } = memorySeries(samples, actions);
+  assert.equal(byViewport[0].metrics.groupMiB.first.n, 13);
+  assert.equal(byViewport[0].metrics.groupMiB.delta, null);
+  assert.equal(byViewport[1].metrics, null);
+  assert.equal(byViewport[2].metrics, null);
+  const restart = runData();
+  for (const row of restart.samples.slice(90)) row.members[1].startNs = '101';
+  const changed = memorySeries(restart.samples, restart.actions);
+  assert.equal(changed.webCoverage.identities, 2);
+  assert.equal(changed.points.at(-1).webDeltaMiB, null);
+  assert.equal(changed.byViewport[0].metrics.webMiB.delta, null);
+  assert.equal(changed.byViewport[0].metrics.groupMiB.delta, 32);
+});
+test('distinguishes setup, workload and idle gaps without reusing an earlier worst delay', () => {
+  const mark = (stage, at, gaps, worst) => ({ stage, at, gaps, worst });
+  const intervals = heartbeatIntervals([mark('ready', 0, 0, 50), mark('pinned', 1, 1, 222),
+    mark('cycle', 2, 1, 222), mark('end', 3, 1, 222), mark('idle', 4, 2, 222), mark('idle', 5, 12, 1097),
+    mark('done', 6, 0, 50)]);
+  assert.deepEqual(intervals.map(r => [r.stage, r.added, r.newWorstMs]), [
+    ['ready', null, null], ['pinned', 1, 222], ['end', 0, null],
+    ['idle', 1, null], ['idle', 10, 1097], ['done', null, null],
+  ]);
 });
