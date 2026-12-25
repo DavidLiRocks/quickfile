@@ -70,20 +70,20 @@ In the source editor for HTML or supported code files, choose **Format → Forma
 or press **Option-Shift-F** (**Alt+Shift+F** on Windows). You can undo the whole
 change in one step. The file on disk changes only when you save.
 
-## New in QuickFile 0.4.3
+## New in QuickFile 0.4.4
 
-Focus Mode works independently of macOS full screen. Markdown links can open
-an absolute local path and jump to a source line. Settings opens in its own
-window, where you can choose a direct connection for updates or follow the
-system proxy settings.
+Use an interactive HTML report's **Print** button to open the macOS print
+panel. The snapshot can include up to 20 MiB of HTML. Check the print preview
+for missing external resources or canvas drawings. HTML previews now display
+MathML formulas, including fractions and roots.
 
 **Share with (Beta)** stays off by default. Enable it in **Settings → Share with**
 and use the title bar to share the saved file via WeChat or drag a file card
 into a Feishu or Teams chat. Selecting text does not open sharing controls.
 Choose the recipient and confirm sending in the other app.
 
-See the [release notes](docs/specs/0.4.3/release-notes.md) for changes to
-the reading list, Quick Look and large HTML files.
+See the [release notes](docs/specs/0.4.4/release-notes.md) for zoom shortcuts, copy options,
+sharing changes and how scripts run when you switch HTML versions.
 
 ## Interactive HTML previews
 
@@ -109,8 +109,8 @@ to static mode.
 ## Install
 
 The supported release target is **macOS 13+ on Apple Silicon**. Download the
-[notarized 0.4.3 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.3/QuickFile_0.4.3_aarch64.dmg)
-or update in the app from 0.4.0, 0.4.1 or 0.4.2.
+[notarized 0.4.4 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.4/QuickFile_0.4.4_aarch64.dmg)
+or update in the app from versions 0.4.0 through 0.4.3.
 Follow the [installation guide](docs/installation.md) for application installation,
 default-file setup, and Quick Look troubleshooting.
 
